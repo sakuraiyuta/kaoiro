@@ -102,6 +102,12 @@ start — fresh and resumed alike — the adapter requires the advertised
 reports it in `ext.approval_mode`. Missing or inconsistent mode information
 stops startup before the first prompt. A later mode change stops the host.
 
+Muse Code 1.4.25 accepted `--disable-shell` and `--disable-write` in the
+measured ACP startup. The observed responses provided no native confirmation
+that the built-in shell and write tools were disabled. kaoiro omits that
+restriction from the launch options.
+[ACP startup measurement](https://github.com/sakuraiyuta/kaoiro/issues/1314#issuecomment-7253390199).
+
 kaoiro's permission axes have no projection onto these modes: a launch
 that carries `permission_mode`, `sandbox`, `approval` or `network_access`
 is refused before start, and runtime `set_permission` /
