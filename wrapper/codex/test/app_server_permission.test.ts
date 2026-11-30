@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PermissionSelection } from "@kaoiro/protocol";
 import { assessCodexPermission, captureAppServerPermission, observeAppServerPermission } from "../src/app_server_permission.js";
-import { beginPermissionExecution, createPermissionState, permissionObservationApplied, projectPermissionState, requestPermission } from "../src/permission_state.js";
+import { applyPermissionSyncState, beginPermissionExecution, createPermissionState, permissionObservationApplied, projectPermissionState, requestPermission } from "../src/permission_state.js";
 import { codexPermissionContextAfter } from "../src/rollout.js";
 
 const selection: PermissionSelection = { revision: 1, requested: { sandbox: "workspace-write", network_access: true } };
@@ -19,7 +19,8 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "fuji-348-permission-"));roots.push(root);
   const path = join(root, "rollout-session.jsonl");writeFileSync(path, context("old") + "\n");
-  let state = createPermissionState(selection, true);
+  // A sync-capable dispatch follows its join sync (the readiness barrier).
+  let state = applyPermissionSyncState(createPermissionState(selection, true), { version: "0", control: null, next: null });
   const attempt = captureAppServerPermission(root, state, selection, dispatch);
   state = beginPermissionExecution(state, attempt.submission);
   return { root, path, attempt, get state() { return state; }, set state(value) { state = value; } };

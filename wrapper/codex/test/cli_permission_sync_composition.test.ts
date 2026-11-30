@@ -392,10 +392,11 @@ describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
       emit("instruction", { text: "first command" });
       await vi.waitFor(() => expect(cli.turns).toHaveLength(1));
       expect(cli.turns[0]!.params?.sandboxPolicy).toEqual({ type: "dangerFullAccess" });
-      expect(cli.turns[0]!.params?.approvalPolicy ?? "never").toBe("never");
+      expect(cli.turns[0]!.params?.approvalPolicy).toBe("never");
       await vi.waitFor(() => expect(cli.controls().filter(Boolean).at(-1)).toMatchObject({ status: "applied" }));
       const applied = cli.controls().filter(Boolean).at(-1);
       const executionId = applied.submitted.execution_id;
+      expect(executionId).toEqual(expect.stringMatching(/^\S+$/));
       expect(applied).toEqual({ ...p1, status: "applied",
         submitted: observation(executionId), effective: observation(executionId) });
       expect(cli.controls().filter(Boolean).every(control => control.requested.network_access === false)).toBe(true);
@@ -415,6 +416,8 @@ describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
       emit("instruction", { text: "first command" });
       if (dispatches) {
         await vi.waitFor(() => expect(cli.turns).toHaveLength(1));
+        await vi.waitFor(() => expect(transport.pushes.some(push => push.event === "envelope" &&
+          push.payload.type === "result")).toBe(true));
       } else {
         await vi.waitFor(() => expect(transport.pushes.some(push => push.event === "envelope" &&
           push.payload.type === "state_change" && push.payload.state === "waiting_permission")).toBe(true));
