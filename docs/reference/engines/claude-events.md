@@ -776,7 +776,14 @@ reply snapshots refuse the whole batch without partial consumption. Workflow
 metadata is allowed only for Workflow; ordinary Bash still requires its exact
 native output path and its summary, whole or in the
 [shortened form](#shortened-completion-summaries), and Workflow retains the root
-implicit-background rule. A Monitor completion's registered description is
+implicit-background rule. A background Bash that the CLI stopped at its time
+limit is accepted in one form only. The block holds exactly `task-id`,
+`tool-use-id`, `output-file`, `status` `killed`, `summary` and the CLI's fixed
+`note`, in that order. The note must equal the measured text byte for byte, the
+source must be Bash and the SDK frame must say `stopped`
+([measurement](../../evidence/claude/issue-1258/bash-time-limit-2026-11-30.md)).
+Any other note keeps the Agent grammar, and a stop caused by TaskStop, an
+interrupt or the wrapper is refused as for any Bash. A Monitor completion's registered description is
 checked in the SDK frame's summary, which the block summary was proved
 against, because a shortened block no longer holds the whole description. Unknown `local_bash` tasks cannot be inferred to be Bash instead of Monitor.
 Agent's note, numeric usage, fixed relayed-Artifact warning and optional worktree

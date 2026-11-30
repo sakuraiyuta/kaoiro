@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { ReplyBasis, type DetachedReplyBasis, type Envelope } from "@kaoiro/agent-common";
 import { ContinuationRegistry } from "../src/continuation_registry.js";
 import { ContinuationProofs } from "../src/continuation_proof.js";
-import { marker, escapeNativeScalar, nativeSummaryShown, shortenNativeSummary, MARKER_PREFIX } from "../src/continuation_markers.js";
+import { marker, escapeNativeScalar, nativeSummaryShown, parseContinuationBlocks, shortenNativeSummary, BASH_TIME_LIMIT_NOTE, MARKER_PREFIX } from "../src/continuation_markers.js";
 import type { NativeAnchor } from "../src/native_transcript.js";
 import { malformedMonitorAdvice, monitorNotification, monitorNotifications } from "./fixtures/monitor_notifications.js";
 import { completionSummaries, completionSummary, FIXTURE_TOKEN } from "./fixtures/completion_summaries.js";
+import { bashTimeLimit, capturedTimeLimitNote } from "./fixtures/bash_time_limit.js";
 
 function rig() {
   const basis = new ReplyBasis(); basis.begin("root", []);
@@ -499,5 +500,76 @@ describe("completion summaries the CLI shortens", () => {
     const r = rig(); const { sdk, description } = monitor(r);
     const forged = `Monitor "${description.slice(0, 480)}\n\n... [${description.length - 755} characters truncated] ...\n\n${description.slice(-275)}" stream ended`;
     expect(r.prove(shownAs(r, "m", sdk, forged))).toEqual({ reason: "native_completion_unproved" });
+  });
+});
+
+describe("a background Bash the CLI stopped at its time limit", () => {
+  const { block, frame } = bashTimeLimit;
+  const note = `<note>${capturedTimeLimitNote}</note>`;
+  const stopped = (r: ReturnType<typeof rig>, source: "Agent" | "Monitor" | "Bash" | "Workflow" = "Bash", status = frame.status,
+    before?: () => void) => {
+    const { start } = r.launch("fixture-bash", source);
+    r.registry.observeFrame({ ...start, subtype: "task_updated", patch: { status: "killed" } });
+    before?.();
+    r.registry.observeFrame({ type: "system", subtype: frame.subtype, session_id: "s", task_id: "fixture-bash",
+      run_id: "run-fixture-bash", tool_use_id: "fixture-bash", status, output_file: "/tmp/output", summary: frame.summary });
+  };
+
+  it("pins the captured note independently of the production literal", () => {
+    expect(bashTimeLimit.cli_version).toBe("2.1.327");
+    expect(BASH_TIME_LIMIT_NOTE).toBe(capturedTimeLimitNote);
+  });
+  it("parses the captured block as one time-limit Bash block", () => {
+    expect(parseContinuationBlocks(block)).toEqual([expect.objectContaining({ taskId: "fixture-bash", toolUseId: "fixture-bash",
+      outputFile: "/tmp/output", status: "killed", summary: frame.summary, note: capturedTimeLimitNote,
+      timeLimit: true, agentMetadata: false, workflowMetadata: false })]);
+  });
+  it.each([
+    ["a changed note", block.replace("was stopped.</note>", "was stopped!</note>")],
+    ...["completed", "failed", "stopped"].map(status => [`status ${status}`, block.replace("<status>killed</status>", `<status>${status}</status>`)]),
+    ["the note before the summary", block.replace(/(<summary>[^<]*<\/summary>)\n(<note>[^<]*<\/note>)/, "$2\n$1")],
+    ["two notes", block.replace(note, note + note)],
+    ["text after the note", block.replace(note, note + "\nmore")],
+    ["an event after the note", block.replace(note, note + "<event>payload</event>")],
+    ["a usage after the note", block.replace(note, note + "<usage><subagent_tokens>1</subagent_tokens><tool_uses>0</tool_uses><duration_ms>1</duration_ms></usage>")],
+  ])("refuses the block with %s", (_name, variant) => {
+    expect(variant).not.toBe(block);
+    expect(parseContinuationBlocks(variant)).toBeUndefined();
+  });
+  it("leaves the note with a result to the Agent grammar, which a Bash run refuses", () => {
+    const withResult = block.replace(note, note + "<result>report</result>");
+    expect(parseContinuationBlocks(withResult)).toEqual([expect.objectContaining({ timeLimit: false, agentMetadata: true })]);
+    const r = rig(); stopped(r);
+    expect(r.prove(withResult)).toEqual({ reason: "native_completion_source_mismatch" });
+  });
+
+  it("proves the measured status pair once", () => {
+    const r = rig(); stopped(r);
+    const result = r.prove(block);
+    expect(result).toHaveProperty("proof");
+    if ("proof" in result) expect(result.proof.commit()).toBe(true);
+    expect(r.prove(block, r.snapshot, undefined, "again")).toEqual({ reason: "native_completion_unproved" });
+  });
+  it.each(["completed", "killed", "failed"])("refuses the note when the SDK frame says %s", status => {
+    const r = rig(); stopped(r, "Bash", status);
+    expect(r.prove(block)).toEqual({ reason: "native_completion_unproved" });
+  });
+  it("still refuses a killed block without the note against a stopped frame", () => {
+    const r = rig(); stopped(r);
+    const plain = block.replace("\n" + note, "");
+    expect(parseContinuationBlocks(plain)).toEqual([expect.objectContaining({ status: "killed", timeLimit: false, agentMetadata: false })]);
+    expect(r.prove(plain)).toEqual({ reason: "native_completion_unproved" });
+  });
+  it.each([
+    ["a pending TaskStop", (r: ReturnType<typeof rig>) => r.registry.stopAttempt("stop", "fixture-bash")],
+    ["an interrupt window", (r: ReturnType<typeof rig>) => { r.registry.beginInterrupt(); }],
+    ["a wrapper stopTask", (r: ReturnType<typeof rig>) => r.registry.stopTask("fixture-bash")],
+  ] as const)("refuses the form after %s", (_name, stop) => {
+    const r = rig(); stopped(r, "Bash", frame.status, () => stop(r));
+    expect(r.prove(block)).toEqual({ reason: "native_completion_unproved" });
+  });
+  it.each(["Agent", "Monitor", "Workflow"] as const)("refuses the form on a %s run", source => {
+    const r = rig(); stopped(r, source);
+    expect(r.prove(block)).toEqual({ reason: "native_completion_source_mismatch" });
   });
 });

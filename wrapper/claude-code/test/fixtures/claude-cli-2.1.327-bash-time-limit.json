@@ -1,0 +1,11 @@
+{
+  "cli_version": "2.1.327",
+  "sdk_version": "0.3.327",
+  "record": "docs/evidence/claude/issue-1258/bash-time-limit-2026-11-30.md",
+  "block": "<task-notification>\n<task-id>fixture-bash</task-id>\n<tool-use-id>fixture-bash</tool-use-id>\n<output-file>/tmp/output</output-file>\n<status>killed</status>\n<summary>Background command \"probe killed by limit\" was stopped after reaching its background time limit</summary>\n<note>If the work in progress still needs it, start it again with `run_in_background` and a longer `timeout`. If it already had the longest `timeout` allowed, do not restart it. Either way, report that it was stopped.</note>\n</task-notification>",
+  "frame": {
+    "subtype": "task_notification",
+    "status": "stopped",
+    "summary": "Background command \"probe killed by limit\" was stopped after reaching its background time limit"
+  }
+}

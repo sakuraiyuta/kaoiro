@@ -82,6 +82,7 @@ export class ContinuationProofs {
         if (!run || run.uncertain || !run.source) return { reason: "native_source_unknown" };
         if (block.agentMetadata && run.source !== "Agent") return { reason: "native_completion_source_mismatch" };
         if (block.workflowMetadata && run.source !== "Workflow") return { reason: "native_completion_source_mismatch" };
+        if (block.timeLimit && run.source !== "Bash") return { reason: "native_completion_source_mismatch" };
         const cap = run.source === "Agent" ? this.#agentCompletion(block) : this.registry.byTask(block.taskId);
         sources.push({ taskId: run.taskId, runId: run.runId });
         const terminal = run.terminal;
@@ -90,7 +91,9 @@ export class ContinuationProofs {
         if (completed && run.source !== "Agent") {
           if (!terminal || !run.background || run.explicitStop || run.stops.size ||
               !run.callId || block.toolUseId !== run.callId || terminal.tool_use_id !== run.callId ||
-              block.status !== terminal.status || typeof terminal.output_file !== "string" || !terminal.output_file ||
+              // The CLI's time-limit block says killed where the SDK frame says stopped (CLI 2.1.327).
+              (block.timeLimit ? terminal.status !== "stopped" : block.status !== terminal.status) ||
+              typeof terminal.output_file !== "string" || !terminal.output_file ||
               block.outputFile !== terminal.output_file ||
               !nativeSummaryShown(String(terminal.summary), block.summary) || this.#completions.has(completionKey)) return { reason: "native_completion_unproved" };
         }

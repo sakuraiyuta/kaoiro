@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
 import { assertMonitorAdvicePosition, monitorNotifications } from "./fixtures/monitor_notifications.js";
+import { BASH_TIME_LIMIT_NOTE } from "../src/continuation_markers.js";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
 
 async function jsonlFiles(dir: string): Promise<string[]> {
@@ -27,7 +28,7 @@ const mask = (block: string) => block.replace(/<(task-id|tool-use-id|output-file
 function reportNotifications(items: Array<{ block: string }>, emit = console.error): void {
   try {
     const safe = items.map(({ block }) => {
-      const status = /<status>(completed|failed|stopped)<\/status>/.exec(block)?.[1]
+      const status = /<status>(completed|failed|stopped|killed)<\/status>/.exec(block)?.[1]
         ?? (block.includes("<status>") ? "other" : "absent");
       const event = block.includes("<event>")
         ? (block.includes("EVENT-697") ? "fixture-output" : "other") : "absent";
@@ -47,7 +48,7 @@ it("notification diagnostics tolerate an output failure", () => {
 
 // The built CLI constructs the real Host, transport, SDK and bundled CLI.
 // Only external provider/Phoenix services are fixtures; native text is never injected.
-it.each(["completion-response", "event-inform", "setting-absent", "gate-absent", "bash-idle", "monitor-fold", "bash-long-label", "monitor-long-label"] as const)(
+it.each(["completion-response", "event-inform", "setting-absent", "gate-absent", "bash-idle", "monitor-fold", "bash-long-label", "monitor-long-label", "bash-time-limit"] as const)(
   "native Monitor advice: %s", async mode => {
     const sdkPath = dirname(createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk"));
     const sdk = JSON.parse(await readFile(join(sdkPath, "package.json"), "utf8"));
@@ -61,7 +62,9 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
     }, cachedGrowthBookFeaturesAt: Date.now() }));
     const persistent = mode === "event-inform" || mode === "monitor-fold";
     // The CLI shortens a completion summary over 1,000 characters; 956 is the shortest Bash description that reaches it.
-    const bash = mode === "bash-idle" || mode === "bash-long-label", longLabel = mode === "bash-long-label" || mode === "monitor-long-label";
+    // The CLI stops a background Bash at its `timeout`; the task never releases its barrier in that mode.
+    const timeLimit = mode === "bash-time-limit";
+    const bash = mode === "bash-idle" || mode === "bash-long-label" || timeLimit, longLabel = mode === "bash-long-label" || mode === "monitor-long-label";
     const description = longLabel ? "d".repeat(bash ? 956 : 1200) : "fixture monitor";
     expect(description).not.toContain("characters truncated");
     let taskIssued = false, ownerIssued = false, sendIssued = false, searched = false, calls = 0, sendCallId = "";
@@ -101,7 +104,7 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
       } else if (!taskIssued && offered(source) && messages.includes("START-697")) {
         taskIssued = true;
         use = { name: source, input: { command: command("task", true), description,
-          ...(source === "Monitor" ? { persistent, timeout_ms: 60000 } : { run_in_background: true }) } };
+          ...(source === "Monitor" ? { persistent, timeout_ms: 60000 } : { run_in_background: true, ...(timeLimit ? { timeout: 2000 } : {}) }) } };
       } else if (mode === "monitor-fold" && taskIssued && !ownerIssued && offered("Bash") && messages.includes("OWNER-697")) {
         ownerIssued = true; use = { name: "Bash", input: { command: command("owner", false), description: "fixture live owner", timeout: 20000 } };
       } else if (taskIssued && !sendIssued && offered("mcp__kaoiro__send_to_agent") && messages.includes("<task-notification>")) {
@@ -175,7 +178,7 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
       input(1, "START-697");
       await wait(() => taskBarrier !== undefined && results().length === 1);
       if (mode === "monitor-fold") { input(3, "OWNER-697"); await wait(() => ownerBarrier !== undefined); }
-      taskBarrier!.writeHead(200); taskBarrier!.end("release"); taskBarrier = undefined;
+      if (!timeLimit) { taskBarrier!.writeHead(200); taskBarrier!.end("release"); taskBarrier = undefined; }
       if (mode === "monitor-fold") {
         // Native folds may be carried in a real tool result, without a new user transcript row.
         await wait(() => foldedBlocks.length > 0);
@@ -190,6 +193,10 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
         for (const { row, block } of notifications) {
           // monitor-fold builds its row from this same value, so the line checks nothing in that mode.
           expect(row.version).toBe(sdk.claudeCodeVersion);
+          if (timeLimit) {
+            expect(block).toContain("<status>killed</status>");
+            expect(/<note>([^<]*)<\/note>/.exec(block)?.[1]).toBe(BASH_TIME_LIMIT_NOTE);
+          }
           if (longLabel) expect(block).toMatch(/<summary>[^<]*\n\n\.\.\. \[\d+ characters truncated\] \.\.\.\n\n[^<]*<\/summary>/);
           if (!bash) {
             assertMonitorAdvicePosition(block, advice, mode !== "setting-absent" && mode !== "gate-absent");
