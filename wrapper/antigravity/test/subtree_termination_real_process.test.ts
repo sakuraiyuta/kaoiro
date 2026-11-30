@@ -113,6 +113,9 @@ setInterval(() => {}, 1_000);
   return { executable, selfPidFile, grandchildPidFile, grandchildReadyFile };
 }
 
+// Every test awaits `host.close()` in its `finally`: a host that is still
+// retiring can send a late SIGKILL, which the next test's process-wide
+// `process.kill` spy would record as its own.
 function hostHarness(
   agyPath: string,
   options: {
@@ -162,7 +165,7 @@ describe.skipIf(!isLinux)("Antigravity subtree termination against real processe
     } finally {
       forceKill(selfPid);
       forceKill(grandchildPid);
-      host.close();
+      await host.close();
       rmSync(root, { force: true, recursive: true });
     }
   }, 10_000);
@@ -196,7 +199,7 @@ describe.skipIf(!isLinux)("Antigravity subtree termination against real processe
     } finally {
       forceKill(selfPid);
       forceKill(grandchildPid);
-      host.close();
+      await host.close();
       rmSync(root, { force: true, recursive: true });
     }
   }, 10_000);
@@ -223,7 +226,7 @@ describe.skipIf(!isLinux)("Antigravity subtree termination against real processe
       expect(sigkillCalls).toEqual([]);
     } finally {
       killSpy.mockRestore();
-      host.close();
+      await host.close();
       rmSync(root, { force: true, recursive: true });
     }
   }, 10_000);
