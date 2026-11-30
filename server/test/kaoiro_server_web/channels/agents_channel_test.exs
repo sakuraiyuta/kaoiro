@@ -11,6 +11,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
   alias KaoiroServer.ConversationStates
   alias KaoiroServer.DeliveryStates
   alias KaoiroServer.HostRegistry
+  alias KaoiroServer.PermissionModes
   alias KaoiroServer.PlannedDisconnects
   alias KaoiroServer.SessionLifecycleEvents
   alias KaoiroServer.SessionPointers
@@ -686,8 +687,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     id
   end
 
-  test "bundled spawns ensure delivery, notify the runner, then record the pointer" do
-    engines = ~w(claude-code codex antigravity grok)
+  test "Claude spawns confirm the launch pointer before notifying the runner" do
+    engines = ~w(claude-code codex antigravity grok muse)
     host = "bundled-order"
     register_host(host, capabilities: engines)
     operator = join_as(:operator)
@@ -703,10 +704,13 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       :erlang.trace_pattern(mfa, true, [])
     end
 
+    fetch = {SessionPointers, :fetch, 1}
+    :erlang.trace_pattern(fetch, [{:_, [], [{:return_trace}]}], [])
+
     :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
 
     try do
-      for engine <- engines do
+      for engine <- [nil | engines] do
         assert_reply push(operator, "spawn", %{
                        "host_id" => host,
                        "engine" => engine,
@@ -716,16 +720,31 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                      :ok,
                      %{"agent_id" => id}
 
-        for expected <- calls do
-          assert_receive {:trace, ^pid, :call, actual}
-          assert actual == expected
+        [ensure, broadcast, record] = calls
+
+        order =
+          if engine in [nil, "claude-code"],
+            do: [ensure, record, fetch, :claude_pointer, broadcast],
+            else: [ensure, broadcast, record]
+
+        for expected <- order do
+          assert_receive message when elem(message, 0) == :trace and elem(message, 1) == pid
+
+          case message do
+            {:trace, ^pid, :call, actual} ->
+              assert actual == expected
+
+            {:trace, ^pid, :return_from, ^fetch, {:ok, %{engine: "claude-code"}}} ->
+              assert expected == :claude_pointer
+          end
         end
 
-        assert %{engine: ^engine} = SessionPointers.get(id)
+        expected_engine = engine || "claude-code"
+        assert %{engine: ^expected_engine} = SessionPointers.get(id)
       end
     after
       :erlang.trace(pid, false, [:call])
-      for mfa <- calls, do: :erlang.trace_pattern(mfa, false, [])
+      for mfa <- [fetch | calls], do: :erlang.trace_pattern(mfa, false, [])
     end
   end
 
@@ -1699,7 +1718,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     test "operator の set_permission_mode を wrapper topic へ relay し永続化する" do
       agent_id = "test.setperm-1"
-      put_agent(agent_id)
+      put_mode_status(agent_id, mode_capability(true))
       @endpoint.subscribe("wrapper:" <> agent_id)
       socket = join_as(:operator)
 
@@ -1712,6 +1731,136 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
       :ok = wait_until(fn -> KaoiroServer.PermissionModes.get(agent_id) == "plan" end)
       assert KaoiroServer.PermissionModes.get(agent_id) == "plan"
+    end
+
+    test "runtime mode support follows capability and legacy evidence" do
+      legacy = %{"permission_mode" => "default"}
+      supported = mode_capability(true)
+
+      cases = [
+        {"codex", supported, :ok},
+        {nil, legacy, :ok},
+        {nil, %{"permission" => %{"enforcement" => "mode"}}, :ok},
+        {"claude-code", %{}, :unsupported_permission_switch},
+        {nil, Map.merge(legacy, mode_capability(false)), :unsupported_permission_switch},
+        {nil, Map.merge(legacy, mode_capability(nil)), :unsupported_permission_switch},
+        {nil, Map.put(supported, "permission", %{"enforcement" => "os"}),
+         :unsupported_permission_switch},
+        {nil,
+         Map.put(supported, "permission_control", %{
+           "constraints" => %{"enforcement" => "advisory"}
+         }), :unsupported_permission_switch},
+        {"sample-engine", supported, :unsupported_permission_switch}
+      ]
+
+      operator = join_as(:operator)
+
+      for {{engine, ext, expected}, index} <- Enum.with_index(cases) do
+        id = "test.mode-runtime-#{index}"
+        if engine, do: seed_mode_pointer(id, engine)
+        put_mode_status(id, ext)
+        assert_mode_switch(operator, id, expected)
+      end
+    end
+
+    test "disconnect preserves mode evidence for its owner and resets it on rejoin" do
+      operator = join_as(:operator)
+
+      cases = [
+        {nil, mode_capability(true), :ok},
+        {"claude-code", %{}, :ok},
+        {"claude-code", mode_capability(false), :unsupported_permission_switch},
+        {"grok", %{}, :unsupported_permission_switch},
+        {nil, %{}, :unsupported_permission_switch}
+      ]
+
+      for {{engine, ext, expected}, index} <- Enum.with_index(cases) do
+        id = "test.mode-disconnect-#{index}"
+        if engine, do: seed_mode_pointer(id, engine)
+        wrapper = join_mode_wrapper(id)
+        assert_reply push(wrapper, "envelope", mode_status(id, ext)), :ok
+        notification = %{mode_status(id, %{}) | "type" => "permission_request"}
+        assert_reply push(wrapper, "envelope", notification), :ok
+        Process.unlink(wrapper.channel_pid)
+        monitor = Process.monitor(wrapper.channel_pid)
+        assert_reply leave(wrapper), :ok
+        assert_receive {:DOWN, ^monitor, :process, _, _}
+        assert %{"state" => "disconnected", "ext" => disconnected} = AgentStates.get_envelope(id)
+        refute Map.has_key?(disconnected, "session_capabilities")
+        assert_mode_switch(operator, id, expected)
+
+        rejoined = join_mode_wrapper(id)
+        assert_reply push(rejoined, "envelope", notification), :ok
+        assert_mode_switch(operator, id, :unsupported_permission_switch)
+        spoofed = %{mode_status(id, %{}) | "state" => "disconnected"}
+        assert_reply push(rejoined, "envelope", spoofed), :ok
+        assert_mode_switch(operator, id, :unsupported_permission_switch)
+      end
+    end
+
+    test "a Claude pointer by itself is still unknown to the live control" do
+      id = "test.mode-pointer-only"
+      seed_mode_pointer(id, "claude-code")
+      assert_mode_switch(join_as(:operator), id, :unknown_agent)
+    end
+
+    defp assert_mode_switch(operator, id, expected) do
+      :ok = @endpoint.subscribe("wrapper:" <> id)
+      previous = PermissionModes.get(id)
+
+      ref =
+        push(operator, "set_permission_mode", %{
+          "version" => "0",
+          "agent_id" => id,
+          "mode" => "plan"
+        })
+
+      if expected == :ok do
+        assert_reply ref, :ok
+        assert_broadcast "set_permission_mode", %{"mode" => "plan"}
+        assert :ok = wait_until(fn -> PermissionModes.get(id) == "plan" end)
+      else
+        reason = Atom.to_string(expected)
+        assert_reply ref, :error, %{reason: ^reason}
+        refute_broadcast "set_permission_mode", _
+        assert PermissionModes.get(id) == previous
+      end
+
+      @endpoint.unsubscribe("wrapper:" <> id)
+    end
+
+    defp mode_capability(value),
+      do: %{"session_capabilities" => %{"supports_permission_mode_switch" => value}}
+
+    defp mode_status(id, ext) do
+      %{
+        "version" => "0",
+        "agent_id" => id,
+        "persona" => %{"id" => "default"},
+        "ts" => "2026-11-30T00:00:00Z",
+        "type" => "state_change",
+        "state" => "waiting_input",
+        "payload" => %{},
+        "ext" => ext
+      }
+    end
+
+    defp put_mode_status(id, ext), do: AgentStates.put(mode_status(id, ext))
+
+    defp seed_mode_pointer(id, engine) do
+      SessionPointers.record(id, nil, "/home/user/proj", engine)
+      assert %{engine: ^engine} = SessionPointers.get(id)
+    end
+
+    defp join_mode_wrapper(id) do
+      {:ok, _, wrapper} =
+        KaoiroServerWeb.WrapperSocket
+        |> socket(nil, %{})
+        |> join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
+          "persona_id" => "default"
+        })
+
+      wrapper
     end
 
     test "viewer の set_permission_mode は forbidden" do
@@ -5701,22 +5850,48 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       @endpoint.subscribe("runner:" <> host_id)
       socket = join_as(:operator)
 
-      ref =
-        push(socket, "spawn", %{
-          "host_id" => host_id,
-          "persona" => "ao",
-          "cwd" => "/home/user/proj",
-          "engine" => "claude-code",
-          "permission_mode" => "plan"
-        })
+      params = %{
+        "host_id" => host_id,
+        "persona" => "ao",
+        "cwd" => "/home/user/proj",
+        "permission_mode" => "plan"
+      }
 
-      assert_reply ref, :ok, %{"agent_id" => agent_id}
-      assert_broadcast "spawn", payload
-      assert payload["permission_mode"] == "plan"
-      # Priority "explicit spawn wins over store": the spawn-time pick is
-      # recorded so the after_join push reinforces (not overwrites) it.
-      :ok = wait_until(fn -> KaoiroServer.PermissionModes.get(agent_id) == "plan" end)
-      assert KaoiroServer.PermissionModes.get(agent_id) == "plan"
+      for payload <- [Map.put(params, "engine", "claude-code"), params] do
+        ref = push(socket, "spawn", payload)
+        assert_reply ref, :ok, %{"agent_id" => agent_id}
+        assert_broadcast "spawn", %{"agent_id" => ^agent_id, "permission_mode" => "plan"}
+        assert :ok = wait_until(fn -> PermissionModes.get(agent_id) == "plan" end)
+      end
+    end
+
+    test "unsupported and oversized mode spawns do not relay or record a pick" do
+      host = "test.mode-rejected-spawn"
+      engines = ~w(codex antigravity grok muse)
+      register_host(host, capabilities: ["claude-code" | engines])
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+
+      base = %{
+        "host_id" => host,
+        "persona" => "ao",
+        "cwd" => "/home/user/proj",
+        "permission_mode" => "plan"
+      }
+
+      previous = PermissionModes.all()
+
+      for engine <- engines do
+        ref = push(operator, "spawn", Map.put(base, "engine", engine))
+        assert_reply ref, :error, %{reason: "unsupported_permission_switch"}
+      end
+
+      ref =
+        push(operator, "spawn", Map.put(base, "initial_prompt", String.duplicate("a", 131_073)))
+
+      assert_reply ref, :error, %{reason: "payload_too_large"}
+      refute_broadcast "spawn", _
+      assert PermissionModes.all() == previous
     end
 
     test "operator の spawn: 未知 permission_mode は payload に載せず 永続もしない" do

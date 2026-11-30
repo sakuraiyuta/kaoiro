@@ -67,6 +67,7 @@ defmodule KaoiroServer.AgentStates do
   alias KaoiroServer.TransportLimits
   alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.ExternalEngine
+  alias KaoiroServer.PermissionModes
 
   # Wrapper connections may be unauthenticated (dev mode), so cap the map
   # to keep fabricated agent_ids from growing memory without bound.
@@ -483,6 +484,11 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, {:get_envelope, agent_id})
   end
 
+  @doc false
+  def permission_mode_support(agent_id) do
+    GenServer.call(__MODULE__, {:permission_mode_support, agent_id})
+  end
+
   @doc """
   True when `agent_id` has an entry whose owning channel is still alive —
   i.e. a wrapper is currently connected for it (ADR-0024 D5). Used at
@@ -529,6 +535,7 @@ defmodule KaoiroServer.AgentStates do
       {:reply, {:error, :too_many_agents}, state}
     else
       existing = Map.get(agents, agent_id)
+      mode_support = permission_mode_support(envelope, existing, owner)
 
       envelope =
         existing
@@ -565,6 +572,7 @@ defmodule KaoiroServer.AgentStates do
       entry = %{
         envelope: envelope,
         owner: owner,
+        permission_mode: {:live, mode_support},
         # Preserve any accumulated projection; put only refreshes latest state.
         history: entry_field(existing, :history, []),
         ia: entry_field(existing, :ia, %{}),
@@ -639,7 +647,13 @@ defmodule KaoiroServer.AgentStates do
         disconnect = select_disconnect(entry.disconnect_intents, owner, state.now_ms.())
         derived = disconnected_envelope(envelope, ts, if(planned?, do: nil, else: disconnect))
 
-        updated = %{entry | envelope: derived, disconnect_intents: %{}}
+        {_, support} = Map.get(entry, :permission_mode, {:live, :unavailable})
+
+        updated =
+          entry
+          |> Map.put(:envelope, derived)
+          |> Map.put(:disconnect_intents, %{})
+          |> Map.put(:permission_mode, {:disconnected, support})
 
         updated =
           if ExternalEngine.external?(engine),
@@ -896,6 +910,16 @@ defmodule KaoiroServer.AgentStates do
       end
 
     {:reply, envelope, state}
+  end
+
+  def handle_call({:permission_mode_support, agent_id}, _from, state) do
+    result =
+      case state.agents do
+        %{^agent_id => entry} -> {:ok, Map.get(entry, :permission_mode, {:live, :unavailable})}
+        _ -> {:error, :unknown_agent}
+      end
+
+    {:reply, result, state}
   end
 
   def handle_call({:connected?, agent_id}, _from, state) do
@@ -1166,6 +1190,14 @@ defmodule KaoiroServer.AgentStates do
 
   defp preserve_owner_intents(%{owner: owner, disconnect_intents: intents}, owner), do: intents
   defp preserve_owner_intents(_existing, _owner), do: %{}
+
+  defp permission_mode_support(%{"type" => "state_change"} = envelope, _existing, _owner),
+    do: PermissionModes.support(envelope["ext"])
+
+  defp permission_mode_support(_envelope, %{owner: owner, permission_mode: {_, support}}, owner),
+    do: support
+
+  defp permission_mode_support(_envelope, _existing, _owner), do: :unavailable
 
   defp select_disconnect(intents, owner, now_ms) do
     Enum.find_value(@disconnect_precedence, DisconnectAttribution.default(), fn origin ->

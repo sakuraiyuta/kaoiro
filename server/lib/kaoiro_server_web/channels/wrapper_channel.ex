@@ -142,7 +142,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
          {:ok, persona_id} <- fetch_persona_id(params),
          :ok <- authorize_persona(persona_id),
          :ok <- reject_if_connected(agent_id),
-         {:ok, external_engine} <- SessionPointers.external_launch(agent_id) do
+         {:ok, pointer} <- SessionPointers.fetch(agent_id) do
+      launch_engine = if pointer, do: pointer.engine
+      external_engine = if ExternalEngine.external?(launch_engine), do: launch_engine
       _ = KaoiroServer.DeliveryPolicies.ensure(agent_id)
       {delivery, binding_token} = bind_delivery(agent_id, params)
 
@@ -244,6 +246,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        )
        |> assign(:persona_id, persona_id)
        |> assign(:transition_id, transition_id)
+       |> assign(:launch_engine, launch_engine)
        |> assign(:external_engine, external_engine)
        |> assign(:permission_sync_engine, permission_sync_engine)
        |> assign(:wrapper_token, nil)}
@@ -400,7 +403,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           :ok
       end
 
-      case !socket.assigns[:external_engine] &&
+      case socket.assigns[:launch_engine] == "claude-code" &&
              KaoiroServer.PermissionModes.get(socket.assigns.agent_id) do
         mode when is_binary(mode) ->
           # ADR-0015 (issue #208): flat `version` frame key. The live relay
