@@ -24,6 +24,27 @@ const textParts = (value: any): string[] => typeof value === "string" ? [value]
 const mask = (block: string) => block.replace(/<(task-id|tool-use-id|output-file|summary|event)>([\s\S]*?)<\/\1>/g,
   (_all, tag) => `<${tag}>MASKED</${tag}>`);
 
+function reportNotifications(items: Array<{ block: string }>, emit = console.error): void {
+  try {
+    const safe = items.map(({ block }) => {
+      const status = /<status>(completed|failed|stopped)<\/status>/.exec(block)?.[1]
+        ?? (block.includes("<status>") ? "other" : "absent");
+      const event = block.includes("<event>")
+        ? (block.includes("EVENT-697") ? "fixture-output" : "other") : "absent";
+      return `<task-notification><status>${status}</status><event>${event}</event></task-notification>`;
+    });
+    emit(JSON.stringify({ notification_count: safe.length, notifications: safe }));
+  } catch {
+    // Diagnostic failures must not replace the original assertion failure.
+  }
+}
+
+it("notification diagnostics tolerate an output failure", () => {
+  expect(() => reportNotifications([{ block: "<task-notification></task-notification>" }], () => {
+    throw Error("output unavailable");
+  })).not.toThrow();
+});
+
 // The built CLI constructs the real Host, transport, SDK and bundled CLI.
 // Only external provider/Phoenix services are fixtures; native text is never injected.
 it.each(["completion-response", "event-inform", "setting-absent", "gate-absent", "bash-idle", "monitor-fold", "bash-long-label", "monitor-long-label"] as const)(
@@ -165,14 +186,19 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
         expect(rootPromptIds.size).toBe(1);
         for (const { row } of notifications) expect(rootPromptIds.has(row.promptId)).toBe(false);
       }
-      for (const { row, block } of notifications) {
-        // monitor-fold builds its row from this same value, so the line checks nothing in that mode.
-        expect(row.version).toBe(sdk.claudeCodeVersion);
-        if (longLabel) expect(block).toMatch(/<summary>[^<]*\n\n\.\.\. \[\d+ characters truncated\] \.\.\.\n\n[^<]*<\/summary>/);
-        if (!bash) {
-          assertMonitorAdvicePosition(block, advice, mode !== "setting-absent" && mode !== "gate-absent");
-          expect(block.includes("<status>")).toBe(!persistent);
+      try {
+        for (const { row, block } of notifications) {
+          // monitor-fold builds its row from this same value, so the line checks nothing in that mode.
+          expect(row.version).toBe(sdk.claudeCodeVersion);
+          if (longLabel) expect(block).toMatch(/<summary>[^<]*\n\n\.\.\. \[\d+ characters truncated\] \.\.\.\n\n[^<]*<\/summary>/);
+          if (!bash) {
+            assertMonitorAdvicePosition(block, advice, mode !== "setting-absent" && mode !== "gate-absent");
+            expect(block.includes("<status>")).toBe(!persistent);
+          }
         }
+      } catch (error) {
+        reportNotifications(notifications);
+        throw error;
       }
       await wait(() => sendIssued && toolResults.some(result => (result as { tool_use_id?: string }).tool_use_id === sendCallId));
       const refusal = process.env.KAOIRO_TEST_MONITOR_EXPECT_REFUSAL === "1";
