@@ -14,8 +14,11 @@ The contract that follows from it is in
 The measurements ran on 2026-11-30 against develop
 `5a343a4c3635dcdd83ad11e96ba0986d9755df3d` (SDK 0.3.327 / CLI 2.1.327). A
 scripted provider ran on loopback with no network, so no request reached a
-real model. Each run started a background Bash with `timeout: 2000` whose
-command never finished.
+real model. Two probes were used. A send probe ran the wrapper and tried a
+send from the notification turn (runs K1, K2, C1 and C2 below). A frame probe
+ran one stopped command alone and compared the SDK frames with the block the
+CLI wrote. Every stopped run used a background Bash running `sleep 25` with
+`timeout: 2000`.
 
 ## The notification
 
@@ -33,14 +36,16 @@ The fields are, in this order, and there is nothing else:
 If the work in progress still needs it, start it again with `run_in_background` and a longer `timeout`. If it already had the longest `timeout` allowed, do not restart it. Either way, report that it was stopped.
 ```
 
-The block has no `result`. The captured block, with only the task, call and
-output file values replaced, is the fixture
+The block has no `result`. The block captured in run K1, with only the task,
+call and output file values replaced, is the fixture
 `wrapper/claude-code/test/fixtures/claude-cli-2.1.327-bash-time-limit.json`.
 
 ## The SDK frames
 
-For the same task the SDK reported `task_started`, then `task_updated` with
-`patch.status` `killed`, then `task_notification` with `status` `stopped`. The
+These frames come from the frame probe's one run, whose block had the same
+summary and note. For that task the SDK reported `task_started`, then
+`task_updated` with `patch.status` `killed`, then `task_notification` with
+`status` `stopped`. The
 `task_notification` frame's `summary`, `output_file`, `tool_use_id` and
 `task_id` equal the block's. Its keys were `output_file`, `run_id`,
 `session_id`, `status`, `subtype`, `summary`, `task_id`, `tool_use_id`, `type`
@@ -51,8 +56,8 @@ against `stopped`.
 
 | Run | Condition | Send from the notification turn | Host line |
 |---|---|---|---|
-| K1, K2 | background Bash stopped at its time limit | refused (`unbound_tool_call`), 0 messages sent | `native continuation refused: native_notification_malformed` |
-| C1, C2 (control) | the same Bash completing normally | accepted, 1 message sent | none |
+| K1, K2 | background `sleep 25` with `timeout: 2000`, stopped at the time limit | refused (`unbound_tool_call`), 0 messages sent | `native continuation refused: native_notification_malformed` |
+| C1, C2 (control) | background `sleep 2` with no `timeout`, completed normally | accepted, 1 message sent | none |
 
 The parser read the `note` as Agent metadata and refused the block for lacking
 a `result`. Had it returned the block, the proof would still have refused it,
