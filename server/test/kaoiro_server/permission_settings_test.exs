@@ -1910,4 +1910,89 @@ defmodule KaoiroServer.PermissionSettingsTest do
     assert entry.control.rolled_back_to == nil
     assert entry.next == %{revision: 1, requested: requested}
   end
+
+  # issue #1297: the wire literals below are shared verbatim with
+  # wrapper/codex/test/cli_permission_sync_composition.test.ts (S0, P1, P2,
+  # P1', S1, S2), so each boundary checks the exact payload the other produces.
+  describe "revision 0 raw drift between launches (issue #1297)" do
+    @dfa_false %{"sandbox" => "danger-full-access", "network_access" => false}
+    @constraints %{"approval" => "never", "enforcement" => "os"}
+    @observation %{
+      "revision" => 0,
+      "requested" => @dfa_false,
+      "execution_id" => "exec-1297",
+      "session_id" => "issue-1297-thread",
+      "turn_id" => "turn-1",
+      "permission" => %{
+        "sandbox" => "danger-full-access",
+        "approval" => "never",
+        "enforcement" => "os"
+      },
+      "network_access" => true
+    }
+    @p1 %{
+      "revision" => 0,
+      "requested" => @dfa_false,
+      "constraints" => @constraints,
+      "status" => "pending"
+    }
+    @p2 Map.merge(@p1, %{
+          "status" => "applied",
+          "submitted" => @observation,
+          "effective" => @observation
+        })
+    @p1_unfixed put_in(@p1, ["requested", "network_access"], true)
+
+    defp wire_sync(entry) do
+      {control, next} = PermissionSettings.sync_view(entry)
+
+      %{
+        "control" => control,
+        "next" => %{"revision" => next.revision, "requested" => wire_pair(next.requested)}
+      }
+    end
+
+    defp wire_pair(%{sandbox: sandbox, network_access: network_access}),
+      do: %{"sandbox" => sandbox, "network_access" => network_access}
+
+    test "a first-spawn seed syncs as S0", %{server: server} do
+      agent_id = "drift.seed"
+      seed_baseline(server, agent_id, %{"requested" => @dfa_false})
+
+      assert wire_sync(PermissionSettings.get(agent_id, server)) == %{
+               "control" => @p1,
+               "next" => %{"revision" => 0, "requested" => @dfa_false}
+             }
+    end
+
+    test "the aligned report confirms and syncs as S2", %{server: server} do
+      agent_id = "drift.aligned"
+      seed_baseline(server, agent_id, %{"requested" => @dfa_false})
+
+      assert :not_confirmed ==
+               PermissionSettings.record_observation(agent_id, "codex", @p1, server)
+
+      assert {:confirmed, %{engine: "codex", effective: @observation}} ==
+               PermissionSettings.record_observation(agent_id, "codex", @p2, server)
+
+      assert wire_sync(PermissionSettings.get(agent_id, server)) == %{
+               "control" => Map.put(@p1, "last_effective", @observation),
+               "next" => %{"revision" => 0, "requested" => @dfa_false}
+             }
+    end
+
+    test "the unaligned report fails and syncs as S1", %{server: server} do
+      agent_id = "drift.unaligned"
+      seed_baseline(server, agent_id, %{"requested" => @dfa_false})
+
+      assert :not_confirmed ==
+               PermissionSettings.record_observation(agent_id, "codex", @p1_unfixed, server)
+
+      assert wire_sync(PermissionSettings.get(agent_id, server)) == %{
+               "control" =>
+                 Map.merge(@p1, %{"status" => "failed", "reason" => "policy_mismatch"}),
+               "next" => %{"revision" => 0, "requested" => @dfa_false}
+             }
+    end
+  end
 end

@@ -1,7 +1,7 @@
 ---
 title: Permission state contract
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-11-30
 description: The ext.permission two-axis model and the requested/submitted/effective state machine for a permission change.
 ---
 
@@ -124,6 +124,19 @@ an effective observation. Before the first execution, publish that baseline with
 `status=pending`, no submitted/effective observation, and no permission audit
 transition. A supporting wrapper sends the control state on every state change.
 For engines without this capability, the legacy startup display is unchanged.
+
+On the sync-capable path, a Codex wrapper process puts `permission_control`
+only on envelopes it builds after it has applied its first valid
+`permission_sync` in that process; the control is omitted before that, and the
+flag is never reset for the process lifetime. A reconnect resend reuses the
+stored envelope's ext unchanged. When that first sync is a revision 0 pending
+whose sandbox, sandbox-aware network access and approval equal the launch
+baseline, and the wrapper's `latest` is still that revision 0 pending
+baseline, the wrapper adopts the server's raw pair. A newer revision accepted
+earlier is kept. A snapshot relaunch carries the observed effective network
+value, so without this rule a raw-only drift from the server's stored revision
+0 pair would be recorded as `policy_mismatch` and block the next launch
+([issue #1297](https://github.com/sakuraiyuta/kaoiro/issues/1297)).
 
 | Event | State of latest request | Effective publication |
 |---|---|---|

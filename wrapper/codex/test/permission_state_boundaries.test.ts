@@ -129,6 +129,9 @@ async function createHarness(options: {
     queueMicrotask(() => f.terminal());
   } });
   const { host } = f;
+  // A sync-capable host dispatches only after its join sync; supply the
+  // explicit empty sync so the projection is published as in production.
+  host.applyPermissionSync({ version: "0", control: null, next: null });
   cleanups.push(async () => {
     host.close();
     releaseCleanupWait();
