@@ -326,3 +326,103 @@ it("retires a pre-start sync failure through the real CLI and allows delivery tw
     await vi.waitFor(()=>expect(transport.pushes.some(p=>p.event==="delivery_ack"&&p.payload.delivery_seq===2)).toBe(true));
   }finally{host?.close();await running;}
 });
+
+// issue #1297: the literals below are shared verbatim with
+// server/test/kaoiro_server/permission_settings_test.exs (S0, P1, P2, S1, S2).
+describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
+  const threadId = "issue-1297-thread";
+  const dfaFalse = { sandbox: "danger-full-access", network_access: false };
+  const constraints = { approval: "never", enforcement: "os" };
+  const p1 = { revision: 0, requested: dfaFalse, constraints, status: "pending" };
+  const observation = (executionId: string) => ({
+    revision: 0, requested: dfaFalse, execution_id: executionId, session_id: threadId, turn_id: "turn-1",
+    permission: { sandbox: "danger-full-access", approval: "never", enforcement: "os" }, network_access: true,
+  });
+  const syncOf = (control: object) => ({ version: "0", control, next: { revision: 0, requested: dfaFalse } });
+  const s0 = syncOf(p1);
+  const s1 = syncOf({ ...p1, status: "failed", reason: "policy_mismatch" });
+  const s2 = syncOf({ ...p1, last_effective: observation("exec-1297") });
+  const relaunch: WrapperConfig = { ...config, sandbox: "danger-full-access", network_access: true };
+
+  function startCli(root: string) {
+    const turns: { params?: Record<string, unknown> }[] = [];
+    let host: CodexHost | undefined;
+    const running = runCodexCli({
+      parseCliArgs: () => ({ configPath: "test" }),
+      loadConfig: () => ({ ...relaunch }),
+      createServerLink,
+      createHost: (hostConfig, options) => {
+        const f = appServerHostFixture({ ...options, permissionRolloutRoot: root,
+          startupRateLimitResolver: async () => new Map() }, hostConfig, true, { autoRun: false, threadId,
+          onTurnStart: (request) => {
+            turns.push(request as { params?: Record<string, unknown> });
+            writeFileSync(join(root, `rollout-${threadId}.jsonl`), JSON.stringify({ type: "turn_context",
+              payload: { turn_id: "turn-1", approval_policy: "never", sandbox_policy: { type: "danger-full-access" } } }) + "\n");
+            queueMicrotask(() => f.terminal());
+          } });
+        host = f.host;
+        return host;
+      },
+    });
+    const controls = () => transport.pushes
+      .filter(push => push.event === "envelope" && push.payload.type === "state_change")
+      .map(push => push.payload.ext?.permission_control);
+    return { turns, running, controls, get host() { return host; } };
+  }
+
+  async function join_(cli: ReturnType<typeof startCli>): Promise<void> {
+    await vi.waitFor(() => expect(transport.joinReceivers.get("ok")).toBeTypeOf("function"));
+    transport.joinReceivers.get("ok")?.({ permission_sync: true });
+    emit("persona_prompt", { prompt: "system prompt" });
+    await vi.waitFor(() => expect(cli.host).toBeDefined());
+  }
+
+  it("publishes no control before the sync and runs the first command with the server's raw pair", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kaoiro-codex-1297-"));
+    transport.pushes = [];
+    const cli = startCli(root);
+    try {
+      await join_(cli);
+      await vi.waitFor(() => expect(cli.controls().length).toBeGreaterThan(0));
+      expect(cli.controls().every(control => control === undefined)).toBe(true);
+
+      emit("permission_sync", s0);
+      await vi.waitFor(() => expect(cli.controls().filter(Boolean)[0]).toEqual(p1));
+
+      emit("instruction", { text: "first command" });
+      await vi.waitFor(() => expect(cli.turns).toHaveLength(1));
+      expect(cli.turns[0]!.params?.sandboxPolicy).toEqual({ type: "dangerFullAccess" });
+      expect(cli.turns[0]!.params?.approvalPolicy ?? "never").toBe("never");
+      await vi.waitFor(() => expect(cli.controls().filter(Boolean).at(-1)).toMatchObject({ status: "applied" }));
+      const applied = cli.controls().filter(Boolean).at(-1);
+      const executionId = applied.submitted.execution_id;
+      expect(applied).toEqual({ ...p1, status: "applied",
+        submitted: observation(executionId), effective: observation(executionId) });
+      expect(cli.controls().filter(Boolean).every(control => control.requested.network_access === false)).toBe(true);
+    } finally {
+      closeCli(cli.host, cli.running);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([["S2", true], ["S1", false]] as const)("a fresh process given %s dispatches the first command: %s", async (name, dispatches) => {
+    const root = await mkdtemp(join(tmpdir(), "kaoiro-codex-1297-"));
+    transport.pushes = [];
+    const cli = startCli(root);
+    try {
+      await join_(cli);
+      emit("permission_sync", name === "S2" ? s2 : s1);
+      emit("instruction", { text: "first command" });
+      if (dispatches) {
+        await vi.waitFor(() => expect(cli.turns).toHaveLength(1));
+      } else {
+        await vi.waitFor(() => expect(transport.pushes.some(push => push.event === "envelope" &&
+          push.payload.type === "state_change" && push.payload.state === "waiting_permission")).toBe(true));
+        expect(cli.turns).toHaveLength(0);
+      }
+    } finally {
+      closeCli(cli.host, cli.running);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

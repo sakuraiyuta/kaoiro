@@ -26,6 +26,10 @@ export type PermissionState = {
   lastEffective: PermissionObservation | null;
   appliedRevisions: ReadonlySet<number>;
   blocked: { revision: number; reason: string } | null;
+  /** True once this process has applied a permission_sync. Never reset:
+   * an unsynced launch baseline must not reach the server, which would
+   * record a raw drift as a policy mismatch (issue #1297). */
+  syncApplied: boolean;
 };
 
 export type PermissionProjection = {
@@ -92,6 +96,7 @@ export function createPermissionState(
     lastEffective: null,
     appliedRevisions: new Set(),
     blocked: null,
+    syncApplied: false,
   };
 }
 
@@ -119,6 +124,32 @@ function acceptsControl(
   const currentProgress = permissionControlProgress(current.status);
   const incomingProgress = permissionControlProgress(incoming.status);
   return incomingProgress > currentProgress;
+}
+
+function sameEffectivePermission(
+  left: PermissionSelection["requested"],
+  right: PermissionSelection["requested"],
+): boolean {
+  return left.sandbox === right.sandbox &&
+    effectiveNetworkAccess(left.sandbox, left.network_access) ===
+      effectiveNetworkAccess(right.sandbox, right.network_access) &&
+    left.approval === right.approval;
+}
+
+/** The first sync may replace a launch baseline whose raw pair differs from
+ * the server's revision 0 only in a way that enforces the same policy. A
+ * snapshot relaunch carries the observed network value, so the raw toggle
+ * can drift from the server's stored baseline (issue #1297). */
+function adoptsLaunchBaseline(
+  state: PermissionState,
+  incoming: PermissionControlExt,
+): boolean {
+  const current = state.latest;
+  return !state.syncApplied && current !== null &&
+    current.revision === 0 && incoming.revision === 0 &&
+    permissionControlProgress(current.status) ===
+      permissionControlProgress(incoming.status) &&
+    sameEffectivePermission(current.requested, incoming.requested);
 }
 
 /** The only permitted source of a lower next selection is the server's
@@ -193,21 +224,23 @@ export function applyPermissionSyncState(
 ): PermissionState {
   if (!state.syncSupported) return state;
   if (message.control === null) {
+    const synced = { ...state, syncApplied: true };
     if (message.next === null) {
       return state.latest === null || state.latest.revision === 0
         ? {
-            ...state,
+            ...synced,
             hasControl: true,
             latest: pendingControl(state.next, state.lastEffective),
           }
-        : state;
+        : synced;
     }
-    return state;
+    return synced;
   }
 
   const incoming = message.control;
   const previousLatestRevision = state.latest?.revision ?? 0;
-  const acceptsIncoming = acceptsControl(state.latest, incoming);
+  const acceptsIncoming = acceptsControl(state.latest, incoming) ||
+    adoptsLaunchBaseline(state, incoming);
   const latest = acceptsIncoming ? incoming : state.latest;
   const history = acceptsIncoming ? retainHistory(state, incoming) : {
     lastEffective: state.lastEffective,
@@ -230,6 +263,7 @@ export function applyPermissionSyncState(
 
   return {
     ...state,
+    syncApplied: true,
     hasControl: true,
     latest,
     next,
@@ -401,7 +435,7 @@ export function projectPermissionState(state: PermissionState): PermissionProjec
   const observation = current?.observation ?? null;
   const currentOwnsLatest = current !== null && state.latest !== null &&
     samePermissionSelection(current.submission, state.latest);
-  const control = state.latest === null
+  const control = state.latest === null || (state.syncSupported && !state.syncApplied)
     ? null
     : currentOwnsLatest
       ? projectCurrent(state.latest, current!, state.lastEffective)
