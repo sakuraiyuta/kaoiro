@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-10-18
+last_updated: 2026-11-30
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -71,10 +71,15 @@ the guidance line.
 
 | source | trigger | path |
 |---|---|---|
-| peer wrapper | SDK turn ended with `is_error` while an inter-agent injection in that turn remained unanswered | Send directly through ServerLink to the conversation origin (no broker approval because it bypasses the model); route as a normal `inter_agent_message`. |
+| peer wrapper | A turn with unanswered ordinary peer input fails or is discarded before execution | Send through ServerLink to the conversation origin as a normal `inter_agent_message`, without invoking the model or broker. |
 | server | wrapper channel terminated | Synthesize `code=reconnecting` for a planned cycle or `code=disconnected` otherwise. A terminal notice repeats the validated `origin` / `reason`, then pushes to every other participant in each conversation of that wrapper. |
 | server (preflight) | `envelope` send addressed to a `to` that is known but unexpectedly disconnected, with no active planned intent | Reject the `envelope` push itself with `reason=disconnected` and optional `disconnect {origin, reason}` before `ConversationStates.record_message` (issue #257) — without this, the disconnect that would ever trigger the notice above already fired (or never will while `to` stays down), so no notice follows and the send would silently drop. The sending wrapper maps the synchronous reject to the same structured `peer_error.code=disconnected` as the async notice. |
 | receiver wrapper | AC9 discarded a stale/duplicate turn (issue #212 defect 3) | Send directly through ServerLink to the discarded envelope's sender, except when that envelope is itself an error notice or the conversation is already closed (next section). |
+
+An incoming envelope with a non-null `payload.error` is a notice. A matching
+waiter can consume it, or it can reach the model through normal delivery.
+Processing or discarding that notice creates no wrapper failure obligation.
+Ordinary inputs in the same turn can still produce their own failure notices.
 
 ### `stale_turn` notice structure (issue #212 defect 3)
 
@@ -88,8 +93,8 @@ see [reply basis](reply-basis.md#internal-notice-exception).
 Send the notice when AC9 rejects a stale turn, but not unconditionally:
 
 - **If the target envelope already has `payload.error`** (it is itself a
-  notice), replying with another notice could bounce forever between two
-  skewed counters. Excluding notices bounds the exchange to one message.
+  notice), exclude it from automatic notice generation for both stale discard
+  and turn failure. This prevents a wrapper-generated notice from bouncing.
 - **If the target conversation is already `closed`**. A late message for a
   closed conversation differs from a stale turn in a live conversation; the
   sender has already (or will on its next send) receive `conversation_closed`

@@ -1339,6 +1339,64 @@ describe("room_changed status notice and room_mismatch (issue #537)", () => {
 });
 
 describe("pending-injection error notices (issue #131, turn-scoped resolveTurnEnd)", () => {
+  it.each([
+    ["v1", "rate_limit"],
+    ["legacy", "interrupted"],
+  ] as const)("stops a %s %s notice from bouncing", async (mode, code) => {
+    const { tool: origin } = makeTool("peer.agent");
+    const sent: Envelope[] = [];
+    const recipient = new InterAgentTool({
+      config: configFor("self.agent"),
+      getState: () => "thinking",
+      replyBasisMode: () => mode,
+      send: (envelope) => sent.push(envelope),
+    });
+    const cid = "bounce";
+    const request = inboundEnvelope(cid, "request");
+    const error = classifyInterAgentError(
+      code === "rate_limit" ? { detail: "rate limit" } : { reason: code },
+    );
+    origin.observeInbound(cid, 2);
+    expect((await recipient.receiveInbound(request)).inject).toBe(true);
+    notePending(recipient, request);
+    const [notice] = resolveTurn(recipient, [cid], error);
+    expect(notice!.payload).toMatchObject({ turn_number: 3, error: { code } });
+    recipient.sendInternalNotice(notice!);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.payload.delivery_intent).toBeUndefined();
+    expect(sent[0]!.payload.notice_type).toBe(
+      mode === "v1" ? "turn_failure" : undefined,
+    );
+
+    expect((await origin.receiveInbound(sent[0]!)).inject).toBe(true);
+    notePending(origin, sent[0]!);
+    expect(resolveTurn(origin, [cid], error)).toEqual([]);
+  });
+
+  it.each([true, false])("keeps a mixed batch's ordinary input (notice first: %s)", (noticeFirst) => {
+    const { tool } = makeTool("self.agent");
+    const error = classifyInterAgentError({ reason: "interrupted" });
+    const ordinary = inboundEnvelope("mixed");
+    ordinary.payload.error = null;
+    const notice = inboundEnvelope("mixed", "inform", error);
+    const batch = noticeFirst ? [notice, ordinary] : [ordinary, notice];
+    for (const envelope of batch) notePending(tool, envelope);
+    notePending(tool, inboundEnvelope("notice-only", "inform", error));
+
+    expect(resolveTurn(tool, ["mixed", "notice-only"], error)).toMatchObject([
+      { payload: { conversation_id: "mixed", to: "peer.agent", error } },
+    ]);
+  });
+
+  it("lets a later token register a regular input after a notice", () => {
+    const { tool } = makeTool("self.agent");
+    const error = classifyInterAgentError({ reason: "interrupted" });
+    notePending(tool, inboundEnvelope("shared", "inform", error), "first");
+    notePending(tool, inboundEnvelope("shared"), "later");
+    expect(resolveTurn(tool, ["shared"], error, "first")).toEqual([]);
+    expect(resolveTurn(tool, ["shared"], error, "later")).toHaveLength(1);
+  });
+
   it("server turn-0 status creates no failure notice or turn history; a later peer turn remains actionable", async () => {
     const { tool } = makeTool("self.agent");
     const status = inboundEnvelope("cid-status", "inform", undefined, "server");

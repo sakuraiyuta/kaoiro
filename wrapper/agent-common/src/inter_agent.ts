@@ -1441,14 +1441,8 @@ export class InterAgentTool {
       // this issue. Two cases are deliberately exempt from generating a
       // notice, both to keep the notice mechanism from becoming its own
       // new silent-loop / silent-drop hazard:
-      //  - `payload.error`: this envelope IS ITSELF a peer_error / stale_
-      //    turn notice. Replying to a notice with another notice would let
-      //    two desynced wrappers ping-pong indefinitely — advancing the
-      //    turn_number on each hop does NOT bound this on its own, since
-      //    staleness is judged against the RECEIVER's own track, not
-      //    however far the sender's number has climbed. Exempting notices
-      //    from ever triggering a further notice caps any exchange at one
-      //    round trip, structurally, not "usually".
+      //  - `payload.error`: error notices cannot trigger another automatic
+      //    notice on stale discard or turn failure (see notePendingInjection).
       //  - `track.closed`: a stale delivery on an ALREADY-closed track is a
       //    late arrival after the conversation legitimately ended, not a
       //    desynced-but-still-live one — the sender already has (or will
@@ -1603,7 +1597,8 @@ export class InterAgentTool {
     return { consumed: false, inject: true, mode };
   }
 
-  /** Records the turn-failure notice obligation for an input the SDK owns.
+  /** Records the turn-failure notice obligation for an ordinary peer input.
+   *  Incoming error notices and server status messages carry no obligation.
    *  Claude registers at root input start or a matched fold hook; a queued
    *  priority lease has no obligation yet. Other adapters may register at
    *  dispatch, but no caller may replace an unresolved CID owned by another
@@ -1613,6 +1608,7 @@ export class InterAgentTool {
     coverage?: { incarnation: string; generation: string; batchId: string }): boolean {
     const payload = envelope.payload as Partial<InterAgentMessagePayload>;
     if (envelope.agent_id === "server" && payload.turn_number === 0) return false;
+    if (payload.error != null) return false;
     if (typeof payload.conversation_id !== "string") return false;
     const existing = this.#pendingInjections.get(payload.conversation_id);
     // A later input may be queued while the current owner is live. The
@@ -1824,11 +1820,10 @@ export class InterAgentTool {
    *  On success (`error` omitted) each entry is simply cleared — the model
    *  had its turn to reply and chose not to, which is not itself an error
    *  worth surfacing. On failure, one error-notice envelope is built and
-   *  returned PER unresolved cid in the batch — issue #211 段階3 direction 2
-   *  (クロエ裁定): the wrapper does not know which ONE message in a coalesced
-   *  batch caused the turn to fail, so every peer whose message was bundled
-   *  into it gets its own peer_error notice, addressed back to ITS own
-   *  sender. This fan-out is a deliberate, documented tradeoff of coalescing
+   *  returned per CID with an unanswered ordinary input in the batch.
+   *  Incoming notices carry no such obligation. The wrapper cannot identify
+   *  which message caused the failure, so it sends each notice to the sender
+   *  recorded for the CID. This fan-out is a tradeoff of coalescing
    *  (docs/reference/inter-agent/send-and-wait.md「保留メッセージの合流」) — trading fewer turns
    *  for a wider blast radius on a single turn-level failure, not an
    *  oversight. Each notice: kind="inform" (no new enum value), meta.done=
