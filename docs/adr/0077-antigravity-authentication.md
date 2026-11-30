@@ -19,6 +19,16 @@ access through third-party software and distinguish administrator-governed
 Cloud offerings. The operator deferred AI Studio key support pending
 clarification of the business API key provision.
 
+The Antigravity team confirmed this boundary in
+[antigravity-cli#1802](https://github.com/google-antigravity/antigravity-cli/issues/1802#issuecomment-7276404256)
+(2026-11-30). A setup where another agent sends prompts to `agy acp` is not
+supported on a consumer personal sign-in. Google Cloud credentials or a
+Gemini API key remain the supported path, and no consumer-plan exception is
+committed. The record is on
+[issue #1261](https://github.com/sakuraiyuta/kaoiro/issues/1261), and Gemini
+API key support stays deferred in
+[issue #1333](https://github.com/sakuraiyuta/kaoiro/issues/1333).
+
 ## Consequences
 
 The runner checks the declaration, environment markers and accessibility of
