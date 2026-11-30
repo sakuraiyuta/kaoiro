@@ -1096,6 +1096,7 @@ describe("wrapper inputs with text attachments", () => {
     ["a task notification", NOTE_TEXT()],
     ["a recorded peer hand-back hook", recordedPeer.hook],
     ["the hand-back content", recordedPeer.row.message.content],
+    ["the rendering one character short", "[file: a.txt]\nA\nINSTR-1258 read it".slice(0, -1)],
   ])("gives no owner to %s during that turn and keeps the ambiguity stop", async (_name, foreign) => {
     const rig = attachedRig("INSTR-1258 read it", [textFile("a.txt", "A")], "[file: a.txt]\nA\nINSTR-1258 read it", async c => {
       await prompt(c, "F", foreign);
