@@ -411,6 +411,16 @@ export function nativeUnavailableMessage(reason: NativeUnavailableReason): strin
     "relaunch the wrapper to restore native coordination";
 }
 
+/** The `UserPromptSubmit` prompt the pinned CLI (2.1.327) gives for array
+ * content with two or more text blocks: the text blocks in order, joined by a
+ * newline, the whole trimmed. Undefined for any other content, which keeps the
+ * per-block rule. */
+export function renderedTextPrompt(content: SDKUserMessage["message"]["content"]): string | undefined {
+  if (typeof content === "string") return undefined;
+  const texts = content.flatMap(block => block.type === "text" ? [block.text] : []);
+  return texts.length >= 2 ? texts.join("\n").trim() : undefined;
+}
+
 interface YieldCutReservation {
   ownerToken: string;
   sessionId: string;
@@ -2650,7 +2660,8 @@ export class AgentHost implements EngineAdapter {
     const wrapperContent = active?.kind !== "sdk_notification" ? active?.message.message.content : undefined;
     const wrapperMatch = active !== null && active.kind !== "sdk_notification" &&
       ((typeof wrapperContent === "string" && wrapperContent === input.prompt) ||
-        (Array.isArray(wrapperContent) && wrapperContent.some(block => block.type === "text" && block.text === input.prompt)));
+        (Array.isArray(wrapperContent) && (wrapperContent.some(block => block.type === "text" && block.text === input.prompt) ||
+          renderedTextPrompt(wrapperContent) === input.prompt)));
     const notifications = parseNotificationPrompt(input.prompt);
     const candidates = notifications?.map((item) => this.#notificationCandidates.get(item.taskId));
     const notificationMatch = !this.#options.nativeContinuations && notifications !== null && candidates !== undefined &&
