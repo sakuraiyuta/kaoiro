@@ -39,7 +39,7 @@ reset 中継(ADR-0023/0024/0036)、ペルソナ pack の集約 SoT 配信(ADR-00
 | `SessionPointers` | agent ごとの最新 `session_id` と最後の実効設定 snapshot(ADR-0014、restart-surviving) |
 | `SessionStarts` / `ClearWatermarks` | 現行 session の開始点と IA 表示 watermark(issue #106、restart-surviving) |
 | `SessionResets` | `/new`・`/clear` の pending lock SSOT と two-phase 完了(ADR-0036 F6/F7) |
-| `PermissionModes` | operator が最後に選んだ `permission_mode`(issue #58、restart-surviving) |
+| `PermissionModes` | Most recent accepted operator `permission_mode` choice per agent. The server replays it for recorded Claude engines on join ([issue #1271](https://github.com/sakuraiyuta/kaoiro/issues/1271), restart-surviving) |
 | `ConversationStates` / `IngressOrder` | エージェント間メッセージの会話追跡(in-memory)と、clear 境界・IA ingress 用の順序採番(restart-surviving)。IA 履歴の正本は wrapper ホスト sidecar([ADR-0051](../docs/adr/0051-history-restart-resilience.md)) |
 | `HostRegistry` | 稼働中ホストと persona trust policy + cwd allow-list(ADR-0023 / ADR-0031) |
 | `PersonaAssets` / `PersonaWatcher` | persona pack の取り込み・manifest 生成と zip 変更の auto-watch(ADR-0029) |

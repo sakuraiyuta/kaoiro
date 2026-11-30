@@ -239,7 +239,9 @@ approval without the host-fixed label. If an observation contradicts a constrain
 show the observed value and a contract-violation error rather than concealing it
 behind the fixed label.
 
-The dashboard must not infer Claude mode switching from absent permission data.
+### Claude mode switching
+
+The dashboard requires affirmative evidence for Claude mode switching.
 Show the six-mode picker when `supports_permission_mode_switch` is true, even
 before any mode metadata exists; show the current mode as unknown until reported.
 An explicit false hides the picker. Only when the capability is absent may a
@@ -257,8 +259,16 @@ wrapper without the new capability also hides it until affirmative mode metadata
 arrives; upgrade that wrapper to make the picker available before its first turn.
 This producer must ship with the dashboard gate, so launching or restoring
 without an explicit mode and without sending input still leaves a usable mode
-picker. The existing command's validation, authorization and SDK mode semantics
-remain unchanged. The independent
+picker. The server uses the wrapper's mode-axis evidence when validating a
+`set_permission_mode` request. It retains the latest state report's evidence
+for the same connection, including across a server-observed disconnect.
+Without affirmative evidence it refuses the request, except for an existing
+disconnected agent with no evidence and a recorded Claude launch engine.
+An explicit refusal takes precedence. For an eligible disconnected agent the
+saved choice is used at the next launch. A durable pointer alone does not make
+an agent known to this command. External launches cannot use the command.
+
+The independent
 sandbox/network picker requires supports_permission_switch. Keep its network
 row with an unknown label while observation is unavailable; do not gate the row
 through Claude mode-switch availability. Updating these consumers is required

@@ -2360,6 +2360,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
   describe "after_join permission_mode push (#58)" do
     test "永続化された permission_mode を join 直後に push する" do
       agent_id = "test.after-join-perm-1"
+      SessionPointers.record(agent_id, nil, "/launch", "claude-code")
+      assert %{engine: "claude-code", session_id: nil} = SessionPointers.get(agent_id)
       KaoiroServer.PermissionModes.record(agent_id, "plan")
       # Wait for the cast to land before joining so the after_join push reads
       # the value (record is fire-and-forget).
@@ -2367,6 +2369,23 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       _socket = join_wrapper(agent_id)
       assert_push "set_permission_mode", %{mode: "plan"}
+    end
+
+    test "join skips retained mode rows for unsupported and unknown engines" do
+      for engine <- ["codex", "antigravity", "grok", "muse", nil] do
+        id = "test.after-join-unsupported-mode-#{engine || "unknown"}"
+
+        if engine do
+          SessionPointers.record(id, nil, "/launch", engine)
+          assert %{engine: ^engine} = SessionPointers.get(id)
+        end
+
+        KaoiroServer.PermissionModes.record(id, "plan")
+        assert KaoiroServer.PermissionModes.get(id) == "plan"
+        _socket = join_wrapper(id)
+        refute_push "set_permission_mode", _
+        assert KaoiroServer.PermissionModes.get(id) == "plan"
+      end
     end
 
     test "永続値が無ければ join 直後の set_permission_mode は飛ばない" do

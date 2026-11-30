@@ -16,6 +16,37 @@ defmodule KaoiroServer.PermissionModes do
 
   require Logger
 
+  @modes ~w(default acceptEdits bypassPermissions plan dontAsk auto)
+
+  defguard valid_mode?(mode) when mode in @modes
+
+  @doc false
+  def support(%{} = ext) do
+    permission = ext["permission"]
+
+    constraints =
+      if is_map(ext["permission_control"]), do: ext["permission_control"]["constraints"]
+
+    if contrary_enforcement?(permission) or contrary_enforcement?(constraints) do
+      :refused
+    else
+      case ext["session_capabilities"] do
+        %{"supports_permission_mode_switch" => true} -> :supported
+        %{"supports_permission_mode_switch" => _} -> :refused
+        _ -> legacy_support(permission, ext["permission_mode"])
+      end
+    end
+  end
+
+  def support(_), do: :unavailable
+
+  defp contrary_enforcement?(%{"enforcement" => value}), do: value != "mode"
+  defp contrary_enforcement?(_), do: false
+
+  defp legacy_support(%{"enforcement" => "mode"}, _mode), do: :supported
+  defp legacy_support(_permission, mode) when valid_mode?(mode), do: :supported
+  defp legacy_support(_permission, _mode), do: :unavailable
+
   @doc """
   Starts the store. `:path` overrides the DETS file and `:name` the
   registered name + DETS table (tests run isolated instances).

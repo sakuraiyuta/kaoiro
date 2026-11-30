@@ -95,6 +95,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServer.DeliveryStates
   alias KaoiroServer.ExternalEngine
   alias KaoiroServer.HostRegistry
+  alias KaoiroServer.PermissionModes
   alias KaoiroServer.PermissionSettings
   alias KaoiroServer.PersonaAssets
   alias KaoiroServer.PlannedDisconnects
@@ -115,6 +116,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServerWeb.StatusLineSnapshot
   alias KaoiroServerWeb.StatusLineVisibility
   alias KaoiroServerWeb.SynthEnvelope
+
+  require PermissionModes
 
   # Resource bound for an operator instruction; generous for prose,
   # far below the wrapper-side envelope cap.
@@ -895,9 +898,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # query.setPermissionMode) AND persists into PermissionModes so the next
   # start restores the pick. Closed-enum gate keeps a malformed dashboard
   # payload from hitting the SDK.
-  @permission_modes ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"]
   def handle_in("set_permission_mode", payload, socket) do
-    is_known_mode = fn value -> is_binary(value) and value in @permission_modes end
+    is_known_mode = fn value -> PermissionModes.valid_mode?(value) end
     role = current_role(socket)
 
     with :ok <- guard_against_reset_pending(role, payload) do
@@ -905,7 +907,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
         {:reply, :ok, _} = ok ->
           # Validation already passed; persist before returning so a quick
           # reconnect sees the new pick on its after_join push.
-          KaoiroServer.PermissionModes.record(payload["agent_id"], payload["mode"])
+          PermissionModes.record(payload["agent_id"], payload["mode"])
           ok
 
         other ->
@@ -1274,6 +1276,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
          {:ok, display_name} <- resolve_spawn_display_name(persona, payload),
          {:ok, cwd} <- fetch_allowed_cwd(host, payload),
          {:ok, engine} <- fetch_allowed_engine(host, payload, :spawn),
+         :ok <- validate_launch_permission_mode(engine, payload),
          :ok <- validate_antigravity_approval(engine, payload),
          :ok <- validate_launch_policy(payload),
          {:ok, agent_id} <- allocate_agent_id(host_id, engine),
@@ -1336,11 +1339,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
               engine || "claude-code"
             )
 
-          with :ok <- prepare_launch(agent_id, cwd, engine, seed) do
+          with :ok <- prepare_launch(agent_id, cwd, engine, seed),
+               :ok <- seed_claude_pointer(agent_id, cwd, engine) do
+            if is_binary(spawn_payload["permission_mode"]) do
+              PermissionModes.record(agent_id, spawn_payload["permission_mode"])
+            end
+
             KaoiroServerWeb.Endpoint.broadcast("runner:#{host_id}", "spawn", spawn_payload)
 
-            unless ExternalEngine.external?(engine) do
-              SessionPointers.record(agent_id, nil, cwd, engine || "claude-code")
+            if engine not in [nil, "claude-code"] and not ExternalEngine.external?(engine) do
+              SessionPointers.record(agent_id, nil, cwd, engine)
             end
 
             {:reply, {:ok, %{"agent_id" => agent_id, "room_id" => launch_room_id(launch_room)}},
@@ -2491,7 +2499,21 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp permit_relay("set_permission_mode", id), do: permit_bundled_permission(id)
+  defp permit_relay("set_permission_mode", id) do
+    with {:ok, pointer} <- SessionPointers.fetch(id),
+         {:ok, support} <- AgentStates.permission_mode_support(id) do
+      engine = if pointer, do: pointer.engine
+
+      if not ExternalEngine.external?(engine) and
+           (match?({_, :supported}, support) or
+              (support == {:disconnected, :unavailable} and engine == "claude-code")) do
+        :ok
+      else
+        {:error, :unsupported_permission_switch}
+      end
+    end
+  end
+
   defp permit_relay(_event, _id), do: :ok
 
   defp permit_bundled_permission(id) do
@@ -2917,6 +2939,17 @@ defmodule KaoiroServerWeb.AgentsChannel do
     :exit, _ -> {:error, :persistence_failed}
   end
 
+  defp seed_claude_pointer(id, cwd, engine) when engine in [nil, "claude-code"] do
+    SessionPointers.record(id, nil, cwd, "claude-code")
+
+    case SessionPointers.fetch(id) do
+      {:ok, %{engine: "claude-code", cwd: ^cwd}} -> :ok
+      _ -> {:error, :persistence_failed}
+    end
+  end
+
+  defp seed_claude_pointer(_id, _cwd, _engine), do: :ok
+
   defp live_agent?(agent_id) do
     case AgentStates.snapshot()[agent_id] do
       %{"state" => state} when state != "disconnected" -> true
@@ -2959,15 +2992,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       |> maybe_put_sandbox(payload["sandbox"])
       |> maybe_put_boolean("network_access", payload["network_access"])
       |> maybe_put_approval(payload["approval"])
-      # Claude-only launch permission mode (ADR-0033 F4 追補, phase-15 D2 /
-      # task 15-12). Priority "explicit spawn wins over the persisted
-      # store": when present we ALSO record it into PermissionModes here so
-      # the store agrees with the operator's latest intent and a later
-      # after_join push reinforces (not overwrites) the SpawnMessage value.
-      # Restore paths (build_restore_payload) omit this field and fall
-      # through to the store's persisted value naturally.
       |> maybe_put_permission_mode(payload["permission_mode"])
-      |> record_permission_mode_if_present(agent_id, payload["permission_mode"])
 
     # Note: resume_snapshot is NOT piped here even for the resume-with-fresh-
     # agent_id path (spawn with resume_session_id). By construction the
@@ -3212,27 +3237,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
   defp permissive_rank(order, value), do: Enum.find_index(order, &(&1 == value))
 
-  # ADR-0033 F4 追補 (phase-15 D2 / task 15-12). Same closed-enum gate as
-  # @permission_modes above so a malformed spawn payload never reaches the
-  # runner. Absent / malformed = silent drop (the store push covers the
-  # continuation case).
-  defp maybe_put_permission_mode(map, value) when value in @permission_modes,
+  defp validate_launch_permission_mode(engine, payload) do
+    if engine not in [nil, "claude-code"] and Map.has_key?(payload, "permission_mode"),
+      do: {:error, :unsupported_permission_switch},
+      else: :ok
+  end
+
+  defp maybe_put_permission_mode(map, value) when PermissionModes.valid_mode?(value),
     do: Map.put(map, "permission_mode", value)
 
   defp maybe_put_permission_mode(map, _value), do: map
-
-  # Fire-and-forget: persist the explicit spawn-time pick into the same
-  # store the after_join push reads from. Same closed-enum gate as
-  # maybe_put_permission_mode so an invalid value neither reaches the
-  # store nor the runner. Pass-through returns the map unchanged so the
-  # pipeline stays composable.
-  defp record_permission_mode_if_present(map, agent_id, value)
-       when value in @permission_modes do
-    KaoiroServer.PermissionModes.record(agent_id, value)
-    map
-  end
-
-  defp record_permission_mode_if_present(map, _agent_id, _value), do: map
 
   defp maybe_put_boolean(map, key, value) when is_boolean(value),
     do: Map.put(map, key, value)
