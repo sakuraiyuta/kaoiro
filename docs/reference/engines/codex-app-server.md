@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-11-24
+last_updated: 2026-11-30
 ---
 
 # Codex app-server transport
@@ -168,9 +168,11 @@ That refusal stops the host through the same path as a lost app-server
 connection: the current turn finishes, the host enters `error`, and every
 queued entry is discarded without being sent. A queued inter-agent batch,
 including one that was about to start, settles once through the turn-end and
-finalization callbacks with the stop as its error, so the sending peer learns
-it was not delivered. Queued operator input is dropped. Recovery is an
-operator session reset or wrapper restart.
+finalization callbacks with the stop as its error. An unanswered ordinary peer
+input can produce a failure notice to its sender. Incoming error notices follow
+the [error notice contract](../inter-agent/errors.md#sources-four-paths).
+Queued operator input is dropped. Recovery is an operator session reset or
+wrapper restart.
 
 ## Approval requests (ADR-0064)
 

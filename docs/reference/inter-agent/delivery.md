@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-11-30
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -300,9 +300,11 @@ steers share a conversation. At terminal, a corroborated input reports
 `settled`; a possibly written input without both facts reports `unknown` and
 is never resent automatically. A completed item before the RPC response is
 retained until that response or a bounded timeout. A valid response after
-terminal can reconcile delivery, but cannot activate a ticket. Root slots
-remain owned until every steer response or bounded timeout is reconciled;
-the token's unresolved roots and steers are then resolved together. Failure notices
+terminal can reconcile delivery, but cannot activate a ticket. The wrapper
+retains ordinary root failure obligations until every steer response or bounded
+timeout is reconciled, then resolves the remaining obligations together.
+An incoming error notice can still run as a root and contributes no failure
+obligation. Failure notices
 from a negotiated sender identify the affected delivery sequences and peer
 turns; a legacy notice is conservative and does not claim that a particular
 sequence failed. Each notice class is split by incarnation/generation and

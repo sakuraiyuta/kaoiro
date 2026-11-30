@@ -798,8 +798,9 @@ describe("Claude CLI delivery composition (issue #247)", () => {
     } finally { finishHost(); await running; vi.unstubAllEnvs(); }
   });
 
-  it("sends a failure notice for a queued peer turn cancelled before its first hook", async () => {
+  it.each([false, true])("settles a queued peer turn before its first hook (notice: %s)", async inboundNotice => {
     const notices: Envelope[] = [];
+    const settled: string[] = [];
     let linkOptions!: Record<string, any>;
     let hostOptions!: Record<string, any>;
     let finishHost!: () => void;
@@ -825,18 +826,26 @@ describe("Claude CLI delivery composition (issue #247)", () => {
         return { canPushLiveInput: () => false, canFoldLiveInput: () => false,
           state: "error", statusExtSnapshot: () => ({}),
           run: async () => { started(); await finished; },
-          send: async (_text: string, _attachments: unknown, _cids: readonly string[], token: string) => {
+          send: async (_text: string, _attachments: unknown, cids: readonly string[], token: string) => {
             hostOptions.onTurnEnd({ turnToken: token, error: { reason: "timeout" },
               cancellation: { kind: "receipt_timeout_fail_stop", started: false } });
+            settled.push(...cids);
           },
         } as never;
       },
     });
     try {
       await ready;
-      await linkOptions.onInterAgentMessage(inboundEnvelope(1));
-      await vi.waitFor(() => expect(notices.filter(envelope => envelope.payload.conversation_id === "c-1")).toHaveLength(1));
-      expect(notices[0]!.payload.notice_type).toBe("turn_failure");
+      const inbound = inboundEnvelope(1);
+      if (inboundNotice) {
+        inbound.payload.notice_type = "turn_failure";
+        inbound.payload.error = { code: "timeout", message: "the peer's turn timed out" };
+      }
+      await linkOptions.onInterAgentMessage(inbound);
+      await vi.waitFor(() => expect(settled).toEqual(["c-1"]));
+      expect(notices.map(({ payload }) => payload.notice_type)).toEqual(
+        inboundNotice ? [] : ["turn_failure"],
+      );
     } finally { finishHost(); await running; }
   });
 

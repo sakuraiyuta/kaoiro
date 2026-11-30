@@ -159,16 +159,20 @@ describe("Claude CLI error surfacing — production sink negative control (issue
 it.each([
   { reason: "blocking_limit", errorClass: "invalid_request", code: "context_overflow", summary: "コンテキストの上限に達しました。" },
   { reason: "api_error", errorClass: "rate_limit", code: "rate_limit", summary: "レート制限に達しました。" },
-] as const)("sends a $code notice for Claude failure", async scenario => {
+  { reason: "api_error", errorClass: "rate_limit", code: "rate_limit",
+    summary: "レート制限に達しました。", inboundNotice: true },
+] as const)("$code failure after peer input (notice=$inboundNotice)", async scenario => {
   vi.stubEnv("KAOIRO_CLAUDE_NATIVE_CONTINUATIONS", "0");
   let linkOptions!: Record<string, any>;
   const sent: Envelope[] = [];
   const notices: Envelope[] = [];
+  const prompts: string[] = [];
   const stderr = captureWrites(process.stderr);
   const queryFn: QueryFn = ((args: { prompt: AsyncIterable<SDKUserMessage>; options: any }) => {
     async function* gen(): AsyncGenerator<SDKMessage, void> {
       const input = args.prompt[Symbol.asyncIterator]();
       const root = (await input.next()).value!;
+      prompts.push(root.message.content as string);
       await args.options.hooks.UserPromptSubmit.at(-1).hooks[0]({ hook_event_name: "UserPromptSubmit",
         session_id: "s", prompt_id: "p", prompt: root.message.content as string }, undefined, { signal: new AbortController().signal });
       yield { type: "system", subtype: "init", session_id: "s" } as SDKMessage;
@@ -197,14 +201,26 @@ it.each([
     linkOptions.onInterAgentDeliveryStatus({ acked_seq: 0 });
     await linkOptions.onInterAgentMessage({ version: "0", agent_id: "peer", persona: config.persona, display_name: "Peer",
       ts: "T", type: "inter_agent_message", state: "thinking", delivery_seq: 1,
-      payload: { to: config.agent_id, conversation_id: "c1", turn_number: 1, kind: "request", body: "hello" } });
+      payload: { to: config.agent_id, conversation_id: "c1", turn_number: 1,
+        ...("inboundNotice" in scenario ? {
+          kind: "inform", notice_type: "turn_failure",
+          body: "peer error (rate_limit): the peer hit a rate limit",
+          error: { code: "rate_limit", message: "the peer hit a rate limit" },
+        } : { kind: "request", body: "hello" }),
+      } });
     await running;
-    await vi.waitFor(() => expect(notices).toContainEqual(expect.objectContaining({
-      payload: expect.objectContaining({ conversation_id: "c1", error: expect.objectContaining({ code: scenario.code }) }),
-    })));
+    if ("inboundNotice" in scenario) {
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain("peer-error(rate_limit)");
+      expect(notices).toEqual([]);
+    } else {
+      await vi.waitFor(() => expect(notices).toContainEqual(expect.objectContaining({
+        payload: expect.objectContaining({ conversation_id: "c1", error: expect.objectContaining({ code: scenario.code }) }),
+      })));
+    }
     expect(sent.find(e => e.type === "result")?.payload).toMatchObject({ error_code: scenario.errorClass, error_summary: scenario.summary });
     expect(stderr.calls.some(call => String(call[0]).includes(`"terminal_reason":"${scenario.reason}","assistant_error_class":"${scenario.errorClass}"`))).toBe(true);
-    if (scenario.code === "rate_limit") {
+    if (scenario.code === "rate_limit" && !("inboundNotice" in scenario)) {
       const notice = notices.find(e => e.payload.conversation_id === "c1")!;
       expect(notice.payload.error).not.toHaveProperty("reset_delay_seconds");
     }

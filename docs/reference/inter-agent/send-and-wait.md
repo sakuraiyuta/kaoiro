@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-11-10
+last_updated: 2026-11-30
 description: Send and wait contracts and compatibility.
 ---
 
@@ -101,13 +101,14 @@ injecting the terminal notice into an SDK turn (see
   dropped**; defer it to the next batch/turn. A single oversized message still
   delivers by itself; the first item is always included regardless of the cap.
 
-**Trade-off: one turn failure affects every conversation in the batch.**
+**Trade-off: a turn failure can affect multiple conversations in the batch.**
 After sending a turn to the SDK the wrapper cannot identify which message
 caused a failure. If a coalesced turn fails with `context_overflow`,
 `api_error`, or similar, send a `payload.error` notice (see [“Unresponsive
   notices”](errors.md#unresponsive-notices-payloaderror)) **separately for each still-pending conversation_id owned by that
-turn's token**, addressed to its recorded sender. Already-resolved entries and
-entries owned by another turn are skipped. Because a batch contains only one
+turn's token**, addressed to its recorded sender. Ordinary inputs create these
+obligations. Incoming error notices, resolved entries and entries owned by
+another turn are skipped. Because a batch contains only one
 peer's messages, the same peer can receive notices for multiple conversations;
 messages from other peers are not part of that batch. This is an intentional cost of reducing
 turn count (Chloe ruling, 2026-08-11); the total-size cap also limits how often

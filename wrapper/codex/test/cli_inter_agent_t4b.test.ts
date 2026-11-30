@@ -29,8 +29,10 @@ function inbound(turn: number, seq: number, early = false, cid = "X", peer = "pe
 
 it.each([{ spend: false, cid: "X", late: false, peer: "peer" }, { spend: true, cid: "X", late: false, peer: "peer" },
   { spend: false, cid: "Y", late: false, peer: "peer" }, { spend: false, cid: "X", late: true, peer: "peer" },
-  { spend: false, cid: "Y", late: true, peer: "other" }])(
-  "T1/T4b/T8d: real CLI and host preserve k+1 while k+2 steers; $cid, $peer, spent=$spend, late=$late", async ({ spend, cid, late, peer }) => {
+  { spend: false, cid: "Y", late: true, peer: "other" },
+  { spend: false, cid: "X", late: true, peer: "peer", noticeRoot: true }])(
+  "T1/T4b/T8d: preserve k+1 while k+2 steers; $cid, $peer, spent=$spend, late=$late, notice=$noticeRoot",
+  async ({ spend, cid, late, peer, noticeRoot }) => {
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
   const stdout = new PassThrough(), stderr = new PassThrough(), requests: RpcObject[] = [];
   let turn = 0;
@@ -102,7 +104,16 @@ it.each([{ spend: false, cid: "X", late: false, peer: "peer" }, { spend: true, c
   try {
     await vi.waitFor(() => expect(host).toBeDefined());
     callbacks.onReplyBasisMode("v1"); callbacks.onInterAgentDeliveryStatus({ acked_seq: 0 });
-    await callbacks.onInterAgentMessage(inbound(4, 60));
+    const root = inbound(4, 60);
+    if (noticeRoot) {
+      delete root.payload.notice_attribution;
+      Object.assign(root.payload, {
+        kind: "inform", notice_type: "turn_failure",
+        body: "peer error (rate_limit): the peer hit a rate limit",
+        error: { code: "rate_limit", message: "the peer hit a rate limit" },
+      });
+    }
+    await callbacks.onInterAgentMessage(root);
     await vi.waitFor(() => expect(byMethod("turn/start")).toHaveLength(1));
     const owner = host.activeInterAgentTurnToken(); expect(owner).not.toBeNull();
     await callbacks.onInterAgentMessage(inbound(5, 63));
@@ -134,11 +145,23 @@ it.each([{ spend: false, cid: "X", late: false, peer: "peer" }, { spend: true, c
     await vi.waitFor(() => expect(byMethod("turn/start")).toHaveLength(2));
     if (late) {
       const failures = sent.map(notice => notice.payload as unknown as InterAgentMessagePayload);
-      expect(failures.flatMap(notice => notice.error?.affected_deliveries ?? []).map(entry => entry.delivery_seq).sort((a, b) => a - b)).toEqual([60, 64]);
+      const covered = failures.flatMap(n => n.error?.affected_deliveries ?? []);
+      expect(covered.map(entry => entry.delivery_seq).sort((a, b) => a - b))
+        .toEqual(noticeRoot ? [64] : [60, 64]);
       expect(failures).toHaveLength(peer === "peer" ? 1 : 2);
       expect(failures.every(notice => notice.error!.code === "api_error")).toBe(true);
     }
     expect((byMethod("turn/start")[1]!.params as { input: { text: string }[] }).input[0]!.text).toContain("BODY-5");
+    if (noticeRoot) {
+      notify({ method: "turn/completed", params: { threadId: "thread",
+        turn: { id: "turn-2", status: "failed" } } });
+      await vi.waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[1]!.payload).toMatchObject({
+        conversation_id: "X", to: "peer", notice_type: "turn_failure",
+        error: { code: "api_error" },
+      });
+      return;
+    }
     const result = await sendTool.handler({ to: "peer", conversation_id: "X", kind: "response", body: "NEXT ANSWER" },
       { origin: { token: host.activeInterAgentTurnToken()! } });
     expect(sent.at(-1)!.payload.in_reply_to).toBe(spend ? 6 : 5);
