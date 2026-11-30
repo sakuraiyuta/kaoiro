@@ -1740,6 +1740,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       cases = [
         {"codex", supported, :ok},
         {nil, legacy, :ok},
+        {nil, %{"permission_mode" => "yolo"}, :unsupported_permission_switch},
+        {nil, %{"permission_mode" => 42}, :unsupported_permission_switch},
         {nil, %{"permission" => %{"enforcement" => "mode"}}, :ok},
         {"claude-code", %{}, :unsupported_permission_switch},
         {nil, Map.merge(legacy, mode_capability(false)), :unsupported_permission_switch},

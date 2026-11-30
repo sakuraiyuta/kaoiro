@@ -110,10 +110,11 @@ restriction from the launch options.
 
 kaoiro's permission axes have no projection onto these modes: a launch
 that carries `permission_mode`, `sandbox`, `approval` or `network_access`
-is refused before start, and runtime `set_permission` /
-`set_permission_mode` controls are returned as unsupported (the host
-throws and the unchanged effective state is re-published, so the server
-does not persist the pick as applied).
+is refused before start. Muse advertises both runtime permission controls
+as unsupported. The server returns `unsupported_permission_switch` for
+`set_permission` and `set_permission_mode` once Muse reports those
+capabilities, before it relays or saves a choice.
+[Mode-switch admission](../protocol/permission-state.md#claude-mode-switching).
 
 ## Tools
 
