@@ -153,7 +153,14 @@ prompt ID already attributed to a turn, and any hook during a foreign
 occupancy, are handled there instead. A uniquely recognized input matches the
 active wrapper input (a notification turn has none), does not also match a
 pending notification, does not come from the `system` source, and belongs to
-the interval's session. Once the interval is ambiguous, its next result stops
+the interval's session. The hook prompt matches a string input when it is
+byte-equal to it. It matches array content when it equals one of its text
+blocks, or, when there are two or more text blocks, the CLI's rendering of
+them: the text blocks in order, joined by a newline, with the whole string
+trimmed. The wrapper builds such content only for an instruction sent with
+text or Office attachments, so the rendering starts with an attachment's
+`[file:` line ([measurement](../../evidence/claude/issue-1258/attachment-hook-prompt-2026-11-30.md)).
+Once the interval is ambiguous, its next result stops
 admission whatever its origin; a `task-notification` origin does not resolve
 the ambiguity. The host stops admission
 and revokes inter-agent send authority while keeping the wrapper owner until
@@ -223,8 +230,9 @@ interrupt ACK are not terminals and keep the barrier.
 While a wrapper turn, an admitted notification turn or an occupancy is live, a
 fresh-ID root hook that is not the uniquely recognized wrapper input marks the
 interval identity ambiguous. A uniquely recognized wrapper input is the live
-wrapper turn's exact yielded text, from the same session, not `system`-sourced
-and not also a full rendering of a pending notification. Once ambiguous, no
+wrapper turn's yielded input, matched by the text rule above, from the same
+session, not `system`-sourced and not also a full rendering of a pending
+notification. Once ambiguous, no
 result settles or releases anything: the next terminal stops admission. An
 exact repeat of a retired result (same UUID, complete origin including the
 peer sender and hand-back flags, and outcome) is ignored; a reused

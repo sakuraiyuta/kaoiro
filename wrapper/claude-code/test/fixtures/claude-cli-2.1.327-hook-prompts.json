@@ -1,0 +1,28 @@
+{
+  "cli_version": "2.1.327",
+  "sdk_version": "0.3.327",
+  "record": "docs/evidence/claude/issue-1258/attachment-hook-prompt-2026-11-30.md",
+  "cases": [
+    {"name": "file+instr", "content": [{"type": "text", "text": "[file: a.html]\n<p>A</p>"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: a.html]\n<p>A</p>\nINSTR-1258 please read"},
+    {"name": "file+file+instr", "content": [{"type": "text", "text": "[file: a.txt]\nA"}, {"type": "text", "text": "[file: b.txt]\nB"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: a.txt]\nA\n[file: b.txt]\nB\nINSTR-1258 please read"},
+    {"name": "fileTrailingNL+instr", "content": [{"type": "text", "text": "[file: a.txt]\nA\n\n[...truncated, original 9 bytes]\n"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: a.txt]\nA\n\n[...truncated, original 9 bytes]\n\nINSTR-1258 please read"},
+    {"name": "image+instr", "content": [{"type": "image"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "INSTR-1258 please read"},
+    {"name": "doc+instr", "content": [{"type": "document"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "INSTR-1258 please read"},
+    {"name": "file+image+instr", "content": [{"type": "text", "text": "[file: a.txt]\nA"}, {"type": "image"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: a.txt]\nA\nINSTR-1258 please read"},
+    {"name": "fileOnly", "content": [{"type": "text", "text": "[file: a.txt]\nA"}], "prompt": "[file: a.txt]\nA"},
+    {"name": "instrOnlyArray", "content": [{"type": "text", "text": "INSTR-1258 please read"}], "prompt": "INSTR-1258 please read"},
+    {"name": "big+instr", "content": [{"type": "text", "repeat": {"head": "[file: big.html]\n<p>", "unit": "あいうABC ", "count": 9000, "tail": "</p>"}}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt_bytes": 117047},
+    {"name": "crlf+instr", "content": [{"type": "text", "text": "[file: w.txt]\r\nline1\r\nline2  \r\n"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: w.txt]\r\nline1\r\nline2  \r\n\nINSTR-1258 please read"},
+    {"name": "trailingSpaces+instr", "content": [{"type": "text", "text": "[file: s.txt]\nA   \n\n\n"}, {"type": "text", "text": "INSTR-1258 please read  "}], "prompt": "[file: s.txt]\nA   \n\n\n\nINSTR-1258 please read"},
+    {"name": "emptyLines+instr", "content": [{"type": "text", "text": "[file: e.txt]\n"}, {"type": "text", "text": "INSTR-1258 please read"}], "prompt": "[file: e.txt]\n\nINSTR-1258 please read"},
+    {"name": "stringTrailing", "content": "hello 1258  \n", "prompt": "hello 1258  \n"},
+    {"name": "stringLeading", "content": "  \nhello 1258", "prompt": "  \nhello 1258"},
+    {"name": "blockTrailing", "content": [{"type": "text", "text": "hello 1258  \n"}], "prompt": "hello 1258"},
+    {"name": "blockLeading", "content": [{"type": "text", "text": "  \nhello 1258"}], "prompt": "hello 1258"},
+    {"name": "joinedLeading", "content": [{"type": "text", "text": "  [file: a.txt]\nA"}, {"type": "text", "text": "instr 1258"}], "prompt": "[file: a.txt]\nA\ninstr 1258"},
+    {"name": "joinedMiddleTrailing", "content": [{"type": "text", "text": "[file: a.txt]\nA  "}, {"type": "text", "text": "instr 1258"}], "prompt": "[file: a.txt]\nA  \ninstr 1258"},
+    {"name": "imageOnly", "content": [{"type": "image"}], "prompt": ""},
+    {"name": "docOnly", "content": [{"type": "document"}], "prompt": ""},
+    {"name": "image+image", "content": [{"type": "image"}, {"type": "image"}], "prompt": ""}
+  ]
+}

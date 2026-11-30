@@ -5,7 +5,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // production edit that turns it red.
 
 import { DeliveryPolicyController } from "@kaoiro/wrapper-core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import type {
   Options,
@@ -17,6 +17,9 @@ import { AgentHost } from "../src/host.js";
 import type { AgentHostOptions } from "../src/host.js";
 import { INTER_AGENT_TOOL_FQN } from "@kaoiro/agent-common";
 import type { WrapperConfig } from "@kaoiro/agent-common";
+import { SharpImageDownsizer, setDefaultImageDownsizer } from "../src/upload.js";
+import { buildChunkPayload } from "./helpers.js";
+import { recordedPeer } from "./fixtures/native_peer_opener.js";
 
 const config: WrapperConfig = {
   agent_id: "test.agent",
@@ -1042,5 +1045,86 @@ describe("fail-stop abort scope (issue #1188)", () => {
     expect(rig.hostEnds).toEqual(["stream_eof"]);
     expect(rig.freezes).toHaveLength(1);
     expect(rig.warnings.some((line) => line.includes("SDK stream ended under a foreign root interval"))).toBe(true);
+  });
+});
+
+// issue #1258 C1: for content with two or more text blocks the CLI gives
+// UserPromptSubmit their newline join, trimmed. The hook prompts here are
+// written out from that measured rendering. No notification candidates exist,
+// so, as with native continuations, text identity alone decides ownership.
+describe("wrapper inputs with text attachments", () => {
+  beforeEach(() => { setDefaultImageDownsizer({ fit: async (bytes, mime) => ({ bytes, mime }) }); });
+  afterEach(() => { setDefaultImageDownsizer(new SharpImageDownsizer()); });
+  type File = [filename: string, mime: string, body: Uint8Array];
+  const textFile = (filename: string, body: string): File => [filename, "text/plain", new TextEncoder().encode(body)];
+  const boundNow = async (c: Ctx, id: string) =>
+    (await Promise.race([c.rig.host.resolveToolOrigin(id), new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 50))])) !== undefined;
+  /** After the launch turn, sends `instruction` with `files`, fires `hook` for it as p2 and a send call from p2. */
+  const attachedRig = (instruction: string, files: File[], hook: string, during?: (c: Ctx) => Promise<void>) =>
+    makeRig(async function* (c) {
+      yield* firstTurn(c);
+      files.forEach(([filename, mime, body], i) => {
+        c.rig.host.attachOpen({ upload_id: `u${i}`, filename, mime, size: body.byteLength, chunks: 1 });
+        c.rig.host.attachChunk(buildChunkPayload(`u${i}`, 0, body));
+        c.rig.host.attachClose(`u${i}`);
+      });
+      await c.rig.host.send(instruction, files.length ? files.map((_file, i) => `u${i}`) : undefined);
+      c.rig.obs.content = (await c.input.next()).value?.message.content;
+      await prompt(c, "p2", hook);
+      await sendTool(c, "p2", "call");
+      c.rig.obs.bound = await boundNow(c, "call");
+      await during?.(c);
+      yield res(1);
+    });
+
+  it.each([
+    { name: "a text file and an instruction", instruction: "INSTR-1258 read it", files: [textFile("a.txt", "A")],
+      hook: "[file: a.txt]\nA\nINSTR-1258 read it" },
+    { name: "two text files and an instruction ending in spaces", instruction: "INSTR-1258 read it  ",
+      files: [textFile("a.txt", "A"), textFile("b.txt", "B")], hook: "[file: a.txt]\nA\n[file: b.txt]\nB\nINSTR-1258 read it" },
+  ])("owns the rendered hook of $name and binds its send", async ({ instruction, files, hook }) => {
+    const rig = attachedRig(instruction, files, hook);
+    await play(rig);
+    expect(rig.obs.content).toEqual([...files.map(([filename, , body]) =>
+      ({ type: "text", text: `[file: ${filename}]\n${new TextDecoder().decode(body)}` })), { type: "text", text: instruction }]);
+    expect(rig.obs.bound).toBe(true);
+    expect(rig.freezes).toEqual([]);
+    expect(rig.ends).toHaveLength(2);
+  });
+
+  it.each([
+    ["a task notification", NOTE_TEXT()],
+    ["a recorded peer hand-back hook", recordedPeer.hook],
+    ["the hand-back content", recordedPeer.row.message.content],
+  ])("gives no owner to %s during that turn and keeps the ambiguity stop", async (_name, foreign) => {
+    const rig = attachedRig("INSTR-1258 read it", [textFile("a.txt", "A")], "[file: a.txt]\nA\nINSTR-1258 read it", async c => {
+      await prompt(c, "F", foreign);
+      await sendTool(c, "F", "call-f");
+      c.rig.obs.foreignBound = await boundNow(c, "call-f");
+    });
+    await play(rig);
+    expect(rig.obs).toMatchObject({ bound: true, foreignBound: false });
+    expect(rig.freezes).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "the exact string", hook: "  hello 1258  \n", owned: true },
+    { name: "the trimmed string", hook: "hello 1258", owned: false },
+  ])("matches a string input with edge whitespace only byte for byte: $name", async ({ hook, owned }) => {
+    const rig = attachedRig("  hello 1258  \n", [], hook);
+    await play(rig);
+    expect(rig.obs.bound).toBe(owned);
+    expect(rig.freezes).toHaveLength(owned ? 0 : 1);
+  });
+
+  it.each([
+    { name: "one text file, hook equal to its block", files: [textFile("a.txt", "A")], hook: "[file: a.txt]\nA", owned: true },
+    { name: "one text file ending in whitespace, trimmed hook", files: [textFile("a.txt", "A  \n")], hook: "[file: a.txt]\nA", owned: false },
+    { name: "an image only, empty hook", files: [["a.png", "image/png", new Uint8Array([1, 2, 3])] as File], hook: "", owned: false },
+  ])("keeps the per-block rule for $name", async ({ files, hook, owned }) => {
+    const rig = attachedRig("", files, hook);
+    await play(rig);
+    expect(rig.obs.bound).toBe(owned);
+    expect(rig.freezes).toHaveLength(owned ? 0 : 1);
   });
 });
