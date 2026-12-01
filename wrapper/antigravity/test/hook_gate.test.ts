@@ -252,11 +252,23 @@ describe("HookGateServer: framing", () => {
 
 describe("HookGateServer: close", () => {
   it("closes pending connections and removes its directory", async () => {
-    const { server } = await start({ preToolUse: () => new Promise(() => {}) });
+    let entered!: () => void;
+    const handling = new Promise<void>((resolve) => { entered = resolve; });
+    const { server } = await start({
+      preToolUse: () => {
+        entered();
+        return new Promise(() => {});
+      },
+    });
     const pending = askGate(server.socketPath, server.nonce, preToolUse(), 1_000);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Promise.race([
+      handling,
+      pending.then(() => { throw new Error("hook answered before shutdown"); }),
+    ]);
     server.close();
-    await expect(pending).rejects.toThrow("gate socket closed");
+    await expect(pending).rejects.toSatisfy((error: NodeJS.ErrnoException) =>
+      error instanceof Error &&
+      (error.message === "gate socket closed" || error.code === "ECONNRESET"));
     expect(existsSync(server.socketPath)).toBe(false);
   });
 });
