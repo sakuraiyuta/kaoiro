@@ -1188,8 +1188,6 @@ function roomFrom(value: unknown): DirectoryRoom | undefined {
   return name === null ? undefined : { id: value.id, name };
 }
 
-/** Longest head the server sends (issue 482). Mirrors the server's constant;
- *  a longer value is a malformed field, not something to cut here. */
 function actionMarkerRows(value: unknown): ActionMarker[] | null {
   if (!Array.isArray(value) || value.length > 3) return null;
   const markers: ActionMarker[] = [];
@@ -1205,6 +1203,8 @@ function actionMarkerRows(value: unknown): ActionMarker[] | null {
   return markers;
 }
 
+/** Longest head the server sends (issue 482). Mirrors the server's constant;
+ *  a longer value is a malformed field, not something to cut here. */
 const STATUS_LINE_HEAD_MAX_BYTES = 512;
 /** Largest status line the server stores. */
 const STATUS_LINE_MAX_BYTES = 16384;
