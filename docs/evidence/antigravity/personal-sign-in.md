@@ -11,8 +11,9 @@ last_updated: 2026-12-01
 The [Additional Terms, Section 6(c)][terms] prohibit “sharing, pooling, or
 reselling individual entitlements across multiple users.” The [FAQ][faq]
 says “Running the unmodified Antigravity harness through its supported
-interfaces is permitted” and includes ACP as an example. Recheck both
-sources when changing the supported CLI version. The terms page has no
+interfaces is permitted” and includes ACP as an example. It also prohibits
+“sharing, pooling, or reselling individual entitlements across multiple users”.
+Recheck both sources when changing the supported CLI version. The terms page has no
 revision date. See the [archived Section 6][archive] and the dated
 [November 30 upstream answer][upstream].
 

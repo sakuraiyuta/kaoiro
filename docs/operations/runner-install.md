@@ -254,13 +254,15 @@ instruct, including through other agents. Sharing or pooling an individual
 entitlement across users is prohibited. kaoiro does not check who owns the
 subscription. Provision a separate OS account or isolated environment for
 the runner with its own home and credential store. Leave Cloud credentials,
-project selections and other accounts out of that environment.
+project selections and other accounts out of that environment. kaoiro does
+not display Antigravity usage or remaining quota
+([issue #1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)).
 
 1. Stop affected agents before switching profiles. In the runner service
    environment, set `HOME` and unset `GEMINI_API_KEY`, `AGY_ADC_AUTH` and
    `GOOGLE_APPLICATION_CREDENTIALS`.
-2. Launch the official `agy` interactively in that environment, select
-   personal Google sign-in, and complete the browser flow yourself.
+2. Launch the official `agy` interactively in that environment. In agy 1.5.21,
+   select `1. Google OAuth` and complete the browser flow yourself.
 3. First run `agy models` there to check sign-in. Set
    `"auth": "personal-sign-in"` in the runner's `antigravity` block and
    restart the runner. A catalog or a successful turn alone does not

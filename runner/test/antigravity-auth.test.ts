@@ -129,6 +129,7 @@ describe("Antigravity credential markers", () => {
   it("accepts the sign-in declaration and refuses a key with either method", () => {
     expect(antigravityAuthProblem("google-cloud-sign-in", home,
       { HOME: home })).toBeNull();
+    expect(antigravityAuthProblem("google-cloud-sign-in", home, env)).toBeNull();
     env.GEMINI_API_KEY = "fixture-marker-value";
     for (const method of ["google-cloud-sign-in", "google-cloud-adc"] as const) {
       const error = antigravityAuthProblem(method, home, env);

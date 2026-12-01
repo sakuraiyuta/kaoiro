@@ -1,6 +1,6 @@
 function launchReason(reason: string): string {
   if (reason === "engine_auth_invalid") {
-    return `${reason} — antigravity.auth の値が無効です。google-cloud-adc、google-cloud-sign-in、personal-sign-in のいずれか を指定してください。`;
+    return `${reason} — antigravity.auth の値が無効です。google-cloud-adc、google-cloud-sign-in、personal-sign-in のいずれかを指定してください。`;
   }
   return reason === "engine_auth_unsupported"
     ? `${reason} — runner の antigravity.auth の宣言と認証用の環境変数を確認してください。`
