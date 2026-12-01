@@ -1033,6 +1033,9 @@ check is present.**
 not verify that the server handles requests without a restart loop, that the runner
 authenticates and registers, or that dashboard host projection works.
 
+Before a server restart, check the dashboard's **Action needed** list.
+Pending markers expire on restart and peers receive no expiry notification.
+
 ### 4.6 Status line store recovery
 
 The agent status line store ([status line](../reference/inter-agent/status-line.md))
@@ -1088,7 +1091,15 @@ otherwise each of its status updates asks the operator for approval. Codex and
 Antigravity peers need no change
 ([inter-agent tool authorization](../reference/security/inter-agent-tool-authorization.md)).
 
+For action-needed markers, add `mcp__kaoiro__raise_action_needed` and
+`mcp__kaoiro__withdraw_action_needed` to an explicit Claude `allowed_tools`
+list if that peer should use them without a permission prompt.
+
 ## Dashboard delivery compatibility
+
+A server rollback without the `action_marker: "v1"` join capability hides
+the dashboard's marker UI and disables the marker tools without emitting
+an unsupported wrapper event.
 
 The dashboard requires `delivery_policy_control: "v1"` in the lobby join
 reply. A server rollback that omits it leaves policy readable where a safe

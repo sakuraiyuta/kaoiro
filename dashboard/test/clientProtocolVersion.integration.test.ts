@@ -34,6 +34,7 @@ type WireFrame = {
 
 class AckingWebSocket {
   static instances: AckingWebSocket[] = [];
+  static actionMarker = false;
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -79,7 +80,7 @@ class AckingWebSocket {
     // never real server behaviour.
     setTimeout(() => {
       if (this.readyState !== AckingWebSocket.OPEN) return;
-      const reply = [joinRef, ref, topic, "phx_reply", { status: "ok", response: { delivery_policy_control: "v1" } }];
+      const reply = [joinRef, ref, topic, "phx_reply", { status: "ok", response: { delivery_policy_control: "v1", ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}) } }];
       this.onmessage?.({ data: JSON.stringify(reply) });
     }, 0);
   }
@@ -178,6 +179,8 @@ const SERVER_EVENT_PAYLOADS: Record<keyof typeof CLIENT_EVENT_VERSION_POLICY, Re
       },
     },
   },
+  action_marker_snapshot: { agents: {} },
+  action_marker_changed: { agent_id: "a", markers: [] },
   status_line_snapshot: {
     agents: { a: { seq: 1, head: "h", truncated: false, bytes: 1, updated_at: "t" } },
   },
@@ -467,7 +470,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   const events = (): Array<keyof typeof CLIENT_EVENT_VERSION_POLICY> =>
     Object.keys(CLIENT_EVENT_VERSION_POLICY).sort() as Array<keyof typeof CLIENT_EVENT_VERSION_POLICY>;
 
-  it("T3-1: policy の25種すべてで欠落をwarnし、受信を継続する", async () => {
+  it("T3-1: policy の27種すべてで欠落をwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -477,14 +480,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, withoutVersion);
     }
 
-    expect(warn).toHaveBeenCalledTimes(25);
+    expect(warn).toHaveBeenCalledTimes(27);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version (absent)`));
     }
     warn.mockRestore();
   });
 
-  it("T3-2: policy の25種すべてで一致versionは無警告", async () => {
+  it("T3-2: policy の27種すべてで一致versionは無警告", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -496,7 +499,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
     warn.mockRestore();
   });
 
-  it("T3-3: policy の25種すべてで不一致versionをwarnし、受信を継続する", async () => {
+  it("T3-3: policy の27種すべてで不一致versionをwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -504,14 +507,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, { ...SERVER_EVENT_PAYLOADS[event], version: "9" });
     }
 
-    expect(warn).toHaveBeenCalledTimes(25);
+    expect(warn).toHaveBeenCalledTimes(27);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version "9"`));
     }
     warn.mockRestore();
   });
 
-  it("T3-4: policy の25種すべてを一回ずつだけ bind する", async () => {
+  it("T3-4: policy の27種すべてを一回ずつだけ bind する", async () => {
     const on = vi.spyOn(Channel.prototype, "on");
     const { conn } = await connectAndJoin();
     const registrations = on.mock.calls
@@ -533,4 +536,37 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
     const source = (await import("../src/lib/protocol.ts?raw")).default;
     expect((source.match(/\.on\(/g) ?? [])).toHaveLength(1);
   });
+});
+
+it("sends the displayed IDs or an empty set only to a marker-capable server", async () => {
+  vi.useFakeTimers();
+  try {
+    AckingWebSocket.instances = [];
+    AckingWebSocket.actionMarker = true;
+    const { conn, ws } = await connectAndJoin();
+    const id = "abcdefghijklmnopqrstuv";
+    const sends = [conn.sendInstruction(AGENT_ID, "one", undefined, [id]),
+      conn.sendInstruction(AGENT_ID, "two")];
+    await settleSocket();
+    await Promise.all(sends);
+    expect(appFrames(ws).map((frame) => frame.payload)).toEqual([
+      { version: "0", agent_id: AGENT_ID, text: "one", action_marker_ids: [id] },
+      { version: "0", agent_id: AGENT_ID, text: "two", action_marker_ids: [] },
+    ]);
+    conn.disconnect();
+
+    AckingWebSocket.instances = [];
+    AckingWebSocket.actionMarker = false;
+    const legacy = await connectAndJoin();
+    const sent = legacy.conn.sendInstruction(AGENT_ID, "legacy", undefined, [id]);
+    await settleSocket();
+    await sent;
+    expect(appFrames(legacy.ws)[0]?.payload).toEqual({
+      version: "0", agent_id: AGENT_ID, text: "legacy",
+    });
+    legacy.conn.disconnect();
+  } finally {
+    AckingWebSocket.actionMarker = false;
+    vi.useRealTimers();
+  }
 });

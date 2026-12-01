@@ -9868,16 +9868,16 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert_push "envelope", %{"version" => "0", "agent_id" => "t4.envelope"}
     end
 
-    test "T4-7: policy は28種のみを許可し、未宣言 event は funnel で拒否する" do
+    test "T4-7: policy は宣言された event のみを許可し、未宣言 event は funnel で拒否する" do
       policy = AgentsChannel.client_event_policy()
 
-      assert MapSet.size(policy) == 27
+      assert MapSet.size(policy) == 29
       refute MapSet.member?(policy, "quagmire_notice")
       refute MapSet.member?(policy, "quagmire_settings")
 
       for event <-
             ~w(status_line_snapshot status_line status_line_settings delivery_policy_changed
-               rooms_snapshot) do
+               rooms_snapshot action_marker_snapshot action_marker_changed) do
         assert MapSet.member?(policy, event)
       end
 

@@ -53,6 +53,8 @@ describe("the status line tools on Claude", () => {
       "whoami",
       "set_status_line",
       "read_status_line",
+      "raise_action_needed",
+      "withdraw_action_needed",
     ]);
   });
 
@@ -76,6 +78,8 @@ describe("the status line tools on Claude", () => {
       "whoami",
       "set_status_line",
       "read_status_line",
+      "raise_action_needed",
+      "withdraw_action_needed",
     ]);
     expect(Object.keys(tools.find((t) => t.name === "set_status_line")!.inputSchema.properties)).toEqual(["text"]);
     expect(Object.keys(tools.find((t) => t.name === "read_status_line")!.inputSchema.properties)).toEqual(["agent_id"]);

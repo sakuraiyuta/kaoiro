@@ -349,6 +349,8 @@ describe("kaoiro MCP server registration", () => {
       "whoami",
       "set_status_line",
       "read_status_line",
+      "raise_action_needed",
+      "withdraw_action_needed",
       "request_compact",
       "request_session_reset",
     ]);
@@ -381,6 +383,8 @@ describe("kaoiro MCP server registration", () => {
       "whoami",
       "set_status_line",
       "read_status_line",
+      "raise_action_needed",
+      "withdraw_action_needed",
     ]);
     expect(kaoiroToolDescriptors(interAgent()).map((d) => d.name)).toEqual(
       names,

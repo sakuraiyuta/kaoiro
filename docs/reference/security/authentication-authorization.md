@@ -95,6 +95,15 @@ removed for viewers (fail-closed). A new envelope type is not delivered unless
 explicitly declared (`sanitize_envelope_for(:viewer, _) -> :drop`). See the
 MUST items in [threat-model](enforcement-boundaries.md#constraints) for threat-based rationale.
 
+### Action-needed markers
+
+Only operator/admin dashboards receive marker snapshots or live updates.
+The existing instruction role check governs automatic clearing. Wrapper
+raise and withdrawal bind identity to the owning channel. Wrapper replies
+can disclose only the caller's own rows. Generic envelopes, agent directory
+and viewer logs carry no marker projection. A tool invocation can appear
+in the operator-only transcript.
+
 ### Agent status lines (issue 482)
 
 A viewer sees an agent's status line only for an agent in its own role-filtered

@@ -698,6 +698,12 @@ export async function runClaudeCli(
       link?.requestDirectory() ?? Promise.resolve({ agents: [], users: [] }),
     // Issue 482. No link means nothing was stored or read; the tools report
     // that rather than queueing for later.
+    raiseActionNeeded: (reason) =>
+      link?.raiseActionNeeded(reason) ??
+      Promise.resolve({ kind: "error", reason: "not_connected" }),
+    withdrawActionNeeded: (id) =>
+      link?.withdrawActionNeeded(id) ??
+      Promise.resolve({ kind: "error", reason: "not_connected" }),
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),

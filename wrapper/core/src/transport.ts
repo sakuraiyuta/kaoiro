@@ -26,6 +26,8 @@ import type {
   DirectoryStatusLine,
   StatusLineReadResult,
   StatusLineSetResult,
+  ActionMarker,
+  ActionMarkerResult,
   DeliveryAdvisory,
   DeliveryAuthority,
   DeliveryModes,
@@ -276,6 +278,8 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   history_replay_complete: "versioned",
   directory_request: "versioned",
   status_line_set: "versioned",
+  action_marker_raise: "versioned",
+  action_marker_withdraw: "versioned",
   status_line_get: "versioned",
   session_reset_request: "versioned",
   peer_session_reset_request: "versioned",
@@ -1186,6 +1190,21 @@ function roomFrom(value: unknown): DirectoryRoom | undefined {
 
 /** Longest head the server sends (issue 482). Mirrors the server's constant;
  *  a longer value is a malformed field, not something to cut here. */
+function actionMarkerRows(value: unknown): ActionMarker[] | null {
+  if (!Array.isArray(value) || value.length > 3) return null;
+  const markers: ActionMarker[] = [];
+  for (const row of value) {
+    if (!isObject(row) ||
+        typeof row.id !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(row.id) ||
+        typeof row.reason !== "string" || typeof row.updated_at !== "string") {
+      return null;
+    }
+    const { id, reason, updated_at } = row;
+    markers.push({ id, reason, updated_at });
+  }
+  return markers;
+}
+
 const STATUS_LINE_HEAD_MAX_BYTES = 512;
 /** Largest status line the server stores. */
 const STATUS_LINE_MAX_BYTES = 16384;
@@ -1627,6 +1646,7 @@ export class ServerLink {
   #operatorInputModes: OperatorInputModesJoinRequest | null = null;
   #deliveryModesSettled = false;
   #workControlSupported = false;
+  #actionMarkerSupported = false;
   #onPeerSessionResetResult: ((notice: PeerSessionResetNotice) => void) | undefined;
   /** Requests whose own reply has not settled yet (issue #677). */
   #peerResetInflight = 0;
@@ -1999,6 +2019,7 @@ export class ServerLink {
       this.#deliveryModesSettled = false;
       this.#operatorInputModes = null;
       this.#workControlSupported = false;
+      this.#actionMarkerSupported = false;
       this.#deliveryIncarnation = null;
       options.onInterAgentDeliveryModes?.(false, null);
       options.onWorkControl?.(false);
@@ -2064,6 +2085,8 @@ export class ServerLink {
           : null;
         options.onOperatorInputModes?.(this.#operatorInputModes !== null);
         this.#workControlSupported = isObject(reply) && reply.work_control === "v1";
+        this.#actionMarkerSupported =
+          isObject(reply) && reply.action_marker === "v1";
         this.#deliveryIncarnation = isObject(reply) && typeof reply.inter_agent_delivery_incarnation === "string" && reply.inter_agent_delivery_incarnation.length > 0
           ? reply.inter_agent_delivery_incarnation
           : null;
@@ -2964,6 +2987,54 @@ export class ServerLink {
         .receive("timeout", () => {
           resolve({ kind: "error", reason: "timeout" });
         });
+    });
+  }
+
+  raiseActionNeeded(reason: string): Promise<ActionMarkerResult> {
+    return this.#sendActionMarker("action_marker_raise", { reason });
+  }
+
+  withdrawActionNeeded(id: string): Promise<ActionMarkerResult> {
+    return this.#sendActionMarker("action_marker_withdraw", { id });
+  }
+
+  #sendActionMarker(
+    event: "action_marker_raise" | "action_marker_withdraw",
+    payload: Record<string, string>,
+  ): Promise<ActionMarkerResult> {
+    if (this.#permissionSyncClosed || !this.#socket.isConnected() ||
+        this.#channel.state !== "joined") {
+      return Promise.resolve({ kind: "error", reason: "not_connected" });
+    }
+    if (!this.#actionMarkerSupported) {
+      return Promise.resolve({ kind: "error", reason: "action_marker_unsupported" });
+    }
+    return new Promise((resolve) => {
+      this.#pushVersioned(event, payload)
+        .receive("ok", (value: unknown) => {
+          const markers = isObject(value) ? actionMarkerRows(value.markers) : null;
+          if (isObject(value) && typeof value.id === "string" && markers !== null &&
+              (event === "action_marker_withdraw" ||
+                typeof value.updated_at === "string")) {
+            resolve({
+              kind: "ok",
+              id: value.id,
+              ...(typeof value.updated_at === "string"
+                ? { updated_at: value.updated_at }
+                : {}),
+              markers,
+            });
+          } else {
+            resolve({ kind: "error", reason: "invalid_action_marker_reply" });
+          }
+        })
+        .receive("error", (value: unknown) => {
+          const reason = isObject(value) && typeof value.reason === "string"
+            ? value.reason : "unknown_error";
+          const markers = isObject(value) ? actionMarkerRows(value.markers) : null;
+          resolve({ kind: "error", reason, ...(markers ? { markers } : {}) });
+        })
+        .receive("timeout", () => resolve({ kind: "error", reason: "timeout" }));
     });
   }
 

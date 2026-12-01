@@ -343,3 +343,34 @@ Work-control capacity errors on both operator and wrapper channels keep
 `reason:"work_capacity"` and may include `details.capacity:{limit,scope,maximum}`.
 The transport and MCP preserve validated diagnostics; old replies without them
 and unknown future details remain refusals. See [capacity vocabulary](../inter-agent/work.md#capacity).
+
+## Action-needed markers
+
+A wrapper join declares `action_marker: "v1"` when the two marker operations
+are supported. An operator/admin dashboard join declares the same capability.
+The wrapper must have a current supporting join before it sends either marker
+operation, including after rollback or reconnect.
+
+| Hop | Event | Payload |
+| --- | --- | --- |
+| Wrapper to server | `action_marker_raise` | `{version, reason}` raises for the authenticated wrapper only. Success is `{id, updated_at, markers}`. |
+| Wrapper to server | `action_marker_withdraw` | `{version, id}` withdraws one of the caller's rows. Success is `{id, markers}`. |
+| Server to operator/admin | `action_marker_snapshot` | `{version, agents: {agent_id: markers}}` replaces the open state. Sent on join and cleared on in-process state owner restart. |
+| Server to operator/admin | `action_marker_changed` | `{version, agent_id, markers, raised_id?}` replaces one peer's bucket. `raised_id` identifies a newly created row. |
+
+A row is `{id, reason, updated_at}`. The ID is opaque. There are at most
+three open rows per agent. The reason is a nonempty single line of plain
+text up to 512 UTF-8 bytes after normalization. Repeating an open reason
+returns its original ID. `marker_limit_reached` and `marker_not_found`
+include the authenticated caller's open `markers` array. A foreign ID
+looks the same as an unknown ID.
+
+A supporting dashboard sends `action_marker_ids` on `instruction`. At
+most three valid unique IDs select rows to clear from the addressed peer.
+An empty or invalid array leaves the rows open. An omitted field from an
+older/external client clears all current rows for that peer. The server
+strips the field before relaying. It clears only after relaying qualifying
+chat to a peer whose wrapper channel is still alive. This is a server-side
+boundary. A later engine rejection is possible. Question and permission
+responses do not clear markers. Markers survive peer reset/disconnect and
+expire on successful peer deletion or server restart.

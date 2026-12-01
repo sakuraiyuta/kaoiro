@@ -2261,6 +2261,9 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     directory_request: (link) => void link.requestDirectory(),
     status_line_set: (link) => void link.setStatusLine("working"),
     status_line_get: (link) => void link.readStatusLine("b.agent"),
+    action_marker_raise: (link) => void link.raiseActionNeeded("request"),
+    action_marker_withdraw: (link) =>
+      void link.withdrawActionNeeded("0123456789012345678901"),
     session_reset_request: (link) => void link.requestSessionReset("new").catch(() => {}),
     peer_session_reset_request: (link) => void link.requestPeerSessionReset({
       agentId: "peer.1", mode: "new", workId: "wrk_1", expectedAuthorityEpoch: 1,
@@ -2290,7 +2293,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1",
+      delivery_policy: "v1", action_marker: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2309,12 +2312,44 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1",
+      delivery_policy: "v1", action_marker: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
     for (const trigger of Object.values(fire)) trigger(link);
     for (const push of mock.pushes) expect(push.payload).toMatchObject({ version: "0" });
+  });
+
+  it("sends marker events only during a supported join, preserving own rows", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    const id = "0123456789012345678901";
+    const markers = [{ id, reason: "work", updated_at: "2026-12-02T00:00:00Z" }];
+    const join = (reply: object) => mock.joinReceivers.get("ok")?.(reply);
+    const beforeJoin = link.raiseActionNeeded("work");
+    expect(mock.pushes).toEqual([]);
+    expect(await beforeJoin).toMatchObject({ kind: "error" });
+    join({ action_marker: "unknown" });
+    const unknown = link.withdrawActionNeeded(id);
+    expect(mock.pushes).toEqual([]);
+    expect(await unknown).toMatchObject({ kind: "error" });
+    join({ action_marker: "v1" });
+
+    const raise = link.raiseActionNeeded("work");
+    expect(mock.lastPush?.event).toBe("action_marker_raise");
+    mock.lastPush?.receivers.get("ok")?.({ id, markers, updated_at: markers[0]?.updated_at });
+    expect(await raise).toMatchObject({ kind: "ok", markers });
+    const withdraw = link.withdrawActionNeeded(id);
+    expect(mock.lastPush?.event).toBe("action_marker_withdraw");
+    mock.lastPush?.receivers.get("error")?.({ reason: "marker_not_found", markers });
+    expect(await withdraw).toEqual({ kind: "error", reason: "marker_not_found", markers });
+
+    emit("phx_error", {});
+    expect(await link.raiseActionNeeded("offline")).toMatchObject({ kind: "error" });
+    join({});
+    expect(await link.withdrawActionNeeded(id)).toMatchObject({ kind: "error" });
+    expect(mock.pushes.map(({ event }) => event)).toEqual([
+      "action_marker_raise", "action_marker_withdraw",
+    ]);
   });
 
   describe("operator_input_modes negotiation", () => {

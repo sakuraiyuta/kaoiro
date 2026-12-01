@@ -185,6 +185,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # from the join and needs no interception.
     "status_line",
     "status_line_settings",
+    "action_marker_snapshot",
+    "action_marker_changed",
     "delivery_policy_changed",
     # Rooms and memberships (issue #537). The broadcast carries the stored
     # snapshot; `handle_out` projects it per role, because a viewer sees
@@ -203,6 +205,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     work_changed work_scope_overlap
     envelope spawn_result runner_sessions catalog_result wrapper_build_info
     status_line_snapshot status_line status_line_settings delivery_policy_changed
+    action_marker_snapshot action_marker_changed
     rooms_snapshot
   ))
 
@@ -313,7 +316,14 @@ defmodule KaoiroServerWeb.AgentsChannel do
       # broadcast racing the snapshot is then delivered twice at worst
       # (idempotent: last write per agent_id wins), never lost.
       send(self(), :after_join)
-      {:ok, %{delivery_policy_control: "v1"}, socket}
+      capabilities = %{delivery_policy_control: "v1"}
+
+      capabilities =
+        if socket.assigns[:role] in @operator_capable_roles,
+          do: Map.put(capabilities, :action_marker, "v1"),
+          else: capabilities
+
+      {:ok, capabilities, socket}
     else
       {:error, %{reason: safe_reason(:forbidden)}}
     end
@@ -433,6 +443,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
         "hosts",
         hosts_payload(HostRegistry.snapshot(PersonaAssets.all_personas()))
       )
+
+      with {:ok, markers} <- AgentStates.action_marker_snapshot(),
+           true <-
+             TransportLimits.snapshot_frame_fits?(
+               "action_marker_snapshot",
+               Map.put(markers, "version", "0")
+             ) do
+        push_versioned(socket, "action_marker_snapshot", markers)
+      end
 
       push_versioned(socket, "directory", directory_payload(AgentDirectory.all()))
 
@@ -614,7 +633,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
              "wrapper_build_info",
              "work_changed",
              "work_scope_overlap",
-             "status_line_settings"
+             "status_line_settings",
+             "action_marker_snapshot",
+             "action_marker_changed"
            ] do
     if socket.assigns[:role] in @operator_capable_roles do
       push_versioned(socket, event, payload)
@@ -676,10 +697,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
            relayed =
              payload
              |> Map.delete("downgrade_reason")
+             |> Map.delete("action_marker_ids")
              |> Map.put("delivery_intent", intent)
              |> wrapper_relay_payload(),
            :ok <- check_relay_size(relayed) do
-        KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed)
+        if :ok ==
+             KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed) do
+          clear_relayed_markers(agent_id, payload, relayed)
+        end
+
         reply = %{"delivery_intent" => intent}
         reply = if reason, do: Map.put(reply, "downgrade_reason", reason), else: reply
         {:reply, {:ok, reply}, socket}
@@ -3946,6 +3972,26 @@ defmodule KaoiroServerWeb.AgentsChannel do
       end
     end)
   end
+
+  defp clear_relayed_markers(agent_id, payload, relayed) do
+    selection = marker_selection(Map.fetch(payload, "action_marker_ids"))
+    attachments = relayed["attachment_ids"]
+
+    if selection != [] and
+         (String.trim(relayed["text"]) != "" or
+            (is_list(attachments) and Enum.any?(attachments, &(is_binary(&1) and &1 != "")))) do
+      _ = AgentStates.clear_action_markers(agent_id, selection)
+    end
+  end
+
+  defp marker_selection(:error), do: :all
+
+  defp marker_selection({:ok, ids}) when is_list(ids) and length(ids) <= 3 do
+    valid = Enum.all?(ids, &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z0-9_-]{22}\z/, &1)))
+    if valid and Enum.uniq(ids) == ids, do: ids, else: []
+  end
+
+  defp marker_selection(_), do: []
 
   defp valid_instruction_text?(text) do
     is_binary(text) and byte_size(text) <= @max_instruction_bytes

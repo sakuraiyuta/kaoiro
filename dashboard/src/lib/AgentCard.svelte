@@ -20,6 +20,7 @@
     STOP_SAFE_STATES,
   } from "./protocol";
   import type { Envelope, PersonaManifest } from "./protocol";
+  import type { ActionMarker } from "@kaoiro/protocol";
   import { intlTag, msg } from "./i18n/index.svelte";
   import { formatRelative } from "./relativeTime";
   import { settings } from "./settings.svelte";
@@ -40,6 +41,7 @@
     onDelete,
     onMove,
     statusLine = { kind: "none" },
+    actionMarkers = [],
     onOpenStatusLineHistory,
   }: {
     envelope: Envelope;
@@ -93,6 +95,7 @@
      *  482). `none` draws no row; `unset` says so; `set` shows the head the
      *  server cut, as plain text. */
     statusLine?: StatusLineView;
+    actionMarkers?: ActionMarker[];
     /** Opens the change-log dialog for this agent. Offered to every role,
      *  so it does not depend on the operator-only connection. */
     onOpenStatusLineHistory?: ((agentId: string) => void) | undefined;
@@ -642,6 +645,16 @@
       </div>
     {/if}
   </button>
+  {#if actionMarkers.length > 0}
+    <div class="action-markers">
+      <strong>{msg().app.actionNeeded}</strong>
+      <ul>
+        {#each actionMarkers as mark (mark.id)}
+          <li>{msg().app.actionMarkerAuthor} {mark.reason}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
   {#if statusLine.kind !== "none"}
     <!-- A sibling of .open and .face-open, not nested in .open: a button
          may not contain another interactive element, and opening the change
@@ -727,6 +740,28 @@
 </article>
 
 <style>
+  .action-markers {
+    min-width: 0;
+    margin: 0.3rem 0.65rem;
+    padding: 0.25rem 0.45rem;
+    border-inline-start: 0.2rem solid var(--c-waiting_permission);
+  }
+  .action-markers strong::before {
+    content: "";
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-inline-end: 0.55em;
+    background: var(--c-waiting_permission);
+    transform: rotate(45deg);
+  }
+  .action-markers ul { list-style: none; padding: 0; margin: 0; }
+  .action-markers li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .card {
     --tone: var(--c-idle);
     border: 1px solid var(--line);
