@@ -1,14 +1,17 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
   from "node:fs";
+import { once } from "node:events";
+import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MuseRateLimitReader } from "../src/muse/rate_limits.js";
+import { MuseRateLimitReader, signalGroup } from "../src/muse/rate_limits.js";
 
 let root: string;
 let exe: string;
-const env = { ...process.env, SAMPLE: "", SIZE: "", MODE: "" };
+const env = { ...process.env, SAMPLE: "", SIZE: "", MODE: "", PORT: "",
+  MUSE_NO_AUTO_UPDATE: "0" };
 const changed = vi.fn();
 let reader: MuseRateLimitReader;
 
@@ -20,8 +23,26 @@ const fs = require("node:fs");
 if (process.argv.slice(2).join(" ") !== "usage --json") process.exit(2);
 fs.appendFileSync("reads", String(process.pid) + "\\n");
 const mode = process.env.MODE;
-if (mode === "error") process.exit(1);
-if (mode === "hang") {
+if (process.env.MUSE_NO_AUTO_UPDATE !== "1") process.exit(2);
+if (mode === "background" || mode === "leader-first") {
+  const member = require("node:child_process").spawn(process.execPath, ["-e", \`
+    const fs = require("node:fs");
+    process.on("SIGTERM", () => fs.writeFileSync("member-term", "yes"));
+    const peer = require("node:net").connect(Number(process.env.PORT),
+      "127.0.0.1", () => process.send("ready", () => {
+        if (process.connected) process.disconnect();
+        peer.write("ready");
+      }));
+    peer.on("close", () => process.exit());
+  \`], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+  member.on("message", () => {
+    if (mode === "background") {
+      process.stdout.write(process.env.SAMPLE, () => process.exit());
+    }
+  });
+  if (mode === "leader-first") setInterval(() => {}, 1000);
+} else if (mode === "error") process.exit(1);
+else if (mode === "hang") {
   process.on("SIGTERM", () => fs.writeFileSync("term", "yes"));
   setTimeout(() => process.exit(1), 6000);
 } else {
@@ -92,22 +113,76 @@ it.each(["schema", "missing", "json", "overflow", "percent", "timestamp"])(
 
 it.skipIf(process.platform === "win32")(
   "waits for TERM-resistant group cleanup before starting timeout backoff", async () => {
-    env.MODE = "hang";
     reader = new MuseRateLimitReader(exe, root, env, changed, 800);
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    await reader.read();
+    const before = reader.snapshot;
+    expect(before).toBeDefined();
+    env.MODE = "hang";
+    clock.mockReturnValue(60_000);
     const read = reader.read();
     await vi.waitFor(() => expect(existsSync(join(root, "term"))).toBe(true),
       { timeout: 3_000 });
-    clock.mockReturnValue(10_000);
+    clock.mockReturnValue(70_000);
     expect(reader.read()).toBe(read);
     await read;
-    const pid = Number(readFileSync(join(root, "reads"), "utf8").trim());
+    expect(reader.snapshot).toEqual(before);
+    const pid = Number(readFileSync(join(root, "reads"), "utf8")
+      .trim().split("\n").at(-1));
     expect(() => process.kill(-pid, 0)).toThrow();
-    clock.mockReturnValue(309_999);
+    clock.mockReturnValue(369_999);
     expect(reader.read()).toBeUndefined();
-    clock.mockReturnValue(310_000);
+    clock.mockReturnValue(370_000);
     env.MODE = "";
     await reader.read();
     expect(reader.snapshot).toBeDefined();
+  },
+);
+
+it("rejects reserved signal targets before the OS call", () => {
+  const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+  for (const pid of [undefined, -1, 0, 1, 0.5, NaN]) {
+    expect(signalGroup(pid, "SIGTERM")).toBe(false);
+  }
+  expect(kill).not.toHaveBeenCalled();
+  expect(signalGroup(42, 0)).toBe(true);
+  expect(kill).toHaveBeenCalledWith(process.platform === "win32" ? 42 : -42, 0);
+});
+
+it.skipIf(process.platform === "win32").each(["background", "leader-first"])(
+  "handles a surviving group member: %s", async (mode) => {
+    const server = createServer();
+    let member: Socket | undefined;
+    try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw Error("missing port");
+      env.PORT = String(address.port);
+      env.MODE = mode;
+      const connected = once(server, "connection");
+      const reading = reader.read();
+      member = (await connected)[0] as Socket;
+      await once(member, "data");
+      if (mode === "background") {
+        await reading;
+        expect(reader.snapshot).toEqual({
+          seven_day: { utilization: 0, resets_at: 1 },
+        });
+        expect(member.destroyed).toBe(false);
+        expect(existsSync(join(root, "member-term"))).toBe(false);
+      } else {
+        const closed = vi.fn();
+        member.once("close", closed);
+        await reader.retire();
+        expect(existsSync(join(root, "member-term"))).toBe(true);
+        await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce(),
+          { timeout: 1500 });
+      }
+      expect(env.MUSE_NO_AUTO_UPDATE).toBe("0");
+    } finally {
+      member?.destroy();
+      server.close();
+    }
   },
 );

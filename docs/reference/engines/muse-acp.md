@@ -286,7 +286,6 @@ wrapper reports the child exit as a launch failure.
 
 [muse-attachment-evidence]: https://github.com/sakuraiyuta/kaoiro/issues/1303#issuecomment-7241510803
 
-
 ## Weekly allowance
 
 On an idle launch and after a turn settles, the adapter can read
@@ -300,3 +299,12 @@ Successful reads are spaced by at least 60 seconds, failures by five minutes
 after cleanup. A temporary error or 20-second timeout keeps the last reading;
 invalid, unsupported or oversized output clears it. With no reading the field
 is absent. The adapter reports only the normalized weekly fields.
+
+This read was verified with Muse Code 1.4.25. A CLI without the usage command
+leaves the allowance unknown until a successful read. Only the usage child
+receives `MUSE_NO_AUTO_UPDATE=1` so that a telemetry deadline cannot interrupt
+a launcher update. A normal command exit accepts its output immediately.
+
+On orderly wrapper shutdown, session reset or probe timeout, the adapter
+terminates the owned POSIX process group. On Windows it signals the direct
+child only. An abrupt wrapper kill can leave a usage child temporarily alive.

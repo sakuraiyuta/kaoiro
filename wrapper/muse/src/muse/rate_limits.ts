@@ -23,8 +23,8 @@ function parseWeekly(bytes: Buffer): Weekly | undefined {
   }
 }
 
-function signalGroup(pid: number | undefined, signal: NodeJS.Signals | 0) {
-  if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 0) return false;
+export function signalGroup(pid: number | undefined, signal: NodeJS.Signals | 0) {
+  if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 1) return false;
   try {
     process.kill(process.platform === "win32" ? pid : -pid, signal);
     return true;
@@ -81,7 +81,9 @@ export class MuseRateLimitReader {
 
   async #probe(controller: AbortController): Promise<boolean> {
     const child = spawn(this.executable, ["usage", "--json"], {
-      cwd: this.cwd, env: this.env, detached: process.platform !== "win32",
+      cwd: this.cwd,
+      env: { ...this.env, MUSE_NO_AUTO_UPDATE: "1" },
+      detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "ignore"],
     });
     const chunks: Buffer[] = [];
@@ -114,8 +116,7 @@ export class MuseRateLimitReader {
       const code = await new Promise<number | null>((resolve) => {
         child.once("close", resolve);
       });
-      if (signalGroup(child.pid, 0)) {
-        controller.abort();
+      if (signal.aborted) {
         while (signalGroup(child.pid, 0)) {
           if (performance.now() >= cleanupUntil) {
             this.#unclearedGroup = child.pid;
