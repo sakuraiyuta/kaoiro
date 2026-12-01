@@ -28,7 +28,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function started(options: Partial<MuseHostOptions> = {}) {
+async function started(options: Partial<MuseHostOptions> = {}, prompt?: string) {
   const envelopes: Envelope[] = [];
   const host = new MuseHost({
     config: { ...config },
@@ -40,7 +40,7 @@ async function started(options: Partial<MuseHostOptions> = {}) {
     ...options,
   });
   hosts.push(host);
-  const run = host.run();
+  const run = host.run(prompt);
   void run.catch(() => {});
   await vi.waitFor(() => expect(host.state).toBe("waiting_input"), {
     timeout: 5_000,
@@ -49,6 +49,49 @@ async function started(options: Partial<MuseHostOptions> = {}) {
 }
 
 describe("muse host", () => {
+  it.each([undefined, "initial"])(
+    "publishes the first allowance with initial prompt %s", async (prompt) => {
+      const prompts = join(process.env.KAOIRO_MUSE_TEST_ROOT!, "usage-prompts");
+      const { host, envelopes } = await started({
+        config: { ...config, engine_executable: executable },
+        env: { ...process.env,
+          ...(prompt ? { KAOIRO_TEST_MUSE_PROMPTS_FILE: prompts } : {}),
+          KAOIRO_TEST_ALLOWANCE: JSON.stringify({ schemaVersion: 1, allowance: {
+            weekly: { usedPercent: 75, resetsAtMs: 1_999 },
+            window: { usedPercent: 90, resetsAtMs: 5_000 },
+          } }),
+        },
+      }, prompt);
+      const expected = { seven_day: { utilization: 0.75, resets_at: 1 } };
+      await vi.waitFor(() => expect(host.statusSnapshot().rate_limits)
+        .toEqual(expected), { timeout: 5_000 });
+      host.republishState();
+      expect(envelopes.at(-1)?.ext?.rate_limits).toEqual(expected);
+      expect(envelopes.filter(e => e.type === "result")).toHaveLength(
+        prompt ? 1 : 0,
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "finishes shutdown inside runner grace with a resistant usage process",
+    async () => {
+      const path = join(process.env.KAOIRO_MUSE_TEST_ROOT!, "usage-pid");
+      const { host, run } = await started({ env: { ...process.env,
+        KAOIRO_TEST_USAGE_HANG_FILE: path,
+      } });
+      await vi.waitFor(() => expect(existsSync(path)).toBe(true),
+        { timeout: 5_000 });
+      const pid = Number(readFileSync(path, "utf8"));
+      const start = performance.now();
+      host.close();
+      await run;
+      expect(performance.now() - start).toBeLessThan(5_000);
+      expect(existsSync(path + ".term")).toBe(true);
+      expect(() => process.kill(-pid, 0)).toThrow();
+    },
+  );
+
   it.each([undefined, "fixture-session"])(
     "passes the exact launch persona and keeps prompts clean: %s", async (resumeSessionId) => {
       const path = join(tmpdir(), `muse-persona-args-${process.pid}.json`);

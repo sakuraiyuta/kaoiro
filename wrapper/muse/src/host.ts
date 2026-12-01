@@ -33,6 +33,7 @@ import {
 } from "@kaoiro/wrapper-core";
 import { AcpSession } from "./acp/session.js";
 import { connectAcp } from "./acp/connection.js";
+import { MuseRateLimitReader } from "./muse/rate_limits.js";
 import { MuseLaunchError } from "./muse/errors.js";
 import { updateEvents } from "./muse/events.js";
 import {
@@ -127,6 +128,7 @@ class StartupAborted extends Error {
  */
 export class MuseHost implements EngineAdapter {
   #machine: MachineState = initialMachineState();
+  #rateLimits?: MuseRateLimitReader;
   #process: MuseProcess | undefined;
   #session: AcpSession | undefined;
   #toolHost: ToolHost | undefined;
@@ -227,6 +229,7 @@ export class MuseHost implements EngineAdapter {
           },
         }
         : {}),
+      ...(this.#rateLimits?.snapshot ? { rate_limits: this.#rateLimits.snapshot } : {}),
       ...(this.#context ? {
         context: {
           used_tokens: this.#context.used,
@@ -259,6 +262,7 @@ export class MuseHost implements EngineAdapter {
       engine: "muse",
       ...(ext.model ? { model: ext.model, model_source: ext.model_source } : {}),
       ...(ext.approval_mode ? { approval_mode: ext.approval_mode } : {}),
+      ...(ext.rate_limits ? { rate_limits: ext.rate_limits } : {}),
       ...(ext.context ? { context: ext.context } : {}),
     };
   }
@@ -334,6 +338,7 @@ export class MuseHost implements EngineAdapter {
           }));
         }
         if (prompt !== undefined) void this.send(prompt).catch(() => {});
+        else this.#rateLimits?.read();
         void this.#drain();
       }
       await this.closed;
@@ -414,6 +419,9 @@ export class MuseHost implements EngineAdapter {
       env,
     );
     this.#process = childProcess;
+    this.#rateLimits = new MuseRateLimitReader(
+      executable, this.#options.cwd, env, () => this.republishState(),
+    );
     const connection = connectAcp(childProcess.child, {
       update: (notification) => this.#update(notification),
       permission: (request, signal) => this.#permission(request, signal),
@@ -725,7 +733,10 @@ export class MuseHost implements EngineAdapter {
           ? { authoritative: false, why: "the wrapper is shutting down" }
           : settled,
       });
-      if (!this.#closing) this.#state("waiting_input");
+      if (!this.#closing) {
+        this.#state("waiting_input");
+        this.#rateLimits?.read();
+      }
     }
   }
 
@@ -893,8 +904,14 @@ export class MuseHost implements EngineAdapter {
       if (closing instanceof Promise) void closing.catch(() => {});
     } catch { /* already closed */ }
     this.#toolHost?.close();
-    void this.#process?.close().finally(() => this.#resolveClosed());
-    if (!this.#process) this.#resolveClosed();
+    const usage = this.#rateLimits?.retire();
+    let timer: NodeJS.Timeout | undefined;
+    const boundedUsage = usage && Promise.race([
+      usage,
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, 2_000); }),
+    ]).finally(() => clearTimeout(timer));
+    void Promise.allSettled([boundedUsage, this.#process?.close()])
+      .then(() => this.#resolveClosed());
   }
 
   async setModel(_value: string): Promise<void> {

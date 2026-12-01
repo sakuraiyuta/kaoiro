@@ -285,3 +285,18 @@ with the ACP gate closed exits with code 5 before `initialize`; the
 wrapper reports the child exit as a launch failure.
 
 [muse-attachment-evidence]: https://github.com/sakuraiyuta/kaoiro/issues/1303#issuecomment-7241510803
+
+
+## Weekly allowance
+
+On an idle launch and after a turn settles, the adapter can read
+`muse usage --json` asynchronously. An initial prompt defers the first read
+until its turn finishes. There is no idle polling and the read spends no
+model turn. Schema v1's `allowance.weekly` supplies `seven_day.utilization`
+as a fraction and `resets_at` in Unix seconds. Consumers interpret a passed
+reset time. The CLI does not identify the duration of the short window.
+
+Successful reads are spaced by at least 60 seconds, failures by five minutes
+after cleanup. A temporary error or 20-second timeout keeps the last reading;
+invalid, unsupported or oversized output clears it. With no reading the field
+is absent. The adapter reports only the normalized weekly fields.
