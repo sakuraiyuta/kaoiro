@@ -88,6 +88,7 @@ describe("muse host", () => {
       await run;
       expect(performance.now() - start).toBeLessThan(5_000);
       expect(existsSync(path + ".term")).toBe(true);
+      expect(readFileSync(path + ".member", "utf8")).toBe("SIGTERM");
       expect(() => process.kill(-pid, 0)).toThrow();
     },
   );

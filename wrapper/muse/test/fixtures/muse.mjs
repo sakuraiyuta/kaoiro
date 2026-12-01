@@ -14,7 +14,13 @@ if (process.argv[2] === "usage") {
   if (process.argv.length !== 4 || process.argv[3] !== "--json") process.exit(2);
   const hanging = process.env.KAOIRO_TEST_USAGE_HANG_FILE;
   if (hanging) {
+    const { spawn } = await import("node:child_process");
+    // A group signal must reach a descendant while the leader resists TERM.
+    const member = spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"],
+      { stdio: "ignore" });
     process.on("SIGTERM", () => writeFileSync(hanging + ".term", "yes"));
+    member.once("exit", (_code, signal) => writeFileSync(hanging + ".member",
+      String(signal)));
     writeFileSync(hanging, String(process.pid));
     await new Promise(resolve => setTimeout(resolve, 6000));
     process.exit(1);
