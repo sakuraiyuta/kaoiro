@@ -149,7 +149,7 @@
       <p class="notice future">The fully offline deployment shown here is a proposed layout.</p>
       <p class="intro">A runner can already start a trusted external engine registered on its host. To keep all work inside an intranet, that engine and its model would also have to work without external services.</p>
       <ul class="cards">
-        <li><h3>What would have to change</h3><p>Provide an engine that performs inference on local hardware, declare its executable in the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner configuration</a> and verify that it works offline.</p></li>
+        <li><h3>What would have to change</h3><p>Use an engine that performs inference locally and returns a valid kaoiro engine declaration when the runner calls its <code>describe</code> command. Register its executable in the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner configuration</a> and verify that it works offline.</p></li>
         <li><h3>What could stay inside</h3><p>The server, runners and dashboard can run on your own machines. In this layout the engine and model would run there too.</p></li>
       </ul>
       <figure class="diagram stack">

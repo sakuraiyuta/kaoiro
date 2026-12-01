@@ -149,7 +149,7 @@
       <p class="notice future">ここで紹介する完全オフライン環境は構想段階です。</p>
       <p class="intro">runner はホストに登録した信頼できる外部エンジンを起動できます。すべての処理をイントラネット内で完結させるには、そのエンジンとモデルが外部サービスに接続せずに動く必要があります。</p>
       <ul class="cards">
-        <li><h3>何が変わる必要があるか</h3><p>手元の機材で推論できるエンジンを用意し、実行コマンドを <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner の設定 (英語)</a> に登録して、オフラインで動作することを確認します。</p></li>
+        <li><h3>何が変わる必要があるか</h3><p>手元の機材で推論でき、runner が <code>describe</code> を呼ぶと kaoiro の形式でエンジン宣言を返すものを用意します。その実行コマンドを <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner の設定 (英語)</a> に登録して、オフラインで動作することを確認します。</p></li>
         <li><h3>中に閉じられるもの</h3><p>server、runner、ダッシュボードは自分のマシンで動かせます。この構成では、エンジンとモデルもイントラネット内で動かします。</p></li>
       </ul>
       <figure class="diagram stack">

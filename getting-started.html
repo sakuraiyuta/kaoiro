@@ -81,7 +81,7 @@
       <p class="intro">Decide which machine runs the server and which run agents.<br>They can be the same machine (<a href="deployments.html#single-host">example B</a>).</p>
       <ul class="cards">
         <li><h3>Server host</h3><p>Docker Engine with the Docker Compose plugin, Elixir <code>~&gt; 1.15</code> with Phoenix, and Node.js 22 or later for the deploy CLI.</p></li>
-        <li><h3>Agent hosts</h3><p>Use Node.js 22 or later. Bootstrap needs registry access to fetch missing pins for enabled Claude Code and Codex engines. For Antigravity, install <code>agy</code> before bootstrap. For Grok Build or Muse, install the corresponding CLI on PATH before launch (Muse Code 1.4.21 or later). Linux runs the runner as a systemd user unit.</p></li>
+        <li><h3>Agent hosts</h3><p>Use Node.js 22 or later. Bootstrap needs registry access to fetch missing pins for enabled Claude Code and Codex engines. For Antigravity, install <code>agy</code> before bootstrap. For Grok Build or Muse, put the corresponding CLI on PATH before starting the runner (Muse Code 1.4.21 or later). Linux runs the runner as a systemd user unit.</p></li>
         <li><h3>How the server is reached</h3><p>Choose before writing <code>.env</code>: the default is <code>127.0.0.1</code> behind an nginx reverse proxy, and a direct address inside a VPN is the alternative.</p></li>
         <li><h3>Access</h3><p>SSH access to the server host and every runner host, with each host key already known.</p></li>
       </ul>
