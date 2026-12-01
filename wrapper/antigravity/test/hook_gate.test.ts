@@ -266,9 +266,10 @@ describe("HookGateServer: close", () => {
       pending.then(() => { throw new Error("hook answered before shutdown"); }),
     ]);
     server.close();
-    await expect(pending).rejects.toSatisfy((error: NodeJS.ErrnoException) =>
+    await expect(pending).rejects.toSatisfy((error) =>
       error instanceof Error &&
-      (error.message === "gate socket closed" || error.code === "ECONNRESET"));
+      (error.message === "gate socket closed" ||
+        ("code" in error && error.code === "ECONNRESET")));
     expect(existsSync(server.socketPath)).toBe(false);
   });
 });
