@@ -68,6 +68,11 @@ defmodule KaoiroServer.AgentStates do
   alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.ExternalEngine
   alias KaoiroServer.PermissionModes
+  alias KaoiroServer.MarkdownText
+
+  @max_markers 3
+  @marker_reason_bytes 512
+  @marker_timeout 1_000
 
   # Wrapper connections may be unauthenticated (dev mode), so cap the map
   # to keep fabricated agent_ids from growing memory without bound.
@@ -118,7 +123,8 @@ defmodule KaoiroServer.AgentStates do
     arg = %{
       now_ms: Keyword.get(opts, :now_ms),
       visible?: Keyword.get(opts, :visible?),
-      on_viewer_visible: Keyword.get(opts, :on_viewer_visible)
+      on_viewer_visible: Keyword.get(opts, :on_viewer_visible),
+      marker_broadcast: Keyword.get(opts, :marker_broadcast)
     }
 
     GenServer.start_link(__MODULE__, arg, name: name)
@@ -508,9 +514,39 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, :connected_ids)
   end
 
+  @doc "Raise a marker from the owning wrapper channel."
+  def raise_action_marker(agent_id, reason), do: marker_call({:raise_marker, agent_id, reason})
+
+  @doc "Withdraw a marker from the owning wrapper channel."
+  def withdraw_action_marker(agent_id, id),
+    do: marker_call({:withdraw_marker, agent_id, id})
+
+  @doc "Clear the selected markers after an authorized instruction relay."
+  def clear_action_markers(agent_id, selection),
+    do: marker_call({:clear_markers, agent_id, selection})
+
+  @doc "Operator-only projection, separate from the generic agent snapshot."
+  def action_marker_snapshot, do: marker_call(:action_marker_snapshot)
+
+  defp marker_call(message) do
+    GenServer.call(__MODULE__, message, @marker_timeout)
+  catch
+    :exit, {reason, {GenServer, :call, _}}
+    when reason in [:timeout, :noproc, :normal, :shutdown] ->
+      {:error, %{"reason" => "action_marker_unavailable"}}
+
+    :exit, {{:shutdown, _}, {GenServer, :call, _}} ->
+      {:error, %{"reason" => "action_marker_unavailable"}}
+  end
+
   @impl true
   def init(arg) do
     now_ms = arg[:now_ms] || fn -> System.monotonic_time(:millisecond) end
+    marker_broadcast = arg[:marker_broadcast]
+
+    if Process.whereis(KaoiroServerWeb.Endpoint) do
+      publish_marker_event(marker_broadcast, "action_marker_snapshot", %{"agents" => %{}})
+    end
 
     {:ok,
      %{
@@ -518,6 +554,7 @@ defmodule KaoiroServer.AgentStates do
        hydration: %{},
        epoch: new_epoch(),
        now_ms: now_ms,
+       marker_broadcast: marker_broadcast,
        visible?: arg[:visible?] || fn _envelope -> false end,
        on_viewer_visible: arg[:on_viewer_visible] || fn _agent_id -> :ok end
      }}
@@ -576,6 +613,7 @@ defmodule KaoiroServer.AgentStates do
         # Preserve any accumulated projection; put only refreshes latest state.
         history: entry_field(existing, :history, []),
         ia: entry_field(existing, :ia, %{}),
+        action_markers: entry_field(existing, :action_markers, []),
         # pending_boundary_patch preserved across puts so a state_change
         # arriving between reset acquire and its confirming envelope does
         # not clear the stash (put/2 is called on every state_change).
@@ -786,7 +824,9 @@ defmodule KaoiroServer.AgentStates do
 
   def handle_call({:delete, agent_id}, _from, state) do
     case state.agents do
-      %{^agent_id => %{envelope: %{"state" => "disconnected"}}} ->
+      %{^agent_id => %{envelope: %{"state" => "disconnected"}} = entry} ->
+        if entry.action_markers != [], do: publish_marker_bucket(state, agent_id, [])
+
         {:reply, :ok,
          %{
            state
@@ -800,6 +840,67 @@ defmodule KaoiroServer.AgentStates do
       _ ->
         {:reply, {:error, :unknown_agent}, state}
     end
+  end
+
+  def handle_call({:raise_marker, agent_id, input}, {owner, _}, state) do
+    with {:ok, entry} <- marker_entry(state, agent_id, owner),
+         {:ok, reason} <- marker_reason(input) do
+      case Enum.find(entry.action_markers, &(&1["reason"] == reason)) do
+        nil when length(entry.action_markers) == @max_markers ->
+          {:reply, marker_error("marker_limit_reached", entry.action_markers), state}
+
+        nil ->
+          row = %{
+            "id" => random_id(),
+            "reason" => reason,
+            "updated_at" => DateTime.utc_now() |> DateTime.to_iso8601()
+          }
+
+          markers = [row | entry.action_markers]
+          publish_marker_bucket(state, agent_id, markers, row["id"])
+          {:reply, marker_raised(row, markers), put_marker_bucket(state, agent_id, markers)}
+
+        existing ->
+          {:reply, marker_raised(existing, entry.action_markers), state}
+      end
+    else
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:withdraw_marker, agent_id, id}, {owner, _}, state) do
+    with {:ok, entry} <- marker_entry(state, agent_id, owner) do
+      markers = Enum.reject(entry.action_markers, &(&1["id"] == id))
+
+      if markers == entry.action_markers do
+        {:reply, marker_error("marker_not_found", markers), state}
+      else
+        publish_marker_bucket(state, agent_id, markers)
+
+        {:reply, {:ok, %{"id" => id, "markers" => markers}},
+         put_marker_bucket(state, agent_id, markers)}
+      end
+    else
+      {:error, _} = error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:clear_markers, agent_id, selection}, _from, state) do
+    with {:ok, entry} <- marker_entry(state, agent_id),
+         markers = Enum.reject(entry.action_markers, &selected_marker?(&1, selection)),
+         true <- markers != entry.action_markers do
+      publish_marker_bucket(state, agent_id, markers)
+      {:reply, :ok, put_marker_bucket(state, agent_id, markers)}
+    else
+      _ -> {:reply, :ok, state}
+    end
+  end
+
+  def handle_call(:action_marker_snapshot, _from, state) do
+    agents =
+      for {id, %{action_markers: [_ | _] = rows}} <- state.agents, into: %{}, do: {id, rows}
+
+    {:reply, {:ok, %{"agents" => agents}}, state}
   end
 
   def handle_call(:snapshot, _from, state) do
@@ -1130,6 +1231,63 @@ defmodule KaoiroServer.AgentStates do
   # Opaque, restart-unique. A counter or a timestamp can repeat across
   # restarts, which is exactly the "projection was lost but the epoch says
   # otherwise" lie D4 forbids.
+  defp marker_entry(state, agent_id, owner \\ :any) do
+    case state.agents do
+      %{^agent_id => %{owner: pid, envelope: %{"state" => status}} = entry}
+      when status != "disconnected" and is_pid(pid) and (owner == :any or owner == pid) ->
+        if Process.alive?(pid), do: {:ok, entry}, else: marker_error("marker_unavailable")
+
+      _ ->
+        marker_error("marker_unavailable")
+    end
+  end
+
+  defp marker_reason(input) do
+    case MarkdownText.validate(input, @marker_reason_bytes) do
+      {:ok, {:set, reason}} ->
+        if String.match?(reason, ~r/[\t\n\x{0085}\x{2028}\x{2029}]/u),
+          do: marker_error("invalid_marker_reason"),
+          else: {:ok, reason}
+
+      {:error, {:too_large, _}} ->
+        marker_error("marker_reason_too_large")
+
+      _ ->
+        marker_error("invalid_marker_reason")
+    end
+  end
+
+  defp marker_error(reason), do: {:error, %{"reason" => reason}}
+  defp marker_error(reason, markers), do: {:error, %{"reason" => reason, "markers" => markers}}
+
+  defp marker_raised(row, markers),
+    do: {:ok, row |> Map.take(["id", "updated_at"]) |> Map.put("markers", markers)}
+
+  defp selected_marker?(_row, :all), do: true
+  defp selected_marker?(row, ids), do: row["id"] in ids
+
+  defp put_marker_bucket(state, agent_id, markers),
+    do: put_in(state.agents[agent_id].action_markers, markers)
+
+  defp publish_marker_bucket(state, agent_id, markers, raised_id \\ nil) do
+    payload = %{"agent_id" => agent_id, "markers" => markers}
+    payload = if raised_id, do: Map.put(payload, "raised_id", raised_id), else: payload
+    publish_marker_event(state.marker_broadcast, "action_marker_changed", payload)
+  end
+
+  defp publish_marker_event(nil, _event, _payload), do: :ok
+
+  defp publish_marker_event(broadcast, event, payload) do
+    case broadcast.(event, payload) do
+      :ok -> :ok
+      {:error, _} -> Logger.warning("agent marker #{event} broadcast failed")
+    end
+  rescue
+    _ -> Logger.warning("agent marker #{event} broadcast failed")
+  catch
+    _, _ -> Logger.warning("agent marker #{event} broadcast failed")
+  end
+
   defp new_epoch, do: random_id()
   defp new_replay_id, do: "hydr-" <> random_id()
 

@@ -8,6 +8,13 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  actionNeeded: "要対応",
+  actionMarkerCount: ({ count }: { count: number }) => `要対応 (${count}件)`,
+  actionMarkerAuthor: "このエージェントが記入。",
+  actionMarkerClear: "送信すると、ここに表示中の依頼が消えます。",
+  noActionMarkers: "未対応の依頼はありません。",
+  actionMarkerClose: "閉じる",
+  actionMarkerOffline: "オフライン",
   ceilingNarrow: (p: { axis: string; ceiling: string; current: string }) =>
     `${p.axis} を ${p.ceiling} に狭めてから reset (現在: ${p.current})`,
   ceilingSandboxFixed: (p: { ceiling: string }) =>

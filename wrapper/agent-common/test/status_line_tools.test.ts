@@ -49,6 +49,8 @@ describe("status line tool descriptors", () => {
       "whoami",
       "set_status_line",
       "read_status_line",
+      "raise_action_needed",
+      "withdraw_action_needed",
     ]);
   });
 

@@ -534,6 +534,24 @@ Places involving state colors resolve dynamically through `var(--tone)`.
 Native controls use `color-scheme: dark` for browser-rendered UI.
 Headings (`h1`–`h6`), `strong` and `b` default to weight 600.
 
+### Action needed
+
+The operator/admin header counts open markers, including those for offline
+agents. Open the header button to see each reason and its peer. Cards
+preview up to three single-line reasons. The list and chat composer show
+full reasons as peer-authored plain text. Eligible chat clears the markers
+the composer was displaying when the operator submitted it. See
+[channels](../protocol/channels.md#action-needed-markers).
+
+New live markers can raise a system notification under the existing browser
+permission and play the input-wait sound under the existing sound and
+volume settings. The system title uses the peer's name when known and
+the body omits the reason. A marker cue and an input-wait cue sound alike.
+Marker alerts are limited to one per peer per dashboard tab in ten seconds.
+Snapshots restore silently. On a rare join overlap, a live creation already
+withdrawn before the snapshot can produce one extra cue. Permission alerts
+use their own tag and are independent of marker alert throttling.
+
 ### Buttons
 
 Native buttons inherit the dashboard font and use `--fs-body-sm`, `--fg`, `--bg-card`, `--line`, a 0.4rem radius and 0.35rem × 0.6rem padding. Component rules may override the baseline. Disabled buttons use `--fg-dim` without changing opacity.

@@ -76,6 +76,7 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 
 `envelope` is stamped by its frame key. `delivery_ack` / `delivery_status_request` / `delivery_resync` /
 `history_reset` / `replay_ia` / `history_replay_complete` / `directory_request` / `status_line_set` / `status_line_get` /
+`action_marker_raise` / `action_marker_withdraw` /
 `session_reset_request` / `wrapper_build_info` / `session_lifecycle` / `disconnect_intent`
 are declared in `WRAPPER_CONTROL_EVENT_POLICY`;
 the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
@@ -97,6 +98,7 @@ existing `delivery_status_request` accepts an optional message key.
 `session_reset_started` / `session_reset_completed` /
 `session_reset_failed` / `spawn_result` / `runner_sessions` / `catalog_result` /
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
+`action_marker_snapshot` / `action_marker_changed` /
 `rooms_snapshot` / `delivery_policy_changed`) receive flat
 `version` from server `push_versioned/3`. Internal PubSub and runner claims are not wire SoT.
 

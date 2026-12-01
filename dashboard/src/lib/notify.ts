@@ -58,11 +58,15 @@ function activeRegistration(): Promise<ServiceWorkerRegistration | null> {
   });
 }
 
-async function showWorkerNotification(title: string, options: NotificationOptions): Promise<void> {
+async function showWorkerNotification(
+  title: string,
+  options: NotificationOptions,
+  current: () => boolean = () => true,
+): Promise<void> {
   try {
     const active = await activeRegistration();
     if (!active) throw new Error("notification worker unavailable");
-    await active.showNotification(title, options);
+    if (current()) await active.showNotification(title, options);
   } catch {
     if (!warned) {
       warned = true;
@@ -144,16 +148,36 @@ function playWaitSound(state: string): void {
  *  beep. Safe to call where the APIs are missing. */
 export function notifyWait(envelope: Envelope): void {
   const { title, body } = waitNotificationContent(envelope);
+  showNotification(title, { body, tag: `kaoiro:${envelope.agent_id}` });
+  playWaitSound(envelope.state);
+}
+
+export function notifyActionMarker(
+  agentId: string,
+  markerId: string,
+  title: string,
+  body: string,
+  current: () => boolean,
+): void {
+  showNotification(
+    title, { body, tag: `kaoiro:action-needed:${agentId}:${markerId}` }, current,
+  );
+  playWaitSound("waiting_input");
+}
+
+function showNotification(
+  title: string,
+  options: NotificationOptions,
+  current?: () => boolean,
+): void {
   if (
     typeof Notification !== "undefined" &&
     Notification.permission === "granted"
   ) {
-    const options = { body, tag: `kaoiro:${envelope.agent_id}` };
     try {
       new Notification(title, options);
     } catch {
-      void showWorkerNotification(title, options);
+      void showWorkerNotification(title, options, current);
     }
   }
-  playWaitSound(envelope.state);
 }

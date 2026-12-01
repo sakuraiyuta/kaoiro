@@ -2338,15 +2338,17 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     expect(capture.envelopes).toHaveLength(1);
   });
 
-  it("5 tool の inputSchema が JSON Schema object で揃う", () => {
+  it("7 tool の inputSchema が JSON Schema object で揃う", () => {
     const { tool } = makeTool("self.agent");
     const descriptors = tool.descriptors();
     expect(descriptors.map((d) => d.name).sort()).toEqual([
       "list_agents",
+      "raise_action_needed",
       "read_status_line",
       "send_to_agent",
       "set_status_line",
       "whoami",
+      "withdraw_action_needed",
     ]);
     for (const d of descriptors) {
       expect((d.inputSchema as { type?: string }).type).toBe("object");

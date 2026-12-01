@@ -1,4 +1,4 @@
-import type { EngineCatalogEntry } from "@kaoiro/protocol";
+import type { ActionMarker, EngineCatalogEntry } from "@kaoiro/protocol";
 import { hasValidBuildBranch, isLandingBuildVersion, isValidBuildVersion } from "./buildIdentityDomain";
 import { agentDisplayName } from "./personaName";
 // kaoiro public-protocol client — plain TS, no Svelte dependency
@@ -27,6 +27,7 @@ import { DeliveryPolicyError, parseDeliveryPolicy, parseLaunchDeliveryPolicy, po
   type DeliveryPolicy, type DeliveryPolicyView, type DeliveryPolicyAccepted, type LaunchDeliveryPolicy } from "./deliveryPolicy";
 
 import { randomUUID } from "./uuid";
+import { parseActionMarkerChange, parseActionMarkerSnapshot } from "./actionMarkers";
 import { msg } from "./i18n/index.svelte";
 import {
   parseRoomChange,
@@ -2745,6 +2746,12 @@ export interface KaoiroHandlers {
   ) => void;
   /** One agent's line changed (or was cleared, as a stamped row). */
   onStatusLine?: (agentId: string, row: StatusLineRow) => void;
+  onActionMarkerSnapshot?: (rows: Map<string, ActionMarker[]>) => void;
+  onActionMarkerChange?: (
+    agentId: string, rows: ActionMarker[], raisedId: string | undefined,
+  ) => void;
+  onActionMarkerUnavailable?: () => void;
+  onActionMarkerJoin?: (supported: boolean) => void;
   /** The rooms and who is in them, pushed after the join and after every
    *  room change (issue #537). Not pushed at join while the server cannot read
    *  its rooms, nor by an older server: no call then means unknown. */
@@ -2958,6 +2965,7 @@ export interface KaoiroConnection {
     agentId: string,
     text: string,
     attachmentIds?: string[],
+    actionMarkerIds?: string[],
   ) => Promise<void>;
   /** Answers a pending permission_request; rejects like sendInstruction. */
   sendPermissionDecision: (
@@ -4345,6 +4353,8 @@ export const CLIENT_EVENT_VERSION_POLICY = {
   catalog_result: "checked",
   wrapper_build_info: "checked",
   status_line_snapshot: "checked",
+  action_marker_snapshot: "checked",
+  action_marker_changed: "checked",
   status_line: "checked",
   status_line_settings: "checked",
   rooms_snapshot: "checked",
@@ -4585,7 +4595,10 @@ export function connectKaoiro(
   let policyReady = false;
   let policyGeneration = 0;
   const policyPending = new Set<(error: DeliveryPolicyError) => void>();
+  let actionMarkerSupported = false;
   function clearPolicyChannel(): void {
+    actionMarkerSupported = false;
+    handlers.onActionMarkerUnavailable?.();
     policyReady = false;
     policyGeneration++;
     for (const reject of policyPending) reject(new DeliveryPolicyError("disconnected", undefined, undefined, true));
@@ -4770,6 +4783,20 @@ export function connectKaoiro(
       const raw = payload as Record<string, unknown>;
       if (typeof raw.agent_id !== "string") return;
       handlers.onDeliveryStatus?.(raw.agent_id, parseDeliveryStatus(raw.delivery));
+    });
+    bindServerEvent(c, "action_marker_snapshot", (payload: unknown) => {
+      if (!actionMarkerSupported || c !== channel) return;
+      const rows = parseActionMarkerSnapshot(payload);
+      if (rows !== null) handlers.onActionMarkerSnapshot?.(rows);
+    });
+    bindServerEvent(c, "action_marker_changed", (payload: unknown) => {
+      if (!actionMarkerSupported || c !== channel) return;
+      const change = parseActionMarkerChange(payload);
+      if (change) {
+        handlers.onActionMarkerChange?.(
+          change.agentId, change.markers, change.raisedId,
+        );
+      }
     });
     bindServerEvent(c, "status_line_snapshot", (payload: unknown) => {
       const snapshot = parseStatusLineSnapshot(payload);
@@ -5006,6 +5033,8 @@ export function connectKaoiro(
     ch.join().receive("ok", (reply: unknown) => {
       clearPolicyChannel();
       handlers.onJoined?.();
+      actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
+      handlers.onActionMarkerJoin?.(actionMarkerSupported);
       policyReady = policyObject(reply) && reply.delivery_policy_control === "v1";
       handlers.onDeliveryPolicyControl?.(policyReady);
     });
@@ -5369,7 +5398,7 @@ export function connectKaoiro(
         socketWithConnect.connect();
       }
     },
-    sendInstruction: (agentId, text, attachmentIds) => {
+    sendInstruction: (agentId, text, attachmentIds, actionMarkerIds) => {
       // Phoenix buffers a push made before the join and drops it unsent when
       // it times out, so a timeout would not mean "maybe delivered". Refuse
       // instead, which keeps INSTRUCTION_UNCONFIRMED true to its word.
@@ -5379,9 +5408,13 @@ export function connectKaoiro(
       return pushAsync(
         channel,
         "instruction",
-        attachmentIds !== undefined && attachmentIds.length > 0
-          ? { agent_id: agentId, text, attachment_ids: attachmentIds }
-          : { agent_id: agentId, text },
+        {
+          agent_id: agentId,
+          text,
+          ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
+          ...(actionMarkerSupported
+            ? { action_marker_ids: actionMarkerIds ?? [] } : {}),
+        },
         INSTRUCTION_UNCONFIRMED,
       );
     },
