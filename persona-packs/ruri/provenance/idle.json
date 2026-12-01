@@ -1,17 +1,17 @@
 {
   "mode": "txt2img",
-  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long violet-leaning lapis blue hair, not azure, not cyan, not navy-black, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, simple background, white background, clean lineart, soft shading, holding a small handheld globe in her right hand at chest height, the globe is the size of her head, a deep navy sphere with tiny gold star dots and one thin brass ring going over the top of the sphere, a short brass handle under it held in her hand, gentle closed-mouth smile, nothing else in the background",
+  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long violet-leaning lapis blue hair, plain hair with no stars or dots, not azure, not cyan, not navy-black, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, simple background, white background, clean lineart, flat colors, holding a small handheld globe (a deep navy sphere with tiny gold star dots, one thin brass ring going over the top of the sphere, a short brass handle), nothing else in the background, soft gentle smile with closed mouth, eyes relaxed, the globe is about half the width of her head and she holds it in one hand at her chest",
   "negative": "worst quality, low quality, score_1, score_2, score_3, artist name, realistic, multiple views, logo, glowing, text, emblem, patch, letter, number, writing, trademark, symbols, markings, watermark, extra fingers, extra limbs, azure, cyan, light blue hair, sky blue hair, violet hair, purple hair, stars in hair, sparkles on hair, glitter, gold dots on hair, floor stand, tall stand, large ring, armillary, astrolabe, background object, shield, disk, floor shadow, ground shadow",
   "model": "animality_ap3.safetensors",
   "architecture": "anima",
-  "seed": 217100000000023,
+  "seed": 217100000000025,
   "steps": 30,
   "width": 1024,
   "height": 1024,
   "cfg": 4.0,
   "denoise": 1.0,
-  "generated_at": "2026-12-02T04:32:10+09:00",
-  "job_id": "0158ce6b96b042faaf777b33339207f5",
-  "postprocess": "recolor-v2 (one-off script, sha256 294442888a82d8e5e829f87aebfcc54a57917e98a8dab59f0987c8f1a93f1f41): pixels with hue 195-250 deg and saturation >= 0.25 get hue +11 deg, saturation x1.00 and value x0.85, applied to the raw txt2img output before the mirror; manual edit: horizontal mirror after recolor, so the braid hangs over her left shoulder; rembg 2.0.85 birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA; hair-only measurement of the final sprite (upper half, alpha >= 250, hue 190-250, saturation >= 0.45, value 0.30-0.62; disposable script): hue 230.8, saturation 0.8, value 0.39",
-  "sha256": "7379786efe67b20d719b58f0e4709f42f66262a753b69d69ceafe34bd37a3df2"
+  "generated_at": "2026-12-02T05:57:12+09:00",
+  "job_id": "c2f10d2189004d2c8413a4adb0af3190",
+  "postprocess": "recolor-v2 (one-off script, sha256 294442888a82d8e5e829f87aebfcc54a57917e98a8dab59f0987c8f1a93f1f41): pixels with hue 195-250 deg and saturation >= 0.25 get hue +11 deg, saturation x1.00 and value x0.85, applied to the raw txt2img output; recolor, rembg, resize; horizontal mirror of the final 512px (braid to her left shoulder); rembg 2.0.85 birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA; clamped hair measurement of the final sprite (upper half, alpha >= 250, hue 190-250, saturation >= 0.45, value 0.30-0.62; disposable script): hue 225.6, saturation 0.71, value 0.5; Attempts with seeds 217100000000023 and 217100000000024 measured sat 0.62-0.63 and val 0.52-0.53 and were not used. Measured with the review mask W as well: hue 225.3, saturation 0.71, value 0.50.",
+  "sha256": "25a3b6cd0cdf7cf01d6b3d4a1aa748193a919c3d94fc3b256fe3654154d10f3b"
 }

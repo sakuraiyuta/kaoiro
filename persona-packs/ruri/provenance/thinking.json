@@ -1,6 +1,6 @@
 {
   "mode": "txt2img",
-  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long violet-leaning lapis blue hair, plain hair with no stars or dots, not azure, not cyan, not navy-black, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, simple background, white background, clean lineart, flat colors, holding a small handheld globe (a deep navy sphere with tiny gold star dots, one thin brass ring going over the top of the sphere, a short brass handle), nothing else in the background, tilting her head far to one side, eyes looking up, one index finger on her chin, the globe held tucked under her other arm at her side",
+  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long violet-leaning lapis blue hair, plain hair with no stars or dots, not azure, not cyan, not navy-black, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, simple background, white background, clean lineart, flat colors, holding a small handheld globe (a deep navy sphere with tiny gold star dots, one thin brass ring going over the top of the sphere, a short brass handle), nothing else in the background, head tilted far to one side, eyes looking up, mouth closed in thought, one index finger on her chin, the globe tucked under her other arm at her side",
   "negative": "worst quality, low quality, score_1, score_2, score_3, artist name, realistic, multiple views, logo, glowing, text, emblem, patch, letter, number, writing, trademark, symbols, markings, watermark, extra fingers, extra limbs, azure, cyan, light blue hair, sky blue hair, violet hair, purple hair, stars in hair, sparkles on hair, glitter, gold dots on hair, floor stand, tall stand, large ring, armillary, astrolabe, background object, shield, disk, floor shadow, ground shadow",
   "model": "animality_ap3.safetensors",
   "architecture": "anima",
@@ -10,8 +10,8 @@
   "height": 1024,
   "cfg": 4.0,
   "denoise": 1.0,
-  "generated_at": "2026-12-02T04:49:46+09:00",
-  "job_id": "0d47cab9e4b84d6788e3dde898e5b488",
-  "postprocess": "recolor-v2 (one-off script, sha256 294442888a82d8e5e829f87aebfcc54a57917e98a8dab59f0987c8f1a93f1f41): pixels with hue 195-250 deg and saturation >= 0.25 get hue +11 deg, saturation x1.00 and value x0.85, applied to the raw txt2img output before the mirror; manual edit: horizontal mirror after recolor, so the braid hangs over her left shoulder; rembg 2.0.85 birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA; hair-only measurement of the final sprite (upper half, alpha >= 250, hue 190-250, saturation >= 0.45, value 0.30-0.62; disposable script): hue 227.6, saturation 0.67, value 0.52",
-  "sha256": "cc9329e0b78db1068e93b100d22df77ecab6a936d36e969ce58db0b304f252a4"
+  "generated_at": "2026-12-02T05:37:38+09:00",
+  "job_id": "c4dcb45aabd84fa9a10e5618985a9e03",
+  "postprocess": "recolor-v2 (one-off script, sha256 294442888a82d8e5e829f87aebfcc54a57917e98a8dab59f0987c8f1a93f1f41): pixels with hue 195-250 deg and saturation >= 0.25 get hue +11 deg, saturation x1.00 and value x0.85, applied to the raw txt2img output; recolor, rembg, resize; horizontal mirror of the final 512px (braid to her left shoulder); rembg 2.0.85 birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA; clamped hair measurement of the final sprite (upper half, alpha >= 250, hue 190-250, saturation >= 0.45, value 0.30-0.62; disposable script): hue 227.9, saturation 0.68, value 0.53",
+  "sha256": "0457854cf00572e3f3270233bca7e91b2b27273acad95e11dd9867b233f24aed"
 }
