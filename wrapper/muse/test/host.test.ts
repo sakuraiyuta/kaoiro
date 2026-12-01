@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import { MuseRateLimitReader } from "../src/muse/rate_limits.js";
+import { MuseProcess } from "../src/muse/process.js";
 import { MuseHost, type MuseHostOptions } from "../src/host.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { classifyInterAgentError } from "@kaoiro/agent-common";
@@ -83,6 +85,36 @@ describe("muse host", () => {
       expect(envelopes.at(-1)?.ext).not.toHaveProperty("rate_limits");
     },
   );
+
+  it("bounds unconfirmed usage cleanup while closing ACP in parallel", async () => {
+    const { host } = await started();
+    const acpClose = vi.spyOn(MuseProcess.prototype, "close");
+    const retire = MuseRateLimitReader.prototype.retire;
+    let finish!: () => void;
+    const unconfirmed = new Promise<void>((resolve) => { finish = resolve; });
+    vi.spyOn(MuseRateLimitReader.prototype, "retire")
+      .mockImplementation(function (this: MuseRateLimitReader) {
+        void retire.call(this);
+        return unconfirmed;
+      });
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+      const start = performance.now();
+      host.close();
+      expect(acpClose).toHaveBeenCalledOnce();
+      const closed = await Promise.race([
+        host.closed.then(() => true),
+        new Promise<boolean>((resolve) => {
+          timeout = setTimeout(() => resolve(false), 3_500);
+        }),
+      ]);
+      expect(closed).toBe(true);
+      expect(performance.now() - start).toBeGreaterThanOrEqual(1_950);
+    } finally {
+      clearTimeout(timeout);
+      finish();
+    }
+  });
 
   it.skipIf(process.platform === "win32")(
     "finishes shutdown inside runner grace with a resistant usage process",
