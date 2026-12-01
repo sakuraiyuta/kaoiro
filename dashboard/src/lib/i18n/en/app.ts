@@ -3,7 +3,7 @@ import { plural } from "./plural";
 
 function launchReason(reason: string): string {
   if (reason === "engine_auth_invalid") {
-    return `${reason} — Invalid antigravity.auth. Use google-cloud-adc or google-cloud-sign-in.`;
+    return `${reason} — Invalid antigravity.auth. Use google-cloud-adc, google-cloud-sign-in, or personal-sign-in.`;
   }
   return reason === "engine_auth_unsupported"
     ? `${reason} — Check antigravity.auth in the runner configuration and the authentication environment variables.`

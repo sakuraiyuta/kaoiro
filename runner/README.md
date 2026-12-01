@@ -52,7 +52,7 @@ wrapper のようなサーバ署名トークン経路が無いため、issue #13
 
 See [Runner configuration](../docs/reference/configuration/runner.md#other-runnerconfigjson-and-env-fields) for the remaining runner config fields and environment variables.
 
-For Antigravity, configure [Google Cloud authentication](../docs/operations/runner-install.md#antigravity-authentication) before starting agents.
+For Antigravity, configure [the runner authentication method](../docs/operations/runner-install.md#antigravity-authentication) before starting agents.
 
 ## Setup wizard
 

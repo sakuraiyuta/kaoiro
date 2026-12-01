@@ -351,7 +351,7 @@ This engine applies a switch by starting the next generation with it:
 
 ### Authentication and host requirements
 
-- Configure [supported Cloud authentication](../../operations/runner-install.md#antigravity-authentication).
+- Configure [the runner authentication method](../../operations/runner-install.md#antigravity-authentication).
   The runner checks the declaration before launch; the version probe is
   independent of that check. See the
   [1.5.14 measurements](../../evidence/antigravity/agy-1.5.14-authentication.md).

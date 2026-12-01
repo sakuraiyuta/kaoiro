@@ -23,7 +23,11 @@ it.each(["en", "ja"] as const)("explains both authentication refusals in %s", (l
     ]) {
       expect(text).toContain(reason);
       expect(text).toContain("antigravity.auth");
-      if (reason === "engine_auth_invalid") expect(text).toContain("google-cloud-adc");
+      if (reason === "engine_auth_invalid") {
+        for (const method of ["google-cloud-adc", "google-cloud-sign-in", "personal-sign-in"]) {
+          expect(text).toContain(method);
+        }
+      }
     }
   }
 });

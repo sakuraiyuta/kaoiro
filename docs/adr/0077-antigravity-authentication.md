@@ -44,3 +44,16 @@ child, which can still start engine processes. Stop that agent explicitly
 when withdrawing authorization. A refused automatic crash restart has no
 request to correlate and reports the diagnostic in the runner journal.
 The separate version probe remains available.
+
+## Amendment, 2026-12-01
+
+The operator approved explicit `personal-sign-in` for a deployment used
+only by the individual subscriber ([issue #1335][opt-in]). The decision
+uses the revised Section 6 and FAQ. It preserves the requirement for a
+declaration and leaves the two Cloud methods intact. kaoiro delegates
+login to the official CLI and cannot identify the payer or enforce
+subscriber-only access. See the [terms and authentication evidence][evidence]
+and the [setup procedure](../operations/runner-install.md#antigravity-authentication).
+
+[opt-in]: https://github.com/sakuraiyuta/kaoiro/issues/1335#issuecomment-7314027623
+[evidence]: ../evidence/antigravity/personal-sign-in.md

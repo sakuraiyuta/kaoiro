@@ -233,7 +233,8 @@ describe("runner CLI Antigravity config wiring", () => {
     }
   });
 
-  it("relays a config-file executable to fresh and recreated wrapper snapshots", async () => {
+  const signIns = ["google-cloud-sign-in", "personal-sign-in"];
+  it.each(signIns)("probes and launches fresh and recreated wrappers (%s)", async (auth) => {
     root = mkdtempSync(join(tmpdir(), "kaoiro-runner-agy-cli-"));
     const firstExecutable = join(root, "first agy");
     writeFileSync(
@@ -247,7 +248,7 @@ describe("runner CLI Antigravity config wiring", () => {
       server_url: "ws://runner.invalid/runner",
       cwd_allowlist: [root],
       capabilities: ["antigravity"],
-      antigravity: { auth: "google-cloud-sign-in", cli_path: cliPath, probe_timeout_ms: 45_000, max_sandbox: "read-only" },
+      antigravity: { auth, cli_path: cliPath, probe_timeout_ms: 45_000, max_sandbox: "read-only" },
     });
     writeFileSync(configPath, JSON.stringify(makeConfig(firstExecutable)));
 
@@ -272,6 +273,10 @@ describe("runner CLI Antigravity config wiring", () => {
     );
     expect(runtime).toBeDefined();
     expect(link).toBeDefined();
+    const agy = link!.initialRegister.engines!.find(e => e.id === "antigravity");
+    expect(agy?.models).toContainEqual({
+      value: "fixture-model", display_name: "Fixture Model",
+    });
 
     link!.spawn({ ...spawnPayload("denied"), cwd: root, sandbox: "workspace-write" });
     expect(link!.sendSpawnResult).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -459,12 +464,15 @@ describe("runner CLI Antigravity config wiring", () => {
     }
   });
 
-  it.each([
+  it.each<[unknown, string, string?]>([
     [undefined, "engine_auth_unsupported"],
     ["misspelled", "engine_auth_invalid"],
     [null, "engine_auth_invalid"],
     [73, "engine_auth_invalid"],
-  ])("isolates declaration %j at startup", async (invalid, reason) => {
+    ...["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_API_KEY", "HOME"]
+      .map((key): [string, string, string] =>
+        ["personal-sign-in", "engine_auth_unsupported", key]),
+  ])("isolates declaration %j (%s, %s) at startup", async (invalid, reason, conflict) => {
     root = mkdtempSync(join(tmpdir(), "runner-auth-"));
     const executable = join(root, "agy");
     const calls = join(root, "calls");
@@ -482,6 +490,13 @@ esac
     const credentials = join(root, "credentials");
     writeFileSync(credentials, "fixture credentials");
     vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", credentials);
+    if (typeof conflict === "string") {
+      vi.stubEnv("AGY_ADC_AUTH", conflict === "AGY_ADC_AUTH" ? "true" : "");
+      vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS",
+        conflict === "GOOGLE_APPLICATION_CREDENTIALS" ? credentials : "");
+      vi.stubEnv("GEMINI_API_KEY", conflict === "GEMINI_API_KEY" ? "test" : "");
+      vi.stubEnv("HOME", conflict === "HOME" ? "" : root);
+    }
     const path = join(root, "runner.config.json");
     const save = (auth: unknown) => writeFileSync(path, JSON.stringify({
       host_id: "test", server_url: "ws://runner.invalid/runner", cwd_allowlist: [root],

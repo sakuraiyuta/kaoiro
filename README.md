@@ -195,7 +195,7 @@ The supported engines are **Claude Code**, **Codex**, **Antigravity**,
 `muse` CLI on PATH, logged in with `muse login`, and uses a resident ACP
 host over its experimental `muse acp` command
 ([Muse reference](docs/reference/engines/muse-acp.md)). Antigravity requires an
-explicit Google Cloud authentication method in the runner configuration before
+explicit authentication method (Cloud or personal sign-in) in the runner configuration before
 it launches
 ([Antigravity authentication](docs/operations/runner-install.md#antigravity-authentication)). The
 engine is selectable at launch. Engine-specific differences are represented by

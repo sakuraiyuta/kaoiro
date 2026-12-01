@@ -249,6 +249,31 @@ For Google account sign-in select a Google Cloud project with Pay As You Go,
 then declare `google-cloud-sign-in`. The operator verifies the project;
 the runner cannot distinguish this method from a personal login.
 
+For a personal subscription, use a runner that only the subscriber can
+instruct, including through other agents. Sharing or pooling an individual
+entitlement across users is prohibited. kaoiro does not check who owns the
+subscription. Provision a separate OS account or isolated environment for
+the runner with its own home and credential store. Leave Cloud credentials,
+project selections and other accounts out of that environment.
+
+1. Stop affected agents before switching profiles. In the runner service
+   environment, set `HOME` and unset `GEMINI_API_KEY`, `AGY_ADC_AUTH` and
+   `GOOGLE_APPLICATION_CREDENTIALS`.
+2. Launch the official `agy` interactively in that environment, select
+   personal Google sign-in, and complete the browser flow yourself.
+3. First run `agy models` there to check sign-in. Set
+   `"auth": "personal-sign-in"` in the runner's `antigravity` block and
+   restart the runner. A catalog or a successful turn alone does not
+   identify the payer. A profile containing both personal and Cloud
+   credentials is unsupported: account selection is unverified.
+4. If startup falls back to the snapshot or a turn fails with
+   `antigravity_hooks_refused:timeout`, first check `agy models` as the
+   runner user. Without a login, the pre-turn `/hooks` check can wait for
+   sign-in and time out (30 seconds by default) before ACP starts.
+
+To roll back, stop the personal agents, configure a valid Cloud method or
+disable the engine, and restart the runner. Older runners reject the new value.
+
 ### Antigravity presence check and version reporting
 
 When the `antigravity` capability is selected during `kaoiro-runner-setup.sh`

@@ -110,6 +110,22 @@ describe("Antigravity credential markers", () => {
     }
   });
 
+  it("delegates personal login to the CLI and identifies conflicting settings", () => {
+    const auth = parseAntigravityAuth("personal-sign-in");
+    expect(auth).toBe("personal-sign-in");
+    expect(antigravityAuthProblem(auth, home, {
+      HOME: home, AGY_ADC_AUTH: "false", GOOGLE_APPLICATION_CREDENTIALS: "",
+    })).toBeNull();
+    for (const [name, value] of [
+      ["AGY_ADC_AUTH", "true"], ["GOOGLE_APPLICATION_CREDENTIALS", file],
+      ["GEMINI_API_KEY", "test-key"],
+    ] as const) {
+      expect(antigravityAuthProblem(auth, home, { HOME: home, [name]: value }))
+        .toBe(`unset ${name}`);
+    }
+    expect(antigravityAuthProblem(auth, home, {})).toBe("HOME is missing");
+  });
+
   it("accepts the sign-in declaration and refuses a key with either method", () => {
     expect(antigravityAuthProblem("google-cloud-sign-in", home,
       { HOME: home })).toBeNull();

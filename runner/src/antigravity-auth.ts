@@ -2,9 +2,10 @@ import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 
 export type AntigravityAuth =
-  | "google-cloud-adc" | "google-cloud-sign-in" | "invalid";
+  | "google-cloud-adc" | "google-cloud-sign-in" | "personal-sign-in" | "invalid";
 
 export function parseAntigravityAuth(value: unknown): AntigravityAuth {
+  if (value === "personal-sign-in") return value;
   if (value === "google-cloud-adc" || value === "google-cloud-sign-in") return value;
   return "invalid";
 }
@@ -16,11 +17,19 @@ export function antigravityAuthProblem(
   env = process.env,
 ): string | null {
   if (auth === undefined) return "set antigravity.auth in the runner configuration";
-  if (auth !== "google-cloud-adc" && auth !== "google-cloud-sign-in") {
+  if (auth !== "google-cloud-adc" && auth !== "google-cloud-sign-in"
+      && auth !== "personal-sign-in") {
     return "unsupported antigravity.auth declaration";
   }
   if (env.GEMINI_API_KEY) return "unset GEMINI_API_KEY";
   if (!env.HOME) return "HOME is missing";
+  if (auth === "personal-sign-in") {
+    if (env.AGY_ADC_AUTH === "true") return "unset AGY_ADC_AUTH";
+    if (env.GOOGLE_APPLICATION_CREDENTIALS) {
+      return "unset GOOGLE_APPLICATION_CREDENTIALS";
+    }
+    return null;
+  }
   if (auth === "google-cloud-sign-in") return null;
   if (env.AGY_ADC_AUTH !== "true") return "AGY_ADC_AUTH must be true";
   const source = env.GOOGLE_APPLICATION_CREDENTIALS;

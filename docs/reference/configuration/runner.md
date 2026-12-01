@@ -364,14 +364,16 @@ precedence regardless of global settings (only `false` actually disables, while
 `runner.config.json`'s `antigravity` block passes Antigravity-engine-specific
 settings (phase-34 Stage B6, issue #292).
 
-- `auth` selects `google-cloud-adc` or `google-cloud-sign-in`. An unrecognized value reports
+- `auth` selects `google-cloud-adc`, `google-cloud-sign-in`, or `personal-sign-in`. An unrecognized value reports
   `engine_auth_invalid`; other engines keep running. Omission
   refuses Antigravity launches and selects the snapshot catalog. Set
   `AGY_ADC_AUTH=true` for ADC. If `GOOGLE_APPLICATION_CREDENTIALS` is set,
   it must name a readable regular file. Otherwise the runner checks
-  `~/.config/gcloud/application_default_credentials.json`. Both methods
+  `~/.config/gcloud/application_default_credentials.json`. All three methods
   require HOME and refuse a nonempty `GEMINI_API_KEY`. Configure Cloud
   project sign-in only after selecting a Cloud project with Pay As You Go.
+  Personal sign-in requires the subscriber's own CLI profile and refuses
+  `AGY_ADC_AUTH=true` or a nonempty `GOOGLE_APPLICATION_CREDENTIALS`.
   See [authentication setup](../../operations/runner-install.md#antigravity-authentication).
 - `cli_path` is an optional absolute path to `agy`. It is used unchanged for
   the model probe, hook registration, and every Antigravity turn. When it is

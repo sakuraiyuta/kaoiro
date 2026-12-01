@@ -109,3 +109,7 @@ settled the shape of the host:
   [antigravity-tools-permissions.md](../reference/engines/antigravity-tools-permissions.md).
   The [original ACP acceptance record](../evidence/antigravity/agy-1.5.14-acp-native-acceptance-2026-11-23.md)
   includes the baseline N4 run with an approved bypass.
+
+The [personal sign-in amendment to ADR-0077](0077-antigravity-authentication.md#amendment-2026-12-01)
+also uses this ACP lifecycle. It neither restores the usage gauge nor
+changes the hook check before each turn.
