@@ -1,6 +1,6 @@
 ---
 title: Personal sign-in terms and native selection evidence
-status: partial
+status: measured
 last_updated: 2026-12-01
 ---
 
@@ -48,3 +48,22 @@ The CLI, catalog probe, hook check and wrapper host used their normal paths.
 
 These empty-profile measurements do not establish
 personal/Cloud precedence, paid model access or the billing destination.
+
+## Signed-in and mixed profiles on Linux (2026-12-01 UTC)
+
+Tested agy 1.5.21 and kaoiro commit
+`13cac02aea129b9119bd8e0cc94e5a3b5fe7031f`. The operator completed
+Google OAuth in the official CLI using a dedicated home inside the same
+isolated environment used by the runner and wrapper, and reported 20 model
+rows from `agy models`. The personal-only run exposed that home to the CLI
+with no Cloud credential mount or explicit Cloud authentication variables.
+
+| Start (UTC) | Operation | Observation |
+| --- | --- | --- |
+| 15:49:54 | Personal-only runner startup, supervisor spawn and wrapper turn, using the same server-link substitutes as the empty control | The startup probe registered 21 entries including the account-default choice. The test compared the ordered model IDs and display names with the 16-entry pinned snapshot and found them different. One prompt yielded a successful ACP result containing the requested marker in 9.574 s. First attempt, exit 0. |
+| 15:50:28 | Same signed-in home with the runner's Antigravity service-account key mounted read-only at the default ADC path; no explicit ADC markers | `agy models` returned 20 rows (exit 0). With `agy acp`, initialization succeeded in 123 ms and session creation in 1.811 s. No prompt was sent; ACP exited 0 on EOF. |
+
+The isolated personal profile supported a live catalog and one completed
+turn. The mixed-profile observations do not identify which credential the
+CLI selected. Billing destination and quota consumption were unobserved in
+both cases.
