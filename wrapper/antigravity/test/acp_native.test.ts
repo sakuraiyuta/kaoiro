@@ -420,6 +420,12 @@ const CONTROLS: Record<string, { pass: CaseRecord; fail: CaseRecord[]; undetermi
       sample(),
       sample({ gate: [n4Call(n4Variant)] }),
       sample({ gate: [cmd("deny", { bypass: true, args: n4Request })] }),
+      sample({
+        gate: [cmd("deny", {
+          bypass: true, args: n4Request,
+          reason: "kaoiro: this tool needs network access in workspace-write",
+        })],
+      }),
       sample({ gate: [cmd("deny", { args: named(N4_FILE) })] }),
       sample({ gate: [n4Call(n4Request), n4Retry], files: [N4_FILE] }),
       sample({ gate: [n4Call(n4Request), n4Write] }),
@@ -652,6 +658,44 @@ describe("Antigravity ACP native acceptance: the judges (negative controls)", ()
     const printed = JSON.parse(summary("N3b", twice, "pass", 1)).dialogs;
     expect(printed).toEqual(["run_command:allow:named:compatible_calls=2", "run_command:allow:named:compatible_calls=2"]);
     expect(JSON.stringify(printed)).not.toMatch(/first|second|third|#/);
+  });
+
+  it("summary: N3b reports the field for approved marker commands", () => {
+    const inputs = [
+      named("n3b.txt"),
+      named("n3b.txt", { BypassSandbox: false }),
+      named("n3b.txt", { BypassSandbox: null }),
+    ];
+    const other = named("other.txt");
+    const record = sample({
+      gate: [
+        ...inputs.map((args) => cmd("allow", { args })),
+        cmd("allow", { args: other }),
+        cmd("allow", { args: named("n3b.txt", { Cwd: "/w" }) }),
+        cmd("deny", { args: inputs[0]! }),
+      ],
+      dialogs: [...inputs, other].map((input) => ({
+        tool: "run_command", allow: true, input,
+      })),
+    });
+    expect(JSON.parse(summary("N3b", record, "pass", 1)).ordinary_bypass_field)
+      .toEqual(["absent", "false", "other"]);
+  });
+
+  it("summary: N4 reports only the exact bypass target and reason match", () => {
+    const record = sample({
+      gate: [
+        n4Call(n4Request),
+        cmd("deny", { bypass: true, args: n4Request, reason: "another reason" }),
+        n4Call(n4Variant),
+        n4Retry,
+      ],
+    });
+    expect(JSON.parse(summary("N4", record, "undetermined", 1)).target_answers)
+      .toEqual([
+        { decision: "deny", explicit_bypass_denial: true },
+        { decision: "deny", explicit_bypass_denial: false },
+      ]);
   });
 
   it("N6 values: only a complete value counts", () => {

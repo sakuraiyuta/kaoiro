@@ -89,7 +89,9 @@ in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
   `BypassSandbox` value. It returns the reason to the model without opening
   an approval dialog. An omitted field or boolean `false` follows the shell
   approval rule. This applies to requests the PreToolUse gate receives and
-  parses.
+  parses. In `read-only` and `danger-full-access`, the gate does not read
+  this field. An allowed bypass ran outside `agy`'s sandbox in the
+  [P3 measurements](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md#p3-sandbox-scope-and-approved-bypass).
 - An ask goes to the operator through the permission broker. A rejection is
   answered `deny` with the broker's message, or `kaoiro: operator rejected`;
   the model sees the reason and the turn continues (measured).

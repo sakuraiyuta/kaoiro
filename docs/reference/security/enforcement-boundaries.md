@@ -258,8 +258,9 @@ the wrapper refuses a tool call the gate allows. The permission mapping is in
   `workspace-write` with network access off. With it on, the
   [permission mapping](../engines/antigravity-tools-permissions.md#permission-hooks-are-the-approval-channel)
   denies shell tools when approval is `never` and denies explicit
-  `run_command` bypass requests. The envelope
-  carries `ext.permission.enforcement = "advisory"` and
+  `run_command` bypass requests. Ordinary commands that pass these checks
+  ask for approval. The envelope carries
+  `ext.permission.enforcement = "advisory"` and
   the dashboard badges it, so an identical-looking two-axis badge never
   implies the Codex guarantee
   ([ADR-0033](../../adr/0033-permission-model-dual-axis.md) F1).
