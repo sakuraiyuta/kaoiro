@@ -329,11 +329,7 @@ describe("muse host", () => {
     });
     hosts.push(host);
     try {
-      const failed = host.run("must not run").then(() => false, () => true);
-      const outcome = await Promise.race([
-        failed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2_000)),
-      ]);
-      expect(outcome).toBe(true);
+      await expect(host.run("must not run")).rejects.toThrow();
       expect(existsSync(prompts)).toBe(false);
     } finally {
       rmSync(prompts, { force: true });
@@ -977,9 +973,9 @@ describe("muse host", () => {
           handler: async () => ({ content: [{ type: "text", text: "I am the fixture" }] }),
         }],
       });
-      await vi.waitFor(() => expect(existsSync(toolsFile)).toBe(true));
-      expect(JSON.parse(readFileSync(toolsFile, "utf8"))).toEqual(["whoami"]);
+      // The fixture awaits its MCP connection and tool-list write on this turn.
       await host.send("whoami-tool");
+      expect(JSON.parse(readFileSync(toolsFile, "utf8"))).toEqual(["whoami"]);
       const result = envelopes.find((e) => e.type === "result");
       expect(result?.payload.text).toContain("I am the fixture");
     } finally {
