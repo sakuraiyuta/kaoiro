@@ -10,7 +10,22 @@ import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-if (process.env.KAOIRO_TEST_LAUNCH_FILE) {
+if (process.argv[2] === "usage") {
+  if (process.argv.length !== 4 || process.argv[3] !== "--json") process.exit(2);
+  const hanging = process.env.KAOIRO_TEST_USAGE_HANG_FILE;
+  if (hanging) {
+    process.on("SIGTERM", () => writeFileSync(hanging + ".term", "yes"));
+    writeFileSync(hanging, String(process.pid));
+    await new Promise(resolve => setTimeout(resolve, 6000));
+    process.exit(1);
+  }
+  if (!process.env.KAOIRO_TEST_ALLOWANCE) process.exit(1);
+  if (process.env.KAOIRO_TEST_MUSE_PROMPTS_FILE &&
+      !existsSync(process.env.KAOIRO_TEST_MUSE_PROMPTS_FILE)) process.exit(2);
+  await new Promise(resolve =>
+    process.stdout.write(process.env.KAOIRO_TEST_ALLOWANCE, resolve));
+  process.exit(0);
+} else if (process.env.KAOIRO_TEST_LAUNCH_FILE) {
   writeFileSync(process.env.KAOIRO_TEST_LAUNCH_FILE, JSON.stringify({
     args: process.argv.slice(2), env: process.env,
   }));

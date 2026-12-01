@@ -424,6 +424,8 @@ value peers read through `list_agents`.
   description.
 - Omit each key until the engine has reported it once. **Absent = unknown**, not
   unlimited (including a source-free or unavailable startup probe).
+- Muse reports the subscription's weekly allowance from the official no-turn
+  CLI read. See [Muse weekly allowance](../engines/muse-acp.md#weekly-allowance).
 - Antigravity reports an observed individual quota exhaustion in the canonical
   `seven_day` window: its terminal reset delay can span about 149 hours, which
   matches the weekly window, and using a canonical key keeps existing consumers
