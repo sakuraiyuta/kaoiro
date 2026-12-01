@@ -145,6 +145,40 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.results()[0]?.is_error).not.toBe(true);
   });
 
+  it("denies a bypass through the real hook and still asks for a command", async () => {
+    const item = await start({ network_access: true }, {}, true);
+    const dialogs = () => item.sent.filter((e) => e.type === "permission_request");
+    item.options.onInstruction(
+      'TOOL run_command {"CommandLine":"pwd","BypassSandbox":true}',
+    );
+    await waitFor(
+      () => item.results().length === 1 || dialogs().length > 0,
+      () => item.sent.map((e) => [e.type, e.state]),
+    );
+    expect(dialogs()).toHaveLength(0);
+    expect(item.sent.some((e) => e.state === "waiting_permission")).toBe(false);
+    expect(item.sent.some((e) => e.ext?.pending_permission != null)).toBe(false);
+    expect(item.results()[0]?.is_error).not.toBe(true);
+    expect(item.sent.filter((e) => e.type === "log").map((e) => e.payload))
+      .toContainEqual(expect.objectContaining({
+        kind: "tool_result",
+        output: "kaoiro: running outside the sandbox is not allowed in workspace-write",
+      }));
+
+    item.options.onInstruction('TOOL run_command {"CommandLine":"pwd"}');
+    await waitFor(() => dialogs().length > 0, () => item.results());
+    expect(dialogs()).toHaveLength(1);
+    const request = dialogs()[0]!.payload as Record<string, unknown>;
+    expect(request).toMatchObject({
+      tool_name: "run_command", input: { CommandLine: "pwd" },
+    });
+    item.options.onPermissionDecision({ request_id: request.request_id, allow: true });
+    await waitFor(() => item.results().length === 2, () => item.results());
+    expect(item.results()[1]?.is_error).not.toBe(true);
+    expect(item.sent.filter((e) => e.type === "log").map((e) => e.payload))
+      .toContainEqual(expect.objectContaining({ kind: "tool_result", output: "allowed" }));
+  });
+
   it("keeps the prompt open through the real Stop hook while agy reports background work", async () => {
     const item = await start({}, {}, true);
     item.options.onInstruction("HOLDSTOP");

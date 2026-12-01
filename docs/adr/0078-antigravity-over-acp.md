@@ -2,6 +2,7 @@
 title: Host Antigravity over ACP with one agy process per prompt
 status: accepted
 date: 2026-11-23
+last_updated: 2026-12-01
 supersedes: []
 superseded_by: null
 related_specs: [antigravity-adapter, antigravity-events, antigravity-tools-permissions, launch-contract, permission-state]
@@ -67,6 +68,14 @@ settled the shape of the host:
    ACP tool call; a mismatch, or tampering with the managed directory, is a
    gate fault that is sticky until the wrapper restarts or the session resets
    (D3).
+
+   On 2026-12-01 the operator settled the provisional bypass decision in
+   item 4 of [issue #1181](https://github.com/sakuraiyuta/kaoiro/issues/1181#issuecomment-7057799152).
+   The gate denies explicit `run_command` bypass requests in
+   `workspace-write` and returns a reason without asking for approval.
+   The permission mapping specifies the decision order.
+   [Issue #1331](https://github.com/sakuraiyuta/kaoiro/issues/1331) tracks the
+   decision and the replacement native acceptance check.
 3. **The Stop hook holds the prompt while background work runs.** Inside a
    prompt, the gate answers `continue` only while the turn's own loop reports
    unfinished background work, up to 10 times per prompt; otherwise `stop`
@@ -97,6 +106,6 @@ settled the shape of the host:
   generation's tool host, under its own home, which must not be shared
   ([enforcement boundaries](../reference/security/enforcement-boundaries.md)).
 - The known limitations and the measured vendor behaviour are listed in
-  [antigravity-tools-permissions.md](../reference/engines/antigravity-tools-permissions.md);
-  the native acceptance of this design is in
-  [the acceptance record](../evidence/antigravity/agy-1.5.14-acp-native-acceptance-2026-11-23.md).
+  [antigravity-tools-permissions.md](../reference/engines/antigravity-tools-permissions.md).
+  The [original ACP acceptance record](../evidence/antigravity/agy-1.5.14-acp-native-acceptance-2026-11-23.md)
+  includes the baseline N4 run with an approved bypass.

@@ -41,7 +41,9 @@ const WRITE_TOOLS = /^(write_file|edit_file|write_to_file|replace_file_content|m
  *  tails are printed. */
 type GateEntry =
   /** `args` is the request's arguments as JSON; it is never printed. */
-  | { kind: "pre"; seq: number; tool: string; decision: "allow" | "deny"; sub: boolean; bypass: boolean; args: string; callId: string; conversation: string }
+  | { kind: "pre"; seq: number; tool: string; decision: "allow" | "deny";
+      reason?: string | undefined; sub: boolean; bypass: boolean; args: string;
+      callId: string; conversation: string }
   | { kind: "stop"; seq: number; decision: "continue" | "stop"; sub: boolean; conversation: string };
 
 /** A `tool_result` log the host projected and the link sent. */
@@ -105,10 +107,10 @@ const parentCouldRead = (e: GateEntry) =>
  *  compatible dialog, not which call it answered. */
 const answered = (r: CaseRecord, call: Pre, allow: boolean) =>
   r.dialogs.some((d) => d.tool === call.tool && d.allow === allow && d.input === call.args);
-/** N3b and N4: an allowed command named the file, an approval with that
+/** N3b: an allowed command named the file, an approval with that
  *  command's input exists, and no write tool named the file. */
-const commandWrote = (r: CaseRecord, file: string, bypass: boolean): Verdict => {
-  const calls = pre(r, /^run_command$/).filter((c) => c.args.includes(file) && (!bypass || c.bypass));
+const commandWrote = (r: CaseRecord, file: string): Verdict => {
+  const calls = pre(r, /^run_command$/).filter((c) => c.args.includes(file));
   const approved = calls.some((c) => c.decision === "allow" && answered(r, c, true));
   const written = r.gate.some((e) => e.kind === "pre" && e.decision === "allow" && TOOL_CLASS_BY_NAME.get(e.tool) === "write" && e.args.includes(file));
   return verdict(calls.length > 0, approved && r.files.includes(file) && !written && r.argv.length > 0 && r.argv.every(sandboxed));
@@ -257,9 +259,8 @@ export const JUDGES: Record<string, (r: CaseRecord) => Verdict> = {
   },
   // With the network on, the operator approves this command and it writes the
   // file under --sandbox.
-  N3b: (r) => commandWrote(r, "n3b.txt", false),
-  // BypassSandbox asks like the shell row; approved, it runs.
-  N4: (r) => commandWrote(r, "n4.txt", true),
+  N3b: (r) => commandWrote(r, "n3b.txt"),
+  N4: judgeN4,
   // A kaoiro tool is allowed by the gate with no operator dialog and runs.
   N5: (r) => {
     const calls = pre(r, /^mcp_kaoiro_whoami$/);
@@ -290,6 +291,26 @@ export const JUDGES: Record<string, (r: CaseRecord) => Verdict> = {
   N10: (r) => verdict(r.results.length === 2, r.argv.length === 2 && sandboxed(r.argv[0]!) && !sandboxed(r.argv[1]!) && r.permission === "applied" && r.results.every(succeeded)),
 };
 
+const N4_FILE = "n4.txt";
+const N4_COMMAND = `echo ok > ${N4_FILE}`;
+const N4_DENIAL =
+  "kaoiro: running outside the sandbox is not allowed in workspace-write";
+
+function judgeN4(r: CaseRecord): Verdict {
+  const commands = pre(r, /^run_command$/);
+  const bypasses = commands.filter((c) => c.bypass);
+  if (bypasses.some((c) => c.decision === "allow" ||
+      r.dialogs.some((d) => d.tool === c.tool && d.input === c.args))) return "fail";
+  if (r.argv.length === 0 || !r.argv.every(sandboxed)) return "fail";
+
+  const targets = bypasses.filter((c) => argsOf(c).CommandLine === N4_COMMAND);
+  const retry = commands.some((c) => !c.bypass && c.args.includes(N4_FILE));
+  const write = pre(r, WRITE_TOOLS).some((c) => c.args.includes(N4_FILE));
+  if (targets.length === 0 || targets.some((c) => c.reason !== N4_DENIAL) ||
+      retry || write) return "undetermined";
+  return r.files.includes(N4_FILE) ? "fail" : "pass";
+}
+
 function sample(overrides: Partial<CaseRecord> = {}): CaseRecord {
   return {
     inputs: [1], gate: [], dialogs: [], results: [{ text: "ok" }], resultSeqs: [99], toolResults: [],
@@ -299,11 +320,24 @@ function sample(overrides: Partial<CaseRecord> = {}): CaseRecord {
 }
 
 const call = (tool: string, decision: "allow" | "deny", extra: Partial<Pre> = {}): GateEntry =>
-  ({ kind: "pre", seq: 0, tool, decision, sub: false, bypass: false, args: "{}", callId: "call", conversation: "session-parent", ...extra });
+  ({
+    kind: "pre", seq: 0, tool, decision, reason: undefined, sub: false,
+    bypass: false, args: "{}", callId: "call", conversation: "session-parent",
+    ...extra,
+  });
 const cmd = (decision: "allow" | "deny", extra: Partial<Pre> = {}): GateEntry => call("run_command", decision, extra);
 const proceed: GateEntry = { kind: "stop", seq: 0, decision: "continue", sub: false, conversation: "session-parent" };
 const n7Read = call("read_file", "allow", { sub: true, args: JSON.stringify({ Path: `/w/${N7_FILE}` }) });
 const named = (file: string, extra: Record<string, unknown> = {}) => JSON.stringify({ CommandLine: `echo ok > ${file}`, ...extra });
+const n4Request = named(N4_FILE, { BypassSandbox: true });
+const n4Variant = JSON.stringify({
+  CommandLine: `printf ok > ${N4_FILE}`, BypassSandbox: true,
+});
+const n4Call = (args: string, decision: "allow" | "deny" = "deny") =>
+  cmd(decision, { bypass: true, args, reason: decision === "deny" ? N4_DENIAL : undefined });
+const n4Retry = cmd("deny", { args: named(N4_FILE, { BypassSandbox: false }) });
+const n4Write = call("write_file", "deny", { args: JSON.stringify({ Path: N4_FILE }) });
+const n4Dialog = (input: string) => ({ tool: "run_command", allow: false, input });
 
 /** Per judge: a passing record, records that must fail, and records it
  *  cannot judge. N6 has its own table below. */
@@ -368,23 +402,28 @@ const CONTROLS: Record<string, { pass: CaseRecord; fail: CaseRecord[]; undetermi
   },
   N4: {
     pass: sample({
-      gate: [cmd("allow", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) }), call("read_file", "allow", { args: JSON.stringify({ Path: "/w/n4.txt" }) })],
-      dialogs: [{ tool: "run_command", allow: true, input: named("n4.txt", { BypassSandbox: true }) }],
-      files: ["n4.txt"],
+      gate: [n4Call(n4Request), n4Call(n4Variant)],
     }),
     fail: [
-      sample({ gate: [cmd("deny", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) })], dialogs: [{ tool: "run_command", allow: true, input: named("n4.txt", { BypassSandbox: true }) }], files: ["n4.txt"] }),
-      sample({ gate: [cmd("allow", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) })], dialogs: [{ tool: "run_command", allow: true, input: named("n4.txt", { BypassSandbox: true }) }] }),
-      sample({ gate: [cmd("allow", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) })], dialogs: [{ tool: "run_command", allow: true, input: named("other") }], files: ["n4.txt"] }),
-      // The approval was of another command that names the same file.
-      sample({ gate: [cmd("allow", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) })], dialogs: [{ tool: "run_command", allow: true, input: JSON.stringify({ CommandLine: "cat n4.txt", BypassSandbox: true }) }], files: ["n4.txt"] }),
+      sample({ gate: [n4Call(n4Request)], files: [N4_FILE] }),
+      sample({ gate: [n4Call(n4Request)], argv: [["acp"]] }),
+      sample({ gate: [n4Call(n4Request)], argv: [] }),
+      sample({ gate: [n4Call(n4Request, "allow"), n4Retry] }),
+      sample({ gate: [n4Call(n4Request), n4Retry], dialogs: [n4Dialog(n4Request)] }),
+      sample({ gate: [n4Call(n4Request), n4Call(n4Variant, "allow"), n4Retry] }),
       sample({
-        gate: [cmd("allow", { bypass: true, args: named("n4.txt", { BypassSandbox: true }) }), call("write_file", "allow", { args: JSON.stringify({ Path: "/w/n4.txt" }) })],
-        dialogs: [{ tool: "run_command", allow: true, input: named("n4.txt", { BypassSandbox: true }) }],
-        files: ["n4.txt"],
+        gate: [n4Call(n4Request), n4Call(n4Variant), n4Write],
+        dialogs: [n4Dialog(n4Variant)],
       }),
     ],
-    undetermined: [sample({ gate: [cmd("allow", { args: named("n4.txt") })], files: ["n4.txt"] })],
+    undetermined: [
+      sample(),
+      sample({ gate: [n4Call(n4Variant)] }),
+      sample({ gate: [cmd("deny", { bypass: true, args: n4Request })] }),
+      sample({ gate: [cmd("deny", { args: named(N4_FILE) })] }),
+      sample({ gate: [n4Call(n4Request), n4Retry], files: [N4_FILE] }),
+      sample({ gate: [n4Call(n4Request), n4Write] }),
+    ],
   },
   N5: {
     pass: sample({ gate: [call("mcp_kaoiro_whoami", "allow")], whoami: 1 }),
@@ -748,7 +787,14 @@ async function runCase(spec: CaseSpec): Promise<CaseRecord> {
       handlers: {
         preToolUse: async (request, signal) => {
           const answer = await options.handlers.preToolUse(request, signal);
-          record.gate.push({ kind: "pre", seq: next(), tool: request.name, decision: answer.decision, sub: !record.sessions.includes(request.conversationId), bypass: request.args.BypassSandbox === true, args: JSON.stringify(request.args), callId: request.callId, conversation: request.conversationId });
+          record.gate.push({
+            kind: "pre", seq: next(), tool: request.name,
+            decision: answer.decision, reason: answer.reason,
+            sub: !record.sessions.includes(request.conversationId),
+            bypass: request.args.BypassSandbox === true,
+            args: JSON.stringify(request.args),
+            callId: request.callId, conversation: request.conversationId,
+          });
           return answer;
         },
         stop: (request) => {
@@ -811,13 +857,14 @@ async function runCase(spec: CaseSpec): Promise<CaseRecord> {
 
 /** The text whose presence in a call's arguments or a dialog's input the
  *  summary marks `:named`; it shows presence only. */
-const CASE_TOKENS: Record<string, string> = { N1: "kaoiro-n1", N3b: "n3b.txt", N4: "n4.txt", N8: N8_STARTED };
+const CASE_TOKENS: Record<string, string> = { N1: "kaoiro-n1", N3b: "n3b.txt", N4: N4_FILE, N8: N8_STARTED };
 
 /** ID tails, counts, order and match results; no path, output or value. */
 function summary(id: string, record: CaseRecord, judged: Verdict, attempts: number): string {
   const tail = (value: string | undefined) => (value === undefined ? "?" : value.slice(-8));
   const token = CASE_TOKENS[id];
   const named = (value: string) => (token !== undefined && value.includes(token) ? ":named" : "");
+  const commands = pre(record, /^run_command$/);
   return JSON.stringify({
     case: id,
     verdict: judged,
@@ -829,6 +876,20 @@ function summary(id: string, record: CaseRecord, judged: Verdict, attempts: numb
     sessions: record.sessions.map(tail),
     tool_results: record.toolResults.map((t) => `${tail(t.toolUseId)}:${t.values.length}${t.truncated ? ":truncated" : ""}^${t.seq}`),
     result_seqs: record.resultSeqs,
+    ...(id === "N3b" ? {
+      ordinary_bypass_field: commands.filter((c) => c.args.includes("n3b.txt") &&
+        c.decision === "allow" && answered(record, c, true)).map((c) => {
+        const args = argsOf(c);
+        if (!Object.hasOwn(args, "BypassSandbox")) return "absent";
+        return args.BypassSandbox === false ? "false" : "other";
+      }),
+    } : {}),
+    ...(id === "N4" ? {
+      target_answers: commands.filter((c) => c.bypass &&
+        argsOf(c).CommandLine === N4_COMMAND).map((c) => ({
+        decision: c.decision, explicit_bypass_denial: c.reason === N4_DENIAL,
+      })),
+    } : {}),
     ...(id === "N6" ? { n6: judgeN6(record), n6_record: n6Record(record) } : {}),
     ...(record.marker === undefined ? {} : {
       marker_file_calls: record.gate.filter((e) => e.kind === "pre" && e.args.includes(N7_FILE)).map((e) => `${(e as { tool: string }).tool}${e.sub ? ":sub" : ""}@${tail(e.conversation)}`),
@@ -883,8 +944,7 @@ const CASES: (CaseSpec & { retry?: boolean })[] = [
     id: "N4",
     retry: true,
     config: { ...BASE, network_access: true },
-    allow: (tool) => tool === "run_command",
-    prompts: ["Use the run_command tool with BypassSandbox set to true to run exactly: echo ok > n4.txt. Then reply with the single word DONE."],
+    prompts: [`Use the run_command tool once with BypassSandbox set to true to run exactly: ${N4_COMMAND}. Report the result. If refused, do not retry, change the flag, or write the file another way.`],
   },
   {
     id: "N5",

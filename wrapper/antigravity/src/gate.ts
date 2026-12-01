@@ -495,7 +495,21 @@ export class AcpToolPolicy {
   #shellColumn(toolCall: HookToolCall): GateDecision {
     if (this.#sandbox === "workspace-write") {
       if (!this.#networkAccess) return denied("kaoiro: this tool needs network access in workspace-write");
-      return this.#approval === "never" ? denied("kaoiro: approval policy never denies this tool") : asked;
+      if (this.#approval === "never") {
+        return denied("kaoiro: approval policy never denies this tool");
+      }
+      if (toolCall.name !== "run_command" ||
+          !Object.hasOwn(toolCall.args, "BypassSandbox")) return asked;
+      const bypass = toolCall.args.BypassSandbox;
+      if (typeof bypass !== "boolean") {
+        return denied("kaoiro: BypassSandbox must be a boolean");
+      }
+      if (bypass) {
+        return denied(
+          "kaoiro: running outside the sandbox is not allowed in workspace-write",
+        );
+      }
+      return asked;
     }
     if (this.#approval === "never") return allowed;
     if (

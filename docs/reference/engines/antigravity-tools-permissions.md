@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The permission mapping and hook gate, call verification and gate faults, the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-01
 related: [protocol, antigravity-adapter]
 ---
 
@@ -61,9 +61,9 @@ request. The first match decides:
 |---|---|---|---|
 | read | allow | allow | allow |
 | write | deny | Every path argument inside the cwd, else deny; then `untrusted` asks, `local` asks for a target inside `.git`, others allow | `untrusted` asks, `local` asks for a target inside `.git`, others allow |
-| shell | deny | Network off: deny. On: `never` denies, others ask | `never` allows; `local` allows a `run_command` whose command line passes the observational allowlist (`localCommandAllowed`) and asks otherwise; others ask |
-| network | deny | As shell (network on) | As shell |
-| subagent | deny | As shell | As shell |
+| shell | deny | Network off or approval `never`: deny. Then apply the `run_command` bypass rule below. Other calls ask | `never` allows; `local` allows a `run_command` whose command line passes the observational allowlist (`localCommandAllowed`) and asks otherwise; others ask |
+| network | deny | Ask with network on unless approval is `never` | As shell |
+| subagent | deny | Network off or approval `never`: deny. Otherwise ask | As shell |
 | unclassified, including other `mcp_*` names | deny | `never` denies, others ask | `never` denies, others ask |
 
 | Class | Tools |
@@ -83,10 +83,13 @@ in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
 `Target`, all strings, and reached the hook under `read-only` and
 `workspace-write` (4 runs, measured).
 
-- A command's `Cwd` decides no cell; it counts only as a path argument for
-  step 3. `BypassSandbox` is not read: a `run_command` with
-  `BypassSandbox: true` is decided by the shell row and, once allowed, runs
-  outside `agy`'s sandbox (measured).
+- A command's `Cwd` counts only as a path argument for step 3.
+- In `workspace-write`, after the earlier denial checks, the gate denies
+  `run_command` with `BypassSandbox: true` or a non-boolean
+  `BypassSandbox` value. It returns the reason to the model without opening
+  an approval dialog. An omitted field or boolean `false` follows the shell
+  approval rule. This applies to requests the PreToolUse gate receives and
+  parses.
 - An ask goes to the operator through the permission broker. A rejection is
   answered `deny` with the broker's message, or `kaoiro: operator rejected`;
   the model sees the reason and the turn continues (measured).
@@ -344,14 +347,12 @@ turn.
 
 ## Known limitations
 
-- **Commands outside the sandbox can outlive `agy`.** This covers every
-  command under `danger-full-access` and an approved `run_command` with
-  `BypassSandbox: true` under `workspace-write`. Without `--sandbox` a
-  background command survived SIGTERM, and foreground and background
-  commands survived SIGKILL to the process group; an approved bypass's
-  background command survived SIGTERM of the group with grace (measured,
-  one run each). An approved bypass under SIGKILL or cancel is not measured.
-  This is accepted as is.
+- **Commands outside the sandbox can outlive `agy`.** This applies to
+  `danger-full-access`. Without `--sandbox`, a background command survived
+  SIGTERM, and foreground and background commands survived SIGKILL to the
+  process group (measured once per case). The original bypass lifetime trial
+  is in the dated
+  [sandbox measurements](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md).
 - **Holding a prompt for background work** (the Stop answer):
   - The hold ends after 10 continuations or when the model stops waiting.
     While waiting the model polls `manage_task status`; in one run it killed
@@ -379,19 +380,17 @@ turn.
   user's cache directory and another directory in the home, and reached
   HTTPS through `agy`'s proxy; the SSH directory was hidden, raw TCP failed,
   and a seccomp filter was set (one run per case). Not measured: the user's
-  configuration directory and other sensitive paths, the proxy's rules,
-  `agy`'s other modes, and an approved bypass under SIGKILL or cancel. The
-  cells above do not rely on these paths.
+  configuration directory and other sensitive paths, the proxy's rules, and
+  `agy`'s other modes. The cells above do not rely on these paths.
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or
     stop it (measured).
-  - `invoke_subagent` and `manage_subagents` follow the subagent row, which
-    uses the shell column.
+  - `invoke_subagent` and `manage_subagents` follow the subagent row.
   - The parent may read a subagent's transcript under `agy`'s home
     (measured).
-  - A subagent's work ends with its generation (inferred); a command it
-    started outside the sandbox is covered by the first item.
+  - A subagent's work ends with its generation (inferred). A command it
+    started under `danger-full-access` can outlive `agy` as described above.
   - The write targets of `invoke_subagent` with `Workspace` `branch` or
     `share` are not measured; the call follows the same row.
   - A call that neither goes through the hook nor appears in ACP cannot be

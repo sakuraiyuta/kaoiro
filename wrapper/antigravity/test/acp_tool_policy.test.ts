@@ -88,7 +88,7 @@ const EXPECTED: Record<string, Record<string, string>> = {
   },
   "workspace-write/on": {
     read: "AAAAA", readTask: "AAAAA", writeIn: "QAAAA", writeOut: "DDDDD", writeGit: "QAQAA",
-    shell: "QQQQD", shellLocal: "QQQQD", bypass: "QQQQD", network: "QQQQD", subagent: "QQQQD",
+    shell: "QQQQD", shellLocal: "QQQQD", bypass: "DDDDD", network: "QQQQD", subagent: "QQQQD",
     unknown: "QQQQD", otherMcp: "QQQQD", unregisteredKaoiro: "QQQQD", kaoiro: "AAAAA", internal: "DDDDD",
   },
   "danger-full-access/off": {
@@ -119,6 +119,55 @@ describe("AcpToolPolicy: the section 4.2 cells", () => {
 });
 
 describe("AcpToolPolicy: evaluation order and reasons", () => {
+  const bypassDenied = {
+    decision: "deny",
+    reason: "kaoiro: running outside the sandbox is not allowed in workspace-write",
+  };
+  const run = (value: unknown): HookToolCall => ({
+    name: "run_command", args: { CommandLine: "pwd", BypassSandbox: value },
+  });
+
+  it("checks only a present BypassSandbox on run_command", () => {
+    const gate = policy("workspace-write", "on-request", true);
+    expect(gate.evaluate(calls().shell!)).toEqual({ decision: "ask" });
+    expect(gate.evaluate({
+      name: "send_command_input", args: run(true).args,
+    })).toEqual({ decision: "ask" });
+    for (const approval of ["on-request", "untrusted", "local"] as const) {
+      const eligible = policy("workspace-write", approval, true);
+      expect(eligible.evaluate(run(false))).toEqual({ decision: "ask" });
+      expect(eligible.evaluate(run(true))).toEqual(bypassDenied);
+    }
+    for (const malformed of [null, "true", "false", 0, 1, [], {}]) {
+      expect(gate.evaluate(run(malformed))).toEqual({
+        decision: "deny", reason: "kaoiro: BypassSandbox must be a boolean",
+      });
+    }
+  });
+
+  it("keeps earlier denials and the full-access cell for bypass arguments", () => {
+    const cases = [
+      [policy("workspace-write", "on-request", false),
+        "kaoiro: this tool needs network access in workspace-write"],
+      [policy("workspace-write", "never", true),
+        "kaoiro: approval policy never denies this tool"],
+      [policy("read-only", "on-request", true), "kaoiro: read-only sandbox"],
+    ] as const;
+    for (const value of [true, false, null]) {
+      for (const [gate, reason] of cases) {
+        expect(gate.evaluate(run(value))).toEqual({ decision: "deny", reason });
+      }
+      const gate = policy("workspace-write", "on-request", true);
+      const protectedCall = run(value);
+      protectedCall.args.Cwd = customizationDir;
+      expect(gate.evaluate(protectedCall)).toEqual({
+        decision: "deny", reason: "kaoiro: customization directory is protected",
+      });
+      expect(policy("danger-full-access", "never", true).evaluate(run(value)))
+        .toEqual({ decision: "allow" });
+    }
+  });
+
   it("denies a malformed read_file before anything else, even where everything else is allowed", () => {
     const gate = policy("danger-full-access", "never", true);
     expect(gate.evaluate({ name: "read_file", args: {} })).toEqual({

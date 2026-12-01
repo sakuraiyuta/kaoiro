@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-01
 ---
 
 # Security enforcement boundaries
@@ -255,8 +255,11 @@ the wrapper refuses a tool call the gate allows. The permission mapping is in
   `read-only` and `workspace-write` launch `agy` with `--sandbox`, but under
   these launch flags the sandbox was measured not to confine writes in the
   home or outbound HTTPS. The gate therefore denies shell tools in
-  `workspace-write` with network access off and asks for each command with
-  it on. The envelope carries `ext.permission.enforcement = "advisory"` and
+  `workspace-write` with network access off. With it on, the
+  [permission mapping](../engines/antigravity-tools-permissions.md#permission-hooks-are-the-approval-channel)
+  denies shell tools when approval is `never` and denies explicit
+  `run_command` bypass requests. The envelope
+  carries `ext.permission.enforcement = "advisory"` and
   the dashboard badges it, so an identical-looking two-axis badge never
   implies the Codex guarantee
   ([ADR-0033](../../adr/0033-permission-model-dual-axis.md) F1).
