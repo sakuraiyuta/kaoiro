@@ -108,8 +108,9 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
       assert detail["personality"] =~ "依頼主さん"
     end
 
-    # ruri ships the same eight declared states; check that each one is served
-    # with the bytes of the bundled ZIP. The anzu test above covers the rest.
+    # ruri ships eight declared states; each one must be served with the bytes
+    # of the bundled ZIP, and the name, prompt first line and personality must
+    # come from the pack (same checks as the anzu test).
     test "ruri は 8 表現を ZIP の値どおりの hash で届ける", %{conn: conn} do
       zip = Path.join(:code.priv_dir(:kaoiro_server), "persona-packs/ruri-1.0.0.zip")
       {:ok, entries} = :zip.unzip(String.to_charlist(zip), [:memory])
@@ -119,6 +120,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
       %{"personas" => personas} = get(conn, "/api/personas") |> json_response(200)
       ruri = personas["ruri"]
 
+      assert ruri["name"] == "るり"
       assert ruri["pack_version"] == "1.0.0"
       assert Map.keys(ruri["states"]) |> Enum.sort() == Enum.sort(states)
 
@@ -133,6 +135,16 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
         assert response(served, 200)
         assert served.resp_body == bin
       end
+
+      [first_line | _] =
+        KaoiroServer.PersonaAssets.prompt("ruri") |> String.split("\n", parts: 2)
+
+      assert first_line == "あなたは kaoiro のペルソナ「るり」(persona.id = `ruri`) として応答する。"
+
+      detail = get(conn, "/api/personas/ruri") |> json_response(200)
+      assert detail["name"] == "るり"
+      assert detail["personality"] =~ "わたし"
+      assert detail["personality"] =~ "旅人さん"
     end
   end
 
