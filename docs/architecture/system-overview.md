@@ -2,7 +2,7 @@
 title: Architecture
 description: A three-layer structure of wrapper (TS/engine SDK), server (Elixir/Phoenix), and client (Web), with a host-resident runner, and its data flow.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [plugin-model, protocol, antigravity-adapter, codex-backends]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -19,8 +19,8 @@ flow. See [extensions](extensions.md) for the plugin extension model and
 
 ### Wrapper package structure (added 2026-07-10, [ADR-0032](../adr/0032-codex-adapter.md) F1)
 
-The wrapper is a six-package pnpm workspace (`core` / `agent-common` /
-`claude-code` / `codex` / `antigravity` / `grok`; [ADR-0057](../adr/0057-antigravity-adapter.md) added the fifth and [ADR-0067](../adr/0067-grok-resident-acp-host.md) the sixth). This structure implements
+The wrapper is a seven-package pnpm workspace (`core` / `agent-common` /
+`claude-code` / `codex` / `antigravity` / `grok` / `muse`; [ADR-0057](../adr/0057-antigravity-adapter.md) added the fifth and [ADR-0067](../adr/0067-grok-resident-acp-host.md) the sixth). This structure implements
 [ADR-0017](../adr/0017-wrapper-multientity-packages.md) and was completed in
 [phase-13-wrapper-multipackage-restructure](../plans/phase-13-wrapper-multipackage-restructure.md):
 
@@ -45,9 +45,11 @@ The wrapper is a six-package pnpm workspace (`core` / `agent-common` /
 - **`wrapper/grok` (`@kaoiro/grok`)** — concrete Grok Build adapter over ACP
   ([ADR-0067](../adr/0067-grok-resident-acp-host.md)); see
   [grok-acp](../reference/engines/grok-acp.md)
+- **`wrapper/muse` (`@kaoiro/muse`)** — experimental resident ACP adapter for
+  Muse Code; see the [Muse reference](../reference/engines/muse-acp.md).
 
 The runner resolves engine selection through `SpawnMessage.engine` (values:
-`claude-code` / `codex` / `antigravity` / `grok`, or an external engine ID the
+`claude-code` / `codex` / `antigravity` / `grok` / `muse`, or an external engine ID the
 host declares; the runner control message in
 [runner-control](../reference/protocol/runner-control.md)). LaunchDialog shows
 an engine selector when the host's `capabilities` field lists at least two

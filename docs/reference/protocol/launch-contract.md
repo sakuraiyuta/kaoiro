@@ -2,7 +2,7 @@
 title: Launch contract between the runner and a wrapper
 description: How the runner finds, starts, configures, supervises and stops a wrapper process ("contract 1"), the engine-specific work the runner does outside that contract, and the paths a wrapper hands to its engine.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [protocol, architecture]
 ---
 
@@ -26,7 +26,7 @@ file are in [Wrapper configuration](../configuration/wrapper.md).
 
 | Element | Contract |
 |---|---|
-| Finding the wrapper | The runner starts the kaoiro entry it was itself started from. The path is the real path of that entry, taken from the entry module's `import.meta.url` when the process starts and kept for the runner's lifetime, so a later move of the `current` link does not change which release a wrapper comes from. One table (`runner/src/engines.ts`) maps the four engine names (`claude-code`, `codex`, `antigravity`, `grok`) to their verbs and the wrapper module each verb imports. A checkout runs the same entry. |
+| Finding the wrapper | The runner starts the kaoiro entry it was itself started from. The path is the real path of that entry, taken from the entry module's `import.meta.url` when the process starts and kept for the runner's lifetime, so a later move of the `current` link does not change which release a wrapper comes from. One table (`runner/src/engines.ts`) maps the bundled engine names (`claude-code`, `codex`, `antigravity`, `grok`, `muse`) to their verbs and the wrapper module each verb imports. A checkout runs the same entry. |
 | Command | For each bundled engine the runner resolves a command vector consisting of its own Node binary (`process.execPath`), its unfiltered Node options (`process.execArgv`), the registered entry, `wrapper`, and the engine name. The production shim gives node no options. The child is not detached, so it stays in the runner's process group. |
 | Arguments | The launcher appends `run <launch file>` to the resolved command. The initial prompt and the resume target are fields of the launch file. The entry exits 64 on an unknown engine or verb, and the wrapper on any other argument shape, in both cases before the wrapper connects. |
 | Launch file | One JSON file per launch, `<agent_id>-<n>.json`, written with mode 0600 into a temporary directory that the runner creates once with `mkdtemp` (`kaoiro-runner-*`). It holds one flat `WrapperConfig`, with engine-specific fields mixed in, including the wrapper's own `server_token` and the `transition_id` of the launch. The runner adds `recovery_checkpoint_path`, `resume_session_id` when the launch continues a session, and `initial_prompt` only on the launch that a `spawn` starts (no relaunch carries it again), and for Codex only creates a private `codex-tool-*` directory and sets `codex_tool_home`; for the other engines it removes that field. |
@@ -52,12 +52,12 @@ responsibilities are not part of contract 1
 
 | Responsibility | What the runner does today |
 |---|---|
-| In-process imports | Imports code from all four wrapper packages: model catalogs, the behaviour settings grammar, `agy` executable resolution, the Codex home check, and the Claude probe client. |
+| In-process imports | Imports engine-specific code for model catalogs, the behaviour settings grammar, `agy` executable resolution, the Codex home check, and the Claude probe client. |
 | Pre-launch checks | Refuses a Codex launch when `CODEX_HOME` is unusable, an Antigravity launch when the `agy` executable is no longer available, and an initial Antigravity launch whose permissions exceed the host's Antigravity ceiling. |
-| Session existence | Answers "does this session exist" per engine. For Claude Code, Codex and Antigravity it reads the engine's native session store. For Grok it asks the engine over ACP (`session/list`, paged) and does not read Grok's files. |
-| Engine probes | Runs `agy models`, `agy --version`, the Claude probe script and a Grok ACP `initialize` itself. |
+| Session existence | Answers "does this session exist" per engine. For Claude Code, Codex and Antigravity it reads the engine's native session store. For Grok and Muse it asks the engine over ACP (`session/list`, paged). |
+| Engine probes | Runs `agy models`, `agy --version`, the Claude probe script, a Grok ACP `initialize`, and a short-lived Muse catalog probe (see [Muse launch selection](../engines/muse-acp.md#launch-model-and-effort)). |
 | Catalog in the register | Builds the per-engine catalog entry of the runner's register message. |
-| Release and deploy tooling | Carries update and rollback tooling, including the Codex native check, and release verification requires each `node_modules/@kaoiro/<engine>/dist/cli.js`. |
+| Release and deploy tooling | Carries update and rollback tooling, including the Codex native check, and verifies the [runner release layout](../deployment/runner-artifacts.md#restart-policy-and-exit-codes). The current bundle has one entry for all engines. |
 
 ## Paths a wrapper hands to its engine
 
@@ -71,7 +71,7 @@ followed by `wrapper <engine> <verb>`.
 | Codex | The MCP server `kaoiro`: `command` and `args` are `selfCommand()` (`[process.execPath, ...process.execArgv, entryPath]`) followed by `wrapper`, `codex`, `bridge`; `command` is the first item and `args` the rest. The socket is passed in `KAOIRO_BRIDGE_SOCKET`. |
 | Antigravity | The PreToolUse and Stop hook command `<node> ['<execArg>' ...] '<entry>' wrapper antigravity hook`, built by one helper (`antigravitySubcommandPrefix`) from `selfCommand()` (`[process.execPath, ...process.execArgv, entryPath]`). Each `execArgv` item (if any) and `<entry>` are unconditionally shell single-quoted (`'` escaped as `'\''`). Before each spawn the wrapper checks, in `agy`'s own hook list, that both hooks are registered with that exact command string. The kaoiro tools are not a command: each `agy` process gets the URL and a bearer of the wrapper's HTTP MCP tool host. The runner dispatches `antigravity hook` to an exported function; no standalone script existence check is performed. |
 | Claude Code | None to the engine. The runner and the Claude wrapper, through the probe client, start `<entry> wrapper claude-code probe` with the command of contract 1. |
-| Grok | None. The wrapper serves an HTTP MCP endpoint on loopback and hands its URL to Grok. |
+| Grok, Muse | No command. Each wrapper gives the engine its loopback HTTP MCP endpoint. Muse requires [workspace trust](../engines/muse-acp.md) to start MCP servers. |
 
 ## Configured commands
 

@@ -2,7 +2,7 @@
 title: Extensions
 description: The adapter and filter extension points, their common event boundary, and the package structure that keeps core agent-independent.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [protocol, adapter-contract, claude-model-catalog]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -65,7 +65,7 @@ core (`wrapper/core`) / AI-agent common layer `wrapper/agent-common` (state
 machine, permission, instruction, `EngineAdapter` interface, common Tool
 description layer) / concrete adapters (`wrapper/claude-code`,
 `wrapper/codex`, `wrapper/antigravity` ([ADR-0057](../adr/0057-antigravity-adapter.md) F1), `wrapper/grok`,
-and future databases, host monitors, etc.). State machine,
+[`wrapper/muse`](../reference/engines/muse-acp.md), and future databases, host monitors, etc.). State machine,
 permission, and instruction are AI-specific and do not go in core. The eventual
 aim is to visualize the state of diverse entities as characters, not just AI
 (the broader aim is covered separately in vision).

@@ -2,7 +2,7 @@
 
 The TypeScript wrapper packages host agent CLIs, derive kaoiro state from
 engine events, and translate them into the common envelope. The workspace
-contains six packages ([ADR-0017](../docs/adr/0017-wrapper-multientity-packages.md),
+contains seven packages ([ADR-0017](../docs/adr/0017-wrapper-multientity-packages.md),
 [ADR-0032](../docs/adr/0032-codex-adapter.md), [ADR-0057](../docs/adr/0057-antigravity-adapter.md),
 [ADR-0078](../docs/adr/0078-antigravity-over-acp.md)).
 
@@ -16,6 +16,7 @@ contains six packages ([ADR-0017](../docs/adr/0017-wrapper-multientity-packages.
 | `@kaoiro/codex` | `codex/` | Codex adapter: thread and turn event mapping, tool host bridge, session restore, model catalog, file uploads, and CLI |
 | `@kaoiro/antigravity` | `antigravity/` | Antigravity adapter: ACP host with one `agy` process per prompt, hook gate, kaoiro tools over the shared HTTP tool host, and CLI |
 | `@kaoiro/grok` | `grok/` | Grok Build adapter: resident ACP session, authenticated HTTP MCP server, cancellation and CLI |
+| `@kaoiro/muse` | `muse/` | Experimental resident ACP adapter for Muse Code ([engine reference](../docs/reference/engines/muse-acp.md)) |
 
 Dependency graph (arrows point to dependencies):
 
@@ -25,6 +26,8 @@ graph TD
   CX["@kaoiro/codex"] --> AC
   AG["@kaoiro/antigravity"] --> AC
   GK["@kaoiro/grok"] --> AC
+  MU["@kaoiro/muse"] --> AC
+  MU --> CORE
   GK --> CORE
   AC --> CORE["@kaoiro/wrapper-core"]
   CC --> CORE
@@ -43,8 +46,8 @@ See the [envelope contract](../docs/reference/protocol/envelope.md#envelope-v0),
 ```sh
 pnpm install    # from the repository root
 cd wrapper
-pnpm test       # runs all six packages (vitest)
-pnpm typecheck  # runs all six packages (tsc --noEmit)
+pnpm test       # runs all seven packages (vitest)
+pnpm typecheck  # runs all seven packages (tsc --noEmit)
 pnpm build      # builds dist/ in dependency order
 ```
 

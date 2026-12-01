@@ -156,6 +156,11 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 - Dated premise measurements: [Grok ACP evidence](evidence/grok/2026-10-14-premises.md).
 - Adapter rationale: [ADR-0067](adr/0067-grok-resident-acp-host.md).
 
+## Muse documentation
+
+- Setup and trust settings: [Muse runner configuration](reference/configuration/runner.md#muse-runner-configuration).
+- Experimental engine, launch options and limits: [Muse ACP host](reference/engines/muse-acp.md).
+
 ## Persona documentation
 
 - Design policy: [Character-design policy](specs/personas.md).

@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [deployment]
 ---
 
@@ -219,9 +219,10 @@ stop with Ctrl-C.
 
 ### Antigravity authentication
 
-Before updating the runner, set `antigravity.auth` in its configuration.
-Deploy the server and dashboard before or together with the runner so the
-new reset failure reason is understood.
+To launch an Antigravity agent or fetch its model catalog, declare the
+authentication method explicitly in `antigravity.auth`. Personal sign-in
+is opt-in. Existing Cloud configurations need no change
+([release note](../release/v2026.12.01.1.md#antigravity-personal-sign-in)).
 
 For Google Cloud ADC with a long-lived service account key:
 
@@ -431,6 +432,14 @@ musl and macOS arm64 are built but runtime unverified.
 
 ### Installation on the target host
 
+For Linux x64 and Darwin arm64, the [release](https://github.com/sakuraiyuta/kaoiro/releases)
+publishes `kaoiro-runner-<tag>-<target>.tar.gz` and its `.sha256`
+sidecar. Download both from the same tag and check the archive against the
+sidecar before extracting it. The extracted directory uses the commit
+revision, while the downloaded archive name uses the tag. Run the
+bootstrap inside that directory with the downloaded archive as its argument.
+The example below uses the revision-named archive from a local build.
+
 The target host needs Node.js 22 or later and registry access for missing
 managed pins. When the setup wizard asks for `host_id` and `server_url`, pair
 `server_url` with the `<host_id>:<token>` entry issued by the server's `.env`
@@ -455,11 +464,6 @@ When running as a service, place the unit / plist from the "Running as a
 service" section above (set `@@DEPLOY_DIR@@` to `<install-root>/current/deploy`;
 `kaoiro-runner-bootstrap.sh` already does this). **The shims inside the distribution can be used
 as-is without modification**.
-
-Tagged releases publish `kaoiro-runner-<tag>-<os>-<arch>.tar.gz` for
-`linux-x64` and `darwin-arm64`, each with a `.sha256` sidecar, on GitHub
-releases (`.github/workflows/publish-runner.yml`). The archive's top-level
-directory keeps the `kaoiro-runner-<rev>-<os>-<arch>` name.
 
 ## See Also
 

@@ -72,8 +72,8 @@ screenshots show the Japanese interface.
   expression, not inferred from the text it writes
   ([state machine](docs/reference/protocol/state-machine.md)).
 - **Launch and supervise from the browser** — choose host, persona, engine,
-  working directory and permission mode, then stop, restart, restore or resume
-  an earlier session without touching a terminal.
+  working directory and the permission settings the engine offers, then stop,
+  restart, restore or resume an earlier session without touching a terminal.
 - **Permission approval in the UI** — a tool call waiting for approval is
   routed to the client and answered there, so an agent never blocks on an
   unattended terminal ([threat model](docs/architecture/security-threat-model.md)).
@@ -86,10 +86,12 @@ screenshots show the Japanese interface.
 - **One merged timeline** — every agent's replies and their messages to each
   other in a single time-ordered pane, with unread marks and click-through to
   the full transcript.
-- **Tuning mid-session** — model switches are supported on Claude Code and
-  Antigravity, on Codex when its model catalog is available, and on Grok Build
-  when it reports a switchable selection. Effort switches are available on
-  Claude Code, Codex and Grok Build when advertised, but not Antigravity or Muse.
+- **Tuning mid-session** — model switches are supported on Claude Code, on Codex
+  when its model catalog is available, and on Grok Build when it reports a
+  switchable selection. The Antigravity ACP wrapper omits
+  its session capabilities, so its model picker is expected to be unavailable
+  ([known issue](docs/release/v2026.11.25.1.md#known-issues)).
+  Claude Code, Codex and Grok Build offer effort switches when advertised.
   Permission-mode switching and file uploads follow each engine's declared
   capabilities (`ext.session_capabilities`); prompts and interrupts share one
   control channel across engines.
@@ -157,9 +159,10 @@ troubleshooting) hold the full procedures.
 Three layers plus a host-resident supervision layer (the runner):
 
 - **Wrapper** — launches agents and mediates their input and output. It hosts
-  the Claude Agent SDK for Claude Code, the Codex app-server for Codex, the
-  Antigravity CLI, and resident ACP sessions for Grok Build and Muse, translating
-  engine-specific events into a common format.
+  the Claude Agent SDK for Claude Code, the Codex app-server for Codex, one
+  [Antigravity ACP process per input](docs/architecture/antigravity-adapter.md),
+  and resident ACP sessions for Grok Build and Muse. It translates their
+  events into a common format.
 - **Server** — aggregates multiple wrappers, keeps their state, delivers it to
   clients in real time, and routes instructions to the appropriate agent.
 - **Client** — a Web front end that visualizes each agent's state through its
@@ -174,8 +177,8 @@ data flow.
 ### Technology stack
 
 - **Wrapper: TypeScript** — engine packages host the Claude Agent SDK
-  (`@anthropic-ai/claude-agent-sdk`), Codex app-server, Antigravity CLI, or a
-  resident ACP session (Grok Build, Muse).
+  (`@anthropic-ai/claude-agent-sdk`), Codex app-server, one Antigravity ACP process
+  per input, or a resident ACP session (Grok Build, Muse).
 - **Server: Elixir / OTP + Phoenix**
   - Aggregates wrappers through WebSocket (Phoenix Channels).
   - Fans out updates through PubSub to clients in real time.
@@ -191,9 +194,9 @@ data flow.
 
 The supported engines are **Claude Code**, **Codex**, **Antigravity**,
 **Grok Build**, and **Muse**. Grok requires its CLI on PATH and uses a resident ACP host
-([Grok reference](docs/reference/engines/grok-acp.md)). Muse requires the
-`muse` CLI on PATH, logged in with `muse login`, and uses a resident ACP
-host over its experimental `muse acp` command
+([Grok reference](docs/reference/engines/grok-acp.md)). Muse requires
+Muse Code 1.4.21 or later on PATH, logged in with `muse login`, and uses
+a resident ACP host over its experimental `muse acp` command
 ([Muse reference](docs/reference/engines/muse-acp.md)). Antigravity requires an
 explicit authentication method (Cloud or personal sign-in) in the runner configuration before
 it launches
@@ -203,15 +206,11 @@ engine is selectable at launch. Engine-specific differences are represented by
 names. Additional engines can use the same adapter boundary
 ([extensions](docs/architecture/extensions.md)). Codex uses the app-server backend ([backend design](docs/architecture/codex-backends.md)).
 
-The kaoiro Muse engine is experimental. On a real Muse build, the effect of
-`--model` is unmeasured; the effective model and effort are reported only
-from ACP responses, not verified as effective values.
-With workspace trust enabled, real-provider `tools/call`, approval enforcement
-during tool execution, and MCP after cold resume are unmeasured. Recovery from
-a runner-detected failure to the same session ID and persona retention after
-compaction are also unmeasured. Server retention of the effort warning has not
-been checked in a Muse-specific integration test. A runner restart or crash
-before delivery is recorded may cause the persona to be sent again.
+The Muse engine is experimental. A Muse-enabled runner offers models and
+efforts at launch once it has loaded the catalog. Each new Muse process
+receives its persona at startup, including on cold resume. See the
+[Muse reference](docs/reference/engines/muse-acp.md) for measured behavior,
+workspace trust requirements and the limits of live switching and recovery.
 
 ## Documentation
 
@@ -289,7 +288,8 @@ bleak.
 ## Grok Build engine
 
 Grok Build runs as one resident ACP session with the kaoiro tools served over an
-authenticated HTTP MCP server and server-composed persona. Work unit 1 supports text, resident conversation,
-cancellation and normal peer delivery. See the
-[Grok reference](docs/reference/engines/grok-acp.md) for supported sandbox
-pairs and operations deferred to later work units.
+authenticated HTTP MCP server and a server-composed persona. Grok accepts
+attachments, supports cold resume and can show earlier messages on resume.
+Model and effort switching and context reporting depend on the configuration
+options Grok advertises. See the
+[Grok capabilities](docs/reference/engines/grok-acp.md#capabilities).

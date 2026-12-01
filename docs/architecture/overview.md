@@ -2,7 +2,7 @@
 title: kaoiro overview
 description: The purpose, goals, and intended users of a system that visualizes CLI AI agents as characters.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [system-overview, scope, glossary]
 ---
 
@@ -45,8 +45,9 @@ agents in parallel.
   represent it as a state machine ([architecture](system-overview.md)). Claude
   Code was the first target; Codex (phase-14,
   [ADR-0032](../adr/0032-codex-adapter.md)), Antigravity
-  ([ADR-0057](../adr/0057-antigravity-adapter.md)) and Grok
-  ([ADR-0067](../adr/0067-grok-resident-acp-host.md)) were added behind the same
+  ([ADR-0057](../adr/0057-antigravity-adapter.md)), Grok
+  ([ADR-0067](../adr/0067-grok-resident-acp-host.md)) and experimental
+  [Muse](../reference/engines/muse-acp.md) were added behind the same
   `EngineAdapter` boundary.
 - Aggregate the states of multiple agents on the server and visualize them in
   the client.

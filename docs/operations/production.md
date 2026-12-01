@@ -1,7 +1,7 @@
 ---
 title: Production deployment manual
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 description: Command cheat-sheet for bringing up, updating and rolling back a production deployment; each step links to its canonical runbook.
 ---
 
@@ -34,6 +34,11 @@ and [Network and login runbook](network-and-login.md) (nginx, VPN, OAuth).
 What the wizard asks: [Setup wizards](../reference/configuration/setup-wizards.md).
 
 ## 2. Runner install (first time, per host)
+
+For Linux x64 or Darwin arm64, download the archive and its SHA-256 sidecar
+from the same [tagged release](https://github.com/sakuraiyuta/kaoiro/releases).
+Follow the [target-host installation](runner-install.md#installation-on-the-target-host)
+to verify and bootstrap it. To build the archive yourself instead:
 
 ```sh
 ./scripts/build-runner-tarball.sh --require-tagged --target linux-x64   # or darwin-arm64

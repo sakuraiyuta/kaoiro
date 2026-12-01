@@ -1,7 +1,7 @@
 ---
 title: Permission request contract
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 description: The set_permission wire contract -- request validation, relay, and acknowledgement.
 ---
 
@@ -11,9 +11,9 @@ description: The set_permission wire contract -- request validation, relay, and 
 
 **Contract: accepted; capability-gated rollout.** `set_permission` changes an
 engine's sandbox/network/approval configuration for the next execution. Codex
-applies it at app-server `turn/start` while retaining the thread ID. Antigravity implements it as of ADR-0057 F4c Stage B0, mutating its
-per-turn advisory gate and clamping every axis to a host-local launch ceiling
-(below). The operation is not Claude's `set_permission_mode`: its six values
+applies it at app-server `turn/start` while retaining the thread ID. The Antigravity wrapper applies an accepted change to its per-input gate
+within host-local ceilings. Its released ACP host omits the capability that
+admits the operation (see [session capabilities](capabilities.md)). The operation is not Claude's `set_permission_mode`: its six values
 encode intent/classifier/approval semantics, map only approximately to sandbox,
 and cannot express network access. No reverse mapping from a sandbox pair to a
 Claude mode is defined.
@@ -33,8 +33,8 @@ approval accepts `untrusted`, `on-request`, `local`, or `never` (the observed-on
 `on-failure` is not a switch target). Reject `null`, empty patches, and unknown
 fields (`actor`, `revision`) as `invalid_payload`. The `approval` axis is accepted
 only for an engine that advertises it mutable in
-`session_capabilities.permission_switch_axes` (Antigravity, ADR-0057 F4c; Codex
-on the app-server backend with the approval opt-in, ADR-0064). Otherwise Codex
+`session_capabilities.permission_switch_axes` (Codex
+app-server with the approval opt-in, ADR-0064). Otherwise Codex
 keeps approval launch-fixed to `never` and rejects an `approval` patch as
 `unsupported_permission_switch`.
 

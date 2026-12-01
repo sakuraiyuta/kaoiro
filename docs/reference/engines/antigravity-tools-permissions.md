@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The permission mapping and hook gate, call verification and gate faults, the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 related: [protocol, antigravity-adapter]
 ---
 
@@ -410,8 +410,10 @@ turn.
 - The sandbox axis is advisory for this engine: `--sandbox` is passed, but
   the gate's cells are the enforcement, and the envelope says so.
 - When permission-sync negotiation succeeds and the runner supplies all
-  three launch ceilings, the wrapper advertises `supports_permission_switch`
-  with sandbox, network-access and approval maxima. An accepted
+  three launch ceilings, the wrapper includes the switch information at the
+  top level of `ext`. The [session capabilities contract](../protocol/capabilities.md)
+  requires it under `ext.session_capabilities`, so the server and dashboard
+  are expected to treat permission switching as unavailable. An accepted
   `set_permission` takes effect with the next input's generation, and the
   wrapper rejects an over-ceiling value again
   ([permission switch evidence](antigravity-events.md#permission-switch-evidence)).
@@ -426,8 +428,8 @@ turn.
   `permission_ceiling_conflict`** means the agent's current live permission
   on the named axis is wider than the immutable ceiling pinned at its
   launch. The dashboard names the axis, its current value and the ceiling.
-  Narrow that axis through the normal permission picker (`set_permission`),
-  then retry the reset
+  Where runtime switching is available, narrow that axis through the
+  permission picker (`set_permission`), then retry the reset
   ([issue #397](https://github.com/sakuraiyuta/kaoiro/issues/397)). If both
   `sandbox` and `network_access` conflict while the current sandbox is
   `danger-full-access`, narrow `sandbox` first: that sandbox fixes effective

@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [protocol, architecture]
 ---
 
@@ -106,8 +106,8 @@ offline reset/direct runner switch needs an existing entry and is unavailable.
 | Claude | Native init/observed id records candidate; matching requested init or successful terminal confirms live. Candidate launch refusal is raw error result `is_error=true`, subtype `error_during_execution`, before any `system/init` in that query. Another pre-init failure of the same shape also falls back fresh; normalized error subtype and message text are not classifiers. |
 | Codex app-server | `startThread` records candidate; successful `resumeThread` checks identity/confirms live in shared runtime open, including startup history. RPC resume refusal selects candidate fallback or strict block. Successful native terminal confirms a fresh candidate. |
 | Grok | `newSession` records candidate before MCP readiness. Resume/load response success confirms attachment; those responses contain no id to compare. Only startup resume refusal classifies candidate fallback/strict block; same-wrapper lane load refusal preserves `restart_failed` retry and its checkpoint. |
-| Antigravity | Native init records candidate or checks each requested epoch id, including recreation after idle TTL. Mismatch closes the epoch before id/success publication; candidate may fall back, strict/live blocks. Successful native terminal confirms live. |
-| Muse | `session/new` records the returned id as candidate; a successful `session/prompt` or `session/resume` confirms live. A resume failure preserves the target for retry. A persona-bearing prompt records delivery only on `end_turn`; the runner retains that evidence only for the same recovery id. Explicit switch and reset discard it. |
+| Antigravity | Each input starts an ACP process. The first fresh input creates a session; later inputs resume it. A different echoed ID fails the start. The host records the attached session and confirms it after a successful input. See [Antigravity session recovery](../engines/antigravity-events.md#session--conversation-resume-and-enumeration). |
+| Muse | `session/new` records the returned ID as a candidate. A successful prompt or resume confirms it live; a resume failure preserves the target for retry. The wrapper supplies the persona at each process start, including cold resume. New sessions leave the legacy persona-delivery flag false for rollback. See [Muse recovery](../engines/muse-acp.md#session-recovery). |
 
 Watchdog and contradictory session/native binding prohibit automatic recovery;
 recoverable wrapper-local attribution failures retain the latest candidate/live

@@ -2,7 +2,7 @@
 title: Setup wizards (configuration / env generation)
 description: Exact contract for the interactive wizards that generate the server .env and runner configuration (runner.config.json / runner.env).
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [deployment]
 ---
 
@@ -79,14 +79,14 @@ startup**.
 | Host ID | `runner.config.json` `host_id` | Required | `^[A-Za-z0-9._-]+$` (used in the channel topic). |
 | Server URL | Same, `server_url` | Required | `ws://` or `wss://`. Production requires `wss://` through `force_ssl`. |
 | Launch-permitted cwd | Same, `cwd_allowlist` | Required | At least one absolute path; a blank line finishes input. |
-| Capabilities | Same, `capabilities` | Optional | Enable/disable `claude-code` / `codex` / `antigravity` / `grok` independently. Fall back to `claude-code` if all are off. Enabling `antigravity` presence-checks `agy` on PATH right away: found prints its resolved path and `agy --version`; missing fails the wizard with an install-on-PATH hint (issue #387). The wizard does not read `antigravity.cli_path` — that field is manual-edit only (see below), applied on the next runner start, not by re-running setup. |
-| Codex auth mode | Same, `codex.auth_mode` | Optional | Only if capabilities include Codex. Recommended: when omitted, the runner resolves `"unknown"` and advertises no standard Codex model catalog. |
+| Capabilities | Same, `capabilities` | Optional | Enable/disable `claude-code` / `codex` / `antigravity` / `grok` / `muse` independently. Fall back to `claude-code` if all are off. Enabling `antigravity` presence-checks `agy` on PATH right away: found prints its resolved path and `agy --version`; missing fails the wizard with an install-on-PATH hint ([issue #387](https://github.com/sakuraiyuta/kaoiro/issues/387)). The wizard does not read `antigravity.cli_path` — that field is manual-edit only (see below), applied on the next runner start, not by re-running setup. |
+| Codex auth mode | Same, `codex.auth_mode` | Only with Codex enabled | The wizard asks whether Codex uses a ChatGPT plan (default yes) or an API key. For ChatGPT, set the actual plan in the config. Omitting the mode in a hand-written config leaves the standard catalog empty. See [Codex configuration](runner.md#codex-configuration). |
 | Runner token | `KAOIRO_RUNNER_TOKEN` in `runner.env` | Required when exposed | Manual entry / automatic generation. **Never write it to config JSON.** |
 | Node path | Same, `KAOIRO_NODE` | Optional | systemd user units / launchd start with a minimal PATH, so fix it to an absolute path when using a version manager. |
 
 - Fields the wizard does not ask (`codex.backend` / `codex.chatgpt_plan` /
   `codex.extra_models` / `codex.internal_subagents` /
-  `antigravity.extra_models` / `antigravity.cli_path` /
+  `antigravity.auth` / `antigravity.extra_models` / `antigravity.cli_path` /
   `antigravity.probe_timeout_ms` / `antigravity.max_sandbox` /
   `antigravity.max_approval` / `antigravity.max_network_access` /
   `context_work_budget_percent`) are manual-edit only, added to the generated
@@ -104,8 +104,10 @@ startup**.
   does not look.
 - **Generate `runner.env` at 0600** because it contains a token (issue #136).
   The launch shim `source`s it, so write its values quoted.
-- When Antigravity is enabled, the runner probes `agy --version` and its
-  model catalog at startup and publishes the results in host registration.
+- When Antigravity is enabled, the runner probes `agy --version` and
+  publishes the version when available. Looking up the model catalog and
+  starting an agent require a valid explicit authentication method; see
+  [Antigravity authentication](../../operations/runner-install.md#antigravity-authentication).
 - A non-empty deprecated `KAOIRO_RUNNER_SERVER_URL` overrides the file URL
   at startup. For an existing installation, follow the
   [host restart procedure](runner.md#applying-host-configuration).
