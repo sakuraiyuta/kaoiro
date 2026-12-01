@@ -36,6 +36,7 @@ function signalGroup(pid: number | undefined, signal: NodeJS.Signals | 0) {
 export class MuseRateLimitReader {
   #weekly: Weekly | undefined;
   #active: { stop: () => void; done: Promise<void> } | undefined;
+  #unclearedGroup: number | undefined;
   #nextRead = 0;
   #retired = false;
 
@@ -61,7 +62,13 @@ export class MuseRateLimitReader {
 
   read(): Promise<void> | undefined {
     if (this.#active) return this.#active.done;
-    if (this.#retired || Date.now() < this.#nextRead) return;
+    if (this.#retired) return;
+    if (this.#unclearedGroup !== undefined) {
+      if (signalGroup(this.#unclearedGroup, 0)) return;
+      this.#unclearedGroup = undefined;
+      this.#nextRead = Date.now() + 300_000;
+    }
+    if (Date.now() < this.#nextRead) return;
     const controller = new AbortController();
     const done = this.#probe(controller).then((success) => {
       this.#nextRead = Date.now() + (success ? 60_000 : 300_000);
@@ -79,11 +86,12 @@ export class MuseRateLimitReader {
     });
     const chunks: Buffer[] = [];
     let size = 0;
-    let overflow = false;
     const { signal } = controller;
     const deadline = setTimeout(() => controller.abort(), this.deadlineMs);
     let escalation: NodeJS.Timeout | undefined;
+    let cleanupUntil = 0;
     const killGroup = () => {
+      cleanupUntil = performance.now() + 2_000;
       signalGroup(child.pid, "SIGTERM");
       child.stdout.destroy();
       child.unref();
@@ -94,8 +102,8 @@ export class MuseRateLimitReader {
       if (signal.aborted) return;
       size += chunk.length;
       if (size > 64 * 1024) {
-        overflow = true;
         controller.abort();
+        this.#publish(undefined);
       } else {
         chunks.push(chunk);
       }
@@ -109,10 +117,13 @@ export class MuseRateLimitReader {
       if (signalGroup(child.pid, 0)) {
         controller.abort();
         while (signalGroup(child.pid, 0)) {
+          if (performance.now() >= cleanupUntil) {
+            this.#unclearedGroup = child.pid;
+            break;
+          }
           await delay(25, undefined, { ref: false });
         }
       }
-      if (overflow) this.#publish(undefined);
       if (signal.aborted || code !== 0) return false;
       const week = parseWeekly(Buffer.concat(chunks));
       this.#publish(week);
