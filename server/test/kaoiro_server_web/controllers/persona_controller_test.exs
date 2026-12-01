@@ -29,7 +29,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
       assert version =~ ~r/^[0-9a-f]{16}$/
 
       assert Map.keys(personas) |> Enum.sort() ==
-               ~w(anzu ao fuji hiiro hisui kogane kohaku kuroe moegi momo shirogane)
+               ~w(anzu ao fuji hiiro hisui kogane kohaku kuroe moegi momo ruri shirogane)
 
       assert %{"url" => "/personas/ao/idle.png?v=" <> _, "hash" => _} =
                personas["ao"]["states"]["idle"]
@@ -106,6 +106,33 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
       assert detail["description"] == manifest["description"]
       assert detail["personality"] =~ "あたし"
       assert detail["personality"] =~ "依頼主さん"
+    end
+
+    # ruri ships the same eight declared states; check that each one is served
+    # with the bytes of the bundled ZIP. The anzu test above covers the rest.
+    test "ruri は 8 表現を ZIP の値どおりの hash で届ける", %{conn: conn} do
+      zip = Path.join(:code.priv_dir(:kaoiro_server), "persona-packs/ruri-1.0.0.zip")
+      {:ok, entries} = :zip.unzip(String.to_charlist(zip), [:memory])
+      files = Map.new(entries, fn {name, bin} -> {List.to_string(name), bin} end)
+
+      states = ~w(idle thinking tool_running waiting_input waiting_permission done error fatigued)
+      %{"personas" => personas} = get(conn, "/api/personas") |> json_response(200)
+      ruri = personas["ruri"]
+
+      assert ruri["pack_version"] == "1.0.0"
+      assert Map.keys(ruri["states"]) |> Enum.sort() == Enum.sort(states)
+
+      for state <- states do
+        bin = Map.fetch!(files, "sprites/#{state}.png")
+        digest = :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower)
+        info = ruri["states"][state]
+
+        assert info["hash"] == "sha256:" <> digest
+
+        served = get(conn, info["url"])
+        assert response(served, 200)
+        assert served.resp_body == bin
+      end
     end
   end
 
