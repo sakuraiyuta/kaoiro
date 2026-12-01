@@ -1,16 +1,17 @@
 {
-  "mode": "img2img",
-  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long deep sapphire blue hair, darker deep blue, not azure, not cyan, not sky blue, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, round blank beige disk, thin brass rim, brown handle, simple background, white background, clean lineart, flat colors, wide eyes and worried mouth, one hand at her cheek, disk held close",
-  "negative": "worst quality, low quality, score_1, score_2, score_3, artist name, realistic, multiple views, logo, glowing, text, emblem, patch, letter, number, writing, trademark, symbols, markings, watermark, extra fingers, extra limbs, azure, cyan, light blue hair, sky blue hair, violet hair, purple hair, floor shadow, ground shadow",
+  "mode": "txt2img",
+  "prompt": "score_9, score_8_up, safe, 1girl, solo, chibi, full body, standing, looking at viewer, long violet-leaning lapis blue hair, plain hair with no stars or dots, not azure, not cyan, not navy-black, single braid over left shoulder, muted gold hair tie, golden brown eyes, short deep blue cape, round brass clasp, light gray jacket, navy shorts, brown boots, simple background, white background, clean lineart, flat colors, holding a small handheld globe (a deep navy sphere with tiny gold star dots, one thin brass ring going over the top of the sphere, a short brass handle), nothing else in the background, shrugging and jumping back in surprise, one hand on her cheek, mouth wide open, a sweat drop, the globe tilted and nearly dropped",
+  "negative": "worst quality, low quality, score_1, score_2, score_3, artist name, realistic, multiple views, logo, glowing, text, emblem, patch, letter, number, writing, trademark, symbols, markings, watermark, extra fingers, extra limbs, azure, cyan, light blue hair, sky blue hair, violet hair, purple hair, stars in hair, sparkles on hair, glitter, gold dots on hair, floor stand, tall stand, large ring, armillary, astrolabe, background object, shield, disk, floor shadow, ground shadow",
   "model": "animality_ap3.safetensors",
   "architecture": "anima",
-  "seed": 217100000000001,
+  "seed": 217100000000023,
   "steps": 30,
   "width": 1024,
   "height": 1024,
   "cfg": 4.0,
-  "denoise": 0.65,
-  "generated_at": "2026-12-02T04:03:36+09:00",
-  "postprocess": "img2img (scripts/anima_img2img.py, model animality_ap3.safetensors, steps 30, cfg 4.0, seed 217100000000001, denoise 0.65) from the idle anchor (the idle i2i output before recolor, denoise 0.5; see provenance/idle.json). The img2img helper did not record a job_id. recolor: one-off script (sha256 b645c53405a3983d6788ab57af22c7864035d8d92991fcbcb234a8eec0611650); pixels with hue 195-250 deg and saturation >= 0.25 get hue +12 deg, saturation x1.12 (cap 1.0), value x0.70. rembg 2.0.85, birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA. Hair-only measurement of the final sprite: see the idle entry",
-  "sha256": "0282174e7766e3e03de173c502143f0d0390e07b1711a3282da15df52506a42e"
+  "denoise": 1.0,
+  "generated_at": "2026-12-02T05:03:50+09:00",
+  "job_id": "979e6fc80aa143ecb8399e0eeed04ae2",
+  "postprocess": "recolor-v2 (one-off script, sha256 294442888a82d8e5e829f87aebfcc54a57917e98a8dab59f0987c8f1a93f1f41): pixels with hue 195-250 deg and saturation >= 0.25 get hue +11 deg, saturation x1.00 and value x0.85, applied to the raw txt2img output before the mirror; manual edit: horizontal mirror after recolor, so the braid hangs over her left shoulder; rembg 2.0.85 birefnet-portrait model sha256 1ba1c8ff5a7bbfadc8d8d13fb11d7be793f91f23d9d466549e37a854f6668f99 (-a -af 240 -ab 10 -ae 10); scripts/persona-sprite-postprocess.py (Pillow 10.2.0, scipy 1.11.4, numpy 1.26.4); 512x512 RGBA; hair-only measurement of the final sprite (upper half, alpha >= 250, hue 190-250, saturation >= 0.45, value 0.30-0.62; disposable script): hue 228.7, saturation 0.61, value 0.45",
+  "sha256": "0f9bd2d32a3588657512a4bdca59d5fb796ce48344b1583a348c711857844dca"
 }
