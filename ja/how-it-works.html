@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14141d">
   <title>kaoiro の仕組み: エンジン、部品、拡張</title>
-  <meta name="description" content="kaoiro が動かす 4 つのエンジン、server・runner・wrapper・client の関係、拡張できるところ。">
+  <meta name="description" content="kaoiro が動かす 5 つの内蔵エンジン、server・runner・wrapper・client の関係、拡張できるところ。">
   <meta property="og:title" content="kaoiro の仕組み: エンジン、部品、拡張">
-  <meta property="og:description" content="kaoiro が動かす 4 つのエンジン、server・runner・wrapper・client の関係、拡張できるところ。">
+  <meta property="og:description" content="kaoiro が動かす 5 つの内蔵エンジン、server・runner・wrapper・client の関係、拡張できるところ。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/ja/how-it-works.html">
   <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-ja-poster.png">
@@ -31,7 +31,7 @@
   </nav>
   <nav class="toc" aria-label="目次">
     <ol>
-      <li><a href="#engines"><span>4 つのエンジン</span></a></li>
+      <li><a href="#engines"><span>内蔵エンジン</span></a></li>
       <li><a href="#architecture"><span>構成</span></a></li>
       <li><a href="#extend"><span>拡張</span></a></li>
     </ol>
@@ -45,13 +45,14 @@
 
     <section class="wrap block" aria-labelledby="engines">
       <p class="eyebrow"><span>01</span> / 連携する</p>
-      <h2 id="engines">4 つのエンジンが、一緒に働く</h2>
-      <p class="intro">kaoiro は Claude Code、Codex、Antigravity、Grok Build に対応し、エンジンは起動のときに選びます。あるエンジンのエージェントから別のエンジンのエージェントへメッセージが届くので、同じ会話の中で依頼、レビュー、回答を交わせます。</p>
-      <ul class="cards four">
+      <h2 id="engines">5 つの内蔵エンジンが、一緒に働く</h2>
+      <p class="intro">起動時に、その runner で有効な内蔵エンジンを選びます。あるエンジンのエージェントから別のエンジンのエージェントへメッセージが届くので、同じ会話の中で依頼、レビュー、回答を交わせます。</p>
+      <ul class="cards three">
         <li class="reveal"><h3>Claude Code</h3><p>Claude Agent SDK を通して動かします。</p></li>
         <li class="reveal"><h3>Codex</h3><p>Codex app-server を通して動かします。</p></li>
-        <li class="reveal"><h3>Antigravity</h3><p>Antigravity CLI を通して動かします。</p></li>
+        <li class="reveal"><h3>Antigravity</h3><p>入力ごとに <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/architecture/antigravity-adapter.md"><code>agy acp</code> プロセス</a>を起動し、次の入力では会話を再開します。</p></li>
         <li class="reveal"><h3>Grok Build</h3><p>常駐の ACP session として動かします。</p></li>
+        <li class="reveal"><h3>Muse (実験的)</h3><p><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md"><code>muse acp</code></a> で常駐の ACP セッションを動かします。</p></li>
       </ul>
       <figure class="diagram">
         <svg class="wide" viewBox="0 0 960 400" role="img" aria-label="server を通る架空のやり取り。Claude Code のエージェント A が Codex のエージェント B にレビューを依頼する。B が指摘を 1 件返し、A が再確認を頼み、B がレビューを閉じる。">

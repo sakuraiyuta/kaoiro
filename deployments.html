@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14141d">
   <title>kaoiro deployment examples</title>
-  <meta name="description" content="Example kaoiro layouts: several hosts, everything on one machine, and a planned fully offline setup designed with information security in mind.">
+  <meta name="description" content="Example kaoiro layouts: several hosts, everything on one machine, and a proposed fully offline layout inside an intranet.">
   <meta property="og:title" content="kaoiro deployment examples">
-  <meta property="og:description" content="Example kaoiro layouts: several hosts, everything on one machine, and a planned fully offline setup designed with information security in mind.">
+  <meta property="og:description" content="Example kaoiro layouts: several hosts, everything on one machine, and a proposed fully offline layout inside an intranet.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/deployments.html">
   <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
@@ -50,7 +50,7 @@
       <p class="intro">The layout the author uses every day.<br>The server, the agents and the test environment each have a host of their own.</p>
       <ul class="cards">
         <li><h3>server-host</h3><p>One Linux machine. The kaoiro server runs under Docker Compose behind an HTTPS reverse proxy and is reachable from the Internet.</p></li>
-        <li><h3>agent-host</h3><p>One Linux machine. The runner stays resident as a systemd user unit and supervises about a dozen agents on this host, across the four engines.</p></li>
+        <li><h3>agent-host</h3><p>One Linux machine. The runner stays resident as a systemd user unit and supervises about a dozen agents on this host, across the four engines shown below.</p></li>
         <li><h3>test-host</h3><p>A separate machine that runs heavy tests in isolated containers. It is the author's own environment, set up apart from kaoiro.</p></li>
         <li><h3>Clients and files</h3><p>The operator uses the dashboard in a browser (PWA) on a PC and on a phone. The agents' deliverables are passed through a self-hosted Nextcloud cloud storage.</p></li>
       </ul>
@@ -140,20 +140,20 @@
           <path class="d-line" d="M262 178L262 158"/>
           <text class="d-t d-b" x="34" y="306" text-anchor="start" font-size="13">one host</text>
         </svg>
-        <figcaption>Example B. Any of the four engines can run on the same host.</figcaption>
+        <figcaption>Example B. The runner can launch any built-in engine enabled on this host.</figcaption>
       </figure>
     </section>
     <section class="wrap block" aria-labelledby="offline">
       <p class="eyebrow"><span>03</span> / Example C</p>
       <h2 id="offline">Offline, inside an intranet (future concept)</h2>
-      <p class="notice future">As of 2026-11-10, kaoiro does not support local AI agents yet. This section describes how it could work if that support arrives.</p>
-      <p class="intro">Claude Code, Codex, Antigravity and Grok Build all rely on their vendors&#39; cloud services. Once kaoiro supports an engine that uses a local model, it can run in a fully offline environment designed with information security in mind.</p>
+      <p class="notice future">The fully offline deployment shown here is a proposed layout.</p>
+      <p class="intro">A runner can already start a trusted external engine registered on its host. To keep all work inside an intranet, that engine and its model would also have to work without external services.</p>
       <ul class="cards">
-        <li><h3>What would have to change</h3><p>An engine that runs a model on your own hardware. <a href="https://github.com/sakuraiyuta/kaoiro/issues/1043">Issue 1043</a> proposes making engines pluggable, so that an external engine could connect over a public protocol instead of being added to the source.</p></li>
-        <li><h3>What could stay inside</h3><p>The server, the runners and the dashboard run on your own machines. With such an engine supported, the whole set could in principle stay inside the intranet.</p></li>
+        <li><h3>What would have to change</h3><p>Provide an engine that performs inference on local hardware, declare its executable in the <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">runner configuration</a> and verify that it works offline.</p></li>
+        <li><h3>What could stay inside</h3><p>The server, runners and dashboard can run on your own machines. In this layout the engine and model would run there too.</p></li>
       </ul>
       <figure class="diagram stack">
-        <svg viewBox="0 0 400 350" role="img" aria-label="Example C, a future concept. Inside an intranet, a browser reaches the kaoiro server, and a runner on agent-host would start an external engine that uses a local model. The external engine and the local model are planned.">
+        <svg viewBox="0 0 400 350" role="img" aria-label="Example C, a future concept. Inside an intranet, a browser reaches the kaoiro server, and a runner on agent-host would start an external engine that uses a local model.">
           <rect class="d-future" x="8" y="8" width="384" height="300" rx="8"/>
           <text class="d-k" x="22" y="30" text-anchor="start" font-size="12">intranet (future concept)</text>
           <rect class="d-box" x="40" y="44" width="320" height="40" rx="8"/>
@@ -183,11 +183,11 @@
         <table class="wide">
           <thead><tr><th scope="col"></th><th scope="col">A: several hosts</th><th scope="col">B: one host</th><th scope="col">C: offline (future)</th></tr></thead>
           <tbody>
-          <tr><th scope="row">Status</th><td>In daily use</td><td>Possible today</td><td>Planned</td></tr>
+          <tr><th scope="row">Status</th><td>In daily use</td><td>Possible today</td><td>Proposed layout</td></tr>
           <tr><th scope="row">Hosts</th><td>Server, agents and tests on separate machines</td><td>One</td><td>One or more, inside the intranet</td></tr>
           <tr><th scope="row">Reached from</th><td>The Internet, through HTTPS</td><td>The same machine, or through a reverse proxy or a VPN</td><td>The intranet only</td></tr>
-          <tr><th scope="row">Engines</th><td>All four, on vendor cloud services</td><td>Any of the four</td><td>An external engine with a local model (planned)</td></tr>
-          <tr><th scope="row">Start with</th><td><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">Production manual</a></td><td><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">Production manual</a> or <a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start</a></td><td><a href="https://github.com/sakuraiyuta/kaoiro/issues/1043">Issue 1043</a></td></tr>
+          <tr><th scope="row">Engines</th><td>The four shown in A</td><td>Any enabled on the host</td><td>An external engine with local inference</td></tr>
+          <tr><th scope="row">Start with</th><td><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">Production manual</a></td><td><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md">Production manual</a> or <a href="https://github.com/sakuraiyuta/kaoiro#install--quick-start">Quick start</a></td><td><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/configuration/runner.md#external-engines">External engine configuration</a></td></tr>
           </tbody>
         </table>
       </div>

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14141d">
   <title>How kaoiro works: engines, parts and extensions</title>
-  <meta name="description" content="The four engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
+  <meta name="description" content="The five built-in engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
   <meta property="og:title" content="How kaoiro works: engines, parts and extensions">
-  <meta property="og:description" content="The four engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
+  <meta property="og:description" content="The five built-in engines kaoiro hosts, how its server, runner, wrapper and client fit together, and where it can be extended.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://sakuraiyuta.github.io/kaoiro/how-it-works.html">
   <meta property="og:image" content="https://sakuraiyuta.github.io/kaoiro/assets/kaoiro-intro-en-poster.png">
@@ -31,7 +31,7 @@
   </nav>
   <nav class="toc" aria-label="Sections">
     <ol>
-      <li><a href="#engines"><span>Four engines</span></a></li>
+      <li><a href="#engines"><span>Built-in engines</span></a></li>
       <li><a href="#architecture"><span>Architecture</span></a></li>
       <li><a href="#extend"><span>Extending</span></a></li>
     </ol>
@@ -45,13 +45,14 @@
 
     <section class="wrap block" aria-labelledby="engines">
       <p class="eyebrow"><span>01</span> / Collaborate</p>
-      <h2 id="engines">Four engines, working together</h2>
-      <p class="intro">kaoiro supports Claude Code, Codex, Antigravity and Grok Build, and you choose the engine at launch. A message from an agent on one engine reaches an agent on another, so they can delegate, review and answer each other in the same conversation.</p>
-      <ul class="cards four">
+      <h2 id="engines">Five built-in engines, working together</h2>
+      <p class="intro">Choose a built-in engine enabled on your runner at launch. A message from an agent on one engine reaches an agent on another, so they can delegate, review and answer each other in the same conversation.</p>
+      <ul class="cards three">
         <li class="reveal"><h3>Claude Code</h3><p>Hosted through the Claude Agent SDK.</p></li>
         <li class="reveal"><h3>Codex</h3><p>Hosted through the Codex app-server.</p></li>
-        <li class="reveal"><h3>Antigravity</h3><p>Hosted through the Antigravity CLI.</p></li>
+        <li class="reveal"><h3>Antigravity</h3><p>Starts a new <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/architecture/antigravity-adapter.md"><code>agy acp</code> process</a> for each input, resuming the conversation on the next input.</p></li>
         <li class="reveal"><h3>Grok Build</h3><p>Hosted as one resident ACP session.</p></li>
+        <li class="reveal"><h3>Muse (experimental)</h3><p>Runs one resident ACP session with <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md"><code>muse acp</code></a>.</p></li>
       </ul>
       <figure class="diagram">
         <svg class="wide" viewBox="0 0 960 400" role="img" aria-label="A made-up exchange through the server. Agent A on Claude Code sends a review request to Agent B on Codex. Agent B replies with one finding, Agent A asks for a second look, and Agent B closes the review.">

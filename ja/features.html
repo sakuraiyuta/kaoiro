@@ -130,7 +130,7 @@
       <article class="feature split" id="fatigue">
         <div class="feature-copy">
           <h3>会話が積み重なると、顔に出る</h3>
-          <p class="feature-main">エージェントが一度に扱える情報量 (コンテキスト) には上限があります。その使用量が増えると、待機中の顔が疲れた表情に変わります。</p>
+          <p class="feature-main">エージェントが一度に扱える情報量 (コンテキスト) には上限があります。使用量を報告するエンジンでは、その値が増えると待機中の顔が疲れた表情に変わります。</p>
           <p class="feature-support">この表情が表すのは、コンテキストの使用量です。一覧を見渡して、新しいセッションに切り替える相手を、顔で見つけられます。</p>
         </div>
         <figure class="feature-media face-pair">
@@ -180,7 +180,7 @@
       <article class="feature split" id="usage">
         <div class="feature-copy">
           <h3>余力を見て、次の一手を決める</h3>
-          <p class="feature-main">エージェントごとに、コンテキスト (一度に扱える情報量) の使用量と、 AI サービス側の利用枠の使用率、枠がリセットされる時刻を表示します。</p>
+          <p class="feature-main">コンテキストの使用量は、モデルが一度に扱える情報量のうち、セッションがどれだけ使っているかを示します。別のゲージには、サービス利用枠の使用率とリセット時刻が出ます。それぞれ対応するエンジンで表示されます。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/v2026.12.01.1.md#antigravity-personal-sign-in">Antigravity の使用量と残りの利用枠</a>は表示されません。</p>
           <p class="feature-support">次の仕事を誰に頼むか、どの相手を新しいセッションに切り替えるかを、数字を見て決められます。枠に余裕のある相手へ、仕事を回せます。</p>
         </div>
         <figure class="feature-media shot">
@@ -243,7 +243,7 @@
       <article class="feature stack" id="messages">
         <div class="feature-copy">
           <h3>製品の違う AI どうしが、直接やり取りする</h3>
-          <p class="feature-main">Claude Code、Codex、Antigravity、Grok Build のエージェントが、互いに依頼を送り、返事を受け取れます。依頼と返事は、人の貼り直しを挟まず、相手のエージェントに届きます。</p>
+          <p class="feature-main">異なるエンジンのエージェントが、同じルームで依頼と返事を交わせます。実験的な Muse で kaoiro のツールを使うには、<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">信頼できる作業フォルダでの設定 (英語)</a>が必要です。</p>
           <p class="feature-support">実装はあるモデルに、レビューは別の会社のモデルに任せられます。やり取りは会話として残るので、あとから経緯を読めます。</p>
         </div>
         <figure class="feature-media diagram-flow">
@@ -317,7 +317,7 @@
         <div class="feature-copy">
           <h3>実行してよいかは、人が決める</h3>
           <p class="feature-main">エージェントが承認を求めた操作は、実行の前にブラウザへ届きます。何をしようとしているかを読み、許可するかどうかを、その場で選べます。</p>
-          <p class="feature-support">何体に任せていても、承認の判断は自分の画面に集まります。どこまでを任せ、どこから承認を求めるかは、起動時の権限の設定で決められます。</p>
+          <p class="feature-support">各エージェントからの承認依頼が同じ画面に届きます。起動時に選べる権限の設定はエンジンによって異なります。</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate scroll">
@@ -433,7 +433,7 @@
       <article class="feature split" id="launch">
         <div class="feature-copy">
           <h3>どのマシンで、どの AI を動かすかを選ぶ</h3>
-          <p class="feature-main">起動画面で、動かすマシン、キャラクター、エンジン、作業フォルダ、権限の設定を選びます。</p>
+          <p class="feature-main">マシン、キャラクター、エンジン、作業フォルダを選びます。モデル、推論の深さ、権限のうち設定できる項目はエンジンによって異なります。</p>
           <p class="feature-support">複数のマシンで動くエージェントを、1 つのダッシュボードに集められます。手元の PC とサーバーの仕事を、同じ一覧で並べて見られます。</p>
         </div>
         <figure class="feature-media shot">
@@ -446,7 +446,7 @@
       <article class="feature stack" id="input">
         <div class="feature-copy">
           <h3>指示を送り、途中で向きを変える</h3>
-          <p class="feature-main">ブラウザから指示を送れます。画面の写しや図を添えて、「この部分を直して」と頼むこともできます。</p>
+          <p class="feature-main">ブラウザから指示を送り、そのセッションで扱える種類のファイルを添付できます。たとえば準備が整った Muse では、セッションが対応を示した種類に応じて、PNG 画像や UTF-8 のテキスト・コードを添付できます。</p>
           <p class="feature-support">進み具合を見ながら指示を足したり、中断して方針を変えたりできます。</p>
         </div>
         <figure class="feature-media shot">
@@ -460,8 +460,8 @@
       <article class="feature card" id="tuning">
         <div class="feature-copy">
           <h3>仕事の段階に合わせて、設定を切り替える</h3>
-          <p class="feature-main">使うモデル、推論の深さ (effort)、権限の設定を、作業の途中でブラウザから変更できます。</p>
-          <p class="feature-support">調査と実装でモデルを使い分けられます。任せる範囲を広げるときは、権限を変えられます。</p>
+          <p class="feature-main">モデル、推論の深さ、権限は、そのセッションが対応を示す項目だけ、作業中にもブラウザから変更できます。</p>
+          <p class="feature-support">Muse では、カタログ取得後に起動画面でモデルと推論の深さを選べます。実行中の切り替えには対応していません。</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate">
@@ -473,8 +473,8 @@
       <article class="feature card" id="sessions">
         <div class="feature-copy">
           <h3>止める、続ける、新しく始める</h3>
-          <p class="feature-main">エージェントは、止めたあとも画面の「エージェントを復帰」から、同じ名前と顔のまま戻せます。以前のセッション (一続きの作業) を選んで再開することも、リセットして新しい文脈から始めることもできます。</p>
-          <p class="feature-support">中断した仕事には、それまでの会話を引き継いで戻れます。話題を変えるときは、リセットしてから頼めます。</p>
+          <p class="feature-main">エージェントは、止めたあとも画面の「エージェントを復帰」から、同じ名前と顔のまま戻せます。対応しているエンジンでは、以前のセッション (一続きの作業) を選んで再開することも、リセットして新しい文脈から始めることもできます。</p>
+          <p class="feature-support"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md#session-reset">Muse のリセット</a>には new と clear があり、どちらも新しいセッションを始めます。再開時には利用者とアシスタントのテキストを直近 200 件まで表示できます。画像とコンテキスト圧縮前の履歴は復元しません。</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate">

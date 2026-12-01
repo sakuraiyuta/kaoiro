@@ -134,7 +134,7 @@
       <article class="feature split" id="fatigue">
         <div class="feature-copy">
           <h3>A long session shows on the face</h3>
-          <p class="feature-main">An agent can hold only so much in view at once. That capacity is its context. As context usage grows, the idle face changes to a tired one.</p>
+          <p class="feature-main">An agent can hold only so much in view at once. When its engine reports context usage, the idle face changes to a tired one as its context fills up.</p>
           <p class="feature-support">The tired face stands for context usage. Looking across the grid, you can spot by face the agents to move to a fresh session.</p>
         </div>
         <figure class="feature-media face-pair">
@@ -184,7 +184,7 @@
       <article class="feature split" id="usage">
         <div class="feature-copy">
           <h3>Check the headroom before the next move</h3>
-          <p class="feature-main">For each agent, kaoiro shows context usage (how much of what the agent can hold in view is in use), how much of the AI service&#x27;s usage allowance is used, and when that allowance resets.</p>
+          <p class="feature-main">Context usage shows how much of the model’s context window the session is using. A separate gauge shows the share of the service allowance used and when it resets. Each reading appears when the engine reports it. <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/v2026.12.01.1.md#antigravity-personal-sign-in">Antigravity usage and remaining quota</a> are not shown.</p>
           <p class="feature-support">These numbers help you decide whom to give the next job, and which agent to move to a fresh session. You can route work to an agent that still has room.</p>
         </div>
         <figure class="feature-media shot">
@@ -247,7 +247,7 @@
       <article class="feature stack" id="messages">
         <div class="feature-copy">
           <h3>Agents from different products talk to each other directly</h3>
-          <p class="feature-main">Agents running on Claude Code, Codex, Antigravity and Grok Build can send each other requests and get replies. The text passes between the agents.</p>
+          <p class="feature-main">Agents on different engines can exchange requests and replies in the same room. Experimental Muse needs <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">workspace trust</a> enabled for its kaoiro tools.</p>
           <p class="feature-support">One model can implement and a model from another company can review. The exchange stays as a conversation, so you can read how it went afterwards.</p>
         </div>
         <figure class="feature-media diagram-flow">
@@ -321,7 +321,7 @@
         <div class="feature-copy">
           <h3>A person decides what may run</h3>
           <p class="feature-main">When an agent asks for approval, the request reaches the browser before the action runs. You read what it is about to do and choose, there and then, whether to allow it.</p>
-          <p class="feature-support">However many agents are working, their approval requests come to your screen. The permission settings you choose at launch set how far an agent goes on its own and where it asks first.</p>
+          <p class="feature-support">Approval requests from all your agents come to the same screen. The permission settings available at launch depend on the engine.</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate scroll">
@@ -437,7 +437,7 @@
       <article class="feature split" id="launch">
         <div class="feature-copy">
           <h3>Choose the machine and the AI to run</h3>
-          <p class="feature-main">In the launch dialog you choose the machine, the character, the engine, the working folder and the permission settings.</p>
+          <p class="feature-main">Choose the machine, character, engine and working folder. The engine determines which model, effort and permission settings are available.</p>
           <p class="feature-support">Agents running on several machines come together in one dashboard. Work on your own PC and work on a server sit side by side in the same grid.</p>
         </div>
         <figure class="feature-media shot">
@@ -450,7 +450,7 @@
       <article class="feature stack" id="input">
         <div class="feature-copy">
           <h3>Send instructions, and change course midway</h3>
-          <p class="feature-main">You send instructions from the browser. You can attach a screenshot or a diagram and say &quot;fix this part&quot;.</p>
+          <p class="feature-main">Send instructions from the browser with the file types the session accepts. For example, a ready Muse session can accept PNG images and UTF-8 text or code when it advertises those types.</p>
           <p class="feature-support">Add instructions as the work goes on, or interrupt it and take a different direction.</p>
         </div>
         <figure class="feature-media shot">
@@ -464,8 +464,8 @@
       <article class="feature card" id="tuning">
         <div class="feature-copy">
           <h3>Change settings as the job moves on</h3>
-          <p class="feature-main">You can change the model, the reasoning effort and the permission settings from the browser while the work is under way.</p>
-          <p class="feature-support">Use one model for research and another for implementation, or change the permissions when you want an agent to do more on its own.</p>
+          <p class="feature-main">You can change the model, reasoning effort or permissions during a session when the agent advertises the corresponding control.</p>
+          <p class="feature-support">Muse offers model and effort choices at launch once its catalog loads. It keeps those settings for the session; live switching is unavailable.</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate">
@@ -477,8 +477,8 @@
       <article class="feature card" id="sessions">
         <div class="feature-copy">
           <h3>Stop, continue or start fresh</h3>
-          <p class="feature-main">After an agent is stopped, &quot;Restore agent&quot; brings it back with the same name and face. You can also pick an earlier session (one continuous run of work) to resume, or reset and begin from a fresh context.</p>
-          <p class="feature-support">You return to interrupted work with the conversation so far. For a new topic, reset first and then ask.</p>
+          <p class="feature-main">After an agent is stopped, &quot;Restore agent&quot; brings it back with the same name and face. Where supported, you can also pick an earlier session (one continuous run of work) to resume, or reset and begin from a fresh context.</p>
+          <p class="feature-support"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md#session-reset">Muse supports new and clear resets</a>. On resume it can show up to the latest 200 user and assistant text entries. Images and history from before compaction are left out.</p>
         </div>
         <figure class="feature-media shot">
           <div class="plate">

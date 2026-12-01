@@ -64,13 +64,14 @@
     <section class="wrap block" aria-labelledby="accounts">
       <p class="eyebrow"><span>02</span> / 契約</p>
       <h2 id="accounts">engine ごとの契約と認証</h2>
-      <p class="intro">各 engine の利用には、各社との契約が必要です。各 engine は、エージェントのホストの上で、それぞれの CLI か SDK で login します。Antigravity については、kaoiro は Google Cloud の認証だけに対応します。</p>
+      <p class="intro">各 engine の利用には、各社との契約が必要です。各 engine は、エージェントのホストの上で、それぞれの CLI か SDK で login します。Antigravity については、kaoiro に認証方式を明示します。</p>
       <p class="notice warn"><strong>各サービスの規約を確認してください。</strong>プランと規約は変わります。kaoiro から engine を使う前に、各社の規約・利用条件を読んでください。</p>
       <ul class="cards">
         <li><h3>Anthropic (Claude Code)</h3><p><a href="https://code.claude.com/docs/en/agent-sdk/overview">Claude Agent SDK overview</a><br><a href="https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan">Using Claude Code with your Pro or Max plan</a></p></li>
         <li><h3>OpenAI (Codex)</h3><p><a href="https://learn.chatgpt.com/docs/app-server">Codex app-server (Auth endpoints の節)</a><br><a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">Using your ChatGPT plan in other apps and sites</a></p></li>
-        <li><h3>Google (Antigravity)</h3><p>Google Cloud の認証だけに対応します。Application Default Credentials か、Pay As You Go の Google Cloud project に結び付けた sign-in です。個人プランの sign-in は対象外です。 <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a><br><a href="https://antigravity.google/terms/">Antigravity の追加規約</a></p></li>
+        <li><h3>Google (Antigravity)</h3><p>Cloud の方式は Application Default Credentials と、従量課金の Google Cloud プロジェクトに結び付けたサインインです。個人のサインイン (<code>personal-sign-in</code>) は明示的に選ぶ方式で、専用の CLI プロフィールと、契約者本人だけが指示できる runner が必要です。kaoiro は使用量と残りの利用枠を表示しません。 <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a><br><a href="https://antigravity.google/terms/">Antigravity の追加規約</a></p></li>
         <li><h3>xAI (Grok Build)</h3><p><a href="https://x.ai/legal/terms-of-service">Terms of Service - Consumer</a></p></li>
+        <li><h3>Meta (Muse)</h3><p>runner の利用者で <code>muse login</code> を実行します。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">Muse の設定と作業フォルダの信頼 (英語)</a>を参照してください。</p></li>
       </ul>
       <p class="note">kaoiro 自身は engine の認証情報を保存しません。各 engine はエージェントのホストにある自分の login か credential の file を読みます (Antigravity では、runner の設定は方式を宣言するだけです)。各 engine の詳細は repo の <a href="https://github.com/sakuraiyuta/kaoiro/tree/develop/docs/reference/engines">engine の reference (英語)</a> にあります。</p>
     </section>
@@ -80,7 +81,7 @@
       <p class="intro">server を動かすマシンと、エージェントを動かすマシンを決めます。<br>同じマシンでも構いません (<a href="deployments.html#single-host">例 B</a>)。</p>
       <ul class="cards">
         <li><h3>server のホスト</h3><p>Docker Engine と Docker Compose plugin、Elixir <code>~&gt; 1.15</code> と Phoenix、deploy CLI 用の Node.js 22 以上。</p></li>
-        <li><h3>エージェントのホスト</h3><p>Node.js 22 以上。Claude Code と Codex の CLI は runner の bootstrap が取得するので、ホストが registry に届く必要があります。Antigravity を使うホストでは、bootstrap の前に Antigravity の CLI (<code>agy</code>) を入れておきます。Grok Build の CLI は、エージェントを起動する前に入れておきます。Linux では runner を systemd の user unit で動かします。</p></li>
+        <li><h3>エージェントのホスト</h3><p>Node.js 22 以上が必要です。Claude Code と Codex は、有効にしたエンジンの固定版が手元にない場合に bootstrap が registry から取得します。Antigravity を使う場合は bootstrap の前に <code>agy</code> を入れます。Grok Build や Muse を使う場合は、起動前に CLI を PATH に置きます (Muse Code は 1.4.21 以上)。Linux では runner を systemd の user unit で動かします。</p></li>
         <li><h3>server への届き方</h3><p><code>.env</code> を書く前に決めます。既定は nginx の reverse proxy の後ろの <code>127.0.0.1</code> で、VPN の中の直接の address も選べます。</p></li>
         <li><h3>SSH</h3><p>server のホストと全ての runner のホストに SSH で入れ、各ホストの鍵を確認済みにしておきます。</p></li>
       </ul>
@@ -101,10 +102,10 @@
       <p class="eyebrow"><span>05</span> / runner</p>
       <h2 id="runner">エージェントのホストごとに runner を入れる</h2>
       <ol class="path">
-        <li>ホストの OS と CPU に合う runner の tarball を作り、ホストに写します。</li>
-        <li>展開した tarball から <code>kaoiro-runner-bootstrap.sh</code> を実行します。対話は最初の wizard だけで、その後 runner を入れて service として起動します。</li>
+        <li>Linux x64 と Darwin arm64 では、同じ<a href="https://github.com/sakuraiyuta/kaoiro/releases">リリース</a>から runner のアーカイブと SHA-256 の照合ファイルを取得し、照合してから展開します。対象ホスト用に自分でビルドすることもできます。</li>
+        <li>展開した tarball から <code>kaoiro-runner-bootstrap.sh</code> にアーカイブを引数として渡します。対話は最初の wizard だけで、その後 runner を入れて service として起動します。</li>
         <li>Linux では、login しなくても起動時に runner が動くよう、その user の linger を有効にします。</li>
-        <li>runner を動かす user で、各 engine に login しておきます。Claude Code と Codex は bootstrap が取得済みです。Antigravity では、runner の設定に認証の方式 (<code>antigravity.auth</code>) も指定します。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a> を見てください。本番の Codex は専用の home ディレクトリを使います。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/codex-home.md">Codex home for production</a> を見てください。</li>
+        <li>runner を動かす user で、各 engine に login しておきます。Muse を使う場合は runner の capabilities で <code>muse</code> を有効にします。Antigravity では、runner の設定に認証の方式 (<code>antigravity.auth</code>) も指定します。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a> を見てください。本番の Codex は専用の home ディレクトリを使います。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/codex-home.md">Codex home for production</a> を見てください。</li>
       </ol>
       <p class="note">詳しくは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md">Runner install and distribution</a> と <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#2-runner-install-first-time-per-host">production manual の 2 節</a>。結果は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#3-verify">3 節の Verify</a> で確かめます。</p>
     </section>
@@ -113,7 +114,7 @@
       <h2 id="launch">最初のエージェントを起動する</h2>
       <ul class="cards three">
         <li><h3>login</h3><p>ダッシュボードを開き、client の token か、設定した login で入ります。</p></li>
-        <li><h3>起動</h3><p>ホスト、ペルソナ、engine、作業ディレクトリ、権限のモードを選んで起動します。作業ディレクトリは runner が許可したものに限られます。</p></li>
+        <li><h3>起動</h3><p>ホスト、ペルソナ、engine、作業ディレクトリ、そのエンジンが対応する権限の設定を選んで起動します。作業ディレクトリは runner が許可したものに限られます。</p></li>
         <li><h3>見守って応える</h3><p>エージェントはキャラクターのカードとして現れます。承認待ちのツール呼び出しはブラウザに届くので、そこで応えます。</p></li>
       </ul>
     </section>
