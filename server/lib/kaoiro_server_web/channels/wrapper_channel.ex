@@ -2400,9 +2400,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp maybe_put_directory_field(entry, _key, _value), do: entry
 
-  # Unlike the directory's optional display fields, delivery is a structured
-  # status map. Keep `nil` absent (legacy wrapper means unknown), while
-  # preserving the map verbatim for capability-aware clients.
   defp marker_reply(payload, key, socket, operation) do
     case payload do
       %{^key => value} when is_binary(value) ->
@@ -2417,6 +2414,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
+  # Unlike the directory's optional display fields, delivery is a structured
+  # status map. Keep `nil` absent (legacy wrapper means unknown), while
+  # preserving the map verbatim for capability-aware clients.
   defp maybe_put_optional_field(entry, _key, nil), do: entry
   defp maybe_put_optional_field(entry, key, value), do: Map.put(entry, key, value)
 

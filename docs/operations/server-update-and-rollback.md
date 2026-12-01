@@ -138,6 +138,9 @@ and retain the established backend until the failure is resolved.
   Docker daemon can read private `0700`/`0400` staged files under `backup_root`
   (destructive `rollback` preflight checks this with `alpine:3` before stop).
 
+Before a server restart, check the dashboard's **Action needed** list.
+Pending markers expire on restart and peers receive no expiry notification.
+
 #### Child tool environments
 
 The CLI's Git commands use the closed `git` profile; health curl and archive
@@ -1032,9 +1035,6 @@ check is present.**
 **Do not skip section 3.** `docker ps`, `git log`, and the contents of `dist` do
 not verify that the server handles requests without a restart loop, that the runner
 authenticates and registers, or that dashboard host projection works.
-
-Before a server restart, check the dashboard's **Action needed** list.
-Pending markers expire on restart and peers receive no expiry notification.
 
 ### 4.6 Status line store recovery
 

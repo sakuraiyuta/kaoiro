@@ -204,13 +204,13 @@ export const INTER_AGENT_TOOL_FQN = "mcp__kaoiro__send_to_agent";
 export const LIST_AGENTS_TOOL_FQN = "mcp__kaoiro__list_agents";
 export const WHOAMI_TOOL_FQN = "mcp__kaoiro__whoami";
 
+export const RAISE_ACTION_NEEDED_TOOL_FQN = "mcp__kaoiro__raise_action_needed";
+export const WITHDRAW_ACTION_NEEDED_TOOL_FQN =
+  "mcp__kaoiro__withdraw_action_needed";
 /** Status line tools (issue 482). `set_status_line` writes only this agent's
  *  own display line; `read_status_line` is read-only. Both are meant for the
  *  wrapper's default allowedTools: the operator accepted the unapproved
  *  broadcast of a self-written line as a residual risk. */
-export const RAISE_ACTION_NEEDED_TOOL_FQN = "mcp__kaoiro__raise_action_needed";
-export const WITHDRAW_ACTION_NEEDED_TOOL_FQN =
-  "mcp__kaoiro__withdraw_action_needed";
 export const SET_STATUS_LINE_TOOL_FQN = "mcp__kaoiro__set_status_line";
 export const READ_STATUS_LINE_TOOL_FQN = "mcp__kaoiro__read_status_line";
 

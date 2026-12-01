@@ -273,6 +273,38 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     refute new_id == mark
   end
 
+  test "history reset and session boundaries preserve the marker" do
+    {id, channel} = wrapper()
+
+    assert_reply push(channel, "envelope", Map.put(envelope(id), "session_id", "s1")),
+                 :ok
+
+    assert_reply raise_marker(channel, "keep through reset"), :ok, %{"id" => mark}
+
+    assert_reply push(channel, "history_reset", %{"version" => "0"}), :ok
+    assert [%{"id" => ^mark}] = rows(id)
+
+    boundary = %{"type" => "session_boundary", "payload" => %{"to_session_id" => "s1"}}
+    assert :ok = AgentStates.append_boundary(id, boundary)
+    assert [%{"id" => ^mark}] = rows(id)
+    assert :ok = AgentStates.clear_history_with_boundary(id, boundary)
+    assert [%{"id" => ^mark}] = rows(id)
+    assert {:ok, "s1"} = AgentStates.clear_other_sessions(id)
+    assert [%{"id" => ^mark}] = rows(id)
+  end
+
+  test "a process that does not own the live entry cannot raise or withdraw" do
+    {id, channel} = wrapper()
+    assert_reply raise_marker(channel, "owned"), :ok, %{"id" => mark}
+
+    raise_result = AgentStates.raise_action_marker(id, "different process")
+    withdraw_result = AgentStates.withdraw_action_marker(id, mark)
+    denied = {:error, %{"reason" => "marker_unavailable"}}
+
+    assert {raise_result, withdraw_result} == {denied, denied}
+    assert [%{"id" => ^mark}] = rows(id)
+  end
+
   test "maximum escaped snapshot fits the production frame budget" do
     rows =
       for i <- 1..1000, into: %{} do

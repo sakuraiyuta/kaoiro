@@ -60,8 +60,7 @@ that names a persona. The rule applies before the 32-entry cap on directory-only
 entries, and the requester may read its own line. Any other id, existing or not,
 answers `unknown_agent`. Both tools are in the Claude default auto-allow set
 ([inter-agent tool authorization](../security/inter-agent-tool-authorization.md));
-`set_status_line` is the one non-read-only entry there, because its effect is
-bounded to the caller's own line.
+`set_status_line` writes only the caller's own line.
 A Claude peer whose config sets an explicit `allowed_tools` list does not get
 that set and must list both tools itself
 ([runbook](../../operations/server-update-and-rollback.md#47-peers-with-an-explicit-allowed_tools-list)).
