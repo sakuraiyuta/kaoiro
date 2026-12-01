@@ -69,7 +69,8 @@ for (const width of [420, 1440]) {
       await page.keyboard.press("Escape");
       await expect(badge).toBeFocused();
       await badge.click();
-      await drawer.getByRole("button", { name: "Marker peer" }).click();
+      const row = drawer.getByRole("listitem").filter({ hasText: first.reason });
+      await row.getByRole("button", { name: "Marker peer" }).click();
       await expect(page.locator(".composer-markers")).toContainText(first.reason);
       const composer = page.locator("form.instruct textarea");
       await composer.fill("answer");
