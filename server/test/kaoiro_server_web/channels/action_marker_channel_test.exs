@@ -169,6 +169,15 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     assert [%{"id" => ^mark}] = rows(id)
     assert_reply push(b, "directory_request", %{"version" => "0"}), :ok, directory
     refute Jason.encode!(directory) =~ "private reason"
+
+    log =
+      Map.merge(envelope(id), %{
+        "type" => "log",
+        "payload" => %{"kind" => "tool_use", "reason" => "private reason"}
+      })
+
+    assert_reply push(a, "envelope", log), :ok
+    refute_push "envelope", %{"type" => "log", "agent_id" => ^id}
   end
 
   test "clears only displayed IDs on a live relay and strips the metadata" do
@@ -239,6 +248,29 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     end
 
     assert rows(id) == []
+  end
+
+  test "non-chat inputs preserve markers through state updates and owner restart clears them" do
+    {id, a} = wrapper()
+    operator = client(:operator)
+    assert_push "action_marker_snapshot", _
+    assert_reply raise_marker(a, "needs input"), :ok, %{"id" => mark}
+    fields = %{"agent_id" => id, "version" => "0", "request_id" => "fixture"}
+    assert_reply push(operator, "question_response", Map.put(fields, "answers", %{})), :ok
+    assert_reply push(operator, "permission_decision", Map.put(fields, "allow", false)), :ok
+    assert_reply push(a, "envelope", envelope(id)), :ok
+    assert [%{"id" => ^mark}] = rows(id)
+
+    assert :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, AgentStates)
+    assert {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, AgentStates)
+    assert_push "action_marker_snapshot", %{"agents" => agents, "version" => "0"}
+    assert agents == %{}
+    assert rows(id) == []
+
+    assert_reply push(a, "envelope", envelope(id)), :ok
+    assert_reply raise_marker(a, "new after restart"), :ok, %{"id" => new_id}
+    assert_push "action_marker_changed", %{"raised_id" => ^new_id}
+    refute new_id == mark
   end
 
   test "maximum escaped snapshot fits the production frame budget" do
