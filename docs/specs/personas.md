@@ -68,6 +68,9 @@ personality.md.
 
 Production notes:
 
+- `ruri`: target hair HSV hue 222–235°, saturation 0.70–1.00, value 0.40–0.50.
+  Keep the front braid visible; the disk is plain, with any marks filled in.
+
 - `hiiro` / `hisui`: the `tool_running` laptops drew an Apple-like lid logo
   even with `logo` in the negative prompt; it was filled with the lid colour
   in a pixel edit, since real brand marks are forbidden (Constraints).
