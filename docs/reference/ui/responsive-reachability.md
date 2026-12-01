@@ -207,6 +207,13 @@ scroll position.
   is visible.
 - **MUST**: Add a row to this table whenever adding a new UI element.
 
+## Action needed
+
+Open the header count by click or keyboard. The list is a right-side drawer
+on desktop and a bottom sheet on narrow screens. Escape closes it and
+returns focus to the header button. Select a peer with a detail view to open
+it. Offline peers remain identified in the list until restored or deleted.
+
 ## Open Questions
 
 None.
@@ -218,10 +225,3 @@ None.
 - ADRs: [0052-responsive-three-tier-layout](../../adr/0052-responsive-three-tier-layout.md),
   [0012-response-display-and-dashboard-scope](../../adr/0012-response-display-and-dashboard-scope.md)
 - Implementation plan: [phase-31-responsive-ui](../../plans/phase-31-responsive-ui.md)
-
-## Action needed
-
-Open the header count by click or keyboard. The list is a right-side drawer
-on desktop and a bottom sheet on narrow screens. Escape closes it and
-returns focus to the header button. Select a live peer to open chat.
-Offline peers remain identified in the list until restored or deleted.

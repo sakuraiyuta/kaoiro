@@ -365,6 +365,19 @@ returns its original ID. `marker_limit_reached` and `marker_not_found`
 include the authenticated caller's open `markers` array. A foreign ID
 looks the same as an unknown ID.
 
+| Source | Reason | Meaning |
+| --- | --- | --- |
+| Server | `invalid_marker_input` | Missing or non-string operation field, or unexpected extra field. |
+| Server or wrapper | `invalid_marker_reason` | Reason fails input validation, including the nonempty single-line requirement. |
+| Server | `marker_reason_too_large` | Reason exceeds the server's UTF-8 byte limit. |
+| Server | `marker_unavailable` | The caller has no current live entry that it owns. After reconnect, send the first state envelope before using marker tools. |
+| Server or wrapper | `action_marker_unavailable` | The marker operation could not reach its state owner or the wrapper's provider failed. |
+| Wrapper | `invalid_marker_id` | Withdrawal ID fails the tool's format validation. |
+| Wrapper | `action_marker_unsupported` | The current join did not advertise `action_marker: "v1"`. |
+| Wrapper | `not_connected` | There is no active joined wrapper channel. |
+| Wrapper | `timeout` | The wrapper waited for a reply and received none before its deadline. |
+| Wrapper | `invalid_action_marker_reply` | The server's success reply did not match the expected shape. |
+
 A supporting dashboard sends `action_marker_ids` on `instruction`. At
 most three valid unique IDs select rows to clear from the addressed peer.
 An empty or invalid array leaves the rows open. An omitted field from an

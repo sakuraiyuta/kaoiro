@@ -1228,9 +1228,6 @@ defmodule KaoiroServer.AgentStates do
     |> Map.new()
   end
 
-  # Opaque, restart-unique. A counter or a timestamp can repeat across
-  # restarts, which is exactly the "projection was lost but the epoch says
-  # otherwise" lie D4 forbids.
   defp marker_entry(state, agent_id, owner \\ :any) do
     case state.agents do
       %{^agent_id => %{owner: pid, envelope: %{"state" => status}} = entry}
@@ -1288,6 +1285,9 @@ defmodule KaoiroServer.AgentStates do
     _, _ -> Logger.warning("agent marker #{event} broadcast failed")
   end
 
+  # Opaque, restart-unique. A counter or a timestamp can repeat across
+  # restarts, which is exactly the "projection was lost but the epoch says
+  # otherwise" lie D4 forbids.
   defp new_epoch, do: random_id()
   defp new_replay_id, do: "hydr-" <> random_id()
 
