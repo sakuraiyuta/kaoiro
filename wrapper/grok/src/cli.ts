@@ -206,6 +206,12 @@ export async function runGrokCli(
       Promise.resolve({ kind: "unknown", reason: "not_connected" }),
     requestDirectory: () =>
       link?.requestDirectory() ?? Promise.resolve({ agents: [], users: [] }),
+    raiseActionNeeded: (reason) =>
+      link?.raiseActionNeeded(reason) ??
+      Promise.resolve({ kind: "error", reason: "not_connected" }),
+    withdrawActionNeeded: (id) =>
+      link?.withdrawActionNeeded(id) ??
+      Promise.resolve({ kind: "error", reason: "not_connected" }),
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error", reason: "not_connected" }),

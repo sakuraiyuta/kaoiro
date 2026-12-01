@@ -11,6 +11,13 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  actionNeeded: "Action needed",
+  actionMarkerCount: ({ count }) => `Action needed (${count})`,
+  actionMarkerAuthor: "Written by this peer.",
+  actionMarkerClear: "Sending clears the requests shown here.",
+  noActionMarkers: "No open requests.",
+  actionMarkerClose: "Close",
+  actionMarkerOffline: "Offline",
   ceilingNarrow: ({ axis, ceiling, current }) =>
     `Narrow ${axis} to ${ceiling} before the reset (current: ${current})`,
   ceilingSandboxFixed: ({ ceiling }) =>

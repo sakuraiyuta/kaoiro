@@ -22,6 +22,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
   DisconnectExt,
+  ActionMarkerResult,
   DirectoryContext,
   DirectoryEntry,
   DirectoryRateLimitWindow,
@@ -207,6 +208,9 @@ export const WHOAMI_TOOL_FQN = "mcp__kaoiro__whoami";
  *  own display line; `read_status_line` is read-only. Both are meant for the
  *  wrapper's default allowedTools: the operator accepted the unapproved
  *  broadcast of a self-written line as a residual risk. */
+export const RAISE_ACTION_NEEDED_TOOL_FQN = "mcp__kaoiro__raise_action_needed";
+export const WITHDRAW_ACTION_NEEDED_TOOL_FQN =
+  "mcp__kaoiro__withdraw_action_needed";
 export const SET_STATUS_LINE_TOOL_FQN = "mcp__kaoiro__set_status_line";
 export const READ_STATUS_LINE_TOOL_FQN = "mcp__kaoiro__read_status_line";
 
@@ -600,6 +604,17 @@ export const READ_STATUS_LINE_INPUT_SHAPE = {
   agent_id: z.string().min(1).max(256).describe("The agent_id to read, as `list_agents` shows it."),
 };
 
+export const RAISE_ACTION_NEEDED_INPUT_SHAPE = {
+  reason: z.string().max(8192),
+};
+export const WITHDRAW_ACTION_NEEDED_INPUT_SHAPE = {
+  id: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+};
+const RAISE_ACTION_NEEDED_SCHEMA =
+  z.object(RAISE_ACTION_NEEDED_INPUT_SHAPE).strict();
+const WITHDRAW_ACTION_NEEDED_SCHEMA =
+  z.object(WITHDRAW_ACTION_NEEDED_INPUT_SHAPE).strict();
+
 const SET_STATUS_LINE_SCHEMA = z.object(SET_STATUS_LINE_INPUT_SHAPE).strict();
 const READ_STATUS_LINE_SCHEMA = z.object(READ_STATUS_LINE_INPUT_SHAPE).strict();
 
@@ -950,6 +965,8 @@ export interface InterAgentToolOptions {
   /** Status line writer, normally `ServerLink#setStatusLine`. Omitting it
    *  (unit tests only) makes `set_status_line` return an error result. */
   setStatusLine?: (text: string) => Promise<StatusLineSetResult>;
+  raiseActionNeeded?: (reason: string) => Promise<ActionMarkerResult>;
+  withdrawActionNeeded?: (id: string) => Promise<ActionMarkerResult>;
   /** Status line reader, normally `ServerLink#readStatusLine`. */
   readStatusLine?: (agentId: string) => Promise<StatusLineReadResult>;
   /** Self-identity provider, normally `AgentHost#statusSnapshot`. Omitting
@@ -1962,8 +1979,53 @@ export class InterAgentTool {
           return this.#withReplyAdvice(await this.readStatusLine(parsed.data.agent_id));
         },
       },
+      {
+        name: "raise_action_needed",
+        description:
+          "Tell the operator you need manual attention. Give one short " +
+          "plain-text line (512 UTF-8 bytes at most). Leave out commands, " +
+          "step-by-step instructions, links and secrets. Keep the returned ID " +
+          "if you may need to withdraw the marker.",
+        inputSchema: z.toJSONSchema(RAISE_ACTION_NEEDED_SCHEMA, { io: "input" }),
+        handler: async (input) => {
+          const parsed = RAISE_ACTION_NEEDED_SCHEMA.safeParse(input);
+          if (!parsed.success) return errorResult("invalid_marker_reason");
+          return this.#withReplyAdvice(await this.#actionMarkerResult(
+            this.#options.raiseActionNeeded, parsed.data.reason,
+          ));
+        },
+      },
+      {
+        name: "withdraw_action_needed",
+        description:
+          "Withdraw one of your own open action-needed markers by its ID.",
+        inputSchema: z.toJSONSchema(WITHDRAW_ACTION_NEEDED_SCHEMA, { io: "input" }),
+        handler: async (input) => {
+          const parsed = WITHDRAW_ACTION_NEEDED_SCHEMA.safeParse(input);
+          if (!parsed.success) return errorResult("invalid_marker_id");
+          return this.#withReplyAdvice(await this.#actionMarkerResult(
+            this.#options.withdrawActionNeeded, parsed.data.id,
+          ));
+        },
+      },
       ...(this.#options.workTools === undefined ? [] : workToolDescriptors(this.#options.workTools)),
     ];
+  }
+
+  async #actionMarkerResult(
+    provider: ((value: string) => Promise<ActionMarkerResult>) | undefined,
+    value: string,
+  ): Promise<InterAgentToolResult> {
+    if (!provider) return errorResult("not_connected");
+    try {
+      const { kind, ...result } = await provider(value);
+      return {
+        ...(kind === "error" ? { isError: true } : {}),
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    } catch {
+      return errorResult("action_marker_unavailable");
+    }
   }
 
   /** Fetches the peer directory via the configured provider. Returns the

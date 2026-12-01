@@ -37,7 +37,10 @@ defmodule KaoiroServer.Application do
       # means (ViewerAgentProjection).
       {KaoiroServer.AgentStates,
        visible?: &KaoiroServerWeb.StatusLineVisibility.viewer_visible?/1,
-       on_viewer_visible: &KaoiroServerWeb.StatusLineAnnouncer.announce/1},
+       on_viewer_visible: &KaoiroServerWeb.StatusLineAnnouncer.announce/1,
+       marker_broadcast: fn event, payload ->
+         KaoiroServerWeb.Endpoint.local_broadcast("agents:lobby", event, payload)
+       end},
       # In-memory peer-directory activity projection (#150). Kept separate
       # from AgentStates, whose sole ownership is latest envelopes/history.
       {KaoiroServer.AgentActivity,

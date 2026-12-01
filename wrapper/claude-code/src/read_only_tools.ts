@@ -1,8 +1,8 @@
 // The wrapper's auto-allow default: tools the SDK may run without a
 // permission_broker round-trip when the config names no explicit
-// `allowed_tools`. Mostly read-only tools, plus the one self-scoped display
-// write below (`set_status_line`, issue 482). Membership here is a security decision, not a
-// convenience one — a tool NOT listed is what makes it 都度承認
+// `allowed_tools`. This includes explicitly approved self-scoped display
+// writes as well as read-only tools. Membership is a security decision.
+// A tool omitted from this set needs per-call approval
 // (ADR-0028 D4, #158 決定 P2).
 //
 // Split out of cli.ts (which runs main() on import) purely so tests can
@@ -10,8 +10,10 @@
 
 import {
   LIST_AGENTS_TOOL_FQN,
+  RAISE_ACTION_NEEDED_TOOL_FQN,
   READ_STATUS_LINE_TOOL_FQN,
   SET_STATUS_LINE_TOOL_FQN,
+  WITHDRAW_ACTION_NEEDED_TOOL_FQN,
   WHOAMI_TOOL_FQN,
 } from "@kaoiro/agent-common";
 
@@ -39,6 +41,9 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // allowed_tools list does not get either automatically.
   SET_STATUS_LINE_TOOL_FQN,
   READ_STATUS_LINE_TOOL_FQN,
+  // Action markers are operator-approved self-scoped display writes.
+  RAISE_ACTION_NEEDED_TOOL_FQN,
+  WITHDRAW_ACTION_NEEDED_TOOL_FQN,
   // NOTE: mcp__kaoiro__request_compact (phase-28 B2) and
   // mcp__kaoiro__request_session_reset (C2) and
   // mcp__kaoiro__request_peer_session_reset (issue #677) are deliberately

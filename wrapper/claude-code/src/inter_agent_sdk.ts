@@ -10,9 +10,11 @@ import {
   type McpSdkServerConfigWithInstance,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  RAISE_ACTION_NEEDED_INPUT_SHAPE,
   READ_STATUS_LINE_INPUT_SHAPE,
   SEND_TO_AGENT_INPUT_SHAPE,
   SET_STATUS_LINE_INPUT_SHAPE,
+  WITHDRAW_ACTION_NEEDED_INPUT_SHAPE,
   handoffToolResult,
   discardToolResult,
   type ReplyOrigin,
@@ -48,7 +50,10 @@ export function kaoiroToolDescriptors(
   const whoami = byName.get("whoami");
   const setStatusLine = byName.get("set_status_line");
   const readStatusLine = byName.get("read_status_line");
-  if (!send || !list || !whoami || !setStatusLine || !readStatusLine) {
+  const raise = byName.get("raise_action_needed");
+  const withdraw = byName.get("withdraw_action_needed");
+  if (!send || !list || !whoami || !setStatusLine || !readStatusLine ||
+      !raise || !withdraw) {
     throw new Error("inter-agent descriptors missing a required tool");
   }
   return [
@@ -57,6 +62,8 @@ export function kaoiroToolDescriptors(
     whoami,
     setStatusLine,
     readStatusLine,
+    raise,
+    withdraw,
     ...claudeOnly.map((t) => t.descriptor),
   ];
 }
@@ -72,9 +79,11 @@ export function buildKaoiroMcpServer(
   claudeOnly: ClaudeOnlyTool[] = [],
   resolveOrigin?: (id: unknown) => Promise<ReplyOrigin | undefined>,
 ): McpSdkServerConfigWithInstance {
-  const [send, list, whoami, setStatusLine, readStatusLine] = kaoiroToolDescriptors(
-    interAgent,
-  ) as [ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor];
+  const [send, list, whoami, setStatusLine, readStatusLine, raise, withdraw] =
+    kaoiroToolDescriptors(interAgent) as [
+      ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor,
+      ToolDescriptor, ToolDescriptor, ToolDescriptor,
+    ];
   return createSdkMcpServer({
     name: "kaoiro",
     tools: [
@@ -104,6 +113,14 @@ export function buildKaoiroMcpServer(
         readStatusLine.description,
         READ_STATUS_LINE_INPUT_SHAPE,
         (args) => readStatusLine.handler(args),
+      ),
+      tool(
+        raise.name, raise.description, RAISE_ACTION_NEEDED_INPUT_SHAPE,
+        (args) => raise.handler(args),
+      ),
+      tool(
+        withdraw.name, withdraw.description, WITHDRAW_ACTION_NEEDED_INPUT_SHAPE,
+        (args) => withdraw.handler(args),
       ),
       ...claudeOnly.map((t) =>
         tool(

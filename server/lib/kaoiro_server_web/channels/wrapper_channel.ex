@@ -117,6 +117,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "disconnect_intent" => :versioned,
     "directory_request" => :versioned,
     "status_line_set" => :versioned,
+    "action_marker_raise" => :versioned,
+    "action_marker_withdraw" => :versioned,
     "status_line_get" => :versioned,
     "history_reset" => :versioned,
     "history_replay_complete" => :versioned,
@@ -189,7 +191,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       permission_sync_engine = fetch_permission_sync_engine(params)
 
       reply =
-        %{"hydration" => hydration_verdict(agent_id)}
+        %{"hydration" => hydration_verdict(agent_id), "action_marker" => "v1"}
         |> maybe_put_optional_field(
           "inter_agent_reply_basis",
           if(params["inter_agent_reply_basis"] == "v1", do: "v1")
@@ -801,6 +803,14 @@ defmodule KaoiroServerWeb.WrapperChannel do
       {:ok, reads} -> directory_reply(socket, self_id, reads)
       :unavailable -> {:reply, {:error, %{reason: "directory_unavailable"}}, socket}
     end
+  end
+
+  defp handle_wrapper_in("action_marker_raise", payload, socket) do
+    marker_reply(payload, "reason", socket, &AgentStates.raise_action_marker/2)
+  end
+
+  defp handle_wrapper_in("action_marker_withdraw", payload, socket) do
+    marker_reply(payload, "id", socket, &AgentStates.withdraw_action_marker/2)
   end
 
   # Issue 482. The agent id is the socket's own; a payload `agent_id` is never
@@ -2393,6 +2403,20 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # Unlike the directory's optional display fields, delivery is a structured
   # status map. Keep `nil` absent (legacy wrapper means unknown), while
   # preserving the map verbatim for capability-aware clients.
+  defp marker_reply(payload, key, socket, operation) do
+    case payload do
+      %{^key => value} when is_binary(value) ->
+        if map_size(Map.delete(payload, "version")) == 1 do
+          {:reply, operation.(socket.assigns.agent_id, value), socket}
+        else
+          {:reply, {:error, %{"reason" => "invalid_marker_input"}}, socket}
+        end
+
+      _ ->
+        {:reply, {:error, %{"reason" => "invalid_marker_input"}}, socket}
+    end
+  end
+
   defp maybe_put_optional_field(entry, _key, nil), do: entry
   defp maybe_put_optional_field(entry, key, value), do: Map.put(entry, key, value)
 

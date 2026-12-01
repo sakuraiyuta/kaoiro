@@ -3,6 +3,9 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { disposeMarkdownWorker } from "./lib/markdownWorker";
   import AgentCard from "./lib/AgentCard.svelte";
+  import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
+  import { ActionMarkerAlerts } from "./lib/actionMarkers";
+  import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
   import AgentDetail from "./lib/AgentDetail.svelte";
   import AgentGridShell from "./lib/AgentGridShell.svelte";
@@ -105,6 +108,7 @@
     isWaitTransition,
     registerNotificationWorker,
     notifyWait,
+    notifyActionMarker,
     requestNotificationPermission,
   } from "./lib/notify";
   import { RELATIVE_TIME_TICK_MS } from "./lib/relativeTime";
@@ -411,6 +415,43 @@
   // set: the server announces a line from inside the write that makes its
   // agent visible, which can precede the envelope that creates the card.
   const statusLines = new StatusLines();
+  const markerAlerts = new ActionMarkerAlerts();
+  let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
+  let markerSnapshotReady = $state(false);
+  let showMarkerDrawer = $state(false);
+  let markerGeneration = $state(0);
+  const actionMarkerCount = $derived(
+    [...actionMarkers.values()].reduce((count, rows) => count + rows.length, 0),
+  );
+
+  function resetMarkerConnection(): void {
+    markerGeneration++;
+    markerAlerts.resetConnection();
+    actionMarkers = new Map();
+    showMarkerDrawer = false;
+    markerSnapshotReady = false;
+  }
+
+  function refreshActionMarkers(
+    agentId: string, rows: ActionMarker[], raisedId: string | undefined,
+  ): void {
+    if (!isOperator) return;
+    const previous = actionMarkers.get(agentId) ?? [];
+    const next = new Map(actionMarkers);
+    if (rows.length > 0) next.set(agentId, rows);
+    else next.delete(agentId);
+    actionMarkers = next;
+    if (raisedId && markerAlerts.attempt(
+      agentId, raisedId, previous, performance.now(),
+    )) {
+      const generation = markerGeneration;
+      const title = agents[agentId]?.display_name ??
+        directory[agentId]?.display_name ?? msg().app.actionNeeded;
+      notifyActionMarker(agentId, raisedId, title, msg().app.actionNeeded, () =>
+        isOperator && generation === markerGeneration,
+      );
+    }
+  }
   let statusLineSettings = $state<StatusLineSettings | null>(null);
   let statusHistoryAgentId = $state<string | null>(null);
   let sessionLifecycleAgentId = $state<string | null>(null);
@@ -1108,6 +1149,17 @@
         onTaskSnapshot: (next) => (tasks = next),
         onStatusLineSnapshot: (rows, incomplete) => statusLines.applySnapshot(rows, incomplete),
         onStatusLine: (agentId, row) => statusLines.applyLive(agentId, row),
+        onActionMarkerUnavailable: resetMarkerConnection,
+        onActionMarkerJoin: (supported) => {
+          if (!supported) markerAlerts.resetSession();
+        },
+        onActionMarkerSnapshot: (rows) => {
+          if (!isOperator) return;
+          markerAlerts.seed(rows.values());
+          actionMarkers = rows;
+          markerSnapshotReady = true;
+        },
+        onActionMarkerChange: refreshActionMarkers,
         onStatusLineSettings: (next) => (statusLineSettings = next),
         onRoomsSnapshot: (snapshot) => rooms.apply(snapshot),
         onDeliverySnapshot: (next) => (deliveries = next),
@@ -1736,6 +1788,8 @@
     hiddenAt = null;
     connection?.disconnect();
     connection = null;
+    resetMarkerConnection();
+    markerAlerts.resetSession();
     // Hide the launch UI until the next connection re-announces hosts; a
     // revoked/expired session must not keep the operator affordance.
     hosts = [];
@@ -2168,6 +2222,16 @@
     </nav>
   {/if}
   <div class="session">
+    {#if isOperator && markerSnapshotReady}
+      <button
+        type="button"
+        class="marker-toggle"
+        class:has-markers={actionMarkerCount > 0}
+        onclick={() => (showMarkerDrawer = true)}
+      >
+        {msg().app.actionMarkerCount({ count: actionMarkerCount })}
+      </button>
+    {/if}
     <button
       type="button"
       class="settings-toggle"
@@ -2238,6 +2302,19 @@
     sessions={runnerSessions}
     rooms={roomList}
     onClose={() => (showLaunch = false)}
+  />
+{/if}
+
+{#if showMarkerDrawer && isOperator && markerSnapshotReady}
+  <ActionMarkerDrawer
+    rows={actionMarkers}
+    agentName={agentDisplayName}
+    isOffline={(id) => !agents[id] || agents[id]?.state === "disconnected"}
+    onSelect={(id) => {
+      showMarkerDrawer = false;
+      selectAdjacentAgent(id);
+    }}
+    onClose={() => (showMarkerDrawer = false)}
   />
 {/if}
 
@@ -2379,6 +2456,9 @@
           deliveryStatus={deliveries[selectedEnvelope.agent_id] ?? null}
           wrapperBuildInfo={wrapperBuildInfos[selectedEnvelope.agent_id] ?? null}
           statusLine={statusLines.view(selectedEnvelope.agent_id)}
+          actionMarkers={isOperator
+            ? actionMarkers.get(selectedEnvelope.agent_id) ?? [] : []}
+          actionMarkerGeneration={markerGeneration}
           onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
           onClose={() => {
             timelineScrollTarget = null;
@@ -2537,6 +2617,7 @@
                     : undefined}
                   onMove={canManageRooms ? () => openRoomMove(envelope.agent_id) : undefined}
                   statusLine={statusLines.view(envelope.agent_id)}
+                  actionMarkers={isOperator ? actionMarkers.get(envelope.agent_id) ?? [] : []}
                   onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
                 />
               </li>
@@ -2611,6 +2692,7 @@
                       : undefined}
                     onMove={canManageRooms ? () => openRoomMove(tile.id) : undefined}
                     statusLine={statusLines.view(tile.id)}
+                    actionMarkers={isOperator ? actionMarkers.get(tile.id) ?? [] : []}
                     onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
                   />
                 </li>
@@ -3118,6 +3200,13 @@
     display: flex;
     align-items: center;
     gap: 0.8rem;
+  }
+
+  .marker-toggle { flex: none; }
+  .marker-toggle.has-markers {
+    border-color: var(--c-waiting_permission);
+    color: var(--c-waiting_permission);
+    font-weight: 700;
   }
 
   .logout {

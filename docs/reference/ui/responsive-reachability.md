@@ -218,3 +218,10 @@ None.
 - ADRs: [0052-responsive-three-tier-layout](../../adr/0052-responsive-three-tier-layout.md),
   [0012-response-display-and-dashboard-scope](../../adr/0012-response-display-and-dashboard-scope.md)
 - Implementation plan: [phase-31-responsive-ui](../../plans/phase-31-responsive-ui.md)
+
+## Action needed
+
+Open the header count by click or keyboard. The list is a right-side drawer
+on desktop and a bottom sheet on narrow screens. Escape closes it and
+returns focus to the header button. Select a live peer to open chat.
+Offline peers remain identified in the list until restored or deleted.

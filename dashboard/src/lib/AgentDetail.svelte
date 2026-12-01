@@ -22,6 +22,7 @@
   import TaskRing from "./TaskRing.svelte";
   import AgentPinnedStatus from "./AgentPinnedStatus.svelte";
   import type { StatusLineView } from "./statusLine";
+  import type { ActionMarker } from "@kaoiro/protocol";
   import { settings, updateSettings, type DetailTab } from "./settings.svelte";
   import { msg } from "./i18n/index.svelte";
   import { randomUUID } from "./uuid";
@@ -98,6 +99,8 @@
     deliveryStatus = null,
     wrapperBuildInfo = null,
     statusLine = { kind: "none" },
+    actionMarkers = [],
+    actionMarkerGeneration = 0,
     onOpenStatusLineHistory,
     onOpenSessionLifecycle,
     onClose,
@@ -153,6 +156,8 @@
     /** What the agent wrote about itself (issue 514), as App's `StatusLines`
      *  holds it. `none` draws nothing. */
     statusLine?: StatusLineView;
+    actionMarkers?: ActionMarker[];
+    actionMarkerGeneration?: number;
     /** Opens the agent's status line change log. Undefined hides the buttons. */
     onOpenStatusLineHistory?: ((agentId: string) => void) | undefined;
     onClose: () => void;
@@ -1246,6 +1251,15 @@
   // turns can each show their own button in independent states. Matches the
   // uploading/interrupting/stopping pattern elsewhere in this file.
   let retryingKeys = $state<ReadonlySet<string>>(new Set());
+  let renderedMarkerList = $state<HTMLUListElement>();
+
+  function displayedMarkerIds(agentId: string): string[] {
+    if (!canOperate() ||
+        renderedMarkerList?.dataset.agentId !== agentId) return [];
+    return Array.from(
+      renderedMarkerList.querySelectorAll<HTMLElement>("[data-action-marker-id]"),
+    ).flatMap(({ dataset }) => dataset.actionMarkerId ? [dataset.actionMarkerId] : []);
+  }
   async function retryPrompt(
     entryKey: string,
     agentId: string,
@@ -1254,7 +1268,12 @@
     if (retryingKeys.has(entryKey) || !connection) return;
     retryingKeys = new Set([...retryingKeys, entryKey]);
     try {
-      await connection.sendInstruction(agentId, text);
+      const markerIds = displayedMarkerIds(agentId);
+      if (markerIds.length > 0) {
+        await connection.sendInstruction(agentId, text, undefined, markerIds);
+      } else {
+        await connection.sendInstruction(agentId, text);
+      }
     } catch (err) {
       // 送信失敗 (forbidden / unknown_agent / timeout): 現状 AgentDetail に
       // toast 機構がないので console.warn。sendInstruction reject は
@@ -2840,6 +2859,8 @@
     // Captured once: the component outlives an agent switch, and every
     // later step of this submit belongs to the agent it started on.
     const agentId = envelope.agent_id;
+    const markerIds = displayedMarkerIds(agentId);
+    const sendMarkerGeneration = actionMarkerGeneration;
     const entries = stagedFiles;
     // Ctrl+Enter calls requestSubmit(), which ignores the disabled button,
     // so a pending send is refused here as well.
@@ -2909,11 +2930,14 @@
         }
       }
       try {
-        await connection.sendInstruction(
-          agentId,
-          text,
-          attachmentIds.length > 0 ? attachmentIds : undefined,
-        );
+        const files = attachmentIds.length > 0 ? attachmentIds : undefined;
+        if (markerIds.length > 0 &&
+            agentId === envelope.agent_id &&
+            sendMarkerGeneration === actionMarkerGeneration) {
+          await connection.sendInstruction(agentId, text, files, markerIds);
+        } else {
+          await connection.sendInstruction(agentId, text, files);
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : undefined;
         // Not a failure: the server may have relayed it, so the text
@@ -4851,6 +4875,19 @@
               {msg().agentDetail.resetProgress({ mode: resetMode, requester: resetRequester })}
             </p>
           {/if}
+          {#if canOperate() && actionMarkers.length > 0}
+            <div class="composer-markers">
+              <strong>{msg().app.actionNeeded}</strong>
+              <ul bind:this={renderedMarkerList} data-agent-id={envelope.agent_id}>
+                {#each actionMarkers as mark (mark.id)}
+                  <li data-action-marker-id={mark.id}>
+                    {msg().app.actionMarkerAuthor} {mark.reason}
+                  </li>
+                {/each}
+              </ul>
+              <p>{msg().app.actionMarkerClear}</p>
+            </div>
+          {/if}
           <form class="instruct" onsubmit={sendInstruction}>
             <textarea
               class:sending={display.shown === "sending"}
@@ -5219,6 +5256,16 @@
     outline: 2px dashed transparent;
     outline-offset: 4px;
   }
+
+  .composer-markers {
+    border-inline-start: 0.2rem solid var(--c-waiting_permission);
+    padding-inline-start: 0.6rem;
+    overflow-wrap: anywhere;
+    max-height: 25dvh;
+    overflow: auto;
+  }
+  .composer-markers ul { margin-block: 0.25rem; padding-inline-start: 1.4rem; }
+  .composer-markers p { margin-block: 0.3rem; }
 
   .composer.drop-active {
     outline-color: var(--c-thinking);

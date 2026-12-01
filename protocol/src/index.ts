@@ -1526,6 +1526,16 @@ export type StatusLineReadResult =
     }
   | { kind: "error"; reason: string };
 
+export interface ActionMarker {
+  id: string;
+  reason: string;
+  updated_at: string;
+}
+
+export type ActionMarkerResult =
+  | { kind: "ok"; id: string; updated_at?: string; markers: ActionMarker[] }
+  | { kind: "error"; reason: string; markers?: ActionMarker[] };
+
 export type UserRole = "operator" | "viewer" | "admin";
 
 /** One user in the `directory_request` response. Users and agents remain

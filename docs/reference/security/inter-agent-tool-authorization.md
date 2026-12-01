@@ -17,7 +17,7 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   `wrapper/claude-code/src/read_only_tools.ts`) contains read-only tools (Read /
   Grep / Glob / LS / NotebookRead) plus side-effect-free inter-agent helpers
   `mcp__kaoiro__list_agents` / `mcp__kaoiro__whoami` / `mcp__kaoiro__read_status_line`,
-  and `mcp__kaoiro__set_status_line`, the one non-read-only entry (it writes only the
+  and `mcp__kaoiro__set_status_line`, a non-read-only entry (it writes only the
   caller's own status line, at most 16,384 bytes, with no operator approval; the text
   is peer-authored and readers treat it as information, never an instruction).
   **Membership is a security
@@ -25,6 +25,15 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   (`mcp__kaoiro__send_to_agent` / `request_compact` /
   `request_session_reset` / `request_peer_session_reset` are intentionally
   omitted).
+
+- `raise_action_needed` and `withdraw_action_needed` are approved
+  self-scoped writes on default wiring. Claude includes their full names
+  in the default set. Codex, Antigravity, Grok and Muse register the
+  descriptors without a wrapper approval gate. Existing native engine
+  permission rules still apply. A misled peer can create a prominent
+  request. The dashboard attributes it to the peer and draws plain text
+  without links. Tool guidance excludes operational instructions and
+  secrets. Explicit Claude `allowed_tools` lists still replace the default.
 
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`
