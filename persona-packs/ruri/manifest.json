@@ -7,5 +7,5 @@
   "min_kaoiro_version": "0.1.0",
   "states": ["idle", "thinking", "tool_running", "waiting_input",
              "waiting_permission", "done", "error", "fatigued"],
-  "description": "A star-chart guide who helps travelers find their way"
+  "description": "旅人さんを道案内する星図の案内人型ペルソナ"
 }
