@@ -7,10 +7,11 @@ const marker = (letter: string, reason: string) => ({
 
 test.use({ locale: "en-US" });
 
-async function openDashboard(page: Page, operator: boolean) {
+async function openDashboard(page: Page, operator: boolean, state = "idle") {
   const sent: unknown[] = [];
   let send: (event: string, payload: object) => void = () => {};
-  const first = marker("a", "<img src=https://invalid.test/pixel>");
+  const first = marker("a",
+    "<img src=https://invalid.test/pixel>".padEnd(512, "x"));
   await page.route("**/session/**", route => route.fulfill({
     json: { ticket: "test", token: true, oauth: [] },
   }));
@@ -28,7 +29,7 @@ async function openDashboard(page: Page, operator: boolean) {
       if (event !== "phx_join") return;
       send("snapshot", { agents: {
         [agentId]: {
-          version: "0", agent_id: agentId, state: "idle", type: "state_change",
+          version: "0", agent_id: agentId, state, type: "state_change",
           ts: "2026-12-02T00:00:00Z", display_name: "Marker peer",
           persona: { id: "mio", name: "Mio", sprite_set: "mio" },
         },
@@ -45,15 +46,26 @@ for (const width of [420, 1440]) {
   test(`operator sees and sends the rendered marker IDs at ${width}px`,
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
-      const { sent, first } = await openDashboard(page, true);
-      const badge = page.getByRole("button", { name: "Action needed (1)" });
+      const { sent, first, send } = await openDashboard(
+        page, true, "waiting_permission",
+      );
+      await expect(page.getByRole("button", { name: "Action needed (1)" }))
+        .toBeVisible();
+      const rows = [first, marker("b", "b".repeat(512)),
+        marker("c", "c".repeat(512))];
+      send("action_marker_changed", { agent_id: agentId, markers: rows });
+      const badge = page.getByRole("button", { name: "Action needed (3)" });
       await expect(badge).toBeVisible();
       await expect(page.locator(".action-markers")).toContainText(first.reason);
+      await expect(page.locator(".action-markers li")).toHaveCount(3);
+      await expect(page.locator(".action-markers li").first())
+        .toHaveCSS("text-overflow", "ellipsis");
+      await page.screenshot({ path: info.outputPath(`marker-card-${width}.png`) });
       await badge.click();
       const drawer = page.getByRole("dialog", { name: "Action needed" });
       await expect(drawer).toContainText(first.reason);
       await expect(drawer.locator("img")).toHaveCount(0);
-      await info.attach("drawer", { body: await page.screenshot(), contentType: "image/png" });
+      await page.screenshot({ path: info.outputPath(`marker-drawer-${width}.png`) });
       await page.keyboard.press("Escape");
       await expect(badge).toBeFocused();
       await badge.click();
@@ -63,7 +75,7 @@ for (const width of [420, 1440]) {
       await composer.fill("answer");
       await composer.press("Control+Enter");
       await expect.poll(() => sent).toMatchObject([{
-        action_marker_ids: [first.id], text: "answer",
+        action_marker_ids: rows.map(row => row.id), text: "answer",
       }]);
     });
 }
@@ -75,4 +87,14 @@ test("viewer does not show marker data injected on its socket", async ({ page })
     raised_id: first.id });
   await expect(page.getByRole("button", { name: /Action needed/ })).toHaveCount(0);
   await expect(page.getByText(first.reason)).toHaveCount(0);
+});
+
+test("an offline marker retains its peer detail link", async ({ page }) => {
+  await openDashboard(page, true, "disconnected");
+  await page.getByRole("button", { name: "Action needed (1)" }).click();
+  const drawer = page.getByRole("dialog", { name: "Action needed" });
+  await expect(drawer.getByText("Offline", { exact: true })).toBeVisible();
+  await drawer.getByRole("button", { name: "Marker peer" }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator("section.detail")).toBeVisible();
 });
