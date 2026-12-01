@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,24 +52,35 @@ describe("muse host", () => {
   it.each([undefined, "initial"])(
     "publishes the first allowance with initial prompt %s", async (prompt) => {
       const prompts = join(process.env.KAOIRO_MUSE_TEST_ROOT!, "usage-prompts");
+      const allowance = prompts + ".allowance";
+      writeFileSync(allowance, JSON.stringify({ schemaVersion: 1, allowance: {
+        weekly: { usedPercent: 75, resetsAtMs: 1_999 },
+        window: { usedPercent: 90, resetsAtMs: 5_000 },
+      } }));
       const { host, envelopes } = await started({
         config: { ...config, engine_executable: executable },
         env: { ...process.env,
           ...(prompt ? { KAOIRO_TEST_MUSE_PROMPTS_FILE: prompts } : {}),
-          KAOIRO_TEST_ALLOWANCE: JSON.stringify({ schemaVersion: 1, allowance: {
-            weekly: { usedPercent: 75, resetsAtMs: 1_999 },
-            window: { usedPercent: 90, resetsAtMs: 5_000 },
-          } }),
+          KAOIRO_TEST_ALLOWANCE_FILE: allowance,
         },
       }, prompt);
       const expected = { seven_day: { utilization: 0.75, resets_at: 1 } };
       await vi.waitFor(() => expect(host.statusSnapshot().rate_limits)
         .toEqual(expected), { timeout: 5_000 });
+      expect(envelopes.at(-1)?.ext?.rate_limits).toEqual(expected);
       host.republishState();
       expect(envelopes.at(-1)?.ext?.rate_limits).toEqual(expected);
       expect(envelopes.filter(e => e.type === "result")).toHaveLength(
         prompt ? 1 : 0,
       );
+      const now = Date.now.bind(Date);
+      vi.spyOn(Date, "now").mockImplementation(() => now() + 60_001);
+      writeFileSync(allowance, "{");
+      await host.send("next");
+      await vi.waitFor(() => expect(host.statusSnapshot().rate_limits)
+        .toBeUndefined(), { timeout: 5_000 });
+      expect(envelopes.at(-1)?.type).toBe("state_change");
+      expect(envelopes.at(-1)?.ext).not.toHaveProperty("rate_limits");
     },
   );
 

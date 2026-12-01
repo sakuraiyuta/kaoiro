@@ -6,7 +6,7 @@
 // KAOIRO_TEST_MUSE_TOOLS_FILE when that is set).
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -25,11 +25,14 @@ if (process.argv[2] === "usage") {
     await new Promise(resolve => setTimeout(resolve, 6000));
     process.exit(1);
   }
-  if (!process.env.KAOIRO_TEST_ALLOWANCE) process.exit(1);
+  const allowance = process.env.KAOIRO_TEST_ALLOWANCE_FILE
+    ? readFileSync(process.env.KAOIRO_TEST_ALLOWANCE_FILE, "utf8")
+    : process.env.KAOIRO_TEST_ALLOWANCE;
+  if (!allowance) process.exit(1);
   if (process.env.KAOIRO_TEST_MUSE_PROMPTS_FILE &&
       !existsSync(process.env.KAOIRO_TEST_MUSE_PROMPTS_FILE)) process.exit(2);
   await new Promise(resolve =>
-    process.stdout.write(process.env.KAOIRO_TEST_ALLOWANCE, resolve));
+    process.stdout.write(allowance, resolve));
   process.exit(0);
 } else if (process.env.KAOIRO_TEST_LAUNCH_FILE) {
   writeFileSync(process.env.KAOIRO_TEST_LAUNCH_FILE, JSON.stringify({
