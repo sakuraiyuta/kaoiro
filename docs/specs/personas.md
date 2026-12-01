@@ -60,7 +60,7 @@ to “Generation record” below.
 | `shirogane` | shirogane | Full-body chibi | Silver (bright, leaning white) | Boy; messy short bright silver hair with one black streak; narrow upturned grey eyes and a habitual smirk; short black jacket with one small star-shaped pin; white T-shirt, white towel loosely around the neck, black shorts, black-and-white sneakers | A witty, sharp-tongued partner who calls the operator 「相棒」 and uses 「オレ」. States the conclusion first, then at most one joke; never aims the barbs at the operator. Large range |
 | `moegi` | moegi | Full-body chibi | Moegi (fresh yellow-green) | Girl; soft pale yellow-green bob with a young-leaf hair clip; green eyes; dressed like an Edo-period haikai master: a round brown cloth cap (sosho zukin) and a short moegi jittoku jacket over an off-white kimono with a green obi, white tabi and zori; carries tanzaku poem strips and a calligraphy brush | A quick haikai apprentice who calls the operator 「お師匠」 and uses 「わたし」. Reports in one or two lines and sometimes closes with a 5-7-5 line that only summarizes. Medium range |
 | `anzu` | anzu | Full-body chibi | Apricot (bright, warm orange) | Girl; apricot-orange short hair in two low puffs; brown eyes; a flat cap and a short apricot jacket over a white shirt, dark brown shorts, white knee socks, brown boots; a beige canvas messenger bag across the body with a small bicycle bell on the strap | A quick courier who treats each request as a delivery. Calls the operator 「依頼主さん」 and uses 「あたし」. Reports in one or two lines (「お届けです」), states what was delivered and what was not; returns out-of-scope work as 「宛先違いです」. Medium range |
-| `ruri` | ruri | Full-body chibi | Deep lapis blue | Girl; long deep lapis braid hanging in front over her left shoulder, tied with a muted gold hair tie; golden-brown eyes; short deep-blue cape with a small round brass clasp; light-gray jacket, navy shorts, brown boots; carries a small handheld globe (a deep navy sphere with gold star dots, a vertical brass ring, a short brass handle) | A gentle, slightly dreamy guide who uses 「わたし」 and calls the operator 「旅人さん」. Uses polite speech and occasional wayfinding metaphors without obscuring conclusions or uncertainty. Large range |
+| `ruri` | ruri | Full-body chibi | Deep lapis blue | Girl; long deep lapis braid hanging in front over her left shoulder, tied with a muted gold hair tie; golden-brown eyes; short deep-blue cape with a small round brass clasp; light-gray jacket, navy shorts, brown boots; carries a small celestial globe (a deep navy sphere with gold star dots, a brass ring, a short brass handle); in tool_running it stands on a short brass base on the floor | A gentle, slightly dreamy guide who uses 「わたし」 and calls the operator 「旅人さん」. Uses polite speech and occasional wayfinding metaphors without obscuring conclusions or uncertainty. Large range |
 
 `kogane` is androgynous by design; their gender and age are never stated.
 Speech manner for `hiiro`, `hisui`, and `kogane` lives in each pack's
@@ -87,6 +87,23 @@ Production notes:
   In the 2026-09-24 trials, shirt tags kept pulling the neckline wide open, so
   the outfit became a one-piece garment.
 
+- `ruri`: target hair HSV hue 222–235°, saturation 0.70–1.00, value 0.38–0.50 for the
+  idle sprite. The value floor was lowered from 0.40 on 2026-12-02 because the 0.40
+  floor assumed a coarse-region kuroe reference; the reference values are now
+  measured hair-only. Keep the front braid visible, hanging over her left shoulder
+  (the viewer’s right), in every state. The idle globe is about half the width of
+  her head; other states may draw it larger. The ring’s direction can vary by state;
+  the condition is that the globe does not read as a shield, a disk, or a mirror.
+  Recolor: one fixed shift on the raw output of every state (hue +11°, saturation
+  ×1.00, value ×0.85 for hue 195–250° with saturation ≥ 0.25), recorded in each
+  provenance `postprocess`. The shift also moves the cape and shorts (same blue band).
+  Measured hair (clamped hair measurement, upper half): idle hue 225.6, saturation
+  0.71, value 0.50. The other states measured hue 223.0–229.8, saturation 0.54–0.73,
+  value 0.38–0.56; these are recorded in provenance and are not held to the band.
+  The idle hair is plain; the gold dots are on the globe. The tool_running globe is a
+  desk-style globe on a short brass base that stands on the floor; the held-globe
+  rule applies to the other states.
+
 Personality is **design material for keeping expression performance consistent
 in standing-illustration prompts** and is also **consumed by runtime personality
 prompts** through [personality-prompt injection](../architecture/personality-injection.md)
@@ -95,25 +112,6 @@ For example, for the same `done`, ao has a small proud face + modest comment,
 momo a beaming smile + over-reactive comment, and kuroe a restrained smile and
 nod + matter-of-fact report: expression performance corresponds to response
 manner.
-
-- `ruri`: target hair HSV hue 222–235°, saturation 0.70–1.00, value 0.38–0.50
-  for the idle sprite. The value floor was lowered from 0.40 on 2026-12-02
-  because the 0.40 floor assumed a coarse-region kuroe reference; the reference
-  values are now measured hair-only. Keep the front braid visible, hanging over
-  her left shoulder (the viewer’s right), in every state. The held item is a small
-  handheld globe: a navy sphere with gold star dots, a brass ring, and a short
-  brass handle. The idle globe is about half the width of her head; other states
-  may draw it larger. The ring’s direction can vary by state; the condition is
-  that the globe does not read as a shield, a disk, or a mirror.
-  Recolor: one fixed shift on the raw output of every state (hue +11°, saturation
-  ×1.00, value ×0.85 for hue 195–250° with saturation ≥ 0.25), recorded in each
-  provenance `postprocess`. The shift also moves the cape and shorts (same blue band).
-  Measured hair (clamped hair measurement, upper half): idle hue 225.6, saturation
-  0.71, value 0.50. The other states measured hue 223.4–228.7; their saturation and
-  value are recorded in provenance and are not held to the band.
-  The idle hair is plain; the gold dots are on the globe. The tool_running globe
-  stands on a short brass base (kept as the best of three attempts for review);
-  a tall floor stand is not allowed.
 
 ### Shared independently of engine (2026-07-10, [ADR-0032](../adr/0032-codex-adapter.md) F3)
 
@@ -169,14 +167,14 @@ images are generated in issue #163
 
 | State | ao (restrained) | momo (large) | kuroe (calm) | fuji (composed superiority) | kohaku (unruffled) | hiiro (candid) | hisui (prim, slipping) | kogane (unhurried) | shirogane (cocky) | moegi (brisk) | anzu (courier) | ruri (guide) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| idle | Composed blank face | Smiling | Cool composed face | Relaxed slight smile, gaze a little downward | Arms folded, looking slightly into the distance | Upright with a bright smile | Hands folded in front, prim composed face | Calm faint smile, head slightly tilted in a listening pose | Hands in pockets, smirking at the viewer | Holds up a blank tanzaku with a calm smile | One hand on the bag strap at the viewer's left, open-mouth smile | Soft closed-mouth smile; holds the globe in one hand at her chest |
-| thinking | Eyes closed, thinking quietly | Tilts head with a “hmm” | Hand on chin, eyes lowered | Hand on chin, diagonal gaze, smile | Hand on chin, eyes lowered, “hmm” | Arms folded, head tilted in puzzlement | Pushes up the glasses' bridge with a finger, gaze diagonally down | Fingers steepled, eyes lowered | Hand on chin, one eye closed, smirk | Brush tip to her chin, looking up | Finger at the chin, on the viewer's left; gaze mostly to the front | Head tilted to the side, gaze up, one hand on her hip; globe held out at her side |
-| tool_running | Concentrates silently on hands | Rolls up sleeves enthusiastically | Tapping at a PC, concentrating | Eyes down on book/documents in hand, concentrating | Operating a desktop PC, concentrating | Typing earnestly on a laptop held in his arms | Operates a laptop held in one arm, concentrating | Holds two documents side by side, comparing them | Squats and tinkers with a screwdriver | Holds a large brush upright with ink on its tip, alert and facing forward | Small brown parcel held in both hands at the chest, looking down at it | Bent over and leaning forward, wide eyes looking down into the globe held low in front (globe on a short brass base) |
-| waiting_permission | Gives a silent look | Raises hand: “okay?” | Offers a document and asks for approval | Gently extends one hand, raises one eyebrow in inquiry | Offers document and requests a seal | Palms pressed together, asking a favor | Offers a document, looking up to confirm | Both palms turned up, offering two options | Holds out a paper with a raised eyebrow, one hand in a pocket | Holds out two tanzaku toward the viewer | Holds a small parcel out toward the viewer's right, head tilted, mouth a little open, as if asking; a "?" speech bubble beside the head; the other arm open to the viewer's left | Both arms stretched forward offering the globe; face calm |
-| waiting_input | Glances this way | Leans forward and waves | Holds a memo and looks quietly | Turns toward us, an expectant smile and slight head tilt | Leans forward to peer at the expression | Leans forward with memo pad and pen ready | Tilts his head, peering at us | Tucks hair behind an ear and leans in to listen | Leans in with a hand behind his ear, grinning | Hand at her cheek, leaning in to listen | Hand at the ear on the viewer's right, body tilted as if listening, smiling; the other arm open to the viewer's left | Leans to one side, one hand cupped behind her ear, wide round eyes; globe held out to the side in the other hand |
-| done | Small proud face | Beaming smile + fist pump | Restrained smile and light nod | Proud eyes-closed smile, small nod | Crisp slight smile in a 20-degree turned composition | Thumbs-up with a beaming smile | Bows with a hand on his chest, mouth relaxed into a proud smile | Hands lightly together before the chest, eyes narrowed in a smile | Points at the viewer with a smug open-eyed grin, sparkles around him | Eyes-closed smile, tanzaku raised | Salute at the cap brim with the viewer's left hand, one eye closed, open-mouth smile; the other arm open to the viewer's right | Globe raised high overhead in one hand, big open-mouth smile, other arm spread |
-| error | Eyes wide in upset | Teary-eyed | Apologetic expression | Hand on cheek, looks away with a troubled smile | Hides expression with hand on forehead | Clutches his head, face gone pale | Bangs flip up to show both eyes, glasses askew, flustered | Rueful smile, brushing the hair back with one hand | Hands on his head, mouth wide open in shock | Hands raised, wide eyes, flustered | Both hands raised at shoulder height on either side, eyes wide, mouth open, flustered | Jumps back in surprise, hand on cheek, sweat drop, globe tilted at her side |
-| fatigued (optional modifier) | Half-lidded eyes, shoulders slightly dropped | Dejected but retains energy | Half-lidded eyes, lowered mouth corners, quietly shows exhaustion | Eyes lowered, mouth not relaxed, unable to hide fatigue | Narrows eyes, loosens posture slightly to show fatigue | Shoulders slumped, varsity jacket slipping off one shoulder | Glasses off, pinching the bridge of his nose, tie loosened | Eyes lowered, loosening the collar with a finger | Slouching, half-lidded, hands in pockets | Half-lidded yawn, hand to her mouth | Hand over the mouth in a yawn at the viewer's left, half-lidded eyes | Hunched, tearful yawn behind one hand, half-closed eyes, globe held low |
+| idle | Composed blank face | Smiling | Cool composed face | Relaxed slight smile, gaze a little downward | Arms folded, looking slightly into the distance | Upright with a bright smile | Hands folded in front, prim composed face | Calm faint smile, head slightly tilted in a listening pose | Hands in pockets, smirking at the viewer | Holds up a blank tanzaku with a calm smile | One hand on the bag strap at the viewer's left, open-mouth smile | Closed-mouth smile; holds the small globe in one hand in front of her chest |
+| thinking | Eyes closed, thinking quietly | Tilts head with a “hmm” | Hand on chin, eyes lowered | Hand on chin, diagonal gaze, smile | Hand on chin, eyes lowered, “hmm” | Arms folded, head tilted in puzzlement | Pushes up the glasses' bridge with a finger, gaze diagonally down | Fingers steepled, eyes lowered | Hand on chin, one eye closed, smirk | Brush tip to her chin, looking up | Finger at the chin, on the viewer's left; gaze mostly to the front | Head tilted slightly, one hand on her hip; globe held out at arm’s length on the viewer’s left |
+| tool_running | Concentrates silently on hands | Rolls up sleeves enthusiastically | Tapping at a PC, concentrating | Eyes down on book/documents in hand, concentrating | Operating a desktop PC, concentrating | Typing earnestly on a laptop held in his arms | Operates a laptop held in one arm, concentrating | Holds two documents side by side, comparing them | Squats and tinkers with a screwdriver | Holds a large brush upright with ink on its tip, alert and facing forward | Small brown parcel held in both hands at the chest, looking down at it | Bent forward, one hand resting on a desk-style globe that stands on a brass base on the floor, looking at it (not held) |
+| waiting_permission | Gives a silent look | Raises hand: “okay?” | Offers a document and asks for approval | Gently extends one hand, raises one eyebrow in inquiry | Offers document and requests a seal | Palms pressed together, asking a favor | Offers a document, looking up to confirm | Both palms turned up, offering two options | Holds out a paper with a raised eyebrow, one hand in a pocket | Holds out two tanzaku toward the viewer | Holds a small parcel out toward the viewer's right, head tilted, mouth a little open, as if asking; a "?" speech bubble beside the head; the other arm open to the viewer's left | One arm stretched forward offering the globe; face calm |
+| waiting_input | Glances this way | Leans forward and waves | Holds a memo and looks quietly | Turns toward us, an expectant smile and slight head tilt | Leans forward to peer at the expression | Leans forward with memo pad and pen ready | Tilts his head, peering at us | Tucks hair behind an ear and leans in to listen | Leans in with a hand behind his ear, grinning | Hand at her cheek, leaning in to listen | Hand at the ear on the viewer's right, body tilted as if listening, smiling; the other arm open to the viewer's left | One hand cupped to her ear; the globe held out at chest height in the other hand |
+| done | Small proud face | Beaming smile + fist pump | Restrained smile and light nod | Proud eyes-closed smile, small nod | Crisp slight smile in a 20-degree turned composition | Thumbs-up with a beaming smile | Bows with a hand on his chest, mouth relaxed into a proud smile | Hands lightly together before the chest, eyes narrowed in a smile | Points at the viewer with a smug open-eyed grin, sparkles around him | Eyes-closed smile, tanzaku raised | Salute at the cap brim with the viewer's left hand, one eye closed, open-mouth smile; the other arm open to the viewer's right | Globe raised overhead in one hand, big open-mouth smile; the other arm extended to the side |
+| error | Eyes wide in upset | Teary-eyed | Apologetic expression | Hand on cheek, looks away with a troubled smile | Hides expression with hand on forehead | Clutches his head, face gone pale | Bangs flip up to show both eyes, glasses askew, flustered | Rueful smile, brushing the hair back with one hand | Hands on his head, mouth wide open in shock | Hands raised, wide eyes, flustered | Both hands raised at shoulder height on either side, eyes wide, mouth open, flustered | Startled: hand on her cheek, open mouth, sweat drop; globe held tilted at her side |
+| fatigued (optional modifier) | Half-lidded eyes, shoulders slightly dropped | Dejected but retains energy | Half-lidded eyes, lowered mouth corners, quietly shows exhaustion | Eyes lowered, mouth not relaxed, unable to hide fatigue | Narrows eyes, loosens posture slightly to show fatigue | Shoulders slumped, varsity jacket slipping off one shoulder | Glasses off, pinching the bridge of his nose, tie loosened | Eyes lowered, loosening the collar with a finger | Slouching, half-lidded, hands in pockets | Half-lidded yawn, hand to her mouth | Hand over the mouth in a yawn at the viewer's left, half-lidded eyes | Half-closed teary eyes and an open-mouth yawn; hugs the globe to her chest |
 
 ### Image standards
 
@@ -293,7 +291,7 @@ no shadow.
 | shirogane | `animality_ap3.safetensors` | `158040230296173` | 2026-10-15 |
 | moegi | `animality_ap3.safetensors` | `217943772727955` | 2026-10-15 |
 | anzu | `animality_ap3.safetensors` | `152050386799615` | 2026-10-28 |
-| ruri | `animality_ap3.safetensors` | `217100000000023` | 2026-12-02 |
+| ruri | `animality_ap3.safetensors` | `217100000000023` (idle: `217100000000025`) | 2026-12-02 |
 
 Work artifacts are `assets-work/dist/<sprite_set>/<state>.png` (1024x1024
 transparent PNG, background removed with rembg `birefnet-portrait`, untracked
@@ -309,8 +307,8 @@ The twelve imported personas are anzu / ao / momo / kuroe / kohaku / fuji /
 hiiro / hisui / kogane / shirogane / moegi / ruri. For hiiro / hisui / kogane / shirogane /
 moegi / anzu, all eight states (`fatigued`
 included) come from the same Anima pipeline and match their raw PNG by sha256.
-For ruri, `sha256` is that of the final sprite, because its raw was recolored and
-mirrored before the background removal;
+For ruri, `sha256` is that of the final sprite, because its raw was recolored before
+the background removal (some states were also mirrored before it; see each `postprocess`);
 the background-removal recipe and any pixel edits are recorded in each state's
 `postprocess` field. The seven basic fuji states are matched uniquely through the opaque-interior RGB invariant
 of archived raw PNG and final sprite. `fatigued` is a derived state generated by
