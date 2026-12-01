@@ -1021,7 +1021,7 @@
   );
 
   function selectAdjacentAgent(agentId: string | null): void {
-    if (agentId === null || agents[agentId] === undefined) return;
+    if (agentId === null || (!agents[agentId] && !directory[agentId])) return;
     // Side navigation originates from the detail itself, not a grid tile.
     // Avoid replaying the expand-from-card animation with a stale origin.
     origin = null;
@@ -2309,6 +2309,7 @@
   <ActionMarkerDrawer
     rows={actionMarkers}
     agentName={agentDisplayName}
+    canSelect={(id) => !!(agents[id] || directory[id])}
     isOffline={(id) => !agents[id] || agents[id]?.state === "disconnected"}
     onSelect={(id) => {
       showMarkerDrawer = false;

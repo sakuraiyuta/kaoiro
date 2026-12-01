@@ -3,9 +3,10 @@
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
 
-  let { rows, agentName, isOffline, onSelect, onClose }: {
+  let { rows, agentName, canSelect, isOffline, onSelect, onClose }: {
     rows: Map<string, ActionMarker[]>;
     agentName: (id: string) => string;
+    canSelect: (id: string) => boolean;
     isOffline: (id: string) => boolean;
     onSelect: (id: string) => void;
     onClose: () => void;
@@ -32,13 +33,15 @@
     <ul>
       {#each entries as { agentId, mark } (mark.id)}
         <li>
-          {#if isOffline(agentId)}
-            <strong>{agentName(agentId)}</strong>
-            <small>{msg().app.actionMarkerOffline}</small>
-          {:else}
+          {#if canSelect(agentId)}
             <button type="button" onclick={() => onSelect(agentId)}>
               {agentName(agentId)}
             </button>
+          {:else}
+            <strong>{agentName(agentId)}</strong>
+          {/if}
+          {#if isOffline(agentId)}
+            <small>{msg().app.actionMarkerOffline}</small>
           {/if}
           <p>{msg().app.actionMarkerAuthor} {mark.reason}</p>
         </li>
