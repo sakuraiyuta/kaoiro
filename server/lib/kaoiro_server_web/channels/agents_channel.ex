@@ -1146,14 +1146,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
          # `set_permission` closes above — acquiring the reset lock
          # through the shared `AgentAcceptance` choke point so it cannot
          # straddle a `set_permission` commit for the same agent either.
-         {:ok, request_id, prev_sid} <-
+         {:ok, request_id, prev_sid, pointer} <-
            AgentAcceptance.run(agent_id, :session_reset, fn ->
-             SessionResets.check_and_acquire(
-               agent_id,
-               mode,
-               state,
-               Map.get(envelope, "session_id")
-             )
+             SessionResets.acquire_from_channel(agent_id, mode, envelope, state, :operator)
            end),
          :ok <- begin_planned_reset(agent_id, request_id) do
       KaoiroServerWeb.Endpoint.broadcast(
@@ -1183,7 +1178,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
         # runner uses this snapshot to reapply the last-effective
         # privilege axes to the fresh wrapper. Absent = no-op on the
         # runner side (engine defaults).
-        |> maybe_put_resume_snapshot(agent_id)
+        |> SessionResets.put_reset_snapshot(agent_id, pointer)
       )
 
       {:reply, :ok, socket}

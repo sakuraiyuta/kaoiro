@@ -79,6 +79,7 @@ defmodule KaoiroServer.SessionResets do
 
   alias KaoiroServer.AgentStates
   alias KaoiroServer.ClearWatermarks
+  alias KaoiroServer.ExternalEngine
   alias KaoiroServer.SessionPointers
   alias KaoiroServer.SessionStarts
 
@@ -170,6 +171,46 @@ defmodule KaoiroServer.SessionResets do
       {:check_and_acquire, agent_id, mode, state, previous_session_id, origin, attribution}
     )
   end
+
+  def acquire_from_channel(agent_id, mode, envelope, state, origin, attribution \\ %{}) do
+    with {:ok, current_state, sid, pointer} <- reset_inputs(agent_id, mode, envelope, state),
+         {:ok, request_id, previous_sid} <-
+           check_and_acquire(agent_id, mode, current_state, sid, origin, attribution, __MODULE__) do
+      {:ok, request_id, previous_sid, pointer}
+    end
+  end
+
+  def put_reset_snapshot(payload, agent_id, :unchecked),
+    do: ExternalEngine.put_snapshot(payload, SessionPointers.get(agent_id))
+
+  def put_reset_snapshot(payload, _agent_id, pointer),
+    do: ExternalEngine.put_snapshot(payload, pointer)
+
+  defp reset_inputs(agent_id, mode, %{"ext" => %{"engine" => "antigravity"}}, _state) do
+    with %{
+           "state" => state,
+           "session_id" => sid,
+           "ext" => %{
+             "engine" => "antigravity",
+             "effective" => effective,
+             "session_capabilities" => %{
+               "supports_session_reset" => true,
+               "session_reset_modes" => modes
+             }
+           }
+         }
+         when is_binary(state) and is_binary(sid) and sid != "" and is_list(modes) <-
+           AgentStates.snapshot()[agent_id],
+         true <- mode in modes,
+         {:ok, pointer} <- SessionPointers.antigravity_reset_pointer(agent_id, sid, effective) do
+      {:ok, state, sid, pointer}
+    else
+      _ -> {:error, :unsupported_session_reset}
+    end
+  end
+
+  defp reset_inputs(_agent_id, _mode, envelope, state),
+    do: {:ok, state, Map.get(envelope, "session_id"), :unchecked}
 
   @doc """
   Gate for instruction / set_model / set_effort / set_permission_mode

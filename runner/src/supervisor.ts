@@ -366,7 +366,10 @@ export function parseSpawn(
   // Launch-time picks (ADR-0032 F4bc / ADR-0033 F3), relayed into the
   // wrapper config verbatim; value sets belong to the engine.
   const model = optionalString(payload.model);
-  if (model !== undefined && model !== "") parsed.model = model;
+  if (model !== undefined && model !== "") {
+    parsed.model = model;
+    if (engine === "antigravity") parsed.modelSource = "launch";
+  }
   const effort = optionalString(payload.effort);
   if (engine === "muse" && payload.effort !== undefined &&
     typeof payload.effort !== "string") return null;
@@ -518,11 +521,8 @@ export function resolveWrapperConfig(
     (parsed.resumeSessionId === undefined && !parsed.applyResumeSnapshot);
   if (useEffort && parsed.effort !== undefined) config.effort = parsed.effort;
   // Resume-snapshot-sourced provenance (ADR-0014 F1 追補 P1, phase-23).
-  // parseSpawn does NOT populate these; only applyResumeSnapshot does. The
-  // wrapper CLI prefers this over its own env / config source guess so a
-  // Case 3 (explicit source) resume preserves "launch" / "env" instead of
-  // being relabelled "config". Fresh spawn → both fields absent, CLI
-  // fallback unchanged.
+  // The wrapper honors a source from the applied snapshot or an explicit
+  // Antigravity launch model. Otherwise the CLI supplies its own provenance.
   if (parsed.modelSource !== undefined) config.model_source = parsed.modelSource;
   if (useEffort && parsed.effortSource !== undefined) {
     config.effort_source = parsed.effortSource;

@@ -8037,7 +8037,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       requester = %{"kind" => "agent", "id" => requester_id}
       join_params = Keyword.get(opts, :join_params, %{"work_control" => "v1"})
       socket = join_wrapper(requester_id, "default", join_params)
-      _target = seed_reset_agent(target_id, Keyword.get(opts, :target, []))
+      target_socket = seed_reset_agent(target_id, Keyword.get(opts, :target, []))
       work = peer_reset_grant(requester, target_id)
 
       %{
@@ -8045,6 +8045,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
         requester: requester,
         requester_id: requester_id,
         target_id: target_id,
+        target_socket: target_socket,
         work: work
       }
     end
@@ -8053,6 +8054,80 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       refute_broadcast "session_reset_started", _
       refute KaoiroServer.SessionResets.pending?(target_id)
       assert SessionLifecycleEvents.list_for_agent(target_id) == []
+    end
+
+    test "all Antigravity reset origins require a saved matching model and raw cell" do
+      %{socket: director, target_id: id, target_socket: target, work: work} = peer_reset_setup()
+      token = "antigravity-reset-operator"
+      fingerprint = Auth.socket_id(token)
+      Application.put_env(:kaoiro_server, :client_tokens, token <> ":operator")
+      on_exit(fn -> Application.delete_env(:kaoiro_server, :client_tokens) end)
+
+      {:ok, _, operator} =
+        KaoiroServerWeb.ClientSocket
+        |> socket(nil, %{
+          role: :operator,
+          credential: {:token_fingerprint, fingerprint},
+          socket_id: fingerprint
+        })
+        |> subscribe_and_join(KaoiroServerWeb.AgentsChannel, "agents:lobby")
+
+      @endpoint.subscribe("runner:#{@peer_reset_host}")
+      model = %{"model" => "fixture-model-low", "model_source" => "launch"}
+      cell = %{"sandbox" => "read-only", "approval" => "local", "network_access" => true}
+
+      env =
+        envelope(id, "idle")
+        |> Map.put("session_id", "sess-prev")
+        |> Map.put("ext", %{
+          "engine" => "antigravity",
+          "effective" => Map.put(model, "network_access", false),
+          "pending_model" => "another-model",
+          "session_capabilities" => %{
+            "supports_session_reset" => true,
+            "session_reset_modes" => ["new", "clear"]
+          }
+        })
+
+      assert_reply push(target, "envelope", env), :ok
+      assert %{snapshot: nil} = SessionPointers.get(id)
+      request = %{"agent_id" => id, "mode" => "clear"}
+      peer = peer_reset_payload(id, work)
+
+      for _ <- 1..2 do
+        assert_reply push(operator, "session_reset", request), :error, %{
+          reason: "unsupported_session_reset"
+        }
+
+        assert_session_reset_request_error(
+          push(target, "session_reset_request", request),
+          "unsupported_session_reset"
+        )
+
+        assert_peer_reset_error(
+          push(director, "peer_session_reset_request", peer),
+          "unsupported_session_reset"
+        )
+
+        refute_peer_reset_side_effects(id)
+        refute_broadcast "reset_session", _
+
+        SessionPointers.record_snapshot(id, Map.merge(cell, %{model | "model" => "old-model"}),
+          antigravity_session: "sess-prev",
+          preserve_replace_fields: true
+        )
+
+        assert %{snapshot: %{"antigravity_raw_network" => true}} = SessionPointers.get(id)
+      end
+
+      assert_reply push(target, "envelope", env), :ok
+
+      assert %{snapshot: %{"model" => "fixture-model-low", "antigravity_raw_network" => true}} =
+               SessionPointers.get(id)
+
+      assert_reply push(director, "peer_session_reset_request", peer), :ok
+      assert_broadcast "reset_session", %{"agent_id" => ^id, "resume_snapshot" => snapshot}
+      assert snapshot == Map.merge(cell, model)
     end
 
     test "an active grant's director resets its assignee through the operator gates" do

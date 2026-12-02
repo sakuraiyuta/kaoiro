@@ -56,8 +56,11 @@ cannot represent.
     are available. Attachments, independent effort switching, context usage,
     and legacy permission mode switching are unavailable. It advertises
     [permission switching](../engines/antigravity-tools-permissions.md#constraints)
-    after negotiation. Reset stays unavailable pending
-    [issue #1366](https://github.com/sakuraiyuta/kaoiro/issues/1366).
+    after negotiation. Reset starts unavailable on each wrapper launch.
+    It advertises `new` and `clear` after ACP model verification and a
+    permission-sync observation. The server also validates the saved
+    [model and raw permission snapshot](../inter-agent/session-tools.md#request_session_reset-phase-28-c2)
+    at reset admission.
   - `wrapper/grok`: `supports_session_reset: true` /
     `session_reset_modes: ["new", "clear"]` (unconditional,
     [issue #658](https://github.com/sakuraiyuta/kaoiro/issues/658); both modes
