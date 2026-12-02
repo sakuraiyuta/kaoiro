@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyInterAgentError, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { nonInteractiveToolEnv } from "../src/tool_child_env.js";
@@ -248,6 +248,33 @@ describe("AntigravityHost over ACP: settlement and terminal states (L2)", () => 
 });
 
 describe("AntigravityHost over ACP: the window (L5)", () => {
+  it("denies swarm through the hook without asking for approval", async () => {
+    const decide = vi.fn(async () => ({ allow: true }));
+    const r = setup({}, { permissionBroker: { decide, close: () => {} } });
+    await r.test.host.send("review", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+
+    const checklist = { steps: [{ title: "Review", status: "in_progress" }] };
+    agy.toolCall("c1", "update_steps", checklist);
+    expect(await agy.preToolUse("c1", "update_steps", checklist)).toEqual({
+      decision: "allow",
+    });
+    expect(decide).toHaveBeenCalledTimes(1);
+    agy.toolDone("c1", "update_steps", checklist);
+
+    const swarm = { action: "status" };
+    agy.toolCall("c2", "swarm", swarm);
+    expect(await agy.preToolUse("c2", "swarm", swarm)).toEqual({
+      decision: "deny", reason: "kaoiro: tool is not available through kaoiro",
+    });
+    expect(decide).toHaveBeenCalledTimes(1);
+    agy.toolDone("c2", "swarm", swarm, "failed");
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.faults).toEqual([]);
+    expect(r.ends[0]!.error).toBeUndefined();
+  });
+
   it("inside the window projects activity; after settlement it records kind and call ID only, and the closed gate fails hooks closed", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");

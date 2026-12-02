@@ -88,9 +88,10 @@ child and the wrapper ([ADR-0057](../../adr/0057-antigravity-adapter.md) F4).
   tool-class table plus the sandbox × approval × network cell matrix, not an
   SDK `allowedTools` list. It is local configuration and the server cannot
   widen it, exactly as the MUST below requires. The agent-internal tool class
-  is denied unconditionally, and a tool name absent from the table is
-  unclassified: denied under `approval: never`, escalated to the operator
-  otherwise.
+  is denied unconditionally. Unclassified tools are denied in
+  `read-only` or under `approval: never`. In other cells, they require
+  operator approval. See the
+  [Antigravity evaluation order](../engines/antigravity-tools-permissions.md#evaluation-order).
 - kaoiro's own tool surface rides the shared HTTP `ToolHost`
   (`wrapper/agent-common/src/toolhost.ts`, [ADR-0078](../../adr/0078-antigravity-over-acp.md)):
   an MCP server on `127.0.0.1` that each `agy` process reaches with a bearer

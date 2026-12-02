@@ -9,6 +9,7 @@ import { AcpToolPolicy, type AntigravityLaunchConfig, type HookToolCall } from "
 type Sandbox = NonNullable<AntigravityLaunchConfig["sandbox"]>;
 type Approval = NonNullable<AntigravityLaunchConfig["approval"]>;
 const APPROVALS: readonly Approval[] = ["untrusted", "on-request", "local", "on-failure", "never"];
+const UNKNOWN_CALL = { name: "unclassified_test_tool", args: {} };
 
 let root: string;
 let cwd: string;
@@ -60,7 +61,7 @@ function calls(): Record<string, HookToolCall> {
     bypass: { name: "run_command", args: { CommandLine: "make deploy", BypassSandbox: true } },
     network: { name: "search_web", args: { query: "kaoiro" } },
     subagent: { name: "invoke_subagent", args: { TypeName: "helper", Prompt: "p" } },
-    unknown: { name: "swarm", args: {} },
+    unknown: UNKNOWN_CALL,
     otherMcp: { name: "mcp_other_tool", args: {} },
     unregisteredKaoiro: { name: "mcp_kaoiro_nosuch", args: {} },
     kaoiro: { name: "mcp_kaoiro_whoami", args: {} },
@@ -205,6 +206,9 @@ describe("AcpToolPolicy: evaluation order and reasons", () => {
     const gate = policy("danger-full-access", "never", true);
     expect(gate.evaluate({ name: "run_command", args: { CommandLine: "ls", Cwd: customizationDir } })).toEqual(protectedReason);
     expect(gate.evaluate({ name: "generate_image", args: { Path: join(customizationDir, "x.png") } })).toEqual(protectedReason);
+    expect(gate.evaluate({
+      name: "update_steps", args: { Path: join(customizationDir, "hooks.json") },
+    })).toEqual(protectedReason);
     expect(gate.evaluate({ name: "invoke_subagent", args: { Prompt: `edit ${customizationDir}/.agents/hooks.json`, CommandLine: `cat ${customizationDir}` } }))
       .toEqual(protectedReason);
   });
@@ -283,6 +287,38 @@ describe("AcpToolPolicy: evaluation order and reasons", () => {
 });
 
 describe("AcpToolPolicy.decide", () => {
+  const checklist = { steps: [{ title: "Review", status: "in_progress" }] };
+  const swarmStart = { action: "add", name: "helper", brief: "Review" };
+  const internalReason = "kaoiro: tool is not available through kaoiro";
+  const unclassifiedReason = "kaoiro: unclassified tool denied";
+  it.each([
+    ["swarm status", { name: "swarm", args: { action: "status" } }, internalReason],
+    ["swarm add", { name: "swarm", args: swarmStart }, internalReason],
+    ["checklist", { name: "update_steps", args: checklist }, unclassifiedReason],
+    ["malformed checklist", { name: "update_steps", args: { steps: "Review" } },
+      unclassifiedReason],
+    ["prefixed checklist", { name: "mcp_other_update_steps", args: checklist },
+      unclassifiedReason],
+    ["unknown name", UNKNOWN_CALL, unclassifiedReason],
+  ] as const)("decides %s across the permission matrix", async (_, call, reason) => {
+    for (const [cell, rows] of Object.entries(EXPECTED)) {
+      const [sandbox, net] = cell.split("/") as [Sandbox, "on" | "off"];
+      for (const [index, approval] of APPROVALS.entries()) {
+        const decide = vi.fn(async () => ({ allow: true }));
+        const gate = policy(sandbox, approval, net === "on",
+          { decide } as unknown as PermissionBroker);
+        if (reason === unclassifiedReason && rows.unknown![index] === "Q") {
+          await expect(gate.decide(call)).resolves.toEqual({ decision: "allow" });
+          expect(decide).toHaveBeenCalledTimes(1);
+          expect(decide).toHaveBeenCalledWith(call.name, call.args, undefined);
+        } else {
+          await expect(gate.decide(call)).resolves.toEqual({ decision: "deny", reason });
+          expect(decide).not.toHaveBeenCalled();
+        }
+      }
+    }
+  });
+
   it("asks the operator through the broker with the hook's signal and maps the answer", async () => {
     const decide = vi.fn(async () => ({ allow: false, message: "no thanks" }));
     const gate = policy("workspace-write", "on-request", true, { decide } as unknown as PermissionBroker);

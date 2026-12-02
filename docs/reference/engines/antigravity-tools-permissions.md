@@ -73,10 +73,22 @@ request. The first match decides:
 | shell | `run_command`, `send_command_input`, `notebook_execution` |
 | network | `read_url_content`, `search_web`, `search_marketplace`, `open_browser_url`, `generate_image`, `read_browser_page`, `list_browser_pages`, the `browser_*` tools, `capture_browser_console_logs`, `capture_browser_screenshot`, `click_browser_pixel`, `execute_browser_javascript`, `browser_subagent` |
 | subagent | `define_subagent`, `invoke_subagent`, `manage_subagents` |
-| agent-internal | `ask_question`, `ask_permission`, `ask_custom_permission`, `schedule`, `send_message`, `manage_inbox`, `delete_knowledge`, `call_mcp_tool`, `list_resources`, `read_resource`, `list_plugin_accounts`, `run_workflow` |
+| agent-internal | `ask_question`, `ask_permission`, `ask_custom_permission`, `schedule`, `send_message`, `manage_inbox`, `delete_knowledge`, `call_mcp_tool`, `list_resources`, `read_resource`, `list_plugin_accounts`, `run_workflow`, `swarm` |
 
-The table in `gate.ts` is the source of truth; a name outside it is
-unclassified. `browser_subagent` is in the network class so the network
+The gate assigns built-in policy by exact bare name, treating names in
+`gate.ts` as native. Ordinary MCP registrations use
+`mcp_<server>_<tool>`. A static reading of the agy 1.5.21 executable
+identified SDK customization and declarative provider paths that can
+produce prefixless names. Their reachability and same-name dispatch
+precedence in kaoiro ACP launches remain unverified.
+[Static evidence](https://github.com/sakuraiyuta/kaoiro/issues/1355#issuecomment-7330626907)
+
+The gate denies `swarm`, including inspection actions, without asking.
+The `update_steps` checklist stays unclassified. In writable sandboxes,
+`on-request` opens an approval dialog and `never` denies without a dialog.
+The `read-only` sandbox denies it under every approval policy.
+
+`browser_subagent` is in the network class so the network
 setting can switch it off. `write_file` and `edit_file` name their target
 in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
 `edit_file` hook requests of `agy` 1.5.14 carried `Path`, `Replacement` and

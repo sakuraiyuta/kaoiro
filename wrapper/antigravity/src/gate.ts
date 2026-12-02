@@ -52,7 +52,7 @@ const classes: Readonly<Record<AntigravityToolClass, readonly string[]>> = {
   "agent-internal": [
     "ask_question", "ask_permission", "ask_custom_permission", "schedule", "send_message",
     "manage_inbox", "delete_knowledge", "call_mcp_tool", "list_resources", "read_resource",
-    "list_plugin_accounts", "run_workflow",
+    "list_plugin_accounts", "run_workflow", "swarm",
   ],
 };
 
