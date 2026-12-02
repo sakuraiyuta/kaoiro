@@ -5,6 +5,11 @@ export interface AntigravitySourceResolution {
   effortSource: ModelSource | undefined;
 }
 
+function savedAccountDefault(config: WrapperConfig): boolean {
+  return config.resume_snapshot?.model === "default" &&
+    config.resume_snapshot.model_source === "default";
+}
+
 export function resolveAntigravitySources(
   config: WrapperConfig,
   envDefaultModel: string | undefined,
@@ -13,9 +18,9 @@ export function resolveAntigravitySources(
     modelSource:
       config.model !== undefined
         ? (config.model_source ?? "config")
-        : envDefaultModel !== undefined
-          ? "env"
-          : undefined,
+        : savedAccountDefault(config)
+          ? "default"
+          : envDefaultModel !== undefined ? "env" : undefined,
     effortSource:
       config.effort !== undefined ? (config.effort_source ?? "config") : undefined,
   };
@@ -25,7 +30,8 @@ export function applyAntigravityEnvDefaultModel(
   config: WrapperConfig,
   envDefaultModel: string | undefined,
 ): void {
-  if (config.model === undefined && envDefaultModel !== undefined) {
+  if (config.model === undefined && envDefaultModel !== undefined &&
+      !savedAccountDefault(config)) {
     config.model = envDefaultModel;
     config.model_source = "env";
   }

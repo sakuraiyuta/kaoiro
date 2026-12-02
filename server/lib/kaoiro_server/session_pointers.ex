@@ -300,6 +300,19 @@ defmodule KaoiroServer.SessionPointers do
     end
   end
 
+  def handle_cast({:record_antigravity_model, agent_id, sid, fields}, state) do
+    with %{engine: "antigravity", session_id: ^sid, snapshot: snapshot} <-
+           Map.get(state.pointers, agent_id),
+         true <- antigravity_raw_cell?(snapshot) do
+      handle_cast(
+        {:record_snapshot, agent_id, fields, [preserve_replace_fields: true]},
+        state
+      )
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
   def handle_cast({:record_snapshot, agent_id, snapshot}, state) do
     handle_cast({:record_snapshot, agent_id, snapshot, []}, state)
   end
@@ -498,6 +511,45 @@ defmodule KaoiroServer.SessionPointers do
   # Antigravity-only approval axis (ADR-0057 F4c). "on-failure" is
   # deliberately excluded: this engine rejects it at spawn.
   @snapshot_approval_values ~w(untrusted on-request local never)
+
+  def record_antigravity_model(agent_id, sid, fields)
+      when is_binary(sid) and sid != "" and is_map(fields) do
+    case antigravity_model_pair(fields) do
+      nil -> :ok
+      pair -> GenServer.cast(__MODULE__, {:record_antigravity_model, agent_id, sid, pair})
+    end
+  end
+
+  def antigravity_reset_pointer(agent_id, sid, effective) do
+    with %{} = pair <- antigravity_model_pair(effective),
+         %{engine: "antigravity", session_id: ^sid, snapshot: snapshot} = pointer <-
+           get(agent_id),
+         true <- antigravity_raw_cell?(snapshot),
+         ^pair <- antigravity_model_pair(snapshot) do
+      {:ok, pointer}
+    else
+      _ -> {:error, :unsupported_session_reset}
+    end
+  end
+
+  defp antigravity_model_pair(%{"model" => model, "model_source" => source})
+       when is_binary(model) and model != "" and source in @snapshot_model_source_values and
+              (source != "default" or model == "default"),
+       do: %{"model" => model, "model_source" => source}
+
+  defp antigravity_model_pair(_), do: nil
+
+  defp antigravity_raw_cell?(%{
+         "sandbox" => sandbox,
+         "approval" => approval,
+         "network_access" => raw,
+         "antigravity_raw_network" => raw
+       })
+       when sandbox in @snapshot_sandbox_values and approval in @snapshot_approval_values and
+              is_boolean(raw),
+       do: true
+
+  defp antigravity_raw_cell?(_), do: false
 
   # `record_snapshot/3` moduledoc: field-level merge with one replace-pair
   # exception. Building the merge base from `existing` first and layering

@@ -117,7 +117,12 @@ selection are both `never`, and permission state is not blocked. Missing policy
 on a live turn, a failed policy read, `untrusted`, or `on-request` asks through
 `PermissionBroker`. With the axis off, Codex submits `never`.
 A stricter mid-turn selection affects the next call; loosening waits for the
-next turn. Antigravity keeps its per-call broker approval. Grok asks the
+next turn. Antigravity keeps its per-call broker approval. Its
+operator, agent-self and director reset paths require the supported mode
+on the current session, plus a saved model/source pair matching that
+session and a complete confirmed raw permission cell. A missing or
+mismatched snapshot returns `unsupported_session_reset`; the accepted
+request passes the checked snapshot to the runner. Grok asks the
 broker on every call too, and denies an approval that is not answered within
 300 s, or within `permission_timeout_ms` when that is shorter.
 

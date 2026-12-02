@@ -105,6 +105,7 @@ or permission substitutions on the resume path.
 - `ext.effective` (`ResolvedSnapshotExt`): effective values, same shape. For
   switchable permissions, sandbox/network fields require a current observation;
   omit them while the current execution's policy is unknown.
+  Antigravity's [verified model pair][agy-models] is independent of staging.
 - `ext.resume_drift` (`ResumeDriftExt`): per-field differences between the two
   snapshots as `Array<{field, prev, now}>`; an empty array means no difference,
   absent means a fresh spawn rather than a resume.
@@ -151,3 +152,5 @@ full topic index.
 - [Envelope contract](envelope.md).
 - [Session capabilities](capabilities.md).
 - [Session lifecycle](session-lifecycle.md).
+
+[agy-models]: ../engines/antigravity-events.md#models-effort-usage-rate-limits

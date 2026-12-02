@@ -748,6 +748,10 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
     const { r, lifecycle, control } = switching();
     await r.test.host.setPermission({ revision: 3, requested: { sandbox: "danger-full-access", network_access: true, approval: "never" } });
     expect(control()).toMatchObject({ revision: 3, status: "pending" });
+    const status = () => r.states.at(-1)?.ext;
+    expect(status()?.session_capabilities).toMatchObject({
+      supports_session_reset: false,
+    });
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
     expect(agy.sandboxed).toBe(false);
@@ -755,9 +759,24 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
     agy.update({ sessionUpdate: "config_option_update", configOptions: [] });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(control().status).toBe("applying");
+    expect(status()?.effective).toEqual({
+      model: "default", model_source: "default",
+    });
+    expect(status()?.session_capabilities).toMatchObject({
+      supports_session_reset: false,
+    });
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     expect(control()).toMatchObject({ status: "applied", effective: { session_id: "session-1", execution_id: "t1" } });
+    expect(status()?.session_capabilities).toMatchObject({
+      supports_session_reset: true, session_reset_modes: ["new", "clear"],
+    });
+    await r.test.host.setPermission({
+      revision: 4, requested: { sandbox: "read-only", network_access: false },
+    });
+    expect(status()?.session_capabilities).toMatchObject({
+      supports_session_reset: true,
+    });
     expect(lifecycle.map((event) => event.kind)).toEqual(["permission_applied"]);
   });
 
@@ -1216,11 +1235,15 @@ describe("AntigravityHost over ACP: model and level (4.8)", () => {
   );
 
   it("re-applies the committed slug at every start, also after resume", async () => {
-    const { r } = modelSetup("gemini-4-neon");
+    const r = setup({ model: "gemini-4-neon", model_source: "launch" });
+    expect(r.test.host.statusExtSnapshot().effective).toBeUndefined();
     for (const n of [1, 2]) {
       await r.test.host.send(`turn ${n}`, undefined, undefined, `t${n}`);
       const agy = await prompted(r, n);
       expect(agy.requests.filter((q) => q.method === "session/set_config_option").map((q) => q.params.value)).toEqual(["gemini-4-neon"]);
+      expect(r.test.host.statusExtSnapshot().effective).toEqual({
+        model: "gemini-4-neon", model_source: "launch",
+      });
       agy.respond("end_turn");
       await waitFor(() => r.ends.length === n);
     }
@@ -1276,7 +1299,10 @@ describe("AntigravityHost over ACP: model and level (4.8)", () => {
     agy.release("session/set_config_option");
     await prompted(r, 1);
     expect(agy.count("session/set_config_option")).toBe(1);
-    expect(ext()).toMatchObject({ model: "gemini-4-neon", pending_model: "" });
+    expect(ext()).toMatchObject({
+      model: "gemini-4-neon", pending_model: "",
+      effective: { model: "gemini-4-neon", model_source: "config" },
+    });
     expect(r.states.some((s) => (s.ext as Record<string, any>).switch_error !== undefined)).toBe(false);
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
@@ -1300,6 +1326,9 @@ describe("AntigravityHost over ACP: model and level (4.8)", () => {
       await prompted(r, 1);
       expect(ext().pending_model).toBe("gemini-3.8-flash");
       expect(ext().model).toBe(first === "gemini-4-neon" ? "gemini-4-neon" : "");
+      expect(ext().effective).toEqual(first === "gemini-4-neon"
+        ? { model: first, model_source: "config" }
+        : { model: "default", model_source: "default" });
       expect(r.states.some((s) => (s.ext as Record<string, any>).switch_error !== undefined)).toBe(false);
       agy.respond("end_turn");
       await waitFor(() => r.ends.length === 1);

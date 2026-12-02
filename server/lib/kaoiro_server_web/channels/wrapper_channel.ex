@@ -1375,16 +1375,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
          {:ok, envelope} <- fetch_reset_envelope(agent_id),
          :ok <- require_reset_capability(envelope, mode),
          {:ok, state} <- fetch_kaoiro_state(envelope),
-         {:ok, request_id, prev_sid} <-
+         {:ok, request_id, prev_sid, pointer} <-
            AgentAcceptance.run(agent_id, :session_reset_request, fn ->
-             SessionResets.check_and_acquire(
-               agent_id,
-               mode,
-               state,
-               Map.get(envelope, "session_id"),
-               :agent_self,
-               SessionResets
-             )
+             SessionResets.acquire_from_channel(agent_id, mode, envelope, state, :agent_self)
            end),
          :ok <- begin_planned_reset(agent_id, request_id) do
       KaoiroServerWeb.Endpoint.broadcast(
@@ -1410,7 +1403,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "request_id" => request_id
         }
         |> maybe_put_previous_session_id(prev_sid)
-        |> maybe_put_resume_snapshot(agent_id)
+        |> SessionResets.put_reset_snapshot(agent_id, pointer)
       )
 
       # Acceptance reserves a server-side reset transaction but is not its
@@ -1451,16 +1444,15 @@ defmodule KaoiroServerWeb.WrapperChannel do
          # `reset_not_authorized`, and a move in flight is already saved by
          # the `ConversationStates` read above (ADR-0072 amendment).
          :ok <- Rooms.same_room(requester["id"], target),
-         {:ok, request_id, prev_sid} <-
+         {:ok, request_id, prev_sid, pointer} <-
            AgentAcceptance.run(target, :peer_session_reset, fn ->
-             SessionResets.check_and_acquire(
+             SessionResets.acquire_from_channel(
                target,
                mode,
+               envelope,
                state,
-               Map.get(envelope, "session_id"),
                :director,
-               %{requested_by: requester, work_id: work_id},
-               SessionResets
+               %{requested_by: requester, work_id: work_id}
              )
            end),
          :ok <- begin_planned_reset(target, request_id) do
@@ -1491,7 +1483,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "request_id" => request_id
         }
         |> maybe_put_previous_session_id(prev_sid)
-        |> maybe_put_resume_snapshot(target)
+        |> SessionResets.put_reset_snapshot(target, pointer)
       )
 
       {:reply, {:ok, %{request_id: request_id}}, socket}
@@ -2456,6 +2448,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
     # 未知 agent で no-op なので、pointer が seed される前 (spawn 直後)
     # に届いた効果的な envelope は自然に無視される。
     case envelope do
+      %{"agent_id" => agent_id, "ext" => %{"engine" => "antigravity"}}
+      when is_binary(agent_id) ->
+        record_permission_observation(agent_id, envelope)
+        record_snapshot_from_ext(agent_id, envelope)
+
       %{"agent_id" => agent_id} when is_binary(agent_id) ->
         record_snapshot_from_ext(agent_id, envelope)
         record_permission_observation(agent_id, envelope)
@@ -2541,6 +2538,17 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp maybe_patch_boundary_to_session_id(_envelope, _agent_id), do: :ok
 
+  defp record_snapshot_from_ext(agent_id, %{
+         "session_id" => sid,
+         "ext" => %{"engine" => "antigravity", "effective" => %{} = effective}
+       })
+       when is_binary(sid) and sid != "" do
+    SessionPointers.record_antigravity_model(agent_id, sid, effective)
+  end
+
+  defp record_snapshot_from_ext(_agent_id, %{"ext" => %{"engine" => "antigravity"}}),
+    do: :ok
+
   # Pending and failed switches carry the prior effective value for display,
   # but are not a commit point. Skipping them keeps the persisted snapshot at
   # the last turn that completed without an outstanding switch (ADR-0035 F3).
@@ -2555,17 +2563,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        when is_map(effective) and not is_map_key(ext, "switch_error") and
               not is_map_key(ext, "pending_model") and
               not is_map_key(ext, "pending_effort") do
-    snapshot =
-      case ext["engine"] do
-        "antigravity" -> Map.drop(effective, ~w(sandbox network_access approval permission_mode))
-        _ -> effective
-      end
-
-    if ext["engine"] != "antigravity" or map_size(snapshot) > 0 do
-      SessionPointers.record_snapshot(agent_id, snapshot)
-    else
-      :ok
-    end
+    SessionPointers.record_snapshot(agent_id, effective)
   end
 
   defp record_snapshot_from_ext(_agent_id, _envelope), do: :ok
@@ -3185,10 +3183,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
     do: Map.put(payload, "reason", reason)
 
   defp maybe_put_reason(payload, _reason), do: payload
-
-  defp maybe_put_resume_snapshot(payload, agent_id) do
-    ExternalEngine.put_snapshot(payload, SessionPointers.get(agent_id))
-  end
 
   # Decides whether an inter_agent_message may be accepted, WITHOUT
   # projecting or routing anything (ADR-0051 D3-1 step 1). Every reject

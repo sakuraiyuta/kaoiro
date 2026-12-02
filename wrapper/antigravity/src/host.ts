@@ -36,6 +36,7 @@ import { MCP_NOT_CONNECTED, ToolHost } from "@kaoiro/agent-common/dist/toolhost.
 import { PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
 import type {
   EngineModelInfo,
+  ModelSource,
   PermissionAxesExt,
   PermissionConfiguration,
   PermissionControlExt,
@@ -284,6 +285,7 @@ export function initialStatusExt(
   config: AntigravityLaunchConfig,
   models = mergeExtraModels(antigravityCatalogSnapshot(), config.antigravity_extra_models),
   permissionSyncSupported = false,
+  resetSupported = false,
 ): Record<string, unknown> {
   const sandbox = config.sandbox ?? "workspace-write";
   const approval = config.approval ?? "on-request";
@@ -298,7 +300,8 @@ export function initialStatusExt(
     supports_context_usage: false,
     supports_permission_mode_switch: false,
     supports_permission_switch: switchable,
-    supports_session_reset: false,
+    supports_session_reset: resetSupported,
+    ...(resetSupported ? { session_reset_modes: ["new", "clear"] } : {}),
     ...(switchable ? {
       permission_switch_axes: {
         sandbox: { max: max_sandbox },
@@ -347,6 +350,7 @@ export class AntigravityHost implements EngineAdapter {
   #customization: CustomizationDir | null = null;
   #catalog: EngineModelInfo[];
   #pendingModel: string | null = null;
+  #verifiedModel: { model: string; model_source: ModelSource } | null = null;
   #switchError: Record<string, unknown> | null = null;
   #pendingPermission: PendingPermissionExt | null = null;
   #pendingQuestion: PendingQuestionExt | null = null;
@@ -1566,38 +1570,39 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   #publishModel(outcome: ModelOutcome): void {
-    if (outcome.kind === "commit") {
-      this.#commitModel(outcome.value);
-      return;
-    }
-    const confirmedDefault = (this.#config.model ?? "") === "" &&
-      this.#config.model_source !== "default";
-    if (confirmedDefault) this.#config.model_source = "default";
-    // A selection staged during the switch supersedes the attempted one.
-    if (outcome.kind === "none" || this.#pendingModel !== outcome.requested) {
-      if (confirmedDefault) this.#emitState(this.#machine.state);
-      return;
-    }
-    this.#pendingModel = null;
-    this.#switchError = {
-      kind: "model",
-      requested: outcome.requested,
-      reason: outcome.reason,
-      ...(outcome.rolledBackTo === undefined ? {} : { rolled_back_to: outcome.rolledBackTo }),
-    };
-    this.#emitState(this.#machine.state);
-  }
+    const committed = this.#config.model ?? "";
+    const model = outcome.kind === "commit" ? outcome.value : committed;
+    const source = model === "" ? "default" :
+      model === committed ? (this.#config.model_source ?? "config") : "config";
+    const firstVerification = this.#verifiedModel === null;
+    this.#verifiedModel = { model: model || "default", model_source: source };
 
-  /** The applied slug becomes the committed one; a newer selection staged
-   *  meanwhile stays pending (as `#promotePendingModel` did before ACP). */
-  #commitModel(value: string): void {
-    this.#config.model = value;
-    this.#config.model_source = value === "" ? "default" : "config";
-    if (this.#pendingModel === value) {
-      this.#pendingModel = null;
-      this.#switchError = null;
+    if (outcome.kind === "commit") {
+      this.#config.model = model;
+      this.#config.model_source = source;
+      if (this.#pendingModel === model) {
+        this.#pendingModel = null;
+        this.#switchError = null;
+      }
+    } else if (model === "") {
+      this.#config.model_source = source;
     }
-    this.#emitState(this.#machine.state);
+
+    const reportError = outcome.kind === "switch_error" &&
+      this.#pendingModel === outcome.requested;
+    if (reportError) {
+      this.#pendingModel = null;
+      this.#switchError = {
+        kind: "model",
+        requested: outcome.requested,
+        reason: outcome.reason,
+        ...(outcome.rolledBackTo === undefined
+          ? {} : { rolled_back_to: outcome.rolledBackTo }),
+      };
+    }
+    if (firstVerification || outcome.kind === "commit" || reportError) {
+      this.#emitState(this.#machine.state);
+    }
   }
 
   // --- hook list (design 4.3 item 1) ---------------------------------------
@@ -1730,7 +1735,11 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   #statusExt(consumeOneShot = false): Record<string, unknown> {
-    const ext = initialStatusExt(this.#config, this.#catalog, this.#permissionSyncSupported);
+    const resetSupported = this.#permissionSyncSupported &&
+      this.#verifiedModel !== null && this.#lastEffectivePermission !== null;
+    const ext = initialStatusExt(
+      this.#config, this.#catalog, this.#permissionSyncSupported, resetSupported,
+    );
     if (this.#pendingModel !== null) ext.pending_model = this.#pendingModel;
     if (this.#switchError !== null) {
       ext.switch_error = this.#switchError;
@@ -1742,9 +1751,13 @@ export class AntigravityHost implements EngineAdapter {
       ext.permission_control = this.#permissionControl;
     }
     const control = this.#permissionControl;
-    if (control?.status === "applied" &&
-        control.effective.session_id === this.#sessionId) {
-      ext.effective = { network_access: control.effective.network_access };
+    const observed = control?.status === "applied" &&
+      control.effective.session_id === this.#sessionId;
+    if (this.#verifiedModel !== null || observed) {
+      ext.effective = {
+        ...this.#verifiedModel,
+        ...(observed ? { network_access: control.effective.network_access } : {}),
+      };
     }
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;
     ext.cwd = this.#options.cwd;

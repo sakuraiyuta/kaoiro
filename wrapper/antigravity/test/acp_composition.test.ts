@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
 import { AntigravityHost } from "../src/host.js";
@@ -150,10 +150,31 @@ describe("Antigravity over ACP through the production CLI", () => {
       requested: { sandbox: "danger-full-access", approval: "never", network_access: false },
       effective: { network_access: true },
     });
-    expect(confirmed?.ext.effective).toEqual({ network_access: true });
+    expect(confirmed?.ext.effective).toEqual({
+      model: "default", model_source: "default", network_access: true,
+    });
     item.options.onSetModel("another-model");
     expect(item.sent.at(-1)?.ext.antigravity_launch_control).toEqual(confirmed?.ext.antigravity_launch_control);
     expect(item.sent.some(e => e.ext?.permission_control?.status === "applied")).toBe(false);
+  });
+
+  it("keeps the saved account default over the inherited model", async () => {
+    vi.stubEnv("KAOIRO_ANTIGRAVITY_DEFAULT_MODEL", "fixture-model-low");
+    try {
+      const item = await start({
+        resume_snapshot: { model: "default", model_source: "default" },
+      });
+      item.options.onInstruction("ECHO restored");
+      await waitFor(() => item.results().length === 1, () => item.results());
+      expect(item.results()[0]).toMatchObject({ text: "restored" });
+      expect(item.sent.filter(e => e.type === "state_change").at(-1)?.ext)
+        .toMatchObject({
+          model: "", model_source: "default",
+          effective: { model: "default", model_source: "default" },
+        });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("runs one instruction on one agy acp process and returns its reply", async () => {

@@ -134,7 +134,9 @@ pending or failed; the model switch's whole-snapshot skip must not discard
 independently observed permissions. Conversely, generic state snapshots must
 not overwrite permission fields with pending, unknown, or stale values.
 Persisted snapshots remain last observed even while current permission is
-unknown. Intentional sandbox/network changes are excluded from resume drift;
+unknown. For Antigravity, a model projection merges only its two model
+fields into a session-matched snapshot with a server-confirmed raw
+permission cell. It preserves the raw network marker and other fields. Intentional sandbox/network changes are excluded from resume drift;
 unintended host substitutions remain visible.
 
 **Antigravity restore and recovery.** The wrapper sends every revision-zero

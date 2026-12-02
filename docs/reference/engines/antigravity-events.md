@@ -329,7 +329,7 @@ This engine applies a switch by starting the next generation with it:
 
   | Result | Effect |
   |---|---|
-  | Both steps verified | Committed; `model_source` becomes `config` |
+  | Both steps verified | Committed; a new explicit slug has `model_source: "config"` |
   | `-32602` before the model changed | `ext.switch_error` with `reason: control_rejected`; nothing applied |
   | A later step failed | The previous pair is restored and verified; `ext.switch_error` with the reason and `rolled_back_to` (the committed slug) |
   | The restore failed | The start fails |
@@ -338,6 +338,12 @@ This engine applies a switch by starting the next generation with it:
   commits it and keeps the pair `agy` reported right after attach. A value
   staged while a switch is in flight stays pending for the next start; the
   switch in flight neither clears it nor reports a `switch_error` over it.
+- The owned model step projects the verified slug (including its level)
+  and source in `ext.effective`, separately from the pending choice.
+  A verified launch or env override keeps its provenance. The account
+  default uses the saved pair `{model: "default", model_source: "default"}`.
+  On relaunch that pair takes precedence over
+  `KAOIRO_ANTIGRAVITY_DEFAULT_MODEL` when no explicit model was supplied.
 - `supports_effort_switch` is false and `setEffort` is refused: the level is
   part of the slug.
 - The catalog comes from `agy models`, run once when the host is created

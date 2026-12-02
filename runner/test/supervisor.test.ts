@@ -1895,7 +1895,7 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
   // resumeSessionId が落ちることだけ — その後 wrapper (host.ts
   // #turnArguments) が `--conversation` を付けないことは
   // wrapper/antigravity/test/host.test.ts が別途 pin 済み。
-  it("Antigravity 正常 fresh relaunch: resume_session_id が落ちて fresh child が起動する", () => {
+  it.each(["new", "clear"])("restores the Antigravity model on %s", (mode) => {
     const h = harness({
       exists: true,
       antigravityExecutable: { ok: true, path: process.execPath },
@@ -1904,29 +1904,41 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
       ...spawnMsg,
       agent_id: "lab-pc-1.antigravity-reset",
       engine: "antigravity" as const,
+      model: "fixture-launch",
       resume_session_id: "66666666-7777-8888-9999-aaaaaaaaaaaa",
     };
     h.sup.handleSpawn(antigravityResumeMsg);
     expect(h.resumes[0]).toBe(antigravityResumeMsg.resume_session_id);
+    expect(h.configs[0]).toMatchObject({
+      model: "fixture-launch", model_source: "launch",
+    });
 
     h.sup.handleResetSession({
       agent_id: antigravityResumeMsg.agent_id,
-      mode: "new",
+      mode,
       request_id: "rs_agy_fresh",
       previous_session_id: antigravityResumeMsg.resume_session_id,
+      resume_snapshot: {
+        model: "fixture-model-low", model_source: "config",
+        sandbox: "workspace-write", approval: "on-request", network_access: false,
+      },
     });
     expect(h.children[0]!.kills).toBe(1);
     h.children[0]!.exit();
 
     expect(h.children).toHaveLength(2);
     expect(h.resumes[1]).toBeUndefined();
+    expect(h.configs[1]).toMatchObject({
+      model: "fixture-model-low", model_source: "config",
+      sandbox: "workspace-write", approval: "on-request", network_access: false,
+    });
 
     expect(h.resetResults).toHaveLength(1);
     expect(h.resetResults[0]).toEqual({
       version: "0",
       host_id: "lab-pc-1",
       agent_id: "lab-pc-1.antigravity-reset",
-      mode: "new",
+      mode,
       request_id: "rs_agy_fresh",
       ok: true,
       to_session_id: null,
