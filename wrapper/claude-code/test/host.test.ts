@@ -7427,7 +7427,10 @@ describe("AgentHost — ファイルアップロード (ADR-0025)", () => {
     chunks: 1,
   });
 
-  it("画像 1 枚を attach -> instruction で SDK content blocks に組み込む", async () => {
+  it.each([
+    ["  inspect this  ", "  inspect this  "],
+    ["", "(attachment file only)"],
+  ])("sends the image followed by the instruction for %j", async (body, expected) => {
     const captured: SDKUserMessage[] = [];
     const host = new AgentHost(config, {
       onState: () => {},
@@ -7438,7 +7441,7 @@ describe("AgentHost — ファイルアップロード (ADR-0025)", () => {
     host.attachOpen(png(3));
     host.attachChunk(buildChunkPayload("u1", 0, new Uint8Array([1, 2, 3])));
     host.attachClose("u1");
-    await host.send("見て", ["u1"]);
+    await host.send(body, ["u1"]);
     host.close();
     await done;
 
@@ -7452,26 +7455,24 @@ describe("AgentHost — ファイルアップロード (ADR-0025)", () => {
           data: Buffer.from([1, 2, 3]).toString("base64"),
         },
       },
-      { type: "text", text: "見て" },
+      { type: "text", text: expected },
     ]);
   });
 
-  it("text 空 + 添付ありなら image block のみ送る", async () => {
+  it.each([
+    { body: "", ids: undefined }, { body: "  ", ids: undefined },
+    { body: "", ids: [] }, { body: "  ", ids: [] },
+  ])("keeps the string input without uploads: %j", async ({ body, ids }) => {
     const captured: SDKUserMessage[] = [];
     const host = new AgentHost(config, {
       onState: () => {},
       queryFn: captureQueryFn(captured),
-      now: () => "T",
     });
     const done = host.run();
-    host.attachOpen(png(1));
-    host.attachChunk(buildChunkPayload("u1", 0, new Uint8Array([9])));
-    host.attachClose("u1");
-    await host.send("", ["u1"]);
+    await host.send(body, ids);
     host.close();
     await done;
-    expect(Array.isArray(captured[0]!.message.content)).toBe(true);
-    expect((captured[0]!.message.content as unknown[]).length).toBe(1);
+    expect(captured.map(message => message.message.content)).toEqual([body]);
   });
 
   it("添付なしの send は string content の従来挙動", async () => {

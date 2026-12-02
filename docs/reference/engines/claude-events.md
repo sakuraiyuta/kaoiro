@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -157,9 +157,11 @@ the interval's session. The hook prompt matches a string input when it is
 byte-equal to it. It matches array content when it equals one of its text
 blocks, or, when there are two or more text blocks, the CLI's rendering of
 them: the text blocks in order, joined by a newline, with the whole string
-trimmed. The wrapper builds such content only for an instruction sent with
-text or Office attachments, so the rendering starts with an attachment's
-`[file:` line ([measurement](../../evidence/claude/issue-1258/attachment-hook-prompt-2026-11-30.md)).
+trimmed. With an empty or whitespace-only instruction body, the wrapper adds
+the [attachment-only line](attachment-rendering.md#fit-to-sdk). For images
+and PDFs alone the hook matches that one text block exactly. With a text or
+Office attachment, the hook matches the joined rendering, starting with the
+first file's `[file:` line and ending with the instruction line ([measurement](../../evidence/claude/issue-1258/attachment-hook-prompt-2026-11-30.md)).
 Once the interval is ambiguous, its next result stops
 admission whatever its origin; a `task-notification` origin does not resolve
 the ambiguity. The host stops admission

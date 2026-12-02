@@ -1658,7 +1658,10 @@ export class AgentHost implements EngineAdapter {
         }
         blocks.push(result.block);
       }
-      if (text.length > 0) blocks.push({ type: "text", text });
+      // Include the matchable instruction line in the request byte budget.
+      blocks.push({
+        type: "text", text: text.trim() === "" ? "(attachment file only)" : text,
+      });
       // Per-instruction total request size check (Stage A IN2: Anthropic's
       // 32 MB ceiling counts base64-encoded media + raw text). Run AFTER
       // each block has been fit-to-SDK so e.g. a downsized 30 MB JPEG

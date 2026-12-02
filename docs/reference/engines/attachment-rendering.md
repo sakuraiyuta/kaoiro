@@ -2,7 +2,7 @@
 title: Attachment rendering by engine
 description: Per-engine SDK content-block mapping and fit-to-SDK size/limit handling for attachments.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 related: [protocol, adapter-contract]
 ---
 
@@ -61,7 +61,7 @@ identified by the Phase 7 Stage A spike (IN2):
 - Document content block (PDF): **32 MB / 600 pages** for 1M-context
   requests; **100 pages** below 1M context
 - Text content block: no byte limit (depends on the model's context window)
-- **Request total: 32 MB hard limit** (total of all attachments after base64)
+- **Request total: 32 MB hard limit** (all rendered blocks, including instruction text)
 - Haiku 5.5 supports images and documents, as does the retained Haiku 4.5
   model
 
@@ -87,6 +87,10 @@ the 128 MB limit yet expand explosively. The wrapper stops conversion when the
 **total uncompressed size** of entries exceeds
 `OFFICE_MAX_UNCOMPRESSED_BYTES` (64 MB), and reports it to the caller as a bomb
 (`wrapper/claude-code/src/upload.ts`).
+
+For a Claude instruction with attachments, the final text block contains the
+original instruction body, or the fixed line `(attachment file only)` if that
+body is empty or whitespace-only. This line contributes 22 UTF-8 bytes.
 
 After rendering and fitting every attachment, the wrapper sums the wire size
 of all blocks and rejects the instruction with
