@@ -6441,7 +6441,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     test "confirmed Antigravity permissions survive reset and stop before a new input" do
       Process.flag(:trap_exit, true)
       host = "restore-permission"
-      register_host(host)
+      register_host(host, cwd_allowlist: ["/work"])
       @endpoint.subscribe("runner:" <> host)
       operator = join_as(:operator)
 
@@ -6449,7 +6449,19 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
             {"workspace-write", "local", true},
             {"danger-full-access", "never", false}
           ] do
-        id = host <> "." <> sandbox
+        cell = %{"sandbox" => sandbox, "approval" => approval, "network_access" => raw}
+
+        launch =
+          Map.merge(cell, %{
+            "host_id" => host,
+            "persona" => @ao["id"],
+            "cwd" => "/work",
+            "engine" => "antigravity"
+          })
+
+        ref = push(operator, "spawn", launch)
+        assert_reply ref, :ok, %{"agent_id" => id}
+        assert_broadcast "spawn", %{"agent_id" => ^id}
         sid = "first"
 
         {:ok, _, wrapper} =
@@ -6460,7 +6472,6 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
             "permission_sync" => %{"engine" => "antigravity"}
           })
 
-        cell = %{"sandbox" => sandbox, "approval" => approval, "network_access" => raw}
         axes = %{"sandbox" => sandbox, "approval" => approval, "enforcement" => "advisory"}
         submitted = %{"requested" => cell, "revision" => 0, "execution_id" => "turn"}
 
@@ -6491,10 +6502,22 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           "payload" => %{},
           "ext" => %{
             "engine" => "antigravity",
-            "cwd" => "/home/user/proj",
+            "cwd" => "/work",
             "antigravity_launch_control" => control
           }
         }
+
+        for invalid <- [
+              put_in(env, ["ext", "permission_control"], control),
+              put_in(
+                env,
+                ["ext", "antigravity_launch_control", "effective", "execution_id"],
+                "other"
+              )
+            ] do
+          ref = push(wrapper, "envelope", invalid)
+          assert_reply ref, :error
+        end
 
         ref = push(wrapper, "envelope", env)
         assert_reply ref, :ok

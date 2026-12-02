@@ -626,6 +626,40 @@ function switching(overrides: Partial<WrapperConfig> = {}, options: Record<strin
 }
 
 describe("AntigravityHost over ACP: permission evidence (L8)", () => {
+  it("freezes the launch policy for the gate, child and evidence across a rejoin", async () => {
+    const first = { sandbox: "read-only", approval: "never", network_access: false } as const;
+    const next = { sandbox: "danger-full-access", approval: "never", network_access: true } as const;
+    let waiting = false;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const { r, control } = switching(first, {
+      toolHostListen: async (...args: Parameters<typeof ToolHost.listen>) => {
+        waiting = true;
+        await held;
+        return ToolHost.listen(...args);
+      },
+    });
+    r.test.host.applyPermissionSync({ version: "0", control: null, next: null });
+    await r.test.host.send("first", undefined, undefined, "first");
+    await waitFor(() => waiting);
+    r.test.host.applyPermissionSync({
+      version: "0", next: { revision: 1, requested: next },
+      control: { revision: 1, requested: next, status: "pending",
+        constraints: { approval: "never", enforcement: "advisory" } },
+    });
+    release();
+    const agy = await prompted(r);
+    expect(agy.sandboxed).toBe(true);
+    await expect(agy.preToolUse("sub", "run_command", { CommandLine: "ls" }, "sub-session"))
+      .resolves.toMatchObject({ decision: "deny" });
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(control()).toMatchObject({
+      revision: 1, status: "pending", requested: next,
+      last_effective: { revision: 0, requested: first, network_access: false },
+    });
+  });
+
   it("retries a matching failed zero start, while unknown and refused zero remain unconfirmed", async () => {
     for (const reason of ["restart_failed", "connection_closed", "exceeds_launch_ceiling"]) {
       const { r, lifecycle, control } = switching({ sandbox: "workspace-write", approval: "local" });
