@@ -1496,6 +1496,54 @@ describe("Supervisor.handleSwitchSession", () => {
     });
   });
 
+  it("relays a pinned raw ceiling wider than the replacement snapshot on switch", () => {
+    const h = harness({ exists: true });
+    const agentId = "lab-pc-1.antigravity-405-wide-switch";
+    h.sup.handleSpawn({
+      ...spawnMsg,
+      agent_id: agentId,
+      engine: "antigravity",
+      sandbox: "danger-full-access",
+      approval: "never",
+      network_access: true,
+    });
+    const original = h.children[0]!;
+
+    h.sup.handleSwitchSession({
+      agent_id: agentId,
+      request_id: "sw_405_wide",
+      resume_session_id: otherSession,
+      resume_snapshot: {
+        sandbox: "danger-full-access",
+        network_access: false,
+        approval: "never",
+      },
+    });
+
+    expect(original.kills).toBe(1);
+    original.exit();
+    expect(h.configs[1]).toMatchObject({
+      sandbox: "danger-full-access",
+      network_access: false,
+      max_network_access: true,
+    });
+  });
+
+  it("refuses a raw network increase hidden by a legacy full snapshot on switch before stopping", () => {
+    const h = harness({ exists: true });
+    const spec = { ...spawnMsg, engine: "antigravity", sandbox: "danger-full-access",
+      approval: "never", network_access: false };
+    h.sup.handleSpawn(spec);
+    const original = h.last();
+    const replacement = { agent_id: spec.agent_id, request_id: "raw",
+      resume_snapshot: { sandbox: spec.sandbox, approval: "never", network_access: true } };
+    h.sup.handleSwitchSession({ ...replacement, resume_session_id: "switch-target" });
+    expect(h.results.at(-1)).toMatchObject({ request_id: "raw", ok: false,
+      reason: "permission_ceiling_conflict" });
+    expect(original.kills).toBe(0);
+    expect(h.children).toEqual([original]);
+  });
+
   it("still rejects a real network widening on switch before killing the old child", () => {
     const h = harness({ exists: true });
     const agentId = "lab-pc-1.antigravity-405-switch-widen";
@@ -1723,6 +1771,44 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
         sandbox: "danger-full-access",
         network_access: false,
         max_network_access: false,
+      });
+    },
+  );
+
+  it.each(["new", "clear"] as const)(
+    "relays a pinned raw ceiling wider than the replacement snapshot on reset mode %s",
+    (mode) => {
+      const agentId = `lab-pc-1.antigravity-405-wide-${mode}`;
+      const h = harness();
+      h.sup.handleSpawn({
+        ...spawnMsg,
+        agent_id: agentId,
+        engine: "antigravity",
+        sandbox: "danger-full-access",
+        approval: "never",
+        network_access: true,
+      });
+      const original = h.children[0]!;
+
+      h.sup.handleResetSession({
+        agent_id: agentId,
+        mode,
+        request_id: `rs_405_wide_${mode}`,
+        previous_session_id: "sess-old-405",
+        resume_snapshot: {
+          sandbox: "danger-full-access",
+          network_access: false,
+          approval: "never",
+        },
+      });
+
+      expect(original.kills).toBe(1);
+      original.exit();
+      expect(h.resetResults.at(-1)).toMatchObject({ ok: true, mode });
+      expect(h.configs.at(-1)).toMatchObject({
+        sandbox: "danger-full-access",
+        network_access: false,
+        max_network_access: true,
       });
     },
   );
@@ -2516,6 +2602,29 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
       expect(h.configs[1]!.network_access).toBe(false);
     });
 
+    it.each([undefined, "nope"] as const)(
+      "fresh-restores an orphan Antigravity network bit as false (sandbox %s)",
+      (sandbox) => {
+        const h = harness({
+          antigravityExecutable: { ok: true, path: process.execPath },
+        });
+        h.sup.handleSpawn({
+          ...spawnMsg,
+          engine: "antigravity",
+          apply_resume_snapshot: true,
+          resume_snapshot: {
+            ...(sandbox === undefined ? {} : { sandbox }),
+            network_access: true,
+            approval: "never",
+          },
+        });
+        expect(h.configs[0]).toMatchObject({
+          network_access: false,
+          max_network_access: false,
+        });
+      },
+    );
+
     it.each([
       ["workspace-write", true, "local"],
       ["danger-full-access", false, "never"],
@@ -2526,7 +2635,7 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
       expect(h.configs[0]).toMatchObject({ ...resume_snapshot, max_network_access: raw });
     });
 
-    it.each(["switch", "new", "clear"] as const)(
+    it.each(["new", "clear"] as const)(
       "refuses a raw network increase hidden by a legacy full snapshot on %s before stopping",
       (operation) => {
         const h = harness({ exists: true });
@@ -2536,13 +2645,8 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
         const original = h.last();
         const replacement = { agent_id: spec.agent_id, request_id: "raw",
           resume_snapshot: { sandbox: spec.sandbox, approval: "never", network_access: true } };
-        if (operation === "switch") {
-          h.sup.handleSwitchSession({ ...replacement, resume_session_id: "switch-target" });
-        } else {
-          h.sup.handleResetSession({ ...replacement, mode: operation });
-        }
-        const replies = operation === "switch" ? h.results : h.resetResults;
-        expect(replies.at(-1)).toMatchObject({ request_id: "raw", ok: false,
+        h.sup.handleResetSession({ ...replacement, mode: operation });
+        expect(h.resetResults.at(-1)).toMatchObject({ request_id: "raw", ok: false,
           reason: "permission_ceiling_conflict" });
         expect(original.kills).toBe(0);
         expect(h.children).toEqual([original]);

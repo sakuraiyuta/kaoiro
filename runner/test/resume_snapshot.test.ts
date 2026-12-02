@@ -222,6 +222,16 @@ describe("applyResumeSnapshot (藤 D1/D2 engine-aware apply)", () => {
       expect(next.networkAccess).toBe(false);
     });
 
+    test("orphan network true without a sandbox stays true", () => {
+      const next = applyResumeSnapshot(
+        { ...makeParsed("codex"), networkAccess: false },
+        { network_access: true },
+        "codex",
+      );
+      expect(next.sandbox).toBe("workspace-write");
+      expect(next.networkAccess).toBe(true);
+    });
+
     test("snapshot.network_access=false explicit は保持 (truthy-drop 禁止 pin)", () => {
       const parsed: ParsedSpawn = {
         ...makeParsed("codex"),
@@ -336,6 +346,18 @@ describe("applyResumeSnapshot (藤 D1/D2 engine-aware apply)", () => {
         "antigravity",
       );
       expect(next.approval).toBe("on-request");
+    });
+
+    test.each([
+      ["absent", {}],
+      ["invalid", { sandbox: "nope" as never }],
+    ] as const)("orphan network true with %s sandbox stays false", (_label, extra) => {
+      const next = applyResumeSnapshot(
+        { ...makeParsed("antigravity"), networkAccess: true },
+        { ...extra, network_access: true },
+        "antigravity",
+      );
+      expect(next.networkAccess).toBe(false);
     });
 
     test("空 snapshot {} → sandbox/networkAccess/approval とも safe default に降格", () => {
