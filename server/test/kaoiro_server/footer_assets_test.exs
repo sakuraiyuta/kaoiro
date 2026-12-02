@@ -61,6 +61,17 @@ defmodule KaoiroServer.FooterAssetsTest do
     assert footer =~ "空文字で消してよい"
   end
 
+  # issue 1369: every agent is told to raise an action-needed marker when it
+  # needs the operator, and to withdraw it itself.
+  test "built-in footer tells agents to raise and withdraw action-needed markers" do
+    footer = FooterAssets.built_in_system_footer()
+    assert footer =~ "`raise_action_needed`"
+    assert footer =~ "`withdraw_action_needed`"
+    assert footer =~ "512 UTF-8 バイト以内"
+    assert footer =~ "返された ID を控え"
+    assert footer =~ "1 agent につき 3 件まで"
+  end
+
   test "built-in footer states owner-aware Codex steering and its waiting-root budget" do
     footer = FooterAssets.built_in_system_footer()
     assert footer =~ "sender's running request"

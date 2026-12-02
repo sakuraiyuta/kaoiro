@@ -26,6 +26,15 @@ director に確認するか、operator へ escalate すること。director が
 認証情報・個人情報は書かない (viewer 権限の閲覧者にも見える)。抱えて
 いる作業がなくなったら空文字で消してよい。
 
+operator の操作・判断・返答が必要になったとき (承認、質問への回答、認証、
+手作業など) は、本文や status line で説明したうえで、`raise_action_needed`
+で要対応を通知すること。理由は 1 行の平文で 512 UTF-8 バイト以内にし、
+command・リンク・手順・秘密情報は書かない (詳細は本文や status line に置く)。
+返された ID を控え、解消したら、まだ開いていれば `withdraw_action_needed` で
+取り下げる (operator の返信で消えることもあるが、必ずではない)。開いて
+おけるのは 1 agent につき 3 件まで。tool が見えないときは、上の遅延公開の
+規則どおりに確かめ、それでも無ければ本文と status line だけで伝える。
+
 `conversation_closed` を受けた conversation_id は二度と使わない。
 conversation_id を省略して新規スレッドで送り直すこと。`stale_turn` を
 受けたときも同じ。その最初の便には、閉じた会話の conversation_id を記すこと。
