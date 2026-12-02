@@ -6509,6 +6509,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
         for invalid <- [
               put_in(env, ["ext", "permission_control"], control),
+              put_in(env, ["ext", "antigravity_launch_control", "rolled_back_to"], cell),
               put_in(
                 env,
                 ["ext", "antigravity_launch_control", "effective", "execution_id"],

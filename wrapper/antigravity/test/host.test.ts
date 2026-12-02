@@ -690,7 +690,8 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
   it("retries a matching failed zero start, while unknown and refused zero remain unconfirmed", async () => {
     for (const reason of ["restart_failed", "connection_closed", "exceeds_launch_ceiling"]) {
       const { r, lifecycle, control } = switching({ sandbox: "workspace-write", approval: "local" });
-      const requested = { sandbox: "workspace-write", approval: "local", network_access: false } as const;
+      const sandbox = reason === "connection_closed" ? "danger-full-access" : "workspace-write";
+      const requested = { sandbox, approval: "local", network_access: false } as const;
       const submitted = { revision: 0, requested, execution_id: "old" };
       const record = { ...submitted, constraints: { approval: "local", enforcement: "advisory" }, submitted } as const;
       r.test.host.applyPermissionSync({
@@ -700,7 +701,9 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
           : { ...record, status: "failed", reason },
       });
       await r.test.host.send("retry", undefined, undefined, "new");
-      (await prompted(r)).respond("end_turn");
+      const child = await prompted(r);
+      expect(child.sandboxed).toBe(true);
+      child.respond("end_turn");
       await waitFor(() => r.ends.length === 1);
       if (reason === "restart_failed") {
         expect(control()).toMatchObject({ status: "applied", effective: { execution_id: "new" } });

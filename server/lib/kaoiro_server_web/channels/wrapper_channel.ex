@@ -2569,6 +2569,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
          "antigravity" <- ext["engine"],
          false <- Map.has_key?(ext, "permission_control"),
          %{"status" => "applied", "revision" => 0} <- control,
+         false <- Map.has_key?(control, "reason") or Map.has_key?(control, "rolled_back_to"),
          true <- valid_antigravity_observation?(control) do
       ext =
         ext |> Map.delete("antigravity_launch_control") |> Map.put("permission_control", control)
