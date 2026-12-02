@@ -37,7 +37,10 @@ Effective network access is `false` for `read-only`, `true` for
 `danger-full-access`, and the configured value for `workspace-write`
 (`wrapper/antigravity/src/network_access.ts`). Supported approvals are
 `untrusted`, `on-request`, `local` and `never`; `on-failure` is refused when
-the host is created.
+the host is created. Each input freezes the same launch policy for its gate,
+child flags and permission submission. Restore uses the confirmed raw network
+toggle for the next launch ceiling. For older pointers and recovery, see
+[permission synchronization and audit](../protocol/permission-sync-audit.md).
 
 ### Evaluation order
 

@@ -1571,7 +1571,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
          {:ok, agent_id} <- fetch_restorable_agent_id(payload),
          :ok <- require_disconnected(agent_id),
          {:ok, persona, display_name} <- agent_persona(agent_id),
-         {:ok, session_id, cwd, engine} <- session_pointer(agent_id),
+         {:ok, %{session_id: session_id, engine: engine} = pointer} <- session_pointer(agent_id),
          {:ok, host} <- fetch_host(host_id_of(agent_id)),
          {:ok, engine} <-
            fetch_allowed_engine(
@@ -1585,7 +1585,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
              agent_id,
              persona,
              display_name,
-             cwd,
+             pointer,
              session_id,
              engine,
              request_id
@@ -3559,7 +3559,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       when (is_binary(sid) or is_nil(sid)) and is_binary(cwd) ->
         # engine may be nil on pre-engine pointers; the runner then defaults
         # to claude-code, matching what those agents were (ADR-0032 F4a).
-        {:ok, sid, cwd, Map.get(pointer, :engine)}
+        {:ok, Map.put_new(pointer, :engine, nil)}
 
       _ ->
         {:error, :no_session}
@@ -3603,7 +3603,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
   defp resume_disconnected(agent_id, session_id, socket) do
     with {:ok, persona, display_name} <- agent_persona(agent_id),
-         {:ok, _sid, cwd, engine} <- session_pointer(agent_id),
+         {:ok, %{engine: engine} = pointer} <- session_pointer(agent_id),
          {:ok, host} <- fetch_host(host_id_of(agent_id)),
          {:ok, engine} <- fetch_allowed_engine(host, %{"engine" => engine}, :resume),
          request_id <- generate_transition_id(),
@@ -3612,7 +3612,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
              agent_id,
              persona,
              display_name,
-             cwd,
+             pointer,
              session_id,
              engine,
              request_id
@@ -3679,20 +3679,28 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # takes the fresh-spawn + snapshot re-apply branch. resume_snapshot itself
   # rides through the shared maybe_put_resume_snapshot pipe (nil-snapshot
   # pointer degrades safely to engine defaults, fail-soft).
-  defp build_restore_payload(agent_id, persona, display_name, cwd, session_id, engine, request_id) do
+  defp build_restore_payload(
+         agent_id,
+         persona,
+         display_name,
+         pointer,
+         session_id,
+         engine,
+         request_id
+       ) do
     spawn_payload =
       %{
         "version" => "0",
         "agent_id" => agent_id,
         "persona" => persona,
         "display_name" => display_name,
-        "cwd" => cwd,
+        "cwd" => pointer.cwd,
         "token" => Auth.mint_wrapper_token(agent_id)
       }
       |> maybe_put_engine(engine)
       |> maybe_put_resume_session_id(session_id)
       |> maybe_put_string("request_id", request_id)
-      |> maybe_put_resume_snapshot(agent_id)
+      |> ExternalEngine.put_snapshot(pointer)
 
     case check_relay_size(spawn_payload) do
       :ok -> {:ok, spawn_payload}

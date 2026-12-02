@@ -2520,6 +2520,26 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
     // the reset's own snapshot, mirroring what an operator's set_permission
     // would leave on the pointer) so the value is within the ceiling, and
     // the reset proceeds as an ordinary fresh relaunch.
+    it.each([
+      ["workspace-write", true, "local"],
+      ["danger-full-access", false, "never"],
+    ] as const)("fresh-restores detached %s launch and ceiling", (sandbox, raw, approval) => {
+      const h = harness({ antigravityExecutable: { ok: true, path: process.execPath } });
+      const resume_snapshot = { sandbox, network_access: raw, approval };
+      h.sup.handleSpawn({ ...spawnMsg, engine: "antigravity", apply_resume_snapshot: true, resume_snapshot });
+      expect(h.configs[0]).toMatchObject({ ...resume_snapshot, max_network_access: raw });
+    });
+
+    it("refuses a raw network increase hidden by the full sandbox on live reset", () => {
+      const h = harness({ antigravityExecutable: { ok: true, path: process.execPath } });
+      const spec = { ...spawnMsg, engine: "antigravity", sandbox: "danger-full-access", network_access: false };
+      h.sup.handleSpawn(spec);
+      h.sup.handleResetSession({ agent_id: spec.agent_id, request_id: "raw", mode: "new",
+        resume_snapshot: { sandbox: spec.sandbox, network_access: true } });
+      expect(h.last().kills).toBe(0);
+      expect(h.resetResults[0]).toMatchObject({ ok: false, reason: "permission_ceiling_conflict" });
+    });
+
     it("allows a reset_session whose snapshot approval is narrowed to within the stored ceiling", () => {
       const h = harness({
         exists: true,

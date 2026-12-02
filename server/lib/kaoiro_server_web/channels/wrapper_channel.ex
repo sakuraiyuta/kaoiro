@@ -666,6 +666,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
 
     with :ok <- validate(envelope, agent_id),
+         {:ok, envelope} <- normalize_launch_control(envelope, socket),
          envelope = ExternalEngine.project_envelope(envelope, socket.assigns[:external_engine]),
          {:ok, inter_agent} <-
            preflight_inter_agent(
@@ -2568,6 +2569,54 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # independently observed permission update. Malformed/absent shapes
   # and stale/unknown revisions never return a confirmation; snapshot
   # publication uses only that store result.
+  defp normalize_launch_control(
+         %{"ext" => %{"antigravity_launch_control" => control} = ext} = envelope,
+         socket
+       ) do
+    with "antigravity" <- socket.assigns[:permission_sync_engine],
+         false <- !!socket.assigns[:external_engine],
+         "antigravity" <- ext["engine"],
+         false <- Map.has_key?(ext, "permission_control"),
+         %{"status" => "applied", "revision" => 0} <- control,
+         true <- valid_antigravity_observation?(control) do
+      ext =
+        ext |> Map.delete("antigravity_launch_control") |> Map.put("permission_control", control)
+
+      {:ok, Map.put(envelope, "ext", ext)}
+    else
+      _ -> {:error, "invalid antigravity launch observation"}
+    end
+  end
+
+  defp normalize_launch_control(envelope, _socket), do: {:ok, envelope}
+
+  defp valid_antigravity_observation?(%{
+         "revision" => revision,
+         "requested" =>
+           %{"sandbox" => sandbox, "approval" => approval, "network_access" => raw} = cell,
+         "submitted" => %{"revision" => revision, "requested" => cell, "execution_id" => exec},
+         "effective" => %{
+           "revision" => revision,
+           "requested" => cell,
+           "execution_id" => exec,
+           "session_id" => sid,
+           "permission" => %{
+             "sandbox" => sandbox,
+             "approval" => approval,
+             "enforcement" => "advisory"
+           },
+           "network_access" => network
+         }
+       })
+       when is_boolean(raw) and is_binary(exec) and byte_size(exec) > 0 and
+              is_binary(sid) and byte_size(sid) > 0 and
+              sandbox in ["danger-full-access", "read-only", "workspace-write"] and
+              approval in ["untrusted", "on-request", "local", "never"] do
+    network == (sandbox == "danger-full-access" or (sandbox == "workspace-write" and raw))
+  end
+
+  defp valid_antigravity_observation?(_), do: false
+
   defp record_permission_observation(agent_id, %{
          "ext" => %{"permission_control" => permission_control, "engine" => engine}
        })
@@ -2575,7 +2624,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
               engine in ["claude-code", "codex", "antigravity", "grok", "muse"] do
     case record_permission_observation_safely(agent_id, engine, permission_control) do
       {:confirmed, %{engine: confirmed_engine, effective: effective}} ->
-        record_confirmed_permission_snapshot(agent_id, confirmed_engine, effective)
+        if confirmed_engine != "antigravity" or valid_antigravity_observation?(permission_control) do
+          record_confirmed_permission_snapshot(agent_id, confirmed_engine, effective)
+        end
 
       :not_confirmed ->
         :ok
@@ -2611,33 +2662,32 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # could not distinguish this confirmation from an older applied control
   # retained after a stale :no_change result. The field-level snapshot merge
   # keeps model/effort and other axes intact.
+  defp record_confirmed_permission_snapshot(agent_id, "antigravity", effective) do
+    cell = effective["requested"]
+
+    SessionPointers.record_snapshot(agent_id, Map.take(cell, ~w(sandbox approval network_access)),
+      antigravity_session: effective["session_id"],
+      preserve_replace_fields: true
+    )
+  end
+
   defp record_confirmed_permission_snapshot(
          agent_id,
-         engine,
+         _engine,
          %{
-           "permission" => %{"sandbox" => sandbox} = permission,
+           "permission" => %{"sandbox" => sandbox},
            "network_access" => network_access
          }
        )
        when is_binary(sandbox) and is_boolean(network_access) do
-    # Antigravity's mutable approval axis is resumed; Codex approval is
-    # host-fixed and remains outside this snapshot projection.
-    approval = if engine == "antigravity", do: Map.get(permission, "approval"), else: nil
-
     SessionPointers.record_snapshot(
       agent_id,
-      %{"sandbox" => sandbox, "network_access" => network_access}
-      |> put_snapshot_approval(approval),
+      %{"sandbox" => sandbox, "network_access" => network_access},
       preserve_replace_fields: true
     )
   end
 
   defp record_confirmed_permission_snapshot(_agent_id, _engine, _effective), do: :ok
-
-  defp put_snapshot_approval(map, approval) when is_binary(approval),
-    do: Map.put(map, "approval", approval)
-
-  defp put_snapshot_approval(map, _approval), do: map
 
   @impl true
   # Phoenix.Channel.Server invokes this callback even when `join/3` returned

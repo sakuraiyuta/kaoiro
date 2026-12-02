@@ -123,7 +123,9 @@ It is a real prior next-execution selection even if no exec has run, but is not
 an effective observation. Before the first execution, publish that baseline with
 `status=pending`, no submitted/effective observation, and no permission audit
 transition. A supporting wrapper sends the control state on every state change,
-except that a Codex wrapper process first waits for its first sync (below).
+once the Codex or Antigravity wrapper has received its first sync. For
+Antigravity's first observed input, rejoin and legacy recovery, see
+[permission synchronization and audit](permission-sync-audit.md).
 For engines without this capability, the legacy startup display is unchanged.
 
 On the sync-capable path, a Codex wrapper process puts `permission_control`

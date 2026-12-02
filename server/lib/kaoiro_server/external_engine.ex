@@ -123,6 +123,28 @@ defmodule KaoiroServer.ExternalEngine do
     end
   end
 
+  def put_snapshot(payload, %{engine: "antigravity", snapshot: snapshot}) when is_map(snapshot) do
+    {marker, snapshot} = Map.pop(snapshot, "antigravity_raw_network")
+
+    snapshot =
+      case snapshot do
+        %{"sandbox" => "workspace-write", "network_access" => raw} when is_boolean(raw) ->
+          snapshot
+
+        %{"sandbox" => sandbox, "network_access" => raw}
+        when sandbox in ["read-only", "danger-full-access"] and is_boolean(raw) and marker == raw ->
+          snapshot
+
+        %{"network_access" => _} ->
+          Map.put(snapshot, "network_access", false)
+
+        _ ->
+          snapshot
+      end
+
+    Map.put(payload, "resume_snapshot", snapshot)
+  end
+
   def put_snapshot(payload, %{engine: engine, snapshot: snapshot}) when is_map(snapshot) do
     if external?(engine) do
       case Map.take(snapshot, @snapshot_fields) do

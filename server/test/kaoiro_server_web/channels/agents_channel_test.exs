@@ -6438,6 +6438,99 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       _ = AgentDirectory.get(agent_id)
     end
 
+    test "confirmed Antigravity permissions survive reset and stop before a new input" do
+      Process.flag(:trap_exit, true)
+      host = "restore-permission"
+      register_host(host)
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+
+      for {sandbox, approval, raw} <- [
+            {"workspace-write", "local", true},
+            {"danger-full-access", "never", false}
+          ] do
+        id = host <> "." <> sandbox
+        sid = "first"
+
+        {:ok, _, wrapper} =
+          KaoiroServerWeb.WrapperSocket
+          |> socket(nil, %{})
+          |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
+            "persona_id" => @ao["id"],
+            "permission_sync" => %{"engine" => "antigravity"}
+          })
+
+        cell = %{"sandbox" => sandbox, "approval" => approval, "network_access" => raw}
+        axes = %{"sandbox" => sandbox, "approval" => approval, "enforcement" => "advisory"}
+        submitted = %{"requested" => cell, "revision" => 0, "execution_id" => "turn"}
+
+        observation =
+          Map.merge(submitted, %{
+            "session_id" => sid,
+            "permission" => axes,
+            "network_access" => true
+          })
+
+        control = %{
+          "status" => "applied",
+          "revision" => 0,
+          "requested" => cell,
+          "constraints" => Map.take(axes, ["approval", "enforcement"]),
+          "submitted" => submitted,
+          "effective" => observation
+        }
+
+        env = %{
+          "version" => "0",
+          "agent_id" => id,
+          "persona" => @ao,
+          "ts" => "2026-06-11T00:00:00Z",
+          "type" => "state_change",
+          "state" => "idle",
+          "session_id" => sid,
+          "payload" => %{},
+          "ext" => %{
+            "engine" => "antigravity",
+            "cwd" => "/home/user/proj",
+            "antigravity_launch_control" => control
+          }
+        }
+
+        ref = push(wrapper, "envelope", env)
+        assert_reply ref, :ok
+        assert %{snapshot: %{"antigravity_raw_network" => ^raw}} = SessionPointers.get(id)
+
+        assert {:ok, request, ^sid} =
+                 KaoiroServer.SessionResets.check_and_acquire(id, "new", "idle", sid)
+
+        :ok = KaoiroServer.SessionResets.resolve(id, request, true, nil, nil)
+
+        :matched =
+          KaoiroServer.SessionResets.confirm_connection(
+            id,
+            nil,
+            request,
+            KaoiroServer.SessionResets
+          )
+
+        assert %{session_id: nil} = SessionPointers.get(id)
+        :ok = close(wrapper)
+        disconnect_with_session(id, nil)
+        ref = push(operator, "restore", %{"agent_id" => id})
+        assert_reply ref, :ok
+        assert_broadcast "spawn", %{"agent_id" => ^id, "apply_resume_snapshot" => true} = launch
+        refute Map.has_key?(launch, "resume_session_id")
+        assert launch["resume_snapshot"] == cell
+
+        {sync, next} =
+          KaoiroServer.PermissionSettings.sync_view(KaoiroServer.PermissionSettings.get(id))
+
+        assert sync["status"] == "pending"
+        assert sync["requested"] == cell
+        assert next.requested.network_access == raw
+      end
+    end
+
     test "operator の restore: 同一 agent_id を resume 付きで runner へ再 spawn" do
       host_id = "lab-pc-1"
       agent_id = "lab-pc-1.rev1"
