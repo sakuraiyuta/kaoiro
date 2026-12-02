@@ -86,16 +86,22 @@ function rowByLabel(target: Element, label: string): HTMLElement | null {
 }
 
 describe("AgentDetail permission panel — antigravity (phase-34 A12, ADR-0057 F4/F4c)", () => {
-  it("antigravity + effective.network_access=true → network_access 行を出す (SANDBOX_AXIS_ENGINES 拡張)", async () => {
-    const target = await render({
-      engine: "antigravity",
-      effective: { network_access: true },
-      permission: { sandbox: "workspace-write", approval: "local" },
-    });
-    const dd = rowByLabel(target, "network_access");
-    expect(dd).not.toBeNull();
-    expect(dd?.textContent?.trim()).toBe("true");
-  });
+  it.each([true, false, undefined])(
+    "renders the Antigravity network observation (%s)", async (network) => {
+      const target = await render({
+        engine: "antigravity",
+        effective: network === undefined ? undefined : { network_access: network },
+        permission: { sandbox: "workspace-write", approval: "local" },
+        session_capabilities: {
+          supports_attachments: false, supports_user_input_dialog: true,
+          supports_permission_switch: true,
+        },
+      });
+      const dd = rowByLabel(target, "network_access");
+      const expected = network === undefined ? "未確認" : String(network);
+      expect(dd?.textContent?.trim()).toBe(expected);
+    },
+  );
 
   it("antigravity + enforcement='advisory' → 実効書込範囲に恒久バッジを出す", async () => {
     const target = await render({

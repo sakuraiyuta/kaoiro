@@ -101,8 +101,42 @@ async function start(
 }
 
 describe("Antigravity over ACP through the production CLI", () => {
+  it("advertises session capabilities with negotiated raw permission limits", async () => {
+    const item = await start({
+      max_sandbox: "workspace-write",
+      max_approval: "local",
+      max_network_access: false,
+    });
+    const latest = () => item.sent.filter(e => e.type === "state_change").at(-1)?.ext;
+    const base = {
+      supports_attachments: false, supports_user_input_dialog: true,
+      supports_model_switch: true, supports_effort_switch: false,
+      supports_context_usage: false, supports_permission_mode_switch: false,
+      supports_permission_switch: false, supports_session_reset: false,
+    };
+    expect(latest()?.session_capabilities).toEqual(base);
+    item.options.permissionSync.onNegotiated(true);
+    expect(latest()?.session_capabilities).toEqual({
+      ...base, supports_permission_switch: true,
+      permission_switch_axes: {
+        sandbox: { max: "workspace-write" }, approval: { max: "local" },
+        network_access: { max: false },
+      },
+    });
+    for (const key of ["supports_permission_switch", "permission_switch_axes",
+      "max_sandbox", "max_approval", "max_network_access"]) {
+      expect(latest()?.[key]).toBeUndefined();
+    }
+    item.options.permissionSync.onNegotiated(false);
+    expect(latest()?.session_capabilities).toEqual(base);
+  });
+
   it.each(["early", "late"] as const)("confirms the launch only after a turn (%s sync)", async (sync) => {
     const item = await start({ sandbox: "danger-full-access", approval: "never" }, {}, false, sync);
+    expect(item.sent.at(-1)?.ext.session_capabilities).toMatchObject({
+      supports_permission_switch: false,
+    });
+    expect(item.sent.at(-1)?.ext.effective).toBeUndefined();
     if (sync === "late") {
       expect(item.sent.every(e => e.ext?.permission_control === undefined)).toBe(true);
       item.options.permissionSync.onSync({ control: null, next: null });
@@ -116,6 +150,7 @@ describe("Antigravity over ACP through the production CLI", () => {
       requested: { sandbox: "danger-full-access", approval: "never", network_access: false },
       effective: { network_access: true },
     });
+    expect(confirmed?.ext.effective).toEqual({ network_access: true });
     item.options.onSetModel("another-model");
     expect(item.sent.at(-1)?.ext.antigravity_launch_control).toEqual(confirmed?.ext.antigravity_launch_control);
     expect(item.sent.some(e => e.ext?.permission_control?.status === "applied")).toBe(false);

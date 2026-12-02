@@ -1171,12 +1171,20 @@ describe("AntigravityHost over ACP: model and level (4.8)", () => {
     expect((r.states.at(-1)!.ext as Record<string, any>).model).toBe("gemini-4-neon-high");
   });
 
-  it("sends nothing for the account default", async () => {
-    const { r } = modelSetup(undefined, "");
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    expect(agy.count("session/set_config_option")).toBe(0);
-  });
+  it.each([undefined, "", "not-a-model"] as const)(
+    "confirms the account default (%s)", async (choice) => {
+      const { r, ext } = modelSetup(undefined, choice);
+      expect(r.test.host.statusExtSnapshot().model_source).toBeUndefined();
+      await r.test.host.send("one", undefined, undefined, "t1");
+      const agy = await prompted(r, 1);
+      expect(agy.count("session/set_config_option")).toBe(choice ? 1 : 0);
+      expect(ext()).toMatchObject({ model: "", model_source: "default" });
+      expect(ext().pending_model).toBeUndefined();
+      if (choice === "not-a-model") {
+        expect(r.states.some(e => e.ext?.switch_error !== undefined)).toBe(true);
+      }
+    },
+  );
 
   it("re-applies the committed slug at every start, also after resume", async () => {
     const { r } = modelSetup("gemini-4-neon");
@@ -1220,7 +1228,7 @@ describe("AntigravityHost over ACP: model and level (4.8)", () => {
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
     expect(agy.count("session/set_config_option")).toBe(0);
-    expect(ext().model).toBe("");
+    expect(ext()).toMatchObject({ model: "", model_source: "default" });
     expect(ext().pending_model).toBeUndefined();
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);

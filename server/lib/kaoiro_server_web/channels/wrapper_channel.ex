@@ -2555,7 +2555,17 @@ defmodule KaoiroServerWeb.WrapperChannel do
        when is_map(effective) and not is_map_key(ext, "switch_error") and
               not is_map_key(ext, "pending_model") and
               not is_map_key(ext, "pending_effort") do
-    SessionPointers.record_snapshot(agent_id, effective)
+    snapshot =
+      case ext["engine"] do
+        "antigravity" -> Map.drop(effective, ~w(sandbox network_access approval permission_mode))
+        _ -> effective
+      end
+
+    if ext["engine"] != "antigravity" or map_size(snapshot) > 0 do
+      SessionPointers.record_snapshot(agent_id, snapshot)
+    else
+      :ok
+    end
   end
 
   defp record_snapshot_from_ext(_agent_id, _envelope), do: :ok

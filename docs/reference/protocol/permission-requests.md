@@ -11,9 +11,10 @@ description: The set_permission wire contract -- request validation, relay, and 
 
 **Contract: accepted; capability-gated rollout.** `set_permission` changes an
 engine's sandbox/network/approval configuration for the next execution. Codex
-applies it at app-server `turn/start` while retaining the thread ID. The Antigravity wrapper applies an accepted change to its per-input gate
-within host-local ceilings. Its released ACP host omits the capability that
-admits the operation (see [session capabilities](capabilities.md)). The operation is not Claude's `set_permission_mode`: its six values
+applies it at app-server `turn/start` while retaining the thread ID. The
+Antigravity wrapper applies an accepted change to its per-input gate within
+the [advertised launch ceilings](../engines/antigravity-tools-permissions.md#constraints).
+Claude's separate `set_permission_mode` has six values that
 encode intent/classifier/approval semantics, map only approximately to sandbox,
 and cannot express network access. No reverse mapping from a sandbox pair to a
 Claude mode is defined.

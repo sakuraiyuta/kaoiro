@@ -2700,6 +2700,34 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert SessionPointers.get(agent_id).snapshot == %{"model" => "m1"}
     end
 
+    test "Antigravity display-only effective fields leave the snapshot intact" do
+      agent_id = "test.agy-display-effective"
+      socket = join_wrapper(agent_id)
+      SessionPointers.record(agent_id, "sess-ag", nil, "antigravity")
+      SessionPointers.record_snapshot(agent_id, %{"effort" => "low", "effort_source" => "config"})
+
+      SessionPointers.record_snapshot(
+        agent_id,
+        %{"sandbox" => "read-only", "approval" => "local", "network_access" => true},
+        antigravity_session: "sess-ag",
+        preserve_replace_fields: true
+      )
+
+      assert %{snapshot: before} = SessionPointers.get(agent_id)
+      assert %{"antigravity_raw_network" => true, "effort" => "low"} = before
+
+      env =
+        envelope(agent_id, "idle")
+        |> Map.put("session_id", "sess-ag")
+        |> Map.put("ext", %{
+          "engine" => "antigravity",
+          "effective" => %{"network_access" => false}
+        })
+
+      assert_reply push(socket, "envelope", env), :ok
+      assert SessionPointers.get(agent_id).snapshot == before
+    end
+
     test "confirmed permission snapshot carries the approval axis under a pending model switch (issue #359)" do
       agent_id = "test.permsync-approval-snapshot"
       socket = join_wrapper(agent_id)

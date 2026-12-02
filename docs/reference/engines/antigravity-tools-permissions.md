@@ -429,14 +429,14 @@ turn.
 - The sandbox axis is advisory for this engine: `--sandbox` is passed, but
   the gate's cells are the enforcement, and the envelope says so.
 - When permission-sync negotiation succeeds and the runner supplies all
-  three launch ceilings, the wrapper includes the switch information at the
-  top level of `ext`. The [session capabilities contract](../protocol/capabilities.md)
-  requires it under `ext.session_capabilities`, so the server and dashboard
-  are expected to treat permission switching as unavailable. An accepted
-  `set_permission` takes effect with the next input's generation, and the
-  wrapper rejects an over-ceiling value again
-  ([permission switch evidence](antigravity-events.md#permission-switch-evidence)).
-  This does not make sandbox enforcement non-advisory.
+  three launch ceilings, the wrapper advertises the switch under
+  `ext.session_capabilities`. Its `permission_switch_axes` object carries each
+  raw launch ceiling as `{ max }` for sandbox, network and approval.
+  An accepted change takes effect with the next input's generation. The
+  wrapper rechecks the ceiling and reports advisory enforcement.
+  A current applied observation supplies `ext.effective.network_access` for
+  display. Confirmed permission control determines the saved permissions.
+  See [permission switch evidence](antigravity-events.md#permission-switch-evidence).
 - Resume checks for `reset_session` and `switch_session` compare effective
   network access on both sides. `danger-full-access` makes the effective
   value `true`, `read-only` makes it `false`, and `workspace-write` follows

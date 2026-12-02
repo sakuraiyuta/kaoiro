@@ -359,6 +359,50 @@ describe("phase-16 dashboard model switch integration", () => {
     expect(effective.target.textContent).not.toContain("pending: Sol");
   });
 
+  it("settles a staged Antigravity return to the unchanged default", async () => {
+    const conn = connection();
+    const target = document.createElement("div");
+    document.body.append(target);
+    const base = {
+      engine: "antigravity", model: "",
+      models: [{ value: "", display_name: "Account default" }, sol],
+      session_capabilities: {
+        supports_attachments: false, supports_user_input_dialog: true,
+        supports_model_switch: true,
+      },
+    };
+    const props = makeReactiveAgentDetailProps({
+      envelope: switchEnvelope(base), connection: conn, onClose: vi.fn(),
+    });
+    mounted.push(mount(AgentDetail, { target, props }));
+    async function choose(label: string) {
+      target.querySelector<HTMLButtonElement>('[title="モデルを切替"]')!.click();
+      await tick();
+      [...target.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        .find(button => button.textContent?.trim() === label)!.click();
+      await tick();
+    }
+    await choose("Account default");
+    expect(conn.setModel).toHaveBeenLastCalledWith("host-a.fuji", "");
+    const confirmed = { ...base, model_source: "default" };
+    props.envelope = switchEnvelope({ ...confirmed, pending_model: "" });
+    await tick();
+    props.envelope = switchEnvelope(confirmed);
+    await tick();
+
+    await choose("Sol");
+    expect(target.querySelector(".cc-model")?.textContent).toContain("pending: Sol");
+    props.envelope = switchEnvelope({ ...confirmed, pending_model: "gpt-sol" });
+    await tick();
+    await choose("Account default");
+    props.envelope = switchEnvelope({ ...confirmed, pending_model: "" });
+    await tick();
+    expect(target.querySelector(".cc-model")?.textContent).toContain("pending:");
+    props.envelope = switchEnvelope(confirmed);
+    await tick();
+    expect(target.querySelector(".cc-model")?.textContent?.trim()).toBe("アカウント既定");
+  });
+
   it("renders host pending state, loud failure, and last-good rollback", async () => {
     const pending = await renderDetail({
       model: "gpt-terra",

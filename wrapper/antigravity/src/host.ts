@@ -42,6 +42,7 @@ import type {
   PermissionObservation,
   PermissionSubmission,
   PermissionSyncMessage,
+  SessionCapabilitiesExt,
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { activityProjection, classifyUpdate, toolName } from "./acp_events.js";
@@ -286,10 +287,26 @@ export function initialStatusExt(
 ): Record<string, unknown> {
   const sandbox = config.sandbox ?? "workspace-write";
   const approval = config.approval ?? "on-request";
-  const ceiling =
-    config.max_sandbox !== undefined && config.max_approval !== undefined && config.max_network_access !== undefined
-      ? { max_sandbox: config.max_sandbox, max_approval: config.max_approval, max_network_access: config.max_network_access }
-      : null;
+  const { max_sandbox, max_approval, max_network_access } = config;
+  const switchable = permissionSyncSupported && max_sandbox !== undefined &&
+    max_approval !== undefined && max_network_access !== undefined;
+  const sessionCapabilities: SessionCapabilitiesExt = {
+    supports_attachments: false,
+    supports_user_input_dialog: true,
+    supports_model_switch: true,
+    supports_effort_switch: false,
+    supports_context_usage: false,
+    supports_permission_mode_switch: false,
+    supports_permission_switch: switchable,
+    supports_session_reset: false,
+    ...(switchable ? {
+      permission_switch_axes: {
+        sandbox: { max: max_sandbox },
+        approval: { max: max_approval },
+        network_access: { max: max_network_access },
+      },
+    } : {}),
+  };
   return {
     engine: "antigravity",
     model: config.model ?? "",
@@ -298,9 +315,7 @@ export function initialStatusExt(
     supports_effort_switch: false,
     permission: { sandbox, approval, enforcement: "advisory" },
     network_access: effectiveNetworkAccess(sandbox, config.network_access ?? false),
-    ...(ceiling !== null && permissionSyncSupported
-      ? { supports_permission_switch: true, permission_switch_axes: ["sandbox", "network_access", "approval"], ...ceiling }
-      : {}),
+    session_capabilities: sessionCapabilities,
   };
 }
 
@@ -1555,8 +1570,14 @@ export class AntigravityHost implements EngineAdapter {
       this.#commitModel(outcome.value);
       return;
     }
+    const confirmedDefault = (this.#config.model ?? "") === "" &&
+      this.#config.model_source !== "default";
+    if (confirmedDefault) this.#config.model_source = "default";
     // A selection staged during the switch supersedes the attempted one.
-    if (outcome.kind === "none" || this.#pendingModel !== outcome.requested) return;
+    if (outcome.kind === "none" || this.#pendingModel !== outcome.requested) {
+      if (confirmedDefault) this.#emitState(this.#machine.state);
+      return;
+    }
     this.#pendingModel = null;
     this.#switchError = {
       kind: "model",
@@ -1571,7 +1592,7 @@ export class AntigravityHost implements EngineAdapter {
    *  meanwhile stays pending (as `#promotePendingModel` did before ACP). */
   #commitModel(value: string): void {
     this.#config.model = value;
-    this.#config.model_source = "config";
+    this.#config.model_source = value === "" ? "default" : "config";
     if (this.#pendingModel === value) {
       this.#pendingModel = null;
       this.#switchError = null;
@@ -1719,6 +1740,11 @@ export class AntigravityHost implements EngineAdapter {
     if (this.#permissionControl !== null &&
         (this.#receivedPermissionSync || this.#permissionControl.revision !== 0)) {
       ext.permission_control = this.#permissionControl;
+    }
+    const control = this.#permissionControl;
+    if (control?.status === "applied" &&
+        control.effective.session_id === this.#sessionId) {
+      ext.effective = { network_access: control.effective.network_access };
     }
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;
     ext.cwd = this.#options.cwd;

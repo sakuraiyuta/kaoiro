@@ -56,6 +56,9 @@ confirmation**.
   claim an account default.
 - **When unspecified**: stamp neither `model` nor `model_source` at startup;
   the first SDK report emits `model` with `model_source="default"`.
+  Antigravity publishes the empty model value with source `"default"`
+  after its first successful ACP model setup with no override, or after
+  applying the account-default choice at the next turn boundary.
 - **Engine-side switch away from an explicit pick** (issue #363, Claude
   `model_refusal_fallback`): the engine's latest report (init, context usage,
   or a session-scope fallback notice) is compared with the pick. Another

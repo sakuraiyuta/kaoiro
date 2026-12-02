@@ -1749,7 +1749,9 @@
     modelMenuOpen = false;
     if (!connection) return;
     if (!canOperate() || !modelSwitchSupported || !models.some(m => m.value === value)) return;
-    if (value === activeModel?.value) return;
+    const unconfirmedDefault = agentEngine === "antigravity" &&
+      value === "" && !isAccountDefault && pendingModel === null;
+    if (value === activeModel?.value && !unconfirmedDefault) return;
     // Reflect the alias immediately while the authoritative ext.model catches
     // up; the value sent to the wrapper remains this catalog alias.
     const choice = findCatalogEntries(value)[0];
@@ -1782,14 +1784,22 @@
   }
   // Host-advertised pending/error metadata is authoritative. Local optimistic
   // state only bridges the channel round trip after the operator clicks.
+  let lastHostPending: { agentId: string; value: string } | null = null;
   $effect(() => {
-    if (switchState.pending_model !== null) {
-      const choice = findCatalogEntries(switchState.pending_model)[0];
-      pendingModel = {
-        value: switchState.pending_model,
-        label: choice?.display_name ?? switchState.pending_model,
-      };
+    const value = switchState.pending_model;
+    if (value !== null) {
+      const choice = findCatalogEntries(value)[0];
+      pendingModel = { value, label: choice?.display_name ?? value };
+    } else if (
+      agentEngine === "antigravity" &&
+      lastHostPending?.agentId === envelope.agent_id &&
+      lastHostPending.value === untrack(() => pendingModel?.value)
+    ) {
+      pendingModel = null;
     }
+    lastHostPending = value === null
+      ? null
+      : { agentId: envelope.agent_id, value };
     if (switchState.pending_effort !== null) {
       pendingEffort = switchState.pending_effort;
     }
