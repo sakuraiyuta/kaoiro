@@ -45,6 +45,7 @@ async function start(
   overrides: Partial<WrapperConfig> = {},
   variables: Record<string, string> = {},
   realHook = false,
+  sync?: "early" | "late",
 ): Promise<Started> {
   const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-acp-"));
   const record = join(root, "argv.jsonl");
@@ -80,12 +81,14 @@ async function start(
     createServerLink: (_url, _agentId, created) => {
       item.options = created as unknown as Record<string, any>;
       queueMicrotask(() => {
+        if (sync === "early") item.options.permissionSync.onSync({ control: null, next: null });
         item.options.onPersonaPrompt("persona");
         item.options.onInterAgentDeliveryStatus?.({ acked_seq: 0 });
       });
       return {
         close: () => {},
         setSessionId: () => {},
+        waitForPermissionSyncNegotiation: async () => sync !== undefined,
         reportPermissionLifecycle: () => {},
         acknowledgeInterAgentDelivery: () => {},
         send: (envelope: Envelope) => { sent.push(envelope); },
@@ -98,6 +101,26 @@ async function start(
 }
 
 describe("Antigravity over ACP through the production CLI", () => {
+  it.each(["early", "late"] as const)("confirms the launch only after a turn (%s sync)", async (sync) => {
+    const item = await start({ sandbox: "danger-full-access", approval: "never" }, {}, false, sync);
+    if (sync === "late") {
+      expect(item.sent.every(e => e.ext?.permission_control === undefined)).toBe(true);
+      item.options.permissionSync.onSync({ control: null, next: null });
+    }
+    expect(item.sent.at(-1)?.ext?.permission_control).toMatchObject({ revision: 0, status: "pending" });
+    item.options.onInstruction("ECHO confirm");
+    await waitFor(() => item.results().length === 1, () => item.sent.map(e => e.type));
+    const confirmed = item.sent.find(e => e.ext?.antigravity_launch_control !== undefined);
+    expect(confirmed?.ext.antigravity_launch_control).toMatchObject({
+      revision: 0, status: "applied",
+      requested: { sandbox: "danger-full-access", approval: "never", network_access: false },
+      effective: { network_access: true },
+    });
+    item.options.onSetModel("another-model");
+    expect(item.sent.at(-1)?.ext.antigravity_launch_control).toEqual(confirmed?.ext.antigravity_launch_control);
+    expect(item.sent.some(e => e.ext?.permission_control?.status === "applied")).toBe(false);
+  });
+
   it("runs one instruction on one agy acp process and returns its reply", async () => {
     const item = await start();
     item.options.onInstruction("ECHO hello there");

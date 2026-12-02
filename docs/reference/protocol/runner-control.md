@@ -32,6 +32,12 @@ use the existing **Channels event** mechanism; no envelope `type` is added.
 | server → runner | `refresh_engine_catalog` | `{ engine, request_id, force? }`. **Operator-only** request to re-probe the LaunchDialog engine catalog ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md) Option E). It is keyed by `(host, engine)`, not agent; `force` bypasses TTL. Only Claude currently probes live; Codex advertises statically ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F1). |
 | runner → server | `catalog_result` | `{ host_id, engine, request_id, ok, reason?, models_count? }`. Completion report for `refresh_engine_catalog`, forwarded to operators. Failure reasons are `auth_failed` / `spawn_failed` / `cli_error` / `invalid_output` / `timeout` / `unsupported_engine`; `models_count` is only a toast signal and the catalog arrives in the runner's normal `hosts` broadcast ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md)). |
 
+Antigravity Restore, disconnected resume, live switch and operator, self or
+peer reset use the same agent's snapshot, including a fresh restore with no
+session ID. The runner uses the raw network toggle for the launch and its
+ceiling. Live replacements check both raw and effective access before
+stopping the current child. See [permission synchronization](permission-sync-audit.md).
+
 ### External engine declarations
 
 A runner can add an `operations` object to a catalog row for a host-local

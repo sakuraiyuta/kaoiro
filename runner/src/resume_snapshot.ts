@@ -243,9 +243,8 @@ export function applyResumeSnapshot(
         // here so `network_access: false` from the snapshot is preserved
         // (truthy-drop 禁止 pin, 藤 D2).
         next.networkAccess =
-          typeof snapshot.network_access === "boolean"
-            ? snapshot.network_access
-            : false;
+          snapshot.network_access === true &&
+          (engine !== "antigravity" || isValidFieldValue("sandbox", snapshot.sandbox));
         break;
       }
       case "permissionMode": {

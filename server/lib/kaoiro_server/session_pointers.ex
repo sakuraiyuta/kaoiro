@@ -315,8 +315,14 @@ defmodule KaoiroServer.SessionPointers do
       sanitized ->
         # Snapshot-only update: no-op unless the agent already has a pointer
         # (the initial pointer is seeded by an envelope-driven `record_session` call).
+        confirmed_sid = opts[:antigravity_session]
+
         case Map.get(state.pointers, agent_id) do
           nil ->
+            {:noreply, state}
+
+          %{engine: engine, session_id: sid}
+          when not is_nil(confirmed_sid) and (engine != "antigravity" or sid != confirmed_sid) ->
             {:noreply, state}
 
           existing ->
@@ -510,7 +516,18 @@ defmodule KaoiroServer.SessionPointers do
         Map.drop(existing, @snapshot_replace_fields)
       end
 
-    Map.merge(base, sanitized)
+    merged = Map.merge(base, sanitized)
+
+    cond do
+      opts[:antigravity_session] ->
+        Map.put(merged, "antigravity_raw_network", sanitized["network_access"])
+
+      Enum.any?(~w(sandbox network_access approval), &Map.has_key?(sanitized, &1)) ->
+        Map.delete(merged, "antigravity_raw_network")
+
+      true ->
+        merged
+    end
   end
 
   defp sanitize_snapshot(snapshot) when is_map(snapshot) do

@@ -172,7 +172,15 @@ export async function runAntigravityCli(
     resolvePersona = resolvePrompt;
     rejectPersona = rejectPrompt;
   });
-  const send = (envelope: Envelope): void => link?.send(envelope);
+  const send = (envelope: Envelope): void => {
+    const control = envelope.ext.permission_control;
+    if (control?.revision === 0 && control.status === "applied") {
+      const { permission_control, ...ext } = envelope.ext;
+      link?.send({ ...envelope, ext: { ...ext, antigravity_launch_control: permission_control } });
+    } else {
+      link?.send(envelope);
+    }
+  };
   const permissionBroker = new PermissionBroker({
     config,
     send,

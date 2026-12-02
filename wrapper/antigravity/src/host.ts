@@ -148,6 +148,7 @@ interface Active {
   toolTimeout: boolean;
   unexpectedPermission: boolean;
   processError: string | null;
+  policy: Required<PermissionConfiguration>;
   submission: PermissionSubmission | null;
   evidence: boolean;
   continuations: number;
@@ -340,6 +341,7 @@ export class AntigravityHost implements EngineAdapter {
   #permissionControl: PermissionControlExt | null = null;
   #lastEffectivePermission: PermissionObservation | null = null;
   #permissionSyncSupported: boolean;
+  #receivedPermissionSync = false;
   readonly #toolNames = new Map<string, string>();
   #closePromise: Promise<void> | null = null;
 
@@ -522,7 +524,11 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   applyPermissionSync(message: PermissionSyncMessage): void {
-    if (message.control === null) return;
+    this.#receivedPermissionSync = true;
+    if (message.control === null) {
+      this.#emitState(this.#machine.state);
+      return;
+    }
     const control = message.control;
     if (control.revision < (this.#permissionControl?.revision ?? -1)) return;
     const current = this.#currentCell();
@@ -532,12 +538,23 @@ export class AntigravityHost implements EngineAdapter {
     const ceiling = this.#permissionCeiling();
     const violation = ceiling === null ? null : ceilingExceeded(cell, ceiling);
     if (violation !== null) {
+      this.#pendingPermissionSwitch = null;
       this.#rejectOverCeiling(message.next.revision, cell, current, violation, "permission_sync");
       return;
     }
     this.#permissionControl = control;
     if (control.status === "applied") this.#lastEffectivePermission = control.effective;
     else if (control.last_effective !== undefined) this.#lastEffectivePermission = control.last_effective;
+    if (control.revision === 0 && control.status === "failed") {
+      this.#pendingPermissionSwitch =
+        control.reason === "restart_failed" && control.rolled_back_to === undefined &&
+        message.next.revision === 0 && control.submitted?.revision === 0 &&
+        this.#sameCell(current, cell) && this.#sameCell(control.requested, cell) &&
+        this.#sameCell(control.submitted.requested, cell) ? message.next : null;
+      this.#emitState(this.#machine.state);
+      return;
+    }
+    this.#pendingPermissionSwitch = null;
     this.#config.sandbox = cell.sandbox;
     this.#config.network_access = cell.network_access;
     this.#config.approval = approval;
@@ -652,6 +669,7 @@ export class AntigravityHost implements EngineAdapter {
       toolTimeout: false,
       unexpectedPermission: false,
       processError: null,
+      policy: this.#currentCell(),
       submission: null,
       evidence: false,
       continuations: 0,
@@ -787,7 +805,7 @@ export class AntigravityHost implements EngineAdapter {
     // Each ask holds one lease while the operator answers; asks may overlap.
     const leases: (string | null)[] = [];
     const policy = new AcpToolPolicy({
-      config: { ...this.#config },
+      config: { ...this.#config, ...active.policy },
       cwd: this.#options.cwd,
       customizationDir: customization.path,
       kaoiroToolNames: () => new Set((this.#options.toolDescriptors ?? []).map((descriptor) => descriptor.name)),
@@ -854,7 +872,7 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   #spawnGeneration(active: Active, executable: string, customization: CustomizationDir, gateServer: HookGateServer): Generation {
-    const sandboxed = (this.#config.sandbox ?? "workspace-write") !== "danger-full-access";
+    const sandboxed = active.policy.sandbox !== "danger-full-access";
     const args = ["acp", "--add-dir", customization.path, ...(sandboxed ? ["--sandbox"] : []), "--dangerously-skip-permissions"];
     const env: NodeJS.ProcessEnv = {
       ...withAgentMarker(process.env),
@@ -1328,9 +1346,23 @@ export class AntigravityHost implements EngineAdapter {
 
   // --- permission evidence (design L8) -------------------------------------
 
+  #sameCell(a: PermissionConfiguration, b: PermissionConfiguration): boolean {
+    return a.sandbox === b.sandbox && a.approval === b.approval &&
+      a.network_access === b.network_access;
+  }
+
+  #launchSubmission(cell: Required<PermissionConfiguration>) {
+    const control = this.#permissionControl;
+    if (!this.#permissionSyncSupported || !this.#receivedPermissionSync ||
+        control?.revision !== 0 || !this.#sameCell(control.requested, cell)) return null;
+    return control.status === "pending" ? { revision: 0, requested: cell } : null;
+  }
+
   #capturePermission(active: Active): void {
-    const pending = this.#pendingPermissionSwitch;
+    active.policy = this.#currentCell();
+    const pending = this.#pendingPermissionSwitch ?? this.#launchSubmission(active.policy);
     if (pending === null) return;
+    if (pending.revision === 0) this.#pendingPermissionSwitch = null;
     const cell = pending.requested;
     this.#config.sandbox = cell.sandbox;
     this.#config.network_access = cell.network_access;
@@ -1338,6 +1370,7 @@ export class AntigravityHost implements EngineAdapter {
     const approval = this.#config.approval ?? "on-request";
     const requested: PermissionConfiguration = { sandbox: cell.sandbox, network_access: cell.network_access, approval };
     const submission: PermissionSubmission = { revision: pending.revision, requested, execution_id: active.token };
+    active.policy = this.#currentCell();
     active.submission = submission;
     if (this.#permissionControl === null || this.#permissionControl.revision <= submission.revision) {
       this.#permissionControl = {
@@ -1359,7 +1392,9 @@ export class AntigravityHost implements EngineAdapter {
     if (submission === null || active.evidence || active.resolved) return;
     active.evidence = true;
     const current = this.#permissionControl;
-    const same = current !== null && current.revision === submission.revision;
+    const same = current?.revision === submission.revision &&
+      this.#sameCell(current.requested, submission.requested) &&
+      (current.status === "applying" || current.status === "pending");
     const approval = submission.requested.approval ?? "on-request";
     if (active.observedSessionId === undefined) {
       if (same) this.#setUnknown(submission, "no_observed_session");
@@ -1386,7 +1421,9 @@ export class AntigravityHost implements EngineAdapter {
     } else if (current !== null) {
       this.#permissionControl = { ...current, last_effective: observation } as PermissionControlExt;
     }
-    this.#options.onPermissionLifecycle?.({ version: "0", kind: "permission_applied", at: this.#now(), details: observation });
+    if (submission.revision !== 0) {
+      this.#options.onPermissionLifecycle?.({ version: "0", kind: "permission_applied", at: this.#now(), details: observation });
+    }
     this.#emitState(this.#machine.state);
   }
 
@@ -1394,7 +1431,9 @@ export class AntigravityHost implements EngineAdapter {
     const submission = active.submission;
     if (submission === null || active.evidence) return;
     const current = this.#permissionControl;
-    if (current === null || current.revision !== submission.revision) return;
+    if (current?.revision !== submission.revision ||
+        !this.#sameCell(current.requested, submission.requested) ||
+        (current.status !== "applying" && current.status !== "pending")) return;
     // Nothing reached agy: a failed start, or a prompt never written.
     if (active.delivery === "pending") {
       this.#permissionControl = {
@@ -1670,7 +1709,10 @@ export class AntigravityHost implements EngineAdapter {
       if (consumeOneShot) this.#switchError = null;
     }
     if (this.#pendingPermission !== null) ext.pending_permission = this.#pendingPermission;
-    if (this.#permissionControl !== null) ext.permission_control = this.#permissionControl;
+    if (this.#permissionControl !== null &&
+        (this.#receivedPermissionSync || this.#permissionControl.revision !== 0)) {
+      ext.permission_control = this.#permissionControl;
+    }
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;
     ext.cwd = this.#options.cwd;
     return ext;

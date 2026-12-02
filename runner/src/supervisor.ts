@@ -1580,13 +1580,13 @@ export class Supervisor {
     return { ceiling, conflict };
   }
 
-  /** Checks a resume snapshot against its immutable ceiling. Network values
-   *  are mapped on both sides because the wrapper reports effective access;
-   *  stored and relayed maxima remain the raw operator configuration. */
+  /** Both the raw toggle and the sandbox's effective access must fit the
+   *  immutable launch ceiling on a live replacement. */
   #ceilingConflictAgainst(
     parsed: ParsedSpawn,
     ceiling: AntigravityCeiling,
   ): { conflict: string | null; conflictAxes: PermissionCeilingConflictAxis[] } {
+    const rawConflict = parsed.networkAccess === true && !ceiling.max_network_access;
     const effectiveNetwork = effectiveNetworkAccess(
       parsed.sandbox ?? "workspace-write",
       parsed.networkAccess ?? false,
@@ -1599,9 +1599,9 @@ export class Supervisor {
       {
         sandbox: parsed.sandbox,
         approval: parsed.approval,
-        networkAccess: effectiveNetwork,
+        networkAccess: rawConflict || effectiveNetwork,
       },
-      { ...ceiling, max_network_access: effectiveNetworkCeiling },
+      { ...ceiling, max_network_access: !rawConflict && effectiveNetworkCeiling },
     );
     return { conflict, conflictAxes };
   }

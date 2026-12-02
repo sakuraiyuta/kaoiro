@@ -110,8 +110,10 @@ without synchronization merely because the new connection is silent. Scope sync
 to the current channel join, and do not let a delayed sync overwrite a newer live
 revision already accepted on that join.
 
-Resume/restore/switch/reset initially use only last-observed effective fields in
-`SessionPointers`; sync then supplies the raw requested selection before exec.
+Resume/restore/switch/reset start from the agent's confirmed pointer snapshot.
+Antigravity stores the observed sandbox and approval with the raw network
+toggle used by the input. Other engines keep their existing snapshot format.
+Join sync then supplies the raw next selection before execution.
 Crash restart also needs sync: it may reuse the runner's older launch config.
 A legacy snapshot without raw settings cannot recover a latent network toggle.
 The live wrapper's launch configuration is the explicit baseline in that case.
@@ -134,6 +136,35 @@ not overwrite permission fields with pending, unknown, or stale values.
 Persisted snapshots remain last observed even while current permission is
 unknown. Intentional sandbox/network changes are excluded from resume drift;
 unintended host substitutions remain visible.
+
+**Antigravity restore and recovery.** The wrapper sends every revision-zero
+applied control in the input-only `ext.antigravity_launch_control` field,
+including subsequent status reports and cached resends. An updated server
+checks the negotiated engine, submission, execution and observed session,
+then publishes the usual permission control. An older server ignores this
+confirmation. Revision zero adds no `permission_applied` timeline event.
+
+A confirmed input writes `network_access` and a private
+`antigravity_raw_network` boolean with the same raw value. An unrelated
+permission write clears the marker. Restore strips it before sending the
+snapshot. Workspace-write uses its boolean network field even if the marker
+disagrees. Full and read-only require a matching marker to restore raw=true.
+An absent or invalid sandbox cannot establish raw=true. Effective access
+remains true for full and false for read-only. A nil or different target
+session ID still uses the same agent's snapshot.
+
+During rollback an old server can preserve a true marker across a switch
+to full/raw=false while writing effective true. After upgrading again the two
+bits agree, so restore can reuse the previously confirmed raw=true ceiling.
+An old server can also send an unmarked full/true to either runner version.
+Use the updated server for conservative projection of legacy snapshots.
+
+For affected ACP-era peers, count distinct Antigravity agent IDs whose
+pointers lack a sandbox. If the intended policy exceeds the fallback launch
+ceiling, Restore All cannot recover it. In Launch, select the native session
+and explicitly set sandbox, approval and network. This creates a new agent
+ID. Reassign its kaoiro work, open the required peer conversations and set
+its status line. The native session retains its history.
 
 **Drift comparison while observation is pending.** When permission_control is
 present but has no current effective observation, exclude only `sandbox` and

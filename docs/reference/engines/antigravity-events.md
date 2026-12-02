@@ -265,23 +265,27 @@ The permission lifecycle and its statuses are defined in
 This engine applies a switch by starting the next generation with it:
 
 - At the start of an input, after permission synchronization, the latest
-  staged selection (`set_permission`, or a `permission_sync` `next` that was
-  never applied) becomes the launch configuration. `permission_control`
+  staged selection or matching pending launch baseline is captured once
+  for the gate, child sandbox and submission. `permission_control`
   becomes `applying` with `submitted` = revision, requested cell and
   `execution_id` = the turn token.
 - **Evidence** is the prompt's response (any stop reason) or its first-seen
   activity. Control updates, a JSON-RPC error and the ACK are not evidence.
 - With evidence and an engine-observed session ID (the `session/new`
   response, or the ID echoed by the `session/resume` response), the status
-  becomes `applied` with `effective` and a `permission_applied` lifecycle
-  event is sent. With evidence but no observed ID, the status becomes
+  becomes `applied` with `effective`. Only a nonzero switch emits the
+  `permission_applied` lifecycle event. With evidence but no observed ID, the status becomes
   `unknown` with reason `no_observed_session`.
 - Without evidence when the input settles: nothing reached `agy` (a failed
   start or a prompt never attempted) gives `failed` with reason
   `restart_failed` and no `rolled_back_to`; otherwise `unknown` with reason
   `rpc_error`, `connection_closed` or `delivery_unconfirmed`. Every report
   keeps `submitted`.
-- A selection that did not reach `applied` stays staged and the next input
+- On rejoin a failed launch baseline can be retried on fresh input only for
+  `restart_failed` with the same revision-zero submission, next choice,
+  launch policy and no rollback. An unknown or mismatched baseline needs an
+  explicit selection or a new Launch.
+- A staged nonzero selection that did not reach `applied` stays staged and the next input
   captures it again; the failed input itself is not resent. A newer
   selection that arrives while one is `applying` stays `pending` until the
   next input captures it. Nothing blocks dispatch.

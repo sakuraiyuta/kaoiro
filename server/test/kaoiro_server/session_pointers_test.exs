@@ -43,6 +43,45 @@ defmodule KaoiroServer.SessionPointersTest do
     %{server: name, path: path}
   end
 
+  test "only current Antigravity evidence can mark the raw network bit", %{server: server} do
+    id = "agent.raw"
+    SessionPointers.record(id, "now", "/w", "antigravity", server)
+    cell = %{"sandbox" => "danger-full-access", "approval" => "never", "network_access" => false}
+    SessionPointers.record_snapshot(id, cell, [antigravity_session: "old"], server)
+    assert SessionPointers.get(id, server).snapshot == nil
+    SessionPointers.record_snapshot(id, cell, [antigravity_session: "now"], server)
+    SessionPointers.record_snapshot(id, %{"model" => "m"}, server)
+    assert SessionPointers.get(id, server).snapshot["antigravity_raw_network"] == false
+    SessionPointers.record_snapshot(id, %{"network_access" => false}, server)
+    refute Map.has_key?(SessionPointers.get(id, server).snapshot, "antigravity_raw_network")
+  end
+
+  test "legacy and mismatched encoding is projected only for Antigravity" do
+    for {sandbox, bit, mark, expected} <- [
+          {"danger-full-access", true, nil, false},
+          {"danger-full-access", true, true, true},
+          {"workspace-write", true, false, true},
+          {"read-only", false, true, false},
+          {nil, true, nil, false}
+        ] do
+      snap = %{"network_access" => bit, "approval" => "never"}
+      snap = if sandbox, do: Map.put(snap, "sandbox", sandbox), else: snap
+      stored = if is_boolean(mark), do: Map.put(snap, "antigravity_raw_network", mark), else: snap
+
+      for engine <- ["antigravity", "codex", "grok"] do
+        input = if engine == "antigravity", do: stored, else: snap
+
+        payload =
+          KaoiroServer.ExternalEngine.put_snapshot(%{}, %{engine: engine, snapshot: input})
+
+        want =
+          if engine == "antigravity", do: Map.put(snap, "network_access", expected), else: snap
+
+        assert payload["resume_snapshot"] == want
+      end
+    end
+  end
+
   test "session reports retain cwd and snapshots across session changes and restart", %{
     server: server,
     path: path
