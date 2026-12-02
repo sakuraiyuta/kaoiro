@@ -2537,7 +2537,7 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
         const replacement = { agent_id: spec.agent_id, request_id: "raw",
           resume_snapshot: { sandbox: spec.sandbox, approval: "never", network_access: true } };
         if (operation === "switch") {
-          h.sup.handleSwitchSession({ ...replacement, resume_session_id: otherSession });
+          h.sup.handleSwitchSession({ ...replacement, resume_session_id: "switch-target" });
         } else {
           h.sup.handleResetSession({ ...replacement, mode: operation });
         }
