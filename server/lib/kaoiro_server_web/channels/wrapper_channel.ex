@@ -2560,21 +2560,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp record_snapshot_from_ext(_agent_id, _envelope), do: :ok
 
-  # Field-level, revision-checked ingestion of a wrapper-reported
-  # `ext.permission_control` (issue #305). Deliberately INDEPENDENT of
-  # `record_snapshot_from_ext/2`'s model/effort pending guard above:
-  # protocol.md requires permission progress to keep recording even
-  # while a model/effort switch is pending or failed — the whole-snapshot
-  # skip that guard exists for must not also discard an unrelated,
-  # independently observed permission update. Malformed/absent shapes
-  # and stale/unknown revisions never return a confirmation; snapshot
-  # publication uses only that store result.
   defp normalize_launch_control(
          %{"ext" => %{"antigravity_launch_control" => control} = ext} = envelope,
          socket
        ) do
     with "antigravity" <- socket.assigns[:permission_sync_engine],
-         false <- !!socket.assigns[:external_engine],
+         "antigravity" <- socket.assigns[:launch_engine],
          "antigravity" <- ext["engine"],
          false <- Map.has_key?(ext, "permission_control"),
          %{"status" => "applied", "revision" => 0} <- control,
@@ -2594,6 +2585,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
          "revision" => revision,
          "requested" =>
            %{"sandbox" => sandbox, "approval" => approval, "network_access" => raw} = cell,
+         "constraints" => %{"approval" => approval, "enforcement" => "advisory"},
          "submitted" => %{"revision" => revision, "requested" => cell, "execution_id" => exec},
          "effective" => %{
            "revision" => revision,
@@ -2617,6 +2609,15 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp valid_antigravity_observation?(_), do: false
 
+  # Field-level, revision-checked ingestion of a wrapper-reported
+  # `ext.permission_control` (issue #305). Deliberately INDEPENDENT of
+  # `record_snapshot_from_ext/2`'s model/effort pending guard above:
+  # protocol.md requires permission progress to keep recording even
+  # while a model/effort switch is pending or failed — the whole-snapshot
+  # skip that guard exists for must not also discard an unrelated,
+  # independently observed permission update. Malformed/absent shapes
+  # and stale/unknown revisions never return a confirmation; snapshot
+  # publication uses only that store result.
   defp record_permission_observation(agent_id, %{
          "ext" => %{"permission_control" => permission_control, "engine" => engine}
        })
