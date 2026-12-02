@@ -531,6 +531,13 @@ export class AntigravityHost implements EngineAdapter {
     }
     const control = message.control;
     if (control.revision < (this.#permissionControl?.revision ?? -1)) return;
+    if (control.revision === 0 && control.status === "unknown") {
+      this.#pendingPermissionSwitch = null;
+      this.#permissionControl = control;
+      if (control.last_effective) this.#lastEffectivePermission = control.last_effective;
+      this.#emitState(this.#machine.state);
+      return;
+    }
     const current = this.#currentCell();
     const next = message.next.requested;
     const approval = next.approval ?? current.approval;

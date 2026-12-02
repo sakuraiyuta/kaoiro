@@ -62,6 +62,7 @@ defmodule KaoiroServer.SessionPointersTest do
           {"danger-full-access", true, true, true},
           {"workspace-write", true, false, true},
           {"read-only", false, true, false},
+          {"read-only", true, false, false},
           {nil, true, nil, false}
         ] do
       snap = %{"network_access" => bit, "approval" => "never"}
