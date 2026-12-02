@@ -1,7 +1,7 @@
 ---
 title: Permission synchronization and audit
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 description: Persisted permission settings, join synchronization after wrapper reconnect, and the permission lifecycle audit trail.
 ---
 
@@ -158,7 +158,9 @@ to full/raw=false while writing effective true. After upgrading again the two
 bits agree, so restore can reuse the previously confirmed raw=true ceiling.
 An old server can also send an unmarked full/true to either runner version.
 On a live switch, reset new or reset clear, an updated runner with a pinned
-raw=false ceiling rejects that snapshot before stopping its child. An updated
+raw=false ceiling rejects that snapshot before stopping its child. Cold
+restore of that unmarked full/true pointer still uses raw ceiling true, the
+same as the baseline pairing. An updated
 server sends full/raw=false for an ambiguous legacy pointer, so all three
 operations can proceed. Update the server first and the runner last. If the
 server alone was rolled back, restore the updated server or use the matching

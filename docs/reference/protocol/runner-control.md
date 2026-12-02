@@ -38,7 +38,9 @@ session ID. The runner uses the raw network toggle for the launch and its
 ceiling. Live replacements check both raw and effective access before
 stopping the current child. Update the server before the runner. If only the
 server is rolled back, its full/effective=true snapshot makes a new runner
-with raw ceiling false reject live switch, reset new and reset clear. Restore
+with raw ceiling false reject live switch, reset new and reset clear. Cold
+restore of that unmarked full/true pointer still uses raw ceiling true, the
+same as the baseline pairing. Restore
 the updated server first, or roll the runner back to the matching server
 version. See [permission synchronization](permission-sync-audit.md).
 

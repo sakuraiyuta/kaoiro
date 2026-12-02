@@ -2769,6 +2769,100 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert snap["model"] == "gemini"
     end
 
+    test "a mismatched Antigravity observation does not rewrite the pointer" do
+      agent_id = "test.agy-observation-mismatch"
+      sid = "sess-ag"
+
+      SessionPointers.record(agent_id, sid, "/work", "antigravity")
+
+      SessionPointers.record_snapshot(agent_id, %{
+        "sandbox" => "workspace-write",
+        "approval" => "local",
+        "network_access" => false
+      })
+
+      _ = :sys.get_state(SessionPointers)
+
+      baseline = %{
+        "sandbox" => "workspace-write",
+        "approval" => "local",
+        "network_access" => false
+      }
+
+      _ =
+        KaoiroServer.PermissionSettings.record_observation(agent_id, "antigravity", %{
+          "revision" => 0,
+          "requested" => baseline,
+          "status" => "applied",
+          "constraints" => %{"approval" => "local", "enforcement" => "advisory"},
+          "effective" => %{"revision" => 0}
+        })
+
+      :ok =
+        wait_until(fn -> KaoiroServer.PermissionSettings.get(agent_id) != nil end)
+
+      {:ok, 1, requested} =
+        KaoiroServer.PermissionSettings.submit_request(
+          agent_id,
+          "antigravity",
+          %{sandbox: "danger-full-access", network_access: true, approval: "never"},
+          %{kind: "user", id: "u1"},
+          "t"
+        )
+
+      cell = %{
+        "sandbox" => requested.sandbox,
+        "approval" => requested.approval,
+        "network_access" => requested.network_access
+      }
+
+      socket =
+        join_wrapper(agent_id, "default", %{
+          "permission_sync" => %{"engine" => "antigravity"}
+        })
+
+      mismatched =
+        envelope(agent_id, "idle")
+        |> Map.put("session_id", sid)
+        |> Map.put("ext", %{
+          "engine" => "antigravity",
+          "permission_control" => %{
+            "revision" => 1,
+            "status" => "applied",
+            "requested" => cell,
+            "constraints" => %{"approval" => "never", "enforcement" => "advisory"},
+            "submitted" => %{
+              "revision" => 1,
+              "requested" => cell,
+              "execution_id" => "exec-1"
+            },
+            "effective" => %{
+              "revision" => 1,
+              "requested" => cell,
+              "execution_id" => "exec-1",
+              "session_id" => sid,
+              "permission" => %{
+                "sandbox" => "workspace-write",
+                "approval" => "never",
+                "enforcement" => "advisory"
+              },
+              "network_access" => true
+            }
+          }
+        })
+
+      assert_reply push(socket, "envelope", mismatched), :ok
+      _ = :sys.get_state(SessionPointers)
+      snap = SessionPointers.get(agent_id).snapshot
+      assert snap["sandbox"] == "workspace-write"
+      assert snap["network_access"] == false
+      refute Map.has_key?(snap, "antigravity_raw_network")
+
+      entry = KaoiroServer.PermissionSettings.get(agent_id)
+      assert entry.control.revision == 1
+      assert entry.control.status == :applied
+    end
+
     test "stale pending baseline does not republish an earlier applied permission" do
       agent_id = "test.permsync-stale-pending"
       seed_snapshot(agent_id, "m1")

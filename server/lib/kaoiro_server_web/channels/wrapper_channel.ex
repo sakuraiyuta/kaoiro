@@ -2564,23 +2564,37 @@ defmodule KaoiroServerWeb.WrapperChannel do
          %{"ext" => %{"antigravity_launch_control" => control} = ext} = envelope,
          socket
        ) do
-    with "antigravity" <- socket.assigns[:permission_sync_engine],
-         "antigravity" <- socket.assigns[:launch_engine],
-         "antigravity" <- ext["engine"],
-         false <- Map.has_key?(ext, "permission_control"),
-         %{"status" => "applied", "revision" => 0} <- control,
-         false <- Map.has_key?(control, "reason") or Map.has_key?(control, "rolled_back_to"),
-         true <- valid_antigravity_observation?(control) do
+    if promotable_launch_control?(ext, control, socket) do
       ext =
-        ext |> Map.delete("antigravity_launch_control") |> Map.put("permission_control", control)
+        ext
+        |> Map.delete("antigravity_launch_control")
+        |> Map.put("permission_control", control)
 
       {:ok, Map.put(envelope, "ext", ext)}
     else
-      _ -> {:error, "invalid antigravity launch observation"}
+      # Drop a sibling permission_control too, or this conflicting observation confirms.
+      Logger.warning(
+        "dropped invalid antigravity launch observation for #{socket.assigns.agent_id}"
+      )
+
+      ext = Map.drop(ext, ["antigravity_launch_control", "permission_control"])
+      {:ok, Map.put(envelope, "ext", ext)}
     end
   end
 
   defp normalize_launch_control(envelope, _socket), do: {:ok, envelope}
+
+  defp promotable_launch_control?(ext, control, socket) do
+    is_map(control) and
+      socket.assigns[:permission_sync_engine] == "antigravity" and
+      socket.assigns[:launch_engine] == "antigravity" and
+      ext["engine"] == "antigravity" and
+      not Map.has_key?(ext, "permission_control") and
+      control["status"] == "applied" and control["revision"] == 0 and
+      not Map.has_key?(control, "reason") and
+      not Map.has_key?(control, "rolled_back_to") and
+      valid_antigravity_observation?(control)
+  end
 
   defp valid_antigravity_observation?(%{
          "revision" => revision,

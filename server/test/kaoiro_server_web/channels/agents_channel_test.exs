@@ -6507,18 +6507,34 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           }
         }
 
-        for invalid <- [
-              put_in(env, ["ext", "permission_control"], control),
-              put_in(env, ["ext", "antigravity_launch_control", "rolled_back_to"], cell),
-              put_in(
-                env,
-                ["ext", "antigravity_launch_control", "effective", "execution_id"],
-                "other"
-              )
-            ] do
-          ref = push(wrapper, "envelope", invalid)
-          assert_reply ref, :error
-        end
+        @endpoint.subscribe("agents:lobby")
+
+        log =
+          capture_log(fn ->
+            for invalid <- [
+                  put_in(env, ["ext", "permission_control"], control),
+                  put_in(env, ["ext", "antigravity_launch_control", "rolled_back_to"], cell),
+                  put_in(
+                    env,
+                    ["ext", "antigravity_launch_control", "effective", "execution_id"],
+                    "other"
+                  )
+                ] do
+              ref = push(wrapper, "envelope", invalid)
+              assert_reply ref, :ok
+
+              assert_broadcast "envelope",
+                               %{"agent_id" => ^id, "state" => "idle"} = broadcast
+
+              refute get_in(broadcast, ["ext", "antigravity_launch_control"])
+              refute get_in(broadcast, ["ext", "permission_control"])
+              _ = :sys.get_state(SessionPointers)
+              pointer = SessionPointers.get(id)
+              refute match?(%{snapshot: %{"antigravity_raw_network" => _}}, pointer)
+            end
+          end)
+
+        assert log =~ "dropped invalid antigravity launch observation"
 
         ref = push(wrapper, "envelope", env)
         assert_reply ref, :ok
