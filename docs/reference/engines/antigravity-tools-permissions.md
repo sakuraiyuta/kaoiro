@@ -75,6 +75,9 @@ request. The first match decides:
 | subagent | `define_subagent`, `invoke_subagent`, `manage_subagents` |
 | agent-internal | `ask_question`, `ask_permission`, `ask_custom_permission`, `schedule`, `send_message`, `manage_inbox`, `delete_knowledge`, `call_mcp_tool`, `list_resources`, `read_resource`, `list_plugin_accounts`, `run_workflow`, `swarm` |
 
+The table in `gate.ts` is the source of truth. A name outside it is
+unclassified.
+
 The gate assigns built-in policy by exact bare name, treating names in
 `gate.ts` as native. Ordinary MCP registrations use
 `mcp_<server>_<tool>`. A static reading of the agy 1.5.21 executable
@@ -85,7 +88,8 @@ precedence in kaoiro ACP launches remain unverified.
 
 The gate denies `swarm`, including inspection actions, without asking.
 The `update_steps` checklist stays unclassified. In writable sandboxes,
-`on-request` opens an approval dialog and `never` denies without a dialog.
+`never` denies without a dialog. Every other supported approval policy
+opens an approval dialog.
 The `read-only` sandbox denies it under every approval policy.
 
 `browser_subagent` is in the network class so the network

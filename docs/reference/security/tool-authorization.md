@@ -1,7 +1,7 @@
 ---
 title: Tool authorization
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-02
 ---
 
 # Tool authorization
