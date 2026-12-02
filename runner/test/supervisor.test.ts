@@ -1462,7 +1462,7 @@ describe("Supervisor.handleSwitchSession", () => {
     expect(h.configs.at(-1)!.max_approval).toBe("local");
   });
 
-  it("allows the issue 405 effective full-access snapshot on switch and relays the raw ceiling", () => {
+  it("allows the confirmed full-access snapshot (issue 405) on switch and relays the raw ceiling", () => {
     const h = harness({ exists: true });
     const agentId = "lab-pc-1.antigravity-405-switch";
     h.sup.handleSpawn({
@@ -1480,7 +1480,7 @@ describe("Supervisor.handleSwitchSession", () => {
       resume_session_id: otherSession,
       resume_snapshot: {
         sandbox: "danger-full-access",
-        network_access: true,
+        network_access: false,
         approval: "never",
       },
     });
@@ -1491,7 +1491,7 @@ describe("Supervisor.handleSwitchSession", () => {
     expect(h.resumes[1]).toBe(otherSession);
     expect(h.configs[1]).toMatchObject({
       sandbox: "danger-full-access",
-      network_access: true,
+      network_access: false,
       max_network_access: false,
     });
   });
@@ -1686,7 +1686,7 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
   });
 
   it.each(["new", "clear"] as const)(
-    "allows the issue 405 effective full-access snapshot on reset mode %s and relays the raw ceiling",
+    "allows the confirmed full-access snapshot (issue 405) on reset mode %s and relays the raw ceiling",
     (mode) => {
       const agentId = `lab-pc-1.antigravity-405-${mode}`;
       const h = harness();
@@ -1710,7 +1710,7 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
         previous_session_id: "sess-old-405",
         resume_snapshot: {
           sandbox: "danger-full-access",
-          network_access: true,
+          network_access: false,
           approval: "never",
         },
       });
@@ -1721,7 +1721,7 @@ describe("Supervisor.handleResetSession (ADR-0036 F2, phase-17 17-5)", () => {
       expect(h.resetResults.at(-1)).toMatchObject({ ok: true, mode });
       expect(h.configs.at(-1)).toMatchObject({
         sandbox: "danger-full-access",
-        network_access: true,
+        network_access: false,
         max_network_access: false,
       });
     },
@@ -2516,10 +2516,6 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
       expect(h.configs[1]!.network_access).toBe(false);
     });
 
-    // issue #397 V2: the escape already exists -- narrow the axis (here via
-    // the reset's own snapshot, mirroring what an operator's set_permission
-    // would leave on the pointer) so the value is within the ceiling, and
-    // the reset proceeds as an ordinary fresh relaunch.
     it.each([
       ["workspace-write", true, "local"],
       ["danger-full-access", false, "never"],
@@ -2530,16 +2526,33 @@ describe("resume-privilege-restoration apply (藤 D1/D2, P0)", () => {
       expect(h.configs[0]).toMatchObject({ ...resume_snapshot, max_network_access: raw });
     });
 
-    it("refuses a raw network increase hidden by the full sandbox on live reset", () => {
-      const h = harness({ antigravityExecutable: { ok: true, path: process.execPath } });
-      const spec = { ...spawnMsg, engine: "antigravity", sandbox: "danger-full-access", network_access: false };
-      h.sup.handleSpawn(spec);
-      h.sup.handleResetSession({ agent_id: spec.agent_id, request_id: "raw", mode: "new",
-        resume_snapshot: { sandbox: spec.sandbox, network_access: true } });
-      expect(h.last().kills).toBe(0);
-      expect(h.resetResults[0]).toMatchObject({ ok: false, reason: "permission_ceiling_conflict" });
-    });
+    it.each(["switch", "new", "clear"] as const)(
+      "refuses a raw network increase hidden by a legacy full snapshot on %s before stopping",
+      (operation) => {
+        const h = harness({ exists: true });
+        const spec = { ...spawnMsg, engine: "antigravity", sandbox: "danger-full-access",
+          approval: "never", network_access: false };
+        h.sup.handleSpawn(spec);
+        const original = h.last();
+        const replacement = { agent_id: spec.agent_id, request_id: "raw",
+          resume_snapshot: { sandbox: spec.sandbox, approval: "never", network_access: true } };
+        if (operation === "switch") {
+          h.sup.handleSwitchSession({ ...replacement, resume_session_id: otherSession });
+        } else {
+          h.sup.handleResetSession({ ...replacement, mode: operation });
+        }
+        const replies = operation === "switch" ? h.results : h.resetResults;
+        expect(replies.at(-1)).toMatchObject({ request_id: "raw", ok: false,
+          reason: "permission_ceiling_conflict" });
+        expect(original.kills).toBe(0);
+        expect(h.children).toEqual([original]);
+      },
+    );
 
+    // issue #397 V2: the escape already exists -- narrow the axis (here via
+    // the reset's own snapshot, mirroring what an operator's set_permission
+    // would leave on the pointer) so the value is within the ceiling, and
+    // the reset proceeds as an ordinary fresh relaunch.
     it("allows a reset_session whose snapshot approval is narrowed to within the stored ceiling", () => {
       const h = harness({
         exists: true,

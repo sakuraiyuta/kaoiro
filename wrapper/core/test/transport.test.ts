@@ -260,6 +260,26 @@ describe("ServerLink — reconnect active task replay (issue #188)", () => {
     mock.onOpen = null;
   });
 
+  it("preserves Antigravity launch observations on pre-join and post-join replay", () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    const requested = { sandbox: "danger-full-access", approval: "never", network_access: false };
+    const submitted = { revision: 0, requested, execution_id: "turn" };
+    const effective = { ...submitted, session_id: "sid", network_access: true,
+      permission: { sandbox: requested.sandbox, approval: requested.approval, enforcement: "advisory" } };
+    const ext = { engine: "antigravity", antigravity_launch_control: {
+      ...submitted, status: "applied", submitted, effective,
+      constraints: { approval: "never", enforcement: "advisory" },
+    } };
+    link.send({ version: "0", agent_id: "a.agent", display_name: "Ao",
+      persona: { id: "ao", name: "Ao", sprite_set: "ao" }, ts: "T",
+      type: "state_change", state: "waiting_input", payload: {}, ext });
+    mock.onOpen?.();
+    mock.joinReceivers.get("ok")!({});
+    expect(mock.pushes.filter(p => p.event === "envelope")
+      .map(p => (p.payload as Envelope).ext)).toEqual([ext, ext, ext]);
+    link.close();
+  });
+
   it("replays an active child with a fresh sequence after reconnect", () => {
     const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
     const state = {
