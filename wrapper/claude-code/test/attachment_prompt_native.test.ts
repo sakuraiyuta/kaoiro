@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// An instruction sent with text attachments through the host's real staging
+// Instructions sent with attachments through the host's real staging
 // (issue #1258 C1). Real AgentHost, real SDK query() and its bundled CLI with
 // native continuations on; only the Anthropic API is a loopback fixture. A CLI
 // that renders the hook prompt differently fails here at the next SDK bump.
@@ -10,8 +10,10 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { WrapperConfig } from "@kaoiro/agent-common";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { AgentHost, renderedTextPrompt } from "../src/host.js";
+import { AgentHost, type AgentHostOptions, renderedTextPrompt } from "../src/host.js";
 import { buildChunkPayload } from "./helpers.js";
 
 const until = async (ready: () => boolean, ms: number): Promise<boolean> => {
@@ -20,8 +22,46 @@ const until = async (ready: () => boolean, ms: number): Promise<boolean> => {
   return ready();
 };
 
-describe.skipIf(process.platform !== "linux")("text attachments through the bundled CLI (issue #1258)", () => {
-  it("owns the CLI's rendered hook prompt and completes without an ownership stop", async () => {
+const marker = "(attachment file only)";
+const textFile = (filename: string, text: string) => ({
+  filename, mime: "text/plain", bytes: new TextEncoder().encode(text),
+});
+
+describe.skipIf(process.platform !== "linux")("attachments through the bundled CLI", () => {
+  it.each([
+    {
+      name: "two text files with an instruction",
+      files: () => [textFile("a.txt", "alpha\n"), textFile("b.txt", "beta")],
+      instruction: "INSTR-1258 read them  ",
+      types: ["text", "text", "text"],
+      hook: "[file: a.txt]\nalpha\n\n[file: b.txt]\nbeta\nINSTR-1258 read them",
+    },
+    {
+      name: "PNG with an empty body",
+      files: async () => [{
+        filename: "a.png", mime: "image/png",
+        bytes: await sharp({ create: {
+          width: 8, height: 8, channels: 3, background: "red",
+        } }).png().toBuffer(),
+      }],
+      instruction: "", types: ["image", "text"], hook: marker,
+    },
+    {
+      name: "PDF with a whitespace-only body",
+      files: async () => {
+        const doc = await PDFDocument.create();
+        doc.addPage();
+        return [{ filename: "a.pdf", mime: "application/pdf", bytes: await doc.save() }];
+      },
+      instruction: "   \n", types: ["document", "text"], hook: marker,
+    },
+    {
+      name: "text file with trailing whitespace and an empty body",
+      files: () => [textFile("a.txt", "A  \n")],
+      instruction: "", types: ["text", "text"],
+      hook: "[file: a.txt]\nA  \n\n(attachment file only)",
+    },
+  ])("owns the hook for $name", async ({ files, instruction, types, hook }) => {
     const root = mkdtempSync(join(tmpdir(), "claude-attachment-prompt-native-"));
     const cfg = join(root, ".claude"), cwd = join(root, "project");
     for (const dir of [cfg, cwd]) mkdirSync(dir);
@@ -53,11 +93,15 @@ describe.skipIf(process.platform !== "linux")("text attachments through the bund
       display_name: "P", server_url: "ws://unused", model: "claude-haiku-4-5-20251001", permission_mode: "default" };
     const hookPrompts: string[] = [], queued: Array<SDKUserMessage["message"]["content"]> = [];
     const warnings: string[] = [], states: string[] = [];
-    let turnEnds = 0, freezes = 0;
+    const started: string[] = [], admitted: string[] = [];
+    const ends: Parameters<NonNullable<AgentHostOptions["onTurnEnd"]>>[0][] = [];
+    let freezes = 0;
     const host = new AgentHost(config, {
       onState: e => states.push(e.state),
       warn: message => warnings.push(message),
-      onTurnEnd: () => { turnEnds++; },
+      onTurnStart: info => started.push(info.turnToken),
+      onPromptAdmitted: token => admitted.push(token),
+      onTurnEnd: info => ends.push(info),
       onAdmissionFailStop: () => { freezes++; },
       decidePermission: () => ({ allow: true }),
       nativeContinuations: true,
@@ -78,20 +122,33 @@ describe.skipIf(process.platform !== "linux")("text attachments through the bund
     });
     const running = host.run();
     try {
-      for (const [index, [filename, body]] of [["a.txt", "alpha\n"], ["b.txt", "beta"]].entries()) {
-        const bytes = new TextEncoder().encode(body);
-        host.attachOpen({ upload_id: `u${index}`, filename: filename!, mime: "text/plain", size: bytes.byteLength, chunks: 1 });
-        host.attachChunk(buildChunkPayload(`u${index}`, 0, bytes));
-        host.attachClose(`u${index}`);
+      const ids: string[] = [];
+      for (const { filename, mime, bytes } of await files()) {
+        const id = `u${ids.length}`;
+        ids.push(id);
+        host.attachOpen({ upload_id: id, filename, mime, size: bytes.byteLength, chunks: 1 });
+        host.attachChunk(buildChunkPayload(id, 0, bytes));
+        host.attachClose(id);
       }
-      await host.send("INSTR-1258 read them  ", ["u0", "u1"]);
-      expect(await until(() => turnEnds >= 1, 60_000)).toBe(true);
+      await host.send(instruction, ids);
+      expect(await until(() => ends.length > 0, 60_000)).toBe(true);
+      expect(started).toHaveLength(1);
+      expect({
+        hookPrompts, admitted, ends, freezes,
+        ambiguous: warnings.filter(line => line.includes("ambiguous")),
+        errors: states.filter(state => state === "error"),
+      }).toEqual({
+        hookPrompts: [hook], admitted: started, freezes: 0, ambiguous: [], errors: [],
+        ends: [{ turnToken: started[0], conversationIds: [] }],
+      });
       expect(queued).toHaveLength(1);
-      expect(hookPrompts).toEqual(["[file: a.txt]\nalpha\n\n[file: b.txt]\nbeta\nINSTR-1258 read them"]);
-      expect(renderedTextPrompt(queued[0]!)).toBe(hookPrompts[0]);
-      expect(freezes).toBe(0);
-      expect(warnings.filter(line => line.includes("ambiguous"))).toEqual([]);
-      expect(states).not.toContain("error");
+      const content = queued[0];
+      if (!Array.isArray(content)) throw new Error("expected attachment blocks");
+      expect(content.map(block => block.type)).toEqual(types);
+      expect(content.at(-1)).toEqual({ type: "text", text: instruction.trim() ? instruction : marker });
+      if (types.filter(type => type === "text").length >= 2) {
+        expect(renderedTextPrompt(content)).toBe(hook);
+      }
     } finally {
       host.close(); await running;
       provider.closeAllConnections(); await new Promise<void>(resolve => provider.close(() => resolve()));

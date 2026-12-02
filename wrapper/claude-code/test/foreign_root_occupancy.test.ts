@@ -1118,12 +1118,15 @@ describe("wrapper inputs with text attachments", () => {
     expect(rig.freezes).toHaveLength(owned ? 0 : 1);
   });
 
+  const png: File = ["a.png", "image/png", new Uint8Array([1, 2, 3])];
+  const spaced = "  hello 1258  \n";
   it.each([
-    { name: "one text file, hook equal to its block", files: [textFile("a.txt", "A")], hook: "[file: a.txt]\nA", owned: true },
-    { name: "one text file ending in whitespace, trimmed hook", files: [textFile("a.txt", "A  \n")], hook: "[file: a.txt]\nA", owned: false },
-    { name: "an image only, empty hook", files: [["a.png", "image/png", new Uint8Array([1, 2, 3])] as File], hook: "", owned: false },
-  ])("keeps the per-block rule for $name", async ({ files, hook, owned }) => {
-    const rig = attachedRig("", files, hook);
+    { name: "one exact file block among two", body: "", files: [textFile("a.txt", "A")], hook: "[file: a.txt]\nA", owned: true },
+    { name: "exact single text block", body: spaced, files: [png], hook: spaced, owned: true },
+    { name: "trimmed single text block", body: spaced, files: [png], hook: spaced.trim(), owned: false },
+    { name: "an image only, empty hook", body: "", files: [png], hook: "", owned: false },
+  ])("keeps the per-block rule for $name", async ({ body, files, hook, owned }) => {
+    const rig = attachedRig(body, files, hook);
     await play(rig);
     expect(rig.obs.bound).toBe(owned);
     expect(rig.freezes).toHaveLength(owned ? 0 : 1);
