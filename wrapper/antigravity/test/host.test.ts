@@ -653,6 +653,35 @@ function switching(overrides: Partial<WrapperConfig> = {}, options: Record<strin
 }
 
 describe("AntigravityHost over ACP: permission evidence (L8)", () => {
+  it("keeps a prior session's network observation off a fresh restore", () => {
+    const { r } = switching();
+    const requested = {
+      sandbox: "workspace-write", approval: "on-request", network_access: true,
+    } as const;
+    const submitted = { revision: 1, requested, execution_id: "previous-turn" };
+    const effective = {
+      ...submitted,
+      session_id: "previous-session",
+      permission: {
+        sandbox: requested.sandbox,
+        approval: requested.approval,
+        enforcement: "advisory" as const,
+      },
+      network_access: true,
+    };
+    r.test.host.applyPermissionSync({
+      version: "0",
+      next: { revision: 1, requested },
+      control: {
+        revision: 1, requested, status: "applied", submitted, effective,
+        constraints: { approval: "on-request", enforcement: "advisory" },
+      },
+    });
+    const ext = r.states.at(-1)?.ext;
+    expect(ext?.permission_control).toMatchObject({ status: "applied", effective });
+    expect(ext?.effective).toBeUndefined();
+  });
+
   it("freezes the launch policy for the gate, child and evidence across a rejoin", async () => {
     const first = { sandbox: "read-only", approval: "never", network_access: false } as const;
     const next = { sandbox: "danger-full-access", approval: "never", network_access: true } as const;

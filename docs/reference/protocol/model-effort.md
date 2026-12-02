@@ -59,6 +59,8 @@ confirmation**.
   Antigravity publishes the empty model value with source `"default"`
   after its first successful ACP model setup with no override, or after
   applying the account-default choice at the next turn boundary.
+  A refused first override or a verified rollback to the attached default
+  also confirms the default for display.
 - **Engine-side switch away from an explicit pick** (issue #363, Claude
   `model_refusal_fallback`): the engine's latest report (init, context usage,
   or a session-scope fallback notice) is compared with the pick. Another
