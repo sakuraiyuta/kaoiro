@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 ---
 
 # Release notes
@@ -69,6 +69,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.02.1](v2026.12.02.1.md) | 2026-12-02 | v2026.12.01.1 | Peers can raise action-needed markers for the operator; Antigravity peers keep their confirmed launch permissions across restore; the gate denies the native swarm tool; Muse reports its weekly allowance; new persona ruri. |
 | [v2026.12.01.1](v2026.12.01.1.md) | 2026-12-01 | v2026.11.30.1 | Opt-in Antigravity personal sign-in; the gate denies run_command requests that ask to bypass the workspace sandbox. |
 | [v2026.11.30.1](v2026.11.30.1.md) | 2026-11-30 | v2026.11.28.1 | Muse launch model and effort, launch-time persona, attachments, session reset and history on resume; Claude Code sends from time-limit Bash and attachment turns; Codex peer session resets no longer block on a raw-only permission difference; turn-failure notices stop bouncing. |
 | [v2026.11.28.1](v2026.11.28.1.md) | 2026-11-28 | v2026.11.26.1 | Runner configuration applies at startup only, the per-agent checklist view is removed, and Phoenix and Plug security updates. |
