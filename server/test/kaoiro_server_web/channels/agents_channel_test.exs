@@ -7753,6 +7753,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       agent_id = "sess-reset.ceiling-narrow"
       put_agent_with_caps(agent_id)
       :ok = SessionPointers.record(agent_id, "sess-prev", "/w", :antigravity)
+      model = %{"model" => "fixture-model-low", "model_source" => "launch"}
 
       # Seed a WIDE baseline, as if a prior applied observation (or a legacy
       # pointer) left this axis wider than some host's ceiling.
@@ -7809,6 +7810,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "ext" => %{
           "engine" => "antigravity",
           "permission_control" => applied,
+          "effective" => model,
           # AgentStates keeps only the latest state_change's `ext` -- without
           # re-asserting the reset capability here, this envelope (pushed
           # through the real wrapper channel, unlike put_agent_with_caps'
@@ -7829,7 +7831,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
       :ok =
         wait_until(fn ->
-          SessionPointers.get(agent_id).snapshot["approval"] == "local"
+          match?(
+            %{snapshot: %{"approval" => "local", "model" => "fixture-model-low"}},
+            SessionPointers.get(agent_id)
+          )
         end)
 
       @endpoint.subscribe("runner:sess-reset")
@@ -7853,14 +7858,19 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     test "an applying (not yet applied) narrowing observation leaves the resume_snapshot wide" do
       agent_id = "sess-reset.ceiling-nonarrow"
       put_agent_with_caps(agent_id)
-      :ok = SessionPointers.record(agent_id, "sess-prev", "/w", :antigravity)
+      :ok = SessionPointers.record(agent_id, "sess-prev", "/w", "antigravity")
+      model = %{"model" => "fixture-model-low", "model_source" => "launch"}
 
       :ok =
-        SessionPointers.record_snapshot(agent_id, %{
-          "sandbox" => "workspace-write",
-          "network_access" => false,
-          "approval" => "never"
-        })
+        SessionPointers.record_snapshot(
+          agent_id,
+          Map.merge(model, %{
+            "sandbox" => "workspace-write",
+            "network_access" => false,
+            "approval" => "never"
+          }),
+          antigravity_session: "sess-prev"
+        )
 
       {:ok, _reply, wrapper_socket} =
         KaoiroServerWeb.WrapperSocket
@@ -7895,6 +7905,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "ext" => %{
           "engine" => "antigravity",
           "permission_control" => applying,
+          "effective" => model,
           "session_capabilities" => %{
             "supports_attachments" => true,
             "supports_user_input_dialog" => true,
