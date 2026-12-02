@@ -36,7 +36,11 @@ Antigravity Restore, disconnected resume, live switch and operator, self or
 peer reset use the same agent's snapshot, including a fresh restore with no
 session ID. The runner uses the raw network toggle for the launch and its
 ceiling. Live replacements check both raw and effective access before
-stopping the current child. See [permission synchronization](permission-sync-audit.md).
+stopping the current child. Update the server before the runner. If only the
+server is rolled back, its full/effective=true snapshot makes a new runner
+with raw ceiling false reject live switch, reset new and reset clear. Restore
+the updated server first, or roll the runner back to the matching server
+version. See [permission synchronization](permission-sync-audit.md).
 
 ### External engine declarations
 

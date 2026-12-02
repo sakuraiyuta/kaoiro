@@ -157,7 +157,12 @@ During rollback an old server can preserve a true marker across a switch
 to full/raw=false while writing effective true. After upgrading again the two
 bits agree, so restore can reuse the previously confirmed raw=true ceiling.
 An old server can also send an unmarked full/true to either runner version.
-Use the updated server for conservative projection of legacy snapshots.
+On a live switch, reset new or reset clear, an updated runner with a pinned
+raw=false ceiling rejects that snapshot before stopping its child. An updated
+server sends full/raw=false for an ambiguous legacy pointer, so all three
+operations can proceed. Update the server first and the runner last. If the
+server alone was rolled back, restore the updated server or use the matching
+older runner and server during rollback.
 
 For affected ACP-era peers, count distinct Antigravity agent IDs whose
 pointers lack a sandbox. If the intended policy exceeds the fallback launch
