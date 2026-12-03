@@ -2,7 +2,7 @@
 title: Engine adapter contract
 description: Exact common lifecycle, control, pending-state, and Tool-conversion contract implemented by concrete engine adapters.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-03
 related: [extensions, protocol]
 ---
 
@@ -30,6 +30,37 @@ declares the contract concrete adapters must implement:
   the bundled stdio MCP bridge; Antigravity, Grok and Muse: the shared HTTP tool
   host). See the [Antigravity tool contract](antigravity-tools-permissions.md#kaoiro-tools)
   for its hook and permission boundary.
+
+## Startup reporting
+
+Every engine adapter and wrapper must report the following state when the
+wrapper starts, before the first turn, unless the engine makes it
+technically impossible. Treat this as a requirement when adding an engine
+or a new wrapper, and review new adapters against it.
+
+| State | Reported as |
+|---|---|
+| Usage (account rate limits) | `ext.rate_limits` ([envelope](../protocol/envelope.md)) |
+| Context usage | `ext.context` ([ADR-0040](../../adr/0040-context-usage-capability.md)) |
+| Current model and effort | `ext.model`, `ext.effective` and their sources ([model and effort](../protocol/model-effort.md)) |
+| Working directory | `ext.cwd` ([envelope](../protocol/envelope.md)) |
+| Permission intent: sandbox, approval and network | `ext.permission` ([permission state](../protocol/permission-state.md)) |
+
+- Reading a value must not start a model turn or spend generation. A
+  short-lived process or an RPC is acceptable; record its cost on the
+  engine's reference page.
+- A read that fails or is unavailable leaves the field absent. Never report
+  zero or a guessed value, and never let the read delay startup or the first
+  turn.
+- When an item cannot be reported at startup, the engine's reference page
+  states why and when it is first reported (for example, context usage that
+  the engine only reports during a turn).
+- Known gaps (2026-12-03): no engine reports context usage before the first
+  turn; Antigravity reports neither rate limits
+  ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)) nor context
+  usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)); a resumed
+  Codex session whose rollout has no rate limits reports none until its first
+  turn ([#1378](https://github.com/sakuraiyuta/kaoiro/issues/1378)).
 
 ## SIGTERM handling and process-termination timing
 
