@@ -1,5 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
+import { spawn } from "node:child_process";
+import { resolveAppServerBinary } from "../src/app_server_rpc.js";
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -12,6 +14,11 @@ import type {
   CodexRateLimitSnapshot,
   CodexRateLimitWindow,
 } from "../src/rollout.js";
+
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...await importOriginal<typeof import("node:child_process")>(),
+  spawn: vi.fn(),
+}));
 
 const config: WrapperConfig = {
   agent_id: "startup.codex",
@@ -51,18 +58,27 @@ function rateLimitRpcChild() {
 }
 
 describe("prepareCodexStartup (issue #251)", () => {
-  it("uses readStartupRateLimits as the default fresh-idle resolver", async () => {
+  it.each([
+    ["configured", { engine_executable: "/fixture/store/codex" }],
+    ["package", {}],
+  ] as const)("uses the %s executable for the fresh-idle probe", async (_, settings) => {
+    const launch = { ...config, ...settings };
     const { child, methods } = rateLimitRpcChild();
     const sent: Envelope[] = [];
-    const host = new CodexHost(config, {
+    vi.mocked(spawn).mockReset().mockReturnValue(child);
+    const host = new CodexHost(launch, {
       onState: (event) => sent.push(event), appendSystemPrompt: "p", now: () => "T",
-      startupRateLimitTransportFactory: () => new AppServerTransport({ spawnChild: () => child }),
     });
-    await prepareCodexStartup({ config, prompt: undefined, resumeSessionId: undefined, host,
+    await prepareCodexStartup({ config: launch, prompt: undefined, resumeSessionId: undefined, host,
       link: { setSessionId: () => {}, send: (event) => sent.push(event) },
       sidecar: { bind: () => {} }, printState: () => {}, now: () => "T" });
     expect(sent[0]?.ext).not.toHaveProperty("rate_limits");
     await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const expectedCommand = "engine_executable" in settings
+      ? settings.engine_executable : resolveAppServerBinary();
+    expect(vi.mocked(spawn).mock.calls.map(([command]) => command))
+      .toEqual([expectedCommand]);
+    expect(sent[1]?.ext.rate_limits).toEqual(host.statusSnapshot().rate_limits);
     expect(methods).toEqual(["initialize", "initialized", "account/rateLimits/read"]);
     expect(host.statusSnapshot().rate_limits).toEqual({ seven_day: { utilization: 0.23, resets_at: 1790908233 } });
     host.close();
@@ -70,7 +86,7 @@ describe("prepareCodexStartup (issue #251)", () => {
 
   it("converts the codex bucket from an RPC child through readStartupRateLimits", async () => {
     const { child, methods } = rateLimitRpcChild();
-    const windows = await readStartupRateLimits(undefined,
+    const windows = await readStartupRateLimits(undefined, undefined,
       () => new AppServerTransport({ spawnChild: () => child }));
     expect(methods).toEqual(["initialize", "initialized", "account/rateLimits/read"]);
     expect(windows).toEqual(new Map([["seven_day", { utilization: 0.23, resets_at: 1790908233 }]]));
