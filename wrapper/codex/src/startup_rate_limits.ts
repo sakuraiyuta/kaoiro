@@ -16,10 +16,13 @@ export function codexAccountRateLimits(
 
 export async function readStartupRateLimits(
   signal?: AbortSignal,
-  createTransport: StartupRateLimitTransportFactory = () => new AppServerTransport(),
+  engineExecutable?: string,
+  createTransport?: StartupRateLimitTransportFactory,
 ): Promise<Map<CodexRateLimitWindow, CodexRateLimitSnapshot>> {
   if (signal?.aborted) return new Map();
-  const transport = createTransport();
+  const transport = createTransport?.() ?? new AppServerTransport(
+    engineExecutable === undefined ? {} : { engineExecutable },
+  );
   const abort = () => { void transport.close(); };
   signal?.addEventListener("abort", abort, { once: true });
   try {

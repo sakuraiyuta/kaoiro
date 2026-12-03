@@ -675,7 +675,11 @@ export class CodexHost implements EngineAdapter {
     const probe = (async () => {
       try {
         const next = await (this.#options.startupRateLimitResolver === undefined
-          ? readStartupRateLimits(this.#startupRateLimitAbort.signal, this.#options.startupRateLimitTransportFactory)
+          ? readStartupRateLimits(
+            this.#startupRateLimitAbort.signal,
+            this.#config.engine_executable,
+            this.#options.startupRateLimitTransportFactory,
+          )
           : this.#options.startupRateLimitResolver(this.#startupRateLimitAbort.signal));
         if (this.#closed || this.#startupRateLimitAbort.signal.aborted || this.#nativeRateLimitsSeen || next.size === 0) return;
         if (rateLimitsDiffer(this.#rateLimits, next)) {

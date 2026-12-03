@@ -37,6 +37,8 @@ The Host serializes its startup orphan sweep with image materialization through
 directory registration, including when an instruction arrives before `run`.
 The sweep's duration can grow with the number of matching entries under `/tmp`.
 The materialized image is preserved until its turn consumes it.
+The fresh-idle account probe uses the same runner-provided executable as the
+main session. With no configured executable, both resolve the packaged binary.
 Before the main app-server session starts, the Host aborts and awaits any
 in-flight account probe. This prevents two app-server children of one Host
 from initializing the same empty `CODEX_HOME` concurrently. It does not
