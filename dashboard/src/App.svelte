@@ -496,7 +496,7 @@
     const snapshot = copyRoomView(rooms.view);
     let keepLock = false;
     try {
-      const conversations = await api.listConversations();
+      const conversations = await api.listConversations("room_cleanup");
       const targets = roomCleanupTargets(room.id, rooms.view, agents, conversations);
       if (conversations.incomplete || targets === null
           || !sameRoomSnapshot(snapshot, rooms.view)) {
@@ -522,7 +522,9 @@
     const current = () => cleanupCurrent(target.connection, target.generation);
     try {
       if (!current()) return;
-      const conversations = await target.connection.listConversations();
+      const conversations = await target.connection.listConversations(
+        "room_cleanup",
+      );
       const latest = roomCleanupTargets(target.room.id, rooms.view, agents, conversations);
       if (conversations.incomplete || !sameRoomTargets(target.targets, latest)) {
         if (current()) showNotice(msg().rooms.cleanupStale);
@@ -1514,6 +1516,7 @@
         onAgentDeleted: (agentId) => {
           policyStore.remove(agentId);
           statusLines.remove(agentId);
+          rooms.removeAgent(agentId);
           // A disconnected agent was removed (#14, ADR-0030 D6): drop it
           // from the grid, its transcript, the directory ledger, AND any
           // sticky spawn error. Missing the directory drop leaves a

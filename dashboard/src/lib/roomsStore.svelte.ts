@@ -52,6 +52,14 @@ export class RoomsStore {
     this.#view = { kind: "loaded", ...snapshot };
   }
 
+  removeAgent(agentId: string): void {
+    const view = this.#view;
+    if (view.kind !== "loaded" || !view.memberships.has(agentId)) return;
+    const memberships = new Map(view.memberships);
+    memberships.delete(agentId);
+    this.#view = { ...view, memberships };
+  }
+
   /** A new connection or a logout: nothing held belongs to the next join. */
   reset(): void {
     this.#view = { kind: "none" };

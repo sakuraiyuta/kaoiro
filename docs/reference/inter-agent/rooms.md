@@ -2,7 +2,7 @@
 title: Rooms
 description: Rooms and single membership - who can message whom, how an operator manages rooms, what a move or delete closes, the notices, and how the store fails.
 status: provisional
-last_updated: 2026-11-10
+last_updated: 2026-12-04
 related: [directory, conversations, messages]
 ---
 
@@ -194,6 +194,18 @@ stored membership untouched; changing it is a move, with its preview.
 
 In every reading surface an absent `room`, or a membership missing from an
 incomplete snapshot, means unknown. A client must not show it as the lobby.
+
+### Room cleanup
+
+Before preview and again before confirmation, the dashboard requests the
+[conversation list scoped to room cleanup](../protocol/channels.md). The
+server omits an open conversation if a participant's token is revoked and
+the ID is absent from both the agent state and the persistent directory.
+Such a conversation stays in the ordinary list and can still be closed there.
+For the remaining open conversations, unresolved memberships still prevent
+cleanup. The dashboard drops the deleted ID from its cached memberships on
+`agent_deleted`, so a deletion can invalidate an open confirmation even
+when the conversation targets stay the same.
 
 ## Storage and failure
 

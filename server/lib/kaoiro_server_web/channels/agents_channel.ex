@@ -262,7 +262,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
                    status_line_history_too_large
                    session_lifecycle_unavailable
                    missing_room_id unknown_room lobby_protected invalid_room_name
-                   rooms_unavailable room_change_unconfirmed)a
+                   rooms_unavailable room_change_unconfirmed
+                   cleanup_targets_unavailable)a
 
   # session_id charset — mirrors runner/src/sessions.ts SESSION_ID_PATTERN
   # (Claude Code's UUID-shaped JSONL filenames). Validated at this boundary so
@@ -1434,8 +1435,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # isolated so #189's future per-pair permission model can replace it
   # here without touching the view.
   def handle_in("list_conversations", payload, socket) do
-    with :ok <- require_operator(socket, payload, "list_conversations") do
-      {:reply, {:ok, conversations_payload()}, socket}
+    with :ok <- require_operator(socket, payload, "list_conversations"),
+         {:ok, conversations} <- list_conversation_rows(payload) do
+      {:reply, {:ok, conversations_payload(conversations)}, socket}
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end
@@ -2180,10 +2182,34 @@ defmodule KaoiroServerWeb.AgentsChannel do
     bounded_push_map_payload("wrapper_build_info", "builds", builds, "build_info_incomplete")
   end
 
-  defp conversations_payload do
+  defp list_conversation_rows(%{"scope" => "room_cleanup"}) do
+    conversations = ConversationStates.list_for_operator()
+    revoked = TokenDenylist.all()
+    known = MapSet.new(room_visible_agents(:operator))
+
+    rows =
+      Enum.reject(conversations, fn row ->
+        row["status"] == "open" and
+          Enum.any?(row["participants"], fn id ->
+            Map.has_key?(revoked, id) and not MapSet.member?(known, id)
+          end)
+      end)
+
+    {:ok, rows}
+  catch
+    :exit, _ -> {:error, :cleanup_targets_unavailable}
+  end
+
+  defp list_conversation_rows(%{"scope" => _}), do: {:error, :invalid_payload}
+
+  defp list_conversation_rows(_) do
+    {:ok, ConversationStates.list_for_operator()}
+  end
+
+  defp conversations_payload(rows) do
     conversations =
-      ConversationStates.list_for_operator()
-      |> Enum.sort_by(
+      Enum.sort_by(
+        rows,
         fn conversation ->
           {Map.get(conversation, "started_at", ""), Map.get(conversation, "conversation_id", "")}
         end,

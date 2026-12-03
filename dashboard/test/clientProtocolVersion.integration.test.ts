@@ -409,6 +409,22 @@ it("preserves missing hosts diagnostics as unknown and forwards warnings", async
   conn.disconnect();
 });
 
+it("sends room cleanup scope only when requested", async () => {
+  const { conn, ws } = await connectAndJoin();
+  const requests = [
+    conn.listConversations(),
+    conn.listConversations("room_cleanup"),
+  ];
+  await settleSocket();
+  await Promise.all(requests);
+  expect(appFrames(ws).filter(({ event }) => event === "list_conversations")
+    .map(({ payload }) => payload)).toEqual([
+    { version: "0" },
+    { version: "0", scope: "room_cleanup" },
+  ]);
+  conn.disconnect();
+});
+
 describe("client -> server messages carry version (issue #208, ADR-0015)", () => {
   // Every case fires the push first, then advances fake timers with
   // settleSocket() so the auto-ack reply (a fake `setTimeout`) can run

@@ -605,6 +605,55 @@ describe("room cleanup", () => {
     expect(api.sendSessionReset).toHaveBeenCalledExactlyOnceWith("host-a.p", "clear");
   });
 
+  it.each([
+    ["blue", "host-a.p"],
+    ["lobby", "host-x.p"],
+  ])("cleans up %s after an agent with an open conversation is deleted",
+    async (room, agent) => {
+      const h = await setupRoom();
+      const api = captured.api!;
+      const other = room === "blue" ? "host-x.p" : "host-a.p";
+      const orphan = item("orphan", ["host-a.p", "host-b.p"]);
+      const kept = [item("target", [agent]), item("other", [other])];
+      const list = vi.mocked(
+        api.listConversations as KaoiroConnection["listConversations"],
+      );
+      list.mockImplementation(async (scope) =>
+        conversations(scope === "room_cleanup" ? kept : [orphan, ...kept]),
+      );
+
+      h.onAgentDeleted?.("host-b.p");
+      document.querySelector<HTMLButtonElement>(
+        `[data-room="${room}"] button.cleanup`,
+      )!.click();
+      const confirm = () => document.querySelector<HTMLButtonElement>(
+        "dialog[open] button.danger",
+      );
+      await vi.waitFor(() => expect(confirm()).not.toBeNull());
+      confirm()!.click();
+      await vi.waitFor(() => expect(api.sendSessionReset).toHaveBeenCalled());
+      expect(list.mock.calls).toEqual([["room_cleanup"], ["room_cleanup"]]);
+      expect(api.closeConversation).toHaveBeenCalledExactlyOnceWith("target");
+      expect(api.sendSessionReset).toHaveBeenCalledExactlyOnceWith(
+        agent, "clear",
+      );
+    },
+  );
+
+  it("sends nothing if a room member is deleted after preview", async () => {
+    const h = await setupRoom();
+    const api = captured.api!;
+    const dialog = await openRoom();
+    h.onAgentDeleted?.("host-b.p");
+    dialog.querySelector<HTMLButtonElement>("button.danger")!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector(".spawn-notice")?.textContent)
+        .toContain("開き直し");
+    });
+    expect(api.closeConversation).not.toHaveBeenCalled();
+    expect(api.sendSessionReset).not.toHaveBeenCalled();
+  });
+
   it("sends nothing when membership changes after confirmation opens", async () => {
     const h = await setupRoom();
     const api = captured.api!;

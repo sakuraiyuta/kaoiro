@@ -17,6 +17,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     SessionLifecycleEvents,
     SessionResets,
     TestTimeouts,
+    TokenDenylist,
     WorkStore
   }
 
@@ -808,6 +809,77 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       File.rm!(path)
       blue = create_room(operator, "Blue")
       assert {:ok, %{rooms: %{^blue => "Blue"}}} = Rooms.snapshot()
+    end
+  end
+
+  test "cleanup excludes open conversations with a deleted participant", ctx do
+    Process.flag(:trap_exit, true)
+    :ok = AgentDirectory.record(ctx.c, "default", "C")
+    sa = peer(ctx.a)
+    sb = peer(ctx.b)
+    sc = peer(ctx.c)
+    operator = client(:operator)
+    scoped = %{"version" => "0", "scope" => "room_cleanup"}
+
+    {ref, orphan} = send_ia(sa, ctx.a, ctx.b)
+    assert_reply ref, :ok
+    {ref, kept} = send_ia(sb, ctx.b, ctx.c)
+    assert_reply ref, :ok
+
+    unknown = orphan <> "-unproven"
+
+    assert :ok =
+             ConversationStates.record_message(unknown, ctx.b, unknown, "hello", 1, false, true)
+
+    assert_reply push(operator, "list_conversations", scoped), :ok, %{"conversations" => before}
+    assert Enum.any?(before, &(&1["conversation_id"] == orphan and &1["status"] == "open"))
+
+    :ok = close(sa)
+    ref = push(operator, "delete_agent", %{"version" => "0", "agent_id" => ctx.a})
+    assert_reply ref, :ok, %{}, TestTimeouts.purge_reply()
+
+    :ok = close(sc)
+    :ok = AgentStates.delete(ctx.c)
+    assert AgentDirectory.get(ctx.c) != nil
+    revoke = %{"version" => "0", "agent_id" => ctx.c}
+    assert_reply push(operator, "revoke_wrapper_token", revoke), :ok
+
+    assert_reply push(operator, "list_conversations", scoped), :ok, %{"conversations" => cleanup}
+    ids = Enum.map(cleanup, & &1["conversation_id"])
+    refute orphan in ids
+    assert kept in ids
+    assert unknown in ids
+
+    assert_reply push(operator, "list_conversations", %{"version" => "0"}), :ok, %{
+      "conversations" => regular
+    }
+
+    assert Enum.any?(regular, &(&1["conversation_id"] == orphan and &1["status"] == "open"))
+
+    for value <- [nil, false, "", "ROOM_CLEANUP", %{}] do
+      assert_reply push(operator, "list_conversations", %{scoped | "scope" => value}), :error, %{
+        reason: "invalid_payload"
+      }
+    end
+
+    viewer = client(:viewer)
+    assert_reply push(viewer, "list_conversations", scoped), :error, %{reason: "forbidden"}
+  end
+
+  test "cleanup fails closed if the denylist cannot be read" do
+    operator = client(:operator)
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, TokenDenylist)
+
+    try do
+      scoped = %{"version" => "0", "scope" => "room_cleanup"}
+
+      assert_reply push(operator, "list_conversations", scoped), :error, %{
+        reason: "cleanup_targets_unavailable"
+      }
+
+      assert_reply push(operator, "list_conversations", %{"version" => "0"}), :ok
+    after
+      {:ok, _pid} = Supervisor.restart_child(KaoiroServer.Supervisor, TokenDenylist)
     end
   end
 

@@ -3121,7 +3121,7 @@ export interface KaoiroConnection {
    *  event, the caller re-fetches on demand. Entries are defensively
    *  parsed (a malformed entry is dropped, not the whole list). Rejects
    *  on forbidden / transport disconnect / timeout. */
-  listConversations: () => Promise<ConversationList>;
+  listConversations: (scope?: "room_cleanup") => Promise<ConversationList>;
   listSessionEvents: (agentId: string) => Promise<SessionLifecycleEventList>;
   /** Manual conversation close (issue #276): rides the same tombstone +
    *  conversation_closed notification every hard-limit/GC closure
@@ -5572,9 +5572,11 @@ export function connectKaoiro(
       }),
     listSessionEvents: async (agentId) =>
       parseSessionLifecycleReply(await pushAsyncReply(channel, "list_session_events", { agent_id: agentId })),
-    listConversations: () =>
+    listConversations: (scope) =>
       new Promise((resolve, reject) => {
-        pushVersioned(channel, "list_conversations", {})
+        pushVersioned(
+          channel, "list_conversations", scope === undefined ? {} : { scope },
+        )
           .receive("ok", (resp: { conversations?: unknown; conversations_incomplete?: unknown }) => {
             const conversations = parseConversationList(resp?.conversations) as ConversationList;
             Object.defineProperty(conversations, "incomplete", {
