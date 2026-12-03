@@ -56,7 +56,7 @@ is in [ADR-0040](../../adr/0040-context-usage-capability.md#addendum-2026-10-03-
 `AppServerTransport` receives `account/rateLimits/updated` independently of any
 active turn. `AppServerSession` reads account limits once after opening or
 resuming a thread. The host treats that read as native: if it arrives before
-the separate fresh-idle probe finishes, the probe cannot replace it. If it
+the separate startup probe finishes, the probe cannot replace it. If it
 arrives later, the native read replaces the startup snapshot.
 RPC errors, including unauthenticated reads, yield `readStatus=unavailable`
 without erasing notification evidence. Connection failures remain errors.
@@ -67,7 +67,11 @@ when present. Credits, plan, account identity, and opaque backend data are not
 retained. Numeric window conversion is shared with the rollout reader
 (`rollout.ts`).
 
-The fresh-idle probe opens no thread. The Host aborts and awaits it before
+At idle startup, the Host announces any windows read from the resumed rollout.
+If the initial idle has no windows (fresh session, empty or unreadable rollout),
+the wrapper starts a short-lived app-server for one account read. A populated
+rollout skips the probe even if its reset time has passed. An initial prompt
+also skips it. The probe opens no thread. The Host aborts and awaits it before
 creating the app-server session for a turn, so two app-server children never
 initialize one `CODEX_HOME` together. An aborted or unavailable probe leaves
 `rate_limits` absent until a native read supplies them.

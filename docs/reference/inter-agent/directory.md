@@ -427,8 +427,10 @@ value peers read through `list_agents`.
   that the whole tool avoids network requests.
 - A fresh Codex or Claude Code wrapper announces idle immediately, then sends
   another `state_change` when its optional account probe returns usable windows.
-  Thus a zero-turn peer can have a snapshot. The value is not refreshed on an
-  idle timer. Compare `resets_at` (Unix seconds) with current time and stop trusting
+  An idle Codex resume first reads its rollout and uses the same probe when
+  the rollout supplies no windows. Thus a zero-turn peer can have a snapshot.
+  There is no idle refresh timer. Compare `resets_at` with current Unix time
+  in seconds and stop trusting
   `utilization`/`status` after expiry, as specified by the `list_agents` tool
   description.
 - Omit each key until the engine has reported it once. **Absent = unknown**, not

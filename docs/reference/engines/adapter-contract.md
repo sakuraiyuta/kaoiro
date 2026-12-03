@@ -58,9 +58,7 @@ or a new wrapper, and review new adapters against it.
 - Known gaps (2026-12-03): no engine reports context usage before the first
   turn; Antigravity reports neither rate limits
   ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)) nor context
-  usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)); a resumed
-  Codex session whose rollout has no rate limits reports none until its first
-  turn ([#1378](https://github.com/sakuraiyuta/kaoiro/issues/1378)).
+  usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)).
 
 ## SIGTERM handling and process-termination timing
 

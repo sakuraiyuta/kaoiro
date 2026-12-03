@@ -92,27 +92,40 @@ describe("prepareCodexStartup (issue #251)", () => {
     expect(windows).toEqual(new Map([["seven_day", { utilization: 0.23, resets_at: 1790908233 }]]));
   });
 
-  it("fresh idle is immediate and the account snapshot follows before any turn", async () => {
+  const startupSources = ["fresh", "empty rollout", "unreadable rollout"];
+  it.each(startupSources)("%s: idle precedes the account snapshot", async (source) => {
+    const resumeSessionId = source === "fresh" ? undefined : "saved-session";
+    const rollout = vi.fn(async () => {
+      if (source === "unreadable rollout") throw new Error("unreadable");
+      return new Map<CodexRateLimitWindow, CodexRateLimitSnapshot>();
+    });
     const sent: Envelope[] = [];
     const hostStates: Envelope[] = [];
     let release!: (value: Map<CodexRateLimitWindow, CodexRateLimitSnapshot>) => void;
     const pending = new Promise<Map<CodexRateLimitWindow, CodexRateLimitSnapshot>>((resolve) => { release = resolve; });
     const resolver = vi.fn(() => pending);
+    const sendIdle = vi.fn((event: Envelope) => sent.push(event));
     const host = new CodexHost(config, {
       onState: (event) => hostStates.push(event),
       appendSystemPrompt: "p",
+      ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
+      rateLimitResolver: rollout,
       startupRateLimitResolver: resolver,
       now: () => "T",
     });
     await prepareCodexStartup({
-      config, prompt: undefined, resumeSessionId: undefined, host,
-      link: { setSessionId: () => {}, send: (event) => sent.push(event) },
+      config, prompt: undefined, resumeSessionId, host,
+      link: { setSessionId: () => {}, send: sendIdle },
       sidecar: { bind: () => {} }, printState: () => {}, now: () => "T",
     });
     expect(sent).toHaveLength(1);
     expect(sent[0]?.ext).not.toHaveProperty("rate_limits");
     expect(hostStates).toHaveLength(0);
+    expect(rollout).toHaveBeenCalledTimes(resumeSessionId === undefined ? 0 : 1);
     expect(resolver).toHaveBeenCalledTimes(1);
+    expect(sendIdle.mock.invocationCallOrder[0]).toBeLessThan(
+      resolver.mock.invocationCallOrder[0]!,
+    );
     release(new Map([["seven_day", { utilization: 0.19, resets_at: 1790908233 }]]));
     await vi.waitFor(() => expect(hostStates).toHaveLength(1));
     expect(hostStates[0]?.ext.rate_limits).toEqual({ seven_day: { utilization: 0.19, resets_at: 1790908233 } });
@@ -180,6 +193,10 @@ describe("prepareCodexStartup (issue #251)", () => {
       onState: (event) => hostStates.push(event),
       appendSystemPrompt: "p",
       resumeSessionId: "uuid-resume-startup",
+      startupRateLimitResolver: async () => {
+        operations.push("account");
+        return new Map();
+      },
       rateLimitResolver: resolver,
       now: () => "T",
     });
@@ -226,7 +243,9 @@ describe("prepareCodexStartup (issue #251)", () => {
     });
   });
 
-  it("empty startup snapshot は idle を送るが ext.rate_limits を省略する", async () => {
+  it("a failed account read on resume permits the first session", async () => {
+    const account = vi.fn(async () => { throw new Error("unavailable"); });
+    const session = vi.fn(async () => { throw new Error("fixture stopped"); });
     const hostStates: Envelope[] = [];
     const sent: Envelope[] = [];
     const resolver = vi.fn(async () =>
@@ -237,6 +256,8 @@ describe("prepareCodexStartup (issue #251)", () => {
       appendSystemPrompt: "p",
       resumeSessionId: "uuid-resume-empty-startup",
       rateLimitResolver: resolver,
+      startupRateLimitResolver: account,
+      appServerSessionFactory: session,
       now: () => "T",
     });
 
@@ -255,5 +276,30 @@ describe("prepareCodexStartup (issue #251)", () => {
     expect(hostStates).toEqual([]);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.ext).not.toHaveProperty("rate_limits");
+    expect(account).toHaveBeenCalledTimes(1);
+    const running = host.run("first turn");
+    try {
+      await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(1));
+      expect(host.statusSnapshot()).not.toHaveProperty("rate_limits");
+    } finally {
+      host.close();
+      await running;
+    }
+  });
+
+  it("skips the startup probe on resume with an initial prompt", async () => {
+    const account = vi.fn(async () => new Map());
+    const resumeSessionId = "saved-session";
+    const host = new CodexHost(config, {
+      appendSystemPrompt: "p", onState: () => {}, resumeSessionId,
+      rateLimitResolver: async () => new Map(), startupRateLimitResolver: account,
+    });
+    await prepareCodexStartup({
+      config, prompt: "first turn", resumeSessionId, host,
+      link: { setSessionId: () => {}, send: () => {} },
+      sidecar: { bind: () => {} }, printState: () => {}, now: () => "T",
+    });
+    expect(account).not.toHaveBeenCalled();
+    host.close();
   });
 });

@@ -43,7 +43,7 @@ export async function prepareCodexStartup(
     );
     context.printState(idle);
     context.link.send(idle);
-    if (context.resumeSessionId === undefined) {
+    if (idle.ext.rate_limits === undefined) {
       void context.host.probeAccountRateLimits?.();
     }
   }
