@@ -11,8 +11,10 @@ Current implementation contracts, extracted from the package README. The
 [ADR-0058](../../adr/0058-codex-app-server-turn-steer.md) retains the decisions and staged authorization.
 Measured coverage and limits are in the [evidence record](../../evidence/codex-app-server/stage1-compatibility.md).
 
-`AppServerRpc` resolves the native executable from the installed, pinned Codex
-package. One continuous JSONL reader routes responses and notifications,
+`AppServerRpc` runs the configured `engineExecutable` when one is given (the
+runner's `engine_executable`, used by both the session and the startup
+rate-limit probe); otherwise it resolves the native executable from the
+installed, pinned Codex package. One continuous JSONL reader routes responses and notifications,
 retaining split UTF-8 and a final unterminated frame. Child exit does not end
 routing before stdout drains. Events arriving before a start response are
 retained until its turn id is known; unrelated thread/turn notifications do
