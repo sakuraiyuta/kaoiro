@@ -66,7 +66,10 @@ it("declares a bounded catalog and rejects extra verb arguments", async () => {
   }
 });
 
-async function start(model?: string, fault?: string) {
+async function start(
+  model?: string, fault?: string,
+  modelSource = model === undefined ? undefined : "config",
+) {
   const { root, settings, checkpoint } = setup(fault);
   vi.stubEnv("KAOIRO_AGENT", "parent");
   vi.stubEnv("KAOIRO_TEST_SECRET", "do-not-inherit");
@@ -84,7 +87,7 @@ async function start(model?: string, fault?: string) {
     transition_id: "launch",
     recovery_checkpoint_path: checkpoint,
     ...(model === undefined ? {} : { model }),
-    model_source: "config",
+    ...(modelSource === undefined ? {} : { model_source: modelSource }),
   }), { mode: 0o600 });
   const before = new Set(process.listeners("SIGTERM"));
   const run = runOpenCodeCli(["--settings", settings, "run", launch]);
@@ -200,6 +203,8 @@ it("restores the configured default after Stop with no explicit model", async ()
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
   const prior = await start();
   await prior.ready();
+  expect(prior.events().find(frame => frame.type === "state_change")?.ext)
+    .toMatchObject({ effective: { model: "local/first", model_source: "config" } });
   prior.server.push("instruction", { version: "0", text: "before stop" });
   await vi.waitFor(() => expect(prior.events().some(
     frame => frame.type === "result",
@@ -207,7 +212,7 @@ it("restores the configured default after Stop with no explicit model", async ()
   const snapshot = JSON.parse(readFileSync(prior.checkpoint, "utf8"));
   prior.stop();
   await expect(prior.outcome).resolves.toBeUndefined();
-  const restored = await start();
+  const restored = await start(undefined, undefined, "config");
   await restored.ready();
   expect(restored.events().find(frame => frame.type === "state_change")?.ext)
     .toMatchObject({ effective: { model: "local/first", model_source: "config" } });
@@ -220,6 +225,62 @@ it("restores the configured default after Stop with no explicit model", async ()
   const checkpoint = JSON.parse(readFileSync(restored.checkpoint, "utf8"));
   expect(checkpoint.state).toBe("live");
   expect(checkpoint.session_id).not.toBe(snapshot.session_id);
+});
+
+it("delivers a synchronous peer reply during an inbound turn", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { root, server, events, ready } = await start();
+  await ready();
+  const peer = (turn_number: number, kind: string, body: string) => {
+    server.push("envelope", {
+      version: "0", type: "inter_agent_message", state: "waiting_input",
+      agent_id: "fixture.peer", display_name: "Peer",
+      persona: { id: "default", name: "Default", sprite_set: "default" },
+      ts: new Date().toISOString(),
+      payload: {
+        to: "fixture.openc", conversation_id: "fixture-wait",
+        turn_number, kind, body, new_conversation: turn_number === 1,
+        owner: { kind: "user", id: "operator" },
+        meta: { done: false, propose_next: "" },
+      },
+    });
+  };
+  peer(1, "request", "fixture asks for a reply");
+  await vi.waitFor(() => expect(events().find(
+    frame => frame.type === "inter_agent_message",
+  )?.payload).toMatchObject({
+    conversation_id: "fixture-wait", turn_number: 2, body: "fixture question",
+  }));
+  peer(3, "response", "fixture reply");
+  peer(4, "request", "fixture next ordinary message");
+  await vi.waitFor(() => expect(events().find(
+    frame => frame.type === "result",
+  )).toBeDefined(), { timeout: 3000 });
+  expect(events().find(frame => frame.type === "result")?.payload)
+    .toMatchObject({ is_error: false, text: "fixture reply" });
+  await vi.waitFor(() => expect(events().filter(
+    frame => frame.type === "result",
+  )).toHaveLength(2));
+  const prompts = readFileSync(join(root, "events"), "utf8");
+  expect(prompts).toContain("fixture next ordinary message");
+  expect(prompts).not.toContain("fixture reply");
+});
+
+it("queues an early-tagged instruction as an ordinary text turn", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const send = vi.spyOn(OpenCodeHost.prototype, "send");
+  const { server, events, ready } = await start();
+  await ready();
+  server.push("instruction", {
+    version: "0", text: "fixture queued instruction", delivery_intent: "early",
+  });
+  server.push("instruction", { version: "0", text: "ordinary witness" });
+  await vi.waitFor(() => expect(events().some(frame =>
+    frame.type === "log" && frame.payload.text === "ordinary witness",
+  )).toBe(true));
+  expect(send.mock.calls.map(([text]) => text)).toEqual([
+    "fixture queued instruction", "ordinary witness",
+  ]);
 });
 
 it("stops when a failed first prompt leaves an empty session to fork", async () => {

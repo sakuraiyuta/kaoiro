@@ -117,6 +117,7 @@ async function run(settings: Settings, path: string): Promise<void> {
   });
 
   let inbound = Promise.resolve();
+  let turnSettled = Promise.resolve();
   const onIncoming = async (envelope: Envelope) => {
     await readyToPrompt;
     if (!host || host.closed) return;
@@ -132,21 +133,26 @@ async function run(settings: Settings, path: string): Promise<void> {
     const token = randomUUID();
     const id = String(envelope.payload.conversation_id);
     deliveries.set(token, envelope);
-    interAgent.notePendingInjection(envelope, token);
-    let failure: string | undefined;
-    try {
-      await host.enqueue(formatInboundMessage(envelope, {
-        mode: disposition.mode,
-      }), token, false, () => onTurnStart({ turnToken: token }));
-    } catch {
-      failure = "OpenCode did not complete the peer turn";
-    } finally {
+    let started = false;
+    const settle = (failed: boolean) => {
       deliveries.delete(token);
-      for (const notice of interAgent.resolveTurnEnd(token, [id],
-        failure ? classifyInterAgentError({ detail: failure }) : undefined)) {
+      if (failed && !started) interAgent.notePendingInjection(envelope, token);
+      const error = failed ? classifyInterAgentError({
+        detail: "OpenCode did not complete the peer turn",
+      }) : undefined;
+      for (const notice of interAgent.resolveTurnEnd(token, [id], error)) {
         send(notice);
       }
-    }
+    };
+    // The host queues prompts in order. Keep reply intake independent of
+    // that queue, since a running prompt can be waiting for a peer reply.
+    turnSettled = host.enqueue(formatInboundMessage(envelope, {
+      mode: disposition.mode,
+    }), token, false, () => {
+      started = true;
+      interAgent.notePendingInjection(envelope, token);
+      onTurnStart({ turnToken: token });
+    }).then(() => settle(false), () => settle(true)).catch(() => {});
   };
 
   const link = new ServerLink(config.server_url, config.agent_id,
@@ -170,9 +176,9 @@ async function run(settings: Settings, path: string): Promise<void> {
         receivePersona();
         ready();
       },
-      onInstruction: (text, attachments, intent) => {
+      onInstruction: (text, attachments) => {
         void readyToPrompt.then(() => {
-          if (intent === "early" || !host || host.closed) return;
+          if (!host || host.closed) return;
           return host.send(text, attachments);
         }).catch(() => {});
       },
@@ -221,6 +227,7 @@ async function run(settings: Settings, path: string): Promise<void> {
     permission.close();
     interAgent.close();
     await inbound;
+    await turnSettled;
     try {
       if (!disconnected) {
         let deadline: NodeJS.Timeout | undefined;

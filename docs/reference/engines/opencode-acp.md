@@ -41,8 +41,9 @@ a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184
 ```
 
 Use OpenCode's native v2 provider configuration in the second file.
-Each enabled provider in that file needs an explicit HTTP loopback
-`settings.baseURL` and a declared `models` map. Restrict native
+Every provider in that file needs an explicit loopback HTTP
+`settings.baseURL`, even when its use is denied by policy. Each model in
+the wrapper catalog must appear in its provider's `models` map. Restrict native
 `provider.use` to the listed local providers. Set a deliberate native
 permission policy for the trusted workspace, including `ask` for any
 tool use you want the operator to confirm. OpenCode can still read project

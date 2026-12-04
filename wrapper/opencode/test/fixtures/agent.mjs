@@ -110,6 +110,19 @@ for await (const line of createInterface({ input: process.stdin })) {
     const text = params.prompt[0].text;
     if (params.sessionId !== sid) throw new Error("wrong prompt session");
     mark(text);
+    if (text.includes("fixture asks for a reply")) {
+      const { result } = await mcp("tools/call", {
+        name: "send_to_agent", _meta: origin(sid),
+        arguments: {
+          to: "fixture.peer", kind: "query", body: "fixture question",
+          conversation_id: "fixture-wait", wait_for_response: true,
+          timeout_ms: 1500,
+        },
+      });
+      const answer = JSON.parse(result?.content?.[0]?.text ?? "{}");
+      finish(id, answer.reply?.payload.body ?? "peer reply missing");
+      continue;
+    }
     if (text === "empty") {
       empty = true;
       output({ id, error: { code: -32602, message: "fixture prompt error" } });
