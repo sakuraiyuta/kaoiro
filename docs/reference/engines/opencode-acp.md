@@ -6,10 +6,10 @@ last_updated: 2026-12-05
 
 # OpenCode external ACP engine
 
-OpenCode runs as an opt-in text engine on Linux. The runner starts a
+OpenCode runs as an opt-in text engine on Linux x64. The runner starts a
 checkout-built wrapper, which joins kaoiro and starts one supervised
-`opencode acp` child. Use OpenCode 2.4.3 for this integration. The
-wrapper and its workspace libraries must come from the same commit.
+`opencode acp` child. The wrapper and its workspace libraries must come
+from the same commit.
 
 ## Build and register
 
@@ -20,6 +20,14 @@ Run `pnpm install --frozen-lockfile` at the checkout root, then
 Create a wrapper settings JSON file. Supply absolute paths and a static
 catalog. The configured default must appear in that catalog and must agree
 with `model` in the OpenCode configuration.
+
+Set `executable` to the OpenCode 2.4.3 Linux x64 binary from
+`@opencode/cli-linux-x64@2.4.3`. Store it in a trusted, immutable
+installation path. The wrapper verifies its SHA-256 before launching it:
+
+```text
+a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184
+```
 
 ```json
 {
@@ -68,11 +76,19 @@ for the limits on `describe` and the private launch file.
 The wrapper adds kaoiro's personality prompt as a private OpenCode
 instruction file. It starts with a per-member home and XDG directories,
 passes the managed-agent marker, and uses authenticated HTTP MCP on
-loopback. It serves `send_to_agent`, `list_agents`, and `whoami`.
-Inter-agent delivery is normal/legacy. A call admitted for one turn cannot
-reuse a newer turn's signal; the wrapper refuses an expired call or an
-unjoined channel before pushing. There is no reply-basis v1 support.
-A native tool's final status and the receiver's acceptance are separate.
+loopback. It serves `send_to_agent`, `list_agents`, and `whoami` with
+normal inter-agent delivery. OpenCode supplies a native session ID with
+each MCP call. For peer sends, the wrapper requires the current turn's
+ID and checks that the turn and server connection are still active
+before pushing. A native tool's final status and the receiver's
+acceptance are separate.
+
+The first turn uses the initial native session. Each later turn uses a
+fresh fork of the private conversation, retaining its history and model.
+The wrapper deletes the superseded private session after recording the
+new ID locally. The copy takes longer as the conversation grows. An
+interrupt during this preparation skips the pending prompt. A failed
+handoff stops the wrapper. Use fresh Restore to start again.
 
 A disconnected member can be restored under the same kaoiro agent ID,
 with a fresh OpenCode session and its saved launch model. Native
@@ -86,10 +102,11 @@ Startup reports the confirmed model, source and working directory.
 This local provider has no measured account rate limit or reliably
 reported context-window snapshot. Engine-neutral permission intent is
 unavailable for external engines; native per-tool decisions still use
-the permission dialog. The OpenCode wrapper's startup window is 30 seconds
-after join, the per-tool approval window is 60 seconds, and the inactivity
-watchdog is 30 minutes with a 3-second cancel grace. It closes the child
-and ToolHost on stop or loss of the server connection.
+the permission dialog. Startup has 30 seconds after join. Each turn
+handoff has a separate 30-second deadline. The per-tool approval window
+is 60 seconds, and the inactivity watchdog is 30 minutes with a
+3-second cancel grace. It closes the child and ToolHost on stop or loss
+of the server connection.
 
 For the release procedure, classify this wrapper and its shared transport
 changes as TL. Engines affected: all. B5: plain shell only.

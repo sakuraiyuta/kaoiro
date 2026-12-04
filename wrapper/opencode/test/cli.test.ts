@@ -1,20 +1,27 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
 import { runOpenCodeCli } from "../src/cli.js";
+import { OpenCodeHost } from "../src/host.js";
+import * as nativeSettings from "../src/settings.js";
+import { RecoveryReporter } from "@kaoiro/wrapper-core";
 import { describe, readSettings } from "../src/settings.js";
 import type { Envelope } from "@kaoiro/protocol";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
   for (const clean of cleanups.splice(0).reverse()) await clean();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
-function setup() {
+function setup(fault?: string) {
   const root = mkdtempSync(join(tmpdir(), "opencode-test-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const fixture = readFileSync(new URL("./fixtures/agent.mjs", import.meta.url));
@@ -34,6 +41,8 @@ function setup() {
     ],
   }));
   writeFileSync(config, JSON.stringify({
+    fixture: root,
+    fixtureFault: fault,
     model: "local/first",
     providers: { local: {
       settings: { baseURL: "http://127.0.0.1:11434/v1" },
@@ -57,8 +66,8 @@ it("declares a bounded catalog and rejects extra verb arguments", async () => {
   }
 });
 
-it("joins, hydrates and admits the real ToolHost call only on allow", async () => {
-  const { root, settings, checkpoint } = setup();
+async function start(model?: string, fault?: string) {
+  const { root, settings, checkpoint } = setup(fault);
   vi.stubEnv("KAOIRO_AGENT", "parent");
   vi.stubEnv("KAOIRO_TEST_SECRET", "do-not-inherit");
   const server = await phoenixLoopback(
@@ -74,20 +83,51 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
     server_token: "test-wrapper-token",
     transition_id: "launch",
     recovery_checkpoint_path: checkpoint,
-    model: "local/second",
+    ...(model === undefined ? {} : { model }),
     model_source: "config",
   }), { mode: 0o600 });
+  const before = new Set(process.listeners("SIGTERM"));
   const run = runOpenCodeCli(["--settings", settings, "run", launch]);
   const outcome = run.catch(error => error as Error);
-  cleanups.push(async () => { await server.close(); await outcome; });
+  const shutdown = () => process.listeners("SIGTERM").find(fn => !before.has(fn));
+  cleanups.push(async () => {
+    shutdown()?.("SIGTERM");
+    await outcome;
+    await server.close();
+  });
   await vi.waitFor(() => expect(server.joins).toBe(1));
   server.push("persona_prompt", { version: "0", prompt: "Persona marker" });
-  await vi.waitFor(() => expect(server.received.some(
-    frame => frame.event === "history_replay_complete",
-  )).toBe(true));
   const events = () => server.received.flatMap(
     frame => frame.event === "envelope" ? [frame.payload as unknown as Envelope] : [],
   );
+  return {
+    root, checkpoint, server, events, outcome,
+    ready: () => vi.waitFor(() => expect(server.received.some(
+      frame => frame.event === "history_replay_complete",
+    )).toBe(true)),
+    stop() {
+      const stop = shutdown();
+      if (!stop) throw new Error("wrapper shutdown handler unavailable");
+      stop("SIGTERM");
+    },
+  };
+}
+
+it("rejects an unpinned executable on the default startup path", async () => {
+  const { root, events, outcome, ready } = await start();
+  const result = await Promise.race([outcome, ready().then(() => "ready")]);
+  expect(result).toMatchObject({
+    message: "OpenCode executable does not match the pinned SHA-256",
+  });
+  expect(existsSync(join(root, "events"))).toBe(false);
+  expect(events().filter(frame => frame.state === "waiting_input")).toEqual([]);
+});
+
+it("joins, hydrates and admits the real ToolHost call only on allow", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { root, checkpoint, server, events, outcome, ready } =
+    await start("local/second");
+  await ready();
   expect(server.received.filter(frame => frame.event.startsWith("history_"))
     .map(frame => [frame.event, frame.payload.replay_id])).toEqual([
     ["history_reset", "replay"], ["history_replay_complete", "replay"],
@@ -97,7 +137,7 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
   expect(JSON.parse(readFileSync(checkpoint, "utf8"))).toEqual({
     version: 1, state: "unbound",
   });
-  for (const [i, allow] of [false, true].entries()) {
+  for (const [i, allow] of [false, true, true, true].entries()) {
     server.push("instruction", { version: "0", text: "permission" });
     await vi.waitFor(() => expect(events().filter(
       frame => frame.type === "permission_request",
@@ -110,26 +150,143 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
       frame => frame.type === "result",
     )).toHaveLength(i + 1));
     expect(events().filter(frame => frame.type === "inter_agent_message"))
-      .toHaveLength(allow ? 1 : 0);
+      .toHaveLength(i);
     expect(events().filter(frame => frame.type === "result")[i]?.payload.is_error)
       .toBe(!allow);
   }
+  const nativeEvents = () => readFileSync(join(root, "events"), "utf8").trim()
+    .split("\n");
+  expect(nativeEvents().filter(event => event === "delete")).toHaveLength(3);
+  const interrupt = vi.spyOn(OpenCodeHost.prototype, "interrupt");
+  const hold = join(root, "hold");
+  writeFileSync(hold, "");
+  cleanups.push(() => { if (existsSync(hold)) unlinkSync(hold); });
+  server.push("instruction", { version: "0", text: "suppress this prompt" });
+  await vi.waitFor(() => expect(nativeEvents().at(-1)).toBe("fork"));
+  server.push("interrupt", { version: "0" });
+  await vi.waitFor(() => expect(interrupt).toHaveBeenCalledOnce());
+  unlinkSync(hold);
+  await vi.waitFor(() => {
+    expect(events().filter(frame => frame.type === "result")).toHaveLength(5);
+    expect(events().filter(frame => frame.type === "result").at(-1)?.ext)
+      .toMatchObject({ interrupted: true });
+  });
+  expect(nativeEvents()).not.toContain("suppress this prompt");
+  expect(nativeEvents()).not.toContain("cancel-rpc");
+  expect(nativeEvents().filter(event => event === "delete")).toHaveLength(4);
+
   server.push("instruction", { version: "0", text: "cancel" });
-  await vi.waitFor(() => expect(events().some(
-    frame => frame.type === "log" && frame.payload.text === "cancel",
-  )).toBe(true));
+  await vi.waitFor(() => expect(nativeEvents().at(-1)).toBe("cancel"));
   server.push("interrupt", { version: "0" });
   await vi.waitFor(() => {
+    expect(events().filter(frame => frame.type === "result")).toHaveLength(6);
     expect(events().filter(frame => frame.type === "result").at(-1)?.ext)
       .toMatchObject({ interrupted: true });
   });
   expect(events().every(frame => frame.session_id === undefined)).toBe(true);
   expect(process.env.KAOIRO_AGENT).toBe("parent");
   expect(JSON.parse(readFileSync(checkpoint, "utf8"))).toMatchObject({
-    state: "live", session_id: "native-fixture-id",
+    state: "live", session_id: expect.any(String),
   });
-  server.drop();
+  expect(nativeEvents().filter(event => event === "delete")).toHaveLength(5);
+  expect(nativeEvents().at(-1)).toBe("cancel-rpc");
+  server.closeNormally();
   await expect(outcome).resolves.toMatchObject({
     message: "OpenCode server connection lost",
   });
 }, 15_000);
+
+it("restores the configured default after Stop with no explicit model", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const prior = await start();
+  await prior.ready();
+  prior.server.push("instruction", { version: "0", text: "before stop" });
+  await vi.waitFor(() => expect(prior.events().some(
+    frame => frame.type === "result",
+  )).toBe(true));
+  const snapshot = JSON.parse(readFileSync(prior.checkpoint, "utf8"));
+  prior.stop();
+  await expect(prior.outcome).resolves.toBeUndefined();
+  const restored = await start();
+  await restored.ready();
+  expect(restored.events().find(frame => frame.type === "state_change")?.ext)
+    .toMatchObject({ effective: { model: "local/first", model_source: "config" } });
+  restored.server.push("instruction", { version: "0", text: "fresh prompt" });
+  await vi.waitFor(() => {
+    const result = restored.events().find(frame => frame.type === "result");
+    expect(result?.payload).toMatchObject({ text: "local/first:Persona marker" });
+    expect(result?.agent_id).toBe("fixture.openc");
+  });
+  const checkpoint = JSON.parse(readFileSync(restored.checkpoint, "utf8"));
+  expect(checkpoint.state).toBe("live");
+  expect(checkpoint.session_id).not.toBe(snapshot.session_id);
+});
+
+it("stops when a failed first prompt leaves an empty session to fork", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { root, checkpoint, server, events, outcome, ready } = await start();
+  await ready();
+  server.push("instruction", { version: "0", text: "empty" });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({ is_error: true }));
+  const record = JSON.parse(readFileSync(checkpoint, "utf8"));
+  expect(record).toEqual({
+    version: 1, state: "unbound", candidate_id: expect.any(String),
+  });
+  server.push("instruction", { version: "0", text: "no fallback" });
+  await expect(outcome).resolves.toMatchObject({
+    message: "OpenCode session handoff failed",
+  });
+  expect(readFileSync(join(root, "events"), "utf8")).toBe("spawn\nempty\nfork\n");
+  expect(JSON.parse(readFileSync(checkpoint, "utf8"))).toEqual(record);
+});
+
+it("requires both native session capabilities before readiness", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { outcome, events } = await start(undefined, "capability");
+  await expect(outcome).resolves.toMatchObject({
+    message: "OpenCode requires ACP v1, HTTP MCP, fork and delete",
+  });
+  expect(events().some(frame => frame.state === "waiting_input")).toBe(false);
+});
+
+it.each(["id", "model", "delete"])(
+  "stops before prompting when the fork fails its %s check", async (fault) => {
+    vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+    const { root, server, events, outcome, ready } = await start(undefined, fault);
+    await ready();
+    server.push("instruction", { version: "0", text: "first" });
+    await vi.waitFor(() => expect(events().some(f => f.type === "result")).toBe(true));
+    server.push("instruction", { version: "0", text: "do not prompt" });
+    await expect(outcome).resolves.toMatchObject({
+      message: "OpenCode session handoff failed",
+    });
+    const expected = "spawn\nfirst\nfork\n" + (fault === "delete" ? "delete\n" : "");
+    expect(readFileSync(join(root, "events"), "utf8")).toBe(expected);
+    expect(events().some(frame => frame.type === "inter_agent_message")).toBe(false);
+  },
+);
+
+it.each([["observe", "live"], ["confirm", "unbound"]] as const)(
+  "keeps post-input recovery blocked when the fork cannot %s",
+  async (method, state) => {
+    vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+    const { root, checkpoint, server, events, outcome, ready } = await start();
+    await ready();
+    server.push("instruction", { version: "0", text: "first" });
+    await vi.waitFor(() => expect(events().some(f => f.type === "result")).toBe(true));
+    const write = RecoveryReporter.prototype[method];
+    vi.spyOn(RecoveryReporter.prototype, method).mockImplementationOnce(
+      function (this: RecoveryReporter, id: string, personaDelivered?: boolean) {
+        mkdirSync(checkpoint + ".tmp");
+        return write.call(this, id, personaDelivered);
+      },
+    );
+    server.push("instruction", { version: "0", text: "do not prompt" });
+    await expect(outcome).resolves.toMatchObject({ exitCode: 79 });
+    const record = JSON.parse(readFileSync(checkpoint, "utf8"));
+    expect(record.state).toBe(state);
+    expect(typeof (record.candidate_id ?? record.session_id)).toBe("string");
+    expect(readFileSync(join(root, "events"), "utf8")).toBe("spawn\nfirst\nfork\n");
+  },
+);

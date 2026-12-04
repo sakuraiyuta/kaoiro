@@ -1,7 +1,27 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  createReadStream, mkdirSync, readFileSync, writeFileSync,
+} from "node:fs";
+import { stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { EngineModelInfo } from "@kaoiro/protocol";
 import { withAgentMarker } from "@kaoiro/agent-common";
+
+const executableSha256 =
+  "a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184";
+
+export async function verifyExecutable(path: string, signal: AbortSignal) {
+  if (!(await stat(path)).isFile()) {
+    throw new Error("OpenCode executable must be a regular file");
+  }
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path, { signal })) {
+    hash.update(chunk);
+  }
+  if (hash.digest("hex") !== executableSha256) {
+    throw new Error("OpenCode executable does not match the pinned SHA-256");
+  }
+}
 
 export interface Settings {
   executable: string;

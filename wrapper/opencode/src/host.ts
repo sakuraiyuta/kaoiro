@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import type * as acp from "@agentclientprotocol/sdk";
+import * as acp from "@agentclientprotocol/sdk";
 import {
   clipText, makeLog, makeResult, makeStateChange,
   type EngineAdapter, type Envelope, type KaoiroState,
@@ -10,7 +10,7 @@ import { connectAcp } from "@kaoiro/agent-common/dist/acp/connection.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { TurnWatchdog, type RecoveryReporter } from "@kaoiro/wrapper-core";
 import { OpenCodeProcess } from "./process.js";
-import type { Settings } from "./settings.js";
+import { verifyExecutable, type Settings } from "./settings.js";
 
 interface Options {
   config: WrapperConfig;
@@ -28,6 +28,7 @@ interface Options {
 
 interface Turn {
   token: string;
+  nativeId: string;
   controller: AbortController;
   text: string;
   toolFailed: boolean;
@@ -41,6 +42,9 @@ export class OpenCodeHost implements EngineAdapter {
   #pending: PendingPermissionExt | null = null;
   #failure: Error | undefined;
   #active: Turn | undefined;
+  #preparing: AbortController | undefined;
+  #prompted = false;
+  readonly #nativeIds = new Set<string>();
   #chain: Promise<void> = Promise.resolve();
   #model: string | undefined;
   #revision = 0;
@@ -110,7 +114,7 @@ export class OpenCodeHost implements EngineAdapter {
       clearTimeout(startupTimer);
       if (this.closed) return;
       this.publish("waiting_input");
-      if (prompt) void this.send(prompt);
+      if (prompt) void this.send(prompt).catch(() => {});
       this.options.ready();
       if (!this.closed) await once(this.#lifetime.signal, "abort");
     } catch (error) {
@@ -127,8 +131,15 @@ export class OpenCodeHost implements EngineAdapter {
   async #start(): Promise<void> {
     if (this.closed) return;
     const { tools, cwd, settings, persona, config } = this.options;
+    await verifyExecutable(settings.executable, this.#lifetime.signal);
+    if (this.closed) return;
     const toolHost = await ToolHost.listen(tools, {
-      turnSignal: () => this.#active?.controller.signal ?? null,
+      turnSignal: (name, meta) => {
+        const turn = this.#active;
+        if (!turn || (name === "send_to_agent" &&
+            meta?.["ai.opencode/sessionID"] !== turn.nativeId)) return null;
+        return turn.controller.signal;
+      },
     });
     if (this.closed) {
       toolHost.close();
@@ -154,25 +165,76 @@ export class OpenCodeHost implements EngineAdapter {
     this.#session = session;
     const capabilities = await session.initialize();
     if (this.closed) return;
+    const agent = capabilities.agentCapabilities;
     if (capabilities.protocolVersion !== 1 ||
-        capabilities.agentCapabilities?.mcpCapabilities?.http !== true) {
-      throw new Error("OpenCode does not offer ACP v1 and HTTP MCP");
+        agent?.mcpCapabilities?.http !== true ||
+        !agent.sessionCapabilities?.fork || !agent.sessionCapabilities.delete) {
+      throw new Error("OpenCode requires ACP v1, HTTP MCP, fork and delete");
     }
     await session.newSession(cwd, [toolHost.mcpServer()]);
     if (this.closed) return;
-    if (!session.sessionId) throw new Error("OpenCode omitted its session ID");
+    if (!session.sessionId?.trim()) {
+      throw new Error("OpenCode omitted its session ID");
+    }
+    this.#nativeIds.add(session.sessionId);
     const selected = config.model ?? settings.defaultModel;
+    await this.#checkModel(session, selected, config.model !== undefined);
+    if (this.closed) return;
+    await toolHost.listed(30_000);
+    if (this.closed) return;
+    this.#model = selected;
+  }
+
+  async #checkModel(session: AcpSession, selected: string, set: boolean) {
     const readModel = () => session.configOptions?.find(
       (option) => option.id === "model" && option.type === "select",
     )?.currentValue;
-    if (config.model && readModel() !== selected) {
+    if (set && readModel() !== selected) {
       await session.setConfigOption("model", selected);
     }
     if (this.closed) return;
     if (readModel() !== selected) throw new Error("OpenCode model mismatch");
-    await toolHost.listed(30_000);
-    if (this.closed) return;
-    this.#model = selected;
+  }
+
+  async #fork(session: AcpSession, predecessor: string): Promise<string> {
+    const timer = setTimeout(
+      () => this.fail("OpenCode session handoff timed out"), 30_000,
+    );
+    try {
+      const { cwd, recovery } = this.options;
+      const toolHost = this.#toolHost;
+      const selected = this.#model;
+      if (!toolHost || !selected) throw new Error("OpenCode is not ready");
+      const fork = await session.connection.agent.request(
+        acp.methods.agent.session.fork,
+        { sessionId: predecessor, cwd, mcpServers: [toolHost.mcpServer()] },
+      );
+      this.#lifetime.signal.throwIfAborted();
+      const id = fork.sessionId;
+      if (!id.trim() || this.#nativeIds.has(id)) {
+        throw new Error("OpenCode fork returned an invalid session ID");
+      }
+      session.sessionId = id;
+      session.configOptions = fork.configOptions ?? undefined;
+      await this.#checkModel(session, selected, true);
+      this.#lifetime.signal.throwIfAborted();
+      if (!recovery.observe(id) || !recovery.confirm(id)) {
+        throw recovery.failure ?? new Error("OpenCode checkpoint refused");
+      }
+      await session.connection.agent.request(
+        acp.methods.agent.session.delete, { sessionId: predecessor },
+      );
+      this.#lifetime.signal.throwIfAborted();
+      this.#nativeIds.add(id);
+      this.#confirmed = true;
+      return id;
+    } catch {
+      this.fail("OpenCode session handoff failed");
+      throw this.options.recovery.failure ?? this.#failure ??
+        new Error("OpenCode session handoff stopped");
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   send(text: string, attachments?: string[]): Promise<void> {
@@ -196,38 +258,35 @@ export class OpenCodeHost implements EngineAdapter {
     const session = this.#session;
     const id = session?.sessionId;
     if (this.closed || !session || !id) throw new Error("OpenCode unavailable");
-    const turn = { token, controller: new AbortController(), text: "", toolFailed: false };
-    this.#active = turn;
+    const turn: Turn = {
+      token, nativeId: id, controller: new AbortController(),
+      text: "", toolFailed: false,
+    };
+    this.#preparing = turn.controller;
     this.publish("thinking");
     if (operator) this.#log("user", text);
-    this.#watchdog.start(token);
 
     let failure: string | undefined;
     let cancelled = false;
     try {
-      const { recovery } = this.options;
-      if (!this.#confirmed && !recovery.observe(id)) {
-        throw recovery.failure ?? new Error("OpenCode checkpoint refused");
-      }
-      const prompt = session.prompt(text);
-      onStart?.();
-      const { stopReason } = await prompt;
-      if (this.closed) failure = "opencode_disconnected";
-      else if (stopReason === "cancelled" || turn.controller.signal.aborted) {
+      if (this.#prompted) turn.nativeId = await this.#fork(session, id);
+      this.#lifetime.signal.throwIfAborted();
+      this.#preparing = undefined;
+      if (turn.controller.signal.aborted) {
         cancelled = true;
-      } else if (stopReason !== "end_turn" || turn.toolFailed) {
-        failure = turn.toolFailed ? "opencode_tool_failed" : "opencode_incomplete";
-      } else if (!this.#confirmed) {
-        if (!recovery.confirm(id)) {
-          throw recovery.failure ?? new Error("OpenCode checkpoint refused");
-        }
-        this.#confirmed = true;
+      } else {
+        this.#active = turn;
+        this.#watchdog.start(token);
+        failure = await this.#runPrompt(session, turn, text, onStart);
+        cancelled = !this.closed && turn.controller.signal.aborted;
       }
     } catch {
+      cancelled = this.#preparing?.signal.aborted ?? false;
       failure = "opencode_prompt_failed";
       if (this.options.recovery.failure) this.close();
     } finally {
       turn.controller.abort();
+      this.#preparing = undefined;
       this.#active = undefined;
       this.#watchdog.end(token);
       clearTimeout(this.#cancelTimer);
@@ -244,6 +303,28 @@ export class OpenCodeHost implements EngineAdapter {
     if (failure || cancelled) throw new Error(failure ?? "opencode_cancelled");
   }
 
+  async #runPrompt(
+    session: AcpSession, turn: Turn, text: string, onStart?: () => void,
+  ): Promise<string | undefined> {
+    const { recovery } = this.options;
+    if (!this.#confirmed && !recovery.observe(turn.nativeId)) {
+      throw recovery.failure ?? new Error("OpenCode checkpoint refused");
+    }
+    this.#prompted = true;
+    const prompt = session.prompt(text);
+    onStart?.();
+    const { stopReason } = await prompt;
+    if (this.closed) return "opencode_disconnected";
+    if (stopReason === "cancelled") turn.controller.abort();
+    if (turn.controller.signal.aborted) return;
+    if (turn.toolFailed) return "opencode_tool_failed";
+    if (stopReason !== "end_turn") return "opencode_incomplete";
+    if (!this.#confirmed && !recovery.confirm(turn.nativeId)) {
+      throw recovery.failure ?? new Error("OpenCode checkpoint refused");
+    }
+    this.#confirmed = true;
+  }
+
   #log(kind: "user" | "assistant" | "system", text: string): void {
     this.options.send(makeLog(this.options.config, this.state,
       new Date().toISOString(), { kind, text: clipText(text).text }));
@@ -252,7 +333,7 @@ export class OpenCodeHost implements EngineAdapter {
   #update(message: acp.SessionNotification): void {
     const turn = this.#active;
     if (!turn || turn.controller.signal.aborted ||
-        message.sessionId !== this.#session?.sessionId) return;
+        message.sessionId !== turn.nativeId) return;
     const update = message.update;
     this.#watchdog.progress(turn.token);
     if (update.sessionUpdate === "agent_message_chunk" &&
@@ -272,7 +353,7 @@ export class OpenCodeHost implements EngineAdapter {
   ): Promise<acp.RequestPermissionResponse> {
     const cancelled = { outcome: { outcome: "cancelled" as const } };
     const turn = this.#active;
-    if (!turn || request.sessionId !== this.#session?.sessionId) return cancelled;
+    if (!turn || request.sessionId !== turn.nativeId) return cancelled;
     const alive = AbortSignal.any([signal, turn.controller.signal]);
     if (alive.aborted) return cancelled;
     const allow = request.options.find(option => option.kind === "allow_once");
@@ -295,6 +376,10 @@ export class OpenCodeHost implements EngineAdapter {
   }
 
   async interrupt(): Promise<void> {
+    if (this.#preparing) {
+      this.#preparing.abort();
+      return;
+    }
     const turn = this.#active;
     if (!turn || turn.controller.signal.aborted) return;
     turn.controller.abort();

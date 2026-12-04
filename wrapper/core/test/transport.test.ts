@@ -3144,19 +3144,22 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
     const count = mock.pushes.length;
     const envelope = interAgentEnvelope();
     mock.channelState = "joining";
-    await expect(link.sendInterAgent(
+    const unjoined = link.sendInterAgent(
       envelope, undefined, new AbortController().signal,
-    )).resolves.toMatchObject({
+    );
+    expect(mock.pushes).toHaveLength(count);
+    await expect(unjoined).resolves.toMatchObject({
       kind: "rejected", reason: "inter_agent_disconnected",
       send_not_attempted: true,
     });
     mock.channelState = "joined";
-    await expect(link.sendInterAgent(
+    const expired = link.sendInterAgent(
       envelope, undefined, AbortSignal.abort(),
-    )).resolves.toMatchObject({
+    );
+    expect(mock.pushes).toHaveLength(count);
+    await expect(expired).resolves.toMatchObject({
       kind: "rejected", reason: "stale_tool_call", send_not_attempted: true,
     });
-    expect(mock.pushes).toHaveLength(count);
     const live = link.sendInterAgent(
       envelope, undefined, new AbortController().signal,
     );

@@ -44,7 +44,9 @@ export interface ToolHostOptions {
   ) => ReplyOrigin | undefined | Promise<ReplyOrigin | undefined>;
   /** A request spans turns, so each call also follows the active turn
    * lifetime. Calls outside a turn receive an already-aborted signal. */
-  turnSignal?: () => AbortSignal | null;
+  turnSignal?: (
+    name: string, metadata: CallToolRequest["params"]["_meta"],
+  ) => AbortSignal | null;
   bodyReader?: BodyReader;
 }
 
@@ -392,8 +394,8 @@ export class ToolHost {
   }
 
   /** The signal a call's handler sees: its request OR the active turn. */
-  #callSignal(requestSignal: AbortSignal): AbortSignal {
-    const turn = this.#options.turnSignal?.();
+  #callSignal(requestSignal: AbortSignal, call: CallToolRequest): AbortSignal {
+    const turn = this.#options.turnSignal?.(call.params.name, call.params._meta);
     if (turn === undefined) return requestSignal;
     if (turn === null) return AbortSignal.abort();
     return AbortSignal.any([requestSignal, turn]);
@@ -407,7 +409,7 @@ export class ToolHost {
     if (!descriptor) throw new Error(`unknown tool: ${call.params.name}`);
     this.#calls += 1;
     try {
-      const callSignal = this.#callSignal(requestSignal);
+      const callSignal = this.#callSignal(requestSignal, call);
       const origin = await this.#options.resolveOrigin?.(call.params._meta);
       const result = await descriptor.handler(call.params.arguments ?? {}, {
         signal: callSignal,

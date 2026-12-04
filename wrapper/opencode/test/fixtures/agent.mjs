@@ -1,14 +1,21 @@
-import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 
-const sid = "native-fixture-id";
+let sid = randomUUID();
+let previous;
+let empty = false;
 const output = value => console.log(JSON.stringify({ jsonrpc: "2.0", ...value }));
 const reply = (id, result) => output({ id, result });
 const config = JSON.parse(readFileSync(
   join(process.env.XDG_CONFIG_HOME, "opencode", "opencode.json"), "utf8",
 ));
 const persona = readFileSync(config.instructions.at(-1), "utf8");
+const fault = config.fixtureFault;
+const mark = value => appendFileSync(join(config.fixture, "events"), value+"\n");
+mark("spawn");
 if (process.env.KAOIRO_AGENT !== "1" || process.env.KAOIRO_TEST_SECRET) {
   throw new Error("managed child credentials or marker are wrong");
 }
@@ -24,18 +31,28 @@ const modelState = () => ({ configOptions: [{
   ],
 }] });
 
-async function mcp(method, params = {}) {
+async function mcp(method, params = {}, auth) {
+  const headers = Object.fromEntries(
+    tools.headers.map(({ name, value }) => [name, value]),
+  );
+  if (auth) headers.Authorization = auth;
   const response = await fetch(tools.url, {
     method: "POST",
     headers: {
-      ...Object.fromEntries(tools.headers.map(({ name, value }) => [name, value])),
+      ...headers,
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
-  return (await response.json()).result;
+  return await response.json();
 }
+
+const send = (meta, auth) => mcp("tools/call", {
+  name: "send_to_agent", _meta: meta,
+  arguments: { to: "fixture.peer", kind: "inform", body: "actual call" },
+}, auth);
+const origin = id => ({ "ai.opencode/sessionID": id });
 
 function finish(id, text) {
   output({
@@ -51,7 +68,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { method, id, params, result } = JSON.parse(line);
   if (method === "initialize") {
     reply(id, {
-      protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } },
+      protocolVersion: 1, agentCapabilities: {
+        mcpCapabilities: { http: true },
+        sessionCapabilities: fault === "capability" ? {} : { fork: {}, delete: {} },
+      },
     });
   } else if (method === "session/new") {
     [tools] = params.mcpServers;
@@ -60,16 +80,41 @@ for await (const line of createInterface({ input: process.stdin })) {
       clientInfo: { name: "fixture", version: "1" },
     });
     const listed = await mcp("tools/list");
-    const names = listed?.tools.map(tool => tool.name).sort();
+    const names = listed.result?.tools.map(tool => tool.name).sort();
     if (JSON.stringify(names) !== '["list_agents","send_to_agent","whoami"]') {
       throw new Error("wrong ToolHost inventory");
     }
     reply(id, { sessionId: sid, ...modelState() });
+  } else if (method === "session/fork") {
+    mark("fork");
+    while (existsSync(join(config.fixture, "hold"))) await delay(10);
+    if (params.sessionId !== sid) throw new Error("wrong fork source");
+    if (empty) {
+      output({ id, error: { code: -32602, message: "empty_session" } });
+      continue;
+    }
+    previous = sid;
+    if (fault !== "id") sid = randomUUID();
+    if (fault === "model") model = "local/wrong";
+    reply(id, { sessionId: sid, ...modelState() });
+  } else if (method === "session/delete") {
+    if (params.sessionId !== previous) throw new Error("wrong delete target");
+    mark("delete");
+    if (fault === "delete") {
+      output({ id, error: { code: -32602, message: "fixture delete refused" } });
+    } else reply(id, {});
   } else if (method === "session/set_config_option") {
-    model = params.value;
+    if (fault !== "model" || previous === undefined) model = params.value;
     reply(id, modelState());
   } else if (method === "session/prompt") {
     const text = params.prompt[0].text;
+    if (params.sessionId !== sid) throw new Error("wrong prompt session");
+    mark(text);
+    if (text === "empty") {
+      empty = true;
+      output({ id, error: { code: -32602, message: "fixture prompt error" } });
+      continue;
+    }
     if (text === "cancel") {
       prompt = id;
     } else if (text === "permission") {
@@ -88,13 +133,20 @@ for await (const line of createInterface({ input: process.stdin })) {
       finish(id, `${model}:${persona}`);
     }
   } else if (method === "session/cancel") {
+    mark("cancel-rpc");
     reply(prompt, { stopReason: "cancelled" });
   } else if (id === "permission") {
     if (result.outcome.optionId === "once") {
-      await mcp("tools/call", {
-        name: "send_to_agent",
-        arguments: { to: "fixture.peer", kind: "inform", body: "actual call" },
-      });
+      for (const meta of [undefined, origin(1), origin(previous ?? "sibling")]) {
+        const refused = await send(meta);
+        if (!refused.error?.message.includes("stale_tool_call")) {
+          throw new Error("unbound send reached the host");
+        }
+      }
+      if (!(await send(origin(sid), "Bearer wrong")).error) {
+        throw new Error("unauthenticated send reached the host");
+      }
+      if (!(await send(origin(sid))).result) throw new Error("valid send failed");
     }
     finish(prompt, "native turn ended");
   }

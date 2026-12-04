@@ -4945,15 +4945,20 @@ describe("issue #222 段階2: stale drop 時に stale_turn notice を送信側�
 
 describe("opt-in MCP call lifetime", () => {
   it("rejects a missing or retired signal before dispatch", async () => {
-    const sink = vi.fn();
+    const sink = vi.fn().mockResolvedValue({ kind: "accepted", stamp: null });
+    const newId = vi.fn(() => "entry-guard-conversation");
+    const nowMs = vi.fn(() => 1);
     const tool = new InterAgentTool({
       config: configFor("self.agent"),
       getState: () => "tool_running",
       requireLiveToolSignal: true,
+      newId,
+      nowMs,
       send: vi.fn(),
       sendInterAgent: sink,
     });
     const args = { to: "peer.agent", kind: "inform" as const, body: "hello" };
+    nowMs.mockClear();
     for (const context of [undefined, { signal: AbortSignal.abort() }]) {
       const result = await tool.invoke(args, context);
       expect(result.isError).toBe(true);
@@ -4961,7 +4966,14 @@ describe("opt-in MCP call lifetime", () => {
         text: expect.stringContaining('"send_not_attempted":true'),
       });
     }
+    expect(newId).not.toHaveBeenCalled();
+    expect(nowMs).not.toHaveBeenCalled();
     expect(sink).not.toHaveBeenCalled();
+    const live = await tool.invoke(args, { signal: new AbortController().signal });
+    expect(live.isError).not.toBe(true);
+    expect(newId).toHaveBeenCalledOnce();
+    expect(nowMs).toHaveBeenCalled();
+    expect(sink).toHaveBeenCalledOnce();
   });
 
   it("rechecks the original signal after waiting for the conversation", async () => {
