@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-05
 related: [deployment]
 ---
 
@@ -19,6 +19,8 @@ in [Creating distribution tarballs](#creating-distribution-tarballs) and
 [Runner artifacts](../reference/deployment/runner-artifacts.md) is canonical
 for layout; [Runner update and rollback](runner-update-and-rollback.md) is
 canonical for updates and rollback.
+
+For a disposable GPU host, follow the [attended Colab experiment](colab-opencode.md).
 
 ### Run as a service
 
