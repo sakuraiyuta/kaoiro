@@ -100,19 +100,16 @@ the display has not changed. Idle disconnect and maximum VM lifetime vary.
 
 ## Compare one task on the warm profile
 
-Plan the Unit D comparison before allocating. In the approved shared L4
-assignment run it after B's functional checks pass and both C members
-are ready, before the sender's first input. If the shared approval
-excludes the comparison, use C's ordinary warm-up. An unattempted comparison
-can run in D's fault assignment if its approval includes the comparison.
-
-Allow at most 12 minutes and 1.00 CU for the comparison. The shared
-B+C+comparison cap is 177 minutes and 14.75 CU on L4. Before either call,
-apply the live-rate limit in [Spending record](#spending-record). Keep
-headroom for the remaining approved stages and shutdown reserve. After
-allocation, a failed prerequisite, lost access or a cutoff goes directly
-to [Release and retirement](#release-and-retirement). Skip all further
-workloads when this happens.
+Prefer the approved shared L4 assignment after B's functional checks
+pass and both C members are ready, before the sender's first input.
+Allow at most 12 minutes and 1.00 CU. The shared B+C+comparison cap is
+177 minutes and 14.75 CU on L4. Apply [Spending record](#spending-record).
+If the comparison lacks approval or room alongside C and the shutdown
+reserve, leave it unattempted and use the handoff below. An unattempted
+comparison can run on D's new member if D's window includes approval and
+room for it. Loss of access, a failed safety check or an exhausted
+comparison allowance during a trial goes directly to
+[Release and retirement](#release-and-retirement).
 
 Use the following first with the B helper and then as the first input to a
 new runner-spawned OpenCode member with no launch prompt:
@@ -123,30 +120,28 @@ For the direct call, verify the listener with `api["listeners"](url,
 daemon.pid)` and pass the endpoint to `api["ollama"](endpoint, "chat",
 request)`. Use a nonstreaming request with the pinned model tag, B's context
 option and the exact text as its only user message. Require terminal
-`done` and record the returned content. For the member, record the first
-terminal result visible to the authenticated operator. Use an observation
-deadline of 120 seconds per route. If either call errors, times out, or
-lacks a terminal result, go directly to
-[Release and retirement](#release-and-retirement). If both calls finish
-in the shared assignment, recheck that both C members are idle and ready
-and that C and the shutdown reserve still fit. Go directly to
-[Release and retirement](#release-and-retirement) if either check fails.
-Otherwise continue C with the responder's warm-up. In D's own assignment,
-continue with the fault steps when the remaining budget and reserve fit.
-If they do not fit, go directly to
-[Release and retirement](#release-and-retirement).
+`done`. For the member, observe the first terminal result as the
+authenticated operator. End the attempt on a route error or if a terminal
+result is absent at its 120-second observation deadline. Interrupt the
+member's current turn with its ordinary control if it is still active.
 
-Record exact answer (`jade` after trimming whitespace), other answer,
-error or timeout and elapsed to the terminal outcome or deadline for each
-attempted route. Mark any unattempted route as skipped and report a
-completed pair count of 1/1 or 0/1. A normally returned different answer
-counts as an observed outcome. Record the build, executable, model/layer
-digests, quantization, effective context, GPU/driver/placement, request
-options, task and route differences. Keep the device, effective context
-and loaded model fixed across the pair. The normal member adds its persona
-and tool descriptors. Report the outcomes for these workflows and this
-task. Omit speed and overhead inferences from operator-observed elapsed
-time. A repeat needs separate approval.
+Record both outcome rows as exact answer (`jade` after trimming whitespace),
+other answer, error, timeout or skipped. Record elapsed to the terminal
+outcome or deadline for attempted routes and completed pairs as 1/1 or 0/1.
+A normally returned different answer counts as an observed outcome.
+Record the build, executable, model/layer digests, quantization, effective
+context, GPU/driver/placement, request options, task and route differences.
+Keep the device, effective context and loaded model fixed across the pair.
+The normal member adds its persona and tool descriptors. Report these
+outcomes for this task. Omit speed and overhead inferences from the observed
+elapsed time. An attempted pair needs separate approval to repeat.
+
+**Handoff.** After a complete, incomplete or skipped comparison, use the
+same check. Verify both C members (or D's fault member) are idle and ready
+and the remaining C or D fault work plus shutdown reserve fits the
+authorized time and CU still available. If so, continue C's remaining
+warm-up or start D's fault trial.
+Otherwise go directly to [Release and retirement](#release-and-retirement).
 
 ## Prepare the host and the sender
 
@@ -360,9 +355,9 @@ and runner. Budget 10 minutes for the member switch, 10 for denial, 20 for
 the successful exchange and 5 for evidence.
 
 After allocation, go directly to [Release and retirement](#release-and-retirement)
-if a prerequisite fails, a trial fails or is incomplete, a stage stalls,
-access is lost, or a cutoff is reached. Skip all remaining workloads. A
-repeat or separate C VM needs approval.
+if a C prerequisite fails, a C trial fails or is incomplete, a C stage stalls,
+access is lost, or a cutoff is reached. Skip all remaining workloads. A repeat
+or separate C VM needs approval.
 
 ### Exercise both members
 
@@ -375,13 +370,14 @@ repeat or separate C VM needs approval.
    members are ready. Keep B's single local Ollama model and
    `OLLAMA_NUM_PARALLEL=1`. Require the selected digest, effective context
    and full GPU offload before and after the exchange.
-2. Use a short text request to warm the sender. If this assignment includes
-   the approved [Unit D comparison](https://github.com/sakuraiyuta/kaoiro/issues/1389),
-   use the comparison task as the sender's first input.
-   Warm the responder with a private, synthetic answer marker unique to
-   this attempt. Ask it to acknowledge the marker and, when it receives a
-   request from the exact sender ID, send a normal response in the same
-   conversation containing the incoming request nonce and the marker.
+2. For an assignment that includes the
+   [Unit D comparison](#compare-one-task-on-the-warm-profile), use it for
+   the sender's first input and continue this step only if its handoff says
+   to continue C. If no comparison was attempted, warm the sender with a
+   short text request. Then warm the responder with a private, synthetic
+   answer marker unique to this attempt. Ask it to acknowledge the marker
+   and, when it receives a request from the exact sender ID, send a normal
+   response in the same conversation with the incoming nonce and the marker.
    Use the [ordinary reply basis](../reference/inter-agent/send-and-wait.md)
    and preserve B's model and persona settings. Keep the answer marker out
    of the sender's inputs.
@@ -419,8 +415,10 @@ inputs, runner credentials or transport frames.
 ## Release and retirement
 
 After allocation, enter this procedure on completion or **any stop condition**:
-a failed or incomplete baseline or permission trial, a timeout, lost access,
-a budget cutoff, or a failed safety check. Skip further workloads on failure.
+a failed or incomplete baseline or permission trial, a CLI or required-stage
+timeout, lost access, a budget cutoff, or a failed safety check. Skip
+further workloads on a stop condition. For a comparison observation
+timeout, use the [comparison handoff](#compare-one-task-on-the-warm-profile).
 If allocation status is uncertain, check Manage sessions for the named VM.
 
 CPU rehearsal only: before stopping the test member, copy its minted
@@ -494,25 +492,29 @@ native retry policy. A fixture error or timeout cannot establish either OOM.
 
 After C passes and its assignment is retired, use one separately approved
 L4 fault window. The fault steps allow 78 minutes and 6.50 CU. D in total
-allows 90 minutes and 7.50 CU including the comparison. If this assignment
-includes the approved, previously unattempted comparison, use the
-[comparison procedure](#compare-one-task-on-the-warm-profile) for the GPU
-member's first input in step 1. Keep 18 minutes for stop and confirmation.
-Apply the live-rate limit in
+allows 90 minutes and 7.50 CU including the comparison. Keep 18 minutes
+for stop and confirmation. Apply the live-rate limit in
 [Spending record](#spending-record) before each stage. Reuse the passing
 native deny/allow evidence from B or C only if the effective profile,
 policy, build and receiver evidence match.
 
 After allocation, go directly to [Release and retirement](#release-and-retirement)
-if a cutoff is reached, a prerequisite fails, access to the VM is lost,
-or a step stalls or leaves incomplete evidence. Skip remaining workloads.
+if the fault setup or a fault step fails, stalls or leaves incomplete
+evidence, access to the VM is lost, or a cutoff is reached. Skip remaining
+workloads.
 
-1. Prepare a disposable CPU recipient on the isolated receiver using
-   the B procedure. Add it to the retirement inventory. Spawn a GPU member
-   and finish one real prompt. Record its ID, effective model, owned
-   wrapper/ACP PIDs, listener and a local fingerprint of the confirmed
-   private recovery checkpoint. Submit a new send request aimed at the
-   known recipient and wait for the genuine native permission request.
+Prepare a disposable CPU recipient on the isolated receiver using the B
+procedure. Add it to the retirement inventory and spawn a GPU member. If
+this assignment includes an approved, unattempted comparison, follow the
+[comparison procedure](#compare-one-task-on-the-warm-profile) for the GPU
+member's first input and continue only if its handoff directs you to do so.
+The fault trial establishes its own baseline and outcome.
+
+1. Complete a normal native prompt with a synthetic history marker. Record
+   the member ID, effective model, owned wrapper/ACP PIDs, listener and
+   a local fingerprint of the confirmed private recovery checkpoint. Submit
+   a new send request aimed at the known recipient and wait for the genuine
+   native permission request.
    If the request is absent at the step cutoff, the fault observation is
    incomplete. Go directly to [Release and retirement](#release-and-retirement).
 2. Leave that request unanswered. The receiver owner stops only the
@@ -520,13 +522,16 @@ or a step stalls or leaves incomplete evidence. Skip remaining workloads.
    child exit, the ToolHost closes and no automatic replacement starts
    before the receiver comes back. Record the last observable permission
    state before shutdown. Observe from the VM while the receiver is offline.
-   If the expected shutdown evidence is incomplete at the step cutoff,
-   go directly to [Release and retirement](#release-and-retirement).
-3. Restart the dedicated receiver with its existing disposable stores.
-   Check that the recorded ID is disconnected, then request explicit
-   Restore. Require the same member ID, a new ACP process and distinct
-   private checkpoint after one healthy new probe, the saved model and
-   no old input replay. Retain the scope of each observation. A failed
+   If a replacement starts, or if either process or the ToolHost stays up
+   or its shutdown is unconfirmed at the cutoff, go directly to
+   [Release and retirement](#release-and-retirement).
+3. Only after step 2 passes, restart the dedicated receiver with its
+   existing disposable stores. If the recorded ID is disconnected, request
+   explicit Restore. Otherwise go directly to
+   [Release and retirement](#release-and-retirement). Require the same
+   member ID, a new ACP process and distinct private checkpoint after one
+   healthy new probe, the saved model and no old input replay. Retain the
+   scope of each observation. A failed
    recovery or a fault recorded as success blocks acceptance. Go directly
    to [Release and retirement](#release-and-retirement) and retain the
    evidence for review. A fault recorded as success requires a reviewed
