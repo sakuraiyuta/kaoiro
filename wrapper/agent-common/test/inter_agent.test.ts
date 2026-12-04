@@ -4942,3 +4942,90 @@ describe("issue #222 段階2: stale drop 時に stale_turn notice を送信側�
     expect(resyncDrop.notice).toBeUndefined();
   });
 });
+
+describe("opt-in MCP call lifetime", () => {
+  it("rejects a missing or retired signal before dispatch", async () => {
+    const sink = vi.fn().mockResolvedValue({ kind: "accepted", stamp: null });
+    const newId = vi.fn(() => "entry-guard-conversation");
+    const nowMs = vi.fn(() => 1);
+    const tool = new InterAgentTool({
+      config: configFor("self.agent"),
+      getState: () => "tool_running",
+      requireLiveToolSignal: true,
+      newId,
+      nowMs,
+      send: vi.fn(),
+      sendInterAgent: sink,
+    });
+    const args = { to: "peer.agent", kind: "inform" as const, body: "hello" };
+    nowMs.mockClear();
+    for (const context of [undefined, { signal: AbortSignal.abort() }]) {
+      const result = await tool.invoke(args, context);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]).toMatchObject({
+        text: expect.stringContaining('"send_not_attempted":true'),
+      });
+    }
+    expect(newId).not.toHaveBeenCalled();
+    expect(nowMs).not.toHaveBeenCalled();
+    expect(sink).not.toHaveBeenCalled();
+    const live = await tool.invoke(args, { signal: new AbortController().signal });
+    expect(live.isError).not.toBe(true);
+    expect(newId).toHaveBeenCalledOnce();
+    expect(nowMs).toHaveBeenCalled();
+    expect(sink).toHaveBeenCalledOnce();
+  });
+
+  it("rechecks the original signal after waiting for the conversation", async () => {
+    type Accepted = { kind: "accepted"; stamp: null };
+    let resolve!: (value: Accepted) => void;
+    const held = new Promise<Accepted>(done => { resolve = done; });
+    const sink = vi.fn().mockReturnValueOnce(held)
+      .mockResolvedValue({ kind: "accepted", stamp: null });
+    const tool = new InterAgentTool({
+      config: configFor("self.agent"),
+      getState: () => "tool_running",
+      requireLiveToolSignal: true,
+      newId: () => "test-conversation",
+      send: vi.fn(),
+      sendInterAgent: sink,
+    });
+    const args = { to: "peer.agent", kind: "inform" as const, body: "hello" };
+    const first = new AbortController();
+    const second = new AbortController();
+    const ongoing = tool.invoke(args, { signal: first.signal });
+    await vi.waitFor(() => expect(sink).toHaveBeenCalledTimes(1));
+    const queued = tool.invoke({
+      ...args, conversation_id: "test-conversation",
+    }, { signal: second.signal });
+    second.abort();
+    resolve({ kind: "accepted", stamp: null });
+    await ongoing;
+    const result = await queued;
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringContaining('"error":"stale_tool_call"'),
+    });
+    expect(sink).toHaveBeenCalledTimes(1);
+    expect(sink.mock.calls[0]?.[2]).toBe(first.signal);
+  });
+
+  it("reports a local sink refusal as a send that was never attempted", async () => {
+    const tool = new InterAgentTool({
+      config: configFor("self.agent"),
+      getState: () => "tool_running",
+      requireLiveToolSignal: true,
+      send: vi.fn(),
+      sendInterAgent: async () => ({
+        kind: "rejected", reason: "inter_agent_disconnected",
+        send_not_attempted: true,
+      }),
+    });
+    const result = await tool.invoke({
+      to: "peer.agent", kind: "inform", body: "hello",
+    }, { signal: new AbortController().signal });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringContaining('"error":"inter_agent_disconnected"'),
+    });
+  });
+});

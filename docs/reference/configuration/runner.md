@@ -464,6 +464,9 @@ and the resume existence check run a short-lived `muse acp` over ACP
 
 ### External engines
 
+See the [OpenCode example](../engines/opencode-acp.md) for an opt-in ACP
+wrapper built from a checkout.
+
 Register a trusted local executable with an optional `external_engines` array:
 
 ```json

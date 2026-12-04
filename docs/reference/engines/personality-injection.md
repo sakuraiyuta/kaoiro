@@ -46,6 +46,10 @@ request (`wrapper/grok/src/grok/wire.ts`).
 `run.system_prompt_append`. See the [Muse ACP engine](muse-acp.md#personality-prompt)
 for argument visibility, size, and resume behavior.
 
+**OpenCode**: Write the unchanged prompt to a private file and include that
+file in OpenCode's native `instructions` configuration. See the
+[OpenCode engine reference](opencode-acp.md).
+
 ## Constraints
 
 - MUST: Injection into Claude uses `append` in

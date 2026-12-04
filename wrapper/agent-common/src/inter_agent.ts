@@ -24,6 +24,7 @@ import type {
   DisconnectExt,
   ActionMarkerResult,
   DirectoryContext,
+  EngineId,
   DirectoryEntry,
   DirectoryRateLimitWindow,
   DirectoryResult,
@@ -49,7 +50,6 @@ import type { ToolDescriptor, ToolResult } from "./tooling.js";
 import { workToolDescriptors, type WorkToolHandlers } from "./work_tools.js";
 import type {
   Envelope,
-  EngineKind,
   InterAgentErrorPayload,
   InterAgentMessageKind,
   InterAgentMessagePayload,
@@ -77,7 +77,7 @@ export interface WhoamiSnapshot {
   /** Optional on the host's intermediate snapshot; the whoami tool always
    *  adds the local artifact identity, using `unknown` when unavailable. */
   build?: WrapperBuildIdentity;
-  engine?: EngineKind;
+  engine?: EngineId;
   model?: string;
   effort?: string;
   model_source?: DisplayedModelSource;
@@ -931,6 +931,7 @@ export interface InterAgentToolOptions {
   replyBasisMode?: () => "v1" | "legacy" | "pending";
   /** A host fail-stop revokes model-initiated sends independently of turn snapshots. */
   canSendInterAgent?: () => boolean;
+  requireLiveToolSignal?: boolean;
   replyBasisGeneration?: () => number | undefined;
   onInputHandoff?: (envelopes: readonly Envelope[], turnToken: string) => void;
   onTicketPrepared?: (ticket: string, turnToken: string, envelopes: readonly Envelope[]) => void;
@@ -954,7 +955,9 @@ export interface InterAgentToolOptions {
    *  server took the message — the pre-ADR-0051 behaviour, kept only so
    *  unit tests that exercise payload construction need not model a
    *  transport. */
-  sendInterAgent?: (envelope: Envelope, replyBasisGeneration?: number) => Promise<InterAgentAcceptance>;
+  sendInterAgent?: (
+    envelope: Envelope, replyBasisGeneration?: number, signal?: AbortSignal,
+  ) => Promise<InterAgentAcceptance>;
   /** Peer directory provider, normally `ServerLink#requestDirectory` bound
    *  to the wrapper's channel. Omitting it (unit tests only — production
    *  always supplies it under ADR-0029 F10) makes `list_agents` return
@@ -2142,6 +2145,11 @@ export class InterAgentTool {
     context?: ToolHandlerContext,
   ): Promise<InterAgentToolResult> {
     if (this.#options.canSendInterAgent?.() === false) return this.#localReplyError("admission_fail_stop");
+    const requiresSignal = this.#options.requireLiveToolSignal === true;
+    const signal = requiresSignal ? context?.signal : undefined;
+    if (requiresSignal && signal?.aborted !== false) {
+      return this.#localReplyError("stale_tool_call");
+    }
     const requestedIntent = args.delivery_intent ?? "normal";
     const capabilities = this.#options.workTools;
     if ((args.work_control !== undefined || args.work_id !== undefined) &&
@@ -2476,10 +2484,12 @@ export class InterAgentTool {
           const proofError = captured && await this.replyBasis.validateBeforeSend(captured);
           const originError = this.#options.canSendInterAgent?.() === false
             ? "admission_fail_stop"
+            : requiresSignal && signal?.aborted !== false
+            ? "stale_tool_call"
             : proofError || (captured && this.replyBasis.beforeSend(captured));
           const acceptance: InterAgentAcceptance = originError
             ? { kind: "rejected", reason: originError }
-            : await this.#dispatch(envelope, generation);
+            : await this.#dispatch(envelope, generation, signal);
 
           // issue #127 / ふじ 30-10 R2: this wrapper stops owing an error
           // notice for the inbound it was injected to answer only once
@@ -2724,6 +2734,12 @@ export class InterAgentTool {
             if (captured) {
               if (originError) return { kind: "peer-error", result: this.#localReplyError(originError) };
               return { kind: "peer-error", result: this.#rejectedReply(captured, acceptance, message, workControl?.operation_id, isWorkLinkRejection(acceptance.reason, args.work_id, requestedIntent, workControl)) };
+            }
+            if (requiresSignal && (originError || acceptance.send_not_attempted)) {
+              return {
+                kind: "peer-error",
+                result: this.#localReplyError(acceptance.reason),
+              };
             }
             return { kind: "rejected", message, acceptance };
           }
@@ -2988,13 +3004,17 @@ export class InterAgentTool {
   /** Pushes through the acceptance-aware sink when one is wired, else falls
    *  back to the fire-and-forget sink and assumes acceptance (see
    *  `sendInterAgent` in the options). */
-  #dispatch(envelope: Envelope, replyBasisGeneration?: number): Promise<InterAgentAcceptance> {
+  #dispatch(
+    envelope: Envelope, replyBasisGeneration?: number, signal?: AbortSignal,
+  ): Promise<InterAgentAcceptance> {
     const sink = this.#options.sendInterAgent;
     if (sink === undefined) {
       this.#options.send(envelope);
       return Promise.resolve({ kind: "accepted", stamp: null });
     }
-    return sink(envelope, replyBasisGeneration);
+    return signal === undefined
+      ? sink(envelope, replyBasisGeneration)
+      : sink(envelope, replyBasisGeneration, signal);
   }
 
   /** Settles a pending `wait_for_response` waiter as "no reply" without
@@ -3323,7 +3343,7 @@ function withReplyAuthorization(fields: Record<string, unknown>, authorization: 
 
 function localReplyError(code: string, guidance?: string): InterAgentToolResult {
   return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: code, send_not_attempted: true,
-    guidance: guidance ?? (code === "reply_basis_closed"
+    guidance: guidance ?? (code === "reply_basis_closed" || code === "inter_agent_disconnected"
       ? "The server channel is closed. A new wrapper connection is required before sending again."
       : code === "work_control_unavailable"
       ? "The server did not negotiate the requested work control or delivery modes. No message or control was sent."

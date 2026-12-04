@@ -465,6 +465,7 @@ export interface ServerLinkOptions {
    *  legacy server, where the wrapper keeps its old startup-replay
    *  behaviour. */
   onHydration?: (verdict: HydrationVerdictMessage | null) => void;
+  onConnectionLost?: () => void;
 }
 
 /** Server acknowledgement of a self-initiated reset reservation. Acceptance
@@ -2024,6 +2025,7 @@ export class ServerLink {
       options.onInterAgentDeliveryModes?.(false, null);
       options.onWorkControl?.(false);
       this.#failReplyBasis(terminal, releaseWaiters);
+      options.onConnectionLost?.();
     };
     this.#bindServerEvent("phx_error", () => invalidateReplyBasis());
     this.#bindServerEvent("phx_close", () => invalidateReplyBasis(true, true));
@@ -2553,7 +2555,9 @@ export class ServerLink {
    *  unchanged and stays on the ack — recording is about durability, this
    *  Promise is about the tool result, and they settle at the same moment
    *  only in the accepted case. */
-  sendInterAgent(envelope: Envelope, replyBasisGeneration?: number): Promise<InterAgentAcceptance> {
+  sendInterAgent(
+    envelope: Envelope, replyBasisGeneration?: number, signal?: AbortSignal,
+  ): Promise<InterAgentAcceptance> {
     const payload = envelope.type === "inter_agent_message" ? envelope.payload : null;
     if (payload && ((payload.work_control !== undefined || payload.work_id !== undefined) && !this.#workControlSupported)) {
       return Promise.resolve({ kind: "rejected", reason: "work_control_unavailable", send_not_attempted: true });
@@ -2566,6 +2570,14 @@ export class ServerLink {
     if (this.#protectReplyBasis && (replyBasisGeneration !== this.#replyBasisGeneration ||
         this.#replyBasisMode === "pending" || !this.#socket.isConnected() || this.#channel.state !== "joined")) {
       return Promise.resolve({ kind: "rejected", reason: "reply_basis_connection_changed", send_not_attempted: true });
+    }
+    if (signal && (signal.aborted || !this.#socket.isConnected() ||
+        this.#channel.state !== "joined")) {
+      return Promise.resolve({
+        kind: "rejected",
+        reason: signal.aborted ? "stale_tool_call" : "inter_agent_disconnected",
+        send_not_attempted: true,
+      });
     }
     const { wire, push } = this.#pushEnvelope(envelope);
     return new Promise((resolve) => {
