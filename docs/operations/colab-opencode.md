@@ -26,27 +26,27 @@ units. Use public pinned inputs and synthetic prompts throughout.
    See [server configuration][server] and [runner configuration][runner].
 2. **Director.** Record the landed [Unit A][a] SHA, Node version/digest,
    pnpm version from the checkout, frozen lock hash, release-shaped runner
-   and wrapper paths/digests, OpenCode launcher **and** platform package
+   and wrapper paths/digests, OpenCode launcher and platform package
    integrities and resolved executable digest, Ollama archive and model
    digests, public synthetic repo SHA and the approved synthetic prompt.
-   Build using the [runner distribution guide][install] and the engine guide
-   in the pinned checkout. At the candidate, run
+   Build using the [runner distribution guide][install] and the [engine guide][engine]
+   in the pinned checkout. Run
    `pnpm install --frozen-lockfile` then
    `pnpm --filter '@kaoiro/opencode...' build`. Keep the full runner release
    and wrapper workspace dependencies together on the ephemeral host.
    Record credential-free engine describe and runner discovery before pairing.
 3. **Director.** Run `python3 scripts/test/colab-opencode.test.py` and the
-   CPU controls below after A stabilizes. Rerun against the landed revision.
+   CPU controls below against the landed revision.
    A missing sender tool, changed turn attribution, config, fixture or build
    requires a new comparison against that revision. Leave delivery pending
    if A withdraws sending.
 4. **Operator, 3–5 minutes.** Confirm landing order, included balance and
    expiry, current assignments, project and Unit B caps, permitted GPU
    shape, controller, receiver and data. Verify the independent account
-   stop surface. Browser: read Resources and Manage sessions. CLI: check
-   the selected version, local help, private OAuth/keyring and read-only
-   `colab sessions` and `colab usage`. Record CLI unselected if using the
-   browser. Rehearse CLI file transfer semantics with harmless bytes on the
+   stop surface. The operator authenticates the official CLI through OAuth
+   on the controller. Check the version, local help, keyring and read-only
+   `colab sessions` and `colab usage`. Keep Manage sessions available for
+   emergency release. Rehearse CLI file transfer with harmless bytes on the
    selected surface before transferring a credential. Google credentials
    stay on the controller. [CLI reference][cli], [Colab limits][faq].
 5. **Operator.** Approve a bounded pilot including worst-case spend during
@@ -99,16 +99,17 @@ stage("prepare", archive,
 ```
 
 Extract the complete [Linux amd64 Ollama v0.40.19 archive][ollama] including
-the CUDA libraries. Install the reviewed platform build of
-`@opencode/cli@2.4.3`. Verify the actual binaries and Node at their resolved
-paths. Select one model per series. The pinned Q4_K_M manifest digests are:
+the CUDA libraries. Select the binary from `@opencode/cli-linux-x64@2.4.3`
+with SHA-256 `a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184`.
+The wrapper verifies this executable before starting ACP. Verify Node and
+the other artifacts at their resolved paths. Select one model per series. The pinned Q4_K_M manifest digests are:
 
 | Tag | SHA-256 of manifest |
 | --- | --- |
 | qwen3.5:9b (preferred L4) | `56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90` |
 | qwen3.5:4b (approved T4 fallback) | `d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04` |
 
-1. **Operator, 3–5 minutes.** Select the approved browser runtime or run
+1. **CLI controller, 3–5 minutes.** After spending approval, run
    `colab new NAME --gpu=L4` for an approved L4 assignment only. Record GPU
    and rate immediately. Use the supplied driver. Record GPU type, driver,
    free/total MiB with `nvidia-smi` before load and sample during inference.
@@ -142,8 +143,10 @@ paths. Select one model per series. The pinned Q4_K_M manifest digests are:
 
 ### Unit A integration points
 
-Use the engine guide in the landed checkout. The following fields reflect
-candidate `7275699c` and must be rechecked after its send redesign.
+The [landed engine][engine] at `c46d0dcb` opens the initial ACP session
+for the first turn and forks it for each later turn. A peer send requires
+the active turn's native session ID in MCP `_meta["ai.opencode/sessionID"]`.
+Each permission decision applies to the pending request for that turn.
 
 - Runner config: approved `wss://…/runner`, unique `host_id`, one trusted
   `cwd_allowlist`, `capabilities: ["opencode"]`, one `external_engines` row
@@ -176,34 +179,46 @@ candidate `7275699c` and must be rechecked after its send redesign.
 
 ## Pair, observe and retire
 
-1. **Prepare a CPU receipt observer.** On the receiver-side runner, copy
-   A's `wrapper/opencode/test/fixtures/agent.mjs` to a new private directory.
-   Record SHA-256 of the original. Prepend `#!` followed by the absolute
-   value of Node's `process.execPath` and a newline. Import `appendFileSync`
-   from `node:fs`. Immediately after `const text = params.prompt[0].text;`,
-   insert the following in the copy, using a fresh absolute owner-only file.
-   Verify the insertion point occurs once; chmod the executable copy to 0700
-   and record its SHA-256. Set this copy as the CPU member's ACP executable
-   using its fixture catalog (candidate default `local/first`). Use the default ordinary prompt branch.
-
-   ```js
-   for (const nonce of new Set(text.match(/\bB-[a-f0-9]{32}\b/g) ?? [])) {
-     appendFileSync(receiptPath, nonce + "\n", { mode: 0o600 });
-   }
-   ```
-
-   Define `receiptPath` in the trusted copy as that absolute path. Spawn the
-   member into the test room. Confirm exactly one receipt for a known nonce
-   and zero outgoing peer replies; its assistant text is local. Count server
-   notices separately. Check reconnected members and their actual identities.
+1. **Prepare a CPU receipt observer.** Use the same pinned OpenCode binary
+   and production wrapper on the receiver runner. The package's ACP test
+   fixture cannot satisfy the executable hash check. Point the observer's
+   model at a dedicated loopback provider that returns a fixed final text
+   with no tool calls. Give this member a distinct synthetic persona marker.
+   In its provider, inspect the newest user message on the main request
+   (identified by its synthetic system marker), and record just the matching
+   fresh `B-` + 32-hex nonce. Conversation history can repeat earlier nonces.
+   Count actual receipts, including duplicates, over the full trial window.
+   Confirm one allowed receipt and zero outgoing peer replies. The observer's
+   assistant text stays local. Count server notices separately.
 2. **Pair, 4–8 minutes.** First run the real runner directly with absent
    and then valid-format wrong token at the same host ID. Require unauthorized
    channel join and no registration; stop and reap both (a refused join can
    retry). Supply only the dedicated pair for the positive run. Both surfaces
    use the same anonymous stdin boundary. Bind `args` to
    `[url, daemon.pid, node, node_sha, runner_entry, entry_sha, config, config_sha]`.
-   Use the release's `dist/kaoiro.mjs` and reviewed independent hashes. For
-   browser Secrets, grant only this notebook access to the dedicated value:
+   Use the release's `dist/kaoiro.mjs` and reviewed independent hashes.
+   For the CLI, create a fresh 0700 directory on the VM outside the
+   checkout and Drive. Use `colab upload -s NAME LOCAL REMOTE` to place an
+   owner-only controller file at a previously absent name inside it. Execute
+   a value-free cell through `colab exec -s NAME -f FILE` in the same kernel:
+
+   ```python
+   try:
+       runner_process = api["launch"](helper, args,
+                                     lambda: api["read_upload"](upload_path))
+   finally:
+       upload_path.unlink(missing_ok=True)
+   ```
+
+   Clean the exact staging names at both ends even after failed upload; delete
+   the VM if unreachable. Keep the controller's retirement copy separate.
+   Never put credentials in argv, shell, notebook globals, outputs or Drive.
+   The helper rejects ambient runner credentials even when empty. The runner
+   alone receives the dedicated token in its startup environment.
+
+   **Browser fallback (operator-selected).** If the CLI is unavailable,
+   obtain the operator's agreement before switching. Grant only the attended
+   notebook access to the dedicated Secret for this handoff:
 
    ```python
    from google.colab import userdata
@@ -222,24 +237,6 @@ candidate `7275699c` and must be rechecked after its send redesign.
    removes the dedicated Secret in the sidebar and verifies its absence.
    Receiver-side runner authorization is retired separately in step 5.
 
-   CLI alternative: create a fresh 0700 directory on the VM outside the
-   checkout and Drive. Use `colab upload -s NAME LOCAL REMOTE` to place an
-   owner-only controller file at a previously absent name inside it. Execute
-   a value-free cell through `colab exec -s NAME -f FILE` in the same kernel:
-
-   ```python
-   try:
-       runner_process = api["launch"](helper, args,
-                                     lambda: api["read_upload"](upload_path))
-   finally:
-       upload_path.unlink(missing_ok=True)
-   ```
-
-   Clean the exact staging names at both ends even after failed upload; delete
-   the VM if unreachable. Keep the controller's retirement copy separate.
-   Never put credentials in argv, shell, notebook globals, outputs or Drive.
-   The helper rejects ambient runner credentials even when empty. The runner
-   alone receives the dedicated token in its startup environment.
 3. **Exercise, 2–5 minutes hands-on.** Confirm runner registration, member
    wrapper join, effective model and ToolHost readiness on the authorized
    receiver. Before prompting run `stage("listen", tool_url, wrapper_pid)`
@@ -260,7 +257,7 @@ candidate `7275699c` and must be rechecked after its send redesign.
    Stop both disposable members using their controls, then stop each retained
    runner/daemon handle with `api["stop"](child)`. Verify process and socket
    closure and the transition to disconnected. Delete the named runtime
-   from Manage sessions or use `colab stop -s NAME`; independently confirm
+   with `colab stop -s NAME`; independently confirm
    absence from active sessions and reread the account rate and balance.
 5. Select each exact disconnected member in the dashboard, Delete and require
    the `delete_agent` acknowledgment. CPU rehearsal: try a fresh wrapper join
@@ -293,3 +290,4 @@ both have evidence.
 [runner]: ../reference/configuration/runner.md
 [server]: ../reference/configuration/server.md
 [userdata]: https://github.com/googlecolab/colabtools/blob/4a3dea601e06c4acff67efde6988e273e2ee8034/google/colab/userdata.py
+[engine]: ../reference/engines/opencode-acp.md
