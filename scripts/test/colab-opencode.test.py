@@ -103,8 +103,8 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
                     self.assertIsNone(error.__cause__)
                     for frame, _ in traceback.walk_tb(error.__traceback__):
                         if frame.f_code is APP["launch"].__code__:
-                            self.assertFalse({"token", "read_secret", "child"}
-                                             & frame.f_locals.keys())
+                            private = {"token", "read_secret", "child"}
+                            self.assertTrue(private.isdisjoint(frame.f_locals))
                 else:
                     self.fail("expected handoff refusal")
             self.assertEqual(popen.call_count, 1)
