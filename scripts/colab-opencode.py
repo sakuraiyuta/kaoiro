@@ -68,10 +68,11 @@ def read_upload(path):
     parent = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         meta = os.fstat(parent)
-        require(meta.st_uid == os.getuid()
-                and stat.S_IMODE(meta.st_mode) == 0o700,
-                "unsafe staging directory")
+        require(meta.st_uid == os.getuid(), "unsafe staging directory")
+        linked = True
         try:
+            require(stat.S_IMODE(meta.st_mode) == 0o700,
+                    "unsafe staging directory")
             fd = os.open(path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
                          dir_fd=parent)
             with os.fdopen(fd, "rb", buffering=0) as source:
@@ -81,33 +82,46 @@ def read_upload(path):
                         and meta.st_nlink == 1, "unsafe staging file")
                 os.fchmod(fd, 0o600)
                 os.unlink(path.name, dir_fd=parent)
+                linked = False
                 return source.read(66)
         finally:
-            try:
-                os.unlink(path.name, dir_fd=parent)
-            except FileNotFoundError:
-                pass
+            if linked:
+                try:
+                    os.unlink(path.name, dir_fd=parent)
+                except FileNotFoundError:
+                    pass
     finally:
         os.close(parent)
 
 
 def launch(script, arguments, read_secret):
     """Return the owned runner handle to the attended kernel."""
-    clean_environment()
-    token = read_secret()
-    require(isinstance(token, bytes)
-            and re.fullmatch(b"[0-9a-f]{64}\n?", token),
-            "invalid credential")
-    child = subprocess.Popen([sys.executable, str(script), "start",
-                              "--token-stdin", *map(str, arguments)],
-                             stdin=subprocess.PIPE)
+    token = None
+    child = None
     try:
-        with child.stdin:
-            child.stdin.write(token)
+        clean_environment()
+        token = read_secret()
+        require(isinstance(token, bytes)
+                and re.fullmatch(b"[0-9a-f]{64}\n?", token),
+                "invalid credential")
+        child = subprocess.Popen([sys.executable, str(script), "start",
+                                  "--token-stdin", *map(str, arguments)],
+                                 stdin=subprocess.PIPE,
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        try:
+            with child.stdin:
+                child.stdin.write(token)
+        except BaseException:
+            stop(child)
+            raise
+        return child
     except BaseException:
-        stop(child)
-        raise
-    return child
+        # The kernel can retain an exception's context and frame locals.
+        pass
+    finally:
+        del token, read_secret, child
+    raise Refusal("runner handoff failed")
 
 
 def stop(child):

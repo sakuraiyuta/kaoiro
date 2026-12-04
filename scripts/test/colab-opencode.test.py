@@ -9,8 +9,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import traceback
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "colab-opencode.py"
 APP = runpy.run_path(str(SCRIPT))
@@ -35,7 +36,9 @@ class BaselineTest(unittest.TestCase):
         self.runner = self.root / "kaoiro"
         self.runner.write_text("#!" + sys.executable + """
 import hashlib, os, pathlib, sys
-assert sys.argv[1] == "runner" and os.read(0, 1) == b""
+assert len(sys.argv) == 3 and sys.argv[1] == "runner"
+with open(os.devnull, "rb+") as null:
+    assert all(os.path.sameopenfile(fd, null.fileno()) for fd in (0, 1, 2))
 token = os.environ["KAOIRO_RUNNER_TOKEN"].encode()
 assert "OTHER_SECRET" not in os.environ
 pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
@@ -81,6 +84,36 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
         self.assertEqual(self.ran.read_text(),
                          hashlib.sha256(self.token).hexdigest())
 
+    def test_handoff_failure(self):
+        child = MagicMock()
+        child.stdin.write.side_effect = OSError(self.token)
+
+        def failed_read():
+            raise ValueError(self.token)
+
+        with patch.dict(os.environ, self.env, clear=True), patch.object(
+            subprocess, "Popen", return_value=child
+        ) as popen:
+            for read in (failed_read, lambda: self.token):
+                try:
+                    APP["launch"](SCRIPT, self.argv, read)
+                except APP["Refusal"] as error:
+                    self.assertEqual(str(error), "runner handoff failed")
+                    self.assertIsNone(error.__context__)
+                    self.assertIsNone(error.__cause__)
+                    for frame, _ in traceback.walk_tb(error.__traceback__):
+                        if frame.f_code is APP["launch"].__code__:
+                            self.assertFalse({"token", "read_secret", "child"}
+                                             & frame.f_locals.keys())
+                else:
+                    self.fail("expected handoff refusal")
+            self.assertEqual(popen.call_count, 1)
+            for name in ("stdout", "stderr"):
+                self.assertEqual(popen.call_args.kwargs.get(name),
+                                 subprocess.DEVNULL)
+            child.terminate.assert_called_once()
+            child.wait.assert_called_once()
+
     def test_secret_boundary(self):
         control = subprocess.run([sys.executable, "-c",
                                   "import os,sys; s=sys.stdin.buffer.read(); "
@@ -115,6 +148,11 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
                     self.url + "/path", "http://x@127.0.0.1:11434"):
             self.invoke("listen", url, self.pid, ok=False)
         valid = self.inventory.read_text()
+        self.rows("[::1]:11434", self.pid)
+        with self.inventory.open("a") as file:
+            file.write(valid)
+        for url in (self.url, "http://[::1]:11434"):
+            self.invoke("listen", url, self.pid)
         self.inventory.write_text("")
         self.invoke("listen", self.url, self.pid, ok=False)
         for address, pid in (("*:11434", self.pid), ("[::]:11434", self.pid),
@@ -154,7 +192,7 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
         self.root.chmod(0o755)
         with self.assertRaises(APP["Refusal"]):
             APP["read_upload"](path)
-        self.assertTrue(path.exists())
+        self.assertFalse(path.exists())
 
     def test_tool_loop(self):
         state = {"bad": "", "calls": []}

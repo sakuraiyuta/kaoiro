@@ -73,7 +73,9 @@ Operator-approved lower limits apply. Never buy more units for this run.
 
 Admit work only when next-phase minutes **plus shutdown reserve** fit both
 remaining wall time and `60 × remaining CU / actual CU per hour` (shutdown
-itself consumes the reserve). For example, 4 CU at 5 CU/h gives 48 minutes,
+itself consumes the reserve). At the planning rates, 6/3, 10/5 and 24/12
+each fund 2 hours, including the final 15 minutes. With 4 CU at 5 CU/h, only
+48 minutes remain,
 insufficient for a 45-minute trial plus 15 minutes to stop. Release on unknown
 rate, missing balance or scope mismatch. Keep elapsed × rate estimates separate
 from final metered deltas. Idle disconnect and maximum VM lifetime vary.
@@ -205,11 +207,20 @@ candidate `7275699c` and must be rechecked after its send redesign.
 
    ```python
    from google.colab import userdata
-   def start_browser():
-       return api["launch"](helper, args,
-                            lambda: userdata.get("BASELINE_RUNNER").encode())
-   runner_process = start_browser()
+   def read_runner_secret():
+       return userdata.get("BASELINE_RUNNER").encode()
+
+   try:
+       runner_process = api["launch"](helper, args, read_runner_secret)
+   finally:
+       input("In Secrets, disable access and delete BASELINE_RUNNER. "
+             "Press Enter after verifying its removal.")
    ```
+
+   Complete this UI step immediately, including on failure or interruption.
+   The [Colab userdata API][userdata] exposes a read operation. The operator
+   removes the dedicated Secret in the sidebar and verifies its absence.
+   Receiver-side runner authorization is retired separately in step 5.
 
    CLI alternative: create a fresh 0700 directory on the VM outside the
    checkout and Drive. Use `colab upload -s NAME LOCAL REMOTE` to place an
@@ -258,7 +269,7 @@ candidate `7275699c` and must be rechecked after its send redesign.
    Recreate that instance with its existing stores and retained CPU pair.
    From the receiver side, require the retired runner pair to fail a fresh
    join and the CPU pair to register. Stop/reap both probes. Retire remaining
-   CPU credentials; remove notebook Secret access/value and temporary files.
+   CPU credentials and remove the remaining temporary files.
 6. **Runtime loss.** Use the independent account surface to delete the
    assignment immediately. Stop the CPU peer. Observe disconnect, or fence
    only the isolated receiver and restore it with preserved stores and the
@@ -281,3 +292,4 @@ both have evidence.
 [policy]: https://github.com/anomalyco/opencode/blob/v2.4.3/packages/core/src/managed-policy.ts
 [runner]: ../reference/configuration/runner.md
 [server]: ../reference/configuration/server.md
+[userdata]: https://github.com/googlecolab/colabtools/blob/4a3dea601e06c4acff67efde6988e273e2ee8034/google/colab/userdata.py
