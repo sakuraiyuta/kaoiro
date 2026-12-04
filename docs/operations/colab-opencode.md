@@ -325,6 +325,97 @@ Each permission decision applies to the pending request for that turn.
    establish delivery. At most two pairs; require one complete comparable
    pair and retain the denominator. No tunnel, public port or keepalive.
 
+## Two native peers on one GPU
+
+[Unit C](https://github.com/sakuraiyuta/kaoiro/issues/1388) verifies a
+request and response under the same conversation ID, consumed by the
+original sender in its active turn. Use the functional Stage 2 result
+and its passing profile from [Unit B](https://github.com/sakuraiyuta/kaoiro/issues/1386).
+Confirm the pins, approved window, balance, receiver and independent stop
+route in [Before requesting compute](#before-requesting-compute).
+
+### Rehearse before allocating
+
+Run the OpenCode CLI test that delivers a synchronous reply during an
+inbound turn and the agent-common test for a missing and late reply.
+Use the B CPU permission rehearsal to verify that an authenticated
+operator sees the allowed inter-agent row, can distinguish it from an
+assistant result, and sees no row from the refused operation. This is
+the operator observation point for C. The B CPU receipt peer only receives
+messages addressed to it and does not participate in C.
+
+### Use the approved shared window
+
+The [operator decision][c-budget] selects a shared L4 assignment. Add at
+most 45 minutes and 3.75 CU for C. B and C together are capped at 165
+minutes and 13.75 CU, including B's 15-minute shutdown reserve. An approved D
+comparison adds its own allowance before release.
+
+Apply the live-rate calculation in [Spending record](#spending-record)
+to each leg and to the joint window. Confirm C's reviewed CPU controls and
+operator readiness before B allocates. Continue only after the B functional
+baseline and native allow/reject checks pass. Check that C and the shutdown
+reserve both fit the time and CU still available. Keep the pinned Ollama
+and runner. Budget 10 minutes for the member switch, 10 for denial, 20 for
+the successful exchange and 5 for evidence.
+
+After allocation, go directly to [Release and retirement](#release-and-retirement)
+if a prerequisite fails, a trial fails or is incomplete, a stage stalls,
+access is lost, or a cutoff is reached. Skip all remaining workloads. A
+repeat or separate C VM needs approval.
+
+### Exercise both members
+
+1. Stop the B GPU member and CPU receipt member through
+   their lifecycle controls and confirm both disconnected. Keep their IDs
+   in the retirement inventory. Retain the dedicated CPU runner pair for the
+   retirement control. On the real GPU runner, spawn two new OpenCode
+   members in the test room. Record the exact IDs, distinct child PIDs and
+   ToolHost listeners using the same listener check as B. Confirm both
+   members are ready. Keep B's single local Ollama model and
+   `OLLAMA_NUM_PARALLEL=1`. Require the selected digest, effective context
+   and full GPU offload before and after the exchange.
+2. Use a short text request to warm the sender. If this assignment includes
+   the approved [Unit D comparison](https://github.com/sakuraiyuta/kaoiro/issues/1389),
+   use the comparison task as the sender's first input.
+   Warm the responder with a private, synthetic answer marker unique to
+   this attempt. Ask it to acknowledge the marker and, when it receives a
+   request from the exact sender ID, send a normal response in the same
+   conversation containing the incoming request nonce and the marker.
+   Use the [ordinary reply basis](../reference/inter-agent/send-and-wait.md)
+   and preserve B's model and persona settings. Keep the answer marker out
+   of the sender's inputs.
+3. Ask the sender, using the exact responder ID and a new request nonce,
+   to send one `request` using `send_to_agent` with
+   `wait_for_response: true` and `timeout_ms: 240000`. Ask it to report the
+   answer marker from the reply in its own terminal answer. In both trials,
+   check the exact target and decide each native permission request within
+   60 seconds. Select allow-once for the sender, then reject-once for the
+   responder's actual pending send request. Verify one admitted request,
+   zero admitted responses for that nonce and no successful sender answer
+   containing the forbidden marker. A pending reply or matched failure
+   notice is allowed. If a required permission prompt is missing by the
+   cutoff or any negative-case check fails, go directly to
+   [Release and retirement](#release-and-retirement).
+4. After the negative case passes, repeat with new markers and approve
+   both sends once. The exact two members must show one `request` and one
+   `response` in the same conversation, and the sender's same turn must
+   end successfully with the responder's marker. Count each logical outbound
+   row once in the operator panes. The opposite pane shows the same row.
+   Compare the direction, kind, nonce and conversation ID (the row has
+   `data-cid`). Retain anomalous, late and duplicate rows. A send ack or
+   an outer completed tool alone cannot prove the round trip. If native
+   inference or reply waiting stalls, or the round-trip evidence fails
+   validation, go directly to [Release and retirement](#release-and-retirement)
+   and record the observed boundary. The exchange demonstrates completion
+   under this profile and single configured Ollama slot.
+
+Follow [Release and retirement](#release-and-retirement) for every member
+in the inventory, including the stopped B members. B and C both require
+release and retirement evidence for the assignment. Keep attempt outcomes
+and scrubbed receipts associated with the build SHA. Do not export raw
+inputs, runner credentials or transport frames.
+
 ## Release and retirement
 
 After allocation, enter this procedure on completion or **any stop condition**:
@@ -456,3 +547,4 @@ fixture results and any case left open.
 [server]: ../reference/configuration/server.md
 [userdata]: https://github.com/googlecolab/colabtools/blob/4a3dea601e06c4acff67efde6988e273e2ee8034/google/colab/userdata.py
 [engine]: ../reference/engines/opencode-acp.md
+[c-budget]: https://github.com/sakuraiyuta/kaoiro/issues/1370#issuecomment-7423602887
