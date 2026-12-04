@@ -34,11 +34,12 @@ class BaselineTest(unittest.TestCase):
                     "HOME": str(self.root)}
         self.runner = self.root / "kaoiro"
         self.runner.write_text("#!" + sys.executable + """
-import os, pathlib, sys
+import hashlib, os, pathlib, sys
 assert sys.argv[1] == "runner" and os.read(0, 1) == b""
-assert len(os.environ["KAOIRO_RUNNER_TOKEN"]) == 64
+token = os.environ["KAOIRO_RUNNER_TOKEN"].encode()
 assert "OTHER_SECRET" not in os.environ
-pathlib.Path(sys.argv[2]).with_suffix(".ran").touch()
+pathlib.Path(sys.argv[2]).with_suffix(".ran").write_text(
+    hashlib.sha256(token).hexdigest())
 """)
         self.runner.chmod(0o700)
         self.config = self.root / "test.json"
@@ -77,7 +78,8 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").touch()
         with patch.dict(os.environ, self.env, clear=True):
             child = APP["launch"](SCRIPT, self.argv, lambda: self.token)
             self.assertEqual(child.wait(timeout=5), 0)
-        self.assertTrue(self.ran.exists())
+        self.assertEqual(self.ran.read_text(),
+                         hashlib.sha256(self.token).hexdigest())
 
     def test_secret_boundary(self):
         control = subprocess.run([sys.executable, "-c",
@@ -113,6 +115,8 @@ pathlib.Path(sys.argv[2]).with_suffix(".ran").touch()
                     self.url + "/path", "http://x@127.0.0.1:11434"):
             self.invoke("listen", url, self.pid, ok=False)
         valid = self.inventory.read_text()
+        self.inventory.write_text("")
+        self.invoke("listen", self.url, self.pid, ok=False)
         for address, pid in (("*:11434", self.pid), ("[::]:11434", self.pid),
                              ("127.0.0.1:11434", "1"), ("*:7", self.pid)):
             self.rows(address, pid)
