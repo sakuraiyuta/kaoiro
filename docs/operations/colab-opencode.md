@@ -9,9 +9,9 @@ last_updated: 2026-12-05
 
 Stage 1 prepares the pinned files and rehearses on an isolated CPU receiver.
 Stage 2 spends compute units (CU) on one attended GPU assignment. It requires
-a separate operator decision. This runbook covers the single-host experiment
-in [Unit B][b]. A two-model conversation and fault campaigns belong to later
-units. Use public pinned inputs and synthetic prompts throughout.
+separate approval and the operator's start signal. The [Unit B][b] baseline
+provides the pinned setup for the follow-up checks in this guide. Use public
+pinned inputs and synthetic prompts throughout.
 
 ## Before requesting compute
 
@@ -310,6 +310,112 @@ counts, synthetic nonces, phase outcomes and scrubbed status codes. Keep raw
 notebook history, headers, launch files, IDs, endpoint and account details
 private. Leave acceptance pending until the paid trial and retirement checks
 both have evidence.
+
+## Fault recovery and fixed comparison
+
+[Unit D](https://github.com/sakuraiyuta/kaoiro/issues/1389) checks that
+faults are visible and an explicit Restore can open a fresh session.
+Use the pinned passing baseline for native GPU observations and complete
+the CPU regressions before the native fault assignment. The
+[OpenCode session contract](../reference/engines/opencode-acp.md#sessions-and-tools)
+defines the fresh Restore behavior.
+
+### Confirm the fault boundaries on CPU
+
+Run the OpenCode CLI fault tests and runner supervisor tests in the
+isolated test environment. Require an error result after partial ACP
+output and an active-turn error attempt inside the wrapper when WSS is
+dropped and the receiver stays offline. Verify the external receiver's
+observation independently. A temporary reconnect may deliver a deferred
+error. Check refusal and invalid ToolHost arguments with a valid
+counterpart, and run unexpected exit for plain unbound, candidate and live
+external children. Verify fresh Restore's model and absence of old input.
+These cases establish wrapper and runner behavior with fixtures.
+
+For a real system-RAM OOM use a disposable Linux integration environment
+with the real wrapper and pinned OpenCode executable. Use a fixed-response
+loopback provider or pinned CPU Ollama with a small model. First run the
+task successfully with memory headroom.
+Inspect the already delegated cgroup v2 leaf, verify the owned provider
+tree is its only workload and verify `memory.max`, `memory.swap.max=0` and
+`memory.events.local`. Keep the wrapper, receiver and an independent stop
+outside the leaf. Repeat under a safe bounded leaf limit during the same
+provider/model allocation. Require an `oom_kill` delta in that leaf and the
+affected provider process's exit. Require a failed turn or disconnect
+and zero admitted sends. Restore service under the initial limit and
+require a healthy result with no replay of old inputs. Leave the OOM
+check open if isolation, the counters or the actual fault are unverified.
+A GPU VRAM allocation failure
+is a distinct case. Record it as unverified under the approved RAM-only
+criterion. Use a window that covers the pinned native retry policy. A
+fixture error or timeout cannot establish either OOM.
+
+### Compare one task on the warm profile
+
+Plan the comparison before allocating. Use C's approved L4 assignment
+before its sender's warm-up or delegation. Allow at most 12 minutes and
+1.00 CU for the comparison, preserving the C window and closing reserve.
+The shared B+C+comparison cap is 177 minutes and 14.75 CU on L4. If the
+comparison could not start in C, check the D window's approval before
+including it there.
+
+Use the following first with the B helper and then as the first input to a
+new runner-spawned OpenCode member with no launch prompt:
+
+> Given LANTERN=amber and ANCHOR=jade, output only the value for ANCHOR.
+
+For the direct call, verify the listener with `api["listeners"](url,
+daemon.pid)` and pass the endpoint to `api["ollama"](endpoint, "chat",
+request)`. Use a nonstreaming request with the pinned model tag, B's context
+option and the exact text as its only user message. Require terminal
+`done` and record the returned content. For the member, record the first
+terminal result visible to the authenticated operator. Record exact answer
+(`jade` after trimming whitespace), other answer, error or timeout
+for each route, elapsed up to an observation deadline of 120 seconds, and
+a completed pair count of 1/1 or 0/1. Record both rows even if one misses its
+deadline. After a timeout, interrupt the member if active and continue C
+only if both members are verified ready within the approved budget.
+
+Record the build, executable, model/layer digests, quantization, effective
+context, GPU/driver/placement, request options, task and route differences.
+Keep the device, effective context and loaded model fixed across the pair.
+The normal member adds its persona and tool descriptors. The outcomes
+describe these workflows on this task. No speed or overhead inference
+follows from operator-observed elapsed time. Do not repeat an attempted
+comparison without further approval.
+
+### Disconnect an active member and restore it
+
+After C passes and its assignment is retired, use one separately approved
+L4 fault window. The fault steps allow 78 minutes and 6.50 CU. D in total
+allows 90 minutes and 7.50 CU including the comparison. Keep 18 minutes
+for stop and confirmation. Apply the live-rate limit in
+[Spending record](#spending-record) before each stage. Reuse the passing
+native deny/allow evidence from B or C only if the effective profile,
+policy, build and receiver evidence match.
+
+1. Prepare a disposable CPU recipient on the isolated receiver using
+   the B procedure. Add it to the close inventory. Spawn a GPU member
+   and finish one real prompt. Record its ID, effective model, owned
+   wrapper/ACP PIDs, listener and a local fingerprint of the confirmed
+   private recovery checkpoint. Submit a new send request aimed at the
+   known recipient and wait for the genuine native permission request.
+2. Leave that request unanswered. The receiver owner stops only the
+   dedicated receiver. On the VM verify the original wrapper and ACP
+   child exit, the ToolHost closes and no automatic replacement starts
+   before the receiver comes back. Record the last observable permission
+   state before shutdown. Events cannot be observed on the receiver while
+   it is offline.
+3. Restart the dedicated receiver with its existing disposable stores.
+   Check that the recorded ID is disconnected, then request explicit
+   Restore. Require the same member ID, a new ACP process and distinct
+   private checkpoint after one healthy new probe, the saved model and
+   no old input replay. Retain the scope of each observation. An actual
+   fault recorded as success blocks acceptance and requires a reviewed
+   repair. Stop all owned resources and use
+   [Release and retirement](#release-and-retirement) for the fault
+   window. Report release and retirement, native and fixture results
+   and any case left open.
 
 [a]: https://github.com/sakuraiyuta/kaoiro/issues/1384
 [b]: https://github.com/sakuraiyuta/kaoiro/issues/1386
