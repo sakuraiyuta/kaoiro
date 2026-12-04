@@ -45,7 +45,7 @@ units. Use public pinned inputs and synthetic prompts throughout.
    shape, controller, receiver and data. Verify the independent account
    stop surface. On the controller, the operator runs
    `colab --auth oauth2 sessions` and completes browser consent.
-   Check the version, local help, keyring and read-only
+   Run `colab version` and check local help, keyring access and read-only
    `colab sessions` and `colab usage`. Keep Manage sessions available for
    emergency release. Rehearse CLI file transfer with harmless bytes on the
    selected surface before transferring a credential. Google credentials
@@ -65,6 +65,7 @@ values in the private run record. Refresh the meter immediately before start.
 | Evidence | Record |
 | --- | --- |
 | Q97 and Q99 | UTC, CLI version, `sessions` exit and assignment count, `usage` exit, balance, aggregate CU/hour and assignment count. Record grant/expiry if displayed. |
+| CU meter | Record meter precision and update lag separately, each with evidence or marked unresolved. Record the displayed decimals separately from the underlying precision. |
 | Q98 and Q104 | Remaining project CU, B cap and deadline, allowed GPU, independent stop access, director approval and operator start time. |
 | CPU rehearsal | Candidate SHA, runner and wrapper declarations, allow/reject counts, disconnect/Delete and fresh-join outcomes for each credential. |
 
@@ -93,7 +94,9 @@ each fund 2 hours, including the final 15 minutes. With 4 CU at 5 CU/h, only
 48 minutes remain,
 insufficient for a 45-minute trial plus 15 minutes to stop. Release on unknown
 rate, missing balance or scope mismatch. Keep elapsed × rate estimates separate
-from final metered deltas. Idle disconnect and maximum VM lifetime vary.
+from final metered deltas. If precision or lag is unresolved, budget using
+elapsed time at the live rate and protect the shutdown reserve even when
+the display has not changed. Idle disconnect and maximum VM lifetime vary.
 
 ## Prepare the host and the sender
 
@@ -154,7 +157,8 @@ the other artifacts at their resolved paths. Select one model per series. The pi
    it back as the tool result and requires it in the final answer. Capture
    tool capability from `/api/show`, actual context and full GPU offload from
    `ollama ps`, peak observed memory, truncation and every failed trial. CPU
-   fallback, truncation or a missing receipt leaves GPU acceptance open.
+   fallback, truncation or a missing receipt fails the baseline. Go directly
+   to [release and retirement](#release-and-retirement).
 
 ### Unit A integration points
 
@@ -216,7 +220,11 @@ Each permission decision applies to the pending request for that turn.
    For the CLI, create a fresh 0700 directory on the VM outside the
    checkout and Drive. Use `colab upload -s NAME LOCAL REMOTE` to place an
    owner-only controller file at a previously absent name inside it. Execute
-   a value-free cell through `colab exec -s NAME -f FILE` in the same kernel:
+   a value-free cell in the same kernel. For the short launch cell use
+   `colab exec -s NAME --timeout 30 -f FILE`. The 0.8.0 timeout measures
+   seconds without output (default 30). For a longer cell, set a positive
+   timeout that fits the phase. Enforce the wall-clock cutoff separately.
+   A CLI timeout starts [release and retirement](#release-and-retirement).
 
    ```python
    try:
@@ -226,8 +234,8 @@ Each permission decision applies to the pending request for that turn.
        upload_path.unlink(missing_ok=True)
    ```
 
-   Clean the exact staging names at both ends even after failed upload; delete
-   the VM if unreachable. Keep the controller's retirement copy separate.
+   Clean the exact staging names at both ends even after failed upload.
+   If the VM is unreachable, use [release and retirement](#release-and-retirement). Keep the controller's retirement copy separate.
    Never put credentials in argv, shell, notebook globals, outputs or Drive.
    The helper rejects ambient runner credentials even when empty. The runner
    alone receives the dedicated token in its startup environment.
@@ -251,7 +259,7 @@ Each permission decision applies to the pending request for that turn.
    Complete this UI step immediately, including on failure or interruption.
    The [Colab userdata API][userdata] exposes a read operation. The operator
    removes the dedicated Secret in the sidebar and verifies its absence.
-   Receiver-side runner authorization is retired separately in step 5.
+   Retire receiver-side runner authorization during release.
 
 3. **Exercise, 2–5 minutes hands-on.** Confirm runner registration, member
    wrapper join, effective model and ToolHost readiness on the authorized
@@ -266,29 +274,36 @@ Each permission decision applies to the pending request for that turn.
    and no-selection/no-permission cases. Outer execute completion alone cannot
    establish delivery. At most two pairs; require one complete comparable
    pair and retain the denominator. No tunnel, public port or keepalive.
-4. **Retire, 3–7 minutes.** CPU rehearsal only: **before stopping** the test
-   member, extract just its minted `server_token` from its private launch
-   JSON into a fresh 0600 file inside an owner-only directory. Runner cleanup
-   removes the launch JSON on exit. Never export the GPU member credential.
-   Stop both disposable members using their controls, then stop each retained
-   runner/daemon handle with `api["stop"](child)`. Verify process and socket
-   closure and the transition to disconnected. Delete the named runtime
-   with `colab stop -s NAME`; independently confirm
-   absence from active sessions and reread the account rate and balance.
-5. Select each exact disconnected member in the dashboard, Delete and require
-   the `delete_agent` acknowledgment. CPU rehearsal: try a fresh wrapper join
-   using the old member token, require rejection/no registration, dispose of
-   the copy. Remove only the GPU host pair from the isolated receiver map.
-   Recreate that instance with its existing stores and retained CPU pair.
-   From the receiver side, require the retired runner pair to fail a fresh
-   join and the CPU pair to register. Stop/reap both probes. Retire remaining
-   CPU credentials and remove the remaining temporary files.
-6. **Runtime loss.** Use the independent account surface to delete the
-   assignment immediately. Stop the CPU peer. Observe disconnect, or fence
-   only the isolated receiver and restore it with preserved stores and the
-   old GPU pair removed once VM release is confirmed. Finish the same deletion
-   and fresh-join controls. Record unknowns and return to the operator if an
-   identity remains live, a check fails, or the account still shows usage.
+
+## Release and retirement
+
+After allocation, enter this procedure on completion or **any stop condition**:
+a failed or incomplete baseline or permission trial, a timeout, lost access,
+a budget cutoff, or a failed safety check. Skip further workloads on failure.
+If allocation status is uncertain, check Manage sessions for the named VM.
+
+CPU rehearsal only: before stopping the test member, copy its minted
+`server_token` from the private launch JSON to a fresh 0600 file in an
+owner-only directory. Never export the GPU member credential.
+
+1. Stop all disposable members and retained runner/daemon handles
+   (`api["stop"](child)`). Check owned processes and sockets and observe
+   disconnection. If this step stalls, proceed immediately to VM release.
+2. Release the named VM with `colab stop -s NAME`. If the CLI, member stop or
+   any preceding cleanup fails, use Manage sessions to terminate it immediately.
+   Independently verify the VM is absent in Manage sessions. Reread
+   `colab sessions` and `colab usage`; record exits, UTC, rate and balance.
+   An exec timeout, lost connection or stop acknowledgment cannot confirm
+   release. If the VM still appears or release is uncertain, keep the
+   operator engaged until release is confirmed and reconcile any meter lag.
+3. Delete each exact disconnected member and require its `delete_agent`
+   acknowledgment. If the VM was lost, stop the CPU peer, observe disconnect
+   or fence only the isolated receiver. For every retirement, remove the GPU
+   host pair and restart the isolated receiver with its stores and CPU pair. In the CPU rehearsal, verify the saved
+   member token fails a fresh join, then dispose of the copy. Verify the
+   retired runner is refused and the retained CPU runner registers.
+   Stop the probes, retire remaining CPU credentials and clean staging files.
+   Record any unresolved identity or charge for the operator.
 
 Export only UTCs, public pins, GPU and model parameters, CU observations,
 counts, synthetic nonces, phase outcomes and scrubbed status codes. Keep raw
