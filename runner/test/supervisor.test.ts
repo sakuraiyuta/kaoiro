@@ -378,6 +378,41 @@ describe("spawn-only external child recovery", () => {
     expect(h.children).toHaveLength(2);
   });
 
+  it("relaunches a plain unbound external child after unexpected exit", () => {
+    const h = externalHarness();
+    h.sup.handleSpawn(message);
+    const child = h.last();
+    Object.assign(child, {
+      recovery: { ok: true, record: { version: 1, state: "unbound" } },
+    });
+    child.exit();
+
+    expect(h.children).toHaveLength(2);
+    expect(h.configs.map(config => config.agent_id))
+      .toEqual([message.agent_id, message.agent_id]);
+    expect(h.resumes).toEqual([undefined, undefined]);
+    expect(h.prompts).toEqual(["first", undefined]);
+  });
+
+  it.each([
+    { state: "live", session_id: "existing" },
+    { state: "unbound", candidate_id: "existing" },
+  ])("does not relaunch an external child after unexpected exit with %j",
+    record => {
+      const h = externalHarness();
+      h.sup.handleSpawn(message);
+      const child = h.last();
+      Object.assign(child, {
+        recovery: { ok: true, record: { version: 1, ...record } },
+      });
+      child.exit();
+
+      expect(h.children).toEqual([child]);
+      expect(h.resumes).toEqual([undefined]);
+      expect(h.prompts).toEqual(["first"]);
+    },
+  );
+
   it("correlates invalid external restore replies and accepts the next fresh spawn", () => {
     const h = externalHarness();
     const invalid = [

@@ -7,10 +7,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
+import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
+import { RecoveryReporter, ServerLink } from "@kaoiro/wrapper-core";
 import { runOpenCodeCli } from "../src/cli.js";
 import { OpenCodeHost } from "../src/host.js";
+import { OpenCodeProcess } from "../src/process.js";
 import * as nativeSettings from "../src/settings.js";
-import { RecoveryReporter } from "@kaoiro/wrapper-core";
 import { describe, readSettings } from "../src/settings.js";
 import type { Envelope } from "@kaoiro/protocol";
 
@@ -201,14 +203,16 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
 
 it("restores the configured default after Stop with no explicit model", async () => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const oldInput = "old turn marker before Stop";
   const prior = await start();
   await prior.ready();
   expect(prior.events().find(frame => frame.type === "state_change")?.ext)
     .toMatchObject({ effective: { model: "local/first", model_source: "config" } });
-  prior.server.push("instruction", { version: "0", text: "before stop" });
+  prior.server.push("instruction", { version: "0", text: oldInput });
   await vi.waitFor(() => expect(prior.events().some(
     frame => frame.type === "result",
   )).toBe(true));
+  expect(readFileSync(join(prior.root, "events"), "utf8")).toContain(oldInput);
   const snapshot = JSON.parse(readFileSync(prior.checkpoint, "utf8"));
   prior.stop();
   await expect(prior.outcome).resolves.toBeUndefined();
@@ -225,6 +229,97 @@ it("restores the configured default after Stop with no explicit model", async ()
   const checkpoint = JSON.parse(readFileSync(restored.checkpoint, "utf8"));
   expect(checkpoint.state).toBe("live");
   expect(checkpoint.session_id).not.toBe(snapshot.session_id);
+  expect(readFileSync(join(restored.root, "events"), "utf8"))
+    .toBe("spawn\nfresh prompt\n");
+});
+
+it("reports an ACP rejection after partial output as an error", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { server, events, ready } = await start();
+  await ready();
+  server.push("instruction", { version: "0", text: "healthy prompt" });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({
+    is_error: false, text: "local/first:Persona marker",
+  }));
+
+  server.push("instruction", { version: "0", text: "partial failure" });
+  await vi.waitFor(() => {
+    const results = events().filter(frame => frame.type === "result");
+    expect(results.map(frame => frame.payload)).toEqual([
+      expect.objectContaining({ is_error: false }),
+      expect.objectContaining({
+        text: "partial answer", is_error: true,
+        error_code: "opencode_prompt_failed",
+      }),
+    ]);
+  });
+  expect(events().some(frame => frame.type === "inter_agent_message"))
+    .toBe(false);
+});
+
+it("rejects invalid ToolHost arguments before a peer send", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { server, events, ready } = await start();
+  await ready();
+  server.push("instruction", {
+    version: "0", text: "invalid tool arguments",
+  });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({
+    is_error: true, error_code: "opencode_tool_failed",
+    text: expect.stringContaining("send_to_agent failed: invalid input"),
+  }));
+  expect(events().some(frame => frame.type === "inter_agent_message"))
+    .toBe(false);
+});
+
+it("fails an active prompt locally when the server link drops", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const send = vi.spyOn(ServerLink.prototype, "send");
+  const listen = vi.spyOn(ToolHost, "listen");
+  const closeProcess = vi.spyOn(OpenCodeProcess.prototype, "close");
+  const { server, events, outcome, ready } = await start();
+  await ready();
+  const toolHost: ToolHost = await listen.mock.results[0]!.value;
+  const toolUrl = toolHost.stats().url;
+
+  server.push("instruction", { version: "0", text: "healthy prompt" });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({ is_error: false }));
+  server.push("instruction", { version: "0", text: "permission" });
+  await vi.waitFor(() => expect(events().some(
+    frame => frame.type === "permission_request",
+  )).toBe(true));
+  const received = server.received.length;
+  const attempted = send.mock.calls.length;
+  server.drop();
+  await server.close();
+  await expect(outcome).resolves.toMatchObject({
+    message: "OpenCode server connection lost",
+  });
+  const sent = send.mock.calls.slice(attempted).map(([frame]) => frame);
+  expect(sent.filter(frame => frame.type === "result")).toEqual([
+    expect.objectContaining({
+      payload: expect.objectContaining({
+        is_error: true,
+        error_code: expect.stringMatching(
+          /^opencode_(prompt_failed|disconnected)$/,
+        ),
+      }),
+    }),
+  ]);
+  expect(sent.some(frame => frame.type === "inter_agent_message")).toBe(false);
+  expect(server.joins).toBe(1);
+  expect(server.received.slice(received).filter(frame =>
+    frame.event === "disconnect_intent" ||
+    (frame.event === "envelope" &&
+      ["result", "inter_agent_message"].includes(String(frame.payload.type))),
+  )).toEqual([]);
+  expect(closeProcess).toHaveBeenCalled();
+  const { child } = closeProcess.mock.contexts[0] as OpenCodeProcess;
+  expect(child.exitCode ?? child.signalCode).not.toBeNull();
+  await expect(fetch(toolUrl)).rejects.toThrow("fetch failed");
 });
 
 it("delivers a synchronous peer reply during an inbound turn", async () => {
