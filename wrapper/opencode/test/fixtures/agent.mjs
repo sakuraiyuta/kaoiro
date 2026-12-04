@@ -54,13 +54,17 @@ const send = (meta, auth) => mcp("tools/call", {
 }, auth);
 const origin = id => ({ "ai.opencode/sessionID": id });
 
-function finish(id, text) {
+function textUpdate(text) {
   output({
     method: "session/update",
     params: { sessionId: sid, update: {
       sessionUpdate: "agent_message_chunk", content: { type: "text", text },
     } },
   });
+}
+
+function finish(id, text) {
+  textUpdate(text);
   reply(id, { stopReason: "end_turn" });
 }
 
@@ -121,6 +125,29 @@ for await (const line of createInterface({ input: process.stdin })) {
       });
       const answer = JSON.parse(result?.content?.[0]?.text ?? "{}");
       finish(id, answer.reply?.payload.body ?? "peer reply missing");
+      continue;
+    }
+    if (text === "partial failure") {
+      textUpdate("partial answer");
+      output({ id, error: { code: -32603, message: "fixture prompt error" } });
+      continue;
+    }
+    if (text === "invalid tool arguments") {
+      const { result } = await mcp("tools/call", {
+        name: "send_to_agent", _meta: origin(sid),
+        arguments: {
+          to: "fixture.peer", kind: "request", body: "invalid send probe",
+          wait_for_response: true, timeout_ms: 0,
+        },
+      });
+      output({
+        method: "session/update",
+        params: { sessionId: sid, update: {
+          sessionUpdate: "tool_call_update", toolCallId: "invalid-send",
+          status: result?.isError === true ? "failed" : "completed",
+        } },
+      });
+      finish(id, result?.content?.[0]?.text ?? "missing tool result");
       continue;
     }
     if (text === "empty") {
