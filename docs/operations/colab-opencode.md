@@ -98,6 +98,56 @@ from final metered deltas. If precision or lag is unresolved, budget using
 elapsed time at the live rate and protect the shutdown reserve even when
 the display has not changed. Idle disconnect and maximum VM lifetime vary.
 
+## Compare one task on the warm profile
+
+Plan the Unit D comparison before allocating. In the approved shared L4
+assignment run it after B's functional checks pass and both C members
+are ready, before the sender's first input. If the shared approval
+excludes the comparison, use C's ordinary warm-up. An unattempted comparison
+can run in D's fault assignment if its approval includes the comparison.
+
+Allow at most 12 minutes and 1.00 CU for the comparison. The shared
+B+C+comparison cap is 177 minutes and 14.75 CU on L4. Before either call,
+apply the live-rate limit in [Spending record](#spending-record). Keep
+headroom for the remaining approved stages and shutdown reserve. After
+allocation, a failed prerequisite, lost access or a cutoff goes directly
+to [Release and retirement](#release-and-retirement). Skip all further
+workloads when this happens.
+
+Use the following first with the B helper and then as the first input to a
+new runner-spawned OpenCode member with no launch prompt:
+
+> Given LANTERN=amber and ANCHOR=jade, output only the value for ANCHOR.
+
+For the direct call, verify the listener with `api["listeners"](url,
+daemon.pid)` and pass the endpoint to `api["ollama"](endpoint, "chat",
+request)`. Use a nonstreaming request with the pinned model tag, B's context
+option and the exact text as its only user message. Require terminal
+`done` and record the returned content. For the member, record the first
+terminal result visible to the authenticated operator. Use an observation
+deadline of 120 seconds per route. If either call errors, times out, or
+lacks a terminal result, go directly to
+[Release and retirement](#release-and-retirement). If both calls finish
+in the shared assignment, recheck that both C members are idle and ready
+and that C and the shutdown reserve still fit. Go directly to
+[Release and retirement](#release-and-retirement) if either check fails.
+Otherwise continue C with the responder's warm-up. In D's own assignment,
+continue with the fault steps when the remaining budget and reserve fit.
+If they do not fit, go directly to
+[Release and retirement](#release-and-retirement).
+
+Record exact answer (`jade` after trimming whitespace), other answer,
+error or timeout and elapsed to the terminal outcome or deadline for each
+attempted route. Mark any unattempted route as skipped and report a
+completed pair count of 1/1 or 0/1. A normally returned different answer
+counts as an observed outcome. Record the build, executable, model/layer
+digests, quantization, effective context, GPU/driver/placement, request
+options, task and route differences. Keep the device, effective context
+and loaded model fixed across the pair. The normal member adds its persona
+and tool descriptors. Report the outcomes for these workflows and this
+task. Omit speed and overhead inferences from operator-observed elapsed
+time. A repeat needs separate approval.
+
 ## Prepare the host and the sender
 
 Use an operator-owned ephemeral directory, restrictive umask and clean PATH.
@@ -311,7 +361,7 @@ notebook history, headers, launch files, IDs, endpoint and account details
 private. Leave acceptance pending until the paid trial and retirement checks
 both have evidence.
 
-## Fault recovery and fixed comparison
+## Fault recovery
 
 [Unit D](https://github.com/sakuraiyuta/kaoiro/issues/1389) checks that
 faults are visible and an explicit Restore can open a fresh session.
@@ -332,10 +382,10 @@ counterpart, and run unexpected exit for plain unbound, candidate and live
 external children. Verify fresh Restore's model and absence of old input.
 These cases establish wrapper and runner behavior with fixtures.
 
-For a real system-RAM OOM use a disposable Linux integration environment
-with the real wrapper and pinned OpenCode executable. Use a fixed-response
-loopback provider or pinned CPU Ollama with a small model. First run the
-task successfully with memory headroom.
+For the system-RAM OOM procedure use a disposable Linux integration
+environment with the real wrapper, pinned OpenCode and pinned CPU Ollama
+with a small pinned local model. First run the task successfully with
+memory headroom.
 Inspect the already delegated cgroup v2 leaf, verify the owned provider
 tree is its only workload and verify `memory.max`, `memory.swap.max=0` and
 `memory.events.local`. Keep the wrapper, receiver and an independent stop
@@ -345,77 +395,55 @@ affected provider process's exit. Require a failed turn or disconnect
 and zero admitted sends. Restore service under the initial limit and
 require a healthy result with no replay of old inputs. Leave the OOM
 check open if isolation, the counters or the actual fault are unverified.
-A GPU VRAM allocation failure
-is a distinct case. Record it as unverified under the approved RAM-only
-criterion. Use a window that covers the pinned native retry policy. A
-fixture error or timeout cannot establish either OOM.
-
-### Compare one task on the warm profile
-
-Plan the comparison before allocating. Use C's approved L4 assignment
-before its sender's warm-up or delegation. Allow at most 12 minutes and
-1.00 CU for the comparison, preserving the C window and closing reserve.
-The shared B+C+comparison cap is 177 minutes and 14.75 CU on L4. If the
-comparison could not start in C, check the D window's approval before
-including it there.
-
-Use the following first with the B helper and then as the first input to a
-new runner-spawned OpenCode member with no launch prompt:
-
-> Given LANTERN=amber and ANCHOR=jade, output only the value for ANCHOR.
-
-For the direct call, verify the listener with `api["listeners"](url,
-daemon.pid)` and pass the endpoint to `api["ollama"](endpoint, "chat",
-request)`. Use a nonstreaming request with the pinned model tag, B's context
-option and the exact text as its only user message. Require terminal
-`done` and record the returned content. For the member, record the first
-terminal result visible to the authenticated operator. Record exact answer
-(`jade` after trimming whitespace), other answer, error or timeout
-for each route, elapsed up to an observation deadline of 120 seconds, and
-a completed pair count of 1/1 or 0/1. Record both rows even if one misses its
-deadline. After a timeout, interrupt the member if active and continue C
-only if both members are verified ready within the approved budget.
-
-Record the build, executable, model/layer digests, quantization, effective
-context, GPU/driver/placement, request options, task and route differences.
-Keep the device, effective context and loaded model fixed across the pair.
-The normal member adds its persona and tool descriptors. The outcomes
-describe these workflows on this task. No speed or overhead inference
-follows from operator-observed elapsed time. Do not repeat an attempted
-comparison without further approval.
+A GPU VRAM allocation failure is a distinct case. Record it as unverified
+under the approved RAM-only criterion. Use a window that covers the pinned
+native retry policy. A fixture error or timeout cannot establish either OOM.
 
 ### Disconnect an active member and restore it
 
 After C passes and its assignment is retired, use one separately approved
 L4 fault window. The fault steps allow 78 minutes and 6.50 CU. D in total
-allows 90 minutes and 7.50 CU including the comparison. Keep 18 minutes
-for stop and confirmation. Apply the live-rate limit in
+allows 90 minutes and 7.50 CU including the comparison. If this assignment
+includes the approved, previously unattempted comparison, use the
+[comparison procedure](#compare-one-task-on-the-warm-profile) for the GPU
+member's first input in step 1. Keep 18 minutes for stop and confirmation.
+Apply the live-rate limit in
 [Spending record](#spending-record) before each stage. Reuse the passing
 native deny/allow evidence from B or C only if the effective profile,
 policy, build and receiver evidence match.
 
+After allocation, go directly to [Release and retirement](#release-and-retirement)
+if a cutoff is reached, a prerequisite fails, access to the VM is lost,
+or a step stalls or leaves incomplete evidence. Skip remaining workloads.
+
 1. Prepare a disposable CPU recipient on the isolated receiver using
-   the B procedure. Add it to the close inventory. Spawn a GPU member
+   the B procedure. Add it to the retirement inventory. Spawn a GPU member
    and finish one real prompt. Record its ID, effective model, owned
    wrapper/ACP PIDs, listener and a local fingerprint of the confirmed
    private recovery checkpoint. Submit a new send request aimed at the
    known recipient and wait for the genuine native permission request.
+   If the request is absent at the step cutoff, the fault observation is
+   incomplete. Go directly to [Release and retirement](#release-and-retirement).
 2. Leave that request unanswered. The receiver owner stops only the
    dedicated receiver. On the VM verify the original wrapper and ACP
    child exit, the ToolHost closes and no automatic replacement starts
    before the receiver comes back. Record the last observable permission
-   state before shutdown. Events cannot be observed on the receiver while
-   it is offline.
+   state before shutdown. Observe from the VM while the receiver is offline.
+   If the expected shutdown evidence is incomplete at the step cutoff,
+   go directly to [Release and retirement](#release-and-retirement).
 3. Restart the dedicated receiver with its existing disposable stores.
    Check that the recorded ID is disconnected, then request explicit
    Restore. Require the same member ID, a new ACP process and distinct
    private checkpoint after one healthy new probe, the saved model and
-   no old input replay. Retain the scope of each observation. An actual
-   fault recorded as success blocks acceptance and requires a reviewed
-   repair. Stop all owned resources and use
-   [Release and retirement](#release-and-retirement) for the fault
-   window. Report release and retirement, native and fixture results
-   and any case left open.
+   no old input replay. Retain the scope of each observation. A failed
+   recovery or a fault recorded as success blocks acceptance. Go directly
+   to [Release and retirement](#release-and-retirement) and retain the
+   evidence for review. A fault recorded as success requires a reviewed
+   repair.
+
+On completion, follow [Release and retirement](#release-and-retirement)
+for every recorded member. Report release and retirement, native and
+fixture results and any case left open.
 
 [a]: https://github.com/sakuraiyuta/kaoiro/issues/1384
 [b]: https://github.com/sakuraiyuta/kaoiro/issues/1386
