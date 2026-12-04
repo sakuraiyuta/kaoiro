@@ -43,25 +43,40 @@ units. Use public pinned inputs and synthetic prompts throughout.
 4. **Operator, 3–5 minutes.** Confirm landing order, included balance and
    expiry, current assignments, project and Unit B caps, permitted GPU
    shape, controller, receiver and data. Verify the independent account
-   stop surface. The operator authenticates the official CLI through OAuth
-   on the controller. Check the version, local help, keyring and read-only
+   stop surface. On the controller, the operator runs
+   `colab --auth oauth2 sessions` and completes browser consent.
+   Check the version, local help, keyring and read-only
    `colab sessions` and `colab usage`. Keep Manage sessions available for
    emergency release. Rehearse CLI file transfer with harmless bytes on the
    selected surface before transferring a credential. Google credentials
    stay on the controller. [CLI reference][cli], [Colab limits][faq].
-5. **Operator.** Approve a bounded pilot including worst-case spend during
+5. **Director and operator.** Record the director’s separate Stage 2 approval
+   and the attended operator’s start signal for the named L4. Include
+   worst-case spend during
    rate discovery and teardown. Enter Stage 2 only with signed-off CPU
    controls, a known stop path and adequate headroom. If inputs or endpoint
    approval covers only the model baseline, record integrated B as pending.
+
+### Private approval ledger
+
+Fill these rows on the controller before allocation. Keep account-specific
+values in the private run record. Refresh the meter immediately before start.
+
+| Evidence | Record |
+| --- | --- |
+| Q97 and Q99 | UTC, CLI version, `sessions` exit and assignment count, `usage` exit, balance, aggregate CU/hour and assignment count. Record grant/expiry if displayed. |
+| Q98 and Q104 | Remaining project CU, B cap and deadline, allowed GPU, independent stop access, director approval and operator start time. |
+| CPU rehearsal | Candidate SHA, runner and wrapper declarations, allow/reject counts, disconnect/Delete and fresh-join outcomes for each credential. |
 
 ### Spending record
 
 Read the balance, assignment count, rate and UTC at allocation, each phase
 boundary, shape change and release. Planning examples below use 3/5/12 CU
 per hour for T4/L4/A100. Use the live rate; other assignments can inflate
-the account-wide meter. Defer or use the conservative total. Proposed B cap
-is 24 CU within a proposed 114 CU aggregate and confirmed included balance.
-Operator-approved lower limits apply. Never buy more units for this run.
+the account-wide meter. Defer or use the conservative total. The B cap
+for the selected L4 is 10 CU and 120 minutes including teardown, within
+the 114 CU project cap and confirmed balance. Other shapes need their own
+decision. Never buy more units for this run.
 
 | Phase | Minutes | T4 CU | L4 CU | A100 CU |
 | --- | ---: | ---: | ---: | ---: |
@@ -110,7 +125,7 @@ the other artifacts at their resolved paths. Select one model per series. The pi
 | qwen3.5:4b (approved T4 fallback) | `d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04` |
 
 1. **CLI controller, 3–5 minutes.** After spending approval, run
-   `colab new NAME --gpu=L4` for an approved L4 assignment only. Record GPU
+   `colab new -s NAME --gpu L4` for an approved L4 assignment only. Record GPU
    and rate immediately. Use the supplied driver. Record GPU type, driver,
    free/total MiB with `nvidia-smi` before load and sample during inference.
 2. **Controller, 1–2 minutes hands-on.** Start Ollama using its verified
@@ -190,7 +205,8 @@ Each permission decision applies to the pending request for that turn.
    Count actual receipts, including duplicates, over the full trial window.
    Confirm one allowed receipt and zero outgoing peer replies. The observer's
    assistant text stays local. Count server notices separately.
-2. **Pair, 4–8 minutes.** First run the real runner directly with absent
+2. **Pair, 4–8 minutes.** Open the operator dashboard before starting the
+   runner and observe its registration and engine catalog there. First run the real runner directly with absent
    and then valid-format wrong token at the same host ID. Require unauthorized
    channel join and no registration; stop and reap both (a refused join can
    retry). Supply only the dedicated pair for the positive run. Both surfaces
@@ -282,7 +298,7 @@ both have evidence.
 
 [a]: https://github.com/sakuraiyuta/kaoiro/issues/1384
 [b]: https://github.com/sakuraiyuta/kaoiro/issues/1386
-[cli]: https://github.com/googlecolab/google-colab-cli/tree/a28eb1b4ffef286daaf5c8b1c6e04af4f20ed02a
+[cli]: https://github.com/googlecolab/google-colab-cli/tree/6045e34cd9b50319ab92e38e200ceaf411d8b96c
 [faq]: https://research.google.com/colaboratory/faq.html
 [install]: runner-install.md
 [ollama]: https://github.com/ollama/ollama/releases/tag/v0.40.19
