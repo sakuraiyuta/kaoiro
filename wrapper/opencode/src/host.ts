@@ -1,0 +1,353 @@
+import { once } from "node:events";
+import type * as acp from "@agentclientprotocol/sdk";
+import {
+  clipText, makeLog, makeResult, makeStateChange,
+  type EngineAdapter, type Envelope, type KaoiroState,
+  type PendingPermissionExt, type ToolDescriptor, type WrapperConfig,
+} from "@kaoiro/agent-common";
+import { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
+import { connectAcp } from "@kaoiro/agent-common/dist/acp/connection.js";
+import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
+import { TurnWatchdog, type RecoveryReporter } from "@kaoiro/wrapper-core";
+import { OpenCodeProcess } from "./process.js";
+import type { Settings } from "./settings.js";
+
+interface Options {
+  config: WrapperConfig;
+  settings: Settings;
+  recovery: RecoveryReporter;
+  cwd: string;
+  persona: string;
+  tools: ToolDescriptor[];
+  send: (envelope: Envelope) => void;
+  ready: () => void;
+  decide: (
+    tool: string, input: Record<string, unknown>, signal: AbortSignal,
+  ) => Promise<{ allow: boolean }>;
+}
+
+interface Turn {
+  token: string;
+  controller: AbortController;
+  text: string;
+  toolFailed: boolean;
+}
+
+export class OpenCodeHost implements EngineAdapter {
+  #state: KaoiroState = "idle";
+  #process: OpenCodeProcess | undefined;
+  #toolHost: ToolHost | undefined;
+  #session: AcpSession | undefined;
+  #pending: PendingPermissionExt | null = null;
+  #failure: Error | undefined;
+  #active: Turn | undefined;
+  #chain: Promise<void> = Promise.resolve();
+  #model: string | undefined;
+  #revision = 0;
+  #confirmed = false;
+  #cancelTimer: NodeJS.Timeout | undefined;
+  readonly #lifetime = new AbortController();
+  readonly #watchdog = new TurnWatchdog({
+    settings: { inactivityMs: 30 * 60_000, abortGraceMs: 3_000 },
+    onWarning: () => {},
+    requestInterrupt: (token) => {
+      if (this.#active?.token !== token) return false;
+      void this.interrupt();
+      return true;
+    },
+    failStop: (token) => {
+      if (this.#active?.token !== token) return false;
+      this.fail("OpenCode timed out");
+      return true;
+    },
+    failStopUnattributed: () => this.fail("OpenCode lost turn ownership"),
+  });
+
+  constructor(private readonly options: Options) {}
+
+  get selection() {
+    const { config } = this.options;
+    const model = this.#model;
+    const model_source = config.model_source ?? (config.model ? "launch" : "config");
+    return model ? { model, model_source } as const : undefined;
+  }
+
+  get state(): KaoiroState { return this.#state; }
+  get activeTurn(): string | null { return this.#active?.token ?? null; }
+  get closed(): boolean { return this.#lifetime.signal.aborted; }
+
+  publish(state = this.state): void {
+    this.#state = state;
+    const { config, cwd } = this.options;
+    const selection = this.selection;
+    this.options.send(makeStateChange(config, state, new Date().toISOString(),
+      {}, {
+        engine: "opencode",
+        cwd,
+        ...(selection ? { ...selection, effective: selection } : {}),
+        ...(this.#pending ? { pending_permission: this.#pending } : {}),
+        session_capabilities: {
+          supports_attachments: false,
+          supports_user_input_dialog: false,
+          supports_session_reset: false,
+          supports_model_switch: false,
+          supports_effort_switch: false,
+          supports_permission_switch: false,
+          supports_permission_mode_switch: false,
+          supports_context_usage: false,
+          attachment_types: [],
+          session_reset_modes: [],
+        },
+      }));
+  }
+
+  async run(prompt?: string): Promise<void> {
+    const startupTimer = setTimeout(
+      () => this.fail("OpenCode startup timed out"), 30_000,
+    );
+    try {
+      await this.#start();
+      clearTimeout(startupTimer);
+      if (this.closed) return;
+      this.publish("waiting_input");
+      if (prompt) void this.send(prompt);
+      this.options.ready();
+      if (!this.closed) await once(this.#lifetime.signal, "abort");
+    } catch (error) {
+      if (!this.closed) throw error;
+    } finally {
+      clearTimeout(startupTimer);
+      this.close();
+      await this.#process?.close();
+      await this.#chain;
+      if (this.#failure) throw this.#failure;
+    }
+  }
+
+  async #start(): Promise<void> {
+    if (this.closed) return;
+    const { tools, cwd, settings, persona, config } = this.options;
+    const toolHost = await ToolHost.listen(tools, {
+      turnSignal: () => this.#active?.controller.signal ?? null,
+    });
+    if (this.closed) {
+      toolHost.close();
+      return;
+    }
+    this.#toolHost = toolHost;
+    const child = new OpenCodeProcess(settings, cwd, persona);
+    this.#process = child;
+    void child.exited.then(
+      () => this.fail("OpenCode child exited"),
+      () => this.fail("OpenCode spawn failed"),
+    );
+    const connection = connectAcp(child.child, {
+      update: (message) => this.#update(message),
+      permission: (request, signal) => this.#permission(request, signal),
+      metadata: () => {},
+    });
+    void connection.closed.then(
+      () => this.fail("OpenCode ACP connection closed"),
+      () => this.fail("OpenCode ACP connection failed"),
+    );
+    const session = new AcpSession(connection);
+    this.#session = session;
+    const capabilities = await session.initialize();
+    if (this.closed) return;
+    if (capabilities.protocolVersion !== 1 ||
+        capabilities.agentCapabilities?.mcpCapabilities?.http !== true) {
+      throw new Error("OpenCode does not offer ACP v1 and HTTP MCP");
+    }
+    await session.newSession(cwd, [toolHost.mcpServer()]);
+    if (this.closed) return;
+    if (!session.sessionId) throw new Error("OpenCode omitted its session ID");
+    const selected = config.model ?? settings.defaultModel;
+    const readModel = () => session.configOptions?.find(
+      (option) => option.id === "model" && option.type === "select",
+    )?.currentValue;
+    if (config.model && readModel() !== selected) {
+      await session.setConfigOption("model", selected);
+    }
+    if (this.closed) return;
+    if (readModel() !== selected) throw new Error("OpenCode model mismatch");
+    await toolHost.listed(30_000);
+    if (this.closed) return;
+    this.#model = selected;
+  }
+
+  send(text: string, attachments?: string[]): Promise<void> {
+    if (attachments?.length) {
+      return Promise.reject(new Error("OpenCode accepts text only"));
+    }
+    return this.enqueue(text, globalThis.crypto.randomUUID(), true);
+  }
+
+  enqueue(
+    text: string, token: string, operator: boolean, onStart?: () => void,
+  ): Promise<void> {
+    const turn = this.#chain.then(() => this.#prompt(text, token, operator, onStart));
+    this.#chain = turn.catch(() => {});
+    return turn;
+  }
+
+  async #prompt(
+    text: string, token: string, operator: boolean, onStart?: () => void,
+  ): Promise<void> {
+    const session = this.#session;
+    const id = session?.sessionId;
+    if (this.closed || !session || !id) throw new Error("OpenCode unavailable");
+    const turn = { token, controller: new AbortController(), text: "", toolFailed: false };
+    this.#active = turn;
+    this.publish("thinking");
+    if (operator) this.#log("user", text);
+    this.#watchdog.start(token);
+
+    let failure: string | undefined;
+    let cancelled = false;
+    try {
+      const { recovery } = this.options;
+      if (!this.#confirmed && !recovery.observe(id)) {
+        throw recovery.failure ?? new Error("OpenCode checkpoint refused");
+      }
+      const prompt = session.prompt(text);
+      onStart?.();
+      const { stopReason } = await prompt;
+      if (this.closed) failure = "opencode_disconnected";
+      else if (stopReason === "cancelled" || turn.controller.signal.aborted) {
+        cancelled = true;
+      } else if (stopReason !== "end_turn" || turn.toolFailed) {
+        failure = turn.toolFailed ? "opencode_tool_failed" : "opencode_incomplete";
+      } else if (!this.#confirmed) {
+        if (!recovery.confirm(id)) {
+          throw recovery.failure ?? new Error("OpenCode checkpoint refused");
+        }
+        this.#confirmed = true;
+      }
+    } catch {
+      failure = "opencode_prompt_failed";
+      if (this.options.recovery.failure) this.close();
+    } finally {
+      turn.controller.abort();
+      this.#active = undefined;
+      this.#watchdog.end(token);
+      clearTimeout(this.#cancelTimer);
+      this.#cancelTimer = undefined;
+      if (turn.text) this.#log("assistant", turn.text);
+      this.options.send(makeResult(this.options.config, new Date().toISOString(),
+        {
+          text: turn.text,
+          is_error: failure !== undefined,
+          ...(failure ? { error_code: failure } : {}),
+        }, cancelled ? { interrupted: true, stop_reason: "cancelled" } : {}));
+      if (!this.closed) this.publish("waiting_input");
+    }
+    if (failure || cancelled) throw new Error(failure ?? "opencode_cancelled");
+  }
+
+  #log(kind: "user" | "assistant" | "system", text: string): void {
+    this.options.send(makeLog(this.options.config, this.state,
+      new Date().toISOString(), { kind, text: clipText(text).text }));
+  }
+
+  #update(message: acp.SessionNotification): void {
+    const turn = this.#active;
+    if (!turn || turn.controller.signal.aborted ||
+        message.sessionId !== this.#session?.sessionId) return;
+    const update = message.update;
+    this.#watchdog.progress(turn.token);
+    if (update.sessionUpdate === "agent_message_chunk" &&
+        update.content.type === "text") {
+      turn.text = clipText(turn.text + update.content.text).text;
+    } else if (update.sessionUpdate === "tool_call") {
+      if (!this.#pending) this.publish("tool_running");
+    } else if (update.sessionUpdate === "tool_call_update") {
+      if (update.status === "failed") turn.toolFailed = true;
+      if (["completed", "failed"].includes(update.status ?? "") &&
+          !this.#pending) this.publish("thinking");
+    }
+  }
+
+  async #permission(
+    request: acp.RequestPermissionRequest, signal: AbortSignal,
+  ): Promise<acp.RequestPermissionResponse> {
+    const cancelled = { outcome: { outcome: "cancelled" as const } };
+    const turn = this.#active;
+    if (!turn || request.sessionId !== this.#session?.sessionId) return cancelled;
+    const alive = AbortSignal.any([signal, turn.controller.signal]);
+    if (alive.aborted) return cancelled;
+    const allow = request.options.find(option => option.kind === "allow_once");
+    const deny = request.options.find(option => option.kind === "reject_once");
+    if (!allow || !deny) {
+      turn.toolFailed = true;
+      return cancelled;
+    }
+    const input = request.toolCall.rawInput;
+    const details = typeof input === "object" && input !== null &&
+      !Array.isArray(input) ? Object.fromEntries(Object.entries(input)) : {};
+    const decision = await this.options.decide(
+      request.toolCall.title ?? "OpenCode tool", details, alive,
+    );
+    if (alive.aborted) return cancelled;
+    if (!decision.allow) turn.toolFailed = true;
+    return {
+      outcome: { outcome: "selected", optionId: (decision.allow ? allow : deny).optionId },
+    };
+  }
+
+  async interrupt(): Promise<void> {
+    const turn = this.#active;
+    if (!turn || turn.controller.signal.aborted) return;
+    turn.controller.abort();
+    this.#cancelTimer = setTimeout(() => {
+      if (this.#active === turn) this.fail("OpenCode ignored cancel");
+    }, 3_000);
+    try {
+      await this.#session?.cancel();
+    } catch {
+      if (this.#active === turn) this.fail("OpenCode cancel failed");
+    }
+  }
+
+  fail(reason: string): void {
+    if (this.closed) return;
+    this.#failure = new Error(reason);
+    this.close();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.#lifetime.abort();
+    this.#active?.controller.abort();
+    this.#watchdog.end(this.#active?.token);
+    clearTimeout(this.#cancelTimer);
+    this.#toolHost?.close();
+    void Promise.resolve(this.#session?.connection.close()).catch(() => {});
+  }
+
+  async setModel(): Promise<void> { throw new Error("model switch unsupported"); }
+  async setEffort(): Promise<void> { throw new Error("effort unsupported"); }
+  async setPermission(): Promise<void> { throw new Error("permission switch unsupported"); }
+  async setPermissionMode(): Promise<void> { throw new Error("mode switch unsupported"); }
+
+  setPendingPermission(pending: PendingPermissionExt | null): void {
+    this.#pending = pending;
+    const turn = this.#active;
+    if (turn && !this.closed && !turn.controller.signal.aborted) {
+      if (pending) this.#watchdog.end(turn.token);
+      else {
+        this.#watchdog.start(turn.token);
+        this.#watchdog.progress(turn.token);
+      }
+      this.publish(pending ? "waiting_permission" : "thinking");
+    }
+  }
+
+  setPendingQuestion(): void {}
+
+  renameDisplayName(displayName: string, revision: number): void {
+    if (revision <= this.#revision) return;
+    this.#revision = revision;
+    this.options.config.display_name = displayName;
+    if (!this.closed) this.publish();
+  }
+}

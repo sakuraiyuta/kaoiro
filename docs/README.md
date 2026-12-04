@@ -160,6 +160,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 - Setup and trust settings: [Muse runner configuration](reference/configuration/runner.md#muse-runner-configuration).
 - Experimental engine, launch options and limits: [Muse ACP host](reference/engines/muse-acp.md).
+- Opt-in external engine: [OpenCode ACP](reference/engines/opencode-acp.md).
 
 ## Persona documentation
 

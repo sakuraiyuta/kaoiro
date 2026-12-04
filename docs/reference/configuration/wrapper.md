@@ -16,8 +16,7 @@ installed package, and Claude passes no path to the SDK.
 ## Managed engine environment
 
 The wrapper exports the following non-secret output to each managed engine
-process (Claude Code, Codex app-server, Antigravity, and Grok), on both
-fresh starts and resumes:
+process, including opt-in OpenCode, on every supported launch:
 
 | Variable | Wrapper value | Meaning |
 | --- | --- | --- |

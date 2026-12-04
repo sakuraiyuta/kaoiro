@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+const sid = "native-fixture-id";
+const output = value => console.log(JSON.stringify({ jsonrpc: "2.0", ...value }));
+const reply = (id, result) => output({ id, result });
+const config = JSON.parse(readFileSync(
+  join(process.env.XDG_CONFIG_HOME, "opencode", "opencode.json"), "utf8",
+));
+const persona = readFileSync(config.instructions.at(-1), "utf8");
+if (process.env.KAOIRO_AGENT !== "1" || process.env.KAOIRO_TEST_SECRET) {
+  throw new Error("managed child credentials or marker are wrong");
+}
+
+let model = config.model;
+let tools;
+let prompt;
+const modelState = () => ({ configOptions: [{
+  id: "model", name: "Model", type: "select", currentValue: model,
+  options: [
+    { value: "local/first", name: "First" },
+    { value: "local/second", name: "Second" },
+  ],
+}] });
+
+async function mcp(method, params = {}) {
+  const response = await fetch(tools.url, {
+    method: "POST",
+    headers: {
+      ...Object.fromEntries(tools.headers.map(({ name, value }) => [name, value])),
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  return (await response.json()).result;
+}
+
+function finish(id, text) {
+  output({
+    method: "session/update",
+    params: { sessionId: sid, update: {
+      sessionUpdate: "agent_message_chunk", content: { type: "text", text },
+    } },
+  });
+  reply(id, { stopReason: "end_turn" });
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const { method, id, params, result } = JSON.parse(line);
+  if (method === "initialize") {
+    reply(id, {
+      protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } },
+    });
+  } else if (method === "session/new") {
+    [tools] = params.mcpServers;
+    await mcp("initialize", {
+      protocolVersion: "2025-11-25", capabilities: {},
+      clientInfo: { name: "fixture", version: "1" },
+    });
+    const listed = await mcp("tools/list");
+    const names = listed?.tools.map(tool => tool.name).sort();
+    if (JSON.stringify(names) !== '["list_agents","send_to_agent","whoami"]') {
+      throw new Error("wrong ToolHost inventory");
+    }
+    reply(id, { sessionId: sid, ...modelState() });
+  } else if (method === "session/set_config_option") {
+    model = params.value;
+    reply(id, modelState());
+  } else if (method === "session/prompt") {
+    const text = params.prompt[0].text;
+    if (text === "cancel") {
+      prompt = id;
+    } else if (text === "permission") {
+      prompt = id;
+      output({
+        id: "permission", method: "session/request_permission",
+        params: {
+          sessionId: sid, toolCall: { toolCallId: "call", title: "execute" },
+          options: [
+            { optionId: "once", name: "Allow once", kind: "allow_once" },
+            { optionId: "reject", name: "Reject", kind: "reject_once" },
+          ],
+        },
+      });
+    } else {
+      finish(id, `${model}:${persona}`);
+    }
+  } else if (method === "session/cancel") {
+    reply(prompt, { stopReason: "cancelled" });
+  } else if (id === "permission") {
+    if (result.outcome.optionId === "once") {
+      await mcp("tools/call", {
+        name: "send_to_agent",
+        arguments: { to: "fixture.peer", kind: "inform", body: "actual call" },
+      });
+    }
+    finish(prompt, "native turn ended");
+  }
+}

@@ -8,8 +8,9 @@ kaoiro — a system that visualizes the state of multiple CLI AI agents as chara
 
 - Wrapper: TypeScript packages per engine. Claude Code uses the Claude Agent
   SDK, Codex uses app-server JSON-RPC, Antigravity hosts its CLI, and Grok Build
-  and Muse host resident ACP. The seven packages are `core`, `agent-common`,
+  and Muse host resident ACP. The seven bundled packages are `core`, `agent-common`,
   `claude-code`, `codex`, `antigravity`, `grok` and `muse` (ADR-0017/0032/0057).
+  `opencode` is an opt-in external wrapper built from the workspace.
 - Server: Elixir / OTP + Phoenix.
 - Client: Web (TypeScript). The bundled dashboard uses Svelte 5 + Vite
   (`dashboard/`, a separate root with its own lockfile, outside the pnpm workspace).
@@ -48,7 +49,7 @@ kaoiro — a system that visualizes the state of multiple CLI AI agents as chara
 ## Commands
 
 - wrapper (TypeScript): `cd wrapper && pnpm test` / `pnpm typecheck` /
-  `pnpm build` (fan-out shim for seven packages).
+  `pnpm build` (fan-out shim for eight packages).
 - runner (TypeScript): `cd runner && pnpm test` / `pnpm typecheck` /
   `pnpm build`.
 - dashboard (Svelte): `cd dashboard && pnpm test` / `pnpm check` /

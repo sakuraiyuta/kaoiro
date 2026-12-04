@@ -212,6 +212,9 @@ receives its persona at startup, including on cold resume. See the
 [Muse reference](docs/reference/engines/muse-acp.md) for measured behavior,
 workspace trust requirements and the limits of live switching and recovery.
 
+The [external OpenCode wrapper](docs/reference/engines/opencode-acp.md)
+can be built and registered explicitly on Linux.
+
 ## Documentation
 
 See [docs/](docs/) for structured documentation.

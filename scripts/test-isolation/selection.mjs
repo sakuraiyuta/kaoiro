@@ -17,6 +17,7 @@ export const PACKAGES = [
   "wrapper/antigravity",
   "wrapper/grok",
   "wrapper/muse",
+  "wrapper/opencode",
   "dashboard",
 ];
 export const CANARIES = [

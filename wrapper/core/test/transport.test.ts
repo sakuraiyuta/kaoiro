@@ -3137,6 +3137,35 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
     expect(acks).toEqual([[9, 1]]);
   });
 
+  it("keeps opted-in stale or unjoined sends off the channel", async () => {
+    const link = new ServerLink("ws://localhost:4000/wrapper", "host-1.self", {
+      personaId: "ao",
+    });
+    const count = mock.pushes.length;
+    const envelope = interAgentEnvelope();
+    mock.channelState = "joining";
+    await expect(link.sendInterAgent(
+      envelope, undefined, new AbortController().signal,
+    )).resolves.toMatchObject({
+      kind: "rejected", reason: "inter_agent_disconnected",
+      send_not_attempted: true,
+    });
+    mock.channelState = "joined";
+    await expect(link.sendInterAgent(
+      envelope, undefined, AbortSignal.abort(),
+    )).resolves.toMatchObject({
+      kind: "rejected", reason: "stale_tool_call", send_not_attempted: true,
+    });
+    expect(mock.pushes).toHaveLength(count);
+    const live = link.sendInterAgent(
+      envelope, undefined, new AbortController().signal,
+    );
+    mock.lastPush?.receivers.get("ok")?.({ ingress_stamp: [9, 1] });
+    await expect(live).resolves.toEqual({ kind: "accepted", stamp: [9, 1] });
+    expect(mock.pushes).toHaveLength(count + 1);
+    link.close();
+  });
+
   it("preserves bounded capacity diagnostics and ignores malformed or future details", async () => {
     const link = new ServerLink("ws://localhost:4000/wrapper", "host-1.self", { personaId: "ao" });
     const capacity = { limit: "work_nominated_per_principal", scope: "director", maximum: 16 };
