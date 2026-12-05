@@ -265,11 +265,16 @@ Each permission decision applies to the pending request for that turn.
    For the CLI, create a fresh 0700 directory on the VM outside the
    checkout and Drive. Use `colab upload -s NAME LOCAL REMOTE` to place an
    owner-only controller file at a previously absent name inside it. Execute
-   a value-free cell in the same kernel. For the short launch cell use
-   `colab exec -s NAME --timeout 30 -f FILE`. The 0.8.0 timeout measures
-   seconds without output (default 30). For a longer cell, set a positive
-   timeout that fits the phase. Enforce the wall-clock cutoff separately.
-   A CLI timeout starts [release and retirement](#release-and-retirement).
+   a value-free cell in the same kernel. Set `REQUEST_TIMEOUT=120` in the
+   controller environment for every `colab exec` to allow time for the kernel
+   WebSocket handshake. For short cells, pass `--timeout 30` for the idle
+   output limit. Choose each exec's wall-clock deadline within its phase,
+   reserving time for release. Record the interval in `colab.log` from kernel
+   client start to `Websocket connected`, or mark the connection unobserved.
+   CLI 0.8.0 can print `Connection was lost.` to stderr and remain running.
+   On that message, a deadline, or a nonzero exit, stop and reap the owned CLI
+   child if still running. Go directly to
+   [release and retirement](#release-and-retirement) without resending the cell.
 
    ```python
    try:
