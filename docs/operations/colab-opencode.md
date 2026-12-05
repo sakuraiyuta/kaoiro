@@ -226,13 +226,14 @@ Each permission decision applies to the pending request for that turn.
   tools enabled, context 8192 and the recorded output limit. Use a trusted
   cwd with reviewed project settings. No cloud credential or persona override.
 - Record the native `agents.title.disabled` setting with the model and
-  context. The passing T4 permission pair used OpenCode's default title
-  generation. A separate series set `"agents": {"title": {"disabled": true}}`
-  after observing the first comparison. Its direct Ollama baseline passed.
-  The first member permission did not match the dashboard check, so the
-  controller released the VM before reject, C or D. When changing this
-  setting, obtain both permission controls on the same receiver before
-  using that profile for C or the paired comparison.
+  context. The initial T4 permission pair passed with default title
+  generation. For the two-peer T4 profile, set
+  `"agents": {"title": {"disabled": true}}` in the native config. After
+  selecting this setting, the first trial stopped at an unmatched permission
+  with no click. A subsequent trial specified the exact literal send in
+  the prompt and passed allow and reject on the same receiver, then completed
+  the two-peer exchange. Keep the prompt form with the result. When changing
+  profiles, repeat both permission controls before the exchange or comparison.
 - At 2.4.3 the native policy evaluator reads top-level **policies**. Order
   `provider.use` deny for resource `*`, then allow `local`. The wrapper checks
   explicit provider URLs for loopback. Verify native rejection separately:
