@@ -34,7 +34,7 @@
     disconnectFrom,
     disconnectLabel,
     errorSubtypeLabel,
-    findPrecedingUserPrompt,
+    findRetryContext,
     formatAgentLabel,
     hostIdFromAgentId,
     INSTRUCTION_NOT_CONNECTED,
@@ -870,7 +870,7 @@
   // though none of them changed. Filtering the raw `logs[]` down to
   // displayable rows first, then windowing THAT, keeps the window's
   // capacity meaningful in message terms. Each entry keeps its original
-  // `logs[]` index (`absoluteIndex`) alongside it — `findPrecedingUserPrompt`
+  // `logs[]` index (`absoluteIndex`) alongside it — `findRetryContext`
   // and `ensureIndexVisible`'s callers (`scrollToTimelineEntry`/
   // `jumpToTool`) key off positions in the ORIGINAL `logs[]`, not the
   // filtered view, so that index must survive filtering intact.
@@ -4364,7 +4364,7 @@
         {/if}
         {#each visibleLogs as { env, absoluteIndex }, i (env.ts + ":" + (env.seq ?? absoluteIndex))}
           <!-- issue #228: `absoluteIndex` (raw `logs[]` position, used by
-               findPrecedingUserPrompt below) now comes from displayableLogs
+               findRetryContext below) now comes from displayableLogs
                itself. `displayIndex` (this row's position within
                displayableLogs) is the separate key dayDividers is built
                against — see displayableLogs/dayDividers' own comments. -->
@@ -4570,16 +4570,20 @@
             {@const errLabel = res.is_error
               ? errorSubtypeLabel(res.error_subtype)
               : null}
-            {@const retryText = res.is_error
-              ? findPrecedingUserPrompt(logs, absoluteIndex)
+            {@const retry = res.is_error
+              ? findRetryContext(logs, absoluteIndex)
               : null}
+            {@const retryText = retry?.prompt ?? null}
+            {@const canRetry =
+              retryText !== null && !retryText.startsWith("/") && !!connection}
+            {@const sentInTurn = canRetry ? (retry?.sent ?? 0) : 0}
             <!-- The reply text already shows as the final assistant log; the
                  result only marks the turn boundary, not a duplicate (#29).
                  On error, issue #123: subtype label (max_turns 等) と SDK 由来
                  detail (errors[] / stop_reason) を併記して原因特定を可能に。
                  issue #287: error_summary (wrapper 定型文、認証切れ等) が
                  あれば errLabel より優先して表示 — こはく裁定。
-                 issue #124: 直前の user プロンプトを findPrecedingUserPrompt で
+                 issue #124: 直前の user プロンプトを findRetryContext で
                  拾って再送ボタンを表示 (slash command と null は button 非表示)。 -->
             <p class="turn-end" class:error={res.is_error}>
               {res.is_error
@@ -4595,7 +4599,7 @@
                   title={msg().agentDetail.costTitle}
                   >{msg().agentDetail.costTotal({ amount: cost.toFixed(4) })}</span>
               {/if}
-              {#if res.is_error && retryText !== null && !retryText.startsWith("/") && connection}
+              {#if canRetry && retryText !== null && sentInTurn === 0}
                 {@const entryKey = conversationEntryKey(env)}
                 {@const isRetrying = retryingKeys.has(entryKey)}
                 <button
@@ -4609,6 +4613,11 @@
               {/if}
               <time class="ts" datetime={env.ts}>{time}</time>
             </p>
+            {#if sentInTurn > 0}
+              <!-- issue #1394: resending the prompt would send these
+                   messages again, so this line replaces the retry button. -->
+              <p class="turn-end-hint">{msg().agentDetail.turnEndSent({ count: sentInTurn })}</p>
+            {/if}
             {#if res.is_error && res.recovery_hint}
               <!-- issue #287: recovery action for error_code (closed
                    wrapper-owned text, e.g. "re-authenticate on the host"). -->

@@ -982,6 +982,70 @@ describe("AgentDetail log render window (#174)", () => {
     await tick();
     expect(sendInstruction).toHaveBeenCalledWith(agentId, "original prompt");
   });
+
+  // issue #1394. `connection` is passed in every case: without it the retry
+  // button never renders, and "no button" would hold for the wrong reason.
+  describe("a turn error after the agent sent a message", () => {
+    const agentId = "agent-a";
+    const user: Envelope = {
+      ...assistantLog(agentId, 1),
+      payload: { kind: "user", text: "original prompt" },
+    };
+    const message = (seq: number, extra: object = {}): Envelope => ({
+      ...assistantLog(agentId, seq),
+      type: "inter_agent_message",
+      payload: {
+        to: "agent-b", conversation_id: "c1", turn_number: 1, kind: "inform",
+        body: "b", meta: { done: false, propose_next: "" },
+        owner: { kind: "user", id: "operator" }, ...extra,
+      },
+    });
+    const result = (seq: number, is_error = true): Envelope => ({
+      ...assistantLog(agentId, seq),
+      type: "result",
+      payload: { is_error },
+    });
+    const render = async (logs: Envelope[]) => {
+      const props = {
+        envelope: state(agentId),
+        logs,
+        agents: {},
+        scrollToEntryKey: null,
+        onClose: () => {},
+        connection: { sendInstruction: vi.fn(async () => undefined) },
+      };
+      const { target } = await renderReactive(props);
+      return {
+        retry: target.querySelector("button.retry"),
+        note: target.querySelector(".turn-end-hint")?.textContent ?? null,
+      };
+    };
+
+    it("shows the number sent and no retry button", async () => {
+      const one = await render([user, message(2), result(3)]);
+      expect(one.retry).toBeNull();
+      expect(one.note).toContain("1");
+      const two = await render([user, message(2), message(3), result(4)]);
+      expect(two.retry).toBeNull();
+      expect(two.note).toContain("2");
+    });
+
+    it("keeps the retry button when the turn sent nothing", async () => {
+      expect(await render([user, result(2)]))
+        .toEqual({ retry: expect.any(HTMLButtonElement), note: null });
+    });
+
+    it("keeps the retry button when the only row is a failure notice", async () => {
+      const notice = message(2, { error: { code: "turn_failed", message: "m" } });
+      expect(await render([user, notice, result(3)]))
+        .toEqual({ retry: expect.any(HTMLButtonElement), note: null });
+    });
+
+    it("adds nothing to a completed turn", async () => {
+      expect(await render([user, message(2), result(3, false)]))
+        .toEqual({ retry: null, note: null });
+    });
+  });
 });
 
 describe("issue #617: the tail pin and the operator's scroll", () => {

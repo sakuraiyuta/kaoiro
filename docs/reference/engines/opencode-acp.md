@@ -1,7 +1,7 @@
 ---
 title: OpenCode external ACP engine
 status: accepted
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 ---
 
 # OpenCode external ACP engine
@@ -83,6 +83,12 @@ each MCP call. For peer sends, the wrapper requires the current turn's
 ID and checks that the turn and server connection are still active
 before pushing. A native tool's final status and the receiver's
 acceptance are separate.
+
+A failed tool call or a denied permission marks the whole turn as an
+error, even when OpenCode then finishes the prompt normally. A message
+sent later in that turn may already have been accepted. The dashboard
+shows how many messages such a turn sent and withholds Resend
+([Turn error row](../ui/design.md#turn-error-row)).
 
 The first turn uses the initial native session. Each later turn uses a
 fresh fork of the private conversation, retaining its history and model.

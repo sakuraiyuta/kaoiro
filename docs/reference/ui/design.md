@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-06
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -587,6 +587,21 @@ attachments upload: the attachment tray is shared by every agent's composer
   `/new`, `/clear`) or until the detail closes.
 - At most one line shows under the composer: an action error, if any, else
   that notice.
+
+### Turn error row
+
+A turn that ends in error shows "Ended with an error" in the log. When the
+operator is connected and the turn began with an operator prompt that is
+neither clipped nor a slash command, the row offers Resend, which submits
+that prompt again as a new instruction.
+
+Resending repeats everything the turn did. If the agent sent messages
+between that prompt and the error, the row shows how many instead of the
+Resend button, so the same messages are not sent twice
+([issue #1394](https://github.com/sakuraiyuta/kaoiro/issues/1394)). The count
+covers messages the agent itself sent; a wrapper's notice that a peer turn
+failed is not counted. When a second input arrives during a turn, only
+messages sent after the later input are counted.
 
 ### Permission Dock
 

@@ -195,6 +195,8 @@ export const agentDetail = {
     "このプロンプトを新規 instruction として再送します (テキストのみ。元の添付ファイルは含まれません)",
   retrying: "再送中…",
   retry: "再送",
+  turnEndSent: (p: { count: number }) =>
+    `このターンで ${p.count} 件のメッセージを送信済みのため、再送できません`,
   errorDetail: "詳細",
   interruptTitle: "現在のターンを中断 (ESC 相当)",
   interrupting: "中断中…",

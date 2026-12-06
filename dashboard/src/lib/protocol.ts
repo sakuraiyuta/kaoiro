@@ -1745,21 +1745,41 @@ export function findPrecedingUserPrompt(
   entries: readonly Envelope[],
   resultIndex: number,
 ): string | null {
+  return findRetryContext(entries, resultIndex).prompt;
+}
+
+/** The prompt a retry would resend, and how many messages the result's own
+ *  agent sent between that prompt and the result (issue #1394). Resending
+ *  the prompt would send those messages again. One scan yields both, so the
+ *  count always covers exactly the span the retry would repeat. Wrapper
+ *  notices carry `payload.error` and are not messages the agent chose to
+ *  send. `sent` is 0 whenever `prompt` is null. */
+export function findRetryContext(
+  entries: readonly Envelope[],
+  resultIndex: number,
+): { prompt: string | null; sent: number } {
+  const none = { prompt: null, sent: 0 };
+  const sender = entries[resultIndex]?.agent_id;
+  let sent = 0;
   for (let i = resultIndex - 1; i >= 0; i--) {
     const entry = entries[i];
     if (entry === undefined) continue;
-    if (resultOf(entry) !== null) return null;
+    if (resultOf(entry) !== null) return none;
     // session_boundary は /new が積む turn 境界 marker (App.svelte)。
     // 越えると前 session の user prompt を拾ってしまうので必ず停止する。
-    if (entry.type === "session_boundary") return null;
+    if (entry.type === "session_boundary") return none;
+    const message = interAgentMessageOf(entry);
+    if (message && entry.agent_id === sender && message.error == null) sent += 1;
     const log = logOf(entry);
     if (log?.kind !== "user") continue;
     // truncated:true = wrapper 側 16KB クリップ済。原文再送ができないので
     // ボタン非表示 (再送しない)。
-    if (log.truncated === true) return null;
-    return typeof log.text === "string" && log.text !== "" ? log.text : null;
+    if (log.truncated === true) return none;
+    return typeof log.text === "string" && log.text !== ""
+      ? { prompt: log.text, sent }
+      : none;
   }
-  return null;
+  return none;
 }
 
 /** payload of a type="inter_agent_message" envelope (docs/reference/inter-agent/messages.md
@@ -1789,6 +1809,9 @@ export interface InterAgentMessagePayload {
     reject_reason?: string;
   };
   owner: { kind: "user" | "agent"; id: string };
+  /** Present on a notice that a peer could not respond; absent on a message
+   *  the agent sent itself. */
+  error?: { code: string; message: string };
 }
 
 /** Formats an agent for human display as `<name>(<id>)`. `server` has no

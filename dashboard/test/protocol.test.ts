@@ -14,6 +14,7 @@ import {
   fetchServerHealth,
   fanOutInterAgentHistory,
   findPrecedingUserPrompt,
+  findRetryContext,
   formatAgentLabel,
   hostIdFromAgentId,
   interAgentMessageOf,
@@ -3368,6 +3369,74 @@ describe("findPrecedingUserPrompt (issue #124)", () => {
       payload: { kind: "user", text: "truncated head…", truncated: true },
     } as unknown as Envelope;
     expect(findPrecedingUserPrompt([truncated, errorResult(2)], 1)).toBeNull();
+  });
+});
+
+describe("findRetryContext (issue #1394)", () => {
+  const row = (seq: number, agent_id: string, type: string, payload: object) =>
+    ({
+      version: "0", agent_id, session_id: "s1",
+      ts: `2026-12-06T00:00:${String(seq).padStart(2, "0")}Z`,
+      seq, type, state: "thinking", payload,
+    }) as unknown as Envelope;
+  const user = (seq: number, text = "prompt") =>
+    row(seq, "agent-a", "log", { kind: "user", text });
+  const assistant = (seq: number) =>
+    row(seq, "agent-a", "log", { kind: "assistant", text: "answer" });
+  const result = (seq: number, is_error = true) =>
+    row(seq, "agent-a", "result", { is_error });
+  const message = (seq: number, from: string, to: string, extra: object = {}) =>
+    row(seq, from, "inter_agent_message", {
+      to, conversation_id: "c1", turn_number: 1, kind: "inform", body: "b",
+      meta: { done: false, propose_next: "" },
+      owner: { kind: "user", id: "operator" },
+      ...extra,
+    });
+  const sent = (seq: number) => message(seq, "agent-a", "agent-b");
+  const error = { code: "turn_failed", message: "peer turn failed" };
+  const context = (entries: Envelope[]) =>
+    findRetryContext(entries, entries.length - 1);
+
+  it("counts the agent's own messages between the prompt and the result", () => {
+    expect(context([user(1), sent(2), result(3)]))
+      .toEqual({ prompt: "prompt", sent: 1 });
+    expect(context([user(1), sent(2), assistant(3), sent(4), result(5)]))
+      .toEqual({ prompt: "prompt", sent: 2 });
+  });
+
+  it("counts nothing when the turn sent no message", () => {
+    expect(context([user(1), assistant(2), result(3)]))
+      .toEqual({ prompt: "prompt", sent: 0 });
+  });
+
+  it("ignores a message received from a peer", () => {
+    expect(context([user(1), message(2, "agent-b", "agent-a"), result(3)]).sent)
+      .toBe(0);
+  });
+
+  it.each([
+    ["with a notice type", { notice_type: "turn_failure", error }],
+    ["without a notice type", { error }],
+  ])("ignores the wrapper's own failure notice %s", (_name, extra) => {
+    const notice = message(2, "agent-a", "agent-b", extra);
+    expect(context([user(1), notice, result(3)]).sent).toBe(0);
+  });
+
+  it("stops at the prompt when replayed history has no result rows", () => {
+    expect(context([user(1, "old"), sent(2), assistant(3), user(4), result(5)]))
+      .toEqual({ prompt: "prompt", sent: 0 });
+    expect(context([sent(1), user(2, "old"), assistant(3), user(4), result(5)]))
+      .toEqual({ prompt: "prompt", sent: 0 });
+  });
+
+  it("does not reach back past an earlier result", () => {
+    expect(context([sent(1), result(2, false), user(3), result(4)]).sent).toBe(0);
+  });
+
+  it("reports nothing for a turn that has no prompt to resend", () => {
+    expect(context([sent(1), result(2)])).toEqual({ prompt: null, sent: 0 });
+    expect(context([result(1, false), sent(2), result(3)]))
+      .toEqual({ prompt: null, sent: 0 });
   });
 });
 

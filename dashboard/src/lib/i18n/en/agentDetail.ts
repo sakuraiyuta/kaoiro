@@ -201,6 +201,8 @@ export const agentDetail = {
     "Sends this prompt again as a new instruction (text only; the original attachments are not included)",
   retrying: "Resending…",
   retry: "Resend",
+  turnEndSent: ({ count }) =>
+    `${plural(count, "message was", "messages were")} already sent in this turn, so Resend is unavailable`,
   errorDetail: "Details",
   interruptTitle: "Interrupt the current turn (like ESC)",
   interrupting: "Interrupting…",
