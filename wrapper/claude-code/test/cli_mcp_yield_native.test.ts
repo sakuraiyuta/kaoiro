@@ -22,7 +22,13 @@ it.each(modes)("retains native root MCP outcomes: %s", async mode => {
       if (released) res.end("released"); else barriers.push(res);
       return;
     }
-    let raw = ""; for await (const chunk of req) raw += chunk;
+    let raw = "";
+    try { for await (const chunk of req) raw += chunk; } catch (error) {
+      // Nothing awaits this handler, so a client that closes mid-body must
+      // not leave the aborted-request rejection unhandled.
+      if ((error as NodeJS.ErrnoException).code === "ECONNRESET") return;
+      throw error;
+    }
     if (!req.url?.startsWith("/v1/messages") ||
         req.url.includes("count_tokens")) {
       res.writeHead(200, { "content-type": "application/json" });
