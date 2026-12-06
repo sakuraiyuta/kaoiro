@@ -31,7 +31,7 @@ export async function phoenixLoopback(
         const opcode = buffer[0]! & 15, masked = (buffer[1]! & 128) !== 0;
         let length = buffer[1]! & 127, offset = 2;
         if (length === 126) { if (buffer.length < 4) return;length = buffer.readUInt16BE(2);offset = 4; }
-        if (length === 127) { if (buffer.length < 10) return;length = Number(buffer.readBigUInt64BE(2));offset = 10; }
+        else if (length === 127) { if (buffer.length < 10) return;length = Number(buffer.readBigUInt64BE(2));offset = 10; }
         const maskOffset = offset;if (masked) offset += 4;
         if (buffer.length < offset + length) return;
         const body = Buffer.from(buffer.subarray(offset, offset + length));
