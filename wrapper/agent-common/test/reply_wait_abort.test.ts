@@ -16,6 +16,7 @@ const config: WrapperConfig = {
 
 type Acceptance =
   | { kind: "accepted"; stamp: null }
+  | { kind: "rejected"; reason: string }
   | { kind: "unknown"; reason: string };
 
 function makeTool(
@@ -162,6 +163,29 @@ describe("a reply wait whose call aborted", () => {
     tool.close();
   });
 
+  for (const refusal of [
+    { kind: "rejected", reason: "delivery_backlog" },
+    { kind: "unknown", reason: "ack_timeout" },
+  ] as const) {
+    it(`keeps a wait when a later send on the conversation is ${refusal.kind}`, async () => {
+      const acks: Acceptance[] = [{ kind: "accepted", stamp: null }, refusal];
+      const tool = makeTool(async () => acks.shift()!);
+      const waiting = startWait(tool, "cid-sibling");
+      expect(await settled(waiting)).toBe(PENDING);
+
+      const other = await tool.invoke({
+        to: "peer.agent", body: "one more", kind: "inform", conversation_id: "cid-sibling",
+      });
+
+      expect(textOf(other)).toContain(refusal.reason);
+      expect(await settled(waiting)).toBe(PENDING);
+      const inbound = reply("cid-sibling", 3);
+      expect((await tool.receiveInbound(inbound)).consumed).toBe(true);
+      expect(JSON.parse(textOf(await waiting))).toMatchObject({ reply: inbound });
+      tool.close();
+    });
+  }
+
   it("keeps a queued call's wait when the earlier call's acknowledgement is unknown", async () => {
     const acks: Array<(value: Acceptance) => void> = [];
     const tool = makeTool(() => new Promise<Acceptance>((done) => { acks.push(done); }));
@@ -176,8 +200,9 @@ describe("a reply wait whose call aborted", () => {
     await vi.advanceTimersByTimeAsync(0);
     acks[1]!({ kind: "accepted", stamp: null });
 
-    expect(JSON.parse(textOf(await first))).toMatchObject({ reply: firstReply });
+    const firstResult = await first;
     expect(await settled(second)).toBe(PENDING);
+    expect(JSON.parse(textOf(firstResult))).toMatchObject({ reply: firstReply });
     const secondReply = reply("cid-ack", 4);
     expect((await tool.receiveInbound(secondReply)).consumed).toBe(true);
     expect(JSON.parse(textOf(await second))).toMatchObject({ reply: secondReply });
