@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-11-30
+last_updated: 2026-12-06
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -235,7 +235,9 @@ fields if that input is handed off in a Claude fold.
 validated Claude SDK notification owner; `stale_tool_call`
 identifies a call whose input has ended or been cancelled. Neither is a spent
 ticket. The tool result says no message was sent and directs a new
-confirmed input. Retrying that same call, changing its conversation ID, or
+confirmed input. A send the server accepted before its input ended is answered
+with a [receipt](send-and-wait.md#a-send-accepted-before-its-turn-ended)
+instead. Retrying that same call, changing its conversation ID, or
 adding a ticket cannot repair an unbound origin. A Claude notification with
 unknown task metadata is rejected rather than assigned the latest turn.
 

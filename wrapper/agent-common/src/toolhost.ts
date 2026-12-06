@@ -20,6 +20,7 @@ import {
 import {
   handoffToolResult,
   discardToolResult,
+  retireToolResult,
   type ReplyOrigin,
 } from "./reply_basis.js";
 import type { ToolDescriptor } from "./tooling.js";
@@ -401,6 +402,14 @@ export class ToolHost {
     return AbortSignal.any([requestSignal, turn]);
   }
 
+  /** The answer for a result whose turn ended: the receipt of a send the
+   *  server accepted, else a stale call. */
+  #retired(result: Awaited<ReturnType<ToolDescriptor["handler"]>>): never {
+    const receipt = retireToolResult(result);
+    if (receipt === undefined) throw new StaleToolCall();
+    return receipt as never;
+  }
+
   async #call(
     call: CallToolRequest,
     requestSignal: AbortSignal,
@@ -430,8 +439,7 @@ export class ToolHost {
         throw new Error("tool call aborted");
       }
       if (callSignal.aborted && descriptor.name === "send_to_agent") {
-        discardToolResult(result);
-        throw new StaleToolCall();
+        return this.#retired(result);
       }
       try {
         JSON.stringify(result);
@@ -441,7 +449,7 @@ export class ToolHost {
       }
       // The answer is written by the transport after this returns; the handoff
       // commits here, as the Claude in-process MCP server does.
-      if (!handoffToolResult(result, () => {})) throw new StaleToolCall();
+      if (!handoffToolResult(result, () => {})) return this.#retired(result);
       return result as never;
     } catch (error) {
       if (error instanceof StaleToolCall) throw error;

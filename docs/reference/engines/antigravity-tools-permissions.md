@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The permission mapping and hook gate, call verification and gate faults, the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-02
+last_updated: 2026-12-06
 related: [protocol, antigravity-adapter]
 ---
 
@@ -322,7 +322,9 @@ turn.
 - **Signals.** A handler gets a signal that aborts when its HTTP request
   ends or the prompt's window closes; a call made while no window is open
   gets an already aborted signal. A `send_to_agent` result whose signal
-  aborted is discarded as stale. The tool host closes when the generation is
+  aborted is not handed over: the answer is a stale call, or the
+  [receipt](../inter-agent/send-and-wait.md#a-send-accepted-before-its-turn-ended)
+  of a send the server had accepted. The tool host closes when the generation is
   retired, aborting calls in flight, and a later request with that bearer
   is refused.
 - **Operator-interactive tools.** `ask_user_question` opens a question

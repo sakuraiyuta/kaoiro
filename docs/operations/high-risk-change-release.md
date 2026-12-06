@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-06
 related: [deployment]
 ---
 
@@ -91,6 +91,8 @@ git diff --name-only <base>..<head> -- \
   wrapper/codex/src/app_server_steer.ts wrapper/codex/src/tool_home.ts \
   wrapper/agent-common/src/acp/connection.ts wrapper/agent-common/src/acp/session.ts \
   wrapper/agent-common/src/toolhost.ts wrapper/agent-common/src/question.ts \
+  wrapper/agent-common/src/reply_basis.ts wrapper/codex/src/toolhost.ts \
+  wrapper/claude-code/src/inter_agent_sdk.ts \
   wrapper/grok/src/acp/connection.ts wrapper/grok/src/acp/session.ts \
   wrapper/grok/src/grok/process.ts \
   wrapper/antigravity/src/generation.ts wrapper/antigravity/src/customization.ts \

@@ -44,7 +44,7 @@ import type {
 } from "@kaoiro/protocol";
 import { clipUtf16Head, type InterAgentAcceptance } from "@kaoiro/wrapper-core";
 import { makeInterAgentMessage } from "./state.js";
-import { ReplyBasis, REPLY_TICKET_REQUIRED_GUIDANCE, REPLY_AUTHORIZATION_USAGE_GUIDANCE, FOLLOWUP_AUTHORIZATION_GUIDANCE, ordinaryPeerInput, bindToolResultHandoff, appendToolResultHandoff, type ReplyAttempt, type ReplyOrigin, type ReplyAuthorization, type ReplyTicketGuidance } from "./reply_basis.js";
+import { ReplyBasis, REPLY_TICKET_REQUIRED_GUIDANCE, REPLY_AUTHORIZATION_USAGE_GUIDANCE, FOLLOWUP_AUTHORIZATION_GUIDANCE, ordinaryPeerInput, bindToolResultHandoff, appendToolResultHandoff, bindAcceptedSend, type ReplyAttempt, type ReplyOrigin, type ReplyAuthorization, type ReplyTicketGuidance } from "./reply_basis.js";
 import type { ToolHandlerContext } from "./tooling.js";
 import type { ToolDescriptor, ToolResult } from "./tooling.js";
 import { workToolDescriptors, type WorkToolHandlers } from "./work_tools.js";
@@ -2781,9 +2781,15 @@ export class InterAgentTool {
     }
     if (outcome.kind !== "dispatched") return errorResult(outcome.message);
     const { acceptance, protectedReply, sentTurnNumber, sent, reply, timeoutMs, closedByThisDone } = outcome;
+    // The push has left: an adapter that cannot hand a result off answers
+    // with this receipt, never with "no send was attempted". It is a
+    // separate object so that reply advice appended to a result stays out.
+    let receipt: InterAgentToolResult | undefined;
+    const marked = (result: InterAgentToolResult): InterAgentToolResult =>
+      receipt === undefined ? result : bindAcceptedSend(result, receipt);
     const finish = (result: InterAgentToolResult, ordinaryInput = false): InterAgentToolResult =>
-      protectedReply && acceptance.kind === "accepted" && captured && !ordinaryInput
-        ? this.#followupResult(captured, result, closedByThisDone) : result;
+      marked(protectedReply && acceptance.kind === "accepted" && captured && !ordinaryInput
+        ? this.#followupResult(captured, result, closedByThisDone) : result);
 
     // ふじ 30-10 R3: a peer reply that has ALREADY landed is proof the
     // message was delivered, whatever happened to the acceptance ack. The
@@ -2803,7 +2809,7 @@ export class InterAgentTool {
       // Still no evidence either way (no waiter, or the reply window itself
       // expired without an envelope).
       this.#cancelReplyWait(conversationId);
-      return {
+      const unknown = (): InterAgentToolResult => ({
         content: [
           {
             type: "text",
@@ -2814,7 +2820,9 @@ export class InterAgentTool {
               (workControl === undefined ? "" : ` work_outcome_unknown; operation_id=${workControl.operation_id}; query work_op_result before retrying.`),
           },
         ],
-      };
+      });
+      receipt = unknown();
+      return marked(unknown());
     }
 
     const sentAck = {
@@ -2823,6 +2831,9 @@ export class InterAgentTool {
       turn_number: sentTurnNumber,
       ...acceptedDeliveryFields(acceptance, workControl?.operation_id),
     };
+    const withheld = (): InterAgentToolResult => ({ content: [{ type: "text", text: JSON.stringify({ sent: sentAck, reply_withheld: true,
+      guidance: "The server accepted this message; do not resend it. This result carries no reply and no reply authorization. If a reply is needed, wait for a later confirmed input." }) }] });
+    receipt = withheld();
     if (!reply) {
       const { to: _to, conversation_id: _conversationId, turn_number: _turnNumber, ...extra } = sentAck;
       return finish(Object.keys(extra).length === 0
@@ -2879,13 +2890,13 @@ export class InterAgentTool {
       const peerError = (JSON.parse(result.content[0]!.text) as { peer_error: Record<string, unknown> }).peer_error;
       const fields = { sent: sentAck, peer_error: peerError, ...(isStatusNotice ? { status_notice: inbound } : {}), ...(ordinaryPeerInput(inbound) ? { peer_error_envelope: inbound } : {}) };
       return finish(captured
-        ? this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound])
+        ? this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound], undefined, withheld)
         : { content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] }, ordinaryPeerInput(inbound));
     }
 
     const fields = isStatusNotice ? { sent: sentAck, status_notice: inbound } : { sent: sentAck, reply: inbound };
-    if (captured) return finish(this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound]), ordinaryPeerInput(inbound));
-    return { content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] };
+    if (captured) return finish(this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound], undefined, withheld), ordinaryPeerInput(inbound));
+    return marked({ content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] });
   }
 
   #followupResult(attempt: ReplyAttempt, result: InterAgentToolResult, closedByThisDone: boolean): InterAgentToolResult {
@@ -2920,7 +2931,10 @@ export class InterAgentTool {
     });
   }
 
-  #inputResult(origin: ReplyOrigin, cid: string, peer: string, fields: Record<string, unknown>, envelopes: readonly Envelope[], lease?: { commit: () => void; rollback: () => void }): InterAgentToolResult {
+  /** `accepted` builds the result for a send the server already accepted, when
+   *  no authorization can be issued for the input: the input is returned and
+   *  the result must not say that no send was attempted. */
+  #inputResult(origin: ReplyOrigin, cid: string, peer: string, fields: Record<string, unknown>, envelopes: readonly Envelope[], lease?: { commit: () => void; rollback: () => void }, accepted?: () => InterAgentToolResult): InterAgentToolResult {
     let returned = false;
     const release = () => {
       if (returned) return; returned = true;
@@ -2931,8 +2945,8 @@ export class InterAgentTool {
     const basis = this.#conversations.get(cid)?.closed ? 0 : Math.max(0, ...ordinary.map(e => (e.payload as unknown as InterAgentMessagePayload).turn_number));
     let ticket: ReturnType<ReplyBasis["prepare"]>;
     try { ticket = basis > 0 ? this.replyBasis.prepare(origin, cid, peer, basis) : undefined; }
-    catch { release(); return this.#localReplyError("reply_authorization_unavailable"); }
-    if (basis > 0 && !ticket) { release(); return this.#localReplyError("reply_authorization_unavailable"); }
+    catch { release(); return accepted?.() ?? this.#localReplyError("reply_authorization_unavailable"); }
+    if (basis > 0 && !ticket) { release(); return accepted?.() ?? this.#localReplyError("reply_authorization_unavailable"); }
     const result = { ...(fields.error ? { isError: true } : {}), content: [{ type: "text" as const, text: JSON.stringify(withReplyAuthorization(fields, ticket?.authorization)) }] };
     if (lease) this.#handoffUnreadAdjustment.set(result, envelopes.length);
     const abort = () => { ticket?.discard(); release(); };
