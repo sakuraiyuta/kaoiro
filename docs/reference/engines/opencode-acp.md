@@ -81,7 +81,10 @@ loopback. It serves `send_to_agent`, `list_agents`, and `whoami` with
 normal inter-agent delivery. OpenCode supplies a native session ID with
 each MCP call. For peer sends, the wrapper requires the current turn's
 ID and checks that the turn and server connection are still active
-before pushing. A native tool's final status and the receiver's
+before pushing. When the turn ends after the server accepted the message,
+the tool result is a
+[receipt](../inter-agent/send-and-wait.md#a-send-accepted-before-its-turn-ended)
+rather than a stale call. A native tool's final status and the receiver's
 acceptance are separate.
 
 A failed tool call or a denied permission marks the whole turn as an

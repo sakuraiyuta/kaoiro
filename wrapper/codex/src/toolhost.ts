@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { handoffToolResult, discardToolResult, type ToolDescriptor, type ReplyOrigin } from "@kaoiro/agent-common";
+import { handoffToolResult, discardToolResult, retireToolResult, type ToolDescriptor, type ReplyOrigin } from "@kaoiro/agent-common";
 
 /** Bounds one request line; far above any real tool input (the biggest is
  *  ask_user_question's 4 questions x 4 options). */
@@ -178,8 +178,10 @@ export class ToolHost {
           ...(origin ? { origin: { ...origin, signal: AbortSignal.any([callSignal, ...(origin.signal ? [origin.signal] : [])]) } } : {}),
         });
         if (socket.destroyed) { discardToolResult(result); return; }
-        if (callSignal.aborted && descriptor.name === "send_to_agent") { discardToolResult(result); reply({ error: "stale_tool_call" }); return; }
-        if (!handoffToolResult(result, () => { socket.write(JSON.stringify({ id: request.id, result }) + "\n"); })) reply({ error: "stale_tool_call" });
+        // A result whose turn ended: the receipt of a send the server accepted, else a stale call.
+        const retire = (): void => { const receipt = retireToolResult(result); reply(receipt === undefined ? { error: "stale_tool_call" } : { result: receipt }); };
+        if (callSignal.aborted && descriptor.name === "send_to_agent") { retire(); return; }
+        if (!handoffToolResult(result, () => { socket.write(JSON.stringify({ id: request.id, result }) + "\n"); })) retire();
       } catch (err) {
         reply({ error: String(err) });
       }

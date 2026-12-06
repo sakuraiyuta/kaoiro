@@ -2,7 +2,7 @@
 title: Input-bound inter-agent replies
 description: Negotiated reply basis, single-use tickets, recovery handoff, and engine origin guards.
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-06
 related: [messages, conversations, delivery, send-and-wait]
 ---
 
@@ -69,7 +69,10 @@ They cannot borrow the current turn's snapshot.
 An `unbound_tool_call` means no confirmed live turn owns that call;
 adding a ticket, changing the conversation ID, or retrying within the same
 continuation cannot bind it. A `stale_tool_call` means its owning input ended
-or was cancelled. Neither error attempts a send. A new confirmed wrapper input
+or was cancelled. Neither error attempts a send; a send the server accepted
+before its input ended is answered with a
+[receipt](send-and-wait.md#a-send-accepted-before-its-turn-ended). A new
+confirmed wrapper input
 or validated Claude SDK notification prompt is required before retrying either
 call. Unknown notification shapes and reused retired prompt IDs remain unbound.
 

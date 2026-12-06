@@ -4,6 +4,7 @@ import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  bindAcceptedSend,
   bindToolResultHandoff,
   type ToolDescriptor,
 } from "../src/index.js";
@@ -470,11 +471,16 @@ describe("result ownership at the HTTP boundary", () => {
           content: [{ type: "text" as const, text: "complete recovery body" }],
         };
         if (scenario === "serialize") Object.assign(result, { cycle: result });
-        return bindToolResultHandoff(result, {
-          live: () => true,
+        const bound = bindToolResultHandoff(result, {
+          live: () => !scenario.startsWith("retired"),
           commit,
           rollback,
         });
+        return scenario.endsWith("accepted")
+          ? bindAcceptedSend(bound, {
+              content: [{ type: "text", text: "accepted send receipt" }],
+            })
+          : bound;
       },
     };
     return { descriptor, commit, rollback, release, entered: () => entered };
@@ -526,6 +532,37 @@ describe("result ownership at the HTTP boundary", () => {
     t.release();
     const answer = await done;
     expect((answer as { body: string }).body).toContain("stale_tool_call");
+    expect(t.rollback).toHaveBeenCalledOnce();
+    expect(t.commit).not.toHaveBeenCalled();
+  });
+
+  it("answers stale_tool_call when the handoff is no longer live", async () => {
+    const t = handoffTool("retired");
+    const host = await listen([t.descriptor]);
+    const { done } = startCall(host, "send_to_agent");
+    await vi.waitFor(() => expect(t.entered()).toBe(true));
+    t.release();
+    const answer = await done;
+    expect((answer as { body: string }).body).toContain("stale_tool_call");
+    expect(t.rollback).toHaveBeenCalledOnce();
+    expect(t.commit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["its turn ended", "accepted"],
+    ["its handoff is no longer live", "retired accepted"],
+  ])("answers the receipt of an accepted send when %s", async (_name, scenario) => {
+    const t = handoffTool(scenario);
+    const turn = new AbortController();
+    const host = await listen([t.descriptor], { turnSignal: () => turn.signal });
+    const { done } = startCall(host, "send_to_agent");
+    await vi.waitFor(() => expect(t.entered()).toBe(true));
+    if (scenario === "accepted") turn.abort();
+    t.release();
+    const { body } = (await done) as { body: string };
+    expect(body).toContain("accepted send receipt");
+    expect(body).not.toContain("stale_tool_call");
+    expect(body).not.toContain("complete recovery body");
     expect(t.rollback).toHaveBeenCalledOnce();
     expect(t.commit).not.toHaveBeenCalled();
   });

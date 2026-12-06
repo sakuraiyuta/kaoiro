@@ -223,3 +223,66 @@ it.each(["success", "disconnect", "serialize"])("result ownership follows the re
     } else { await vi.waitFor(() => expect(rollback).toHaveBeenCalledOnce()); expect(commit).not.toHaveBeenCalled(); }
   } finally { release(); socket.destroy(); host.close(); }
 });
+
+// issue #1398: a result that cannot be handed off is answered with the receipt
+// of an accepted send, and as a stale call only when there is none.
+const RECEIPT = { content: [{ type: "text" as const, text: "accepted send receipt" }] };
+
+it.each([
+  ["turn", true], ["handoff", true], ["turn", false], ["handoff", false],
+] as const)("a send_to_agent result that cannot be handed off (%s ended, accepted: %s)", async (stage, accepted) => {
+  const { bindToolResultHandoff, bindAcceptedSend } = await import("@kaoiro/agent-common");
+  const commit = vi.fn(), rollback = vi.fn();
+  const turn = new AbortController();
+  const host = await ToolHost.listen([{ ...ECHO, name: "send_to_agent", handler: async () => {
+    const result = bindToolResultHandoff({ content: [{ type: "text" as const, text: "complete recovery body" }] }, { live: () => stage !== "handoff", commit, rollback });
+    if (stage === "turn") turn.abort();
+    return accepted ? bindAcceptedSend(result, RECEIPT) : result;
+  } }], { turnSignal: () => turn.signal });
+  try {
+    const answer = await request(host.socketPath, { id: 1, method: "call_tool", name: "send_to_agent", input: {} });
+    expect(answer).toEqual(accepted ? { id: 1, result: RECEIPT } : { id: 1, error: "stale_tool_call" });
+    expect(rollback).toHaveBeenCalledOnce(); expect(commit).not.toHaveBeenCalled();
+  } finally { host.close(); }
+});
+
+it("answers the receipt of a real accepted send whose turn ended at the socket", async () => {
+  const { InterAgentTool } = await import("@kaoiro/agent-common");
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const returned = vi.fn();
+  const turn = new AbortController();
+  const tool = new InterAgentTool({
+    config: { agent_id: "self", persona, display_name: "P", server_url: "ws://localhost" },
+    getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", returnInput: returned,
+    sendInterAgent: async () => {
+      queueMicrotask(() => { void tool.receiveInbound({
+        version: "0", agent_id: "peer", persona, display_name: "P", ts: "2026-12-06T00:00:00Z", type: "inter_agent_message", state: "thinking",
+        payload: { to: "self", conversation_id: "c", turn_number: 2, kind: "response", body: "input 2", meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" }, new_conversation: false }, ext: {},
+      }); });
+      return { kind: "accepted", stamp: null };
+    },
+  });
+  tool.beginReplyInput("T");
+  const descriptors = tool.descriptors();
+  const send = descriptors.find(d => d.name === "send_to_agent")!;
+  const handler = send.handler;
+  let handedOver = "";
+  send.handler = async (input, context) => {
+    const result = await handler(input, context);
+    handedOver = result.content[0]!.text;
+    turn.abort();
+    return result;
+  };
+  const host = await ToolHost.listen(descriptors, { turnSignal: () => turn.signal, resolveOrigin: async () => ({ token: "T" }) });
+  try {
+    const answer = await request(host.socketPath, { id: 1, method: "call_tool", name: "send_to_agent",
+      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 5000 } });
+    expect(JSON.parse(handedOver)).toMatchObject({ reply: { payload: { turn_number: 2 } }, reply_authorization: { in_reply_to: 2 } });
+    const { content } = answer.result as { content: { text: string }[] };
+    expect(content).toHaveLength(1);
+    expect(JSON.parse(content[0]!.text)).toEqual({
+      sent: { to: "peer", conversation_id: "c", turn_number: 1 }, reply_withheld: true, guidance: expect.stringContaining("do not resend it"),
+    });
+    expect(returned).toHaveBeenCalledOnce();
+  } finally { host.close(); tool.endReplyInput("T"); }
+});

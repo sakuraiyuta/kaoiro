@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-11-30
+last_updated: 2026-12-06
 description: Send and wait contracts and compatibility.
 ---
 
@@ -195,6 +195,31 @@ then fails locally. Unbound or retired tool origins also fail locally with
 Definite temporary refusal can issue a fresh ticket; an unknown send outcome
 cannot. The [reply-basis contract](reply-basis.md#explicit-replies-and-tickets)
 defines the correction path.
+
+### A send accepted before its turn ended
+
+Once a send has been pushed, the server's decision stands whatever happens to
+the input that made the call. When that input ends or is cancelled before the
+tool result can be handed over, the wrapper withholds the reply and its
+`reply_authorization` from the ended turn. On a connection with a reply basis
+it returns the reply to the queue. The tool result is then a receipt, not an
+error:
+
+```json
+{
+  "sent": { "to": "peer", "conversation_id": "…", "turn_number": 1 },
+  "reply_withheld": true,
+  "guidance": "The server accepted this message; do not resend it. …"
+}
+```
+
+`sent` is the ordinary send acknowledgement. The receipt is also the result
+when a reply arrived but no authorization could be issued for it. When the
+acknowledgement itself timed out, the result is the ordinary delivery-unknown
+text. `stale_tool_call` is returned only when the message was not delivered:
+no send was attempted, or the server rejected it. The end of the turn does not
+shorten a pending reply wait
+([issue #1401](https://github.com/sakuraiyuta/kaoiro/issues/1401)).
 
 - MUST: Reject self-routing where `payload.to == agent_id`.
 

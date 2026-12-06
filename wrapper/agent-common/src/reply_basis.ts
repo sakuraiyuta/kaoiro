@@ -336,3 +336,15 @@ export function handoffToolResult(result: ToolResult, write: () => void): boolea
 export function discardToolResult(result: ToolResult): void {
   const pending = handoffs.get(result); handoffs.delete(result); pending?.rollback();
 }
+
+const receipts = new WeakMap<ToolResult, ToolResult>();
+/** Attaches what an adapter may still answer when it cannot hand `result` off:
+ *  the push has left, so the server accepted the message or may have. */
+export function bindAcceptedSend<T extends ToolResult>(result: T, receipt: ToolResult): T {
+  receipts.set(result, receipt); return result;
+}
+/** For a result whose turn ended. Always rolls the handoff back, whether or
+ *  not a receipt is bound, then returns that receipt. */
+export function retireToolResult(result: ToolResult): ToolResult | undefined {
+  discardToolResult(result); return receipts.get(result);
+}

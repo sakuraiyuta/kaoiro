@@ -16,7 +16,7 @@ import {
   SET_STATUS_LINE_INPUT_SHAPE,
   WITHDRAW_ACTION_NEEDED_INPUT_SHAPE,
   handoffToolResult,
-  discardToolResult,
+  retireToolResult,
   type ReplyOrigin,
   type InterAgentTool,
   type ToolDescriptor,
@@ -96,8 +96,10 @@ export function buildKaoiroMcpServer(
           ...(origin ? { origin: { ...origin, signal: AbortSignal.any([...(origin.signal ? [origin.signal] : []), ...(call.signal ? [call.signal] : [])]) } } : {}),
           ...(call.signal ? { signal: call.signal } : {}),
         });
-        if (call.signal?.aborted) { discardToolResult(result); return { content: [{ type: "text" as const, text: "stale_tool_call" }], isError: true }; }
-        if (!handoffToolResult(result, () => { JSON.stringify(result); })) return { content: [{ type: "text" as const, text: "stale_tool_call" }], isError: true };
+        // A result whose turn ended: the receipt of a send the server accepted, else a stale call.
+        const retired = () => retireToolResult(result) ?? { content: [{ type: "text" as const, text: "stale_tool_call" }], isError: true };
+        if (call.signal?.aborted) return retired();
+        if (!handoffToolResult(result, () => { JSON.stringify(result); })) return retired();
         return result;
       }),
       tool(list.name, list.description, {}, () => list.handler({})),
