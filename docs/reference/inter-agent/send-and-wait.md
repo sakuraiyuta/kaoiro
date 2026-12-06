@@ -150,16 +150,22 @@ this conservative guidance.
   capped at 300,000 ms. On timeout return the send ack and `reply_pending=true`;
   do not cancel the send.
 - Do not inject an envelope consumed by the waiter into the next SDK turn.
-  An envelope arriving after the wait ended (timeout or the end of the call,
-  below) is injected normally.
+  A wait that has ended (timeout or the end of the call, below) consumes
+  nothing. An envelope arriving afterwards follows the ordinary reception
+  rules as they stand at that moment: another wait registered on the
+  conversation by then may consume it, a terminal envelope is not injected,
+  and otherwise it is injected normally.
 - Allow one waiter per `conversation_id`; reject duplicate synchronous waits
   before sending.
 - End the wait when the call can no longer deliver a reply: its signal
-  aborted, or the input it answers ended. Return the send ack and
-  `reply_pending=true`; do not cancel the send. The next synchronous wait on
-  the same `conversation_id` is accepted at once. What the caller then
-  receives is described under
+  aborted, or the input it answers ended. Do not cancel the send. When the
+  server accepted the send, the result is the send ack and
+  `reply_pending=true`; what the caller then receives is described under
   [A send accepted before its turn ended](#a-send-accepted-before-its-turn-ended).
+  An ended wait no longer makes a later synchronous wait on the same
+  `conversation_id` a duplicate. Sends on one conversation stay serialized
+  ([conversation lifecycle](conversations.md#conversation-lifecycle-and-post-close-handling-issue-167)):
+  a later call still queues behind a send whose acceptance is undecided.
 - A call ends only the waiter it registered. Another call on the same
   `conversation_id`, whether it waits or not, never ends that waiter.
 - If the server rejects the send (`unknown_agent`, etc.) or no acceptance ack
@@ -228,8 +234,9 @@ acknowledgement itself timed out, the result is the ordinary delivery-unknown
 text. `stale_tool_call` is returned only when the message was not delivered:
 no send was attempted, or the server rejected it.
 
-A synchronous reply wait ends with its call, so the answer does not wait for
-the reply timeout. What is answered depends on what ended:
+When the server accepted the send and its synchronous reply wait ended with
+the call, without a reply, the answer does not wait for the reply timeout.
+What is answered depends on what ended:
 
 - The turn's signal aborted (on Claude Code, the signal of the MCP call): the
   receipt above.
@@ -238,7 +245,9 @@ the reply timeout. What is answered depends on what ended:
 - The request or connection was cut: nothing, because no caller is left to
   answer.
 
-A reply that arrives after the wait ended is injected as ordinary input.
+The ended wait does not consume a reply that arrives afterwards; the
+ordinary reception rules apply to it
+([Synchronous reply wait](#synchronous-reply-wait-send_to_agentwait_for_response)).
 
 - MUST: Reject self-routing where `payload.to == agent_id`.
 

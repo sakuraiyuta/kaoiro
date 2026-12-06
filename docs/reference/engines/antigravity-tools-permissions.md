@@ -325,9 +325,11 @@ turn.
   aborted is not handed over: the answer is a stale call, or the
   [receipt](../inter-agent/send-and-wait.md#a-send-accepted-before-its-turn-ended)
   of a send the server had accepted. A `wait_for_response` wait ends when the
-  call's signal aborts, and a reply that arrives later is injected as ordinary
-  input. The tool host closes when the generation is retired, aborting calls
-  in flight, and a later request with that bearer is refused.
+  call's signal aborts; it does not consume a reply that arrives later, which
+  follows the
+  [ordinary reception rules](../inter-agent/send-and-wait.md#synchronous-reply-wait-send_to_agentwait_for_response).
+  The tool host closes when the generation is retired, aborting calls in
+  flight, and a later request with that bearer is refused.
 - **Operator-interactive tools.** `ask_user_question` opens a question
   dialog through the question broker (`waiting_question`).
   `request_session_reset` and `request_peer_session_reset` ask for approval
