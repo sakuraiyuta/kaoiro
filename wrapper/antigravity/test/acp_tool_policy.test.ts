@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PermissionBroker } from "@kaoiro/agent-common";
+import { PermissionBroker, type Envelope } from "@kaoiro/agent-common";
 import { AcpToolPolicy, type AntigravityLaunchConfig, type HookToolCall } from "../src/gate.js";
 
 type Sandbox = NonNullable<AntigravityLaunchConfig["sandbox"]>;
@@ -327,6 +327,39 @@ describe("AcpToolPolicy.decide", () => {
     expect(decide).toHaveBeenCalledWith("run_command", calls().shell!.args, signal);
     decide.mockResolvedValueOnce({ allow: true, message: undefined as never });
     await expect(gate.decide(calls().shell!, signal)).resolves.toEqual({ decision: "allow" });
+  });
+
+  it.each([
+    "git status --short",
+    "git ls-files",
+    "git ls-tree HEAD",
+    "git cat-file -t HEAD",
+    "git describe --always",
+    "git rev-parse HEAD",
+  ])("requests local approval for %s", async (command) => {
+    const sent: Envelope[] = [];
+    const requestId = "git-approval";
+    const broker = new PermissionBroker({
+      config: config("danger-full-access", "local", false),
+      newId: () => requestId,
+      send: (envelope) => sent.push(envelope),
+    });
+    const gate = policy("danger-full-access", "local", false, broker);
+    const call = { name: "run_command", args: { CommandLine: command } };
+    try {
+      const answer = gate.decide(call, new AbortController().signal);
+      expect(sent).toMatchObject([{
+        type: "permission_request",
+        payload: { request_id: requestId, tool_name: call.name, input: call.args },
+      }]);
+      broker.resolve({ request_id: requestId, allow: false });
+      await expect(answer).resolves.toEqual({
+        decision: "deny",
+        reason: "kaoiro: operator rejected",
+      });
+    } finally {
+      broker.close();
+    }
   });
 
   it("does not ask for a decided cell", async () => {

@@ -40,11 +40,14 @@ access and otherwise ask (`never` denies). Path operands are checked for
 `git diff`, `log`, `show` and `add`, which must resolve inside the agent cwd;
 nonexistent in-cwd paths are accepted because they only fail with `ENOENT`.
 `git status`, `ls-files`, `ls-tree`, `cat-file`, `describe` and `rev-parse`
-pass without an argument check
-([issue #1264](https://github.com/sakuraiyuta/kaoiro/issues/1264)). Revision
-syntax is limited to `HEAD`, `HEAD~n`, branch-like names, two-dot/three-dot
-ranges, and `<revision>:<path>`; that last path is checked independently and
-ambiguous syntax asks. Pre-existing repository or global configuration can
+require operator approval under `local` with `danger-full-access`.
+An otherwise allowed compound command also requires approval if it contains
+one of these Git commands.
+
+Revision syntax is limited to `HEAD`, `HEAD~n`, branch-like names,
+two-dot/three-dot ranges, and `<revision>:<path>`. The classifier checks
+that last path independently and asks on ambiguous syntax.
+Pre-existing repository or global configuration can
 still name helpers such as `diff.external`, `core.fsmonitor`, or a clean filter
 used by `git add`, and remains within the operator's trust boundary rather than
 this advisory classifier's guarantee. `git add` is included because it updates

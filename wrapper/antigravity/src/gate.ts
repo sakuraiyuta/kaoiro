@@ -83,8 +83,7 @@ const DESTRUCTIVE_OR_COMMAND_GIT_SUBCOMMANDS = new Set([
   "update-ref",
 ]);
 const LOCAL_GIT_SUBCOMMANDS = new Set([
-  "add", "branch", "cat-file", "commit", "describe", "diff", "log", "ls-files",
-  "ls-tree", "merge", "rev-parse", "show", "status", "tag", "worktree",
+  "add", "branch", "commit", "diff", "log", "merge", "show", "tag", "worktree",
   ...REMOTE_GIT_SUBCOMMANDS,
   ...DESTRUCTIVE_OR_COMMAND_GIT_SUBCOMMANDS,
 ]);

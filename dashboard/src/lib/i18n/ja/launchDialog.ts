@@ -57,10 +57,15 @@ export const launchDialog = {
   approvalLabel: "承認 (approval)",
   approvalUntrusted: "untrusted — 常に確認",
   approvalOnRequest: "on-request — 必要な時だけ確認",
-  approvalLocal: "local — 読取と観察系 git は自動",
+  approvalLocal: "local — 読取と一部の Git コマンドは自動",
   approvalNever: "never — 確認しない",
   approvalNote:
-    "sandbox 軸はこのエンジンでは advisory (wrapper が引数を検査する だけで OS 強制ではありません)。 local は read-only coreutils と working tree 内の観察系 git を 保守的に分類します。.git への書込と commit / merge は確認し、既存の repo / global config が指定する helper は operator の信頼範囲です。",
+    "このエンジンでは wrapper が引数を検査し、OS は sandbox を強制しません。" +
+    "local と danger-full-access では、読み取り用の coreutils と " +
+    "git diff など一部の Git コマンドを自動で実行できます。" +
+    "git status には承認が必要です。.git への書き込みや commit / merge も" +
+    "承認が必要です。既存の repo / global config が指定する helper は " +
+    "operator の信頼範囲です。",
   approvalFixedNever:
     "承認 (approval) は never 固定 — Codex は実行中の承認要求に対応しません。",
   agentName: "エージェント名(任意)",
