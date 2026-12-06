@@ -191,7 +191,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
       permission_sync_engine = fetch_permission_sync_engine(params)
 
       reply =
-        %{"hydration" => hydration_verdict(agent_id), "action_marker" => "v1"}
+        %{
+          "hydration" => hydration_verdict(agent_id),
+          "action_marker" => "v1",
+          "status_line" => "v1"
+        }
         |> maybe_put_optional_field(
           "inter_agent_reply_basis",
           if(params["inter_agent_reply_basis"] == "v1", do: "v1")

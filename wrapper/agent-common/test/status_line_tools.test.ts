@@ -148,6 +148,7 @@ describe("set_status_line", () => {
     ["status_line_invalid_characters", /control character/],
     ["invalid_status_line", /must be a string/],
     ["status_line_unavailable", /status line store/],
+    ["status_line_unsupported", /does not support status lines.*nothing was stored/],
     ["not_connected", /not confirmed and nothing is queued/],
     ["timeout", /not confirmed and nothing is queued/],
     ["something_new", /set_status_line failed: something_new/],
@@ -238,6 +239,16 @@ describe("read_status_line", () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toMatch(/unknown_agent/);
     expect(text(result)).toMatch(/list_agents/);
+  });
+
+  it("explains when the connected server does not support status lines", async () => {
+    const tool = toolWith({ readStatusLine: async () => ({ kind: "error", reason: "status_line_unsupported" }) });
+
+    const result = await descriptor(tool, "read_status_line").handler({ agent_id: "peer.1" });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/read_status_line failed: the connected server does not support status lines\./);
+    expect(text(result)).not.toMatch(/nothing was stored/);
   });
 
   it("is an error result when the provider is missing, and validates its input", async () => {

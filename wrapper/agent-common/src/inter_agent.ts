@@ -3310,6 +3310,10 @@ function statusLineErrorText(
       return `${tool} failed: unknown_agent (an agent you may not read and one that does not exist look the same). Use an agent_id from list_agents.`;
     case "status_line_unavailable":
       return `${tool} failed: the server cannot reach its status line store right now; nothing was changed. Try again later.`;
+    case "status_line_unsupported":
+      return tool === "set_status_line"
+        ? "set_status_line failed: the connected server does not support status lines; nothing was stored."
+        : "read_status_line failed: the connected server does not support status lines.";
     case "not_connected":
     case "timeout":
       return `${tool} failed: ${error.reason}; the request was not confirmed and nothing is queued. Try again later.`;

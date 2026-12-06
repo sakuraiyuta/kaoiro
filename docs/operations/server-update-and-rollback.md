@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-06
 related: [deployment]
 ---
 
@@ -1100,6 +1100,15 @@ list if that peer should use them without a permission prompt.
 A server rollback without the `action_marker: "v1"` join capability hides
 the dashboard's marker UI and disables the marker tools without emitting
 an unsupported wrapper event.
+
+A server rollback without the `status_line: "v1"` join capability makes
+`set_status_line` and `read_status_line` return `status_line_unsupported`
+without pushing `status_line_set` or `status_line_get` and without crashing or
+reconnecting the wrapper channel. Rolling back only the server to an
+intermediate build that implements status lines without advertising
+`status_line: "v1"` also keeps the connection alive while returning
+`status_line_unsupported` until both server and runner are restored to the same
+SHA (§4.2).
 
 The dashboard requires `delivery_policy_control: "v1"` in the lobby join
 reply. A server rollback that omits it leaves policy readable where a safe

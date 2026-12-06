@@ -2313,7 +2313,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1",
+      delivery_policy: "v1", action_marker: "v1", status_line: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2332,7 +2332,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1",
+      delivery_policy: "v1", action_marker: "v1", status_line: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -3893,7 +3893,11 @@ describe("ServerLink — status line (issue 482)", () => {
     mock.pushes = [];
   });
 
-  const newLink = () => new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+  const newLink = () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    mock.joinReceivers.get("ok")?.({ status_line: "v1" });
+    return link;
+  };
 
   describe("the status_line field of a directory entry", () => {
     const head = "# Reviewing\n\nissue 482";
@@ -4096,6 +4100,83 @@ describe("ServerLink — status line (issue 482)", () => {
       const slow = newLink().readStatusLine("peer.1");
       mock.lastPush!.receivers.get("timeout")!(undefined);
       expect(await slow).toEqual({ kind: "error", reason: "timeout" });
+    });
+  });
+
+  describe("status_line capability gating (issue 1347)", () => {
+    const statusPushes = () =>
+      mock.pushes.filter((p) => p.event === "status_line_set" || p.event === "status_line_get");
+
+    it("fails immediately with not_connected while disconnected, mid-join, or closed without pushing", async () => {
+      const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+      mock.joinReceivers.get("ok")?.({ status_line: "v1" });
+
+      mock.channelState = "joining";
+      expect(await link.setStatusLine("mid-join")).toEqual({ kind: "error", reason: "not_connected" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "not_connected" });
+
+      mock.channelState = "closed";
+      expect(await link.setStatusLine("closed")).toEqual({ kind: "error", reason: "not_connected" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "not_connected" });
+
+      mock.channelState = "joined";
+      mock.connected = false;
+      expect(await link.setStatusLine("offline")).toEqual({ kind: "error", reason: "not_connected" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "not_connected" });
+
+      mock.connected = true;
+      link.close();
+      expect(await link.setStatusLine("after-close")).toEqual({ kind: "error", reason: "not_connected" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "not_connected" });
+      expect(statusPushes()).toEqual([]);
+    });
+
+    it("sends status_line_set and status_line_get only on a join that advertises status_line v1", async () => {
+      const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+      const join = (reply: object) => mock.joinReceivers.get("ok")?.(reply);
+
+      // Before any join reply has settled, capability is unsupported.
+      expect(await link.setStatusLine("before")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+
+      for (const reply of [{}, { status_line: "v2" }, { status_line: true }, { status_line: null }]) {
+        join(reply);
+        expect(await link.setStatusLine("old")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+        expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+      }
+      expect(statusPushes()).toEqual([]);
+
+      join({ status_line: "v1" });
+      const setPending = link.setStatusLine("working");
+      expect(mock.lastPush?.event).toBe("status_line_set");
+      mock.lastPush!.receivers.get("ok")!({
+        status_line: { bytes: 7, truncated: false, updated_at: "2026-12-06T00:00:00Z" },
+      });
+      expect(await setPending).toMatchObject({ kind: "ok" });
+
+      const readPending = link.readStatusLine("peer.1");
+      expect(mock.lastPush?.event).toBe("status_line_get");
+      mock.lastPush!.receivers.get("ok")!({ agent_id: "peer.1", status_line: null });
+      expect(await readPending).toEqual({ kind: "ok", agent_id: "peer.1", status_line: null });
+      expect(statusPushes().map((p) => p.event)).toEqual(["status_line_set", "status_line_get"]);
+    });
+
+    it.each([
+      ["phx_error", () => emit("phx_error", {})],
+      ["phx_close", () => emit("phx_close", {})],
+      ["socket error", () => mock.onError?.()],
+      ["socket close", () => mock.onClose?.({ code: 1006 })],
+    ])("clears status_line capability on %s so a rolled-back rejoin stays gated", async (_label, trigger) => {
+      const link = newLink();
+      trigger();
+
+      expect(await link.setStatusLine("after-drop")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+
+      mock.joinReceivers.get("ok")?.({});
+      expect(await link.setStatusLine("after-rollback")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+      expect(await link.readStatusLine("peer.1")).toEqual({ kind: "error", reason: "status_line_unsupported" });
+      expect(statusPushes()).toEqual([]);
     });
   });
 });

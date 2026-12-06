@@ -1648,6 +1648,7 @@ export class ServerLink {
   #deliveryModesSettled = false;
   #workControlSupported = false;
   #actionMarkerSupported = false;
+  #statusLineSupported = false;
   #onPeerSessionResetResult: ((notice: PeerSessionResetNotice) => void) | undefined;
   /** Requests whose own reply has not settled yet (issue #677). */
   #peerResetInflight = 0;
@@ -2021,6 +2022,7 @@ export class ServerLink {
       this.#operatorInputModes = null;
       this.#workControlSupported = false;
       this.#actionMarkerSupported = false;
+      this.#statusLineSupported = false;
       this.#deliveryIncarnation = null;
       options.onInterAgentDeliveryModes?.(false, null);
       options.onWorkControl?.(false);
@@ -2089,6 +2091,8 @@ export class ServerLink {
         this.#workControlSupported = isObject(reply) && reply.work_control === "v1";
         this.#actionMarkerSupported =
           isObject(reply) && reply.action_marker === "v1";
+        this.#statusLineSupported =
+          isObject(reply) && reply.status_line === "v1";
         this.#deliveryIncarnation = isObject(reply) && typeof reply.inter_agent_delivery_incarnation === "string" && reply.inter_agent_delivery_incarnation.length > 0
           ? reply.inter_agent_delivery_incarnation
           : null;
@@ -2964,12 +2968,30 @@ export class ServerLink {
     for (const notice of held) this.#onPeerSessionResetResult?.(notice);
   }
 
+  #statusLinePrecheck():
+    | { kind: "error"; reason: "not_connected" | "status_line_unsupported" }
+    | null {
+    if (
+      this.#permissionSyncClosed ||
+      !this.#socket.isConnected() ||
+      this.#channel.state !== "joined"
+    ) {
+      return { kind: "error", reason: "not_connected" };
+    }
+    if (!this.#statusLineSupported) {
+      return { kind: "error", reason: "status_line_unsupported" };
+    }
+    return null;
+  }
+
   /** Sets this agent's own status line (issue 482). The server takes the agent
    *  from the channel, never from the payload. Resolves, never rejects: a
    *  server refusal, a timeout and a payload that is not a stored-size report
    *  all come back as `kind: "error"`, and nothing is queued locally for a
    *  later retry. */
   setStatusLine(text: string): Promise<StatusLineSetResult> {
+    const blocked = this.#statusLinePrecheck();
+    if (blocked !== null) return Promise.resolve(blocked);
     return new Promise((resolve) => {
       this.#pushVersioned("status_line_set", { text })
         .receive("ok", (payload: unknown) => {
@@ -2988,6 +3010,8 @@ export class ServerLink {
    *  answers `unknown_agent` for an id this agent may not read, the same for a
    *  hidden id and a nonexistent one. */
   readStatusLine(agentId: string): Promise<StatusLineReadResult> {
+    const blocked = this.#statusLinePrecheck();
+    if (blocked !== null) return Promise.resolve(blocked);
     return new Promise((resolve) => {
       this.#pushVersioned("status_line_get", { agent_id: agentId })
         .receive("ok", (payload: unknown) => {

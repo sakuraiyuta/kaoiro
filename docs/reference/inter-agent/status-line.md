@@ -2,7 +2,7 @@
 title: Agent status line
 description: The self-reported status line of each agent - writing and reading it, the wire forms, the change log and its retention, the store and its failure model, and what the dashboard shows.
 status: provisional
-last_updated: 2026-10-04
+last_updated: 2026-12-06
 related: [directory, messages]
 ---
 
@@ -37,6 +37,20 @@ A clear is an entry of the change log (`text: null`) and takes a sequence
 number like any other write. The success reply carries no text: `{status_line:
 {bytes, truncated, updated_at}}` for a line, `{status_line: null}` for a
 clear.
+
+A supporting server advertises `status_line: "v1"` in the wrapper join reply.
+The wrapper checks its connection and that join capability before pushing
+`status_line_set` or `status_line_get`:
+
+- While the wrapper is disconnected, closed, or mid-join (`channel.state !== "joined"`),
+  `set_status_line` and `read_status_line` immediately return `not_connected`
+  without buffering a Phoenix push for a later rejoin (matching the action-needed
+  marker tools).
+- On a joined connection whose join reply omitted `status_line: "v1"` (for
+  example after a server rollback), both tools immediately return
+  `status_line_unsupported` without pushing an event or disconnecting the
+  channel. A disconnect clears the cached capability until the next join reply
+  advertises it again.
 
 The common footer ([personality](../configuration/personality.md)) tells every
 agent to write a line when it starts and when it finishes work, to put the gist

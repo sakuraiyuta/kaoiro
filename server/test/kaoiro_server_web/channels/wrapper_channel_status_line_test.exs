@@ -59,7 +59,7 @@ defmodule KaoiroServerWeb.WrapperChannelStatusLineTest do
   end
 
   defp join_wrapper(agent_id) do
-    {:ok, _reply, socket} =
+    {:ok, %{"status_line" => "v1"}, socket} =
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
       |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> agent_id, %{
@@ -163,6 +163,21 @@ defmodule KaoiroServerWeb.WrapperChannelStatusLineTest do
       assert Process.alive?(socket.channel_pid)
       restart_store()
       assert_reply set_line(socket, "back"), :ok
+    end
+
+    test "negative control: an unimplemented event exits the channel with :function_clause",
+         %{prefix: prefix} do
+      socket = join_wrapper("#{prefix}.unknown")
+      pid = socket.channel_pid
+      Process.unlink(pid)
+      monitor = Process.monitor(pid)
+
+      capture_log(fn ->
+        push(socket, "status_line_set_absent", %{"version" => "0", "text" => "working"})
+
+        assert_receive {:DOWN, ^monitor, :process, ^pid, {:function_clause, _}},
+                       TestTimeouts.out_of_band()
+      end)
     end
   end
 

@@ -1510,7 +1510,7 @@ export type StatusLineSetResult =
   | {
       kind: "error";
       /** A server reason such as `status_line_too_large`, or `not_connected`,
-       * `timeout`, `unknown_error`. */
+       * `status_line_unsupported`, `timeout`, `unknown_error`. */
       reason: string;
       max_bytes?: number;
       bytes?: number;

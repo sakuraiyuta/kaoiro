@@ -1,0 +1,138 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { describe, expect, it } from "vitest";
+import { ServerLink } from "../src/transport.js";
+import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
+
+const until = async (check: () => boolean, timeoutMs = 5_000): Promise<void> => {
+  const end = performance.now() + timeoutMs;
+  while (!check()) {
+    if (performance.now() > end) throw new Error("loopback condition timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+};
+
+describe("ServerLink status_line capability on real Phoenix WebSocket (issue 1347)", () => {
+  it("fails immediately mid-join, blocks pushes on an unsupported/rolled-back server, and allows pushes when status_line v1 is advertised", async () => {
+    let releaseFirstJoin!: () => void;
+    const firstJoinHeld = new Promise<void>((resolve) => {
+      releaseFirstJoin = resolve;
+    });
+
+    // Join 1: old server omitting status_line (held initially to exercise mid-join).
+    // Join 2: supporting server advertising status_line: "v1".
+    // Join 3: rolled-back server omitting status_line again.
+    let join1Seen = false;
+    const wire = await phoenixLoopback(
+      async (count) => {
+        if (count === 1) {
+          join1Seen = true;
+          await firstJoinHeld;
+          return {};
+        }
+        if (count === 2) return { status_line: "v1" };
+        return {};
+      },
+      (event, payload) => {
+        if (event === "directory_request") return { agents: [], users: [] };
+        if (event === "status_line_set") {
+          return {
+            status_line: {
+              bytes: Buffer.byteLength(String(payload.text ?? ""), "utf8"),
+              truncated: false,
+              updated_at: "2026-12-06T00:00:00Z",
+            },
+          };
+        }
+        if (event === "status_line_get") {
+          return { agent_id: String(payload.agent_id ?? ""), status_line: null };
+        }
+        return {};
+      },
+    );
+
+    let hydrations = 0;
+    const link = new ServerLink(wire.url, "yoshie.1347", {
+      personaId: "yoshie",
+      onHydration: () => {
+        hydrations += 1;
+      },
+    });
+    const statusFrames = () =>
+      wire.received.filter(
+        (item) => item.event === "status_line_set" || item.event === "status_line_get",
+      );
+
+    try {
+      // Mid-join: phx_join has reached the server, reply is still held.
+      await until(() => join1Seen);
+      expect(await link.setStatusLine("mid-join")).toEqual({
+        kind: "error",
+        reason: "not_connected",
+      });
+      expect(await link.readStatusLine("peer.1")).toEqual({
+        kind: "error",
+        reason: "not_connected",
+      });
+
+      // Release join 1 (server without status_line capability).
+      releaseFirstJoin();
+      await until(() => hydrations === 1);
+      expect(statusFrames()).toEqual([]);
+
+      // Unsupported server: both calls fail immediately without pushing or reconnecting.
+      expect(await link.setStatusLine("unsupported")).toEqual({
+        kind: "error",
+        reason: "status_line_unsupported",
+      });
+      expect(await link.readStatusLine("peer.1")).toEqual({
+        kind: "error",
+        reason: "status_line_unsupported",
+      });
+      expect(statusFrames()).toEqual([]);
+      expect(wire.joins).toBe(1);
+      // Same connection remains healthy for ordinary requests.
+      expect(await link.requestDirectory()).toEqual({ agents: [], users: [] });
+      expect(wire.joins).toBe(1);
+
+      // Rejoin to a supporting server (join 2: status_line: "v1").
+      wire.drop();
+      await until(() => hydrations === 2);
+      expect(await link.setStatusLine("working")).toEqual({
+        kind: "ok",
+        status_line: { bytes: 7, truncated: false, updated_at: "2026-12-06T00:00:00Z" },
+      });
+      expect(await link.readStatusLine("peer.1")).toEqual({
+        kind: "ok",
+        agent_id: "peer.1",
+        status_line: null,
+      });
+      expect(statusFrames().map((item) => item.event)).toEqual([
+        "status_line_set",
+        "status_line_get",
+      ]);
+
+      // Server-only rollback (join 3: status_line omitted again).
+      wire.drop();
+      await until(() => hydrations === 3);
+      expect(await link.setStatusLine("after rollback")).toEqual({
+        kind: "error",
+        reason: "status_line_unsupported",
+      });
+      expect(await link.readStatusLine("peer.1")).toEqual({
+        kind: "error",
+        reason: "status_line_unsupported",
+      });
+      expect(statusFrames().map((item) => item.event)).toEqual([
+        "status_line_set",
+        "status_line_get",
+      ]);
+      expect(wire.joins).toBe(3);
+      expect(await link.requestDirectory()).toEqual({ agents: [], users: [] });
+      expect(wire.joins).toBe(3);
+    } finally {
+      releaseFirstJoin();
+      link.close();
+      await wire.close();
+    }
+  }, 30_000);
+});
