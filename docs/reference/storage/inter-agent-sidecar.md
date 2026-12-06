@@ -40,8 +40,9 @@ host**, not the server (`InterAgentHistory` DETS is retired).
     correct-ID retry or a new conversation by omission (below). A timeout or
     lost ack is “delivery unknown”: do not call it an error because retrying
     might duplicate delivery, and state this in the result body. Rejects and
-    unknown delivery release `wait_for_response` immediately instead of waiting
-    for a peer that cannot answer. If a peer reply has already arrived when the
+    unknown delivery release that call's `wait_for_response` wait immediately
+    instead of waiting for a peer that cannot answer; they never release
+    another call's wait. If a peer reply has already arrived when the
     ack is lost, treat delivery as successful and return normal `sent + reply`
     (the reply itself proves delivery; Fujino 30-10 round-2 R3,
     2026-08-08).
@@ -106,7 +107,7 @@ host**, not the server (`InterAgentHistory` DETS is retired).
   generation immediately and switch to the new one; only reset rollback returns
   to the old generation. Agent deletion leaves host-local artifacts
   (transcript/sidecar) in place.
- - **Restore**: a wrapper instructed to replay by the hydration verdict reads
+- **Restore**: a wrapper instructed to replay by the hydration verdict reads
   its sidecar and reprojects its pane's display rows through the `replay_ia`
   event ([events](../protocol/events.md) event table). No routing or SDK
   injection

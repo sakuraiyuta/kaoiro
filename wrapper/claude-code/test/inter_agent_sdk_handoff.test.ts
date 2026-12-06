@@ -196,7 +196,7 @@ it("returns reply_pending at once when the input ends during a reply wait", asyn
     interAgent.endReplyInput("T");
     await vi.waitFor(() => expect(responses).toHaveLength(1));
     const { content } = responses[0]!.result as { content: { text: string }[] };
-    expect(content).toHaveLength(1);
     expect(content[0]!.text).toContain("reply_pending=true (timeout_ms=300000)");
+    expect(JSON.stringify(content)).not.toContain("reply_withheld");
   } finally { await sdk.instance.close(); vi.restoreAllMocks(); }
 });

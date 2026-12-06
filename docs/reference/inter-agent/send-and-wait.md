@@ -150,13 +150,22 @@ this conservative guidance.
   capped at 300,000 ms. On timeout return the send ack and `reply_pending=true`;
   do not cancel the send.
 - Do not inject an envelope consumed by the waiter into the next SDK turn.
-  An envelope arriving after timeout is injected normally.
+  An envelope arriving after the wait ended (timeout or the end of the call,
+  below) is injected normally.
 - Allow one waiter per `conversation_id`; reject duplicate synchronous waits
   before sending.
+- End the wait when the call can no longer deliver a reply: its signal
+  aborted, or the input it answers ended. Return the send ack and
+  `reply_pending=true`; do not cancel the send. The next synchronous wait on
+  the same `conversation_id` is accepted at once. What the caller then
+  receives is described under
+  [A send accepted before its turn ended](#a-send-accepted-before-its-turn-ended).
+- A call ends only the waiter it registered. Another call on the same
+  `conversation_id`, whether it waits or not, never ends that waiter.
 - If the server rejects the send (`unknown_agent`, etc.) or no acceptance ack
-  arrives, **release the waiter immediately** and return a reject or delivery-
-  unknown result (Fujino 30-10 M5, 2026-08-08). Do not wait the full timeout for
-  a peer that cannot answer.
+  arrives, **release that call's waiter immediately** and return a reject or
+  delivery-unknown result (Fujino 30-10 M5, 2026-08-08). Do not wait the full
+  timeout for a peer that cannot answer.
 - When the wrapper stops, release every waiter pending at that moment the
   same way as a timeout (send ack and `reply_pending=true`; `timeout_ms` is
   the configured value, not elapsed time). This neither cancels the send nor
@@ -217,9 +226,19 @@ error:
 when a reply arrived but no authorization could be issued for it. When the
 acknowledgement itself timed out, the result is the ordinary delivery-unknown
 text. `stale_tool_call` is returned only when the message was not delivered:
-no send was attempted, or the server rejected it. The end of the turn does not
-shorten a pending reply wait
-([issue #1401](https://github.com/sakuraiyuta/kaoiro/issues/1401)).
+no send was attempted, or the server rejected it.
+
+A synchronous reply wait ends with its call, so the answer does not wait for
+the reply timeout. What is answered depends on what ended:
+
+- The turn's signal aborted (on Claude Code, the signal of the MCP call): the
+  receipt above.
+- Only the input ended while the call's signal is still live, as at the end of
+  a Claude Code turn: the ordinary send ack with `reply_pending=true`.
+- The request or connection was cut: nothing, because no caller is left to
+  answer.
+
+A reply that arrives after the wait ended is injected as ordinary input.
 
 - MUST: Reject self-routing where `payload.to == agent_id`.
 

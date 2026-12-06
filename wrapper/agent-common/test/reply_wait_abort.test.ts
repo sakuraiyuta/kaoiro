@@ -108,7 +108,7 @@ describe("a reply wait whose call aborted", () => {
 
     const second = startWait(tool, "cid-next", new AbortController().signal);
     expect(await settled(second)).toBe(PENDING);
-    const inbound = reply("cid-next");
+    const inbound = reply("cid-next", 3);
     expect((await tool.receiveInbound(inbound)).consumed).toBe(true);
 
     expect(JSON.parse(textOf(await second))).toMatchObject({ reply: inbound });

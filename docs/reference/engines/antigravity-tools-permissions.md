@@ -324,9 +324,10 @@ turn.
   gets an already aborted signal. A `send_to_agent` result whose signal
   aborted is not handed over: the answer is a stale call, or the
   [receipt](../inter-agent/send-and-wait.md#a-send-accepted-before-its-turn-ended)
-  of a send the server had accepted. The tool host closes when the generation is
-  retired, aborting calls in flight, and a later request with that bearer
-  is refused.
+  of a send the server had accepted. A `wait_for_response` wait ends when the
+  call's signal aborts, and a reply that arrives later is injected as ordinary
+  input. The tool host closes when the generation is retired, aborting calls
+  in flight, and a later request with that bearer is refused.
 - **Operator-interactive tools.** `ask_user_question` opens a question
   dialog through the question broker (`waiting_question`).
   `request_session_reset` and `request_peer_session_reset` ask for approval
@@ -338,8 +339,9 @@ turn.
 - **The 180 s MCP limit.** `agy` aborts the HTTP request of a `tools/call`
   held for 180 s and sends `notifications/cancelled`; the call fails and the
   model sees a timeout (measured with a stub tool, not the real tool host).
-  The aborted request aborts the handler's signal, so a question or approval
-  closes at the cut, and at the latest when the turn's window closes.
+  The aborted request aborts the handler's signal, so a question, an approval
+  or a `send_to_agent` reply wait closes at the cut, and at the latest when
+  the turn's window closes.
   `notifications/cancelled` arrives as a separate stateless request and
   does not by itself abort the held call.
 - **Session reset.** A reset reserved through `request_session_reset` is
