@@ -137,9 +137,16 @@ defmodule KaoiroServer.AgentActivityTest do
     assert AgentActivity.get("fresh", store) == nil
   end
 
-  test "superseded p1 join cannot activate p2 pending", %{store: store} do
+  test "superseded p1 join cannot activate p2 pending" do
+    store =
+      start_supervised!({AgentActivity, name: nil, pending_ttl_ms: 60_000},
+        id: :superseded_activity
+      )
+
     :ok = AgentActivity.begin_transition("a", "p1", :restore, ts(1), server: store)
+    assert is_integer(Process.cancel_timer(:sys.get_state(store).pending["a"].timer_ref))
     :ok = AgentActivity.begin_transition("a", "p2", :restore, ts(2), server: store)
+    assert is_integer(Process.cancel_timer(:sys.get_state(store).pending["a"].timer_ref))
     assert :rebound = AgentActivity.activate_or_rebind("a", self(), "p1", server: store)
     assert %{projection_suppressed: true} = AgentActivity.get("a", store)
     assert :activated = AgentActivity.activate_or_rebind("a", self(), "p2", server: store)
