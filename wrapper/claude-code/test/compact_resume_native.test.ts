@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
+import { readRequestBody } from "./fixtures/read_request_body.js";
 
 async function jsonlFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -49,7 +50,7 @@ it.each([... ["native", "legacy"].flatMap(ownership =>
     const provider = createServer(async (request, response) => {
       if(request.url==="/task2"){secondBarrier=response;return;}
       if (request.url === "/task") { taskBarrier = response; return; }
-      let raw = ""; for await (const chunk of request) raw += chunk;
+      const raw = await readRequestBody(request); if (raw === undefined) return;
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
         response.writeHead(200, { "content-type": "application/json" });
         response.end(request.url?.includes("count_tokens") ? '{"input_tokens":10}' : "{}"); return;

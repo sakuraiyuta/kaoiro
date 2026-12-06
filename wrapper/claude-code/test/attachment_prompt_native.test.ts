@@ -14,6 +14,7 @@ import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { AgentHost, type AgentHostOptions, renderedTextPrompt } from "../src/host.js";
+import { readRequestBody } from "./fixtures/read_request_body.js";
 import { buildChunkPayload } from "./helpers.js";
 
 const until = async (ready: () => boolean, ms: number): Promise<boolean> => {
@@ -67,7 +68,7 @@ describe.skipIf(process.platform !== "linux")("attachments through the bundled C
     for (const dir of [cfg, cwd]) mkdirSync(dir);
     writeFileSync(join(cfg, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true }));
     const provider = createServer(async (request, response) => {
-      let raw = ""; for await (const chunk of request) raw += chunk;
+      const raw = await readRequestBody(request); if (raw === undefined) return;
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
         response.writeHead(200, { "content-type": "application/json" });
         response.end(request.url?.includes("count_tokens") ? '{"input_tokens":10}' : "{}"); return;

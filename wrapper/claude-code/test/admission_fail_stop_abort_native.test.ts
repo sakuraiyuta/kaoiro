@@ -16,6 +16,7 @@ import type { WrapperConfig } from "@kaoiro/agent-common";
 import { requirePositiveSafePid } from "@kaoiro/wrapper-core";
 import { describe, expect, it } from "vitest";
 import { AgentHost } from "../src/host.js";
+import { readRequestBody } from "./fixtures/read_request_body.js";
 
 const EXIT_CEILING_MS = 6_000;
 const CLEANUP_CEILING_MS = 130_000;
@@ -54,7 +55,7 @@ async function fixture(background: boolean) {
   let launched = false;
   let backgroundRequestedAt: number | undefined;
   const provider = createServer(async (request, response) => {
-    let raw = ""; for await (const chunk of request) raw += chunk;
+    const raw = await readRequestBody(request); if (raw === undefined) return;
     if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(request.url?.includes("count_tokens") ? '{"input_tokens":10}' : "{}"); return;
