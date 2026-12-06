@@ -59,10 +59,15 @@ export const launchDialog = {
   approvalLabel: "Approval",
   approvalUntrusted: "untrusted — always confirm",
   approvalOnRequest: "on-request — confirm only when needed",
-  approvalLocal: "local — reads and observational git run automatically",
+  approvalLocal: "local — auto-allow reads and selected Git forms",
   approvalNever: "never — never confirm",
   approvalNote:
-    "The sandbox axis is advisory for this engine (the wrapper only inspects arguments; it is not enforced by the OS). local conservatively classifies read-only coreutils and observational git inside the working tree. Writes to .git and commit / merge need confirmation, and helpers named by existing repo / global config are within the operator's trust.",
+    "The sandbox axis is advisory for this engine (the wrapper inspects " +
+    "arguments without OS enforcement). With local and danger-full-access, " +
+    "read-only coreutils and selected Git forms such as git diff can run " +
+    "automatically. git status requires approval. Writes to .git and " +
+    "commit / merge need confirmation, and helpers named by existing repo / " +
+    "global config are within the operator's trust.",
   approvalFixedNever:
     "Approval is fixed to never — Codex does not support approval requests while running.",
   agentName: "Agent name (optional)",

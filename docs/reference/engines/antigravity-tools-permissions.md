@@ -111,6 +111,9 @@ in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
   parses. In `read-only` and `danger-full-access`, the gate does not read
   this field. An allowed bypass ran outside `agy`'s sandbox in the
   [P3 measurements](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md#p3-sandbox-scope-and-approved-bypass).
+- For which Git commands can run automatically with `local` and
+  `danger-full-access`, see the
+  [permission state reference](../protocol/permission-state.md#two-axis-extpermission-2026-07-10-adr-0033).
 - An ask goes to the operator through the permission broker. A rejection is
   answered `deny` with the broker's message, or `kaoiro: operator rejected`;
   the model sees the reason and the turn continues (measured).
