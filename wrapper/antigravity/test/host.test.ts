@@ -1445,7 +1445,10 @@ describe("AntigravityHost over ACP: start failures", () => {
   it("a prepareInput that returns null skips the input without a prompt", async () => {
     const r = setup({}, { prepareInput: () => null });
     await r.test.host.send("one", undefined, undefined, "t1");
-    await waitFor(() => r.test.agys[0]?.exitCode !== null || r.test.agys[0]?.signalCode !== null);
+    await waitFor(() => {
+      const agy = r.test.agys[0];
+      return agy !== undefined && (agy.exitCode !== null || agy.signalCode !== null);
+    });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
     expect(r.ends).toEqual([]);
