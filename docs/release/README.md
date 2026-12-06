@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-07
 ---
 
 # Release notes
@@ -69,6 +69,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.06.1](v2026.12.06.1.md) | 2026-12-07 | v2026.12.03.2 | A send accepted before its turn ended returns a receipt and a reply wait ends with its own call; wrappers check the server's status line capability; Antigravity `local` approval asks for six Git commands; the dashboard withholds Resend after a failed turn that sent messages; an opt-in OpenCode external engine. |
 | [v2026.12.03.2](v2026.12.03.2.md) | 2026-12-04 | v2026.12.03.1 | Room cleanup keeps working after an agent is deleted; Codex peers report account rate limits before the first turn on fresh and resumed starts. |
 | [v2026.12.03.1](v2026.12.03.1.md) | 2026-12-03 | v2026.12.02.1 | Antigravity question dialogs, model and permission controls, and session reset with model and permission retention; the default footer prompts peers to raise action-needed markers; Claude Code accepts attachment-only instructions. |
 | [v2026.12.02.1](v2026.12.02.1.md) | 2026-12-02 | v2026.12.01.1 | Peers can raise action-needed markers for the operator; Antigravity peers keep their confirmed launch permissions across restore; the gate denies the native swarm tool; Muse reports its weekly allowance; new persona ruri. |
