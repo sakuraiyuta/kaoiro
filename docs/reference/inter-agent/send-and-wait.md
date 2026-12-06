@@ -152,9 +152,11 @@ this conservative guidance.
 - Do not inject an envelope consumed by the waiter into the next SDK turn.
   A wait that has ended (timeout or the end of the call, below) consumes
   nothing. An envelope arriving afterwards follows the ordinary reception
-  rules as they stand at that moment: another wait registered on the
-  conversation by then may consume it, a terminal envelope is not injected,
-  and otherwise it is injected normally.
+  rules of the
+  [conversation lifecycle](conversations.md#conversation-lifecycle-and-post-close-handling-issue-167)
+  as they stand at that moment. For example, another wait registered on the
+  conversation by then may consume it, and a stale, duplicate or terminal
+  envelope is not injected.
 - Allow one waiter per `conversation_id`; reject duplicate synchronous waits
   before sending.
 - End the wait when the call can no longer deliver a reply: its signal
