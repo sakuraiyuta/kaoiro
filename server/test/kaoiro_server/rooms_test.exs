@@ -55,14 +55,78 @@ defmodule KaoiroServer.RoomsTest do
      end}
   end
 
+  # `capture_log` is process-global across concurrent `async: true` modules, so
+  # another test's Rooms warning (such as an injected `:enospc`) can land in
+  # the same window. Keeping only entries tagged with this store's PID keeps
+  # `async: true` and every log assertion intact (issue #1409).
+  defp capture_start_log(ctx, opts \\ []) do
+    {pid, log} = capture_raw_log(fn -> start(ctx, opts) end)
+    {pid, own_log_lines(log, pid)}
+  end
+
+  defp capture_store_log(pid, fun) do
+    {result, log} = capture_raw_log(fun)
+    {result, own_log_lines(log, pid)}
+  end
+
+  defp capture_raw_log(fun) do
+    with_log([format: "$metadata[$level] $message\n", metadata: [:pid]], fun)
+  end
+
+  defp own_log_lines(log, pid) do
+    tag = "pid=#{:erlang.pid_to_list(pid)} "
+
+    log
+    |> String.split(~r/(?=^(?:pid=<[^>]+> )?\[)/m, trim: true)
+    |> Enum.filter(&String.starts_with?(&1, tag))
+    |> Enum.join()
+  end
+
   test "a new store holds only the lobby, and everyone is in it" do
     ctx = names()
-    log = capture_log(fn -> start(ctx) end)
+    {_pid, log} = capture_start_log(ctx)
 
     refute log =~ "rooms:"
     assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
     assert Rooms.same_room("a", "b", ctx.name) == :ok
     assert Rooms.wire(@lobby_only, "lobby") == %{"id" => "lobby", "name" => nil}
+  end
+
+  test "log capture ignores another store's :enospc warning while keeping its own" do
+    other = names()
+    {flag, sync} = failing_sync(:real)
+    _other_pid = start(other, sync_fun: sync)
+    blue = room!(other, "Blue")
+    Agent.update(flag, fn _ -> {:error, :enospc} end)
+
+    fresh = names()
+
+    {fresh_pid, raw_fresh_log} =
+      capture_raw_log(fn ->
+        pid = start(fresh)
+        assert {:error, :rooms_unavailable} = Rooms.change({:move, "a", blue}, other.name)
+        pid
+      end)
+
+    assert raw_fresh_log =~ "enospc"
+    refute own_log_lines(raw_fresh_log, fresh_pid) =~ "rooms:"
+
+    broken = names()
+    File.mkdir_p!(Path.dirname(broken.path))
+    File.write!(broken.path, "not a dets file")
+    Agent.update(flag, fn _ -> {:error, :enospc} end)
+
+    {broken_pid, raw_broken_log} =
+      capture_raw_log(fn ->
+        pid = start(broken)
+        assert {:error, :rooms_unavailable} = Rooms.change({:move, "b", blue}, other.name)
+        pid
+      end)
+
+    assert raw_broken_log =~ "enospc"
+    broken_log = own_log_lines(raw_broken_log, broken_pid)
+    assert broken_log =~ "is not a DETS file"
+    refute broken_log =~ "enospc"
   end
 
   test "rooms and memberships are saved and read back after a restart" do
@@ -171,7 +235,7 @@ defmodule KaoiroServer.RoomsTest do
         ctx = names()
         store_raw(ctx, {:rooms_v1, unquote(Macro.escape(rooms)), unquote(Macro.escape(members))})
 
-        log = capture_log(fn -> start(ctx) end)
+        {_pid, log} = capture_start_log(ctx)
 
         assert Rooms.snapshot(ctx.name) ==
                  {:ok,
@@ -198,7 +262,7 @@ defmodule KaoiroServer.RoomsTest do
         ctx = names()
         store_raw(ctx, unquote(Macro.escape(record)))
 
-        log = capture_log(fn -> start(ctx) end)
+        {_pid, log} = capture_start_log(ctx)
 
         assert log =~ "the stored snapshot is malformed"
         assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
@@ -213,8 +277,7 @@ defmodule KaoiroServer.RoomsTest do
     File.mkdir_p!(Path.dirname(ctx.path))
     File.write!(ctx.path, "not a dets file")
 
-    log = capture_log(fn -> send(self(), {:pid, start(ctx)}) end)
-    assert_received {:pid, pid}
+    {pid, log} = capture_start_log(ctx)
 
     assert log =~ "is not a DETS file"
     assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
@@ -228,14 +291,15 @@ defmodule KaoiroServer.RoomsTest do
     # A real DETS file of another table type: open fails, and it is not junk.
     store_raw(ctx, {:kept, 1}, :bag)
 
-    log = capture_log(fn -> start(ctx) end)
+    {pid, log} = capture_start_log(ctx)
 
     assert log =~ "the store cannot be opened"
     assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
     assert Rooms.same_room("a", "b", ctx.name) == :ok
 
-    log = capture_log(fn -> send(self(), Rooms.create("Blue", ctx.name)) end)
-    assert_received {:error, :rooms_unavailable}
+    {{:error, :rooms_unavailable}, log} =
+      capture_store_log(pid, fn -> Rooms.create("Blue", ctx.name) end)
+
     assert log =~ "was not saved"
     assert Rooms.snapshot(ctx.name) == {:ok, @lobby_only}
 
@@ -265,8 +329,9 @@ defmodule KaoiroServer.RoomsTest do
       {:ok, committed} = Rooms.snapshot(ctx.name)
       Agent.update(flag, fn _ -> unquote(Macro.escape(failure)) end)
 
-      log = capture_log(fn -> send(self(), Rooms.change({:move, "b", blue}, ctx.name)) end)
-      assert_received {:error, :rooms_unavailable}
+      {{:error, :rooms_unavailable}, log} =
+        capture_store_log(pid, fn -> Rooms.change({:move, "b", blue}, ctx.name) end)
+
       assert log =~ "was not saved"
 
       # The last committed memberships still decide who shares a room.
@@ -291,8 +356,9 @@ defmodule KaoiroServer.RoomsTest do
       state
     end)
 
-    log = capture_log(fn -> send(self(), Rooms.change({:move, "a", blue}, ctx.name)) end)
-    assert_received {:error, :rooms_unavailable}
+    {{:error, :rooms_unavailable}, log} =
+      capture_store_log(pid, fn -> Rooms.change({:move, "a", blue}, ctx.name) end)
+
     assert log =~ "was not saved"
     assert {:ok, %{members: members}} = Rooms.snapshot(ctx.name)
     assert members == %{}
@@ -311,8 +377,9 @@ defmodule KaoiroServer.RoomsTest do
     blue = room!(ctx, "Blue")
     Agent.update(flag, fn _ -> {:error, :enospc} end)
 
-    capture_log(fn -> send(self(), Rooms.change({:move, "a", blue}, ctx.name)) end)
-    assert_received {:error, :rooms_unavailable}
+    {{:error, :rooms_unavailable}, _log} =
+      capture_store_log(pid, fn -> Rooms.change({:move, "a", blue}, ctx.name) end)
+
     assert {:ok, %{members: members}} = Rooms.snapshot(ctx.name)
     assert members == %{}
 
