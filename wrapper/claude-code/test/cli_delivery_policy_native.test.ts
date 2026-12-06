@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
+import { readRequestBody } from "./fixtures/read_request_body.js";
 
 // Only external Phoenix/provider endpoints are fixtures. The built runner launches the CLI with its generated config/environment. The CLI creates
 // its own ServerLink, controller, Host and pinned SDK/CLI without replacements.
@@ -21,7 +22,7 @@ it.each(cases)("fences $source delivery with $legacy through the built runner, C
   let toolsIssued = 0;
   const provider = createServer(async (request, response) => {
     if (request.url === "/barrier") { held = response; trace.push({ event: "native_tool_wait" }); return; }
-    let raw = ""; for await (const chunk of request) raw += chunk;
+    const raw = await readRequestBody(request); if (raw === undefined) return;
     if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(request.url?.includes("count_tokens") ? '{"input_tokens":10}' : "{}"); return;

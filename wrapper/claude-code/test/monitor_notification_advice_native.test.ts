@@ -12,6 +12,7 @@ import { expect, it } from "vitest";
 import { assertMonitorAdvicePosition, monitorNotifications } from "./fixtures/monitor_notifications.js";
 import { BASH_TIME_LIMIT_NOTE } from "../src/continuation_markers.js";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
+import { readRequestBody } from "./fixtures/read_request_body.js";
 
 async function jsonlFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -74,7 +75,7 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
     const provider = createServer(async (request, response) => {
       if (request.url === "/task") { taskBarrier = response; return; }
       if (request.url === "/owner") { ownerBarrier = response; return; }
-      let raw = ""; for await (const chunk of request) raw += chunk;
+      const raw = await readRequestBody(request); if (raw === undefined) return;
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
         response.writeHead(200, { "content-type": "application/json" });
         response.end(request.url?.includes("count_tokens") ? '{"input_tokens":10}' : "{}"); return;
