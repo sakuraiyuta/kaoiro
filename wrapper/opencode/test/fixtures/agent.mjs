@@ -157,8 +157,17 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     if (text === "cancel") {
       prompt = id;
-    } else if (text === "permission") {
+    } else if (text === "permission" || text === "failed tool then send") {
       prompt = id;
+      if (text !== "permission") {
+        output({
+          method: "session/update",
+          params: { sessionId: sid, update: {
+            sessionUpdate: "tool_call_update", toolCallId: "failed-execute",
+            status: "failed",
+          } },
+        });
+      }
       output({
         id: "permission", method: "session/request_permission",
         params: {

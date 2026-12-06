@@ -274,6 +274,27 @@ it("rejects invalid ToolHost arguments before a peer send", async () => {
     .toBe(false);
 });
 
+it("reports a turn error after a failed tool although a later send was accepted", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { server, events, ready } = await start();
+  await ready();
+  server.push("instruction", { version: "0", text: "failed tool then send" });
+  await vi.waitFor(() => expect(events().some(
+    frame => frame.type === "permission_request",
+  )).toBe(true));
+  const request = events().find(frame => frame.type === "permission_request")!;
+  server.push("permission_decision", {
+    version: "0", request_id: request.payload.request_id, allow: true,
+  });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({
+    is_error: true, error_code: "opencode_tool_failed",
+    text: "native turn ended",
+  }));
+  expect(events().filter(frame => frame.type === "inter_agent_message"))
+    .toHaveLength(1);
+});
+
 it("fails an active prompt locally when the server link drops", async () => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
   const send = vi.spyOn(ServerLink.prototype, "send");
