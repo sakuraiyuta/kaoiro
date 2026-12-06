@@ -180,15 +180,16 @@ describe("with a reply basis", () => {
     expect(result!.content[0]!.text).toContain("send_to_agent delivery unknown");
   });
 
-  it("returns a reply that arrives after the turn ended, and answers the receipt", async () => {
+  // issue #1401: the wait does not outlive the turn.
+  it("answers the receipt when the turn ends during a reply wait, and leaves a later reply as ordinary input", async () => {
     const sink = vi.fn(async (): Promise<Acceptance> => ({ kind: "accepted", stamp: null }));
     const { host, turn, tool, returned } = await listen(sink);
-    const answer = callSend(host, { wait_for_response: true, timeout_ms: 5000 });
+    const answer = callSend(host, { wait_for_response: true, timeout_ms: 300_000 });
     await vi.waitFor(() => expect(sink).toHaveBeenCalledOnce());
     turn.abort();
-    await tool.receiveInbound(inbound(2));
     expectReceipt(await answer);
-    expect(returned).toHaveBeenCalledOnce();
+    expect(await tool.receiveInbound(inbound(2))).toMatchObject({ consumed: false, inject: true });
+    expect(returned).not.toHaveBeenCalled();
   });
 
   it("returns a reply handed to a turn that ends at the adapter, and answers the receipt", async () => {
@@ -230,8 +231,10 @@ describe("the handler's own result", () => {
       { origin: { token: "T" }, signal: new AbortController().signal },
     );
     await vi.waitFor(() => expect(sink).toHaveBeenCalledOnce());
+    // The reply settles the wait, then the input ends before the call resumes.
+    const consumed = tool.receiveInbound(inbound(2));
     tool.endReplyInput("T");
-    await tool.receiveInbound(inbound(2));
+    expect((await consumed).consumed).toBe(true);
     const result = await pending;
     expectReceipt({ result });
     expect(returned).toHaveBeenCalledOnce();

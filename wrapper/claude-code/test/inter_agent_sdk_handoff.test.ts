@@ -171,3 +171,32 @@ it("answers the receipt of a real accepted send whose origin retired at the SDK 
     expect(returned).toHaveBeenCalledOnce();
   } finally { await sdk.instance.close(); interAgent.endReplyInput("T"); vi.restoreAllMocks(); }
 });
+
+// issue #1401: the call signal is still live, so the result is handed over.
+it("returns reply_pending at once when the input ends during a reply wait", async () => {
+  const origins = new ToolOrigins(); origins.begin("T"); origins.observe("tool_T");
+  const sink = vi.fn(async () => ({ kind: "accepted" as const, stamp: null }));
+  const interAgent = new InterAgentTool({
+    config: CONFIG, getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", sendInterAgent: sink,
+  });
+  interAgent.beginReplyInput("T");
+  const sdk = buildKaoiroMcpServer(interAgent, [], id => origins.resolve(id));
+  type Transport = Parameters<typeof sdk.instance.connect>[0];
+  const responses: Array<Record<string, any>> = [];
+  const transport: Transport = { start: async () => {}, close: async () => {}, send: async message => { responses.push(message as Record<string, any>); } };
+  await sdk.instance.connect(transport);
+  try {
+    transport.onmessage!({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+      name: "send_to_agent", arguments: { to: "peer", conversation_id: "cid", kind: "query", body: "question", wait_for_response: true, timeout_ms: 300_000 },
+      _meta: { "claudecode/toolUseId": "tool_T" },
+    } });
+    await vi.waitFor(() => expect(sink).toHaveBeenCalledOnce());
+    await new Promise(resolve => setImmediate(resolve));
+    expect(responses).toHaveLength(0);
+    interAgent.endReplyInput("T");
+    await vi.waitFor(() => expect(responses).toHaveLength(1));
+    const { content } = responses[0]!.result as { content: { text: string }[] };
+    expect(content).toHaveLength(1);
+    expect(content[0]!.text).toContain("reply_pending=true (timeout_ms=300000)");
+  } finally { await sdk.instance.close(); vi.restoreAllMocks(); }
+});

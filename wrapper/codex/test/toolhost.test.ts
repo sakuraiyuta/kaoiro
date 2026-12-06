@@ -286,3 +286,28 @@ it("answers the receipt of a real accepted send whose turn ended at the socket",
     expect(returned).toHaveBeenCalledOnce();
   } finally { host.close(); tool.endReplyInput("T"); }
 });
+
+// issue #1401
+it("answers the receipt at once when the turn ends during a reply wait", async () => {
+  const { InterAgentTool } = await import("@kaoiro/agent-common");
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const sink = vi.fn(async () => ({ kind: "accepted" as const, stamp: null }));
+  const turn = new AbortController();
+  const tool = new InterAgentTool({
+    config: { agent_id: "self", persona, display_name: "P", server_url: "ws://localhost" },
+    getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", sendInterAgent: sink,
+  });
+  tool.beginReplyInput("T");
+  const host = await ToolHost.listen(tool.descriptors(), { turnSignal: () => turn.signal, resolveOrigin: async () => ({ token: "T" }) });
+  try {
+    const answer = request(host.socketPath, { id: 1, method: "call_tool", name: "send_to_agent",
+      input: { to: "peer", conversation_id: "c", kind: "query", body: "hello", wait_for_response: true, timeout_ms: 300_000 } });
+    await vi.waitFor(() => expect(sink).toHaveBeenCalledOnce());
+    turn.abort();
+    const { content } = (await answer).result as { content: { text: string }[] };
+    expect(content).toHaveLength(1);
+    expect(JSON.parse(content[0]!.text)).toEqual({
+      sent: { to: "peer", conversation_id: "c", turn_number: 1 }, reply_withheld: true, guidance: expect.stringContaining("do not resend it"),
+    });
+  } finally { host.close(); tool.endReplyInput("T"); }
+});

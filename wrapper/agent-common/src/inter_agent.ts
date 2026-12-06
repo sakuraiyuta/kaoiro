@@ -1017,6 +1017,7 @@ type InvokeLockOutcome =
       sentTurnNumber: number;
       sent: string;
       reply: Promise<Envelope | undefined> | undefined;
+      replyWaiter: ReplyWaiter | undefined;
       timeoutMs: number;
       closedByThisDone: boolean;
     };
@@ -2459,9 +2460,11 @@ export class InterAgentTool {
         };
 
         const timeoutMs = args.timeout_ms ?? DEFAULT_REPLY_TIMEOUT_MS;
-        const reply = waitForResponse
-          ? this.#waitForReply(conversationId, args.to, sentTurnNumber, timeoutMs)
+        const wait = waitForResponse
+          ? this.#waitForReply(conversationId, args.to, sentTurnNumber, timeoutMs,
+              captured?.origin.signal ?? context?.signal)
           : undefined;
+        const reply = wait?.reply;
 
         const sent = `sent to ${args.to} (conversation_id=${conversationId}, turn_number=${sentTurnNumber})`;
 
@@ -2680,9 +2683,9 @@ export class InterAgentTool {
             }
 
             // Nothing was routed, so nothing will ever reply on this
-            // conversation because of this call: release the waiter
+            // conversation because of this call: release its waiter
             // instead of parking the tool for the full reply timeout.
-            this.#cancelReplyWait(conversationId);
+            this.#cancelReplyWait(conversationId, wait?.waiter);
             if (acceptance.reason === "peer_reconnecting") {
               return {
                 kind: "peer-error",
@@ -2751,6 +2754,7 @@ export class InterAgentTool {
             sentTurnNumber,
             sent,
             reply,
+            replyWaiter: wait?.waiter,
             timeoutMs,
             closedByThisDone,
           };
@@ -2780,7 +2784,7 @@ export class InterAgentTool {
       return errorResult(outcome.message);
     }
     if (outcome.kind !== "dispatched") return errorResult(outcome.message);
-    const { acceptance, protectedReply, sentTurnNumber, sent, reply, timeoutMs, closedByThisDone } = outcome;
+    const { acceptance, protectedReply, sentTurnNumber, sent, reply, replyWaiter, timeoutMs, closedByThisDone } = outcome;
     // The push has left: an adapter that cannot hand a result off answers
     // with this receipt, never with "no send was attempted". It is a
     // separate object so that reply advice appended to a result stays out.
@@ -2792,15 +2796,16 @@ export class InterAgentTool {
         ? this.#followupResult(captured, result, closedByThisDone) : result);
 
     // ふじ 30-10 R3: a peer reply that has ALREADY landed is proof the
-    // message was delivered, whatever happened to the acceptance ack. The
-    // waiter is gone from the map exactly when it has settled, so consume
-    // it before deciding — otherwise a lost ack threw away a reply the
-    // caller was synchronously waiting for and reported "delivery unknown".
+    // message was delivered, whatever happened to the acceptance ack. This
+    // call's waiter is no longer the registered one exactly when it has
+    // settled, so consume it before deciding — otherwise a lost ack threw
+    // away a reply the caller was synchronously waiting for and reported
+    // "delivery unknown".
     let settledReply: Envelope | undefined;
     if (
       acceptance.kind === "unknown" &&
       reply !== undefined &&
-      !this.#replyWaiters.has(conversationId)
+      this.#replyWaiters.get(conversationId) !== replyWaiter
     ) {
       settledReply = await reply;
     }
@@ -2808,7 +2813,7 @@ export class InterAgentTool {
     if (acceptance.kind === "unknown" && settledReply === undefined) {
       // Still no evidence either way (no waiter, or the reply window itself
       // expired without an envelope).
-      this.#cancelReplyWait(conversationId);
+      this.#cancelReplyWait(conversationId, replyWaiter);
       const unknown = (): InterAgentToolResult => ({
         content: [
           {
@@ -3031,14 +3036,14 @@ export class InterAgentTool {
       : sink(envelope, replyBasisGeneration, signal);
   }
 
-  /** Settles a pending `wait_for_response` waiter as "no reply" without
-   *  waiting out its timer. */
-  #cancelReplyWait(conversationId: string): void {
-    const waiter = this.#replyWaiters.get(conversationId);
-    if (waiter === undefined) return;
-    clearTimeout(waiter.timeout);
+  /** Settles `own` as "no reply" without waiting out its timer, when it is
+   *  still the waiter registered for the conversation. A call releases only
+   *  the waiter it registered: a later call's waiter is left alone. */
+  #cancelReplyWait(conversationId: string, own: ReplyWaiter | undefined): void {
+    if (own === undefined || this.#replyWaiters.get(conversationId) !== own) return;
+    clearTimeout(own.timeout);
     this.#replyWaiters.delete(conversationId);
-    waiter.resolve(undefined);
+    own.resolve(undefined);
   }
 
   /** Releases every `wait_for_response` waiter pending at this moment, as if
@@ -3047,26 +3052,41 @@ export class InterAgentTool {
    *  timer is unref'd, so it cannot keep the process alive but is not
    *  released either. */
   close(): void {
-    for (const conversationId of [...this.#replyWaiters.keys()]) {
-      this.#cancelReplyWait(conversationId);
+    for (const [conversationId, waiter] of [...this.#replyWaiters]) {
+      this.#cancelReplyWait(conversationId, waiter);
     }
   }
 
+  /** Registers the caller's waiter. It ends as "no reply" at the timeout or
+   *  when `signal` aborts, the point after which the call cannot deliver a
+   *  reply. An already aborted `signal` registers no waiter. */
   #waitForReply(
     conversationId: string,
     peer: string,
     sentTurnNumber: number,
     timeoutMs: number,
-  ): Promise<Envelope | undefined> {
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        this.#replyWaiters.delete(conversationId);
-        resolve(undefined);
-      }, timeoutMs);
+    signal: AbortSignal | undefined,
+  ): { waiter?: ReplyWaiter; reply: Promise<Envelope | undefined> } {
+    if (signal?.aborted) return { reply: Promise.resolve(undefined) };
+    let waiter!: ReplyWaiter;
+    const reply = new Promise<Envelope | undefined>((resolve) => {
+      const release = (): void => this.#cancelReplyWait(conversationId, waiter);
+      const timeout = setTimeout(release, timeoutMs);
       // A pending wait must not keep a stopping process alive (see close()).
       timeout.unref?.();
-      this.#replyWaiters.set(conversationId, { resolve, timeout, peer, sentTurnNumber });
+      waiter = {
+        resolve: (envelope) => {
+          signal?.removeEventListener("abort", release);
+          resolve(envelope);
+        },
+        timeout,
+        peer,
+        sentTurnNumber,
+      };
+      signal?.addEventListener("abort", release, { once: true });
+      this.#replyWaiters.set(conversationId, waiter);
     });
+    return { waiter, reply };
   }
 }
 

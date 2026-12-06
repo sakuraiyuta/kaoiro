@@ -1,6 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InterAgentTool } from "../src/inter_agent.js";
+import { retireToolResult } from "../src/reply_basis.js";
 import type { Envelope, WrapperConfig } from "../src/types.js";
 
 // issue #1401: a call whose signal aborted ends its own reply wait, and only
@@ -140,6 +141,33 @@ describe("a reply wait whose call aborted", () => {
     expect(textOf(result as Result)).toContain("reply_pending=true");
     const late = await tool.receiveInbound(reply("cid-early"));
     expect(late.consumed).toBe(false);
+    tool.close();
+  });
+
+  it("ends when the input it answers ends, with the receipt bound", async () => {
+    const tool = new InterAgentTool({
+      config,
+      getState: () => "tool_running",
+      send: () => {},
+      replyBasisMode: () => "v1",
+      sendInterAgent: async () => ({ kind: "accepted", stamp: null }),
+      now: () => "2026-12-06T00:00:00Z",
+    });
+    tool.beginReplyInput("T");
+    const call = tool.invoke({
+      to: "peer.agent", body: "please reply", kind: "request", conversation_id: "cid-basis",
+      wait_for_response: true, timeout_ms: 300_000,
+    }, { origin: { token: "T" } });
+    expect(await settled(call)).toBe(PENDING);
+
+    tool.endReplyInput("T");
+
+    const result = await settled(call);
+    expect(result).not.toBe(PENDING);
+    expect(textOf(result as Result)).toContain("reply_pending=true");
+    const receipt = retireToolResult(result as Result);
+    expect(JSON.parse(receipt!.content[0]!.text)).toMatchObject({ reply_withheld: true });
+    expect((await tool.receiveInbound(reply("cid-basis"))).consumed).toBe(false);
     tool.close();
   });
 
