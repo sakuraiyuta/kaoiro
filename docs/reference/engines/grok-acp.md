@@ -749,9 +749,11 @@ other coalescing wrappers use: 10 messages for a peer, 64 for `server`, and
 Each sender has at most one dispatched batch. A batch never mixes senders.
 
 - **Intake.** Classification and batching run in their own order, apart from
-  the instruction chain. So messages are batched while a turn runs. A
-  dispatched batch is sent through the instruction chain, behind queued
-  operator instructions.
+  the instruction chain. So messages are classified and batched while a turn
+  runs, including an operator turn. A reply that a waiting `send_to_agent`
+  call expects therefore reaches it during that turn. A dispatched batch is
+  sent through the instruction chain, behind queued operator instructions
+  and reset notices, which still wait for each turn to end.
 - **Input boundary.** When Grok takes a batch for its prompt, the wrapper
   reclassifies its items. It removes terminal ones and acknowledges them.
   It resolves conversations left with no item at once. Then it appends the
