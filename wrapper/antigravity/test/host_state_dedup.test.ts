@@ -100,6 +100,7 @@ describe("AntigravityHost state_change deduplication (issue #632)", () => {
         revision: 1,
         status: "pending",
         requested: requested.requested,
+        constraints: { approval: "on-request", enforcement: "advisory" },
       },
     });
     expect(states).toHaveLength(afterFirstNull + 1);
@@ -114,6 +115,7 @@ describe("AntigravityHost state_change deduplication (issue #632)", () => {
         revision: 1,
         status: "pending",
         requested: requested.requested,
+        constraints: { approval: "on-request", enforcement: "advisory" },
       },
     });
     expect(states).toHaveLength(afterFirstNull + 1);
