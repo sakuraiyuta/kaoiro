@@ -21,9 +21,11 @@ the SDK calls and stored `initializationResult().models` and
 research capture. No prompt was yielded and no model generation was requested.
 The account/endpoint was inherited for this catalog measurement.
 
-The captured rows are in
-[`claude-agent-sdk-0.3.293.models.json`](../../../wrapper/claude-code/test/fixtures/claude-agent-sdk-0.3.293.models.json),
-SHA-256 `637abfa8a2467d3e39c5eb5284ae0fc52b0b1e02d733d80da956fbc7747f3642`.
+The captured rows match
+[`claude-agent-sdk-0.3.306.models.json`](../../../wrapper/claude-code/test/fixtures/claude-agent-sdk-0.3.306.models.json)
+on every field this capture had. The 0.3.293 capture
+(`637abfa8a2467d3e39c5eb5284ae0fc52b0b1e02d733d80da956fbc7747f3642`)
+was removed. 0.3.306 adds `supportsThinkingOff` on every row.
 Older fixtures remain unchanged. Compared with 0.3.289, the `haiku` row resolves
 to `claude-haiku-5-5` and gains five effort levels, adaptive-thinking and auto-mode
 metadata. A self-resolving `claude-haiku-4-5-20251001` row is added; other rows

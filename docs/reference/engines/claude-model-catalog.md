@@ -270,8 +270,12 @@ Haiku 5.5's canonical API ID is `claude-haiku-5-5`. The CLI alias `haiku`
 resolves to that ID on the Anthropic API. There is no separate canonical row
 for Haiku 5.5 in this capture; the existing `resolved_model` matching retains
 its canonical pin. The old Haiku 4.5 canonical row remains selectable and
-rejects effort switching. The captured SDK rows are preserved in
-[the 0.3.293 fixture](../../../wrapper/claude-code/test/fixtures/claude-agent-sdk-0.3.293.models.json).
+rejects effort switching. The captured SDK rows are the table above.
+The same fields are in the
+[0.3.306 fixture](../../../wrapper/claude-code/test/fixtures/claude-agent-sdk-0.3.306.models.json),
+which tests load. The 0.3.293 capture
+(`637abfa8a2467d3e39c5eb5284ae0fc52b0b1e02d733d80da956fbc7747f3642`)
+was removed.
 
 Haiku 5.5 has a native 1M context window without a `[1m]` suffix. With
 `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`, the CLI reports 200K instead. The wrapper
@@ -304,8 +308,11 @@ With SDK 0.3.289, as with 0.3.284, a query started with
 `Options.model: "opus[1m]"` still returns the same 12-row catalog, without an
 exact `opus[1m]` row. The captured fixture is
 [the SDK 0.3.289 query result](../../../wrapper/claude-code/test/fixtures/claude-agent-sdk-0.3.289-opus-1m.models.json)
-(SHA-256 `ed8f7da0435dd156ad2d9859d17c40bb4b92a9a25aac8e8f4fd92d94d9cce46d`); the
-0.3.284 capture (`b1f649a2…`) stays beside it. On 0.3.289 a loopback run recorded
+(SHA-256 `ed8f7da0435dd156ad2d9859d17c40bb4b92a9a25aac8e8f4fd92d94d9cce46d`).
+The 0.3.284 capture
+(`b1f649a21e14e58e516375b6cbcbc511e574ca19fa084a6725d4bfb9d3b86fe7`)
+was removed because no test or fixture loader reads it. On 0.3.289 a
+loopback run recorded
 both the `system/init` model and the `getContextUsage()` model as
 `claude-opus-5-5[1m]`. On 0.3.284, a
 real-host run with a loopback-only API stub recorded the SDK `system/init`
