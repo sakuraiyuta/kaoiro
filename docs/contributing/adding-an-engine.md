@@ -347,14 +347,15 @@ measurements, commands, negative controls, and limits under
   [Shared-host process discipline](../specs/agent-operations.md#shared-host-process-discipline):
   signal only PIDs spawned by the test, and isolate any process-group kill
   tests in a user/PID namespace (see `scripts/run-grok-test-namespace.py`).
-- The `test-isolation` job covers the canonical Node suites; `python-tests`
-  covers committed Python test entries. Use a draft PR for pre-landing CI
-  ([CI before landing on develop](ci-before-landing.md)).
+- Run `test-isolation` for any new bundled package
+  ([Test isolation](test-isolation.md)) and use a draft PR for pre-landing CI
+  ([CI before landing on develop](ci-before-landing.md)). The separate
+  `python-tests` job runs committed `scripts/test/*.test.py` entries.
 
 ### 3. Native tests outside CI
 
-CI runs on `ubuntu-26.04` without real engine CLIs installed
-([Native checks outside CI](ci-before-landing.md#native-checks-outside-ci)).
+The `test-isolation` job runs on `ubuntu-26.04` without real engine CLIs
+installed. See [Native checks](ci-before-landing.md#native-checks-outside-ci).
 Add opt-in native tests against the real engine binary (for example
 `wrapper/<engine>/test/native*.test.ts` or `runner/test/*native.test.ts` listed
 under `"native"` in `runner/test-tiers.json`) and run them on a host with the

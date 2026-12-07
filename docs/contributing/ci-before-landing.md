@@ -135,9 +135,14 @@ evidence.
 
 ## Native checks outside CI
 
-All jobs in `ci.yml` run on the `ubuntu-26.04` runner label. The label pins
-the OS release, while the image version and kernel continue to change; moving
-the label is a deliberate change with its own CI run. The `wrapper` job unloads
+All jobs except `python-tests` in `ci.yml` run on the `ubuntu-26.04` runner
+label; `python-tests` runs on `ubuntu-24.04`. `scripts/generate-icons.py:43`
+declares Python 3.12.3, Pillow 10.2.0 and zlib 1.3 as its supported
+environment; `scripts/generate-icons.py:51-52` rejects other Pillow major
+versions. Ubuntu 26.04 ships Pillow 12.1.1; Noble's `python3-pil` supplies
+10.2.0. Each label pins the OS release, while image versions and kernels
+continue to change; moving a label is a deliberate change with its own CI run.
+The `wrapper` job unloads
 the image's two bwrap AppArmor profiles before the tests, because the confined
 system `bwrap` of that image orphans the codex sandbox after SIGTERM
 ([issue #949](https://github.com/sakuraiyuta/kaoiro/issues/949)); the stock

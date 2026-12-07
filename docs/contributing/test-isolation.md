@@ -118,8 +118,10 @@ the Node test entries:
 git fetch --no-tags --depth=1 origin "$(cat server/deploy/test-support/previous-cli-revision.txt)"
 ~~~
 
-These are the `test-isolation` job's Node steps. The checker prints each
-problem on stderr and one JSON line, {"entries":N,"problems":N}, on stdout;
+This block shows the Node steps from `test-isolation` and the Python test loop
+from `python-tests`. Local runs of `generate-icons.test.py` require Pillow
+major version 10. The checker prints each problem on stderr and one JSON line,
+{"entries":N,"problems":N}, on stdout;
 it exits 0 only with no problems. The job runs the checker once against the
 real repository. Its self-tests cover content selection, first-import
 enforcement, unsupported acquisition, canary and helper contracts,
@@ -140,7 +142,8 @@ its own fixtures, fakes, and loopback services. The icon generator test calls
 `/usr/bin/python3` directly.
 
 The `test-isolation` job timeout is 15 minutes. The 26 most recent successful
-`test-isolation` jobs on `develop`, queried from the Actions API at
+push-event CI runs on `develop` with a successful `test-isolation` job,
+queried from the Actions API at
 2026-12-07 06:05 UTC, span run 47177630251 (2026-12-03 18:46 UTC) through run
 47755395865 (2026-12-07 05:19 UTC). Their durations range from 551 seconds
 (run 47744112568) to 854 seconds (run 47749419365), leaving 46 seconds below
