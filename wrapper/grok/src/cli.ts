@@ -1,14 +1,12 @@
 import { RecoveryReporter, shutdownForRecovery } from "@kaoiro/wrapper-core";
 import { PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
 import { retirePermissionSyncInput } from "@kaoiro/agent-common";
-import { randomUUID } from "node:crypto";
 import type { PermissionSelection, PermissionSyncMessage, WrapperPermissionLifecycleMessage } from "@kaoiro/protocol";
 import { fileURLToPath } from "node:url";
 import {
   askUserQuestionDescriptor,
   classifyInterAgentError,
   createDeliveryAcknowledgementRuntime,
-  formatInboundMessage,
   HistoryReplayer,
   InterAgentTool,
   makeLog,
@@ -34,6 +32,7 @@ import {
   type ServerLinkOptions,
 } from "@kaoiro/wrapper-core";
 import { GrokHost, type GrokHostOptions } from "./host.js";
+import { GrokInterAgentTurnCoordinator } from "./inter_agent_turn_coordinator.js";
 import type { GrokWireMetadata } from "./grok/wire.js";
 import { readGrokHistory } from "./history.js";
 import { UploadIntake, type StagedRecord } from "./upload.js";
@@ -86,6 +85,9 @@ export async function runGrokCli(
     { kind: "relay"; value: PermissionSelection })[] = [];
   let pendingName: { displayName: string; revision: number } | undefined;
   let chain: Promise<void> = Promise.resolve();
+  // Inter-agent intake is ordered apart from `chain`, which waits for each
+  // turn, so peer messages are classified and batched while a turn runs.
+  let intakeChain: Promise<void> = Promise.resolve();
   let ready!: () => void;
   const hostReady = new Promise<void>((resolve) => {
     ready = resolve;
@@ -246,6 +248,67 @@ export async function runGrokCli(
     config, host?.state ?? "idle", new Date().toISOString(),
     { kind: "system", text: "grok turn failed" },
   ));
+  // One prompt per batch of a sender's messages, sent through `chain` behind
+  // queued instructions. After close, a batch still goes to the closed host,
+  // whose rejection reaches the failure path below; nothing waits for it.
+  const interAgentTurns: GrokInterAgentTurnCoordinator =
+    new GrokInterAgentTurnCoordinator({
+      reclassifyQueued: (item) =>
+        interAgent.queuedInboundMode(item.envelope, item.mode),
+      onTerminalQueued: (item) => {
+        const payload = item.envelope.payload;
+        writeRedactedStderr(
+          "[kaoiro] queued inter-agent turn skipped: " +
+          `conversation_id=${String(payload.conversation_id)} ` +
+          `turn_number=${String(payload.turn_number)} ` +
+          `mode=${item.mode}->terminal\n`,
+        );
+        acknowledgements.acknowledgeDelivery(item.envelope);
+      },
+      onDispatch: (batch) => {
+        for (const item of batch.items)
+          interAgent.notePendingInjection(item.envelope, batch.token);
+        deliveries.set(batch.token, batch.items.map((item) => item.envelope));
+        const sent = chain.then(async () => {
+          await hostReady;
+          await host!.send(
+            batch.text, undefined, [...batch.conversationIds], batch.token);
+        });
+        chain = sent.catch(() => {});
+        sent
+          .catch((error: unknown) => {
+            if (error instanceof PermissionSyncTimeoutError) return;
+            for (const notice of interAgent.resolveTurnEnd(
+              batch.token,
+              batch.conversationIds,
+              classifyInterAgentError({ detail: "grok turn failed" }),
+            ))
+              send(notice);
+          })
+          .finally(() => {
+            deliveries.delete(batch.token);
+            interAgentTurns.settle(batch.token);
+          })
+          .catch(() => turnFailure());
+      },
+    });
+  const prepareInterAgentInput = (token: string) => {
+    const prepared = interAgentTurns.prepareInput(token);
+    if (prepared === undefined) return undefined;
+    for (const item of prepared.appended)
+      interAgent.notePendingInjection(item.envelope, token);
+    for (const notice of interAgent.resolveTurnEnd(
+      token,
+      prepared.removedConversationIds,
+    ))
+      send(notice);
+    if (prepared.batch === null) return null;
+    deliveries.set(token, prepared.batch.items.map((item) => item.envelope));
+    return {
+      text: prepared.batch.text,
+      conversationIds: prepared.batch.conversationIds,
+    };
+  };
   const options = acknowledgements.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
     personaId: config.persona.id,
     ...(config.server_token ? { token: config.server_token } : {}),
@@ -336,7 +399,7 @@ export async function runGrokCli(
     },
     onInterAgentMessage: (envelope: Envelope) => {
       acknowledgements.captureDelivery(envelope);
-      chain = chain
+      intakeChain = intakeChain
         .then(async () => {
           await hostReady;
           const disposition = await interAgent.receiveInbound(envelope);
@@ -347,28 +410,7 @@ export async function runGrokCli(
             if (disposition.notice) send(disposition.notice);
             return;
           }
-          const token = randomUUID();
-          const id = String(envelope.payload.conversation_id);
-          deliveries.set(token, [envelope]);
-          interAgent.notePendingInjection(envelope, token);
-          try {
-            await host!.send(
-              formatInboundMessage(envelope, { mode: disposition.mode }),
-              undefined,
-              [id],
-              token,
-            );
-          } catch (error) {
-            if (error instanceof PermissionSyncTimeoutError) return;
-            for (const notice of interAgent.resolveTurnEnd(
-              token,
-              [id],
-              classifyInterAgentError({ detail: "grok turn failed" }),
-            ))
-              send(notice);
-          } finally {
-            deliveries.delete(token);
-          }
+          interAgentTurns.receive(envelope, disposition.mode);
         })
         .catch(() => {
           turnFailure();
@@ -448,6 +490,7 @@ export async function runGrokCli(
           );
           dependencies.onMetadata?.(metadata);
         },
+        prepareInput: prepareInterAgentInput,
         onTurnEnd: ({
           turnToken,
           conversationIds,

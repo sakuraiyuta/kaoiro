@@ -138,6 +138,12 @@ export interface GrokHostOptions {
   onLaneStep?: (step: LaneStep, pid?: number) => Promise<void> | void;
   onSessionId?: (id: string) => void;
   onMetadata?: (metadata: GrokWireMetadata) => void;
+  /** Runs synchronously when a queued turn is taken for its prompt. A
+   *  value replaces the turn's text and conversations; `null` skips the
+   *  prompt and resolves the turn's `send()`; `undefined` (a turn unknown to
+   *  the caller) runs it unchanged. */
+  prepareInput?: (turnToken: string) =>
+    { text: string; conversationIds: readonly string[] } | null | undefined;
   onTurnStart?: (turn: { turnToken: string }) => void;
   onTurnEnd?: (turn: {
     turnToken: string;
@@ -929,6 +935,16 @@ export class GrokHost implements EngineAdapter {
         if (turn.record?.dropped) {
           if (!this.#queue.length) this.#state("waiting_input");
           continue;
+        }
+        const prepared = this.#options.prepareInput?.(turn.token);
+        if (prepared === null) {
+          turn.resolve();
+          if (!this.#queue.length) this.#state("waiting_input");
+          continue;
+        }
+        if (prepared !== undefined) {
+          turn.text = prepared.text;
+          turn.conversations = [...prepared.conversationIds];
         }
         await this.#execute(turn, submission);
       }

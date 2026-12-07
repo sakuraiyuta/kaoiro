@@ -87,9 +87,10 @@ injecting the terminal notice into an SDK turn (see
 
 #### Coalescing pending messages (issue #211 phase 3)
 
-The Claude Code, Codex and Antigravity wrappers coalesce. Grok Build, Muse
+The Claude Code, Codex, Antigravity and Grok Build wrappers coalesce. Muse
 and OpenCode inject each message separately, so the caps below do not apply
-to them.
+to them. Grok Build also extends a batch that has not started yet; see
+[Grok Build ACP engine](../engines/grok-acp.md#inter-agent-messages).
 
 - **The trigger is busy state, not a time debounce.** An idle wrapper injects a
   lone message immediately with no added delay. Only messages from the same
