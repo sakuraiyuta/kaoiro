@@ -24,6 +24,8 @@ export interface GuardSpawnOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   signal?: AbortSignal;
+  /** Test seam; production uses `child_process.spawn`. */
+  spawn?: typeof spawn;
 }
 
 const MAX_STDOUT_BYTES = 64 * 1024;
@@ -83,7 +85,7 @@ export function runGuard(
     }
     let spawned;
     try {
-      spawned = spawn("/bin/sh", ["-c", LEADER_SCRIPT, guard.command], {
+      spawned = (options.spawn ?? spawn)("/bin/sh", ["-c", LEADER_SCRIPT, guard.command], {
         cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
@@ -113,15 +115,13 @@ export function runGuard(
       if (/^[0-9]{1,3}$/.test(reported)) status = Number(reported);
       signalTarget(spawned, "process_group", "SIGKILL");
     });
+    // Only a guard that received the whole payload has made a decision; any
+    // other result is a failure for every caller. A guard that could not run
+    // keeps its exit diagnosis.
     spawned.once("close", () => {
-      if (status === undefined) {
-        finish({ kind: "failed", failure: "exit" }, false);
-        return;
-      }
-      const result = classifyGuardOutput(status, stdout);
-      // A payload the guard did not receive cannot make its silence an answer.
-      const silent = result.kind === "empty" || result.kind === "allow";
-      finish(silent && !delivered ? { kind: "failed", failure: "input" } : result, false);
+      if (status === undefined) finish({ kind: "failed", failure: "exit" }, false);
+      else if (!delivered) finish({ kind: "failed", failure: status === 0 ? "input" : "exit" }, false);
+      else finish(classifyGuardOutput(status, stdout), false);
     });
     spawned.stdin.end(JSON.stringify(payload), (error?: Error | null) => { if (!error) delivered = true; });
   });

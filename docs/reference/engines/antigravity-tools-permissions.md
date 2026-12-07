@@ -292,7 +292,8 @@ own.
   | `{"decision":"deny","reason":r}`, any exit code | deny, reason `kaoiro: guard <hook_name> denied` |
   | `{"decision":"allow"}` with exit 0 | no opinion; a guard cannot override kaoiro's own deny or ask |
   | exit 2 with no JSON | deny, reason `kaoiro: guard <hook_name> denied` |
-  | another exit code (a command that cannot run gives 126 or 127), other output (whitespace included), a leader that cannot be spawned, or a payload not fully written to its stdin | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed`, `spawn_error` or `input` |
+  | another exit code (a command that cannot run gives 126 or 127), other output (whitespace included), or a leader that cannot be spawned | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed` or `spawn_error` |
+  | a payload not fully written to the guard's stdin, whatever the guard printed | deny, `kaoiro: guard <hook_name> failed: input` (exit 0) or `failed: exit` (any other exit). It is never a decision, here or in the self-test |
   | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `kaoiro: guard <hook_name> failed: timeout` |
 
   The first deny stops the remaining guards. A deny writes a

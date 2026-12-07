@@ -1,6 +1,9 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import type { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PassThrough, Writable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { CustomizationDir } from "../src/customization.js";
 import { guardPayload, runGuard, runGuards, selfTestGuards, type GuardResult } from "../src/guards.js";
@@ -35,6 +38,60 @@ function isAlive(pid: number): boolean {
     return false;
   }
 }
+
+/** A fake leader: its stdin write fails or succeeds, then it reports status
+ *  0 on fd 3, prints `body` and closes. It is not a real ChildProcess, so
+ *  signalTarget sends it nothing. */
+function fakeChild(body: string, writeFails: boolean): unknown {
+  const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
+  const stdout = new PassThrough();
+  const status = new PassThrough();
+  child.stdin = new Writable({
+    write: (_chunk, _encoding, callback) => callback(writeFails ? new Error("EPIPE") : null),
+  });
+  child.stdout = stdout;
+  child.stderr = new PassThrough();
+  child.stdio = [child.stdin, stdout, child.stderr, status, new PassThrough()];
+  setTimeout(() => {
+    stdout.end(body);
+    status.end("0");
+    setTimeout(() => child.emit("close", null, "SIGKILL"), 30);
+  }, 20);
+  return child;
+}
+
+/** One fake child per spawn, in order. */
+function fakeSpawns(...children: [string, boolean][]): typeof spawn {
+  let next = 0;
+  return (() => {
+    const [body, writeFails] = children[next++]!;
+    return fakeChild(body, writeFails);
+  }) as unknown as typeof spawn;
+}
+
+const PREFIX_DENY = '{"decision":"deny","reason":"op-guard (secret): x"}';
+
+describe("an undelivered payload is never a decision (r2 M1, one failed write per site)", () => {
+  it("live call: a deny printed for an undelivered payload is the failure input", async () => {
+    await expect(runGuards([guardConfig("/fake")], {}, { ...spawnOptions(), spawn: fakeSpawns([PREFIX_DENY, true]) }))
+      .resolves.toEqual({ guard: "op", reason: "kaoiro: guard op failed: input", failure: "input" });
+  });
+
+  it("self-test (a): a matching deny for an undelivered payload refuses the launch", async () => {
+    await expect(selfTestGuards([guardConfig("/fake")], "/c", { ...spawnOptions(), spawn: fakeSpawns([PREFIX_DENY, true], ["", false]) }))
+      .resolves.toBe("guard_self_test_failed:op:a");
+  });
+
+  it("self-test (b): zero bytes for an undelivered payload refuses the launch", async () => {
+    await expect(selfTestGuards([guardConfig("/fake")], "/c", { ...spawnOptions(), spawn: fakeSpawns([PREFIX_DENY, false], ["", true]) }))
+      .resolves.toBe("guard_self_test_failed:op:b");
+  });
+
+  it("the fake passes both steps when every write succeeds", async () => {
+    await expect(selfTestGuards([guardConfig("/fake")], "/c", { ...spawnOptions(), spawn: fakeSpawns([PREFIX_DENY, false], ["", false]) }))
+      .resolves.toBeNull();
+  });
+});
 
 describe("runGuard: the result table (issue #1427)", () => {
   it.each<[string, string, GuardResult]>([
