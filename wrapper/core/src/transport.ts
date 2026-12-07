@@ -716,19 +716,19 @@ function nonNegativeInteger(value: unknown): number | undefined {
     : undefined;
 }
 
-const PERMISSION_SANDBOXES = new Set<PermissionConfiguration["sandbox"]>([
+export const PERMISSION_SANDBOXES = new Set<PermissionConfiguration["sandbox"]>([
   "read-only",
   "workspace-write",
   "danger-full-access",
 ]);
-const PERMISSION_APPROVALS = new Set<PermissionAxesExt["approval"]>([
+export const PERMISSION_APPROVALS = new Set<PermissionAxesExt["approval"]>([
   "untrusted",
   "on-request",
   "local",
   "on-failure",
   "never",
 ]);
-const PERMISSION_ENFORCEMENTS = new Set<NonNullable<PermissionAxesExt["enforcement"]>>([
+export const PERMISSION_ENFORCEMENTS = new Set<NonNullable<PermissionAxesExt["enforcement"]>>([
   "os",
   "mode",
   "advisory",
@@ -966,7 +966,7 @@ function setPermissionSelectionFrom(value: unknown): PermissionSelection | null 
   );
 }
 
-function deliveryStatusFrom(value: unknown): InterAgentDeliveryStatus | undefined {
+export function deliveryStatusFrom(value: unknown): InterAgentDeliveryStatus | undefined {
   if (!isPlainObject(value)) return undefined;
   const issued = nonNegativeInteger(value.issued_seq);
   const acked = nonNegativeInteger(value.acked_seq);
@@ -1039,7 +1039,7 @@ function directoryTimestamp(value: unknown): string | undefined {
 /** Copies only the three canonical numbers. An unknown nested key is not
  *  carried over, and a malformed one drops the whole field rather than
  *  handing the model a partial reading it would compare against a full one. */
-function projectContext(value: unknown): DirectoryContext | undefined {
+export function projectContext(value: unknown): DirectoryContext | undefined {
   if (!isPlainObject(value)) return undefined;
   const used_tokens = finiteNumber(value.used_tokens);
   const max_tokens = finiteNumber(value.max_tokens);
@@ -1095,7 +1095,7 @@ function windowSortKey(key: string): [number, string] {
   return canonical === -1 ? [CANONICAL_WINDOWS.length, key] : [canonical, ""];
 }
 
-function projectRateLimits(
+export function projectRateLimits(
   value: unknown,
 ): Record<string, DirectoryRateLimitWindow> | undefined {
   if (!isPlainObject(value)) return undefined;
@@ -1230,7 +1230,7 @@ function directoryEntryFrom(value: unknown): DirectoryEntry | null {
 /** Narrow for the room a directory entry or the self identity carries. A
  *  `null` name is the unrenamed lobby; any other name must pass the display
  *  name rule or the whole field is dropped (unknown, never the lobby). */
-function roomFrom(value: unknown): DirectoryRoom | undefined {
+export function roomFrom(value: unknown): DirectoryRoom | undefined {
   if (!isObject(value) || typeof value.id !== "string" || value.id === "") return undefined;
   if (value.name === null) return { id: value.id, name: null };
   const name = typeof value.name === "string" ? validDisplayNameOrNull(value.name) : null;
@@ -1349,7 +1349,7 @@ function statusLineErrorFrom(payload: unknown): { kind: "error"; reason: string;
   return result;
 }
 
-function deliveryModesFrom(value: unknown): DeliveryModes | undefined {
+export function deliveryModesFrom(value: unknown): DeliveryModes | undefined {
   if (!isObject(value)) return undefined;
   const early = value.early;
   const yieldMode = value.yield;
@@ -1403,7 +1403,7 @@ const displayNameSegmenter = new Intl.Segmenter(undefined, {
  *  malicious/legacy/future-buggy source sending e.g. `" Ao "` would
  *  otherwise pass validation while still forwarding the padding this
  *  bound exists to strip). */
-function validDisplayNameOrNull(name: string): string | null {
+export function validDisplayNameOrNull(name: string): string | null {
   const trimmed = name.trim();
   if (trimmed === "" || DISPLAY_NAME_CONTROL_CHAR_PATTERN.test(trimmed)) {
     return null;

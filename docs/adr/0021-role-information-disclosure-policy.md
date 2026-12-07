@@ -119,6 +119,14 @@ Omit a user entry entirely if its role cannot be resolved (revoked from the allo
 
 The procedure for adding a new field is the same as F6-7 (decide whether it should be disclosed to agents → list it in either F6-3 / F6-8 → cover visibility of both principals in tests).
 
+**F6-9 — Self disclosure (issue [#222](https://github.com/sakuraiyuta/kaoiro/issues/222)).** Self is not a subset of peer, as F6-1 says of agent and operator. `whoami` projects every engine's result through an independent self allow-list at one composition boundary (`projectSelfWhoami` in agent-common). The peer directory keeps its own key list (F6-2 / F6-3); the two share only value validators, so loosening one never loosens the other. Self is the wrapper's own config identity; `whoami` takes no arguments.
+
+- Host values: `agent_id`, `persona{id, name, sprite_set}`, `state`, `engine`, `model`, `effort`, `cwd`, `session_id`, `fast_mode`, `model_source`, `effort_source`, `permission_mode`, `permission{sandbox, approval, enforcement?}`, `network_access`, `approval_mode{id, name?, available}` (Muse), `context`, `rate_limits` and `build`. Each is kept only within its documented type and domain; Antigravity reports `permission` / `network_access` only from the observation applied to its current session, never its declared values.
+- Provider values: `display_name` and `room` (the server's self read), `inter_agent_delivery` (the server ledger), `inter_agent_reply_basis` and `delivery_modes{early, yield, stage_reports}` (the wrapper's negotiation). Each comes only from its provider; when the provider is missing or fails, the key is omitted, with no fallback to a host value.
+- Not disclosed to self: `slash_commands`, the `models` catalog, `resume_snapshot` / `resume_drift`, `session_capabilities` (each can be added later under F6-7 when a consumer appears), `pending_permission` and `pending_question` (no unconditional pass-through of request bodies), and `cost` (denied for both principals). Any other key is omitted.
+
+A new self field follows F6-7: decide it explicitly, list it here, and cover both principals in tests. The caller's own `list_agents` row is a separate decision ([issue #1440](https://github.com/sakuraiyuta/kaoiro/issues/1440)).
+
 ### F7: Role gate for HTTP endpoints (issue #232, addendum 2026-08-28)
 
 F1–F6 cover `agents:lobby` (WebSocket envelope delivery) and the peer directory. **HTTP endpoints follow the same fail-closed principle**: when a new endpoint can return sensitive information, operator/admin-only is the default, and viewer disclosure requires a separate explicit decision (generalise F2’s idea that “new output surfaces default to operator-only” beyond WebSocket envelopes to other output surfaces).
