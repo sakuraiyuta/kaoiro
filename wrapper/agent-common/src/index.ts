@@ -148,6 +148,7 @@ export {
   stepState,
 } from "./state.js";
 export type { MachineState } from "./state.js";
+export { canonicalJson, stateChangeKey } from "./state_key.js";
 export type {
   ToolDescriptor,
   ToolHandlerContext,

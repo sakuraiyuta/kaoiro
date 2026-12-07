@@ -26,7 +26,7 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { DeliveryPolicyController, PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
-import { initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeResult, makeStateChange, stepState } from "@kaoiro/agent-common";
+import { initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeResult, makeStateChange, stateChangeKey, stepState } from "@kaoiro/agent-common";
 import type { AdapterEvent, EffectiveStatusSnapshot, EngineAdapter, Envelope, KaoiroState, MachineState, ModelSource, PendingPermissionExt, PendingQuestionExt, PermissionMode, AttachRejectedPayload, InstructionRejectedPayload, ResolvedSnapshotExt, ResultPayload, SwitchErrorExt, ToolDescriptor, WhoamiSnapshot, WrapperConfig } from "@kaoiro/agent-common";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import { clipText, computeResumeDrift, effectiveStatusEnvelopeFields, effectiveStatusWhoamiFields } from "@kaoiro/agent-common";
@@ -408,6 +408,7 @@ export class CodexHost implements EngineAdapter {
   #historyJob: AppServerHistoryJob | null = null;
   readonly #now: () => string;
   #machine: MachineState = initialMachineState();
+  #publishedState: string | undefined = undefined;
   #sessionId: string | null = null;
   #model: string | null;
   #modelPending: string | null = null;
@@ -2024,15 +2025,18 @@ export class CodexHost implements EngineAdapter {
   }
 
   #emitState(state: KaoiroState): void {
-    this.#options.onState(
-      makeStateChange(
-        this.#config,
-        state,
-        this.#now(),
-        {},
-        this.#statusExt(true),
-      ),
+    const once = this.#effortResetOnce || this.#switchErrorOnce !== null;
+    const envelope = makeStateChange(
+      this.#config,
+      state,
+      this.#now(),
+      {},
+      this.#statusExt(true),
     );
+    const key = stateChangeKey(envelope);
+    if (key === this.#publishedState && !once) return;
+    this.#publishedState = key;
+    this.#options.onState(envelope);
   }
 
   /** Non-consuming ext snapshot for the CLI's synthetic initial idle. */
