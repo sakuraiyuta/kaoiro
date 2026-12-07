@@ -269,14 +269,22 @@ own.
   and `pid`, and `guards: "delegated"`. `agy` lists that directory in the
   hook payload's `workspacePaths` (measured with `agy` 1.5.25). A guard that
   finds such a file in a `workspacePaths` entry, with its own uid, returns no
-  opinion, because kaoiro runs it from its hook. A nested `agy` started
-  without `--add-dir` does not list the directory (measured).
+  opinion, because kaoiro runs it from its hook. The guard reads the signal
+  only from `workspacePaths`, never from `cwd` or another field. A nested
+  `agy` started without `--add-dir` does not list the directory (measured).
+  The signal applies only to the hook that `agy` itself runs; kaoiro's own
+  guard calls never carry it (next item). A guard trusts any owner file it
+  finds, so an agent can forge one for later `agy` sessions outside kaoiro's
+  hook ([Known limitations](#known-limitations)).
 - **Running a guard.** For every PreToolUse call in an open turn, before
-  its own decision, the gate runs each guard in order. The guard runs in its
-  own process group, with the wrapper's child environment, and gets agy's
-  payload on stdin without any `workspacePaths` entry that holds an owner
-  file. Removing every such entry, not only this launch's directory, keeps a
-  file the agent forged from silencing the guard that kaoiro runs.
+  its own decision, the gate runs each guard in order. The guard gets agy's
+  payload on stdin with `workspacePaths: []`, so it evaluates whatever owner
+  files exist, including one written while an earlier guard ran. It runs with
+  the wrapper's child environment under a `/bin/sh` group leader that stays
+  alive for the whole call. When the guard exits, the leader reports its
+  exit status and the wrapper kills the process group, so a descendant left
+  holding the guard's output is killed too. A process that left the group
+  (for example with `setsid`) is not tracked.
 
   | Guard result | Decision |
   |---|---|
@@ -284,7 +292,7 @@ own.
   | `{"decision":"deny","reason":r}`, any exit code | deny, reason `kaoiro: guard <hook_name> denied` |
   | `{"decision":"allow"}` with exit 0 | no opinion; a guard cannot override kaoiro's own deny or ask |
   | exit 2 with no JSON | deny, reason `kaoiro: guard <hook_name> denied` |
-  | another exit code, other output (whitespace included), a spawn error, or a payload not fully written to its stdin | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed`, `spawn_error` or `input` |
+  | another exit code (a command that cannot run gives 126 or 127), other output (whitespace included), a leader that cannot be spawned, or a payload not fully written to its stdin | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed`, `spawn_error` or `input` |
   | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `kaoiro: guard <hook_name> failed: timeout` |
 
   The first deny stops the remaining guards. A deny writes a
@@ -298,9 +306,9 @@ own.
   gets two envelopes shaped like a live hook payload: `toolCall.name`
   `run_command` and `toolCall.args.CommandLine` set to its
   `self_test_command`.
-  - (a) `workspacePaths: [<cwd>]` must give a deny whose reason starts with
-    `self_test_reason_prefix`. This shows the guard itself denies the
-    command, not a failure path.
+  - (a) `workspacePaths: []`, as kaoiro's own guard calls send it, must give
+    a deny whose reason starts with `self_test_reason_prefix`. This shows the
+    guard itself denies the command, not a failure path.
   - (b) `workspacePaths: [<cwd>, <this launch's customization directory>]`
     must give exit 0 and zero bytes.
   - Any other result, a timeout included, refuses the start with
@@ -575,9 +583,9 @@ turn.
   written into a directory, makes that guard return no opinion for any later
   `agy` whose `workspacePaths` include the directory, for example a nested or
   interactive `agy` the agent starts in its workspace, outside kaoiro's hook.
-  kaoiro's own guard call is not affected, because it removes every entry
-  that holds an owner file. Writing the file is deliberate evasion, and
-  kaoiro's hook still gates the outer agent's call that writes it.
+  kaoiro's own guard calls are not affected, because they carry no workspace
+  path. Writing the file is deliberate evasion, and kaoiro's hook still gates
+  the outer agent's call that writes it.
 - **Subagent payloads not measured.** If a subagent call's `workspacePaths`
   lacks the customization directory, the guard evaluates, and its deny keeps
   kaoiro's hook from seeing the call: the false gate fault above, not an

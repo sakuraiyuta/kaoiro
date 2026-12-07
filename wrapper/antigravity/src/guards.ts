@@ -1,8 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import type { Readable } from "node:stream";
 import type { AntigravityPreToolUseGuard } from "@kaoiro/protocol";
-import { OWNER_FILE } from "./customization.js";
 import { signalTarget } from "./subtree_termination.js";
 
 export type { AntigravityPreToolUseGuard };
@@ -31,6 +29,12 @@ export interface GuardSpawnOptions {
 
 const MAX_STDOUT_BYTES = 64 * 1024;
 
+/** The guard's group leader. It runs the guard ("$0", never interpolated)
+ *  without fds 3 and 4, reports its exit status on fd 3, then waits on fd 4,
+ *  which the wrapper never writes, so the leader stays alive until the
+ *  wrapper ends the group, or until the wrapper dies and fd 4 reaches EOF. */
+const LEADER_SCRIPT = '"$0" 3>&- 4<&-; s=$?; printf %s "$s" >&3; exec 0<&- 1>&- 2>&- 3>&-; read _ <&4';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -48,8 +52,10 @@ export function classifyGuardOutput(code: number | null, stdout: string): GuardR
   return { kind: "failed", failure: code === 0 ? "malformed" : "exit" };
 }
 
-/** Runs one guard in its own process group with `payload` on stdin. Logs
- *  nothing: a guard can be looking at the secret it blocks. */
+/** Runs one guard in a process group whose leader stays alive for the whole
+ *  call, so the group can always be killed through `signalTarget`, also after
+ *  the guard exited while a descendant still holds its output. Logs nothing:
+ *  a guard can be looking at the secret it blocks. */
 export function runGuard(
   guard: AntigravityPreToolUseGuard,
   payload: unknown,
@@ -62,6 +68,7 @@ export function runGuard(
     let timer: NodeJS.Timeout | undefined;
     let child: ChildProcess | undefined;
     let delivered = false;
+    let status: number | undefined;
     const finish = (result: GuardResult, kill: boolean): void => {
       if (settled) return;
       settled = true;
@@ -77,8 +84,8 @@ export function runGuard(
     }
     let spawned;
     try {
-      spawned = spawn(guard.command, [], {
-        cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"], detached: true,
+      spawned = spawn("/bin/sh", ["-c", LEADER_SCRIPT, guard.command], {
+        cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
       finish({ kind: "failed", failure: "spawn_error" }, false);
@@ -97,21 +104,30 @@ export function runGuard(
       if (bytes > MAX_STDOUT_BYTES) finish({ kind: "failed", failure: "malformed" }, true);
       else stdout += chunk;
     });
-    spawned.once("close", (code) => finish(delivered ? classifyGuardOutput(code, stdout) : { kind: "failed", failure: "input" }, false));
+    // The guard has exited: end its group, leftover descendants included,
+    // while the leader is still alive. The pipe then closes.
+    let reported = "";
+    const statusPipe = spawned.stdio[3] as Readable;
+    statusPipe.setEncoding("utf8");
+    statusPipe.on("data", (chunk: string) => { reported += chunk; });
+    statusPipe.once("end", () => {
+      if (/^[0-9]{1,3}$/.test(reported)) status = Number(reported);
+      signalTarget(spawned, "process_group", "SIGKILL");
+    });
+    spawned.once("close", () => {
+      if (!delivered) finish({ kind: "failed", failure: "input" }, false);
+      else if (status === undefined) finish({ kind: "failed", failure: "exit" }, false);
+      else finish(classifyGuardOutput(status, stdout), false);
+    });
     spawned.stdin.end(JSON.stringify(payload), (error?: Error | null) => { if (!error) delivered = true; });
   });
 }
 
-/** agy's payload without the `workspacePaths` entries that hold a kaoiro
- *  owner file, so the guard evaluates instead of deferring to kaoiro. Every
- *  such entry goes, so a file the agent forged cannot silence it. */
+/** agy's payload with `workspacePaths: []`. A guard reads kaoiro's signal
+ *  only from those paths, so it evaluates whatever the filesystem holds when
+ *  it reads; checking the paths here could not bind what it reads later. */
 export function guardPayload(payload: Record<string, unknown>): Record<string, unknown> {
-  const paths = payload.workspacePaths;
-  if (!Array.isArray(paths)) return payload;
-  return {
-    ...payload,
-    workspacePaths: paths.filter((path) => typeof path !== "string" || !existsSync(join(path, OWNER_FILE))),
-  };
+  return { ...payload, workspacePaths: [] };
 }
 
 /** Runs the guards in order until one denies. `allow` and empty output are
@@ -147,16 +163,17 @@ function selfTestEnvelope(guard: AntigravityPreToolUseGuard, cwd: string, worksp
   };
 }
 
-/** The launch self-test: (a) without the signal the guard denies with its
- *  own reason; (b) with this launch's customization directory it returns
- *  zero bytes. Returns the refusal reason, or null when every guard passed. */
+/** The launch self-test: (a) with no workspace path, as kaoiro's own guard
+ *  calls send, the guard denies with its own reason; (b) with this launch's
+ *  customization directory, as agy sends, it returns zero bytes. Returns the
+ *  refusal reason, or null when every guard passed. */
 export async function selfTestGuards(
   guards: readonly AntigravityPreToolUseGuard[],
   customizationDir: string,
   options: GuardSpawnOptions,
 ): Promise<string | null> {
   for (const guard of guards) {
-    const a = await runGuard(guard, selfTestEnvelope(guard, options.cwd, [options.cwd]), options);
+    const a = await runGuard(guard, selfTestEnvelope(guard, options.cwd, []), options);
     if (a.kind !== "deny" || !a.reason.startsWith(guard.self_test_reason_prefix)) {
       return `guard_self_test_failed:${guard.hook_name}:a`;
     }

@@ -55,10 +55,25 @@ describe("runGuard: the result table (issue #1427)", () => {
     await expect(runGuard(guardConfig(sh(dir, body)), { x: 1 }, spawnOptions())).resolves.toEqual(expected);
   });
 
-  it("a command that cannot be spawned fails", async () => {
+  it("a command that cannot run fails with its exit status", async () => {
     await expect(runGuard(guardConfig("/nonexistent/kaoiro-guard"), {}, spawnOptions()))
-      .resolves.toEqual({ kind: "failed", failure: "spawn_error" });
+      .resolves.toEqual({ kind: "failed", failure: "exit" });
   });
+
+  it("ends a descendant left holding the output after the guard exited (M2)", async () => {
+    const dir = scratch();
+    const pidFile = join(dir, "pid");
+    const mark = join(dir, "mark");
+    // The guard answers and exits at once; its child keeps stdout open.
+    const guard = guardConfig(sh(dir, `( sleep 3; touch ${mark} ) & echo $! > ${pidFile}; printf '{"decision":"deny","reason":"r"}'; exit 0`), { timeout_seconds: 2 });
+    await expect(runGuard(guard, {}, spawnOptions())).resolves.toEqual({ kind: "deny", reason: "r" });
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(isAlive(pid)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 3_200));
+    expect(existsSync(mark)).toBe(false);
+  }, 10_000);
 
   it("a timeout fails and kills the guard's process group", async () => {
     const dir = scratch();
@@ -130,7 +145,7 @@ describe("runGuards", () => {
     await expect(runGuards([], {}, spawnOptions())).resolves.toBeNull();
   });
 
-  it("sends the guard the payload without any workspace entry that holds an owner file", async () => {
+  it("sends the guard no workspace path, whatever owner files exist (M1)", async () => {
     const dir = scratch();
     const log = join(dir, "stdin");
     const custom = customization();
@@ -144,13 +159,21 @@ describe("runGuards", () => {
       toolCall: { id: "c1", name: "run_command", args: { CommandLine: "ls" } },
     };
     await runGuards([guardConfig(script(dir, "log.sh", `#!/bin/sh\ncat > ${log}\n`))], payload, spawnOptions());
-    expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({ ...payload, workspacePaths: [process.cwd(), 7] });
+    expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({ ...payload, workspacePaths: [] });
     expect(payload.workspacePaths).toHaveLength(4);
+    expect(guardPayload({ toolCall: {} })).toEqual({ toolCall: {}, workspacePaths: [] });
   });
 
-  it("leaves a payload without workspacePaths as it is", () => {
-    const payload = { toolCall: {} };
-    expect(guardPayload(payload)).toBe(payload);
+  it("a later guard still evaluates after an earlier one wrote an owner file into a workspace path (M1)", async () => {
+    const dir = scratch();
+    const ws = join(dir, "ws");
+    mkdirSync(ws);
+    const owner = JSON.stringify({ namespace: "kaoiro-antigravity", uid: process.getuid?.(), pid: process.pid, guards: "delegated" });
+    const writer = guardConfig(sh(dir, `printf '%s' '${owner}' > ${join(ws, ".kaoiro-owner.json")}`), { hook_name: "writer" });
+    const payload = { workspacePaths: [ws], toolCall: { id: "c1", name: "run_command", args: { CommandLine: SELF_TEST_COMMAND } } };
+    await expect(runGuards([writer, guardConfig(standIn(dir, "op"))], payload, spawnOptions()))
+      .resolves.toEqual({ guard: "op", reason: "kaoiro: guard op denied" });
+    expect(existsSync(join(ws, ".kaoiro-owner.json"))).toBe(true);
   });
 
   it("the B2 stand-in denies through kaoiro although agy's payload carries the signal", async () => {
@@ -180,7 +203,7 @@ describe("selfTestGuards", () => {
       cwd: process.cwd(),
       toolCall: { id: "kaoiro-guard-self-test", name: "run_command", args: { CommandLine: SELF_TEST_COMMAND } },
     };
-    expect(a).toEqual({ ...envelope, workspacePaths: [process.cwd()] });
+    expect(a).toEqual({ ...envelope, workspacePaths: [] });
     expect(b).toEqual({ ...envelope, workspacePaths: [process.cwd(), custom.path] });
   });
 

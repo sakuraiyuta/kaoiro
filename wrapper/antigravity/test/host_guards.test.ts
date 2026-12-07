@@ -116,7 +116,7 @@ describe("AntigravityHost: operator guards run by kaoiro's hook (issue #1427)", 
     const agy = await prompted(r);
     await expect(hook(agy, "c1", "swarm", { Task: "x" })).resolves.toMatchObject({ decision: "deny" });
     const lines = readFileSync(log, "utf8").trim().split("\n");
-    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ toolCall: { name: "swarm" }, workspacePaths: [process.cwd()] });
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ toolCall: { name: "swarm" }, workspacePaths: [] });
     expect(r.denied).toEqual([]);
   });
 
