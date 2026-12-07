@@ -57,6 +57,7 @@ function scripted() {
   const notices: { cid: string; afterClose: boolean }[] = [];
   const acks: number[] = [];
   const events: string[] = [];
+  const outbound: Envelope[] = [];
   let active: Queued | null = null;
   let operatorTurns = 0;
   let closing = false;
@@ -116,7 +117,10 @@ function scripted() {
     noticeAttributionMode: () => "legacy",
     reportDisconnectIntent: async () => { events.push("intent"); },
     requestDirectory: async () => ({ agents: [], users: [] }),
-    sendInterAgent: async () => ({ kind: "accepted", stamp: null }),
+    sendInterAgent: async (e: Envelope) => {
+      outbound.push(e);
+      return { kind: "accepted", stamp: null };
+    },
   } as unknown as ServerLink;
   const work = runGrokCli({
     parseCliArgs: () => ({ configPath: "fixture" }),
@@ -134,7 +138,7 @@ function scripted() {
     createHost: (o) => { options = o; return host as never; },
   });
   return {
-    work, ready, queue, prompts, notices, acks, events,
+    work, ready, queue, prompts, notices, acks, events, outbound,
     get options() { return options; },
     get link() { return link; },
     close: () => host.close(),
@@ -265,6 +269,37 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
       await vi.waitFor(() => expect(h.notices).toHaveLength(1));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(h.notices.map((notice) => notice.cid)).toEqual(["B"]);
+    } finally {
+      h.close();
+      await h.work;
+    }
+  });
+
+  it("classifies a reply during an operator turn, so a waiting send_to_agent gets it", async () => {
+    const h = scripted();
+    try {
+      await h.ready;
+      h.link.onInstruction?.("operator turn");
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      h.startNext();
+      const waiting = h.tool("send_to_agent").handler({
+        to: "p", kind: "request", body: "question", wait_for_response: true,
+        timeout_ms: 3_000,
+      });
+      await vi.waitFor(() => expect(h.outbound).toHaveLength(1));
+      const sent = h.outbound[0]!.payload;
+      h.link.onInterAgentMessage?.(message("p", 1, String(sent.conversation_id),
+        "the answer", Number(sent.turn_number) + 1));
+      const result = await waiting;
+      expect(JSON.stringify(result.content)).toContain("the answer");
+      // The instruction chain still waits: a second instruction reaches the
+      // host only after the running turn ends.
+      h.link.onInstruction?.("second instruction");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.queue).toHaveLength(0);
+      h.endActive();
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      expect(h.queue[0]!.text).toBe("second instruction");
     } finally {
       h.close();
       await h.work;
