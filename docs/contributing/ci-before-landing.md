@@ -2,7 +2,7 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-11-01
+last_updated: 2026-12-07
 ---
 
 # CI before landing on develop
@@ -56,7 +56,11 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation` job runs the canonical Node entries serially and checks the explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each exception issue remains open and relevant; CI cannot verify tracker state.
+The `test-isolation` job runs the canonical Node entries serially, then runs
+every `scripts/test/*.test.py` file serially with `python3`. It also checks the
+explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`.
+Reviewers verify that each exception issue remains open and relevant; CI cannot
+verify tracker state.
 
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
