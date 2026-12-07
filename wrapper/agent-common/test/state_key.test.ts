@@ -88,10 +88,17 @@ describe("StateChangeDedup", () => {
     expect(dedup.shouldPublish(env, t0 + STATE_CHANGE_REFRESH_MS * 2)).toBe(true);
   });
 
-  it("always publishes when forced even within the refresh interval", () => {
+  it("always publishes when forced even within the refresh interval and resets the refresh timer", () => {
     const dedup = new StateChangeDedup();
+    const t0 = 1_000_000;
+    const tForced = t0 + 10_000;
     const env = envelope();
-    expect(dedup.shouldPublish(env, 1000)).toBe(true);
-    expect(dedup.shouldPublish(env, 1001, true)).toBe(true);
+
+    expect(dedup.shouldPublish(env, t0)).toBe(true);
+    expect(dedup.shouldPublish(env, tForced, true)).toBe(true);
+
+    // Refresh interval is measured from the forced publish, not t0.
+    expect(dedup.shouldPublish(env, tForced + STATE_CHANGE_REFRESH_MS - 1)).toBe(false);
+    expect(dedup.shouldPublish(env, tForced + STATE_CHANGE_REFRESH_MS)).toBe(true);
   });
 });
