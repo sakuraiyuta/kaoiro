@@ -72,7 +72,7 @@ function launchCodex(onInput: (turn: { text: string; cids: readonly string[]; to
     createHost: (_cfg, options) => {
       hostOptions = options as unknown as Record<string, any>;
       return {
-        state: "idle", statusExtSnapshot: () => ({}),
+        state: "idle", statusExtSnapshot: () => ({}), statusSnapshot: () => ({}),
         activeInterAgentTurnToken: () => activeToken,
         run: async () => { started.resolve(); await finished.promise; },
         send: async (text: string, _attachments: unknown, cids: readonly string[], token: string) => {
@@ -121,6 +121,56 @@ describe("issue #460 Codex status and recovery handoff", () => {
       expect(harness.outbound[0]!.payload).toMatchObject({ to: "peer.agent", conversation_id: "peer-work", notice_type: "turn_failure" });
       expect(harness.outbound.filter(envelope => envelope.payload.to === "server")).toHaveLength(0);
       expect(harness.acknowledgements).toEqual([1, 2]);
+    } finally {
+      harness.finish();
+      await running;
+    }
+  });
+
+  it("issue #1005: a server batch above 10 drops a closed interior item, keeps order, acks once and counts unread", async () => {
+    let firstTurn: { text: string; cids: readonly string[]; token: string } | undefined;
+    const { harness, running, ready } = launchCodex(async (turn) => { firstTurn ??= turn; });
+    const unread = async (token: string | undefined) => {
+      const tool = (harness.hostOptions.toolDescriptors as Array<{ name: string; handler: (input: Record<string, unknown>, context?: unknown) => Promise<any> }>)
+        .find(item => item.name === "whoami")!;
+      const result = await tool.handler({}, token === undefined ? undefined : { origin: { token } });
+      const advisory = result.content.map((part: { text: string }) => part.text).find((text: string) => text.includes("unread_count"));
+      return JSON.parse(advisory).unread_count as number;
+    };
+    try {
+      await ready;
+      harness.linkOptions.onInterAgentDeliveryStatus({ acked_seq: 0 });
+      await harness.linkOptions.onInterAgentMessage(inbound(1, "server", "server-0", 0, "first notice"));
+      await vi.waitFor(() => expect(harness.inputs).toHaveLength(1));
+      for (let i = 1; i <= 12; i++) {
+        const notice = inbound(i + 1, "server", `server-${i}`, 0, `notice ${i}`);
+        if (i === 7) (notice.payload as any).error = { code: "delivery_lost", message: "notice 7 lost" };
+        await harness.linkOptions.onInterAgentMessage(notice);
+      }
+      const closure = inbound(14, "server", "server-5", 0, "conversation closed: done");
+      closure.payload.kind = "done";
+      (closure.payload as any).meta = { done: true, propose_next: "" };
+      await harness.linkOptions.onInterAgentMessage(closure);
+      expect(harness.inputs).toHaveLength(1);
+      expect(Math.max(...harness.acknowledgements)).toBe(1);
+      // The closed item still counts until input preparation removes it.
+      expect(await unread(firstTurn!.token)).toBe(12);
+
+      harness.endTurn(firstTurn!);
+      await vi.waitFor(() => expect(harness.inputs).toHaveLength(2));
+      const second = harness.inputs[1]!;
+      const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+      expect(second.cids).toEqual(order.map(i => `server-${i}`));
+      const positions = order.map(i => second.text.indexOf(`conversation_id=server-${i},`));
+      expect(positions.every(position => position >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+      expect(second.text).not.toContain("conversation_id=server-5,");
+      expect(second.text).toContain("notice 7 lost");
+      await vi.waitFor(() => expect(Math.max(...harness.acknowledgements)).toBe(14));
+      expect(await unread(second.token)).toBe(0);
+      harness.endTurn(second, { reason: "api_error" });
+      await new Promise(resolve => setImmediate(resolve));
+      expect(harness.outbound.filter(envelope => envelope.payload.notice_type === "turn_failure")).toHaveLength(0);
     } finally {
       harness.finish();
       await running;

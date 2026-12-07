@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 description: Send and wait contracts and compatibility.
 ---
 
@@ -94,12 +94,19 @@ injecting the terminal notice into an SDK turn (see
   `[from <agent_id>] <kind>: <body>` block (including its conversation_id) and
   blocks are concatenated in arrival order. The model can select the matching
   conversation from each block.
-- **Cap count and total size.** A batch has at most **10 messages** (the same
-  order as `MAX_ATTACHMENTS_PER_INSTRUCTION`) and formatted text totals at most
-  **16,384 bytes** (the wrapper's `MAX_INPUT_BYTES` and `MAX_LOG_BYTES`).
-  Overflow is **not
-  dropped**; defer it to the next batch/turn. A single oversized message still
-  delivers by itself; the first item is always included regardless of the cap.
+- **Cap count and total size.** A batch from a peer has at most
+  **10 messages** (the same order as `MAX_ATTACHMENTS_PER_INSTRUCTION`). A
+  batch from `server` (status and recovery notices) has at most **64 messages**
+  ([issue #1005](https://github.com/sakuraiyuta/kaoiro/issues/1005)), so a
+  restore's burst of notices costs fewer turns. Both are also capped at
+  **16,384 bytes** (the wrapper's `MAX_INPUT_BYTES` and `MAX_LOG_BYTES`),
+  counted as the sum of each message's own formatted block when it is queued.
+  The text handed to the model adds a preamble and separators, so it can be
+  slightly larger. With reconnect notices of about 316 bytes, the byte cap
+  stops a `server` batch at about 51 notices, before the count cap. Overflow
+  is **not dropped**; defer it to the next batch/turn. A single oversized
+  message still delivers by itself; the first item is always included
+  regardless of the cap.
 
 **Trade-off: a turn failure can affect multiple conversations in the batch.**
 After sending a turn to the SDK the wrapper cannot identify which message

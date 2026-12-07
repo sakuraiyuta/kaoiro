@@ -488,6 +488,17 @@ export const MAX_COALESCED_MESSAGES = 10;
  *  context, not the raw envelope/payload bytes. */
 export const MAX_COALESCED_BYTES = 16_384;
 
+/** Count cap for the `server` sender's queue (issue #1005). A restore can
+ *  produce dozens of status notices; at 10 per batch they cost one model
+ *  turn each. The byte cap still applies, so in practice a server batch
+ *  stops at roughly 40 to 50 notices. Peers keep `MAX_COALESCED_MESSAGES`. */
+export const MAX_SERVER_COALESCED_MESSAGES = 64;
+
+/** The count cap for a batch whose envelopes come from `agentId`. */
+export function coalescedMessageCap(agentId: string): number {
+  return agentId === "server" ? MAX_SERVER_COALESCED_MESSAGES : MAX_COALESCED_MESSAGES;
+}
+
 /** Whether one more envelope of `candidateBytes` may join a batch that
  *  already holds `currentCount` items totalling `currentBytes` (issue #211
  *  段階3). An EMPTY batch (`currentCount === 0`) always accepts its first
@@ -501,9 +512,10 @@ export function canAddToCoalescedBatch(
   currentCount: number,
   currentBytes: number,
   candidateBytes: number,
+  maxMessages: number = MAX_COALESCED_MESSAGES,
 ): boolean {
   if (currentCount === 0) return true;
-  if (currentCount + 1 > MAX_COALESCED_MESSAGES) return false;
+  if (currentCount + 1 > maxMessages) return false;
   if (currentBytes + candidateBytes > MAX_COALESCED_BYTES) return false;
   return true;
 }

@@ -1151,6 +1151,98 @@ describe("Claude CLI delivery composition (issue #247)", () => {
       await running;
     }
   });
+  it("issue #1005: a server batch above 10 drops a closed interior item, keeps order, acks once and counts unread", async () => {
+    const acknowledgements: number[] = [];
+    const inputs: Array<{ text: string; cids: readonly string[]; token: string }> = [];
+    let activeToken = "";
+    let linkOptions!: Record<string, any>;
+    let hostOptions!: Record<string, any>;
+    let tool!: InterAgentTool;
+    let finishHost!: () => void;
+    const finished = new Promise<void>((resolve) => { finishHost = resolve; });
+    let started!: () => void;
+    const ready = new Promise<void>((resolve) => { started = resolve; });
+    const host = { canPushLiveInput: () => false, canFoldLiveInput: () => false,
+      state: "idle",
+      statusExtSnapshot: () => ({}), statusSnapshot: () => ({}),
+      activeInterAgentTurnToken: () => activeToken || null,
+      run: async () => { started(); await finished; },
+      send: async (text: string, _attachments: unknown, cids: readonly string[], token: string) => {
+        inputs.push({ text, cids, token });
+        activeToken = token;
+        hostOptions.prepareInput(token);
+        hostOptions.onTurnStart({ turnToken: token });
+      },
+    };
+    const notice = (seq: number, cid: string, body: string): Envelope => ({
+      ...inboundEnvelope(seq, 0), agent_id: "server",
+      payload: { to: config.agent_id, conversation_id: cid, turn_number: 0, kind: "inform", body,
+        meta: { done: false, propose_next: "" } },
+    } as unknown as Envelope);
+    const unread = async () => {
+      const whoami = tool.descriptors().find(descriptor => descriptor.name === "whoami")!;
+      const result = await whoami.handler({}, undefined);
+      const advisory = result.content.map(part => part.text).find(text => text.includes("unread_count"))!;
+      return JSON.parse(advisory).unread_count as number;
+    };
+    const running = runClaudeCli({
+      parseCliArgs: () => ({ configPath: "test" }),
+      loadConfig: () => ({ ...config }),
+      buildMcpServer: (interAgent) => { tool = interAgent; return {} as never; },
+      createServerLink: (_url, _agentId, options) => {
+        linkOptions = options as unknown as Record<string, any>;
+        options.deliveryPolicy?.acceptJoin({}, options.deliveryPolicy.beginJoin());
+        queueMicrotask(() => { linkOptions.onReplyBasisMode("v1"); linkOptions.onPersonaPrompt("system prompt"); });
+        return { deliveryModes: () => undefined,
+          acknowledgeInterAgentDelivery: (seq: number) => acknowledgements.push(seq),
+          retireInterAgentDeliveries: () => true,
+          sendInterAgent: async () => ({ kind: "accepted", stamp: null }),
+          close: () => {}, currentSessionId: () => null, send: () => {},
+          reportDisconnectIntent: async () => true,
+        } as never;
+      },
+      createHost: (_config, options) => {
+        hostOptions = options as unknown as Record<string, any>;
+        return host as never;
+      },
+    });
+    try {
+      await ready;
+      linkOptions.onInterAgentDeliveryStatus({ acked_seq: 0 });
+      await linkOptions.onInterAgentMessage(notice(1, "server-0", "first notice"));
+      await vi.waitFor(() => expect(inputs).toHaveLength(1));
+      const first = inputs[0]!;
+      for (let i = 1; i <= 12; i++) {
+        const queued = notice(i + 1, `server-${i}`, `notice ${i}`);
+        if (i === 7) (queued.payload as any).error = { code: "delivery_lost", message: "notice 7 lost" };
+        await linkOptions.onInterAgentMessage(queued);
+      }
+      const closure = notice(14, "server-5", "conversation closed: done");
+      closure.payload.kind = "done";
+      (closure.payload as any).meta = { done: true, propose_next: "" };
+      await linkOptions.onInterAgentMessage(closure);
+      expect(inputs).toHaveLength(1);
+      expect(Math.max(...acknowledgements)).toBe(1);
+      // The closed item still counts until input preparation removes it.
+      expect(await unread()).toBe(12);
+
+      activeToken = "";
+      hostOptions.onTurnEnd({ turnToken: first.token });
+      await vi.waitFor(() => expect(inputs).toHaveLength(2));
+      const second = inputs[1]!;
+      const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+      const positions = order.map(i => second.text.indexOf(`conversation_id=server-${i},`));
+      expect(positions.every(position => position >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+      expect(second.text).not.toContain("conversation_id=server-5,");
+      expect(second.text).toContain("notice 7 lost");
+      await vi.waitFor(() => expect(Math.max(...acknowledgements)).toBe(14));
+      expect(await unread()).toBe(0);
+    } finally {
+      finishHost();
+      await running;
+    }
+  });
   it.each([false, true])(
     "acks a mid-turn arrival only when the real host yields the next input (stderr failure: %s)",
     async (stderrFails) => {

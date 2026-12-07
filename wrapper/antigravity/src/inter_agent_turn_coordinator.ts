@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   canAddToCoalescedBatch,
+  coalescedMessageCap,
   formatInboundMessage,
   formatInboundMessages,
 } from "@kaoiro/agent-common";
@@ -164,7 +165,7 @@ export class AntigravityInterAgentTurnCoordinator {
     let open = queue[queue.length - 1];
     if (
       open === undefined ||
-      !canAddToCoalescedBatch(open.items.length, open.bytes, itemBytes)
+      !canAddToCoalescedBatch(open.items.length, open.bytes, itemBytes, coalescedMessageCap(peer))
     ) {
       open = { items: [], bytes: 0 };
       queue.push(open);
