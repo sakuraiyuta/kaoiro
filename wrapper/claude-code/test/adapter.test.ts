@@ -212,7 +212,7 @@ describe("sdkMessageToLogs", () => {
   });
 });
 
-// phase-28 A1 (#168). Shapes follow Track S's measured order:
+// phase-28 A1 (#158). Shapes follow Track S's measured order:
 // status(compacting) -> status(null, compact_result) -> compact_boundary
 // -> empty result.
 describe("sdkMessageToCompactNotice", () => {
@@ -372,13 +372,13 @@ describe("sdkMessageToResult", () => {
     ).toEqual({ text: "完了" });
   });
 
-  it("error subtype は is_error と error_subtype を返す (issue #127)", () => {
+  it("error subtype は is_error と error_subtype を返す (issue #123)", () => {
     expect(
       sdkMessageToResult(msg({ type: "result", subtype: "error_max_turns" })),
     ).toEqual({ is_error: true, error_subtype: "error_max_turns" });
   });
 
-  it("error result の errors[] は error_detail に join される (issue #127)", () => {
+  it("error result の errors[] は error_detail に join される (issue #123)", () => {
     expect(
       sdkMessageToResult(
         msg({
@@ -394,7 +394,7 @@ describe("sdkMessageToResult", () => {
     });
   });
 
-  it("errors[] が複数なら '; ' で連結 (issue #127)", () => {
+  it("errors[] が複数なら '; ' で連結 (issue #123)", () => {
     expect(
       sdkMessageToResult(
         msg({
@@ -410,7 +410,7 @@ describe("sdkMessageToResult", () => {
     });
   });
 
-  it("errors[] が空なら stop_reason を fallback で使う (issue #127)", () => {
+  it("errors[] が空なら stop_reason を fallback で使う (issue #123)", () => {
     expect(
       sdkMessageToResult(
         msg({
@@ -427,7 +427,7 @@ describe("sdkMessageToResult", () => {
     });
   });
 
-  it("success 時は error_subtype / error_detail を載せない (issue #127)", () => {
+  it("success 時は error_subtype / error_detail を載せない (issue #123)", () => {
     const payload = sdkMessageToResult(
       msg({ type: "result", subtype: "success", result: "完了" }),
     );
@@ -436,7 +436,7 @@ describe("sdkMessageToResult", () => {
     expect(payload).not.toHaveProperty("error_detail");
   });
 
-  it("error result で errors 空 + stop_reason なしなら error_detail は載せない (issue #127)", () => {
+  it("error result で errors 空 + stop_reason なしなら error_detail は載せない (issue #123)", () => {
     expect(
       sdkMessageToResult(
         msg({ type: "result", subtype: "error_max_budget_usd", errors: [] }),
@@ -511,7 +511,7 @@ describe("sdkMessageToResult", () => {
   });
 });
 
-describe("sdkMessageToTerminalReason (issue #131)", () => {
+describe("sdkMessageToTerminalReason (issue #127)", () => {
   it("result message の terminal_reason を返す", () => {
     expect(
       sdkMessageToTerminalReason(
@@ -823,7 +823,7 @@ describe("sdkMessageToToolResultIds", () => {
   });
 });
 
-// issue #180 (ADR-0019 F2-F4, ADR-0047): task_started / task_progress /
+// issue #170 (ADR-0019 F2-F4, ADR-0047): task_started / task_progress /
 // task_notification -> TaskEvent. Field shapes verified against the
 // installed @anthropic-ai/claude-agent-sdk@0.3.220 type declarations AND a
 // real captured stream (2026-08-09) — see host.ts's #applyTaskEvent for the
@@ -997,7 +997,7 @@ describe("sdkMessageToTask", () => {
     expect(event).not.toHaveProperty("raw_status");
   });
 
-  it("task_updated は null (ADR-0019 の明示的対象外 — #180 実測 2026-08-09 参照)", () => {
+  it("task_updated は null (ADR-0019 の明示的対象外 — #170 実測 2026-08-09 参照)", () => {
     expect(
       sdkMessageToTask(
         msg({

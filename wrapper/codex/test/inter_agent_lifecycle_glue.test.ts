@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// Adapter-level integration coverage for issue #177 review M4 (AC8/AC9/
+// Adapter-level integration coverage for issue #167 review M4 (AC8/AC9/
 // AC15): executes the production inbound handler (receiveInbound() ->
 // disposition branch -> conditional injection) against the REAL CodexHost + REAL
 // InterAgentTool, not just InterAgentTool in isolation (which
@@ -94,7 +94,7 @@ async function runOnInterAgentMessageGlue(
   );
 }
 
-describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
+describe("issue #167 review M4: adapter-level lifecycle glue (codex)", () => {
   it("AC9: stale/duplicate turn は host.send() を一切呼ばない (stale_turn notice sink は毎回呼ばれる)", async () => {
     const host = makeHost();
     const sendSpy = vi.spyOn(host, "send");
@@ -114,7 +114,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
     expect(sendSpy).toHaveBeenCalledTimes(1);
     sendSpy.mockClear();
 
-    // 重複 (直前と同じ turn_number) — SDK 入力に一切触れないが、issue #222
+    // 重複 (直前と同じ turn_number) — SDK 入力に一切触れないが、issue #212
     // 段階2差し戻し MF-2 (ふじ): 通常の stale delivery (payload.error なし、
     // track も未 closed) は毎回 stale_turn notice を生成し、production の
     // `link?.send(disposition.notice)` 配線に相当する `notices` へ積まれる
@@ -143,7 +143,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
   });
 
   it(
-    "issue #222 段階2差し戻し MF-2: stale delivery が notice 対象外のとき " +
+    "issue #212 段階2差し戻し MF-2: stale delivery が notice 対象外のとき " +
       "(それ自体が peer_error / track が既に closed) notice sink は呼ばれない",
     async () => {
       const host = makeHost();
@@ -208,7 +208,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
     },
   );
 
-  it("AC8/issue #221 direction 1: terminal な inbound は host.send() も notePendingInjection も notice sink も呼ばない", async () => {
+  it("AC8/issue #211 direction 1: terminal な inbound は host.send() も notePendingInjection も notice sink も呼ばない", async () => {
     const host = makeHost();
     const sendSpy = vi.spyOn(host, "send");
     const tool = new InterAgentTool({
@@ -258,7 +258,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
     ).toHaveLength(1);
   });
 
-  it("issue #226: production handler は consumed reply を transport に流さない", async () => {
+  it("issue #216: production handler は consumed reply を transport に流さない", async () => {
     const sent: Envelope[] = [];
     const injected = vi.fn();
     const logs: string[] = [];
@@ -353,7 +353,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (codex)", () => {
     tool.endReplyInput("tool-turn");
   });
 
-  it("issue #226: production handler は terminal inbound を明示して注入しない", async () => {
+  it("issue #216: production handler は terminal inbound を明示して注入しない", async () => {
     const injected = vi.fn();
     const logs: string[] = [];
     const acknowledgeDelivery = vi.fn();

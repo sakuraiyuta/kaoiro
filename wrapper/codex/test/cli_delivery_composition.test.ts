@@ -49,7 +49,7 @@ function deferred<T = void>(): {
   return { promise, resolve };
 }
 
-describe("Codex CLI delivery composition (issue #247)", () => {
+describe("Codex CLI delivery composition (issue #237)", () => {
   it("reports a consumed waiter reply at the CLI's committed tool-result handoff", async () => {
     const wire = await phoenixLoopback(() => ({
       inter_agent_reply_basis: "v1",

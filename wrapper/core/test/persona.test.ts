@@ -16,7 +16,7 @@ it("keeps the default effort validation when Muse handling is not requested", ()
   }
 });
 
-// issue #167 (follow-up to #160): parseConfig copies WrapperConfig's optional
+// issue #157 (follow-up to #150): parseConfig copies WrapperConfig's optional
 // fields by hand, one `if (raw.x !== undefined)` block per field — exactly
 // the allow-list shape that let transition_id's copy line go missing once
 // already, and (found while building this test, fixed alongside it)
@@ -264,7 +264,7 @@ describe("parseConfig", () => {
     );
   });
 
-  it("transition_id を保持する (phase-27, #160)", () => {
+  it("transition_id を保持する (phase-27, #150)", () => {
     expect(parseConfig({ ...valid, transition_id: "tr-1" })).toMatchObject({
       transition_id: "tr-1",
     });
@@ -655,7 +655,7 @@ describe("parseConfig", () => {
     });
   });
 
-  describe("model_source / effort_source (#167, ADR-0014 F1 追補 P1)", () => {
+  describe("model_source / effort_source (#157, ADR-0014 F1 追補 P1)", () => {
     it("有効な ModelSource を受け入れる", () => {
       for (const source of ["launch", "env", "config", "default"]) {
         expect(
@@ -714,10 +714,10 @@ describe("parseConfig", () => {
 
   // Nested inside "parseConfig" (not a sibling top-level describe) so this
   // inherits the outer beforeEach clearing KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS
-  // (藤 review #167 S2): 15 of these 16 cases leave permission_timeout_ms
+  // (藤 review #157 S2): 15 of these 16 cases leave permission_timeout_ms
   // unset, so without that cleanup a leftover/invalid env value made
   // parseConfig throw for every one of them when this describe ran standalone.
-  describe("WrapperConfig optional field round-trip (issue #167, 型駆動)", () => {
+  describe("WrapperConfig optional field round-trip (issue #157, 型駆動)", () => {
     for (const field of Object.keys(
       ROUND_TRIP_CASES,
     ) as WrapperConfigOptionalKey[]) {

@@ -57,7 +57,7 @@ function rateLimitRpcChild() {
   return { child, methods };
 }
 
-describe("prepareCodexStartup (issue #251)", () => {
+describe("prepareCodexStartup (issue #241)", () => {
   it.each([
     ["configured", { engine_executable: "/fixture/store/codex" }],
     ["package", {}],

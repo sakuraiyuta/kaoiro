@@ -44,7 +44,7 @@ it("G1 distinguishes the running owner, a host-queued root, and an earlier early
   expect(coordinator.conversationBlocksEarly("Y", "T")).toBe("behind_earlier_early_same_sender");
 });
 
-describe("CodexInterAgentTurnCoordinator lease ownership (issue #255)", () => {
+describe("CodexInterAgentTurnCoordinator lease ownership (issue #245)", () => {
   it("replaces a host-queued batch with survivors at the final input boundary", () => {
     const dispatched: DispatchedCodexInterAgentBatch[] = [];
     const removed: string[] = [];

@@ -46,8 +46,8 @@ class FakeTimers {
   }
 }
 
-describe("TurnWatchdog (issue #248)", () => {
-  it("issue #249: production 既定の monotonic clock で最初の turn を開始できる", () => {
+describe("TurnWatchdog (issue #238)", () => {
+  it("issue #239: production 既定の monotonic clock で最初の turn を開始できる", () => {
     const watchdog = new TurnWatchdog({
       settings: {
         inactivityMs: DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
@@ -61,7 +61,7 @@ describe("TurnWatchdog (issue #248)", () => {
 
     // Deliberately inject none of nowMs / setTimer / clearTimer. This must
     // exercise the complete production default surface; the prior tests
-    // replaced that premise with FakeTimers and missed issue #249. dispose()
+    // replaced that premise with FakeTimers and missed issue #239. dispose()
     // clears the real 30-minute timer synchronously, so the test never waits.
     expect(() => {
       watchdog.start("production-clock-turn");
@@ -69,7 +69,7 @@ describe("TurnWatchdog (issue #248)", () => {
     }).not.toThrow();
   });
 
-  it("既定は30分 inactivity・60秒 abort grace、短い指定は #221 の経緯を warning する", () => {
+  it("既定は30分 inactivity・60秒 abort grace、短い指定は #211 の経緯を warning する", () => {
     const warnings: string[] = [];
     expect(readTurnWatchdogSettings({}, (warning) => warnings.push(warning))).toEqual({
       inactivityMs: DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
@@ -259,7 +259,7 @@ describe("TurnWatchdog (issue #248)", () => {
       watchdog.progress("xhigh-turn");
     }
     // More than 90 minutes of wall time elapsed, yet every interval had an
-    // SDK frame. This pins the #221 non-wallclock rationale in behaviour.
+    // SDK frame. This pins the #211 non-wallclock rationale in behaviour.
     expect(timers.now).toBeGreaterThan(90 * 60 * 1_000);
     expect(warnings).toEqual([]);
   });

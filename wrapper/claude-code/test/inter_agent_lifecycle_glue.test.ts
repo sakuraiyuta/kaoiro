@@ -1,10 +1,10 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// Adapter-level integration coverage for issue #177 review M4 (AC8/AC9/
-// AC15) and issue #221 direction 1: executes the production inbound handler
+// Adapter-level integration coverage for issue #167 review M4 (AC8/AC9/
+// AC15) and issue #211 direction 1: executes the production inbound handler
 // (receiveInbound() -> disposition branch -> conditional injection) against the REAL
 // AgentHost + REAL InterAgentTool, not just InterAgentTool in isolation
 // (which inter_agent.test.ts already covers exhaustively). Mirrors the
-// harness style of inter_agent_injection_failure.test.ts (issue #136). The
+// harness style of inter_agent_injection_failure.test.ts (issue #132). The
 // handler is a production module with explicit transport/coordinator edges,
 // so this test imports and invokes it directly.
 //
@@ -128,7 +128,7 @@ async function runOnInterAgentMessageGlue(
   );
 }
 
-describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () => {
+describe("issue #167 review M4: adapter-level lifecycle glue (claude-code)", () => {
   it("AC9: stale/duplicate turn は host.send() を一切呼ばない (stale_turn notice sink は毎回呼ばれる)", async () => {
     const host = new AgentHost(config, { onState: () => {} });
     const sendSpy = vi.spyOn(host, "send");
@@ -148,7 +148,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     expect(sendSpy).toHaveBeenCalledTimes(1);
     sendSpy.mockClear();
 
-    // 重複 (直前と同じ turn_number) — SDK 入力に一切触れないが、issue #222
+    // 重複 (直前と同じ turn_number) — SDK 入力に一切触れないが、issue #212
     // 段階2差し戻し MF-2 (ふじ): 通常の stale delivery (payload.error なし、
     // track も未 closed) は毎回 stale_turn notice を生成し、production の
     // `link?.send(disposition.notice)` 配線に相当する `notices` へ積まれる
@@ -177,7 +177,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
   });
 
   it(
-    "issue #222 段階2差し戻し MF-2: stale delivery が notice 対象外のとき " +
+    "issue #212 段階2差し戻し MF-2: stale delivery が notice 対象外のとき " +
       "(それ自体が peer_error / track が既に closed) notice sink は呼ばれない",
     async () => {
       const host = new AgentHost(config, { onState: () => {} });
@@ -242,7 +242,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     },
   );
 
-  it("AC8/issue #221 direction 1: terminal な inbound は host.send() も notePendingInjection も notice sink も呼ばない", async () => {
+  it("AC8/issue #211 direction 1: terminal な inbound は host.send() も notePendingInjection も notice sink も呼ばない", async () => {
     const host = new AgentHost(config, { onState: () => {} });
     const sendSpy = vi.spyOn(host, "send");
     const tool = new InterAgentTool({
@@ -262,7 +262,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     });
     expect(closing.isError).toBeFalsy();
 
-    // peer 側も done=true → 両側揃って terminal。issue #221 direction 1
+    // peer 側も done=true → 両側揃って terminal。issue #211 direction 1
     // により receiveInbound() が inject: false を返すため、track は
     // closed を学習するが SDK 入力への注入は一切起きない。
     await runOnInterAgentMessageGlue(
@@ -300,7 +300,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     ).toHaveLength(1);
   });
 
-  it("issue #226: production handler は consumed reply を transport に流さない", async () => {
+  it("issue #216: production handler は consumed reply を transport に流さない", async () => {
     const sent: Envelope[] = [];
     const injected = vi.fn();
     const logs: string[] = [];
@@ -397,7 +397,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     tool.endReplyInput("tool-turn");
   });
 
-  it("issue #226: production handler は terminal inbound を明示して注入しない", async () => {
+  it("issue #216: production handler は terminal inbound を明示して注入しない", async () => {
     const injected = vi.fn();
     const logs: string[] = [];
     const acknowledgeDelivery = vi.fn();
@@ -425,7 +425,7 @@ describe("issue #177 review M4: adapter-level lifecycle glue (claude-code)", () 
     expect(logs).toEqual(["  inter_agent_message terminal, no reply owed: peer.agent\n"]);
   });
 
-  it("issue #226: close 済み ingress は receive 前に handler が止まり lease を完了する", async () => {
+  it("issue #216: close 済み ingress は receive 前に handler が止まり lease を完了する", async () => {
     const ingress = new InterAgentIngressGate();
     const retiredIngress = vi.fn();
     ingress.close(retiredIngress);
@@ -620,7 +620,7 @@ describe("queued inbound mode is rechecked at Claude dispatch", () => {
 
 /** Holds the CURRENT turn's SDK "thinking" open until the test calls
  *  `releaseNext()` — the only way a test can actually exercise "busy" vs
- *  "free" the way issue #221 段階3's coalescing trigger depends on it
+ *  "free" the way issue #211 段階3's coalescing trigger depends on it
  *  (`onTurnEnd` firing, not merely `host.send()`'s own promise settling —
  *  see cli.ts's `trySendNextBatch` doc for why that distinction matters).
  *  Each release lets exactly the NEXT queued turn's result through, with
@@ -668,7 +668,7 @@ function makeControllableQueryFn(onInput?: (input: SDKUserMessage) => void): {
 }
 
 /** Adapter glue around the production turn coordinator. Batch ownership and
- * same-peer scheduling are deliberately NOT reproduced here: issue #246
+ * same-peer scheduling are deliberately NOT reproduced here: issue #236
  * extracted that state into InterAgentTurnCoordinator so these tests exercise
  * the same implementation used by cli.ts. */
 function makeCoalescingHarness(interAgent: InterAgentTool, recheckAtInput = false) {
@@ -676,8 +676,8 @@ function makeCoalescingHarness(interAgent: InterAgentTool, recheckAtInput = fals
   const terminalIngressSkips: string[] = [];
   /** Envelopes production's onInterAgentMessage/onTurnEnd glue would hand
    *  straight to `link?.send()`, never routed through invoke()/#dispatch():
-   *  `resolveTurnEnd()`'s peer_error notices on a failed turn (issue #221
-   *  段階3 MF-1's regression test reads this), AND — issue #222 段階2
+   *  `resolveTurnEnd()`'s peer_error notices on a failed turn (issue #211
+   *  段階3 MF-1's regression test reads this), AND — issue #212 段階2
    *  差し戻し MF-2 (ふじ) — `receiveInbound()`'s AC9 `stale_turn` notices,
    *  pushed by `receive()` below. Both kinds share this one array because
    *  production sends both through the SAME `link?.send()` sink. */
@@ -815,7 +815,7 @@ function makeCoalescingHarness(interAgent: InterAgentTool, recheckAtInput = fals
   };
 }
 
-describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code glue)", () => {
+describe("issue #211 段階3: 同一peer busy-trigger coalescing (claude-code glue)", () => {
   it("rechecks a host-queued close proposal only when the busy SDK turn releases input", async () => {
     const inputs: string[] = [];
     const states: string[] = [];
@@ -898,7 +898,7 @@ describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code gl
     releaseNext();
   });
 
-  it("issue #247: inject は coordinator 受理時でなく実 SDK turn start で ack する", async () => {
+  it("issue #237: inject は coordinator 受理時でなく実 SDK turn start で ack する", async () => {
     const { queryFn, releaseNext } = makeControllableQueryFn();
     const tool = new InterAgentTool({ config, getState: () => "idle", send: () => {} });
     const harness = makeCoalescingHarness(tool);
@@ -919,7 +919,7 @@ describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code gl
     releaseNext();
   });
 
-  it("issue #246: EOF は active を解決後、coordinator pending の failure notice を link close 前に enqueue する", async () => {
+  it("issue #236: EOF は active を解決後、coordinator pending の failure notice を link close 前に enqueue する", async () => {
     let firstInputRead!: () => void;
     const firstInput = new Promise<void>((resolve) => {
       firstInputRead = resolve;
@@ -978,7 +978,7 @@ describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code gl
     }
   });
 
-  it("issue #246: pending-done gate 中に EOF なら late ingress は coordinator へ渡さず正常終了する", async () => {
+  it("issue #236: pending-done gate 中に EOF なら late ingress は coordinator へ渡さず正常終了する", async () => {
     let resolveAcceptance!: (acceptance: InterAgentAcceptance) => void;
     const acceptance = new Promise<InterAgentAcceptance>((resolve) => {
       resolveAcceptance = resolve;
@@ -1205,7 +1205,7 @@ describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code gl
     expect(payload.error).toBeDefined();
   });
 
-  it("issue #248: fail-stop は active A・host queue B・same-peer pending C を凍結し、late A 終端で successor / reset / CID 二重resolve を起こさない", async () => {
+  it("issue #238: fail-stop は active A・host queue B・same-peer pending C を凍結し、late A 終端で successor / reset / CID 二重resolve を起こさない", async () => {
     const { queryFn, releaseNext } = makeControllableQueryFn();
     const tool = new InterAgentTool({ config, getState: () => "idle", send: () => {} });
     const harness = makeCoalescingHarness(tool);
@@ -1260,7 +1260,7 @@ describe("issue #221 段階3: 同一peer busy-trigger coalescing (claude-code gl
   });
 
   it(
-    "issue #222 段階2差し戻し MF-2: stale/duplicate delivery を receive() " +
+    "issue #212 段階2差し戻し MF-2: stale/duplicate delivery を receive() " +
       "経由で送っても host.send() を呼ばず、代わりに stale_turn notice が " +
       "harness.notices へ積まれる (production の link.send() 相当)",
     async () => {

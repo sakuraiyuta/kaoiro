@@ -1,10 +1,10 @@
 ---
 title: Issue 403 — Repoint Gitea-era references in test code
-description: Replace stale private Gitea issue numbers in runner, server, and dashboard tests using migration footers and line provenance.
-status: approved
+description: Replace stale private Gitea issue numbers in runner, server, dashboard, and wrapper tests using migration footers and line provenance.
+status: done
 issue: 403
 base: ba696b503261db5c3af9f4806a5579b9f8f8d995
-last_updated: 2026-09-26
+last_updated: 2026-12-07
 ---
 
 # Issue 403 — Gitea-era references in test code
@@ -12,9 +12,9 @@ last_updated: 2026-09-26
 ## Problem and evidence
 
 Test comments and test names still contain private Gitea issue numbers. Looking
-these up on GitHub can lead to an unrelated issue. The task covers
-`runner/test`, `server/test`, and `dashboard/test`; `wrapper/*/test` is deferred
-until the issue 407 work lands.
+these up on GitHub can lead to an unrelated issue. Part 1 covers
+`runner/test`, `server/test`, and `dashboard/test`; part 2 covers
+`wrapper/*/test` ([Part 2](#part-2-wrappertest)).
 
 The issue body reports an earlier audit of 818 Gitea-era occurrences across
 four test roots. That count is not directly comparable to this audit's 916 raw
@@ -79,8 +79,8 @@ unrelated, so only the stale markers are removed.
 Only issue markers in tracked files under `runner/test`, `server/test`, and
 `dashboard/test` will change. Test behavior and production code are out of
 scope. Gitea issue 154's two unmigrated markers will be removed from test names
-without changing the surrounding behavioral description. References added by
-the ongoing issue 407 wrapper-test work are outside this change.
+without changing the surrounding behavioral description. `wrapper/*/test` is
+covered by part 2.
 
 ## Verification
 
@@ -94,6 +94,29 @@ the ongoing issue 407 wrapper-test work are outside this change.
   and that none were included among the footer-based replacements.
 - Run full runner, server, and dashboard test suites. Report exit codes
   separately from pass counts.
+
+## Part 2: `wrapper/*/test`
+
+Part 2 applies the same method at `develop` `5f366f2d` to the tracked text files
+under `wrapper/*/test`: 402 files and 575 `#N` tokens, 275 pre-import and 300
+post-import. The design and its review addendum are on issue 403
+([design](https://github.com/sakuraiyuta/kaoiro/issues/403#issuecomment-7475843248),
+[addendum](https://github.com/sakuraiyuta/kaoiro/issues/403#issuecomment-7476205746)).
+
+| Source and numbers | Decision | Count |
+|---|---|---:|
+| Pre-import Gitea 1–88 | Keep the same number | 29 |
+| Pre-import Gitea numbers with a migration footer (41 numbers) | Repoint each occurrence to the footer's GitHub issue number | 246 |
+| Post-import references 89–276 (200, 210, 222, 246, 257) | Keep; each matches the GitHub issue | 19 |
+| Other post-import references | Keep | 281 |
+
+No pre-import token uses a Gitea number without a footer, and no post-import
+token is repointed. The rewrite is one pass over the enumerated occurrences,
+because 12 of the 41 pairs chain and Gitea 222 and 246 also occur in kept
+post-import lines. One comment drops the word "gitea" beside its rewritten
+number. Gitea comment ids beside rewritten numbers (for example "comment 2715")
+stay; they address nothing on GitHub. The non-issue labels `/compact #1`,
+`/compact #2`, and `code#1.txt` are unchanged.
 
 ## Documentation
 

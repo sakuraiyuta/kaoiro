@@ -12,7 +12,7 @@ import {
 } from "../src/upload.js";
 
 describe("Codex local_image upload", () => {
-  it("agent namespace は短いprefix・先頭80文字共有でも衝突しない (#112 M4)", async () => {
+  it("agent namespace は短いprefix・先頭80文字共有でも衝突しない (#108 M4)", async () => {
     const longPrefix = "x".repeat(80);
     expect(tempDirPrefix("a")).not.toBe(tempDirPrefix("a-b"));
     expect(tempDirPrefix(`${longPrefix}1`)).not.toBe(tempDirPrefix(`${longPrefix}2`));
@@ -29,7 +29,7 @@ describe("Codex local_image upload", () => {
     }
   });
 
-  it("dynamic preserve set は materialize 中の自dirを startup sweep から守る (#112 M5)", async () => {
+  it("dynamic preserve set は materialize 中の自dirを startup sweep から守る (#108 M5)", async () => {
     const agentId = "materializing-agent";
     const dir = await mkdtemp(join(tmpdir(), tempDirPrefix(agentId)));
     try {

@@ -328,12 +328,12 @@ describe("codexSidecarPath (ADR-0051 D3-2)", () => {
   });
 });
 
-// issue #263: 2026-08-17 の ENOSPC 事故 (issue #255 comment 3338) と同じ
+// issue #253: 2026-08-17 の ENOSPC 事故 (issue #245 comment 3338) と同じ
 // 物理的な壊れ方 — 書き込み途中でファイルが切断される — を rollout に
 // 再現する fixture。tailRollout 系の既存ロバスト性 (不正な最終行は
 // catch { continue } で黙って読み飛ばす) を実データで再確認しつつ、
 // fixture 自体が本当に壊れていることも検証する。
-describe("issue #263: rollout 破損パターンの実データ再現", () => {
+describe("issue #253: rollout 破損パターンの実データ再現", () => {
   it("行途中で UTF-8 マルチバイト文字が切断された rollout でも tailRollout 系は黙ってスキップし、直前の有効行を使う", () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-codex-corrupt-utf8-"));
     const id = "uuid-corrupt-utf8";

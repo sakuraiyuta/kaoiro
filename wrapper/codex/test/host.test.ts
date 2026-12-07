@@ -14,7 +14,7 @@ const CONFIG: WrapperConfig = {
 };
 
 describe("CodexHost statusExtSnapshot", () => {
-  it("initial idle に config-static capabilities を stamp する (#107)", () => {
+  it("initial idle に config-static capabilities を stamp する (#104)", () => {
     const config = { ...CONFIG, model: "gpt-5.6-sol" };
     const host = new CodexHost(config, {
       onState: () => {},
@@ -54,7 +54,7 @@ describe("CodexHost statusExtSnapshot", () => {
     }
   });
 
-  it("未申告 catalog は switch capability を fail-closed にする (#107)", () => {
+  it("未申告 catalog は switch capability を fail-closed にする (#104)", () => {
     const host = new CodexHost(
       { ...CONFIG, codex_auth_mode: "unknown" },
       { onState: () => {}, appendSystemPrompt: "p" },
@@ -163,7 +163,7 @@ describe("CodexHost statusExtSnapshot", () => {
   });
 });
 
-describe("CodexHost — display_name rename (issue #197 段階3, revised issue #219 D19/D23)", () => {
+describe("CodexHost — display_name rename (issue #187 段階3, revised issue #209 D19/D23)", () => {
   // A FRESH object per call, NOT a shared const — renameDisplayName
   // reassigns #config.display_name, and CodexHost holds the SAME object
   // reference it was constructed with (no clone). A single const reused
@@ -334,7 +334,7 @@ describe("CodexHost", () => {
 
   describe("rate_limits (rollout tail)", () => {
 
-    // issue #254: 自分の rate limit を自分で観測できるようにする。list_agents
+    // issue #244: 自分の rate limit を自分で観測できるようにする。list_agents
     // は呼び出し元を除外するので、ここが唯一の自己観測点になる。
     it("rollout snapshot が無い間は whoami から key ごと省略する", () => {
       const host = new CodexHost(CONFIG, {

@@ -353,9 +353,9 @@ describe("InterAgentTool", () => {
     expect(capture.envelopes).toHaveLength(1);
     const inbound = inboundEnvelope("cnv-wait");
     expect((await tool.receiveInbound(inbound)).consumed).toBe(true);
-    // issue #177 AC9: the exact same envelope delivered again is now also a
+    // issue #167 AC9: the exact same envelope delivered again is now also a
     // stale/duplicate turn_number (<= the one just observed) — dropped, not
-    // just "not consumed". issue #222 欠陥3: since the duplicate is an
+    // just "not consumed". issue #212 欠陥3: since the duplicate is an
     // ordinary (non-error) envelope on a still-open track, a stale_turn
     // notice is also built — asserted separately below (its exact
     // envelope shape is covered by the dedicated stale-drop tests).
@@ -398,7 +398,7 @@ describe("InterAgentTool", () => {
     }
   });
 
-  it("複数conversationと同tick timeout/reply の勝者を独立に確定する (#114 A1)", async () => {
+  it("複数conversationと同tick timeout/reply の勝者を独立に確定する (#110 A1)", async () => {
     vi.useFakeTimers();
     try {
       const { tool } = makeTool("self.agent");
@@ -483,7 +483,7 @@ describe("InterAgentTool", () => {
     expect(capture.envelopes).toHaveLength(0);
   });
 
-  it("wait_for_response は payload.error 付き inbound を peer_error として返し reply とは判別する (#131)", async () => {
+  it("wait_for_response は payload.error 付き inbound を peer_error として返し reply とは判別する (#127)", async () => {
     const { tool } = makeTool("self.agent");
     const pending = callTool(tool, {
       to: "peer.agent",
@@ -633,7 +633,7 @@ describe("InterAgentTool", () => {
   });
 });
 
-describe("issue #177: conversation lifecycle (done / close-proposal / terminal / stale / TTL)", () => {
+describe("issue #167: conversation lifecycle (done / close-proposal / terminal / stale / TTL)", () => {
   function doneInbound(conversationId: string, turnNumber: number): Envelope {
     const env = inboundEnvelope(conversationId, "inform");
     (env.payload as unknown as InterAgentMessagePayload).turn_number = turnNumber;
@@ -686,7 +686,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
     const disposition = await tool.receiveInbound(doneInbound("cnv-terminal", 2));
     expect(disposition).toEqual({
       consumed: false,
-      // issue #221 direction 1: terminal owes no reply, so it must not be
+      // issue #211 direction 1: terminal owes no reply, so it must not be
       // injected into the SDK either — the track above already learned
       // `closed`, which is the actionable part.
       inject: false,
@@ -775,7 +775,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
       mode: "reply-owed",
     });
 
-    // 同じ turn_number の再送 (duplicate) は stale。issue #222 欠陥3: 通常の
+    // 同じ turn_number の再送 (duplicate) は stale。issue #212 欠陥3: 通常の
     // (非エラー) envelope・非closed trackなので stale_turn notice が付く —
     // notice 自体の形は専用テストで確認する。
     const duplicate = await tool.receiveInbound(first);
@@ -794,7 +794,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
     expect(late.notice).toBeDefined();
   });
 
-  it("issue #225: error notice の stale drop は agent-common が skip 理由を返す", async () => {
+  it("issue #215: error notice の stale drop は agent-common が skip 理由を返す", async () => {
     const { tool } = makeTool("self.agent");
     const first = inboundEnvelope("cnv-stale-error-notice", "inform");
     (first.payload as unknown as InterAgentMessagePayload).turn_number = 2;
@@ -843,7 +843,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
     };
     // isSynthetic は false になるので turn_number=0 <= track.turnNumber(3)
     // により stale として drop される — server=open のまま、この wrapper
-    // 側だけが closed になる split-brain を起こさない。issue #222 欠陥3:
+    // 側だけが closed になる split-brain を起こさない。issue #212 欠陥3:
     // 通常の envelope・非closed track なので stale_turn notice も付く。
     const disposition = await tool.receiveInbound(forged);
     expect(disposition.consumed).toBe(false);
@@ -852,7 +852,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
     expect(disposition.notice).toBeDefined();
   });
 
-  it("issue #222 欠陥3: 既に closed な track への stale 到着は notice を" +
+  it("issue #212 欠陥3: 既に closed な track への stale 到着は notice を" +
        "生成しない(遅延到着であり再送も再同期対象も無いため)", async () => {
     const { tool } = makeTool("self.agent");
 
@@ -901,7 +901,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
     const disposition = await tool.receiveInbound(escalate);
     expect(disposition).toEqual({
       consumed: false,
-      // issue #221 direction 1: terminal (including a server-synthesized
+      // issue #211 direction 1: terminal (including a server-synthesized
       // hard-limit close) owes no reply, so it is not injected either.
       inject: false,
       mode: "terminal",
@@ -1028,7 +1028,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
 
   it(
     "M3: reject された brand-new conversation は turn_number が新規扱いに戻る " +
-      "(review must-fix, AC6) — issue #175 review round 4: reject は " +
+      "(review must-fix, AC6) — issue #165 review round 4: reject は " +
       "whitelist を確立しない (ふじ 条件 A)",
     async () => {
       const tool = new InterAgentTool({
@@ -1059,20 +1059,20 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
       (inbound.payload as unknown as InterAgentMessagePayload).turn_number = 1;
       expect((await tool.receiveInbound(inbound)).inject).toBe(true);
 
-      // issue #175 review round 4 (ふじ design-review approve, #211 条件
+      // issue #165 review round 4 (ふじ design-review approve, #201 条件
       // A — 意図的に反転したアサーション): a rejected send never
       // establishes the whitelist under the round-4 design — only a
       // server-ACCEPTED ack does (see `autoAllowedPeer`'s doc comment).
       // Rounds 1-3 optimistically wrote it pre-dispatch and needed this
       // exact AC6 reset to "survive" a rejection; round 4 removes the
       // write itself, so there is nothing left to survive (failure
-      // history: #211 comment 2715).
+      // history: #201 comment 2715).
       expect(tool.isConversationAutoAllowed("cnv-phantom", "peer.agent")).toBe(false);
     },
   );
 
   it(
-    "issue #175 review round 2: 同一 conversation_id への 2 回目以降の reject " +
+    "issue #165 review round 2: 同一 conversation_id への 2 回目以降の reject " +
       "retry でも turn_number は新規扱いに戻り続ける",
     async () => {
       const tool = new InterAgentTool({
@@ -1116,18 +1116,18 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
       (inbound.payload as unknown as InterAgentMessagePayload).turn_number = 1;
       expect((await tool.receiveInbound(inbound)).inject).toBe(true);
 
-      // issue #175 review round 4 (ふじ 条件 A): neither rejection ever
+      // issue #165 review round 4 (ふじ 条件 A): neither rejection ever
       // wrote the whitelist — both attempts were rejected, so
       // `autoAllowedPeer` was never set for this conversation_id at all.
       expect(tool.isConversationAutoAllowed("cnv-retry", "peer.agent")).toBe(false);
     },
   );
 
-  // issue #177 review round 2 M3 ("open track の unbounded 経路"):
+  // issue #167 review round 2 M3 ("open track の unbounded 経路"):
   // #pruneClosedTracks() only ever prunes tracks this wrapper itself
   // learned were CLOSED. The server's own periodic GC does not push a
   // tombstone notice to this wrapper when it closes a conversation on its
-  // own (issue #209, deferred), so a track this wrapper never learned was
+  // own (issue #199, deferred), so a track this wrapper never learned was
   // closed stayed OPEN — and therefore un-prunable — for the life of the
   // process. Mutation-tested: with #pruneStaleOpenTracks() removed, the
   // final assertion fails (turn_number=3, continuing the sequence, instead
@@ -1166,7 +1166,7 @@ describe("issue #177: conversation lifecycle (done / close-proposal / terminal /
 
       // OPEN track の idle TTL (24h) を超えて経過させる — 何も送受信しない
       // まま放置された open conversation を模す(server 側の tombstone 通知
-      // は #209 まで届かない前提)。
+      // は #199 まで届かない前提)。
       clock += 24 * 60 * 60 * 1000 + 1;
 
       // track が evict されていれば、turn_number は 1 から採番し直される —
@@ -1339,7 +1339,7 @@ describe("room_changed status notice and room_mismatch (issue #537)", () => {
   });
 });
 
-describe("pending-injection error notices (issue #131, turn-scoped resolveTurnEnd)", () => {
+describe("pending-injection error notices (issue #127, turn-scoped resolveTurnEnd)", () => {
   it.each([
     ["v1", "rate_limit"],
     ["legacy", "interrupted"],
@@ -1576,7 +1576,7 @@ describe("pending-injection error notices (issue #131, turn-scoped resolveTurnEn
     ).toEqual([]);
   });
 
-  it("複数 cid を1回で resolve すると成功時は全件が黙って消費される (issue #221 段階3, 合流turn)", () => {
+  it("複数 cid を1回で resolve すると成功時は全件が黙って消費される (issue #211 段階3, 合流turn)", () => {
     const { tool } = makeTool("self.agent");
     notePending(tool, inboundEnvelope("cnv-x"));
     notePending(tool, inboundEnvelope("cnv-y"));
@@ -1649,7 +1649,7 @@ describe("pending-injection error notices (issue #131, turn-scoped resolveTurnEn
   });
 });
 
-describe("canAddToCoalescedBatch / formatInboundMessages (issue #221 段階3)", () => {
+describe("canAddToCoalescedBatch / formatInboundMessages (issue #211 段階3)", () => {
   it("formats an empty batch as empty text", () => {
     expect(formatInboundMessages([])).toBe("");
   });
@@ -1719,7 +1719,7 @@ describe("canAddToCoalescedBatch / formatInboundMessages (issue #221 段階3)", 
   });
 });
 
-describe("classifyInterAgentError (issue #131)", () => {
+describe("classifyInterAgentError (issue #127)", () => {
   it("既知の terminal_reason を対応する code へ写像する", () => {
     expect(classifyInterAgentError({ reason: "blocking_limit" }).code).toBe(
       "rate_limit",
@@ -1846,7 +1846,7 @@ describe("classifyInterAgentError (issue #131)", () => {
     }
   });
 
-  it("message は常に固定テンプレートで、reason/detail の生テキストを一切含まない (issue #131 must-fix 2)", () => {
+  it("message は常に固定テンプレートで、reason/detail の生テキストを一切含まない (issue #127 must-fix 2)", () => {
     const secretLike = "Error: ENOENT /Users/user/.ssh/id_ed25519 token=sk-abc123";
     const byReason = classifyInterAgentError({
       reason: "blocking_limit",
@@ -1967,7 +1967,7 @@ describe("formatInboundMessage", () => {
     expect(text).toContain("done=true");
   });
 
-  it("payload.error 付きは peer-error 専用行 + 行動指針で整形する (issue #131)", () => {
+  it("payload.error 付きは peer-error 専用行 + 行動指針で整形する (issue #127)", () => {
     const env = inboundEnvelope("cnv-notice", "inform", {
       code: "context_overflow",
       message: "context window exhausted",
@@ -2053,7 +2053,7 @@ describe("list_agents / whoami companion tools", () => {
     expect(parsed.users).toEqual([]);
   });
 
-  it("list_agents は状況判断メタデータを欠落なく model へ渡す (#160)", async () => {
+  it("list_agents は状況判断メタデータを欠落なく model へ渡す (#150)", async () => {
     const directory: DirectoryEntry[] = [
       {
         agent_id: "lab.peer-1",
@@ -2094,7 +2094,7 @@ describe("list_agents / whoami companion tools", () => {
     expect(parsed.agents).toEqual(directory);
   });
 
-  it("list_agents の description は欠損 field の読み方を明示する (#160)", () => {
+  it("list_agents の description は欠損 field の読み方を明示する (#150)", () => {
     const listAgents = new InterAgentTool({
       config: configFor("self.agent"),
       getState: () => "idle",
@@ -2136,7 +2136,7 @@ describe("list_agents / whoami companion tools", () => {
     expect(result.content[0]!.text).toContain("boom");
   });
 
-  it("list_agents は users を agents と別 key で返す (issue #197 段階2)", async () => {
+  it("list_agents は users を agents と別 key で返す (issue #187 段階2)", async () => {
     const directory: DirectoryEntry[] = [
       {
         agent_id: "lab.peer-1",
@@ -2168,7 +2168,7 @@ describe("list_agents / whoami companion tools", () => {
     expect(parsed.agents.every((a) => !("kind" in a))).toBe(true);
   });
 
-  it("list_agents の description は users が送信対象ではないことを明示する (issue #197 段階2)", () => {
+  it("list_agents の description は users が送信対象ではないことを明示する (issue #187 段階2)", () => {
     const listAgents = new InterAgentTool({
       config: configFor("self.agent"),
       getState: () => "idle",
@@ -2181,9 +2181,9 @@ describe("list_agents / whoami companion tools", () => {
     expect(listAgents?.description).toContain("send_to_agent");
   });
 
-  // issue #269 W4 (仕様6): directory_only entry の意味・送信不可・
+  // issue #259 W4 (仕様6): directory_only entry の意味・送信不可・
   // escalate 先・absent の例外 (S8) を description が明示する。
-  it("list_agents の description は directory_only の意味・送信不可・escalate 先・absent の例外を明示する (issue #269)", () => {
+  it("list_agents の description は directory_only の意味・送信不可・escalate 先・absent の例外を明示する (issue #259)", () => {
     const listAgents = new InterAgentTool({
       config: configFor("self.agent"),
       getState: () => "idle",
@@ -2377,7 +2377,7 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     )?.description;
     expect(whoamiDescription).toContain("engine-neutral permission");
     expect(whoamiDescription).toContain("do not substitute `persona.name`");
-    // issue #254: this is a user-facing protocol contract, not incidental
+    // issue #244: this is a user-facing protocol contract, not incidental
     // prose. Keep the rate-limit shape, cached-time semantics, reset hint,
     // and absent=unknown rule visible to the calling agent.
     expect(whoamiDescription).toContain("`rate_limits`");
@@ -2392,7 +2392,7 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     ).toContain("do not spawn a same-named agent");
   });
 
-  it("send_to_agent の description に peer_error の code→推奨行動を明記する (issue #131)", () => {
+  it("send_to_agent の description に peer_error の code→推奨行動を明記する (issue #127)", () => {
     const { tool } = makeTool("self.agent");
     const description = tool
       .descriptors()
@@ -2646,7 +2646,7 @@ describe("send_to_agent の acceptance ack 連動 (ADR-0051 D3-2)", () => {
       "participants_mismatch",
       "conversation_turn_limit",
       "payload_too_large",
-      // issue #177: server 側 conversation_states.ex が新設した reason。
+      // issue #167: server 側 conversation_states.ex が新設した reason。
       "conversation_closed",
     ]) {
       const { tool } = makeAckTool({ kind: "rejected", reason });
@@ -2660,7 +2660,7 @@ describe("send_to_agent の acceptance ack 連動 (ADR-0051 D3-2)", () => {
     }
   });
 
-  it("issue #262: conversation_id 省略時は payload.new_conversation=true を送る", async () => {
+  it("issue #252: conversation_id 省略時は payload.new_conversation=true を送る", async () => {
     const { tool, sent } = makeAckTool({ kind: "accepted", stamp: [1, 0] });
 
     await tool.invoke({ to: "peer.agent", body: "hi", kind: "inform" });
@@ -2671,7 +2671,7 @@ describe("send_to_agent の acceptance ack 連動 (ADR-0051 D3-2)", () => {
   });
 
   it(
-    "issue #262: conversation_id を明示指定した送信は " +
+    "issue #252: conversation_id を明示指定した送信は " +
       "payload.new_conversation=false を送る",
     async () => {
       const { tool, sent } = makeAckTool({ kind: "accepted", stamp: [1, 0] });
@@ -2689,7 +2689,7 @@ describe("send_to_agent の acceptance ack 連動 (ADR-0051 D3-2)", () => {
     },
   );
 
-  it("issue #262: unknown_conversation_id は再送/省略を促す専用メッセージになる", async () => {
+  it("issue #252: unknown_conversation_id は再送/省略を促す専用メッセージになる", async () => {
     const { tool } = makeAckTool({
       kind: "rejected",
       reason: "unknown_conversation_id",
@@ -3006,7 +3006,7 @@ describe("work-control send rejection receipts", () => {
 // ふじ 30-10 2 巡目 R2 / R3。どちらも「acceptance が確定するまでは送信の
 // 成否が分からない」ことの帰結で、M5 で ack を読むようにしたことで初めて
 // 表に出た。
-describe("acceptance と #131 pending injection / reply waiter の整合", () => {
+describe("acceptance と #127 pending injection / reply waiter の整合", () => {
   function makeDeferredAckTool(): {
     tool: InterAgentTool;
     settle: (acceptance: InterAgentAcceptance) => void;
@@ -3033,7 +3033,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   }
 
   // R2: reject は「返信した」ではない。pending injection を消してしまうと
-  // #131 のエラー通知が出なくなり、相手は無応答のまま待ち続ける。
+  // #127 のエラー通知が出なくなり、相手は無応答のまま待ち続ける。
   it("R2: reject では pending injection を残し、turn 終了で error notice が出る", async () => {
     const { tool, settle } = makeDeferredAckTool();
     notePending(tool, inboundEnvelope("cnv-deferred", "request"));
@@ -3152,13 +3152,13 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     }
   });
 
-  // issue #177 review M2: localDone was previously set only AFTER awaiting
+  // issue #167 review M2: localDone was previously set only AFTER awaiting
   // the send ack. A peer's own closing reply arriving (via this wrapper's
   // independent receiveInbound() path) while that ack is still pending saw
   // localDone still false and misclassified a genuinely mutual close as a
   // one-sided close-proposal.
   //
-  // issue #177 review round 2 (ふじ差し戻し, 理由2): revised — the ORIGINAL
+  // issue #167 review round 2 (ふじ差し戻し, 理由2): revised — the ORIGINAL
   // version of this test asserted mode="terminal" SYNCHRONOUSLY, before the
   // pending done=true send's own acceptance had settled at all. That is
   // exactly the bug round 2 fixes: a "terminal, do not reply" disposition
@@ -3267,7 +3267,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     return { tool, outbound, settlers };
   }
 
-  // issue #177 review round 2 M1: two concurrent invoke() calls on the SAME
+  // issue #167 review round 2 M1: two concurrent invoke() calls on the SAME
   // conversation_id previously each ran their synchronous prefix (turn
   // allocation, optimistic localDone flip / snapshot) against the SAME
   // shared track before either awaited its own #dispatch — so a REJECTED
@@ -3343,7 +3343,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #177 review round 2 M2: a conversation_closed reject was
+  // issue #167 review round 2 M2: a conversation_closed reject was
   // previously treated like any other reject (rolled back / brand-new track
   // discarded), so the wrapper never LEARNED the CID was closed — the next
   // identical explicit-CID attempt round-tripped to the server again, every
@@ -3400,7 +3400,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #177 review round 2 (ふじ差し戻し、理由1): a done=true send's
+  // issue #167 review round 2 (ふじ差し戻し、理由1): a done=true send's
   // rollback previously restored `closed`/`closedAtMs` unconditionally to a
   // pre-flip snapshot, even when a concurrently-arriving receiveInbound()
   // (here: a server-synthesized hard-limit escalate) had, in the interim,
@@ -3488,7 +3488,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #177 review round 2 (ふじ差し戻し、理由2): a receiveInbound() call
+  // issue #167 review round 2 (ふじ差し戻し、理由2): a receiveInbound() call
   // could previously compute and return a "terminal" disposition off of a
   // still-OPTIMISTIC (unconfirmed) localDone — the adapter (cli.ts) would
   // then inject "this conversation is closed, do not reply" into the SDK
@@ -3539,7 +3539,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #222 欠陥1: `invoke()`'s pre-dispatch `track.turnNumber += 1` was
+  // issue #212 欠陥1: `invoke()`'s pre-dispatch `track.turnNumber += 1` was
   // never rolled back on reject — a rejected send never reached the peer,
   // so the number it claimed was never actually spent on the wire, but the
   // local track kept it anyway. Fixed by decrementing once, right after
@@ -3553,7 +3553,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   // the non-`conversation_closed` case is where an ongoing conversation
   // actually depended on this).
   it(
-    "issue #222 欠陥1: conversation_closed reject でも rollback は無害 " +
+    "issue #212 欠陥1: conversation_closed reject でも rollback は無害 " +
       "(closed 学習と AC10 のローカル拒否は変わらない)",
     async () => {
       const { tool, settlers } = makeMultiDeferredAckTool();
@@ -3593,7 +3593,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   );
 
   it(
-    "issue #222 欠陥1: 履歴のある track で conversation_closed 以外の " +
+    "issue #212 欠陥1: 履歴のある track で conversation_closed 以外の " +
       "reject 後、peer の次の正当な turn が stale drop されない (受け入れ条件1)",
     async () => {
       const { tool, settlers } = makeMultiDeferredAckTool();
@@ -3634,7 +3634,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   );
 
   it(
-    "issue #222 欠陥1: reject と concurrent inbound が競合した場合、" +
+    "issue #212 欠陥1: reject と concurrent inbound が競合した場合、" +
       "rollback は発動せず inbound 側の turnNumber が保持される (受け入れ条件2)",
     async () => {
       const { tool, settlers } = makeMultiDeferredAckTool();
@@ -3683,7 +3683,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #222 段階2 差し戻し MF-1 (ふじ): a stale-turn notice allocated by
+  // issue #212 段階2 差し戻し MF-1 (ふじ): a stale-turn notice allocated by
   // `receiveInbound()` WHILE this side's own send is still in flight used to
   // escape the reject-rollback guard entirely — the notice's
   // `track.turnNumber += 1` was not paired with a `mutationGen` bump, so the
@@ -3694,7 +3694,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   // the notice fires strictly between this call's dispatch and its
   // (later) reject settling.
   it(
-    "issue #222 段階2差し戻し MF-1: 送信中に発火した stale_turn notice の採番は " +
+    "issue #212 段階2差し戻し MF-1: 送信中に発火した stale_turn notice の採番は " +
       "reject rollback で消されない (次 outbound は turn 4)",
     async () => {
       const { tool, settlers, outbound } = makeMultiDeferredAckTool();
@@ -3757,7 +3757,7 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
     },
   );
 
-  // issue #177 review round 3 must-fix: the pending-done gate was
+  // issue #167 review round 3 must-fix: the pending-done gate was
   // registered before `await this.#dispatch(envelope)` but only released
   // from the two branches that assumed dispatch RESOLVED (accepted/
   // rejected) — a thrown/rejected #dispatch() (a transport failure, not a
@@ -3801,14 +3801,14 @@ describe("acceptance と #131 pending injection / reply waiter の整合", () =>
   );
 });
 
-describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
+describe("isConversationAutoAllowed (issue #165, ADR-0044 F2 追補)", () => {
   it("未知の conversation_id は false", () => {
     const { tool } = makeTool("agent-a");
     expect(tool.isConversationAutoAllowed("never-sent", "agent-b")).toBe(false);
   });
 
   it(
-    "issue #175 review round 3 (ふじ M1): idle TTL (24h) を超えた track は " +
+    "issue #165 review round 3 (ふじ M1): idle TTL (24h) を超えた track は " +
       "次の invoke() を待たず、判定そのものが false になる",
     async () => {
       let clock = 0;
@@ -3836,7 +3836,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   );
 
   it(
-    "issue #175 review round 3 (ふじ M1): cap eviction の対象になった track も " +
+    "issue #165 review round 3 (ふじ M1): cap eviction の対象になった track も " +
       "次の invoke() を待たず、判定そのものが false になる",
     async () => {
       let clock = 0;
@@ -3871,7 +3871,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   );
 
   it(
-    "issue #175 review round 4 (ふじ 条件 A/B、M2 brand-new reject の反転): " +
+    "issue #165 review round 4 (ふじ 条件 A/B、M2 brand-new reject の反転): " +
       "unknown_agent reject は (conversation_id, to) いずれの組も " +
       "auto-allow しない(両 peer false)",
     async () => {
@@ -3894,7 +3894,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
         conversation_id: "cid-retarget",
       });
       expect(first.isError).toBe(true);
-      // issue #175 review round 4 (ふじ 条件 A): reject された送信は
+      // issue #165 review round 4 (ふじ 条件 A): reject された送信は
       // autoAllowedPeer を一切書かないため、実際に宛てた peer-x に対して
       // すら whitelist は成立していない — round 1-3 では pre-dispatch
       // 楽観書き込みにより ここが true になっていたが、その書き込み自体が
@@ -3912,7 +3912,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   );
 
   it(
-    "issue #175 review round 3 (内部レビュー、M2 follow-up): 確立済み peer への " +
+    "issue #165 review round 3 (内部レビュー、M2 follow-up): 確立済み peer への " +
       "auto-allow は、別 peer への reject された送信で上書きされない",
     async () => {
       let rejectNext = false;
@@ -3968,7 +3968,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
     },
   );
 
-  // issue #175 review round 4, ふじ round 2 (#211, S1): the preceding two
+  // issue #165 review round 4, ふじ round 2 (#201, S1): the preceding two
   // tests only exercise "accepted establishes" and "reject never touches" —
   // neither one pins condition A's OWN defining property, that a SECOND
   // accepted ack on the same conversation_id unconditionally REBINDS
@@ -3979,7 +3979,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   // tested per that instruction (see conversation record): with `=` changed
   // to `??=`, ONLY this test fails.
   it(
-    "issue #175 review round 4 (ふじ round 2, S1): 2 度目の accepted ack " +
+    "issue #165 review round 4 (ふじ round 2, S1): 2 度目の accepted ack " +
       "(server restart 後の別 peer での再確立を想定) は autoAllowedPeer を " +
       "無条件に rebind する — sticky-first ではない",
     async () => {
@@ -4028,7 +4028,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   );
 
   it(
-    "issue #175 review round 3 (内部レビュー、round 2 follow-up): typo で " +
+    "issue #165 review round 3 (内部レビュー、round 2 follow-up): typo で " +
       "reject された blank track の 1 回目送信は、訂正した 2 回目送信の " +
       "auto-allow を永久に阻害しない",
     async () => {
@@ -4168,7 +4168,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
   });
 });
 
-// issue #175 review round 4 (ふじ design-review approve, #211 comment
+// issue #165 review round 4 (ふじ design-review approve, #201 comment
 // 2719 条件 B): an `unknown` acceptance (ack never arrived — delivery
 // unconfirmed) must never promote a (conversation_id, to) pair into the
 // whitelist. Only `accepted` may. こはく/あお's provisional stance,
@@ -4179,7 +4179,7 @@ describe("isConversationAutoAllowed (issue #175, ADR-0044 F2 追補)", () => {
 // persists.
 describe(
   "isConversationAutoAllowed — unknown acceptance は whitelist へ " +
-    "昇格しない (issue #175 review round 4, ふじ 条件 B)",
+    "昇格しない (issue #165 review round 4, ふじ 条件 B)",
   () => {
     it("brand-new conversation への unknown ack は whitelist を確立しない", async () => {
       const tool = new InterAgentTool({
@@ -4306,13 +4306,13 @@ describe(
   },
 );
 
-// issue #175 review round 3 (ふじ M3, gitea issue #211): #211's race —
+// issue #165 review round 3 (ふじ M3, issue #201): #201's race —
 // receiveInbound() legitimately mutating a track while a non-`done`
-// invoke() is still awaiting #dispatch() — predates #175. Round 3 closed
+// invoke() is still awaiting #dispatch() — predates #165. Round 3 closed
 // it for the `closed`/`turnNumber` fields via the `mutationGen` guard on
 // the reject-cleanup branch (test (a) below, and the C1/C2/C3/C4/C5
 // mutation tests further down). Round 4 (ふじ design-review approve,
-// #211 comment 2719 条件 A) additionally closed a SEPARATE
+// #201 comment 2719 条件 A) additionally closed a SEPARATE
 // permission-bypass window round 3 had reintroduced specifically for
 // `autoAllowedPeer` — by moving that field's write from an optimistic
 // pre-dispatch guess (preserved across resets) to "written only on a
@@ -4321,7 +4321,7 @@ describe(
 // is nothing left for the race to leak past (test (b) below, now
 // asserting the inverse of round 3's expectation).
 describe(
-  "issue #175 review round 3 (ふじ M3, #211): 非 done 送信の dispatch 中 " +
+  "issue #165 review round 3 (ふじ M3, #201): 非 done 送信の dispatch 中 " +
     "race から permission bypass を防ぐ",
   () => {
     function makeDeferredAckTool(agentId: string): {
@@ -4425,7 +4425,7 @@ describe(
       },
     );
 
-    // ふじ regression (b) — issue #175 review round 4 (ふじ 条件 A、#211
+    // ふじ regression (b) — issue #165 review round 4 (ふじ 条件 A、#201
     // M3 regression (b) の反転) で意図的に反転: round 3 の設計では reject
     // された送信でも autoAllowedPeer が pre-dispatch 楽観書き込みのまま
     // 生き残っていたため、ここは true だった。round 4 では reject が
@@ -4467,7 +4467,7 @@ describe(
       },
     );
 
-    // issue #175 review round 4 (ふじ 条件 C, #211 comment 2719): 5 本の
+    // issue #165 review round 4 (ふじ 条件 C, #201 comment 2719): 5 本の
     // mutation test のうち、C3 は上の "ack 保留中の terminal inbound..."
     // テストが兼ねる。以下は残り 4 本 (C1/C2/C4/C5)。いずれも
     // `mutationGen` の加算条件 (turnNumber / remoteDone / closed の実変化)
@@ -4668,7 +4668,7 @@ describe(
         });
         // invoke() 自身の楽観的な turnNumber+=1 (0→1) により、
         // turn_number=1 の inbound はこの時点で duplicate/stale 扱いになる。
-        // issue #222 段階2差し戻し MF-1 (ふじ) 後、通常の stale duplicate は
+        // issue #212 段階2差し戻し MF-1 (ふじ) 後、通常の stale duplicate は
         // stale_turn notice を採番し mutationGen を bump するようになった
         // (その振る舞いは上の MF-1 専用テストが pin する) — この C5 テストは
         // 「stale delivery そのものが mutationGen に触れない no-op の場合」
@@ -4727,7 +4727,7 @@ describe(
   },
 );
 
-// issue #177 review M4 (AC13): two independent InterAgentTool instances
+// issue #167 review M4 (AC13): two independent InterAgentTool instances
 // wired directly to each other — the routing a real server would do,
 // without a network or process boundary. This proves the CROSS-WRAPPER
 // termination behaviour AC13 cares about (does the exchange actually
@@ -4738,7 +4738,7 @@ describe(
 // test/inter_agent_lifecycle_glue.test.ts) separately prove each
 // engine's host wiring respects the same disposition contract this test
 // exercises.
-describe("issue #177 review M4: 2-agent in-process E2E (AC13)", () => {
+describe("issue #167 review M4: 2-agent in-process E2E (AC13)", () => {
   function makeAgent(
     agentId: string,
     outbound: Envelope[],
@@ -4828,7 +4828,7 @@ describe("issue #177 review M4: 2-agent in-process E2E (AC13)", () => {
 
     // B が事前に(想定外に)もう 1 ターン多く送っていた場合の遅延到着を
     // 模す — turn_number は STALE ではない(新しい)が、A はもう
-    // terminal。mode は "terminal" のまま、かつ issue #221 direction 1
+    // terminal。mode は "terminal" のまま、かつ issue #211 direction 1
     // により inject も false(track は更新されるが model は起こさない —
     // adapter-level glue test の "AC8" ケースと同じ契約)。
     const lateFresh = inboundEnvelope("cnv-e2e-late", "inform");
@@ -4839,16 +4839,16 @@ describe("issue #177 review M4: 2-agent in-process E2E (AC13)", () => {
     expect(lateDisposition.inject).toBe(false);
     expect(lateDisposition.mode).toBe("terminal");
 
-    // terminal は receiveInbound() 自体が inject: false を返す(issue #221
+    // terminal は receiveInbound() 自体が inject: false を返す(issue #211
     // direction 1)ので、A 側からの追加 send は起きない — 実際に
     // aOutbound は増えていない。
     expect(aOutbound).toHaveLength(1);
   });
 });
 
-// issue #222 段階2 (受け入れ条件3): 2-agent in-process E2E, same style as
+// issue #212 段階2 (受け入れ条件3): 2-agent in-process E2E, same style as
 // AC13 above. Desyncs B's track using the `unknown`-acceptance gap — the
-// ONE residual desync path issue #222 explicitly does NOT close (段階1's
+// ONE residual desync path issue #212 explicitly does NOT close (段階1's
 // rollback fix only covers `rejected`; an `unknown` ack means delivery is
 // genuinely unconfirmed, so rolling back risks a real double-spend if the
 // send actually landed — see `invoke()`'s own comment on why `unknown` is
@@ -4857,7 +4857,7 @@ describe("issue #177 review M4: 2-agent in-process E2E (AC13)", () => {
 // side's own track via its own earlier unrolled-back send, then collided
 // with the peer's legitimate next turn — exactly reproduced here, just via
 // the one gap 段階1 could not close rather than the one it did.
-describe("issue #222 段階2: stale drop 時に stale_turn notice を送信側へ返す (受け入れ条件3)", () => {
+describe("issue #212 段階2: stale drop 時に stale_turn notice を送信側へ返す (受け入れ条件3)", () => {
   it("stale drop が発生したとき、送信側へ payload.error.code=stale_turn が届き、track が再同期される", async () => {
     const aOutbound: Envelope[] = [];
     const bOutbound: Envelope[] = [];
@@ -4906,7 +4906,7 @@ describe("issue #222 段階2: stale drop 時に stale_turn notice を送信側�
     expect((await a.receiveInbound(bOutbound[0]!)).inject).toBe(true);
 
     // 3. B attempts turn 3, but its ack is `unknown` (lost/timeout) — B's
-    // OWN track still advances to 3 regardless (issue #222's documented,
+    // OWN track still advances to 3 regardless (issue #212's documented,
     // deliberately unfixed residual). Simulate it NEVER actually reaching
     // A: bOutbound[1] is never forwarded to a.receiveInbound().
     const bTurn3 = await b.invoke({

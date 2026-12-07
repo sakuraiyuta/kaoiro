@@ -49,7 +49,7 @@ function inboundEnvelope(deliverySeq: number, turnNumber = 1): Envelope {
   } as unknown as Envelope;
 }
 
-describe("Claude CLI delivery composition (issue #247)", () => {
+describe("Claude CLI delivery composition (issue #237)", () => {
   it.each(["ceiling off", "no mode echo"] as const)("keeps legacy peer root scheduling when %s", async scenario => {
     if (scenario === "no mode echo") vi.stubEnv("KAOIRO_CLAUDE_PHASE2_DELIVERY", "1");
     else vi.stubEnv("KAOIRO_CLAUDE_PHASE2_DELIVERY", "0");
