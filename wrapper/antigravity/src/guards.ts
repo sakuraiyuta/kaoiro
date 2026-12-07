@@ -14,7 +14,7 @@ export type GuardResult =
   | { kind: "deny"; reason: string }
   | { kind: "failed"; failure: GuardFailure };
 
-export type GuardFailure = "spawn_error" | "exit" | "malformed" | "timeout" | "aborted";
+export type GuardFailure = "spawn_error" | "input" | "exit" | "malformed" | "timeout" | "aborted";
 
 /** The first deny of a guard list; `failure` is set when the guard failed. */
 export interface GuardDenial {
@@ -30,7 +30,6 @@ export interface GuardSpawnOptions {
 }
 
 const MAX_STDOUT_BYTES = 64 * 1024;
-const MAX_REASON_LENGTH = 512;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,6 +61,7 @@ export function runGuard(
     let bytes = 0;
     let timer: NodeJS.Timeout | undefined;
     let child: ChildProcess | undefined;
+    let delivered = false;
     const finish = (result: GuardResult, kill: boolean): void => {
       if (settled) return;
       settled = true;
@@ -88,7 +88,8 @@ export function runGuard(
     options.signal?.addEventListener("abort", onAbort, { once: true });
     timer = setTimeout(() => finish({ kind: "failed", failure: "timeout" }, true), guard.timeout_seconds * 1000);
     spawned.once("error", () => finish({ kind: "failed", failure: "spawn_error" }, true));
-    spawned.stdin.on("error", () => {});
+    // A payload the guard did not receive cannot make its silence an answer.
+    spawned.stdin.on("error", () => finish({ kind: "failed", failure: "input" }, true));
     spawned.stderr.resume();
     spawned.stdout.setEncoding("utf8");
     spawned.stdout.on("data", (chunk: string) => {
@@ -96,8 +97,8 @@ export function runGuard(
       if (bytes > MAX_STDOUT_BYTES) finish({ kind: "failed", failure: "malformed" }, true);
       else stdout += chunk;
     });
-    spawned.once("close", (code) => finish(classifyGuardOutput(code, stdout), false));
-    spawned.stdin.end(JSON.stringify(payload));
+    spawned.once("close", (code) => finish(delivered ? classifyGuardOutput(code, stdout) : { kind: "failed", failure: "input" }, false));
+    spawned.stdin.end(JSON.stringify(payload), (error?: Error | null) => { if (!error) delivered = true; });
   });
 }
 
@@ -113,12 +114,10 @@ export function guardPayload(payload: Record<string, unknown>): Record<string, u
   };
 }
 
-function bounded(text: string): string {
-  return text.length > MAX_REASON_LENGTH ? `${text.slice(0, MAX_REASON_LENGTH)}…` : text;
-}
-
 /** Runs the guards in order until one denies. `allow` and empty output are
- *  no opinion; every failure denies. */
+ *  no opinion; every failure denies. The reason is fixed: agy copies the
+ *  hook's reason into ACP text, which reaches kaoiro's tool-result log, and a
+ *  guard's own reason can quote the input it blocks. */
 export async function runGuards(
   guards: readonly AntigravityPreToolUseGuard[],
   payload: Record<string, unknown>,
@@ -129,10 +128,10 @@ export async function runGuards(
   for (const guard of guards) {
     const result = await runGuard(guard, input, options);
     if (result.kind === "deny") {
-      return { guard: guard.hook_name, reason: bounded(`guard ${guard.hook_name}: ${result.reason || "denied"}`) };
+      return { guard: guard.hook_name, reason: `kaoiro: guard ${guard.hook_name} denied` };
     }
     if (result.kind === "failed") {
-      return { guard: guard.hook_name, reason: `guard ${guard.hook_name} failed: ${result.failure}`, failure: result.failure };
+      return { guard: guard.hook_name, reason: `kaoiro: guard ${guard.hook_name} failed: ${result.failure}`, failure: result.failure };
     }
   }
   return null;

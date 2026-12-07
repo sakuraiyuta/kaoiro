@@ -23,10 +23,11 @@ interface Recorded {
   ends: { error?: { detail?: string } }[];
   faults: unknown[];
   denied: Record<string, unknown>[];
+  logs: unknown[];
 }
 
 function setup(guards: NonNullable<WrapperConfig["antigravity_pre_tool_use_guards"]>): Recorded {
-  const recorded = { ends: [], faults: [], denied: [] } as unknown as Recorded;
+  const recorded = { ends: [], faults: [], denied: [], logs: [] } as unknown as Recorded;
   recorded.test = createTestHost({
     agent_id: "a1",
     persona: { id: "p", name: "P", sprite_set: "p" },
@@ -38,6 +39,7 @@ function setup(guards: NonNullable<WrapperConfig["antigravity_pre_tool_use_guard
     antigravity_pre_tool_use_guards: guards,
   } as WrapperConfig, {
     onState: () => {},
+    onLog: (envelope) => recorded.logs.push(envelope),
     onTurnEnd: (info) => recorded.ends.push(info as never),
     onGateFault: (info) => recorded.faults.push(info),
     onGuardDenied: (info) => recorded.denied.push(info),
@@ -86,14 +88,24 @@ describe("AntigravityHost: operator guards run by kaoiro's hook (issue #1427)", 
     const agy = await prompted(r);
     const args = { CommandLine: SELF_TEST_COMMAND };
     agy.toolCall("c1", "run_command", args);
-    await expect(hook(agy, "c1", "run_command", args)).resolves.toEqual({ decision: "deny", reason: `guard op: ${GUARD_REASON}` });
-    agy.toolDone("c1", "run_command", args, "failed");
+    const answer = await hook(agy, "c1", "run_command", args);
+    expect(answer).toEqual({ decision: "deny", reason: "kaoiro: guard op denied" });
+    // agy copies the hook's reason into the failed call's text (measured),
+    // which kaoiro logs as the tool result: the guard's reason never gets there.
+    agy.update({
+      sessionUpdate: "tool_call_update", toolCallId: "c1", name: "run_command", status: "failed", rawInput: args,
+      content: [{ type: "content", content: { type: "text", text: `tool call denied by pre-tool hook: ${"reason" in answer ? answer.reason : ""}` } }],
+    });
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(r.faults).toEqual([]);
     expect(r.ends[0]!.error).toBeUndefined();
     expect(r.denied).toEqual([{ guard: "op" }]);
+    const logged = JSON.stringify([r.logs, r.denied, r.ends]);
+    expect(logged).toContain("tool call denied by pre-tool hook: kaoiro: guard op denied");
+    expect(logged).not.toContain(GUARD_REASON);
+    expect(logged).not.toContain("op-guard");
   });
 
   it("a guard with no opinion still leaves kaoiro's own deny in force", async () => {
@@ -122,7 +134,7 @@ touch ${flag}; printf '{"decision":"deny","reason":"op-guard (secret): x"}'
     const r = setup([guardConfig(guard)]);
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r);
-    await expect(hook(agy, "c1", "read_file", { Path: "a" })).resolves.toEqual({ decision: "deny", reason: "guard op failed: exit" });
+    await expect(hook(agy, "c1", "read_file", { Path: "a" })).resolves.toEqual({ decision: "deny", reason: "kaoiro: guard op failed: exit" });
     expect(r.denied).toEqual([{ guard: "op", failure: "exit" }]);
   });
 

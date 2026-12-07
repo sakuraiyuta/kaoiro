@@ -242,7 +242,8 @@ export function parsePreToolUseGuards(
     if (command.includes("\0") || !isAbsolute(command)) {
       throw new ConfigError(`${at}.command must be an absolute path without NUL`);
     }
-    const timeout = entry.timeout_seconds ?? 10;
+    // Only an absent key gets the default; a present null is invalid.
+    const timeout = entry.timeout_seconds === undefined ? 10 : entry.timeout_seconds;
     if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > 30) {
       throw new ConfigError(`${at}.timeout_seconds must be an integer from 1 through 30`);
     }

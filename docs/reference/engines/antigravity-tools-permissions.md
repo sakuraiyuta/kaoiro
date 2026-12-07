@@ -210,7 +210,10 @@ launch shapes):
   counts as enabled.
 - **Hook protocol.** The hook reads the payload on stdin, adds the gate
   nonce, sends it as one JSON line to the gate socket and prints the answer.
-  The gate reads only these fields:
+  To identify and decide the call, the gate reads only these fields. When
+  operator guards are configured, the rest of agy's payload (everything but
+  the nonce) is also handed to them, as
+  [Operator guards](#operator-guards) describes:
 
 ```jsonc
 // PreToolUse: toolCall.id is the ACP toolCallId, conversationId the session ID (measured)
@@ -278,17 +281,19 @@ own.
   | Guard result | Decision |
   |---|---|
   | exit 0 and zero bytes on stdout | no opinion; the next guard, then kaoiro's own gate |
-  | `{"decision":"deny","reason":r}`, any exit code | deny, reason `guard <hook_name>: r` (at most 512 characters) |
+  | `{"decision":"deny","reason":r}`, any exit code | deny, reason `kaoiro: guard <hook_name> denied` |
   | `{"decision":"allow"}` with exit 0 | no opinion; a guard cannot override kaoiro's own deny or ask |
-  | exit 2 with no JSON | deny, reason `guard <hook_name>: denied` |
-  | another exit code, other output (whitespace included), a spawn error | deny, reason `guard <hook_name> failed: exit`, `malformed` or `spawn_error` |
-  | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `guard <hook_name> failed: timeout` |
+  | exit 2 with no JSON | deny, reason `kaoiro: guard <hook_name> denied` |
+  | another exit code, other output (whitespace included), a spawn error, or a payload not fully written to its stdin | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed`, `spawn_error` or `input` |
+  | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `kaoiro: guard <hook_name> failed: timeout` |
 
   The first deny stops the remaining guards. A deny writes a
   `guard_denied` lifecycle record
-  ([lifecycle records](antigravity-events.md)). kaoiro's records never carry
-  the tool arguments, the guard's output or its reason: a guard can be
-  looking at the secret it blocks.
+  ([lifecycle records](antigravity-events.md)). The guard's own reason is
+  never passed on: `agy` copies the hook's reason into the failed call's ACP
+  text (measured), which kaoiro logs as the tool result, and a guard's reason
+  can quote the input it blocks. kaoiro's records never carry the tool
+  arguments or the guard's output either.
 - **Self-test.** Before every spawn, after the hook list check, each guard
   gets two envelopes shaped like a live hook payload: `toolCall.name`
   `run_command` and `toolCall.args.CommandLine` set to its

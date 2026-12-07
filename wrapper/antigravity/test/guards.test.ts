@@ -79,6 +79,14 @@ describe("runGuard: the result table (issue #1427)", () => {
     await expect(result).resolves.toEqual({ kind: "failed", failure: "aborted" });
   });
 
+  it("a payload the guard did not take is a failure, not silence (M3)", async () => {
+    const dir = scratch();
+    // Larger than a pipe buffer; the guard exits 0 with no output, unread.
+    const payload = { blob: "x".repeat(1024 * 1024) };
+    await expect(runGuard(guardConfig(script(dir, "deaf.sh", "#!/bin/sh\nexit 0\n")), payload, spawnOptions()))
+      .resolves.toEqual({ kind: "failed", failure: "input" });
+  });
+
   it("writes the payload to stdin as JSON", async () => {
     const dir = scratch();
     const log = join(dir, "stdin");
@@ -97,7 +105,7 @@ describe("runGuards", () => {
       guardConfig(sh(dir, `printf '{"decision":"deny","reason":"no"}'`), { hook_name: "second" }),
       guardConfig(sh(dir, `touch ${marker}`), { hook_name: "third" }),
     ];
-    await expect(runGuards(guards, {}, spawnOptions())).resolves.toEqual({ guard: "second", reason: "guard second: no" });
+    await expect(runGuards(guards, {}, spawnOptions())).resolves.toEqual({ guard: "second", reason: "kaoiro: guard second denied" });
     expect(existsSync(marker)).toBe(false);
   });
 
@@ -107,17 +115,15 @@ describe("runGuards", () => {
     await expect(runGuards([allow], {}, spawnOptions())).resolves.toBeNull();
     const broken = guardConfig(sh(dir, "exit 7"), { hook_name: "b" });
     await expect(runGuards([allow, broken], {}, spawnOptions()))
-      .resolves.toEqual({ guard: "b", reason: "guard b failed: exit", failure: "exit" });
+      .resolves.toEqual({ guard: "b", reason: "kaoiro: guard b failed: exit", failure: "exit" });
     await expect(runGuards([guardConfig(sh(dir, "exit 2"), { hook_name: "c" })], {}, spawnOptions()))
-      .resolves.toEqual({ guard: "c", reason: "guard c: denied" });
+      .resolves.toEqual({ guard: "c", reason: "kaoiro: guard c denied" });
   });
 
-  it("bounds a long reason", async () => {
+  it("never passes the guard's own reason on", async () => {
     const dir = scratch();
-    const long = "x".repeat(2_000);
-    const denial = await runGuards([guardConfig(sh(dir, `printf '{"decision":"deny","reason":"${long}"}'`))], {}, spawnOptions());
-    expect(denial!.reason.length).toBeLessThanOrEqual(513);
-    expect(denial!.reason.startsWith("guard op: xxx")).toBe(true);
+    const denial = await runGuards([guardConfig(sh(dir, `printf '{"decision":"deny","reason":"SECRET-MARKER-41"}'`))], {}, spawnOptions());
+    expect(denial).toEqual({ guard: "op", reason: "kaoiro: guard op denied" });
   });
 
   it("returns null without spawning when no guard is configured", async () => {
@@ -157,7 +163,7 @@ describe("runGuards", () => {
     const guard = guardConfig(standIn(dir, "op"));
     await expect(runGuard(guard, payload, spawnOptions())).resolves.toEqual({ kind: "empty" });
     await expect(runGuards([guard], payload, spawnOptions()))
-      .resolves.toEqual({ guard: "op", reason: `guard op: ${GUARD_REASON}` });
+      .resolves.toEqual({ guard: "op", reason: "kaoiro: guard op denied" });
   });
 });
 

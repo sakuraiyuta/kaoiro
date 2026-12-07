@@ -185,6 +185,7 @@ describe("parseConfig", () => {
       ["timeout 0", [{ ...guard, timeout_seconds: 0 }]],
       ["timeout 31", [{ ...guard, timeout_seconds: 31 }]],
       ["a fractional timeout", [{ ...guard, timeout_seconds: 1.5 }]],
+      ["a null timeout", [{ ...guard, timeout_seconds: null }]],
       ["a missing self_test_command", [{ ...guard, self_test_command: undefined }]],
       ["an empty self_test_reason_prefix", [{ ...guard, self_test_reason_prefix: " " }]],
     ])("rejects %s", (_label, value) => {
