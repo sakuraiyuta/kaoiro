@@ -45,7 +45,9 @@ the trace checker to recognize it and the suite policy to reject it. Missing
 or empty traces and tracer failures fail the job. This observation covers
 connect attempts by descendants during the wrapper test command; it does not
 claim to detect DNS lookups or establish whether a provider call occurred. The
-trace check uses no hostname allowlist.
+trace check uses no hostname allowlist. Before tracing, the checker runs a
+synthetic self-test for `strace`'s split unfinished/resumed `connect` lines,
+matching each pair by process ID.
 
 A child started through the boundary carries an internal marker. It keeps
 the environment it was given, including fixture tokens and owned pointers,
