@@ -95,6 +95,7 @@ describe("CodexHost state_change deduplication (issue #632)", () => {
         revision: 1,
         status: "pending",
         requested: requested.requested,
+        constraints: { approval: "never", enforcement: "os" },
       },
     });
     expect(f.states).toHaveLength(afterFirstNull + 1);
@@ -109,6 +110,7 @@ describe("CodexHost state_change deduplication (issue #632)", () => {
         revision: 1,
         status: "pending",
         requested: requested.requested,
+        constraints: { approval: "never", enforcement: "os" },
       },
     });
     expect(f.states).toHaveLength(afterFirstNull + 1);

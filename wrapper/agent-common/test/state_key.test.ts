@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
 import { canonicalJson, stateChangeKey, type Envelope } from "../src/index.js";
 
