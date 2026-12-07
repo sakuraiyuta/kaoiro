@@ -374,6 +374,19 @@ settings (phase-34 Stage B6, issue #292).
   project sign-in only after selecting a Cloud project with Pay As You Go.
   Personal sign-in requires the subscriber's own CLI profile and refuses
   `AGY_ADC_AUTH=true` or a nonempty `GOOGLE_APPLICATION_CREDENTIALS`.
+  At startup the runner extracts `AGY_ADC_AUTH` and
+  `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and injects
+  them only into Antigravity processes (the Antigravity wrapper, `agy`, and
+  tools `agy` runs); other wrappers and non-Antigravity probes do not inherit
+  either variable. This stops environment-based ADC discovery by other
+  engines, does not prevent default-location lookup when
+  `~/.config/gcloud/application_default_credentials.json` exists under the
+  runner home, and is not a same-OS-user confidentiality boundary (credential
+  files and `/proc/<pid>/environ` on Linux remain readable to that user).
+  When avoiding default-location lookup by other agents, prefer an explicit
+  `GOOGLE_APPLICATION_CREDENTIALS` path outside the default ADC location with
+  the runner home's user ADC file absent (a recommendation, not an
+  access-control guarantee).
   See [authentication setup](../../operations/runner-install.md#antigravity-authentication).
 - `cli_path` is an optional absolute path to `agy`. It is used unchanged for
   the model probe, hook registration, and every Antigravity turn. When it is

@@ -50,10 +50,17 @@ export function antigravityAuthProblem(
   }
 }
 
+export const ANTIGRAVITY_ADC_ENV_NAMES = [
+  "AGY_ADC_AUTH",
+  "GOOGLE_APPLICATION_CREDENTIALS",
+] as const;
+
+/** Extracts the two Antigravity ADC variables from `env` and deletes them in
+ *  place so only explicit Antigravity call sites inherit them (issue #1244). */
 export function takeAntigravityEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const saved: NodeJS.ProcessEnv = {};
-  for (const name of ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"]) {
-    if (Object.hasOwn(env, name)) saved[name] = env[name];
+  for (const name of ANTIGRAVITY_ADC_ENV_NAMES) {
+    if (env[name] !== undefined) saved[name] = env[name];
     delete env[name];
   }
   return saved;

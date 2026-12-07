@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunnerLinkOptions } from "../src/transport.js";
 import * as runnerConfig from "../src/config.js";
 import { runRunnerCli } from "../src/runner-cli.js";
@@ -109,8 +109,20 @@ async function wrapperConfigPath(
 
 describe("runner CLI Antigravity config wiring", () => {
   let root: string | undefined;
+  let savedAdc: { agy: string | undefined; gac: string | undefined };
+
+  beforeEach(() => {
+    savedAdc = {
+      agy: process.env.AGY_ADC_AUTH,
+      gac: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+    };
+  });
 
   afterEach(() => {
+    if (savedAdc.agy === undefined) delete process.env.AGY_ADC_AUTH;
+    else process.env.AGY_ADC_AUTH = savedAdc.agy;
+    if (savedAdc.gac === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    else process.env.GOOGLE_APPLICATION_CREDENTIALS = savedAdc.gac;
     if (root !== undefined) rmSync(root, { force: true, recursive: true });
     root = undefined;
   });
@@ -523,6 +535,150 @@ esac
       expect(snapshot.length).toBeGreaterThan(1);
       link!.spawn({ ...spawnPayload("test.other"), engine: "claude-code", cwd: root });
       expect(launch).toHaveBeenCalledTimes(1);
+    } finally {
+      runtime?.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("retains ADC env for post-startup auth checks and live credential file checks while keeping process.env clean", async () => {
+    root = mkdtempSync(join(tmpdir(), "runner-adc-live-"));
+    const executable = join(root, "agy");
+    writeFileSync(executable, `#!/bin/sh
+case "$1" in
+  --version) printf 'agy-%s\\n' "\${AGY_ADC_AUTH:-absent}" ;;
+  models) printf 'fixture-model\\tFixture Model\\n' ;;
+esac
+`);
+    chmodSync(executable, 0o700);
+    const credentials = join(root, "adc-fixture");
+    writeFileSync(credentials, "fixture");
+    vi.stubEnv("HOME", root);
+    vi.stubEnv("GEMINI_API_KEY", "");
+    vi.stubEnv("AGY_ADC_AUTH", "true");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", credentials);
+    const configPath = join(root, "runner.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      host_id: "adc-live",
+      server_url: "ws://runner.invalid/runner",
+      cwd_allowlist: [root],
+      capabilities: ["antigravity", "claude-code"],
+      antigravity: { auth: "google-cloud-adc", cli_path: executable },
+    }));
+    let link: FakeRunnerLink | undefined;
+    const launch = vi.fn(() => new FakeChild());
+    const runtime = await runRunnerCli({
+      createRunnerLink: (_url, _host, options) => (link = new FakeRunnerLink(options)),
+      makeLauncher: () => launch,
+      installSignalHandlers: false,
+    }, [configPath]);
+    try {
+      expect(Object.hasOwn(process.env, "AGY_ADC_AUTH")).toBe(false);
+      expect(Object.hasOwn(process.env, "GOOGLE_APPLICATION_CREDENTIALS")).toBe(false);
+      expect(link!.initialRegister.antigravity_cli_version).toBe("agy-true");
+      const agy = link!.initialRegister.engines!.find((e) => e.id === "antigravity");
+      expect(agy?.models).toContainEqual({ value: "fixture-model", display_name: "Fixture Model" });
+
+      link!.spawn({ ...spawnPayload("adc-live.agy-1"), cwd: root });
+      expect(launch).toHaveBeenCalledTimes(1);
+
+      // Auth check still inspects the current credential file on every launch.
+      rmSync(credentials);
+      link!.spawn({ ...spawnPayload("adc-live.agy-2"), cwd: root });
+      expect(launch).toHaveBeenCalledTimes(1);
+      expect(link!.sendSpawnResult).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: false, reason: "engine_auth_unsupported" }),
+      );
+    } finally {
+      runtime?.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    { label: "absent", agy: undefined, gac: undefined },
+    { label: "empty", agy: "", gac: "" },
+    { label: "present", agy: "fixture-flag", gac: "fixture-path" },
+  ])("preserves $label ADC inputs verbatim for Antigravity and omits them for Claude", async (scenario) => {
+    root = mkdtempSync(join(tmpdir(), "runner-adc-shape-"));
+    const capture = join(root, "capture.cjs");
+    const observed = join(root, "observed.json");
+    writeFileSync(capture, `const fs = require("node:fs");
+const cfg = JSON.parse(fs.readFileSync(process.argv.at(-1), "utf8"));
+const entry = {
+  agentId: cfg.agent_id,
+  engine: process.argv[3],
+  hasAgy: Object.hasOwn(process.env, "AGY_ADC_AUTH"),
+  agy: process.env.AGY_ADC_AUTH ?? null,
+  hasGac: Object.hasOwn(process.env, "GOOGLE_APPLICATION_CREDENTIALS"),
+  gac: process.env.GOOGLE_APPLICATION_CREDENTIALS ?? null,
+  unrelated: process.env.KAOIRO_TEST_UNRELATED_SHAPE ?? null,
+};
+fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(entry) + "\\n");
+`);
+    if (scenario.agy === undefined) delete process.env.AGY_ADC_AUTH;
+    else process.env.AGY_ADC_AUTH = scenario.agy;
+    if (scenario.gac === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    else process.env.GOOGLE_APPLICATION_CREDENTIALS = scenario.gac;
+    vi.stubEnv("HOME", root);
+    vi.stubEnv("GEMINI_API_KEY", "");
+    vi.stubEnv("KAOIRO_TEST_UNRELATED_SHAPE", "preserved");
+    const configPath = join(root, "runner.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      host_id: "adc-shape",
+      server_url: "ws://runner.invalid/runner",
+      cwd_allowlist: [root],
+      capabilities: ["antigravity", "claude-code"],
+      antigravity: { auth: "google-cloud-sign-in" },
+    }));
+    const { makeLauncher } = await import("../src/spawn.js");
+    let link: FakeRunnerLink | undefined;
+    const runtime = await runRunnerCli({
+      resolveAgyExecutable: () => ({ ok: true, path: process.execPath }),
+      resolveAntigravityCatalog: async () => [],
+      resolveAgyVersion: async () => null,
+      createRunnerLink: (_url, _host, options) => (link = new FakeRunnerLink(options)),
+      makeLauncher: (_cmd, external, agyEnv) => makeLauncher([process.execPath, capture], external, agyEnv),
+      installSignalHandlers: false,
+    }, [configPath]);
+    try {
+      link!.spawn({ ...spawnPayload("adc-shape.agy"), cwd: root, engine: "antigravity" });
+      link!.spawn({
+        ...spawnPayload("adc-shape.agy-restore"), cwd: root,
+        engine: "antigravity", apply_resume_snapshot: true,
+      });
+      link!.spawn({ ...spawnPayload("adc-shape.claude"), cwd: root, engine: "claude-code" });
+      const expectedIds = ["adc-shape.agy", "adc-shape.agy-restore", "adc-shape.claude"];
+      await vi.waitFor(() => {
+        const rows = readFileSync(observed, "utf8").trim().split("\n").filter(Boolean)
+          .map((line) => JSON.parse(line) as { agentId: string });
+        expect(expectedIds.filter((id) => !rows.some((row) => row.agentId === id))).toEqual([]);
+      }, { timeout: 2_000 });
+      const byAgent = new Map(
+        readFileSync(observed, "utf8").trim().split("\n").filter(Boolean)
+          .map((line) => JSON.parse(line) as Record<string, unknown>)
+          .map((row) => [String(row.agentId), row]),
+      );
+      for (const id of ["adc-shape.agy", "adc-shape.agy-restore"]) {
+        expect(byAgent.get(id)).toEqual({
+          agentId: id,
+          engine: "antigravity",
+          hasAgy: scenario.agy !== undefined,
+          agy: scenario.agy ?? null,
+          hasGac: scenario.gac !== undefined,
+          gac: scenario.gac ?? null,
+          unrelated: "preserved",
+        });
+      }
+      expect(byAgent.get("adc-shape.claude")).toEqual({
+        agentId: "adc-shape.claude",
+        engine: "claude-code",
+        hasAgy: false,
+        agy: null,
+        hasGac: false,
+        gac: null,
+        unrelated: "preserved",
+      });
     } finally {
       runtime?.close();
       vi.unstubAllEnvs();

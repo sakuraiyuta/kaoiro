@@ -19,13 +19,13 @@ interface AgyModelsResult {
 export type RunAgyModels = (
   path: string,
   timeoutMs: number,
-  env: NodeJS.ProcessEnv,
+  env?: NodeJS.ProcessEnv,
 ) => Promise<AgyModelsResult>;
 
 function runAgyModels(
   path: string,
   timeoutMs: number,
-  env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<AgyModelsResult> {
   return new Promise((resolve, reject) => {
     execFile(
@@ -59,7 +59,7 @@ export async function resolveAntigravityCatalog(
   executable: AgyExecutableResolution,
   probeTimeoutMs: number = DEFAULT_AGY_PROBE_TIMEOUT_MS,
   runModels: RunAgyModels = runAgyModels,
-  env: NodeJS.ProcessEnv = process.env,
+  env?: NodeJS.ProcessEnv,
 ): Promise<EngineModelInfo[]> {
   if (!executable.ok) {
     process.stderr.write(
@@ -70,7 +70,9 @@ export async function resolveAntigravityCatalog(
   }
   let stdout: string;
   try {
-    ({ stdout } = await runModels(executable.path, probeTimeoutMs, env));
+    ({ stdout } = env === undefined
+      ? await runModels(executable.path, probeTimeoutMs)
+      : await runModels(executable.path, probeTimeoutMs, env));
   } catch {
     process.stderr.write(
       "runner: warn — antigravity `agy models` probe failed; " +

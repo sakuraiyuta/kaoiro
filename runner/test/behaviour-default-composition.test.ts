@@ -603,6 +603,7 @@ const CREDENTIAL_NAMES = [
   "KAOIRO_LAUNCHER_RUNNER_TOKENS",
 ];
 const ADC_NAMES = ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"];
+const UNRELATED_ENV = "KAOIRO_TEST_UNRELATED_ENV";
 const PLANTED_TOKEN = "fixture-runner-credential-not-a-secret";
 const RECORDS_ENV = "KAOIRO_TEST_CHILD_RECORDS";
 
@@ -619,8 +620,9 @@ if (isMainThread) {
   const role = process.argv.slice(2, 5).join(" ");
   const present = ${JSON.stringify(CREDENTIAL_NAMES)}.filter((name) => Object.hasOwn(process.env, name));
   const adc = ${JSON.stringify(ADC_NAMES)}.filter((name) => Object.hasOwn(process.env, name));
+  const unrelated = process.env.${UNRELATED_ENV} === "keep-me";
   const file = path.join(process.env.${RECORDS_ENV}, String(process.pid));
-  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present, adc }));
+  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present, adc, unrelated }));
   fs.renameSync(file + ".tmp", file + ".json");
   // The runner keeps running; a wrapper or a probe stops before its own code.
   if (!role.startsWith("runner ")) process.exit(0);
@@ -638,7 +640,9 @@ adc=
 for name in ${ADC_NAMES.join(" ")}; do
   eval "[ -n \\"\\\${$name+x}\\" ]" && adc="$adc\\"$name\\","
 done
-printf '{"role":"%s %s","present":[%s],"adc":[%s]}' "$(basename "$0")" "$1" "\${present%,}" "\${adc%,}" > "$dir/$$.tmp"
+unrelated=false
+[ "\${${UNRELATED_ENV}:-}" = "keep-me" ] && unrelated=true
+printf '{"role":"%s %s","present":[%s],"adc":[%s],"unrelated":%s}' "$(basename "$0")" "$1" "\${present%,}" "\${adc%,}" "$unrelated" > "$dir/$$.tmp"
 mv "$dir/$$.tmp" "$dir/$$.json"
 if [ "$(basename "$0")" = external ] && [ "$1" = describe ]; then
   printf '%s\n' '{"version":1,"id":"external","models":[],"operations":{"version":1,"spawn":true}}'
@@ -650,6 +654,7 @@ interface ChildRecord {
   role: string;
   present: string[];
   adc: string[];
+  unrelated: boolean;
 }
 
 // One child per way the runner builds a child environment.
@@ -712,6 +717,11 @@ describe("runner credential (issue #1169)", () => {
             persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine,
           }]);
         }
+        send([null, null, topic, "spawn", {
+          version: "0", agent_id: "gate.antigravity-restore",
+          persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root,
+          engine: "antigravity", apply_resume_snapshot: true,
+        }]);
         send([null, null, topic, "refresh_engine_catalog", {
           engine: "claude-code",
           request_id: "gate-1169",
@@ -748,6 +758,7 @@ describe("runner credential (issue #1169)", () => {
               TMPDIR: scratchTmp,
               NODE_OPTIONS: `--require=${preload}`,
               [RECORDS_ENV]: records,
+              [UNRELATED_ENV]: "keep-me",
               AGY_ADC_AUTH: "true",
               GOOGLE_APPLICATION_CREDENTIALS: keyPath,
               KAOIRO_RUNNER_TOKEN: PLANTED_TOKEN,
@@ -783,29 +794,42 @@ describe("runner credential (issue #1169)", () => {
 
         // Positive control: the recorder sees the names where they are.
         const own = readRecords().filter((record) => record.role.startsWith("runner "));
-        if (own.length !== 1 || own[0]!.present.join() !== CREDENTIAL_NAMES.join()) {
+        if (
+          own.length !== 1 ||
+          own[0]!.present.join() !== CREDENTIAL_NAMES.join() ||
+          own[0]!.adc.join() !== ADC_NAMES.join() ||
+          !own[0]!.unrelated
+        ) {
           problems.push(`runner: expected one record with every name, got ${JSON.stringify(own)}`);
         }
 
-        const adcRoles = [
+        const adcRoles: Array<{ role: string; expected: string[]; minCount?: number }> = [
           { role: "wrapper claude-code run", expected: [] },
           { role: "wrapper claude-code probe", expected: [] },
           { role: "grok --no-auto-update", expected: [] },
-          { role: "muse acp", expected: [] },
+          { role: "muse serve", expected: [] },
           { role: "external describe", expected: [] },
           { role: "external run", expected: [] },
-          { role: "wrapper antigravity run", expected: ADC_NAMES },
+          { role: "wrapper antigravity run", expected: ADC_NAMES, minCount: 2 },
           { role: "agy models", expected: ADC_NAMES },
           { role: "agy --version", expected: ADC_NAMES },
         ];
-        await waitUntil(() => adcRoles.every(({ role }) =>
-          readRecords().some((record) => record.role === role)), 60_000);
-        for (const { role, expected } of adcRoles) {
+        await waitUntil(() => adcRoles.every(({ role, minCount = 1 }) =>
+          readRecords().filter((record) => record.role === role).length >= minCount), 60_000);
+        for (const { role, expected, minCount = 1 } of adcRoles) {
           const found = readRecords().filter((record) => record.role === role);
-          if (found.length === 0) problems.push(`${role}: no ADC record`);
+          if (found.length < minCount) {
+            problems.push(`${role}: expected >= ${minCount} ADC record(s), got ${found.length}`);
+          }
           for (const record of found) {
             if (record.adc.join() !== expected.join()) {
               problems.push(`${role}: unexpected ADC names ${record.adc.join()}`);
+            }
+            if (record.present.length > 0) {
+              problems.push(`${role}: holds runner credential [${record.present.join()}]`);
+            }
+            if (!record.unrelated) {
+              problems.push(`${role}: missing unrelated env marker`);
             }
           }
         }
