@@ -1,7 +1,7 @@
 ---
 title: Claude Agent SDK 0.3.319 bump, fold premises and catalog measurement
 status: measured
-last_updated: 2026-11-07
+last_updated: 2026-12-07
 description: The dated record for raising @anthropic-ai/claude-agent-sdk from 0.3.306 to 0.3.319 in wrapper/claude-code — changelog reads, the E1 to E4 fold re-measurement, the native checks and the limits.
 ---
 
