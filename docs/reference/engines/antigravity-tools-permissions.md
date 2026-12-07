@@ -297,11 +297,17 @@ own.
 
   The first deny stops the remaining guards. A deny writes a
   `guard_denied` lifecycle record
-  ([lifecycle records](antigravity-events.md)). The guard's own reason is
-  never passed on: `agy` copies the hook's reason into the failed call's ACP
-  text (measured), which kaoiro logs as the tool result, and a guard's reason
-  can quote the input it blocks. kaoiro's records never carry the tool
-  arguments or the guard's output either.
+  ([lifecycle records](antigravity-events.md)) with only `guard` and, for a
+  failure, `failure`. The hook reply carries only the fixed reason above. The
+  guard's own reason and output are never passed on or recorded: `agy`
+  copies the hook's reason into the failed call's ACP text (measured), which
+  kaoiro logs as the tool result, and a guard's reason can quote the input
+  it blocks. The call's ordinary `tool_use` log keeps the tool input as for
+  any other call.
+
+  A guard has to finish its evaluation and write its whole response before
+  it exits. Its process group is killed when it exits, so a descendant's
+  later output is lost, and output that never arrived reads as no opinion.
 - **Self-test.** Before every spawn, after the hook list check, each guard
   gets two envelopes shaped like a live hook payload: `toolCall.name`
   `run_command` and `toolCall.args.CommandLine` set to its
