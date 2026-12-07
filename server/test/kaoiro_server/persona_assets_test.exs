@@ -413,10 +413,10 @@ defmodule KaoiroServer.PersonaAssetsTest do
     assert prompt == FooterAssets.built_in_system_footer()
 
     assert prompt =~
-             "`agent_id=server` / `[from server]` かつ `turn_number=0` の `inform` / `peer-error` は状態通知です。返信せず、`send_to_agent` を呼びません。"
+             "An `inform` / `peer-error` with `agent_id=server` / `[from server]` and `turn_number=0` is a status notice. Do not reply to it and do not call `send_to_agent`."
 
     assert prompt =~
-             "`stale_reply_basis` で `recovery` が空でも、配送喪失か後着かは判断できません。同じ失敗送信は再試行せず、相手の入力が必要なら確定入力を待ち、手元の文脈で進めるなら `conversation_id` を省略して新しいスレッドに文脈を添えます。"
+             "Even when `stale_reply_basis` shows an empty `recovery`, you cannot tell whether the delivery was lost or arrived late. Do not retry the same failed send. If you need the peer's input, wait for confirmed input; if you proceed on the context you already have, omit `conversation_id` and start a new thread with that context attached."
 
     refute PersonaAssets.known_persona?("unknown")
     assert PersonaAssets.prompt("unknown") == nil
