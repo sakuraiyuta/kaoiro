@@ -49,14 +49,14 @@ describe("CallVerifier: section 4.3 table", () => {
     call(verifier, "in_progress");
     hook(verifier, state);
     call(verifier, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: state }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: state, stoppedWhileOpen: false }]);
   });
 
   it("completed with no hook: fault (the no-hook control gives the last row)", () => {
     const { verifier, faults } = setup();
     call(verifier, "in_progress");
     call(verifier, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none", stoppedWhileOpen: false }]);
   });
 
   it("completed with decided(allow) but another name or other arguments: fault", () => {
@@ -120,7 +120,7 @@ describe("CallVerifier: section 4.3 table", () => {
     call(verifier, "in_progress");
     if (state !== "none") hook(verifier, state);
     verifier.settle();
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "open", hook: state }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "open", hook: state, stoppedWhileOpen: false }]);
   });
 
   it.each(["received", "abandoned", "none"] as const)("open at settlement with %s after a stop: ok", (state) => {
@@ -150,7 +150,7 @@ describe("CallVerifier: after settlement", () => {
     verifier.settle();
     expect(faults).toEqual([]);
     call(verifier, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none", stoppedWhileOpen: true }]);
   });
 
   it("ignores repeated terminal updates and reports the repeat once", () => {
@@ -171,7 +171,7 @@ describe("CallVerifier: the key (generation, conversation, call ID)", () => {
     call(verifier, "in_progress");
     hook(verifier, "allow", { conversationId: SUBAGENT });
     call(verifier, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "none", stoppedWhileOpen: false }]);
   });
 
   it("joins only H with the same call ID", () => {
@@ -245,7 +245,7 @@ describe("CallVerifier: hooks from another conversation (subagent, L6)", () => {
     call(verifier, "in_progress");
     hook(verifier, "allow", { conversationId: SUBAGENT });
     call(verifier, "failed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "failed", hook: "none" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "failed", hook: "none", stoppedWhileOpen: false }]);
   });
 });
 
@@ -273,7 +273,7 @@ describe("CallVerifier: robustness", () => {
     hook(verifier, "deny");
     verifier.stopLatched();
     verifier.settle();
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "open", hook: "deny" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "open", hook: "deny", stoppedWhileOpen: true }]);
   });
 });
 
@@ -285,6 +285,6 @@ describe("CallVerifier: hook states", () => {
     verifier.hookAbandoned(SESSION, "c1");
     verifier.hookDecided(SESSION, "c1", "allow");
     call(verifier, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "abandoned" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "abandoned", stoppedWhileOpen: false }]);
   });
 });

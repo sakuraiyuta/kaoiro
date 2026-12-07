@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-11-23
+last_updated: 2026-12-07
 related: [protocol, antigravity-adapter]
 ---
 
@@ -255,7 +255,10 @@ lines (`wrapper/antigravity/src/cli.ts`): `turn_start`,
 `interrupt_requested` (pending permission, pending question, child PID),
 `interrupt_settled` (exit code and signal when the child already exited,
 elapsed time), `send_not_started` (with its reason), `tool_timeout`,
-`gate_fault`, `gate_fault_retirement_failed`, `generation_ended` and
+`gate_fault` (reason and detail; for a verification fault also `fault_kind`,
+and for `unobserved_tool` the call status, kaoiro's hook state and whether the
+call was open when a stop latched), `gate_fault_retirement_failed`,
+`generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 
 ### Permission switch evidence

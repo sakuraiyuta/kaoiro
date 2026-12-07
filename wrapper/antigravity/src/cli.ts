@@ -609,8 +609,14 @@ export async function runAntigravityCli(
         interAgentTurns.dispatchNextForPeer(settled.peer);
       }
     },
-    onGateFault: ({ reason, detail }) => {
-      writeAntigravityLifecycle({ event: "gate_fault", details: { reason, detail } });
+    onGateFault: ({ reason, detail, call }) => {
+      writeAntigravityLifecycle({ event: "gate_fault", details: {
+        reason, detail,
+        ...(call === undefined ? {} : { fault_kind: call.fault }),
+        ...(call?.fault === "unobserved_tool"
+          ? { call_status: call.status, hook_state: call.hook, stopped_while_open: call.stoppedWhileOpen }
+          : {}),
+      } });
     },
     onWatchdogFailStop: ({ turnToken, attribution }) => {
       recovery.block("watchdog");

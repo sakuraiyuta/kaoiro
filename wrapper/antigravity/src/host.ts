@@ -47,7 +47,7 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { activityProjection, classifyUpdate, toolName } from "./acp_events.js";
-import { CallVerifier, type VerificationFault } from "./call_verification.js";
+import { CallVerifier, type CallStatus, type HookState, type VerificationFault } from "./call_verification.js";
 import { antigravityCatalogSnapshot, parseAgyModelsOutput } from "./catalog.js";
 import { DEFAULT_AGY_PROBE_TIMEOUT_MS, resolveAgyExecutable, type AgyExecutableResolution } from "./cli-path.js";
 import {
@@ -86,6 +86,12 @@ function isAuthRequired(error: RequestError): boolean {
 }
 
 /** The first action of a stop decides its deadline (design L3). */
+/** What the verifier saw when it faulted. Never the tool arguments or the
+ *  ACP failure text: either can carry a secret that a guard just blocked. */
+export type GateFaultCall =
+  | { fault: "duplicate_hook" }
+  | { fault: "unobserved_tool"; status: CallStatus; hook: HookState | "none"; stoppedWhileOpen: boolean };
+
 type StopRoute = "interrupt" | "watchdog" | "gate_fault" | "permission" | "close" | "pre_ack" | "fail_stop";
 
 export type GenerationEndReason = "retired" | "start_failed" | StopRoute;
@@ -242,7 +248,7 @@ export interface AntigravityHostOptions {
   onInterruptSettled?: (info: { turnToken: string; exitCode: number | null; signal: NodeJS.Signals | null; elapsedMs: number }) => void;
   /** The gate fault latched (design D3): admission stays closed until the
    *  wrapper restarts or the session is reset. */
-  onGateFault?: (info: { reason: string; detail: string }) => void;
+  onGateFault?: (info: { reason: string; detail: string; call?: GateFaultCall }) => void;
   onSendRejected?: (info: {
     turnToken?: string;
     conversationIds?: readonly string[];
@@ -1095,17 +1101,19 @@ export class AntigravityHost implements EngineAdapter {
     const detail = `${GATE_FAULT_REASON}:${name}`;
     // After the outcome was decided, a fault only applies to later input (L6).
     if (!active.settled) active.gateFault ??= detail;
-    this.#latchGateFault(GATE_FAULT_REASON, detail);
+    this.#latchGateFault(GATE_FAULT_REASON, detail, fault.kind === "duplicate_hook"
+      ? { fault: "duplicate_hook" }
+      : { fault: "unobserved_tool", status: fault.status, hook: fault.hook, stoppedWhileOpen: fault.stoppedWhileOpen });
     if (!active.resolved) this.#stopActive(active, "gate_fault");
   }
 
   /** D3: sticky at once; later input is rejected as gate_broken. */
-  #latchGateFault(reason: string, detail: string): void {
+  #latchGateFault(reason: string, detail: string, call?: GateFaultCall): void {
     if (this.#gateFault !== null) return;
     this.#gateFault = { reason, detail };
     for (const input of this.#queue.splice(0)) this.#rejectInput(input, "gate_broken");
     try {
-      this.#options.onGateFault?.({ reason, detail: boundErrorDetail(detail) });
+      this.#options.onGateFault?.({ reason, detail: boundErrorDetail(detail), ...(call === undefined ? {} : { call }) });
     } catch {
       // A diagnostic callback cannot undo the latch.
     }

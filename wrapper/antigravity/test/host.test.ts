@@ -389,7 +389,10 @@ describe("AntigravityHost over ACP: verification (L6, 4.3)", () => {
     expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" } });
     agy.toolDone("c1", "run_command", { CommandLine: "sleep 9" });
     await waitFor(() => r.faults.length === 1);
-    expect(r.faults[0]).toEqual({ reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command" });
+    expect(r.faults[0]).toEqual({
+      reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
+      call: { fault: "unobserved_tool", status: "completed", hook: "none", stoppedWhileOpen: true },
+    });
     expect(r.ends).toHaveLength(1);
     expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" } });
     await r.test.host.send("two", undefined, undefined, "t2");
@@ -1481,6 +1484,7 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_tampered" });
     expect(r.faults.map((fault) => fault.reason)).toEqual(["antigravity_customization_tampered"]);
+    expect(r.faults[0]).not.toHaveProperty("call");
   });
 
   it("(3) over (4): an interrupt before the ACK settles as interrupted", async () => {
@@ -2277,7 +2281,10 @@ describe("AntigravityHost over ACP: a call first seen after the stop latched (4.
     await waitFor(() => r.logs.some((e) => e.type === "log" && (e.payload as { kind: string }).kind === "tool_use"));
     agy.respond("cancelled");
     await waitFor(() => r.ends.length === 1);
-    expect(r.faults).toEqual([{ reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command" }]);
+    expect(r.faults).toEqual([{
+      reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
+      call: { fault: "unobserved_tool", status: "open", hook: "none", stoppedWhileOpen: false },
+    }]);
     expect(r.ends[0]!.error).toEqual({ reason: "interrupted" });
   });
 });

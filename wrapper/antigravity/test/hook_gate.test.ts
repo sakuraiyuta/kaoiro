@@ -92,7 +92,7 @@ describe("HookGateServer: PreToolUse", () => {
     release();
     await new Promise((resolve) => setTimeout(resolve, 20));
     verifier.toolUpdate("c1", "run_command", { CommandLine: "ls" }, "completed");
-    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "abandoned" }]);
+    expect(faults).toEqual([{ kind: "unobserved_tool", callId: "c1", name: "run_command", status: "completed", hook: "abandoned", stoppedWhileOpen: false }]);
   });
 
   it("refuses a second request with the same key and reports the duplicate", async () => {

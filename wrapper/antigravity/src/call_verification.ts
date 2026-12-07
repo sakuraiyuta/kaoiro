@@ -8,7 +8,10 @@ export type HookState = "received" | "allow" | "deny" | "abandoned";
 
 export type VerificationFault =
   | { kind: "duplicate_hook"; conversationId: string; callId: string; name: string }
-  | { kind: "unobserved_tool"; callId: string; name: string | undefined; status: CallStatus; hook: HookState | "none" };
+  | {
+    kind: "unobserved_tool"; callId: string; name: string | undefined; status: CallStatus;
+    hook: HookState | "none"; stoppedWhileOpen: boolean;
+  };
 
 export type CallStatus = "open" | "completed" | "failed";
 
@@ -155,6 +158,7 @@ export class CallVerifier {
       name: call.name,
       status: call.status,
       hook: hook?.state ?? "none",
+      stoppedWhileOpen: call.stoppedWhileOpen,
     });
   }
 }
