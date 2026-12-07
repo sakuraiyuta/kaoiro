@@ -15,6 +15,17 @@ Host configuration activation in this record is superseded by
 [issue #1287](https://github.com/sakuraiyuta/kaoiro/issues/1287). See
 [Applying host configuration](../reference/configuration/runner.md#applying-host-configuration).
 
+The condition in F3 that an internal sub-agent is created "only on explicit
+instruction" is superseded by
+[issue #1092](https://github.com/sakuraiyuta/kaoiro/issues/1092): an agent may
+use its engine's own sub-agents at its own discretion. The rest of F3 stays:
+named instructions resolve to existing peers, a same-named internal substitute
+is never created, an internal sub-agent gets a role name rather than a persona
+name, and collaboration is not reported as complete before messages were
+actually sent and received. For Antigravity, the gate's treatment of sub-agent
+calls is in
+[Sub-agent admission](../reference/engines/antigravity-tools-permissions.md#sub-agent-admission).
+
 ## Status
 
 Accepted (2026-07-15, approved by マスター. Delegated to クロエ through kaoiro

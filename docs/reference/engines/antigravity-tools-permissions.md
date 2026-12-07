@@ -19,7 +19,9 @@ turn end and the Stop hook in
 teardown, sandbox scope and subagents in
 [sandbox and subagents](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md);
 sessions and the kaoiro MCP server in
-[setup and sessions](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md).
+[setup and sessions](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md);
+sub-agent admission and `run_workflow` were measured with `agy` 1.5.25 in
+[sub-agent admission measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md).
 
 ## Permission (hooks are the approval channel)
 
@@ -66,7 +68,7 @@ request. The first match decides:
 | write | deny | Every path argument inside the cwd, else deny; then `untrusted` asks, `local` asks for a target inside `.git`, others allow | `untrusted` asks, `local` asks for a target inside `.git`, others allow |
 | shell | deny | Network off or approval `never`: deny. Then apply the `run_command` bypass rule below. Other calls ask | `never` allows; `local` allows a `run_command` whose command line passes the observational allowlist (`localCommandAllowed`) and asks otherwise; others ask |
 | network | deny | Ask with network on unless approval is `never` | As shell |
-| subagent | deny | Network off or approval `never`: deny. Otherwise ask | As shell |
+| subagent | deny | Network off or approval `never`: deny. Otherwise an [admitted call](#sub-agent-admission) is allowed (under `untrusted` it asks) and any other call asks | `never` allows; an admitted call is allowed (under `untrusted` it asks); any other call follows the shell column |
 | unclassified, including other `mcp_*` names | deny | `never` denies, others ask | `never` denies, others ask |
 
 | Class | Tools |
@@ -89,7 +91,11 @@ produce prefixless names. Their reachability and same-name dispatch
 precedence in kaoiro ACP launches remain unverified.
 [Static evidence](https://github.com/sakuraiyuta/kaoiro/issues/1355#issuecomment-7330626907)
 
-The gate denies `swarm`, including inspection actions, without asking.
+The gate denies `swarm`, including inspection actions, without asking. It
+denies `run_workflow` the same way: a measured `run_workflow` ran a Python
+script the model wrote, and the hook saw nothing of what the script did (a shell
+command, a write outside the workspace)
+([measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md)).
 The `update_steps` checklist stays unclassified. In writable sandboxes,
 `never` denies without a dialog. Every other supported approval policy
 opens an approval dialog.
@@ -124,6 +130,53 @@ in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
 - A hook request from a subagent's conversation is decided by the same
   cell; [call verification](#call-verification-and-gate-faults) treats it
   separately.
+
+### Sub-agent admission
+
+A call to a subagent-class tool is admitted only when its arguments are exactly
+one of these shapes (`admittedSubagentCall` in `gate.ts`). Strings are
+non-empty; any other key, type or value is not admitted.
+
+| Tool | Required | Optional |
+|---|---|---|
+| `define_subagent` | `Name`, `Description`, `SystemPrompt` (strings) | `EnableWriteTools` (boolean) |
+| `invoke_subagent` | `Prompt`, `TypeName`, `Role` (strings) | `Workspace`, exactly `inherit` |
+| `manage_subagents` | `Action`, exactly `list` | none |
+
+An admitted call is allowed wherever the shell column would ask, except under
+`untrusted`, where it still asks. The columns that deny stay deny. A call that
+is not admitted gets the shell column's own decision in every cell. Letters:
+`A` allow, `Q` ask, `D` deny, for `untrusted`, `on-request`, `local`,
+`on-failure`, `never` (`on-failure` is refused when the host is created):
+
+| Sandbox, network | Admitted call | Any other call |
+|---|---|---|
+| `read-only` | `D D D D D` | `D D D D D` |
+| `workspace-write`, network off | `D D D D D` | `D D D D D` |
+| `workspace-write`, network on | `Q A A A D` | `Q Q Q Q D` |
+| `danger-full-access` | `Q A A A A` | `Q Q Q Q A` |
+
+- A default-configuration peer (`workspace-write`, network off) cannot use
+  sub-agents: the class stays denied there and under `never` in
+  `workspace-write`.
+- `danger-full-access` with `never` allows every shape, including `Workspace`
+  `branch` and `share` (see below). This is the shell column's rule for the
+  class and is not tightened.
+- `Workspace` `branch` and `share` are not admitted: `agy` itself created a git
+  branch and a worktree in the parent repository and a working directory under
+  its own home, none through a hooked tool call. `Model` and other
+  `manage_subagents` actions were not seen on 1.5.25 and are not admitted.
+- A sub-agent's own tool requests that reach the hook arrive under its own
+  conversation ID and are decided by the same cell as the parent's; the gate has
+  no branch on the conversation ID. What `agy` itself keeps for a sub-agent, its
+  conversation, brain and annotation files and the stored definition, is
+  engine-owned state under `agy`'s home.
+- Not covered: a sub-agent call that never reaches the hook cannot be found
+  (see [Subagents](#known-limitations)).
+
+Evidence and its limits (one model, `agy` 1.5.25, the recorded operations and
+launch shapes):
+[sub-agent admission measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md).
 
 ## Hooks and the hook list
 
@@ -425,13 +478,16 @@ turn.
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or
     stop it (measured).
-  - `invoke_subagent` and `manage_subagents` follow the subagent row.
+  - The three subagent-class tools follow the subagent row and
+    [Sub-agent admission](#sub-agent-admission).
   - The parent may read a subagent's transcript under `agy`'s home
     (measured).
   - A subagent's work ends with its generation (inferred). A command it
     started under `danger-full-access` can outlive `agy` as described above.
-  - The write targets of `invoke_subagent` with `Workspace` `branch` or
-    `share` are not measured; the call follows the same row.
+  - With `Workspace` `branch` or `share`, `agy` itself created a git branch
+    and a worktree in the parent repository and a working directory under its
+    own home, none through a hooked tool call (measured with `agy` 1.5.25 on
+    the sandboxed launch). Such a call is not admitted.
   - A call that neither goes through the hook nor appears in ACP cannot be
     found by call verification, which joins a hook to an ACP call. Calls
     inside a subagent have no ACP call to join.
