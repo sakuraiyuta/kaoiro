@@ -83,6 +83,12 @@ count and the high cost of xhigh effort. Notices from `server` form their own
 queue with a larger count cap than a peer's, because a restore can send dozens
 of them at once; both queues share the same byte cap.
 
+Grok Build coalesces only consecutive messages from one peer. A batch ends at
+an intervening message from another sender, an operator instruction, a work
+notice or a reset notice. So, while a turn runs, P1, Q1, P2 from peers P and Q
+give separate turns for P1 and P2. Within a batch, the same count and byte caps
+apply. See [Grok ACP](../reference/engines/grok-acp.md#inter-agent-messages).
+
 See [Send and wait](../reference/inter-agent/send-and-wait.md) for the
 receiver, batching, and synchronous-wait contracts.
 
