@@ -89,7 +89,8 @@ injecting the terminal notice into an SDK turn (see
 
 The Claude Code, Codex, Antigravity and Grok Build wrappers coalesce. Muse
 and OpenCode inject each message separately, so the caps below do not apply
-to them. Grok Build also extends a batch that has not started yet; see
+to them. Grok Build batches a sender's consecutive messages that wait in
+its instruction order; see
 [Grok Build ACP engine](../engines/grok-acp.md#inter-agent-messages).
 
 - **The trigger is busy state, not a time debounce.** An idle wrapper injects a

@@ -246,6 +246,31 @@ describe("grok request_session_reset (issue #658)", () => {
     });
   });
 
+  it("tells the agent about a lifecycle failure behind an inter-agent message received earlier", async () => {
+    await withCli({}, async ({ host, options, resets, results }) => {
+      await host.send("reset:new:end");
+      await vi.waitFor(() => expect(resets()).toHaveLength(1));
+      await settle(50);
+      options.onInterAgentMessage?.({
+        version: "0", agent_id: "peer", persona: { id: "peer", name: "Peer", sprite_set: "peer" },
+        display_name: "Peer", ts: "2026-12-07T00:00:00Z", type: "inter_agent_message",
+        state: "idle", delivery_seq: 1,
+        payload: { to: "test.grok", conversation_id: "reset-order", turn_number: 1,
+          kind: "request", body: "peer first", meta: { done: false, propose_next: "" },
+          owner: { kind: "user", id: "operator" } },
+        ext: {},
+      } as unknown as Envelope);
+      options.onSessionResetFailed?.({ requestId: "reset-1", reason: "spawn_failed" });
+      await vi.waitFor(() => expect(results().some((text) => text.startsWith(refusedNotice)))
+        .toBe(true), { timeout: 5_000 });
+      const texts = results();
+      const peer = texts.findIndex((text) => text.includes("conversation_id=reset-order"));
+      const notice = texts.findIndex((text) => text.startsWith(refusedNotice));
+      expect(peer).toBeGreaterThan(-1);
+      expect(peer).toBeLessThan(notice);
+    });
+  });
+
   it("retries agent_busy once, then tells the agent it was not carried out", async () => {
     await withCli({ replies: [new Error("agent_busy"), new Error("agent_busy")] },
       async ({ host, resets, results }) => {
