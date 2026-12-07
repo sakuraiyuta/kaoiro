@@ -56,13 +56,14 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation` job runs the canonical Node entries serially, then installs
-the runner's unpinned `python3-pil` package and runs every
-`scripts/test/*.test.py` file serially with `python3`. The Python tests are
-outside the Node isolation guard and must keep external access hermetic through
-their own fixtures and fakes. It also checks the explicit exceptions in
+The `test-isolation` job runs the canonical Node entries serially and checks
+the explicit exceptions in
 `scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
 exception issue remains open and relevant; CI cannot verify tracker state.
+The separate `python-tests` job installs the runner's unpinned `python3-pil`
+package and runs every `scripts/test/*.test.py` file serially with `python3`.
+These Python tests run outside the Node isolation guard and must keep external
+access hermetic through their own fixtures and fakes.
 
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
@@ -80,7 +81,7 @@ The implementation reviewer records this evidence for the reviewed candidate:
 - Workflow event and overall conclusion.
 - Every job in `ci.yml` at that SHA and its conclusion. The current workflow
   declares `wrapper`,
-  `runner`, `test-isolation`, `server`, `dashboard`, and
+  `runner`, `test-isolation`, `python-tests`, `server`, `dashboard`, and
   `server-image`; the workflow file at the candidate SHA is authoritative if
   that list changes.
 - Any native check required by the change, with its target SHA and result.

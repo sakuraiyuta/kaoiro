@@ -347,8 +347,8 @@ measurements, commands, negative controls, and limits under
   [Shared-host process discipline](../specs/agent-operations.md#shared-host-process-discipline):
   signal only PIDs spawned by the test, and isolate any process-group kill
   tests in a user/PID namespace (see `scripts/run-grok-test-namespace.py`).
-- Run `test-isolation` for any new bundled package
-  ([Test isolation](test-isolation.md)) and use a draft PR for pre-landing CI
+- The `test-isolation` job covers the canonical Node suites; `python-tests`
+  covers committed Python test entries. Use a draft PR for pre-landing CI
   ([CI before landing on develop](ci-before-landing.md)).
 
 ### 3. Native tests outside CI

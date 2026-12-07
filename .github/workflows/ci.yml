@@ -120,11 +120,10 @@ jobs:
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
-  # Node test entries load the isolation guard, which refuses host tools and
-  # outbound network. Python tests run outside that guard and must be hermetic
-  # through their own fixtures and fakes. The checker lists each Vitest suite
-  # with the package's own Vitest, so it needs the dependencies and build
-  # outputs from the accepted test scripts (wrapper and runner).
+  # every test entry loads the isolation guard, and the guard refuses host
+  # tools and outbound network. The checker lists each Vitest suite with the
+  # package's own Vitest, so it needs the dependencies and what the accepted
+  # test scripts build first (wrapper, including antigravity and grok, and runner).
   test-isolation:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -152,20 +151,40 @@ jobs:
       - run: pnpm -C runner build
       - run: node scripts/test-isolation/check.mjs
       - run: node scripts/test-isolation/run-node-tests.mjs
-      - name: Python tests
+
+  # Python tests run outside the Node isolation guard and must keep external
+  # access hermetic through their own fixtures and fakes.
+  python-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install system Pillow
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes python3-pil
+      - name: Record Python test environment
+        shell: bash
+        run: |
+          set -euo pipefail
           python3 --version
           /usr/bin/python3 --version
           command -v python3
-          python3 -c 'import PIL; print(PIL.__version__)'
-          /usr/bin/python3 -c 'import PIL; print(PIL.__version__)'
+          python3 -c 'import PIL, zlib; print(f"Pillow {PIL.__version__}; zlib {zlib.ZLIB_VERSION}")'
+          /usr/bin/python3 -c 'import PIL, zlib; print(f"Pillow {PIL.__version__}; zlib {zlib.ZLIB_VERSION}")'
+      - name: Run Python tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          failures=0
           for test in scripts/test/*.test.py; do
-            python3 "$test"
+            python3 "$test" || failures=1
           done
+          exit "$failures"
 
   # Checks out on the host, then runs mix inside a pinned Elixir image.
   #
