@@ -59,7 +59,8 @@ describe("HookGateServer: PreToolUse", () => {
     const { server, verifier, faults, seen } = await start();
     verifier.toolUpdate("c1", "run_command", { CommandLine: "ls" }, "in_progress");
     await expect(askGate(server.socketPath, server.nonce, preToolUse(), 1_000)).resolves.toEqual({ decision: "allow" });
-    expect(seen).toEqual([{ conversationId: SESSION, callId: "c1", name: "run_command", args: { CommandLine: "ls" } }]);
+    // The handler also gets agy's whole payload, without the gate nonce.
+    expect(seen).toEqual([{ conversationId: SESSION, callId: "c1", name: "run_command", args: { CommandLine: "ls" }, payload: preToolUse() }]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     verifier.toolUpdate("c1", "run_command", { CommandLine: "ls" }, "completed");
     expect(faults).toEqual([]);

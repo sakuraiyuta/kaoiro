@@ -11,6 +11,8 @@ export interface PreToolUseRequest {
   callId: string;
   name: string;
   args: Record<string, unknown>;
+  /** agy's hook payload as received, without the gate nonce. */
+  payload: Record<string, unknown>;
 }
 
 export interface HookGateHandlers {
@@ -132,11 +134,13 @@ export class HookGateServer {
       reply(socket, { decision: "deny", reason: "kaoiro: invalid gate request" });
       return;
     }
+    const { nonce: _nonce, ...payload } = request;
     const call: PreToolUseRequest = {
       conversationId,
       callId: toolCall.id,
       name: toolCall.name,
       args: toolCall.args,
+      payload,
     };
     if (!this.#verifier.hookReceived(call.conversationId, call.callId, call.name, call.args)) {
       reply(socket, { decision: "deny", reason: "kaoiro: duplicate tool call" });

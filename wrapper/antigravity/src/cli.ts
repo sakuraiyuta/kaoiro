@@ -618,6 +618,11 @@ export async function runAntigravityCli(
           : {}),
       } });
     },
+    onGuardDenied: ({ guard, failure }) => {
+      writeAntigravityLifecycle({ event: "guard_denied", details: {
+        guard, ...(failure === undefined ? {} : { failure }),
+      } });
+    },
     onWatchdogFailStop: ({ turnToken, attribution }) => {
       recovery.block("watchdog");
       watchdogFailStopped = true;

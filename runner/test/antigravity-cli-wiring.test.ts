@@ -260,7 +260,10 @@ describe("runner CLI Antigravity config wiring", () => {
       server_url: "ws://runner.invalid/runner",
       cwd_allowlist: [root],
       capabilities: ["antigravity"],
-      antigravity: { auth, cli_path: cliPath, probe_timeout_ms: 45_000, max_sandbox: "read-only" },
+      antigravity: {
+        auth, cli_path: cliPath, probe_timeout_ms: 45_000, max_sandbox: "read-only",
+        pre_tool_use_guards: [{ hook_name: "op", command: "/opt/guards/g", self_test_command: "env", self_test_reason_prefix: "op:" }],
+      },
     });
     writeFileSync(configPath, JSON.stringify(makeConfig(firstExecutable)));
 
@@ -301,6 +304,7 @@ describe("runner CLI Antigravity config wiring", () => {
       max_sandbox: "read-only",
       antigravity_cli_path: firstExecutable,
       antigravity_probe_timeout_ms: 45_000,
+      antigravity_pre_tool_use_guards: [{ hook_name: "op", command: "/opt/guards/g", timeout_seconds: 10, self_test_command: "env", self_test_reason_prefix: "op:" }],
     });
 
     link!.spawn({ ...spawnPayload("runner-fixture.antigravity-b"), cwd: root, sandbox: "read-only" });

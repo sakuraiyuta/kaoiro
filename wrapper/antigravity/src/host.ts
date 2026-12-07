@@ -59,6 +59,7 @@ import {
 } from "./customization.js";
 import { AcpToolPolicy, type AntigravityLaunchConfig } from "./gate.js";
 import { Generation, type AcpAgyChild, type StartSession } from "./generation.js";
+import { runGuards, selfTestGuards } from "./guards.js";
 import { HookGateServer, type HookGateServerOptions, type PreToolUseRequest } from "./hook_gate.js";
 import { reportedPair, splitSlug, switchModel } from "./model_selection.js";
 import { effectiveNetworkAccess } from "./network_access.js";
@@ -250,6 +251,8 @@ export interface AntigravityHostOptions {
   /** The gate fault latched (design D3): admission stays closed until the
    *  wrapper restarts or the session is reset. */
   onGateFault?: (info: { reason: string; detail: string; call?: GateFaultCall }) => void;
+  /** An operator guard denied a call, or failed (issue #1427). */
+  onGuardDenied?: (info: { guard: string; failure?: string }) => void;
   onSendRejected?: (info: {
     turnToken?: string;
     conversationIds?: readonly string[];
@@ -879,6 +882,13 @@ export class AntigravityHost implements EngineAdapter {
     }), { publish: (server) => { active.gateServer = server; }, release: (late) => late.close() });
     const listed = await this.#step(active, () => this.#hookList(active, executable, customization));
     if (!listed.ok) throw new StartFailure(`antigravity_hooks_refused:${listed.reason}`);
+    const guards = this.#config.antigravity_pre_tool_use_guards ?? [];
+    if (guards.length > 0) {
+      const refused = await this.#step(active, () => selfTestGuards(guards, customization.path, {
+        cwd: this.#options.cwd, env: this.#safeChildEnv(), signal: active.owner.signal,
+      }));
+      if (refused !== null) throw new StartFailure(`antigravity_hooks_refused:${refused}`);
+    }
     const requested = this.#sessionId ?? undefined;
     let session!: StartSession;
     let ready!: Promise<boolean>;
@@ -1092,7 +1102,23 @@ export class AntigravityHost implements EngineAdapter {
     }
     if (active.stop !== null) return { decision: "deny", reason: "kaoiro: the turn is stopping" };
     this.#options.onTurnProgress?.({ turnToken: active.token });
-    return policy.decide({ name: request.name, args: request.args }, AbortSignal.any([signal, active.window!.signal]));
+    const callSignal = AbortSignal.any([signal, active.window!.signal]);
+    const guards = this.#config.antigravity_pre_tool_use_guards ?? [];
+    if (guards.length > 0) {
+      const denial = await runGuards(guards, request.payload, {
+        cwd: this.#options.cwd, env: this.#safeChildEnv(), signal: callSignal,
+      });
+      if (denial !== null) {
+        try {
+          this.#options.onGuardDenied?.({ guard: denial.guard, ...(denial.failure === undefined ? {} : { failure: denial.failure }) });
+        } catch {
+          // A diagnostic callback cannot change the decision.
+        }
+        return { decision: "deny", reason: denial.reason };
+      }
+      if (!this.#inWindow(active) || active.stop !== null) return { decision: "deny", reason: "kaoiro: the turn is stopping" };
+    }
+    return policy.decide({ name: request.name, args: request.args }, callSignal);
   }
 
   #answerStop(active: Active, request: StopRequest): { decision: "continue"; reason: string } | { decision: "stop" } {
@@ -1681,6 +1707,7 @@ export class AntigravityHost implements EngineAdapter {
         settle(checkHookList(parsed, {
           source: join(customization.path, ".agents", "hooks.json"),
           command: antigravitySubcommandPrefix({ ...this.#entryCommand(), subcommand: "hook" }),
+          guards: (this.#config.antigravity_pre_tool_use_guards ?? []).map((guard) => guard.command),
         }));
       };
       child.stdout.setEncoding("utf8");

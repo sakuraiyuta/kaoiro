@@ -208,6 +208,55 @@ function parseExtraModelsField(
   return rows;
 }
 
+const MAX_PRE_TOOL_USE_GUARDS = 8;
+const GUARD_KEYS = new Set([
+  "hook_name", "command", "timeout_seconds", "self_test_command", "self_test_reason_prefix",
+]);
+const HOOK_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** Parses the operator guards kaoiro's Antigravity hook runs (issue #1427).
+ *  `command` is kept byte for byte: the launch check compares it with the
+ *  guard's `PreToolUse` registration. */
+export function parsePreToolUseGuards(
+  value: unknown,
+  field: string,
+): NonNullable<WrapperConfig["antigravity_pre_tool_use_guards"]> {
+  if (!Array.isArray(value)) throw new ConfigError(`${field} must be an array`);
+  if (value.length > MAX_PRE_TOOL_USE_GUARDS) {
+    throw new ConfigError(`${field} must have at most ${MAX_PRE_TOOL_USE_GUARDS} entries`);
+  }
+  const names = new Set<string>();
+  return value.map((entry, i) => {
+    const at = `${field}[${i}]`;
+    if (!isObject(entry)) throw new ConfigError(`${at} must be an object`);
+    for (const key of Object.keys(entry)) {
+      if (!GUARD_KEYS.has(key)) throw new ConfigError(`${at} has an unknown key: ${key}`);
+    }
+    const hookName = entry.hook_name;
+    if (typeof hookName !== "string" || !HOOK_NAME_PATTERN.test(hookName)) {
+      throw new ConfigError(`${at}.hook_name must be 1 to 64 letters, digits, '.', '_' or '-'`);
+    }
+    if (names.has(hookName)) throw new ConfigError(`${field} has a duplicate hook_name: ${hookName}`);
+    names.add(hookName);
+    const command = nonEmptyString(entry.command, `${at}.command`);
+    if (command.includes("\0") || !isAbsolute(command)) {
+      throw new ConfigError(`${at}.command must be an absolute path without NUL`);
+    }
+    // Only an absent key gets the default; a present null is invalid.
+    const timeout = entry.timeout_seconds === undefined ? 10 : entry.timeout_seconds;
+    if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > 30) {
+      throw new ConfigError(`${at}.timeout_seconds must be an integer from 1 through 30`);
+    }
+    return {
+      hook_name: hookName,
+      command,
+      timeout_seconds: timeout,
+      self_test_command: nonEmptyString(entry.self_test_command, `${at}.self_test_command`),
+      self_test_reason_prefix: nonEmptyString(entry.self_test_reason_prefix, `${at}.self_test_reason_prefix`),
+    };
+  });
+}
+
 /** Charset is restricted so agent_id stays safe in channel topics and URLs
  *  (protocol.md Constraints). */
 const AGENT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
@@ -529,6 +578,12 @@ export function parseConfig(
       );
     }
     config.antigravity_probe_timeout_ms = raw.antigravity_probe_timeout_ms;
+  }
+  if (raw.antigravity_pre_tool_use_guards !== undefined) {
+    config.antigravity_pre_tool_use_guards = parsePreToolUseGuards(
+      raw.antigravity_pre_tool_use_guards,
+      "antigravity_pre_tool_use_guards",
+    );
   }
   if (raw.claude_engine_catalog !== undefined) {
     // Defensive shape + per-row validation (ADR-0039 F9 v2 = 藤 review

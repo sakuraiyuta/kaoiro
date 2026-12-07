@@ -1,7 +1,7 @@
 ---
 title: Tool authorization
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-07
 ---
 
 # Tool authorization
@@ -10,7 +10,7 @@ Related security topics: [Security boundaries](../../architecture/security-bound
 
 The structural type for permission configurations is `PermissionConfiguration` in [@kaoiro/protocol](../../../protocol/src/index.ts). Per-engine inter-agent tool authorization is in [Inter-agent tool authorization](inter-agent-tool-authorization.md).
 
-### Tool authorization — canUseTool / PermissionBroker
+## Tool authorization — canUseTool / PermissionBroker
 
 - The wrapper's `Options.allowedTools` (`allowed_tools` in config) is the **ceiling**
   for SDK tool execution; server / client cannot extend it.
@@ -43,7 +43,7 @@ The structural type for permission configurations is `PermissionConfiguration` i
   ([ADR-0057](../../adr/0057-antigravity-adapter.md) F4c). The tool-class table
   remains fixed; each turn's gate captures the selected policy.
 
-### Permission configuration control
+## Permission configuration control
 
 `set_permission` requires a currently authorized operator/admin client socket.
 Wrapper and runner credentials do not grant this operation. Resolve the actor
@@ -63,7 +63,7 @@ in the operator-only lifecycle
 timeline; recording remains best-effort. See the complete
 [permission contract](../protocol/permission-requests.md#permission-changes-at-an-execution-boundary).
 
-### Antigravity gate socket and customization dir (phase-34)
+## Antigravity gate socket and customization dir (phase-34)
 
 **Status: implemented in phase-34 Stage A** — gate registration and completion
 correlation were implemented on 2026-09-04 in `6d48eab5`.
@@ -75,7 +75,7 @@ child and the wrapper ([ADR-0057](../../adr/0057-antigravity-adapter.md) F4).
 
 | Boundary | Mechanism | Implementation | On failure |
 |---|---|---|---|
-| `agy` child → hook process | Hook registration in the wrapper-owned `.agents/hooks.json`, discovered through `--add-dir`; before each spawn the wrapper reads `agy`'s own hook list (`agy -p /hooks`) and requires exactly the managed PreToolUse and Stop registrations and no other enabled Stop hook | `wrapper/antigravity` customization-dir writer, `checkHookList` (`customization.ts`) | Start fails with `antigravity_hooks_refused:<reason>` (`registration_mismatch`, `foreign_stop_hook:<source>`, `timeout`, `nonzero_exit`, `invalid_json`, `spawn_failure:…`); hook exceeding the CLI `timeout` is killed and the tool call fails without running (measured) |
+| `agy` child → hook process | Hook registration in the wrapper-owned `.agents/hooks.json`, discovered through `--add-dir`; before each spawn the wrapper reads `agy`'s own hook list (`agy -p /hooks`) and requires exactly the managed PreToolUse and Stop registrations, no other enabled Stop hook, and no other enabled PreToolUse hook that is not a configured operator guard; the guards pass a self-test before each spawn | `wrapper/antigravity` customization-dir writer, `checkHookList` (`customization.ts`), `selfTestGuards` (`guards.ts`) | Start fails with `antigravity_hooks_refused:<reason>` (`registration_mismatch`, `foreign_stop_hook:<source>`, `foreign_pre_tool_use:<source>`, `guard_self_test_failed:<hook_name>:<a\|b>`, `timeout`, `nonzero_exit`, `invalid_json`, `spawn_failure:…`); hook exceeding the CLI `timeout` is killed and the tool call fails without running (measured) |
 | hook process → wrapper | Per-agent unix socket inside a 0700 `mkdtemp` dir; per-spawn nonce carried in the hook's environment. Distinct from the HTTP `ToolHost` below — a separate endpoint with its own secret (a nonce here, a bearer there) and its own protocol, so a shell that reaches the tool host cannot answer gate questions | `hook.ts` → `gate.ts` | Socket error / wrapper deadline / malformed payload / missing nonce → `deny`; connection closed before an answer → the pending broker entry resolves as deny and `waiting_permission` is cleared |
 | wrapper → operator | `PermissionBroker` → `permission_request` (operator-only) → `permission_decision` (operator-only relay) | shared with the Claude path above | unchanged |
 

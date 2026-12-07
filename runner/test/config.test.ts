@@ -539,6 +539,14 @@ describe("parseRunnerConfig", () => {
       });
     });
 
+    it("parses pre_tool_use_guards with the wrapper's rules (issue #1427)", () => {
+      const guard = { hook_name: "op", command: "/opt/guards/pre-tool-use.sh", self_test_command: "env", self_test_reason_prefix: "op-guard:" };
+      expect(parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [guard] } }).antigravity)
+        .toEqual({ pre_tool_use_guards: [{ ...guard, timeout_seconds: 10 }] });
+      expect(() => parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [{ ...guard, timeout_seconds: 0 }] } }))
+        .toThrowError("antigravity.pre_tool_use_guards[0].timeout_seconds must be an integer from 1 through 30");
+    });
+
     it.each(["", "agy", "./agy", "~/bin/agy", "/opt/agy\0shim"])(
       "rejects an invalid CLI path: %j",
       (cliPath) => {
