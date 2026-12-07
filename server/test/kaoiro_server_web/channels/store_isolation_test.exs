@@ -9,16 +9,23 @@ defmodule KaoiroServerWeb.StoreIsolationTest do
   alias KaoiroServer.{
     AgentActivity,
     AgentDirectory,
+    AgentStates,
+    AgentStatusLines,
     ClearWatermarks,
     ConversationStates,
     DeliveryStates,
+    DeviceAuth,
+    HostRegistry,
     IngressOrder,
+    InterAgentReplyBasis,
     PermissionModes,
     PermissionSettings,
+    PlannedDisconnects,
     SessionLifecycleEvents,
     SessionPointers,
+    SessionResets,
     SessionStarts,
-    AgentStatusLines,
+    TaskStates,
     TokenDenylist,
     Users,
     WorkStore,
@@ -26,6 +33,7 @@ defmodule KaoiroServerWeb.StoreIsolationTest do
   }
 
   @agent "iso.reused-agent"
+  @host "iso.reused-host"
   @conversation "iso-reused-conversation"
   @at "2026-08-01T00:00:00Z"
   @principal %{"kind" => "user", "id" => "iso-operator"}
@@ -40,10 +48,17 @@ defmodule KaoiroServerWeb.StoreIsolationTest do
   @seed {@seed_us, @seed_seq}
 
   defp assert_clean! do
+    assert AgentStates.get_envelope(@agent) == nil
     assert SessionLifecycleEvents.list_for_agent(@agent) == []
     assert DeliveryStates.get(@agent) == nil
     assert AgentActivity.get(@agent) == nil
     assert ConversationStates.get(@conversation) == nil
+    assert HostRegistry.get(@host) == nil
+    refute Map.has_key?(TaskStates.snapshot(), @agent)
+    refute PlannedDisconnects.active?(@agent)
+    refute Map.has_key?(InterAgentReplyBasis.snapshot(), @agent)
+    refute SessionResets.pending?(@agent)
+    assert DeviceAuth.count() == 0
     assert SessionPointers.get(@agent) == nil
     assert AgentDirectory.get(@agent) == nil
     assert PermissionModes.get(@agent) == nil
@@ -73,7 +88,28 @@ defmodule KaoiroServerWeb.StoreIsolationTest do
              )
 
     envelope = %{"agent_id" => @agent, "type" => "state_change", "state" => "idle", "ts" => @at}
+    :ok = AgentStates.put(envelope)
     :ok = AgentActivity.record_envelope(envelope, self(), @at)
+    :ok = HostRegistry.register(@host, %{policy: :accept_all, cwd_allowlist: []}, self())
+
+    task_envelope = %{
+      "version" => "0",
+      "agent_id" => @agent,
+      "type" => "task",
+      "payload" => %{
+        "kind" => "started",
+        "agent_id" => @agent,
+        "task_id" => "iso-task-1",
+        "task_type" => "local_agent",
+        "status" => "running"
+      }
+    }
+
+    :ok = TaskStates.put(task_envelope)
+    :ok = PlannedDisconnects.begin(@agent, "iso-transition-1", :restart)
+    :ok = InterAgentReplyBasis.register(@agent, self(), true)
+    {:ok, _req_id, nil} = SessionResets.check_and_acquire(@agent, "new", "idle", nil)
+    {:ok, _device} = DeviceAuth.issue("iso-client")
     SessionLifecycleEvents.append(@agent, "compacting", nil, @at)
     _ = DeliveryStates.bind(@agent, "iso-gen")
     _ = DeliveryStates.issue(@agent)
@@ -103,10 +139,17 @@ defmodule KaoiroServerWeb.StoreIsolationTest do
     _ = SessionStarts.adopt_sid(@agent, "iso-sid")
     _ = IngressOrder.allocate()
 
+    assert AgentStates.get_envelope(@agent) != nil
     assert SessionLifecycleEvents.list_for_agent(@agent) != []
     assert DeliveryStates.get(@agent) != nil
     assert AgentActivity.get(@agent) != nil
     assert ConversationStates.get(@conversation) != nil
+    assert HostRegistry.get(@host) != nil
+    assert Map.has_key?(TaskStates.snapshot(), @agent)
+    assert PlannedDisconnects.active?(@agent)
+    assert InterAgentReplyBasis.snapshot()[@agent] == "v1"
+    assert SessionResets.pending?(@agent)
+    assert DeviceAuth.count() > 0
     assert SessionPointers.get(@agent) != nil
     assert AgentDirectory.get(@agent) != nil
     assert PermissionModes.get(@agent) != nil

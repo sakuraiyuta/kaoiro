@@ -9,6 +9,8 @@ defmodule KaoiroServer.TestStores do
   is down. The store is stopped before its rows are deleted: a running store
   that holds rows in memory would write them back on its next append.
 
+  `memory_stores/0` lists every memory-only stateful singleton under
+  `KaoiroServer.Supervisor` (none reads another store at start).
   `dets_singletons/0` is the ordered list of every DETS-backed store the reset
   covers. The order is part of the contract:
 
@@ -19,13 +21,19 @@ defmodule KaoiroServer.TestStores do
 
   Call this only from a case that is `async: false`. ExUnit runs async
   modules before sync ones, so no other test reads these stores meanwhile.
-  See `KaoiroServer.StoreResetCoverageGuardTest` for the coverage check.
+  See `KaoiroServer.StoreResetCoverageGuardTest` for the coverage checks.
   """
 
   @memory_stores [
-    KaoiroServer.ConversationStates,
+    KaoiroServer.AgentStates,
     KaoiroServer.AgentActivity,
     KaoiroServer.WrapperBuildInfos,
+    KaoiroServer.InterAgentReplyBasis,
+    KaoiroServer.TaskStates,
+    KaoiroServer.HostRegistry,
+    KaoiroServer.SessionResets,
+    KaoiroServer.ConversationStates,
+    KaoiroServer.PlannedDisconnects,
     KaoiroServer.DeviceAuth
   ]
 
