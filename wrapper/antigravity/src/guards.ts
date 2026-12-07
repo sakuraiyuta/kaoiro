@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { AntigravityPreToolUseGuard } from "@kaoiro/protocol";
 import { OWNER_FILE } from "./customization.js";
+import { signalTarget } from "./subtree_termination.js";
 
 export type { AntigravityPreToolUseGuard };
 
@@ -48,11 +49,6 @@ export function classifyGuardOutput(code: number | null, stdout: string): GuardR
   return { kind: "failed", failure: code === 0 ? "malformed" : "exit" };
 }
 
-function killGroup(pid: number | undefined): void {
-  if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 0) return;
-  try { process.kill(-pid, "SIGKILL"); } catch { /* The group is already gone. */ }
-}
-
 /** Runs one guard in its own process group with `payload` on stdin. Logs
  *  nothing: a guard can be looking at the secret it blocks. */
 export function runGuard(
@@ -65,13 +61,13 @@ export function runGuard(
     let stdout = "";
     let bytes = 0;
     let timer: NodeJS.Timeout | undefined;
-    let pid: number | undefined;
+    let child: ChildProcess | undefined;
     const finish = (result: GuardResult, kill: boolean): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       options.signal?.removeEventListener("abort", onAbort);
-      if (kill) killGroup(pid);
+      if (kill && child !== undefined) signalTarget(child, "process_group", "SIGKILL");
       resolve(result);
     };
     const onAbort = (): void => finish({ kind: "failed", failure: "aborted" }, true);
@@ -79,29 +75,29 @@ export function runGuard(
       onAbort();
       return;
     }
-    let child;
+    let spawned;
     try {
-      child = spawn(guard.command, [], {
+      spawned = spawn(guard.command, [], {
         cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"], detached: true,
       });
     } catch {
       finish({ kind: "failed", failure: "spawn_error" }, false);
       return;
     }
-    pid = child.pid;
+    child = spawned;
     options.signal?.addEventListener("abort", onAbort, { once: true });
     timer = setTimeout(() => finish({ kind: "failed", failure: "timeout" }, true), guard.timeout_seconds * 1000);
-    child.once("error", () => finish({ kind: "failed", failure: "spawn_error" }, true));
-    child.stdin.on("error", () => {});
-    child.stderr.resume();
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
+    spawned.once("error", () => finish({ kind: "failed", failure: "spawn_error" }, true));
+    spawned.stdin.on("error", () => {});
+    spawned.stderr.resume();
+    spawned.stdout.setEncoding("utf8");
+    spawned.stdout.on("data", (chunk: string) => {
       bytes += Buffer.byteLength(chunk, "utf8");
       if (bytes > MAX_STDOUT_BYTES) finish({ kind: "failed", failure: "malformed" }, true);
       else stdout += chunk;
     });
-    child.once("close", (code) => finish(classifyGuardOutput(code, stdout), false));
-    child.stdin.end(JSON.stringify(payload));
+    spawned.once("close", (code) => finish(classifyGuardOutput(code, stdout), false));
+    spawned.stdin.end(JSON.stringify(payload));
   });
 }
 
