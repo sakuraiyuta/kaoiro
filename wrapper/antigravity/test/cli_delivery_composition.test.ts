@@ -228,6 +228,92 @@ describe("Antigravity CLI delivery composition", () => {
     expect(disconnectReasons).toEqual(["stop"]);
   });
 
+  it("issue #1005: a server batch above 10 drops a closed interior item, keeps order and acks once", async () => {
+    const acknowledgements: number[] = [];
+    const inputs: Array<{ text: string; conversationIds: readonly string[]; turnToken: string }> = [];
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    let linkOptions!: Record<string, any>;
+    let hostOptions!: Record<string, any>;
+    let active: string | null = null;
+    const link = {
+      close: () => {}, send: () => {}, reportDisconnectIntent: async () => true,
+      acknowledgeInterAgentDelivery: (sequence: number) => acknowledgements.push(sequence),
+    };
+    let startHost!: () => void;
+    let finishHost!: () => void;
+    const ready = new Promise<void>((resolve) => { startHost = resolve; });
+    const finished = new Promise<void>((resolve) => { finishHost = resolve; });
+    const host = {
+      state: "idle", statusExtSnapshot: () => ({}),
+      activeInterAgentTurnToken: () => active,
+      requestInterruptForTurn: () => true, failStopTurnForWatchdog: () => true,
+      failStopForWatchdogAttributionUnknown: () => true,
+      run: async () => { startHost(); await finished; },
+      send: async (_text: string, _attachments: unknown, _cids: readonly string[], turnToken: string) => {
+        const prepared = hostOptions.prepareInput(turnToken);
+        if (prepared === null || prepared === undefined) return;
+        inputs.push({ text: prepared.text, conversationIds: prepared.conversationIds, turnToken });
+        active = turnToken;
+        hostOptions.onTurnStart({ turnToken, conversationIds: prepared.conversationIds });
+      },
+    };
+    const notice = (seq: number, cid: string, body: string): Envelope => {
+      const envelope = inbound(seq, 0, body) as any;
+      envelope.agent_id = "server";
+      envelope.payload.conversation_id = cid;
+      return envelope as Envelope;
+    };
+    let running: Promise<void> | undefined;
+    try {
+      running = runAntigravityCli({
+        parseCliArgs: () => ({ configPath: "test" }),
+        loadConfig: () => ({ ...config }),
+        createServerLink: (_url, _agentId, options) => {
+          linkOptions = options as unknown as Record<string, any>;
+          queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
+          return link as never;
+        },
+        createHost: (_config, options) => {
+          hostOptions = options as unknown as Record<string, any>;
+          return host as never;
+        },
+      });
+      await ready;
+      linkOptions.onInterAgentDeliveryStatus({ acked_seq: 0 });
+      await linkOptions.onInterAgentMessage(notice(1, "server-0", "first notice"));
+      await vi.waitFor(() => expect(inputs).toHaveLength(1));
+      const first = inputs[0]!;
+      for (let i = 1; i <= 12; i++) {
+        const queued = notice(i + 1, `server-${i}`, `notice ${i}`);
+        if (i === 7) (queued.payload as any).error = { code: "delivery_lost", message: "notice 7 lost" };
+        await linkOptions.onInterAgentMessage(queued);
+      }
+      const closure = notice(14, "server-5", "conversation closed: done");
+      closure.payload.kind = "done";
+      (closure.payload as any).meta = { done: true, propose_next: "" };
+      await linkOptions.onInterAgentMessage(closure);
+      expect(inputs).toHaveLength(1);
+      expect(Math.max(...acknowledgements)).toBe(1);
+
+      active = null;
+      hostOptions.onTurnEnd({ turnToken: first.turnToken, conversationIds: first.conversationIds });
+      hostOptions.onTurnBoundary({ turnToken: first.turnToken });
+      await vi.waitFor(() => expect(inputs).toHaveLength(2));
+      const second = inputs[1]!;
+      const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+      expect(second.conversationIds).toEqual(order.map(i => `server-${i}`));
+      const positions = order.map(i => second.text.indexOf(`conversation_id=server-${i},`));
+      expect(positions.every(position => position >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+      expect(second.text).toContain("notice 7 lost");
+      await vi.waitFor(() => expect(Math.max(...acknowledgements)).toBe(14));
+    } finally {
+      finishHost();
+      await running;
+      stderr.mockRestore();
+    }
+  });
+
   /** Runs the production CLI against a link that reports a delivery identity.
    *  `incarnation: null` models a detected disconnect. */
   async function startWithDeliveryIdentity() {

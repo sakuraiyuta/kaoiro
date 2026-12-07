@@ -1,7 +1,7 @@
 ---
 title: Inter-agent messaging
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 description: Inter-agent messaging and its boundaries.
 ---
 
@@ -77,7 +77,9 @@ When a wrapper is busy (at least one SDK injection is queued) and multiple
 inbound messages arrive from the **same peer**, coalesce them into **one SDK
 turn** instead of separate turns. Coalescing may span conversation IDs but
 never spans peers (Chloe ruling, 2026-08-11). The goal is to reduce model-call
-count and the high cost of xhigh effort.
+count and the high cost of xhigh effort. Notices from `server` form their own
+queue with a larger count cap than a peer's, because a restore can send dozens
+of them at once; both queues share the same byte cap.
 
 See [Send and wait](../reference/inter-agent/send-and-wait.md) for the
 receiver, batching, and synchronous-wait contracts.

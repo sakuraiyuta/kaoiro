@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-11-30
+last_updated: 2026-12-07
 ---
 
 # Codex app-server transport
@@ -128,7 +128,7 @@ delivery. The reason is one of:
 | `local_policy_disabled` | The local delivery policy does not allow early delivery. |
 | `steer_not_negotiated` | Early steering is not enabled for this wrapper, or the join lacks the `early: "steer"` echo or `notice_attribution: "v1"`. |
 | `invalid_delivery_identity` | The delivery has no conversation id or no valid delivery sequence. |
-| `behind_queued_root_same_sender` | The sender's dispatched root waits behind another running token. |
+| `behind_queued_root_same_sender` | The sender's dispatched root waits behind another running token, or a dispatched root from any sender, including a batch of `server` notices, holds the same conversation. |
 | `behind_earlier_early_same_sender` | An earlier early input awaits its fallback root. |
 | `behind_open_root_same_conversation` | A root for the same conversation belongs to another token, including an owner awaiting reconciliation. |
 | `behind_legacy_root_same_conversation` | The running root lacks delivery-sequence coverage. |

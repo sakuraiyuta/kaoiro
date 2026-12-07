@@ -9,6 +9,7 @@ import {
   WHOAMI_TOOL_FQN,
   canAddToCoalescedBatch,
   classifyInterAgentError,
+  coalescedMessageCap,
   formatInboundMessage,
   formatInboundMessages,
   isFormattedInterAgentMessage,
@@ -1664,6 +1665,21 @@ describe("canAddToCoalescedBatch / formatInboundMessages (issue #221 段階3)", 
     expect(canAddToCoalescedBatch(MAX_COALESCED_MESSAGES, 10, 10)).toBe(
       false,
     );
+  });
+
+  it("caps a server batch at 64 messages and a peer batch at 10 (issue #1005)", () => {
+    const server = coalescedMessageCap("server");
+    expect(canAddToCoalescedBatch(63, 6_300, 100, server)).toBe(true);
+    expect(canAddToCoalescedBatch(64, 6_400, 100, server)).toBe(false);
+    const peer = coalescedMessageCap("ai-agent.peer");
+    expect(canAddToCoalescedBatch(9, 900, 100, peer)).toBe(true);
+    expect(canAddToCoalescedBatch(10, 1_000, 100, peer)).toBe(false);
+  });
+
+  it("keeps the 16 KiB byte cap for a server batch below its count cap", () => {
+    const server = coalescedMessageCap("server");
+    expect(canAddToCoalescedBatch(1, 16_374, 10, server)).toBe(true);
+    expect(canAddToCoalescedBatch(1, 16_375, 10, server)).toBe(false);
   });
 
   it("サイズ上限ちょうどまでは受理し、超えると拒否する", () => {

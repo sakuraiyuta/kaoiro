@@ -25,6 +25,16 @@ function inbound(granted: "early" | "normal" = "early"): Envelope {
     ext: {} } as Envelope;
 }
 
+function serverNotice(index: number, sequence: number): Envelope {
+  return { version: "0", agent_id: "server", persona: { id: "server", name: "server", sprite_set: "server" },
+    display_name: "server", ts: "2026-10-01T00:00:00Z", type: "inter_agent_message", state: "idle",
+    delivery_seq: sequence,
+    payload: { to: "self.agent", conversation_id: `server-cid-${index}`, turn_number: 0, kind: "inform",
+      body: `peer p${index} is reconnected (delivery recovery)`,
+      meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "system" } },
+    ext: {} } as Envelope;
+}
+
 interface ComposeExtra {
   policyOff?: boolean;
   offAfterWrite?: boolean;
@@ -33,6 +43,7 @@ interface ComposeExtra {
   idle?: boolean;
   hostQueued?: string;
   rootWaiting?: boolean;
+  serverBurst?: number;
 }
 
 type SteerSchedule = "queued-successor" | "terminal-before-settle" | "included" | "ticket-use" | "item-before-response" | "accepted-unobserved" | "unwritten" | "write-failed" | "write-timeout" | "precondition";
@@ -89,6 +100,21 @@ async function compose(backend: "app-server", echo: boolean, grant: "early" | "n
     run: async () => {
       linkOptions.onReplyBasisMode("v1");
       linkOptions.onInterAgentDeliveryStatus({ acked_seq: 0 });
+      if (extra.serverBurst !== undefined) {
+        await linkOptions.onInterAgentMessage(serverNotice(0, 1));
+        const serverToken = String(send.mock.calls[0]![3]);
+        const other = inbound("normal") as any;
+        other.agent_id = "other.agent"; other.delivery_seq = 2;
+        other.payload.conversation_id = "other-cid"; other.payload.turn_number = 1; other.payload.body = "OTHER ROOT";
+        await linkOptions.onInterAgentMessage(other);
+        const otherToken = String(send.mock.calls[1]![3]);
+        for (let i = 1; i <= extra.serverBurst; i++) await linkOptions.onInterAgentMessage(serverNotice(i, i + 2));
+        hostOptions.onTurnStart({ turnToken: serverToken, conversationIds: ["server-cid-0"] });
+        hostOptions.onTurnEnd({ turnToken: serverToken, conversationIds: ["server-cid-0"], terminal: "turn.completed" });
+        hostOptions.onTurnBoundary({ turnToken: serverToken });
+        activeToken = otherToken;
+        send.mockClear();
+      }
       if (rootSpec !== undefined) {
         const root = inbound("normal") as any;
         root.agent_id = rootSpec.agent_id; root.payload.conversation_id = rootSpec.conversation_id;
@@ -101,6 +127,7 @@ async function compose(backend: "app-server", echo: boolean, grant: "early" | "n
       hostOptions.onTurnStart({ turnToken: activeToken, conversationIds: rootSpec !== undefined ? [rootSpec.conversation_id] : [] });
       const early = inbound(grant) as any;
       if (rootSpec !== undefined) early.delivery_seq = 2;
+      if (extra.serverBurst !== undefined) early.delivery_seq = extra.serverBurst + 3;
       extra.mutate?.(early);
       await linkOptions.onInterAgentMessage(early);
       if (schedule === "queued-successor" || schedule === "terminal-before-settle") {
@@ -303,6 +330,27 @@ it.each(["queued-successor", "terminal-before-settle"] as const)(
 it("resumes a steered peer after a different peer's root turn ends", async () => {
   const result = await compose("app-server", true, "early", "queued-successor", true, true);
   expect(result.send).toHaveBeenCalledOnce();
+});
+
+describe("early input behind a dispatched server batch (issue #1005)", () => {
+  it("queues an early input for the 11th notice's conversation behind the server root", async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      if (String(chunk).includes("inter-agent early input queued")) lines.push(String(chunk));
+      return true;
+    });
+    try {
+      const result = await compose("app-server", true, "early", "included", true, false,
+        { serverBurst: 12, mutate: early => { early.payload.conversation_id = "server-cid-11"; } });
+      expect(result.steer).not.toHaveBeenCalled();
+      expect(lines).toEqual([expect.stringContaining("queued: behind_queued_root_same_sender seq=15 from=peer.agent")]);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("still steers an early input for a conversation outside the server batch", async () => {
+    const result = await compose("app-server", true, "early", "included", true, false, { serverBurst: 12 });
+    expect(result.steer).toHaveBeenCalledOnce();
+  });
 });
 
 describe("early input that is not steered says why", () => {

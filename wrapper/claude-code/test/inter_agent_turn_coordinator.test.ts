@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
-import { InterAgentTool, classifyInterAgentError, handoffToolResult } from "@kaoiro/agent-common";
+import { InterAgentTool, classifyInterAgentError, formatInboundMessage, handoffToolResult } from "@kaoiro/agent-common";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { InterAgentIngressGate, InterAgentTurnCoordinator } from "../src/inter_agent_turn_coordinator.js";
 
@@ -398,6 +398,49 @@ describe("InterAgentTurnCoordinator (issue #246)", () => {
   });
 });
 
+
+describe("server batch count cap (issue #1005)", () => {
+  function serverNotice(index: number): Envelope {
+    const envelope = inbound("server", `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, 0);
+    return { ...envelope, payload: { ...envelope.payload, body: "ok" } };
+  }
+
+  it("dispatches 65 queued server notices as 64 + 1 while all 65 fit the byte cap", () => {
+    const dispatched: number[] = [];
+    let sequence = 0;
+    const coordinator = new InterAgentTurnCoordinator({
+      createTurnToken: () => `token-${++sequence}`,
+      onDispatch: batch => dispatched.push(batch.items.length),
+    });
+    coordinator.receive(serverNotice(0), "reply-owed");
+    const queued = Array.from({ length: 65 }, (_, i) => serverNotice(i + 1));
+    const bytes = queued.reduce((sum, envelope) =>
+      sum + Buffer.byteLength(formatInboundMessage(envelope, { mode: "reply-owed" }), "utf8"), 0);
+    expect(bytes).toBeLessThan(16_384);
+    for (const envelope of queued) coordinator.receive(envelope, "reply-owed");
+    expect(dispatched).toEqual([1]);
+    coordinator.settle("token-1");
+    coordinator.dispatchNextForPeer("server");
+    coordinator.settle("token-2");
+    coordinator.dispatchNextForPeer("server");
+    expect(dispatched).toEqual([1, 64, 1]);
+  });
+
+  it("keeps a peer's queued messages at 10 per batch", () => {
+    const dispatched: number[] = [];
+    let sequence = 0;
+    const coordinator = new InterAgentTurnCoordinator({
+      createTurnToken: () => `token-${++sequence}`,
+      onDispatch: batch => dispatched.push(batch.items.length),
+    });
+    for (let i = 0; i < 12; i++) coordinator.receive(inbound("peer", `cid-${i}`, 1), "reply-owed");
+    coordinator.settle("token-1");
+    coordinator.dispatchNextForPeer("peer");
+    coordinator.settle("token-2");
+    coordinator.dispatchNextForPeer("peer");
+    expect(dispatched).toEqual([1, 10, 1]);
+  });
+});
 
 describe("recovery ownership", () => {
   const message = (cid: string) => inbound("peer.agent", cid, 1);
