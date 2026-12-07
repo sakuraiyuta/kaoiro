@@ -120,10 +120,11 @@ jobs:
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
-  # every test entry loads the isolation guard, and the guard refuses host
-  # tools and outbound network. The checker lists each Vitest suite with the
-  # package's own Vitest, so it needs the dependencies and what the accepted
-  # test scripts build first (wrapper, including antigravity and grok, and runner).
+  # Node test entries load the isolation guard, which refuses host tools and
+  # outbound network. Python tests run outside that guard and must be hermetic
+  # through their own fixtures and fakes. The checker lists each Vitest suite
+  # with the package's own Vitest, so it needs the dependencies and build
+  # outputs from the accepted test scripts (wrapper and runner).
   test-isolation:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -155,8 +156,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes python3-pil
           python3 --version
           /usr/bin/python3 --version
+          command -v python3
           python3 -c 'import PIL; print(PIL.__version__)'
           /usr/bin/python3 -c 'import PIL; print(PIL.__version__)'
           for test in scripts/test/*.test.py; do

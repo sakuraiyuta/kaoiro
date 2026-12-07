@@ -84,9 +84,17 @@ tool path, fixtures, state transitions and cleanup.
 - The checker observes the default configuration of all ten declared Vitest packages using each package's own vitest list --json command. It requires one project and the selected canary files, including dashboard's jsdom canary. If default setup is missing or does not load the guard, the guard-free canary fails during collection. This observation needs installed dependencies and the wrapper and runner build outputs.
 - The existing package-ownership check remains for Vitest configuration files outside the ten declared packages. Package script text and workflow command strings do not affect ownership. CI still pins the exact checker and self-test lines in the test-isolation job.
 
+- Python test entries under `scripts/test` are named `*.test.py` and call
+  `unittest.main()` (or otherwise exit non-zero when a test fails). They run
+  outside the Node isolation guard, so each test must keep external access
+  hermetic through its own fixtures, fakes, and loopback services.
+
 A first import protects ordinary module evaluation and test code that runs after it. Existing default setup and setupOrder remain the earlier initialization boundary. They do not make config-time code or every mode of an arbitrary configuration part of this guarantee.
 
 ## Running the checks
+
+Run this block as a script from the repository root; do not paste it into an
+interactive shell.
 
 ~~~bash
 set -euo pipefail
@@ -110,9 +118,10 @@ These are the CI job's steps. The checker prints each problem on stderr and one 
 
 The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions. The real pre-gate entry must report all six cases as real passing tests; retaining its obsolete exception fails with `stale exception`, and losing activation fails with `no real test ran`.
 
-After the Node runner, the job runs every `scripts/test/*.test.py` file serially
-with `python3`. The step reports Python and Pillow versions for both `python3`
-and `/usr/bin/python3`; the icon generator test invokes the latter directly.
+After the Node runner, the job installs the runner's `python3-pil` package and
+runs every `scripts/test/*.test.py` file serially with `python3`. The step
+reports Python and Pillow versions for both `python3` and `/usr/bin/python3`;
+the icon generator test invokes the latter directly.
 
 The job timeout is 15 minutes (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the later 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last). Time the complete integrated job twice on a candidate that changes this workload, and assess headroom from the maximum duration. Do not set `PNPM_MAX_WORKERS` for acceptance to carry over a disposable probe's resource cap.
 

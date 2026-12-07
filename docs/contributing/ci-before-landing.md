@@ -56,11 +56,13 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation` job runs the canonical Node entries serially, then runs
-every `scripts/test/*.test.py` file serially with `python3`. It also checks the
-explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`.
-Reviewers verify that each exception issue remains open and relevant; CI cannot
-verify tracker state.
+The `test-isolation` job runs the canonical Node entries serially, then installs
+the runner's unpinned `python3-pil` package and runs every
+`scripts/test/*.test.py` file serially with `python3`. The Python tests are
+outside the Node isolation guard and must keep external access hermetic through
+their own fixtures and fakes. It also checks the explicit exceptions in
+`scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
+exception issue remains open and relevant; CI cannot verify tracker state.
 
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
