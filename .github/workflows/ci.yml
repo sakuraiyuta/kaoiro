@@ -95,7 +95,28 @@ jobs:
       - run: pnpm build
       - run: pnpm -C ../runner build
       - run: uname -r && head -2 /etc/os-release && (bwrap --version || true)
-      - run: nproc && cat /sys/fs/cgroup/cpu.max && node -e 'console.log(require("os").availableParallelism())' && grep -m1 'model name' /proc/cpuinfo && head -1 /proc/meminfo
+      - name: probe runner CPU (issue 1455 unit 0-a, disposable)
+        shell: bash {0}
+        run: |
+          nproc
+          cat /proc/self/cgroup
+          stat -fc 'cgroup fs: %T' /sys/fs/cgroup
+          cg="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)"
+          for f in "$cg/cpu.max" /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu/cpu.cfs_quota_us; do echo "$f: $(cat "$f" 2>&1)"; done
+          node -e 'const os=require("os");console.log("availableParallelism",os.availableParallelism(),"cpus",os.cpus().length)'
+          grep -m1 'model name' /proc/cpuinfo
+          head -1 /proc/meminfo
+          cat /proc/loadavg
+          (cd agent-common && pnpm exec vitest run > /tmp/probe-vitest.log 2>&1; echo "vitest-exit=$?" > /tmp/probe.done) &
+          max=0
+          while [ ! -f /tmp/probe.done ]; do
+            n=$(ps -eo args= | grep -cE '^node \(vitest [0-9]+\)$')
+            [ "$n" -gt "$max" ] && max=$n
+            sleep 0.2
+          done
+          echo "max concurrent vitest workers (agent-common): $max"
+          cat /tmp/probe.done
+          tail -n 6 /tmp/probe-vitest.log
       - run: pnpm test
 
   # No `working-directory` default here: the install has to happen at the
