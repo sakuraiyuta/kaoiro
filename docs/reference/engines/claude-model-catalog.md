@@ -2,7 +2,7 @@
 title: Claude model catalog
 description: Exact contract for Claude catalog refresh, canonical model identifiers, and two-pass catalog-row matching.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 related: [extensions, adapter-contract, protocol]
 ---
 

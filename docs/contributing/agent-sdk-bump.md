@@ -1,7 +1,7 @@
 ---
 title: Agent SDK bump checklist
 status: accepted
-last_updated: 2026-11-18
+last_updated: 2026-12-07
 description: The steps for raising @anthropic-ai/claude-agent-sdk in wrapper/claude-code under the standing design, the short evidence form, and the version strings that stay on purpose.
 ---
 

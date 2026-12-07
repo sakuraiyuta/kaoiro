@@ -1,7 +1,7 @@
 ---
 title: Claude Agent SDK 0.3.293 Haiku 5.5 measurements
 status: measured
-last_updated: 2026-10-08
+last_updated: 2026-12-07
 ---
 
 # Claude Agent SDK 0.3.293 Haiku 5.5 measurements
