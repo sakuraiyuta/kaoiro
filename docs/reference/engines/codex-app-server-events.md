@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server events and telemetry"
 status: implemented
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 ---
 
 # Codex app-server events and telemetry
@@ -106,3 +106,19 @@ Every `state_change`, from the first idle announcement on, carries
 `ext.session_capabilities` built from the catalog and the permission state at
 that moment; the Host does not wait for a thread before advertising them
 ([ADR-0034](../../adr/0034-session-capabilities-advertisement.md)).
+
+## State publication
+
+`CodexHost` sends a `state_change` envelope only when it differs from the last
+published one in anything other than `ts` (state, `ext`, or header fields),
+except that one-shot notices (`ext.effort_reset` and `ext.switch_error`) are
+never suppressed. Repeated reasoning, message, and command-output deltas keep
+updating the machine state and watchdog progress (`onTurnProgress`), but no
+longer emit identical `thinking` or `tool_running` envelopes. The server keeps
+the latest `state_change` per agent and `WrapperLink` re-sends its last pushed
+one on reconnect/rejoin, so latest state is unchanged. Because the server
+updates `last_activity_at` on accepted envelopes, a long single-item streaming
+stretch without an `ext.context` update, `item/completed` log, or distinct
+state transition does not advance `last_activity_at` until the next accepted
+envelope; this cadence matches Claude Code and Grok and is accepted for Codex
+([issue #632](https://github.com/sakuraiyuta/kaoiro/issues/632)).

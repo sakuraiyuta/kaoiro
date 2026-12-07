@@ -13,6 +13,7 @@ import {
   makeStateChange,
   mergeExtraModels,
   permissionSyncFailure,
+  stateChangeKey,
   stepState,
   withAgentMarker,
   writeRedactedStderr,
@@ -342,6 +343,7 @@ export class AntigravityHost implements EngineAdapter {
   readonly #closeGraceMs: number;
   readonly #preAckBoundMs: number;
   #machine: MachineState = initialMachineState();
+  #publishedState: string | undefined = undefined;
   #closed = false;
   #failStopped = false;
   #gateFault: { reason: string; detail: string } | null = null;
@@ -1721,7 +1723,18 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   #emitState(state: KaoiroState): void {
-    this.#options.onState(makeStateChange(this.#config, this.#gateFault !== null ? "error" : state, this.#now(), {}, this.#statusExt(true)));
+    const once = this.#switchError !== null;
+    const envelope = makeStateChange(
+      this.#config,
+      this.#gateFault !== null ? "error" : state,
+      this.#now(),
+      {},
+      this.#statusExt(true),
+    );
+    const key = stateChangeKey(envelope);
+    if (key === this.#publishedState && !once) return;
+    this.#publishedState = key;
+    this.#options.onState(envelope);
   }
 
   #emitLog(entry: LogEntry): void {

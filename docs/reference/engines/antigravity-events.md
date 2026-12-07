@@ -119,6 +119,20 @@ agy acp --add-dir <customization dir> [--sandbox] --dangerously-skip-permissions
 | Outcome error | `error`, then `waiting_input`; a result log entry with `is_error`, `error_subtype: error_during_execution` and `error_detail` |
 | A latched gate fault | every state publication shows `error` until the wrapper restarts |
 
+`AntigravityHost` sends a `state_change` envelope only when it differs from the
+last published one in anything other than `ts` (state, `ext`, or header
+fields), except that one-shot `ext.switch_error` notices are never suppressed.
+Streamed `agent_message_chunk` and `agent_thought_chunk` updates keep updating
+the machine state and watchdog progress (`onTurnProgress`), but no longer emit
+identical `thinking` envelopes. The server keeps the latest `state_change` per
+agent and `WrapperLink` re-sends its last pushed one on reconnect/rejoin, so
+latest state is unchanged. Because the server updates `last_activity_at` on
+accepted envelopes, a long tool-free thought/message streaming stretch does not
+advance `last_activity_at` until the next accepted envelope (tool call,
+flushed log, distinct state, or turn result); this cadence matches Claude Code
+and Grok and is accepted for Antigravity
+([issue #632](https://github.com/sakuraiyuta/kaoiro/issues/632)).
+
 When the attached session ID differs from the last one announced, the host
 reports it to the server and the CLI prints one
 `[kaoiro] transcript: agent=… engine=antigravity session=… path=…` line on
