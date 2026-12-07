@@ -73,7 +73,9 @@ an exemption from the cap.
 
 ## Dispatch and coalescing
 
-When a wrapper is busy (at least one SDK injection is queued) and multiple
+The Claude Code, Codex and Antigravity wrappers coalesce; Grok Build, Muse and
+OpenCode inject each message separately. When a coalescing wrapper is busy (at
+least one SDK injection is queued) and multiple
 inbound messages arrive from the **same peer**, coalesce them into **one SDK
 turn** instead of separate turns. Coalescing may span conversation IDs but
 never spans peers (Chloe ruling, 2026-08-11). The goal is to reduce model-call

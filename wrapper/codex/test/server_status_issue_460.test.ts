@@ -37,8 +37,14 @@ function launchCodex(onInput: (turn: { text: string; cids: readonly string[]; to
   let linkOptions!: Record<string, any>;
   let hostOptions!: Record<string, any>;
   let activeToken: string | null = null;
+  const start = async (turn: { text: string; cids: readonly string[]; token: string }) => {
+    activeToken = turn.token;
+    hostOptions.prepareInput(turn.token);
+    hostOptions.onTurnStart({ turnToken: turn.token, conversationIds: turn.cids });
+    await onInput(turn, harness);
+  };
   const harness: Harness = {
-    acknowledgements, outbound, attempts, inputs,
+    acknowledgements, outbound, attempts, inputs, holdStart: false, start,
     get linkOptions() { return linkOptions; },
     get hostOptions() { return hostOptions; },
     endTurn(turn, error) {
@@ -78,10 +84,8 @@ function launchCodex(onInput: (turn: { text: string; cids: readonly string[]; to
         send: async (text: string, _attachments: unknown, cids: readonly string[], token: string) => {
           const turn = { text, cids, token };
           inputs.push(turn);
-          activeToken = token;
-          hostOptions.prepareInput(token);
-          hostOptions.onTurnStart({ turnToken: token, conversationIds: cids });
-          await onInput(turn, harness);
+          if (harness.holdStart) return;
+          await start(turn);
         },
         close: () => {},
       } as never;
@@ -96,6 +100,8 @@ interface Harness {
   outbound: Envelope[];
   attempts: Envelope[];
   inputs: Array<{ text: string; cids: readonly string[]; token: string }>;
+  holdStart: boolean;
+  start(turn: { text: string; cids: readonly string[]; token: string }): Promise<void>;
   readonly linkOptions: Record<string, any>;
   readonly hostOptions: Record<string, any>;
   endTurn(turn: { text: string; cids: readonly string[]; token: string }, error?: { reason: string }): void;
@@ -156,9 +162,14 @@ describe("issue #460 Codex status and recovery handoff", () => {
       // The closed item still counts until input preparation removes it.
       expect(await unread(firstTurn!.token)).toBe(12);
 
+      harness.holdStart = true;
       harness.endTurn(firstTurn!);
       await vi.waitFor(() => expect(harness.inputs).toHaveLength(2));
       const second = harness.inputs[1]!;
+      // Queued in the host but not started: no ack yet, and the survivors count as unread.
+      expect(Math.max(...harness.acknowledgements)).toBe(1);
+      expect(await unread(undefined)).toBe(11);
+      await harness.start(second);
       const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
       expect(second.cids).toEqual(order.map(i => `server-${i}`));
       const positions = order.map(i => second.text.indexOf(`conversation_id=server-${i},`));
