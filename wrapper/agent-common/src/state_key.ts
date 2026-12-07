@@ -1,5 +1,10 @@
 import type { Envelope } from "./types.js";
 
+/** Re-publish an otherwise identical state_change once this much time has
+ *  elapsed since the previous publish, so server-side last_activity_at stays
+ *  fresh during long single-state streaming stretches (issue #632). */
+export const STATE_CHANGE_REFRESH_MS = 30_000;
+
 /** JSON with the keys of every object sorted, so values that differ only in
  *  key order give the same string. Keys holding `undefined` are dropped.
  *  The input must be plain JSON data. `toJSON` is not called, so a `Date`,
@@ -22,4 +27,27 @@ export function canonicalJson(value: unknown): string {
 export function stateChangeKey(envelope: Envelope): string {
   const { ts: _ts, ...rest } = envelope;
   return canonicalJson(rest);
+}
+
+/** Suppresses adjacent identical state_change envelopes within a refresh
+ *  window while letting forced (one-shot) or stale envelopes through. */
+export class StateChangeDedup {
+  #lastKey: string | undefined;
+  #lastPublishedMs: number | undefined;
+  readonly #refreshMs: number;
+
+  constructor(refreshMs = STATE_CHANGE_REFRESH_MS) {
+    this.#refreshMs = refreshMs;
+  }
+
+  shouldPublish(envelope: Envelope, nowMs: number, force = false): boolean {
+    const key = stateChangeKey(envelope);
+    const stale =
+      this.#lastPublishedMs !== undefined &&
+      nowMs - this.#lastPublishedMs >= this.#refreshMs;
+    if (!force && !stale && key === this.#lastKey) return false;
+    this.#lastKey = key;
+    this.#lastPublishedMs = nowMs;
+    return true;
+  }
 }

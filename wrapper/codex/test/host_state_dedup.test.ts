@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stateChangeKey, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
+import { STATE_CHANGE_REFRESH_MS, stateChangeKey, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
 import { appServerHostFixture } from "./fixtures/host_app_server.js";
 
 const config: WrapperConfig = {
@@ -133,5 +133,48 @@ describe("CodexHost state_change deduplication (issue #632)", () => {
     await f.host.setModel("gpt-6-astra");
     const secondCount = f.states.filter((e) => e.ext?.switch_error !== undefined).length;
     expect(secondCount).toBe(2);
+  });
+
+  it("re-publishes an identical state_change once the refresh interval elapses during streaming", async () => {
+    let clock = Date.parse("2026-12-07T00:00:00.000Z");
+    let progress = 0;
+    const f = fixture({
+      now: () => new Date(clock).toISOString(),
+      onTurnProgress: () => { progress += 1; },
+    });
+    await f.host.send("run", undefined, [], "t-refresh");
+    await f.until(1);
+    const threadId = "thread";
+    const turnId = "turn-1";
+
+    f.send({ method: "item/started", params: { threadId, turnId, item: { id: "cmd1", type: "commandExecution", command: "test", status: "inProgress" } } });
+    await vi.waitFor(() => expect(f.states.at(-1)?.state).toBe("tool_running"));
+    const afterToolStart = f.states.length;
+
+    // Before the refresh interval: identical tool_running outputDelta is suppressed.
+    clock += STATE_CHANGE_REFRESH_MS - 1;
+    const before1 = progress;
+    f.send({ method: "item/commandExecution/outputDelta", params: { threadId, turnId, itemId: "cmd1", delta: "line-1\n" } });
+    await vi.waitFor(() => expect(progress).toBeGreaterThan(before1));
+    expect(f.states).toHaveLength(afterToolStart);
+
+    // At the refresh interval: next delta re-publishes tool_running.
+    clock += 1;
+    const before2 = progress;
+    f.send({ method: "item/commandExecution/outputDelta", params: { threadId, turnId, itemId: "cmd1", delta: "line-2\n" } });
+    await vi.waitFor(() => expect(progress).toBeGreaterThan(before2));
+    expect(f.states).toHaveLength(afterToolStart + 1);
+    expect(f.states.at(-1)?.state).toBe("tool_running");
+
+    // Before a second interval elapses: suppressed again.
+    clock += STATE_CHANGE_REFRESH_MS - 1;
+    const before3 = progress;
+    f.send({ method: "item/commandExecution/outputDelta", params: { threadId, turnId, itemId: "cmd1", delta: "line-3\n" } });
+    await vi.waitFor(() => expect(progress).toBeGreaterThan(before3));
+    expect(f.states).toHaveLength(afterToolStart + 1);
+
+    f.send({ method: "item/completed", params: { threadId, turnId, item: { id: "cmd1", type: "commandExecution", command: "test", status: "completed", aggregatedOutput: "ok", exitCode: 0 } } });
+    f.terminal();
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
   });
 });
