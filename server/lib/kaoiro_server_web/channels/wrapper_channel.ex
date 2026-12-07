@@ -654,10 +654,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp handle_wrapper_in("envelope", envelope, socket) do
     agent_id = socket.assigns.agent_id
 
+    # `disconnect` is attribution the server observes at socket termination;
+    # a wrapper-supplied copy would cross the directory as that observation.
     envelope =
       case envelope do
         %{"ext" => ext} when is_map(ext) ->
-          Map.put(envelope, "ext", Map.delete(ext, "delivery_policy"))
+          Map.put(envelope, "ext", Map.drop(ext, ["delivery_policy", "disconnect"]))
 
         _ ->
           envelope
@@ -1535,7 +1537,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
           Map.get(build_infos, id)
         )
         |> maybe_put_optional_field("inter_agent_reply_basis", Map.get(reply_modes, id))
-        |> maybe_put_optional_field("delivery_modes", Map.get(delivery_modes, id))
+        |> maybe_put_optional_field(
+          "delivery_modes",
+          directory_delivery_modes(Map.get(delivery_modes, id))
+        )
       end)
 
     # issue #259 仕様5: AgentStates 側を優先。同一 agent_id を重複させない。
@@ -2013,8 +2018,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp directory_entry(id, envelope, directory, activity, peers, delivery, build_info) do
     persona =
       case envelope do
-        %{"persona" => %{} = p} -> Map.take(p, ["id", "name", "sprite_set"])
-        _ -> %{}
+        %{"persona" => %{} = p} ->
+          p |> Map.take(["id", "name", "sprite_set"]) |> Map.filter(fn {_, v} -> is_binary(v) end)
+
+        _ ->
+          %{}
       end
 
     display_name = directory_display_name(envelope, directory)
@@ -2077,7 +2085,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp maybe_put_disconnect(entry, "disconnected", disconnect) do
     if DisconnectAttribution.valid?(disconnect),
-      do: Map.put(entry, "disconnect", disconnect),
+      do: Map.put(entry, "disconnect", Map.take(disconnect, ["origin", "reason"])),
       else: entry
   end
 
@@ -2921,6 +2929,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
   end
 
   defp valid_delivery_modes?(_), do: false
+
+  # WorkStore keeps the join map as received, including `version` and any
+  # extra key; the directory discloses only the three documented leaves.
+  defp directory_delivery_modes(modes) do
+    if valid_delivery_modes?(modes), do: Map.take(modes, ["early", "yield", "stage_reports"])
+  end
 
   # Operator-input capability, separate from the inter-agent declaration so
   # a wrapper can accept early operator input without advertising early

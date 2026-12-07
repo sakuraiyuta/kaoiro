@@ -974,23 +974,66 @@ function deliveryStatusFrom(value: unknown): InterAgentDeliveryStatus | undefine
   if (value.pending_since != null && typeof value.pending_since !== "string") return undefined;
   if (issued === acked && value.pending_since != null) return undefined;
   if (issued > acked && typeof value.pending_since !== "string") return undefined;
+  const lastLoss = lastLossFrom(value.last_loss);
+  const lastUncertain = lastUncertainFrom(value.last_uncertain);
   return {
     issued_seq: issued,
     acked_seq: acked,
     ...(nonNegativeInteger(value.lost_count) === undefined ? {} : { lost_count: nonNegativeInteger(value.lost_count)! }),
-    ...(isPlainObject(value.last_loss) && typeof value.last_loss.at === "string" && typeof value.last_loss.reason === "string" && nonNegativeInteger(value.last_loss.first_seq) !== undefined && nonNegativeInteger(value.last_loss.last_seq) !== undefined && nonNegativeInteger(value.last_loss.count) !== undefined ? { last_loss: value.last_loss as unknown as NonNullable<InterAgentDeliveryStatus["last_loss"]> } : {}),
+    ...(lastLoss === undefined ? {} : { last_loss: lastLoss }),
     ...(nonNegativeInteger(value.uncertain_count) === undefined ? {} : { uncertain_count: nonNegativeInteger(value.uncertain_count)! }),
-    ...(isPlainObject(value.last_uncertain) && typeof value.last_uncertain.at === "string" &&
-      typeof value.last_uncertain.incarnation === "string" && typeof value.last_uncertain.generation === "string" &&
-      typeof value.last_uncertain.reason === "string" && nonNegativeInteger(value.last_uncertain.delivery_seq) !== undefined &&
-      (nonNegativeInteger(value.last_uncertain.delivery_seq) ?? 0) > 0
-      ? { last_uncertain: value.last_uncertain as unknown as NonNullable<InterAgentDeliveryStatus["last_uncertain"]> } : {}),
+    ...(lastUncertain === undefined ? {} : { last_uncertain: lastUncertain }),
     ...(typeof value.pending_since === "string" ? { pending_since: value.pending_since } : {}),
   };
 }
 
-function nonEmptyText(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
+function lastLossFrom(value: unknown): InterAgentDeliveryStatus["last_loss"] {
+  if (!isPlainObject(value) || typeof value.at !== "string" || typeof value.reason !== "string") return undefined;
+  const firstSeq = nonNegativeInteger(value.first_seq);
+  const lastSeq = nonNegativeInteger(value.last_seq);
+  const count = nonNegativeInteger(value.count);
+  if (firstSeq === undefined || lastSeq === undefined || count === undefined) return undefined;
+  return { at: value.at, first_seq: firstSeq, last_seq: lastSeq, count, reason: value.reason };
+}
+
+function lastUncertainFrom(value: unknown): InterAgentDeliveryStatus["last_uncertain"] {
+  if (
+    !isPlainObject(value) || typeof value.at !== "string" || typeof value.incarnation !== "string" ||
+    typeof value.generation !== "string" || typeof value.reason !== "string"
+  ) {
+    return undefined;
+  }
+  const deliverySeq = nonNegativeInteger(value.delivery_seq);
+  if (deliverySeq === undefined || deliverySeq === 0) return undefined;
+  return {
+    at: value.at,
+    incarnation: value.incarnation,
+    generation: value.generation,
+    delivery_seq: deliverySeq,
+    reason: value.reason,
+  };
+}
+
+const DIRECTORY_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
+
+/** ISO8601 UTC in the forms the server emits (whole seconds, or a 1-6 digit
+ *  fraction). The components must survive a UTC round trip, so a date the
+ *  calendar normalizes (Feb 30 -> Mar 2) is rejected. `setUTCFullYear` keeps
+ *  years 0-99, which `Date.UTC` would map to 1900-1999. */
+function directoryTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = DIRECTORY_TIMESTAMP.exec(value);
+  if (match === null) return undefined;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number) as
+    [number, number, number, number, number, number];
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, 0);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day && date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute && date.getUTCSeconds() === second
+    ? value
+    : undefined;
 }
 
 /** Copies only the three canonical numbers. An unknown nested key is not
@@ -1115,14 +1158,19 @@ function directoryEntryFrom(value: unknown): DirectoryEntry | null {
   const v = value as Record<string, unknown>;
   if (
     typeof v.agent_id !== "string" ||
-    !isObject(v.persona) ||
+    !isPlainObject(v.persona) ||
     typeof v.state !== "string"
   ) {
     return null;
   }
+  const persona: DirectoryEntry["persona"] = {};
+  for (const key of ["id", "name", "sprite_set"] as const) {
+    const leaf = v.persona[key];
+    if (typeof leaf === "string") persona[key] = leaf;
+  }
   const entry: DirectoryEntry = {
     agent_id: v.agent_id,
-    persona: v.persona as DirectoryEntry["persona"],
+    persona,
     state: v.state,
   };
   const delivery = deliveryStatusFrom(v.inter_agent_delivery);
@@ -1144,13 +1192,13 @@ function directoryEntryFrom(value: unknown): DirectoryEntry | null {
   }
   const context = projectContext(v.context);
   if (context !== undefined) entry.context = context;
-  const startedAt = nonEmptyText(v.session_started_at);
+  const startedAt = directoryTimestamp(v.session_started_at);
   if (startedAt !== undefined) entry.session_started_at = startedAt;
   // A non-negative integer; absent means "the server never observed this
   // session start", which is NOT the same as zero round-trips.
   const turns = nonNegativeInteger(v.turns);
   if (turns !== undefined) entry.turns = turns;
-  const lastActivityAt = nonEmptyText(v.last_activity_at);
+  const lastActivityAt = directoryTimestamp(v.last_activity_at);
   if (lastActivityAt !== undefined) entry.last_activity_at = lastActivityAt;
   const conversation = projectConversation(v.conversation);
   if (conversation !== undefined) entry.conversation = conversation;
@@ -1170,7 +1218,7 @@ function directoryEntryFrom(value: unknown): DirectoryEntry | null {
   // 文字列 / 数値) は「server が閉じたものを client が開け直さない」規約
   // に従って落とす。
   if (v.directory_only === true) entry.directory_only = true;
-  const lastSeen = nonEmptyText(v.last_seen);
+  const lastSeen = directoryTimestamp(v.last_seen);
   if (lastSeen !== undefined) entry.last_seen = lastSeen;
   const statusLine = statusLineFrom(v.status_line);
   if (statusLine !== undefined) entry.status_line = statusLine;

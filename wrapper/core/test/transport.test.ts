@@ -2225,6 +2225,105 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     expect(malformed.delivery_modes).toBeUndefined();
     expect(malformed.agent_id).toBe("peer.1");
   });
+
+  // Issue #1439: nested values are rebuilt from their documented leaves.
+  const persona = { id: "ao", name: "あお", sprite_set: "ao" };
+  const lastLoss = { at: "2026-12-07T00:00:00Z", first_seq: 2, last_seq: 3, count: 2, reason: "loss" };
+  const lastUncertain = {
+    at: "2026-12-07T00:00:00Z", incarnation: "inc", generation: "gen", delivery_seq: 3, reason: "turn_steer_timeout",
+  };
+  const ledger = { issued_seq: 3, acked_seq: 3, lost_count: 2, uncertain_count: 1 };
+
+  it("persona keeps exactly the three string leaves", async () => {
+    const narrowed = await narrowOne({ persona: { ...persona, personality: "secret" } });
+    expect(narrowed.persona).toEqual(persona);
+  });
+
+  it("persona drops a leaf of the wrong type and keeps the others", async () => {
+    const narrowed = await narrowOne({ persona: { ...persona, name: 1 } });
+    expect(narrowed.persona).toEqual({ id: "ao", sprite_set: "ao" });
+  });
+
+  it("drops an entry whose persona is a JSON array", async () => {
+    expect(await narrowOne({ persona: [] })).toBeUndefined();
+  });
+
+  it("rebuilds last_loss and last_uncertain without unknown members", async () => {
+    const narrowed = await narrowOne({
+      inter_agent_delivery: {
+        ...ledger,
+        last_loss: { ...lastLoss, extra: "x" },
+        last_uncertain: { ...lastUncertain, extra: "x" },
+      },
+    });
+    expect(narrowed.inter_agent_delivery).toEqual({ ...ledger, last_loss: lastLoss, last_uncertain: lastUncertain });
+  });
+
+  it("drops a malformed delivery child and keeps the ledger", async () => {
+    const narrowed = await narrowOne({
+      inter_agent_delivery: {
+        ...ledger,
+        last_loss: { ...lastLoss, count: "2" },
+        last_uncertain: { ...lastUncertain, delivery_seq: 0 },
+      },
+    });
+    expect(narrowed.inter_agent_delivery).toEqual(ledger);
+  });
+
+  it("rebuilds the delivery children on the whoami source too", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    const pending = link.requestInterAgentDeliveryStatus();
+    mock.lastPush?.receivers.get("ok")?.({
+      delivery: { ...ledger, last_loss: { ...lastLoss, extra: "x" }, last_uncertain: { ...lastUncertain, extra: "x" } },
+    });
+    await expect(pending).resolves.toEqual({ ...ledger, last_loss: lastLoss, last_uncertain: lastUncertain });
+  });
+
+  describe("directory timestamps", () => {
+    // Shared verbatim with server/test/kaoiro_server_web/channels/
+    // directory_leaf_projection_test.exs ("directory timestamps"): the shape the
+    // server emits. It is not a calendar check; the parser adds that.
+    const emitted = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+    const valid = [
+      "2026-12-07T05:05:58.123456Z",
+      "2026-12-07T05:05:58Z",
+      "2026-12-07T05:05:58.1Z",
+      "2028-02-29T00:00:00Z",
+      "0099-02-28T00:00:00Z",
+      "0000-01-01T00:00:00Z",
+      "0004-02-29T00:00:00Z",
+    ];
+    const invalid = [
+      "2026-02-30T00:00:00Z",
+      "2026-04-31T00:00:00Z",
+      "2026-02-29T00:00:00Z",
+      "0100-02-29T00:00:00Z",
+      "2026-13-07T00:00:00Z",
+      "2026-12-07T24:00:00Z",
+      "2026-12-07T23:60:00Z",
+      "2026-12-07T23:59:60Z",
+      "2026-12-07T05:05:58.1234567Z",
+      "2026-12-07T05:05:58+09:00",
+      "2026-12-07 05:05:58Z",
+      "yesterday",
+    ];
+    const fields = ["session_started_at", "last_activity_at", "last_seen"] as const;
+
+    it.each(fields)("%s keeps each emitted calendar-valid form", async (field) => {
+      for (const value of valid) {
+        expect(value).toMatch(emitted);
+        expect((await narrowOne({ [field]: value }))[field]).toBe(value);
+      }
+    });
+
+    it.each(fields)("%s omits any other value and keeps the entry", async (field) => {
+      for (const value of invalid) {
+        const narrowed = await narrowOne({ [field]: value });
+        expect(narrowed[field]).toBeUndefined();
+        expect(narrowed.agent_id).toBe("peer.1");
+      }
+    });
+  });
 });
 
 describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {

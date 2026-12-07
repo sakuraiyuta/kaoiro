@@ -382,4 +382,6 @@ Heartbeats use the Channels built-in provided by the client library.
   derived envelope has no `seq` (the wrapper assigns the sequence). A terminal envelope adds
   optional `ext.disconnect = {origin, reason}`. The closed pairs are `operator/stop`,
   `runner/stop`, `agent_self/(stop|quota_exhausted|crash)`, and
-  `unplanned/socket_lost`. A planned restart omits this terminal attribution.
+  `unplanned/socket_lost`. A planned restart omits this terminal attribution. Only the
+  server-derived envelope carries this attribution: the server drops `ext.disconnect` from
+  wrapper envelopes at ingress, so a wrapper cannot report a disconnect cause as observed.
