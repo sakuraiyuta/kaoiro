@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-02
+last_updated: 2026-12-07
 ---
 
 # Peer directory
