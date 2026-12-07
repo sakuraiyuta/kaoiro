@@ -48,6 +48,16 @@ defmodule KaoiroServer.FooterAssetsTest do
     refute String.ends_with?(footer, "\n")
   end
 
+  # issue 1092: using the engine's own sub-agents is left to the agent; only the
+  # role-name rule and the proper-name routing stay.
+  test "built-in default leaves engine-native sub-agents to the agent's discretion" do
+    footer = FooterAssets.built_in_system_footer()
+    assert footer =~ "You may use your engine's own sub-agent and workflow features"
+    assert footer =~ "at your own discretion"
+    assert footer =~ "always give an internal sub-agent a role name, never a persona name"
+    refute footer =~ "only when explicitly instructed"
+  end
+
   # issue 1166: the built-in default is written in English throughout.
   test "built-in default contains no Japanese characters" do
     footer = FooterAssets.built_in_system_footer()
