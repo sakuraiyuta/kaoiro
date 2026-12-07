@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 related: [deployment]
 ---
 
@@ -243,7 +243,8 @@ mkdir "$probe/conf" "$probe/home" "$probe/work"
 chmod 600 "$probe/conf/runner.env"
 if grep -Evq "^(KAOIRO_RUNNER_TOKEN=dummy|$assign)\$" "$probe/conf/runner.env"; then
   fail "fixture env holds a line outside the strict grammar"; fi
-echo "env variables copied and validated by the runner at start (names only):"
+echo "env variables copied into the start gate (names only;" \
+  "the runner validates those with a row in behaviour-settings.ts):"
 sed -n -E 's/^([A-Z0-9_]+)=.*/  \1/p' "$probe/conf/runner.env" | grep -v '^  KAOIRO_RUNNER_TOKEN$'
 # --- start, with the environment fixed
 env -i HOME="$probe/home" PATH=/usr/bin:/bin KAOIRO_NODE="$node_bin" \
@@ -369,16 +370,68 @@ Node. What it does not cover:
    the kaoiro entry
    ([ADR-0076](../adr/0076-single-kaoiro-entry-point.md)), the second one
    started by an older release from its package file. Run it again just before
-   restoration. Confirm all
-   agent tiles are offline and the runner has received no `spawn` since start:
+   restoration. Confirm all agent tiles are offline and the runner has
+   received no `spawn` since start. Run this block as one unit. Continue
+   only when it prints 0 and exits 0. Any other result is a stop. The
+   block runs in its own shell, so a later command in the session still
+   runs after a failed block.
 
    ```sh
+   sh <<'EOF'
+   set -u
+   ts=$(systemctl --user show \
+     -p ActiveEnterTimestamp --value kaoiro-runner)
+   systemctl_status=$?
+   if [ "$systemctl_status" -ne 0 ] || [ -z "$ts" ]; then
+     printf '%s\n' \
+       "stop: ActiveEnterTimestamp unavailable (status ${systemctl_status})" >&2
+     exit 1
+   fi
+   journal_out=$(mktemp)
+   mktemp_status=$?
+   if [ "$mktemp_status" -ne 0 ] || [ -z "$journal_out" ]; then
+     printf '%s\n' \
+       "stop: mktemp failed (status ${mktemp_status})" >&2
+     exit 1
+   fi
+   trap 'rm -f "$journal_out"' EXIT
+   # Check journalctl's own status before counting. A pipe into grep
+   # would hide a failed journalctl, including partial output.
    journalctl --user -u kaoiro-runner --no-pager \
-     --since "$(systemctl --user show -p ActiveEnterTimestamp --value kaoiro-runner)" \
-     | grep -c 'phoenix receive:.*spawn'
+     --since "$ts" >"$journal_out"
+   journal_status=$?
+   if [ "$journal_status" -ne 0 ]; then
+     printf '%s\n' \
+       "stop: journalctl status ${journal_status}; spawn count not accepted" >&2
+     exit 1
+   fi
+   # Exit 1 from grep -c means no match, so the count is 0.
+   # Any other nonzero status is an error and is not a count.
+   spawn_count=$(grep -c 'phoenix receive:.*spawn' "$journal_out")
+   grep_status=$?
+   if [ "$grep_status" -eq 1 ]; then
+     spawn_count=0
+   elif [ "$grep_status" -ne 0 ]; then
+     printf '%s\n' \
+       "stop: grep status ${grep_status}; spawn count not accepted" >&2
+     exit 1
+   fi
+   case "$spawn_count" in
+     ''|*[!0-9]*)
+       printf '%s\n' \
+         "stop: spawn count is not a decimal integer" >&2
+       exit 1
+       ;;
+   esac
+   if [ "$spawn_count" -ne 0 ]; then
+     printf '%s\n' "stop: spawn count is ${spawn_count}" >&2
+     exit 1
+   fi
+   printf '%s\n' 0
+   EOF
    ```
 
-   This must print 0. These are read-only observations of the unit's cgroup
+   These are read-only observations of the unit's cgroup
    and journal; do not list and kill host processes. Stop and report an
    unexpected wrapper, spawn or tile state.
 4. Check the runner's registered identity against the reviewed target using

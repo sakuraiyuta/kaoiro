@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   BEHAVIOUR_ROWS,
   HOST_DELIVERY_ROWS,
+  SERVER_URL_ENV,
   behaviourConfigPath,
 } from "../src/behaviour-settings.js";
 
@@ -39,5 +40,147 @@ describe("host delivery registry documentation", () => {
     const rows = readFileSync(RUNNER_DOC, "utf8").split("\n").filter(line => line.includes("| `in_flight_delivery."));
     expect(rows).toEqual(HOST_DELIVERY_ROWS.map(row =>
       `| \`${row.engine}\` | \`in_flight_delivery.${row.engine}\` | \`${row.enabled}\` | \`${row.default}\` |`));
+  });
+});
+
+const RELEASE_DOC = new URL(
+  "../../docs/operations/high-risk-change-release.md",
+  import.meta.url,
+);
+
+const CLAUDE_WILDCARD = "KAOIRO_CLAUDE_[A-Z0-9_]+";
+
+const PATH_NAMES = [
+  "KAOIRO_RUNNER_DIR",
+  "KAOIRO_RUNNER_CONFIG",
+  "KAOIRO_RUNNER_ENV",
+];
+
+function quotedAssignment(
+  source: string,
+  name: "carry" | "blind" | "paths",
+): string {
+  const found = source.match(new RegExp(`^${name}='([^']*)'$`, "gm"));
+  if (found === null || found.length !== 1) {
+    throw new Error(`${name} assignment count is ${found?.length ?? 0}`);
+  }
+  const value = /^[a-z]+='([^']*)'$/.exec(found[0] ?? "");
+  if (value === null) throw new Error(`${name} assignment did not parse`);
+  return value[1] ?? "";
+}
+
+function splitTopLevel(pattern: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (const [index, ch] of [...pattern].entries()) {
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) throw new Error("unbalanced )");
+    } else if (ch === "|" && depth === 0) {
+      parts.push(pattern.slice(start, index));
+      start = index + 1;
+    }
+  }
+  if (depth !== 0) throw new Error("unbalanced (");
+  parts.push(pattern.slice(start));
+  return parts;
+}
+
+function fullMatch(pattern: string, value: string): boolean {
+  return new RegExp(`^(?:${pattern})$`).test(value);
+}
+
+function expandPathNames(pattern: string): string[] {
+  const match = /^([A-Z0-9_]*)\(([A-Z0-9_|]+)\)([A-Z0-9_]*)$/.exec(
+    pattern,
+  );
+  if (match === null) {
+    throw new Error(`paths is not one literal group: ${pattern}`);
+  }
+  const prefix = match[1] ?? "";
+  const body = match[2] ?? "";
+  const suffix = match[3] ?? "";
+  return body.split("|").map((alt) => `${prefix}${alt}${suffix}`);
+}
+
+describe("high-risk release gate name lists", () => {
+  const source = readFileSync(RELEASE_DOC, "utf8");
+  const carry = quotedAssignment(source, "carry");
+  const blind = quotedAssignment(source, "blind");
+  const paths = quotedAssignment(source, "paths");
+  const carryAlts = splitTopLevel(carry);
+  const literals = carryAlts.filter((alt) => alt !== CLAUDE_WILDCARD);
+  const registryEnvs = new Set(BEHAVIOUR_ROWS.map((row) => row.env));
+
+  it("keeps the Claude wildcard separate from literal carry names", () => {
+    expect(carryAlts.filter((alt) => alt === CLAUDE_WILDCARD)).toEqual([
+      CLAUDE_WILDCARD,
+    ]);
+    expect(literals.every((alt) => /^[A-Z0-9_]+$/.test(alt))).toBe(true);
+    expect(new Set(literals).size).toBe(literals.length);
+    for (const alt of literals) {
+      const row = BEHAVIOUR_ROWS.find((item) => item.env === alt);
+      expect(row, alt).toBeDefined();
+      expect(row?.engine, alt).not.toBe("claude-code");
+    }
+    for (const alt of splitTopLevel(blind)) {
+      if (/^[A-Z0-9_]+$/.test(alt)) {
+        expect(registryEnvs.has(alt), alt).toBe(true);
+      }
+    }
+  });
+
+  it("matches each registry row to one list and no path name", () => {
+    const carryLiteralEnvs = BEHAVIOUR_ROWS
+      .filter((row) =>
+        row.env !== SERVER_URL_ENV &&
+        (row.engine === "all" || row.engine === "runner"))
+      .map((row) => row.env);
+    expect([...literals].sort()).toEqual([...carryLiteralEnvs].sort());
+    for (const row of BEHAVIOUR_ROWS) {
+      const inCarry = fullMatch(carry, row.env);
+      const inBlind = fullMatch(blind, row.env);
+      const inPaths = fullMatch(paths, row.env);
+      expect([row.env, inPaths]).toEqual([row.env, false]);
+      if (row.env === SERVER_URL_ENV) {
+        expect([row.env, inCarry, inBlind]).toEqual([
+          row.env, false, false,
+        ]);
+        continue;
+      }
+      if (row.engine === "claude-code") {
+        expect([
+          row.env,
+          fullMatch(CLAUDE_WILDCARD, row.env),
+          literals.includes(row.env),
+          inCarry,
+          inBlind,
+        ]).toEqual([row.env, true, false, true, false]);
+        continue;
+      }
+      if (row.engine === "all" || row.engine === "runner") {
+        expect([
+          row.env,
+          literals.includes(row.env),
+          inCarry,
+          inBlind,
+        ]).toEqual([row.env, true, true, false]);
+        continue;
+      }
+      expect([row.env, inBlind, inCarry, literals.includes(row.env)])
+        .toEqual([row.env, true, false, false]);
+    }
+  });
+
+  it("expands paths to the three runner path names", () => {
+    const names = expandPathNames(paths);
+    expect(names).toEqual(PATH_NAMES);
+    for (const name of names) {
+      expect(registryEnvs.has(name), name).toBe(false);
+      expect(fullMatch(paths, name), name).toBe(true);
+    }
   });
 });
