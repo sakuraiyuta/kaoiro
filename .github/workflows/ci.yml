@@ -152,6 +152,34 @@ jobs:
       - run: node scripts/test-isolation/check.mjs
       - run: node scripts/test-isolation/run-node-tests.mjs
 
+  # scripts/generate-icons.py:43 declares Python 3.12.3/Pillow 10.2.0/zlib
+  # 1.3; lines 51-52 reject other Pillow majors. Ubuntu 26.04 ships Pillow
+  # 12.1.1, while Noble's python3-pil supplies 10.2.0.
+  # Python tests run outside the Node isolation guard and must keep external
+  # access hermetic through their own fixtures and fakes.
+  python-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install system Pillow
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes python3-pil
+      - name: Run Python tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          failures=0
+          for test in scripts/test/*.test.py; do
+            python3 "$test" || failures=1
+          done
+          exit "$failures"
+
   # Checks out on the host, then runs mix inside a pinned Elixir image.
   #
   # Three findings from measuring this on the actual runner:
