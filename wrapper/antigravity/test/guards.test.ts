@@ -87,6 +87,23 @@ describe("an undelivered payload is never a decision (r2 M1, one failed write pe
       .resolves.toBe("guard_self_test_failed:op:b");
   });
 
+  it("rule 2: an undelivered payload with a nonzero status keeps its exit diagnosis (127, 3 and 2)", async () => {
+    const dir = scratch();
+    // Larger than a pipe buffer; each guard exits without reading it.
+    const payload = { blob: "x".repeat(1024 * 1024) };
+    for (const code of [127, 3, 2]) {
+      const guard = guardConfig(script(dir, `exit${code}.sh`, `#!/bin/sh\nexit ${code}\n`));
+      await expect(runGuard(guard, payload, spawnOptions())).resolves.toEqual({ kind: "failed", failure: "exit" });
+    }
+  });
+
+  it("rule 1: no status reported is exit, even when stdout carries a deny", async () => {
+    const dir = scratch();
+    // The guard kills its own group leader, so no status ever arrives.
+    const guard = guardConfig(script(dir, "kill-leader.sh", `#!/bin/sh\ncat >/dev/null\nprintf '%s' '${PREFIX_DENY}'\nkill -9 $PPID\nsleep 1\n`));
+    await expect(runGuard(guard, {}, spawnOptions())).resolves.toEqual({ kind: "failed", failure: "exit" });
+  });
+
   it("the fake passes both steps when every write succeeds", async () => {
     await expect(selfTestGuards([guardConfig("/fake")], "/c", { ...spawnOptions(), spawn: fakeSpawns([PREFIX_DENY, false], ["", false]) }))
       .resolves.toBeNull();
