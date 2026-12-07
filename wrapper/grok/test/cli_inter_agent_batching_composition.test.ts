@@ -174,7 +174,7 @@ const count = (notices: { cid: string }[], cid: string) =>
   notices.filter((notice) => notice.cid === cid).length;
 
 describe("Grok inter-agent batching (runGrokCli)", () => {
-  it("merges a server burst at the input boundary, drops a closed item and acks only at start", async () => {
+  it("batches a server burst queued behind a turn, drops a closed item and acks only at start", async () => {
     const h = scripted();
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
@@ -216,7 +216,7 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
     }
   });
 
-  it("keeps arrival order across senders at the boundary: P1, Q1, P2", async () => {
+  it("keeps arrival order across senders: P1, Q1, P2", async () => {
     const h = scripted();
     try {
       await h.ready;
@@ -350,7 +350,7 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
     let heldToken: string | undefined;
     let sendsAfterClose = 0;
     h.holdAfterClose((token) => {
-      if (++sendsAfterClose !== 2) return undefined;
+      if (++sendsAfterClose !== 3) return undefined;
       heldToken = token;
       return gate.then(() => { throw new Error("grok host is closed"); });
     });
@@ -359,8 +359,9 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
     await vi.waitFor(() => expect(h.queue).toHaveLength(1));
     h.startNext();
     h.link.onInterAgentMessage?.(message("p", 1, "X", "P1", 1));
-    h.link.onInterAgentMessage?.(message("p", 2, "X", "P2", 2));
-    h.link.onInterAgentMessage?.(message("p", 3, "Y", "P3"));
+    h.link.onInterAgentMessage?.(message("q", 2, "Z", "Q1"));
+    h.link.onInterAgentMessage?.(message("p", 3, "X", "P2", 2));
+    h.link.onInterAgentMessage?.(message("p", 4, "Y", "P3"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     h.close();
     await h.work;
@@ -370,11 +371,72 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
     release();
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    // Each batch is resolved locally once: [P1] for X, then the held
-    // [P2, P3] for X and Y, whose notices can only be recorded after close.
+    // Each batch is resolved locally once: [P1] for X, [Q1] for Z, then
+    // the held [P2, P3] for X and Y, whose notices are recorded after close.
+    expect(count(h.notices, "Z")).toBe(1);
     expect(count(h.notices, "X")).toBe(2);
     expect(count(h.notices, "Y")).toBe(1);
     expect(h.notices.filter((n) => n.cid === "Y").every((n) => n.afterClose)).toBe(true);
     expect(h.acks).toEqual([]);
+  });
+
+  it("keeps peer messages, instructions and work notices in arrival order across a running turn", async () => {
+    const h = scripted();
+    try {
+      await h.ready;
+      h.link.onInterAgentMessage?.(message("p", 1, "A", "P1"));
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      h.startNext();
+      h.link.onInterAgentMessage?.(message("p", 2, "B", "P2"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      h.link.onInstruction?.("operator instruction");
+      h.link.onWorkNotice?.({ work_id: "wrk_x" } as never);
+      h.link.onInterAgentMessage?.(message("p", 3, "C", "P3"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.queue).toHaveLength(0);
+      const order: string[] = [];
+      h.endActive();
+      for (let i = 0; i < 4; i += 1) {
+        await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+        const turn = h.startNext()!;
+        order.push(turn.cids.length > 0 ? turn.cids.join(",")
+          : turn.text.startsWith("Work notice:") ? "work notice" : turn.text);
+        h.endActive();
+      }
+      expect(order).toEqual(["B", "operator instruction", "work notice", "C"]);
+    } finally {
+      h.close();
+      await h.work;
+    }
+  });
+
+  it("releases a conversation closed before the input boundary, so a failed turn notifies only the rest", async () => {
+    const h = scripted();
+    try {
+      await h.ready;
+      h.link.onInstruction?.("operator turn");
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      h.startNext();
+      h.link.onInterAgentMessage?.(message("p", 1, "A", "on A"));
+      h.link.onInterAgentMessage?.(message("p", 2, "B", "on B"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      h.endActive();
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      // The server closes A while the batch waits for its input boundary.
+      const closure = message("server", 3, "A", "conversation closed");
+      closure.payload.kind = "done";
+      (closure.payload as { meta: unknown }).meta = { done: true, propose_next: "" };
+      h.link.onInterAgentMessage?.(closure);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const turn = h.startNext()!;
+      expect(turn.cids).toEqual(["B"]);
+      h.endActive({ detail: "grok turn failed" });
+      await vi.waitFor(() => expect(h.notices).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.notices.map((notice) => notice.cid)).toEqual(["B"]);
+    } finally {
+      h.close();
+      await h.work;
+    }
   });
 });

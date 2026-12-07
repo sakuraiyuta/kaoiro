@@ -21,6 +21,7 @@ import {
   validateRequestSessionResetInput,
   writeRedactedStderr,
   type Envelope,
+  type InboundReplyMode,
   type ToolDescriptor,
   type WhoamiSnapshot,
 } from "@kaoiro/agent-common";
@@ -32,7 +33,10 @@ import {
   type ServerLinkOptions,
 } from "@kaoiro/wrapper-core";
 import { GrokHost, type GrokHostOptions } from "./host.js";
-import { GrokInterAgentTurnCoordinator } from "./inter_agent_turn_coordinator.js";
+import {
+  GrokInterAgentTurnCoordinator,
+  type GrokInterAgentBatchItem,
+} from "./inter_agent_turn_coordinator.js";
 import type { GrokWireMetadata } from "./grok/wire.js";
 import { readGrokHistory } from "./history.js";
 import { UploadIntake, type StagedRecord } from "./upload.js";
@@ -85,8 +89,8 @@ export async function runGrokCli(
     { kind: "relay"; value: PermissionSelection })[] = [];
   let pendingName: { displayName: string; revision: number } | undefined;
   let chain: Promise<void> = Promise.resolve();
-  // Inter-agent intake is ordered apart from `chain`, which waits for each
-  // turn, so peer messages are classified and batched while a turn runs.
+  // Inter-agent classification is ordered apart from `chain`, which waits
+  // for each turn, so it does not wait for the running turn.
   let intakeChain: Promise<void> = Promise.resolve();
   let ready!: () => void;
   const hostReady = new Promise<void>((resolve) => {
@@ -248,55 +252,83 @@ export async function runGrokCli(
     config, host?.state ?? "idle", new Date().toISOString(),
     { kind: "system", text: "grok turn failed" },
   ));
-  // One prompt per batch of a sender's messages, sent through `chain` behind
-  // queued instructions. After close, a batch still goes to the closed host,
-  // whose rejection reaches the failure path below; nothing waits for it.
-  const interAgentTurns: GrokInterAgentTurnCoordinator =
-    new GrokInterAgentTurnCoordinator({
-      reclassifyQueued: (item) =>
-        interAgent.queuedInboundMode(item.envelope, item.mode),
-      onTerminalQueued: (item) => {
-        const payload = item.envelope.payload;
-        writeRedactedStderr(
-          "[kaoiro] queued inter-agent turn skipped: " +
-          `conversation_id=${String(payload.conversation_id)} ` +
-          `turn_number=${String(payload.turn_number)} ` +
-          `mode=${item.mode}->terminal\n`,
-        );
-        acknowledgements.acknowledgeDelivery(item.envelope);
-      },
-      onDispatch: (batch) => {
-        for (const item of batch.items)
-          interAgent.notePendingInjection(item.envelope, batch.token);
-        deliveries.set(batch.token, batch.items.map((item) => item.envelope));
-        const sent = chain.then(async () => {
-          await hostReady;
-          await host!.send(
-            batch.text, undefined, [...batch.conversationIds], batch.token);
-        });
-        chain = sent.catch(() => {});
-        sent
-          .catch((error: unknown) => {
-            if (error instanceof PermissionSyncTimeoutError) return;
-            for (const notice of interAgent.resolveTurnEnd(
-              batch.token,
-              batch.conversationIds,
-              classifyInterAgentError({ detail: "grok turn failed" }),
-            ))
-              send(notice);
-          })
-          .finally(() => {
-            deliveries.delete(batch.token);
-            interAgentTurns.settle(batch.token);
-          })
-          .catch(() => turnFailure());
-      },
-    });
+  const interAgentTurns = new GrokInterAgentTurnCoordinator({
+    reclassifyQueued: (item) =>
+      interAgent.queuedInboundMode(item.envelope, item.mode),
+    onTerminalQueued: (item) => {
+      const payload = item.envelope.payload;
+      writeRedactedStderr(
+        "[kaoiro] queued inter-agent turn skipped: " +
+        `conversation_id=${String(payload.conversation_id)} ` +
+        `turn_number=${String(payload.turn_number)} ` +
+        `mode=${item.mode}->terminal\n`,
+      );
+      acknowledgements.acknowledgeDelivery(item.envelope);
+    },
+  });
+  // A message takes its place on `chain` when it arrives, as one step per
+  // message did before batching, so instructions, notices and other senders
+  // keep their order around it. Consecutive messages of one sender share a
+  // step while nothing else has been queued after it. Classification runs
+  // on `intakeChain` meanwhile, so it does not wait for the running turn.
+  // After close the step still runs: the closed host rejects each batch and
+  // the failure path below reports it; nothing waits for that.
+  interface Slot {
+    peer: string;
+    entries: { envelope: Envelope; mode: Promise<InboundReplyMode | null> }[];
+    after: Promise<void>;
+    started: boolean;
+  }
+  let openSlot: Slot | undefined;
+  const runSlot = async (slot: Slot) => {
+    slot.started = true;
+    await hostReady;
+    const items: GrokInterAgentBatchItem[] = [];
+    for (const entry of slot.entries) {
+      const mode = await entry.mode;
+      if (mode !== null) items.push({ envelope: entry.envelope, mode });
+    }
+    for (const batch of interAgentTurns.formBatches(slot.peer, items)) {
+      for (const item of batch.items)
+        interAgent.notePendingInjection(item.envelope, batch.token);
+      deliveries.set(batch.token, batch.items.map((item) => item.envelope));
+      try {
+        await host!.send(
+          batch.text, undefined, [...batch.conversationIds], batch.token);
+      } catch (error) {
+        if (!(error instanceof PermissionSyncTimeoutError))
+          for (const notice of interAgent.resolveTurnEnd(
+            batch.token,
+            batch.conversationIds,
+            classifyInterAgentError({ detail: "grok turn failed" }),
+          ))
+            send(notice);
+      } finally {
+        deliveries.delete(batch.token);
+        interAgentTurns.settle(batch.token);
+      }
+    }
+  };
+  const placeInterAgentMessage = (
+    envelope: Envelope,
+    mode: Promise<InboundReplyMode | null>,
+  ) => {
+    const slot = openSlot;
+    if (slot && !slot.started && slot.peer === envelope.agent_id && chain === slot.after) {
+      slot.entries.push({ envelope, mode });
+      return;
+    }
+    const next: Slot = {
+      peer: envelope.agent_id, entries: [{ envelope, mode }],
+      after: chain, started: false,
+    };
+    chain = chain.then(() => runSlot(next)).catch(() => turnFailure());
+    next.after = chain;
+    openSlot = next;
+  };
   const prepareInterAgentInput = (token: string) => {
     const prepared = interAgentTurns.prepareInput(token);
     if (prepared === undefined) return undefined;
-    for (const item of prepared.appended)
-      interAgent.notePendingInjection(item.envelope, token);
     for (const notice of interAgent.resolveTurnEnd(
       token,
       prepared.removedConversationIds,
@@ -399,22 +431,20 @@ export async function runGrokCli(
     },
     onInterAgentMessage: (envelope: Envelope) => {
       acknowledgements.captureDelivery(envelope);
-      intakeChain = intakeChain
-        .then(async () => {
-          await hostReady;
-          const disposition = await interAgent.receiveInbound(envelope);
-          if (disposition.consumed || !disposition.inject) {
-            if (!(disposition.consumed && disposition.deferAck)) {
-              acknowledgements.acknowledgeDelivery(envelope);
-            }
-            if (disposition.notice) send(disposition.notice);
-            return;
+      const classified = intakeChain.then(async () => {
+        await hostReady;
+        const disposition = await interAgent.receiveInbound(envelope);
+        if (disposition.consumed || !disposition.inject) {
+          if (!(disposition.consumed && disposition.deferAck)) {
+            acknowledgements.acknowledgeDelivery(envelope);
           }
-          interAgentTurns.receive(envelope, disposition.mode);
-        })
-        .catch(() => {
-          turnFailure();
-        });
+          if (disposition.notice) send(disposition.notice);
+          return null;
+        }
+        return disposition.mode;
+      });
+      intakeChain = classified.then(() => {}, () => turnFailure());
+      placeInterAgentMessage(envelope, classified.catch(() => null));
     },
   });
   const createLink =

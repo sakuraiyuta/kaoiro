@@ -748,19 +748,19 @@ other coalescing wrappers use: 10 messages for a peer, 64 for `server`, and
 ([Send and wait](../inter-agent/send-and-wait.md#coalescing-pending-messages-issue-211-phase-3)).
 Each sender has at most one dispatched batch. A batch never mixes senders.
 
-- **Intake.** Classification and batching run in their own order, apart from
-  the instruction chain. So messages are classified and batched while a turn
-  runs, including an operator turn. A reply that a waiting `send_to_agent`
-  call expects therefore reaches it during that turn. A dispatched batch is
-  sent through the instruction chain, behind queued operator instructions
-  and reset notices, which still wait for each turn to end.
+- **Order.** Each message takes its place on the instruction chain when it
+  arrives, as one prompt per message did before batching. Operator
+  instructions, work and reset notices, and other senders' messages
+  therefore keep their order around it, and each place still waits for the
+  turn before it to end. Consecutive messages of one sender share one place,
+  as long as nothing else was queued after it. When that place is reached,
+  its messages become one or more batches within the caps.
+- **Classification.** It runs in arrival order, apart from the instruction
+  chain, so it does not wait for the running turn. A reply that a waiting
+  `send_to_agent` call expects therefore reaches it during an operator turn.
 - **Input boundary.** When Grok takes a batch for its prompt, the wrapper
-  reclassifies its items. It removes terminal ones and acknowledges them.
-  It resolves conversations left with no item at once. Then it appends the
-  sender's later arrivals within the caps. It stops before any arrival that
-  came after another sender's input that has not started yet. Unlike the
-  other wrappers, Grok can therefore read a sender's messages that arrived
-  while that batch waited in one turn.
+  reclassifies its items. It removes terminal ones and acknowledges them,
+  and it resolves conversations left with no item at once.
 - **Acknowledgement.** Items are acknowledged when their turn starts, not
   when they are dispatched.
 - **Failure.** A failed turn sends one `api_error` notice per peer
