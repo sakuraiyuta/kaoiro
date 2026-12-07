@@ -39,10 +39,10 @@ function isAlive(pid: number): boolean {
   }
 }
 
-/** A fake leader: its stdin write fails or succeeds, then it reports status
- *  0 on fd 3, prints `body` and closes. It is not a real ChildProcess, so
- *  signalTarget sends it nothing. */
-function fakeChild(body: string, writeFails: boolean): unknown {
+/** A fake leader: its stdin write fails or succeeds, then it reports
+ *  `status` on fd 3 ("" for none), prints `body` and closes. It is not a
+ *  real ChildProcess, so signalTarget sends it nothing. */
+function fakeChild(body: string, writeFails: boolean, reported = "0"): unknown {
   const child = new EventEmitter() as EventEmitter & Record<string, unknown>;
   const stdout = new PassThrough();
   const status = new PassThrough();
@@ -54,7 +54,7 @@ function fakeChild(body: string, writeFails: boolean): unknown {
   child.stdio = [child.stdin, stdout, child.stderr, status, new PassThrough()];
   setTimeout(() => {
     stdout.end(body);
-    status.end("0");
+    status.end(reported);
     setTimeout(() => child.emit("close", null, "SIGKILL"), 30);
   }, 20);
   return child;
@@ -97,11 +97,10 @@ describe("an undelivered payload is never a decision (r2 M1, one failed write pe
     }
   });
 
-  it("rule 1: no status reported is exit, even when stdout carries a deny", async () => {
-    const dir = scratch();
-    // The guard kills its own group leader, so no status ever arrives.
-    const guard = guardConfig(script(dir, "kill-leader.sh", `#!/bin/sh\ncat >/dev/null\nprintf '%s' '${PREFIX_DENY}'\nkill -9 $PPID\nsleep 1\n`));
-    await expect(runGuard(guard, {}, spawnOptions())).resolves.toEqual({ kind: "failed", failure: "exit" });
+  it("rule 1: no status reported is exit, even with a delivered payload and a deny on stdout", async () => {
+    const spawnFake = (() => fakeChild(PREFIX_DENY, false, "")) as unknown as typeof spawn;
+    await expect(runGuard(guardConfig("/fake"), {}, { ...spawnOptions(), spawn: spawnFake }))
+      .resolves.toEqual({ kind: "failed", failure: "exit" });
   });
 
   it("the fake passes both steps when every write succeeds", async () => {

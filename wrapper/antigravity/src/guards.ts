@@ -41,7 +41,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Maps a finished guard to the result table of issue #1427. */
-export function classifyGuardOutput(code: number | null, stdout: string): GuardResult {
+function classifyGuardOutput(code: number | null, stdout: string): GuardResult {
   if (code === 0 && stdout === "") return { kind: "empty" };
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { parsed = undefined; }
