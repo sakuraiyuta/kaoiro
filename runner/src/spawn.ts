@@ -70,6 +70,7 @@ export function toManagedChild(child: ExitErrorChild, readRecovery?: () => Recov
 export function makeLauncher(
   command: string[] = selfCommand(),
   externalCommand?: (id: string) => readonly [string, ...string[]] | undefined,
+  antigravityEnv: NodeJS.ProcessEnv = {},
 ): LaunchFn {
   const [executable, ...fixed] = command;
   if (executable === undefined) throw new Error("makeLauncher: empty command");
@@ -119,7 +120,7 @@ export function makeLauncher(
     else childConfig.initial_prompt = initialPrompt;
     if (resumeSessionId === undefined) delete childConfig.resume_session_id;
     else childConfig.resume_session_id = resumeSessionId;
-    const childEnv = { ...process.env };
+    const childEnv = { ...process.env, ...(engine === "antigravity" ? antigravityEnv : {}) };
     if (engine !== "codex") delete childEnv.CODEX_HOME;
     let cleaned = false;
     const cleanup = (): void => {

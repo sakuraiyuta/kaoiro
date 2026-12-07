@@ -207,6 +207,7 @@ export interface SupervisorOptions {
    *  already applied to the register's launch catalog. */
   antigravityExtraModels?: EngineModelInfo[];
   antigravityAuth?: AntigravityAuth | undefined;
+  antigravityEnv?: NodeJS.ProcessEnv | undefined;
   antigravityExecutable?: AgyExecutableResolution | undefined;
   antigravityProbeTimeoutMs?: number | undefined;
   /** Host-local antigravity permission-switch ceilings from
@@ -691,6 +692,7 @@ export class Supervisor {
   readonly #codexExtraModels: EngineModelInfo[] | undefined;
   readonly #antigravityExtraModels: EngineModelInfo[] | undefined;
   readonly #antigravityAuth: AntigravityAuth | undefined;
+  readonly #antigravityEnv: NodeJS.ProcessEnv;
   readonly #antigravityExecutable: AgyExecutableResolution | undefined;
   readonly #antigravityProbeTimeoutMs: number | undefined;
   readonly #antigravityMax: AntigravityMaxConfig | undefined;
@@ -744,6 +746,7 @@ export class Supervisor {
     this.#codexExtraModels = options.codexExtraModels;
     this.#antigravityExtraModels = options.antigravityExtraModels;
     this.#antigravityAuth = options.antigravityAuth;
+    this.#antigravityEnv = options.antigravityEnv ?? {};
     this.#antigravityExecutable = options.antigravityExecutable;
     this.#antigravityProbeTimeoutMs = options.antigravityProbeTimeoutMs;
     this.#antigravityMax = options.antigravityMax;
@@ -1503,7 +1506,9 @@ export class Supervisor {
       return "error";
     }
     if (parsed.engine !== "antigravity") return null;
-    const problem = antigravityAuthProblem(this.#antigravityAuth, parsed.cwd);
+    const problem = antigravityAuthProblem(
+      this.#antigravityAuth, parsed.cwd, { ...process.env, ...this.#antigravityEnv },
+    );
     if (problem !== null) {
       process.stderr.write(`runner: antigravity launch refused for ${agentId}: ${problem}\n`);
       return this.#antigravityAuth === "invalid"
