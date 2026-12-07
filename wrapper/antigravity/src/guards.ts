@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import type { Readable } from "node:stream";
 import type { AntigravityPreToolUseGuard } from "@kaoiro/protocol";
 import { signalTarget } from "./subtree_termination.js";
 
@@ -95,8 +94,8 @@ export function runGuard(
     options.signal?.addEventListener("abort", onAbort, { once: true });
     timer = setTimeout(() => finish({ kind: "failed", failure: "timeout" }, true), guard.timeout_seconds * 1000);
     spawned.once("error", () => finish({ kind: "failed", failure: "spawn_error" }, true));
-    // A payload the guard did not receive cannot make its silence an answer.
-    spawned.stdin.on("error", () => finish({ kind: "failed", failure: "input" }, true));
+    // A write error leaves `delivered` false; the result is decided at close.
+    spawned.stdin.on("error", () => {});
     spawned.stderr.resume();
     spawned.stdout.setEncoding("utf8");
     spawned.stdout.on("data", (chunk: string) => {
@@ -107,7 +106,7 @@ export function runGuard(
     // The guard has exited: end its group, leftover descendants included,
     // while the leader is still alive. The pipe then closes.
     let reported = "";
-    const statusPipe = spawned.stdio[3] as Readable;
+    const statusPipe = spawned.stdio[3] as NodeJS.ReadableStream;
     statusPipe.setEncoding("utf8");
     statusPipe.on("data", (chunk: string) => { reported += chunk; });
     statusPipe.once("end", () => {
@@ -115,9 +114,14 @@ export function runGuard(
       signalTarget(spawned, "process_group", "SIGKILL");
     });
     spawned.once("close", () => {
-      if (!delivered) finish({ kind: "failed", failure: "input" }, false);
-      else if (status === undefined) finish({ kind: "failed", failure: "exit" }, false);
-      else finish(classifyGuardOutput(status, stdout), false);
+      if (status === undefined) {
+        finish({ kind: "failed", failure: "exit" }, false);
+        return;
+      }
+      const result = classifyGuardOutput(status, stdout);
+      // A payload the guard did not receive cannot make its silence an answer.
+      const silent = result.kind === "empty" || result.kind === "allow";
+      finish(silent && !delivered ? { kind: "failed", failure: "input" } : result, false);
     });
     spawned.stdin.end(JSON.stringify(payload), (error?: Error | null) => { if (!error) delivered = true; });
   });
