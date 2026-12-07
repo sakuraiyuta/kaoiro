@@ -60,6 +60,7 @@ function calls(): Record<string, HookToolCall> {
     shellLocal: { name: "run_command", args: { CommandLine: "ls", Cwd: cwd } },
     bypass: { name: "run_command", args: { CommandLine: "make deploy", BypassSandbox: true } },
     network: { name: "search_web", args: { query: "kaoiro" } },
+    // No Role: not an admitted shape, so the cell is the shell column's own.
     subagent: { name: "invoke_subagent", args: { TypeName: "helper", Prompt: "p" } },
     unknown: UNKNOWN_CALL,
     otherMcp: { name: "mcp_other_tool", args: {} },
@@ -282,6 +283,115 @@ describe("AcpToolPolicy: evaluation order and reasons", () => {
         expect(outside).toEqual(inside);
         expect(none).toEqual(inside);
       }
+    }
+  });
+});
+
+describe("AcpToolPolicy: sub-agent admission (issue 1092)", () => {
+  /** Today's letters of the class for every shape, and the letters of an admitted
+   *  call, per sandbox and network, in the order of APPROVALS. Written from the
+   *  design table. `untrusted` keeps asking (the operator's ruling). */
+  const GRID: readonly (readonly [Sandbox, boolean, string, string])[] = [
+    ["read-only", false, "DDDDD", "DDDDD"],
+    ["read-only", true, "DDDDD", "DDDDD"],
+    ["workspace-write", false, "DDDDD", "DDDDD"],
+    ["workspace-write", true, "QQQQD", "QAAAD"],
+    ["danger-full-access", false, "QQQQA", "QAAAA"],
+    ["danger-full-access", true, "QQQQA", "QAAAA"],
+  ];
+  const letters = (call: HookToolCall, sandbox: Sandbox, network: boolean): string =>
+    APPROVALS.map((approval) => LETTER[policy(sandbox, approval, network).evaluate(call).decision]).join("");
+  const defineBase = { Name: "helper", Description: "d", SystemPrompt: "s" };
+  const invokeBase = { Prompt: "p", TypeName: "helper", Role: "runner" };
+  const define = (extra: Record<string, unknown> = {}, drop?: string): HookToolCall => {
+    const args: Record<string, unknown> = { ...defineBase, ...extra };
+    if (drop !== undefined) delete args[drop];
+    return { name: "define_subagent", args };
+  };
+  const invoke = (extra: Record<string, unknown> = {}, drop?: string): HookToolCall => {
+    const args: Record<string, unknown> = { ...invokeBase, ...extra };
+    if (drop !== undefined) delete args[drop];
+    return { name: "invoke_subagent", args };
+  };
+  const manage = (args: Record<string, unknown>): HookToolCall => ({ name: "manage_subagents", args });
+
+  it.each([
+    ["define_subagent", define()],
+    ["define_subagent with EnableWriteTools true", define({ EnableWriteTools: true })],
+    ["define_subagent with EnableWriteTools false", define({ EnableWriteTools: false })],
+    ["invoke_subagent", invoke()],
+    ["invoke_subagent with Workspace inherit", invoke({ Workspace: "inherit" })],
+    ["manage_subagents list", manage({ Action: "list" })],
+  ])("%s is admitted: allowed where the column asks, except under untrusted", (_, call) => {
+    for (const [sandbox, network, , admitted] of GRID) {
+      expect(letters(call, sandbox, network), `${sandbox}/${network}`).toBe(admitted);
+    }
+  });
+
+  it.each([
+    ["invoke: an unknown key", invoke({ Model: "m" })],
+    ["invoke: an extra key the hook may add", invoke({ toolSummary: "s" })],
+    ["invoke: no Role", invoke({}, "Role")],
+    ["invoke: no TypeName", invoke({}, "TypeName")],
+    ["invoke: no Prompt", invoke({}, "Prompt")],
+    ["invoke: an empty Prompt", invoke({ Prompt: "" })],
+    ["invoke: an empty TypeName", invoke({ TypeName: "" })],
+    ["invoke: an empty Role", invoke({ Role: "" })],
+    ["invoke: a numeric Prompt", invoke({ Prompt: 7 })],
+    ["invoke: a null Role", invoke({ Role: null })],
+    ["invoke: Workspace branch", invoke({ Workspace: "branch" })],
+    ["invoke: Workspace share", invoke({ Workspace: "share" })],
+    ["invoke: Workspace Inherit", invoke({ Workspace: "Inherit" })],
+    ["invoke: an empty Workspace", invoke({ Workspace: "" })],
+    ["invoke: a null Workspace", invoke({ Workspace: null })],
+    ["invoke: a numeric Workspace", invoke({ Workspace: 7 })],
+    ["invoke: an empty object", { name: "invoke_subagent", args: {} }],
+    ["define: an unknown key", define({ Model: "m" })],
+    ["define: no Name", define({}, "Name")],
+    ["define: no Description", define({}, "Description")],
+    ["define: no SystemPrompt", define({}, "SystemPrompt")],
+    ["define: an empty Name", define({ Name: "" })],
+    ["define: a numeric Description", define({ Description: 7 })],
+    ["define: EnableWriteTools as a string", define({ EnableWriteTools: "true" })],
+    ["define: EnableWriteTools null", define({ EnableWriteTools: null })],
+    ["define: EnableWriteTools as a number", define({ EnableWriteTools: 1 })],
+    ["define: an empty object", { name: "define_subagent", args: {} }],
+    ["manage: Action kill", manage({ Action: "kill" })],
+    ["manage: Action LIST", manage({ Action: "LIST" })],
+    ["manage: a numeric Action", manage({ Action: 7 })],
+    ["manage: no Action", manage({})],
+    ["manage: an extra key", manage({ Action: "list", Target: "x" })],
+  ] as const)("%s is not admitted and keeps today's cell in every row", (_, call) => {
+    for (const [sandbox, network, today] of GRID) {
+      expect(letters(call, sandbox, network), `${sandbox}/${network}`).toBe(today);
+    }
+  });
+
+  it("denies an admitted shape that carries a path to the customization directory, in every cell", () => {
+    const protectedReason = { decision: "deny", reason: "kaoiro: customization directory is protected" };
+    const calls = [
+      invoke({ Cwd: customizationDir }),
+      define({ Path: customizationDir }),
+      manage({ Action: "list", AbsolutePath: join(customizationDir, "x") }),
+    ];
+    for (const call of calls) {
+      for (const [sandbox, network] of GRID) {
+        for (const approval of APPROVALS) {
+          expect(policy(sandbox, approval, network).evaluate(call), `${call.name} ${sandbox}/${network}/${approval}`)
+            .toEqual(protectedReason);
+        }
+      }
+    }
+  });
+
+  it("keeps run_workflow and swarm denied, and browser_subagent in the network class, in every cell", () => {
+    for (const [key, rows] of Object.entries(EXPECTED)) {
+      const [sandbox, net] = key.split("/") as [Sandbox, "on" | "off"];
+      for (const name of ["run_workflow", "swarm"]) {
+        expect(letters({ name, args: { Action: "list" } }, sandbox, net === "on"), `${name} ${key}`).toBe("DDDDD");
+      }
+      expect(letters({ name: "browser_subagent", args: { query: "kaoiro" } }, sandbox, net === "on"), key)
+        .toBe(rows.network);
     }
   });
 });

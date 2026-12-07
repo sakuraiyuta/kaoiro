@@ -102,6 +102,40 @@ function validReadFileArguments(args: unknown): boolean {
     (typeof args.ByteOffset === "number" && Number.isInteger(args.ByteOffset) && args.ByteOffset >= 0);
 }
 
+function nonEmptyString(value: unknown): boolean {
+  return typeof value === "string" && value.length > 0;
+}
+
+function onlyKeys(args: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(args).every((key) => keys.includes(key));
+}
+
+function optionalKey(args: Record<string, unknown>, key: string, valid: (value: unknown) => boolean): boolean {
+  return !Object.hasOwn(args, key) || valid(args[key]);
+}
+
+/** The sub-agent calls that skip the approval prompt, each an exact shape seen
+ *  from `agy` 1.5.25. Anything else keeps the shell column's own decision:
+ *  `Workspace` `branch` and `share` make `agy` write outside the hook's view,
+ *  and `Model` and other `manage_subagents` actions were not measured. */
+function admittedSubagentCall(toolCall: HookToolCall): boolean {
+  const { args } = toolCall;
+  switch (toolCall.name) {
+    case "define_subagent":
+      return onlyKeys(args, ["Name", "Description", "SystemPrompt", "EnableWriteTools"]) &&
+        nonEmptyString(args.Name) && nonEmptyString(args.Description) && nonEmptyString(args.SystemPrompt) &&
+        optionalKey(args, "EnableWriteTools", (value) => typeof value === "boolean");
+    case "invoke_subagent":
+      return onlyKeys(args, ["Prompt", "TypeName", "Role", "Workspace"]) &&
+        nonEmptyString(args.Prompt) && nonEmptyString(args.TypeName) && nonEmptyString(args.Role) &&
+        optionalKey(args, "Workspace", (value) => value === "inherit");
+    case "manage_subagents":
+      return onlyKeys(args, ["Action"]) && args.Action === "list";
+    default:
+      return false;
+  }
+}
+
 function canonical(path: string): string | null {
   try {
     if (path.includes("\0")) return null;
@@ -487,16 +521,20 @@ export class AcpToolPolicy {
     if (toolClass === undefined) {
       return this.#approval === "never" ? denied("kaoiro: unclassified tool denied") : asked;
     }
-    return this.#shellColumn(toolCall);
+    return this.#shellColumn(toolCall, toolClass === "subagent" && admittedSubagentCall(toolCall));
   }
 
-  /** Shell tools, and the network and subagent classes that use their column. */
-  #shellColumn(toolCall: HookToolCall): GateDecision {
+  /** Shell tools, and the network and subagent classes that use their column.
+   *  An admitted sub-agent call is allowed wherever the column would ask, except
+   *  under `untrusted`; the column's denials still apply to it. */
+  #shellColumn(toolCall: HookToolCall, admitted: boolean): GateDecision {
+    const skipsPrompt = admitted && this.#approval !== "untrusted";
     if (this.#sandbox === "workspace-write") {
       if (!this.#networkAccess) return denied("kaoiro: this tool needs network access in workspace-write");
       if (this.#approval === "never") {
         return denied("kaoiro: approval policy never denies this tool");
       }
+      if (skipsPrompt) return allowed;
       if (toolCall.name !== "run_command" ||
           !Object.hasOwn(toolCall.args, "BypassSandbox")) return asked;
       const bypass = toolCall.args.BypassSandbox;
@@ -510,7 +548,7 @@ export class AcpToolPolicy {
       }
       return asked;
     }
-    if (this.#approval === "never") return allowed;
+    if (this.#approval === "never" || skipsPrompt) return allowed;
     if (
       this.#approval === "local" &&
       toolCall.name === "run_command" &&

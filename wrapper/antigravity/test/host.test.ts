@@ -452,6 +452,35 @@ describe("AntigravityHost over ACP: verification (L6, 4.3)", () => {
     expect(r.ends[0]!.error).toBeUndefined();
   });
 
+  it("answers an admitted sub-agent call without a dialog and still denies a child's forbidden call, without one (issue 1092)", async () => {
+    const decide = vi.fn(async () => ({ allow: true }));
+    const r = setup({ sandbox: "workspace-write", network_access: true }, { permissionBroker: { decide, close: () => {} } });
+    const waits = () => r.states.filter((e) => e.state === "waiting_permission").length;
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    const admitted = { Prompt: "p", TypeName: "helper", Role: "runner" };
+    agy.toolCall("c1", "invoke_subagent", admitted);
+    await expect(agy.preToolUse("c1", "invoke_subagent", admitted)).resolves.toEqual({ decision: "allow" });
+    agy.toolDone("c1", "invoke_subagent", admitted);
+    await expect(agy.preToolUse("s1", "run_command", { CommandLine: "ls", BypassSandbox: true }, "session-sub")).resolves.toEqual({
+      decision: "deny", reason: "kaoiro: running outside the sandbox is not allowed in workspace-write",
+    });
+    expect(decide).not.toHaveBeenCalled();
+    expect(waits()).toBe(0);
+
+    // The same call with a workspace mode outside the admitted shapes still asks.
+    const branch = { ...admitted, Workspace: "branch" };
+    agy.toolCall("c2", "invoke_subagent", branch);
+    await expect(agy.preToolUse("c2", "invoke_subagent", branch)).resolves.toEqual({ decision: "allow" });
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(waits()).toBeGreaterThan(0);
+    agy.toolDone("c2", "invoke_subagent", branch);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.faults).toEqual([]);
+    expect(r.ends[0]!.error).toBeUndefined();
+  });
+
   it("negative controls: a duplicate hook key, and a parent call whose only hook has another conversation ID", async () => {
     for (const variant of ["duplicate", "foreign-only"] as const) {
       const r = setup();
