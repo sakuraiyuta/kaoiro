@@ -10,7 +10,9 @@ import {
   type AgyExecutableResolution,
 } from "@kaoiro/antigravity";
 
-export type RunAgyVersion = (path: string, timeoutMs: number) => Promise<string>;
+export type RunAgyVersion = (
+  path: string, timeoutMs: number, env: NodeJS.ProcessEnv,
+) => Promise<string>;
 
 const MAX_AGY_VERSION_BYTES = 256;
 const AGY_VERSION_CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
@@ -36,13 +38,15 @@ export function normalizeAgyCliVersion(value: unknown): string | undefined {
  *  the deadline regardless of whether the child actually dies, and forces
  *  the point with SIGKILL (which cannot be ignored) so the child does not
  *  linger. */
-function runAgyVersion(path: string, timeoutMs: number): Promise<string> {
+function runAgyVersion(
+  path: string, timeoutMs: number, env: NodeJS.ProcessEnv,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const child = execFile(
       path,
       ["--version"],
-      { encoding: "utf8", maxBuffer: 1024 * 1024 },
+      { env, encoding: "utf8", maxBuffer: 1024 * 1024 },
       (error, stdout) => {
         if (settled) return;
         settled = true;
@@ -67,10 +71,11 @@ export async function resolveAgyVersion(
   executable: AgyExecutableResolution,
   probeTimeoutMs: number = DEFAULT_AGY_PROBE_TIMEOUT_MS,
   runVersion: RunAgyVersion = runAgyVersion,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<string | null> {
   if (!executable.ok) return null;
   try {
-    return await runVersion(executable.path, probeTimeoutMs);
+    return await runVersion(executable.path, probeTimeoutMs, env);
   } catch {
     return null;
   }

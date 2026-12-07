@@ -14,7 +14,7 @@ export function parseAntigravityAuth(value: unknown): AntigravityAuth {
 export function antigravityAuthProblem(
   auth: AntigravityAuth | undefined,
   cwd: string,
-  env = process.env,
+  env: NodeJS.ProcessEnv,
 ): string | null {
   if (auth === undefined) return "set antigravity.auth in the runner configuration";
   if (auth !== "google-cloud-adc" && auth !== "google-cloud-sign-in"
@@ -48,4 +48,13 @@ export function antigravityAuthProblem(
   } catch {
     return problem;
   }
+}
+
+export function takeAntigravityEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const saved: NodeJS.ProcessEnv = {};
+  for (const name of ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"]) {
+    if (Object.hasOwn(env, name)) saved[name] = env[name];
+    delete env[name];
+  }
+  return saved;
 }

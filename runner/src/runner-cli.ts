@@ -35,7 +35,7 @@ import {
   resolveCodexAuthMode,
   shouldWarnUnsetCodexAuthMode,
 } from "./codex-auth.js";
-import { antigravityAuthProblem } from "./antigravity-auth.js";
+import { antigravityAuthProblem, takeAntigravityEnv } from "./antigravity-auth.js";
 import { resolveAntigravityCatalog } from "./antigravity-catalog.js";
 import { resolveAgyVersion } from "./antigravity-version.js";
 import { probeMuseCatalog } from "./muse-catalog.js";
@@ -201,9 +201,11 @@ async function startRunner(
   const resolveCodex = dependencies.resolveCodexAuthMode ?? resolveCodexAuthMode;
   const resolveExecutable = dependencies.resolveAgyExecutable ?? resolveAgyExecutable;
   const probeCatalog = dependencies.resolveAntigravityCatalog ?? resolveAntigravityCatalog;
+  let antigravityEnv: NodeJS.ProcessEnv = {};
+  const agyEnv = () => ({ ...process.env, ...antigravityEnv });
   function resolveCatalog(config: RunnerConfig, executable: AgyExecutableResolution, timeout: number) {
-    const problem = antigravityAuthProblem(config.antigravity?.auth, process.cwd());
-    if (problem === null) return probeCatalog(executable, timeout);
+    const problem = antigravityAuthProblem(config.antigravity?.auth, process.cwd(), agyEnv());
+    if (problem === null) return probeCatalog(executable, timeout, undefined, agyEnv());
     process.stderr.write(`runner: skipping agy models: ${problem}\n`);
     return antigravityCatalogSnapshot();
   }
@@ -225,6 +227,7 @@ async function startRunner(
   const fileConfig = loadConfig(configPath);
   const config = applyOverride(fileConfig);
   const token = takeRunnerToken(process.env);
+  antigravityEnv = takeAntigravityEnv(process.env);
 
   // issue #469: a deprecated behaviour variable that is invalid stops the
   // runner here instead of failing every later wrapper launch. A variable
@@ -266,7 +269,7 @@ async function startRunner(
   const antigravityVersion: string | null =
     antigravityExecutable === undefined
       ? null
-      : await resolveVersion(antigravityExecutable, antigravityProbeTimeoutMs);
+      : await resolveVersion(antigravityExecutable, antigravityProbeTimeoutMs, undefined, agyEnv());
   signal.throwIfAborted();
   if (antigravityVersion !== null) {
     process.stderr.write(`runner: antigravity agy version ${antigravityVersion}\n`);
@@ -306,6 +309,7 @@ async function startRunner(
       : { codexInternalSubagents: config.codex.internal_subagents }),
     ...extraModelsOptions(config),
     antigravityAuth: config.antigravity?.auth,
+    antigravityEnv,
     antigravityExecutable,
     antigravityProbeTimeoutMs,
     antigravityMax: antigravityMaxFrom(config),
@@ -318,7 +322,7 @@ async function startRunner(
     // back to the bootstrap floor server-side (resolveWrapperConfig).
     getClaudeEngineCatalog: () => claudeCatalog.getStale(),
     getMuseCatalog: () => museModels,
-    launch: createLauncher(undefined, id => external.command(id)),
+    launch: createLauncher(undefined, id => external.command(id), antigravityEnv),
     externalCatalog: id => appliedRegister.engines?.find(row => row.id === id && row.operations?.spawn),
     sendResult: (result) => link.sendSpawnResult(result),
     sendSessions: (sessions) => link.sendSessions(sessions),
