@@ -179,7 +179,10 @@ path; up to 16 external engines per host). If `capabilities` is explicitly set i
 
 Restart the runner to run discovery (host config is read once at startup; see
 [Applying host configuration](../reference/configuration/runner.md#applying-host-configuration)).
-If discovery fails, the runner logs
+Install the receiving server and dashboard before enabling external engines, and
+follow the rollback order in
+[Configured commands](../reference/protocol/launch-contract.md#configured-commands)
+if reverting. If discovery fails, the runner logs
 `runner: external engine <id> unavailable: <reason>` to stderr and omits the
 engine from registration without blocking the rest of the host.
 
@@ -195,10 +198,13 @@ Create `wrapper/<engine>/` following `wrapper/muse/` or `wrapper/grok/`:
 
 - `package.json` (`@kaoiro/<engine>`), `tsconfig.json`, `tsconfig.build.json`,
   `vitest.config.ts`.
-- `src/index.ts` exporting `run<Engine>Cli` (and any settings/catalog helpers
-  the runner imports).
-- `src/cli.ts` handling `["run", <config-path>]`, signal cleanup,
-  `RecoveryReporter`, `ServerLink`, brokers, and `HistoryReplayer`.
+- `src/index.ts` exporting any settings or catalog helpers the runner imports
+  from the package root (for example `isMuseEffort` and `isMuseModelId` in
+  `wrapper/muse/src/index.ts`).
+- `src/cli.ts` exporting `run<Engine>Cli(dependencies, argv)` — loaded by
+  `runner/src/engines.ts` from `@kaoiro/<engine>/dist/cli.js` and invoked with
+  `["run", ...args]` — and handling signal cleanup, `RecoveryReporter`,
+  `ServerLink`, brokers, and `HistoryReplayer`.
 - `src/host.ts` implementing `EngineAdapter`
   ([Engine adapter contract](../reference/engines/adapter-contract.md)).
 - `test/` with a deterministic fake engine fixture under `test/fixtures/` plus
@@ -233,8 +239,8 @@ that feature.
 | `runner/package.json` | Required | Add `"@kaoiro/<engine>": "workspace:*"` to dependencies. |
 | `scripts/dev.sh` and `scripts/dogfood.sh` | Required | Add `--filter '@kaoiro/<engine>'` to the wrapper build command and add `<engine>` to the generated default `capabilities` list. |
 | `scripts/test-isolation/selection.mjs` | Required | Add `"wrapper/<engine>"` so CI's `test-isolation` job covers the package. |
-| `runner/deploy/verify-release.mjs` | Required | Add `node_modules/@kaoiro/<engine>/dist/cli.js` to `SENTINELS`; add `@kaoiro/<engine>` to `ENTRY_PACKAGES` when included in the release manifest. |
-| `scripts/build-release-manifest.mjs` | Conditional | Add `@kaoiro/<engine>` to `ENTRY_PACKAGES` (must match `verify-release.mjs` when manifest-verified). |
+| `runner/deploy/verify-release.mjs` | Required | Add `node_modules/@kaoiro/<engine>/dist/cli.js` to `SENTINELS`. `ENTRY_PACKAGES` currently lists `@kaoiro/claude-code`, `@kaoiro/codex`, `@kaoiro/antigravity`, and `@kaoiro/grok` (`@kaoiro/muse` ships in the runner bundle and `SENTINELS` without being in `ENTRY_PACKAGES`); confirm with the director whether a new engine should be added to `ENTRY_PACKAGES`. |
+| `scripts/build-release-manifest.mjs` | Conditional | Keep `ENTRY_PACKAGES` identical to `runner/deploy/verify-release.mjs` whenever a package is added there. |
 | `.github/workflows/ci.yml` | Conditional | Update only if the engine requires CI-specific environment or step changes. |
 
 #### Protocol and shared wrapper
@@ -280,7 +286,8 @@ Update `CLAUDE.md`, `README.md`, `wrapper/README.md`, `docs/README.md`,
 `docs/reference/engines/personality-injection.md`,
 `docs/reference/configuration/runner.md`, and
 `docs/operations/high-risk-change-release.md`, and add an engine reference page
-at `docs/reference/engines/<engine>.md`.
+under `docs/reference/engines/` (for example `docs/reference/engines/<engine>-acp.md`
+such as `muse-acp.md` or `grok-acp.md`).
 
 ## Capabilities and graceful degradation
 
@@ -312,10 +319,13 @@ field contract.
     authoritative `ext.context` snapshots.
 - **Startup reporting.** Before the first turn, report `ext.rate_limits`,
   `ext.context`, `ext.model` / `ext.effective`, `ext.cwd`, and `ext.permission`
-  without starting a model turn. Omit any field that is unavailable or fails to
-  read — never report zero or a guess — and document engine-specific gaps on
-  `docs/reference/engines/<engine>.md`
-  ([Startup reporting](../reference/engines/adapter-contract.md#startup-reporting)).
+  without starting a model turn (for external engines, the server strips
+  `ext.permission`, `ext.permission_mode`, and `ext.permission_control` via
+  `KaoiroServer.ExternalEngine.project_envelope/2`). Omit any field that is
+  unavailable or fails to read — never report zero or a guess — and document
+  engine-specific gaps on the engine's reference page under
+  `docs/reference/engines/` (for example `muse-acp.md` or `opencode-acp.md`; see
+  [Startup reporting](../reference/engines/adapter-contract.md#startup-reporting)).
 
 ## Verification and release classification
 
