@@ -602,6 +602,7 @@ const CREDENTIAL_NAMES = [
   "KAOIRO_RUNNER_TOKENS",
   "KAOIRO_LAUNCHER_RUNNER_TOKENS",
 ];
+const ADC_NAMES = ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"];
 const PLANTED_TOKEN = "fixture-runner-credential-not-a-secret";
 const RECORDS_ENV = "KAOIRO_TEST_CHILD_RECORDS";
 
@@ -617,8 +618,9 @@ if (isMainThread) {
   // Every process starts the same entry, so the subcommand is the role.
   const role = process.argv.slice(2, 5).join(" ");
   const present = ${JSON.stringify(CREDENTIAL_NAMES)}.filter((name) => Object.hasOwn(process.env, name));
+  const adc = ${JSON.stringify(ADC_NAMES)}.filter((name) => Object.hasOwn(process.env, name));
   const file = path.join(process.env.${RECORDS_ENV}, String(process.pid));
-  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present }));
+  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present, adc }));
   fs.renameSync(file + ".tmp", file + ".json");
   // The runner keeps running; a wrapper or a probe stops before its own code.
   if (!role.startsWith("runner ")) process.exit(0);
@@ -632,14 +634,22 @@ present=
 for name in ${CREDENTIAL_NAMES.join(" ")}; do
   eval "[ -n \\"\\\${$name+x}\\" ]" && present="$present\\"$name\\","
 done
-printf '{"role":"%s %s","present":[%s]}' "$(basename "$0")" "$1" "\${present%,}" > "$dir/$$.tmp"
+adc=
+for name in ${ADC_NAMES.join(" ")}; do
+  eval "[ -n \\"\\\${$name+x}\\" ]" && adc="$adc\\"$name\\","
+done
+printf '{"role":"%s %s","present":[%s],"adc":[%s]}' "$(basename "$0")" "$1" "\${present%,}" "\${adc%,}" > "$dir/$$.tmp"
 mv "$dir/$$.tmp" "$dir/$$.json"
+if [ "$(basename "$0")" = external ] && [ "$1" = describe ]; then
+  printf '%s\n' '{"version":1,"id":"external","models":[],"operations":{"version":1,"spawn":true}}'
+fi
 exit 0
 `;
 
 interface ChildRecord {
   role: string;
   present: string[];
+  adc: string[];
 }
 
 // One child per way the runner builds a child environment.
@@ -660,11 +670,13 @@ describe("runner credential (issue #1169)", () => {
       for (const dir of [records, bin, scratchTmp]) mkdirSync(dir);
       const preload = join(root, "recorder.cjs");
       writeFileSync(preload, NODE_RECORDER);
-      for (const name of ["codex", "grok"]) {
+      for (const name of ["codex", "grok", "muse", "agy", "external"]) {
         writeFileSync(join(bin, name), SHELL_RECORDER);
         chmodSync(join(bin, name), 0o755);
       }
       const configPath = join(root, "runner.config.json");
+      const keyPath = join(root, "adc-fixture");
+      writeFileSync(keyPath, "fixture");
       const readRecords = (): ChildRecord[] =>
         readdirSync(records)
           .filter((name) => name.endsWith(".json"))
@@ -694,6 +706,12 @@ describe("runner credential (issue #1169)", () => {
           cwd: root,
           engine: "claude-code",
         }]);
+        for (const engine of ["antigravity", "external"]) {
+          send([null, null, topic, "spawn", {
+            version: "0", agent_id: `gate.${engine}`,
+            persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine,
+          }]);
+        }
         send([null, null, topic, "refresh_engine_catalog", {
           engine: "claude-code",
           request_id: "gate-1169",
@@ -705,7 +723,9 @@ describe("runner credential (issue #1169)", () => {
           host_id: "fixture-host",
           server_url: `ws://127.0.0.1:${endpoint.port}/runner`,
           cwd_allowlist: [root],
-          capabilities: ["claude-code", "codex", "grok"],
+          capabilities: ["claude-code", "codex", "grok", "muse", "antigravity", "external"],
+          antigravity: { auth: "google-cloud-adc", cli_path: join(bin, "agy") },
+          external_engines: [{ id: "external", command: [join(bin, "external")] }],
         };
         const codexModelsOf = (register: Record<string, unknown>): unknown[] | undefined => {
           const engines = register.engines as Array<{ id: string; models: unknown[] }> | undefined;
@@ -728,6 +748,8 @@ describe("runner credential (issue #1169)", () => {
               TMPDIR: scratchTmp,
               NODE_OPTIONS: `--require=${preload}`,
               [RECORDS_ENV]: records,
+              AGY_ADC_AUTH: "true",
+              GOOGLE_APPLICATION_CREDENTIALS: keyPath,
               KAOIRO_RUNNER_TOKEN: PLANTED_TOKEN,
               KAOIRO_RUNNER_TOKENS: `fixture-host:${PLANTED_TOKEN}`,
               KAOIRO_LAUNCHER_RUNNER_TOKENS: `fixture-host:${PLANTED_TOKEN}`,
@@ -763,6 +785,29 @@ describe("runner credential (issue #1169)", () => {
         const own = readRecords().filter((record) => record.role.startsWith("runner "));
         if (own.length !== 1 || own[0]!.present.join() !== CREDENTIAL_NAMES.join()) {
           problems.push(`runner: expected one record with every name, got ${JSON.stringify(own)}`);
+        }
+
+        const adcRoles = [
+          { role: "wrapper claude-code run", expected: [] },
+          { role: "wrapper claude-code probe", expected: [] },
+          { role: "grok --no-auto-update", expected: [] },
+          { role: "muse acp", expected: [] },
+          { role: "external describe", expected: [] },
+          { role: "external run", expected: [] },
+          { role: "wrapper antigravity run", expected: ADC_NAMES },
+          { role: "agy models", expected: ADC_NAMES },
+          { role: "agy --version", expected: ADC_NAMES },
+        ];
+        await waitUntil(() => adcRoles.every(({ role }) =>
+          readRecords().some((record) => record.role === role)), 60_000);
+        for (const { role, expected } of adcRoles) {
+          const found = readRecords().filter((record) => record.role === role);
+          if (found.length === 0) problems.push(`${role}: no ADC record`);
+          for (const record of found) {
+            if (record.adc.join() !== expected.join()) {
+              problems.push(`${role}: unexpected ADC names ${record.adc.join()}`);
+            }
+          }
         }
 
         const recordsOf = (child: (typeof RECORDED_CHILDREN)[number]) =>
