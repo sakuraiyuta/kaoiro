@@ -9,9 +9,10 @@ defmodule KaoiroServerWeb.ChannelCase do
   fsync whose tail passes 100 ms on a loaded host (issues 477 and 479).
   An explicit fourth argument is used as given.
 
-  After each test the process-global stores that channel tests share are
-  reset by `KaoiroServer.TestStores.reset!/0`, so one test's rows cannot be
-  read by the next test that uses the same identity (issue 554).
+  After each test the process-global memory and DETS stores that channel tests
+  share are reset by `KaoiroServer.TestStores.reset!/0`, so one test's rows
+  cannot be read by the next test that uses the same identity (issues 554
+  and 569).
   """
 
   use ExUnit.CaseTemplate
@@ -63,25 +64,10 @@ defmodule KaoiroServerWeb.ChannelCase do
   end
 
   setup do
-    # Reset the globally named AgentStates / HostRegistry / TaskStates
-    # between tests so stored envelopes, host registrations, and active
-    # tasks cannot leak across cases (tests run async: false). TaskStates
-    # addition: M4 fix-round (2026-08-09, ふじ review) — tests that
-    # exercised the default-named TaskStates singleton via a real channel
-    # join (not an isolated `server: name` instance) leaked leftover
-    # tasks into whichever test ran next, an order-dependent flake
-    # (reproduced with --seed 114834).
-    on_exit(fn ->
-      Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.AgentStates)
-      Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.AgentStates)
-      Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.HostRegistry)
-      Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.HostRegistry)
-      Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.TaskStates)
-      Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.TaskStates)
-      Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.PlannedDisconnects)
-      Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.PlannedDisconnects)
-      KaoiroServer.TestStores.reset!()
-    end)
+    # Reset every shared memory and DETS singleton between channel tests
+    # (tests run async: false). See KaoiroServer.TestStores and
+    # KaoiroServer.StoreResetCoverageGuardTest.
+    on_exit(&KaoiroServer.TestStores.reset!/0)
 
     :ok
   end
