@@ -95,6 +95,7 @@ jobs:
       - run: pnpm build
       - run: pnpm -C ../runner build
       - run: uname -r && head -2 /etc/os-release && (bwrap --version || true)
+      - run: nproc && cat /sys/fs/cgroup/cpu.max && node -e 'console.log(require("os").availableParallelism())' && grep -m1 'model name' /proc/cpuinfo && head -1 /proc/meminfo
       - run: pnpm test
 
   # No `working-directory` default here: the install has to happen at the
