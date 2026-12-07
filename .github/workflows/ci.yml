@@ -100,6 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           trace_prefix="${RUNNER_TEMP}/kaoiro-connect-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          strace --version
           python3 ../scripts/test-isolation/check-connect-trace.py self-test
           python3 ../scripts/test-isolation/check-connect-trace.py control \
             "${trace_prefix}-control.log" -- \

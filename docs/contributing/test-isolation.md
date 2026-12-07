@@ -37,17 +37,20 @@ makes loading it mandatory.
 | L3 network | Node processes | TCP (including `http`, `https`, `tls`, `fetch`), UDP and DNS to anything but loopback are refused with `ERR_TEST_NETWORK`. Unix sockets are allowed |
 
 The `wrapper` CI job also traces the full `pnpm test` process tree with Linux
-`strace`, observing only `connect(2)` calls. It fails on any non-loopback IPv4
-or IPv6 connect attempt, including failed attempts; loopback and Unix sockets
-are allowed. The job also traces an unpreloaded Node process making a real
-connect attempt to `192.0.2.1` inside a separate network namespace and requires
-the trace checker to recognize it and the suite policy to reject it. Missing
-or empty traces and tracer failures fail the job. This observation covers
-connect attempts by descendants during the wrapper test command; it does not
-claim to detect DNS lookups or establish whether a provider call occurred. The
-trace check uses no hostname allowlist. Before tracing, the checker runs a
-synthetic self-test for `strace`'s split unfinished/resumed `connect` lines,
-matching each pair by process ID.
+`strace -f --seccomp-bpf`, observing only `connect(2)` calls. It asks `strace`
+to use seccomp-bpf filtering while following descendants; the wrapper step
+prints the installed `strace` version for its CI record. The checker fails if
+the command fails. It also fails on any non-loopback IPv4 or IPv6 connect
+attempt, including failed attempts; loopback and Unix sockets are allowed. The
+job traces an unpreloaded Node process making a real connect attempt to
+`192.0.2.1` inside a separate network namespace and requires the trace checker
+to recognize it and the suite policy to reject it. Missing or empty traces and
+tracer failures fail the job. This observation covers connect attempts by
+descendants during the wrapper test command; it does not claim to detect DNS
+lookups or establish whether a provider call occurred. The trace check uses no
+hostname allowlist. Before tracing, the checker runs a synthetic self-test for
+`strace`'s split unfinished/resumed `connect` lines, matching each pair by
+process ID.
 
 A child started through the boundary carries an internal marker. It keeps
 the environment it was given, including fixture tokens and owned pointers,

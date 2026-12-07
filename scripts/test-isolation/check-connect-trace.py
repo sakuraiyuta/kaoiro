@@ -153,6 +153,7 @@ def main():
         [
             "strace",
             "-f",
+            "--seccomp-bpf",
             "-qq",
             "-e",
             "trace=connect",
