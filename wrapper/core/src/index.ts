@@ -4,7 +4,13 @@
 
 export { CliUsageError, parseCliArgs } from "./args.js";
 export { registerSelfEntry, selfCommand } from "./self_command.js";
-export { ConfigError, PERMISSION_MODES, loadConfig, parseConfig } from "./persona.js";
+export {
+  ConfigError,
+  PERMISSION_MODES,
+  loadConfig,
+  parseConfig,
+  parsePreToolUseGuards,
+} from "./persona.js";
 export {
   CLAUDE_SCHEDULER_SETTINGS,
   claudeSchedulerRangeMessage,

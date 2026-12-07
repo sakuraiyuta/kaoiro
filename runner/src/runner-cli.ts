@@ -312,6 +312,7 @@ async function startRunner(
     antigravityEnv,
     antigravityExecutable,
     antigravityProbeTimeoutMs,
+    antigravityPreToolUseGuards: config.antigravity?.pre_tool_use_guards,
     antigravityMax: antigravityMaxFrom(config),
     behaviourRelay,
     ...(config.context_work_budget_percent === undefined

@@ -8,6 +8,7 @@ import { createDeliverySnapshot, projectDeliveryRegister, type AppliedDeliverySn
 // the env (KAOIRO_RUNNER_TOKEN).
 
 import { readFileSync } from "node:fs";
+import { parsePreToolUseGuards } from "@kaoiro/wrapper-core";
 import { isAbsolute } from "node:path";
 import { resolveCodexCatalog } from "@kaoiro/codex";
 import { claudeBootstrapCatalog } from "@kaoiro/claude-code/catalog";
@@ -31,6 +32,7 @@ import {
 } from "./behaviour-settings.js";
 import { ConfigError } from "./config-error.js";
 import type {
+  AntigravityPreToolUseGuard,
   EngineCatalogEntry,
   EngineKind,
   EngineModelInfo,
@@ -130,6 +132,9 @@ export interface AntigravityConfig extends AntigravityBehaviourConfig {
   auth?: AntigravityAuth;
   cli_path?: string;
   probe_timeout_ms?: number;
+  /** Operator guards kaoiro's hook runs (issue #1427); relayed as
+   *  `WrapperConfig.antigravity_pre_tool_use_guards`. */
+  pre_tool_use_guards?: AntigravityPreToolUseGuard[];
   /** Operator-declared models to add to the resolved catalog, on top of
    *  whatever the register-time `agy models` probe already returns (issue
    *  #292 part A for this engine, phase-34 Stage B6) — the same mechanism
@@ -534,6 +539,16 @@ export function parseRunnerConfig(raw: unknown): RunnerConfig {
         );
       }
       antigravity.probe_timeout_ms = timeout;
+    }
+    if (raw.antigravity.pre_tool_use_guards !== undefined) {
+      try {
+        antigravity.pre_tool_use_guards = parsePreToolUseGuards(
+          raw.antigravity.pre_tool_use_guards,
+          "antigravity.pre_tool_use_guards",
+        );
+      } catch (error) {
+        throw new ConfigError(error instanceof Error ? error.message : String(error));
+      }
     }
     if (raw.antigravity.extra_models !== undefined) {
       antigravity.extra_models = parseExtraModels(

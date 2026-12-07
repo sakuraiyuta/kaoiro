@@ -113,12 +113,51 @@ describe("checkHookList (design 4.3 item 1, D18)", () => {
 
   it("accepts exactly the two managed registrations, with disabled or non-Stop groups elsewhere", async () => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList(list(managed()), { source, command })).toEqual({ ok: true });
+    expect(checkHookList(list(managed()), { source, command, guards: [] })).toEqual({ ok: true });
     expect(checkHookList(list(
       managed(),
       { name: "off", enabled: false, source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x" }] },
-      { name: "pre", enabled: true, source: "/g/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", command: "y" }] },
-    ), { source, command })).toEqual({ ok: true });
+      { name: "pre", enabled: true, source: "/g/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", type: "command", command: "/g/y" }] },
+      { name: "pre-off", enabled: false, source: "/g/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", type: "command", command: "z" }] },
+    ), { source, command, guards: ["/g/y"] })).toEqual({ ok: true });
+  });
+
+  describe("foreign PreToolUse handlers (issue #1427)", () => {
+    const guard = "/opt/guards/pre-tool-use.sh";
+    const group = (actions: unknown[], extra: Record<string, unknown> = {}) =>
+      ({ name: "operator", enabled: true, source: "/h/hooks.json", actions, ...extra });
+    const pre = (extra: Record<string, unknown> = {}) =>
+      ({ event: "PreToolUse", matcher: "run_command", type: "command", command: guard, timeout_seconds: 10, ...extra });
+
+    it("checks only PreToolUse: a matching guard beside other events is accepted", async () => {
+      const { checkHookList } = await import("../src/customization.js");
+      const other = [{ event: "SessionStart", type: "command", command: "/opt/profile.sh" }, { event: "PreInvocation", type: "command" }];
+      expect(checkHookList(list(managed(), group([...other, pre()])), { source, command, guards: [guard] })).toEqual({ ok: true });
+      expect(checkHookList(list(managed(), group(other)), { source, command, guards: [] })).toEqual({ ok: true });
+    });
+
+    it.each([
+      ["a different command", pre({ command: "/opt/guards/other.sh" })],
+      ["an extra argument", pre({ command: `${guard} --x` })],
+      ["trailing whitespace", pre({ command: `${guard} ` })],
+      ["another path to the same file", pre({ command: "/opt/guards/../guards/pre-tool-use.sh" })],
+      ["no command", pre({ command: undefined })],
+      ["a type other than command", pre({ type: "prompt" })],
+    ])("refuses %s, and names the file", async (_label, action) => {
+      const { checkHookList } = await import("../src/customization.js");
+      for (const enabled of [true, undefined]) {
+        const foreign: Record<string, unknown> = group([action]);
+        if (enabled === undefined) delete foreign.enabled;
+        expect(checkHookList(list(managed(), foreign), { source, command, guards: [guard] }))
+          .toEqual({ ok: false, reason: "foreign_pre_tool_use:/h/hooks.json" });
+      }
+    });
+
+    it("refuses any foreign PreToolUse when no guard is configured", async () => {
+      const { checkHookList } = await import("../src/customization.js");
+      expect(checkHookList(list(managed(), group([pre()])), { source, command, guards: [] }))
+        .toEqual({ ok: false, reason: "foreign_pre_tool_use:/h/hooks.json" });
+    });
   });
 
   it.each([
@@ -138,20 +177,20 @@ describe("checkHookList (design 4.3 item 1, D18)", () => {
     ["an action that is not an object", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, "Stop"]))],
   ])("refuses %s", async (_label, value) => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList(value, { source, command })).toEqual({ ok: false, reason: "registration_mismatch" });
+    expect(checkHookList(value, { source, command, guards: [] })).toEqual({ ok: false, reason: "registration_mismatch" });
   });
 
   it("refuses another enabled Stop anywhere and names its file", async () => {
     const { checkHookList } = await import("../src/customization.js");
     for (const enabled of [true, undefined]) {
-      expect(checkHookList(list(managed(), { name: "foreign", ...(enabled === undefined ? {} : { enabled }), source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x", timeout_seconds: 30 }] }), { source, command }))
+      expect(checkHookList(list(managed(), { name: "foreign", ...(enabled === undefined ? {} : { enabled }), source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x", timeout_seconds: 30 }] }), { source, command, guards: [] }))
         .toEqual({ ok: false, reason: "foreign_stop_hook:/w/.agents/hooks.json" });
     }
   });
 
   it("finds the groups wherever the list nests them", async () => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList({ a: [{ b: list(managed()) }] }, { source, command })).toEqual({ ok: true });
-    expect(checkHookList(null, { source, command })).toEqual({ ok: false, reason: "registration_mismatch" });
+    expect(checkHookList({ a: [{ b: list(managed()) }] }, { source, command, guards: [] })).toEqual({ ok: true });
+    expect(checkHookList(null, { source, command, guards: [] })).toEqual({ ok: false, reason: "registration_mismatch" });
   });
 });

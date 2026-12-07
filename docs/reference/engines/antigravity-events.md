@@ -195,7 +195,7 @@ overflow ([peer error codes](../inter-agent/errors.md)).
 | Start-failure detail | Cause |
 |---|---|
 | `antigravity_cli_unavailable:<reason>` | No usable `agy` executable |
-| `antigravity_hooks_refused:<reason>` | The hook list check failed: `registration_mismatch`, `foreign_stop_hook:<file>`, `timeout`, `stopped`, `nonzero_exit`, `invalid_json` or `spawn_failure:<detail>` |
+| `antigravity_hooks_refused:<reason>` | The hook list check or the guard self-test failed: `registration_mismatch`, `foreign_stop_hook:<file>`, `foreign_pre_tool_use:<file>`, `guard_self_test_failed:<hook_name>:<a\|b>`, `timeout`, `stopped`, `nonzero_exit`, `invalid_json` or `spawn_failure:<detail>` |
 | `antigravity_cli_spawn_failure: <detail>` | The spawn threw |
 | `antigravity_auth_required` | Attach or a model step was answered with the captured "Authentication required" error |
 | `antigravity_api_error: <message>` | Another JSON-RPC error answered `initialize`, `session/new` or `session/resume`; a waiting peer gets `api_error`, also when the message mentions 429 |
@@ -272,7 +272,9 @@ elapsed time), `send_not_started` (with its reason), `tool_timeout`,
 `gate_fault` (reason and detail; for a verification fault also `fault_kind`,
 and for `unobserved_tool` the call status, kaoiro's hook state and whether the
 call was still open when a stop route latched or the ACP connection closed),
-`gate_fault_retirement_failed`,
+`gate_fault_retirement_failed`, `guard_denied` (the guard's `hook_name`
+as `guard`, and `failure` when the guard failed rather than denied; see
+[operator guards](antigravity-tools-permissions.md#operator-guards)),
 `generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 

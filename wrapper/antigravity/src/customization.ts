@@ -9,6 +9,7 @@ export const HOOK_TIMEOUT_SECONDS = 60 * 60;
 /** The vendor's default; a Stop hook that times out ends the loop. */
 export const STOP_HOOK_TIMEOUT_SECONDS = 30;
 export const CUSTOMIZATION_OWNER_NAMESPACE = "kaoiro-antigravity";
+export const OWNER_FILE = ".kaoiro-owner.json";
 
 export interface CustomizationOptions {
   nodePath: string;
@@ -31,6 +32,9 @@ function writeVerified(path: string, content: string): string {
 export interface ExpectedHooks {
   source: string;
   command: string;
+  /** Configured guard commands; a foreign enabled `PreToolUse` handler must
+   *  be one of them, byte for byte. */
+  guards: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -38,8 +42,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Checks the structured hook list of the launch's own arguments: exactly the
- *  managed PreToolUse and Stop registrations, and no other enabled Stop
- *  action, since `agy` follows another Stop's continue over ours. */
+ *  managed PreToolUse and Stop registrations, no other enabled Stop action,
+ *  since `agy` follows another Stop's continue over ours, and no other enabled
+ *  PreToolUse action that is not a configured guard, since its deny would
+ *  keep kaoiro's hook from seeing the call. */
 export function checkHookList(value: unknown, expected: ExpectedHooks): { ok: true } | { ok: false; reason: string } {
   const groups: Record<string, unknown>[] = [];
   const visit = (node: unknown): void => {
@@ -76,6 +82,9 @@ export function checkHookList(value: unknown, expected: ExpectedHooks): { ok: tr
     if ((group.actions as unknown[]).some((action) => isRecord(action) && action.event === "Stop")) {
       return { ok: false, reason: `foreign_stop_hook:${String(group.source)}` };
     }
+    const foreignPre = (group.actions as unknown[]).some((action) => isRecord(action) && action.event === "PreToolUse" &&
+      (action.type !== "command" || typeof action.command !== "string" || !expected.guards.includes(action.command)));
+    if (foreignPre) return { ok: false, reason: `foreign_pre_tool_use:${String(group.source)}` };
   }
   return { ok: true };
 }
@@ -93,10 +102,13 @@ export class CustomizationDir {
   static create(options: CustomizationOptions): CustomizationDir {
     const path = mkdtempSync(join(tmpdir(), "kaoiro-agy-"));
     chmodSync(path, 0o700);
-    writeFileSync(join(path, ".kaoiro-owner.json"), JSON.stringify({
+    // `guards: "delegated"` tells the operator's guards that this kaoiro runs
+    // them from its own hook (issue #1427).
+    writeFileSync(join(path, OWNER_FILE), JSON.stringify({
       namespace: CUSTOMIZATION_OWNER_NAMESPACE,
       uid: process.getuid?.(),
       pid: process.pid,
+      guards: "delegated",
     }), { encoding: "utf8", mode: 0o600 });
     const dir = new CustomizationDir(path, options);
     dir.rewrite();
@@ -168,7 +180,7 @@ export function sweepStaleCustomizationDirs(options: StaleSweepOptions = {}): vo
     if (!entry.isDirectory() || !entry.name.startsWith("kaoiro-agy-")) continue;
     const path = join(baseDir, entry.name);
     try {
-      const marker = JSON.parse(readFileSync(join(path, ".kaoiro-owner.json"), "utf8")) as Record<string, unknown>;
+      const marker = JSON.parse(readFileSync(join(path, OWNER_FILE), "utf8")) as Record<string, unknown>;
       const pid = typeof marker.pid === "number" && Number.isSafeInteger(marker.pid) && marker.pid > 0 ? marker.pid : null;
       if (marker.namespace !== CUSTOMIZATION_OWNER_NAMESPACE || marker.uid !== uid || pid === null) continue;
       if ((options.isProcessAlive ?? processIsAlive)(pid)) continue;

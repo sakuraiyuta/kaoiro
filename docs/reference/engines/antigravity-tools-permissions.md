@@ -199,7 +199,15 @@ launch shapes):
   exactly the two actions above (same command and timeouts, `*` for
   PreToolUse and no matcher for Stop), and no other
   enabled group has a Stop action; the refusal names the other group's file
-  (`antigravity_hooks_refused:foreign_stop_hook:<file>`).
+  (`antigravity_hooks_refused:foreign_stop_hook:<file>`). Another enabled
+  group may have `PreToolUse` actions only when each one is a `command`
+  whose string equals a configured guard's `command` byte for byte (no trim,
+  path resolution or prefix). Its other events are not checked. Otherwise
+  the start is refused with
+  `antigravity_hooks_refused:foreign_pre_tool_use:<file>`, because that
+  hook's deny would keep kaoiro's hook from seeing the call (see
+  [Operator guards](#operator-guards)). A group without an `enabled` field
+  counts as enabled.
 - **Hook protocol.** The hook reads the payload on stdin, adds the gate
   nonce, sends it as one JSON line to the gate socket and prints the answer.
   The gate reads only these fields:
@@ -239,6 +247,72 @@ launch shapes):
   at most 25 s, below its 30 s timeout. A PreToolUse hook that exceeds its
   timeout is killed and its call fails; a Stop hook that fails or times out
   ends `agy`'s loop (measured).
+
+## Operator guards
+
+`agy` runs the hooks of every enabled group, and a deny ends the call before
+the remaining hooks run. A user-level guard that denies first therefore
+leaves the call without a kaoiro hook record, and call verification latches a
+false `antigravity_gate_unobserved_tool`
+([issue #1427](https://github.com/sakuraiyuta/kaoiro/issues/1427)). Instead,
+kaoiro's own hook runs the operator's guards and records their deny as its
+own.
+
+- **Configuration.** `antigravity.pre_tool_use_guards` in
+  `runner.config.json` ([runner configuration](../configuration/runner.md))
+  lists the guards. kaoiro does not read `agy`'s hook files to find them.
+- **The signal.** The owner file `.kaoiro-owner.json` of the customization
+  directory carries `namespace: "kaoiro-antigravity"`, the wrapper's `uid`
+  and `pid`, and `guards: "delegated"`. `agy` lists that directory in the
+  hook payload's `workspacePaths` (measured with `agy` 1.5.25). A guard that
+  finds such a file in a `workspacePaths` entry, with its own uid, returns no
+  opinion, because kaoiro runs it from its hook. A nested `agy` started
+  without `--add-dir` does not list the directory (measured).
+- **Running a guard.** For every PreToolUse call in an open turn, before
+  its own decision, the gate runs each guard in order. The guard runs in its
+  own process group, with the wrapper's child environment, and gets agy's
+  payload on stdin without any `workspacePaths` entry that holds an owner
+  file. Removing every such entry, not only this launch's directory, keeps a
+  file the agent forged from silencing the guard that kaoiro runs.
+
+  | Guard result | Decision |
+  |---|---|
+  | exit 0 and zero bytes on stdout | no opinion; the next guard, then kaoiro's own gate |
+  | `{"decision":"deny","reason":r}`, any exit code | deny, reason `guard <hook_name>: r` (at most 512 characters) |
+  | `{"decision":"allow"}` with exit 0 | no opinion; a guard cannot override kaoiro's own deny or ask |
+  | exit 2 with no JSON | deny, reason `guard <hook_name>: denied` |
+  | another exit code, other output (whitespace included), a spawn error | deny, reason `guard <hook_name> failed: exit`, `malformed` or `spawn_error` |
+  | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `guard <hook_name> failed: timeout` |
+
+  The first deny stops the remaining guards. A deny writes a
+  `guard_denied` lifecycle record
+  ([lifecycle records](antigravity-events.md)). kaoiro's records never carry
+  the tool arguments, the guard's output or its reason: a guard can be
+  looking at the secret it blocks.
+- **Self-test.** Before every spawn, after the hook list check, each guard
+  gets two envelopes shaped like a live hook payload: `toolCall.name`
+  `run_command` and `toolCall.args.CommandLine` set to its
+  `self_test_command`.
+  - (a) `workspacePaths: [<cwd>]` must give a deny whose reason starts with
+    `self_test_reason_prefix`. This shows the guard itself denies the
+    command, not a failure path.
+  - (b) `workspacePaths: [<cwd>, <this launch's customization directory>]`
+    must give exit 0 and zero bytes.
+  - Any other result, a timeout included, refuses the start with
+    `antigravity_hooks_refused:guard_self_test_failed:<hook_name>:<a|b>`.
+    The self-test logs no output.
+- **Operator rollout.** Change the guard to return no opinion under the
+  signal (any read or parse problem means no signal), and make its
+  `PreToolUse` registration's command the same string as the configured
+  `command`. Then update kaoiro, add the configuration entry and restart the
+  runner. Start one Antigravity peer: its self-test is the check on the real
+  guard. Either order fails closed:
+  - A guard updated first does not see `guards: "delegated"` from an older
+    kaoiro. It keeps evaluating and leaves the old false gate fault in place,
+    without letting a command through.
+  - kaoiro updated first refuses every Antigravity start until the guard and
+    the entry are in place: `foreign_pre_tool_use` without the entry,
+    self-test (b) with it.
 
 ## The Stop hook answer
 
@@ -491,6 +565,18 @@ turn.
   - A call that neither goes through the hook nor appears in ACP cannot be
     found by call verification, which joins a hook to an ACP call. Calls
     inside a subagent have no ACP call to join.
+
+- **A forged owner file.** An owner file that passes a guard's rule,
+  written into a directory, makes that guard return no opinion for any later
+  `agy` whose `workspacePaths` include the directory, for example a nested or
+  interactive `agy` the agent starts in its workspace, outside kaoiro's hook.
+  kaoiro's own guard call is not affected, because it removes every entry
+  that holds an owner file. Writing the file is deliberate evasion, and
+  kaoiro's hook still gates the outer agent's call that writes it.
+- **Subagent payloads not measured.** If a subagent call's `workspacePaths`
+  lacks the customization directory, the guard evaluates, and its deny keeps
+  kaoiro's hook from seeing the call: the false gate fault above, not an
+  unguarded call.
 
 ## Constraints
 

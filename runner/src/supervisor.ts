@@ -9,6 +9,7 @@ import { DEFAULT_CODEX_BACKEND } from "@kaoiro/agent-common";
 // logic is testable without real processes (default launcher: spawn.ts).
 
 import type {
+  AntigravityPreToolUseGuard,
   EngineCatalogEntry,
   EngineKind,
   EngineModelInfo,
@@ -210,6 +211,8 @@ export interface SupervisorOptions {
   antigravityEnv?: NodeJS.ProcessEnv | undefined;
   antigravityExecutable?: AgyExecutableResolution | undefined;
   antigravityProbeTimeoutMs?: number | undefined;
+  /** runner.config.json's `antigravity.pre_tool_use_guards` (issue #1427). */
+  antigravityPreToolUseGuards?: AntigravityPreToolUseGuard[] | undefined;
   /** Host-local antigravity permission-switch ceilings from
    *  runner.config.json's `antigravity.max_*` (ADR-0057 F4c Stage B0, issue
    *  #359). Resolved against each spawn's launch values and relayed to the
@@ -493,6 +496,8 @@ export function resolveWrapperConfig(
   // runner.config.json for this spawn's engine (behaviour-settings.ts).
   // Applied first so every spawn-derived field below can only overwrite it.
   behaviourRelay?: Partial<WrapperConfig>,
+  // issue #1427, appended last for the same reason as the params above.
+  antigravityPreToolUseGuards?: AntigravityPreToolUseGuard[],
 ): WrapperConfig {
   const config: WrapperConfig = {
     ...behaviourRelay,
@@ -555,6 +560,9 @@ export function resolveWrapperConfig(
     }
     if (antigravityProbeTimeoutMs !== undefined) {
       config.antigravity_probe_timeout_ms = antigravityProbeTimeoutMs;
+    }
+    if (antigravityPreToolUseGuards !== undefined && antigravityPreToolUseGuards.length > 0) {
+      config.antigravity_pre_tool_use_guards = antigravityPreToolUseGuards;
     }
     // ADR-0057 F4c Stage B0 (issue #359): relay the caller-resolved ceiling
     // verbatim. It was resolved once at the initial launch and is held
@@ -695,6 +703,7 @@ export class Supervisor {
   readonly #antigravityEnv: NodeJS.ProcessEnv;
   readonly #antigravityExecutable: AgyExecutableResolution | undefined;
   readonly #antigravityProbeTimeoutMs: number | undefined;
+  readonly #antigravityPreToolUseGuards: AntigravityPreToolUseGuard[] | undefined;
   readonly #antigravityMax: AntigravityMaxConfig | undefined;
   readonly #behaviourRelay: BehaviourRelay | undefined;
   readonly #contextWorkBudgetPercent: number | undefined;
@@ -749,6 +758,7 @@ export class Supervisor {
     this.#antigravityEnv = options.antigravityEnv ?? {};
     this.#antigravityExecutable = options.antigravityExecutable;
     this.#antigravityProbeTimeoutMs = options.antigravityProbeTimeoutMs;
+    this.#antigravityPreToolUseGuards = options.antigravityPreToolUseGuards;
     this.#antigravityMax = options.antigravityMax;
     this.#behaviourRelay = options.behaviourRelay;
     this.#contextWorkBudgetPercent = options.contextWorkBudgetPercent;
@@ -1563,6 +1573,7 @@ export class Supervisor {
       antigravityCeiling,
       this.#codexBackend,
       this.#behaviourRelay?.[parsed.engine],
+      this.#antigravityPreToolUseGuards,
     );
   }
 

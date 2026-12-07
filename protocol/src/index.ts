@@ -163,6 +163,18 @@ export interface WrapperBuildIdentity {
  *  not the config file. */
 export type Persona = WirePersona;
 
+/** One operator guard run by kaoiro's Antigravity PreToolUse hook. */
+export interface AntigravityPreToolUseGuard {
+  hook_name: string;
+  /** Absolute path, byte-equal to the guard's `PreToolUse` registration. */
+  command: string;
+  timeout_seconds: number;
+  /** A harmless command line the guard is known to deny. */
+  self_test_command: string;
+  /** The start of the guard's own deny reason for that command. */
+  self_test_reason_prefix: string;
+}
+
 /** Wrapper init config. agent_id is a stable id, constant across restarts.
  *  server_url points the wrapper at the kaoiro server's wrapper socket
  *  (ws:// or wss://) and is required — the wrapper cannot open its SDK
@@ -301,6 +313,9 @@ export interface WrapperConfig {
   antigravity_cli_path?: string;
   /** Timeout for Antigravity readiness probes only, in milliseconds. */
   antigravity_probe_timeout_ms?: number;
+  /** Runner-local operator guards that kaoiro's own PreToolUse hook runs
+   *  (issue #1427). Never supplied by the server or dashboard. */
+  antigravity_pre_tool_use_guards?: AntigravityPreToolUseGuard[];
   /** Claude-only: live-probed engine catalog snapshot from the runner's
    *  memory cache (ADR-0039 F9 追補). When set, the Claude adapter seeds
    *  its #models with this rich list instead of the ADR-0037 F1 single
