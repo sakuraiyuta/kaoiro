@@ -19,6 +19,7 @@ Antigravity (`agy` CLI) adapter measurements.
 - [agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md](antigravity/agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md) — PreToolUse and Stop hooks, background commands and the Stop-hook hold
 - [agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md](antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md) — teardown, `--sandbox` confinement and subagents
 - [agy-1.5.14-acp-native-acceptance-2026-11-23.md](antigravity/agy-1.5.14-acp-native-acceptance-2026-11-23.md) — native acceptance of the ACP host (issue #1238)
+- [agy-1.5.25-subagent-admission-measurements-2026-12-07.md](antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md) — sub-agent calls, `run_workflow` and file effects on both launch shapes (issue #1092)
 
 ## claude/
 

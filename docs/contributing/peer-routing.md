@@ -1,7 +1,7 @@
 ---
 title: Peer routing
 status: accepted
-last_updated: 2026-09-18
+last_updated: 2026-12-07
 ---
 
 # Peer routing
@@ -20,9 +20,11 @@ operator names a persona such as `@あお`, the model must resolve it with
 
 An agent named by the operator is an existing kaoiro peer. Do not skip the
 resolution above and create a same-named internal subagent as a substitute
-([ADR-0038](../adr/0038-codex-internal-subagents-toggle.md)). Create internal
-subagents only when explicitly requested and by **role name**, not persona
-name. Do not report collaboration or investigation as complete until an actual
+([ADR-0038](../adr/0038-codex-internal-subagents-toggle.md)). An agent may use
+its engine's own sub-agent and workflow features at its own discretion; give an
+internal subagent a **role name**, never a persona name
+([issue #1092](https://github.com/sakuraiyuta/kaoiro/issues/1092)). Do not
+report collaboration or investigation as complete until an actual
 `send_to_agent` is sent and answered.
 
 Spell out candidate handling (3) in injected text and TOOL_DESCRIPTION.
