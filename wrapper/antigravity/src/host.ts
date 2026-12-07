@@ -647,10 +647,30 @@ export class AntigravityHost implements EngineAdapter {
     this.#emitState(this.#machine.state);
   }
 
+  /** Self view for `whoami`: the selection and, for permission, only the
+   *  observation applied to the current session. The declared values are
+   *  advisory configuration, not what the session runs under. */
   statusSnapshot(): Record<string, unknown> {
-    const out = this.statusExtSnapshot();
-    if (this.#sessionId !== null) out.session_id = this.#sessionId;
-    return out;
+    const ext = this.statusExtSnapshot();
+    const observed = this.#appliedObservation();
+    return {
+      engine: ext.engine,
+      model: ext.model,
+      ...(ext.model_source === undefined ? {} : { model_source: ext.model_source }),
+      cwd: ext.cwd,
+      ...(this.#sessionId === null ? {} : { session_id: this.#sessionId }),
+      ...(observed === null ? {} : {
+        permission: observed.permission,
+        network_access: observed.network_access,
+      }),
+    };
+  }
+
+  #appliedObservation(): PermissionObservation | null {
+    const control = this.#permissionControl;
+    return control?.status === "applied" && control.effective.session_id === this.#sessionId
+      ? control.effective
+      : null;
   }
 
   statusExtSnapshot(): Record<string, unknown> {
@@ -1771,13 +1791,11 @@ export class AntigravityHost implements EngineAdapter {
         (this.#receivedPermissionSync || this.#permissionControl.revision !== 0)) {
       ext.permission_control = this.#permissionControl;
     }
-    const control = this.#permissionControl;
-    const observed = control?.status === "applied" &&
-      control.effective.session_id === this.#sessionId;
-    if (this.#verifiedModel !== null || observed) {
+    const observed = this.#appliedObservation();
+    if (this.#verifiedModel !== null || observed !== null) {
       ext.effective = {
         ...this.#verifiedModel,
-        ...(observed ? { network_access: control.effective.network_access } : {}),
+        ...(observed === null ? {} : { network_access: observed.network_access }),
       };
     }
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;

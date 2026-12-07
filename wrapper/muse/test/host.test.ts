@@ -9,7 +9,7 @@ import { MuseRateLimitReader } from "../src/muse/rate_limits.js";
 import { MuseProcess } from "../src/muse/process.js";
 import { MuseHost, type MuseHostOptions } from "../src/host.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
-import { classifyInterAgentError } from "@kaoiro/agent-common";
+import { InterAgentTool, classifyInterAgentError, type WhoamiSnapshot } from "@kaoiro/agent-common";
 import { RequestError } from "@agentclientprotocol/sdk";
 
 const executable = fileURLToPath(
@@ -397,6 +397,22 @@ describe("muse host", () => {
     expect(resumed.host.statusExtSnapshot()).toMatchObject({
       approval_mode: { id: "promptUnmatched" },
     });
+  });
+
+  // Issue #222 H14: the self projection keeps Muse's own approval mode.
+  it("keeps the approval mode in whoami exactly as the host reports it", async () => {
+    const { host } = await started();
+    const tool = new InterAgentTool({
+      config,
+      getState: () => host.state,
+      send: () => {},
+      getWhoami: () => ({ agent_id: config.agent_id, persona: config.persona, state: host.state,
+        ...host.statusSnapshot() }) as WhoamiSnapshot,
+    });
+    const self = JSON.parse((await tool.whoami()).content[0]!.text) as Record<string, any>;
+    const reported = host.statusSnapshot().approval_mode as Record<string, unknown>;
+    expect(Object.keys(reported).sort()).toEqual(["available", "id", "name"]);
+    expect(self.approval_mode).toEqual(reported);
   });
 
   it.each([
