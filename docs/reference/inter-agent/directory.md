@@ -20,8 +20,9 @@ the companion feature adds **`directory_request`**.
 
 Phase 8 limited directory entries to `agent_id / persona / state` for name
 resolution. Once the cross-engine state-envelope schema was fixed in phase 15,
-#99 expanded that minimal read-only directory so agents could choose a
-delegate by peer execution characteristics, exposing `engine / model / effort`.
+[#99](https://github.com/sakuraiyuta/kaoiro/issues/99) expanded that minimal
+read-only directory so agents could choose a delegate by peer execution
+characteristics, exposing `engine / model / effort`.
 
 Issue #150 (phase 27) expands it again into a directory that can judge whether
 delegation is appropriate from peer liveness. Without operator involvement an
@@ -193,7 +194,7 @@ allow-list recursively
 | `rate_limits` window key | open string | ≤32 UTF-8 bytes, charset `[A-Za-z0-9_-]` |
 | `rate_limits` window count | — | at most 8 |
 
- - **Only a missing key is absent**: if a key exists but its value is invalid
+- **Only a missing key is absent**: if a key exists but its value is invalid
   (including `null`), drop that window. Dropping one value while returning the
   rest would make an incomplete window look complete.
 - Drop an **empty window** when projection leaves no values.
@@ -210,6 +211,21 @@ allow-list recursively
   window (`list_agents` is auto-allowed and must not amplify logs).
 - Apply the same rules and limits to wrapper-side narrowing; a looser side
   would let the client reopen data the server closed.
+
+The other nested fields follow the same rule on both sides:
+
+| target | allowed keys | validation |
+|---|---|---|
+| `persona` | only `id` / `name` / `sprite_set` | each kept only when a string; the wrapper drops an entry whose `persona` is not a JSON object |
+| `delivery_modes` | only `early` / `yield` / `stage_reports` | the join's domains; the join's `version` and any other join key are not disclosed |
+| `disconnect` | only `origin` / `reason` | a closed pair from protocol.md, taken only from the server's own terminal disconnect; the server drops `ext.disconnect` from wrapper envelopes at ingress |
+| `inter_agent_delivery.last_loss` | only `at` / `first_seq` / `last_seq` / `count` / `reason` | strings and non-negative integers; a malformed child is dropped and the ledger kept |
+| `inter_agent_delivery.last_uncertain` | only `at` / `incarnation` / `generation` / `delivery_seq` / `reason` | strings and a positive `delivery_seq`; a malformed child is dropped and the ledger kept |
+
+The wrapper keeps `session_started_at`, `last_activity_at` and `last_seen` only
+in the form the server emits: `YYYY-MM-DDTHH:MM:SS`, an optional 1-6 digit
+fraction, then `Z`, naming a real calendar date and time. Any other value
+omits the field and keeps the entry.
 
 ##### Always include `conversation`
 

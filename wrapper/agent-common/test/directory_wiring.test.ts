@@ -1,0 +1,105 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { ServerLink } from "@kaoiro/wrapper-core";
+import { InterAgentTool } from "../src/inter_agent.js";
+import type { WrapperConfig } from "../src/types.js";
+
+// Issue #1439: the real reply parser, wired to the real tool the way the engine
+// CLIs wire it (`requestDirectory: () => link.requestDirectory()`), so a raw
+// server reply reaches the model only through the parser's rebuild.
+
+type Receiver = (payload: unknown) => void;
+
+const replies = new Map<string, unknown>();
+
+class TestChannel {
+  state = "joined";
+  on(): void {}
+  join(): { receive: () => unknown } {
+    const chain = { receive: () => chain };
+    return chain;
+  }
+  push(event: string): { receive: (status: string, receiver: Receiver) => unknown } {
+    const chain = {
+      receive: (status: string, receiver: Receiver) => {
+        if (status === "ok" && replies.has(event)) queueMicrotask(() => receiver(replies.get(event)));
+        return chain;
+      },
+    };
+    return chain;
+  }
+  leave(): void {}
+}
+
+class TestSocket {
+  isConnected(): boolean { return true; }
+  connect(): void {}
+  channel(): TestChannel { return new TestChannel(); }
+  onOpen(): void {}
+  disconnect(): void {}
+  onClose(): void {}
+  onError(): void {}
+}
+
+vi.stubGlobal("WebSocket", class {});
+
+const persona = { id: "ao", name: "あお", sprite_set: "ao" };
+const lastLoss = { at: "2026-12-07T00:00:00Z", first_seq: 2, last_seq: 3, count: 2, reason: "loss" };
+const lastUncertain = {
+  at: "2026-12-07T00:00:00Z", incarnation: "inc", generation: "gen", delivery_seq: 3, reason: "turn_steer_timeout",
+};
+const ledger = { issued_seq: 3, acked_seq: 3, lost_count: 2, uncertain_count: 1 };
+
+const config: WrapperConfig = {
+  agent_id: "self.agent",
+  persona,
+  display_name: "あお",
+  server_url: "ws://localhost:4000/wrapper",
+};
+
+function wiredTool(): InterAgentTool {
+  const link = new ServerLink(config.server_url, config.agent_id, { personaId: "ao" }, () => new TestSocket() as never);
+  return new InterAgentTool({
+    config,
+    getState: () => "idle",
+    send: () => {},
+    requestDirectory: () => link.requestDirectory(),
+    requestInterAgentDeliveryStatus: () => link.requestInterAgentDeliveryStatus(),
+  });
+}
+
+describe("directory replies reach the tools only through the parser", () => {
+  it("list_agents returns rebuilt nested values and omits an impossible date", async () => {
+    replies.set("directory_request", {
+      agents: [{
+        agent_id: "peer.1",
+        persona: { ...persona, personality: "secret" },
+        state: "idle",
+        last_activity_at: "2026-02-30T00:00:00Z",
+        inter_agent_delivery: { ...ledger, last_loss: { ...lastLoss, extra: "x" } },
+      }],
+      users: [],
+    });
+
+    const result = await wiredTool().listAgents();
+    const { agents } = JSON.parse(result.content[0]!.text) as { agents: Record<string, unknown>[] };
+
+    expect(agents).toEqual([{
+      agent_id: "peer.1",
+      persona,
+      state: "idle",
+      inter_agent_delivery: { ...ledger, last_loss: lastLoss },
+    }]);
+  });
+
+  it("whoami returns the rebuilt delivery child", async () => {
+    replies.set("delivery_status_request", {
+      delivery: { ...ledger, last_uncertain: { ...lastUncertain, extra: "x" } },
+    });
+
+    const result = await wiredTool().whoami();
+    const self = JSON.parse(result.content[0]!.text) as Record<string, unknown>;
+
+    expect(self.inter_agent_delivery).toEqual({ ...ledger, last_uncertain: lastUncertain });
+  });
+});
