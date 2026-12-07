@@ -35,30 +35,36 @@ defmodule KaoiroServer.FooterAssetsTest do
     File.write!(Path.join(dir, name), content)
   end
 
-  test "内蔵デフォルトは peer-routing contract (ADR-0038) を含む" do
+  test "built-in default carries the peer-routing contract (ADR-0038)" do
     footer = FooterAssets.built_in_system_footer()
     assert footer =~ "list_agents"
     assert footer =~ "kaoiro peer"
-    assert footer =~ "代替生成しない"
-    assert footer =~ "役割名"
-    assert footer =~ "利用可能 tool を全て列挙"
-    assert footer =~ "メッセージの行頭に `#` を置かない"
-    assert footer =~ "`issue #NNN` のように語を前置すること"
+    assert footer =~ "do not create an internal sub-agent with the same name"
+    assert footer =~ "role name"
+    assert footer =~ "list all available tools"
+    assert footer =~ "Do not put `#` at the start of a line in a message"
+    assert footer =~ "Write issue references with a word in front, such as `issue #NNN`"
     # trim 済み (F6) — priv ファイル末尾の改行は実効値に載らない。
     refute String.ends_with?(footer, "\n")
   end
 
+  # issue 1166: the built-in default is written in English throughout.
+  test "built-in default contains no Japanese characters" do
+    footer = FooterAssets.built_in_system_footer()
+    refute footer =~ ~r/[\x{3000}-\x{30FF}\x{3400}-\x{9FFF}\x{FF00}-\x{FFEF}]/u
+  end
+
   # issue 482: every agent is told when and how to write its status line. The
   # tool description in the wrapper carries the same points in English.
-  test "内蔵デフォルトは状況表示 (set_status_line) の書き方を含む" do
+  test "built-in default tells agents how to write the status line (set_status_line)" do
     footer = FooterAssets.built_in_system_footer()
-    assert footer =~ "作業を始めるとき・終えるとき"
+    assert footer =~ "When you start and when you finish work"
     assert footer =~ "`set_status_line`"
     assert footer =~ "markdown"
-    assert footer =~ "要点は冒頭に置く"
-    assert footer =~ "16,384 バイト"
-    assert footer =~ "秘密情報・"
-    assert footer =~ "空文字で消してよい"
+    assert footer =~ "put the key point at the start"
+    assert footer =~ "16,384 bytes of UTF-8"
+    assert footer =~ "Do not write secrets, credentials or personal information"
+    assert footer =~ "clear it with an empty string"
   end
 
   # issue 1369: every agent is told to raise an action-needed marker when it
@@ -67,9 +73,9 @@ defmodule KaoiroServer.FooterAssetsTest do
     footer = FooterAssets.built_in_system_footer()
     assert footer =~ "`raise_action_needed`"
     assert footer =~ "`withdraw_action_needed`"
-    assert footer =~ "512 UTF-8 バイト以内"
-    assert footer =~ "返された ID を控え"
-    assert footer =~ "1 agent につき 3 件まで"
+    assert footer =~ "within 512 UTF-8 bytes"
+    assert footer =~ "Keep the returned ID"
+    assert footer =~ "At most 3 markers can be open per agent"
   end
 
   test "built-in footer states owner-aware Codex steering and its waiting-root budget" do

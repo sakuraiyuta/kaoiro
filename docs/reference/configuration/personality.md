@@ -2,7 +2,7 @@
 title: Personality configuration (common footer)
 description: The operator-changeable scope of the personality prompt -- the common-footer files, their composition order, and when a change takes effect.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 related: [protocol]
 ---
 
@@ -41,6 +41,8 @@ footer composition becomes the prompt.
   tracked for recompilation with `@external_resource` and included with
   compile-time `File.read!`). Operators can inspect this file in the repository
   or the `priv/` bundled with a release to check the default text (ADR-0045 F1).
+  The default text is written in English. An operator-supplied
+  `system-footer.md` replaces it completely and may be written in any language.
 - A dedicated watcher applies changes (only when `KAOIRO_FOOTER_DIR` is set,
   watching exact matches for the two filenames). Editing triggers a rebuild,
   effective from the snapshot of the next connecting wrapper (live sessions
