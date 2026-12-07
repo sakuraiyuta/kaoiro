@@ -109,16 +109,16 @@ that moment; the Host does not wait for a thread before advertising them
 
 ## State publication
 
-`CodexHost` sends a `state_change` envelope only when it differs from the last
+`CodexHost` sends a `state_change` envelope when it differs from the last
 published one in anything other than `ts` (state, `ext`, or header fields),
-except that one-shot notices (`ext.effort_reset` and `ext.switch_error`) are
-never suppressed. Repeated reasoning, message, and command-output deltas keep
-updating the machine state and watchdog progress (`onTurnProgress`), but no
-longer emit identical `thinking` or `tool_running` envelopes. The server keeps
-the latest `state_change` per agent and `WrapperLink` re-sends its last pushed
-one on reconnect/rejoin, so latest state is unchanged. Because the server
-updates `last_activity_at` on accepted envelopes, a long single-item streaming
-stretch without an `ext.context` update, `item/completed` log, or distinct
-state transition does not advance `last_activity_at` until the next accepted
-envelope; this cadence matches Claude Code and Grok and is accepted for Codex
-([issue #632](https://github.com/sakuraiyuta/kaoiro/issues/632)).
+when a one-shot notice (`ext.effort_reset` or `ext.switch_error`) is present,
+or when at least 30 s (`STATE_CHANGE_REFRESH_MS`) have elapsed since the
+previous publish. Repeated reasoning, message, and command-output deltas within
+the 30 s window keep updating the machine state and watchdog progress
+(`onTurnProgress`), but collapse into a single `state_change` envelope. Once
+30 s have elapsed, the next delta re-publishes `state_change`, keeping the
+server's `last_activity_at` fresh during long streaming stretches while silence
+with no incoming events still produces no envelopes
+([issue #632](https://github.com/sakuraiyuta/kaoiro/issues/632)). The server
+keeps the latest `state_change` per agent and `WrapperLink` re-sends its last
+pushed one on reconnect/rejoin, so latest state is unchanged.

@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it } from "vitest";
-import { stateChangeKey, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
+import { STATE_CHANGE_REFRESH_MS, stateChangeKey, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
 import { createTestHost, type TestHost } from "./acp_fake.js";
 
 const baseConfig: WrapperConfig = {
@@ -153,5 +153,55 @@ describe("AntigravityHost state_change deduplication (issue #632)", () => {
     expect(errors).toHaveLength(2);
     expect(errors[0]).toMatchObject({ kind: "model", requested: "not-a-model", reason: "control_rejected" });
     expect(errors[1]).toMatchObject({ kind: "model", requested: "not-a-model", reason: "control_rejected" });
+  });
+
+  it("re-publishes an identical state_change once the refresh interval elapses during streaming", async () => {
+    let clock = Date.parse("2026-12-07T00:00:00.000Z");
+    let progress = 0;
+    const states: Envelope[] = [];
+    const ends: unknown[] = [];
+    const test = createTestHost(baseConfig, {
+      now: () => new Date(clock).toISOString(),
+      onState: (e) => states.push(e),
+      onTurnProgress: () => { progress += 1; },
+      onTurnEnd: (info) => ends.push(info),
+      abortGraceMs: 200,
+      closeGraceMs: 50,
+      preAckBoundMs: 2_000,
+    });
+    hosts.push(test);
+
+    await test.host.send("run", undefined, undefined, "t-refresh");
+    await waitFor(() => test.agys.length >= 1 && test.agys[0]!.promptOpen);
+    const agy = test.agys[0]!;
+
+    agy.message("chunk-0 ");
+    await waitFor(() => states.at(-1)?.state === "thinking");
+    const afterFirstThinking = states.length;
+
+    // Before the refresh interval: suppressed.
+    clock += STATE_CHANGE_REFRESH_MS - 1;
+    const before1 = progress;
+    agy.message("chunk-1 ");
+    await waitFor(() => progress > before1);
+    expect(states).toHaveLength(afterFirstThinking);
+
+    // At the refresh interval: re-published.
+    clock += 1;
+    const before2 = progress;
+    agy.message("chunk-2 ");
+    await waitFor(() => progress > before2);
+    expect(states).toHaveLength(afterFirstThinking + 1);
+    expect(states.at(-1)?.state).toBe("thinking");
+
+    // Before a second interval elapses: suppressed again.
+    clock += STATE_CHANGE_REFRESH_MS - 1;
+    const before3 = progress;
+    agy.message("chunk-3 ");
+    await waitFor(() => progress > before3);
+    expect(states).toHaveLength(afterFirstThinking + 1);
+
+    agy.respond("end_turn");
+    await waitFor(() => ends.length >= 1);
   });
 });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { RequestError, type PromptResponse, type SessionNotification } from "@agentclientprotocol/sdk";
 import { selfCommand, type RecoveryReporter } from "@kaoiro/wrapper-core";
 import {
+  StateChangeDedup,
   boundErrorDetail,
   clipText,
   initialMachineState,
@@ -13,7 +14,6 @@ import {
   makeStateChange,
   mergeExtraModels,
   permissionSyncFailure,
-  stateChangeKey,
   stepState,
   withAgentMarker,
   writeRedactedStderr,
@@ -337,7 +337,7 @@ export class AntigravityHost implements EngineAdapter {
   readonly #closeGraceMs: number;
   readonly #preAckBoundMs: number;
   #machine: MachineState = initialMachineState();
-  #publishedState: string | undefined = undefined;
+  #stateDedup = new StateChangeDedup();
   #closed = false;
   #failStopped = false;
   #gateFault: { reason: string; detail: string } | null = null;
@@ -1716,16 +1716,16 @@ export class AntigravityHost implements EngineAdapter {
 
   #emitState(state: KaoiroState): void {
     const once = this.#switchError !== null;
+    const ts = this.#now();
     const envelope = makeStateChange(
       this.#config,
       this.#gateFault !== null ? "error" : state,
-      this.#now(),
+      ts,
       {},
       this.#statusExt(true),
     );
-    const key = stateChangeKey(envelope);
-    if (key === this.#publishedState && !once) return;
-    this.#publishedState = key;
+    const nowMs = Date.parse(ts);
+    if (!this.#stateDedup.shouldPublish(envelope, Number.isFinite(nowMs) ? nowMs : Date.now(), once)) return;
     this.#options.onState(envelope);
   }
 

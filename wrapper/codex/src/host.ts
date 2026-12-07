@@ -26,7 +26,7 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { DeliveryPolicyController, PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
-import { initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeResult, makeStateChange, stateChangeKey, stepState } from "@kaoiro/agent-common";
+import { StateChangeDedup, initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeResult, makeStateChange, stepState } from "@kaoiro/agent-common";
 import type { AdapterEvent, EffectiveStatusSnapshot, EngineAdapter, Envelope, KaoiroState, MachineState, ModelSource, PendingPermissionExt, PendingQuestionExt, PermissionMode, AttachRejectedPayload, InstructionRejectedPayload, ResolvedSnapshotExt, ResultPayload, SwitchErrorExt, ToolDescriptor, WhoamiSnapshot, WrapperConfig } from "@kaoiro/agent-common";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import { clipText, computeResumeDrift, effectiveStatusEnvelopeFields, effectiveStatusWhoamiFields } from "@kaoiro/agent-common";
@@ -408,7 +408,7 @@ export class CodexHost implements EngineAdapter {
   #historyJob: AppServerHistoryJob | null = null;
   readonly #now: () => string;
   #machine: MachineState = initialMachineState();
-  #publishedState: string | undefined = undefined;
+  #stateDedup = new StateChangeDedup();
   #sessionId: string | null = null;
   #model: string | null;
   #modelPending: string | null = null;
@@ -2026,16 +2026,16 @@ export class CodexHost implements EngineAdapter {
 
   #emitState(state: KaoiroState): void {
     const once = this.#effortResetOnce || this.#switchErrorOnce !== null;
+    const ts = this.#now();
     const envelope = makeStateChange(
       this.#config,
       state,
-      this.#now(),
+      ts,
       {},
       this.#statusExt(true),
     );
-    const key = stateChangeKey(envelope);
-    if (key === this.#publishedState && !once) return;
-    this.#publishedState = key;
+    const nowMs = Date.parse(ts);
+    if (!this.#stateDedup.shouldPublish(envelope, Number.isFinite(nowMs) ? nowMs : Date.now(), once)) return;
     this.#options.onState(envelope);
   }
 

@@ -1,6 +1,12 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
-import { canonicalJson, stateChangeKey, type Envelope } from "../src/index.js";
+import {
+  STATE_CHANGE_REFRESH_MS,
+  StateChangeDedup,
+  canonicalJson,
+  stateChangeKey,
+  type Envelope,
+} from "../src/index.js";
 
 function envelope(overrides: Partial<Envelope> = {}): Envelope {
   return {
@@ -23,6 +29,17 @@ describe("canonicalJson", () => {
       canonicalJson({ a: { c: [1, { y: 2, z: 1 }], d: 2 }, b: 1 }),
     );
     expect(canonicalJson([1, 2])).not.toBe(canonicalJson([2, 1]));
+    expect(canonicalJson({ a: 1 })).not.toBe(canonicalJson({ a: 2 }));
+    expect(canonicalJson({ a: "1" })).not.toBe(canonicalJson({ a: 1 }));
+  });
+
+  it("gives the same string for an object built with conditional keys in either order", () => {
+    const build = (first: boolean, second: boolean) => ({
+      ...(first ? { alpha: 1 } : {}),
+      ...(second ? { beta: 2 } : {}),
+    });
+    const reversed = { beta: 2, alpha: 1 };
+    expect(canonicalJson(build(true, true))).toBe(canonicalJson(reversed));
   });
 
   it("drops undefined object properties and encodes undefined array elements as null", () => {
@@ -53,5 +70,28 @@ describe("stateChangeKey", () => {
     expect(
       stateChangeKey(envelope({ ext: { engine: "codex", permission: { sandbox: "workspace-write" } } })),
     ).not.toBe(stateChangeKey(envelope()));
+  });
+});
+
+describe("StateChangeDedup", () => {
+  it("suppresses identical envelopes before the refresh interval and re-publishes at or after it", () => {
+    const dedup = new StateChangeDedup();
+    const t0 = 1_000_000;
+    const env = envelope();
+
+    expect(dedup.shouldPublish(env, t0)).toBe(true);
+    expect(dedup.shouldPublish(env, t0 + STATE_CHANGE_REFRESH_MS - 1)).toBe(false);
+    expect(dedup.shouldPublish(env, t0 + STATE_CHANGE_REFRESH_MS)).toBe(true);
+
+    // Timer resets after the refresh publish.
+    expect(dedup.shouldPublish(env, t0 + STATE_CHANGE_REFRESH_MS * 2 - 1)).toBe(false);
+    expect(dedup.shouldPublish(env, t0 + STATE_CHANGE_REFRESH_MS * 2)).toBe(true);
+  });
+
+  it("always publishes when forced even within the refresh interval", () => {
+    const dedup = new StateChangeDedup();
+    const env = envelope();
+    expect(dedup.shouldPublish(env, 1000)).toBe(true);
+    expect(dedup.shouldPublish(env, 1001, true)).toBe(true);
   });
 });
