@@ -99,6 +99,7 @@ class ImportAnimaProvenanceTest(unittest.TestCase):
         )
 
     def test_imports_sanitized_rgb_verified_mapping(self) -> None:
+        self.fail("intentional CI negative control")
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("verified waiting_permission: job_id=job-4", result.stdout)
