@@ -730,7 +730,11 @@ const CLI_STEP = "      - run: node scripts/test-isolation/check.mjs\n";
 const RUNNER_STEP = "      - run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}\n";
 const LANE_LINE = "        lane: [recovery-property, rest]\n";
 const FAIL_FAST = "      fail-fast: false\n";
+const CHECKER_MISSING = /job test-isolation: missing the step `- run: node scripts\/test-isolation\/check\.mjs`/;
 const RUNNER_MISSING = /job test-isolation-node: missing the step `- run: node scripts\/test-isolation\/run-node-tests\.mjs --lane \$\{\{ matrix\.lane \}\}`/;
+const LANE_UNSAFE = /job test-isolation-node: `continue-on-error: true` can skip a step/;
+// A step whose block scalar only quotes the canonical line, as an inert shell no-op.
+const quoted = step => `      - run: |\n          : '\n    ${step}          '\n`;
 const STRATEGY_WRONG = /job test-isolation-node: needs one `strategy:` with exactly `fail-fast: false`, `matrix:`, `lane: \[recovery-property, rest\]`/;
 
 function workflowJobLines(text, jobName) {
@@ -798,12 +802,28 @@ const wiringMutations = {
     /job test-isolation-node: `- if: false` can skip a step/],
   "the runner step moves to the observation job": [
     text => insertWorkflowStep(replaceExactlyOnce(text, RUNNER_STEP, "", "runner step"), "test-isolation", RUNNER_STEP), RUNNER_MISSING],
+  "the checker step is only quoted in a block scalar": [text => replaceExactlyOnce(text, CLI_STEP, quoted(CLI_STEP), "checker step"), CHECKER_MISSING],
+  "the runner step is only quoted in a block scalar": [text => replaceExactlyOnce(text, RUNNER_STEP, quoted(RUNNER_STEP), "runner step"), RUNNER_MISSING],
+  "the checker step moves under another key of its job": [text => replaceExactlyOnce(text, CLI_STEP, `    outputs:\n${CLI_STEP}`, "checker step"),
+    CHECKER_MISSING],
+  "the runner step moves under another key of its job": [text => replaceExactlyOnce(text, RUNNER_STEP, `    outputs:\n${RUNNER_STEP}`, "runner step"),
+    RUNNER_MISSING],
+  "the observation job declares steps twice": [text => replaceExactlyOnce(text, CLI_STEP, `${CLI_STEP}    steps:\n      - run: "true"\n`, "checker step"),
+    CHECKER_MISSING],
+  "the runner step is continue-on-error": [text => replaceExactlyOnce(text, RUNNER_STEP, `${RUNNER_STEP}        continue-on-error: true\n`, "runner step"),
+    LANE_UNSAFE],
+  "the lane job is continue-on-error after a column-0 comment": [
+    text => replaceExactlyOnce(text, RUNNER_STEP, `${RUNNER_STEP}# note\n    continue-on-error: true\n`, "runner step"), LANE_UNSAFE],
   "the lane job declares needs": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-node:\n    needs: runner\n", "lane job"),
     /job test-isolation-node: `needs: runner` can skip a step/],
   "the lane job is duplicated": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-node:\n  test-isolation-node:\n", "lane job"),
     /duplicate job test-isolation-node/],
   "the lane job is renamed": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-lanes:\n", "lane job"), /job test-isolation-node not found/],
   "a matrix axis is added": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        replica: [1, 2]\n`, "lane line"), STRATEGY_WRONG],
+  "a matrix axis is added after a blank line": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}\n        replica: [1, 2]\n`, "lane line"),
+    STRATEGY_WRONG],
+  "a matrix axis is added after a comment line": [
+    text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}    # note\n        replica: [1, 2]\n`, "lane line"), STRATEGY_WRONG],
   "the matrix gains include": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        include:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
   "the matrix gains exclude": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        exclude:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
   "a lane is removed": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [rest]\n", "lane line"), STRATEGY_WRONG],
@@ -834,6 +854,14 @@ const JOBS = ({ check = [CLI_JOB_STEP], lanes = [RUNNER_JOB_STEP] } = {}) =>
   `jobs:\n  test-isolation:\n    runs-on: ubuntu-latest\n    steps:\n${stepLines(check)}` +
   `  test-isolation-node:\n    runs-on: ubuntu-latest\n    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}    steps:\n${stepLines(lanes)}`;
 const RECOVERY = "server/deploy/test/recovery-property.test.mjs";
+
+test("blank and comment lines inside the strategy and steps blocks keep both jobs connected", () => {
+  const spaced = step => `      - run: pnpm -C runner build\n\n    # note\n      ${step}\n`;
+  const text = `jobs:\n  test-isolation:\n    runs-on: ubuntu-latest\n    steps:\n${spaced(CLI_JOB_STEP)}` +
+    `  test-isolation-node:\n    runs-on: ubuntu-latest\n    strategy:\n${FAIL_FAST}\n      # lanes\n      matrix:\n${LANE_LINE}\n` +
+    `    # steps\n    steps:\n${spaced(RUNNER_JOB_STEP)}`;
+  assert.deepEqual(ciWiringProblems(text), []);
+});
 
 // Required entries must remain selected even without an explicit workflow file list.
 function connectedRepository() {

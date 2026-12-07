@@ -411,8 +411,10 @@ const CI_NODE_JOB = "test-isolation-node";
 // The observation job and the lane job stay connected: the checker is the one
 // real observation, and the tests (in lane `rest`) keep its CLI and this reader
 // honest. Each side checks the other, so dropping either fails the one that
-// remains. Only steps written exactly in these canonical forms are recognized;
-// other ways of invoking either script are not examined.
+// remains. Only steps written exactly in these canonical forms, as items of the
+// job's `steps:` sequence, are recognized; other ways of invoking either script
+// are not examined, and a multi-line quoted scalar opened by an earlier item is
+// not interpreted.
 const CI_CHECK_STEP = "- run: node scripts/test-isolation/check.mjs";
 const CI_RUNNER_STEP = "- run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}";
 const CI_NODE_STRATEGY = ["      fail-fast: false", "      matrix:", `        lane: [${NODE_LANES.join(", ")}]`];
@@ -420,12 +422,21 @@ const REQUIRED_NODE_TESTS = ["scripts/test/test-isolation.test.mjs", "scripts/te
   "scripts/test/child-process-environment.test.mjs"];
 const CI_UNSAFE_KEY = /^(?:-\s+)?(?:continue-on-error|if|needs)\s*:/;
 
+// A block ends at the next line indented at most `indent` spaces that is
+// neither blank nor a comment; YAML ignores both, so neither ends a block.
+function blockEnd(lines, start, indent) {
+  const dedent = new RegExp(`^ {0,${indent}}[^\\s#]`);
+  const end = lines.findIndex((line, index) => index > start && dedent.test(line));
+  return end < 0 ? lines.length : end;
+}
+
+const meaningful = line => line.trim() !== "" && !line.trimStart().startsWith("#");
+
 function workflowJob(lines, name) {
   const starts = lines.flatMap((line, index) => line === `  ${name}:` ? [index] : []);
   if (starts.length === 0) return { problem: `${CI_WORKFLOW}: job ${name} not found` };
   if (starts.length > 1) return { problem: `${CI_WORKFLOW}: duplicate job ${name}` };
-  const next = lines.findIndex((line, index) => index > starts[0] && /^ {0,2}\S/.test(line));
-  return { lines: lines.slice(starts[0] + 1, next < 0 ? undefined : next) };
+  return { lines: lines.slice(starts[0] + 1, blockEnd(lines, starts[0], 2)) };
 }
 
 function strategyProblems(name, job) {
@@ -433,9 +444,15 @@ function strategyProblems(name, job) {
   if (name === CI_JOB) return starts.length ? [`${CI_WORKFLOW} job ${name}: must not declare a strategy`] : [];
   const expected = `\`strategy:\` with exactly ${CI_NODE_STRATEGY.map(line => `\`${line.trim()}\``).join(", ")}`;
   if (starts.length !== 1 || job[starts[0]] !== "    strategy:") return [`${CI_WORKFLOW} job ${name}: needs one ${expected}`];
-  const end = job.findIndex((line, index) => index > starts[0] && !/^ {6}/.test(line));
-  const block = job.slice(starts[0] + 1, end < 0 ? undefined : end);
+  const block = job.slice(starts[0] + 1, blockEnd(job, starts[0], 4)).filter(meaningful);
   return block.join("\n") === CI_NODE_STRATEGY.join("\n") ? [] : [`${CI_WORKFLOW} job ${name}: needs one ${expected}`];
+}
+
+// The items of the job's one `steps:` sequence, each as its first line.
+function stepItems(job) {
+  const starts = job.flatMap((line, index) => line === "    steps:" ? [index] : []);
+  if (starts.length !== 1) return [];
+  return job.slice(starts[0] + 1, blockEnd(job, starts[0], 4)).filter(line => /^ {6}- /.test(line)).map(line => line.trim());
 }
 
 /** Returns how the workflow fails to run the checker once and the Node tests in every lane. */
@@ -448,11 +465,11 @@ export function ciWiringProblems(text) {
       problems.push(job.problem);
       continue;
     }
-    const steps = job.lines.map(line => line.trim());
-    if (!steps.includes(required)) problems.push(`${CI_WORKFLOW} job ${name}: missing the step \`${required}\``);
-    if (steps.includes(excluded)) problems.push(`${CI_WORKFLOW} job ${name}: must not run the step \`${excluded}\``);
+    const items = stepItems(job.lines);
+    if (!items.includes(required)) problems.push(`${CI_WORKFLOW} job ${name}: missing the step \`${required}\``);
+    if (items.includes(excluded)) problems.push(`${CI_WORKFLOW} job ${name}: must not run the step \`${excluded}\``);
     problems.push(...strategyProblems(name, job.lines));
-    for (const line of steps.filter(line => CI_UNSAFE_KEY.test(line))) {
+    for (const line of job.lines.map(line => line.trim()).filter(line => CI_UNSAFE_KEY.test(line))) {
       problems.push(`${CI_WORKFLOW} job ${name}: \`${line}\` can skip a step or let it fail without failing the job`);
     }
   }
