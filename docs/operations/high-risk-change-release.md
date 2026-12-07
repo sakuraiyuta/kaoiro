@@ -198,8 +198,10 @@ fail() {
   elif [ -n "${probe:-}" ]; then rm -rf -- "$probe"; fi
   exit 1
 }
-# Env names, by rows of runner/src/behaviour-settings.ts. Keep these in step with that file.
-# carry: the runner validates them at start with the fixture's capabilities (claude-code only)
+# Env names, by rows of runner/src/behaviour-settings.ts.
+# runner/test/behaviour-docs.test.ts keeps these in step with that file.
+# carry: copied at start; the runner validates those with a row
+# in behaviour-settings.ts
 carry='KAOIRO_CLAUDE_[A-Z0-9_]+|KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
 # blind: validated only for an enabled engine, which the fixture does not enable
 blind='KAOIRO_CODEX_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|APPROVAL_AXIS)|KAOIRO_ANTIGRAVITY_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|TOOL_TIMEOUT_MS|EPOCH_IDLE_MS)|KAOIRO_GROK_TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS'

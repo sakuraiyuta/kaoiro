@@ -93,17 +93,27 @@ function fullMatch(pattern: string, value: string): boolean {
   return new RegExp(`^(?:${pattern})$`).test(value);
 }
 
-function expandPathNames(pattern: string): string[] {
-  const match = /^([A-Z0-9_]*)\(([A-Z0-9_|]+)\)([A-Z0-9_]*)$/.exec(
-    pattern,
-  );
-  if (match === null) {
-    throw new Error(`paths is not one literal group: ${pattern}`);
+function expandNames(pattern: string): string[] {
+  const open = pattern.indexOf("(");
+  if (open < 0) return [pattern];
+  let depth = 0;
+  let close = -1;
+  for (let i = open; i < pattern.length; i += 1) {
+    if (pattern[i] === "(") depth += 1;
+    else if (pattern[i] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        close = i;
+        break;
+      }
+    }
   }
-  const prefix = match[1] ?? "";
-  const body = match[2] ?? "";
-  const suffix = match[3] ?? "";
-  return body.split("|").map((alt) => `${prefix}${alt}${suffix}`);
+  if (close < 0) throw new Error(`unbalanced (: ${pattern}`);
+  const prefix = pattern.slice(0, open);
+  const suffix = pattern.slice(close + 1);
+  return splitTopLevel(pattern.slice(open + 1, close)).flatMap((alt) =>
+    expandNames(prefix + alt + suffix),
+  );
 }
 
 describe("high-risk release gate name lists", () => {
@@ -113,23 +123,29 @@ describe("high-risk release gate name lists", () => {
   const paths = quotedAssignment(source, "paths");
   const carryAlts = splitTopLevel(carry);
   const literals = carryAlts.filter((alt) => alt !== CLAUDE_WILDCARD);
+  const carryLiteralNames = literals.flatMap((alt) => expandNames(alt));
+  const blindNames = splitTopLevel(blind).flatMap((alt) => expandNames(alt));
   const registryEnvs = new Set(BEHAVIOUR_ROWS.map((row) => row.env));
 
   it("keeps the Claude wildcard separate from literal carry names", () => {
     expect(carryAlts.filter((alt) => alt === CLAUDE_WILDCARD)).toEqual([
       CLAUDE_WILDCARD,
     ]);
-    expect(literals.every((alt) => /^[A-Z0-9_]+$/.test(alt))).toBe(true);
-    expect(new Set(literals).size).toBe(literals.length);
-    for (const alt of literals) {
-      const row = BEHAVIOUR_ROWS.find((item) => item.env === alt);
-      expect(row, alt).toBeDefined();
-      expect(row?.engine, alt).not.toBe("claude-code");
+    expect(
+      carryLiteralNames.every((name) => /^[A-Z0-9_]+$/.test(name)),
+    ).toBe(true);
+    expect(new Set(carryLiteralNames).size).toBe(carryLiteralNames.length);
+    for (const name of carryLiteralNames) {
+      const row = BEHAVIOUR_ROWS.find((item) => item.env === name);
+      expect(row, name).toBeDefined();
+      expect(row?.engine, name).not.toBe("claude-code");
     }
-    for (const alt of splitTopLevel(blind)) {
-      if (/^[A-Z0-9_]+$/.test(alt)) {
-        expect(registryEnvs.has(alt), alt).toBe(true);
-      }
+    expect(blindNames.every((name) => /^[A-Z0-9_]+$/.test(name))).toBe(
+      true,
+    );
+    expect(new Set(blindNames).size).toBe(blindNames.length);
+    for (const name of blindNames) {
+      expect(registryEnvs.has(name), name).toBe(true);
     }
   });
 
@@ -139,7 +155,9 @@ describe("high-risk release gate name lists", () => {
         row.env !== SERVER_URL_ENV &&
         (row.engine === "all" || row.engine === "runner"))
       .map((row) => row.env);
-    expect([...literals].sort()).toEqual([...carryLiteralEnvs].sort());
+    expect([...carryLiteralNames].sort()).toEqual(
+      [...carryLiteralEnvs].sort(),
+    );
     for (const row of BEHAVIOUR_ROWS) {
       const inCarry = fullMatch(carry, row.env);
       const inBlind = fullMatch(blind, row.env);
@@ -155,7 +173,7 @@ describe("high-risk release gate name lists", () => {
         expect([
           row.env,
           fullMatch(CLAUDE_WILDCARD, row.env),
-          literals.includes(row.env),
+          carryLiteralNames.includes(row.env),
           inCarry,
           inBlind,
         ]).toEqual([row.env, true, false, true, false]);
@@ -164,19 +182,19 @@ describe("high-risk release gate name lists", () => {
       if (row.engine === "all" || row.engine === "runner") {
         expect([
           row.env,
-          literals.includes(row.env),
+          carryLiteralNames.includes(row.env),
           inCarry,
           inBlind,
         ]).toEqual([row.env, true, true, false]);
         continue;
       }
-      expect([row.env, inBlind, inCarry, literals.includes(row.env)])
+      expect([row.env, inBlind, inCarry, carryLiteralNames.includes(row.env)])
         .toEqual([row.env, true, false, false]);
     }
   });
 
   it("expands paths to the three runner path names", () => {
-    const names = expandPathNames(paths);
+    const names = expandNames(paths);
     expect(names).toEqual(PATH_NAMES);
     for (const name of names) {
       expect(registryEnvs.has(name), name).toBe(false);
