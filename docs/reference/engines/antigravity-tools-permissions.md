@@ -260,9 +260,11 @@ shows (C) to the PreToolUse request with the same key (H), per generation.
   `duplicate_hook`); for `unobserved_tool` it also adds `call_status`
   (`open`, `completed`, `failed`), `hook_state` (`none`, `received`, `allow`,
   `deny`, `abandoned`) and `stopped_while_open`, so the failing row of the
-  table can be read afterwards. It carries no tool arguments and no ACP
-  failure text, because either can hold a secret that a guard has just
-  blocked.
+  table can be read afterwards. `stopped_while_open` is the "stopped while
+  open" mark above: `true` when the call was still open when a stop route
+  latched or the ACP connection closed. The record carries no tool arguments
+  and no ACP failure text, because either can hold a secret that a guard has
+  just blocked.
   Queued input and every later `send()` are rejected as `gate_broken`, no
   generation starts, and state publications show `error`. A fault during an
   input stops it (route `gate_fault`) and fails it

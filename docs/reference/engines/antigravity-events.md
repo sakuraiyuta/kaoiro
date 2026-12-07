@@ -257,7 +257,8 @@ lines (`wrapper/antigravity/src/cli.ts`): `turn_start`,
 elapsed time), `send_not_started` (with its reason), `tool_timeout`,
 `gate_fault` (reason and detail; for a verification fault also `fault_kind`,
 and for `unobserved_tool` the call status, kaoiro's hook state and whether the
-call was open when a stop latched), `gate_fault_retirement_failed`,
+call was still open when a stop route latched or the ACP connection closed),
+`gate_fault_retirement_failed`,
 `generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 
