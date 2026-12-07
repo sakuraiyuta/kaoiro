@@ -54,6 +54,40 @@ A bump that meets an exit condition goes back to a full design.
    When an entry reaches kaoiro only under a condition you did not measure,
    name that condition under Limits for the reviewer.
 7. **Write the evidence file** in the form below.
+8. **Remove superseded captures.** Search the repository for each
+   filename of the four shapes under
+   [Superseded captures](#superseded-captures). Put every hit in the
+   pull request description. In the same change, retarget or reword
+   every hit so no sentence still says the removed file exists. When a
+   sentence names a removed capture by hash and not by filename, search
+   that hash too, and read each remaining hit. No new checker.
+   Pre-landing CI of the claude-code package does not check links
+   ([Documentation](documentation.md) says link-check tooling is not a
+   prerequisite). Those searches are the only link check, and they do
+   not see a link retargeted to the wrong surviving file. Read the
+   retargeted sentences once.
+
+## Superseded captures
+
+Step 8 covers four filename shapes only. A file that matches none of
+them is out of scope. The issue-517 probe logs (`kogane-*` and
+`kohaku-*`) are out of scope: a link to the directory does not pull
+those files into the step.
+
+- `wrapper/claude-code/test/fixtures/claude-agent-sdk-<version>*.models.json`
+- `wrapper/claude-code/test/fixtures/native-peer-opener-<version>.json`
+- `wrapper/claude-code/test/fixtures/claude-cli-<version>-*.json`
+- `sdk-<version>-*` under `docs/evidence/claude/`
+
+Remove a matching file when no test and no fixture loader reads it,
+unless it is the sole source of a claim that is still in force. A page
+link is not enough. It is the sole source only when all three hold: no
+test or fixture loader reads it, no capture that stays has the same
+fields, and the citing page does not carry the data. Otherwise retarget
+the link to the hash, or to a capture that stays and has the fields.
+
+A bump's own evidence writeup (step 7) stays. A dump that writeup cites
+stays with it.
 
 ## Evidence form
 

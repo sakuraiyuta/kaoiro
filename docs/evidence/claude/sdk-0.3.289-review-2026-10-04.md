@@ -55,7 +55,9 @@ measured (issue 520).
   exact value to `resolved_model`, so a persisted `claude-fable-5-1` pin still
   validates. A host test pins this; it fails when that fallback is removed.
 - `Options.model: "opus[1m]"` capture (`catalog-capture.mjs`, init only): on
-  0.3.284 it reproduces the existing fixture byte for byte (`b1f649a2…`); on
+  0.3.284 it matches a removed capture byte for byte
+  (`b1f649a21e14e58e516375b6cbcbc511e574ca19fa084a6725d4bfb9d3b86fe7`,
+  removed); on
   0.3.289 it returns the 12 rows with the same Fable change and no `opus[1m]`
   row. Recorded as `claude-agent-sdk-0.3.289-opus-1m.models.json`
   (`ed8f7da0…`).
