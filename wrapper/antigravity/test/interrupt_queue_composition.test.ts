@@ -174,7 +174,14 @@ describe("Antigravity ordinary interrupt preserves the queued peer turn (issue #
       expect(sent.some((envelope) => envelope.type === "result" && JSON.stringify(envelope.payload).includes("queued"))).toBe(false);
       const faults = readLifecycle().filter((event) => event.event === "gate_fault");
       expect(faults).toHaveLength(1);
-      expect(faults[0]).toMatchObject({ reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command" });
+      expect(faults[0]).toMatchObject({
+        reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
+        fault_kind: "unobserved_tool", call_status: "completed", hook_state: "none", stopped_while_open: false,
+      });
+      // The record carries no tool arguments or failure text.
+      expect(Object.keys(faults[0]!).sort()).toEqual([
+        "at", "call_status", "detail", "event", "fault_kind", "hook_state", "reason", "stopped_while_open",
+      ]);
       await waitFor(() => readLifecycle().some((event) => event.event === "generation_ended"), () => readLifecycle(), 8_000);
       expect(readLifecycle().filter((event) => event.event === "generation_ended")).toHaveLength(1);
     } finally {
