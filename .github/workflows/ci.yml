@@ -95,7 +95,27 @@ jobs:
       - run: pnpm build
       - run: pnpm -C ../runner build
       - run: uname -r && head -2 /etc/os-release && (bwrap --version || true)
-      - run: pnpm test
+      - name: Verify wrapper tests make no non-loopback connect attempts
+        shell: bash
+        run: |
+          set -euo pipefail
+          trace_prefix="${RUNNER_TEMP}/kaoiro-connect-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python3 ../scripts/test-isolation/check-connect-trace.py control \
+            "${trace_prefix}-control.log" -- \
+            unshare --user --map-root-user --net \
+            env -u NODE_OPTIONS -u CODEX_HOME node -e '
+              const net = require("node:net");
+              const socket = net.createConnection({
+                host: "192.0.2.1",
+                port: 443,
+                timeout: 1000,
+              });
+              socket.on("connect", () => socket.destroy());
+              socket.on("error", () => {});
+              socket.on("timeout", () => socket.destroy());
+            '
+          python3 ../scripts/test-isolation/check-connect-trace.py suite \
+            "${trace_prefix}-suite.log" -- env -u CODEX_HOME pnpm test
 
   # No `working-directory` default here: the install has to happen at the
   # workspace root, and runner's typecheck needs the wrapper packages' emitted

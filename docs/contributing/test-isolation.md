@@ -2,7 +2,7 @@
 title: Test isolation
 description: What a test may not reach on the host, how the shared isolation guard enforces it, and how to add a suite or an opt-in native probe.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 related: [runner-development]
 ---
 
@@ -35,6 +35,17 @@ makes loading it mandatory.
 | L2 commands | Node processes | `systemctl`, `systemd-run`, `busctl`, `journalctl`, `loginctl`, `gh`, `docker` run only from an owned root. Otherwise they are refused with `ERR_TEST_HOST_SYSTEMD` or `ERR_TEST_HOST_TOOL`, including through `PATH`, symlinks, shells and launchers. A direct spawn is resolved as the child's `execvp` does: from the child's `PATH` (or `/usr/bin:/bin`) and its cwd, so relative and empty `PATH` elements count from there. A shell or launcher resolves its words again after it may have changed `PATH` or its cwd, so there the systemd tools are refused by name and `gh` and `docker` must be an absolute path to an owned program; a bare or relative `gh` or `docker` word is refused even when it would not run (`echo gh` too). Executing the real updater shell (directly, as a shell's script, or through a launcher) is refused unless its manager resolves to an owned program; passing its path to another program is not a launch. Privilege tools (`sudo`, `doas`, `pkexec`, `run0`, `su`) and login or interactive shells are refused (`ERR_TEST_ISOLATION`), because they rebuild the environment; a shell started by a launcher is checked like a direct one |
 | L2c Node descendants | Node processes | For Node processes, `NODE_OPTIONS` is the propagation channel. It carries `--require` of the CommonJS implementation. It covers `fork`, `process.execPath`, any `node` on `PATH`, shebang scripts and Node under shells. `--import` is not used, because it routes every main entry through the ES module loader and breaks Node scripts named like `fake-docker.sh`. Loading an ES module with `require` is not used either, because it fails in processes with asynchronous loader hooks such as `tsx`. Workers receive a boundary environment and an explicit CommonJS guard preload before their entry; defined `env` or `execArgv` overrides (including `SHARE_ENV` and `[]`) are refused (`ERR_TEST_ISOLATION`). Nested workers reuse one explicit guard prefix |
 | L3 network | Node processes | TCP (including `http`, `https`, `tls`, `fetch`), UDP and DNS to anything but loopback are refused with `ERR_TEST_NETWORK`. Unix sockets are allowed |
+
+The `wrapper` CI job also traces the full `pnpm test` process tree with Linux
+`strace`, observing only `connect(2)` calls. It fails on any non-loopback IPv4
+or IPv6 connect attempt, including failed attempts; loopback and Unix sockets
+are allowed. The job also traces an unpreloaded Node process making a real
+connect attempt to `192.0.2.1` inside a separate network namespace and requires
+the trace checker to recognize it and the suite policy to reject it. Missing
+or empty traces and tracer failures fail the job. This observation covers
+connect attempts by descendants during the wrapper test command; it does not
+claim to detect DNS lookups or establish whether a provider call occurred. The
+trace check uses no hostname allowlist.
 
 A child started through the boundary carries an internal marker. It keeps
 the environment it was given, including fixture tokens and owned pointers,
@@ -123,5 +134,5 @@ The real suite owns a copied Node binary, a real-pnpm launcher and all gate clon
 - Separate or alternate config files, Vite plugin `config` hooks, environment-dependent config code, wrapper functions, explicit undefined values, object spreads, duplicate or later keys, nested objects, inline projects without `extends: true`, and auto-discovered `vitest.workspace.*` or `vitest.projects.*` files can change setup or isolation. These mechanisms can affect default configs too. The existing canary catches a default setup that is missing or does not load the guard; setupOrder catches readable order errors. Changes to `isolate` or `pool` through these mechanisms are not detected. There is no audit of alternate configs or resolved values.
 - Per-file reset under isolate:false is not guaranteed. Dashboard can carry roots between files even with its default setup, and Node's --experimental-test-isolation=none can cache the guard between files. Other pools and custom environments are not certified by the default observation.
 - A runner can execute source without a static test API import, an exempt helper, or a git-ignored file outside the source inventory. Computed module names and acquisition hidden behind unrelated modules are outside the static import rule.
-- Existing runtime residuals remain: a non-Node intermediate can clear the environment; hand-exported KAOIRO_TEST_ISOLATION_* variables are trusted; Unix sockets are not checked; and non-Node programs that open the network themselves are not stopped outside the disposable container.
+- Existing runtime residuals remain: a non-Node intermediate can clear the environment; hand-exported KAOIRO_TEST_ISOLATION_* variables are trusted; and Unix sockets are not checked. Outside the traced wrapper CI command, non-Node programs that open the network themselves are not stopped by the Node guard. The CI trace does not observe DNS lookups or prove whether a provider call occurred.
 - Playwright specs under dashboard/e2e/ use their own runner, are not in CI, and remain exempt.
