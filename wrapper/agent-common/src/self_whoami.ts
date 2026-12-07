@@ -39,9 +39,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function personaFrom(value: unknown): Record<string, string> | undefined {
   if (!isPlainObject(value)) return undefined;
   const persona: Record<string, string> = {};
-  if (typeof value.id === "string") persona.id = value.id;
-  if (typeof value.name === "string") persona.name = value.name;
-  if (typeof value.sprite_set === "string") persona.sprite_set = value.sprite_set;
+  if (typeof value.id === "string" && value.id !== "") persona.id = value.id;
+  if (typeof value.name === "string" && value.name !== "") persona.name = value.name;
+  if (typeof value.sprite_set === "string" && value.sprite_set !== "") persona.sprite_set = value.sprite_set;
   return persona;
 }
 

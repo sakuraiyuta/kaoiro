@@ -274,6 +274,11 @@ describe("H2 / H3 persona: container rebuild and invalid-value dropping", () => 
       const { [leaf]: _dropped, ...rest } = persona;
       expect((await withHost({ persona: { ...persona, [leaf]: 1 } })).persona).toEqual(rest);
     });
+
+    it(`drops an empty ${leaf} and keeps the others`, async () => {
+      const { [leaf]: _dropped, ...rest } = persona;
+      expect((await withHost({ persona: { ...persona, [leaf]: "" } })).persona).toEqual(rest);
+    });
   }
 });
 
