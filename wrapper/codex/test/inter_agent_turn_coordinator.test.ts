@@ -523,3 +523,46 @@ describe("steer fallback reservations", () => {
     expect(slots.size).toBe(0);
   });
 });
+
+describe("server batch caps (issue #1005)", () => {
+  function serverItem(index: number, body: string): Envelope {
+    const envelope = peerItem(`server-${index}`);
+    return { ...envelope, agent_id: "server", payload: { ...envelope.payload, turn_number: 0, body } } as Envelope;
+  }
+  function peerItem(cid: string): Envelope {
+    return inbound(cid);
+  }
+  function make() {
+    const sizes: number[] = [];
+    const cids: string[] = [];
+    let token = 0;
+    const coordinator = new CodexInterAgentTurnCoordinator({
+      createTurnToken: () => `turn-${++token}`,
+      onDispatch: (batch) => { sizes.push(batch.items.length); cids.push(...batch.conversationIds); },
+    });
+    return { coordinator, sizes, cids };
+  }
+  function drain(coordinator: CodexInterAgentTurnCoordinator, peer: string, more: number): void {
+    for (let turn = 1; turn <= more; turn++) {
+      coordinator.settle(`turn-${turn}`);
+      coordinator.dispatchNextForPeer(peer);
+    }
+  }
+
+  it("keeps a peer's queued messages at 10 per batch", () => {
+    const { coordinator, sizes } = make();
+    coordinator.receive(peerItem("busy"), "reply-owed");
+    for (let i = 0; i < 12; i++) coordinator.receive(peerItem(`cid-${i}`), "reply-owed");
+    drain(coordinator, "peer.agent", 2);
+    expect(sizes).toEqual([1, 10, 2]);
+  });
+
+  it("splits server notices at the 16 KiB byte cap and delivers the rest in order", () => {
+    const { coordinator, sizes, cids } = make();
+    coordinator.receive(serverItem(0, "busy"), "reply-owed");
+    for (let i = 1; i <= 8; i++) coordinator.receive(serverItem(i, "x".repeat(3_500)), "reply-owed");
+    drain(coordinator, "server", 2);
+    expect(sizes).toEqual([1, 4, 4]);
+    expect(cids).toEqual(Array.from({ length: 9 }, (_, i) => `server-${i}`));
+  });
+});

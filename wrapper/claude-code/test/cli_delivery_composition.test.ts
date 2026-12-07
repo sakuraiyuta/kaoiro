@@ -1155,6 +1155,7 @@ describe("Claude CLI delivery composition (issue #247)", () => {
     const acknowledgements: number[] = [];
     const inputs: Array<{ text: string; cids: readonly string[]; token: string }> = [];
     let activeToken = "";
+    let holdStart = false;
     let linkOptions!: Record<string, any>;
     let hostOptions!: Record<string, any>;
     let tool!: InterAgentTool;
@@ -1169,6 +1170,7 @@ describe("Claude CLI delivery composition (issue #247)", () => {
       run: async () => { started(); await finished; },
       send: async (text: string, _attachments: unknown, cids: readonly string[], token: string) => {
         inputs.push({ text, cids, token });
+        if (holdStart) return;
         activeToken = token;
         hostOptions.prepareInput(token);
         hostOptions.onTurnStart({ turnToken: token });
@@ -1227,9 +1229,16 @@ describe("Claude CLI delivery composition (issue #247)", () => {
       expect(await unread()).toBe(12);
 
       activeToken = "";
+      holdStart = true;
       hostOptions.onTurnEnd({ turnToken: first.token });
       await vi.waitFor(() => expect(inputs).toHaveLength(2));
       const second = inputs[1]!;
+      // Queued in the host but not started: no ack yet, and the survivors count as unread.
+      expect(Math.max(...acknowledgements)).toBe(1);
+      expect(await unread()).toBe(11);
+      activeToken = second.token;
+      hostOptions.prepareInput(second.token);
+      hostOptions.onTurnStart({ turnToken: second.token });
       const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];
       const positions = order.map(i => second.text.indexOf(`conversation_id=server-${i},`));
       expect(positions.every(position => position >= 0)).toBe(true);

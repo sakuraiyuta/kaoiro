@@ -235,6 +235,15 @@ describe("Antigravity CLI delivery composition", () => {
     let linkOptions!: Record<string, any>;
     let hostOptions!: Record<string, any>;
     let active: string | null = null;
+    let holdStart = false;
+    const held: string[] = [];
+    const start = (turnToken: string) => {
+      const prepared = hostOptions.prepareInput(turnToken);
+      if (prepared === null || prepared === undefined) return;
+      inputs.push({ text: prepared.text, conversationIds: prepared.conversationIds, turnToken });
+      active = turnToken;
+      hostOptions.onTurnStart({ turnToken, conversationIds: prepared.conversationIds });
+    };
     const link = {
       close: () => {}, send: () => {}, reportDisconnectIntent: async () => true,
       acknowledgeInterAgentDelivery: (sequence: number) => acknowledgements.push(sequence),
@@ -250,11 +259,8 @@ describe("Antigravity CLI delivery composition", () => {
       failStopForWatchdogAttributionUnknown: () => true,
       run: async () => { startHost(); await finished; },
       send: async (_text: string, _attachments: unknown, _cids: readonly string[], turnToken: string) => {
-        const prepared = hostOptions.prepareInput(turnToken);
-        if (prepared === null || prepared === undefined) return;
-        inputs.push({ text: prepared.text, conversationIds: prepared.conversationIds, turnToken });
-        active = turnToken;
-        hostOptions.onTurnStart({ turnToken, conversationIds: prepared.conversationIds });
+        if (holdStart) { held.push(turnToken); return; }
+        start(turnToken);
       },
     };
     const notice = (seq: number, cid: string, body: string): Envelope => {
@@ -296,8 +302,13 @@ describe("Antigravity CLI delivery composition", () => {
       expect(Math.max(...acknowledgements)).toBe(1);
 
       active = null;
+      holdStart = true;
       hostOptions.onTurnEnd({ turnToken: first.turnToken, conversationIds: first.conversationIds });
       hostOptions.onTurnBoundary({ turnToken: first.turnToken });
+      await vi.waitFor(() => expect(held).toHaveLength(1));
+      // Queued in the host but not started: no ack yet.
+      expect(Math.max(...acknowledgements)).toBe(1);
+      start(held[0]!);
       await vi.waitFor(() => expect(inputs).toHaveLength(2));
       const second = inputs[1]!;
       const order = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12];

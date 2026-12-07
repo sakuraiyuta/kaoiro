@@ -495,3 +495,38 @@ describe("recovery ownership", () => {
     expect(coordinator.prepareInput("T2")?.batch?.items[0]?.envelope).toBe(first);
   });
 });
+
+describe("server batch byte cap (issue #1005)", () => {
+  function serverItem(index: number, body: string): Envelope {
+    const envelope = peerItem(`server-${index}`);
+    return { ...envelope, agent_id: "server", payload: { ...envelope.payload, turn_number: 0, body } } as Envelope;
+  }
+  function peerItem(cid: string): Envelope {
+    return inbound("peer.agent", cid, 1);
+  }
+  function make() {
+    const sizes: number[] = [];
+    const cids: string[] = [];
+    let token = 0;
+    const coordinator = new InterAgentTurnCoordinator({
+      createTurnToken: () => `turn-${++token}`,
+      onDispatch: (batch) => { sizes.push(batch.items.length); cids.push(...batch.conversationIds); },
+    });
+    return { coordinator, sizes, cids };
+  }
+  function drain(coordinator: InterAgentTurnCoordinator, peer: string, more: number): void {
+    for (let turn = 1; turn <= more; turn++) {
+      coordinator.settle(`turn-${turn}`);
+      coordinator.dispatchNextForPeer(peer);
+    }
+  }
+
+  it("splits server notices at the 16 KiB byte cap and delivers the rest in order", () => {
+    const { coordinator, sizes, cids } = make();
+    coordinator.receive(serverItem(0, "busy"), "reply-owed");
+    for (let i = 1; i <= 8; i++) coordinator.receive(serverItem(i, "x".repeat(3_500)), "reply-owed");
+    drain(coordinator, "server", 2);
+    expect(sizes).toEqual([1, 4, 4]);
+    expect(cids).toEqual(Array.from({ length: 9 }, (_, i) => `server-${i}`));
+  });
+});
