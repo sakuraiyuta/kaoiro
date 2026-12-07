@@ -2228,7 +2228,7 @@ describe("list_agents / whoami companion tools", () => {
         return { agent_id: "self", display_name: "Current" }; },
       requestInterAgentDeliveryStatus: async () => { started.push("delivery"); await gate;
         if (failed === "delivery") throw new Error("unavailable");
-        return { issued_seq: 2, acked_seq: 1, lost_count: 0 }; },
+        return { issued_seq: 2, acked_seq: 1, lost_count: 0, pending_since: "2026-12-07T00:00:00Z" }; },
     });
     const pending = tool.whoami();
     await vi.waitFor(() => expect(started).toEqual(["identity", "delivery"]));
