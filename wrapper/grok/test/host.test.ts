@@ -1,5 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { RecoveryReporter, readRecoveryCheckpoint } from "@kaoiro/wrapper-core";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -967,4 +968,52 @@ it.each(["failure", "interrupt"])("keeps a fresh Grok candidate unbound after %s
   }
   expect(readRecoveryCheckpoint(path)).toEqual(candidate);
   expect(recovery.failure).toBeUndefined();
+});
+
+describe("GrokHost prepareInput", () => {
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  async function withEvents(
+    prepareInput: NonNullable<GrokHostOptions["prepareInput"]>,
+  ) {
+    const root = mkdtempSync(join(tmpdir(), "kaoiro-grok-prepare-"));
+    scratch.push(root);
+    const file = join(root, "events.jsonl");
+    const starts: string[] = [];
+    const ends: { turnToken: string; conversationIds: string[] }[] = [];
+    const { host } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_EVENTS: file },
+      prepareInput,
+      onTurnStart: ({ turnToken }) => starts.push(turnToken),
+      onTurnEnd: ({ turnToken, conversationIds }) => ends.push({ turnToken, conversationIds }),
+    });
+    const prompts = () => (existsSync(file) ? readFileSync(file, "utf8") : "")
+      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as {
+        event: string; blocks?: { textSha?: string }[] })
+      .filter((record) => record.event === "prompt_blocks");
+    return { host, starts, ends, prompts };
+  }
+
+  it("replaces the text and conversations of the turn it owns", async () => {
+    const h = await withEvents((token) =>
+      token === "owned" ? { text: "REPLACED", conversationIds: ["c2"] } : undefined);
+    await h.host.send("ORIGINAL", undefined, ["c1"], "owned");
+    expect(h.prompts().map((p) => p.blocks?.[0]?.textSha)).toEqual([sha("REPLACED")]);
+    expect(h.ends).toEqual([{ turnToken: "owned", conversationIds: ["c2"] }]);
+  });
+
+  it("skips the prompt and resolves send() when it returns null", async () => {
+    const h = await withEvents(() => null);
+    await expect(h.host.send("SKIPPED", undefined, ["c1"], "owned")).resolves.toBeUndefined();
+    await h.host.send("NEXT", undefined, ["c3"], "other");
+    expect(h.prompts()).toEqual([]);
+    expect(h.starts).toEqual([]);
+    expect(h.host.state).toBe("waiting_input");
+  });
+
+  it("runs a turn unchanged when it returns undefined", async () => {
+    const h = await withEvents(() => undefined);
+    await h.host.send("OPERATOR", undefined, [], "operator");
+    expect(h.prompts().map((p) => p.blocks?.[0]?.textSha)).toEqual([sha("OPERATOR")]);
+    expect(h.starts).toEqual(["operator"]);
+  });
 });

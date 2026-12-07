@@ -73,7 +73,7 @@ an exemption from the cap.
 
 ## Dispatch and coalescing
 
-The Claude Code, Codex and Antigravity wrappers coalesce; Grok Build, Muse and
+The Claude Code, Codex, Antigravity and Grok Build wrappers coalesce; Muse and
 OpenCode inject each message separately. When a coalescing wrapper is busy (at
 least one SDK injection is queued) and multiple
 inbound messages arrive from the **same peer**, coalesce them into **one SDK

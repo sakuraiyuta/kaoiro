@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 ---
 
 # Grok Build ACP engine
@@ -739,6 +739,41 @@ The field semantics were measured against Grok Build 1.0.52 and ACP SDK
 1.8.0. Recheck the native response and percentage meaning when either version
 is upgraded; range checks alone cannot detect a change in vendor units.
 See the [dated rate-limit evidence](../../evidence/grok/2026-10-15-rate-limits.md).
+
+## Inter-agent messages
+
+The wrapper batches inbound peer messages per sender, with the caps the
+other coalescing wrappers use: 10 messages for a peer, 64 for `server`, and
+16 KiB for both
+([Send and wait](../inter-agent/send-and-wait.md#coalescing-pending-messages-issue-211-phase-3)).
+Each sender has at most one dispatched batch. A batch never mixes senders.
+
+- **Intake.** Classification and batching run in their own order, apart from
+  the instruction chain. So messages are batched while a turn runs. A
+  dispatched batch is sent through the instruction chain, behind queued
+  operator instructions.
+- **Input boundary.** When Grok takes a batch for its prompt, the wrapper
+  reclassifies its items. It removes terminal ones and acknowledges them.
+  It resolves conversations left with no item at once. Then it appends the
+  sender's later arrivals within the caps. It stops before any arrival that
+  came after another sender's input that has not started yet. Unlike the
+  other wrappers, Grok can therefore read a sender's messages that arrived
+  while that batch waited in one turn.
+- **Acknowledgement.** Items are acknowledged when their turn starts, not
+  when they are dispatched.
+- **Failure.** A failed turn sends one `api_error` notice per peer
+  conversation it holds, and none for `server` notices.
+- **Close.** The other three coalescing wrappers retire inputs that were never
+  dispatched, and flush before closing the link. Grok does neither. Batches
+  still queued are handed to the closed host, which rejects them. Each
+  rejected batch is resolved locally. While the link is still usable, a
+  best-effort `api_error` goes to each peer conversation that batch holds.
+  Whether that notice arrives is unknown. So is what happens to batches
+  still queued when the link closes or the process ends. Close parity is
+  tracked under [issue #628](https://github.com/sakuraiyuta/kaoiro/issues/628).
+- `unread_count` is not reported. It travels only in the reply-basis
+  advisory, which Grok does not enable (also
+  [issue #628](https://github.com/sakuraiyuta/kaoiro/issues/628)).
 
 ## Upstream gaps and limits
 
