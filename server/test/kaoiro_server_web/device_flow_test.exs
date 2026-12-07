@@ -26,6 +26,10 @@ defmodule KaoiroServerWeb.DeviceFlowTest do
     on_exit(fn ->
       Enum.each(Keyword.keys(@oauth_env), &Application.delete_env(:kaoiro_server, &1))
       Application.delete_env(:kaoiro_server, :oauth_allowlist_path)
+      # Registered before start_supervised!/1 so Bandit stops first; clears any
+      # rate-limit windows or unconsumed rows before the next module runs.
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.DeviceAuth)
+      {:ok, _pid} = Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.DeviceAuth)
     end)
 
     # A fresh, still bare, application store: no codes or rate windows

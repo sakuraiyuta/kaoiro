@@ -22,6 +22,10 @@ defmodule KaoiroServerWeb.EndpointTransportDeviceTest do
     on_exit(fn ->
       Enum.each(Keyword.keys(@oauth_env), &Application.delete_env(:kaoiro_server, &1))
       Application.put_env(:kaoiro_server, :device_auth_allow_insecure_transport, true)
+      # Registered before start_supervised!/1 so Bandit stops first; leaves the
+      # global DeviceAuth empty for whatever module runs next.
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.DeviceAuth)
+      {:ok, _pid} = Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.DeviceAuth)
     end)
 
     # A fresh, still bare, application store: no codes or rate windows
