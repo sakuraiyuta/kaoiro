@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { entryProblem, runNodeEntries } from "../test-isolation/run-node-tests.mjs";
+import { entryProblem, runCli, runNodeEntries } from "../test-isolation/run-node-tests.mjs";
 
 function fixture(files, fn) {
   const root = mkdtempSync(join(tmpdir(), "kaoiro-node-ci-"));
@@ -134,3 +134,63 @@ for (const input of [undefined, "0"]) {
     }
   }));
 }
+
+// Lanes: the exception table is validated against the whole inventory, then
+// only the selected lane's entries run and only its exceptions apply.
+const lanes = { lanes: ["one", "rest"], named: { one: ["one.test.mjs"] } };
+
+test("a valid exception for a file in another lane is accepted and ignored", () => fixture({
+  "one.test.mjs": skipped, "two.test.mjs": testFile('test("ok", () => {});') }, (root, entries) => {
+  assert.deepEqual(runNodeEntries(root, entries, exception("one.test.mjs"), { lane: "rest", laneConfig: lanes }), []);
+  assert.deepEqual(runNodeEntries(root, entries, exception("one.test.mjs"), { lane: "one", laneConfig: lanes }), []);
+}));
+
+test("an exception for no canonical file, or a duplicated one, fails every lane", () => fixture({
+  "one.test.mjs": skipped, "two.test.mjs": testFile('test("ok", () => {});') }, (root, entries) => {
+  for (const lane of ["one", "rest"]) {
+    has(runNodeEntries(root, entries, exception("missing.test.mjs"), { lane, laneConfig: lanes }), "invalid or stale exception");
+    has(runNodeEntries(root, entries, [...exception("one.test.mjs"), ...exception("one.test.mjs")], { lane, laneConfig: lanes }),
+      "invalid or stale exception");
+  }
+}));
+
+test("a stale exception fails in its own lane", () => fixture({
+  "one.test.mjs": testFile('test("ok", () => {});'), "two.test.mjs": testFile('test("ok", () => {});') }, (root, entries) => {
+  has(runNodeEntries(root, entries, exception("one.test.mjs"), { lane: "one", laneConfig: lanes }), "stale exception, a real test ran");
+}));
+
+test("a skip-only entry fails inside a lane", () => fixture({
+  "one.test.mjs": testFile('test("ok", () => {});'), "two.test.mjs": skipped }, (root, entries) => {
+  has(runNodeEntries(root, entries, [], { lane: "rest", laneConfig: lanes }), "two.test.mjs: no real test ran");
+}));
+
+test("an unknown or empty lane runs nothing and fails", () => fixture({ "one.test.mjs": testFile('test("ok", () => {});') }, (root, entries) => {
+  has(runNodeEntries(root, entries, [], { lane: "nope", laneConfig: lanes }), "unknown Node test lane: nope");
+  has(runNodeEntries(root, entries, [], { lane: "rest", laneConfig: lanes }), "Node test lane rest: no canonical Node test entries");
+}));
+
+// The CLI as the workflow starts it, on a repository with its own canonical
+// discovery: a newly added entry runs in lane `rest` without being listed.
+const guarded = (module, body) => `import "${module}";\n${testFile(body)}`;
+const laneRepository = fresh => ({
+  "scripts/test/fixtures/test-isolation.mjs": "export {};\n",
+  "scripts/test/fresh.test.mjs": guarded("./fixtures/test-isolation.mjs", fresh),
+  "server/deploy/test/recovery-property.test.mjs": guarded("../../../scripts/test/fixtures/test-isolation.mjs", 'test("recovery", () => {});'),
+});
+
+test("a new canonical entry runs in lane rest through the CLI", () => fixture(laneRepository('test("fresh", () => {});'), root => {
+  assert.deepEqual(runCli(root, ["--lane", "rest"], { stderr: "pipe" }), []);
+  assert.deepEqual(runCli(root, ["--lane", "recovery-property"], { stderr: "pipe" }), []);
+}));
+
+test("a failing new canonical entry fails lane rest through the CLI", () => fixture(laneRepository('test("fresh", () => { throw Error("bad"); });'), root => {
+  has(runCli(root, ["--lane", "rest"], { stderr: "pipe" }), "test failed: fresh");
+  assert.deepEqual(runCli(root, ["--lane", "recovery-property"], { stderr: "pipe" }), []);
+}));
+
+test("the CLI rejects malformed lane arguments", () => fixture(laneRepository('test("fresh", () => {});'), root => {
+  for (const args of [["--lane"], ["rest"], ["--lane", "rest", "extra"], ["--lanes", "rest"]]) {
+    assert.deepEqual(runCli(root, args), ["usage: run-node-tests.mjs [--lane <lane>]"]);
+  }
+  has(runCli(root, ["--lane", "nope"]), "unknown Node test lane: nope");
+}));

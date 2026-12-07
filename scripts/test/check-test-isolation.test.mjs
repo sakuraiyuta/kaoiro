@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CANARIES, checkRepository, checkTestIsolation, ciWiringProblems, MODULE, observeVitest, VITEST_PACKAGES } from "../test-isolation/check.mjs";
+import { CANARIES, checkRepository, checkTestIsolation, ciWiringProblems, laneEntries, lanePartitionProblems, MODULE, NAMED_LANE_ENTRIES, NODE_LANES,
+  observeVitest, VITEST_PACKAGES } from "../test-isolation/check.mjs";
 import { analyzeSources } from "../test-isolation/selection.mjs";
 
 const REAL_MODULE = fileURLToPath(new URL("./fixtures/test-isolation.mjs", import.meta.url));
@@ -726,6 +727,11 @@ test("the canary helper rejects a missing marker before command or network calls
 const REPOSITORY = REAL_REPOSITORY;
 const REAL_WORKFLOW = readFileSync(join(REPOSITORY, ".github/workflows/ci.yml"), "utf8");
 const CLI_STEP = "      - run: node scripts/test-isolation/check.mjs\n";
+const RUNNER_STEP = "      - run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}\n";
+const LANE_LINE = "        lane: [recovery-property, rest]\n";
+const FAIL_FAST = "      fail-fast: false\n";
+const RUNNER_MISSING = /job test-isolation-node: missing the step `- run: node scripts\/test-isolation\/run-node-tests\.mjs --lane \$\{\{ matrix\.lane \}\}`/;
+const STRATEGY_WRONG = /job test-isolation-node: needs one `strategy:` with exactly `fail-fast: false`, `matrix:`, `lane: \[recovery-property, rest\]`/;
 
 function workflowJobLines(text, jobName) {
   const lines = text.split("\n");
@@ -752,7 +758,7 @@ function insertWorkflowStep(text, jobName, step) {
   return lines.join("\n");
 }
 
-test("the real workflow runs the checker and its tests in the test-isolation job", () => {
+test("the real workflow runs the checker and its tests in the test-isolation jobs", () => {
   assert.deepEqual(ciWiringProblems(REAL_WORKFLOW), []);
 });
 
@@ -776,10 +782,36 @@ const wiringMutations = {
   "the checker step moves to another job": [
     text => insertWorkflowStep(replaceExactlyOnce(text, CLI_STEP, "", "checker step"), "server", CLI_STEP),
     /missing the step `- run: node scripts\/test-isolation\/check\.mjs`/],
-  "the runner step is removed": [text => text.replace("      - run: node scripts/test-isolation/run-node-tests.mjs\n", ""), /missing the step `- run: node scripts\/test-isolation\/run-node-tests\.mjs`/],
   "the job declares needs": [text => text.replace("  test-isolation:\n", "  test-isolation:\n    needs: runner\n"), /`needs: runner` can skip a step/],
-  "the job is duplicated": [text => text.replace("  test-isolation:\n", "  test-isolation:\n  test-isolation:\n"), /duplicate job test-isolation/],
+  "the job is duplicated": [text => text.replace("  test-isolation:\n", "  test-isolation:\n  test-isolation:\n"), /duplicate job test-isolation$/],
   "the job is renamed": [text => text.replace("  test-isolation:\n", "  test-isolation-renamed:\n"), /job test-isolation not found/],
+  "the observation job declares a strategy": [text => replaceExactlyOnce(text, "  test-isolation:\n", "  test-isolation:\n    strategy:\n      fail-fast: false\n", "observation job"),
+    /job test-isolation: must not declare a strategy/],
+  "the runner step is copied into the observation job": [text => insertWorkflowStep(text, "test-isolation", RUNNER_STEP),
+    /job test-isolation: must not run the step `- run: node scripts\/test-isolation\/run-node-tests\.mjs --lane \$\{\{ matrix\.lane \}\}`/],
+  "the checker step is copied into the lane job": [text => insertWorkflowStep(text, "test-isolation-node", CLI_STEP),
+    /job test-isolation-node: must not run the step `- run: node scripts\/test-isolation\/check\.mjs`/],
+  "the runner step is removed": [text => replaceExactlyOnce(text, RUNNER_STEP, "", "runner step"), RUNNER_MISSING],
+  "the runner step drops its lane": [text => replaceExactlyOnce(text, RUNNER_STEP, RUNNER_STEP.replace(" --lane ${{ matrix.lane }}", ""), "runner step"), RUNNER_MISSING],
+  "the runner step cannot fail": [text => replaceExactlyOnce(text, RUNNER_STEP, RUNNER_STEP.replace("\n", " || true\n"), "runner step"), RUNNER_MISSING],
+  "the runner step has a false condition": [text => replaceExactlyOnce(text, RUNNER_STEP, RUNNER_STEP.replace("      - run:", "      - if: false\n        run:"), "runner step"),
+    /job test-isolation-node: `- if: false` can skip a step/],
+  "the runner step moves to the observation job": [
+    text => insertWorkflowStep(replaceExactlyOnce(text, RUNNER_STEP, "", "runner step"), "test-isolation", RUNNER_STEP), RUNNER_MISSING],
+  "the lane job declares needs": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-node:\n    needs: runner\n", "lane job"),
+    /job test-isolation-node: `needs: runner` can skip a step/],
+  "the lane job is duplicated": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-node:\n  test-isolation-node:\n", "lane job"),
+    /duplicate job test-isolation-node/],
+  "the lane job is renamed": [text => replaceExactlyOnce(text, "  test-isolation-node:\n", "  test-isolation-lanes:\n", "lane job"), /job test-isolation-node not found/],
+  "a matrix axis is added": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        replica: [1, 2]\n`, "lane line"), STRATEGY_WRONG],
+  "the matrix gains include": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        include:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
+  "the matrix gains exclude": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        exclude:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
+  "a lane is removed": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [rest]\n", "lane line"), STRATEGY_WRONG],
+  "a lane is duplicated": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, rest, rest]\n", "lane line"), STRATEGY_WRONG],
+  "a lane is added": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, rest, extra]\n", "lane line"), STRATEGY_WRONG],
+  "fail-fast is removed": [text => replaceExactlyOnce(text, FAIL_FAST, "", "fail-fast line"), STRATEGY_WRONG],
+  "fail-fast is true": [text => replaceExactlyOnce(text, FAIL_FAST, FAIL_FAST.replace("false", "true"), "fail-fast line"), STRATEGY_WRONG],
+  "the lane job loses its strategy": [text => replaceExactlyOnce(text, `    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}`, "", "strategy block"), STRATEGY_WRONG],
 };
 
 for (const [name, [mutate, expected]] of Object.entries(wiringMutations)) {
@@ -795,18 +827,67 @@ for (const [name, [mutate, expected]] of Object.entries(wiringMutations)) {
   });
 }
 
-const JOB = (...steps) => `jobs:\n  test-isolation:\n    runs-on: ubuntu-latest\n    steps:\n${steps.map(step => `      ${step}\n`).join("")}`;
 const CLI_JOB_STEP = "- run: node scripts/test-isolation/check.mjs";
-const RUNNER_JOB_STEP = "- run: node scripts/test-isolation/run-node-tests.mjs";
+const RUNNER_JOB_STEP = "- run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}";
+const stepLines = steps => steps.map(step => `      ${step}\n`).join("");
+const JOBS = ({ check = [CLI_JOB_STEP], lanes = [RUNNER_JOB_STEP] } = {}) =>
+  `jobs:\n  test-isolation:\n    runs-on: ubuntu-latest\n    steps:\n${stepLines(check)}` +
+  `  test-isolation-node:\n    runs-on: ubuntu-latest\n    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}    steps:\n${stepLines(lanes)}`;
+const RECOVERY = "server/deploy/test/recovery-property.test.mjs";
 
 // Required entries must remain selected even without an explicit workflow file list.
 function connectedRepository() {
   const root = fixtureRepository();
   for (const path of ["scripts/test/test-isolation.test.mjs", "scripts/test/check-test-isolation.test.mjs",
-    "scripts/test/child-process-environment.test.mjs"]) write(root, path, entry(path));
-  write(root, ".github/workflows/ci.yml", JOB(CLI_JOB_STEP, RUNNER_JOB_STEP));
+    "scripts/test/child-process-environment.test.mjs", RECOVERY]) write(root, path, entry(path));
+  write(root, ".github/workflows/ci.yml", JOBS());
   return root;
 }
+
+test("the real lanes name only canonical entries and leave the rest to rest", () => {
+  assert.deepEqual(NODE_LANES, ["recovery-property", "rest"]);
+  assert.deepEqual(NAMED_LANE_ENTRIES, { "recovery-property": [RECOVERY] });
+  const entries = ["scripts/test/a.test.mjs", RECOVERY, "server/deploy/test/new.test.mjs"];
+  assert.deepEqual(lanePartitionProblems(entries), []);
+  assert.deepEqual(laneEntries(entries, "recovery-property"), { entries: [RECOVERY], problems: [] });
+  assert.deepEqual(laneEntries(entries, "rest"), { entries: ["scripts/test/a.test.mjs", "server/deploy/test/new.test.mjs"], problems: [] });
+});
+
+const partitionDefects = {
+  "a file is named in two lanes": [{ lanes: ["one", "two", "rest"], named: { one: ["a.test.mjs"], two: ["a.test.mjs"] } },
+    "a.test.mjs: runs in 2 Node test lanes, expected 1"],
+  "a file is listed twice in one lane": [{ lanes: ["one", "rest"], named: { one: ["a.test.mjs", "a.test.mjs"] } },
+    "a.test.mjs: runs in 2 Node test lanes, expected 1"],
+  "a named lane is missing from the lane list": [{ lanes: ["rest"], named: { one: ["a.test.mjs"] } },
+    "a.test.mjs: runs in 0 Node test lanes, expected 1"],
+  "a named file is not canonical": [{ lanes: ["one", "rest"], named: { one: ["gone.test.mjs"] } },
+    "gone.test.mjs: named in Node test lane one but not a canonical Node entry"],
+  "a lane has no entries": [{ lanes: ["one", "rest"], named: { one: [] } },
+    "Node test lane one: no canonical Node test entries"],
+};
+
+for (const [name, [config, diagnosis]] of Object.entries(partitionDefects)) {
+  test(`the lane partition is red when ${name}`, () => {
+    assert.ok(lanePartitionProblems(["a.test.mjs", "b.test.mjs"], config).includes(diagnosis),
+      lanePartitionProblems(["a.test.mjs", "b.test.mjs"], config).join("\n"));
+  });
+}
+
+test("an unknown lane selects nothing", () => {
+  assert.deepEqual(laneEntries(["a.test.mjs"], "nope"), { entries: [], problems: ["unknown Node test lane: nope"] });
+});
+
+test("checkRepository reports a lane file that is no longer canonical", () => {
+  const root = connectedRepository();
+  try {
+    rmSync(join(root, RECOVERY));
+    const diagnosis = `${RECOVERY}: named in Node test lane recovery-property but not a canonical Node entry`;
+    assert.ok(checkRepository(root, { observe: () => [] }).problems.includes(diagnosis));
+    const result = cli(root);
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(result.stderr.split("\n").includes(diagnosis), result.stderr);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test("checkRepository reports a connected repository without problems", () => {
   const root = connectedRepository();
@@ -834,10 +915,10 @@ for (const path of ["scripts/test/test-isolation.test.mjs", "scripts/test/check-
 test("checkRepository adds the workflow problems to the checker's own, and only there", () => {
   const root = connectedRepository();
   try {
-    write(root, ".github/workflows/ci.yml", JOB(CLI_JOB_STEP));
+    write(root, ".github/workflows/ci.yml", JOBS({ lanes: [] }));
     const { problems } = checkRepository(root, { observe: () => [] });
     assert.equal(problems.length, 1, problems.join("\n"));
-    assert.match(problems[0], /missing the step `- run: node scripts\/test-isolation\/run-node-tests.mjs`/);
+    assert.match(problems[0], RUNNER_MISSING);
     assert.deepEqual(checkTestIsolation(root, { observe: () => [] }).problems, []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -862,8 +943,8 @@ const cliMutations = {
     "server/deploy/new.test.mjs: test file outside every declared tree"],
   "the workflow has no test-isolation job": [root => write(root, ".github/workflows/ci.yml", "jobs:\n  other:\n    steps:\n      - run: node --test scripts/test/a.test.mjs\n"),
     ".github/workflows/ci.yml: job test-isolation not found"],
-  "the job does not run the checker tests": [root => write(root, ".github/workflows/ci.yml", JOB(CLI_JOB_STEP)),
-    `.github/workflows/ci.yml job test-isolation: missing the step \`${RUNNER_JOB_STEP}\``],
+  "the lane job does not run the checker tests": [root => write(root, ".github/workflows/ci.yml", JOBS({ lanes: [] })),
+    `.github/workflows/ci.yml job test-isolation-node: missing the step \`${RUNNER_JOB_STEP}\``],
 };
 
 for (const [name, [mutate, diagnosis]] of Object.entries(cliMutations)) {

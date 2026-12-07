@@ -2,7 +2,7 @@
 title: Pre-gate — a fast environment check before a full suite
 description: What scripts/pre-gate checks (pinned toolchain, offline frozen install, clean builds, a CI-like pnpm layout), how to run a suite through it, and how to read the run record.
 status: accepted
-last_updated: 2026-10-28
+last_updated: 2026-12-07
 related: [runner-development]
 ---
 
@@ -51,6 +51,7 @@ dependent packages can fail unexpectedly or falsely pass against stale types and
 runtime code.
 
 Build dependencies before running per-package checks in a shared worktree:
+
 - **Wrapper packages**: `pnpm -C wrapper build` builds the six wrapper packages
   (`@kaoiro/wrapper-core`, `@kaoiro/agent-common`, `@kaoiro/claude-code`,
   `@kaoiro/codex`, `@kaoiro/antigravity`, and `@kaoiro/grok`).
@@ -115,7 +116,7 @@ code is never changed by recording.
   checks in turn and requires the matching scenario to go red.
 - `KAOIRO_PREGATE_REAL=1 node --test scripts/test/pre-gate-real.test.mjs`
   commits a defect into a scratch clone of the real repository and runs that
-  clone's gate on the new SHA. The canonical `test-isolation` CI runner enables all six cases under the isolation guard. Direct developer invocation remains opt-in.
+  clone's gate on the new SHA. The canonical Node runner (CI job `test-isolation-node`, lane `rest`) enables all six cases under the isolation guard. Direct developer invocation remains opt-in.
 
 ## Real-suite fixture lifecycle
 

@@ -354,7 +354,7 @@ measurements, commands, negative controls, and limits under
 
 ### 3. Native tests outside CI
 
-The `test-isolation` job runs on `ubuntu-26.04` without real engine CLIs
+The `test-isolation` jobs run on `ubuntu-26.04` without real engine CLIs
 installed. See [Native checks](ci-before-landing.md#native-checks-outside-ci).
 Add opt-in native tests against the real engine binary (for example
 `wrapper/<engine>/test/native*.test.ts` or `runner/test/*native.test.ts` listed

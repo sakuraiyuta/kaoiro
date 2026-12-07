@@ -56,8 +56,8 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation` job runs the canonical Node entries serially and checks
-the explicit exceptions in
+The `test-isolation-node` job runs the canonical Node entries serially in two
+lanes, `recovery-property` and `rest`, and checks the explicit exceptions in
 `scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
 exception issue remains open and relevant; CI cannot verify tracker state.
 The separate `python-tests` job installs the runner's unpinned `python3-pil`
@@ -70,8 +70,8 @@ runtime copies Node because a symlink resolves outside the owned bin, and its
 single-signal teardown removes the owned clones and gate scratch (see
 [fixture lifecycle](pre-gate.md#real-suite-fixture-lifecycle)). For changes to
 this integration, verify activation/obsolete-exception negative controls and
-time the complete `test-isolation` job twice; record both runs and the maximum
-against the 15-minute budget (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last), with `PNPM_MAX_WORKERS` unset.
+time the `test-isolation-node (rest)` job twice; record both runs and the maximum
+against the 15-minute budget (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last; these figures predate the lane split of [issue #1455](https://github.com/sakuraiyuta/kaoiro/issues/1455)), with `PNPM_MAX_WORKERS` unset.
 
 The implementation reviewer records this evidence for the reviewed candidate:
 
@@ -79,11 +79,12 @@ The implementation reviewer records this evidence for the reviewed candidate:
 - Full 40-character PR head SHA and reviewed commit SHA, with an explicit
   equality check.
 - Workflow event and overall conclusion.
-- Every job in `ci.yml` at that SHA and its conclusion. The current workflow
-  declares `wrapper`,
-  `runner`, `test-isolation`, `python-tests`, `server`, `dashboard`, and
-  `server-image`; the workflow file at the candidate SHA is authoritative if
-  that list changes.
+- Every job in `ci.yml` at that SHA and its conclusion, by the job names the
+  jobs API reports. The current workflow runs nine: `wrapper`, `runner`,
+  `test-isolation`, `test-isolation-node (recovery-property)`,
+  `test-isolation-node (rest)`, `python-tests`, `server`, `dashboard`, and
+  `server-image`. Each name needs exactly one `success` record. The workflow
+  file at the candidate SHA is authoritative if that list changes.
 - Any native check required by the change, with its target SHA and result.
 
 Check that the run belongs to the reviewed commit before accepting its result:
@@ -108,6 +109,9 @@ Record the results in the review note or PR discussion, for example:
 | `wrapper` | `success` |
 | `runner` | `success` |
 | `test-isolation` | `success` |
+| `test-isolation-node (recovery-property)` | `success` |
+| `test-isolation-node (rest)` | `success` |
+| `python-tests` | `success` |
 | `server` | `success` |
 | `dashboard` | `success` |
 | `server-image` | `success` |

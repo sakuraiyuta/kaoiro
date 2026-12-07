@@ -374,40 +374,99 @@ export function checkTestIsolation(root, { observe = observeVitest } = {}) {
   }
 }
 
+// The canonical Node entries run in these lanes, one CI job each. A named lane
+// runs exactly its listed files; `rest` runs every other canonical entry, so a
+// new entry needs no edit here.
+export const NODE_LANES = ["recovery-property", "rest"];
+export const NAMED_LANE_ENTRIES = { "recovery-property": ["server/deploy/test/recovery-property.test.mjs"] };
+
+/** The canonical entries a lane runs, and why the lane cannot run. */
+export function laneEntries(entries, lane, { lanes = NODE_LANES, named = NAMED_LANE_ENTRIES } = {}) {
+  if (!lanes.includes(lane)) return { entries: [], problems: [`unknown Node test lane: ${lane}`] };
+  const claimed = new Set(Object.values(named).flat());
+  const selected = lane === "rest" ? entries.filter(path => !claimed.has(path)) : [...(named[lane] ?? [])];
+  const problems = selected.filter(path => !entries.includes(path))
+    .map(path => `${path}: named in Node test lane ${lane} but not a canonical Node entry`);
+  if (selected.length === 0) problems.push(`Node test lane ${lane}: no canonical Node test entries`);
+  return { entries: selected, problems };
+}
+
+/** Every canonical entry must run in exactly one lane. */
+export function lanePartitionProblems(entries, config) {
+  const lanes = config?.lanes ?? NODE_LANES;
+  const problems = [];
+  const count = new Map(entries.map(path => [path, 0]));
+  for (const lane of lanes) {
+    const selected = laneEntries(entries, lane, config);
+    problems.push(...selected.problems);
+    for (const path of selected.entries) if (count.has(path)) count.set(path, count.get(path) + 1);
+  }
+  for (const [path, runs] of count) if (runs !== 1) problems.push(`${path}: runs in ${runs} Node test lanes, expected 1`);
+  return problems;
+}
+
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 const CI_JOB = "test-isolation";
-// The job's two steps must stay connected: the checker is the one real
-// observation, and the tests keep its CLI and this reader honest. Each side
-// checks the other, so dropping either step fails the one that remains.
-const CI_STEPS = ["- run: node scripts/test-isolation/check.mjs",
-  "- run: node scripts/test-isolation/run-node-tests.mjs"];
+const CI_NODE_JOB = "test-isolation-node";
+// The observation job and the lane job stay connected: the checker is the one
+// real observation, and the tests (in lane `rest`) keep its CLI and this reader
+// honest. Each side checks the other, so dropping either fails the one that
+// remains. Only steps written exactly in these canonical forms are recognized;
+// other ways of invoking either script are not examined.
+const CI_CHECK_STEP = "- run: node scripts/test-isolation/check.mjs";
+const CI_RUNNER_STEP = "- run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}";
+const CI_NODE_STRATEGY = ["      fail-fast: false", "      matrix:", `        lane: [${NODE_LANES.join(", ")}]`];
 const REQUIRED_NODE_TESTS = ["scripts/test/test-isolation.test.mjs", "scripts/test/check-test-isolation.test.mjs",
   "scripts/test/child-process-environment.test.mjs"];
 const CI_UNSAFE_KEY = /^(?:-\s+)?(?:continue-on-error|if|needs)\s*:/;
 
-/** Returns how the test-isolation job of a workflow fails to run the checker and its tests. */
+function workflowJob(lines, name) {
+  const starts = lines.flatMap((line, index) => line === `  ${name}:` ? [index] : []);
+  if (starts.length === 0) return { problem: `${CI_WORKFLOW}: job ${name} not found` };
+  if (starts.length > 1) return { problem: `${CI_WORKFLOW}: duplicate job ${name}` };
+  const next = lines.findIndex((line, index) => index > starts[0] && /^ {0,2}\S/.test(line));
+  return { lines: lines.slice(starts[0] + 1, next < 0 ? undefined : next) };
+}
+
+function strategyProblems(name, job) {
+  const starts = job.flatMap((line, index) => /^ {4}strategy:/.test(line) ? [index] : []);
+  if (name === CI_JOB) return starts.length ? [`${CI_WORKFLOW} job ${name}: must not declare a strategy`] : [];
+  const expected = `\`strategy:\` with exactly ${CI_NODE_STRATEGY.map(line => `\`${line.trim()}\``).join(", ")}`;
+  if (starts.length !== 1 || job[starts[0]] !== "    strategy:") return [`${CI_WORKFLOW} job ${name}: needs one ${expected}`];
+  const end = job.findIndex((line, index) => index > starts[0] && !/^ {6}/.test(line));
+  const block = job.slice(starts[0] + 1, end < 0 ? undefined : end);
+  return block.join("\n") === CI_NODE_STRATEGY.join("\n") ? [] : [`${CI_WORKFLOW} job ${name}: needs one ${expected}`];
+}
+
+/** Returns how the workflow fails to run the checker once and the Node tests in every lane. */
 export function ciWiringProblems(text) {
   const lines = text.split("\n");
-  const start = lines.indexOf(`  ${CI_JOB}:`);
-  if (start < 0) return [`${CI_WORKFLOW}: job ${CI_JOB} not found`];
-  if (lines.filter(line => line === `  ${CI_JOB}:`).length !== 1) return [`${CI_WORKFLOW}: duplicate job ${CI_JOB}`];
-  const next = lines.findIndex((line, index) => index > start && /^ {0,2}\S/.test(line));
-  const job = lines.slice(start + 1, next < 0 ? undefined : next).map(line => line.trim());
-  const problems = CI_STEPS.filter(step => !job.includes(step))
-    .map(step => `${CI_WORKFLOW} job ${CI_JOB}: missing the step \`${step}\``);
-  for (const line of job.filter(line => CI_UNSAFE_KEY.test(line))) {
-    problems.push(`${CI_WORKFLOW} job ${CI_JOB}: \`${line}\` can skip a step or let it fail without failing the job`);
+  const problems = [];
+  for (const [name, required, excluded] of [[CI_JOB, CI_CHECK_STEP, CI_RUNNER_STEP], [CI_NODE_JOB, CI_RUNNER_STEP, CI_CHECK_STEP]]) {
+    const job = workflowJob(lines, name);
+    if (job.problem) {
+      problems.push(job.problem);
+      continue;
+    }
+    const steps = job.lines.map(line => line.trim());
+    if (!steps.includes(required)) problems.push(`${CI_WORKFLOW} job ${name}: missing the step \`${required}\``);
+    if (steps.includes(excluded)) problems.push(`${CI_WORKFLOW} job ${name}: must not run the step \`${excluded}\``);
+    problems.push(...strategyProblems(name, job.lines));
+    for (const line of steps.filter(line => CI_UNSAFE_KEY.test(line))) {
+      problems.push(`${CI_WORKFLOW} job ${name}: \`${line}\` can skip a step or let it fail without failing the job`);
+    }
   }
   return problems;
 }
 
-/** The checker's own problems plus the workflow wiring problems of the same tree. */
+/** The checker's own problems plus the lane partition and workflow wiring problems of the same tree. */
 export function checkRepository(root, options) {
   const { entries, problems } = checkTestIsolation(root, options);
   const canonical = nodeEntries(root).entries;
   for (const path of REQUIRED_NODE_TESTS) {
     if (!canonical.includes(path)) problems.push(`${path}: missing required Node test entry`);
   }
+  problems.push(...lanePartitionProblems(canonical));
   const workflow = join(root, CI_WORKFLOW);
   problems.push(...(existsSync(workflow) ? ciWiringProblems(readFileSync(workflow, "utf8")) : [`${CI_WORKFLOW}: missing`]));
   return { entries, problems };

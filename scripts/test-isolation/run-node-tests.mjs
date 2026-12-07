@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { nodeEntries } from "./check.mjs";
+import { laneEntries, nodeEntries } from "./check.mjs";
 import { NODE_CI_EXCEPTIONS } from "./node-ci-exceptions.mjs";
 
 const REPORTER = fileURLToPath(new URL("./node-reporter.mjs", import.meta.url));
@@ -16,7 +16,10 @@ export function entryProblem(path, row, exempt) {
   return undefined;
 }
 
-export function runNodeEntries(root, entries, exceptions = NODE_CI_EXCEPTIONS, { stderr = "inherit" } = {}) {
+// `entries` is the whole canonical inventory: the exception table is validated
+// against all of it before a lane narrows the run, so an exception for a file
+// in another lane stays valid and one for no canonical file fails every lane.
+export function runNodeEntries(root, entries, exceptions = NODE_CI_EXCEPTIONS, { stderr = "inherit", lane, laneConfig } = {}) {
   root = realpathSync(root);
   const problems = [];
   const exempt = new Set();
@@ -31,6 +34,11 @@ export function runNodeEntries(root, entries, exceptions = NODE_CI_EXCEPTIONS, {
     } else exempt.add(path);
   }
   if (!entries.length) problems.push("no canonical Node test entries");
+  if (lane !== undefined) {
+    const selected = laneEntries(entries, lane, laneConfig);
+    problems.push(...selected.problems);
+    entries = selected.entries;
+  }
   if (problems.length) return problems;
   const absolute = entries.map(path => resolve(root, path));
   const env = { ...process.env };
@@ -68,9 +76,18 @@ export function runNodeEntries(root, entries, exceptions = NODE_CI_EXCEPTIONS, {
   return problems;
 }
 
+/** The CLI: every canonical entry, or with `--lane <lane>` only that lane's. */
+export function runCli(root, args, options) {
+  if (args.length !== 0 && (args.length !== 2 || args[0] !== "--lane")) {
+    return ["usage: run-node-tests.mjs [--lane <lane>]"];
+  }
+  const { entries, problems } = nodeEntries(root);
+  if (!problems.length) problems.push(...runNodeEntries(root, entries, undefined, { ...options, lane: args[1] }));
+  return problems;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { entries, problems } = nodeEntries(ROOT);
-  if (!problems.length) problems.push(...runNodeEntries(ROOT, entries));
+  const problems = runCli(ROOT, process.argv.slice(2));
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length ? 1 : 0;
 }

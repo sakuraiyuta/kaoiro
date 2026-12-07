@@ -124,9 +124,35 @@ jobs:
   # tools and outbound network. The checker lists each Vitest suite with the
   # package's own Vitest, so it needs the dependencies and what the accepted
   # test scripts build first (wrapper, including antigravity and grok, and runner).
+  # This job is the one repository observation; test-isolation-node runs the
+  # canonical Node entries in the lanes check.mjs declares (issue #1455).
   test-isolation:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C dashboard install --frozen-lockfile
+      - run: pnpm -C wrapper build
+      - run: pnpm -C runner build
+      - run: node scripts/test-isolation/check.mjs
+
+  test-isolation-node:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [recovery-property, rest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -149,8 +175,7 @@ jobs:
       - run: pnpm -C dashboard install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner build
-      - run: node scripts/test-isolation/check.mjs
-      - run: node scripts/test-isolation/run-node-tests.mjs
+      - run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}
 
   # scripts/generate-icons.py:43 declares Python 3.12.3/Pillow 10.2.0/zlib
   # 1.3; lines 51-52 reject other Pillow majors. Ubuntu 26.04 ships Pillow
