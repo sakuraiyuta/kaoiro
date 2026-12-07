@@ -1,13 +1,13 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// Regression test for issue #134: inter_agent.ts's error-code tables
+// Regression test for issue #130: inter_agent.ts's error-code tables
 // (ERROR_CODE_GUIDANCE / ERROR_CODE_MESSAGE) and
 // docs/reference/inter-agent/errors.md's "Error codes (initial set)" table
 // are both hand-written (the code side is a wire-notice template, the docs
 // side is spec prose for readers — translating one into the other
 // mechanically would not read naturally on either end, so nothing
 // generates one from the other). What DOES need to stay in sync is the SET
-// OF CODES: a code added to only one side is exactly the drift #131's
-// review warned about (#134). This test is that sync check; it rides the
+// OF CODES: a code added to only one side is exactly the drift #127's
+// review warned about (#130). This test is that sync check; it rides the
 // existing `pnpm test` step in `.github/workflows/ci.yml`'s `wrapper` job,
 // so no new CI job or script was added.
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ import {
 // which pnpm --filter then runs from this package's own directory
 // (wrapper/agent-common) — a cwd-relative path happens to also resolve
 // correctly there today, but anchoring to the test file's own location
-// means it stays correct even if that invocation ever changes (issue #170
+// means it stays correct even if that invocation ever changes (issue #160
 // already had a "passed locally, broke in CI" gap from an unverified
 // environment difference).
 const SPEC_PATH = path.resolve(
@@ -44,7 +44,7 @@ function extractDocsErrorCodes(markdown: string): string[] {
   if (startIdx === -1) {
     throw new Error(
       `${SPEC_PATH}: could not find the "${SECTION_HEADING}" heading — ` +
-        "has the section been renamed or removed? (issue #134 sync check " +
+        "has the section been renamed or removed? (issue #130 sync check " +
         "in inter_agent_docs_sync.test.ts needs updating to match)",
     );
   }
@@ -62,7 +62,7 @@ function extractDocsErrorCodes(markdown: string): string[] {
   return codes;
 }
 
-/** Floor, not an exact count (あお review, issue #134): a legitimate new
+/** Floor, not an exact count (あお review, issue #130): a legitimate new
  *  error code raises the real count above this without needing a bump
  *  here. What this guards against is extraction silently returning an
  *  empty (or near-empty) list — the docs table's format changed, the
@@ -74,7 +74,7 @@ function extractDocsErrorCodes(markdown: string): string[] {
  *  only if codes are legitimately removed. */
 const MIN_EXPECTED_DOCS_CODES = 6;
 
-describe("inter-agent error-code table sync (issue #134)", () => {
+describe("inter-agent error-code table sync (issue #130)", () => {
   it("docs の \"Error codes (initial set)\" 表から抽出ロジックが想定件数以上のコードを拾える(抽出経路そのものの健全性)", () => {
     const markdown = readFileSync(SPEC_PATH, "utf-8");
     const docsCodes = extractDocsErrorCodes(markdown);

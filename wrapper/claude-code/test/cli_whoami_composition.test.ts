@@ -17,7 +17,7 @@ const config: WrapperConfig = {
   server_url: "ws://localhost:4000/wrapper",
 };
 
-describe("Claude CLI whoami composition (issue #254)", () => {
+describe("Claude CLI whoami composition (issue #244)", () => {
   it("announces fresh idle before starting the optional account probe", async () => {
     const order: string[] = [];
     const link = { deliveryModes: () => undefined,

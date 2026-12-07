@@ -76,7 +76,7 @@ const sdk0284OfflineFallbackModelInfo = JSON.parse(
 ) as ModelInfo[];
 
 describe("initialStatusExt", () => {
-  it("initial idle に engine と capabilities を stamp する (#107)", () => {
+  it("initial idle に engine と capabilities を stamp する (#104)", () => {
     const initial = makeStateChange(
       config,
       "idle",
@@ -130,7 +130,7 @@ describe("explicit engine executable", () => {
   });
 });
 
-describe("AgentHost whoami effective projection (#113)", () => {
+describe("AgentHost whoami effective projection (#109)", () => {
   it.each([undefined, "", "1", "legacy"])("marks SDK child env and filters CODEX_HOME with inherited marker %s", async marker => {
     let seen: NodeJS.ProcessEnv | undefined;
     const inherited = { CODEX_HOME: "/tmp/fuji464-hostile", FUJI464_KEEP: "yes",
@@ -171,7 +171,7 @@ describe("AgentHost whoami effective projection (#113)", () => {
     expect(host.statusSnapshot()).not.toHaveProperty("network_access");
   });
 
-  // phase-28 A2 (#168): 自分の context を whoami で見られるようにする。
+  // phase-28 A2 (#158): 自分の context を whoami で見られるようにする。
   it("context 未取得なら key ごと省略する (absent = unknown)", () => {
     const host = new AgentHost(config, { onState: () => {} });
     expect(host.statusSnapshot()).not.toHaveProperty("context");
@@ -203,7 +203,7 @@ describe("AgentHost whoami effective projection (#113)", () => {
     });
   });
 
-  // issue #254: 自分の rate limit を自分で観測できるようにする。list_agents
+  // issue #244: 自分の rate limit を自分で観測できるようにする。list_agents
   // は呼び出し元を除外するので、ここが唯一の自己観測点になる。
   it("rate_limits 未報告なら key ごと省略する (absent = unknown)", () => {
     const host = new AgentHost(config, { onState: () => {} });
@@ -746,7 +746,7 @@ describe("AgentHost — query injection", () => {
     expect(res?.payload).toMatchObject({ text: "done!" });
   });
 
-  // phase-28 A1 (#168). Message order mirrors Track S's measurement.
+  // phase-28 A1 (#158). Message order mirrors Track S's measurement.
   it("compact の一連イベントを kind=system の log として中継する", async () => {
     const logs: Envelope[] = [];
     const host = new AgentHost(config, {
@@ -788,7 +788,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("compact_boundary は context refresh を kick する (#168)", async () => {
+  it("compact_boundary は context refresh を kick する (#158)", async () => {
     const getContextUsage = vi.fn(async () => ({
       totalTokens: 9000,
       maxTokens: 200000,
@@ -971,7 +971,7 @@ describe("AgentHost — query injection", () => {
     expect(ctxOf(envs.at(-1) as Envelope)).toBeUndefined();
   });
 
-  // phase-28 B1 (#168 P3): 閾値超過を epoch あたり 1 回だけ agent へ通知する。
+  // phase-28 B1 (#158 P3): 閾値超過を epoch あたり 1 回だけ agent へ通知する。
   // 注入は instruction queue 経由なので、SDK には user turn として現れる。
   function contextQueryFn(
     usages: { totalTokens: number; maxTokens: number; percentage: number }[],
@@ -1091,7 +1091,7 @@ describe("AgentHost — query injection", () => {
     await observedAfterLatch.promise;
   });
 
-  it("閾値超過で raw 窓比と作業予算比を 1 回だけ注入する (B1/#264)", async () => {
+  it("閾値超過で raw 窓比と作業予算比を 1 回だけ注入する (B1/#254)", async () => {
     const { queryFn, injected } = contextQueryFn(
       [
         { totalTokens: 150000, maxTokens: 200000, percentage: 75 },
@@ -1495,7 +1495,7 @@ describe("AgentHost — query injection", () => {
     const injected: string[] = [];
     const queryFn = makeQueryFn((args: QueryArgs) => {
       async function* gen(): AsyncGenerator<SDKMessage, void> {
-        // Drive a terminal result for EACH input. This matters after #246:
+        // Drive a terminal result for EACH input. This matters after #236:
         // the host intentionally refuses to yield the next input before the
         // current turn's result, so a fake stream that only consumes input
         // without ever ending a turn would be an invalid test model.
@@ -2287,7 +2287,7 @@ describe("AgentHost — query injection", () => {
     expect(res?.ext).toEqual({});
   });
 
-  it("error result は payload に is_error / error_subtype / error_detail を relay (issue #127)", async () => {
+  it("error result は payload に is_error / error_subtype / error_detail を relay (issue #123)", async () => {
     const logs: Envelope[] = [];
     const host = new AgentHost(config, {
       onState: () => {},
@@ -2503,7 +2503,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("error result は onTurnEnd に conversationIds=[](未タグ) + terminal_reason/error_detail を渡す (issue #131)", async () => {
+  it("error result は onTurnEnd に conversationIds=[](未タグ) + terminal_reason/error_detail を渡す (issue #127)", async () => {
     const turnEnds: {
       turnToken?: string;
       conversationIds: readonly string[];
@@ -2529,7 +2529,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("success result は onTurnEnd に conversationIds のみ(error無し)で渡す (issue #131)", async () => {
+  it("success result は onTurnEnd に conversationIds のみ(error無し)で渡す (issue #127)", async () => {
     const turnEnds: unknown[] = [];
     const host = new AgentHost(config, {
       onState: () => {},
@@ -2541,7 +2541,7 @@ describe("AgentHost — query injection", () => {
     expect(turnEnds).toEqual([{ conversationIds: [] }]);
   });
 
-  it("並存する複数 inter-agent injection は各ターンの conversationIds だけを解決する (issue #131 must-fix 1)", async () => {
+  it("並存する複数 inter-agent injection は各ターンの conversationIds だけを解決する (issue #127 must-fix 1)", async () => {
     const turnEnds: {
       turnToken?: string;
       conversationIds: readonly string[];
@@ -2591,7 +2591,7 @@ describe("AgentHost — query injection", () => {
     expect(new Set(turnEnds.map((entry) => entry.turnToken)).size).toBe(2);
   });
 
-  it("1回の send() に複数 cid を渡すと1ターンとして onTurnEnd に全件まとめて渡す (issue #221 段階3, 合流turn)", async () => {
+  it("1回の send() に複数 cid を渡すと1ターンとして onTurnEnd に全件まとめて渡す (issue #211 段階3, 合流turn)", async () => {
     const turnEnds: {
       turnToken?: string;
       conversationIds: readonly string[];
@@ -2629,7 +2629,7 @@ describe("AgentHost — query injection", () => {
     expect(turnEnds[0]?.turnToken).toEqual(expect.any(String));
   });
 
-  it("issue #246 negative control: SDK の eager pull で B を A の result 前に受け取らない", async () => {
+  it("issue #236 negative control: SDK の eager pull で B を A の result 前に受け取らない", async () => {
     const turnEnds: {
       turnToken?: string;
       conversationIds: readonly string[];
@@ -2676,7 +2676,7 @@ describe("AgentHost — query injection", () => {
     expect(new Set(turnEnds.map((entry) => entry.turnToken)).size).toBe(2);
   });
 
-  it("issue #246: IA(A) → operator → IA(B) は token と CID を各 turn に正確に保つ", async () => {
+  it("issue #236: IA(A) → operator → IA(B) は token と CID を各 turn に正確に保つ", async () => {
     const turnEnds: {
       turnToken?: string;
       conversationIds: readonly string[];
@@ -2710,7 +2710,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("issue #246: conversation_reset 単体は barrier を開かず後続 ResultMessage が A を終端する", async () => {
+  it("issue #236: conversation_reset 単体は barrier を開かず後続 ResultMessage が A を終端する", async () => {
     const turnEnds: unknown[] = [];
     const queryFn = makeQueryFn((args: QueryArgs) => {
       async function* gen(): AsyncGenerator<SDKMessage, void> {
@@ -2746,7 +2746,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("issue #246: interrupt ACK 後の buffered A result まで B を yield せず token を保つ", async () => {
+  it("issue #236: interrupt ACK 後の buffered A result まで B を yield せず token を保つ", async () => {
     const turnEnds: unknown[] = [];
     let armed!: () => void;
     const armedPromise = new Promise<void>((resolve) => {
@@ -2795,7 +2795,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("issue #246: stream EOF は active と未 yield queue の全 token を一度ずつ終端する", async () => {
+  it("issue #236: stream EOF は active と未 yield queue の全 token を一度ずつ終端する", async () => {
     const turnEnds: unknown[] = [];
     let armed!: () => void;
     const armedPromise = new Promise<void>((resolve) => {
@@ -2850,7 +2850,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("issue #246: close は drain 中 turn の token を消さず late result で終端する", async () => {
+  it("issue #236: close は drain 中 turn の token を消さず late result で終端する", async () => {
     const turnEnds: unknown[] = [];
     let armed!: () => void;
     const armedPromise = new Promise<void>((resolve) => {
@@ -2887,7 +2887,7 @@ describe("AgentHost — query injection", () => {
     ]);
   });
 
-  it("issue #248: watchdog は queue 追加ではなく SDK input yield で開始し、実 SDK frame だけを progress として渡す", async () => {
+  it("issue #238: watchdog は queue 追加ではなく SDK input yield で開始し、実 SDK frame だけを progress として渡す", async () => {
     const starts: string[] = [];
     const progress: string[] = [];
     let allowInputPull!: () => void;
@@ -2934,7 +2934,7 @@ describe("AgentHost — query injection", () => {
     expect(progress).toEqual(["watch-a", "watch-a", "watch-a"]);
   });
 
-  it("issue #248: watchdog fail-stop は active token を未確定のまま保持し、未開始 queue だけを exact cancellation する", async () => {
+  it("issue #238: watchdog fail-stop は active token を未確定のまま保持し、未開始 queue だけを exact cancellation する", async () => {
     const turnEnds: unknown[] = [];
     const failStops: unknown[] = [];
     const states: string[] = [];
@@ -3132,7 +3132,7 @@ describe("AgentHost — query injection", () => {
     ).not.toHaveProperty("utilization");
   });
 
-  it("sparse な rate_limit_event を /usage の5h・7day利用率で補完する (#164)", async () => {
+  it("sparse な rate_limit_event を /usage の5h・7day利用率で補完する (#154)", async () => {
     const envs: Envelope[] = [];
     const ratesPublished = deferred<void>();
     const queryFn = makeQueryFn(() => {
@@ -3454,7 +3454,7 @@ describe("AgentHost — query injection", () => {
     ).toBe(true);
   });
 
-  it("getContextUsage を version 付き ext.context / context_budget / ext.model として付与する (#16/#264)", async () => {
+  it("getContextUsage を version 付き ext.context / context_budget / ext.model として付与する (#16/#254)", async () => {
     const envs: Envelope[] = [];
     const usage = {
       totalTokens: 50,
@@ -3498,7 +3498,7 @@ describe("AgentHost — query injection", () => {
     expect(withCtx?.version).toBe("0");
   });
 
-  it("設定した作業予算率で context_budget の分母を切替える (#264)", async () => {
+  it("設定した作業予算率で context_budget の分母を切替える (#254)", async () => {
     const envs: Envelope[] = [];
     const queryFn = makeQueryFn(() => {
       async function* gen(): AsyncGenerator<SDKMessage, void> {
@@ -4077,14 +4077,14 @@ describe("AgentHost — query injection", () => {
   });
 });
 
-// issue #180 (ADR-0019 F2-F4, ADR-0047, ADR-0048): task_started/
+// issue #170 (ADR-0019 F2-F4, ADR-0047, ADR-0048): task_started/
 // task_progress/task_notification -> a `task` envelope via onTask, kept
 // independent of state_change/KaoiroState. Real field shapes captured
 // against @anthropic-ai/claude-agent-sdk@0.3.220 (see adapter.test.ts's
 // sdkMessageToTask suite for the pure-mapper-level coverage); this suite
 // covers host.ts's stateful task_type backfill / throttle / fail-visible
 // warn layered on top.
-describe("AgentHost — subagent/workflow task envelopes (issue #180)", () => {
+describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
   const taskStarted = (
     taskId: string,
     extra: Record<string, unknown> = {},
@@ -4855,7 +4855,7 @@ describe("AgentHost — permission", () => {
   });
 });
 
-describe("AgentHost — send_to_agent auto-allow (issue #175, ADR-0044 F2 追補)", () => {
+describe("AgentHost — send_to_agent auto-allow (issue #165, ADR-0044 F2 追補)", () => {
   it("interAgentAutoAllow が true を返す (conversation_id, to) は decidePermission を経由せず allow する", async () => {
     let decideCalled = false;
     const states: string[] = [];
@@ -4938,7 +4938,7 @@ describe("AgentHost — send_to_agent auto-allow (issue #175, ADR-0044 F2 追補
   });
 
   it(
-    "issue #175 review round 3 (ふじ M2): 同一 conversation_id でも to が " +
+    "issue #165 review round 3 (ふじ M2): 同一 conversation_id でも to が " +
       "異なれば decidePermission を経由する (unknown_agent reject 後の to " +
       "差し替えが dialog を飛ばさない)",
     async () => {
@@ -5800,7 +5800,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     await running;
   });
 
-  it("run 前の model/effort choice を first Query Options へ保持する (#110)", async () => {
+  it("run 前の model/effort choice を first Query Options へ保持する (#107)", async () => {
     const envs: Envelope[] = [];
     let seenOptions: Options | undefined;
     const host = new AgentHost(richEffortConfig, {
@@ -5837,7 +5837,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     });
   });
 
-  it("idle run 後の first-turn 前 choice も Query生成まで buffer する (#110)", async () => {
+  it("idle run 後の first-turn 前 choice も Query生成まで buffer する (#107)", async () => {
     let seenOptions: Options | undefined;
     let queryCreated = false;
     const host = new AgentHost(richEffortConfig, {
@@ -5867,7 +5867,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     });
   });
 
-  it("idle Query待機は first turn 前の close で終了する (#110)", async () => {
+  it("idle Query待機は first turn 前の close で終了する (#107)", async () => {
     const queryFn = vi.fn(scriptedQuery([]));
     const host = new AgentHost(config, {
       onState: () => {},
@@ -5882,7 +5882,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     expect(queryFn).not.toHaveBeenCalled();
   });
 
-  it("run 前は account default の effort を model choice より先に選べる (#110)", async () => {
+  it("run 前は account default の effort を model choice より先に選べる (#107)", async () => {
     let seenOptions: Options | undefined;
     const host = new AgentHost(richEffortConfig, {
       onState: () => {},
@@ -5932,7 +5932,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     ]);
   });
 
-  it("明示 startup effort/source を ext と SDK Options に反映する (#108)", async () => {
+  it("明示 startup effort/source を ext と SDK Options に反映する (#105)", async () => {
     const envs: Envelope[] = [];
     let seenOptions: Options | undefined;
     const host = new AgentHost(config, {
@@ -6480,7 +6480,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     await done;
   });
 
-  it("SDK が maxTokens=0 を返しても context_budget の分母を 1 token に保つ (#264)", async () => {
+  it("SDK が maxTokens=0 を返しても context_budget の分母を 1 token に保つ (#254)", async () => {
     const envs: Envelope[] = [];
     const queryFn = makeQueryFn(() => {
       async function* gen(): AsyncGenerator<SDKMessage, void> {
@@ -7327,7 +7327,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
   });
 });
 
-describe("AgentHost — display_name rename (issue #197 段階3, revised issue #219 D19/D23)", () => {
+describe("AgentHost — display_name rename (issue #187 段階3, revised issue #209 D19/D23)", () => {
   // A FRESH object per call, NOT a shared const — `renameDisplayName`
   // reassigns `#config.display_name`, and `AgentHost` holds the SAME
   // object reference it was constructed with (no clone). A single const
@@ -7359,7 +7359,7 @@ describe("AgentHost — display_name rename (issue #197 段階3, revised issue #
     host.renameDisplayName("P(改名)", 1);
 
     expect(envs.at(-1)?.display_name).toBe("P(改名)");
-    // persona (canonical) は issue #219 D19 のとおり rename では一切
+    // persona (canonical) は issue #209 D19 のとおり rename では一切
     // 変わらない — id / name / sprite_set すべて。
     expect(envs.at(-1)?.persona).toEqual({
       id: "p",
@@ -7383,7 +7383,7 @@ describe("AgentHost — display_name rename (issue #197 段階3, revised issue #
     expect(envs).toHaveLength(1);
 
     // revision 2 が既に適用済みなので、同revisionの再送 (join直後syncと
-    // live relayが重複到達した場合など、issue #219 D22 の dual-emit も
+    // live relayが重複到達した場合など、issue #209 D22 の dual-emit も
     // 同型) も、より古いrevisionの遅延到着 (D15: 2つのrename_agentが
     // ブロードキャスト順序を入れ替えて到着) も両方無視される。
     host.renameDisplayName("同revision再送", 2);
@@ -8027,7 +8027,7 @@ describe("AgentHost — ファイルアップロード (ADR-0025)", () => {
     });
   });
 
-  it("issue #246: attachment render 中に close された send は queue に入らず reject する", async () => {
+  it("issue #236: attachment render 中に close された send は queue に入らず reject する", async () => {
     let renderStarted!: () => void;
     const rendering = new Promise<void>((resolve) => {
       renderStarted = resolve;

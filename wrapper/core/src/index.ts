@@ -6,6 +6,7 @@ export { CliUsageError, parseCliArgs } from "./args.js";
 export { registerSelfEntry, selfCommand } from "./self_command.js";
 export {
   ConfigError,
+  MODEL_SOURCES,
   PERMISSION_MODES,
   loadConfig,
   parseConfig,
@@ -45,6 +46,7 @@ export type {
   ClaudeSchedulerSetting,
 } from "./claude_scheduler.js";
 export {
+  isWrapperBuildIdentityValid,
   isWrapperBuildInfoConsistent,
   loadWrapperBuildInfo,
   normalizeWrapperBuildInfo,
@@ -74,8 +76,17 @@ export {
   ServerLink,
   PermissionSyncTimeoutError,
   PERMISSION_SYNC_TIMEOUT_MS,
+  PERMISSION_APPROVALS,
+  PERMISSION_ENFORCEMENTS,
+  PERMISSION_SANDBOXES,
   chunkReplayIaItems,
+  deliveryModesFrom,
+  deliveryStatusFrom,
   hydrationVerdictFrom,
+  projectContext,
+  projectRateLimits,
+  roomFrom,
+  validDisplayNameOrNull,
 } from "./transport.js";
 export type {
   AttachOpenMessage,

@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// phase-28 B2 (#168) — request_compact tool.
+// phase-28 B2 (#158) — request_compact tool.
 //
 // Scope note: the operator approval itself is NOT exercised here. The tool is
 // gated by its ABSENCE from cli.ts's auto-allow default, which makes the SDK

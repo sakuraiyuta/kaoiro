@@ -33,7 +33,7 @@ function inbound(peer: string, conversationId: string, turnNumber: number): Enve
   };
 }
 
-describe("InterAgentTurnCoordinator (issue #246)", () => {
+describe("InterAgentTurnCoordinator (issue #236)", () => {
   it("keeps T's same-CID obligation while folded y needs a recovery ticket", async () => {
     const coordinator = new InterAgentTurnCoordinator({ onDispatch: () => {}, createTurnToken: () => "T" });
     const old = inbound("peer", "same-cid", 1);
@@ -332,7 +332,7 @@ describe("InterAgentTurnCoordinator (issue #246)", () => {
     );
   });
 
-  it("issue #248: watchdog fail-stop は started token を未確定のまま残し、未開始の coordinator work だけを凍結する", () => {
+  it("issue #238: watchdog fail-stop は started token を未確定のまま残し、未開始の coordinator work だけを凍結する", () => {
     const dispatched: string[] = [];
     let sequence = 0;
     const coordinator = new InterAgentTurnCoordinator({
@@ -369,7 +369,7 @@ describe("InterAgentTurnCoordinator (issue #246)", () => {
     );
   });
 
-  it("issue #248: active token が不明なら dispatched / pending を全凍結し、古い token は全て stale になる", () => {
+  it("issue #238: active token が不明なら dispatched / pending を全凍結し、古い token は全て stale になる", () => {
     const dispatched: string[] = [];
     let sequence = 0;
     const coordinator = new InterAgentTurnCoordinator({

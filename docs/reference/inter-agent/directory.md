@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-02
+last_updated: 2026-12-07
 ---
 
 # Peer directory
@@ -392,6 +392,16 @@ Claude-compatible fields. Omit fields the SDK or rollout has not reported
 instead of filling stale or inferred values. Unlike these local fields,
 `display_name` observes the server directory and `inter_agent_delivery` observes
 a server ledger; neither is guaranteed on every call.
+
+The result passes through the self allow-list of
+[ADR-0021](../../adr/0021-role-information-disclosure-policy.md) F6-9; any
+other key, at any level, is omitted. `display_name`, `room`,
+`inter_agent_delivery`, `inter_agent_reply_basis` and `delivery_modes` come only
+from their providers: when a provider is missing or fails, the key is omitted,
+never filled from a local value. `delivery_modes` is `{early, yield,
+stage_reports}`, `legacy` or `pending`. Antigravity omits `model` while it is the
+engine default, and reports `permission` / `network_access` only from the
+observation applied to its current session.
 
 `context` (phase-28 A2, [#158](https://github.com/sakuraiyuta/kaoiro/issues/158))
 returns `{used_tokens, max_tokens, used_percentage}`. Its `DirectoryContext`

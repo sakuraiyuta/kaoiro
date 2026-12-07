@@ -79,7 +79,7 @@ describe("computeResumeDrift", () => {
   });
 });
 
-describe("EffectiveStatusSnapshot projection (#113)", () => {
+describe("EffectiveStatusSnapshot projection (#109)", () => {
   const snapshot = {
     engine: "codex" as const,
     resolved: {

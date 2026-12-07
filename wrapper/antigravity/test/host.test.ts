@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyInterAgentError, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
+import { InterAgentTool, classifyInterAgentError, type Envelope, type WhoamiSnapshot, type WrapperConfig } from "@kaoiro/agent-common";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { nonInteractiveToolEnv } from "../src/tool_child_env.js";
 import { createTestHost, fakeHookList, hookGroups, type FakeAgy, type TestHost } from "./acp_fake.js";
@@ -2315,5 +2315,81 @@ describe("AntigravityHost over ACP: a call first seen after the stop latched (4.
       call: { fault: "unobserved_tool", status: "open", hook: "none", stoppedWhileOpen: false },
     }]);
     expect(r.ends[0]!.error).toEqual({ reason: "interrupted" });
+  });
+});
+
+// Issue #222 F3, inventory row A1: whoami shows only the observation applied
+// to the current session, never the declared values.
+describe("AntigravityHost self view through whoami (issue #222 A1)", () => {
+  async function whoamiOf(r: Recorded): Promise<Record<string, any>> {
+    const tool = new InterAgentTool({
+      config: config(),
+      getState: () => "idle",
+      send: () => {},
+      getWhoami: () => ({ agent_id: "a1", persona: { id: "p", name: "P", sprite_set: "p" }, state: "idle",
+        ...r.test.host.statusSnapshot() }) as WhoamiSnapshot,
+    });
+    return JSON.parse((await tool.whoami()).content[0]!.text) as Record<string, any>;
+  }
+
+  async function appliedToCurrentSession() {
+    const switched = switching();
+    const { r, control } = switched;
+    const requested = { sandbox: "danger-full-access", network_access: true, approval: "never" } as const;
+    await r.test.host.setPermission({ revision: 3, requested });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(control()).toMatchObject({ status: "applied", effective: { session_id: "session-1" } });
+    return { ...switched, requested };
+  }
+
+  it("shows the observation applied to the current session", async () => {
+    const { r, control } = await appliedToCurrentSession();
+    const self = await whoamiOf(r);
+    expect(self.session_id).toBe("session-1");
+    expect(self.permission).toEqual(control().effective.permission);
+    expect(self.network_access).toBe(control().effective.network_access);
+  });
+
+  it("omits both for an applied observation of another session", async () => {
+    const { r, requested, control } = await appliedToCurrentSession();
+    const effective = { ...control().effective, revision: 4, session_id: "other-session" };
+    r.test.host.applyPermissionSync({
+      version: "0", next: { revision: 4, requested },
+      control: { ...control(), revision: 4, status: "applied", effective },
+    } as never);
+    const self = await whoamiOf(r);
+    expect(self.session_id).toBe("session-1");
+    expect(self).not.toHaveProperty("permission");
+    expect(self).not.toHaveProperty("network_access");
+  });
+
+  for (const status of ["pending", "failed"] as const) {
+    it(`omits both for a ${status} control carrying an observation of the current session`, async () => {
+      const { r, requested, control } = await appliedToCurrentSession();
+      const effective = { ...control().effective, revision: 4 };
+      const { effective: _applied, ...rest } = control();
+      r.test.host.applyPermissionSync({
+        version: "0", next: { revision: 4, requested },
+        control: { ...rest, revision: 4, status, effective, ...(status === "failed" ? { reason: "restart_failed" } : {}) },
+      } as never);
+      expect(control()).toMatchObject({ status, effective: { session_id: "session-1" } });
+      const self = await whoamiOf(r);
+      expect(self.session_id).toBe("session-1");
+      expect(self).not.toHaveProperty("permission");
+      expect(self).not.toHaveProperty("network_access");
+    });
+  }
+
+  it("omits both without an observation, although the ext declares them", async () => {
+    const { r } = switching();
+    expect(r.test.host.statusExtSnapshot()).toMatchObject({ permission: { enforcement: "advisory" } });
+    const self = await whoamiOf(r);
+    expect(self).not.toHaveProperty("permission");
+    expect(self).not.toHaveProperty("network_access");
+    expect(self).not.toHaveProperty("session_capabilities");
+    expect(self).not.toHaveProperty("models");
   });
 });

@@ -73,7 +73,7 @@ describe("resolveCodexSources (phase-23 P1 pair-aware, 藤 R3 unit)", () => {
   });
 });
 
-describe("applyEnvDefaultModel (issue #197 段階3, ふじ MF-1 レビュー指摘)", () => {
+describe("applyEnvDefaultModel (issue #187 段階3, ふじ MF-1 レビュー指摘)", () => {
   it("config.model 未設定 + env 設定済みなら同一オブジェクトを in-place で書き換える", () => {
     const config: WrapperConfig = { ...baseConfig };
     applyEnvDefaultModel(config, "gpt-5.4-mini");
@@ -100,7 +100,7 @@ describe("applyEnvDefaultModel (issue #197 段階3, ふじ MF-1 レビュー指�
   // makeLog 側は clone 前の元 config を使っていたため rename が
   // 一切見えなかった (env-default が効いた場合に限り分裂する、という
   // ふじ指摘のシナリオそのもの)。
-  it("rename 後、CodexHost と別の producer (makeLog) が同じ新しい display_name を見る (MF-1 再発防止、issue #219 D19 で display_name へ改訂)", () => {
+  it("rename 後、CodexHost と別の producer (makeLog) が同じ新しい display_name を見る (MF-1 再発防止、issue #209 D19 で display_name へ改訂)", () => {
     const config: WrapperConfig = { ...baseConfig };
     applyEnvDefaultModel(config, "gpt-5.4-mini");
     expect(config.model).toBe("gpt-5.4-mini");

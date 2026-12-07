@@ -92,6 +92,29 @@ describe("directory replies reach the tools only through the parser", () => {
     }]);
   });
 
+  // Issue #222 AC5: the self and peer allow-lists are independent; the same
+  // self-only values reach whoami and never a list_agents row.
+  it("keeps self-only values in whoami and out of list_agents", async () => {
+    const selfOnly = { cwd: "/work", session_id: "session-1", permission_mode: "default" };
+    replies.set("directory_request", {
+      agents: [{ agent_id: "peer.1", persona, state: "idle", ...selfOnly }],
+      users: [],
+    });
+    const link = new ServerLink(config.server_url, config.agent_id, { personaId: "ao" }, () => new TestSocket() as never);
+    const tool = new InterAgentTool({
+      config,
+      getState: () => "idle",
+      send: () => {},
+      requestDirectory: () => link.requestDirectory(),
+      getWhoami: () => ({ agent_id: config.agent_id, persona, state: "idle", ...selfOnly }),
+    });
+
+    const { agents } = JSON.parse((await tool.listAgents()).content[0]!.text) as { agents: Record<string, unknown>[] };
+    expect(agents).toEqual([{ agent_id: "peer.1", persona, state: "idle" }]);
+    const self = JSON.parse((await tool.whoami()).content[0]!.text) as Record<string, unknown>;
+    expect(self).toMatchObject(selfOnly);
+  });
+
   it("whoami returns the rebuilt delivery child", async () => {
     replies.set("delivery_status_request", {
       delivery: { ...ledger, last_uncertain: { ...lastUncertain, extra: "x" } },

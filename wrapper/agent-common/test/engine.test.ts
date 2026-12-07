@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
 import { mergePendingDisplayNameSync } from "../src/engine.js";
 
-describe("mergePendingDisplayNameSync (issue #197 段階3, D15 review follow-up; renamed issue #219 D19/D23)", () => {
+describe("mergePendingDisplayNameSync (issue #187 段階3, D15 review follow-up; renamed issue #209 D19/D23)", () => {
   it("current が undefined なら常に採用する", () => {
     expect(mergePendingDisplayNameSync(undefined, "あお", 1)).toEqual({
       displayName: "あお",

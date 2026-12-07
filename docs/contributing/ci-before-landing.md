@@ -2,7 +2,7 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-11-01
+last_updated: 2026-12-07
 ---
 
 # CI before landing on develop
@@ -56,7 +56,14 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation` job runs the canonical Node entries serially and checks the explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each exception issue remains open and relevant; CI cannot verify tracker state.
+The `test-isolation` job runs the canonical Node entries serially and checks
+the explicit exceptions in
+`scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
+exception issue remains open and relevant; CI cannot verify tracker state.
+The separate `python-tests` job installs the runner's unpinned `python3-pil`
+package and runs every `scripts/test/*.test.py` file serially with `python3`.
+These Python tests run outside the Node isolation guard and must keep external
+access hermetic through their own fixtures and fakes.
 
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
@@ -74,7 +81,7 @@ The implementation reviewer records this evidence for the reviewed candidate:
 - Workflow event and overall conclusion.
 - Every job in `ci.yml` at that SHA and its conclusion. The current workflow
   declares `wrapper`,
-  `runner`, `test-isolation`, `server`, `dashboard`, and
+  `runner`, `test-isolation`, `python-tests`, `server`, `dashboard`, and
   `server-image`; the workflow file at the candidate SHA is authoritative if
   that list changes.
 - Any native check required by the change, with its target SHA and result.
@@ -128,9 +135,14 @@ evidence.
 
 ## Native checks outside CI
 
-All jobs in `ci.yml` run on the `ubuntu-26.04` runner label. The label pins
-the OS release, while the image version and kernel continue to change; moving
-the label is a deliberate change with its own CI run. The `wrapper` job unloads
+All jobs except `python-tests` in `ci.yml` run on the `ubuntu-26.04` runner
+label; `python-tests` runs on `ubuntu-24.04`. `scripts/generate-icons.py:43`
+declares Python 3.12.3, Pillow 10.2.0 and zlib 1.3 as its supported
+environment; `scripts/generate-icons.py:51-52` rejects other Pillow major
+versions. Ubuntu 26.04 ships Pillow 12.1.1; Noble's `python3-pil` supplies
+10.2.0. Each label pins the OS release, while image versions and kernels
+continue to change; moving a label is a deliberate change with its own CI run.
+The `wrapper` job unloads
 the image's two bwrap AppArmor profiles before the tests, because the confined
 system `bwrap` of that image orphans the codex sandbox after SIGTERM
 ([issue #949](https://github.com/sakuraiyuta/kaoiro/issues/949)); the stock

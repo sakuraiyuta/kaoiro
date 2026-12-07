@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// Regression test for issue #136: notePendingInjection()-registered
+// Regression test for issue #132: notePendingInjection()-registered
 // conversations must not leak forever when the injection itself never
 // reaches the SDK queue (host.send() rejects, e.g. MAX_QUEUED_TURNS
 // overflow). Without the fix, cli.ts's onInterAgentMessage .catch() only
@@ -57,7 +57,7 @@ function inboundEnvelope(conversationId: string): Envelope {
  *  ever calling run() — the queue then never drains, matching the
  *  "close 後の send は投げる" test's no-run() simplicity. The next send()
  *  synchronously rejects with the real "agent host input queue is full"
- *  error, the exact failure issue #136 names ("MAX_QUEUED_TURNS 超過等"). */
+ *  error, the exact failure issue #132 names ("MAX_QUEUED_TURNS 超過等"). */
 async function makeFullHost(): Promise<AgentHost> {
   const host = new AgentHost(config, { onState: () => {} });
   for (let i = 0; i < 1000; i++) {
@@ -66,7 +66,7 @@ async function makeFullHost(): Promise<AgentHost> {
   return host;
 }
 
-describe("inter-agent pending injection leak on host.send() failure (issue #136)", () => {
+describe("inter-agent pending injection leak on host.send() failure (issue #132)", () => {
   it("再現: notePendingInjection 後に host.send() が失敗しても、catch が resolveTurnEnd を呼ばなければ pending は残留する", async () => {
     const host = await makeFullHost();
     const tool = new InterAgentTool({
@@ -107,7 +107,7 @@ describe("inter-agent pending injection leak on host.send() failure (issue #136)
 
     tool.notePendingInjection(inboundEnvelope("cnv-fixed"), "test-turn");
 
-    // The issue #136 fix wiring, exactly as applied in both cli.ts files'
+    // The issue #132 fix wiring, exactly as applied in both cli.ts files'
     // onInterAgentMessage .catch() block (see claude-code/src/cli.ts and
     // codex/src/cli.ts).
     const linkSent: Envelope[] = [];

@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-// phase-28 C2 (#168 / ADR-0043) — request_session_reset tool + turn-boundary
+// phase-28 C2 (#158 / ADR-0043) — request_session_reset tool + turn-boundary
 // dispatch.
 //
 // Scope note: the operator approval itself is NOT exercised here, for the same
@@ -256,7 +256,7 @@ describe("SessionResetCoordinator", () => {
     expectNoAssertion(h.notices[0]);
   });
 
-  it("受理後の terminal failure は request_id を照合して確定 failure として通知する (#258)", async () => {
+  it("受理後の terminal failure は request_id を照合して確定 failure として通知する (#248)", async () => {
     const h = harness([{ requestId: "rs-live" }]);
     h.coordinator.reserve("new");
     h.coordinator.onTurnEnd();
@@ -271,7 +271,7 @@ describe("SessionResetCoordinator", () => {
     expect(h.notices[0]).not.toContain("could not be confirmed");
   });
 
-  it("別 request_id の lifecycle failure はこの wrapper へ注入しない (#258)", async () => {
+  it("別 request_id の lifecycle failure はこの wrapper へ注入しない (#248)", async () => {
     const h = harness([{ requestId: "rs-live" }]);
     h.coordinator.reserve("clear");
     h.coordinator.onTurnEnd();
@@ -284,7 +284,7 @@ describe("SessionResetCoordinator", () => {
     expect(h.logs).toEqual([]);
   });
 
-  it("request ok より先着した terminal failure も request_id 照合後に通知する (#258)", async () => {
+  it("request ok より先着した terminal failure も request_id 照合後に通知する (#248)", async () => {
     let accept!: (value: SessionResetAccepted) => void;
     const requested = new Promise<SessionResetAccepted>((resolve) => {
       accept = resolve;

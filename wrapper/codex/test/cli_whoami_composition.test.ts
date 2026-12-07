@@ -15,7 +15,7 @@ const config: WrapperConfig = {
   server_url: "ws://localhost:4000/wrapper",
 };
 
-describe("Codex CLI whoami composition (issue #254)", () => {
+describe("Codex CLI whoami composition (issue #244)", () => {
   it("actual entrypoint gives whoami the live host rate-limit snapshot", async () => {
     let hostOptions!: Record<string, unknown>;
     const buildArtifact = JSON.parse(readFileSync(

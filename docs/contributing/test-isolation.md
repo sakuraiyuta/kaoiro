@@ -2,7 +2,7 @@
 title: Test isolation
 description: What a test may not reach on the host, how the shared isolation guard enforces it, and how to add a suite or an opt-in native probe.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-07
 related: [runner-development]
 ---
 
@@ -84,17 +84,31 @@ tool path, fixtures, state transitions and cleanup.
 - The checker observes the default configuration of all ten declared Vitest packages using each package's own vitest list --json command. It requires one project and the selected canary files, including dashboard's jsdom canary. If default setup is missing or does not load the guard, the guard-free canary fails during collection. This observation needs installed dependencies and the wrapper and runner build outputs.
 - The existing package-ownership check remains for Vitest configuration files outside the ten declared packages. Package script text and workflow command strings do not affect ownership. CI still pins the exact checker and self-test lines in the test-isolation job.
 
+- Python test entries under `scripts/test` are named `*.test.py` and call
+  `unittest.main()` (or otherwise exit non-zero when a test fails). They run
+  outside the Node isolation guard, so each test must keep external access
+  hermetic through its own fixtures, fakes, and loopback services.
+
 A first import protects ordinary module evaluation and test code that runs after it. Existing default setup and setupOrder remain the earlier initialization boundary. They do not make config-time code or every mode of an arbitrary configuration part of this guarantee.
 
 ## Running the checks
 
-~~~sh
+Run this block as a script from the repository root; do not paste it into an
+interactive shell.
+
+~~~bash
+set -euo pipefail
 pnpm install --frozen-lockfile
 pnpm -C dashboard install --frozen-lockfile
 pnpm -C wrapper build
 pnpm -C runner build
 node scripts/test-isolation/check.mjs
 node scripts/test-isolation/run-node-tests.mjs
+python_failures=0
+for test in scripts/test/*.test.py; do
+  python3 "$test" || python_failures=1
+done
+exit "$python_failures"
 ~~~
 
 In a shallow checkout, fetch the previous deploy CLI revision before running
@@ -104,11 +118,39 @@ the Node test entries:
 git fetch --no-tags --depth=1 origin "$(cat server/deploy/test-support/previous-cli-revision.txt)"
 ~~~
 
-These are the CI job's steps. The checker prints each problem on stderr and one JSON line, {"entries":N,"problems":N}, on stdout; it exits 0 only with no problems. The test-isolation job runs the checker once against the real repository. Its self-tests cover content selection, first-import enforcement, unsupported acquisition, canary and helper contracts, setupOrder, the checker CLI failure path, and CI wiring. The isolation and child-process-environment suites cover runtime refusals, network rules, permits, and child environment handling through the canonical Node runner. That runner also executes the deploy tests; there is no separate `server-deploy` job. If installation, builds or the checker fail first, deploy results are unavailable and the job fails.
+This block shows the Node steps from `test-isolation` and the Python test loop
+from `python-tests`. Local runs of `generate-icons.test.py` require Pillow
+major version 10. The checker prints each problem on stderr and one JSON line,
+{"entries":N,"problems":N}, on stdout;
+it exits 0 only with no problems. The job runs the checker once against the
+real repository. Its self-tests cover content selection, first-import
+enforcement, unsupported acquisition, canary and helper contracts,
+setupOrder, the checker CLI failure path, and CI wiring. The isolation and
+child-process-environment suites cover runtime refusals, network rules,
+permits, and child environment handling through the canonical Node runner.
+That runner also executes the deploy tests; there is no separate
+`server-deploy` job. If installation, builds or the checker fail first,
+deploy results are unavailable and the job fails.
 
 The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions. The real pre-gate entry must report all six cases as real passing tests; retaining its obsolete exception fails with `stale exception`, and losing activation fails with `no real test ran`.
 
-The job timeout is 15 minutes (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the later 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last). Time the complete integrated job twice on a candidate that changes this workload, and assess headroom from the maximum duration. Do not set `PNPM_MAX_WORKERS` for acceptance to carry over a disposable probe's resource cap.
+The separate `python-tests` job installs the runner's unpinned
+`python3-pil` package on `ubuntu-24.04`, then runs every
+`scripts/test/*.test.py` file serially with `python3`. Each Python test runs
+outside the Node isolation guard and must keep external access hermetic through
+its own fixtures, fakes, and loopback services. The icon generator test calls
+`/usr/bin/python3` directly.
+
+The `test-isolation` job timeout is 15 minutes. The 26 most recent successful
+push-event CI runs on `develop` with a successful `test-isolation` job,
+queried from the Actions API at
+2026-12-07 06:05 UTC, span run 47177630251 (2026-12-03 18:46 UTC) through run
+47755395865 (2026-12-07 05:19 UTC). Their durations range from 551 seconds
+(run 47744112568) to 854 seconds (run 47749419365), leaving 46 seconds below
+the timeout at the maximum. Run the complete job twice when a candidate changes
+its workload to observe run-to-run variability and compare the maximum with
+the budget; a separate Python job does not change this workload. Keep
+`PNPM_MAX_WORKERS` unset for acceptance.
 
 The workflow tests require both the checker and canonical Node runner commands. `checkRepository` requires the isolation, checker and child-process-environment test files to remain canonical entries. The runner alone discovers existing entries and does not enforce that three-file requirement. Its lower bound of one real test per file does not detect partial skips or reductions in case counts. Update the workflow tests together with `ciWiringProblems` in the checker.
 

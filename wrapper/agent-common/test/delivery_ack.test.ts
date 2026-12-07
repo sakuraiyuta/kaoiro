@@ -8,7 +8,7 @@ import {
 } from "../src/delivery_ack.js";
 import type { Envelope } from "../src/types.js";
 
-describe("DeliveryAcknowledger (issue #247)", () => {
+describe("DeliveryAcknowledger (issue #237)", () => {
   it("continues completed turns after the server retires a missing sequence", () => {
     const sent: number[] = [];
     const acknowledgement = new DeliveryAcknowledgement((seq) => sent.push(seq));

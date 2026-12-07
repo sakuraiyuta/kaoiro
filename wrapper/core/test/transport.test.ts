@@ -12,7 +12,7 @@ type PushReceivers = Map<string, (payload: unknown) => void>;
 // `handlers` maps an event to EVERY callback registered for it, not just the
 // last one. Phoenix 1.8.8's Channel.on appends and its trigger invokes all of
 // them; a Map<string, callback> silently collapsed duplicates, which hid a
-// raw `channel.on` added on top of an already-bound event (ふじ #218 レビュー
+// raw `channel.on` added on top of an already-bound event (ふじ #208 レビュー
 // MF-4 — the structural meta-test below could not see it).
 const mock = vi.hoisted(() => ({
   connected: true,
@@ -224,7 +224,7 @@ function emit(event: string, payload: unknown): void {
   for (const handler of bound) handler(payload);
 }
 
-describe("ServerLink — initial envelope sequence (#107)", () => {
+describe("ServerLink — initial envelope sequence (#104)", () => {
   beforeEach(() => {
     mock.handlers.clear();
     mock.lastPush = null;
@@ -252,7 +252,7 @@ describe("ServerLink — initial envelope sequence (#107)", () => {
   });
 });
 
-describe("ServerLink — reconnect active task replay (issue #188)", () => {
+describe("ServerLink — reconnect active task replay (issue #178)", () => {
   beforeEach(() => {
     mock.handlers.clear();
     mock.lastPush = null;
@@ -433,7 +433,7 @@ describe("ServerLink — reconnect active task replay (issue #188)", () => {
   });
 });
 
-describe("ServerLink — join params (phase-27 transition_id, #160)", () => {
+describe("ServerLink — join params (phase-27 transition_id, #150)", () => {
   beforeEach(() => {
     mock.handlers.clear();
     mock.lastChannelParams = null;
@@ -1108,7 +1108,7 @@ describe("ServerLink — permission synchronization", () => {
   });
 });
 
-describe("ServerLink — persona_sync (issue #197 段階3, legacy key, revised issue #219 D22)", () => {
+describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised issue #209 D22)", () => {
   beforeEach(() => mock.handlers.clear());
 
   it("persona_sync は name/revision を onRenameDisplayName へ渡す", () => {
@@ -1134,7 +1134,7 @@ describe("ServerLink — persona_sync (issue #197 段階3, legacy key, revised i
     expect(seen).toEqual([]);
   });
 
-  // issue #197 段階3 ふじ MF-4 レビュー指摘: name は plain string
+  // issue #187 段階3 ふじ MF-4 レビュー指摘: name は plain string
   // チェックだけで、server と同じ trim/grapheme/制御文字 contract を
   // 検証していなかった。`validDisplayNameOrNull` (users projection と
   // 同じ関数) を再利用する形に直した。
@@ -1182,7 +1182,7 @@ describe("ServerLink — persona_sync (issue #197 段階3, legacy key, revised i
     expect(seen).toEqual([]);
   });
 
-  // ADR-0015 warn-then-accept (issue #197 段階3, ふじ MF-1 レビュー
+  // ADR-0015 warn-then-accept (issue #187 段階3, ふじ MF-1 レビュー
   // 指摘): persona_sync は段階3 で新設された server -> wrapper message
   // のうち、version チェックがそもそも実装されていなかった最初の1つ。
   // 一致時は無警告、欠落/不一致時は警告しつつ name/revision が valid
@@ -1222,13 +1222,13 @@ describe("ServerLink — persona_sync (issue #197 段階3, legacy key, revised i
   });
 });
 
-// issue #219 D22: dual-emit compatibility — display_name_sync is the NEW
+// issue #209 D22: dual-emit compatibility — display_name_sync is the NEW
 // event (display_name key), fed through the SAME validate+dispatch as
 // persona_sync above. Only the happy path + the key itself are pinned
 // here; the exhaustive validation-boundary cases (malformed value/
 // revision, version stamp) are already covered by the persona_sync
 // block above and share the identical code path.
-describe("ServerLink — display_name_sync (issue #219 D22, new key)", () => {
+describe("ServerLink — display_name_sync (issue #209 D22, new key)", () => {
   beforeEach(() => mock.handlers.clear());
 
   it("display_name_sync は display_name/revision を onRenameDisplayName へ渡す", () => {
@@ -1364,13 +1364,13 @@ describe("ServerLink — requestSessionReset (phase-28 C2)", () => {
     expect(mock.lastPush?.payload).toEqual({ mode: "clear", version: "0" });
   });
 
-  it("request_id の無い ok は受理完了と扱わず unknown_error にする (#258)", async () => {
+  it("request_id の無い ok は受理完了と扱わず unknown_error にする (#248)", async () => {
     const { pending } = push();
     mock.lastPush!.receivers.get("ok")!({});
     await expect(pending).rejects.toThrow("unknown_error");
   });
 
-  it("terminal failure は request_id と closed vocabulary を narrow して relay する (#258)", () => {
+  it("terminal failure は request_id と closed vocabulary を narrow して relay する (#248)", () => {
     const seen: unknown[] = [];
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
@@ -1807,7 +1807,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
       },
     ]);
     // users キー無しの reply は旧 server 相当 — 空配列に narrow する
-    // (issue #197 段階2 D8 back-compat)。
+    // (issue #187 段階2 D8 back-compat)。
     expect(users).toEqual([]);
   });
 
@@ -1844,7 +1844,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     expect(await narrowOne({ room })).not.toHaveProperty("room");
   });
 
-  it("状況判断メタデータ 6 field を素通しする (#160)", async () => {
+  it("状況判断メタデータ 6 field を素通しする (#150)", async () => {
     const narrowed = await narrowOne({
       context: { used_tokens: 1200, max_tokens: 200000, used_percentage: 0.6 },
       session_started_at: "2026-07-28T01:12:44Z",
@@ -2138,7 +2138,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     }
   });
 
-  // issue #269 W1 (S2 の本体): directory-only 形状の生 payload が narrow を
+  // issue #259 W1 (S2 の本体): directory-only 形状の生 payload が narrow を
   // 通って agents に残ることを pin する。完了条件1の wrapper 側。
   it("directory-only 形状 (persona あり / directory_only: true / last_seen あり / engine 等なし) の payload が agents に残る", async () => {
     const narrowed = await narrowOne({
@@ -2177,7 +2177,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     expect(live).not.toHaveProperty("disconnect");
   });
 
-  // issue #269 W1 (S1 再発防止): persona キーが無い payload は narrow が
+  // issue #259 W1 (S1 再発防止): persona キーが無い payload は narrow が
   // entry ごと落とす — この挙動が変わると directory-only entry は
   // wrapper に届かず、ログも残らず消える (S1 が言っていた defect そのもの)。
   it("persona キーが無い payload は entry ごと落ちる", async () => {
@@ -2192,7 +2192,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     expect(agents).toEqual([]);
   });
 
-  // issue #269 W2: narrow の閉じ方 — server は true のときだけ載せる規約
+  // issue #259 W2: narrow の閉じ方 — server は true のときだけ載せる規約
   // (F6-2 fail-closed) なので、それ以外の値は field だけ落として entry は
   // 残す。
   it("directory_only が false / 文字列 / 数値なら field が落ちる (entry は残る)", async () => {
@@ -2203,7 +2203,7 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     }
   });
 
-  // issue #269 W3: last_seen も他の optional text field と同じ
+  // issue #259 W3: last_seen も他の optional text field と同じ
   // nonEmptyText narrow — domain 外なら field だけ落として entry は残す。
   it("last_seen が domain 外なら field が落ちる (entry は残る)", async () => {
     for (const value of ["", 123, null]) {
@@ -2773,7 +2773,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
   });
 });
 
-describe("ServerLink — requestDirectory の users projection (issue #197 段階2)", () => {
+describe("ServerLink — requestDirectory の users projection (issue #187 段階2)", () => {
   beforeEach(() => {
     mock.handlers.clear();
     mock.lastPush = null;
@@ -2809,11 +2809,11 @@ describe("ServerLink — requestDirectory の users projection (issue #197 段�
         { id: "2", kind: "user", display_name: "", role: "viewer" },
         // role が数値 (型違反)
         { id: "3", kind: "user", display_name: "Bad2", role: 1 },
-        // kind が未知の値 (issue #197 段階2 M2 レビュー指摘: 型は
+        // kind が未知の値 (issue #187 段階2 M2 レビュー指摘: 型は
         // string で一致するが allow-list 外の値)
         { id: "5", kind: "agent", display_name: "Bad3", role: "operator" },
         // role が未知の値 (同上、passthrough は却下)。`admin` はこの
-        // ケースの題材だったが issue #198 で実在の role になったため、
+        // ケースの題材だったが issue #188 で実在の role になったため、
         // どの role 表にも無い綴りへ差し替えた
         { id: "6", kind: "user", display_name: "Bad4", role: "root" },
         // id が charset (issue #61) 違反
@@ -2834,7 +2834,7 @@ describe("ServerLink — requestDirectory の users projection (issue #197 段�
 
   // admin は valid role なので、unknown role として落としてはならない。
   // ここで落ちると、サーバが送っていても admin だけ users から消え、
-  // operator / viewer は通るという非対称な欠落になる (issue #198)。
+  // operator / viewer は通るという非対称な欠落になる (issue #188)。
   // 「users を agent へ出すかどうか」自体は別軸で、
   // KAOIRO_EXPOSE_USERS_TO_AGENTS=false なら admin 含め全員出ない。
   it("admin role の user entry を落とさない", async () => {
@@ -2864,7 +2864,7 @@ describe("ServerLink — requestDirectory の users projection (issue #197 段�
     expect(users).toEqual([]);
   });
 
-  // issue #197 段階2 ふじ MF-1 レビュー指摘: 旧実装は display_name を
+  // issue #187 段階2 ふじ MF-1 レビュー指摘: 旧実装は display_name を
   // non-empty string としてしか検証しておらず、server 側 M5
   // (`valid_display_name/1`: trim 後 non-empty / 64 grapheme cluster
   // 以下 / 制御文字禁止) がこの narrow に反映されていなかった。overlong
@@ -2919,7 +2919,7 @@ describe("ServerLink — requestDirectory の users projection (issue #197 段�
     ]);
   });
 
-  // code-review round finding, issue #197 段階2 MF-1 follow-up:
+  // code-review round finding, issue #187 段階2 MF-1 follow-up:
   // isValidDisplayName validated the TRIMMED name but the entry carried
   // the untrimmed original back — a display_name that only becomes
   // valid after trimming (leading/trailing whitespace) was accepted but
@@ -3401,11 +3401,11 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
     });
   });
 
-  // issue #177 / こはく合意の Stage 3 回帰: server が :conversation_closed を
+  // issue #167 / こはく合意の Stage 3 回帰: server が :conversation_closed を
   // 返したときも、既存 reason (unknown_agent 等) と同じ pushRejectReason()
   // 実コード経路で rejected + reason に写ることを確認する。「他 reason で
   // 通っているから通るはず」の推定に留めない (こはく条件1)。
-  it("sendInterAgent は conversation_closed も他の reject reason と同じ経路で返す (#177)", async () => {
+  it("sendInterAgent は conversation_closed も他の reject reason と同じ経路で返す (#167)", async () => {
     const link = new ServerLink("ws://localhost:4000/wrapper", "host-1.self", {
       personaId: "ao",
     });
@@ -3534,14 +3534,14 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
   });
 });
 
-// ADR-0015 receiver check, structurally (issue #218). The per-event
+// ADR-0015 receiver check, structurally (issue #208). The per-event
 // warn-then-accept behaviour was previously pinned for `persona_sync` /
 // `display_name_sync` only — the two events that happened to carry the
-// check. #218 moved the check into `#bindServerEvent`, so what needs
+// check. #208 moved the check into `#bindServerEvent`, so what needs
 // pinning now is the STRUCTURE: every event this transport binds either
 // runs the check or is a declared carve-out. A raw `channel.on` added
 // later fails the first test here rather than going quietly unchecked.
-describe("ServerLink — server -> wrapper version check の構造 (issue #218)", () => {
+describe("ServerLink — server -> wrapper version check の構造 (issue #208)", () => {
   beforeEach(() => {
     mock.handlers.clear();
     mock.lastPush = null;
@@ -3562,7 +3562,7 @@ describe("ServerLink — server -> wrapper version check の構造 (issue #218)"
 
   // 表に無い event を足す迂回は上のテストが拾うが、**既存 event の上に**
   // 素の channel.on を重ねる迂回は event 名の集合を変えないので拾えない
-  // (ふじ #218 レビュー MF-4)。Phoenix は同一 event の全 callback を呼ぶ
+  // (ふじ #208 レビュー MF-4)。Phoenix は同一 event の全 callback を呼ぶ
   // ので、その handler は check を通らずに payload を受け取る。登録数を
   // 直接 assert してその経路を塞ぐ。
   it("各 declared event はちょうど 1 回だけ bind される", () => {
