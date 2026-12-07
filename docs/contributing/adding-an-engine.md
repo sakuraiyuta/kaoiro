@@ -1,0 +1,381 @@
+---
+title: Adding an engine
+description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
+status: accepted
+last_updated: 2026-12-07
+related: [extensions, protocol, deployment]
+---
+
+# Adding an engine
+
+kaoiro supports two ways to add a new AI engine:
+
+1. **External engine (recommended starting point)** — a standalone executable
+   declared in `runner.config.json`, discovered and launched by the runner
+   through the launch contract without modifying the kaoiro repository
+   ([ADR-0075](../adr/0075-runner-engine-launch-contract.md),
+   [issue #1043](https://github.com/sakuraiyuta/kaoiro/issues/1043)).
+   Reference implementation: `wrapper/opencode/`
+   ([OpenCode external ACP engine](../reference/engines/opencode-acp.md),
+   [issue #1370](https://github.com/sakuraiyuta/kaoiro/issues/1370)).
+2. **Bundled (in-repo) engine** — a first-party wrapper package under
+   `wrapper/<engine>/` wired into the runner, server, dashboard, and release
+   bundle. Reference implementations: `wrapper/grok/`
+   ([ADR-0067](../adr/0067-grok-resident-acp-host.md),
+   [issue #590](https://github.com/sakuraiyuta/kaoiro/issues/590)) and
+   `wrapper/muse/` ([Muse ACP host](../reference/engines/muse-acp.md)).
+
+## Choosing between external and bundled
+
+| Need | External engine | Bundled engine |
+|---|---|---|
+| Repository changes required | None (config-only on the runner host) | Protocol, runner, server, dashboard, build, release, and docs |
+| Spawn with static model / effort catalog | Yes (up to 32 models declared by `describe`) | Yes (static or live-probed) |
+| Fresh restore under the same `agent_id` | Yes (reapplies model / effort snapshot) | Yes |
+| Native session resume / `enumerate_sessions` / `refresh_engine_catalog` | Not currently supported (`operations` requires those flags absent or `false`) | Yes |
+| Engine-neutral permission axes (`sandbox` / `approval` / `network_access`) or `permission_mode` | No (stripped by `KaoiroServer.ExternalEngine.project_envelope/2` and rejected on spawn) | Yes (per-tool approval dialogs work in both paths) |
+| In-flight delivery (`fold` / `steer` / `yield`) | No (normal delivery only) | Optional (`wrapper/agent-common/src/delivery_modes.ts`) |
+| Shipped inside the runner release tarball | No (host manages the executable) | Yes |
+
+Start with an **external engine** unless you specifically need native resume,
+live catalog refresh, engine-neutral permission axes, in-flight delivery, or
+first-party release packaging.
+
+## What `wrapper/core` and `wrapper/agent-common` already provide
+
+An external engine can be written in any language as long as it implements the
+`describe` / `run` launch contract, the recovery checkpoint file, and the
+`wrapper:<agent_id>` Phoenix channel. When writing a TypeScript wrapper (either
+bundled or workspace-built like `wrapper/opencode/`), reuse the two shared
+packages instead of reimplementing transport or state logic:
+
+- **`@kaoiro/wrapper-core`** (`wrapper/core/src/index.ts`) — entity-agnostic
+  infrastructure:
+  - Phoenix WebSocket transport (`ServerLink`, `createPhoenixSocket`): join with
+    `transition_id`, reconnect, envelope push, inter-agent send, directory
+    lookup, status line, and action-needed markers.
+  - Launch file and CLI parsing (`loadConfig`, `parseConfig`, `parseCliArgs`,
+    `CliUsageError`) and entry resolution (`selfCommand`, `registerSelfEntry`).
+  - Recovery checkpointing (`RecoveryReporter`, `writeRecoveryCheckpoint`,
+    `RECOVERY_CHECKPOINT_UNAVAILABLE_EXIT_CODE` = `79`).
+  - Turn inactivity watchdog (`TurnWatchdog`,
+    `resolveStandardTurnWatchdogSettings`), delivery policy
+    (`DeliveryPolicyController`), build metadata (`loadWrapperBuildInfo`), and
+    log redaction (`redactCredentials`, `writeRedactedStderr`,
+    `boundErrorDetail`).
+- **`@kaoiro/agent-common`** (`wrapper/agent-common/src/index.ts`) — shared
+  AI-agent layer:
+  - `EngineAdapter` interface
+    ([Engine adapter contract](../reference/engines/adapter-contract.md)),
+    pure state machine (`initialMachineState`, `stepState`, `reduceStates`), and
+    envelope builders (`makeStateChange`, `makeResult`, `makeLog`,
+    `makePermissionRequest`, `makeQuestionRequest`, `makeTask`, etc.).
+  - Interactive brokers (`PermissionBroker`, `QuestionBroker`,
+    `PendingRegistry`, `operatorApprovalGated`) and inter-agent tools
+    (`InterAgentTool`, `workToolDescriptors`, `formatInboundMessage`,
+    `classifyInterAgentError`, `DeliveryAcknowledgement`,
+    `DeliveryStageReporter`, `ReplyBasis`, `ToolOrigins`).
+  - Session lifecycle helpers (`SessionResetCoordinator`, `HistoryReplayer`,
+    `IaSidecar`, `computeResumeDrift`, `effectiveStatusEnvelopeFields`).
+  - Managed-agent environment marker (`withAgentMarker`, which sets
+    `KAOIRO_AGENT=1`; see
+    [Managed engine environment](../reference/configuration/wrapper.md#managed-engine-environment)),
+    catalog merging (`mergeExtraModels`), and bundled delivery defaults
+    (`DELIVERY_ENGINE_SETTINGS`, `resolveDelivery`).
+- **`@kaoiro/agent-common` subpath modules** for ACP and HTTP-MCP wrappers:
+  - `@kaoiro/agent-common/dist/acp/connection.js` (`connectAcp`) and
+    `@kaoiro/agent-common/dist/acp/session.js` (`AcpSession`) — ACP v1 stdio
+    client and session driver used by `wrapper/grok`, `wrapper/muse`, and
+    `wrapper/opencode`.
+  - `@kaoiro/agent-common/dist/toolhost.js` (`ToolHost`) — loopback
+    authenticated Streamable HTTP MCP server for exposing kaoiro tools.
+  - `@kaoiro/agent-common/dist/upload.js` (`UploadIntake`) — attachment intake
+    and staging.
+
+## Path 1: Adding an external engine
+
+External engines require no changes to the runner, server, or dashboard. The
+authoritative wire and process rules live in
+[Configured commands](../reference/protocol/launch-contract.md#configured-commands);
+the steps below summarize what you must build and configure.
+
+### 1. Choose a valid engine ID
+
+Pick an `id` matching `^[a-z][a-z0-9-]*$` (1–64 bytes) that is not `"claude"`
+and not one of the bundled IDs (`claude-code`, `codex`, `antigravity`, `grok`,
+`muse`). Both `runner/src/external-engines.ts` and
+`server/lib/kaoiro_server/external_engine.ex` enforce this rule.
+
+### 2. Implement `<command...> describe`
+
+At runner startup, the runner runs your configured `command` vector with
+`describe` appended, using the `runner.config.json` directory as `cwd` and
+without the runner's credential variables or `CODEX_HOME`. Your command must:
+
+- Print one UTF-8 JSON object to stdout (at most 16,384 raw bytes) and exit `0`
+  within 2 seconds. Stderr is ignored.
+- Leave no background processes (discovery runs in a private process group and
+  terminates any survivor with `SIGTERM`, then `SIGKILL` after 1 second).
+- Emit only the four required top-level keys:
+
+  ```json
+  {
+    "version": 1,
+    "id": "sample-engine",
+    "models": [
+      { "value": "default", "display_name": "Default model" }
+    ],
+    "operations": { "version": 1, "spawn": true }
+  }
+  ```
+
+  `id` must match the configured row. `models` holds 0–32 entries with unique
+  nonempty `value` and `display_name` (up to 256 UTF-8 bytes each), optional
+  `effort_levels` (1–16 distinct nonempty strings of up to 64 bytes), and
+  optional `default_effort` present in `effort_levels`. In `operations`,
+  `version` must be `1`, `spawn` must be `true`, and `resume`,
+  `enumerate_sessions`, and `refresh_engine_catalog` must be absent or `false`.
+  Unknown keys invalidate the declaration.
+
+### 3. Implement `<command...> run <launch file>`
+
+When spawning an agent, the runner appends `run <launch file>` to the same
+command vector in the requested working directory (already checked against
+`cwd_allowlist`). Your wrapper must:
+
+- Read the private (mode `0600`) `WrapperConfig` JSON launch file
+  ([Wrapper configuration](../reference/configuration/wrapper.md)), including
+  `server_token`, `transition_id`, `recovery_checkpoint_path`, and optional
+  `initial_prompt`, `model`, and `effort`.
+- Reject unsupported launch fields fail-closed (see
+  `wrapper/opencode/src/cli.ts` for an example that rejects `resume_session_id`
+  and permission-axis fields).
+- Maintain the recovery checkpoint (`unbound` -> `live` / `blocked`, atomic
+  write with mode `0600`, exit `79` if unwritable; `RecoveryReporter` handles
+  this).
+- Join `wrapper:<agent_id>` with `transition_id`, emit `ext.session_capabilities`
+  on the first `state_change`, and report startup state before the first turn
+  ([Startup reporting](../reference/engines/adapter-contract.md#startup-reporting)).
+- Export `KAOIRO_AGENT=1` to the managed engine child (`withAgentMarker`).
+- Handle `SIGTERM` by calling `close()` directly — never `interrupt()`
+  ([SIGTERM handling](../reference/engines/adapter-contract.md#sigterm-handling-and-process-termination-timing)).
+
+### 4. Register on the runner host
+
+Add the engine to `runner.config.json` (each `command[0]` must be an absolute
+path; up to 16 external engines per host). If `capabilities` is explicitly set in
+`runner.config.json`, include the engine ID there too:
+
+```json
+{
+  "external_engines": [
+    {
+      "id": "sample-engine",
+      "command": ["/usr/bin/node", "/opt/sample-engine/dist/index.js"]
+    }
+  ]
+}
+```
+
+Restart the runner to run discovery (host config is read once at startup; see
+[Applying host configuration](../reference/configuration/runner.md#applying-host-configuration)).
+If discovery fails, the runner logs
+`runner: external engine <id> unavailable: <reason>` to stderr and omits the
+engine from registration without blocking the rest of the host.
+
+See [OpenCode external ACP engine](../reference/engines/opencode-acp.md) for a
+complete working example including binary SHA-256 verification, isolated XDG
+directories, HTTP MCP tool serving, and turn-scoped peer sends.
+
+## Path 2: Adding a bundled (in-repo) engine
+
+### 1. Create the wrapper package
+
+Create `wrapper/<engine>/` following `wrapper/muse/` or `wrapper/grok/`:
+
+- `package.json` (`@kaoiro/<engine>`), `tsconfig.json`, `tsconfig.build.json`,
+  `vitest.config.ts`.
+- `src/index.ts` exporting `run<Engine>Cli` (and any settings/catalog helpers
+  the runner imports).
+- `src/cli.ts` handling `["run", <config-path>]`, signal cleanup,
+  `RecoveryReporter`, `ServerLink`, brokers, and `HistoryReplayer`.
+- `src/host.ts` implementing `EngineAdapter`
+  ([Engine adapter contract](../reference/engines/adapter-contract.md)).
+- `test/` with a deterministic fake engine fixture under `test/fixtures/` plus
+  unit, host, and CLI tests.
+
+### 2. Update every place outside `wrapper/<engine>/` that names engines
+
+Bundled engine names are not yet in a single file across TypeScript, Elixir,
+Svelte, and shell scripts. Re-run this search from the repository root before
+finishing to verify no new site was added since this guide was written
+(verified against `develop` at `0ba45dd1`):
+
+```sh
+git grep -l -E '\b(grok|muse)\b' -- \
+  protocol/ runner/ server/ dashboard/ scripts/ \
+  wrapper/core/ wrapper/agent-common/ wrapper/package.json \
+  .github/ package.json pnpm-workspace.yaml \
+  ':!**/test/**' ':!*_test.exs' ':!*.test.ts' ':!*.test.mjs' \
+  ':!dashboard/src/lib/i18n/**'
+```
+
+Update each applicable site below. Rows marked **Required** apply to every
+bundled engine; rows marked **Conditional** apply only when the engine uses
+that feature.
+
+#### Workspace, build, and release
+
+| File | Scope | What to update |
+|---|---|---|
+| `pnpm-workspace.yaml` | Required | Add `wrapper/<engine>`. |
+| `wrapper/package.json` | Required | Add `--filter @kaoiro/<engine>` to `build`, `typecheck`, and `test`. |
+| `runner/package.json` | Required | Add `"@kaoiro/<engine>": "workspace:*"` to dependencies. |
+| `scripts/dev.sh` and `scripts/dogfood.sh` | Required | Add `--filter '@kaoiro/<engine>'` to the wrapper build command and add `<engine>` to the generated default `capabilities` list. |
+| `scripts/test-isolation/selection.mjs` | Required | Add `"wrapper/<engine>"` so CI's `test-isolation` job covers the package. |
+| `runner/deploy/verify-release.mjs` | Required | Add `node_modules/@kaoiro/<engine>/dist/cli.js` to `SENTINELS`; add `@kaoiro/<engine>` to `ENTRY_PACKAGES` when included in the release manifest. |
+| `scripts/build-release-manifest.mjs` | Conditional | Add `@kaoiro/<engine>` to `ENTRY_PACKAGES` (must match `verify-release.mjs` when manifest-verified). |
+| `.github/workflows/ci.yml` | Conditional | Update only if the engine requires CI-specific environment or step changes. |
+
+#### Protocol and shared wrapper
+
+| File | Scope | What to update |
+|---|---|---|
+| `protocol/src/index.ts` | Required | Add `"<engine>"` to `EngineKind`. Add `WrapperConfig` fields only if the runner relays engine-specific launch config. |
+| `wrapper/agent-common/src/delivery_modes.ts` | Required | Add `{ engine: "<engine>", enabled: false, default: false }` to `DELIVERY_ENGINE_SETTINGS` (or `true` if in-flight delivery is implemented). |
+
+#### Runner
+
+| File | Scope | What to update |
+|---|---|---|
+| `runner/src/engines.ts` | Required | Register `<engine>` in `ENGINES` with `verbs: { run: ... }` (and any helper verbs such as `probe`, `bridge`, or `hook`, plus `artifactName` if using the engine store). |
+| `runner/src/config.ts` | Required | Add `"<engine>"` to `BUNDLED_ENGINES` and push its catalog entry in `buildRegister()` (include `launch_permission_axes` if applicable). Add a config-block parser only if the engine has host settings. |
+| `runner/src/behaviour-settings.ts` | Required | Add `"<engine>"` to `ALL_ENGINES`. Add to `BehaviourBlock` and the settings table only if the engine has watchdog or behaviour settings. |
+| `runner/src/resume_snapshot.ts` | Required | Add `<engine>` to `P0_FIELDS_BY_ENGINE` (`[]` if the engine has no P0 privilege axes, or its axis list). |
+| `runner/src/setup.ts` and `runner/runner.config.example.json` | Required | Add `"<engine>"` to `CAPABILITY_CHOICES` and the example `capabilities` array. |
+| `runner/src/sessions.ts` | Conditional | Wire `listSessions` and `sessionExists` (plus a `runner/src/<engine>_sessions.ts` helper) if the engine supports native session enumeration/resume. |
+| `runner/src/runner-cli.ts` and `runner/src/engine_catalog_refresh.ts` | Conditional | Wire startup and refresh catalog probes (plus `runner/src/<engine>-catalog.ts` / `*_probe.ts`) if the engine probes models live. |
+| `runner/src/supervisor.ts` and `runner/src/kaoiro.ts` | Conditional | Only if the engine requires custom spawn/recovery handling or CLI error formatting (e.g., `GrokLaunchError` in `kaoiro.ts`). |
+| `runner/test-tiers.json` | Conditional | Classify any new runner integration or native test files. |
+
+#### Server
+
+| File | Scope | What to update |
+|---|---|---|
+| `server/lib/kaoiro_server/external_engine.ex` | Required | Add `<engine>` to `@bundled`. (`agents_channel.ex` and `runner_channel.ex` delegate bundled-engine checks to `ExternalEngine.bundled?/1`.) |
+| `server/lib/kaoiro_server_web/channels/wrapper_channel.ex` | Required | Add `"<engine>"` to the `engine in [...]` guard in `record_permission_observation/2` so confirmed `ext.permission_control` updates are recorded when used. |
+
+#### Dashboard
+
+| File | Scope | What to update |
+|---|---|---|
+| `dashboard/src/lib/protocol.ts` | Required | Add `"<engine>"` to `bundledEngine(id)`. |
+| `dashboard/src/lib/LaunchDialog.svelte` | Conditional | Only if the engine needs a custom display label or launch-form behavior (otherwise the dialog displays the engine ID directly). |
+| `dashboard/src/lib/AgentDetail.svelte` | Conditional | Only for engine-specific diagnostics (such as `dashboard/src/lib/GrokPermissionPolicy.svelte`). Do not gate standard controls on `ext.engine`. |
+
+#### Documentation
+
+Update `CLAUDE.md`, `README.md`, `wrapper/README.md`, `docs/README.md`,
+`docs/reference/protocol/capabilities.md`,
+`docs/reference/engines/personality-injection.md`,
+`docs/reference/configuration/runner.md`, and
+`docs/operations/high-risk-change-release.md`, and add an engine reference page
+at `docs/reference/engines/<engine>.md`.
+
+## Capabilities and graceful degradation
+
+UI and server feature gates rely on `ext.session_capabilities`, never on
+`ext.engine` ([ADR-0034](../adr/0034-session-capabilities-advertisement.md) F3).
+See [Session capabilities](../reference/protocol/capabilities.md) for the exact
+field contract.
+
+- **Stamp on the first `state_change` immediately after spawn.** Do not wait
+  for lazy session initialization, or the dashboard will show fail-closed
+  defaults until the first turn.
+- **Fail closed when absent or `false`.** Missing or `false` capabilities hide
+  or disable the corresponding UI control and cause the server/wrapper to reject
+  the command explicitly rather than failing silently:
+  - `supports_attachments` (+ optional `attachment_types: ("image" | "text")[]`):
+    `false` disables the composer attach button.
+  - `supports_user_input_dialog`: `false` disables `ask_user_question`.
+  - `supports_model_switch` / `supports_effort_switch`: `false` hides the
+    mid-session selectors.
+  - `supports_permission_switch` (+ optional `permission_switch_axes`) and
+    `supports_permission_mode_switch`: `false` hides runtime permission
+    switching. For external engines, the server strips permission-axis fields
+    and forces both flags `false`.
+  - `supports_session_reset` (+ `session_reset_modes: ("new" | "clear")[]`):
+    `false` disables operator reset and answers `unsupported_session_reset` to
+    `request_peer_session_reset`.
+  - `supports_context_usage`: three-state — omit to hide the context row, set
+    `false` to show "unsupported", or set `true` only when the adapter stamps
+    authoritative `ext.context` snapshots.
+- **Startup reporting.** Before the first turn, report `ext.rate_limits`,
+  `ext.context`, `ext.model` / `ext.effective`, `ext.cwd`, and `ext.permission`
+  without starting a model turn. Omit any field that is unavailable or fails to
+  read — never report zero or a guess — and document engine-specific gaps on
+  `docs/reference/engines/<engine>.md`
+  ([Startup reporting](../reference/engines/adapter-contract.md#startup-reporting)).
+
+## Verification and release classification
+
+### 1. Measure engine premises first
+
+Before committing to an adapter design, verify the real engine binary's behavior
+(process lifecycle, `SIGTERM` shutdown timing, sandbox/permission boundaries,
+MCP transport under sandbox, session resume, catalog probing) and record dated
+measurements, commands, negative controls, and limits under
+`docs/evidence/<engine>/` (see
+[Grok ACP premises](../evidence/grok/2026-10-14-premises.md) for the format).
+
+### 2. Automated and isolated tests
+
+- Provide a deterministic fake engine fixture under
+  `wrapper/<engine>/test/fixtures/` so `wrapper`, `runner`, and `test-isolation`
+  CI jobs run without installing the real engine binary.
+- Follow
+  [Shared-host process discipline](../specs/agent-operations.md#shared-host-process-discipline):
+  signal only PIDs spawned by the test, and isolate any process-group kill
+  tests in a user/PID namespace (see `scripts/run-grok-test-namespace.py`).
+- Run `test-isolation` for any new bundled package
+  ([Test isolation](test-isolation.md)) and use a draft PR for pre-landing CI
+  ([CI before landing on develop](ci-before-landing.md)).
+
+### 3. Native tests outside CI
+
+CI runs on `ubuntu-26.04` without real engine CLIs installed
+([Native checks outside CI](ci-before-landing.md#native-checks-outside-ci)).
+Add opt-in native tests against the real engine binary (for example
+`wrapper/<engine>/test/native*.test.ts` or `runner/test/*native.test.ts` listed
+under `"native"` in `runner/test-tiers.json`) and run them on a host with the
+engine installed before claiming native readiness.
+
+### 4. High-risk change release classification
+
+Evaluate every engine change against the two questions in
+[High-risk change release](../operations/high-risk-change-release.md#1-is-the-change-high-risk)
+(**FS**: fleet start; **TL**: turn lifecycle):
+
+- **Adding a bundled engine** modifies runner start/config/release files
+  (`runner/src/engines.ts`, `runner/src/config.ts`,
+  `runner/deploy/verify-release.mjs`, etc.) and shared wrapper files
+  (`wrapper/agent-common/src/delivery_modes.ts`), so it is **FS + TL, engines
+  affected: all, B5: plain shell only**. Run the production-shape start gate
+  before release and add the engine's permanent start/turn paths and standby
+  row to
+  [High-risk change release](../operations/high-risk-change-release.md#1-is-the-change-high-risk).
+- **Adding an external engine** without changing runner or shared wrapper code
+  is outside FS/TL for the existing fleet; test its `describe` and `run` paths
+  with its capability enabled separately (the runner start gate enables only
+  `claude-code`). If an external-engine change also touches `wrapper/core/` or
+  `wrapper/agent-common/`, classify it as **TL, engines affected: all, B5:
+  plain shell only**.
+
+## Related
+
+- [Launch contract between the runner and a wrapper](../reference/protocol/launch-contract.md)
+- [Engine adapter contract](../reference/engines/adapter-contract.md)
+- [Session capabilities](../reference/protocol/capabilities.md)
+- [OpenCode external ACP engine](../reference/engines/opencode-acp.md)
+- [High-risk change release](../operations/high-risk-change-release.md)
+- [ADR-0075 — The launch contract between the runner and an engine](../adr/0075-runner-engine-launch-contract.md)
