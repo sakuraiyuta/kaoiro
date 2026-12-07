@@ -236,6 +236,19 @@ For Google Cloud ADC with a long-lived service account key:
    `google-cloud-adc`. Unset `GEMINI_API_KEY`. A readable user ADC file in
    the [default location](../reference/configuration/runner.md#antigravity-configuration)
    is also accepted when the explicit credential path is unset.
+   At startup the runner removes `AGY_ADC_AUTH` and
+   `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and passes
+   them only to Antigravity processes (the Antigravity wrapper, `agy`, and
+   child tools `agy` runs), not to other engines or non-Antigravity probes.
+   This prevents inheritance and environment-based default ADC discovery by
+   other engines and their tools, but it is not a confidentiality boundary
+   against processes running as the same OS user (which can still read
+   accessible credential files or `/proc/<pid>/environ` on Linux) and does not
+   block default-location ADC lookup. To keep other agents' default lookup
+   from finding the key, set `GOOGLE_APPLICATION_CREDENTIALS` to an explicit
+   path outside the default ADC location and keep
+   `~/.config/gcloud/application_default_credentials.json` absent in the
+   runner user's home (a recommendation, not an access-control guarantee).
 3. Remove personal sign-in credentials from the runner user's home when
    switching to ADC. The measured CLI looked up both
    `~/.gemini/antigravity-cli/antigravity-oauth-token` and

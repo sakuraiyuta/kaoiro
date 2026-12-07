@@ -8,7 +8,11 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { antigravityAuthProblem, parseAntigravityAuth } from "../src/antigravity-auth.js";
+import {
+  antigravityAuthProblem,
+  parseAntigravityAuth,
+  takeAntigravityEnv,
+} from "../src/antigravity-auth.js";
 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
@@ -136,5 +140,38 @@ describe("Antigravity credential markers", () => {
       expect(error).toContain("GEMINI_API_KEY");
       expect(error).not.toContain(env.GEMINI_API_KEY);
     }
+  });
+
+  it("extracts ADC variables, deletes them in place, and preserves absent/empty/present shapes", () => {
+    const presentEnv: NodeJS.ProcessEnv = {
+      HOME: home,
+      AGY_ADC_AUTH: "true",
+      GOOGLE_APPLICATION_CREDENTIALS: file,
+    };
+    expect(takeAntigravityEnv(presentEnv)).toEqual({
+      AGY_ADC_AUTH: "true",
+      GOOGLE_APPLICATION_CREDENTIALS: file,
+    });
+    expect(presentEnv).toEqual({ HOME: home });
+    expect(Object.hasOwn(presentEnv, "AGY_ADC_AUTH")).toBe(false);
+    expect(Object.hasOwn(presentEnv, "GOOGLE_APPLICATION_CREDENTIALS")).toBe(false);
+
+    const emptyEnv: NodeJS.ProcessEnv = {
+      HOME: home,
+      AGY_ADC_AUTH: "",
+      GOOGLE_APPLICATION_CREDENTIALS: "",
+    };
+    expect(takeAntigravityEnv(emptyEnv)).toEqual({
+      AGY_ADC_AUTH: "",
+      GOOGLE_APPLICATION_CREDENTIALS: "",
+    });
+    expect(emptyEnv).toEqual({ HOME: home });
+
+    const absentEnv: NodeJS.ProcessEnv = { HOME: home };
+    const absentSaved = takeAntigravityEnv(absentEnv);
+    expect(absentSaved).toEqual({});
+    expect(Object.hasOwn(absentSaved, "AGY_ADC_AUTH")).toBe(false);
+    expect(Object.hasOwn(absentSaved, "GOOGLE_APPLICATION_CREDENTIALS")).toBe(false);
+    expect(absentEnv).toEqual({ HOME: home });
   });
 });

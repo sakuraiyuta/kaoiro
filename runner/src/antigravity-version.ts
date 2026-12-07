@@ -11,7 +11,7 @@ import {
 } from "@kaoiro/antigravity";
 
 export type RunAgyVersion = (
-  path: string, timeoutMs: number, env: NodeJS.ProcessEnv,
+  path: string, timeoutMs: number, env?: NodeJS.ProcessEnv,
 ) => Promise<string>;
 
 const MAX_AGY_VERSION_BYTES = 256;
@@ -39,7 +39,7 @@ export function normalizeAgyCliVersion(value: unknown): string | undefined {
  *  the point with SIGKILL (which cannot be ignored) so the child does not
  *  linger. */
 function runAgyVersion(
-  path: string, timeoutMs: number, env: NodeJS.ProcessEnv,
+  path: string, timeoutMs: number, env: NodeJS.ProcessEnv = process.env,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -71,11 +71,13 @@ export async function resolveAgyVersion(
   executable: AgyExecutableResolution,
   probeTimeoutMs: number = DEFAULT_AGY_PROBE_TIMEOUT_MS,
   runVersion: RunAgyVersion = runAgyVersion,
-  env: NodeJS.ProcessEnv = process.env,
+  env?: NodeJS.ProcessEnv,
 ): Promise<string | null> {
   if (!executable.ok) return null;
   try {
-    return await runVersion(executable.path, probeTimeoutMs, env);
+    return env === undefined
+      ? await runVersion(executable.path, probeTimeoutMs)
+      : await runVersion(executable.path, probeTimeoutMs, env);
   } catch {
     return null;
   }

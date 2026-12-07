@@ -112,6 +112,21 @@ describe("resolveAgyVersion (issue #387)", () => {
     expect(version).toBe("agy-cli 1.2.3");
   });
 
+  it("forwards an explicit environment to the version probe", async () => {
+    const dir = makeTempDir();
+    const script = join(dir, "agy");
+    writeFileSync(script, "#!/bin/sh\nprintf 'agy-%s\\n' \"${AGY_ADC_AUTH:-absent}\"\n");
+    chmodSync(script, 0o755);
+
+    const version = await resolveAgyVersion(
+      { ok: true, path: script },
+      5_000,
+      undefined,
+      { ...process.env, AGY_ADC_AUTH: "true" },
+    );
+    expect(version).toBe("agy-true");
+  });
+
   it("issue #387 review should2: 非ゼロ終了なら null を返す", async () => {
     const dir = makeTempDir();
     const script = join(dir, "agy");

@@ -114,4 +114,11 @@ describe("resolveAntigravityCatalog (ADR-0057 F6)", () => {
     );
     expect(runModels).toHaveBeenCalledWith("/opt/agy tools/agy", 45_000);
   });
+
+  it("forwards an explicit environment to the model probe", async () => {
+    const runModels = vi.fn(async () => ({ stdout: AGY_MODELS_FIXTURE }));
+    const env = { HOME: "/tmp/fixture", AGY_ADC_AUTH: "true" };
+    await resolveAntigravityCatalog(READY, 30_000, runModels, env);
+    expect(runModels).toHaveBeenCalledWith(READY.path, 30_000, env);
+  });
 });
