@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
@@ -560,4 +560,125 @@ it("retires a sync-failed batch without ACK or peer notice and resumes ACKs at t
   try{await started;options.onInterAgentMessage(inbound(1,1));await vi.waitFor(()=>expect(retired).toHaveLength(1));expect(acks).toEqual([]);expect(notices).toEqual([]);
     options.onInterAgentMessage(inbound(2,1));await vi.waitFor(()=>expect(acks).toEqual([2]));
   }finally{finish();await running;for(const listener of process.listeners("SIGINT"))if(!signals.includes(listener))process.removeListener("SIGINT",listener);}
+});
+
+
+/** The production default CLI and host over a fake agy executable, with a
+ *  stand-in server link that records ACKs, retirements and results. */
+async function defaultCli(env: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-cli-cells-"));
+  const record = join(root, "argv.jsonl");
+  const executable = writeFakeAgy(root, { record, env });
+  const configPath = join(root, "wrapper.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    ...config,
+    antigravity_cli_path: executable,
+    antigravity_probe_timeout_ms: 45_000,
+    sandbox: "workspace-write",
+    approval: "on-request",
+    network_access: false,
+    max_sandbox: "danger-full-access",
+    max_approval: "never",
+    max_network_access: true,
+  }));
+  const acks: number[] = [];
+  const retired: number[] = [];
+  const notices: Envelope[] = [];
+  const states: Envelope[] = [];
+  let options!: Record<string, any>;
+  let host: { close(): void } | undefined;
+  const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  const run = runAntigravityCli({
+    parseCliArgs: () => ({ configPath }),
+    onHostCreated: (created) => { host = created; },
+    createServerLink: (_url, _agentId, createdOptions) => {
+      options = createdOptions as unknown as Record<string, any>;
+      queueMicrotask(() => {
+        options.onPersonaPrompt("persona");
+        options.onInterAgentDeliveryStatus({ issued_seq: 0, acked_seq: 0 });
+      });
+      return {
+        close: () => {},
+        setSessionId: () => {},
+        noticeAttributionMode: () => "v1",
+        deliveryIncarnation: () => "i",
+        deliveryGeneration: () => "g",
+        acknowledgeInterAgentDelivery: (sequence: number) => acks.push(sequence),
+        retireInterAgentDeliveries: (items: Envelope[]) => {
+          for (const item of items) retired.push((item as unknown as { delivery_seq: number }).delivery_seq);
+          // The server accounts for a retired delivery as settled.
+          options.onInterAgentDeliveryStatus({ issued_seq: retired.at(-1), acked_seq: retired.at(-1) });
+          return true;
+        },
+        send: (envelope: Envelope) => {
+          if (envelope.type === "inter_agent_message") notices.push(envelope);
+          if (envelope.type === "state_change") states.push(envelope);
+        },
+      } as never;
+    },
+  });
+  await vi.waitFor(() => expect(host).toBeDefined());
+  const spawnedArgs = (): string[][] => {
+    try {
+      return readFileSync(record, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+    } catch {
+      return [];
+    }
+  };
+  const close = async () => {
+    host?.close();
+    await run;
+    stderr.mockRestore();
+    rmSync(root, { force: true, recursive: true });
+  };
+  return { options: () => options, acks, retired, notices, states, spawnedArgs, close };
+}
+
+it("retires the deliveries of inputs refused before their prompt, and ACKs resume once a supported cell runs", async () => {
+  // accept-edits is the mode of workspace-write + untrusted.
+  const cli = await defaultCli({ FAKE_AGY_REJECT_MODES: "accept-edits" });
+  try {
+    // A cell agy cannot run: refused at capture, before any process starts.
+    await cli.options().onSetPermission({ revision: 1, requested: { sandbox: "workspace-write", network_access: true, approval: "on-request" } });
+    await cli.options().onInterAgentMessage(inbound(1, 1));
+    await vi.waitFor(() => expect(cli.retired).toEqual([1]));
+    // A cell whose mode agy refuses: the child starts, set_mode fails, no prompt.
+    await cli.options().onSetPermission({ revision: 2, requested: { sandbox: "workspace-write", network_access: false, approval: "untrusted" } });
+    await cli.options().onInterAgentMessage(inbound(2, 1));
+    await vi.waitFor(() => expect(cli.retired).toEqual([1, 2]));
+    expect(cli.acks).toEqual([]);
+    // Back to a supported cell: the next delivery is acknowledged.
+    await cli.options().onSetPermission({ revision: 3, requested: { sandbox: "workspace-write", network_access: false, approval: "on-request" } });
+    await cli.options().onInterAgentMessage(inbound(3, 1));
+    await vi.waitFor(() => expect(cli.acks).toEqual([3]), { timeout: 10_000 });
+    expect(cli.notices).toEqual([]);
+  } finally {
+    await cli.close();
+  }
+});
+
+it.each([
+  ["in order", [1, 2]],
+  ["reversed", [2, 1]],
+] as const)("pushes %s: the newer supported selection runs, and the older refused one changes nothing", async (_label, order) => {
+  const cli = await defaultCli();
+  const selections = {
+    1: { sandbox: "workspace-write", network_access: true, approval: "on-request" },
+    2: { sandbox: "read-only", network_access: false, approval: "on-request" },
+  } as const;
+  try {
+    for (const revision of order) await cli.options().onSetPermission({ revision, requested: selections[revision] });
+    const control = () => (cli.states.at(-1)?.ext as Record<string, any> | undefined)?.permission_control;
+    expect(control()).toMatchObject({ revision: 2, status: "pending", requested: selections[2] });
+    await cli.options().onInterAgentMessage(inbound(1, 1));
+    await vi.waitFor(() => expect(cli.acks).toEqual([1]), { timeout: 10_000 });
+    expect(cli.retired).toEqual([]);
+    const acp = cli.spawnedArgs().filter((args) => args[0] === "acp");
+    expect(acp).toHaveLength(1);
+    expect(acp[0]).toContain("--sandbox");
+    expect(acp[0]).not.toContain("--dangerously-skip-permissions");
+    expect(control()).toMatchObject({ revision: 2, requested: selections[2] });
+  } finally {
+    await cli.close();
+  }
 });

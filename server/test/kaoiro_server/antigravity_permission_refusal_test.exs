@@ -145,6 +145,51 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
     assert entry.next == %{revision: 0, requested: pair(b)}
   end
 
+  describe "a selection submitted without approval" do
+    defp omitted_submitted do
+      launch = fixture()["selections"]["launch"]
+
+      applying = %{
+        "revision" => 0,
+        "requested" => launch,
+        "status" => "applying",
+        "constraints" => @constraints,
+        "submitted" => %{"revision" => 0, "requested" => launch, "execution_id" => "t0"}
+      }
+
+      {:ok, entry} = State.observe(nil, @engine, State.sanitize_control(applying), 0)
+
+      {:ok, 1, entry} =
+        State.submit(entry, 0, @engine, %{sandbox: "read-only", network_access: false}, @actor, @at)
+
+      entry
+    end
+
+    defp report(status, requested) do
+      %{
+        "revision" => 1,
+        "requested" => requested,
+        "status" => status,
+        "constraints" => @constraints,
+        "submitted" => %{"revision" => 1, "requested" => requested, "execution_id" => "t1"}
+      }
+    end
+
+    test "the wrapper's reports with the pair as received keep it in flight" do
+      omitted = %{"sandbox" => "read-only", "network_access" => false}
+      assert {:ok, entry} = observe(omitted_submitted(), report("applying", omitted))
+      assert entry.control.status == :applying
+      assert entry.next == %{revision: 1, requested: %{sandbox: "read-only", network_access: false}}
+    end
+
+    test "negative control: a report that fills approval in is a policy mismatch" do
+      filled = %{"sandbox" => "read-only", "network_access" => false, "approval" => "on-request"}
+      assert {:ok, entry} = observe(omitted_submitted(), report("applying", filled))
+      assert entry.control.status == :failed
+      assert entry.control.reason == "policy_mismatch"
+    end
+  end
+
   test "negative control: the same report with rolled_back_to falls back to C's prior next" do
     fixture = fixture()
     entry = submitted_b_and_c(fixture)

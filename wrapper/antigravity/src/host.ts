@@ -82,6 +82,8 @@ const TAMPER_REASON = "antigravity_customization_tampered";
 const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
 const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
+/** Refusals of issue 1461 that end an input before its prompt is written. */
+const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE]);
 /** How `agy` names a kaoiro tool: the MCP server name, then the tool's. */
 const KAOIRO_MCP_PREFIX = "mcp_kaoiro_";
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
@@ -241,6 +243,9 @@ export interface AntigravityHostOptions {
     /** True when `agy` answered the prompt (any stop reason), not when the
      *  turn succeeded. */
     terminal: boolean;
+    /** A refusal before the prompt was written: the input's deliveries were
+     *  never acknowledged and go to retirement. */
+    undispatched?: true;
   }) => void;
   onTurnBoundary?: (info: { turnToken: string }) => void;
   onTurnProgress?: (info: { turnToken: string }) => void;
@@ -620,7 +625,7 @@ export class AntigravityHost implements EngineAdapter {
     this.#config.approval = approval;
     // A durable next that was never applied is captured by the next turn.
     if (control.status !== "applied" && message.next.revision > 0) {
-      this.#pendingPermissionSwitch = { revision: message.next.revision, requested: cell };
+      this.#pendingPermissionSwitch = { revision: message.next.revision, requested: next };
     }
     this.#emitState(this.#machine.state);
   }
@@ -629,6 +634,9 @@ export class AntigravityHost implements EngineAdapter {
   async setPermission(selection: PermissionSelection): Promise<void> {
     const ceiling = this.#permissionCeiling();
     if (ceiling === null) throw new Error("antigravity: permission switching is not advertised for this session");
+    // A push older than a selection already known arrived out of order: it
+    // changes nothing, not even the log or the display.
+    if (selection.revision < this.#latestSelectionRevision()) return;
     const current = this.#currentCell();
     const target: Required<PermissionConfiguration> = {
       sandbox: selection.requested.sandbox,
@@ -651,11 +659,12 @@ export class AntigravityHost implements EngineAdapter {
         "is a cell agy cannot run; turns are refused until another cell is chosen",
       );
     } else {
-      this.#pendingPermissionSwitch = { revision: selection.revision, requested: target };
+      this.#pendingPermissionSwitch = { revision: selection.revision, requested: selection.requested };
     }
+    // The pair as the server holds it; an omitted approval stays omitted.
     this.#permissionControl = {
       revision: selection.revision,
-      requested: target,
+      requested: selection.requested,
       status: "pending",
       constraints: this.#constraints(current.approval),
       ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
@@ -1352,7 +1361,8 @@ export class AntigravityHost implements EngineAdapter {
       if (settlement.permissionSyncTimeout === true) return { kind: "permission_sync_timeout" };
       // As for P's error response: the message text is not classified (4.7).
       const classify = settlement.apiError === true ? { detail: settlement.detail, reason: "api_error" as const } : { detail: settlement.detail };
-      return { kind: "error", detail: settlement.detail, classify };
+      const undispatched = PRE_DISPATCH_REFUSALS.has(settlement.detail) && active.delivery === "pending";
+      return { kind: "error", detail: settlement.detail, classify, ...(undispatched ? { undispatched: true as const } : {}) };
     }
     if (!active.acked) {
       const attempted = active.delivery === "attempted";
@@ -1391,6 +1401,7 @@ export class AntigravityHost implements EngineAdapter {
     let error: InterAgentErrorClassifyInput | undefined;
     let cancellation: { kind: "interrupt"; reason: "interrupted" } | undefined;
     let terminal = false;
+    let undispatched = false;
     if (outcome.kind === "interrupted") {
       this.#terminalError("interrupted");
       error = { reason: "interrupted" };
@@ -1410,6 +1421,7 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminalError(outcome.detail);
       error = outcome.classify;
       terminal = outcome.terminal === true;
+      undispatched = outcome.undispatched === true;
     } else if (outcome.kind === "result") {
       if (active.sessionId !== undefined) this.#options.recovery?.confirm(active.sessionId);
       this.#apply({ kind: "result", subtype: "success" });
@@ -1423,6 +1435,7 @@ export class AntigravityHost implements EngineAdapter {
       ...(error === undefined ? {} : { error }),
       ...(cancellation === undefined ? {} : { cancellation }),
       terminal,
+      ...(undispatched ? { undispatched: true as const } : {}),
     });
   }
 
@@ -1475,6 +1488,10 @@ export class AntigravityHost implements EngineAdapter {
     if (this.#pendingPermissionSwitch?.refused !== true) this.#pendingPermissionSwitch = null;
   }
 
+  #latestSelectionRevision(): number {
+    return Math.max(this.#permissionControl?.revision ?? -1, this.#pendingPermissionSwitch?.revision ?? -1);
+  }
+
   #refusedAtOrAfter(revision: number): boolean {
     const staged = this.#pendingPermissionSwitch;
     return staged?.refused === true && staged.revision >= revision;
@@ -1506,7 +1523,11 @@ export class AntigravityHost implements EngineAdapter {
       this.#config.network_access = cell.network_access;
       if (cell.approval !== undefined) this.#config.approval = cell.approval;
       const approval = this.#config.approval ?? "on-request";
-      const requested: PermissionConfiguration = { sandbox: cell.sandbox, network_access: cell.network_access, approval };
+      const requested: PermissionConfiguration = {
+        sandbox: cell.sandbox,
+        network_access: cell.network_access,
+        ...(cell.approval === undefined ? {} : { approval: cell.approval }),
+      };
       const submission: PermissionSubmission = { revision: pending.revision, requested, execution_id: active.token };
       active.policy = this.#currentCell();
       active.submission = submission;
@@ -1553,9 +1574,9 @@ export class AntigravityHost implements EngineAdapter {
     const same = current?.revision === submission.revision &&
       this.#sameCell(current.requested, submission.requested) &&
       (current.status === "applying" || current.status === "pending");
-    const approval = submission.requested.approval ?? "on-request";
+    const approval = active.policy.approval;
     if (active.observedSessionId === undefined) {
-      if (same) this.#setUnknown(submission, "no_observed_session");
+      if (same) this.#setUnknown(submission, "no_observed_session", approval);
       return;
     }
     const observation: PermissionObservation = {
@@ -1598,7 +1619,7 @@ export class AntigravityHost implements EngineAdapter {
         revision: submission.revision,
         requested: submission.requested,
         status: "failed",
-        constraints: this.#constraints(submission.requested.approval ?? "on-request"),
+        constraints: this.#constraints(active.policy.approval),
         submitted: submission,
         reason: "restart_failed",
         ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
@@ -1606,15 +1627,15 @@ export class AntigravityHost implements EngineAdapter {
       this.#emitState(this.#machine.state);
       return;
     }
-    this.#setUnknown(submission, settlement.kind === "rpc_error" ? "rpc_error" : active.acked ? "connection_closed" : "delivery_unconfirmed");
+    this.#setUnknown(submission, settlement.kind === "rpc_error" ? "rpc_error" : active.acked ? "connection_closed" : "delivery_unconfirmed", active.policy.approval);
   }
 
-  #setUnknown(submission: PermissionSubmission, reason: string): void {
+  #setUnknown(submission: PermissionSubmission, reason: string, approval: NonNullable<PermissionConfiguration["approval"]>): void {
     this.#permissionControl = {
       revision: submission.revision,
       requested: submission.requested,
       status: "unknown",
-      constraints: this.#constraints(submission.requested.approval ?? "on-request"),
+      constraints: this.#constraints(approval),
       submitted: submission,
       reason,
       ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
@@ -1971,5 +1992,5 @@ type Outcome =
   | { kind: "stale" }
   | { kind: "interrupted" }
   | { kind: "permission_sync_timeout" }
-  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean }
+  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean; undispatched?: true }
   | { kind: "result" };

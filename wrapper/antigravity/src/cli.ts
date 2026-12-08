@@ -571,7 +571,7 @@ export async function runAntigravityCli(
     onToolEnd: ({ turnToken, stepIndex }) => {
       turnWatchdog.toolEnd(turnToken, stepIndex);
     },
-    onTurnEnd: ({ turnToken, conversationIds, error, cancellation, terminal }) => {
+    onTurnEnd: ({ turnToken, conversationIds, error, cancellation, terminal, undispatched }) => {
       // issue #396 (ADR-0043 D3): the state_change this turn's own outcome
       // produced (#publishTerminalResult/#terminalError, called earlier in
       // the SAME host.ts finally block, before onTurnBoundary/onTurnEnd)
@@ -585,7 +585,9 @@ export async function runAntigravityCli(
           ? { why: cancellationCause(cancellation) }
           : {}),
       });
-      if (error?.reason === "permission_sync_timeout") {
+      // Never acknowledged, so dropping the batch would leave a hole in the
+      // contiguous ACK; retirement accounts for it instead.
+      if (error?.reason === "permission_sync_timeout" || undispatched === true) {
         retirePermissionSyncInput({
           envelopes: interAgentTurns.deliveryEnvelopesForTurn(turnToken),
           retire: envelopes => link?.retireInterAgentDeliveries(envelopes),
