@@ -69,6 +69,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.08.1](v2026.12.08.1.md) | 2026-12-08 | v2026.12.07.1 | Antigravity decides tool calls with agy's own permission controls and kaoiro relays agy's permission asks, so kaoiro's tools work again on agy 1.5.26; the PreToolUse gate, call verification and operator-guard delegation are removed; CI runs twelve required jobs. |
 | [v2026.12.07.1](v2026.12.07.1.md) | 2026-12-07 | v2026.12.06.1 | kaoiro runs the operator's Antigravity PreToolUse guards from its own hook, and Antigravity refuses to start beside an unlisted PreToolUse hook; server notices and Grok's inbound messages are coalesced; the default footer is in English; CI splits the isolation check into three jobs. |
 | [v2026.12.06.1](v2026.12.06.1.md) | 2026-12-07 | v2026.12.03.2 | A send accepted before its turn ended returns a receipt and a reply wait ends with its own call; wrappers check the server's status line capability; Antigravity `local` approval asks for six Git commands; the dashboard withholds Resend after a failed turn that sent messages; an opt-in OpenCode external engine. |
 | [v2026.12.03.2](v2026.12.03.2.md) | 2026-12-04 | v2026.12.03.1 | Room cleanup keeps working after an agent is deleted; Codex peers report account rate limits before the first turn on fresh and resumed starts. |
