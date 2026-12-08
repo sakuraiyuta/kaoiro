@@ -64,7 +64,8 @@ import {
 } from "./customization.js";
 import { Generation, type AcpAgyChild, type StartSession } from "./generation.js";
 import type { Evidence } from "./permission_evidence.js";
-import { answerPermission, observeCall, type CallEntry, type RelayAnswer } from "./permission_relay.js";
+import { MCP_CONFIG_PATH, readMcpConfig } from "./mcp_config_check.js";
+import { answerPermission, KAOIRO_MCP_SERVER, observeCall, type CallEntry, type RelayAnswer } from "./permission_relay.js";
 import { HookGateServer, type HookGateServerOptions } from "./hook_gate.js";
 import { reportedPair, splitSlug, switchModel } from "./model_selection.js";
 import { effectiveNetworkAccess } from "./network_access.js";
@@ -83,8 +84,9 @@ const TAMPER_REASON = "antigravity_customization_tampered";
 const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
 const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
+const MCP_NAME_TAKEN = "antigravity_mcp_name_taken";
 /** Refusals of issue 1461 that end an input before its prompt is written. */
-const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE]);
+const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE, MCP_NAME_TAKEN]);
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
 
@@ -286,6 +288,9 @@ export interface AntigravityHostOptions {
   nodeArgs?: readonly string[] | undefined;
   entryPath?: string;
   agyPath?: string;
+  /** The HOME whose agy MCP settings each start checks; by default the one
+   *  agy runs with, `process.env.HOME`. */
+  home?: () => string | undefined;
   spawn?: (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => SpawnedAgy;
   /** Test-only seam. Production uses the checked PID/process-group signal gate. */
   signalTarget?: SignalTargetOperation;
@@ -889,6 +894,7 @@ export class AntigravityHost implements EngineAdapter {
     });
     if (!this.#agyExecutable.ok) throw new StartFailure(`antigravity_cli_unavailable:${this.#agyExecutable.reason}`);
     const executable = this.#agyExecutable.path;
+    this.#checkMcpConfig();
     const mapping = active.mapping!;
     let customization!: CustomizationDir;
     const toolHost = await this.#step(active, () => {
@@ -954,6 +960,20 @@ export class AntigravityHost implements EngineAdapter {
       });
     }
     if (!(await this.#step(active, () => ready))) throw new StartFailure(MCP_NOT_CONNECTED);
+  }
+
+  /** Refuses the input when agy's own MCP settings register kaoiro's server
+   *  name, which could take kaoiro's tool calls, a disabled entry included;
+   *  starts with a warning when they cannot be read (Q136 (a), Q144 (b)). */
+  #checkMcpConfig(): void {
+    const check = readMcpConfig(this.#options.home ? this.#options.home() : process.env.HOME, KAOIRO_MCP_SERVER);
+    if (check.kind === "taken") {
+      this.#systemLog(`antigravity: agy's own MCP settings (~/${MCP_CONFIG_PATH}) register a server named "${KAOIRO_MCP_SERVER}", which could receive kaoiro's tool calls; remove or rename that entry, a disabled one too`);
+      throw new StartFailure(MCP_NAME_TAKEN);
+    }
+    if (check.kind === "unreadable") {
+      this.#systemLog(`antigravity: could not check agy's own MCP settings (~/${MCP_CONFIG_PATH}: ${check.reason}); a server named "${KAOIRO_MCP_SERVER}" registered there could receive kaoiro's tool calls`);
+    }
   }
 
   /** A fresh tree for this generation; a failure ends only this input. */

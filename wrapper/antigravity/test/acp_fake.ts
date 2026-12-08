@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import type { WrapperConfig } from "@kaoiro/agent-common";
 import { askGate, type HookDecision } from "../src/hook_client.js";
 
@@ -451,6 +452,8 @@ export function createTestHost(config: WrapperConfig, options: Partial<Antigravi
     appendSystemPrompt: "persona",
     permissionBroker: { decide: async () => ({ allow: true }), close: () => {} } as never,
     agyPath: "/fake/agy",
+    // No agy settings: the start check reads a HOME that does not exist.
+    home: () => fileURLToPath(new URL("./fixtures/no-home", import.meta.url)),
     nodePath: "/usr/bin/node",
     nodeArgs: [],
     entryPath: "/fake/kaoiro.js",

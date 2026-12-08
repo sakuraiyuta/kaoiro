@@ -13,7 +13,7 @@ export interface CallEntry extends CallIdentity {
 const IDENTITY_FIELDS = ["name", "server", "tool"] as const;
 
 /** The MCP server name kaoiro's tools are served under. */
-const KAOIRO_MCP_SERVER = "kaoiro";
+export const KAOIRO_MCP_SERVER = "kaoiro";
 /** How `agy` 1.5.25 names a kaoiro tool (N): the server name, then the tool's. */
 const KAOIRO_MCP_PREFIX = `mcp_${KAOIRO_MCP_SERVER}_`;
 /** The tool through which `agy` 1.5.26 calls an MCP tool (L), naming the
