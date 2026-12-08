@@ -1,0 +1,45 @@
+{
+  "description": "Antigravity's report for a selection it cannot run (issue #1461). The wrapper tests assert that the host emits exactly these objects; the server tests feed them to KaoiroServer.PermissionSettings.State. The selections are the pairs the server sends: the launch cell, then B and C submitted in that order.",
+  "selections": {
+    "launch": { "sandbox": "workspace-write", "network_access": false, "approval": "on-request" },
+    "b": { "sandbox": "workspace-write", "network_access": true, "approval": "on-request" },
+    "c": { "sandbox": "read-only", "network_access": false, "approval": "never" }
+  },
+  "uniform": {
+    "revision": 2,
+    "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+    "status": "failed",
+    "constraints": { "approval": "never", "enforcement": "advisory" },
+    "submitted": {
+      "revision": 2,
+      "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+      "execution_id": "t1"
+    },
+    "reason": "unsupported_permission_pair"
+  },
+  "uniform_with_rolled_back_to": {
+    "revision": 2,
+    "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+    "status": "failed",
+    "constraints": { "approval": "never", "enforcement": "advisory" },
+    "submitted": {
+      "revision": 2,
+      "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+      "execution_id": "t1"
+    },
+    "reason": "unsupported_permission_pair",
+    "rolled_back_to": { "sandbox": "workspace-write", "network_access": false, "approval": "on-request" }
+  },
+  "launch": {
+    "revision": 0,
+    "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+    "status": "failed",
+    "constraints": { "approval": "never", "enforcement": "advisory" },
+    "submitted": {
+      "revision": 0,
+      "requested": { "sandbox": "read-only", "network_access": false, "approval": "never" },
+      "execution_id": "t1"
+    },
+    "reason": "unsupported_permission_pair"
+  }
+}

@@ -1,7 +1,12 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { RequestError, type PromptResponse, type SessionNotification } from "@agentclientprotocol/sdk";
+import {
+  RequestError,
+  type PromptResponse,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
+  type SessionNotification,
+} from "@agentclientprotocol/sdk";
 import { selfCommand, type RecoveryReporter } from "@kaoiro/wrapper-core";
 import {
   StateChangeDedup,
@@ -48,24 +53,22 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { activityProjection, classifyUpdate, toolName } from "./acp_events.js";
-import { CallVerifier, type CallStatus, type HookState, type VerificationFault } from "./call_verification.js";
 import { antigravityCatalogSnapshot, parseAgyModelsOutput } from "./catalog.js";
 import { DEFAULT_AGY_PROBE_TIMEOUT_MS, resolveAgyExecutable, type AgyExecutableResolution } from "./cli-path.js";
+import { cellMapping, type AntigravityLaunchConfig, type CellMapping } from "./cell_mapping.js";
 import {
   CustomizationDir,
   GATE_DEADLINE_MS,
   checkHookList,
   sweepStaleCustomizationDirs,
 } from "./customization.js";
-import { AcpToolPolicy, type AntigravityLaunchConfig } from "./gate.js";
 import { Generation, type AcpAgyChild, type StartSession } from "./generation.js";
-import { runGuards, selfTestGuards } from "./guards.js";
-import { HookGateServer, type HookGateServerOptions, type PreToolUseRequest } from "./hook_gate.js";
+import { answerPermission, type CallEntry, type RelayAnswer } from "./permission_relay.js";
+import { HookGateServer, type HookGateServerOptions } from "./hook_gate.js";
 import { reportedPair, splitSlug, switchModel } from "./model_selection.js";
 import { effectiveNetworkAccess } from "./network_access.js";
 import { ceilingExceeded, type SwitchCeiling } from "./permission_switch.js";
 import { answerStop, type StopRequest } from "./stop_answer.js";
-import { antigravitySubcommandPrefix } from "./subcommand.js";
 import { signalSubtree, signalTarget, terminateWithGrace, type GraceTerminationHandle, type SignalTargetOperation } from "./subtree_termination.js";
 import { nonInteractiveToolEnv } from "./tool_child_env.js";
 import type { TurnWatchdogInterruptCause } from "./turn_watchdog.js";
@@ -75,9 +78,12 @@ import { DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS, DEFAULT_TURN_WATCHDOG_INACTIVITY_
  *  wrapper while a close is pending. */
 const DEFAULT_CLOSE_GRACE_MS = 2_000;
 const DEFAULT_MCP_READY_TIMEOUT_MS = 15_000;
-const GATE_FAULT_REASON = "antigravity_gate_unobserved_tool";
 const TAMPER_REASON = "antigravity_customization_tampered";
-const UNEXPECTED_PERMISSION_REASON = "antigravity_unexpected_permission_request";
+const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
+const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
+const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
+/** How `agy` names a kaoiro tool: the MCP server name, then the tool's. */
+const KAOIRO_MCP_PREFIX = "mcp_kaoiro_";
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
 
@@ -88,13 +94,7 @@ function isAuthRequired(error: RequestError): boolean {
 }
 
 /** The first action of a stop decides its deadline (design L3). */
-/** What the verifier saw when it faulted. Never the tool arguments or the
- *  ACP failure text: either can carry a secret that a guard just blocked. */
-export type GateFaultCall =
-  | { fault: "duplicate_hook" }
-  | { fault: "unobserved_tool"; status: CallStatus; hook: HookState | "none"; stoppedWhileOpen: boolean };
-
-type StopRoute = "interrupt" | "watchdog" | "gate_fault" | "permission" | "close" | "pre_ack" | "fail_stop";
+type StopRoute = "interrupt" | "watchdog" | "close" | "pre_ack" | "fail_stop";
 
 export type GenerationEndReason = "retired" | "start_failed" | StopRoute;
 
@@ -139,7 +139,8 @@ interface Active {
   generation: Generation | null;
   toolHost: ToolHost | null;
   gateServer: HookGateServer | null;
-  verifier: CallVerifier | null;
+  /** This generation's own tree, made after the previous one exited. */
+  customization: CustomizationDir | null;
   probe: { stop(): void } | null;
   sessionId: string | undefined;
   observedSessionId: string | undefined;
@@ -154,15 +155,15 @@ interface Active {
   preAckTimer: unknown;
   abortDeadline: { atMs: number; timer: unknown } | null;
   termination: GraceTerminationHandle | null;
-  gateFault: string | null;
   toolTimeout: boolean;
-  unexpectedPermission: boolean;
   processError: string | null;
   policy: Required<PermissionConfiguration>;
+  /** How `agy` runs `policy`; set at capture, which refuses another cell. */
+  mapping: Extract<CellMapping, { refused: false }> | null;
   submission: PermissionSubmission | null;
   evidence: boolean;
   continuations: number;
-  seenCalls: Set<string>;
+  calls: Map<string, CallEntry>;
   steps: Map<string, number>;
   text: string;
   assistantText: string;
@@ -243,20 +244,26 @@ export interface AntigravityHostOptions {
   /** Activity or other input outside a prompt's window: recorded with its
    *  kind and call ID only, never projected onto a turn. */
   onOutOfTurnEvent?: (info: { eventKind: string; callId?: string }) => void;
+  /** Each `session/request_permission` as the ACP callback received it, and
+   *  its answer. The booleans are the turn's state when the answer was
+   *  decided. Diagnostics only. */
+  onNativePermission?: (info: {
+    callId: string;
+    name?: string;
+    answer: RelayAnswer;
+    relayed: boolean;
+    windowOpen: boolean;
+    ownerAborted: boolean;
+  }) => void;
   onToolStart?: (info: { turnToken: string; stepIndex: number; toolName: string }) => void;
   onToolEnd?: (info: { turnToken: string; stepIndex: number }) => void;
   onWatchdogFailStop?: (info: { turnToken?: string; conversationIds: readonly string[]; attribution: "exact" | "unattributed" }) => void;
   onInterruptRequested?: (info: { turnToken: string; pendingPermission: boolean; pendingQuestion: boolean; childPid: number | null }) => void;
   onInterruptSettled?: (info: { turnToken: string; exitCode: number | null; signal: NodeJS.Signals | null; elapsedMs: number }) => void;
-  /** The gate fault latched (design D3): admission stays closed until the
-   *  wrapper restarts or the session is reset. */
-  onGateFault?: (info: { reason: string; detail: string; call?: GateFaultCall }) => void;
-  /** An operator guard denied a call, or failed (issue #1427). */
-  onGuardDenied?: (info: { guard: string; failure?: string }) => void;
   onSendRejected?: (info: {
     turnToken?: string;
     conversationIds?: readonly string[];
-    reason: "closed" | "gate_broken" | "watchdog_fail_stopped" | "attachments_unsupported";
+    reason: "closed" | "watchdog_fail_stopped" | "attachments_unsupported";
   }) => void;
   toolDescriptors?: ToolDescriptor[];
   permissionBroker: PermissionBroker;
@@ -349,7 +356,6 @@ export class AntigravityHost implements EngineAdapter {
   #stateDedup = new StateChangeDedup();
   #closed = false;
   #failStopped = false;
-  #gateFault: { reason: string; detail: string } | null = null;
   #queue: Input[] = [];
   #draining = false;
   #active: Active | null = null;
@@ -358,7 +364,6 @@ export class AntigravityHost implements EngineAdapter {
   #announcedSessionId: string | null = null;
   #serial = 0;
   #running: Promise<void> | null = null;
-  #customization: CustomizationDir | null = null;
   #catalog: EngineModelInfo[];
   #pendingModel: string | null = null;
   #verifiedModel: { model: string; model_source: ModelSource } | null = null;
@@ -367,7 +372,9 @@ export class AntigravityHost implements EngineAdapter {
   #pendingQuestion: PendingQuestionExt | null = null;
   #leases = new Map<string, { turnToken: string; source: "native" | "mcp" }>();
   #lastRevision = 0;
-  #pendingPermissionSwitch: { revision: number; requested: PermissionConfiguration } | null = null;
+  /** A selection the next capture runs, or refuses when `refused`: its
+   *  pair is kept as received (design r4 §A). */
+  #pendingPermissionSwitch: { revision: number; requested: PermissionConfiguration; refused?: true } | null = null;
   #permissionControl: PermissionControlExt | null = null;
   #lastEffectivePermission: PermissionObservation | null = null;
   #permissionSyncSupported: boolean;
@@ -406,7 +413,7 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   get state(): KaoiroState {
-    return this.#gateFault !== null ? "error" : this.#machine.state;
+    return this.#machine.state;
   }
 
   async run(prompt?: string): Promise<void> {
@@ -422,7 +429,7 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   async send(text: string, attachmentIds?: string[], conversationIds?: readonly string[], turnToken?: string): Promise<void> {
-    const reject = (reason: "closed" | "gate_broken" | "watchdog_fail_stopped" | "attachments_unsupported"): void =>
+    const reject = (reason: "closed" | "watchdog_fail_stopped" | "attachments_unsupported"): void =>
       this.#notifySendRejected({
         ...(turnToken === undefined ? {} : { turnToken }),
         ...(conversationIds === undefined || conversationIds.length === 0 ? {} : { conversationIds }),
@@ -430,7 +437,6 @@ export class AntigravityHost implements EngineAdapter {
       });
     if (this.#failStopped) return reject("watchdog_fail_stopped");
     if (this.#closed) return reject("closed");
-    if (this.#gateFault !== null) return reject("gate_broken");
     if (attachmentIds !== undefined && attachmentIds.length > 0) {
       this.#warn("antigravity: attachments are unsupported");
       return reject("attachments_unsupported");
@@ -530,8 +536,6 @@ export class AntigravityHost implements EngineAdapter {
     this.#closePromise = (async () => {
       await this.#running?.catch(() => {});
       await this.#previousExit.catch(() => {});
-      this.#customization?.close();
-      this.#customization = null;
     })();
     return this.#closePromise;
   }
@@ -571,17 +575,25 @@ export class AntigravityHost implements EngineAdapter {
     const current = this.#currentCell();
     const next = message.next.requested;
     const approval = next.approval ?? current.approval;
-    const cell: PermissionConfiguration = { sandbox: next.sandbox, network_access: next.network_access, approval };
+    const cell: Required<PermissionConfiguration> = { sandbox: next.sandbox, network_access: next.network_access, approval };
     const ceiling = this.#permissionCeiling();
     const violation = ceiling === null ? null : ceilingExceeded(cell, ceiling);
     if (violation !== null) {
-      this.#pendingPermissionSwitch = null;
+      this.#dropSupportedSwitch();
       this.#rejectOverCeiling(message.next.revision, cell, current, violation, "permission_sync");
       return;
     }
+    // Only a later supported selection replaces a refused one.
+    if (this.#refusedAtOrAfter(message.next.revision) && !cellMapping(cell).refused) return;
     this.#permissionControl = control;
     if (control.status === "applied") this.#lastEffectivePermission = control.effective;
     else if (control.last_effective !== undefined) this.#lastEffectivePermission = control.last_effective;
+    if (cellMapping(cell).refused) {
+      // Even an applied control: the config keeps a cell `agy` can run.
+      this.#stageRefused(message.next.revision, next);
+      this.#emitState(this.#machine.state);
+      return;
+    }
     if (control.revision === 0 && control.status === "failed") {
       this.#pendingPermissionSwitch =
         control.reason === "restart_failed" && control.rolled_back_to === undefined &&
@@ -607,18 +619,29 @@ export class AntigravityHost implements EngineAdapter {
     const ceiling = this.#permissionCeiling();
     if (ceiling === null) throw new Error("antigravity: permission switching is not advertised for this session");
     const current = this.#currentCell();
-    const target: PermissionConfiguration = {
+    const target: Required<PermissionConfiguration> = {
       sandbox: selection.requested.sandbox,
       network_access: selection.requested.network_access,
       approval: selection.requested.approval ?? current.approval,
     };
     const violation = ceilingExceeded(target, ceiling);
     if (violation !== null) {
-      this.#pendingPermissionSwitch = null;
+      this.#dropSupportedSwitch();
       this.#rejectOverCeiling(selection.revision, target, current, violation, "set_permission");
       return;
     }
-    this.#pendingPermissionSwitch = { revision: selection.revision, requested: target };
+    const refused = cellMapping(target).refused;
+    // Only a later supported selection replaces a refused one.
+    if (this.#refusedAtOrAfter(selection.revision) && !refused) return;
+    if (refused) {
+      this.#stageRefused(selection.revision, selection.requested);
+      this.#systemLog(
+        `antigravity: the selected permission ${target.sandbox}/${target.approval}/network=${String(target.network_access)} ` +
+        "is a cell agy cannot run; turns are refused until another cell is chosen",
+      );
+    } else {
+      this.#pendingPermissionSwitch = { revision: selection.revision, requested: target };
+    }
     this.#permissionControl = {
       revision: selection.revision,
       requested: target,
@@ -687,7 +710,7 @@ export class AntigravityHost implements EngineAdapter {
     this.#draining = true;
     try {
       for (;;) {
-        if (this.#closed || this.#failStopped || this.#gateFault !== null) return;
+        if (this.#closed || this.#failStopped) return;
         const input = this.#queue.shift();
         if (input === undefined) return;
         this.#running = this.#runInput(input);
@@ -709,7 +732,7 @@ export class AntigravityHost implements EngineAdapter {
       generation: null,
       toolHost: null,
       gateServer: null,
-      verifier: null,
+      customization: null,
       probe: null,
       sessionId: undefined,
       observedSessionId: undefined,
@@ -722,15 +745,14 @@ export class AntigravityHost implements EngineAdapter {
       preAckTimer: null,
       abortDeadline: null,
       termination: null,
-      gateFault: null,
       toolTimeout: false,
-      unexpectedPermission: false,
       processError: null,
       policy: this.#currentCell(),
+      mapping: null,
       submission: null,
       evidence: false,
       continuations: 0,
-      seenCalls: new Set(),
+      calls: new Map(),
       steps: new Map(),
       text: input.text,
       assistantText: "",
@@ -813,6 +835,7 @@ export class AntigravityHost implements EngineAdapter {
       newSession: (cwd, mcpServers, meta) => owned(() => session.newSession(cwd, mcpServers, meta)),
       resume: (sessionId, cwd, mcpServers) => owned(() => session.resume(sessionId, cwd, mcpServers)),
       setConfigOption: (configId, value) => owned(() => session.setConfigOption(configId, value)),
+      setMode: (modeId) => owned(() => session.setMode(modeId)),
     };
   }
 
@@ -844,56 +867,25 @@ export class AntigravityHost implements EngineAdapter {
     });
     if (!this.#agyExecutable.ok) throw new StartFailure(`antigravity_cli_unavailable:${this.#agyExecutable.reason}`);
     const executable = this.#agyExecutable.path;
+    const mapping = active.mapping!;
     let customization!: CustomizationDir;
     const toolHost = await this.#step(active, () => {
-      customization = this.#customization ??= CustomizationDir.create(this.#entryCommand());
-      customization.rewrite();
+      customization = this.#createTree(active);
       return (this.#options.toolHostListen ?? ((descriptors, options) => ToolHost.listen(descriptors, options)))(
         this.#options.toolDescriptors ?? [],
         { turnSignal: () => active.window?.signal ?? null },
       );
     }, { publish: (host) => { active.toolHost = host; }, release: (late) => late.close() });
-    const verifier = new CallVerifier({
-      sessionId: () => active.sessionId,
-      onFault: (fault) => this.#verificationFault(active, fault),
-      onRepeat: (callId) => this.#options.onOutOfTurnEvent?.({ eventKind: "repeated_terminal", callId }),
-    });
-    active.verifier = verifier;
-    // Each ask holds one lease while the operator answers; asks may overlap.
-    const leases: (string | null)[] = [];
-    const policy = new AcpToolPolicy({
-      config: { ...this.#config, ...active.policy },
-      cwd: this.#options.cwd,
-      customizationDir: customization.path,
-      kaoiroToolNames: () => new Set((this.#options.toolDescriptors ?? []).map((descriptor) => descriptor.name)),
-      broker: this.#options.permissionBroker,
-      onPermissionRequest: () => { leases.push(this.beginPermissionWaitLease(active.token, "native")); },
-      onPermissionResolved: () => {
-        const lease = leases.pop();
-        if (lease !== undefined && lease !== null) this.endPermissionWaitLease(lease);
-      },
-    });
     const gateServer = await this.#step(active, () => (this.#options.gateServerListen ?? HookGateServer.listen)({
-      verifier,
-      handlers: {
-        preToolUse: (request, signal) => this.#preToolUse(active, policy, request, signal),
-        stop: (request) => this.#answerStop(active, request),
-      },
+      handlers: { stop: (request) => this.#answerStop(active, request) },
     }), { publish: (server) => { active.gateServer = server; }, release: (late) => late.close() });
     const listed = await this.#step(active, () => this.#hookList(active, executable, customization));
     if (!listed.ok) throw new StartFailure(`antigravity_hooks_refused:${listed.reason}`);
-    const guards = this.#config.antigravity_pre_tool_use_guards ?? [];
-    if (guards.length > 0) {
-      const refused = await this.#step(active, () => selfTestGuards(guards, customization.path, {
-        cwd: this.#options.cwd, env: this.#safeChildEnv(), signal: active.owner.signal,
-      }));
-      if (refused !== null) throw new StartFailure(`antigravity_hooks_refused:${refused}`);
-    }
     const requested = this.#sessionId ?? undefined;
     let session!: StartSession;
     let ready!: Promise<boolean>;
     await this.#step(active, () => {
-      const generation = this.#spawnGeneration(active, executable, customization, gateServer);
+      const generation = this.#spawnGeneration(active, executable, customization, gateServer, mapping);
       session = this.#startSession(active, generation.session);
       return generation.attach({
         cwd: this.#options.cwd,
@@ -932,12 +924,42 @@ export class AntigravityHost implements EngineAdapter {
       },
     });
     await this.#step(active, () => this.#modelOutcome(session), { publish: (outcome) => this.#publishModel(outcome) });
+    // Attach resets the mode to `default`, so every generation sets it.
+    const mode = mapping.mode;
+    if (mode !== null) {
+      await this.#step(active, () => session.setMode(mode), {
+        refuse: (error) => { throw new StartFailure(MODE_UNAVAILABLE, { cause: error }); },
+      });
+    }
     if (!(await this.#step(active, () => ready))) throw new StartFailure(MCP_NOT_CONNECTED);
   }
 
-  #spawnGeneration(active: Active, executable: string, customization: CustomizationDir, gateServer: HookGateServer): Generation {
-    const sandboxed = active.policy.sandbox !== "danger-full-access";
-    const args = ["acp", "--add-dir", customization.path, ...(sandboxed ? ["--sandbox"] : []), "--dangerously-skip-permissions"];
+  /** A fresh tree for this generation; a failure ends only this input. */
+  #createTree(active: Active): CustomizationDir {
+    try {
+      active.customization = CustomizationDir.create(this.#entryCommand());
+    } catch (error) {
+      throw new StartFailure(CUSTOMIZATION_UNAVAILABLE, { cause: error });
+    }
+    return active.customization;
+  }
+
+  /** Removes the input's tree once nothing runs on it. */
+  #closeTree(active: Active): void {
+    const tree = active.customization;
+    if (tree === null) return;
+    active.customization = null;
+    if (!tree.close()) this.#systemLog(`antigravity: left a customization directory whose root changed in place: ${tree.path}`);
+  }
+
+  #spawnGeneration(
+    active: Active,
+    executable: string,
+    customization: CustomizationDir,
+    gateServer: HookGateServer,
+    mapping: Extract<CellMapping, { refused: false }>,
+  ): Generation {
+    const args = ["acp", "--add-dir", customization.path, ...mapping.flags];
     const env: NodeJS.ProcessEnv = {
       ...withAgentMarker(process.env),
       ...nonInteractiveToolEnv(process.env).additions,
@@ -954,7 +976,7 @@ export class AntigravityHost implements EngineAdapter {
     }
     const generation = new Generation(++this.#serial, child, {
       update: (notification) => this.#update(active, notification),
-      permissionRequest: () => this.#unexpectedPermission(active),
+      permission: (request, signal) => this.#permission(active, request, signal),
       write: (result) => {
         if (result.method === "session/prompt") this.#promptWritten(active, result.ok);
       },
@@ -970,7 +992,6 @@ export class AntigravityHost implements EngineAdapter {
       inbound: (eventKind) => this.#options.onOutOfTurnEvent?.({ eventKind }),
     });
     active.generation = generation;
-    void generation.connection.closed.then(() => this.#connectionClosed(active), () => this.#connectionClosed(active));
     return generation;
   }
 
@@ -1030,12 +1051,6 @@ export class AntigravityHost implements EngineAdapter {
     this.#options.onTurnStart?.({ turnToken: active.token, conversationIds: active.conversationIds });
   }
 
-  /** The SDK rejects the open prompt when the connection closes, which
-   *  settles P. */
-  #connectionClosed(active: Active): void {
-    active.verifier?.stopLatched();
-  }
-
   // --- engine input --------------------------------------------------------
 
   /** P's window: from the start of the prompt write until P settles. */
@@ -1052,16 +1067,15 @@ export class AntigravityHost implements EngineAdapter {
       return;
     }
     let callId: string | undefined;
+    let firstSeen = true;
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
       callId = update.toolCallId;
-      active.verifier?.toolUpdate(callId, toolName(update), update.rawInput, update.status);
+      firstSeen = this.#trackCall(active, callId, toolName(update), update.status, inWindow);
     }
     if (kind === "control") {
       if (inWindow) this.#options.onTurnProgress?.({ turnToken: active.token });
       return;
     }
-    const firstSeen = callId === undefined || !active.seenCalls.has(callId);
-    if (callId !== undefined) active.seenCalls.add(callId);
     if (!inWindow) {
       this.#options.onOutOfTurnEvent?.({ eventKind: update.sessionUpdate, ...(callId === undefined ? {} : { callId }) });
       return;
@@ -1090,35 +1104,57 @@ export class AntigravityHost implements EngineAdapter {
     if (status === "completed" || status === "failed") this.#options.onToolEnd?.({ turnToken: active.token, stepIndex: step });
   }
 
-  async #preToolUse(
-    active: Active,
-    policy: AcpToolPolicy,
-    request: PreToolUseRequest,
-    signal: AbortSignal,
-  ): Promise<{ decision: "allow" | "deny"; reason?: string }> {
-    if (!this.#inWindow(active)) {
-      this.#options.onOutOfTurnEvent?.({ eventKind: "pre_tool_use", callId: request.callId });
-      return { decision: "deny", reason: "kaoiro: no turn is open for this tool call" };
+  /** Records a call's first sight and its one-way state changes. Returns
+   *  whether this was the first sight. */
+  #trackCall(active: Active, callId: string, name: string | undefined, status: unknown, inWindow: boolean): boolean {
+    let entry = active.calls.get(callId);
+    const first = entry === undefined;
+    if (entry === undefined) {
+      entry = { name, state: inWindow && active.stop === null ? "live" : "foreign" };
+      active.calls.set(callId, entry);
+    } else if (entry.state === "live" && name !== undefined && name !== entry.name) {
+      entry.state = "conflicted";
     }
-    if (active.stop !== null) return { decision: "deny", reason: "kaoiro: the turn is stopping" };
-    this.#options.onTurnProgress?.({ turnToken: active.token });
-    const callSignal = AbortSignal.any([signal, active.window!.signal]);
-    const guards = this.#config.antigravity_pre_tool_use_guards ?? [];
-    if (guards.length > 0) {
-      const denial = await runGuards(guards, request.payload, {
-        cwd: this.#options.cwd, env: this.#safeChildEnv(), signal: callSignal,
-      });
-      if (denial !== null) {
+    if (entry.state === "live" && (status === "completed" || status === "failed")) entry.state = "retired";
+    return first;
+  }
+
+  #ownTool(name: string | undefined): boolean {
+    return name !== undefined && name.startsWith(KAOIRO_MCP_PREFIX) &&
+      (this.#options.toolDescriptors ?? []).some((descriptor) => descriptor.name === name.slice(KAOIRO_MCP_PREFIX.length));
+  }
+
+  async #permission(active: Active, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
+    const callId = request.toolCall.toolCallId;
+    const name = toolName(request.toolCall);
+    if (!this.#inWindow(active)) this.#options.onOutOfTurnEvent?.({ eventKind: "session/request_permission", callId });
+    const { response } = await answerPermission({
+      sessionId: active.sessionId,
+      calls: active.calls,
+      asks: active.mapping?.asks ?? "reject",
+      ownerSignal: active.owner.signal,
+      inWindow: () => this.#inWindow(active),
+      stopped: () => active.stop !== null,
+      ownTool: (candidate) => this.#ownTool(candidate),
+      beginLease: () => this.beginPermissionWaitLease(active.token, "native"),
+      endLease: (lease) => { this.endPermissionWaitLease(lease); },
+      decide: (title, input, live) => this.#options.permissionBroker.decide(title, input, live),
+      answered: ({ answer, relayed }) => {
         try {
-          this.#options.onGuardDenied?.({ guard: denial.guard, ...(denial.failure === undefined ? {} : { failure: denial.failure }) });
+          this.#options.onNativePermission?.({
+            callId,
+            ...(name === undefined ? {} : { name }),
+            answer,
+            relayed,
+            windowOpen: this.#inWindow(active),
+            ownerAborted: active.owner.signal.aborted,
+          });
         } catch {
-          // A diagnostic callback cannot change the decision.
+          // A diagnostic callback cannot change the answer.
         }
-        return { decision: "deny", reason: denial.reason };
-      }
-      if (!this.#inWindow(active) || active.stop !== null) return { decision: "deny", reason: "kaoiro: the turn is stopping" };
-    }
-    return policy.decide({ name: request.name, args: request.args }, callSignal);
+      },
+    }, request, signal);
+    return response;
   }
 
   #answerStop(active: Active, request: StopRequest): { decision: "continue"; reason: string } | { decision: "stop" } {
@@ -1135,39 +1171,6 @@ export class AntigravityHost implements EngineAdapter {
     return { decision: "stop" };
   }
 
-  #unexpectedPermission(active: Active): void {
-    if (!this.#inWindow(active)) {
-      this.#options.onOutOfTurnEvent?.({ eventKind: "session/request_permission" });
-      return;
-    }
-    active.unexpectedPermission = true;
-    this.#stopActive(active, "permission");
-  }
-
-  #verificationFault(active: Active, fault: VerificationFault): void {
-    const name = fault.kind === "duplicate_hook" ? fault.name : fault.name ?? "unknown";
-    const detail = `${GATE_FAULT_REASON}:${name}`;
-    // After the outcome was decided, a fault only applies to later input (L6).
-    if (!active.settled) active.gateFault ??= detail;
-    this.#latchGateFault(GATE_FAULT_REASON, detail, fault.kind === "duplicate_hook"
-      ? { fault: "duplicate_hook" }
-      : { fault: "unobserved_tool", status: fault.status, hook: fault.hook, stoppedWhileOpen: fault.stoppedWhileOpen });
-    if (!active.resolved) this.#stopActive(active, "gate_fault");
-  }
-
-  /** D3: sticky at once; later input is rejected as gate_broken. */
-  #latchGateFault(reason: string, detail: string, call?: GateFaultCall): void {
-    if (this.#gateFault !== null) return;
-    this.#gateFault = { reason, detail };
-    for (const input of this.#queue.splice(0)) this.#rejectInput(input, "gate_broken");
-    try {
-      this.#options.onGateFault?.({ reason, detail: boundErrorDetail(detail), ...(call === undefined ? {} : { call }) });
-    } catch {
-      // A diagnostic callback cannot undo the latch.
-    }
-    this.#emitState(this.#machine.state);
-  }
-
   // --- stopping ------------------------------------------------------------
 
   /** The first action of a stop route (design L3). Returns whether a cancel
@@ -1177,7 +1180,6 @@ export class AntigravityHost implements EngineAdapter {
     const first = active.stop === null;
     if (first) {
       active.stop = route;
-      active.verifier?.stopLatched();
       active.owner.abort(new Stopped());
     }
     const generation = active.generation;
@@ -1298,16 +1300,15 @@ export class AntigravityHost implements EngineAdapter {
     active.owner.abort(new Stopped());
     active.resolved = true;
     if (active.preAckTimer !== null) this.#clearTimer(active.preAckTimer);
-    // The checks due at settlement finish before the result is published.
-    active.verifier?.settle();
     active.settled = true;
     active.window?.abort();
     this.#flushAssistant(active);
     for (const [leaseId, owner] of this.#leases) {
       if (owner.turnToken === active.token) this.#leases.delete(leaseId);
     }
-    const tampered = active.generation !== null && this.#customization !== null && this.#customization.verify() !== true;
-    if (tampered) this.#latchGateFault(TAMPER_REASON, TAMPER_REASON);
+    const tree = active.customization;
+    const tampered = active.generation !== null && tree !== null && !tree.verify();
+    if (tampered) this.#systemLog(`antigravity: the customization tree changed during the turn: ${tree.hooksPath}`);
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
     if (this.#active === active) this.#active = null;
@@ -1333,11 +1334,7 @@ export class AntigravityHost implements EngineAdapter {
         classify: attempted ? { detail: DELIVERY_UNCONFIRMED, reason: "receipt_unknown" } : { detail: DELIVERY_UNCONFIRMED },
       };
     }
-    if (active.gateFault !== null) return { kind: "error", detail: active.gateFault, classify: { detail: active.gateFault } };
     if (active.toolTimeout) return { kind: "error", detail: "tool_timeout", classify: { reason: "timeout" } };
-    if (active.unexpectedPermission) {
-      return { kind: "error", detail: UNEXPECTED_PERMISSION_REASON, classify: { detail: UNEXPECTED_PERMISSION_REASON } };
-    }
     if (active.processError !== null) return { kind: "error", detail: active.processError, classify: { detail: active.processError } };
     if (settlement.kind === "closed" || settlement.kind === "stopped") {
       return { kind: "error", detail: "agy_exit_without_result", classify: { detail: "agy_exit_without_result" } };
@@ -1408,7 +1405,10 @@ export class AntigravityHost implements EngineAdapter {
     active.gateServer?.close();
     active.probe?.stop();
     const generation = active.generation;
-    if (generation === null) return;
+    if (generation === null) {
+      this.#closeTree(active);
+      return;
+    }
     // A stop that already ended the child keeps its own grace; otherwise
     // retirement takes the shorter of a cancel's remaining time and the close
     // grace (L3).
@@ -1417,6 +1417,7 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminate(active, Math.min(remaining, this.#closeGraceMs));
     }
     const exit = await generation.exited;
+    this.#closeTree(active);
     active.termination?.cancel();
     if (active.abortDeadline !== null) this.#clearTimer(active.abortDeadline.timer);
     try {
@@ -1440,30 +1441,77 @@ export class AntigravityHost implements EngineAdapter {
     return control.status === "pending" ? { revision: 0, requested: cell } : null;
   }
 
+  /** Keeps a staged refused selection, which only a later supported one
+   *  replaces (design r4 §A). */
+  #dropSupportedSwitch(): void {
+    if (this.#pendingPermissionSwitch?.refused !== true) this.#pendingPermissionSwitch = null;
+  }
+
+  #refusedAtOrAfter(revision: number): boolean {
+    const staged = this.#pendingPermissionSwitch;
+    return staged?.refused === true && staged.revision >= revision;
+  }
+
+  #stageRefused(revision: number, requested: PermissionConfiguration): void {
+    const staged = this.#pendingPermissionSwitch;
+    if (staged?.refused === true && staged.revision > revision) return;
+    this.#pendingPermissionSwitch = { revision, requested, refused: true };
+  }
+
+  /** The cell this input runs, fixed once (design r4 §A, r5 §A). A cell
+   *  `agy` cannot run spawns nothing: the input fails, and a held
+   *  submission is reported failed with no rollback, so the server keeps
+   *  its next selection. */
   #capturePermission(active: Active): void {
-    active.policy = this.#currentCell();
-    const pending = this.#pendingPermissionSwitch ?? this.#launchSubmission(active.policy);
-    if (pending === null) return;
-    if (pending.revision === 0) this.#pendingPermissionSwitch = null;
-    const cell = pending.requested;
-    this.#config.sandbox = cell.sandbox;
-    this.#config.network_access = cell.network_access;
-    if (cell.approval !== undefined) this.#config.approval = cell.approval;
-    const approval = this.#config.approval ?? "on-request";
-    const requested: PermissionConfiguration = { sandbox: cell.sandbox, network_access: cell.network_access, approval };
-    const submission: PermissionSubmission = { revision: pending.revision, requested, execution_id: active.token };
-    active.policy = this.#currentCell();
-    active.submission = submission;
-    if (this.#permissionControl === null || this.#permissionControl.revision <= submission.revision) {
-      this.#permissionControl = {
-        revision: submission.revision,
-        requested,
-        status: "applying",
-        constraints: this.#constraints(approval),
-        submitted: submission,
-        ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
-      };
+    const staged = this.#pendingPermissionSwitch;
+    if (staged?.refused === true || (staged === null && cellMapping(this.#currentCell()).refused)) {
+      const held = staged ?? this.#launchSubmission(this.#currentCell());
+      if (held !== null) this.#reportRefused(active, held.revision, held.requested);
+      throw new StartFailure(UNSUPPORTED_CELL);
     }
+    active.policy = this.#currentCell();
+    const pending = staged ?? this.#launchSubmission(active.policy);
+    if (pending !== null) {
+      if (pending.revision === 0) this.#pendingPermissionSwitch = null;
+      const cell = pending.requested;
+      this.#config.sandbox = cell.sandbox;
+      this.#config.network_access = cell.network_access;
+      if (cell.approval !== undefined) this.#config.approval = cell.approval;
+      const approval = this.#config.approval ?? "on-request";
+      const requested: PermissionConfiguration = { sandbox: cell.sandbox, network_access: cell.network_access, approval };
+      const submission: PermissionSubmission = { revision: pending.revision, requested, execution_id: active.token };
+      active.policy = this.#currentCell();
+      active.submission = submission;
+      if (this.#permissionControl === null || this.#permissionControl.revision <= submission.revision) {
+        this.#permissionControl = {
+          revision: submission.revision,
+          requested,
+          status: "applying",
+          constraints: this.#constraints(approval),
+          submitted: submission,
+          ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
+        };
+      }
+      this.#emitState(this.#machine.state);
+    }
+    const mapping = cellMapping(active.policy);
+    if (mapping.refused) throw new StartFailure(UNSUPPORTED_CELL);
+    active.mapping = mapping;
+  }
+
+  #reportRefused(active: Active, revision: number, requested: PermissionConfiguration): void {
+    const control = this.#permissionControl;
+    if (control !== null && control.revision > revision) return;
+    const submission: PermissionSubmission = { revision, requested, execution_id: active.token };
+    this.#permissionControl = {
+      revision,
+      requested,
+      status: "failed",
+      constraints: this.#constraints(requested.approval ?? this.#currentCell().approval),
+      submitted: submission,
+      reason: "unsupported_permission_pair",
+      ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
+    };
     this.#emitState(this.#machine.state);
   }
 
@@ -1704,11 +1752,7 @@ export class AntigravityHost implements EngineAdapter {
           settle({ ok: false, reason: "invalid_json" });
           return;
         }
-        settle(checkHookList(parsed, {
-          source: join(customization.path, ".agents", "hooks.json"),
-          command: antigravitySubcommandPrefix({ ...this.#entryCommand(), subcommand: "hook" }),
-          guards: (this.#config.antigravity_pre_tool_use_guards ?? []).map((guard) => guard.command),
-        }));
+        settle(checkHookList(parsed, { source: customization.hooksPath, command: customization.command }));
       };
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk: string) => { output += chunk; });
@@ -1774,7 +1818,7 @@ export class AntigravityHost implements EngineAdapter {
     const ts = this.#now();
     const envelope = makeStateChange(
       this.#config,
-      this.#gateFault !== null ? "error" : state,
+      state,
       ts,
       {},
       this.#statusExt(true),
@@ -1782,6 +1826,10 @@ export class AntigravityHost implements EngineAdapter {
     const nowMs = Date.parse(ts);
     if (!this.#stateDedup.shouldPublish(envelope, Number.isFinite(nowMs) ? nowMs : Date.now(), once)) return;
     this.#options.onState(envelope);
+  }
+
+  #systemLog(text: string): void {
+    this.#emitLog({ kind: "system", text });
   }
 
   #emitLog(entry: LogEntry): void {
@@ -1838,7 +1886,7 @@ export class AntigravityHost implements EngineAdapter {
     if (this.#pendingQuestion !== null) this.setPendingQuestion(null);
   }
 
-  #rejectInput(input: Input, reason: "closed" | "gate_broken" | "watchdog_fail_stopped"): void {
+  #rejectInput(input: Input, reason: "closed" | "watchdog_fail_stopped"): void {
     this.#notifySendRejected({
       ...(input.turnToken === undefined ? {} : { turnToken: input.turnToken }),
       ...(input.conversationIds === undefined || input.conversationIds.length === 0 ? {} : { conversationIds: input.conversationIds }),

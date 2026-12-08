@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type {
+  AntigravityPreToolUseGuard,
   EngineModelInfo,
   ModelSource,
   PermissionMode,
@@ -214,13 +215,12 @@ const GUARD_KEYS = new Set([
 ]);
 const HOOK_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
-/** Parses the operator guards kaoiro's Antigravity hook runs (issue #1427).
- *  `command` is kept byte for byte: the launch check compares it with the
- *  guard's `PreToolUse` registration. */
+/** Validates the deprecated `antigravity.pre_tool_use_guards` runner entry
+ *  (issue #1427), which the runner then ignores (issue #1461). */
 export function parsePreToolUseGuards(
   value: unknown,
   field: string,
-): NonNullable<WrapperConfig["antigravity_pre_tool_use_guards"]> {
+): AntigravityPreToolUseGuard[] {
   if (!Array.isArray(value)) throw new ConfigError(`${field} must be an array`);
   if (value.length > MAX_PRE_TOOL_USE_GUARDS) {
     throw new ConfigError(`${field} must have at most ${MAX_PRE_TOOL_USE_GUARDS} entries`);
@@ -578,12 +578,6 @@ export function parseConfig(
       );
     }
     config.antigravity_probe_timeout_ms = raw.antigravity_probe_timeout_ms;
-  }
-  if (raw.antigravity_pre_tool_use_guards !== undefined) {
-    config.antigravity_pre_tool_use_guards = parsePreToolUseGuards(
-      raw.antigravity_pre_tool_use_guards,
-      "antigravity_pre_tool_use_guards",
-    );
   }
   if (raw.claude_engine_catalog !== undefined) {
     // Defensive shape + per-row validation (ADR-0039 F9 v2 = 藤 review

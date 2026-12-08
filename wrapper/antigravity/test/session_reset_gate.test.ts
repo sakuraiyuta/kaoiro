@@ -121,36 +121,17 @@ function resetDescriptor(rig: Rig): ToolDescriptor {
   return descriptors.find((d) => d.name === "request_session_reset")!;
 }
 
-function peerEnvelope(deliverySeq: number): Envelope {
-  return {
-    version: "0",
-    agent_id: "peer-1",
-    persona: { id: "peer", name: "peer", sprite_set: "peer" },
-    display_name: "peer",
-    ts: "2026-10-09T00:00:00Z",
-    type: "inter_agent_message",
-    state: "thinking",
-    payload: {
-      to: CONFIG.agent_id,
-      conversation_id: "peer-conversation",
-      turn_number: 1,
-      kind: "request",
-      body: "peer batch while probing",
-      meta: { done: false, propose_next: "" },
-      owner: { kind: "user", id: "operator" },
-    },
-    ext: {},
-    delivery_seq: deliverySeq,
-  } as unknown as Envelope;
-}
-
-/** The prompt of process `index` is open, and its reset call passed the hook
+/** The prompt of process `index` is open, and its reset call's native ask
+ *  was allowed without an operator prompt (the descriptor asks once itself)
  *  and shows as a running tool, as a real kaoiro call does. */
 async function markChildToolRunning(rig: Rig, index: number): Promise<void> {
   await vi.waitFor(() => expect(rig.agyChildren[index]?.promptOpen).toBe(true));
   const agy = rig.agyChildren[index]!;
+  const prompts = rig.sent.filter((e) => e.type === "permission_request").length;
   agy.toolCall(`reset-${index}`, "mcp_kaoiro_request_session_reset", { mode: "new" });
-  await expect(agy.preToolUse(`reset-${index}`, "mcp_kaoiro_request_session_reset", { mode: "new" })).resolves.toEqual({ decision: "allow" });
+  await expect(agy.ask(`reset-${index}`, "mcp_kaoiro_request_session_reset")).resolves
+    .toMatchObject({ result: { outcome: { outcome: "selected", optionId: "allow" } } });
+  expect(rig.sent.filter((e) => e.type === "permission_request")).toHaveLength(prompts);
   await vi.waitFor(() => expect(rig.sent.filter((e) => e.type === "state_change").at(-1)?.state).toBe("tool_running"));
 }
 
@@ -162,12 +143,6 @@ async function markToolRunning(rig: Rig): Promise<void> {
 function end(rig: Rig, index: number, stopReason = "end_turn"): void {
   rig.agyChildren[index]!.toolDone(`reset-${index}`, "mcp_kaoiro_request_session_reset", { mode: "new" });
   rig.agyChildren[index]!.respond(stopReason);
-}
-
-/** A tool call that completes with no hook latches the gate fault. */
-function unhooked(rig: Rig, index: number): void {
-  rig.agyChildren[index]!.toolCall("loose", "run_command", { CommandLine: "ls" });
-  rig.agyChildren[index]!.toolDone("loose", "run_command", { CommandLine: "ls" });
 }
 
 describe("Antigravity session-reset real lifetime semantics (issue #396)", () => {
@@ -430,70 +405,5 @@ describe("Antigravity session-reset real lifetime semantics (issue #396)", () =>
     await vi.waitFor(() => expect(rig.sendRejections).toHaveLength(1));
     expect(rig.sendRejections[0]).toMatchObject({ reason: "watchdog_fail_stopped" });
     expect(rig.requests).toHaveLength(0);
-  });
-
-  it("after a gate fault, the dropped reservation's notice and a peer batch are rejected as gate_broken; no process starts", async () => {
-    const rig = await makeRig();
-    await rig.host.send("do the thing", undefined, ["cid-owner"], "turn-owner");
-    await markToolRunning(rig);
-
-    const call = resetDescriptor(rig).handler({ mode: "new" });
-    await vi.waitFor(() => expect(rig.sent.some((e) => e.type === "permission_request")).toBe(true));
-    const permission = rig.sent.filter((e) => e.type === "permission_request").at(-1)!;
-    rig.linkOptions.onPermissionDecision({
-      request_id: (permission.payload as { request_id: string }).request_id,
-      allow: true,
-    });
-    await call;
-
-    unhooked(rig, 0);
-    await vi.waitFor(() => expect(rig.turnEnds).toHaveLength(1));
-    expect(rig.host.state).toBe("error");
-    await vi.waitFor(() => expect(rig.sendRejections.some((event) => event.reason === "gate_broken")).toBe(true));
-    expect(rig.requests).toHaveLength(0);
-
-    const before = rig.sendRejections.length;
-    await rig.linkOptions.onInterAgentMessage(peerEnvelope(7));
-    await vi.waitFor(() => expect(rig.sendRejections.length).toBeGreaterThan(before));
-    const notices = rig.sent.filter((envelope) => {
-      const payload = envelope.payload as { to?: string; error?: { code?: string } };
-      return envelope.type === "inter_agent_message" && payload.to === "peer-1" && payload.error?.code === "interrupted";
-    });
-    expect(notices).toHaveLength(1);
-    expect(rig.acknowledged).not.toContain(7);
-    expect(rig.agyChildren).toHaveLength(1);
-    rig.host.close();
-  });
-
-  it("logs a rejected tokenless work notice once and does not replay it", async () => {
-    const output: string[] = [];
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-      output.push(String(chunk));
-      return true;
-    });
-    const rig = await makeRig();
-    try {
-      await rig.host.send("trip", undefined, ["cid-trip"], "trip-token");
-      await vi.waitFor(() => expect(rig.agyChildren[0]?.promptOpen).toBe(true));
-      unhooked(rig, 0);
-      await vi.waitFor(() => expect(rig.turnEnds).toHaveLength(1));
-      expect(rig.host.state).toBe("error");
-
-      rig.linkOptions.onWorkNotice({ notice_id: "notice-541", title: "tokenless-541-marker" });
-      await vi.waitFor(() => expect(rig.sendRejections.some((event) => event.turnToken === undefined && event.reason === "gate_broken")).toBe(true));
-      const lifecycle = output.join("").split("\n")
-        .filter((line) => line.startsWith("[kaoiro][antigravity-lifecycle] "))
-        .map((line) => JSON.parse(line.slice(line.indexOf("{"))) as Record<string, unknown>);
-      const failedNotice = lifecycle.filter((event) => event.event === "send_not_started" && event.reason === "gate_broken");
-      expect(failedNotice).toHaveLength(1);
-      expect(failedNotice[0]).toMatchObject({ shape: "no_op", reason: "gate_broken" });
-      expect(failedNotice[0]).not.toHaveProperty("turn_token");
-      expect(rig.agyChildren).toHaveLength(1);
-      expect(output.join("")).not.toContain("tokenless-541-marker");
-    } finally {
-      rig.host.close();
-      await rig.done;
-      stderr.mockRestore();
-    }
   });
 });

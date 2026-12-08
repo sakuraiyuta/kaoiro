@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 related: [protocol, antigravity-adapter]
 ---
 
@@ -10,8 +10,10 @@ related: [protocol, antigravity-adapter]
 
 The `antigravity` engine hosts `agy acp` (Agent Client Protocol) with one
 `agy` process per input. The decision and the measurements behind it are in
-[ADR-0078](../../adr/0078-antigravity-over-acp.md). The permission gate,
-hooks, kaoiro tools, retirement and known limitations are in
+[ADR-0078](../../adr/0078-antigravity-over-acp.md) and
+[ADR-0080](../../adr/0080-antigravity-native-permissions.md). The cell
+mapping, the relay of `agy`'s asks, hooks, kaoiro tools, retirement and known
+limitations are in
 [Antigravity tools and permissions](antigravity-tools-permissions.md).
 Unless another file is named, the code is
 `wrapper/antigravity/src/host.ts`.
@@ -21,18 +23,20 @@ Unless another file is named, the code is
 ### Main API and process model
 
 ```text
-agy acp --add-dir <customization dir> [--sandbox] --dangerously-skip-permissions
+agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissions]
 ```
 
-- `--sandbox` is passed for `read-only` and `workspace-write` and omitted for
-  `danger-full-access`. `--dangerously-skip-permissions` is always passed,
-  so `agy` never asks; the PreToolUse hook is the only check
-  ([permission](antigravity-tools-permissions.md#permission-hooks-are-the-approval-channel)).
+- The flags and the session mode come from the input's cell
+  ([cell mapping](antigravity-tools-permissions.md#cell-mapping)): `--sandbox`
+  for `read-only` and `workspace-write`, `--dangerously-skip-permissions`
+  only for `danger-full-access` + `never`. `agy` asks through
+  `session/request_permission`, and [the relay](antigravity-tools-permissions.md#the-relay)
+  answers.
 - The child is spawned detached, in its own process group, in the agent's
   cwd. Its environment is the wrapper's with the agent marker, the
   [non-interactive tool variables](antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350),
   and `KAOIRO_GATE_SOCKET`, `KAOIRO_GATE_NONCE` and `KAOIRO_GATE_DEADLINE_MS`
-  for the hook; `CODEX_HOME` is removed. Its stderr is drained, not
+  for the Stop hook; `CODEX_HOME` is removed. Its stderr is drained, not
   forwarded.
 - **A generation serves one input.** A generation is one `agy acp` process
   with its ACP connection, gate socket and kaoiro tool host. Every input gets
@@ -42,15 +46,20 @@ agy acp --add-dir <customization dir> [--sandbox] --dangerously-skip-permissions
 - **Start sequence**, for every input, in this order:
   1. wait until the previous process exited, then for permission
      synchronization; capture a staged permission switch
-     ([evidence](#permission-switch-evidence));
-  2. rewrite the customization directory; start the kaoiro tool host and the
+     ([evidence](#permission-switch-evidence)); a cell `agy` cannot run ends
+     the input here
+     ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run));
+  2. make a new customization tree; start the kaoiro tool host and the
      gate socket;
   3. check `agy`'s hook list and refuse the start on a mismatch
      ([hook list](antigravity-tools-permissions.md#hooks-and-the-hook-list));
   4. spawn; `initialize`; then `session/new` with the cwd, the kaoiro MCP
      server and the persona as `_meta.antigravity.systemPrompt.append`, or
      `session/resume` with the session ID, the cwd and the MCP server;
-  5. apply the model and level ([models](#models-effort-usage-rate-limits));
+  5. apply the model and level ([models](#models-effort-usage-rate-limits)),
+     then the cell's mode with `session/set_mode` (none for
+     `danger-full-access` + `never`); a refused mode fails the start with
+     `antigravity_mode_unavailable`;
   6. wait for an authenticated `tools/list` from `agy` until 15 s after the
      attach response (one already received counts), else the start fails,
      also while the model step is still pending;
@@ -85,14 +94,13 @@ agy acp --add-dir <customization dir> [--sandbox] --dangerously-skip-permissions
 | control | `available_commands_update`, `usage_update`, `config_option_update`, `current_mode_update`, `session_info_update` | Never projected; in the window, counted as watchdog progress |
 | other | any other variant, and any update whose `sessionId` is not the generation's session | An `out_of_turn_event` record `other:<variant>`; never projected |
 
-- Tool updates of the generation's own session also feed call verification,
-  in and outside the window
-  ([verification](antigravity-tools-permissions.md#call-verification-and-gate-faults)).
-- `session/request_permission` is answered `cancelled`
-  (`wrapper/antigravity/src/generation.ts`). In the window it also stops the
-  input (route `permission`) and the input fails with
-  `antigravity_unexpected_permission_request`; outside the window it is only
-  recorded. Any other request from `agy` has no handler, and the ACP SDK
+- Tool updates of the generation's own session also record each call for
+  [the relay](antigravity-tools-permissions.md#the-relay), in and outside the
+  window.
+- `session/request_permission` is answered by the relay
+  (`wrapper/antigravity/src/permission_relay.ts`); outside the window it is
+  also recorded and answered `cancelled`. Any other request from `agy` has
+  no handler, and the ACP SDK
   answers it with a JSON-RPC error. Every other incoming line, in and
   outside the window, leaves one `out_of_turn_event` record by its form
   only, and is never projected: `other:<method>` for a request or
@@ -112,12 +120,11 @@ agy acp --add-dir <customization dir> [--sandbox] --dangerously-skip-permissions
 | `agent_thought_chunk` | `thinking`; no text is logged |
 | `tool_call` | `tool_running`; a `tool_use` log entry with the call ID, the vendor's `name` (else the ACP `title`) and `rawInput`; the call's per-tool deadline starts |
 | `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; a `tool_result` log entry with the text content (else `rawOutput.output`); the per-tool deadline ends |
-| A native hook ask or a kaoiro tool approval waits for the operator | `waiting_permission` with `ext.pending_permission` while at least one wait is open; `tool_running` after the last one ends |
+| A relayed `agy` ask or a kaoiro tool approval waits for the operator | `waiting_permission` with `ext.pending_permission` while at least one wait is open; `tool_running` after the last one ends |
 | `ask_user_question` waits for the operator | `waiting_question` with `ext.pending_question` |
 | A Stop hook request | answered by [the Stop answer](antigravity-tools-permissions.md#the-stop-hook-answer); no event |
 | Outcome success | `done`, then `waiting_input`; a result log entry with the prompt's reply text |
 | Outcome error | `error`, then `waiting_input`; a result log entry with `is_error`, `error_subtype: error_during_execution` and `error_detail` |
-| A latched gate fault | every state publication shows `error` until the wrapper restarts |
 
 `AntigravityHost` sends a `state_change` envelope when it differs from the last
 published one in anything other than `ts` (state, `ext`, or header fields),
@@ -168,22 +175,23 @@ it.
 | Row | Condition | Outcome |
 |---|---|---|
 | 1 | The host closed (close or watchdog fail-stop) | Stale: no result is published. After close the turn end carries no error; after a fail-stop nothing is published for the active input |
-| 2 | The customization directory changed (checked at settlement once a process started) | Error `antigravity_customization_tampered`; it also latches a gate fault |
+| 2 | The input's customization tree changed (checked at settlement once a process started) | Error `antigravity_customization_tampered` for this input only |
 | 3 | An operator interrupt targeted the input | `interrupted` |
 | 4 | The start failed | Error with the start-failure detail (below); `permission_sync_timeout` has its own result |
 | 5 | Delivery was never confirmed | Error `antigravity_delivery_unconfirmed` |
-| 6 | A gate fault found during the input | Error `antigravity_gate_unobserved_tool:<tool name>` |
-| 7 | The per-tool deadline expired | Error `tool_timeout` |
-| 8 | An unexpected `session/request_permission` | Error `antigravity_unexpected_permission_request` |
-| 9 | The child process reported an error | Error `antigravity_cli_process_error: <detail>` |
-| 10 | The connection closed, or the input was stopped, with no response | Error `agy_exit_without_result` |
-| 11 | A JSON-RPC error answered the prompt | Error `antigravity_auth_required` for the captured `-32000` "Authentication required", else `antigravity_api_error: <message>` |
-| 12 | The response's stop reason is `end_turn` | Success |
-| 13 | Any other stop reason | Error `antigravity_stop_reason:<reason>` |
+| 6 | The per-tool deadline expired | Error `tool_timeout` |
+| 7 | The child process reported an error | Error `antigravity_cli_process_error: <detail>` |
+| 8 | The connection closed, or the input was stopped, with no response | Error `agy_exit_without_result` |
+| 9 | A JSON-RPC error answered the prompt | Error `antigravity_auth_required` for the captured `-32000` "Authentication required", else `antigravity_api_error: <message>` |
+| 10 | The response's stop reason is `end_turn` | Success |
+| 11 | Any other stop reason | Error `antigravity_stop_reason:<reason>` |
+
+A relayed denial or a native rejection ends `agy`'s turn with `end_turn`
+(row 10), not with an error.
 
 A waiting inter-agent sender gets `interrupted` for row 3, `receipt_unknown`
 for row 5 when the line's write began (whatever its size), `timeout` for row
-7, and `api_error` for row 11 and for a row 4 failure caused by a JSON-RPC
+6, and `api_error` for row 9 and for a row 4 failure caused by a JSON-RPC
 error, whatever the message says. A start failure keeps the errors it wraps
 (a model switch keeps its own and its restore's, a refused resume its
 response), and those decide: the captured "Authentication required" error
@@ -195,7 +203,10 @@ overflow ([peer error codes](../inter-agent/errors.md)).
 | Start-failure detail | Cause |
 |---|---|
 | `antigravity_cli_unavailable:<reason>` | No usable `agy` executable |
-| `antigravity_hooks_refused:<reason>` | The hook list check or the guard self-test failed: `registration_mismatch`, `foreign_stop_hook:<file>`, `foreign_pre_tool_use:<file>`, `guard_self_test_failed:<hook_name>:<a\|b>`, `timeout`, `stopped`, `nonzero_exit`, `invalid_json` or `spawn_failure:<detail>` |
+| `antigravity_unsupported_permission_cell` | The captured cell is one `agy` cannot run ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run)); nothing was spawned |
+| `antigravity_customization_unavailable` | The input's customization tree could not be made |
+| `antigravity_hooks_refused:<reason>` | The hook list check failed: `registration_mismatch`, `foreign_stop_hook:<file>`, `timeout`, `stopped`, `nonzero_exit`, `invalid_json` or `spawn_failure:<detail>` |
+| `antigravity_mode_unavailable` | `session/set_mode` was refused or failed; no prompt was sent |
 | `antigravity_cli_spawn_failure: <detail>` | The spawn threw |
 | `antigravity_auth_required` | Attach or a model step was answered with the captured "Authentication required" error |
 | `antigravity_api_error: <message>` | Another JSON-RPC error answered `initialize`, `session/new` or `session/resume`; a waiting peer gets `api_error`, also when the message mentions 429 |
@@ -221,8 +232,6 @@ and writes no record.
 |---|---|---|---|
 | `interrupt` | Operator interrupt | `session/cancel`; SIGKILL to the process group if the prompt has not settled when the abort grace ends | SIGTERM, SIGKILL after the abort grace; no cancel; a handed prompt settles at once |
 | `watchdog` | Inactivity timeout or per-tool deadline | `session/cancel`; the watchdog owns the grace and fail-stops when it ends | Not reachable: the watchdog starts at the ACK |
-| `gate_fault` | A gate fault | As `interrupt` | As `interrupt` |
-| `permission` | `session/request_permission` in the window | As `interrupt` | Not reachable |
 | `close` | Host close, including the wrapper's SIGTERM | SIGTERM, SIGKILL after the close grace; the input settles at once | SIGTERM, SIGKILL after the close grace; a handed prompt settles at once |
 | `pre_ack` | The pre-ACK bound | As `close` | As `close`, for a prompt queued behind an earlier write |
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |
@@ -253,28 +262,22 @@ and writes no record.
 
 Terminal host states:
 
-- **Close** closes admission, rejects every queued input as `closed`, stops
-  the active input, and removes the customization directory once the last
-  process exited.
+- **Close** closes admission, rejects every queued input as `closed`, and
+  stops the active input; its customization tree is removed once its process
+  exited.
 - **Watchdog fail-stop** closes admission and SIGKILLs the active process
   group. Each queued input with a turn token gets one turn end with
   `cancellation: watchdog_fail_stop`; queued input without one is rejected as
   `watchdog_fail_stopped`. The active input is left for operator recovery
   and the recovery checkpoint is blocked.
-- **Gate fault** rejects queued and later input as `gate_broken`
-  ([gate faults](antigravity-tools-permissions.md#call-verification-and-gate-faults)).
 
 Lifecycle records go to stderr as `[kaoiro][antigravity-lifecycle]` JSON
 lines (`wrapper/antigravity/src/cli.ts`): `turn_start`,
 `interrupt_requested` (pending permission, pending question, child PID),
 `interrupt_settled` (exit code and signal when the child already exited,
 elapsed time), `send_not_started` (with its reason), `tool_timeout`,
-`gate_fault` (reason and detail; for a verification fault also `fault_kind`,
-and for `unobserved_tool` the call status, kaoiro's hook state and whether the
-call was still open when a stop route latched or the ACP connection closed),
-`gate_fault_retirement_failed`, `guard_denied` (the guard's `hook_name`
-as `guard`, and `failure` when the guard failed rather than denied; see
-[operator guards](antigravity-tools-permissions.md#operator-guards)),
+`native_permission` (the call ID, the tool name, the answer and whether it
+was relayed; see [the relay](antigravity-tools-permissions.md#the-relay)),
 `generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 
@@ -286,7 +289,9 @@ This engine applies a switch by starting the next generation with it:
 
 - At the start of an input, after permission synchronization, the latest
   staged selection or matching pending launch baseline is captured once
-  for the gate, child sandbox and submission. `permission_control`
+  for the launch flags, the mode, the relay and the submission. A cell `agy`
+  cannot run is refused here
+  ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run)). `permission_control`
   becomes `applying` with `submitted` = revision, requested cell and
   `execution_id` = the turn token.
 - **Evidence** is the prompt's response (any stop reason) or its first-seen
@@ -312,6 +317,10 @@ This engine applies a switch by starting the next generation with it:
 - A selection over the launch ceiling is refused at once with `failed`,
   reason `exceeds_launch_ceiling` and `rolled_back_to`, and a
   `permission_failed` lifecycle event.
+- A selection whose cell `agy` cannot run stays staged and is reported
+  `failed` with reason `unsupported_permission_pair`, its submission and no
+  `rolled_back_to` when an input captures it
+  ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run)).
 
 ### Session / conversation resume and enumeration
 
@@ -323,14 +332,16 @@ This engine applies a switch by starting the next generation with it:
 - With `agy` 1.5.14, `session/resume` echoes the session ID, keeps the
   persona sent at `session/new`, and resets the model to the account
   default; conversations created by `agy`'s print mode attach the same way
-  ([measured](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md#p10-resume-persona-and-print-mode-conversations)). The host
-  therefore applies the model at every start, and an echo naming another
-  session fails the start.
+  ([measured](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md#p10-resume-persona-and-print-mode-conversations)).
+  With `agy` 1.5.25 it also resets the mode to `default`
+  ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md)).
+  The host therefore applies the model and the mode at every start, and an
+  echo naming another session fails the start.
 - `agy` keeps its conversations in its own data directory under the user's
   home; the wrapper does not enumerate them. The transcript path printed at
   session start is built by `wrapper/antigravity/src/transcript_path.ts`.
   The conversation store also holds the bearer of a generation's tool host
-  ([enforcement boundaries](../security/enforcement-boundaries.md#antigravity-engine--the-wrapper-is-the-only-enforcement-point)).
+  ([enforcement boundaries](../security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide)).
 
 ### Models, effort, usage, rate limits
 

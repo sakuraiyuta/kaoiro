@@ -1,7 +1,7 @@
 ---
 title: Security boundaries
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-08
 ---
 
 # Security boundaries
@@ -64,8 +64,7 @@ common permission abstraction at agent level as two-axis `ext.permission` (do
 not duplicate axes inside `pending_permission`; ADR-0033 F1).
 
 See [Permission state](../reference/protocol/permission-state.md#two-axis-extpermission-2026-07-10-adr-0033)
-for the field contract, per-engine stamping, and the Antigravity local-mode
-allow rules.
+for the field contract and per-engine stamping.
 
 ## Known gaps (design choices and not yet addressed)
 
@@ -76,8 +75,8 @@ allow rules.
 | **Operator role granularity** | Issue #188 introduced admin / operator / viewer, but operators still have full power (spawn / interrupt / approve / clear, etc.). Per-pair permission demotion is not implemented | None — single-tenant assumption | [issue #189](https://github.com/sakuraiyuta/kaoiro/issues/189) (per-pair permissions, [ADR-0050](../adr/0050-principal-model-and-graded-access-control.md) D3) |
 | **Immediate token revocation** | **Forced disconnect of active WS is implemented ([#47](https://github.com/sakuraiyuta/kaoiro/issues/47))**: logout (`DELETE /session`) and refresh 401 for a revoked credential call `disconnect_sockets/1`, broadcasting disconnect on the socket-id topic and dropping all connections. Delivery occurs when a detection trigger arrives rather than as an immediate push | Triggers are the next operator action (gate re-resolution in [#148](https://github.com/sakuraiyuta/kaoiro/issues/148)) / change-driven OAuth allowlist disconnect ([#160](https://github.com/sakuraiyuta/kaoiro/issues/160), including passive sockets) / 12-hour refresh / reconnect / explicit logout. Changing a shared `KAOIRO_CLIENT_TOKENS` value still requires restart because env is not reloaded (out of #160 scope) | Implemented |
 | **Signed-token revoke** | **Per-agent ID denylist implemented (2026-07-23, [#72](https://github.com/sakuraiyuta/kaoiro/issues/72))**: TokenDenylist DETS + `Auth.authorize_wrapper` check + `delete_agent` auto-revoke + explicit operator revoke handler + live disconnect via revoked broadcast | Key rotation remains the heavy option that revokes the whole fleet | Implemented |
-| **Sandbox enforcement (antigravity)** | The sandbox axis is advisory: `--sandbox` was measured ineffective, so `read-only` / `workspace-write` are enforced by wrapper argument inspection, never by the OS | `ext.permission.enforcement = "advisory"` plus a permanent dashboard badge; shell needs approval outside `danger-full-access` | [ADR-0057](../adr/0057-antigravity-adapter.md) F4 |
-| **Gate spoofing by the agent itself (antigravity)** | The gate nonce and the correlation state are readable by any shell the agent runs, so a compromised agent can satisfy the self-verification | None — F4b detects a vendor mechanism that stops firing; it is not an authorization boundary | [ADR-0057](../adr/0057-antigravity-adapter.md) F4b |
+| **Sandbox enforcement (antigravity)** | The sandbox axis is advisory: `agy`'s own mode and `--sandbox` decide each call, and they are not a boundary against the model (`auto` approved a sandbox bypass by itself in 2 of 3 measured attempts) | `ext.permission.enforcement = "advisory"` plus a permanent dashboard badge; cells with no native counterpart are refused | [ADR-0080](../adr/0080-antigravity-native-permissions.md) |
+| **Planted hooks (antigravity)** | In `auto` and `accept-edits` the model can write hook files without asks, and a planted `PreToolUse` hook runs outside the sandbox | Only a change to kaoiro's own Stop-only customization tree is detected, when the input settles; a planted Stop hook refuses the next start | [ADR-0080](../adr/0080-antigravity-native-permissions.md) |
 | **Antigravity individual entitlement** | No per-user ownership check for personal sign-in | Section 6(c) requires single-person use. Restrict the deployment and every route to this profile to its subscriber | [Authentication setup](../operations/runner-install.md#antigravity-authentication) |
 | **Multi-tenant isolation** | Every operator can control every agent (OAuth identifies people but has no agent-owner boundary) | None — single-tenant assumption | [ADR-0042](../adr/0042-oauth-allowlist-login.md), out of scope |
 | **Dev fallback leakage risk** | **Resolved (2026-07-25, [#133](https://github.com/sakuraiyuta/kaoiro/issues/133))**: `:dev`/`:test` still allow all wrappers and runners when unset (client tokens fail closed in every environment); `:prod` fails closed when unset (2026-08-02 revision: wrapper accepts only server-minted signed tokens, whose signature derives from `secret_key_base`) | Startup WARN log (environment-specific wording) | Implemented |
@@ -101,7 +100,8 @@ allow rules.
   [0023](../adr/0023-host-runner-architecture.md) (runner),
   [0024](../adr/0024-agent-instance-identity-and-spawn-auth.md) (spawn auth),
   [0042](../adr/0042-oauth-allowlist-login.md) (OAuth + allowlist),
-  [0057](../adr/0057-antigravity-adapter.md) (antigravity gate socket)
+  [0057](../adr/0057-antigravity-adapter.md) (antigravity adapter),
+  [0080](../adr/0080-antigravity-native-permissions.md) (antigravity native permissions)
 - Related issues: [#17](https://github.com/sakuraiyuta/kaoiro/issues/17) (inter-agent),
   [#28](https://github.com/sakuraiyuta/kaoiro/issues/28) (client fail-closed),
   [#46](https://github.com/sakuraiyuta/kaoiro/issues/46) (cwd exposure),

@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Runner configuration
@@ -397,19 +397,13 @@ settings (phase-34 Stage B6, issue #292).
   default of 30000. It bounds only `agy models` and `/hooks` probes, not a
   model turn or permission deadline. `KAOIRO_NODE` selects Node for runner
   helpers and is unrelated to this executable path.
-- `pre_tool_use_guards` is an optional array of at most 8 operator guards
-  that kaoiro's own PreToolUse hook runs
-  ([Operator guards](../engines/antigravity-tools-permissions.md#operator-guards)).
-  It is read at runner startup. Each entry has only these keys:
-  - `hook_name`: 1 to 64 letters, digits, `.`, `_` or `-`, unique;
-  - `command`: the guard's absolute path. It runs under a fixed `/bin/sh`
-    group leader that gets it as one argument and never interprets it. It
-    must be the same string, byte for byte, as the command of the guard's
-    `PreToolUse` registration, or Antigravity starts are refused;
-  - `timeout_seconds`: an optional integer from 1 through 30, default 10;
-  - `self_test_command`: a harmless command line the guard is known to deny;
-  - `self_test_reason_prefix`: the start of the guard's own deny reason for
-    that command.
+- `pre_tool_use_guards` is deprecated and ignored. An existing entry is
+  still validated (at most 8 guards with `hook_name`, `command`,
+  `timeout_seconds`, `self_test_command` and `self_test_reason_prefix`), so
+  a file that loaded before still loads, and each load writes one warning to
+  stderr. Nothing is passed to the wrapper. Register an operator guard as a
+  hook in `agy`'s own user-level hooks file instead, where `agy` runs it
+  natively ([Operator guards](../engines/antigravity-tools-permissions.md#operator-guards)).
 
 - `extra_models` (`EngineModelInfo[]`) — the same operator-declaration
   mechanism as Codex's `extra_models` above, reusing the identical

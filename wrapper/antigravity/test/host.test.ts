@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InterAgentTool, classifyInterAgentError, type Envelope, type WhoamiSnapshot, type WrapperConfig } from "@kaoiro/agent-common";
@@ -38,7 +38,6 @@ interface Recorded {
   rejected: { turnToken?: string; reason: string }[];
   outOfTurn: { eventKind: string; callId?: string }[];
   progress: string[];
-  faults: { reason: string; detail: string }[];
   results(): Record<string, any>[];
 }
 
@@ -60,7 +59,6 @@ function setup(overrides: Partial<WrapperConfig> = {}, options: Record<string, u
     rejected: [] as Recorded["rejected"],
     outOfTurn: [] as Recorded["outOfTurn"],
     progress: [] as string[],
-    faults: [] as Recorded["faults"],
   } as Recorded;
   recorded.test = createTestHost(config(overrides), {
     onState: (envelope) => recorded.states.push(envelope),
@@ -70,7 +68,6 @@ function setup(overrides: Partial<WrapperConfig> = {}, options: Record<string, u
     onSendRejected: (info) => recorded.rejected.push(info),
     onOutOfTurnEvent: (info) => recorded.outOfTurn.push(info),
     onTurnProgress: ({ turnToken }) => recorded.progress.push(turnToken),
-    onGateFault: (info) => recorded.faults.push(info),
     abortGraceMs: 200,
     closeGraceMs: 50,
     preAckBoundMs: 2_000,
@@ -88,29 +85,70 @@ async function prompted(r: Recorded, count = r.test.agys.length || 1): Promise<F
 }
 
 describe("AntigravityHost over ACP: start", () => {
-  it("launches agy acp with the customization directory, the sandbox and no permission prompts", async () => {
+  it("launches agy acp with its own tree and the mapped flags, and sets the mode before the prompt", async () => {
     const r = setup();
     await r.test.host.send("hi", undefined, undefined, "t1");
     const agy = await prompted(r);
-    expect(agy.args[0]).toBe("acp");
-    expect(agy.args).toContain("--dangerously-skip-permissions");
-    expect(agy.sandboxed).toBe(true);
     const custom = agy.args[agy.args.indexOf("--add-dir") + 1]!;
+    expect(agy.args).toEqual(["acp", "--add-dir", custom, "--sandbox"]);
     expect(r.test.hookLists[0]).toEqual(["-p", "/hooks", "--add-dir", process.cwd(), "--add-dir", custom, "--output-format", "json"]);
+    expect(JSON.parse(readFileSync(join(custom, ".agents", "hooks.json"), "utf8"))).toEqual({
+      hooks: { Stop: [{ type: "command", command: "/usr/bin/node '/fake/kaoiro.js' wrapper antigravity hook", timeout: 30 }] },
+    });
     expect(agy.count("initialize")).toBe(1);
     const created = agy.requests.find((q) => q.method === "session/new")!;
     expect(created.params._meta).toEqual({ antigravity: { systemPrompt: { append: "persona" } } });
+    const methods = agy.requests.map((q) => q.method);
+    expect(agy.modes).toEqual(["auto"]);
+    expect(methods.indexOf("session/set_mode")).toBeLessThan(methods.indexOf("session/prompt"));
+    expect(agy.requests.find((q) => q.method === "session/set_mode")!.params).toEqual({ sessionId: "session-1", modeId: "auto" });
     expect(agy.env.KAOIRO_GATE_SOCKET).toBeTruthy();
     expect(agy.env.CODEX_HOME).toBeUndefined();
     for (const [key, value] of Object.entries(nonInteractiveToolEnv(process.env).additions)) expect(agy.env[key]).toBe(value);
   });
 
-  it("drops --sandbox only for danger-full-access", async () => {
-    for (const [sandbox, expected] of [["read-only", true], ["workspace-write", true], ["danger-full-access", false]] as const) {
-      const r = setup({ sandbox });
-      await r.test.host.send("hi");
-      expect((await prompted(r)).sandboxed).toBe(expected);
-    }
+  it.each([
+    ["danger-full-access", "never", ["--dangerously-skip-permissions"], []],
+    ["danger-full-access", "on-request", [], ["default"]],
+    ["danger-full-access", "untrusted", [], ["default"]],
+    ["workspace-write", "on-request", ["--sandbox"], ["auto"]],
+    ["workspace-write", "never", ["--sandbox"], ["auto"]],
+    ["workspace-write", "untrusted", ["--sandbox"], ["accept-edits"]],
+    ["read-only", "on-request", ["--sandbox"], ["default"]],
+    ["read-only", "untrusted", ["--sandbox"], ["default"]],
+  ] as const)("launches %s + %s with the mapped flags and mode", async (sandbox, approval, flags, modes) => {
+    const r = setup({ sandbox, approval });
+    await r.test.host.send("hi");
+    const agy = await prompted(r);
+    expect(agy.args.slice(3)).toEqual(flags);
+    expect(agy.modes).toEqual(modes);
+  });
+
+  it("sets the mode on every generation, after resume too", async () => {
+    const r = setup({ approval: "untrusted" });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const first = await prompted(r, 1);
+    first.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    await r.test.host.send("two", undefined, undefined, "t2");
+    const second = await prompted(r, 2);
+    expect(second.count("session/resume")).toBe(1);
+    expect(second.modes).toEqual(["accept-edits"]);
+    const methods = second.requests.map((q) => q.method);
+    expect(methods.indexOf("session/resume")).toBeLessThan(methods.indexOf("session/set_mode"));
+    expect(methods.indexOf("session/set_mode")).toBeLessThan(methods.indexOf("session/prompt"));
+  });
+
+  it("a refused mode fails the start before any prompt; the selection is failed, never applied", async () => {
+    const r = setup({}, { permissionSyncSupported: true, waitForPermissionSync: async () => {} });
+    r.test.host.applyPermissionSync({ version: "0", control: null, next: null } as never);
+    r.test.onSpawn = (agy) => agy.failRequest.set("session/set_mode", { code: -32602, message: "Invalid params" });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
+    expect(r.ends[0]!.error).toMatchObject({ detail: "antigravity_mode_unavailable" });
+    const control = (r.states.at(-1)!.ext as Record<string, any>).permission_control;
+    expect(control).toMatchObject({ revision: 0, status: "failed", reason: "restart_failed" });
   });
 
   it("runs one prompt per process and resumes the session on the next process (L4, P10)", async () => {
@@ -248,40 +286,12 @@ describe("AntigravityHost over ACP: settlement and terminal states (L2)", () => 
 });
 
 describe("AntigravityHost over ACP: the window (L5)", () => {
-  it("denies swarm through the hook without asking for approval", async () => {
-    const decide = vi.fn(async () => ({ allow: true }));
-    const r = setup({}, { permissionBroker: { decide, close: () => {} } });
-    await r.test.host.send("review", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-
-    const checklist = { steps: [{ title: "Review", status: "in_progress" }] };
-    agy.toolCall("c1", "update_steps", checklist);
-    expect(await agy.preToolUse("c1", "update_steps", checklist)).toEqual({
-      decision: "allow",
-    });
-    expect(decide).toHaveBeenCalledTimes(1);
-    agy.toolDone("c1", "update_steps", checklist);
-
-    const swarm = { action: "status" };
-    agy.toolCall("c2", "swarm", swarm);
-    expect(await agy.preToolUse("c2", "swarm", swarm)).toEqual({
-      decision: "deny", reason: "kaoiro: tool is not available through kaoiro",
-    });
-    expect(decide).toHaveBeenCalledTimes(1);
-    agy.toolDone("c2", "swarm", swarm, "failed");
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]!.error).toBeUndefined();
-  });
-
-  it("inside the window projects activity; after settlement it records kind and call ID only, and the closed gate fails hooks closed", async () => {
+  it("inside the window projects activity; after settlement it records kind and call ID only, and the closed gate fails the Stop hook closed", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
     agy.survivesTerm = true;
     agy.toolCall("c1", "read_file", { Path: "a.txt" });
-    await expect(agy.preToolUse("c1", "read_file", { Path: "a.txt" })).resolves.toEqual({ decision: "allow" });
     agy.toolDone("c1", "read_file", { Path: "a.txt" });
     agy.message("done");
     agy.respond("end_turn");
@@ -292,26 +302,22 @@ describe("AntigravityHost over ACP: the window (L5)", () => {
     agy.toolCall("c9", "run_command", { CommandLine: "ls" });
     await waitFor(() => r.outOfTurn.length === 1);
     expect(r.outOfTurn).toEqual([{ eventKind: "tool_call", callId: "c9" }]);
-    await expect(agy.preToolUse("c9", "run_command", { CommandLine: "ls" })).rejects.toThrow();
     await expect(agy.stop(false)).rejects.toThrow();
     expect(r.logs.length).toBe(logsBefore);
   });
 
-  it("before the prompt is written, a hook is denied with a reason and a Stop is answered stop, before any cell (L5, review r13)", async () => {
+  it("before the prompt is written, an ask is cancelled without the broker and a Stop is answered stop (L5, review r13)", async () => {
     const decide: unknown[] = [];
-    const r = setup({ sandbox: "danger-full-access", approval: "never" }, {
+    const r = setup({}, {
       permissionBroker: { decide: async (...args: unknown[]) => { decide.push(args); return { allow: true }; }, close: () => {} },
     });
     r.test.onSpawn = (agy) => agy.hold.add("session/new");
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.test.agys[0]?.requests.some((q) => q.method === "session/new") === true);
     const agy = r.test.agys[0]!;
-    await expect(agy.preToolUse("s1", "run_command", { CommandLine: "ls" }, "session-sub")).resolves.toEqual({
-      decision: "deny", reason: "kaoiro: no turn is open for this tool call",
-    });
-    await expect(agy.preToolUse("c1", "read_file", { Path: "a" })).resolves.toMatchObject({ decision: "deny" });
+    expect(await agy.ask("c1", "read_file")).toMatchObject({ result: { outcome: { outcome: "cancelled" } } });
     await expect(agy.stop(false)).resolves.toEqual({ decision: "stop" });
-    expect(r.outOfTurn).toEqual([{ eventKind: "pre_tool_use", callId: "s1" }, { eventKind: "pre_tool_use", callId: "c1" }]);
+    expect(r.outOfTurn).toEqual([{ eventKind: "session/request_permission", callId: "c1" }]);
     expect(decide).toEqual([]);
     agy.release("session/new");
     await prompted(r, 1);
@@ -346,159 +352,6 @@ describe("AntigravityHost over ACP: the window (L5)", () => {
     expect(r.ends[0]!.error).toBeUndefined();
     expect(r.results()[0]?.text).toBe("");
   });
-
-  it("answers an unexpected permission request cancelled, cancels the prompt and fails the turn with its own reason (D17)", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.message("working");
-    agy.requestPermission();
-    await waitFor(() => r.ends.length === 1);
-    expect(agy.count("session/cancel")).toBe(1);
-    expect(r.ends[0]!.error).toEqual({ detail: "antigravity_unexpected_permission_request" });
-  });
-});
-
-describe("AntigravityHost over ACP: verification (L6, 4.3)", () => {
-  it("a completed call with an allowed hook is fine; a late matching completed before exit is fine too", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.survivesTerm = true;
-    agy.toolCall("c1", "read_file", { Path: "a" });
-    await agy.preToolUse("c1", "read_file", { Path: "a" });
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    agy.toolDone("c1", "read_file", { Path: "a" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]!.error).toBeUndefined();
-  });
-
-  it("a call a stop let pass at settlement, completed late with no hook record, latches the fault for later input and keeps the published outcome", async () => {
-    const { r } = clocked();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.survivesTerm = true;
-    agy.toolCall("c1", "run_command", { CommandLine: "sleep 9" });
-    await waitFor(() => r.logs.some((e) => (e.payload as { kind?: string }).kind === "tool_use"));
-    await r.test.host.interrupt();
-    await waitFor(() => r.ends.length === 1);
-    // The stop exception of 4.3 applied at settlement: no fault before the late update.
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" } });
-    agy.toolDone("c1", "run_command", { CommandLine: "sleep 9" });
-    await waitFor(() => r.faults.length === 1);
-    expect(r.faults[0]).toEqual({
-      reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
-      call: { fault: "unobserved_tool", status: "completed", hook: "none", stoppedWhileOpen: true },
-    });
-    expect(r.ends).toHaveLength(1);
-    expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" } });
-    await r.test.host.send("two", undefined, undefined, "t2");
-    expect(r.rejected.at(-1)).toMatchObject({ turnToken: "t2", reason: "gate_broken" });
-    expect(r.test.host.state).toBe("error");
-  });
-
-  it("a fault in the turn fails it with the gate reason; later input is rejected as gate_broken (review r11)", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    await r.test.host.send("two", undefined, undefined, "t2");
-    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
-    agy.toolDone("c1", "run_command", { CommandLine: "ls" });
-    await waitFor(() => r.ends.length === 1);
-    expect(agy.count("session/cancel")).toBe(1);
-    expect(r.ends[0]!.error!.detail).toMatch(/^antigravity_gate_unobserved_tool:/);
-    expect(r.rejected).toEqual([{ turnToken: "t2", reason: "gate_broken" }]);
-    await r.test.host.send("three", undefined, undefined, "t3");
-    expect(r.rejected.at(-1)).toEqual({ turnToken: "t3", reason: "gate_broken" });
-    expect(r.test.agys).toHaveLength(1);
-  });
-
-  it("an open call at settlement with no hook is a fault and takes the gate row of the outcome", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.ends[0]!.error!.detail).toBe("antigravity_gate_unobserved_tool:run_command");
-  });
-
-  it("logs a repeated terminal update of a settled call once, by call ID (4.3 item 3)", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.toolCall("c1", "read_file", { Path: "a" });
-    await agy.preToolUse("c1", "read_file", { Path: "a" });
-    for (let i = 0; i < 3; i += 1) agy.toolDone("c1", "read_file", { Path: "a" });
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.outOfTurn).toEqual([{ eventKind: "repeated_terminal", callId: "c1" }]);
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]!.error).toBeUndefined();
-  });
-
-  it("decides a subagent's hook by the same cell, records it, and needs no ACP call for it (V7)", async () => {
-    const r = setup({ sandbox: "workspace-write", network_access: false });
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    await expect(agy.preToolUse("s1", "read_file", { Path: "a" }, "session-sub")).resolves.toEqual({ decision: "allow" });
-    await expect(agy.preToolUse("s2", "run_command", { CommandLine: "ls" }, "session-sub")).resolves.toMatchObject({ decision: "deny" });
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]!.error).toBeUndefined();
-  });
-
-  it("answers an admitted sub-agent call without a dialog and still denies a child's forbidden call, without one (issue 1092)", async () => {
-    const decide = vi.fn(async () => ({ allow: true }));
-    const r = setup({ sandbox: "workspace-write", network_access: true }, { permissionBroker: { decide, close: () => {} } });
-    const waits = () => r.states.filter((e) => e.state === "waiting_permission").length;
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    const admitted = { Prompt: "p", TypeName: "helper", Role: "runner" };
-    agy.toolCall("c1", "invoke_subagent", admitted);
-    await expect(agy.preToolUse("c1", "invoke_subagent", admitted)).resolves.toEqual({ decision: "allow" });
-    agy.toolDone("c1", "invoke_subagent", admitted);
-    await expect(agy.preToolUse("s1", "run_command", { CommandLine: "ls", BypassSandbox: true }, "session-sub")).resolves.toEqual({
-      decision: "deny", reason: "kaoiro: running outside the sandbox is not allowed in workspace-write",
-    });
-    expect(decide).not.toHaveBeenCalled();
-    expect(waits()).toBe(0);
-
-    // The same call with a workspace mode outside the admitted shapes still asks.
-    const branch = { ...admitted, Workspace: "branch" };
-    agy.toolCall("c2", "invoke_subagent", branch);
-    await expect(agy.preToolUse("c2", "invoke_subagent", branch)).resolves.toEqual({ decision: "allow" });
-    expect(decide).toHaveBeenCalledTimes(1);
-    expect(waits()).toBeGreaterThan(0);
-    agy.toolDone("c2", "invoke_subagent", branch);
-    agy.respond("end_turn");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.faults).toEqual([]);
-    expect(r.ends[0]!.error).toBeUndefined();
-  });
-
-  it("negative controls: a duplicate hook key, and a parent call whose only hook has another conversation ID", async () => {
-    for (const variant of ["duplicate", "foreign-only"] as const) {
-      const r = setup();
-      await r.test.host.send("one", undefined, undefined, "t1");
-      const agy = await prompted(r, 1);
-      if (variant === "duplicate") {
-        await agy.preToolUse("s1", "read_file", { Path: "a" }, "session-sub");
-        await expect(agy.preToolUse("s1", "read_file", { Path: "a" }, "session-sub")).resolves.toEqual({ decision: "deny", reason: "kaoiro: duplicate tool call" });
-      } else {
-        agy.toolCall("c1", "read_file", { Path: "a" });
-        await agy.preToolUse("c1", "read_file", { Path: "a" }, "session-sub");
-        agy.toolDone("c1", "read_file", { Path: "a" });
-      }
-      await waitFor(() => r.ends.length === 1);
-      expect(r.ends[0]!.error!.detail).toMatch(/^antigravity_gate_unobserved_tool:/);
-    }
-  });
-
 });
 
 describe("AntigravityHost over ACP: the Stop answer (L10)", () => {
@@ -714,13 +567,15 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
     expect(ext?.effective).toBeUndefined();
   });
 
-  it("freezes the launch policy for the gate, child and evidence across a rejoin", async () => {
-    const first = { sandbox: "read-only", approval: "never", network_access: false } as const;
+  it("freezes the launch policy for the flags, mode, relay and evidence across a rejoin", async () => {
+    const first = { sandbox: "read-only", approval: "on-request", network_access: false } as const;
+    const decide = vi.fn(async () => ({ allow: false, cause: "operator" }));
     const next = { sandbox: "danger-full-access", approval: "never", network_access: true } as const;
     let waiting = false;
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const { r, control } = switching(first, {
+      permissionBroker: { decide, close: () => {} },
       toolHostListen: async (...args: Parameters<typeof ToolHost.listen>) => {
         waiting = true;
         await held;
@@ -737,9 +592,12 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
     });
     release();
     const agy = await prompted(r);
-    expect(agy.sandboxed).toBe(true);
-    await expect(agy.preToolUse("sub", "run_command", { CommandLine: "ls" }, "sub-session"))
-      .resolves.toMatchObject({ decision: "deny" });
+    expect(agy.args.slice(3)).toEqual(["--sandbox"]);
+    expect(agy.modes).toEqual(["default"]);
+    // The captured cell relays; `never` would reject without the operator.
+    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+    expect(await agy.ask("c1", "run_command")).toMatchObject({ result: { outcome: { outcome: "selected", optionId: "deny" } } });
+    expect(decide).toHaveBeenCalledTimes(1);
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     expect(control()).toMatchObject({
@@ -750,11 +608,11 @@ describe("AntigravityHost over ACP: permission evidence (L8)", () => {
 
   it("retries a matching failed zero start, while unknown and refused zero remain unconfirmed", async () => {
     for (const reason of ["restart_failed", "connection_closed", "exceeds_launch_ceiling"]) {
-      const { r, lifecycle, control } = switching({ sandbox: "workspace-write", approval: "local" });
+      const { r, lifecycle, control } = switching({ sandbox: "workspace-write", approval: "on-request" });
       const sandbox = reason === "connection_closed" ? "danger-full-access" : "workspace-write";
-      const requested = { sandbox, approval: "local", network_access: false } as const;
+      const requested = { sandbox, approval: "on-request", network_access: false } as const;
       const submitted = { revision: 0, requested, execution_id: "old" };
-      const record = { ...submitted, constraints: { approval: "local", enforcement: "advisory" }, submitted } as const;
+      const record = { ...submitted, constraints: { approval: "on-request", enforcement: "advisory" }, submitted } as const;
       r.test.host.applyPermissionSync({
         version: "0", next: { revision: 0, requested },
         control: reason === "connection_closed"
@@ -1041,47 +899,6 @@ describe("AntigravityHost over ACP: stop deadlines (L3)", () => {
     }
   });
 
-  it("a gate fault cancels and arms the abort grace; the pre-ACK bound ends the child on the close grace", async () => {
-    const { r, clock, killed } = clocked();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.hold.add("session/cancel");
-    agy.survivesTerm = true;
-    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
-    agy.toolDone("c1", "run_command", { CommandLine: "ls" });
-    await waitFor(() => agy.requests.some((q) => q.method === "session/cancel"));
-    await clock.advance(59_999);
-    expect(killed(agy)).toEqual([]);
-    await clock.advance(1);
-    expect(killed(agy)).toEqual(["SIGKILL"]);
-
-    const second = clocked();
-    second.r.test.onSpawn = (a) => { a.holdPromptWrite = true; a.survivesTerm = true; };
-    await second.r.test.host.send("one", undefined, undefined, "t1");
-    const held = await prompted(second.r, 1);
-    await second.clock.advance(1_800_000);
-    await waitFor(() => second.r.ends.length === 1);
-    expect(second.killed(held)).toEqual(["SIGTERM"]);
-    await second.clock.advance(2_000);
-    expect(second.killed(held)).toEqual(["SIGTERM", "SIGKILL"]);
-  });
-
-  it("an unexpected permission request cancels and arms the abort grace; with no response the group is killed at the deadline", async () => {
-    const { r, clock, killed } = clocked();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.hold.add("session/cancel");
-    agy.survivesTerm = true;
-    agy.requestPermission();
-    await waitFor(() => agy.count("session/cancel") === 1);
-    await clock.advance(59_999);
-    expect(killed(agy)).toEqual([]);
-    await clock.advance(1);
-    expect(killed(agy)).toEqual(["SIGKILL"]);
-    await waitFor(() => r.ends.length === 1);
-    expect(r.ends[0]!.error).toEqual({ detail: "antigravity_unexpected_permission_request" });
-  });
-
   it("a later route sends no second cancel and keeps the first deadline (D19)", async () => {
     const { r, clock, killed } = clocked();
     await r.test.host.send("one", undefined, undefined, "t1");
@@ -1090,9 +907,7 @@ describe("AntigravityHost over ACP: stop deadlines (L3)", () => {
     agy.survivesTerm = true;
     await r.test.host.interrupt();
     await clock.advance(30_000);
-    agy.requestPermission();
-    // The host's answer to the request follows any cancel it wrote.
-    await waitFor(() => agy.responses.some((m) => m.id === "perm-1"));
+    expect(r.test.host.requestInterruptForTurn("t1")).toBe(false);
     expect(agy.count("session/cancel")).toBe(1);
     await clock.advance(29_999);
     expect(killed(agy)).toEqual([]);
@@ -1512,8 +1327,6 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     await r.test.host.interrupt();
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_tampered" });
-    expect(r.faults.map((fault) => fault.reason)).toEqual(["antigravity_customization_tampered"]);
-    expect(r.faults[0]).not.toHaveProperty("call");
   });
 
   it("(3) over (4): an interrupt before the ACK settles as interrupted", async () => {
@@ -1528,19 +1341,17 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     expect(r.ends[0]!.error).toEqual({ reason: "interrupted" });
   });
 
-  it("(4) over (5): an unconfirmed delivery outranks a gate fault", async () => {
+  it("(4) over (5): an unconfirmed delivery outranks the tool deadline", async () => {
     const r = setup({}, { preAckBoundMs: 80 });
     r.test.onSpawn = (agy) => { agy.holdPromptWrite = true; agy.hold.add("session/cancel"); };
     await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    await agy.preToolUse("s1", "read_file", { Path: "a" }, "session-sub");
-    await agy.preToolUse("s1", "read_file", { Path: "a" }, "session-sub");
+    await prompted(r, 1);
+    r.test.host.requestInterruptForTurn("t1", { kind: "tool_timeout", stepIndex: 1, toolName: "run_command", elapsedMs: 1, toolTimeoutMs: 1 });
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed", reason: "receipt_unknown" });
-    expect(r.faults).toHaveLength(1);
   });
 
-  it("(5) over (6): a gate fault outranks the tool deadline", async () => {
+  it("(5) over (6): the tool deadline outranks a process error", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
@@ -1548,44 +1359,13 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     agy.message("x");
     await waitFor(() => r.acks.length === 1);
     r.test.host.requestInterruptForTurn("t1", { kind: "tool_timeout", stepIndex: 1, toolName: "run_command", elapsedMs: 1, toolTimeoutMs: 1 });
-    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
-    agy.toolDone("c1", "run_command", { CommandLine: "ls" });
-    await waitFor(() => r.faults.length === 1);
-    agy.release("session/cancel");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.ends[0]!.error!.detail).toBe("antigravity_gate_unobserved_tool:run_command");
-  });
-
-  it("(6) over (7): the tool deadline outranks an unexpected permission request", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.hold.add("session/cancel");
-    agy.message("x");
-    await waitFor(() => r.acks.length === 1);
-    r.test.host.requestInterruptForTurn("t1", { kind: "tool_timeout", stepIndex: 1, toolName: "run_command", elapsedMs: 1, toolTimeoutMs: 1 });
-    agy.requestPermission();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    agy.release("session/cancel");
+    agy.emit("error", new Error("write EPIPE"));
+    agy.exit(1);
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ reason: "timeout" });
   });
 
-  it("(7) over (8): an unexpected permission request outranks a closed connection", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.hold.add("session/cancel");
-    agy.message("x");
-    agy.requestPermission();
-    await waitFor(() => agy.requests.some((q) => q.method === "session/cancel") || agy.hold.has("session/cancel"));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    agy.exit(1);
-    await waitFor(() => r.ends.length === 1);
-    expect(r.ends[0]!.error).toEqual({ detail: "antigravity_unexpected_permission_request" });
-  });
-
-  it("(7) over (8): a process error outranks the closed connection it causes", async () => {
+  it("(6) over (7): a process error outranks the closed connection it causes", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
@@ -1595,7 +1375,7 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_cli_process_error: write EPIPE" });
   });
 
-  it("(8): a closed connection without a response; (9): the response decides; another stop reason is an error", async () => {
+  it("(7): a closed connection without a response; (8): the response decides; another stop reason is an error", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");
     (await prompted(r, 1)).exit(1);
@@ -1695,13 +1475,16 @@ describe("AntigravityHost over ACP: single confirmations and late input", () => 
     expect(r.ends).toEqual([]);
   });
 
-  it("denies a hook that arrives after a stop latched, while the prompt is still open", async () => {
-    const r = setup();
+  it("cancels an ask that arrives after a stop latched, while the prompt is still open, without the broker", async () => {
+    const decide = vi.fn(async () => ({ allow: true, cause: "operator" }));
+    const r = setup({}, { permissionBroker: { decide, close: () => {} } });
     await r.test.host.send("one", undefined, undefined, "t1");
     const agy = await prompted(r, 1);
     agy.hold.add("session/cancel");
+    agy.toolCall("c1", "read_file", { Path: "a" });
     await r.test.host.interrupt();
-    await expect(agy.preToolUse("c1", "read_file", { Path: "a" })).resolves.toEqual({ decision: "deny", reason: "kaoiro: the turn is stopping" });
+    expect(await agy.ask("c1", "read_file")).toMatchObject({ result: { outcome: { outcome: "cancelled" } } });
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it("records a permission request outside the window without cancelling anything", async () => {
@@ -1710,9 +1493,8 @@ describe("AntigravityHost over ACP: single confirmations and late input", () => 
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.test.agys[0]?.requests.some((q) => q.method === "session/new") === true);
     const agy = r.test.agys[0]!;
-    agy.requestPermission();
-    await waitFor(() => r.outOfTurn.length === 1);
-    expect(r.outOfTurn).toEqual([{ eventKind: "session/request_permission" }]);
+    expect(await agy.ask("x", "read_file")).toMatchObject({ result: { outcome: { outcome: "cancelled" } } });
+    expect(r.outOfTurn).toEqual([{ eventKind: "session/request_permission", callId: "x" }]);
     agy.release("session/new");
     const opened = await prompted(r, 1);
     opened.respond("end_turn");
@@ -1722,14 +1504,14 @@ describe("AntigravityHost over ACP: single confirmations and late input", () => 
   });
 });
 
-const NO_TURN = "kaoiro: no turn is open for this tool call";
 const UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const REVISION_3 = { revision: 3, requested: { sandbox: "danger-full-access", network_access: true, approval: "never" } } as const;
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 const ext = (r: Recorded) => r.states.at(-1)!.ext as Record<string, any>;
 
-/** The prompt of the first process queues behind its held `session/new`
- *  write. `handed` records each preparation, done right before the handoff. */
+/** The prompt of the first process queues behind its held `session/set_mode`
+ *  write, the last one before the prompt. `handed` records each preparation,
+ *  done right before the handoff. */
 function heldNew(overrides: Partial<WrapperConfig> = {}, options: Record<string, unknown> = {}) {
   const handed: string[] = [];
   const atEnd: { destroyed: boolean; alive: boolean }[] = [];
@@ -1745,7 +1527,7 @@ function heldNew(overrides: Partial<WrapperConfig> = {}, options: Record<string,
   });
   held.r.test.onSpawn = (agy) => {
     if (held.r.test.agys.length !== 1) return;
-    agy.holdWrite = "session/new";
+    agy.holdWrite = "session/set_mode";
     agy.survivesTerm = true;
   };
   return { r: held.r, handed, atEnd };
@@ -1782,7 +1564,7 @@ describe("AntigravityHost over ACP: the window opens at the prompt write (C1)", 
     expect(r.ends[0]!.error).toBeUndefined();
   });
 
-  it("activity before the prompt write begins is out of turn: no ACK and no projection; a hook is denied and a Stop answered stop", async () => {
+  it("activity before the prompt write begins is out of turn: no ACK and no projection; an ask is cancelled and a Stop answered stop", async () => {
     const { r, handed } = heldNew();
     await r.test.host.send("one", undefined, undefined, "t1");
     const { agy } = await queued(r, handed);
@@ -1790,11 +1572,19 @@ describe("AntigravityHost over ACP: the window opens at the prompt write (C1)", 
     agy.message("early");
     await waitFor(() => r.outOfTurn.length === 1, () => r.outOfTurn, 2_000);
     expect(r.outOfTurn).toEqual([{ eventKind: "agent_message_chunk" }]);
-    await expect(agy.preToolUse("c1", "read_file", { Path: "a" })).resolves.toEqual({ decision: "deny", reason: NO_TURN });
+    agy.toolCall("c1", "read_file", { Path: "a" });
+    // The answer queues behind the held write, like the prompt.
+    const asked = agy.ask("c1", "read_file");
+    await waitFor(() => r.outOfTurn.length === 3, () => r.outOfTurn, 2_000);
+    expect(r.outOfTurn.slice(1)).toEqual([
+      { eventKind: "tool_call", callId: "c1" },
+      { eventKind: "session/request_permission", callId: "c1" },
+    ]);
     await expect(agy.stop(false)).resolves.toEqual({ decision: "stop" });
     expect(r.acks).toEqual([]);
     expect(r.logs.length).toBe(logs);
     agy.releaseWrite();
+    expect(await asked).toMatchObject({ result: { outcome: { outcome: "cancelled" } } });
     await prompted(r, 1);
   });
 
@@ -2276,9 +2066,9 @@ describe("AntigravityHost over ACP: inbound lines by form (C5)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]).toMatchObject({ terminal: true });
     expect(r.ends[0]!.error).toBeUndefined();
-    agy.requestPermission();
+    void agy.ask("x", "read_file");
     await waitFor(() => r.outOfTurn.length === 5);
-    expect(r.outOfTurn[4]).toEqual({ eventKind: "session/request_permission" });
+    expect(r.outOfTurn[4]).toEqual({ eventKind: "session/request_permission", callId: "x" });
   });
 
   it("a batch is recorded once and closes the connection; the input settles by the closed-connection route", async () => {
@@ -2294,27 +2084,6 @@ describe("AntigravityHost over ACP: inbound lines by form (C5)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.outOfTurn).toEqual([{ eventKind: "unknown:batch" }]);
     expect(r.ends[0]!.error).toEqual({ detail: "agy_exit_without_result" });
-  });
-});
-
-describe("AntigravityHost over ACP: a call first seen after the stop latched (4.3)", () => {
-  it("is a gate fault when it is open at settlement with no hook", async () => {
-    const r = setup();
-    await r.test.host.send("one", undefined, undefined, "t1");
-    const agy = await prompted(r, 1);
-    agy.message("x");
-    await waitFor(() => r.acks.length === 1);
-    agy.hold.add("session/cancel");
-    await r.test.host.interrupt();
-    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
-    await waitFor(() => r.logs.some((e) => e.type === "log" && (e.payload as { kind: string }).kind === "tool_use"));
-    agy.respond("cancelled");
-    await waitFor(() => r.ends.length === 1);
-    expect(r.faults).toEqual([{
-      reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
-      call: { fault: "unobserved_tool", status: "open", hook: "none", stoppedWhileOpen: false },
-    }]);
-    expect(r.ends[0]!.error).toEqual({ reason: "interrupted" });
   });
 });
 

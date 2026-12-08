@@ -95,6 +95,15 @@ export function relayAntigravityInstruction(
   void sendInstruction(text);
 }
 
+/** `agy` lists kaoiro's MCP tools under its own names (measured on 1.5.25),
+ *  which persona prompts written for other engines do not use. */
+export const KAOIRO_TOOL_NAMES_LINE =
+  "kaoiro's tools appear to you as `mcp_kaoiro_<name>`, for example `mcp_kaoiro_send_to_agent`.";
+
+export function withKaoiroToolNames(personaPrompt: string): string {
+  return personaPrompt === "" ? KAOIRO_TOOL_NAMES_LINE : `${personaPrompt}\n\n${KAOIRO_TOOL_NAMES_LINE}`;
+}
+
 export async function runAntigravityCli(
   dependencies: AntigravityCliDependencies = {},
   argv: string[] = process.argv.slice(2),
@@ -482,7 +491,7 @@ export async function runAntigravityCli(
   const timer = setTimeout(() => rejectPersona(new Error("timed out waiting for persona_prompt")), PERSONA_PROMPT_TIMEOUT_MS);
   let appendSystemPrompt: string;
   try {
-    appendSystemPrompt = await personaPrompt;
+    appendSystemPrompt = withKaoiroToolNames(await personaPrompt);
   } finally {
     clearTimeout(timer);
   }
@@ -609,18 +618,9 @@ export async function runAntigravityCli(
         interAgentTurns.dispatchNextForPeer(settled.peer);
       }
     },
-    onGateFault: ({ reason, detail, call }) => {
-      writeAntigravityLifecycle({ event: "gate_fault", details: {
-        reason, detail,
-        ...(call === undefined ? {} : { fault_kind: call.fault }),
-        ...(call?.fault === "unobserved_tool"
-          ? { call_status: call.status, hook_state: call.hook, stopped_while_open: call.stoppedWhileOpen }
-          : {}),
-      } });
-    },
-    onGuardDenied: ({ guard, failure }) => {
-      writeAntigravityLifecycle({ event: "guard_denied", details: {
-        guard, ...(failure === undefined ? {} : { failure }),
+    onNativePermission: ({ callId, name, answer, relayed }) => {
+      writeAntigravityLifecycle({ event: "native_permission", details: {
+        call_id: callId, ...(name === undefined ? {} : { tool: name }), answer, relayed,
       } });
     },
     onWatchdogFailStop: ({ turnToken, attribution }) => {
@@ -658,38 +658,14 @@ export async function runAntigravityCli(
       });
     },
     // issue #371 S1: `send()` resolved without starting a turn (closed /
-    // gate-broken / fail-stopped) — the caller's own promise never rejects
-    // for this, so `instructionChain`'s `.catch()` below cannot see it.
-    onSendRejected: ({ turnToken, conversationIds, reason }) => {
+    // fail-stopped) — the caller's own promise never rejects for this, so
+    // `instructionChain`'s `.catch()` below cannot see it.
+    onSendRejected: ({ turnToken, reason }) => {
       writeAntigravityLifecycle({
         event: "send_not_started",
         ...(turnToken === undefined ? {} : { turnToken }),
         details: { shape: "no_op", reason },
       });
-      if (reason !== "gate_broken" || turnToken === undefined) return;
-      const envelopes = interAgentTurns.deliveryEnvelopesForTurn(turnToken);
-      if (envelopes.length === 0) return;
-      let retired = false;
-      try {
-        retired = link?.retireInterAgentDeliveries?.([...envelopes]) === true;
-      } catch (error) {
-        writeAntigravityLifecycle({
-          event: "gate_fault_retirement_failed",
-          turnToken,
-          details: { detail: boundErrorDetail(String(error)) },
-        });
-      }
-      for (const notice of interAgent.resolveTurnEnd(
-        turnToken,
-        conversationIds ?? [],
-        retired ? undefined : classifyInterAgentError({ reason: "interrupted" }),
-      )) {
-        link?.send(notice);
-      }
-      const settled = interAgentTurns.settle(turnToken);
-      if (settled !== undefined && !watchdogFailStopped) {
-        interAgentTurns.dispatchNextForPeer(settled.peer);
-      }
     },
     toolDescriptors: [
       ...interAgent.descriptors(),

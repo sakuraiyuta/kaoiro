@@ -1,15 +1,10 @@
 import type { WrapperConfig } from "@kaoiro/agent-common";
 
+/** `agy --sandbox` gives commands no network, and a `workspace-write` cell
+ *  with network is refused, so only `danger-full-access` has network. */
 export function effectiveNetworkAccess(
   sandbox: NonNullable<WrapperConfig["sandbox"]>,
-  configuredNetworkAccess: boolean,
+  _configuredNetworkAccess: boolean,
 ): boolean {
-  switch (sandbox) {
-    case "danger-full-access":
-      return true;
-    case "read-only":
-      return false;
-    case "workspace-write":
-      return configuredNetworkAccess;
-  }
+  return sandbox === "danger-full-access";
 }

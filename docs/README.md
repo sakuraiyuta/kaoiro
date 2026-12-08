@@ -105,6 +105,7 @@ kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) 
 | [0077](adr/0077-antigravity-authentication.md) | Declare Antigravity authentication before launch | accepted |
 | [0078](adr/0078-antigravity-over-acp.md) | Host Antigravity over ACP with one agy process per prompt | accepted |
 | [0079](adr/0079-retire-agent-checklist-projection.md) | Retire the per-agent checklist projection | accepted |
+| [0080](adr/0080-antigravity-native-permissions.md) | Run agy's own permission controls and relay its asks | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.

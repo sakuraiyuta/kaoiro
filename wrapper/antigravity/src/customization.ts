@@ -1,11 +1,23 @@
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  type Dirent,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { antigravitySubcommandPrefix } from "./subcommand.js";
 
 export const GATE_DEADLINE_MS = 55 * 60 * 1000;
-export const HOOK_TIMEOUT_SECONDS = 60 * 60;
 /** The vendor's default; a Stop hook that times out ends the loop. */
 export const STOP_HOOK_TIMEOUT_SECONDS = 30;
 export const CUSTOMIZATION_OWNER_NAMESPACE = "kaoiro-antigravity";
@@ -17,24 +29,21 @@ export interface CustomizationOptions {
   entryPath: string;
 }
 
-function digest(content: string): string {
-  return createHash("sha256").update(content, "utf8").digest("hex");
+function digest(content: string | Buffer): string {
+  return createHash("sha256").update(content).digest("hex");
 }
 
 function writeVerified(path: string, content: string): string {
   writeFileSync(path, content, { encoding: "utf8", mode: 0o600 });
-  const actual = digest(readFileSync(path, "utf8"));
+  const actual = digest(readFileSync(path));
   if (actual !== digest(content)) throw new Error(`antigravity customization verification failed: ${path}`);
   return actual;
 }
 
-/** The hook registrations `agy -p /hooks` must list for this directory. */
+/** The hook registration `agy -p /hooks` must list for this directory. */
 export interface ExpectedHooks {
   source: string;
   command: string;
-  /** Configured guard commands; a foreign enabled `PreToolUse` handler must
-   *  be one of them, byte for byte. */
-  guards: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,10 +51,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Checks the structured hook list of the launch's own arguments: exactly the
- *  managed PreToolUse and Stop registrations, no other enabled Stop action,
- *  since `agy` follows another Stop's continue over ours, and no other enabled
- *  PreToolUse action that is not a configured guard, since its deny would
- *  keep kaoiro's hook from seeing the call. */
+ *  managed Stop registration, and no other enabled Stop action, since `agy`
+ *  follows another Stop's continue over ours. */
 export function checkHookList(value: unknown, expected: ExpectedHooks): { ok: true } | { ok: false; reason: string } {
   const groups: Record<string, unknown>[] = [];
   const visit = (node: unknown): void => {
@@ -61,19 +68,15 @@ export function checkHookList(value: unknown, expected: ExpectedHooks): { ok: tr
   const managed = groups.filter((group) => group.source === expected.source);
   if (managed.length !== 1 || managed[0]!.enabled === false) return { ok: false, reason: "registration_mismatch" };
   const actions = (managed[0]!.actions as unknown[]).filter(isRecord);
-  const pre = actions.filter((action) => action.event === "PreToolUse");
-  const stop = actions.filter((action) => action.event === "Stop");
+  const stop = actions[0];
   if (
-    actions.length !== 2 ||
-    pre.length !== 1 ||
-    stop.length !== 1 ||
-    pre[0]!.matcher !== "*" ||
-    pre[0]!.command !== expected.command ||
-    pre[0]!.timeout_seconds !== HOOK_TIMEOUT_SECONDS ||
+    actions.length !== 1 ||
+    stop === undefined ||
+    stop.event !== "Stop" ||
     // Measured on 1.5.14: the JSON list gives a Stop row no matcher field.
-    "matcher" in stop[0]! ||
-    stop[0]!.command !== expected.command ||
-    stop[0]!.timeout_seconds !== STOP_HOOK_TIMEOUT_SECONDS
+    "matcher" in stop ||
+    stop.command !== expected.command ||
+    stop.timeout_seconds !== STOP_HOOK_TIMEOUT_SECONDS
   ) {
     return { ok: false, reason: "registration_mismatch" };
   }
@@ -82,73 +85,104 @@ export function checkHookList(value: unknown, expected: ExpectedHooks): { ok: tr
     if ((group.actions as unknown[]).some((action) => isRecord(action) && action.event === "Stop")) {
       return { ok: false, reason: `foreign_stop_hook:${String(group.source)}` };
     }
-    const foreignPre = (group.actions as unknown[]).some((action) => isRecord(action) && action.event === "PreToolUse" &&
-      (action.type !== "command" || typeof action.command !== "string" || !expected.guards.includes(action.command)));
-    if (foreignPre) return { ok: false, reason: `foreign_pre_tool_use:${String(group.source)}` };
   }
   return { ok: true };
 }
 
+/** One generation's tree, made after the previous generation exited and
+ *  never written again. */
 export class CustomizationDir {
   readonly path: string;
-  readonly #options: CustomizationOptions;
-  readonly #hashes = new Map<string, string>();
+  /** The hook command the tree registers. */
+  readonly command: string;
+  readonly #identity: { dev: number; ino: number; uid: number };
+  readonly #hooksDigest: string;
 
-  private constructor(path: string, options: CustomizationOptions) {
+  private constructor(path: string, command: string, identity: { dev: number; ino: number; uid: number }, hooksDigest: string) {
     this.path = path;
-    this.#options = options;
+    this.command = command;
+    this.#identity = identity;
+    this.#hooksDigest = hooksDigest;
   }
 
-  static create(options: CustomizationOptions): CustomizationDir {
-    const path = mkdtempSync(join(tmpdir(), "kaoiro-agy-"));
-    chmodSync(path, 0o700);
-    // `guards: "delegated"` tells the operator's guards that this kaoiro runs
-    // them from its own hook (issue #1427).
-    writeFileSync(join(path, OWNER_FILE), JSON.stringify({
-      namespace: CUSTOMIZATION_OWNER_NAMESPACE,
-      uid: process.getuid?.(),
-      pid: process.pid,
-      guards: "delegated",
-    }), { encoding: "utf8", mode: 0o600 });
-    const dir = new CustomizationDir(path, options);
-    dir.rewrite();
-    return dir;
+  get hooksPath(): string {
+    return join(this.path, ".agents", "hooks.json");
   }
 
-  rewrite(): void {
-    const root = join(this.path, ".agents");
-    mkdirSync(root, { recursive: true, mode: 0o700 });
-    const command = antigravitySubcommandPrefix({
-      nodePath: this.#options.nodePath,
-      ...(this.#options.nodeArgs === undefined ? {} : { nodeArgs: this.#options.nodeArgs }),
-      entryPath: this.#options.entryPath,
-      subcommand: "hook",
-    });
-    const hooks = `${JSON.stringify({
-      hooks: {
-        PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }] }],
-        Stop: [{ type: "command", command, timeout: STOP_HOOK_TIMEOUT_SECONDS }],
-      },
-    }, null, 2)}\n`;
-    const path = join(root, "hooks.json");
-    this.#hashes.clear();
-    this.#hashes.set(path, writeVerified(path, hooks));
+  static create(options: CustomizationOptions, baseDir = tmpdir()): CustomizationDir {
+    const path = mkdtempSync(join(baseDir, "kaoiro-agy-"));
+    const root = lstatSync(path);
+    const identity = { dev: root.dev, ino: root.ino, uid: root.uid };
+    try {
+      chmodSync(path, 0o700);
+      writeFileSync(join(path, OWNER_FILE), JSON.stringify({
+        namespace: CUSTOMIZATION_OWNER_NAMESPACE,
+        uid: process.getuid?.(),
+        pid: process.pid,
+      }), { encoding: "utf8", mode: 0o600 });
+      mkdirSync(join(path, ".agents"), { mode: 0o700 });
+      const command = antigravitySubcommandPrefix({
+        nodePath: options.nodePath,
+        ...(options.nodeArgs === undefined ? {} : { nodeArgs: options.nodeArgs }),
+        entryPath: options.entryPath,
+        subcommand: "hook",
+      });
+      const hooks = `${JSON.stringify({
+        hooks: { Stop: [{ type: "command", command, timeout: STOP_HOOK_TIMEOUT_SECONDS }] },
+      }, null, 2)}\n`;
+      const hooksDigest = writeVerified(join(path, ".agents", "hooks.json"), hooks);
+      return new CustomizationDir(path, command, identity, hooksDigest);
+    } catch (error) {
+      removeIfSameRoot(path, identity);
+      throw error;
+    }
   }
 
+  /** The root is still the directory this tree created. */
+  sameRoot(): boolean {
+    return sameRoot(this.path, this.#identity);
+  }
+
+  /** Reads the tree without following a link anywhere in it. */
   verify(): boolean {
     try {
-      for (const [path, expected] of this.#hashes) {
-        if (digest(readFileSync(path, "utf8")) !== expected) return false;
+      if (!this.sameRoot()) return false;
+      const agents = lstatSync(join(this.path, ".agents"));
+      if (!agents.isDirectory() || agents.uid !== this.#identity.uid) return false;
+      const hooks = lstatSync(this.hooksPath);
+      if (!hooks.isFile() || hooks.uid !== this.#identity.uid) return false;
+      const fd = openSync(this.hooksPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+      try {
+        return digest(readFileSync(fd)) === this.#hooksDigest;
+      } finally {
+        closeSync(fd);
       }
-      return true;
     } catch {
       return false;
     }
   }
 
-  close(): void {
-    rmSync(this.path, { recursive: true, force: true });
+  /** Removes the tree when its root is still the created one. Returns
+   *  whether it did; a root that changed is left in place. */
+  close(): boolean {
+    return removeIfSameRoot(this.path, this.#identity);
   }
+}
+
+function sameRoot(path: string, identity: { dev: number; ino: number; uid: number }): boolean {
+  try {
+    const root = lstatSync(path);
+    return root.isDirectory() && root.dev === identity.dev && root.ino === identity.ino && root.uid === identity.uid;
+  } catch {
+    return false;
+  }
+}
+
+/** `rmSync` unlinks links inside the tree without following them. */
+function removeIfSameRoot(path: string, identity: { dev: number; ino: number; uid: number }): boolean {
+  if (!sameRoot(path, identity)) return false;
+  rmSync(path, { recursive: true, force: true });
+  return true;
 }
 
 export interface StaleSweepOptions {

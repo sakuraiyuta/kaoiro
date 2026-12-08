@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
@@ -115,80 +115,4 @@ describe("Antigravity ordinary interrupt preserves the queued peer turn (issue #
       rmSync(root, { recursive: true, force: true });
     }
   }, 20_000);
-
-  it("retires a queued peer batch once on a gate trip; the fault is sticky, so a later batch is retired without starting agy (D3)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-541-"));
-    const lifecycleOutput: string[] = [];
-    const readLifecycle = () => lifecycleOutput.join("").split("\n")
-      .filter((line) => line.startsWith("[kaoiro][antigravity-lifecycle] "))
-      .map((line) => JSON.parse(line.slice(line.indexOf("{"))) as
-        Record<string, unknown> & { event: string });
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-      lifecycleOutput.push(String(chunk));
-      return true;
-    });
-    const { configPath } = writeFixture(root);
-    const acknowledgements: number[] = [];
-    const sent: Envelope[] = [];
-    const retiredSequences: number[] = [];
-    let options!: Record<string, any>;
-    let host: { close(): void; state: string } | undefined;
-    const run = runAntigravityCli({
-      parseCliArgs: () => ({ configPath }),
-      probeSshAgentIdentities: async () => "unknown",
-      onHostCreated: (created) => { host = created as never; },
-      createServerLink: (_url, _agentId, createdOptions) => {
-        options = createdOptions as unknown as Record<string, any>;
-        queueMicrotask(() => {
-          options.onPersonaPrompt("persona");
-          options.onInterAgentDeliveryStatus({ acked_seq: 0 });
-        });
-        return {
-          close: () => {},
-          setSessionId: () => {},
-          acknowledgeInterAgentDelivery: (sequence: number) => { acknowledgements.push(sequence); },
-          retireInterAgentDeliveries: (envelopes: readonly Envelope[]) => {
-            retiredSequences.push(...envelopes.map((envelope) => (envelope as Envelope & { delivery_seq?: number }).delivery_seq ?? 0));
-            return true;
-          },
-          send: (envelope: Envelope) => { sent.push(envelope); },
-        } as never;
-      },
-    });
-
-    try {
-      const deliver = (envelope: Envelope) =>
-        (options.onInterAgentMessage as (envelope: Envelope) => Promise<void>)(envelope);
-      await waitFor(() => options?.onInterAgentMessage !== undefined, () => ({}), 4_000);
-      await deliver(inbound("peer1", 1, "UNHOOKED run_command 800"));
-      await waitFor(() => acknowledgements.includes(1), () => ({ acknowledgements }), 8_000);
-      await deliver(inbound("peer2", 2, "ECHO first queued", 1, "c-peer2-first"));
-      await waitFor(() => readLifecycle().some((event) => event.event === "gate_fault"),
-        () => ({ prompts: existsSync(join(root, "prompts.jsonl")) ? readFileSync(join(root, "prompts.jsonl"), "utf8") : "" }), 12_000);
-      await waitFor(() => retiredSequences.includes(2), () => ({ retiredSequences, acknowledgements }), 12_000);
-      expect(host?.state).toBe("error");
-      await deliver(inbound("peer2", 3, "ECHO second queued", 1, "c-peer2-next"));
-      await waitFor(() => retiredSequences.includes(3), () => ({ retiredSequences }), 12_000);
-      expect(retiredSequences).toEqual([2, 3]);
-      expect(acknowledgements).toEqual([1]);
-      expect(sent.some((envelope) => envelope.type === "result" && JSON.stringify(envelope.payload).includes("queued"))).toBe(false);
-      const faults = readLifecycle().filter((event) => event.event === "gate_fault");
-      expect(faults).toHaveLength(1);
-      expect(faults[0]).toMatchObject({
-        reason: "antigravity_gate_unobserved_tool", detail: "antigravity_gate_unobserved_tool:run_command",
-        fault_kind: "unobserved_tool", call_status: "completed", hook_state: "none", stopped_while_open: false,
-      });
-      // The record carries no tool arguments or failure text.
-      expect(Object.keys(faults[0]!).sort()).toEqual([
-        "at", "call_status", "detail", "event", "fault_kind", "hook_state", "reason", "stopped_while_open",
-      ]);
-      await waitFor(() => readLifecycle().some((event) => event.event === "generation_ended"), () => readLifecycle(), 8_000);
-      expect(readLifecycle().filter((event) => event.event === "generation_ended")).toHaveLength(1);
-    } finally {
-      host?.close();
-      await run;
-      stderr.mockRestore();
-      rmSync(root, { recursive: true, force: true });
-    }
-  }, 25_000);
 });

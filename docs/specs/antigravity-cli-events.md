@@ -35,7 +35,7 @@ Moved to [State derivation](../reference/engines/antigravity-events.md#state-der
 
 ### Permission (hooks are the approval channel)
 
-Moved to [Permission (hooks are the approval channel)](../reference/engines/antigravity-tools-permissions.md#permission-hooks-are-the-approval-channel).
+Moved to [Permission (agy decides, the wrapper relays)](../reference/engines/antigravity-tools-permissions.md#permission-agy-decides-the-wrapper-relays).
 
 ### Tool children: prompts disabled, absolute tool deadline (issue #350)
 

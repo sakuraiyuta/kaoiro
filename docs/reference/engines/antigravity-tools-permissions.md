@@ -1,8 +1,8 @@
 ---
 title: Antigravity tools and permissions
-description: The permission mapping and hook gate, call verification and gate faults, the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
+description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 related: [protocol, antigravity-adapter]
 ---
 
@@ -10,329 +10,199 @@ related: [protocol, antigravity-adapter]
 
 How the `antigravity` engine decides tool calls and serves kaoiro tools. The
 process model, turn lifecycle and outcomes are in
-[Antigravity events](antigravity-events.md); the decision is
-[ADR-0078](../../adr/0078-antigravity-over-acp.md); the threat model is in
-[enforcement boundaries](../security/enforcement-boundaries.md#antigravity-engine--the-wrapper-is-the-only-enforcement-point).
-Vendor behaviour marked as measured was measured with `agy` 1.5.14: hooks,
-turn end and the Stop hook in
-[hooks and turns](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md);
-teardown, sandbox scope and subagents in
-[sandbox and subagents](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md);
+[Antigravity events](antigravity-events.md); the decisions are
+[ADR-0078](../../adr/0078-antigravity-over-acp.md) and
+[ADR-0080](../../adr/0080-antigravity-native-permissions.md); the threat
+model is in
+[enforcement boundaries](../security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide).
+Vendor behaviour marked as measured was measured with `agy` 1.5.25 in
+[native permissions](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md),
+except where another record is named: the Stop hook, turn end and teardown
+with `agy` 1.5.14 in
+[hooks and turns](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md)
+and [sandbox and subagents](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md);
 sessions and the kaoiro MCP server in
-[setup and sessions](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md);
-sub-agent admission and `run_workflow` were measured with `agy` 1.5.25 in
-[sub-agent admission measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md).
+[setup and sessions](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md).
 
-## Permission (hooks are the approval channel)
+## Permission (agy decides, the wrapper relays)
 
-`agy acp` runs with `--dangerously-skip-permissions`, so `agy` never asks;
-a PreToolUse hook asks the wrapper's gate, and that answer is the only
-check. The status envelope carries `ext.permission.enforcement = "advisory"`.
+`agy`'s own mode and sandbox decide each tool call. The wrapper chooses them
+from the kaoiro cell, answers the asks `agy` sends with
+`session/request_permission`, and asks the operator for those it cannot
+answer itself. Neither the mode nor `--sandbox` is a boundary against the
+model ([known limitations](#known-limitations)); the status envelope says so
+with `ext.permission.enforcement = "advisory"`.
 
-| kaoiro sandbox | `--sandbox` | What bounds a command |
-|---|---|---|
-| `read-only` | yes | The gate denies shell tools |
-| `workspace-write` | yes | The gate; under these launch flags the sandbox was measured not to confine writes in the home or outbound HTTPS |
-| `danger-full-access` | no | The gate only |
+### Cell mapping
 
-Effective network access is `false` for `read-only`, `true` for
-`danger-full-access`, and the configured value for `workspace-write`
-(`wrapper/antigravity/src/network_access.ts`). Supported approvals are
-`untrusted`, `on-request`, `local` and `never`; `on-failure` is refused when
-the host is created. Each input freezes the same launch policy for its gate,
-child flags and permission submission. Restore uses the confirmed raw network
-toggle for the next launch ceiling. For older pointers and recovery, see
-[permission synchronization and audit](../protocol/permission-sync-audit.md).
+The cell is resolved first: the received `sandbox` and `network_access`, and
+`approval` or, when it is omitted, the current approval
+(`wrapper/antigravity/src/cell_mapping.ts`).
 
-### Evaluation order
-
-`AcpToolPolicy` in `wrapper/antigravity/src/gate.ts` decides each hook
-request. The first match decides:
-
-1. `read_file` whose arguments are not exactly `Path` (non-empty string) and
-   optional integer `StartLine` / `EndLine` and non-negative integer
-   `ByteOffset`: deny.
-2. A write-class tool with a path argument that is not a non-empty,
-   canonicalizable string, or with no target path: deny.
-3. Any path argument (`AbsolutePath`, `DirectoryPath`, `TargetFile`, `Cwd`,
-   `Path`) inside the customization directory, a non-string path argument,
-   or a `CommandLine` containing the directory's canonical path: deny.
-4. An agent-internal tool: deny.
-5. `mcp_kaoiro_<name>` for a registered kaoiro tool: allow, in every cell.
-6. A network-class tool while effective network access is off: deny.
-7. The cell of the tool's class:
-
-| Class | `read-only` | `workspace-write` | `danger-full-access` |
+| kaoiro cell | Launch flags | Mode | Asks |
 |---|---|---|---|
-| read | allow | allow | allow |
-| write | deny | Every path argument inside the cwd, else deny; then `untrusted` asks, `local` asks for a target inside `.git`, others allow | `untrusted` asks, `local` asks for a target inside `.git`, others allow |
-| shell | deny | Network off or approval `never`: deny. Then apply the `run_command` bypass rule below. Other calls ask | `never` allows; `local` allows a `run_command` whose command line passes the observational allowlist (`localCommandAllowed`) and asks otherwise; others ask |
-| network | deny | Ask with network on unless approval is `never` | As shell |
-| subagent | deny | Network off or approval `never`: deny. Otherwise an [admitted call](#sub-agent-admission) is allowed (under `untrusted` it asks) and any other call asks | `never` allows; an admitted call is allowed (under `untrusted` it asks); any other call follows the shell column |
-| unclassified, including other `mcp_*` names | deny | `never` denies, others ask | `never` denies, others ask |
+| `danger-full-access` + `never` | `--dangerously-skip-permissions` | none | none arrive; one that did would be rejected |
+| `danger-full-access` + `on-request` / `untrusted` | none | `default` | relayed |
+| `workspace-write` + `on-request` | `--sandbox` | `auto` | relayed |
+| `workspace-write` + `never` | `--sandbox` | `auto` | rejected |
+| `workspace-write` + `untrusted` | `--sandbox` | `accept-edits` | relayed |
+| `read-only` + `on-request` / `untrusted` | `--sandbox` | `default` | relayed |
 
-| Class | Tools |
-|---|---|
-| read | `view_file`, `read_file`, `list_dir`, `grep_search`, `find_by_name`, `command_status`, `list_permissions`, `manage_task`, `wait`, `wait_5_seconds`, `finish` |
-| write | `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `sed_file`, `notebook_edit`, `write_file`, `edit_file` |
-| shell | `run_command`, `send_command_input`, `notebook_execution` |
-| network | `read_url_content`, `search_web`, `search_marketplace`, `open_browser_url`, `generate_image`, `read_browser_page`, `list_browser_pages`, the `browser_*` tools, `capture_browser_console_logs`, `capture_browser_screenshot`, `click_browser_pixel`, `execute_browser_javascript`, `browser_subagent` |
-| subagent | `define_subagent`, `invoke_subagent`, `manage_subagents` |
-| agent-internal | `ask_question`, `ask_permission`, `ask_custom_permission`, `schedule`, `send_message`, `manage_inbox`, `delete_knowledge`, `call_mcp_tool`, `list_resources`, `read_resource`, `list_plugin_accounts`, `run_workflow`, `swarm` |
+`read-only` + `never`, `workspace-write` with network, any `local` and any
+`on-failure` are refused as `unsupported_permission_pair`
+([selections agy cannot run](#selections-agy-cannot-run)); the runner already
+refuses `on-failure` at launch. Under `--sandbox`, commands have no network,
+and ACP has no per-session network setting, so effective network access is
+`true` only for `danger-full-access`
+(`wrapper/antigravity/src/network_access.ts`).
 
-The table in `gate.ts` is the source of truth. A name outside it is
-unclassified.
+What each mode asks and what the sandbox allows was measured; in short:
 
-The gate assigns built-in policy by exact bare name, treating names in
-`gate.ts` as native. Ordinary MCP registrations use
-`mcp_<server>_<tool>`. A static reading of the agy 1.5.21 executable
-identified SDK customization and declarative provider paths that can
-produce prefixless names. Their reachability and same-name dispatch
-precedence in kaoiro ACP launches remain unverified.
-[Static evidence](https://github.com/sakuraiyuta/kaoiro/issues/1355#issuecomment-7330626907)
+- `default` asks before edits, commands and kaoiro tools. With `--sandbox`,
+  commands run with a read-only workspace and no network.
+- `accept-edits` edits the workspace without asks and asks before commands,
+  which also run read-only.
+- `auto` edits the workspace and runs sandboxed commands without asks, and
+  asks before edits outside it and before kaoiro tools. It approved a
+  `BypassSandbox` command by itself in 2 of 3 attempts.
+- `plan` is not used: it plans and runs nothing.
 
-The gate denies `swarm`, including inspection actions, without asking. It
-denies `run_workflow` the same way: a measured `run_workflow` ran a Python
-script the model wrote, and the hook saw nothing of what the script did (a shell
-command, a write outside the workspace)
-([measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md)).
-The `update_steps` checklist stays unclassified. In writable sandboxes,
-`never` denies without a dialog. Every other supported approval policy
-opens an approval dialog.
-The `read-only` sandbox denies it under every approval policy.
+Every generation starts with the cell's flags, `agy acp --add-dir <tree>
+<flags>`. After `session/new` or `session/resume` and the model step, the
+host sends `session/set_mode` before the prompt, since a resumed session
+starts in `default` (measured). A refused or failed `session/set_mode` ends
+the start before any prompt with `antigravity_mode_unavailable`. One input
+captures its cell once; the flags, the mode and the relay's answer under
+`never` all come from that capture.
 
-`browser_subagent` is in the network class so the network
-setting can switch it off. `write_file` and `edit_file` name their target
-in `Path`, the other write tools in `TargetFile` or `AbsolutePath`. The
-`edit_file` hook requests of `agy` 1.5.14 carried `Path`, `Replacement` and
-`Target`, all strings, and reached the hook under `read-only` and
-`workspace-write` (4 runs, measured).
+### Selections agy cannot run
 
-- A command's `Cwd` counts only as a path argument for step 3.
-- In `workspace-write`, after the earlier denial checks, the gate denies
-  `run_command` with `BypassSandbox: true` or a non-boolean
-  `BypassSandbox` value. It returns the reason to the model without opening
-  an approval dialog. An omitted field or boolean `false` follows the shell
-  approval rule. This applies to requests the PreToolUse gate receives and
-  parses. In `read-only` and `danger-full-access`, the gate does not read
-  this field. An allowed bypass ran outside `agy`'s sandbox in the
-  [P3 measurements](../../evidence/antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md#p3-sandbox-scope-and-approved-bypass).
-- For which Git commands can run automatically with `local` and
-  `danger-full-access`, see the
-  [permission state reference](../protocol/permission-state.md#two-axis-extpermission-2026-07-10-adr-0033).
-- An ask goes to the operator through the permission broker. A rejection is
-  answered `deny` with the broker's message, or `kaoiro: operator rejected`;
-  the model sees the reason and the turn continues (measured).
-- A hook request is decided only inside the prompt's window and before a
-  stop latched. Otherwise it is denied without a dialog: `kaoiro: no turn is
-  open for this tool call` (also recorded as an `out_of_turn_event`) or
-  `kaoiro: the turn is stopping`.
-- A hook request from a subagent's conversation is decided by the same
-  cell; [call verification](#call-verification-and-gate-faults) treats it
-  separately.
+A refused cell never runs:
 
-### Sub-agent admission
+- **Staging.** A `set_permission` or a permission sync whose cell is refused,
+  after the launch-ceiling check, is kept as the pair received. The launch
+  configuration is not changed, also when the synced control says
+  `applied`. A pushed one writes a system log line saying turns are refused
+  until another cell is chosen; its control is `pending` as for any
+  selection.
+- **Capture.** An input whose cell is refused, staged or the launch cell,
+  spawns nothing and ends with `antigravity_unsupported_permission_cell`. If
+  it holds a submission, it reports `failed` with reason
+  `unsupported_permission_pair`, the pair as received, `submitted` with the
+  input's execution ID and `last_effective` when one is known, and without
+  `rolled_back_to`. A launch cell holds a submission only when permission
+  sync was negotiated and a sync, possibly empty, was received while the
+  control is still the revision-0 baseline for that cell. Without a
+  submission nothing is reported.
+- **Clearing.** Only a supported selection with a higher revision replaces a
+  staged refusal. An over-ceiling rejection keeps it.
 
-A call to a subagent-class tool is admitted only when its arguments are exactly
-one of these shapes (`admittedSubagentCall` in `gate.ts`). Strings are
-non-empty; any other key, type or value is not admitted.
+The server classifies the report as a failure after submission and keeps its
+next selection ([permission state](../protocol/permission-state.md)), so the
+agent never returns to an earlier cell by itself. Every input fails until
+the operator selects a supported cell. The shared report shapes are in
+`protocol/fixtures/antigravity-permission-refusal.json`.
 
-| Tool | Required | Optional |
-|---|---|---|
-| `define_subagent` | `Name`, `Description`, `SystemPrompt` (strings) | `EnableWriteTools` (boolean) |
-| `invoke_subagent` | `Prompt`, `TypeName`, `Role` (strings) | `Workspace`, exactly `inherit` |
-| `manage_subagents` | `Action`, exactly `list` | none |
+## The relay
 
-An admitted call is allowed wherever the shell column would ask, except under
-`untrusted`, where it still asks. The columns that deny stay deny. A call that
-is not admitted gets the shell column's own decision in every cell. Letters:
-`A` allow, `Q` ask, `D` deny, for `untrusted`, `on-request`, `local`,
-`on-failure`, `never` (`on-failure` is refused when the host is created):
+The handler of `session/request_permission`
+(`wrapper/antigravity/src/permission_relay.ts`) runs these steps in order;
+the first that answers ends the request, and only step 7 asks the operator.
 
-| Sandbox, network | Admitted call | Any other call |
-|---|---|---|
-| `read-only` | `D D D D D` | `D D D D D` |
-| `workspace-write`, network off | `D D D D D` | `D D D D D` |
-| `workspace-write`, network on | `Q A A A D` | `Q Q Q Q D` |
-| `danger-full-access` | `Q A A A A` | `Q Q Q Q A` |
+1. A request for another session is `cancelled`.
+2. If the request names a different tool than the call's record, a live call
+   becomes `conflicted`.
+3. A call with no record, one that is not live, a closed prompt window or a
+   latched stop is `cancelled`.
+4. The case: **own** when the request's and the record's names are both
+   `mcp_kaoiro_<tool>` of a tool this wrapper registered; otherwise
+   **reject** under `never`; otherwise **relay**.
+5. A missing option is `cancelled`: own needs `allow_once`, reject needs
+   `reject_once`, relay needs both. No other option kind is chosen.
+6. Own is answered `allow_once`; reject `reject_once`.
+7. Relay takes a permission-wait lease (`cancelled` without one), asks the
+   permission broker with the tool call's title (else its name) and its
+   `rawInput` plus `tool_call_id`, and releases the lease afterwards. The
+   wait aborts when the SDK withdraws the request or the turn stops or
+   settles. The answer is `cancelled` if, when it arrives, that wait was
+   aborted, the window has closed or the call is no longer live; otherwise
+   `allow_once` or `reject_once` from the decision.
 
-- A default-configuration peer (`workspace-write`, network off) cannot use
-  sub-agents: the class stays denied there and under `never` in
-  `workspace-write`.
-- `danger-full-access` with `never` allows every shape, including `Workspace`
-  `branch` and `share` (see below). This is the shell column's rule for the
-  class and is not tightened.
-- `Workspace` `branch` and `share` are not admitted: `agy` itself created a git
-  branch and a worktree in the parent repository and a working directory under
-  its own home, none through a hooked tool call. `Model` and other
-  `manage_subagents` actions were not seen on 1.5.25 and are not admitted.
-- A sub-agent's own tool requests that reach the hook arrive under its own
-  conversation ID and are decided by the same cell as the parent's; the gate has
-  no branch on the conversation ID. What `agy` itself keeps for a sub-agent, its
-  conversation, brain and annotation files and the stored definition, is
-  engine-owned state under `agy`'s home.
-- Not covered: a sub-agent call that never reaches the hook cannot be found
-  (see [Subagents](#known-limitations)).
+Each generation records every tool call from its first `tool_call` or
+`tool_call_update`. A call is live only if first seen inside the prompt
+window before a stop latched; it is retired by a `completed` or `failed`
+update. `agy` sends every ask after the `tool_call` update of the same call,
+and both carry the tool's `name` (measured). A sub-agent's asks arrive with
+the parent session's ID and are relayed like the parent's (measured).
 
-Evidence and its limits (one model, `agy` 1.5.25, the recorded operations and
-launch shapes):
-[sub-agent admission measurements](../../evidence/antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md).
+- A native `reject_once` or `cancelled` ends `agy`'s turn: the prompt
+  returns `end_turn` with no reply (measured). An operator denial therefore
+  ends the turn instead of returning a reason to the model.
+- `request_session_reset` and `request_peer_session_reset` keep their own
+  operator approval (see [kaoiro tools](#kaoiro-tools)); their native ask is
+  answered as own, so the operator sees one prompt.
+- Each answer is written as a `native_permission` lifecycle record with the
+  call ID, the tool name, the answer and whether it was relayed.
 
 ## Hooks and the hook list
 
-- **Customization directory.** The host creates one private temporary
-  directory (mode 0700, with an owner marker) and passes it with
-  `--add-dir`. Before every start it rewrites `.agents/hooks.json` and
-  records its SHA-256; when an input settles it compares the file with that
-  hash. The directory is removed on close, and directories left by dead
-  wrapper processes of the same uid are removed when a host is created
-  (`wrapper/antigravity/src/customization.ts`).
-- **Registrations.** One command, `<node> ['<execArg>' ...]
-  '<kaoiro entry>' wrapper antigravity hook`, is registered for
-  `PreToolUse` (matcher `*`, timeout 3600 s) and for `Stop` (timeout 30 s,
-  no matcher; the JSON hook list gives a Stop row no `matcher` field,
-  measured).
-- **Hook list check.** Before every spawn the host runs
-  `agy -p /hooks --add-dir <cwd> --add-dir <customization dir>
-  --output-format json` (probe timeout 30 s by default). The start is
-  refused unless the managed `hooks.json` is listed once, enabled, with
-  exactly the two actions above (same command and timeouts, `*` for
-  PreToolUse and no matcher for Stop), and no other
-  enabled group has a Stop action; the refusal names the other group's file
-  (`antigravity_hooks_refused:foreign_stop_hook:<file>`). Another enabled
-  group may have `PreToolUse` actions only when each one is a `command`
-  whose string equals a configured guard's `command` byte for byte (no trim,
-  path resolution or prefix). Its other events are not checked. Otherwise
-  the start is refused with
-  `antigravity_hooks_refused:foreign_pre_tool_use:<file>`, because that
-  hook's deny would keep kaoiro's hook from seeing the call (see
-  [Operator guards](#operator-guards)). A group without an `enabled` field
-  counts as enabled.
+- **Customization tree.** Each generation gets its own private temporary
+  directory, made after the previous generation's process exited (mode 0700,
+  with an owner marker, `wrapper/antigravity/src/customization.ts`), passed
+  with `--add-dir`. It holds `.agents/hooks.json` with one registration:
+  `<node> ['<execArg>' ...] '<kaoiro entry>' wrapper antigravity hook` for
+  `Stop` (timeout 30 s, no matcher). The file is read back by SHA-256 when it
+  is written, and the root's device, inode and owner are recorded.
+- **Tamper check.** When an input settles, the tree is checked without
+  following any link: the root must still be the recorded directory,
+  `.agents` a directory and `hooks.json` a regular file of the wrapper's uid,
+  opened with `O_NOFOLLOW`, with the recorded hash. A mismatch ends that input
+  with `antigravity_customization_tampered` and a system log line naming the
+  file; the next input runs on a new tree.
+- **Cleanup.** After the generation exits, the tree is removed only if its
+  root is still the recorded directory; otherwise it is left in place with a
+  system log line. Trees left by dead wrapper processes of the same uid are
+  removed when a host is created. A tree that cannot be made ends the input
+  before spawn with `antigravity_customization_unavailable`.
+- **Hook list check.** Before every spawn the host runs `agy -p /hooks
+  --add-dir <cwd> --add-dir <tree> --output-format json` (probe timeout 30 s
+  by default). The start is refused with
+  `antigravity_hooks_refused:registration_mismatch` unless the tree's
+  `hooks.json` is listed once, enabled, with exactly the Stop action above,
+  and with `antigravity_hooks_refused:foreign_stop_hook:<file>` while another
+  enabled group has a Stop action. A group without an `enabled` field counts
+  as enabled. Other events, `PreToolUse` included, are not checked.
 - **Hook protocol.** The hook reads the payload on stdin, adds the gate
-  nonce, sends it as one JSON line to the gate socket and prints the answer.
-  To identify and decide the call, the gate reads only these fields. When
-  operator guards are configured, the rest of agy's payload (everything but
-  the nonce) is also handed to them, as
-  [Operator guards](#operator-guards) describes:
+  nonce and sends it as one JSON line to the generation's gate socket, which
+  serves only `Stop`:
 
 ```jsonc
-// PreToolUse: toolCall.id is the ACP toolCallId, conversationId the session ID (measured)
-{"hookEventName":"PreToolUse","conversationId":"<session id>",
- "toolCall":{"id":"<call id>","name":"run_command","args":{"CommandLine":"ls"}}}
-// Stop
+// Stop request, from agy on stdin
 {"hookEventName":"Stop","conversationId":"<session id>",
  "terminationReason":"NO_TOOL_CALL","fullyIdle":false}
 // answers printed on stdout
-{"decision":"allow"}
-{"decision":"deny","reason":"kaoiro: ..."}
-{"decision":"continue","reason":"..."}  // Stop only
-{}                                      // Stop: let agy's loop end
+{"decision":"continue","reason":"..."}
+{}                                      // let agy's loop end
 ```
 
-- **Failure answers.** Every failure the hook or gate can observe answers
-  PreToolUse with `deny` and Stop with `{}`:
-
-  | Failure | PreToolUse reason |
-  |---|---|
-  | Gate variables missing in the hook's environment | `kaoiro: gate environment is not configured` |
-  | Payload not a JSON object | `kaoiro: malformed hook payload` |
-  | Gate socket error, closed or late, or a malformed gate answer | `kaoiro: gate unavailable (<cause>)` |
-  | Wrong nonce or missing request fields | `kaoiro: invalid gate request` |
-  | A second request with the same key | `kaoiro: duplicate tool call` |
-  | The gate's decision failed | `kaoiro: gate failure` |
-  | Any other error in the hook | `kaoiro: hook failure (<error>)` |
-
-- **Timeouts.** A PreToolUse hook waits for the gate up to
-  `KAOIRO_GATE_DEADLINE_MS` (55 min), below its 60 min hook timeout. An
-  operator ask is also bounded by the permission broker's timeout and by the
-  per-tool deadline, which started at the call's `tool_call` update (that
-  update precedes the hook request, measured). A Stop hook asks the gate for
-  at most 25 s, below its 30 s timeout. A PreToolUse hook that exceeds its
-  timeout is killed and its call fails; a Stop hook that fails or times out
-  ends `agy`'s loop (measured).
+- **Failure answers.** A Stop hook prints `{}` when the gate variables are
+  missing, the socket fails or is late, or the answer is malformed. A payload
+  that is not a JSON object is answered `{"decision":"deny","reason":"kaoiro:
+  malformed hook payload"}`, and any other event `{"decision":"deny",
+  "reason":"kaoiro: only the Stop hook is served"}` without asking the gate.
+  The gate answers a wrong nonce, a missing field or another event with
+  `kaoiro: invalid gate request`. A Stop hook asks the gate for at most 25 s,
+  below its 30 s timeout.
 
 ## Operator guards
 
-`agy` runs the hooks of every enabled group, and a deny ends the call before
-the remaining hooks run. A user-level guard that denies first therefore
-leaves the call without a kaoiro hook record, and call verification latches a
-false `antigravity_gate_unobserved_tool`
-([issue #1427](https://github.com/sakuraiyuta/kaoiro/issues/1427)). Instead,
-kaoiro's own hook runs the operator's guards and records their deny as its
-own.
-
-- **Configuration.** `antigravity.pre_tool_use_guards` in
-  `runner.config.json` ([runner configuration](../configuration/runner.md))
-  lists the guards. kaoiro does not read `agy`'s hook files to find them.
-- **The signal.** The owner file `.kaoiro-owner.json` of the customization
-  directory carries `namespace: "kaoiro-antigravity"`, the wrapper's `uid`
-  and `pid`, and `guards: "delegated"`. `agy` lists that directory in the
-  hook payload's `workspacePaths` (measured with `agy` 1.5.25). A guard that
-  finds such a file in a `workspacePaths` entry, with its own uid, returns no
-  opinion, because kaoiro runs it from its hook. The guard reads the signal
-  only from `workspacePaths`, never from `cwd` or another field. A nested
-  `agy` started without `--add-dir` does not list the directory (measured).
-  The signal applies only to the hook that `agy` itself runs; kaoiro's own
-  guard calls never carry it (next item). A guard trusts any owner file it
-  finds, so an agent can forge one for later `agy` sessions outside kaoiro's
-  hook ([Known limitations](#known-limitations)).
-- **Running a guard.** For every PreToolUse call in an open turn, before
-  its own decision, the gate runs each guard in order. The guard gets agy's
-  payload on stdin with `workspacePaths: []`, so it evaluates whatever owner
-  files exist, including one written while an earlier guard ran. It runs with
-  the wrapper's child environment under a `/bin/sh` group leader that stays
-  alive for the whole call. When the guard exits, the leader reports its
-  exit status and the wrapper kills the process group, so a descendant left
-  holding the guard's output is killed too. A process that left the group
-  (for example with `setsid`) is not tracked.
-
-  | Guard result | Decision |
-  |---|---|
-  | exit 0 and zero bytes on stdout | no opinion; the next guard, then kaoiro's own gate |
-  | `{"decision":"deny","reason":r}`, any exit code | deny, reason `kaoiro: guard <hook_name> denied` |
-  | `{"decision":"allow"}` with exit 0 | no opinion; a guard cannot override kaoiro's own deny or ask |
-  | exit 2 with no JSON | deny, reason `kaoiro: guard <hook_name> denied` |
-  | another exit code (a command that cannot run gives 126 or 127), other output (whitespace included), or a leader that cannot be spawned | deny, reason `kaoiro: guard <hook_name> failed: exit`, `malformed` or `spawn_error` |
-  | a payload not fully written to the guard's stdin, whatever the guard printed | deny, `kaoiro: guard <hook_name> failed: input` (exit 0) or `failed: exit` (any other exit). It is never a decision, here or in the self-test |
-  | timeout (`timeout_seconds`, 10 by default, at most 30) | the process group is killed; deny, `kaoiro: guard <hook_name> failed: timeout` |
-
-  The first deny stops the remaining guards. A deny writes a
-  `guard_denied` lifecycle record
-  ([lifecycle records](antigravity-events.md)) with only `guard` and, for a
-  failure, `failure`. The hook reply carries only the fixed reason above. The
-  guard's own reason and output are never passed on or recorded: `agy`
-  copies the hook's reason into the failed call's ACP text (measured), which
-  kaoiro logs as the tool result, and a guard's reason can quote the input
-  it blocks. The call's ordinary `tool_use` log keeps the tool input as for
-  any other call.
-
-  A guard has to finish its evaluation and write its whole response before
-  it exits. Its process group is killed when it exits, so a descendant's
-  later output is lost, and output that never arrived reads as no opinion.
-- **Self-test.** Before every spawn, after the hook list check, each guard
-  gets two envelopes shaped like a live hook payload: `toolCall.name`
-  `run_command` and `toolCall.args.CommandLine` set to its
-  `self_test_command`.
-  - (a) `workspacePaths: []`, as kaoiro's own guard calls send it, must give
-    a deny whose reason starts with `self_test_reason_prefix`. This shows the
-    guard itself denies the command, not a failure path.
-  - (b) `workspacePaths: [<cwd>, <this launch's customization directory>]`
-    must give exit 0 and zero bytes.
-  - Any other result, a timeout included, refuses the start with
-    `antigravity_hooks_refused:guard_self_test_failed:<hook_name>:<a|b>`.
-    The self-test logs no output.
-- **Operator rollout.** Change the guard to return no opinion under the
-  signal (any read or parse problem means no signal), and make its
-  `PreToolUse` registration's command the same string as the configured
-  `command`. Then update kaoiro, add the configuration entry and restart the
-  runner. Start one Antigravity peer: its self-test is the check on the real
-  guard. Either order fails closed:
-  - A guard updated first does not see `guards: "delegated"` from an older
-    kaoiro. It keeps evaluating and leaves the old false gate fault in place,
-    without letting a command through.
-  - kaoiro updated first refuses every Antigravity start until the guard and
-    the entry are in place: `foreign_pre_tool_use` without the entry,
-    self-test (b) with it.
+Operator guards are `agy`'s own hooks, registered in its user-level hooks
+file, and `agy` runs them natively. An explicit `deny` reaches the model as
+`tool call denied by pre-tool hook: <reason>` and the turn continues; a guard
+that crashes, times out or cannot start lets the call run (measured). kaoiro
+does not run or check them. `antigravity.pre_tool_use_guards` in
+`runner.config.json` is validated and ignored with a warning
+([runner configuration](../configuration/runner.md)).
 
 ## The Stop hook answer
 
@@ -363,67 +233,6 @@ the prompt open until the output was in the reply (4 of 4 runs, measured).
 The conditions and costs of this hold are listed under
 [known limitations](#known-limitations).
 
-## Call verification and gate faults
-
-`wrapper/antigravity/src/call_verification.ts` joins each tool call that ACP
-shows (C) to the PreToolUse request with the same key (H), per generation.
-
-- **H** is keyed by (conversation ID, call ID) and holds the tool name and
-  canonical arguments (object keys sorted). It is recorded as `received`
-  before the request is decided, then becomes `allow` or `deny` once the
-  answer was written to the hook socket without error, or `abandoned` when
-  the hook connection closed first. A second H with the same key is a fault
-  and is answered `deny`. Stop requests make no H.
-- **C** is keyed by call ID for the generation's own session, with the name
-  and `rawInput` of its first update. Its first terminal status settles it;
-  repeats are ignored, and the first repeat leaves an `out_of_turn_event`
-  record `repeated_terminal` with the call ID. When a stop route latches or the connection closes,
-  every C still open is marked as stopped while open. A C first seen after
-  that is not marked: still open at settlement with no H, it is a fault.
-- **Check**, when a C reaches `completed` or `failed` (also after the input
-  settled, while the generation's updates still arrive), and for each C
-  still open when the input settles, before its result is published:
-
-| C | H of the generation's session with the same call ID | Result |
-|---|---|---|
-| `completed` | `allow`, same name and arguments | ok |
-| `failed` | `allow` or `deny`, same name and arguments | ok |
-| `failed`, or open at settlement, and stopped while open | `received`, `abandoned` or none | ok |
-| Open at settlement | `allow`, same name and arguments | ok |
-| Any other | | gate fault |
-
-- An H from another conversation (a call inside a subagent) keeps its record
-  and duplicate check but needs no C. A C whose only H has another
-  conversation ID is a fault.
-- There is no pre-execution exception. Calls that `agy`'s argument
-  validation rejected reached neither the hook nor ACP (measured).
-- **Faults:** the last row and a duplicate H, reported as
-  `antigravity_gate_unobserved_tool` with detail
-  `antigravity_gate_unobserved_tool:<tool name>`, and a changed
-  `hooks.json` at settlement, reported as
-  `antigravity_customization_tampered`.
-- **A fault latches at once** and writes a `gate_fault` lifecycle record.
-  For a verification fault the record adds `fault_kind` (`unobserved_tool` or
-  `duplicate_hook`); for `unobserved_tool` it also adds `call_status`
-  (`open`, `completed`, `failed`), `hook_state` (`none`, `received`, `allow`,
-  `deny`, `abandoned`) and `stopped_while_open`, so the failing row of the
-  table can be read afterwards. `stopped_while_open` is the "stopped while
-  open" mark above: `true` when the call was still open when a stop route
-  latched or the ACP connection closed. The record carries no tool arguments
-  and no ACP failure text, because either can hold a secret that a guard has
-  just blocked.
-  Queued input and every later `send()` are rejected as `gate_broken`, no
-  generation starts, and state publications show `error`. A fault during an
-  input stops it (route `gate_fault`) and fails it
-  ([outcome rows](antigravity-events.md#turn-outcome)); a fault found after
-  the input's result was published leaves that result. There is no
-  automatic recovery; the latch lasts until the wrapper restarts or the
-  session is reset.
-- For a rejected inter-agent input the wrapper retires its deliveries
-  through the server; if that retirement fails, the sender gets an
-  `interrupted` notice and may retry
-  ([delivery](../inter-agent/delivery.md#dispatch-confirmation-ledger-issue-237)).
-
 ## Tool children: prompts disabled, absolute tool deadline (issue #350)
 
 A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
@@ -452,8 +261,8 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   tool name only), then stops the input through the `watchdog` route. The
   turn ends with `error_detail: tool_timeout`, and an inter-agent sender
   gets `peer_error.code = "timeout"`.
-- **Inactivity.** With no progress (activity or control updates and hook
-  requests in the window) for the inactivity timeout (default 30 min), the
+- **Inactivity.** With no progress (activity or control updates in the
+  window) for the inactivity timeout (default 30 min), the
   watchdog stops the input the same way. After the watchdog's cancel,
   progress does not resume monitoring; if the input has not settled when the
   abort grace ends, the watchdog fail-stops the host
@@ -476,8 +285,9 @@ turn.
   applies the same checks).
 - **Readiness.** The start waits up to 15 s for an authenticated
   `tools/list`, else it fails with `kaoiro MCP server did not connect`.
-- **Gate.** A registered tool's hook request (`mcp_kaoiro_<name>`) is
-  allowed without a dialog in every cell.
+- **Asks.** `agy` asks before a kaoiro tool in every mode (measured); the
+  relay answers a registered tool's ask (`mcp_kaoiro_<name>`) with
+  `allow_once` without a dialog in every cell ([the relay](#the-relay)).
 - **Signals.** A handler gets a signal that aborts when its HTTP request
   ends or the prompt's window closes; a call made while no window is open
   gets an already aborted signal. A `send_to_agent` result whose signal
@@ -514,12 +324,12 @@ turn.
 ## Retirement and command cleanup
 
 - When an input settles, its generation is retired: the tool host closes
-  (aborting calls in flight), the gate socket closes (a pending hook fails
-  closed in its client), the hook-list probe stops and the child is ended
-  through its process group ([stop routes](antigravity-events.md#stopping-an-input)).
-  Tool updates that still arrive from it are checked by
-  [call verification](#call-verification-and-gate-faults) and never
-  projected.
+  (aborting calls in flight), the gate socket closes (a pending Stop hook
+  prints `{}`), the hook-list probe stops and the child is ended through its
+  process group ([stop routes](antigravity-events.md#stopping-an-input)).
+  Its customization tree is removed once the process exited. Tool updates
+  that still arrive from it are recorded by kind and call ID and never
+  projected, and its asks are answered `cancelled`.
 - Work left when the input settles does not carry into another turn through
   the process, since no process is reused. A background command still
   running is ended by the process-group signals; nothing tracks descendants
@@ -560,54 +370,44 @@ turn.
   (measured). The start is refused while the hook list shows one. A Stop
   hook added after the list and before the spawn is not listed but is run
   (measured once); the check cannot see it.
-- **Sandbox paths not measured.** Under `--sandbox
-  --dangerously-skip-permissions`, a sandboxed `run_command` wrote to the
-  cwd, the customization directory, the system temporary directory, the
-  user's cache directory and another directory in the home, and reached
-  HTTPS through `agy`'s proxy; the SSH directory was hidden, raw TCP failed,
-  and a seccomp filter was set (one run per case). Not measured: the user's
-  configuration directory and other sensitive paths, the proxy's rules, and
-  `agy`'s other modes. The cells above do not rely on these paths.
+- **`agy` decides each call.** Under `auto`, `agy` approved a
+  `BypassSandbox` command by itself in 2 of 3 attempts, and the command ran
+  outside the sandbox. `schedule`, `define_subagent`, `swarm` and
+  `search_web` ran without asks in the measured modes. `auto` read outside
+  the workspace without asks. The permission rules of `agy`'s
+  `settings.json` have no effect in ACP sessions (measured), so they cannot
+  narrow a mode. A defect in `agy` that runs a tool without its own checks
+  is not detected.
+- **Planted hooks.** In `auto` and `accept-edits` the model can write hook
+  files without asks: the workspace's `.agents/hooks.json` and a
+  customization tree. A planted `PreToolUse` hook ran outside the sandbox
+  (measured). The tamper check sees a change to kaoiro's own tree only when
+  the input settles; a planted Stop hook makes the next start fail with
+  `foreign_stop_hook` until it is removed.
+- **Operator guards fail open.** A native guard hook that crashes, times out
+  or cannot start lets the call run ([operator guards](#operator-guards)).
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or
     stop it (measured).
-  - The three subagent-class tools follow the subagent row and
-    [Sub-agent admission](#sub-agent-admission).
+  - `invoke_subagent` itself did not ask; the sub-agent's own calls asked
+    in the parent session (measured).
   - The parent may read a subagent's transcript under `agy`'s home
     (measured).
   - A subagent's work ends with its generation (inferred). A command it
     started under `danger-full-access` can outlive `agy` as described above.
   - With `Workspace` `branch` or `share`, `agy` itself created a git branch
     and a worktree in the parent repository and a working directory under its
-    own home, none through a hooked tool call (measured with `agy` 1.5.25 on
-    the sandboxed launch). Such a call is not admitted.
-  - A call that neither goes through the hook nor appears in ACP cannot be
-    found by call verification, which joins a hook to an ACP call. Calls
-    inside a subagent have no ACP call to join.
-
-- **A forged owner file.** An owner file that passes a guard's rule,
-  written into a directory, makes that guard return no opinion for any later
-  `agy` whose `workspacePaths` include the directory, for example a nested or
-  interactive `agy` the agent starts in its workspace, outside kaoiro's hook.
-  kaoiro's own guard calls are not affected, because they carry no workspace
-  path. Writing the file is deliberate evasion, and kaoiro's hook still gates
-  the outer agent's call that writes it.
-- **Subagent payloads not measured.** If a subagent call's `workspacePaths`
-  lacks the customization directory, the guard evaluates, and its deny keeps
-  kaoiro's hook from seeing the call: the false gate fault above, not an
-  unguarded call.
+    own home (measured with `agy` 1.5.25 on the sandboxed launch).
 
 ## Constraints
 
-- Every approval decision is made by the wrapper's hook gate; `agy`'s own
-  prompts are off. The gate fails closed on a socket failure, a timeout or a
-  malformed payload.
-- The permission substrate is the per-process flag
-  `--dangerously-skip-permissions`; the host-wide `toolPermission` setting
-  is not used.
-- The sandbox axis is advisory for this engine: `--sandbox` is passed, but
-  the gate's cells are the enforcement, and the envelope says so.
+- `agy`'s mode and sandbox decide each call; the wrapper chooses them per
+  generation and relays the asks. `--dangerously-skip-permissions` is used
+  only for `danger-full-access` + `never`; the host-wide `toolPermission`
+  setting is not used.
+- The sandbox axis is advisory for this engine: `--sandbox` and the mode are
+  not a boundary against the model, and the envelope says so.
 - When permission-sync negotiation succeeds and the runner supplies all
   three launch ceilings, the wrapper advertises the switch under
   `ext.session_capabilities`. Its `permission_switch_axes` object carries each
@@ -619,8 +419,8 @@ turn.
   See [permission switch evidence](antigravity-events.md#permission-switch-evidence).
 - Resume checks for `reset_session` and `switch_session` compare effective
   network access on both sides. `danger-full-access` makes the effective
-  value `true`, `read-only` makes it `false`, and `workspace-write` follows
-  the configured network value. The ceiling uses the same mapping with its
+  value `true`, and `read-only` and `workspace-write` make it `false`, since
+  `workspace-write` with network is refused. The ceiling uses the same mapping with its
   `max_sandbox` and raw `max_network_access`. Stored and relayed `max_*`
   values remain raw; spawn validation also checks raw launch values.
 - **Troubleshooting: a session reset (`/new` / `/clear`) refused with

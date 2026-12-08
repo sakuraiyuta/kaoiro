@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-01
+last_updated: 2026-12-08
 ---
 
 # Security enforcement boundaries
@@ -83,8 +83,8 @@ Related security topics: [Security boundaries](../../architecture/security-bound
   The runner reports `permission_ceiling_conflict` with the offending axis
   (current value vs. ceiling) instead (issue #397). For `network_access`, both
   the snapshot value and ceiling are first mapped through the sandbox's
-  effective rule: full access forces true, read-only forces false, and
-  workspace-write follows the configured network value. The raw pinned
+  effective rule: full access forces true, and read-only and workspace-write
+  force false, since workspace-write with network is a refused cell. The raw pinned
   `max_*` values remain stored and relayed, and spawn-time validation continues
   to check the raw launch values. This keeps resume validation on the same
   effective basis the wrapper reports without changing operator configuration.
@@ -219,76 +219,61 @@ boundary ([ADR-0036](../../adr/0036-session-lifecycle-commands.md)).
   previous_session_id / to_session_id are invisible to viewers, inheriting
   [ADR-0021](../../adr/0021-role-information-disclosure-policy.md) + ADR-0036 F3).
 
-### Antigravity engine — the wrapper is the only enforcement point
+### Antigravity engine — agy's own controls decide
 
-The `antigravity` engine runs `agy acp` with the CLI's own approval prompts
-off (`--dangerously-skip-permissions`), one `agy` process per prompt, and a
-PreToolUse hook that asks the wrapper's gate
-([ADR-0078](../../adr/0078-antigravity-over-acp.md)). Threat 1 (instruction
-= remote tool execution) keeps its blast radius, but the mechanism that
-bounds it sits entirely in the wrapper: unlike Claude (SDK `canUseTool`)
-and Codex (OS enforcement when the selected sandbox policy enables it,
-[ADR-0033](../../adr/0033-permission-model-dual-axis.md) F3), nothing behind
-the wrapper refuses a tool call the gate allows. The permission mapping is in
+The `antigravity` engine runs one `agy acp` process per prompt with `agy`'s
+own permission controls on: a session mode and `--sandbox` chosen from the
+kaoiro cell, and `session/request_permission` asks that the wrapper relays
+to the operator ([ADR-0080](../../adr/0080-antigravity-native-permissions.md)).
+Threat 1 (instruction = remote tool execution) keeps its blast radius, and
+what bounds it is `agy`'s own decision for each call. The cell mapping and
+the relay are in
 [antigravity tools and permissions](../engines/antigravity-tools-permissions.md).
 
-- **The failure direction is inverted.** With prompts off, a hook that does
-  not run means unrestricted execution, not a denial. Every gate failure the
-  wrapper can observe (socket error, deadline, malformed payload, wrong
-  nonce, hook connection closed before an answer) is answered `deny`. Before
-  each spawn the wrapper reads `agy`'s own hook list and refuses the start
-  unless both managed hooks are listed and no other Stop hook is enabled.
-- **Call verification detects; it does not prevent.** The gate joins every
-  hook request to the ACP tool call with the same session and call ID. A
-  call that ACP shows finishing with no hook request is a gate fault that
-  fails the turn and refuses later input until the wrapper restarts or the
-  session resets. The tool has already run when the fault is seen, so this
-  bounds how long an unenforced session continues, not whether the first
-  unenforced call executes. Calls inside a subagent appear in no ACP update
-  and cannot be joined.
-- **Verification is not an authorization boundary.** The gate's socket path
-  and nonce are in `agy`'s environment, so any shell the agent obtains can
-  send forged hook requests. Verification covers a vendor mechanism that
-  stops calling the hook; it must never be cited as a defence against the
-  model itself.
-- **The sandbox axis is advisory, and the operator has to be told.**
-  `read-only` and `workspace-write` launch `agy` with `--sandbox`, but under
-  these launch flags the sandbox was measured not to confine writes in the
-  home or outbound HTTPS. The gate therefore denies shell tools in
-  `workspace-write` with network access off. With it on, the
-  [permission mapping](../engines/antigravity-tools-permissions.md#permission-hooks-are-the-approval-channel)
-  denies shell tools when approval is `never` and denies explicit
-  `run_command` bypass requests. Ordinary commands that pass these checks
-  ask for approval. The envelope carries
-  `ext.permission.enforcement = "advisory"` and
-  the dashboard badges it, so an identical-looking two-axis badge never
-  implies the Codex guarantee
+- **The mode and the sandbox are not a boundary against the model.** In
+  `auto`, `agy` approved a `BypassSandbox` command by itself in 2 of 3
+  measured attempts, and some tools ran without asks. A defect in `agy` that
+  runs a tool without its own checks is not detected by kaoiro, as for the
+  other engines. The envelope carries `ext.permission.enforcement =
+  "advisory"` and the dashboard badges it, so an identical-looking two-axis
+  badge never implies the Codex guarantee
   ([ADR-0033](../../adr/0033-permission-model-dual-axis.md) F1).
+- **Only live asks are answered.** The relay answers an ask only for a call
+  first seen in the open prompt window, before a stop, and still live; an
+  answer that arrives after the call or the turn moved on is `cancelled`. A
+  denial ends `agy`'s turn. Under `never` every ask except kaoiro's own
+  tools is rejected without the operator.
+- **Refused cells never run.** `read-only` with `never`, `workspace-write`
+  with network, `local` and `on-failure` have no native counterpart; an
+  input captured on one fails before any process starts, and the server
+  keeps the operator's selection instead of falling back on its own.
 - **kaoiro tools ride a per-generation bearer.** Each `agy` process reaches
   the kaoiro tools on the wrapper's HTTP tool host with a bearer minted for
-  that process; the gate allows a registered `mcp_kaoiro_*` tool without a
-  dialog. The tool host closes when the process is retired, so a stored
-  bearer authorizes nothing afterwards. The tools are the ones that agent
-  already holds; the bearer grants no new capability.
+  that process; the relay allows a registered `mcp_kaoiro_*` tool's ask
+  without a dialog. The tool host closes when the process is retired, so a
+  stored bearer authorizes nothing afterwards. The tools are the ones that
+  agent already holds; the bearer grants no new capability.
 - **`agy`'s home holds conversations and the running process's bearer.**
   `agy` stores each conversation, including the tool host's bearer, under
   its own home, and a subagent's transcript is readable there
   by its parent. That home must not be shared with other agents or users.
-- **The customization directory is part of the trusted computing base, and
-  its protection is detection, not prevention.** It holds the gate's hook
-  registration. The agent runs as the same uid and the directory is a
-  workspace root writable from inside the sandbox, and a shell command line
-  cannot be canonicalised, so the gate's check of command lines is
-  best-effort; file tools are denied by resolved path. The wrapper rewrites
-  the files before every spawn and verifies their hashes when each input
-  settles; a mismatch is a gate fault. Damage from tampering is bounded to
-  the rest of one turn, not eliminated.
+- **Hook files are writable by the model, and kaoiro only detects changes
+  to its own tree.** In `auto` and `accept-edits` the model can write hook
+  files without asks, and a planted `PreToolUse` hook ran outside the
+  sandbox (measured). Each generation gets a new customization tree holding
+  only kaoiro's Stop hook; a change found when the input settles fails that
+  input. A planted Stop hook refuses the next start; a planted `PreToolUse`
+  hook in the workspace is not detected.
+- **Operator guards fail open.** Guards run as `agy`'s own user-level
+  hooks: an explicit deny holds, but a guard that crashes or times out lets
+  the call run (measured).
 - **Tool-input disclosure has a wider surface.** Threat 3 applies as
-  before, with the tool arguments carrying command lines, absolute paths
-  and `Cwd` into the operator dialog unmasked (tool-input masking remains a
-  future item in the table above).
+  before, with the tool arguments carrying command lines and absolute paths
+  into the operator dialog unmasked (tool-input masking remains a future
+  item in the table above).
 - **Prompt disabling is scoped to the wrapper's own child process.** The
-  flag was measured to affect only that process
+  `--dangerously-skip-permissions` flag, used only for `danger-full-access`
+  with `never`, was measured to affect only that process
   ([ADR-0057](../../adr/0057-antigravity-adapter.md) Q1); kaoiro never writes `toolPermission` into
   the host's `agy` settings, so the operator's own interactive `agy`
   sessions keep their prompts. Any future change that needs a host-wide

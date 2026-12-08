@@ -114,7 +114,7 @@ describe("runner-imported Antigravity effective network mapping", () => {
       ["read-only", false, false],
       ["read-only", true, false],
       ["workspace-write", false, false],
-      ["workspace-write", true, true],
+      ["workspace-write", true, false],
     ] as const;
 
     for (const [sandbox, configuredNetworkAccess, expected] of cases) {

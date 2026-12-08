@@ -16,8 +16,8 @@ export type AcpAgyChild = Pick<
 
 export interface GenerationHandlers {
   update: (notification: acp.SessionNotification) => void;
-  /** `agy` asked for a permission; it is answered `cancelled`. */
-  permissionRequest: () => void;
+  /** `agy` asked for a permission; `signal` aborts when the SDK drops it. */
+  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal) => Promise<acp.RequestPermissionResponse>;
   /** Each JSON-RPC write the connection attempted, with its outcome. */
   write: (result: AcpWriteResult) => void;
   /** The session/prompt line is about to be written. */
@@ -36,6 +36,7 @@ export interface StartSession extends ModelSession {
   initialize(): Promise<unknown>;
   newSession(cwd: string, mcpServers: acp.McpServer[], meta?: Record<string, unknown>): Promise<{ sessionId: string }>;
   resume(sessionId: string, cwd: string, mcpServers: acp.McpServer[]): Promise<unknown>;
+  setMode(modeId: string): Promise<unknown>;
 }
 
 export interface AttachOptions {
@@ -108,10 +109,7 @@ export class Generation {
     child.stderr.resume();
     this.connection = connectAcp(child as ChildProcessWithoutNullStreams, {
       update: handlers.update,
-      permission: async () => {
-        handlers.permissionRequest();
-        return { outcome: { outcome: "cancelled" } };
-      },
+      permission: handlers.permission,
       metadata: () => {},
     }, {
       onInboundLine: (line) => {

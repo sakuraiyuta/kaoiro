@@ -64,7 +64,7 @@ Moved to [Inter-agent tool authorization](../reference/security/inter-agent-tool
 
 ### Antigravity gate socket and customization dir (phase-34)
 
-Moved to [Tool authorization](../reference/security/tool-authorization.md#antigravity-gate-socket-and-customization-dir-phase-34).
+Moved to [Tool authorization](../reference/security/tool-authorization.md#antigravity-permission-asks-and-customization-tree).
 
 ### Cookie / ticket sessions ([ADR-0013](../adr/0013-user-token-cookie-persistence.md))
 

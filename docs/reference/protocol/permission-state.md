@@ -1,19 +1,19 @@
 ---
 title: Permission state contract
 status: accepted
-last_updated: 2026-11-30
+last_updated: 2026-12-08
 description: The ext.permission two-axis model and the requested/submitted/effective state machine for a permission change.
 ---
 
 # Permission state
 
-#### Two-axis `ext.permission` (2026-07-10, [ADR-0033](../../adr/0033-permission-model-dual-axis.md))
+## Two-axis `ext.permission` (2026-07-10, [ADR-0033](../../adr/0033-permission-model-dual-axis.md))
 
 - `ext.permission`: `{ sandbox, approval, enforcement? }`, attached to `state_change`
   - `sandbox`: `"read-only" | "workspace-write" | "danger-full-access"`
   - `approval`: `"untrusted" | "on-request" | "local" | "on-failure" | "never"`
-    (`local` is Antigravity-only; `on-failure` is an upstream deprecated
-    alias and kaoiro wrappers do not emit it)
+    (`local` has no engine that runs it: Antigravity refuses it; `on-failure`
+    is an upstream deprecated alias and kaoiro wrappers do not emit it)
   - `enforcement` (ADR-0057 F4/F4c): `"os" | "mode" | "advisory"` — how the
     sandbox axis is actually enforced, so the dashboard never branches on
     engine name; only `"advisory"` (Antigravity) renders a permanent badge
@@ -24,42 +24,16 @@ projects its spawn sandbox_mode and fixed `approval: "never"` (ADR-0033 F3),
 stamping `enforcement: "os"` (its sandbox is the real OS sandbox). With the
 approval opt-in, approval is a third field of the requested / submitted / effective
 triple instead ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). The Antigravity adapter stamps
-`enforcement: "advisory"` because its `--sandbox` flag was measured to have
-no effect; the wrapper enforces the cell by inspecting tool arguments,
-never by the OS (ADR-0057 F4).
-
-Antigravity `local` is an advisory command-shape allowlist between
-`on-request` and `never`: read tools, in-workspace writes outside `.git`,
-restricted read-only shell commands, and explicitly classified observational
-Git commands may proceed without a dialog. Unknown syntax, `.git` writes,
-commit, merge, remote/network commands, package installation, destructive
-commands, and any compound command with a non-allowed segment ask the
-operator. The shell allowlist applies only under the `danger-full-access`
-sandbox; under `workspace-write`, shell tools are denied without network
-access and otherwise ask (`never` denies). Path operands are checked for
-`git diff`, `log`, `show` and `add`, which must resolve inside the agent cwd;
-nonexistent in-cwd paths are accepted because they only fail with `ENOENT`.
-`git status`, `ls-files`, `ls-tree`, `cat-file`, `describe` and `rev-parse`
-require operator approval under `local` with `danger-full-access`.
-An otherwise allowed compound command also requires approval if it contains
-one of these Git commands.
-
-Revision syntax is limited to `HEAD`, `HEAD~n`, branch-like names,
-two-dot/three-dot ranges, and `<revision>:<path>`. The classifier checks
-that last path independently and asks on ambiguous syntax.
-Pre-existing repository or global configuration can
-still name helpers such as `diff.external`, `core.fsmonitor`, or a clean filter
-used by `git add`, and remains within the operator's trust boundary rather than
-this advisory classifier's guarantee. `git add` is included because it updates
-the index without running hooks. Its scope remains repository-relative:
-invoking `git add -A` or `git add .` from a repository subdirectory can stage
-paths beyond the agent cwd.
+`enforcement: "advisory"` because `agy`'s own mode and `--sandbox` decide
+each call and are not a boundary against the model; cells with no native
+counterpart, `local` among them, are refused
+([ADR-0080](../../adr/0080-antigravity-native-permissions.md)).
 
 **Deprecation of `ext.permission_mode`**: `ext.permission` is the successor.
 Emit both fields for one release window, then remove `permission_mode` in the
 next release (ADR-0033 F1, D-A). New clients read only `ext.permission`.
 
-#### Requested, submitted, and effective state
+## Requested, submitted, and effective state
 
 Codex coalesces repeated `turn_context` records only when the execution turn ID
 and all observed policy axes agree. Compaction may emit such repeats; conflicting

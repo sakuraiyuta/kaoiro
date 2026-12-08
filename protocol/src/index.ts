@@ -163,7 +163,9 @@ export interface WrapperBuildIdentity {
  *  not the config file. */
 export type Persona = WirePersona;
 
-/** One operator guard run by kaoiro's Antigravity PreToolUse hook. */
+/** The shape of a deprecated `runner.config.json` entry,
+ *  `antigravity.pre_tool_use_guards`: still validated, then ignored
+ *  (issue #1461). Never sent to a wrapper. */
 export interface AntigravityPreToolUseGuard {
   hook_name: string;
   /** Absolute path, byte-equal to the guard's `PreToolUse` registration. */
@@ -313,9 +315,6 @@ export interface WrapperConfig {
   antigravity_cli_path?: string;
   /** Timeout for Antigravity readiness probes only, in milliseconds. */
   antigravity_probe_timeout_ms?: number;
-  /** Runner-local operator guards that kaoiro's own PreToolUse hook runs
-   *  (issue #1427). Never supplied by the server or dashboard. */
-  antigravity_pre_tool_use_guards?: AntigravityPreToolUseGuard[];
   /** Claude-only: live-probed engine catalog snapshot from the runner's
    *  memory cache (ADR-0039 F9 追補). When set, the Claude adapter seeds
    *  its #models with this rich list instead of the ADR-0037 F1 single
@@ -401,17 +400,17 @@ export interface PermissionAxesExt {
   sandbox: "read-only" | "workspace-write" | "danger-full-access";
   /** `on-failure` is a deprecated upstream alias of `on-request`; kaoiro
    *  wrappers never emit it but the enum keeps wire compatibility with
-   *  the Codex SDK vocabulary. `local` is Antigravity's advisory allowlist
-   *  between `on-request` and `never`. */
+   *  the Codex SDK vocabulary. `local` stays in the enum for stored
+   *  selections; Antigravity refuses it as a cell it cannot run. */
   approval: "untrusted" | "on-request" | "local" | "on-failure" | "never";
   /** Adapter enforcement mechanism (ADR-0057 F4/F4c). While the current
    *  policy is unobserved, permission_control.constraints carries it without
    *  inventing a sandbox observation. Absence does not authorize a selector:
    *  `"os"` for Codex (OS sandbox), `"mode"` for Claude (the sandbox value
    *  is a projection of permissionMode, ADR-0033 F2), `"advisory"` for
-   *  Antigravity — its `--sandbox` flag was measured to have no effect, so
-   *  the wrapper enforces the cell by inspecting tool arguments, never by
-   *  the OS. Only `"advisory"` renders a permanent badge next to the
+   *  Antigravity — `agy`'s own mode and `--sandbox` decide each call and
+   *  are not a boundary against the model (ADR-0080). Only `"advisory"`
+   *  renders a permanent badge next to the
    *  sandbox value, reusing ADR-0033 F4 addendum's device for Codex's
    *  host-fixed approval. */
   enforcement?: "os" | "mode" | "advisory";

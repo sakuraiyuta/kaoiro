@@ -16,7 +16,6 @@ export type {
   TurnWatchdogSettings,
   TurnWatchdogWarning,
 } from "./turn_watchdog.js";
-export { TOOL_CLASS_BY_NAME } from "./gate.js";
 export { CustomizationDir, checkHookList, sweepStaleCustomizationDirs } from "./customization.js";
 export { effectiveNetworkAccess } from "./network_access.js";
 export { applyAntigravityEnvDefaultModel, resolveAntigravitySources } from "./source_resolution.js";
