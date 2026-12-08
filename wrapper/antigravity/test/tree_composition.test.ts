@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -133,9 +133,11 @@ describe("one tree per generation", () => {
 
   it("a tree that cannot be made stops the start before spawn, with one terminal error; the queued input then runs", async () => {
     const r = setup();
-    const blocked = mkdtempSync(join(tmpdir(), "agy-tree-blocked-"));
-    scratch.push(blocked);
-    chmodSync(blocked, 0o500);
+    const holder = mkdtempSync(join(tmpdir(), "agy-tree-blocked-"));
+    scratch.push(holder);
+    // TMPDIR names a file, so mkdtemp fails for root as well.
+    const blocked = join(holder, "not-a-dir");
+    writeFileSync(blocked, "x");
     const saved = process.env.TMPDIR;
     process.env.TMPDIR = blocked;
     try {
@@ -144,7 +146,6 @@ describe("one tree per generation", () => {
     } finally {
       if (saved === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = saved;
-      chmodSync(blocked, 0o700);
     }
     expect(r.test.agys).toHaveLength(0);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_unavailable" });

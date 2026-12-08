@@ -108,16 +108,17 @@ describe("CustomizationDir", () => {
     }
   });
 
-  it("a create that cannot write fails, and leaves nothing of its own behind", async () => {
+  it("a create whose base is not a directory fails and leaves the base as it was", async () => {
     const { CustomizationDir } = await import("../src/customization.js");
     const base = scratch();
+    // Not a directory, so this fails for root as well.
+    const file = join(base, "not-a-dir");
+    writeFileSync(file, "x");
     try {
-      chmodSync(base, 0o500);
-      expect(() => CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" }, base)).toThrow();
-      chmodSync(base, 0o700);
-      expect(readdirSync(base)).toEqual([]);
+      expect(() => CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" }, file)).toThrow();
+      expect(readdirSync(base)).toEqual(["not-a-dir"]);
+      expect(readFileSync(file, "utf8")).toBe("x");
     } finally {
-      chmodSync(base, 0o700);
       rmSync(base, { recursive: true, force: true });
     }
   });
