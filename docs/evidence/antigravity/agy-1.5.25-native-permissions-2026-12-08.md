@@ -94,3 +94,20 @@ Every ask carried the tool's `name` in the ACP callback, with the options
 and neither session ID appeared in the real agent home (checked by exact ID
 in `agy`'s data, cache, configuration and share directories, after a positive
 control in the throwaway home).
+
+### After the cross-check fixes
+
+The same setup, with the wrapper built from commit `70eb8042` and the same
+`agy` 1.5.25 binary, checked the retained Stop guarantee under the
+Stop-only tree and the answer as it is written to `agy`. A throwaway hook
+entry ran the real `kaoiro hook` entry and logged its answer. The
+upper-bound cost of the two runs was USD 0.05.
+
+| Run | Cell | What happened | Result |
+|---|---|---|---|
+| Stop and interrupt | `danger-full-access` + `never` (`--dangerously-skip-permissions`) | The prompt started `sleep 20` in the background; the Stop hook answered `continue` ("a background command you started is still running"); the operator's interrupt followed that answer | the input ended `interrupted`, the generation ended with reason `interrupt`, and no process of its process group and no background command was left |
+| The answer as written | `workspace-write` + `on-request`, two inputs | `mcp_kaoiro_whoami`: the line written to `agy` selected `allow`, not relayed; `write_file` outside the workspace: relayed, denied, the line written selected `deny` | 1 operator dialog (the write); one `native_permission` record per ask with the written answer |
+
+The deleted opt-in native test covered the same guarantee (a Stop that
+holds the prompt, then an interrupt); this run measures it again on the new
+tree and the new permission mapping.
