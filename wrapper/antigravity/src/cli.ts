@@ -95,10 +95,13 @@ export function relayAntigravityInstruction(
   void sendInstruction(text);
 }
 
-/** `agy` lists kaoiro's MCP tools under its own names (measured on 1.5.25),
- *  which persona prompts written for other engines do not use. */
+/** `agy` shows kaoiro's MCP tools in a form persona prompts written for other
+ *  engines do not use, and the form changed between versions (measured):
+ *  1.5.25 lists `mcp_kaoiro_<name>`, 1.5.26 reaches them only through
+ *  `call_mcp_tool`. `agy` updates itself, so the line names both forms. */
 export const KAOIRO_TOOL_NAMES_LINE =
-  "kaoiro's tools appear to you as `mcp_kaoiro_<name>`, for example `mcp_kaoiro_send_to_agent`.";
+  "kaoiro's tools are served by the MCP server named `kaoiro`: call them with `call_mcp_tool` " +
+  "(ServerName `kaoiro`, ToolName such as `send_to_agent`), or as `mcp_kaoiro_<name>` where that tool is absent.";
 
 export function withKaoiroToolNames(personaPrompt: string): string {
   return personaPrompt === "" ? KAOIRO_TOOL_NAMES_LINE : `${personaPrompt}\n\n${KAOIRO_TOOL_NAMES_LINE}`;

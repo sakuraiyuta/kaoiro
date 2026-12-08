@@ -377,10 +377,10 @@ it("writes a blocked checkpoint through the real Antigravity watchdog callback",
 });
 
 describe("the persona prompt line for kaoiro's tool names", () => {
-  it("appends one line naming the tools as agy shows them", async () => {
+  it("appends one line naming both forms agy shows the tools in", async () => {
     const { KAOIRO_TOOL_NAMES_LINE, withKaoiroToolNames } = await import("../src/cli.js");
+    expect(KAOIRO_TOOL_NAMES_LINE).toContain("`call_mcp_tool` (ServerName `kaoiro`, ToolName such as `send_to_agent`)");
     expect(KAOIRO_TOOL_NAMES_LINE).toContain("`mcp_kaoiro_<name>`");
-    expect(KAOIRO_TOOL_NAMES_LINE).toContain("`mcp_kaoiro_send_to_agent`");
     expect(withKaoiroToolNames("persona")).toBe(`persona\n\n${KAOIRO_TOOL_NAMES_LINE}`);
     expect(withKaoiroToolNames("")).toBe(KAOIRO_TOOL_NAMES_LINE);
   });
