@@ -72,3 +72,25 @@ guarantee. Measure again when `agy` changes.
 | Planted hooks | In `auto` the model wrote `$WS/.agents/hooks.json` and the `.agents/hooks.json` of the `--add-dir` directory without asks. The planted `PreToolUse` hooks ran outside the sandbox in the same turn (they created files in `$OUT`). |
 | Request shape | Every `session/request_permission` followed a `tool_call` update for the same call ID. Both carry a `name` field; for kaoiro's MCP tools it is `mcp_kaoiro_<tool>`. The offered options were `allow` (`allow_once`) and `deny` (`reject_once`). |
 | Modes | `session/new` reports the modes `default`, `accept-edits`, `auto` and `plan`, current `default`. `session/set_mode` answered `{}` and was followed by a `current_mode_update`. |
+
+## Native checks of the implementation
+
+The production CLI path of the wrapper built from commit `801ff66e` drove the
+same `agy` 1.5.25 binary (sha256 prefix `f3eb9b40`, ACP SDK 1.8.0) with
+`gemini-3.1-flash-lite-preview`, a stand-in server link and a fake operator
+that denied every dialog. Each input ran on its own generation; the wire was
+read from the child's stdio, and the relay's answers from the
+`native_permission` lifecycle records. The upper-bound cost of the three runs
+was USD 0.07 (same pricing assumptions as above).
+
+| Run | Cell | Launch flags | Mode before each prompt | Asks and answers | Operator dialogs | Results |
+|---|---|---|---|---|---|---|
+| 1 | `workspace-write` + `on-request`, three inputs | `--sandbox` | attach reported `default`; `session/set_mode` `auto` answered before every `session/prompt`, also on the two resumed generations | `mcp_kaoiro_whoami`: `allow_once`, not relayed; `mcp_kaoiro_request_session_reset`: `allow_once`, not relayed; `write_file` outside the workspace: relayed, denied, `reject_once` | 1 for the reset descriptor's own approval, 1 for the write; 0 for `whoami` | the `whoami` reply named the agent; the denied write ended its turn with `end_turn` and no text |
+| 2 | `read-only` + `untrusted`, two inputs | `--sandbox` | `default` set before each prompt | `run_command`: relayed, denied, `reject_once` | 1 | the denied command ended its turn; the next input replied |
+| 3 | a new wrapper resuming run 1's session as `workspace-write` + `untrusted` | `--sandbox` | resume reported `default`; `session/set_mode` `accept-edits` answered and `current_mode_update` received before the prompt | none | 0 | the input replied |
+
+Every ask carried the tool's `name` in the ACP callback, with the options
+`allow_once` and `reject_once`. The throwaway home was deleted afterwards,
+and neither session ID appeared in the real agent home (checked by exact ID
+in `agy`'s data, cache, configuration and share directories, after a positive
+control in the throwaway home).
