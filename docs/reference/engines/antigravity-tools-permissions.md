@@ -84,7 +84,13 @@ A refused cell never runs:
   configuration is not changed, also when the synced control says
   `applied`. A pushed one writes a system log line saying turns are refused
   until another cell is chosen; its control is `pending` as for any
-  selection.
+  selection. A revision-0 sync whose control is `unknown` still stages its
+  durable next when that cell is refused, also over a supported launch cell.
+- **Order.** A pushed selection older than one already known arrived out of
+  order and changes nothing: no log line, no display, no staging. Any
+  selection, supported or not, is staged, shown and submitted with the pair
+  as the server holds it; an omitted approval stays omitted, and the input
+  runs the current approval.
 - **Capture.** An input whose cell is refused, staged or the launch cell,
   spawns nothing and ends with `antigravity_unsupported_permission_cell`. If
   it holds a submission, it reports `failed` with reason
@@ -93,7 +99,11 @@ A refused cell never runs:
   `rolled_back_to`. A launch cell holds a submission only when permission
   sync was negotiated and a sync, possibly empty, was received while the
   control is still the revision-0 baseline for that cell. Without a
-  submission nothing is reported.
+  submission nothing is reported. The input's inter-agent deliveries were
+  never acknowledged, so they go to delivery retirement, as on a permission
+  sync timeout, and later deliveries are acknowledged as usual; so do those
+  of an input whose mode `agy` refuses or whose customization tree cannot
+  be made ([start failures](antigravity-events.md#turn-outcome)).
 - **Clearing.** Only a supported selection with a higher revision replaces a
   staged refusal. An over-ceiling rejection keeps it.
 
@@ -128,6 +138,13 @@ the first that answers ends the request, and only step 7 asks the operator.
    aborted, the window has closed or the call is no longer live; otherwise
    `allow_once` or `reject_once` from the decision.
 
+An answer is final only as its response line is written to `agy`'s stdin,
+the last point the wrapper controls: the ACP connection hands it to the
+host there, and an answer other than `cancelled` becomes `cancelled` if by
+then the SDK withdrew the request, the window closed, a stop latched or the
+call is no longer live. An answer never written because the process ended
+first is `cancelled`; `agy` received none.
+
 Each generation records every tool call from its first `tool_call` or
 `tool_call_update`. A call is live only if first seen inside the prompt
 window before a stop latched; it is retired by a `completed` or `failed`
@@ -141,8 +158,9 @@ the parent session's ID and are relayed like the parent's (measured).
 - `request_session_reset` and `request_peer_session_reset` keep their own
   operator approval (see [kaoiro tools](#kaoiro-tools)); their native ask is
   answered as own, so the operator sees one prompt.
-- Each answer is written as a `native_permission` lifecycle record with the
-  call ID, the tool name, the answer and whether it was relayed.
+- Each final answer is written once as a `native_permission` lifecycle
+  record with the call ID, the tool name, the answer and whether it was
+  relayed.
 
 ## Hooks and the hook list
 
@@ -327,7 +345,10 @@ turn.
   (aborting calls in flight), the gate socket closes (a pending Stop hook
   prints `{}`), the hook-list probe stops and the child is ended through its
   process group ([stop routes](antigravity-events.md#stopping-an-input)).
-  Its customization tree is removed once the process exited. Tool updates
+  Its customization tree is removed once the process exited. A cleanup step
+  that fails (the tool host, the hook socket directory, the probe or the
+  tree) writes a system log line and leaves what it could not remove; the
+  input keeps its result and the next one runs on a new tree. Tool updates
   that still arrive from it are recorded by kind and call ID and never
   projected, and its asks are answered `cancelled`.
 - Work left when the input settles does not carry into another turn through

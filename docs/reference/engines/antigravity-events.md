@@ -163,6 +163,11 @@ stdout.
   A prompt still queued behind an earlier write at the pre-ACK bound was
   never attempted: it settles unread, without `receipt_unknown`, and a
   captured permission switch fails with `restart_failed`.
+- An input refused before its prompt was written
+  (`antigravity_unsupported_permission_cell`,
+  `antigravity_customization_unavailable`, `antigravity_mode_unavailable`)
+  is never acknowledged; its deliveries go to delivery retirement, as on a
+  permission sync timeout, so later ACKs are not held behind it.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
 

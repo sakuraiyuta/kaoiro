@@ -106,6 +106,11 @@ describe("resolveAntigravityCeiling", () => {
   });
 });
 
+// The mapping reports no network for workspace-write, yet the runner also
+// checks the raw toggle: supervisor.test.ts pins that a switch or a reset
+// turning network on over the ceiling is still refused ("still rejects a real
+// network widening on switch / on reset mode new / on reset mode clear before
+// killing the old child").
 describe("runner-imported Antigravity effective network mapping", () => {
   it("pins all sandbox and configured-network combinations", () => {
     const cases = [
