@@ -57,6 +57,8 @@ it("does not catch an initial fence exception", async () => {
   f.replay.onVerdict(verdict);const read = vi.fn();
   await expect(f.jobs[0]!(read)).rejects.toBe(error);
   expect(read).not.toHaveBeenCalled();expect(f.warn).not.toHaveBeenCalled();
+  f.replay.sendLiveLog(row("after fence error"));
+  expect(f.events).toEqual([row("after fence error")]);
 });
 
 it("propagates a fence exception only in finally", async () => {

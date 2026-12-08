@@ -57,6 +57,8 @@ it("does not catch an initial fence exception", async () => {
   f.replay.onVerdict(verdict);const read = vi.fn();
   await expect(f.jobs[0]!(read)).rejects.toBe(error);
   expect(read).not.toHaveBeenCalled();expect(f.warn).not.toHaveBeenCalled();
+  f.replay.sendLiveLog(row("after fence error"));
+  expect(f.events).toEqual([row("after fence error")]);
 });
 
 it("propagates a fence exception only in finally", async () => {
@@ -70,7 +72,7 @@ it("propagates a fence exception only in finally", async () => {
   expect(f.warn).not.toHaveBeenCalled();
 });
 
-it("lets a finally fence exception override the prior failure", async () => {
+it("propagates a finally fence exception after a handled read failure", async () => {
   const prior = new Error("prior"), final = new Error("finally");let fences = 0;
   const f = fixture({ captureFence: () => () => { if (++fences === 2) throw final;return true; } });
   f.replay.onVerdict(verdict);
