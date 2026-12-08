@@ -79,6 +79,13 @@ export interface AcpExtension<M extends WireMetadata = WireMetadata> {
    */
   onInboundLine?: (summary: InboundLineSummary) => void;
   /**
+   * Sees each non-blank inbound line before the SDK does: the parsed JSON
+   * object, or `undefined` when the line is not one (over the metadata
+   * limit, not JSON, not an object, or a final line without a newline).
+   * A throw is ignored.
+   */
+  inboundMessage?: (message: Record<string, unknown> | undefined) => void;
+  /**
    * Called as the response to a `session/request_permission` is written to
    * child stdin, the last point this client controls; the returned response
    * is the one written. A throw writes `cancelled`. Takes effect with
@@ -194,6 +201,7 @@ export function metadataTee<M extends WireMetadata = WireMetadata>(
   observer: (metadata: M) => void,
   wireFields?: AcpExtension<M>["wireFields"],
   onLine?: AcpExtension<M>["onInboundLine"],
+  onMessage?: AcpExtension<M>["inboundMessage"],
 ) {
   let buffer = "";
   let bytes = 0;
@@ -206,6 +214,14 @@ export function metadataTee<M extends WireMetadata = WireMetadata>(
       if (value) onLine(value);
     } catch {
       /* Diagnostics must not interrupt the protocol transport. */
+    }
+  };
+  const see = (message: Record<string, unknown> | undefined) => {
+    if (!onMessage) return;
+    try {
+      onMessage(message);
+    } catch {
+      /* The observer cannot interrupt the protocol transport. */
     }
   };
   // The SDK skips a blank line too.
@@ -236,6 +252,7 @@ export function metadataTee<M extends WireMetadata = WireMetadata>(
             }
           }
           report(() => ({ kind: "oversized" }));
+          see(undefined);
         } else buffer += part;
       }
       if (newline < 0) break;
@@ -251,12 +268,20 @@ export function metadataTee<M extends WireMetadata = WireMetadata>(
     transform(chunk, controller) {
       consume(decoder.decode(chunk, { stream: true }), (line) => {
         reportLine(line);
+        let msg: unknown;
         try {
-          const msg: unknown = JSON.parse(line);
-          if (!isRecord(msg)) return;
-          observeMessage(msg, direction, observer, wireFields);
+          msg = JSON.parse(line);
         } catch {
           /* Invalid JSON is handled by the SDK, without body logging. */
+        }
+        if (line.trim() !== "") {
+          see(isRecord(msg) && !Array.isArray(msg) ? msg : undefined);
+        }
+        if (!isRecord(msg)) return;
+        try {
+          observeMessage(msg, direction, observer, wireFields);
+        } catch {
+          /* A failing extractor drops that line's metadata only. */
         }
       });
       controller.enqueue(chunk);
@@ -265,7 +290,9 @@ export function metadataTee<M extends WireMetadata = WireMetadata>(
     // sees it.
     flush() {
       consume(decoder.decode(), reportLine, false);
-      if (!oversized) reportLine(buffer);
+      if (oversized) return;
+      reportLine(buffer);
+      if (buffer.trim() !== "") see(undefined);
     },
   });
 }
@@ -406,7 +433,7 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
     output,
     input.pipeThrough(
       metadataTee("in", handlers.metadata, extension.wireFields,
-        extension.onInboundLine),
+        extension.onInboundLine, extension.inboundMessage),
     ),
   );
   const app = acp
