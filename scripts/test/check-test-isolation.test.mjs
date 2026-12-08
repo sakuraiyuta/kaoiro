@@ -728,14 +728,14 @@ const REPOSITORY = REAL_REPOSITORY;
 const REAL_WORKFLOW = readFileSync(join(REPOSITORY, ".github/workflows/ci.yml"), "utf8");
 const CLI_STEP = "      - run: node scripts/test-isolation/check.mjs\n";
 const RUNNER_STEP = "      - run: node scripts/test-isolation/run-node-tests.mjs --lane ${{ matrix.lane }}\n";
-const LANE_LINE = "        lane: [recovery-property, recovery-property-2, rest]\n";
+const LANE_LINE = "        lane: [recovery-property, recovery-property-2, pre-gate-real, rest]\n";
 const FAIL_FAST = "      fail-fast: false\n";
 const CHECKER_MISSING = /job test-isolation: missing the step `- run: node scripts\/test-isolation\/check\.mjs`/;
 const RUNNER_MISSING = /job test-isolation-node: missing the step `- run: node scripts\/test-isolation\/run-node-tests\.mjs --lane \$\{\{ matrix\.lane \}\}`/;
 const LANE_UNSAFE = /job test-isolation-node: `continue-on-error: true` can skip a step/;
 // A step whose block scalar only quotes the canonical line, as an inert shell no-op.
 const quoted = step => `      - run: |\n          : '\n    ${step}          '\n`;
-const STRATEGY_WRONG = /job test-isolation-node: needs one `strategy:` with exactly `fail-fast: false`, `matrix:`, `lane: \[recovery-property, recovery-property-2, rest\]`/;
+const STRATEGY_WRONG = /job test-isolation-node: needs one `strategy:` with exactly `fail-fast: false`, `matrix:`, `lane: \[recovery-property, recovery-property-2, pre-gate-real, rest\]`/;
 
 function workflowJobLines(text, jobName) {
   const lines = text.split("\n");
@@ -826,9 +826,9 @@ const wiringMutations = {
     text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}    # note\n        replica: [1, 2]\n`, "lane line"), STRATEGY_WRONG],
   "the matrix gains include": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        include:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
   "the matrix gains exclude": [text => replaceExactlyOnce(text, LANE_LINE, `${LANE_LINE}        exclude:\n          - lane: rest\n`, "lane line"), STRATEGY_WRONG],
-  "a lane is removed": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, rest]\n", "lane line"), STRATEGY_WRONG],
-  "a lane is duplicated": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, recovery-property-2, rest, rest]\n", "lane line"), STRATEGY_WRONG],
-  "a lane is added": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, recovery-property-2, rest, extra]\n", "lane line"), STRATEGY_WRONG],
+  "a lane is removed": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, recovery-property-2, rest]\n", "lane line"), STRATEGY_WRONG],
+  "a lane is duplicated": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, recovery-property-2, pre-gate-real, rest, rest]\n", "lane line"), STRATEGY_WRONG],
+  "a lane is added": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, recovery-property-2, pre-gate-real, rest, extra]\n", "lane line"), STRATEGY_WRONG],
   "fail-fast is removed": [text => replaceExactlyOnce(text, `${FAIL_FAST}      matrix:\n${LANE_LINE}`, `      matrix:\n${LANE_LINE}`, "fail-fast line"), STRATEGY_WRONG],
   "fail-fast is true": [text => replaceExactlyOnce(text, `${FAIL_FAST}      matrix:\n${LANE_LINE}`, `${FAIL_FAST.replace("false", "true")}      matrix:\n${LANE_LINE}`, "fail-fast line"), STRATEGY_WRONG],
   "the lane job loses its strategy": [text => replaceExactlyOnce(text, `    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}`, "", "strategy block"), STRATEGY_WRONG],
@@ -855,6 +855,7 @@ const JOBS = ({ check = [CLI_JOB_STEP], lanes = [RUNNER_JOB_STEP] } = {}) =>
   `  test-isolation-node:\n    runs-on: ubuntu-latest\n    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}    steps:\n${stepLines(lanes)}`;
 const RECOVERY = "server/deploy/test/recovery-property.test.mjs";
 const RECOVERY_2 = "server/deploy/test/recovery-property-2.test.mjs";
+const PRE_GATE_REAL = "scripts/test/pre-gate-real.test.mjs";
 
 test("blank and comment lines inside the strategy and steps blocks keep both jobs connected", () => {
   const spaced = step => `      - run: pnpm -C runner build\n\n    # note\n      ${step}\n`;
@@ -868,18 +869,21 @@ test("blank and comment lines inside the strategy and steps blocks keep both job
 function connectedRepository() {
   const root = fixtureRepository();
   for (const path of ["scripts/test/test-isolation.test.mjs", "scripts/test/check-test-isolation.test.mjs",
-    "scripts/test/child-process-environment.test.mjs", RECOVERY, RECOVERY_2]) write(root, path, entry(path));
+    "scripts/test/child-process-environment.test.mjs", RECOVERY, RECOVERY_2, PRE_GATE_REAL]) write(root, path, entry(path));
   write(root, ".github/workflows/ci.yml", JOBS());
   return root;
 }
 
 test("the real lanes name only canonical entries and leave the rest to rest", () => {
-  assert.deepEqual(NODE_LANES, ["recovery-property", "recovery-property-2", "rest"]);
-  assert.deepEqual(NAMED_LANE_ENTRIES, { "recovery-property": [RECOVERY], "recovery-property-2": [RECOVERY_2] });
-  const entries = ["scripts/test/a.test.mjs", RECOVERY, RECOVERY_2, "server/deploy/test/new.test.mjs"];
+  assert.deepEqual(NODE_LANES, ["recovery-property", "recovery-property-2", "pre-gate-real", "rest"]);
+  assert.deepEqual(NAMED_LANE_ENTRIES, {
+    "recovery-property": [RECOVERY], "recovery-property-2": [RECOVERY_2], "pre-gate-real": [PRE_GATE_REAL],
+  });
+  const entries = ["scripts/test/a.test.mjs", RECOVERY, RECOVERY_2, PRE_GATE_REAL, "server/deploy/test/new.test.mjs"];
   assert.deepEqual(lanePartitionProblems(entries), []);
   assert.deepEqual(laneEntries(entries, "recovery-property"), { entries: [RECOVERY], problems: [] });
   assert.deepEqual(laneEntries(entries, "recovery-property-2"), { entries: [RECOVERY_2], problems: [] });
+  assert.deepEqual(laneEntries(entries, "pre-gate-real"), { entries: [PRE_GATE_REAL], problems: [] });
   assert.deepEqual(laneEntries(entries, "rest"), { entries: ["scripts/test/a.test.mjs", "server/deploy/test/new.test.mjs"], problems: [] });
 });
 

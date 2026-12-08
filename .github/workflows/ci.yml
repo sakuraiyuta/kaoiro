@@ -165,7 +165,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [recovery-property, recovery-property-2, rest]
+        lane: [recovery-property, recovery-property-2, pre-gate-real, rest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
