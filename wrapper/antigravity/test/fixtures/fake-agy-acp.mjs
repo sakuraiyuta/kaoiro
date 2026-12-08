@@ -119,7 +119,8 @@ function acp() {
     headers: { ...mcp.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: input } }),
   }).then((response) => response.text()).catch(() => "");
-  /** Asks as agy 1.5.25 does and resolves with the client's outcome. */
+  /** Asks as agy 1.5.25 does, `args` equal to `rawInput`, and resolves
+   *  with the client's outcome. */
   const ask = (callId, name, input) => new Promise((resolve) => {
     asks += 1;
     const id = `ask-${asks}`;
@@ -129,7 +130,7 @@ function acp() {
       method: "session/request_permission",
       params: {
         sessionId,
-        toolCall: { sessionUpdate: "tool_call", toolCallId: callId, name, status: "pending", kind: "other", title: name, rawInput: input },
+        toolCall: { sessionUpdate: "tool_call", toolCallId: callId, name, status: "pending", kind: "other", title: name, rawInput: input, args: input },
         options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }],
       },
     });
