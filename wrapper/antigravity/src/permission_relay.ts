@@ -54,11 +54,12 @@ const UNAVAILABLE_MARK = "the tool input is not a JSON object, so it is not show
 const OMITTED_MARK = "the input is too large to show";
 
 /** The input the relay shows the operator (design stage 2, section 2.5).
- *  The body is the input that runs: `args` on a mismatch, else `rawInput`.
- *  With no mark due and no reserved name in it, the body goes at the top
- *  level as before, and the broker drops an oversized one. Otherwise the
- *  top level holds only the marks and `tool_call_id`, the body intact under
- *  `kaoiro_input`; for size, `kaoiro_input` and then `tool_call_id` go. */
+ *  The body is the line's `args` when the evidence shows they differ from
+ *  `rawInput`, else `rawInput`. With no mark due and no reserved name in
+ *  it, the body goes at the top level as before, and the broker drops an
+ *  oversized one. Otherwise the top level holds only the marks and
+ *  `tool_call_id`, the body intact under `kaoiro_input`; for size, a present
+ *  `kaoiro_input` goes, marked as omitted, and then `tool_call_id`. */
 export function relayInput(rawInput: unknown, evidence: Evidence | undefined, callId: string): Record<string, unknown> {
   const mismatch = evidence?.result === "mismatch";
   const body = mismatch ? evidence.args : rawInput;

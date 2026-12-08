@@ -6,7 +6,7 @@ import type { RequestPermissionRequest } from "@agentclientprotocol/sdk";
 export type EvidenceResult = "match" | "mismatch" | "absent";
 
 /** What one request's own line showed; `args` only for a mismatch, where
- *  the relay shows the input that runs. */
+ *  the relay shows those `args`. */
 export interface Evidence {
   result: EvidenceResult;
   args?: unknown;
