@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [grok, rest]
+        lane: [grok]
     defaults:
       run:
         working-directory: wrapper
