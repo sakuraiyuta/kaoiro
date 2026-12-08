@@ -45,15 +45,19 @@ does for its CLI, so no Python bridge is needed.
 
 ## One process per prompt
 
-Every input runs on its own `agy acp` process, a *generation*: spawn,
+Every input runs on its own `agy acp` process, a *generation*: a check that
+`agy`'s own MCP settings register no other server named `kaoiro`, spawn,
 `initialize`, `session/new` or `session/resume`, the model and level, the
 session mode, the kaoiro tools listed on the shared HTTP tool host, then one
 `session/prompt`. The generation is retired once the input settles, and the
 next one starts only after the previous process exited. The conversation
 continues through `session/resume`. A permission change therefore needs
 nothing but the next start: its launch flags and mode are chosen per
-generation. `agy`'s own mode and sandbox decide each tool call, and the
-adapter relays `agy`'s permission asks to the operator.
+generation. `agy`'s own mode and sandbox decide each tool call. The adapter
+answers `agy`'s asks for kaoiro's own tools itself when the ask's own line
+shows that the input it runs is the one it shows, and relays the other asks
+to the operator or rejects them, by the cell
+([the relay](../reference/engines/antigravity-tools-permissions.md#the-relay)).
 
 The cost is a start per turn, a median of 2.2 s for `session/new` and 2.7 s
 for retire and resume with `agy` 1.5.14. In exchange, no process outlives

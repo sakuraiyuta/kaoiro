@@ -311,6 +311,14 @@ To refresh the version and catalog after an upstream update, follow the
 When the version changes, measure again the `agy` behaviour the relay
 assumes ([vendor premises](../reference/engines/antigravity-tools-permissions.md#vendor-premises)).
 
+Do not register an MCP server named `kaoiro` in the runner user's own `agy`
+settings (`~/.gemini/config/mcp_config.json`), not even a disabled one: each
+Antigravity input checks them and fails with `antigravity_mcp_name_taken`
+while one is there. A system line `antigravity: could not check agy's own
+MCP settings` means the file could not be read or has an unexpected shape;
+the input still runs, so fix the file
+([known limitations](../reference/engines/antigravity-tools-permissions.md#known-limitations)).
+
 ### Antigravity session index
 
 The runner reads Antigravity session metadata from

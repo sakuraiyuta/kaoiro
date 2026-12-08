@@ -82,6 +82,7 @@ before the workspace build.
 | `session/new` `_meta` | third argument of `AcpSession.newSession` (`AcpSession.open` forwards it), passed by value (the host already holds everything it needs; no builder function) | `grokSessionMeta(rules)`, that is `{ rules }` |
 | Extra notifications | `AcpExtension.notifications` of `connectAcp`: method, parser and handler per entry. The method must start with `_` (ACP's extension-name convention); any other name, including every ACP method, makes `connectAcp` throw | `_x.ai/session_notification`, `_x.ai/queue/changed` and `_x.ai/task_backgrounded`, each handled by the host |
 | Wire-metadata fields | `AcpExtension.wireFields` of `connectAcp` and `metadataTee`: a function from one parsed JSON-RPC line to extra fields, merged after `variant` | `grokWireFields`: `vendor_kind`, `prompt_id`, `request_id`, `hook_event`; the host adds `loading_lines_dropped` |
+| Inbound lines | `AcpExtension.inboundMessage` of `connectAcp`: called for each non-blank inbound line before the SDK reads it, with the parsed JSON object, or `undefined` for a line over the metadata limit, not JSON, not an object, or final without a newline. Never called for outbound lines; a throw is ignored | Not used (the Antigravity wrapper reads the `args` of permission requests with it) |
 
 `acp/` itself records `direction`, `method`, `variant`, `sdk_diagnostic` and
 `oversized_lines`. With no extension it registers ACP methods only and adds
