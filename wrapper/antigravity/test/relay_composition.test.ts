@@ -96,9 +96,10 @@ describe("the relay through the host", () => {
     r.operator(false);
     expect(await denied).toMatchObject(selected("deny"));
     expect(r.states.at(-1)).not.toBe("waiting_permission");
+    await waitFor(() => r.answers.length === 2);
     expect(r.answers).toEqual([
-      { callId: "c1", name: "run_command", answer: "allow_once", relayed: true, windowOpen: true, ownerAborted: false },
-      { callId: "c2", name: "write_file", answer: "reject_once", relayed: true, windowOpen: true, ownerAborted: false },
+      { callId: "c1", name: "run_command", answer: "allow_once", relayed: true, written: "yes", windowOpen: true, ownerAborted: false },
+      { callId: "c2", name: "write_file", answer: "reject_once", relayed: true, written: "yes", windowOpen: true, ownerAborted: false },
     ]);
   });
 
@@ -188,7 +189,8 @@ describe("the relay through the host", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     r.operator(true);
     expect(await pending).toMatchObject(cancelled);
-    expect(r.answers.at(-1)).toMatchObject({ answer: "cancelled", relayed: true, windowOpen: true, ownerAborted: false });
+    await waitFor(() => r.answers.length === 1);
+    expect(r.answers.at(-1)).toMatchObject({ answer: "cancelled", relayed: true, written: "yes", windowOpen: true, ownerAborted: false });
   });
 
   it("(d) the agent withdraws the request while it is pending: cancelled, and the operator's later answer changes nothing", async () => {
@@ -202,7 +204,9 @@ describe("the relay through the host", () => {
     expect(await pending).toMatchObject(cancelled);
     expect(r.states.at(-1)).not.toBe("waiting_permission");
     r.operator(true);
-    expect(r.answers).toEqual([{ callId: "c1", name: "run_command", answer: "cancelled", relayed: true, windowOpen: true, ownerAborted: false }]);
+    await waitFor(() => r.answers.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.answers).toEqual([{ callId: "c1", name: "run_command", answer: "cancelled", relayed: true, written: "yes", windowOpen: true, ownerAborted: false }]);
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toBeUndefined();
@@ -221,6 +225,7 @@ describe("the relay through the host", () => {
     await r.test.host.interrupt();
     expect(await first).toMatchObject(cancelled);
     expect(await second).toMatchObject(cancelled);
+    await waitFor(() => r.answers.length === 2);
     expect(r.answers.map((answer) => answer.ownerAborted)).toEqual([true, true]);
     expect(r.states.at(-1)).not.toBe("waiting_permission");
   });
@@ -244,9 +249,10 @@ describe("an allowed answer decided before a change and written after it", () =>
     const own = agy.ask("c2", "mcp_kaoiro_whoami");
     await waitFor(() => agy.writeHeld);
     r.operator(true);
-    // The relay's own checks pass: the decision is allow, not yet written.
+    // The relay's own checks pass: the decision is allow, not yet written,
+    // and nothing is reported while the first write is held.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(r.answers.map((answer) => answer.callId)).toEqual(["c2"]);
+    expect(r.answers).toEqual([]);
     await change(r, agy);
     agy.releaseWrite();
     return { r, agy, relayed: await relayed, own: await own, relayedId };
@@ -261,8 +267,9 @@ describe("an allowed answer decided before a change and written after it", () =>
     });
     expect(own).toMatchObject(selected("allow"));
     expect(relayed).toMatchObject(cancelled);
+    await waitFor(() => r.answers.some((answer) => answer.callId === "c1"));
     expect(r.answers.filter((answer) => answer.callId === "c1")).toEqual([
-      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, windowOpen: false, ownerAborted: true },
+      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, written: "yes", windowOpen: false, ownerAborted: true },
     ]);
   });
 
@@ -276,9 +283,11 @@ describe("an allowed answer decided before a change and written after it", () =>
     // The settled turn retires its process: the answer is cancelled or never written.
     const written = agy.written.map((line) => JSON.parse(line) as Record<string, any>).filter((message) => message.id === "perm-1");
     expect(written.every((message) => message.result?.outcome?.outcome === "cancelled")).toBe(true);
-    expect(r.answers.filter((answer) => answer.callId === "c1")).toEqual([
-      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, windowOpen: false, ownerAborted: true },
-    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.answers.filter((answer) => answer.callId === "c1")).toHaveLength(1);
+    expect(r.answers.find((answer) => answer.callId === "c1")).toEqual(
+      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, written: "no", windowOpen: false, ownerAborted: true },
+    );
   });
 
   it("(b) agy withdraws the request first: agy receives cancelled", async () => {
@@ -287,7 +296,8 @@ describe("an allowed answer decided before a change and written after it", () =>
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(relayed).toMatchObject(cancelled);
-    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "cancelled", windowOpen: true });
+    await waitFor(() => r.answers.some((answer) => answer.callId === "c1"));
+    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "cancelled", written: "yes", windowOpen: true });
   });
 
   it("an interrupt first: agy receives cancelled", async () => {
@@ -308,6 +318,82 @@ describe("an allowed answer decided before a change and written after it", () =>
   it("negative control: nothing changes, and agy receives the allow", async () => {
     const { r, relayed } = await decidedBeforeWrite(async () => {});
     expect(relayed).toMatchObject(selected("allow"));
-    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "allow_once", relayed: true, windowOpen: true });
+    await waitFor(() => r.answers.some((answer) => answer.callId === "c1"));
+    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "allow_once", relayed: true, written: "yes", windowOpen: true });
+  });
+});
+
+// Each request owns its answer from dispatch to the write (impl review r2 M2,
+// M3): the report follows the write, and a repeated ID gets no selection.
+describe("an answer owned by its own request until it is written", () => {
+  async function overlapping(ids: [string, string]) {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+    void agy.ask("c1", "run_command", { id: ids[0] });
+    await waitFor(() => r.asked().length === 1);
+    // c1 waits for the operator while c2, which needs none, arrives.
+    agy.toolCall("c2", "mcp_kaoiro_whoami", {});
+    void agy.ask("c2", "mcp_kaoiro_whoami", { id: ids[1] });
+    await waitFor(() => r.answers.length === 1);
+    r.operator(true);
+    await waitFor(() => r.answers.length === 2);
+    const results = agy.responses.filter((message) => ids.includes(message.id as string)).map((message) => message.result);
+    return { r, results };
+  }
+
+  it("two unanswered asks with one ID: agy receives cancelled for both, and each call is reported once", async () => {
+    const { r, results } = await overlapping(["dup", "dup"]);
+    expect(results).toEqual([cancelled.result, cancelled.result]);
+    expect(r.answers).toEqual([
+      { callId: "c2", name: "mcp_kaoiro_whoami", answer: "cancelled", relayed: false, written: "yes", windowOpen: true, ownerAborted: false },
+      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, written: "yes", windowOpen: true, ownerAborted: false },
+    ]);
+  });
+
+  it("negative control: the same asks with distinct IDs are each allowed", async () => {
+    const { r, results } = await overlapping(["a1", "a2"]);
+    expect(results).toEqual([selected("allow").result, selected("allow").result]);
+    expect(r.answers.map((answer) => [answer.callId, answer.answer, answer.written])).toEqual([
+      ["c2", "allow_once", "yes"],
+      ["c1", "allow_once", "yes"],
+    ]);
+  });
+
+  it("an answer whose write fails is reported once, as unknown", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("m1", "mcp_kaoiro_whoami", {});
+    agy.holdNextWrite = true;
+    void agy.ask("m1", "mcp_kaoiro_whoami");
+    await waitFor(() => agy.writeHeld);
+    expect(r.answers).toEqual([]);
+    agy.releaseWrite(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    await waitFor(() => r.answers.length === 1);
+    expect(r.answers[0]).toMatchObject({ callId: "m1", answer: "allow_once", relayed: false, written: "unknown" });
+    await waitFor(() => r.ends.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.answers).toHaveLength(1);
+  });
+});
+
+describe("retirement and the record of each request", () => {
+  it("a request still awaiting the operator at retirement is recorded once, as cancelled, before the generation ends", async () => {
+    const order: string[] = [];
+    const r = setup({}, {
+      onGenerationEnded: () => order.push("generation_ended"),
+      onNativePermission: (info: { callId: string; answer: string }) => order.push(`${info.callId}:${info.answer}`),
+    });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+    void agy.ask("c1", "run_command");
+    await waitFor(() => r.asked().length === 1);
+    agy.respond("end_turn");
+    await waitFor(() => order.includes("generation_ended"));
+    // Whether the cancellation was still written or the close came first.
+    expect(order).toEqual(["c1:cancelled", "generation_ended"]);
   });
 });

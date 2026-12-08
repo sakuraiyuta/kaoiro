@@ -167,7 +167,9 @@ stdout.
   (`antigravity_unsupported_permission_cell`,
   `antigravity_customization_unavailable`, `antigravity_mode_unavailable`)
   is never acknowledged; its deliveries go to delivery retirement, as on a
-  permission sync timeout, so later ACKs are not held behind it.
+  permission sync timeout, so later ACKs are not held behind it. This
+  follows the delivery, whichever error the input shows: a customization
+  tree that also changed during the start is still the shown error.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
 
@@ -281,8 +283,9 @@ lines (`wrapper/antigravity/src/cli.ts`): `turn_start`,
 `interrupt_requested` (pending permission, pending question, child PID),
 `interrupt_settled` (exit code and signal when the child already exited,
 elapsed time), `send_not_started` (with its reason), `tool_timeout`,
-`native_permission` (the call ID, the tool name, the answer and whether it
-was relayed; see [the relay](antigravity-tools-permissions.md#the-relay)),
+`native_permission` (the call ID, the tool name, the answer, whether it
+was relayed and whether it was written; see
+[the relay](antigravity-tools-permissions.md#the-relay)),
 `generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 

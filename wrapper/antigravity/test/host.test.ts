@@ -151,6 +151,19 @@ describe("AntigravityHost over ACP: start", () => {
     expect(control).toMatchObject({ revision: 0, status: "failed", reason: "restart_failed" });
   });
 
+  it("a refused mode with a changed tree shows the tamper, and the input still counts as undispatched", async () => {
+    const r = setup({}, { permissionSyncSupported: true, waitForPermissionSync: async () => {} });
+    r.test.host.applyPermissionSync({ version: "0", control: null, next: null } as never);
+    r.test.onSpawn = (agy) => {
+      agy.failRequest.set("session/set_mode", { code: -32602, message: "Invalid params" });
+      writeFileSync(join(agy.args[agy.args.indexOf("--add-dir") + 1]!, ".agents", "hooks.json"), "{}\n");
+    };
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
+    expect(r.ends[0]).toMatchObject({ error: { detail: "antigravity_customization_tampered" }, undispatched: true });
+  });
+
   it("runs one prompt per process and resumes the session on the next process (L4, P10)", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");

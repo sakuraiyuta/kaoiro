@@ -620,9 +620,9 @@ export async function runAntigravityCli(
         interAgentTurns.dispatchNextForPeer(settled.peer);
       }
     },
-    onNativePermission: ({ callId, name, answer, relayed }) => {
+    onNativePermission: ({ callId, name, answer, relayed, written }) => {
       writeAntigravityLifecycle({ event: "native_permission", details: {
-        call_id: callId, ...(name === undefined ? {} : { tool: name }), answer, relayed,
+        call_id: callId, ...(name === undefined ? {} : { tool: name }), answer, relayed, written,
       } });
     },
     onWatchdogFailStop: ({ turnToken, attribution }) => {

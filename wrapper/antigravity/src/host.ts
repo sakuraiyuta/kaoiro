@@ -37,6 +37,7 @@ import {
   type ToolDescriptor,
   type WrapperConfig,
 } from "@kaoiro/agent-common";
+import type { PermissionDelivery, PermissionTicket } from "@kaoiro/agent-common/dist/acp/connection.js";
 import type { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
 import { MCP_NOT_CONNECTED, ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
@@ -166,8 +167,9 @@ interface Active {
   evidence: boolean;
   continuations: number;
   calls: Map<string, CallEntry>;
-  /** Answers decided and not yet written, by JSON-RPC request ID. */
-  answers: Map<unknown, { callId: string; name: string | undefined; answer: RelayAnswer; relayed: boolean; signal: AbortSignal }>;
+  /** Each permission request of the generation, by its ticket, until its
+   *  delivery is reported. */
+  permissions: Map<PermissionTicket, PermissionRecord>;
   steps: Map<string, number>;
   text: string;
   assistantText: string;
@@ -264,6 +266,8 @@ export interface AntigravityHostOptions {
     name?: string;
     answer: RelayAnswer;
     relayed: boolean;
+    /** Whether the answer's write completed (`unknown`: it began only). */
+    written: PermissionDelivery["written"];
     windowOpen: boolean;
     ownerAborted: boolean;
   }) => void;
@@ -775,7 +779,7 @@ export class AntigravityHost implements EngineAdapter {
       evidence: false,
       continuations: 0,
       calls: new Map(),
-      answers: new Map(),
+      permissions: new Map(),
       steps: new Map(),
       text: input.text,
       assistantText: "",
@@ -1016,8 +1020,9 @@ export class AntigravityHost implements EngineAdapter {
     }
     const generation = new Generation(++this.#serial, child, {
       update: (notification) => this.#update(active, notification),
-      permission: (request, signal, requestId) => this.#permission(active, request, signal, requestId),
-      confirmPermission: (requestId, response) => this.#confirmPermission(active, requestId, response),
+      permission: (request, signal, ticket) => this.#permission(active, request, signal, ticket),
+      confirmPermission: (ticket, response) => this.#confirmPermission(active, ticket, response),
+      permissionDelivered: (ticket, delivery) => this.#permissionDelivered(active, ticket, delivery),
       write: (result) => {
         if (result.method === "session/prompt") this.#promptWritten(active, result.ok);
       },
@@ -1169,10 +1174,12 @@ export class AntigravityHost implements EngineAdapter {
     active: Active,
     request: RequestPermissionRequest,
     signal: AbortSignal,
-    requestId: unknown,
+    ticket: PermissionTicket | undefined,
   ): Promise<RequestPermissionResponse> {
     const callId = request.toolCall.toolCallId;
     const name = toolName(request.toolCall);
+    const record: PermissionRecord = { callId, name, decided: null, final: null };
+    if (ticket !== undefined) active.permissions.set(ticket, record);
     if (!this.#inWindow(active)) this.#options.onOutOfTurnEvent?.({ eventKind: "session/request_permission", callId });
     const { response, answer, relayed } = await answerPermission({
       sessionId: active.sessionId,
@@ -1186,35 +1193,38 @@ export class AntigravityHost implements EngineAdapter {
       endLease: (lease) => { this.endPermissionWaitLease(lease); },
       decide: (title, input, live) => this.#options.permissionBroker.decide(title, input, live),
     }, request, signal);
-    active.answers.set(requestId, { callId, name, answer, relayed, signal });
+    record.decided = { answer, relayed, signal };
     return response;
   }
 
   /** The answer is final only as it is written to `agy` (r5 §E): an answer
    *  other than `cancelled` stands only while the relay's own conditions
    *  still hold there — the request not withdrawn, the window open, no stop,
-   *  the call live — and the final one is reported once. */
-  #confirmPermission(active: Active, requestId: unknown, response: RequestPermissionResponse): RequestPermissionResponse {
-    const decided = active.answers.get(requestId);
-    if (decided === undefined) return { outcome: { outcome: "cancelled" } };
-    const owned = !decided.signal.aborted && this.#inWindow(active) && active.stop === null &&
-      active.calls.get(decided.callId)?.state === "live";
+   *  the call live. Only this request's own decision counts. */
+  #confirmPermission(active: Active, ticket: PermissionTicket, response: RequestPermissionResponse): RequestPermissionResponse {
+    const record = active.permissions.get(ticket);
+    const decided = record?.decided ?? null;
+    const owned = decided !== null && !decided.signal.aborted && this.#inWindow(active) && active.stop === null &&
+      active.calls.get(record!.callId)?.state === "live";
     const final = response.outcome.outcome === "selected" && !owned ? { outcome: { outcome: "cancelled" as const } } : response;
-    this.#reportAnswer(active, requestId, final === response ? decided.answer : "cancelled");
+    if (record !== undefined) record.final = final.outcome.outcome === "selected" && decided !== null ? decided.answer : "cancelled";
     return final;
   }
 
-  /** The one report of a request's final answer. */
-  #reportAnswer(active: Active, requestId: unknown, answer: RelayAnswer): void {
-    const decided = active.answers.get(requestId);
-    if (decided === undefined) return;
-    active.answers.delete(requestId);
+  /** The one report of a request's answer, once the connection knows how it
+   *  reached `agy`: an answer never written is `cancelled`. */
+  #permissionDelivered(active: Active, ticket: PermissionTicket, delivery: PermissionDelivery): void {
+    const record = active.permissions.get(ticket);
+    if (record === undefined) return;
+    active.permissions.delete(ticket);
+    const answer = delivery.written === "no" || delivery.response.outcome.outcome !== "selected" ? "cancelled" : record.final ?? "cancelled";
     try {
       this.#options.onNativePermission?.({
-        callId: decided.callId,
-        ...(decided.name === undefined ? {} : { name: decided.name }),
+        callId: record.callId,
+        ...(record.name === undefined ? {} : { name: record.name }),
         answer,
-        relayed: decided.relayed,
+        relayed: record.decided?.relayed ?? false,
+        written: delivery.written,
         windowOpen: this.#inWindow(active),
         ownerAborted: active.owner.signal.aborted,
       });
@@ -1377,8 +1387,12 @@ export class AntigravityHost implements EngineAdapter {
     if (tampered) this.#systemLog(`antigravity: the customization tree changed during the turn: ${tree.hooksPath}`);
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
+    // Whether P was ever dispatched follows its delivery, whichever error
+    // the input shows.
+    const undispatched = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail) &&
+      active.delivery === "pending";
     if (this.#active === active) this.#active = null;
-    this.#publish(active, outcome);
+    this.#publish(active, outcome, undispatched);
   }
 
   #outcome(active: Active, settlement: Settlement, tampered: boolean): Outcome {
@@ -1390,8 +1404,7 @@ export class AntigravityHost implements EngineAdapter {
       if (settlement.permissionSyncTimeout === true) return { kind: "permission_sync_timeout" };
       // As for P's error response: the message text is not classified (4.7).
       const classify = settlement.apiError === true ? { detail: settlement.detail, reason: "api_error" as const } : { detail: settlement.detail };
-      const undispatched = PRE_DISPATCH_REFUSALS.has(settlement.detail) && active.delivery === "pending";
-      return { kind: "error", detail: settlement.detail, classify, ...(undispatched ? { undispatched: true as const } : {}) };
+      return { kind: "error", detail: settlement.detail, classify };
     }
     if (!active.acked) {
       const attempted = active.delivery === "attempted";
@@ -1417,7 +1430,7 @@ export class AntigravityHost implements EngineAdapter {
     return { kind: "error", detail: `antigravity_stop_reason:${stopReason}`, classify: { detail: `antigravity_stop_reason:${stopReason}` }, terminal: true };
   }
 
-  #publish(active: Active, outcome: Outcome): void {
+  #publish(active: Active, outcome: Outcome, undispatched: boolean): void {
     const turnToken = active.token;
     if (outcome.kind === "skipped") {
       if (this.#queue.length === 0 && !this.#closed) {
@@ -1430,7 +1443,6 @@ export class AntigravityHost implements EngineAdapter {
     let error: InterAgentErrorClassifyInput | undefined;
     let cancellation: { kind: "interrupt"; reason: "interrupted" } | undefined;
     let terminal = false;
-    let undispatched = false;
     if (outcome.kind === "interrupted") {
       this.#terminalError("interrupted");
       error = { reason: "interrupted" };
@@ -1450,7 +1462,6 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminalError(outcome.detail);
       error = outcome.classify;
       terminal = outcome.terminal === true;
-      undispatched = outcome.undispatched === true;
     } else if (outcome.kind === "result") {
       if (active.sessionId !== undefined) this.#options.recovery?.confirm(active.sessionId);
       this.#apply({ kind: "result", subtype: "success" });
@@ -1487,8 +1498,10 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminate(active, Math.min(remaining, this.#closeGraceMs));
     }
     const exit = await generation.exited;
-    // Answers decided but never written: agy received none of them.
-    for (const requestId of [...active.answers.keys()]) this.#reportAnswer(active, requestId, "cancelled");
+    // Every permission request's delivery is reported as the connection
+    // closes, those still awaiting a decision included.
+    generation.connection.close();
+    await generation.connection.closed.catch(() => {});
     this.#closeTree(active);
     active.termination?.cancel();
     if (active.abortDeadline !== null) this.#clearTimer(active.abortDeadline.timer);
@@ -2018,10 +2031,18 @@ export class AntigravityHost implements EngineAdapter {
   }
 }
 
+interface PermissionRecord {
+  callId: string;
+  name: string | undefined;
+  decided: { answer: RelayAnswer; relayed: boolean; signal: AbortSignal } | null;
+  /** The answer as confirmed for writing. */
+  final: RelayAnswer | null;
+}
+
 type Outcome =
   | { kind: "skipped" }
   | { kind: "stale" }
   | { kind: "interrupted" }
   | { kind: "permission_sync_timeout" }
-  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean; undispatched?: true }
+  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean }
   | { kind: "result" };

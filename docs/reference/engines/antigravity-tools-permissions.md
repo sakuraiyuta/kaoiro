@@ -142,8 +142,11 @@ An answer is final only as its response line is written to `agy`'s stdin,
 the last point the wrapper controls: the ACP connection hands it to the
 host there, and an answer other than `cancelled` becomes `cancelled` if by
 then the SDK withdrew the request, the window closed, a stop latched or the
-call is no longer live. An answer never written because the process ended
-first is `cancelled`; `agy` received none.
+call is no longer live. The ACP connection gives each request its own
+ticket, so only that request's decision and call are checked. While two
+requests with one JSON-RPC ID are both unanswered, or one of them was
+answered with an error, `agy` cannot tell the answers apart, so each answer
+still to be written is `cancelled`.
 
 Each generation records every tool call from its first `tool_call` or
 `tool_call_update`. A call is live only if first seen inside the prompt
@@ -158,9 +161,14 @@ the parent session's ID and are relayed like the parent's (measured).
 - `request_session_reset` and `request_peer_session_reset` keep their own
   operator approval (see [kaoiro tools](#kaoiro-tools)); their native ask is
   answered as own, so the operator sees one prompt.
-- Each final answer is written once as a `native_permission` lifecycle
-  record with the call ID, the tool name, the answer and whether it was
-  relayed.
+- Each request is recorded once as a `native_permission` lifecycle record
+  with the call ID, the tool name, the answer, whether it was relayed and
+  `written`: `yes` once the write of its response completed, `unknown` when
+  that write began but did not complete (the answer is the one attempted),
+  and `no` when none began, such as when the process ended first (the answer
+  is then `cancelled`; `agy` received none). The record follows the write, or
+  the connection's close at the latest, so a request still awaiting its
+  decision at retirement is recorded too.
 
 ## Hooks and the hook list
 

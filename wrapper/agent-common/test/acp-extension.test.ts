@@ -523,53 +523,203 @@ it("reports no start for a message queued behind a failed write", async () => {
   p.stdin.destroy();
 });
 
-describe("a permission response confirmed as it is written", () => {
-  const ask = {
-    id: "p1",
+describe("a permission request owned by its own ticket", () => {
+  const ALLOW = { outcome: { outcome: "selected", optionId: "allow" } };
+  const CANCELLED = { outcome: { outcome: "cancelled" } };
+  const ask = (id: string, callId = "c1") => ({
+    id,
     method: "session/request_permission",
     params: {
       sessionId: "s1",
-      toolCall: { toolCallId: "c1" },
+      toolCall: { toolCallId: callId },
       options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
     },
-  };
+  });
 
-  async function answered(confirm: NonNullable<AcpExtension["confirmPermissionResponse"]>) {
-    const { child, emit, stdin, end } = fakeChild();
-    const lines: Record<string, unknown>[] = [];
-    let buffer = "";
-    stdin.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
-      for (let i = buffer.indexOf("\n"); i !== -1; i = buffer.indexOf("\n")) {
-        lines.push(JSON.parse(buffer.slice(0, i)) as Record<string, unknown>);
-        buffer = buffer.slice(i + 1);
-      }
+  /** A connection whose permission handler waits for each answer, over a
+   *  stdin that records each line and can fail its writes. */
+  function asked(confirm: NonNullable<AcpExtension["confirmPermissionResponse"]> = (_ticket, response) => response) {
+    const stdout = new PassThrough();
+    const lines: Record<string, any>[] = [];
+    let failure: Error | undefined;
+    const stdin = new Writable({
+      write(chunk, _encoding, callback) {
+        for (const line of chunk.toString().split("\n").filter(Boolean)) lines.push(JSON.parse(line));
+        callback(failure);
+      },
     });
+    const child = Object.assign(new EventEmitter(), { stdout, stdin }) as unknown as ChildProcessWithoutNullStreams;
     const h = handlers();
-    h.permission.mockResolvedValue({ outcome: { outcome: "selected", optionId: "allow" } });
-    const conn = connectAcp(child, h, { onWrite: vi.fn(), confirmPermissionResponse: confirm });
-    emit(ask);
-    await vi.waitFor(() => expect(lines.some((line) => line.id === "p1")).toBe(true));
-    conn.close();
-    end();
-    return { line: lines.find((line) => line.id === "p1")!, permission: h.permission };
+    const answers: ((response: unknown) => void)[] = [];
+    h.permission.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const onConfirm = vi.fn(confirm);
+    const delivered = vi.fn();
+    const conn = connectAcp(child, h, { onWrite: vi.fn(), confirmPermissionResponse: onConfirm, permissionDelivered: delivered });
+    return {
+      emit: (message: unknown) => stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...(message as object) })}\n`),
+      lines,
+      ticket: (index: number) => h.permission.mock.calls[index]![2],
+      answers,
+      confirm: onConfirm,
+      delivered,
+      conn,
+      failWrites: (error: Error) => { failure = error; },
+      close: () => {
+        conn.close();
+        stdout.end();
+      },
+    };
   }
 
-  it("writes the response the hook returns, given the request's JSON-RPC ID", async () => {
-    const confirm = vi.fn(() => ({ outcome: { outcome: "cancelled" as const } }));
-    const { line, permission } = await answered(confirm);
-    expect(permission.mock.calls[0]![2]).toBe("p1");
-    expect(confirm).toHaveBeenCalledWith("p1", { outcome: { outcome: "selected", optionId: "allow" } });
-    expect(line.result).toEqual({ outcome: { outcome: "cancelled" } });
+  it("hands each request its own ticket and confirms that ticket's answer as it is written", async () => {
+    const t = asked();
+    t.emit(ask("p1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    expect(t.ticket(0)).toEqual({ id: "p1" });
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    expect(t.confirm.mock.calls[0]![0]).toBe(t.ticket(0));
+    expect(t.delivered.mock.calls[0]).toEqual([t.ticket(0), { written: "yes", response: ALLOW }]);
+    expect(t.delivered.mock.calls[0]![0]).toBe(t.ticket(0));
+    expect(t.lines.find((line) => line.id === "p1")!.result).toEqual(ALLOW);
+    t.close();
   });
 
   it("writes cancelled when the hook throws", async () => {
-    const { line } = await answered(() => { throw new Error("no owner"); });
-    expect(line.result).toEqual({ outcome: { outcome: "cancelled" } });
+    const t = asked(() => { throw new Error("no owner"); });
+    t.emit(ask("p1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    expect(t.lines.find((line) => line.id === "p1")!.result).toEqual(CANCELLED);
+    expect(t.delivered.mock.calls[0]![1]).toEqual({ written: "yes", response: CANCELLED });
+    t.close();
   });
 
-  it("negative control: a hook that keeps the response writes it unchanged", async () => {
-    const { line } = await answered((_id, response) => response);
-    expect(line.result).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+  it("writes the response the hook returns", async () => {
+    const t = asked(() => CANCELLED as never);
+    t.emit(ask("p1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    expect(t.lines.find((line) => line.id === "p1")!.result).toEqual(CANCELLED);
+  });
+
+  it("two unanswered requests with one ID: neither is confirmed, and both are written cancelled", async () => {
+    const t = asked();
+    t.emit(ask("p1", "c1"));
+    t.emit(ask("p1", "c2"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(2));
+    expect(t.ticket(0)).not.toBe(t.ticket(1));
+    // Answered in the reverse order: each line belongs to the answer settled first.
+    t.answers[1]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(2));
+    expect(t.confirm).not.toHaveBeenCalled();
+    expect(t.lines.filter((line) => line.id === "p1").map((line) => line.result)).toEqual([CANCELLED, CANCELLED]);
+    expect(t.delivered.mock.calls.map(([ticket]) => ticket)).toEqual([t.ticket(1), t.ticket(0)]);
+    expect(t.delivered.mock.calls[0]![0]).toBe(t.ticket(1));
+    t.close();
+  });
+
+  it("negative control: two requests with distinct IDs are each confirmed with their own ticket", async () => {
+    const t = asked();
+    t.emit(ask("p1", "c1"));
+    t.emit(ask("p2", "c2"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(2));
+    t.answers[1]!(ALLOW);
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(2));
+    expect(t.lines.filter((line) => line.id === "p1" || line.id === "p2").map((line) => line.result)).toEqual([ALLOW, ALLOW]);
+    expect(new Map(t.confirm.mock.calls.map(([ticket]) => [ticket.id, ticket]))).toEqual(new Map([["p1", t.ticket(0)], ["p2", t.ticket(1)]]));
+    t.close();
+  });
+
+  it("an ID answered before it repeats is not ambiguous", async () => {
+    const t = asked();
+    t.emit(ask("p1", "c1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    t.emit(ask("p1", "c2"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(2));
+    t.answers[1]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(2));
+    expect(t.lines.filter((line) => line.id === "p1").map((line) => line.result)).toEqual([ALLOW, ALLOW]);
+    expect(t.confirm).toHaveBeenCalledTimes(2);
+    t.close();
+  });
+
+  it("a write that fails reports the answer as unknown, not written", async () => {
+    const t = asked();
+    t.emit(ask("p1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    t.failWrites(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    t.answers[0]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    expect(t.delivered.mock.calls[0]).toEqual([t.ticket(0), { written: "unknown", response: ALLOW }]);
+    await t.conn.closed;
+    expect(t.delivered).toHaveBeenCalledTimes(1);
+  });
+
+  it("a request still awaiting its answer when the connection closes is reported once, as not written", async () => {
+    const t = asked();
+    t.emit(ask("p1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    t.close();
+    await t.conn.closed;
+    expect(t.delivered.mock.calls).toEqual([[t.ticket(0), { written: "no" }]]);
+    t.answers[0]!(ALLOW);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(t.delivered).toHaveBeenCalledTimes(1);
+    expect(t.confirm).not.toHaveBeenCalled();
+  });
+
+  it("a write still pending when the connection closes is reported once, as unknown", async () => {
+    const stdout = new PassThrough();
+    let release: ((error?: Error | null) => void) | undefined;
+    const stdin = new Writable({ write(_chunk, _encoding, callback) { release = callback; } });
+    const child = Object.assign(new EventEmitter(), { stdout, stdin }) as unknown as ChildProcessWithoutNullStreams;
+    const h = handlers();
+    h.permission.mockResolvedValue(ALLOW);
+    const delivered = vi.fn();
+    const conn = connectAcp(child, h, { onWrite: vi.fn(), confirmPermissionResponse: (_ticket, response) => response, permissionDelivered: delivered });
+    stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...ask("p1") })}\n`);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    conn.close();
+    await conn.closed;
+    expect(delivered.mock.calls).toEqual([[h.permission.mock.calls[0]![2], { written: "unknown", response: ALLOW }]]);
+    release!();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(delivered).toHaveBeenCalledTimes(1);
+    stdout.end();
+  });
+
+  it("an error response is no answer, takes no answer's place, and makes a shared ID ambiguous", async () => {
+    const t = asked();
+    t.emit(ask("p1", "c1"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(1));
+    (t.answers[0] as unknown as (value: Promise<never>) => void)(Promise.reject(new Error("handler failed")));
+    await vi.waitFor(() => expect(t.lines.find((line) => line.id === "p1")).toHaveProperty("error"));
+    // A request the SDK rejects before any handler, with the ID of one awaiting its answer.
+    t.emit(ask("p2", "c2"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(2));
+    t.emit({ id: "p2", method: "session/request_permission", params: { sessionId: "s1" } });
+    await vi.waitFor(() => expect(t.lines.filter((line) => line.id === "p2" && "error" in line)).toHaveLength(1));
+    t.answers[1]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(1));
+    // The child cannot tell the two p2 apart: no selection goes out.
+    expect(t.delivered.mock.calls[0]).toEqual([t.ticket(1), { written: "yes", response: CANCELLED }]);
+    expect(t.confirm).not.toHaveBeenCalled();
+    // Negative control: a later ID with no other request is confirmed.
+    t.emit(ask("p3", "c3"));
+    await vi.waitFor(() => expect(t.answers).toHaveLength(3));
+    t.answers[2]!(ALLOW);
+    await vi.waitFor(() => expect(t.delivered).toHaveBeenCalledTimes(2));
+    expect(t.delivered.mock.calls[1]).toEqual([t.ticket(2), { written: "yes", response: ALLOW }]);
+    t.close();
+    await t.conn.closed;
+    expect(t.delivered.mock.calls[2]).toEqual([t.ticket(0), { written: "no" }]);
   });
 });

@@ -81,16 +81,127 @@ export interface AcpExtension<M extends WireMetadata = WireMetadata> {
   /**
    * Called as the response to a `session/request_permission` is written to
    * child stdin, the last point this client controls; the returned response
-   * is the one written. A throw writes `cancelled`. Takes effect with
-   * `onWrite`.
+   * is the one written. A throw writes `cancelled`. While another request
+   * with the same ID is unanswered, or was answered with an error, the child
+   * cannot tell the responses apart, so each is written `cancelled` without
+   * this call. Takes effect with `onWrite`.
    */
   confirmPermissionResponse?: (
-    id: unknown,
+    ticket: PermissionTicket,
     response: acp.RequestPermissionResponse,
   ) => acp.RequestPermissionResponse;
+  /**
+   * Reports once per ticket how its answer reached the child, at the latest
+   * when the connection closes. A throw is ignored. Takes effect with
+   * `confirmPermissionResponse`.
+   */
+  permissionDelivered?: (ticket: PermissionTicket, delivery: PermissionDelivery) => void;
 }
 
+/** One `session/request_permission` the SDK dispatched on a connection; each
+ *  dispatch gets its own, even when the child repeats an ID. */
+export interface PermissionTicket {
+  /** The JSON-RPC ID the request carried. */
+  readonly id: unknown;
+}
+
+/**
+ * How an answer reached the child: `yes` once the write of its response
+ * completed, `unknown` when that write began but did not complete, and `no`
+ * when no answer began to be written. An error response is no answer: its
+ * request ends `no` when the connection closes.
+ */
+export type PermissionDelivery =
+  | { written: "yes" | "unknown"; response: acp.RequestPermissionResponse }
+  | { written: "no" };
+
 const CANCELLED_PERMISSION: acp.RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
+
+/** The permission requests of one connection, each owned by its ticket from
+ *  dispatch until its delivery is reported. The SDK writes each response as
+ *  its handler settles, so a response line belongs to the earliest settled
+ *  ticket of its ID not yet written. */
+function permissionLedger(
+  confirm: NonNullable<AcpExtension["confirmPermissionResponse"]>,
+  delivered: AcpExtension["permissionDelivered"],
+) {
+  const unwritten = new Map<unknown, number>();
+  const settled = new Map<unknown, PermissionTicket[]>();
+  const ambiguous = new Set<unknown>();
+  const open = new Set<PermissionTicket>();
+  const writing = new Map<PermissionTicket, acp.RequestPermissionResponse>();
+  // Each ticket reaches this once: `written` needs its write and `drain`
+  // its membership, and each removes both.
+  const report = (ticket: PermissionTicket, delivery: PermissionDelivery) => {
+    open.delete(ticket);
+    writing.delete(ticket);
+    try {
+      delivered?.(ticket, delivery);
+    } catch {
+      // A report cannot change the answer.
+    }
+  };
+  return {
+    dispatch(id: unknown): PermissionTicket {
+      const count = unwritten.get(id) ?? 0;
+      if (count > 0) ambiguous.add(id);
+      unwritten.set(id, count + 1);
+      const ticket: PermissionTicket = Object.freeze({ id });
+      open.add(ticket);
+      return ticket;
+    },
+    settle(ticket: PermissionTicket) {
+      const queue = settled.get(ticket.id) ?? [];
+      queue.push(ticket);
+      settled.set(ticket.id, queue);
+    },
+    /** A response line for `id` is about to be written; returns the ticket
+     *  it answers and the answer to write, if it is a permission answer.
+     *  Only a result answers: the SDK also answers with an error a request
+     *  that never reached a handler, and one sharing the ID of an unanswered
+     *  request leaves the two indistinguishable to the child. */
+    write(id: unknown, message: Record<string, unknown>) {
+      if (!("result" in message)) {
+        if (unwritten.has(id)) ambiguous.add(id);
+        return undefined;
+      }
+      const queue = settled.get(id);
+      const ticket = queue?.shift();
+      if (ticket === undefined) return undefined;
+      if (queue!.length === 0) settled.delete(id);
+      const repeated = ambiguous.has(id);
+      const count = unwritten.get(id)! - 1;
+      if (count > 0) unwritten.set(id, count);
+      else {
+        unwritten.delete(id);
+        ambiguous.delete(id);
+      }
+      let response = CANCELLED_PERMISSION;
+      if (!repeated) {
+        try {
+          response = confirm(ticket, message.result as acp.RequestPermissionResponse);
+        } catch {
+          response = CANCELLED_PERMISSION;
+        }
+      }
+      writing.set(ticket, response);
+      return { ticket, response };
+    },
+    written(ticket: PermissionTicket, ok: boolean) {
+      const response = writing.get(ticket);
+      if (response !== undefined) report(ticket, { written: ok ? "yes" : "unknown", response });
+    },
+    /** The connection closed: every ticket not yet reported ends here. */
+    drain() {
+      for (const ticket of [...open]) {
+        const response = writing.get(ticket);
+        report(ticket, response === undefined ? { written: "no" } : { written: "unknown", response });
+      }
+    },
+  };
+}
+
+type PermissionLedger = ReturnType<typeof permissionLedger>;
 
 const observers = new Set<Observer>();
 let restoreConsole: (() => void) | undefined;
@@ -277,7 +388,7 @@ function callbackOutput<M extends WireMetadata>(
   onWrite: (result: AcpWriteResult) => void,
   onWriteStart: AcpExtension<M>["onWriteStart"],
   closeConnection: (error: Error) => void,
-  confirm?: { ids: Set<unknown>; response: NonNullable<AcpExtension<M>["confirmPermissionResponse"]> },
+  ledger?: PermissionLedger,
 ) {
   const { stdin } = child;
   let pending: ((error?: Error | null) => void) | undefined;
@@ -304,17 +415,10 @@ function callbackOutput<M extends WireMetadata>(
       // The pinned SDK encodes one complete JSON-RPC message per write.
       let msg: Record<string, unknown> & Pick<AcpWriteResult, "id"> =
         JSON.parse(new TextDecoder().decode(chunk));
-      if (confirm !== undefined && msg.method === undefined && confirm.ids.delete(msg.id) && "result" in msg) {
-        let result: acp.RequestPermissionResponse;
-        try {
-          result = confirm.response(msg.id, msg.result as acp.RequestPermissionResponse);
-        } catch {
-          result = CANCELLED_PERMISSION;
-        }
-        if (result !== msg.result) {
-          msg = { ...msg, result };
-          chunk = new TextEncoder().encode(`${JSON.stringify(msg)}\n`);
-        }
+      const answer = ledger !== undefined && msg.method === undefined ? ledger.write(msg.id, msg) : undefined;
+      if (answer !== undefined && answer.response !== msg.result) {
+        msg = { ...msg, result: answer.response };
+        chunk = new TextEncoder().encode(`${JSON.stringify(msg)}\n`);
       }
       const method = safeName(msg.method);
       const identity = {
@@ -339,6 +443,7 @@ function callbackOutput<M extends WireMetadata>(
         const finish = (error?: Error | null) => {
           if (pending !== finish) return;
           pending = undefined;
+          if (answer !== undefined) ledger!.written(answer.ticket, !error);
           try {
             onWrite({ ...identity, ok: !error });
           } catch {
@@ -367,8 +472,8 @@ export interface AcpHandlers<M extends WireMetadata = WireMetadata> {
   permission: (
     request: acp.RequestPermissionRequest,
     signal: AbortSignal,
-    /** The JSON-RPC ID the response will carry. */
-    id?: unknown,
+    /** This request's own ticket, while the extension confirms answers. */
+    ticket?: PermissionTicket,
   ) => Promise<acp.RequestPermissionResponse>;
   metadata: (metadata: M) => void;
 }
@@ -389,14 +494,13 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
   const release = filterSdkConsole(observer);
   const input = Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>;
   let output: WritableStream<Uint8Array>;
-  const permissionIds = new Set<unknown>();
-  const confirm = extension.onWrite && extension.confirmPermissionResponse
-    ? { ids: permissionIds, response: extension.confirmPermissionResponse }
+  const ledger = extension.onWrite && extension.confirmPermissionResponse
+    ? permissionLedger(extension.confirmPermissionResponse, extension.permissionDelivered)
     : undefined;
   if (extension.onWrite) {
     output = callbackOutput(child, handlers.metadata, extension.wireFields,
       extension.onWrite, extension.onWriteStart,
-      (error) => connection.close(error), confirm);
+      (error) => connection.close(error), ledger);
   } else {
     const tee = metadataTee("out", handlers.metadata, extension.wireFields);
     void tee.readable.pipeTo(Writable.toWeb(child.stdin)).catch(() => {});
@@ -421,10 +525,14 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
   }
   const connection = app
     .onRequest(acp.methods.client.session.requestPermission, (ctx) => {
-      if (confirm !== undefined) permissionIds.add(ctx.requestId);
-      return handlers.permission(ctx.params, ctx.signal, ctx.requestId);
+      const ticket = ledger?.dispatch(ctx.requestId);
+      const answer = handlers.permission(ctx.params, ctx.signal, ticket);
+      // Settled before the SDK resumes to write the response.
+      return ticket === undefined ? answer : answer.finally(() => ledger!.settle(ticket));
     })
     .connect(stream);
   void connection.closed.finally(release).catch(() => {});
+  // Registered before any caller can await `closed`, so it runs first.
+  if (ledger !== undefined) void connection.closed.finally(() => ledger.drain()).catch(() => {});
   return connection;
 }

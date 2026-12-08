@@ -285,8 +285,11 @@ export class FakeAgy extends EventEmitter {
     choices?: unknown[];
     title?: string;
     rawInput?: Record<string, unknown>;
+    /** The JSON-RPC ID to send instead of the next serial one. */
+    id?: string;
   } = {}): Promise<Record<string, unknown> | undefined> {
-    const id = `perm-${++this.#askSerial}`;
+    const serial = `perm-${++this.#askSerial}`;
+    const id = options.id ?? serial;
     const answered = new Promise<Record<string, unknown> | undefined>((resolve) => {
       const check = (): void => {
         const response = this.responses.find((message) => message.id === id);

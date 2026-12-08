@@ -4,6 +4,8 @@ import {
   connectAcp,
   type AcpWriteResult,
   type InboundLineSummary,
+  type PermissionDelivery,
+  type PermissionTicket,
 } from "@kaoiro/agent-common/dist/acp/connection.js";
 import { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
 import type { ModelSession } from "./model_selection.js";
@@ -17,9 +19,11 @@ export type AcpAgyChild = Pick<
 export interface GenerationHandlers {
   update: (notification: acp.SessionNotification) => void;
   /** `agy` asked for a permission; `signal` aborts when the SDK drops it. */
-  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal, requestId: unknown) => Promise<acp.RequestPermissionResponse>;
-  /** The answer to `requestId` is being written to `agy`; returns the one to write. */
-  confirmPermission: (requestId: unknown, response: acp.RequestPermissionResponse) => acp.RequestPermissionResponse;
+  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal, ticket: PermissionTicket | undefined) => Promise<acp.RequestPermissionResponse>;
+  /** The answer of `ticket` is being written to `agy`; returns the one to write. */
+  confirmPermission: (ticket: PermissionTicket, response: acp.RequestPermissionResponse) => acp.RequestPermissionResponse;
+  /** How the answer of `ticket` reached `agy`; once per ticket. */
+  permissionDelivered: (ticket: PermissionTicket, delivery: PermissionDelivery) => void;
   /** Each JSON-RPC write the connection attempted, with its outcome. */
   write: (result: AcpWriteResult) => void;
   /** The session/prompt line is about to be written. */
@@ -120,6 +124,7 @@ export class Generation {
       },
       onWrite: handlers.write,
       confirmPermissionResponse: handlers.confirmPermission,
+      permissionDelivered: handlers.permissionDelivered,
       // Independent of the metadata size limit, unlike `wireFields`.
       onWriteStart: (identity) => {
         if (identity.method === "session/prompt") handlers.promptAttempted();
