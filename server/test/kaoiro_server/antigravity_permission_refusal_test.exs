@@ -115,6 +115,36 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
     assert entry.next == %{revision: 0, requested: c}
   end
 
+  test "from an unknown revision-0 control, the wrapper's report for that next fails it and keeps it as next" do
+    fixture = fixture()
+    b = fixture["selections"]["b"]
+
+    unknown = %{
+      "revision" => 0,
+      "requested" => b,
+      "status" => "unknown",
+      "constraints" => @constraints,
+      "submitted" => %{"revision" => 0, "requested" => b, "execution_id" => "t0"}
+    }
+
+    report = %{
+      "revision" => 0,
+      "requested" => b,
+      "status" => "failed",
+      "constraints" => @constraints,
+      "submitted" => %{"revision" => 0, "requested" => b, "execution_id" => "t1"},
+      "reason" => "unsupported_permission_pair"
+    }
+
+    {:ok, entry} = State.observe(nil, @engine, State.sanitize_control(unknown), 0)
+    assert entry.control.status == :unknown
+    assert {:ok, entry} = observe(entry, report)
+    assert entry.control.status == :failed
+    assert entry.control.reason == "unsupported_permission_pair"
+    assert entry.control.rolled_back_to == nil
+    assert entry.next == %{revision: 0, requested: pair(b)}
+  end
+
   test "negative control: the same report with rolled_back_to falls back to C's prior next" do
     fixture = fixture()
     entry = submitted_b_and_c(fixture)

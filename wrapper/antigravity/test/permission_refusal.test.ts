@@ -208,3 +208,42 @@ describe("a launch cell agy cannot run", () => {
     expect(r.ext().permission_control).toMatchObject({ revision: 1, status: "applying" });
   });
 });
+
+describe("a revision 0 control whose status is unknown", () => {
+  const unknown = (next: PermissionConfiguration) => ({
+    version: "0",
+    next: { revision: 0, requested: next },
+    control: { revision: 0, requested: next, status: "unknown", constraints: { approval: "never", enforcement: "advisory" } },
+  }) as never;
+
+  it("with a durable next agy cannot run: the control stays unknown, and even a supported launch cell spawns nothing", async () => {
+    const r = setup(A);
+    r.test.host.applyPermissionSync(unknown(B));
+    expect(r.ext().permission_control).toMatchObject({ revision: 0, status: "unknown" });
+    await r.input("t1");
+    expect(r.test.agys).toHaveLength(0);
+    expect(r.ends[0]!.error).toEqual({ detail: UNSUPPORTED });
+    expect(r.ext().permission_control).toMatchObject({
+      revision: 0, status: "failed", reason: "unsupported_permission_pair", requested: B,
+      submitted: { revision: 0, requested: B, execution_id: "t1" },
+    });
+    expect(r.ext().permission_control).not.toHaveProperty("rolled_back_to");
+  });
+
+  it("with a supported durable next: the launch cell runs", async () => {
+    const r = setup(A);
+    r.test.host.applyPermissionSync(unknown(SUPPORTED));
+    await r.input("t1");
+    expect(r.test.agys).toHaveLength(1);
+  });
+
+  it("an explicit empty sync and an unnegotiated session both run a supported launch cell", async () => {
+    const empty = setup(A);
+    empty.test.host.applyPermissionSync({ version: "0", control: null, next: null } as never);
+    await empty.input("t1");
+    expect(empty.test.agys).toHaveLength(1);
+    const unnegotiated = setup(A, { negotiated: false });
+    await unnegotiated.input("t1");
+    expect(unnegotiated.test.agys).toHaveLength(1);
+  });
+});
