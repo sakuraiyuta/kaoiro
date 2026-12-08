@@ -243,6 +243,7 @@ describe("checkHookList (design r2 §3.4, D18)", () => {
     ["a managed PreToolUse beside the Stop", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, stop()]))],
     ["a managed PreToolUse alone", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }]))],
     ["two Stops", list(managed([stop(), stop()]))],
+    ["one action of another event", list(managed([stop({ event: "PostToolUse" })]))],
     ["another Stop command", list(managed([stop({ command: "other" })]))],
     ["another Stop timeout", list(managed([stop({ timeout_seconds: 60 })]))],
     ["a Stop with a matcher", list(managed([stop({ matcher: "*" })]))],

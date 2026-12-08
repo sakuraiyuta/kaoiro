@@ -23,6 +23,7 @@
 // Environment: FAKE_AGY_PID_FILE (write the pid), FAKE_AGY_IGNORE_TERM=1
 // (ignore SIGTERM), FAKE_AGY_SESSION (the new session's ID),
 // FAKE_AGY_PROMPT_LOG (append each prompt's blocks as one JSON line),
+// FAKE_AGY_NEW_LOG (append each session/new `_meta` as one JSON line),
 // FAKE_AGY_IGNORE_CANCEL=1 (leave session/cancel unanswered).
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -222,6 +223,7 @@ function acp() {
           const server = params.mcpServers?.[0];
           if (server !== undefined) mcp = { url: server.url, headers: Object.fromEntries(server.headers.map((h) => [h.name, h.value])) };
           if (message.method === "session/resume") sessionId = params.sessionId;
+          if (process.env.FAKE_AGY_NEW_LOG && message.method === "session/new") appendFileSync(process.env.FAKE_AGY_NEW_LOG, `${JSON.stringify(params._meta ?? null)}\n`);
           send({ id: message.id, result: { sessionId, configOptions: options() } });
           void listTools();
           break;

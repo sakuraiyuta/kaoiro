@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
-import { runAntigravityCli } from "../src/cli.js";
+import { KAOIRO_TOOL_NAMES_LINE, runAntigravityCli } from "../src/cli.js";
 import { AntigravityHost } from "../src/host.js";
 import { writeFakeAgy } from "./fake_agy_executable.js";
 
@@ -229,6 +229,20 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(output).toContain("self.agent");
     expect(item.sent.some((e) => e.type === "permission_request")).toBe(false);
     expect(item.results()[0]?.is_error).not.toBe(true);
+  });
+
+  it("appends the line naming kaoiro's tools to the persona prompt of a new session", async () => {
+    const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-meta-"));
+    const log = join(root, "new.jsonl");
+    try {
+      const item = await start({}, { FAKE_AGY_NEW_LOG: log });
+      item.options.onInstruction("ECHO hi");
+      await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
+      const meta = JSON.parse(readFileSync(log, "utf8").trim()) as { antigravity: { systemPrompt: { append: string } } };
+      expect(meta.antigravity.systemPrompt.append).toBe(`persona\n\n${KAOIRO_TOOL_NAMES_LINE}`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("launches agy with the cell's flags and sets its mode before the prompt", async () => {
