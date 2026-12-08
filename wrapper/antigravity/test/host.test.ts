@@ -399,6 +399,9 @@ describe("AntigravityHost over ACP: the Stop answer (L10)", () => {
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error!.detail).toBe("antigravity_hooks_refused:foreign_stop_hook:/elsewhere/.agents/hooks.json");
+    // Only the refusals of the cell, the tree and the mode are retired; this
+    // start failure keeps its notice (tracked apart).
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(r.test.agys).toHaveLength(0);
     r.test.extraHookGroups.length = 0;
     r.test.extraHookGroups.push({ name: "off", enabled: false, source: "/elsewhere/.agents/hooks.json", actions: [{ event: "Stop", type: "command", command: "x", timeout_seconds: 30 }] });
