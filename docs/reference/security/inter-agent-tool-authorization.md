@@ -164,9 +164,10 @@ from the server for that pair**.
   (`wrapper/antigravity/src/permission_relay.ts`) answers such an ask for a
   registered tool with `allow_once` without the operator, in every
   permission cell: no approval axis, allowed by the relay, not merely fixed
-  to `never` like Codex. `agy` 1.5.26 asks as `call_mcp_tool`, which the
-  relay does not answer as its own: in a cell that asks, the ask is rejected
-  under `never` and goes to the operator otherwise
+  to `never` like Codex. When `agy` 1.5.26 asks before one of them, the ask
+  names `call_mcp_tool`, which the relay does not answer as its own: such an
+  ask is rejected under `never` and goes to the operator otherwise. Whether
+  an ask comes depends on the cell
   ([the relay](../engines/antigravity-tools-permissions.md#the-relay)).
 - Kind does not affect the decision (query/response and request/propose share
   the whitelist). Responsibility scope from ADR-0044 F2 is not an auto-allow

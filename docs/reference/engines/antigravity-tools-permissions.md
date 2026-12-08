@@ -158,15 +158,16 @@ the parent session's ID and are relayed like the parent's (measured).
   returns `end_turn` with no reply (measured). An operator denial therefore
   ends the turn instead of returning a reason to the model.
 - The own case matches only the `mcp_kaoiro_<name>` form that `agy` 1.5.25
-  shows. `agy` 1.5.26 asks for every kaoiro tool as `call_mcp_tool`
-  ([kaoiro tools](#kaoiro-tools)), which is never own: when a supported cell
-  receives such an ask, it is rejected under `never` and relayed otherwise.
+  shows. When `agy` 1.5.26 asks before a kaoiro tool, the ask names
+  `call_mcp_tool`, which is never own: such an ask is rejected under
+  `never` and relayed otherwise. Whether an ask comes at all depends on the
+  cell ([kaoiro tools](#kaoiro-tools)).
 - `request_session_reset` and `request_peer_session_reset` keep their own
   operator approval (see [kaoiro tools](#kaoiro-tools)). Their native ask in
   the `mcp_kaoiro_<name>` form is answered as own, so the operator sees one
-  prompt. In the `call_mcp_tool` form it follows the rule above; only when
-  the relayed ask is allowed does the tool's own approval follow, a second
-  prompt.
+  prompt. An ask in the `call_mcp_tool` form follows the rule above; only
+  when the relayed ask is allowed does the tool's own approval follow, a
+  second prompt.
 - The `native_permission` lifecycle record carries the call ID, the tool
   name when the call has one, the answer and `relayed`. A request whose
   answer was decided gets one record: when its response line starts to be
@@ -454,8 +455,8 @@ turn.
 - **kaoiro tools asked as `call_mcp_tool`.** When a supported cell receives a
   kaoiro tool's ask in the `agy` 1.5.26 form, the ask is never own
   ([the relay](#the-relay)): under `workspace-write` + `never` it is
-  rejected and the turn ends, and in the other cells that ask the operator
-  answers each call. `agy` asked so in `default`, `accept-edits` and `auto`
+  rejected and the turn ends, and in the other cells the operator answers
+  each such ask. `agy` asked so in `default`, `accept-edits` and `auto`
   without `--sandbox`; under `danger-full-access` + `never` no ask arrived
   (measured once).
 - **Subagents.**
