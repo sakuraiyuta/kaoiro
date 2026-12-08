@@ -139,6 +139,21 @@ describe("an over-ceiling selection after a refused one", () => {
   });
 });
 
+describe("an older refused selection after a newer one", () => {
+  it("does not replace the newer staged refusal: capture reports the newer one", async () => {
+    const r = setup();
+    await r.test.host.setPermission({ revision: 2, requested: C });
+    r.test.host.applyPermissionSync({
+      version: "0",
+      next: { revision: 1, requested: B },
+      control: { revision: 2, requested: C, status: "pending", constraints: { approval: "never", enforcement: "advisory" } },
+    });
+    await r.input("t1");
+    expect(r.ends[0]!.error).toEqual({ detail: UNSUPPORTED });
+    expect(r.ext().permission_control).toEqual(FIXTURE.uniform);
+  });
+});
+
 describe("a synced selection agy cannot run", () => {
   it("is staged even when its control is applied; the config is not mutated, and capture reports it", async () => {
     const r = setup();

@@ -142,6 +142,21 @@ describe("the relay through the host", () => {
     expect(r.asked()).toHaveLength(0);
   });
 
+  it("cancels asks that need no operator once the stop latched: kaoiro's own tool, and a rejection under never", async () => {
+    for (const approval of ["on-request", "never"] as const) {
+      const r = setup({ approval });
+      await r.test.host.send("one", undefined, undefined, "t1");
+      const agy = await prompted(r.test);
+      agy.hold.add("session/cancel");
+      agy.toolCall("m1", "mcp_kaoiro_whoami", {});
+      agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+      await r.test.host.interrupt();
+      expect(await agy.ask("m1", "mcp_kaoiro_whoami")).toMatchObject(cancelled);
+      expect(await agy.ask("c1", "run_command")).toMatchObject(cancelled);
+      expect(r.asked()).toHaveLength(0);
+    }
+  });
+
   it("cancels a call first seen before the window opened, even once it is updated inside it", async () => {
     const r = setup();
     r.test.onSpawn = (agy) => { agy.holdWrite = "session/set_mode"; };
