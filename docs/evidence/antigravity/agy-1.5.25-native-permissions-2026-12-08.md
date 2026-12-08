@@ -208,7 +208,10 @@ registered with `agy mcp add`. 11 runs; the upper-bound cost was USD 0.20.
   T6 rewrites). The cells with `--sandbox` asked in the same form.
 - Each auto-allowed call was judged by its call ID: the request, the
   `allow_once` answer, a `native_permission` record with `allow_once` and
-  `relayed` false, no dialog, and the call completed. The traces joined
+  `relayed` false, no dialog, and the call completed. The one exception is
+  T1's `request_session_reset`: it met the first three, then failed
+  because the stand-in operator denied the tool's own approval dialog, as
+  planned. The traces joined
   lines across reads, and no run had an unreadable record or a cut line.
 - A denial ended `agy`'s turn with no reply, as before.
 - No run left a process group, a customization tree or an unhandled

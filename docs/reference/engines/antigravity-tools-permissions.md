@@ -134,7 +134,7 @@ the first that answers ends the request, and only step 7 asks the operator.
      (`agy` 1.5.26). The record names the same name, server and tool.
    - Its `rawInput` is a JSON object.
    - Its own line carried `args` equal to `rawInput`
-     ([evidence](#evidence-of-the-input-that-runs)).
+     ([evidence](#evidence-from-the-request-line)).
 5. A missing option is `cancelled`: own needs `allow_once`, reject needs
    `reject_once`, relay needs both. No other option kind is chosen.
 6. Own is answered `allow_once`; reject `reject_once`.
@@ -166,8 +166,10 @@ the parent session's ID and are relayed like the parent's (measured).
   returns `end_turn` with no reply (measured). An operator denial therefore
   ends the turn instead of returning a reason to the model.
 - The own case covers both forms in which `agy` asks before a kaoiro tool.
-  An ask that fails a condition of step 4 is rejected under `never` and
-  relayed otherwise. Whether an ask comes at all depends on the cell
+  An ask that is not own goes by the cell only once it has passed the
+  earlier steps: steps 1 to 3 cancel it first (for example a call whose
+  record names another server or tool), and step 5 cancels it when an
+  option is missing. Whether an ask comes at all depends on the cell
   ([kaoiro tools](#kaoiro-tools)).
 - `request_session_reset` and `request_peer_session_reset` keep their own
   operator approval (see [kaoiro tools](#kaoiro-tools)). Their native ask is
@@ -188,10 +190,11 @@ the parent session's ID and are relayed like the parent's (measured).
   write succeeded, that `agy` received the answer, that the tool ran or that
   the operator saw a dialog.
 
-### Evidence of the input that runs
+### Evidence from the request line
 
-`agy` sends `args` beside `rawInput` in a permission request: `args` is the
-input the tool runs with, `rawInput` the input the request shows. The ACP
+`agy` sends `args` beside `rawInput` in a permission request: `args` is
+taken as the input the tool will run with (what runs after the answer is
+not checked), `rawInput` is the input the request shows. The ACP
 SDK drops `args`, so the inbound tee hands each line to the host before the
 SDK reads it (`AcpExtension.inboundMessage`), and the generation keeps, by
 the raw JSON-RPC ID, whether `args` was absent, equal to `rawInput` or
@@ -216,8 +219,11 @@ None of these ends the input; they only keep the answer from being own.
 
 ### The relayed input
 
-The relay shows the input that runs: `args` when they differ from
-`rawInput`, otherwise `rawInput`.
+The relay shows `args` when the request's own line carried `args` that
+differ from its `rawInput`; this is the only case where the evidence shows
+a difference. It shows `rawInput` in every other case: when the two are
+equal, when the line had no `args`, and when the request has no evidence.
+In the last two the input `agy` will run was not observed.
 
 - With no mark due and no top-level name starting with `kaoiro_input`, the
   input is shown as before: its fields plus `tool_call_id`. The permission
@@ -227,10 +233,10 @@ The relay shows the input that runs: `args` when they differ from
   `tool_call_id`, and the input, when it is a JSON object, sits unchanged
   under `kaoiro_input`. A top-level name starting with `kaoiro_input` thus
   always comes from the wrapper.
-  - `kaoiro_input_mismatch`: `args` differ from `rawInput`. `kaoiro_input`
-    holds the `args` that run; `rawInput` is not shown.
-  - `kaoiro_input_unavailable`: the input is not a JSON object, so there is
-    no `kaoiro_input`.
+  - `kaoiro_input_mismatch`: the evidence shows `args` that differ from
+    `rawInput`. `kaoiro_input` holds those `args`; `rawInput` is not shown.
+  - `kaoiro_input_unavailable`: the shown input is not a JSON object, so it
+    is left out and there is no `kaoiro_input`.
   - `kaoiro_input_omitted`: `kaoiro_input` was removed because the input
     would exceed the broker's limit. `tool_call_id` stays when the rest
     fits, and is removed only when it alone keeps the input over the limit.
@@ -255,11 +261,12 @@ Step 4 also assumes that `agy` sends the input it runs as `args`, equal to
 `rawInput`. Observed on 2026-12-08
 ([asking cells](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-asking-cells-agy-1525-and-1526)):
 all 17 requests from 1.5.26 and both from 1.5.25 carried `args` equal to
-`rawInput`, in every measured cell. If
-`agy` stopped sending `args`, or sent other values, kaoiro's tools would go
-by the cell instead of being own; under a relaying cell the operator would
-see `kaoiro_input_mismatch` and the `args` that run. Measure again whenever
-`agy`'s version changes.
+`rawInput`, in every measured cell. If `agy` stopped sending `args`,
+kaoiro's tools would go by the cell instead of being own, and a relaying
+cell would show `rawInput` without a mark. If it sent other values, they
+would also go by the cell, and a relaying cell would show
+`kaoiro_input_mismatch` with those `args`. Measure again whenever `agy`'s
+version changes.
 
 ## Hooks and the hook list
 
@@ -535,9 +542,10 @@ turn.
   evidence, or whose line had no `args`, cannot show a difference: the
   operator sees `rawInput`, and the absence of `kaoiro_input_mismatch` is
   not proof that the two agree. A request whose `args` differ is never own,
-  for kaoiro's tools or any other: under `never` it is rejected and the
-  turn ends; elsewhere the operator sees the mark and the `args` that run
-  (not observed with `agy` itself). A request whose input has a top-level
+  for kaoiro's tools or any other. Once it passes the relay's earlier
+  steps, `never` rejects it and the turn ends, and a relaying cell shows
+  `kaoiro_input_mismatch` with those `args` (observed only with `args`
+  rewritten by a test harness, not sent so by `agy` itself). A request whose input has a top-level
   name starting with `kaoiro_input` is shown nested even without a mark,
   and an oversized one is marked `kaoiro_input_omitted` instead of
   `truncated`.

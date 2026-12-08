@@ -55,8 +55,9 @@ continues through `session/resume`. A permission change therefore needs
 nothing but the next start: its launch flags and mode are chosen per
 generation. `agy`'s own mode and sandbox decide each tool call. The adapter
 answers `agy`'s asks for kaoiro's own tools itself when the ask's own line
-shows that the input it runs is the one it shows, and relays the other asks
-to the operator or rejects them, by the cell
+carries `args` equal to the input it shows. An ask that passes the relay's
+earlier checks and is not own goes to the operator or is rejected, by the
+cell; the earlier checks cancel the rest
 ([the relay](../reference/engines/antigravity-tools-permissions.md#the-relay)).
 
 The cost is a start per turn, a median of 2.2 s for `session/new` and 2.7 s

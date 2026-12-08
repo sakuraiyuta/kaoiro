@@ -97,8 +97,9 @@ or relays the ask to the operator.
   minted for that process. The relay allows a registered tool's ask without
   a dialog, in the `mcp_kaoiro_*` form (`agy` 1.5.25) or the
   `call_mcp_tool` form naming server `kaoiro` (1.5.26), when the ask's own
-  line carries `args` equal to its `rawInput`; any other ask follows the
-  cell ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The host is reachable from the agent's own
+  line carries `args` equal to its `rawInput`. Any other ask follows the
+  cell once it passes the relay's earlier checks, which cancel it otherwise
+  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The host is reachable from the agent's own
   shell and exposes only tools that agent already holds, so it is not a
   privilege boundary. (Codex keeps its own unix-socket tool host and bridge.)
 - The customization tree is wrapper-owned and made anew for each
