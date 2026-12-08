@@ -522,3 +522,54 @@ it("reports no start for a message queued behind a failed write", async () => {
   ]]);
   p.stdin.destroy();
 });
+
+describe("a permission response confirmed as it is written", () => {
+  const ask = {
+    id: "p1",
+    method: "session/request_permission",
+    params: {
+      sessionId: "s1",
+      toolCall: { toolCallId: "c1" },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+    },
+  };
+
+  async function answered(confirm: NonNullable<AcpExtension["confirmPermissionResponse"]>) {
+    const { child, emit, stdin, end } = fakeChild();
+    const lines: Record<string, unknown>[] = [];
+    let buffer = "";
+    stdin.on("data", (chunk: Buffer) => {
+      buffer += chunk.toString("utf8");
+      for (let i = buffer.indexOf("\n"); i !== -1; i = buffer.indexOf("\n")) {
+        lines.push(JSON.parse(buffer.slice(0, i)) as Record<string, unknown>);
+        buffer = buffer.slice(i + 1);
+      }
+    });
+    const h = handlers();
+    h.permission.mockResolvedValue({ outcome: { outcome: "selected", optionId: "allow" } });
+    const conn = connectAcp(child, h, { onWrite: vi.fn(), confirmPermissionResponse: confirm });
+    emit(ask);
+    await vi.waitFor(() => expect(lines.some((line) => line.id === "p1")).toBe(true));
+    conn.close();
+    end();
+    return { line: lines.find((line) => line.id === "p1")!, permission: h.permission };
+  }
+
+  it("writes the response the hook returns, given the request's JSON-RPC ID", async () => {
+    const confirm = vi.fn(() => ({ outcome: { outcome: "cancelled" as const } }));
+    const { line, permission } = await answered(confirm);
+    expect(permission.mock.calls[0]![2]).toBe("p1");
+    expect(confirm).toHaveBeenCalledWith("p1", { outcome: { outcome: "selected", optionId: "allow" } });
+    expect(line.result).toEqual({ outcome: { outcome: "cancelled" } });
+  });
+
+  it("writes cancelled when the hook throws", async () => {
+    const { line } = await answered(() => { throw new Error("no owner"); });
+    expect(line.result).toEqual({ outcome: { outcome: "cancelled" } });
+  });
+
+  it("negative control: a hook that keeps the response writes it unchanged", async () => {
+    const { line } = await answered((_id, response) => response);
+    expect(line.result).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+  });
+});

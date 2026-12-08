@@ -17,7 +17,9 @@ export type AcpAgyChild = Pick<
 export interface GenerationHandlers {
   update: (notification: acp.SessionNotification) => void;
   /** `agy` asked for a permission; `signal` aborts when the SDK drops it. */
-  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal) => Promise<acp.RequestPermissionResponse>;
+  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal, requestId: unknown) => Promise<acp.RequestPermissionResponse>;
+  /** The answer to `requestId` is being written to `agy`; returns the one to write. */
+  confirmPermission: (requestId: unknown, response: acp.RequestPermissionResponse) => acp.RequestPermissionResponse;
   /** Each JSON-RPC write the connection attempted, with its outcome. */
   write: (result: AcpWriteResult) => void;
   /** The session/prompt line is about to be written. */
@@ -117,6 +119,7 @@ export class Generation {
         if (record !== undefined) handlers.inbound(record);
       },
       onWrite: handlers.write,
+      confirmPermissionResponse: handlers.confirmPermission,
       // Independent of the metadata size limit, unlike `wireFields`.
       onWriteStart: (identity) => {
         if (identity.method === "session/prompt") handlers.promptAttempted();
