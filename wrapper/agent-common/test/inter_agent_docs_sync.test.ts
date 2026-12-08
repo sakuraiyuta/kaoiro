@@ -8,8 +8,8 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // generates one from the other). What DOES need to stay in sync is the SET
 // OF CODES: a code added to only one side is exactly the drift #127's
 // review warned about (#130). This test is that sync check; it rides the
-// existing `pnpm test` step in `.github/workflows/ci.yml`'s `wrapper` job,
-// so no new CI job or script was added.
+// `rest` lane of `.github/workflows/ci.yml`'s `wrapper` job, so no new CI job
+// or script was added.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,8 @@ import {
 } from "../src/inter_agent.js";
 
 // import.meta.url anchored so this resolves the same way regardless of the
-// process cwd vitest is invoked from. CI runs `cd wrapper && pnpm test`,
-// which pnpm --filter then runs from this package's own directory
+// process cwd vitest is invoked from. CI runs `pnpm -r --filter … run test`
+// from `wrapper/`, which pnpm then runs from this package's own directory
 // (wrapper/agent-common) — a cwd-relative path happens to also resolve
 // correctly there today, but anchoring to the test file's own location
 // means it stays correct even if that invocation ever changes (issue #160

@@ -2,7 +2,7 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # CI before landing on develop
@@ -65,6 +65,13 @@ package and runs every `scripts/test/*.test.py` file serially with `python3`.
 These Python tests run outside the Node isolation guard and must keep external
 access hermetic through their own fixtures and fakes.
 
+The `wrapper` job runs the packages that `pnpm test` in `wrapper/` runs in two
+matrix lanes. `wrapper (grok)` runs `@kaoiro/grok`, and `wrapper (rest)` runs
+every other workspace package directly under `wrapper/`. The typecheck of all
+eight packages runs once, in `wrapper (grok)`, before the build; the step is
+skipped in `wrapper (rest)`. The lanes equal the local set only under the
+conditions in [adding an engine](adding-an-engine.md#workspace-build-and-release).
+
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
 single-signal teardown removes the owned clones and gate scratch (see
@@ -79,12 +86,20 @@ The implementation reviewer records this evidence for the reviewed candidate:
 - Full 40-character PR head SHA and reviewed commit SHA, with an explicit
   equality check.
 - Workflow event and overall conclusion.
-- Every job in `ci.yml` at that SHA and its conclusion, by the job names the
-  jobs API reports. The current workflow runs nine: `wrapper`, `runner`,
-  `test-isolation`, `test-isolation-node (recovery-property)`,
-  `test-isolation-node (rest)`, `python-tests`, `server`, `dashboard`, and
-  `server-image`. Each name needs exactly one `success` record. The workflow
-  file at the candidate SHA is authoritative if that list changes.
+- Every job of the approved inventory and its conclusion, by the job names the
+  jobs API reports. The inventory is ten names: `wrapper (grok)`,
+  `wrapper (rest)`, `runner`, `test-isolation`,
+  `test-isolation-node (recovery-property)`, `test-isolation-node (rest)`,
+  `python-tests`, `server`, `dashboard`, and `server-image`. Each name needs
+  exactly one `success` record. This list is the expectation, not what the
+  candidate's `ci.yml` declares: compare the run with the list as written on
+  `develop` at the candidate's base. A candidate that adds, removes, or renames
+  a job changes the list only in the same diff and only with the operator's
+  recorded approval of the new job set; the reviewer then compares with the
+  approved list.
+- For `wrapper`, the step `Typecheck all eight packages once`: `success` in
+  `wrapper (grok)` with a step number lower than that of `Run pnpm build`, and
+  `skipped` in `wrapper (rest)`, read from the same run attempt.
 - Any native check required by the change, with its target SHA and result.
 
 Check that the run belongs to the reviewed commit before accepting its result:
@@ -97,6 +112,34 @@ RUN_HEAD_SHA="$(gh run view RUN_ID --repo sakuraiyuta/kaoiro \
 test "$RUN_HEAD_SHA" = "$REVIEWED_SHA"
 ```
 
+Compare the run attempt under review with the approved inventory
+(`RUN_ID` and `ATTEMPT` identify the attempt):
+
+```sh
+ok="$(gh api "repos/sakuraiyuta/kaoiro/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" --jq '
+  (.total_count == (.jobs | length)) and
+  ([.jobs[] | [.name, .conclusion]] | sort) == ([
+    "dashboard", "python-tests", "runner", "server", "server-image",
+    "test-isolation", "test-isolation-node (recovery-property)",
+    "test-isolation-node (rest)", "wrapper (grok)", "wrapper (rest)"
+  ] | map([., "success"]) | sort)')" &&
+  test "$ok" = true
+```
+
+Exit 0 means one complete response for that attempt holds exactly the ten
+names, each once, each `success`. Any other job; a missing, duplicated, failed,
+cancelled, skipped, or running job; a truncated page; or a failed call exits
+non-zero.
+
+Read the typecheck step of the two `wrapper` lanes from the same attempt:
+
+```sh
+gh api "repos/sakuraiyuta/kaoiro/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100" --jq '
+  .jobs[] | select(.name | startswith("wrapper")) | {name, steps: [
+    .steps[] | select(.name == "Typecheck all eight packages once"
+      or .name == "Run pnpm build") | {number, name, conclusion}]}'
+```
+
 Every job must conclude `success`. A missing, queued, cancelled, skipped, or
 failed job is incomplete evidence; investigate it and obtain a successful run
 for the candidate before landing. A later commit changes the PR head SHA, so
@@ -106,7 +149,8 @@ Record the results in the review note or PR discussion, for example:
 
 | Job from `ci.yml` | Conclusion |
 | --- | --- |
-| `wrapper` | `success` |
+| `wrapper (grok)` | `success` |
+| `wrapper (rest)` | `success` |
 | `runner` | `success` |
 | `test-isolation` | `success` |
 | `test-isolation-node (recovery-property)` | `success` |
@@ -116,8 +160,7 @@ Record the results in the review note or PR discussion, for example:
 | `dashboard` | `success` |
 | `server-image` | `success` |
 
-Include the run ID and both matching SHAs with the table. If `ci.yml` adds a
-job, include it too; do not treat this example as a permanent job inventory.
+Include the run ID and both matching SHAs with the table.
 
 ## Carry evidence across the landing rebase
 
@@ -146,7 +189,7 @@ environment; `scripts/generate-icons.py:51-52` rejects other Pillow major
 versions. Ubuntu 26.04 ships Pillow 12.1.1; Noble's `python3-pil` supplies
 10.2.0. Each label pins the OS release, while image versions and kernels
 continue to change; moving a label is a deliberate change with its own CI run.
-The `wrapper` job unloads
+Each `wrapper` lane job unloads
 the image's two bwrap AppArmor profiles before the tests, because the confined
 system `bwrap` of that image orphans the codex sandbox after SIGTERM
 ([issue #949](https://github.com/sakuraiyuta/kaoiro/issues/949)); the stock

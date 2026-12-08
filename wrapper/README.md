@@ -46,8 +46,8 @@ See the [envelope contract](../docs/reference/protocol/envelope.md#envelope-v0),
 ```sh
 pnpm install    # from the repository root
 cd wrapper
-pnpm test       # runs all seven packages (vitest)
-pnpm typecheck  # runs all seven packages (tsc --noEmit)
+pnpm test       # runs every wrapper package (vitest)
+pnpm typecheck  # runs every wrapper package (tsc --noEmit)
 pnpm build      # builds dist/ in dependency order
 ```
 
@@ -61,8 +61,10 @@ for one package from that package's directory.
   that engine's package from its `dist/`
   ([ADR-0076](../docs/adr/0076-single-kaoiro-entry-point.md)).
 
-GitHub Actions runs `pnpm install`, `pnpm typecheck`, `pnpm build`, and
-`pnpm test` ([workflow](../.github/workflows/ci.yml)).
+GitHub Actions runs `pnpm install`, `pnpm build`, and the package tests in two
+lanes of the `wrapper` job (`grok`, and `rest` for the other packages);
+`pnpm typecheck` runs once, in the `grok` lane
+([workflow](../.github/workflows/ci.yml)).
 
 ## 設定(kaoiro.config.json)
 
