@@ -278,15 +278,19 @@ export class FakeAgy extends EventEmitter {
     this.#send({ method: "$/cancel_request", params: { requestId } });
   }
 
-  /** A `session/request_permission` as `agy` 1.5.25 sends it; resolves
+  /** A `session/request_permission` as `agy` sends it, with `args` equal
+   *  to `rawInput` unless `args` is given (`undefined` omits it); resolves
    *  with the host's answer, or `undefined` if the process exits first. */
   ask(callId: string, name: string | undefined, options: {
     sessionId?: string;
     choices?: unknown[];
     title?: string;
-    rawInput?: Record<string, unknown>;
+    rawInput?: unknown;
+    args?: unknown;
   } = {}): Promise<Record<string, unknown> | undefined> {
     const id = `perm-${++this.#askSerial}`;
+    const rawInput = "rawInput" in options ? options.rawInput : {};
+    const args = "args" in options ? options.args : rawInput;
     const answered = new Promise<Record<string, unknown> | undefined>((resolve) => {
       const check = (): void => {
         const response = this.responses.find((message) => message.id === id);
@@ -312,7 +316,8 @@ export class FakeAgy extends EventEmitter {
           toolCallId: callId,
           ...(name === undefined ? {} : { name }),
           title: options.title ?? name ?? "tool",
-          rawInput: options.rawInput ?? {},
+          rawInput,
+          ...(args === undefined ? {} : { args }),
         },
         options: options.choices ?? ASK_OPTIONS,
       },

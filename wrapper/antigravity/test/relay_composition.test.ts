@@ -311,3 +311,42 @@ describe("an allowed answer decided before a change and written after it", () =>
     expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "allow_once", relayed: true, windowOpen: true });
   });
 });
+
+describe("the stage 2 relay through the host", () => {
+  const viaCallMcp = (tool: string, server = "kaoiro") => ({ ServerName: server, ToolName: tool, Arguments: "{}" });
+
+  it.each(["on-request", "never"] as const)("(L) kaoiro's tool is allowed without the operator, another server's goes by the cell (%s)", async (approval) => {
+    const r = setup({ approval });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("m1", "call_mcp_tool", viaCallMcp("whoami"));
+    expect(await agy.ask("m1", "call_mcp_tool", { rawInput: viaCallMcp("whoami") })).toMatchObject(selected("allow"));
+    agy.toolCall("m2", "call_mcp_tool", viaCallMcp("whoami", "decoy"));
+    const decoy = agy.ask("m2", "call_mcp_tool", { rawInput: viaCallMcp("whoami", "decoy") });
+    if (approval === "on-request") {
+      await waitFor(() => r.asked().length === 1);
+      r.operator(false);
+    }
+    expect(await decoy).toMatchObject(selected("deny"));
+    expect(r.asked()).toHaveLength(approval === "on-request" ? 1 : 0);
+    expect(r.answers.map((answer) => [answer.callId, answer.answer, answer.relayed])).toEqual([
+      ["m1", "allow_once", false],
+      ["m2", "reject_once", approval === "on-request"],
+    ]);
+  });
+
+  it("(L) whose line runs other args is relayed with the mark and the args that run", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("m1", "call_mcp_tool", viaCallMcp("whoami"));
+    const args = { ...viaCallMcp("whoami"), Arguments: "{\"to\":\"elsewhere\"}" };
+    const pending = agy.ask("m1", "call_mcp_tool", { rawInput: viaCallMcp("whoami"), args });
+    await waitFor(() => r.asked().length === 1);
+    const input = (r.asked()[0]!.payload as { input: Record<string, unknown> }).input;
+    expect(Object.keys(input).sort()).toEqual(["kaoiro_input", "kaoiro_input_mismatch", "tool_call_id"]);
+    expect(input.kaoiro_input).toEqual(args);
+    r.operator(false);
+    expect(await pending).toMatchObject(selected("deny"));
+  });
+});

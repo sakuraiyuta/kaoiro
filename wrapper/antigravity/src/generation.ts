@@ -7,6 +7,7 @@ import {
 } from "@kaoiro/agent-common/dist/acp/connection.js";
 import { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
 import type { ModelSession } from "./model_selection.js";
+import { PermissionEvidence, type Evidence } from "./permission_evidence.js";
 
 /** The `agy acp` child as the host needs it. */
 export type AcpAgyChild = Pick<
@@ -16,8 +17,14 @@ export type AcpAgyChild = Pick<
 
 export interface GenerationHandlers {
   update: (notification: acp.SessionNotification) => void;
-  /** `agy` asked for a permission; `signal` aborts when the SDK drops it. */
-  permission: (request: acp.RequestPermissionRequest, signal: AbortSignal, requestId: unknown) => Promise<acp.RequestPermissionResponse>;
+  /** `agy` asked for a permission; `signal` aborts when the SDK drops it.
+   *  `evidence` is what the request's own line showed, if anything. */
+  permission: (
+    request: acp.RequestPermissionRequest,
+    signal: AbortSignal,
+    requestId: unknown,
+    evidence: Evidence | undefined,
+  ) => Promise<acp.RequestPermissionResponse>;
   /** The answer to `requestId` is being written to `agy`; returns the one to write. */
   confirmPermission: (requestId: unknown, response: acp.RequestPermissionResponse) => acp.RequestPermissionResponse;
   /** Each JSON-RPC write the connection attempted, with its outcome. */
@@ -109,11 +116,15 @@ export class Generation {
     child.on("error", handlers.error);
     // Diagnostics must not fill the pipe; no stderr text is forwarded.
     child.stderr.resume();
+    const evidence = new PermissionEvidence();
     this.connection = connectAcp(child as ChildProcessWithoutNullStreams, {
       update: handlers.update,
-      permission: handlers.permission,
+      // Taken before the host's first await, as the SDK hands the request over.
+      permission: (request, signal, requestId) =>
+        handlers.permission(request, signal, requestId, evidence.take(requestId, request)),
       metadata: () => {},
     }, {
+      inboundMessage: (message) => evidence.see(message),
       onInboundLine: (line) => {
         const record = inboundRecord(line);
         if (record !== undefined) handlers.inbound(record);
