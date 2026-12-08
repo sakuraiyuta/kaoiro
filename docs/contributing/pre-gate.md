@@ -116,7 +116,7 @@ code is never changed by recording.
   checks in turn and requires the matching scenario to go red.
 - `KAOIRO_PREGATE_REAL=1 node --test scripts/test/pre-gate-real.test.mjs`
   commits a defect into a scratch clone of the real repository and runs that
-  clone's gate on the new SHA. The canonical Node runner (CI job `test-isolation-node`, lane `rest`) enables all six cases under the isolation guard. Direct developer invocation remains opt-in.
+  clone's gate on the new SHA. The canonical Node runner (CI job `test-isolation-node`, lane `pre-gate-real`) enables all six cases under the isolation guard. Direct developer invocation remains opt-in.
 
 ## Real-suite fixture lifecycle
 

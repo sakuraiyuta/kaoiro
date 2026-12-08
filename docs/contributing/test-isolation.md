@@ -121,12 +121,12 @@ git fetch --no-tags --depth=1 origin "$(cat server/deploy/test-support/previous-
 This block shows the Node steps from `test-isolation` and `test-isolation-node`
 in one run, and the Python test loop from `python-tests`. Without `--lane` the
 Node runner runs every canonical entry; CI runs it once per lane with
-`--lane recovery-property`, `--lane recovery-property-2` and `--lane rest`. Local runs of `generate-icons.test.py` require Pillow
+`--lane recovery-property`, `--lane recovery-property-2`, `--lane pre-gate-real` and `--lane rest`. Local runs of `generate-icons.test.py` require Pillow
 major version 10. The checker prints each problem on stderr and one JSON line,
 {"entries":N,"problems":N}, on stdout;
 it exits 0 only with no problems. The `test-isolation` job runs the checker
 once against the real repository; the `test-isolation-node` job runs the
-canonical Node entries in three lanes on separate runners. Its self-tests cover content selection, first-import
+canonical Node entries in four lanes on separate runners. Its self-tests cover content selection, first-import
 enforcement, unsupported acquisition, canary and helper contracts,
 setupOrder, the checker CLI failure path, and CI wiring. The isolation and
 child-process-environment suites cover runtime refusals, network rules,
@@ -135,7 +135,7 @@ That runner also executes the deploy tests in lane `rest`; there is no separate
 `server-deploy` job. The lanes do not wait for the checker, so their results
 arrive even when the observation fails, and each lane fails on its own setup.
 
-The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. The lanes are declared in `check.mjs`: lane `recovery-property` runs `server/deploy/test/recovery-property.test.mjs`, lane `recovery-property-2` runs `server/deploy/test/recovery-property-2.test.mjs`, and lane `rest` runs every other canonical entry, so a new entry runs there with no edit. `checkRepository` requires every canonical entry to run in exactly one lane. The exception table is validated against all canonical entries before a lane is selected; each lane applies only its own exceptions. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions. The real pre-gate entry must report all six cases as real passing tests; retaining its obsolete exception fails with `stale exception`, and losing activation fails with `no real test ran`.
+The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. The lanes are declared in `check.mjs`: lane `recovery-property` runs `server/deploy/test/recovery-property.test.mjs`, lane `recovery-property-2` runs `server/deploy/test/recovery-property-2.test.mjs`, lane `pre-gate-real` runs `scripts/test/pre-gate-real.test.mjs`, and lane `rest` runs every other canonical entry, so a new entry runs there with no edit. `checkRepository` requires every canonical entry to run in exactly one lane. The exception table is validated against all canonical entries before a lane is selected; each lane applies only its own exceptions. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions. The real pre-gate entry must report all six cases as real passing tests; retaining its obsolete exception fails with `stale exception`, and losing activation fails with `no real test ran`.
 
 The separate `python-tests` job installs the runner's unpinned
 `python3-pil` package on `ubuntu-24.04`, then runs every
@@ -144,7 +144,7 @@ outside the Node isolation guard and must keep external access hermetic through
 its own fixtures, fakes, and loopback services. The icon generator test calls
 `/usr/bin/python3` directly.
 
-Each isolation job (`test-isolation` and the three `test-isolation-node` lanes) has a
+Each isolation job (`test-isolation` and the four `test-isolation-node` lanes) has a
 15-minute timeout. Before the lane split of
 [issue #1455](https://github.com/sakuraiyuta/kaoiro/issues/1455), the 26 most recent successful
 push-event CI runs on `develop` with a successful single `test-isolation` job,
@@ -158,7 +158,7 @@ the maximum with the budget; a separate Python job does not change this
 workload. Keep
 `PNPM_MAX_WORKERS` unset for acceptance.
 
-The workflow tests require the checker step in `test-isolation` and the lane runner step in `test-isolation-node`, each exactly in its canonical form as an item of the job's one `steps:` sequence and absent from the other job's, and the lane job's whole `strategy` block to be exactly `fail-fast: false` with the one matrix line `lane: [recovery-property, recovery-property-2, rest]`. Blank and comment lines do not end a job, its `strategy` block or its `steps` block. Only steps written in those canonical forms are recognized; other ways of invoking either script are not examined, and a multi-line quoted scalar opened by an earlier step is not interpreted. `checkRepository` requires the isolation, checker and child-process-environment test files to remain canonical entries. The runner alone discovers existing entries and does not enforce that three-file requirement. Its lower bound of one real test per file does not detect partial skips or reductions in case counts. Update the workflow tests together with `ciWiringProblems` in the checker.
+The workflow tests require the checker step in `test-isolation` and the lane runner step in `test-isolation-node`, each exactly in its canonical form as an item of the job's one `steps:` sequence and absent from the other job's, and the lane job's whole `strategy` block to be exactly `fail-fast: false` with the one matrix line `lane: [recovery-property, recovery-property-2, pre-gate-real, rest]`. Blank and comment lines do not end a job, its `strategy` block or its `steps` block. Only steps written in those canonical forms are recognized; other ways of invoking either script are not examined, and a multi-line quoted scalar opened by an earlier step is not interpreted. `checkRepository` requires the isolation, checker and child-process-environment test files to remain canonical entries. The runner alone discovers existing entries and does not enforce that three-file requirement. Its lower bound of one real test per file does not detect partial skips or reductions in case counts. Update the workflow tests together with `ciWiringProblems` in the checker.
 
 Workers preserve registered roots, inert pointers and scoped permits; they patch their own builtins before executing user code. Tests cover ordinary CJS-root loading with no outer preload, file/eval/ESM worker entries, nested workers, Node descendants and concurrent workers. Separate mutations pin each refusal and I1 (environment state), I2 (explicit startup-argument wiring), I3 (nested deduplication), and P0 (both preload routes removed). On the measured Node runtime the environment's `NODE_OPTIONS` can also preload the guard: removing I2 alone does not prove loss of protection, and P0 does not replace the individual I1/I2 tests.
 

@@ -56,11 +56,11 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation-node` job runs the canonical Node entries serially in three
-lanes, `recovery-property`, `recovery-property-2` and `rest`, and checks the
-explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`.
-Reviewers verify that each exception issue remains open and relevant; CI cannot
-verify tracker state.
+The `test-isolation-node` job runs the canonical Node entries serially in four
+lanes, `recovery-property`, `recovery-property-2`, `pre-gate-real` and `rest`,
+and checks the explicit exceptions in
+`scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
+exception issue remains open and relevant; CI cannot verify tracker state.
 The separate `python-tests` job installs the runner's unpinned `python3-pil`
 package and runs every `scripts/test/*.test.py` file serially with `python3`.
 These Python tests run outside the Node isolation guard and must keep external
@@ -79,8 +79,8 @@ runtime copies Node because a symlink resolves outside the owned bin, and its
 single-signal teardown removes the owned clones and gate scratch (see
 [fixture lifecycle](pre-gate.md#real-suite-fixture-lifecycle)). For changes to
 this integration, verify activation/obsolete-exception negative controls and
-time the `test-isolation-node (rest)` job twice; record both runs and the maximum
-against the 15-minute budget (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last; these figures predate the lane split of [issue #1455](https://github.com/sakuraiyuta/kaoiro/issues/1455)), with `PNPM_MAX_WORKERS` unset.
+time the `test-isolation-node (pre-gate-real)` job twice; record both runs and the maximum
+against the 15-minute budget (observed range 319 to 620 seconds across runs as of 2026-10-31; the 620-second maximum is run 41049746924; the 2026-11-01 baseline run 41290855615 took 688 seconds from its first step to its last; these figures predate the lane splits of [issue #1455](https://github.com/sakuraiyuta/kaoiro/issues/1455)), with `PNPM_MAX_WORKERS` unset.
 
 The implementation reviewer records this evidence for the reviewed candidate:
 
@@ -89,10 +89,11 @@ The implementation reviewer records this evidence for the reviewed candidate:
   equality check.
 - Workflow event and overall conclusion.
 - Every job of the approved inventory and its conclusion, by the job names the
-  jobs API reports. The inventory is eleven names: `wrapper (grok)`,
+  jobs API reports. The inventory is twelve names: `wrapper (grok)`,
   `wrapper (rest)`, `runner`, `test-isolation`,
   `test-isolation-node (recovery-property)`,
-  `test-isolation-node (recovery-property-2)`, `test-isolation-node (rest)`,
+  `test-isolation-node (recovery-property-2)`,
+  `test-isolation-node (pre-gate-real)`, `test-isolation-node (rest)`,
   `python-tests`, `server`, `dashboard`, and `server-image`. Each name needs
   exactly one `success` record. This list is the expectation, not what the
   candidate's `ci.yml` declares: compare the run with the list as written on
@@ -125,12 +126,13 @@ ok="$(gh api "repos/sakuraiyuta/kaoiro/actions/runs/RUN_ID/attempts/ATTEMPT/jobs
     "dashboard", "python-tests", "runner", "server", "server-image",
     "test-isolation", "test-isolation-node (recovery-property)",
     "test-isolation-node (recovery-property-2)",
+    "test-isolation-node (pre-gate-real)",
     "test-isolation-node (rest)", "wrapper (grok)", "wrapper (rest)"
   ] | map([., "success"]) | sort)')" &&
   test "$ok" = true
 ```
 
-Exit 0 means one complete response for that attempt holds exactly the eleven
+Exit 0 means one complete response for that attempt holds exactly the twelve
 names, each once, each `success`. Any other job; a missing, duplicated, failed,
 cancelled, skipped, or running job; a truncated page; or a failed call exits
 non-zero.
@@ -159,6 +161,7 @@ Record the results in the review note or PR discussion, for example:
 | `test-isolation` | `success` |
 | `test-isolation-node (recovery-property)` | `success` |
 | `test-isolation-node (recovery-property-2)` | `success` |
+| `test-isolation-node (pre-gate-real)` | `success` |
 | `test-isolation-node (rest)` | `success` |
 | `python-tests` | `success` |
 | `server` | `success` |
