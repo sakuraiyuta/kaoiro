@@ -234,14 +234,14 @@ that feature.
 
 | File | Scope | What to update |
 |---|---|---|
-| `pnpm-workspace.yaml` | Required | Add `wrapper/<engine>` as a direct child of `wrapper/`, together with the `wrapper/package.json` row below. CI's `rest` lane selects the workspace members directly under `wrapper/`, and local `pnpm test` runs the names in `wrapper/package.json`; the two stay equal only when both are updated. |
+| `pnpm-workspace.yaml` | Required | Add `wrapper/<engine>` as a direct child of `wrapper/`, together with the `wrapper/package.json` row below. CI's `grok` lane runs `@kaoiro/grok` and its `rest` lane runs the other workspace members directly under `wrapper/`; the union of the two lanes equals the packages that local `pnpm test` runs (the names in `wrapper/package.json`) only when both are updated. |
 | `wrapper/package.json` | Required | Add `--filter @kaoiro/<engine>` to `build`, `typecheck`, and `test`. |
 | `runner/package.json` | Required | Add `"@kaoiro/<engine>": "workspace:*"` to dependencies. |
 | `scripts/dev.sh` and `scripts/dogfood.sh` | Required | Add `--filter '@kaoiro/<engine>'` to the wrapper build command and add `<engine>` to the generated default `capabilities` list. |
 | `scripts/test-isolation/selection.mjs` | Required | Add `"wrapper/<engine>"` so CI's `test-isolation` job covers the package. |
 | `runner/deploy/verify-release.mjs` | Required | Add `node_modules/@kaoiro/<engine>/dist/cli.js` to `SENTINELS`. `ENTRY_PACKAGES` currently lists `@kaoiro/claude-code`, `@kaoiro/codex`, `@kaoiro/antigravity`, and `@kaoiro/grok` (`@kaoiro/muse` ships in the runner bundle and `SENTINELS` without being in `ENTRY_PACKAGES`); confirm with the director whether a new engine should be added to `ENTRY_PACKAGES`. |
 | `scripts/build-release-manifest.mjs` | Conditional | Keep `ENTRY_PACKAGES` identical to `runner/deploy/verify-release.mjs` whenever a package is added there. |
-| `.github/workflows/ci.yml` | Conditional | Update only if the engine is not a direct child of `wrapper/` (compare the packages each `wrapper` lane selects with the `wrapper/package.json` list), if `@kaoiro/grok` is renamed (the `grok` lane filter and the `!@kaoiro/grok` exclusion of the `rest` lane name it), or if the engine requires CI-specific environment or step changes. |
+| `.github/workflows/ci.yml` | Conditional | Update only if the engine is not a direct child of `wrapper/` (compare the union of the packages the two `wrapper` lanes select with the `wrapper/package.json` list), if `@kaoiro/grok` is renamed (the `grok` lane filter and the `!@kaoiro/grok` exclusion of the `rest` lane name it), or if the engine requires CI-specific environment or step changes. |
 
 #### Protocol and shared wrapper
 

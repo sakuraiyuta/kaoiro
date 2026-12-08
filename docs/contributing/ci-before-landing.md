@@ -69,8 +69,9 @@ The `wrapper` job runs the packages that `pnpm test` in `wrapper/` runs in two
 matrix lanes. `wrapper (grok)` runs `@kaoiro/grok`, and `wrapper (rest)` runs
 every other workspace package directly under `wrapper/`. The typecheck of all
 eight packages runs once, in `wrapper (grok)`, before the build; the step is
-skipped in `wrapper (rest)`. The lanes equal the local set only under the
-conditions in [adding an engine](adding-an-engine.md#workspace-build-and-release).
+skipped in `wrapper (rest)`. The union of the two lanes equals the local set
+only under the conditions in
+[adding an engine](adding-an-engine.md#workspace-build-and-release).
 
 The real pre-gate entry has no exception and must run six cases. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
