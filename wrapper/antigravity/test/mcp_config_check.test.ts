@@ -72,7 +72,7 @@ describe("checkMcpConfig (stage 2, 2.4)", () => {
   });
 
   it("does not quote the file in the reason", () => {
-    expect(check("{\"mcpServers\": secret-token")).toEqual({ kind: "unreadable", reason: "not valid JSON" });
+    expect(check("{\"mcpServers\": not-to-be-quoted")).toEqual({ kind: "unreadable", reason: "not valid JSON" });
   });
 });
 
@@ -153,11 +153,11 @@ describe("the start check through the host", () => {
   });
 
   it("S5: starts with one warning line that quotes nothing from the file", async () => {
-    const r = setup(home("{\"mcpServers\": secret-token"));
+    const r = setup(home("{\"mcpServers\": not-to-be-quoted"));
     await r.input("t1");
     expect(r.test.agys).toHaveLength(1);
     expect(r.system()).toEqual([expect.stringMatching(/could not check agy's own MCP settings .*not valid JSON/)]);
-    expect(r.system()[0]).not.toContain("secret-token");
+    expect(r.system()[0]).not.toContain("not-to-be-quoted");
   });
 
   it("with nothing injected, checks the HOME agy runs with", async () => {
