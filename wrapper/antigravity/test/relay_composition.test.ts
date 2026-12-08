@@ -150,6 +150,9 @@ describe("the relay through the host", () => {
       agy.hold.add("session/cancel");
       agy.toolCall("m1", "mcp_kaoiro_whoami", {});
       agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+      // Both calls are first seen live, before the stop latches.
+      await waitFor(() => r.states.includes("tool_running"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
       await r.test.host.interrupt();
       expect(await agy.ask("m1", "mcp_kaoiro_whoami")).toMatchObject(cancelled);
       expect(await agy.ask("c1", "run_command")).toMatchObject(cancelled);
