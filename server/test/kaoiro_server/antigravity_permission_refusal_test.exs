@@ -160,7 +160,14 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
       {:ok, entry} = State.observe(nil, @engine, State.sanitize_control(applying), 0)
 
       {:ok, 1, entry} =
-        State.submit(entry, 0, @engine, %{sandbox: "read-only", network_access: false}, @actor, @at)
+        State.submit(
+          entry,
+          0,
+          @engine,
+          %{sandbox: "read-only", network_access: false},
+          @actor,
+          @at
+        )
 
       entry
     end
@@ -179,7 +186,11 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
       omitted = %{"sandbox" => "read-only", "network_access" => false}
       assert {:ok, entry} = observe(omitted_submitted(), report("applying", omitted))
       assert entry.control.status == :applying
-      assert entry.next == %{revision: 1, requested: %{sandbox: "read-only", network_access: false}}
+
+      assert entry.next == %{
+               revision: 1,
+               requested: %{sandbox: "read-only", network_access: false}
+             }
     end
 
     test "negative control: a report that fills approval in is a policy mismatch" do
