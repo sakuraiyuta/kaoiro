@@ -212,3 +212,6 @@ export type { WorkToolHandlers } from "./work_tools.js";
 export const DEFAULT_CODEX_BACKEND = "app-server" as const;
 
 export { permissionSyncFailure, retirePermissionSyncInput } from "./permission_sync_failure.js";
+
+export { AsyncHistoryReplay } from "./async_history_replay.js";
+export type { AsyncHistoryJob, AsyncHistoryReplayOptions, AsyncHistorySnapshot } from "./async_history_replay.js";

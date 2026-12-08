@@ -1,110 +1,94 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
-import { makeLog, type WrapperConfig, type SidecarRecord } from "@kaoiro/agent-common";
+import { makeLog, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
 import { CodexHistoryReplay, type AppServerHistoryJob } from "../src/app_server_replay.js";
-import { MAX_HISTORY } from "../src/history.js";
 
 const config: WrapperConfig = { agent_id: "history", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: "ws://unused" };
-const row = (text: string, kind: "assistant" | "user" = "assistant") => makeLog(config, "idle", "T", { kind, text });
-function deferred() { let resolve!: () => void;const promise = new Promise<void>(r => { resolve = r; });return { promise, resolve }; }
-function fixture(resume = true) {
-  const events: unknown[] = [], jobs: AppServerHistoryJob[] = [];
-  let connected = true, generation = 1;
-  const readSidecar = vi.fn((): SidecarRecord[] => []), warn = vi.fn();
-  const replay = new CodexHistoryReplay({ schedule: job => jobs.push(job),
-    captureFence: () => { const captured = generation;return () => connected && captured === generation; },
-    seedState: () => events.push("state"), sessionId: () => "thread", readSidecar,
-    sendHistoryReset: id => events.push(["reset", id]), sendEnvelope: e => events.push(e),
-    sendReplayIa: id => events.push(["ia", id]), sendHistoryReplayComplete: id => events.push(["complete", id]),
-    ...(resume ? { legacyResumeSessionId: "thread" } : {}), warn });
-  const verdict = (id: string) => replay.onVerdict({ replay_required: true, replay_id: id });
-  return { replay, events, jobs, readSidecar, warn, verdict,
-    disconnect: () => { connected = false; }, rejoin: () => { generation += 1;connected = true; } };
+const row = (text: string) => makeLog(config, "idle", "T", { kind: "user", text });
+function fixture(overrides: Record<string, unknown> = {}) {
+  const jobs: AppServerHistoryJob[] = [], events: Envelope[] = [], warn = vi.fn();
+  const replay = new CodexHistoryReplay({ schedule: job => jobs.push(job), captureFence: () => () => true,
+    seedState: () => {}, sessionId: () => "session", readSidecar: () => [],
+    sendHistoryReset: () => {}, sendEnvelope: e => events.push(e), sendReplayIa: () => {},
+    sendHistoryReplayComplete: () => {}, warn, ...overrides });
+  replay.markReady();
+  return { replay, jobs, events, warn };
 }
+const message = (reason: string) => `codex history_unavailable: ${reason}; retry requires a new hydration verdict`;
+const verdict = { replay_required: true, replay_id: "r" };
 
-it.each(["full", "tail"] as const)("publishes %s in bounded display order only after readiness and asynchronous completion", async coverage => {
-  const f = fixture(), logs = [row("first"), row("last")];f.verdict("r1");expect(f.jobs).toHaveLength(0);
-  f.replay.markReady();expect(f.jobs).toHaveLength(1);const gate = deferred();
-  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage, logs }; });
-  expect(f.events).toEqual([]);gate.resolve();await job;
-  expect(f.events).toEqual(["state", ["reset", "r1"], ...logs, ["complete", "r1"]]);
-  expect(f.readSidecar).toHaveBeenCalledTimes(1);
+it("keeps the production buffer limit and warning text", async () => {
+  const f = fixture();f.replay.onVerdict(verdict);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const job = f.jobs[0]!(async () => { await gate;return { coverage: "incomplete", logs: [] }; });
+  for (let n = 0; n <= 200; n++) f.replay.sendLiveLog(row(String(n)));
+  release();await job;
+  expect(f.events).toEqual(Array.from({ length: 200 }, (_, n) => row(String(n + 1))));
+  expect(f.warn).toHaveBeenCalledTimes(1);expect(f.warn).toHaveBeenCalledWith(message("invalid_response"));
+  f.replay.onVerdict({ replay_required: true });
+  expect(f.warn).toHaveBeenLastCalledWith(message("invalid_verdict"));
 });
 
-it("leaves the projection intact on incomplete history and retries only a new modern replay id", async () => {
-  const f = fixture();f.replay.markReady();f.verdict("r1");
-  await f.jobs[0]!(async () => ({ coverage: "incomplete", reason: "invalid_response", logs: [row("partial")] }));
-  expect(f.events).toEqual([]);expect(f.readSidecar).not.toHaveBeenCalled();expect(f.warn).toHaveBeenCalledTimes(1);
-  expect(f.warn.mock.calls[0]?.[0]).toContain("history_unavailable: invalid_response");
-  f.verdict("r1");expect(f.jobs).toHaveLength(1);
-  f.rejoin();f.verdict("r2");f.verdict("r2");expect(f.jobs).toHaveLength(2);
-  await f.jobs[1]!(async () => ({ coverage: "full", logs: [row("retry")] }));
-  expect(f.events).toEqual(["state", ["reset", "r2"], row("retry"), ["complete", "r2"]]);
+it("writes the default warning with a newline", () => {
+  const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  try {
+    const f = fixture({ warn: undefined });f.replay.onVerdict({ replay_required: true });
+    expect(stderr).toHaveBeenCalledWith(`${message("invalid_verdict")}\n`);
+  } finally { stderr.mockRestore(); }
 });
 
-it("does not retry a legacy resume after incomplete history or read a fresh legacy session", async () => {
-  const f = fixture();f.replay.onVerdict(null);f.replay.markReady();
-  await f.jobs[0]!(async () => ({ coverage: "incomplete", reason: "rpc_rejected", logs: [] }));
-  f.rejoin();f.replay.onVerdict(null);expect(f.jobs).toHaveLength(1);expect(f.events).toEqual([]);
-  const fresh = fixture(false);fresh.replay.onVerdict(null);fresh.replay.markReady();expect(fresh.jobs).toHaveLength(0);
+it.each(["read", "publish", "post-fence"])("handles %s exceptions at the original boundary", async where => {
+  const error = new Error("failure");let fences = 0;
+  const f = fixture({ captureFence: () => () => {
+    fences += 1;if (where === "post-fence" && fences === 2) throw error;return true;
+  }, sendHistoryReset: () => { if (where === "publish") throw error; } });
+  f.replay.onVerdict(verdict);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const job = f.jobs[0]!(async () => { await gate;if (where === "read") throw error;return { coverage: "full", logs: [] }; });
+  f.replay.sendLiveLog(row("held"));release();
+  await expect(job).rejects.toBe(error);expect(f.warn).not.toHaveBeenCalled();
+  expect(f.events).toEqual([row("held")]);
 });
 
-it("discards an obsolete snapshot and carries user rows through the replacement replay", async () => {
-  const f = fixture(), gate = deferred();f.replay.markReady();f.verdict("old");
-  const old = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [row("obsolete")] }; });
-  f.replay.sendLiveLog(row("queued", "user"));f.replay.sendLiveLog(row("live assistant"));
-  f.rejoin();f.verdict("new");gate.resolve();await old;
-  expect(f.events).toEqual([row("live assistant")]);
-  await f.jobs[1]!(async () => ({ coverage: "full", logs: [row("current")] }));
-  expect(f.events).toEqual([row("live assistant"), "state", ["reset", "new"], row("current"), ["complete", "new"], row("queued", "user")]);
+it("does not catch an initial fence exception", async () => {
+  const error = new Error("initial");const f = fixture({ captureFence: () => () => { throw error; } });
+  f.replay.onVerdict(verdict);const read = vi.fn();
+  await expect(f.jobs[0]!(read)).rejects.toBe(error);
+  expect(read).not.toHaveBeenCalled();expect(f.warn).not.toHaveBeenCalled();
 });
 
-it("never publishes into a disconnected socket before a replacement verdict arrives", async () => {
-  const f = fixture(), gate = deferred();f.replay.markReady();f.verdict("old");
-  const old = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [row("obsolete")] }; });
-  f.replay.sendLiveLog(row("queued", "user"));f.disconnect();gate.resolve();await old;expect(f.events).toEqual([]);
-  f.rejoin();f.replay.onVerdict({ replay_required: false });expect(f.events).toEqual([row("queued", "user")]);
+it("propagates a fence exception only in finally", async () => {
+  const error = new Error("finally");let fences = 0;
+  const f = fixture({ captureFence: () => () => { if (++fences === 3) throw error;return true; } });
+  f.replay.onVerdict(verdict);
+  let release!: () => void;const gate = new Promise<void>(resolve => { release = resolve; });
+  const job = f.jobs[0]!(async () => { await gate;return { coverage: "full", logs: [] }; });
+  f.replay.sendLiveLog(row("held"));release();
+  await expect(job).rejects.toBe(error);expect(f.events).toEqual([]);
+  expect(f.warn).not.toHaveBeenCalled();
 });
 
-it("bounds only the user rows held during read and synchronous replay publication", async () => {
-  const f = fixture(), gate = deferred();f.replay.markReady();f.replay.sendLiveLog(row("before", "user"));f.verdict("r");
-  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [] }; });
-  for (let n = 0; n <= MAX_HISTORY; n++) f.replay.sendLiveLog(row(String(n), "user"));
-  expect(f.events).toEqual([row("before", "user")]);gate.resolve();await job;
-  expect(f.events).toEqual([row("before", "user"), "state", ["reset", "r"], ["complete", "r"], ...Array.from({ length: MAX_HISTORY }, (_, n) => row(String(n + 1), "user"))]);
-  f.replay.sendLiveLog(row("after", "user"));expect(f.events.at(-1)).toEqual(row("after", "user"));
+it("lets a finally fence exception override the prior failure", async () => {
+  const prior = new Error("prior"), final = new Error("finally");let fences = 0;
+  const f = fixture({ captureFence: () => () => { if (++fences === 2) throw final;return true; } });
+  f.replay.onVerdict(verdict);
+  let release!: () => void;const gate = new Promise<void>(resolve => { release = resolve; });
+  const job = f.jobs[0]!(async () => { await gate;throw prior; });
+  f.replay.sendLiveLog(row("held"));release();
+  await expect(job).rejects.toBe(final);expect(f.events).toEqual([]);
+  expect(f.warn).not.toHaveBeenCalled();
 });
 
-it("releases buffered user rows after incomplete history without a reset", async () => {
-  const f = fixture(), gate = deferred();f.replay.markReady();f.verdict("r");
-  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage: "incomplete", logs: [] }; });
-  f.replay.sendLiveLog(row("queued", "user"));gate.resolve();await job;
-  expect(f.events).toEqual([row("queued", "user")]);expect(f.warn).toHaveBeenCalledTimes(1);
-});
-
-it("coalesces obsolete requests before reading and suppresses publication after close", async () => {
-  const f = fixture();f.replay.markReady();f.verdict("old");f.verdict("new");
-  const read = vi.fn(async () => ({ coverage: "full" as const, logs: [] }));await f.jobs[0]!(read);expect(read).not.toHaveBeenCalled();
-  const gate = deferred(), job = f.jobs[1]!(async () => { await gate.promise;return { coverage: "full", logs: [] }; });
-  f.replay.sendLiveLog(row("held", "user"));f.replay.close();gate.resolve();await job;expect(f.events).toEqual([]);
-});
-
-
-it("keeps sidecar replay between transcript logs and completion", async () => {
-  const f = fixture();f.readSidecar.mockReturnValue([{ ingress_stamp: [1, 1], envelope: row("sidecar") }]);
-  f.replay.markReady();f.verdict("r");
-  await f.jobs[0]!(async () => ({ coverage: "full", logs: [row("history")] }));
-  expect(f.events).toEqual(["state", ["reset", "r"], row("history"), ["ia", "r"], ["complete", "r"]]);
-});
-
-it("does not replace an in-flight read with the same verdict", async () => {
-  const f = fixture(), gate = deferred();f.replay.markReady();f.verdict("r");
-  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [row("history")] }; });
-  f.verdict("r");gate.resolve();await job;expect(f.jobs).toHaveLength(1);
-  expect(f.events).toEqual(["state", ["reset", "r"], row("history"), ["complete", "r"]]);
-});
-
-it("rejects a replay request without an id without reading or resetting", () => {
-  const f = fixture();f.replay.markReady();f.replay.onVerdict({ replay_required: true });
-  expect(f.jobs).toHaveLength(0);expect(f.events).toEqual([]);expect(f.warn).toHaveBeenCalledTimes(1);
+it("preserves a throwing incomplete warning", async () => {
+  const error = new Error("warning");const warn = vi.fn((text: string) => {
+    if (text === message("invalid_response")) throw error;
+  });
+  const f = fixture({ warn });f.replay.onVerdict(verdict);
+  let release!: () => void;const gate = new Promise<void>(resolve => { release = resolve; });
+  const job = f.jobs[0]!(async () => { await gate;return { coverage: "incomplete", logs: [] }; });
+  f.replay.sendLiveLog(row("held"));release();
+  await expect(job).rejects.toBe(error);expect(warn).toHaveBeenCalledTimes(1);
+  expect(f.events).toEqual([row("held")]);
 });
