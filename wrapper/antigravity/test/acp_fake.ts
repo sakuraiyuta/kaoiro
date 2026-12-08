@@ -4,6 +4,11 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import type { WrapperConfig } from "@kaoiro/agent-common";
 import { askGate, type HookDecision } from "../src/hook_client.js";
+
+export const ASK_OPTIONS = [
+  { optionId: "allow", name: "Allow", kind: "allow_once" },
+  { optionId: "deny", name: "Deny", kind: "reject_once" },
+];
 import { AntigravityHost, type AntigravityHostOptions, type GateProbe, type SpawnedAgy } from "../src/host.js";
 
 /** Scripted stand-in for one `agy acp` process: answers the ACP requests the
@@ -24,6 +29,8 @@ export class FakeAgy extends EventEmitter {
   readonly failRequest = new Map<string, { code: number; message: string }>();
   readonly signals: NodeJS.Signals[] = [];
   sessionId = "session-1";
+  /** Each `session/set_mode` this process accepted, in order. */
+  readonly modes: string[] = [];
   config = new Map<string, string>([["model", "gemini-4-carbon"], ["thought_level", "medium"]]);
   models = ["gemini-4-carbon", "gemini-4-neon", "gemini-3.8-flash"];
   levels = ["low", "medium", "high"];
@@ -134,6 +141,7 @@ export class FakeAgy extends EventEmitter {
   async #receive(message: Record<string, unknown>): Promise<void> {
     if (message.method === undefined) {
       this.responses.push(message);
+      this.emit("response", message);
       return;
     }
     const method = String(message.method);
@@ -187,6 +195,10 @@ export class FakeAgy extends EventEmitter {
         this.#send({ id, result: { configOptions: this.#options() } });
         return;
       }
+      case "session/set_mode":
+        this.modes.push(String(params.modeId));
+        this.#send({ id, result: {} });
+        return;
       case "session/prompt":
         this.#promptId = id as number | string;
         this.emit("prompt", params);
@@ -244,15 +256,58 @@ export class FakeAgy extends EventEmitter {
     this.#send({ id, method, params });
   }
 
-  requestPermission(): void {
-    this.#send({ id: "perm-1", method: "session/request_permission", params: { sessionId: this.sessionId, toolCall: { toolCallId: "x" }, options: [] } });
+  #askSerial = 0;
+
+  /** The JSON-RPC ID of the latest `ask`. */
+  get lastAskId(): string {
+    return `perm-${this.#askSerial}`;
   }
 
-  /** A PreToolUse hook through the production hook client. */
-  preToolUse(callId: string, name: string, args: Record<string, unknown>, conversationId = this.sessionId): Promise<HookDecision> {
-    return askGate(this.env.KAOIRO_GATE_SOCKET!, this.env.KAOIRO_GATE_NONCE!, {
-      hookEventName: "PreToolUse", conversationId, stepIdx: 1, toolCall: { id: callId, name, args },
-    }, 2_000);
+  /** Withdraws a request this process sent, as `$/cancel_request` does. */
+  cancelRequest(requestId: string): void {
+    this.#send({ method: "$/cancel_request", params: { requestId } });
+  }
+
+  /** A `session/request_permission` as `agy` 1.5.25 sends it; resolves
+   *  with the host's answer, or `undefined` if the process exits first. */
+  ask(callId: string, name: string | undefined, options: {
+    sessionId?: string;
+    choices?: unknown[];
+    title?: string;
+    rawInput?: Record<string, unknown>;
+  } = {}): Promise<Record<string, unknown> | undefined> {
+    const id = `perm-${++this.#askSerial}`;
+    const answered = new Promise<Record<string, unknown> | undefined>((resolve) => {
+      const check = (): void => {
+        const response = this.responses.find((message) => message.id === id);
+        if (response !== undefined) {
+          this.off("response", check);
+          this.off("exit", gone);
+          resolve(response);
+        }
+      };
+      const gone = (): void => {
+        this.off("response", check);
+        resolve(undefined);
+      };
+      this.on("response", check);
+      this.once("exit", gone);
+    });
+    this.#send({
+      id,
+      method: "session/request_permission",
+      params: {
+        sessionId: options.sessionId ?? this.sessionId,
+        toolCall: {
+          toolCallId: callId,
+          ...(name === undefined ? {} : { name }),
+          title: options.title ?? name ?? "tool",
+          rawInput: options.rawInput ?? {},
+        },
+        options: options.choices ?? ASK_OPTIONS,
+      },
+    });
+    return answered;
   }
 
   stop(fullyIdle: boolean, conversationId = this.sessionId, terminationReason = "NO_TOOL_CALL"): Promise<HookDecision> {

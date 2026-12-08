@@ -1,5 +1,18 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -57,10 +70,10 @@ describe("sweepStaleCustomizationDirs", () => {
 describe("CustomizationDir", () => {
   const nodeArgs = ["--require", "/tmp/my 'dir'/preload.cjs"];
   const entryPath = "/opt/kaoiro 'v2' app/dist/kaoiro.js";
+  const scratch = (): string => mkdtempSync(join(tmpdir(), "agy-tree-test-"));
 
-  it("writes exactly the managed PreToolUse and Stop hooks, quoting the command, and nothing else", async () => {
-    const { readdirSync, readFileSync } = await import("node:fs");
-    const { CustomizationDir, HOOK_TIMEOUT_SECONDS, STOP_HOOK_TIMEOUT_SECONDS } = await import("../src/customization.js");
+  it("writes exactly the managed Stop hook, quoting the command, and an owner file without guard delegation", async () => {
+    const { CustomizationDir, STOP_HOOK_TIMEOUT_SECONDS } = await import("../src/customization.js");
     const { antigravitySubcommandPrefix, shellSingleQuote } = await import("../src/subcommand.js");
     expect(shellSingleQuote("/plain/kaoiro.js")).toBe("'/plain/kaoiro.js'");
     expect(shellSingleQuote("/path with space/it's/kaoiro.js")).toBe("'/path with space/it'\\''s/kaoiro.js'");
@@ -68,129 +81,187 @@ describe("CustomizationDir", () => {
     try {
       const hookCmd = antigravitySubcommandPrefix({ nodePath: "/usr/bin/node", nodeArgs, entryPath, subcommand: "hook" });
       expect(hookCmd).toBe("/usr/bin/node '--require' '/tmp/my '\\''dir'\\''/preload.cjs' '/opt/kaoiro '\\''v2'\\'' app/dist/kaoiro.js' wrapper antigravity hook");
-      expect(JSON.parse(readFileSync(join(dir.path, ".agents", "hooks.json"), "utf8"))).toEqual({
-        hooks: {
-          PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: hookCmd, timeout: HOOK_TIMEOUT_SECONDS }] }],
-          Stop: [{ type: "command", command: hookCmd, timeout: STOP_HOOK_TIMEOUT_SECONDS }],
-        },
+      expect(dir.command).toBe(hookCmd);
+      expect(dir.hooksPath).toBe(join(dir.path, ".agents", "hooks.json"));
+      expect(JSON.parse(readFileSync(dir.hooksPath, "utf8"))).toEqual({
+        hooks: { Stop: [{ type: "command", command: hookCmd, timeout: STOP_HOOK_TIMEOUT_SECONDS }] },
       });
       expect(STOP_HOOK_TIMEOUT_SECONDS).toBe(30);
       expect(readdirSync(join(dir.path, ".agents"))).toEqual(["hooks.json"]);
+      expect(lstatSync(dir.path).mode & 0o777).toBe(0o700);
+      const owner = JSON.parse(readFileSync(join(dir.path, ".kaoiro-owner.json"), "utf8")) as Record<string, unknown>;
+      expect(owner).toEqual({ namespace: CUSTOMIZATION_OWNER_NAMESPACE, uid: process.getuid?.(), pid: process.pid });
     } finally {
       dir.close();
     }
   });
 
-  it("verify() reports a changed hooks.json, and rewrite() restores it", async () => {
+  it("each create makes a new root", async () => {
+    const { CustomizationDir } = await import("../src/customization.js");
+    const first = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
+    const second = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
+    try {
+      expect(second.path).not.toBe(first.path);
+    } finally {
+      first.close();
+      second.close();
+    }
+  });
+
+  it("a create that cannot write fails, and leaves nothing of its own behind", async () => {
+    const { CustomizationDir } = await import("../src/customization.js");
+    const base = scratch();
+    try {
+      chmodSync(base, 0o500);
+      expect(() => CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" }, base)).toThrow();
+      chmodSync(base, 0o700);
+      expect(readdirSync(base)).toEqual([]);
+    } finally {
+      chmodSync(base, 0o700);
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("verify() reports a changed or removed hooks.json", async () => {
     const { CustomizationDir } = await import("../src/customization.js");
     const dir = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
     try {
       expect(dir.verify()).toBe(true);
-      writeFileSync(join(dir.path, ".agents", "hooks.json"), "{}\n");
+      writeFileSync(dir.hooksPath, "{}\n");
       expect(dir.verify()).toBe(false);
-      dir.rewrite();
-      expect(dir.verify()).toBe(true);
-      rmSync(join(dir.path, ".agents", "hooks.json"));
+      rmSync(dir.hooksPath);
       expect(dir.verify()).toBe(false);
     } finally {
       dir.close();
     }
   });
+
+  it("verify() follows no link: an identical hooks.json behind a symlinked .agents or file does not pass", async () => {
+    const { CustomizationDir } = await import("../src/customization.js");
+    const outside = scratch();
+    for (const swap of ["agents", "file"] as const) {
+      const dir = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
+      try {
+        const original = readFileSync(dir.hooksPath);
+        const copy = join(outside, `${swap}-copy`);
+        mkdirSync(copy);
+        writeFileSync(join(copy, "hooks.json"), original);
+        if (swap === "agents") {
+          rmSync(join(dir.path, ".agents"), { recursive: true });
+          symlinkSync(copy, join(dir.path, ".agents"));
+        } else {
+          rmSync(dir.hooksPath);
+          symlinkSync(join(copy, "hooks.json"), dir.hooksPath);
+        }
+        expect(readFileSync(dir.hooksPath)).toEqual(original);
+        expect(dir.verify()).toBe(false);
+      } finally {
+        dir.close();
+      }
+    }
+    // Closing removed the links, not what they pointed to.
+    expect(readFileSync(join(outside, "agents-copy", "hooks.json"), "utf8")).toContain("Stop");
+    expect(readFileSync(join(outside, "file-copy", "hooks.json"), "utf8")).toContain("Stop");
+    rmSync(outside, { recursive: true, force: true });
+  });
+
+  it("close() removes its own root and leaves an outside sentinel byte for byte", async () => {
+    const { CustomizationDir } = await import("../src/customization.js");
+    const outside = scratch();
+    const sentinel = join(outside, "sentinel.txt");
+    writeFileSync(sentinel, "keep me\n");
+    const dir = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
+    symlinkSync(outside, join(dir.path, "link-out"));
+    symlinkSync(outside, join(dir.path, ".agents", "nested-link"));
+    try {
+      expect(dir.close()).toBe(true);
+      expect(existsSync(dir.path)).toBe(false);
+      expect(readFileSync(sentinel, "utf8")).toBe("keep me\n");
+      expect(readdirSync(outside)).toEqual(["sentinel.txt"]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("a root swapped for another directory of the same uid, or for a symlink, is neither verified nor removed", async () => {
+    const { CustomizationDir } = await import("../src/customization.js");
+    const outside = scratch();
+    const sentinel = join(outside, "sentinel.txt");
+    writeFileSync(sentinel, "keep me\n");
+    for (const swap of ["directory", "symlink"] as const) {
+      const dir = CustomizationDir.create({ nodePath: "/usr/bin/node", entryPath: "/k.js" });
+      const moved = `${dir.path}-moved`;
+      renameSync(dir.path, moved);
+      try {
+        if (swap === "directory") {
+          // Same path, same uid, same content: only the identity differs.
+          cpSync(moved, dir.path, { recursive: true });
+        } else {
+          symlinkSync(outside, dir.path);
+        }
+        expect(dir.sameRoot()).toBe(false);
+        expect(dir.verify()).toBe(false);
+        expect(dir.close()).toBe(false);
+        expect(lstatSync(dir.path).isSymbolicLink() || lstatSync(dir.path).isDirectory()).toBe(true);
+        expect(readFileSync(sentinel, "utf8")).toBe("keep me\n");
+      } finally {
+        rmSync(dir.path, { recursive: true, force: true });
+        rmSync(moved, { recursive: true, force: true });
+      }
+    }
+    expect(readdirSync(outside)).toEqual(["sentinel.txt"]);
+    rmSync(outside, { recursive: true, force: true });
+  });
 });
 
-describe("checkHookList (design 4.3 item 1, D18)", () => {
+describe("checkHookList (design r2 §3.4, D18)", () => {
   const source = "/c/.agents/hooks.json";
   const command = "node kaoiro.js wrapper antigravity hook";
+  const stop = (extra: Record<string, unknown> = {}) => ({ event: "Stop", type: "command", command, timeout_seconds: 30, ...extra });
   const managed = (actions?: unknown[], extra: Record<string, unknown> = {}) => ({
-    name: "hooks", enabled: true, source,
-    actions: actions ?? [
-      { event: "PreToolUse", matcher: "*", type: "command", command, timeout_seconds: 3600 },
-      { event: "Stop", type: "command", command, timeout_seconds: 30 },
-    ],
-    ...extra,
+    name: "hooks", enabled: true, source, actions: actions ?? [stop()], ...extra,
   });
   const list = (...groups: unknown[]) => ({ command: { name: "hooks", data: { hooks: groups } } });
 
-  it("accepts exactly the two managed registrations, with disabled or non-Stop groups elsewhere", async () => {
+  it("accepts exactly the managed Stop, beside disabled groups and any foreign PreToolUse", async () => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList(list(managed()), { source, command, guards: [] })).toEqual({ ok: true });
+    expect(checkHookList(list(managed()), { source, command })).toEqual({ ok: true });
     expect(checkHookList(list(
       managed(),
       { name: "off", enabled: false, source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x" }] },
       { name: "pre", enabled: true, source: "/g/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", type: "command", command: "/g/y" }] },
-      { name: "pre-off", enabled: false, source: "/g/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", type: "command", command: "z" }] },
-    ), { source, command, guards: ["/g/y"] })).toEqual({ ok: true });
-  });
-
-  describe("foreign PreToolUse handlers (issue #1427)", () => {
-    const guard = "/opt/guards/pre-tool-use.sh";
-    const group = (actions: unknown[], extra: Record<string, unknown> = {}) =>
-      ({ name: "operator", enabled: true, source: "/h/hooks.json", actions, ...extra });
-    const pre = (extra: Record<string, unknown> = {}) =>
-      ({ event: "PreToolUse", matcher: "run_command", type: "command", command: guard, timeout_seconds: 10, ...extra });
-
-    it("checks only PreToolUse: a matching guard beside other events is accepted", async () => {
-      const { checkHookList } = await import("../src/customization.js");
-      const other = [{ event: "SessionStart", type: "command", command: "/opt/profile.sh" }, { event: "PreInvocation", type: "command" }];
-      expect(checkHookList(list(managed(), group([...other, pre()])), { source, command, guards: [guard] })).toEqual({ ok: true });
-      expect(checkHookList(list(managed(), group(other)), { source, command, guards: [] })).toEqual({ ok: true });
-    });
-
-    it.each([
-      ["a different command", pre({ command: "/opt/guards/other.sh" })],
-      ["an extra argument", pre({ command: `${guard} --x` })],
-      ["trailing whitespace", pre({ command: `${guard} ` })],
-      ["another path to the same file", pre({ command: "/opt/guards/../guards/pre-tool-use.sh" })],
-      ["no command", pre({ command: undefined })],
-      ["a type other than command", pre({ type: "prompt" })],
-    ])("refuses %s, and names the file", async (_label, action) => {
-      const { checkHookList } = await import("../src/customization.js");
-      for (const enabled of [true, undefined]) {
-        const foreign: Record<string, unknown> = group([action]);
-        if (enabled === undefined) delete foreign.enabled;
-        expect(checkHookList(list(managed(), foreign), { source, command, guards: [guard] }))
-          .toEqual({ ok: false, reason: "foreign_pre_tool_use:/h/hooks.json" });
-      }
-    });
-
-    it("refuses any foreign PreToolUse when no guard is configured", async () => {
-      const { checkHookList } = await import("../src/customization.js");
-      expect(checkHookList(list(managed(), group([pre()])), { source, command, guards: [] }))
-        .toEqual({ ok: false, reason: "foreign_pre_tool_use:/h/hooks.json" });
-    });
+      { name: "planted", source: "/w/.agents/hooks.json", actions: [{ event: "PreToolUse", matcher: "*", type: "command", command: "/w/deny-all" }] },
+    ), { source, command })).toEqual({ ok: true });
   });
 
   it.each([
     ["no managed group", list()],
     ["two managed groups", list(managed(), managed())],
     ["the managed group disabled", list(managed(undefined, { enabled: false }))],
-    ["Stop missing", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }]))],
-    ["PreToolUse missing", list(managed([{ event: "Stop", command, timeout_seconds: 30 }]))],
-    ["a third action", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, { event: "Stop", command, timeout_seconds: 30 }, { event: "Stop", command, timeout_seconds: 30 }]))],
-    ["two PreToolUse", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, { event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }]))],
-    ["another matcher", list(managed([{ event: "PreToolUse", matcher: "run_command", command, timeout_seconds: 3600 }, { event: "Stop", command, timeout_seconds: 30 }]))],
-    ["another PreToolUse command", list(managed([{ event: "PreToolUse", matcher: "*", command: "other", timeout_seconds: 3600 }, { event: "Stop", command, timeout_seconds: 30 }]))],
-    ["another PreToolUse timeout", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 60 }, { event: "Stop", command, timeout_seconds: 30 }]))],
-    ["another Stop command", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, { event: "Stop", command: "other", timeout_seconds: 30 }]))],
-    ["another Stop timeout", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, { event: "Stop", command, timeout_seconds: 60 }]))],
-    ["a Stop with a matcher", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, { event: "Stop", matcher: "*", command, timeout_seconds: 30 }]))],
-    ["an action that is not an object", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, "Stop"]))],
+    ["no action", list(managed([]))],
+    ["a managed PreToolUse beside the Stop", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }, stop()]))],
+    ["a managed PreToolUse alone", list(managed([{ event: "PreToolUse", matcher: "*", command, timeout_seconds: 3600 }]))],
+    ["two Stops", list(managed([stop(), stop()]))],
+    ["another Stop command", list(managed([stop({ command: "other" })]))],
+    ["another Stop timeout", list(managed([stop({ timeout_seconds: 60 })]))],
+    ["a Stop with a matcher", list(managed([stop({ matcher: "*" })]))],
+    ["an action that is not an object", list(managed(["Stop"]))],
   ])("refuses %s", async (_label, value) => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList(value, { source, command, guards: [] })).toEqual({ ok: false, reason: "registration_mismatch" });
+    expect(checkHookList(value, { source, command })).toEqual({ ok: false, reason: "registration_mismatch" });
   });
 
   it("refuses another enabled Stop anywhere and names its file", async () => {
     const { checkHookList } = await import("../src/customization.js");
     for (const enabled of [true, undefined]) {
-      expect(checkHookList(list(managed(), { name: "foreign", ...(enabled === undefined ? {} : { enabled }), source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x", timeout_seconds: 30 }] }), { source, command, guards: [] }))
+      expect(checkHookList(list(managed(), { name: "foreign", ...(enabled === undefined ? {} : { enabled }), source: "/w/.agents/hooks.json", actions: [{ event: "Stop", command: "x", timeout_seconds: 30 }] }), { source, command }))
         .toEqual({ ok: false, reason: "foreign_stop_hook:/w/.agents/hooks.json" });
     }
   });
 
   it("finds the groups wherever the list nests them", async () => {
     const { checkHookList } = await import("../src/customization.js");
-    expect(checkHookList({ a: [{ b: list(managed()) }] }, { source, command, guards: [] })).toEqual({ ok: true });
-    expect(checkHookList(null, { source, command, guards: [] })).toEqual({ ok: false, reason: "registration_mismatch" });
+    expect(checkHookList({ a: [{ b: list(managed()) }] }, { source, command })).toEqual({ ok: true });
+    expect(checkHookList(null, { source, command })).toEqual({ ok: false, reason: "registration_mismatch" });
   });
 });

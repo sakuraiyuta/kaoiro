@@ -32,7 +32,6 @@ import {
 } from "./behaviour-settings.js";
 import { ConfigError } from "./config-error.js";
 import type {
-  AntigravityPreToolUseGuard,
   EngineCatalogEntry,
   EngineKind,
   EngineModelInfo,
@@ -132,9 +131,6 @@ export interface AntigravityConfig extends AntigravityBehaviourConfig {
   auth?: AntigravityAuth;
   cli_path?: string;
   probe_timeout_ms?: number;
-  /** Operator guards kaoiro's hook runs (issue #1427); relayed as
-   *  `WrapperConfig.antigravity_pre_tool_use_guards`. */
-  pre_tool_use_guards?: AntigravityPreToolUseGuard[];
   /** Operator-declared models to add to the resolved catalog, on top of
    *  whatever the register-time `agy models` probe already returns (issue
    *  #292 part A for this engine, phase-34 Stage B6) — the same mechanism
@@ -541,14 +537,20 @@ export function parseRunnerConfig(raw: unknown): RunnerConfig {
       antigravity.probe_timeout_ms = timeout;
     }
     if (raw.antigravity.pre_tool_use_guards !== undefined) {
+      // Still validated so an existing file keeps loading as before, but
+      // ignored: `agy` decides tool calls itself (issue #1461).
       try {
-        antigravity.pre_tool_use_guards = parsePreToolUseGuards(
+        parsePreToolUseGuards(
           raw.antigravity.pre_tool_use_guards,
           "antigravity.pre_tool_use_guards",
         );
       } catch (error) {
         throw new ConfigError(error instanceof Error ? error.message : String(error));
       }
+      process.stderr.write(
+        "runner: warn — `antigravity.pre_tool_use_guards` in runner.config.json is ignored: " +
+          "Antigravity now decides tool calls with its own mode and sandbox (issue #1461).\n",
+      );
     }
     if (raw.antigravity.extra_models !== undefined) {
       antigravity.extra_models = parseExtraModels(

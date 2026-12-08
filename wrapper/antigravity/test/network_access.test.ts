@@ -1,16 +1,13 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
-import { effectiveNetworkAccess as codexEffectiveNetworkAccess } from "../../codex/src/network_access.js";
 import { effectiveNetworkAccess } from "../src/network_access.js";
 
 describe("effectiveNetworkAccess", () => {
-  it("Codexと全sandbox/toggle組合せで同値", () => {
-    for (const sandbox of ["danger-full-access", "read-only", "workspace-write"] as const) {
-      for (const configuredNetworkAccess of [false, true]) {
-        expect(effectiveNetworkAccess(sandbox, configuredNetworkAccess)).toBe(
-          codexEffectiveNetworkAccess(sandbox, configuredNetworkAccess),
-        );
-      }
+  it("reports network only for danger-full-access, whatever the toggle says", () => {
+    for (const configuredNetworkAccess of [false, true]) {
+      expect(effectiveNetworkAccess("danger-full-access", configuredNetworkAccess)).toBe(true);
+      expect(effectiveNetworkAccess("workspace-write", configuredNetworkAccess)).toBe(false);
+      expect(effectiveNetworkAccess("read-only", configuredNetworkAccess)).toBe(false);
     }
   });
 });

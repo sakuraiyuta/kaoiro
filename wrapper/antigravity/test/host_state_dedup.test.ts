@@ -59,7 +59,6 @@ describe("AntigravityHost state_change deduplication (issue #632)", () => {
       agy.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: `t-${i}` } });
     }
     agy.toolCall("call-1", "read_file", { Path: "/tmp/a" });
-    await agy.preToolUse("call-1", "read_file", { Path: "/tmp/a" });
     agy.toolDone("call-1", "read_file", { Path: "/tmp/a" }, "completed");
     for (let i = 0; i < 5; i += 1) agy.message(`w-${i} `);
     agy.respond("end_turn");

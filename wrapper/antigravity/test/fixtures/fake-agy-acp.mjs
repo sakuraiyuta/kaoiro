@@ -2,16 +2,16 @@
 // `acp` speaks ACP over stdio. A prompt's text picks what happens:
 //   BLOCK            hold the prompt until session/cancel or a signal
 //   EXIT             exit without answering
-//   TOOL <name> <json>   a tool call that goes through the real PreToolUse
-//                    hook command of the customization directory, then ends
-//                    completed (allow) or failed (deny)
-//   UNHOOKED <name> [ms] a tool call that completes without a hook (gate
-//                    fault), after an optional delay
-//   KAOIRO <tool> <json> a kaoiro tool call through the hook and the MCP host
+//   TOOL <name> <json>   a tool call that asks session/request_permission,
+//                    then ends completed (allow_once) or failed (otherwise)
+//   UNHOOKED <name> [ms] a tool call that completes without asking, after an
+//                    optional delay
+//   KAOIRO <tool> <json> a kaoiro tool call that asks, then runs through the
+//                    MCP host when allowed
 //   HOLDSTOP         ask the Stop hook while a background task runs
-//   HANGTOOL <name> <json> a hooked tool that never ends, with a message
-//                    chunk every 100 ms until the prompt is cancelled
-//   RELEASED         a hooked manage_task that ends 100 ms after its hook;
+//   HANGTOOL <name> <json> a tool that never ends, with a message chunk
+//                    every 100 ms until the prompt is cancelled
+//   RELEASED         a manage_task that ends 100 ms after it starts;
 //                    chunks every 100 ms; the reply "finished after the
 //                    deadline" KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS (default
 //                    1000) + 600 ms after the tool call
@@ -61,10 +61,9 @@ function listHooks() {
   process.stdout.write(JSON.stringify({ conversation_id: "", status: "SUCCESS", command: { name: "hooks", data: { hooks: groups } } }));
 }
 
-function runHook(event, payload) {
+function runStopHook(payload) {
   const dir = addDirs().find((candidate) => hooksOf(candidate) !== undefined);
-  const hooks = dir === undefined ? undefined : hooksOf(dir);
-  const command = event === "Stop" ? hooks?.Stop?.[0]?.command : hooks?.PreToolUse?.[0]?.hooks?.[0]?.command;
+  const command = (dir === undefined ? undefined : hooksOf(dir))?.Stop?.[0]?.command;
   if (command === undefined) return Promise.resolve(undefined);
   return new Promise((resolve) => {
     const child = spawn("/bin/sh", ["-c", command], { stdio: ["pipe", "pipe", "ignore"] });
@@ -74,7 +73,7 @@ function runHook(event, payload) {
     child.on("close", () => {
       try { resolve(JSON.parse(out)); } catch { resolve(undefined); }
     });
-    child.stdin.end(JSON.stringify({ hookEventName: event, ...payload }));
+    child.stdin.end(JSON.stringify({ hookEventName: "Stop", ...payload }));
   });
 }
 
@@ -91,6 +90,8 @@ function acp() {
   let mcp;
   let prompt;
   let calls = 0;
+  let asks = 0;
+  const answers = new Map();
   const cancelled = [];
   const current = { model: "fixture-model", thought_level: "medium" };
   const offered = { model: ["fixture-model"], thought_level: ["low", "medium", "high"] };
@@ -115,16 +116,32 @@ function acp() {
     headers: { ...mcp.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: input } }),
   }).then((response) => response.text()).catch(() => "");
+  /** Asks as agy 1.5.25 does and resolves with the client's outcome. */
+  const ask = (callId, name, input) => new Promise((resolve) => {
+    asks += 1;
+    const id = `ask-${asks}`;
+    answers.set(id, resolve);
+    send({
+      id,
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall: { sessionUpdate: "tool_call", toolCallId: callId, name, status: "pending", kind: "other", title: name, rawInput: input },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }],
+      },
+    });
+  });
   const tool = async (name, input, viaMcp) => {
     calls += 1;
     const callId = `call-${calls}`;
     const fullName = viaMcp ? `mcp_kaoiro_${name}` : name;
     update({ sessionUpdate: "tool_call", toolCallId: callId, name: fullName, title: fullName, kind: "other", status: "in_progress", rawInput: input });
-    const decision = await runHook("PreToolUse", { conversationId: sessionId, stepIdx: calls, toolCall: { id: callId, name: fullName, args: input } });
-    // The output names the hook's decision, so a test can tell them apart.
-    let output = decision?.decision === "allow" ? "allowed" : decision?.reason ?? "denied";
-    if (decision?.decision === "allow" && viaMcp) output = await callTool(name, input);
-    update({ sessionUpdate: "tool_call_update", toolCallId: callId, name: fullName, status: decision?.decision === "allow" ? "completed" : "failed", rawInput: input, rawOutput: { output } });
+    const outcome = await ask(callId, fullName, input);
+    const allowed = outcome?.outcome === "selected" && outcome.optionId === "allow";
+    // The output names the answer, so a test can tell them apart.
+    let output = allowed ? "allowed" : outcome?.outcome === "selected" ? "denied" : "cancelled";
+    if (allowed && viaMcp) output = await callTool(name, input);
+    update({ sessionUpdate: "tool_call_update", toolCallId: callId, name: fullName, status: allowed ? "completed" : "failed", rawInput: input, rawOutput: { output } });
   };
   const run = async (text) => {
     // An inter-agent batch wraps the body in a header, so the first marker
@@ -156,7 +173,6 @@ function acp() {
         }, deadline + 600);
       }
       update({ sessionUpdate: "tool_call", toolCallId: callId, name, title: name, kind: "other", status: "in_progress", rawInput: input });
-      await runHook("PreToolUse", { conversationId: sessionId, stepIdx: calls, toolCall: { id: callId, name, args: input } });
       ticker = setInterval(() => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "." } }), 100);
       cancelled.push(() => clearInterval(ticker));
       if (word === "RELEASED") {
@@ -172,7 +188,7 @@ function acp() {
       update({ sessionUpdate: "tool_call", toolCallId: "unhooked", name: first, title: first, kind: "other", status: "in_progress", rawInput: {} });
       update({ sessionUpdate: "tool_call_update", toolCallId: "unhooked", name: first, status: "completed", rawInput: {} });
     } else if (word === "HOLDSTOP") {
-      const stop = await runHook("Stop", { conversationId: sessionId, terminationReason: "NO_TOOL_CALL", fullyIdle: false, executionNum: 1, continuationActive: false });
+      const stop = await runStopHook({ conversationId: sessionId, terminationReason: "NO_TOOL_CALL", fullyIdle: false, executionNum: 1, continuationActive: false });
       update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: stop?.decision === "continue" ? "held" : "released" } });
     } else if (word === "ECHO") {
       update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: [first, rest].filter(Boolean).join(" ") } });
@@ -191,6 +207,12 @@ function acp() {
       buffer = buffer.slice(newline + 1);
       newline = buffer.indexOf("\n");
       const params = message.params ?? {};
+      if (message.method === undefined) {
+        const resolve = answers.get(message.id);
+        answers.delete(message.id);
+        resolve?.(message.result?.outcome);
+        continue;
+      }
       switch (message.method) {
         case "initialize":
           send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
@@ -211,6 +233,9 @@ function acp() {
           } else {
             send({ id: message.id, error: { code: -32602, message: "Invalid params" } });
           }
+          break;
+        case "session/set_mode":
+          send({ id: message.id, result: {} });
           break;
         case "session/prompt":
           prompt = message.id;

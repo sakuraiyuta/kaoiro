@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WrapperConfig } from "@kaoiro/protocol";
-import { ConfigError, parseConfig } from "../src/persona.js";
+import { ConfigError, parseConfig, parsePreToolUseGuards } from "../src/persona.js";
 
 const valid = {
   agent_id: "lab-pc-1.claude-a",
@@ -72,9 +72,6 @@ const ROUND_TRIP_CASES: {
   },
   antigravity_cli_path: { value: "/opt/agy tools/agy" },
   antigravity_probe_timeout_ms: { value: 30_000 },
-  antigravity_pre_tool_use_guards: {
-    value: [{ hook_name: "op", command: "/opt/guards/pre-tool-use.sh", timeout_seconds: 10, self_test_command: "env", self_test_reason_prefix: "op-guard:" }],
-  },
   codex_internal_subagents: { value: true },
   codex_backend: { value: "app-server" },
   codex_tool_home: { value: "/tmp/kaoiro-tool-home" },
@@ -164,14 +161,18 @@ describe("parseConfig", () => {
     }
   });
 
-  describe("antigravity_pre_tool_use_guards (issue #1427)", () => {
+  describe("antigravity_pre_tool_use_guards (issue #1427, ignored since issue #1461)", () => {
     const guard = { hook_name: "op", command: "/opt/guards/pre-tool-use.sh ", self_test_command: "env", self_test_reason_prefix: "op-guard:" };
 
-    it("keeps the command byte for byte and defaults the timeout to 10 seconds", () => {
-      expect(parseConfig({ ...valid, antigravity_pre_tool_use_guards: [guard] }).antigravity_pre_tool_use_guards)
-        .toEqual([{ ...guard, timeout_seconds: 10 }]);
-      expect(parseConfig({ ...valid, antigravity_pre_tool_use_guards: [{ ...guard, timeout_seconds: 30 }] })
-        .antigravity_pre_tool_use_guards![0]!.timeout_seconds).toBe(30);
+    it("a wrapper ignores the field an older runner still sends, valid or not", () => {
+      for (const value of [[guard], "not a list"]) {
+        expect(parseConfig({ ...valid, antigravity_pre_tool_use_guards: value })).not.toHaveProperty("antigravity_pre_tool_use_guards");
+      }
+    });
+
+    it("the runner's validator keeps the command byte for byte and defaults the timeout to 10 seconds", () => {
+      expect(parsePreToolUseGuards([guard], "f")).toEqual([{ ...guard, timeout_seconds: 10 }]);
+      expect(parsePreToolUseGuards([{ ...guard, timeout_seconds: 30 }], "f")[0]!.timeout_seconds).toBe(30);
     });
 
     it.each([
@@ -188,8 +189,8 @@ describe("parseConfig", () => {
       ["a null timeout", [{ ...guard, timeout_seconds: null }]],
       ["a missing self_test_command", [{ ...guard, self_test_command: undefined }]],
       ["an empty self_test_reason_prefix", [{ ...guard, self_test_reason_prefix: " " }]],
-    ])("rejects %s", (_label, value) => {
-      expect(() => parseConfig({ ...valid, antigravity_pre_tool_use_guards: value })).toThrow(ConfigError);
+    ])("the runner's validator rejects %s", (_label, value) => {
+      expect(() => parsePreToolUseGuards(value, "f")).toThrow(ConfigError);
     });
   });
 

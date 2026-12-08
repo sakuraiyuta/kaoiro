@@ -64,6 +64,13 @@ export class AcpSession {
     return response;
   }
 
+  async setMode(modeId: string) {
+    if (!this.sessionId) throw new Error("ACP session is not initialized");
+    return this.connection.agent.request(acp.methods.agent.session.setMode, {
+      sessionId: this.sessionId, modeId,
+    });
+  }
+
   async open(
     cwd: string,
     mcpServers: acp.McpServer[],

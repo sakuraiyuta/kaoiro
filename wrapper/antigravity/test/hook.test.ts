@@ -34,7 +34,7 @@ describe("hook gate client", () => {
     expect(typeof runAntigravityHook).toBe("function");
   });
 
-  it("malformed responseはkaoiro wrapper antigravity hook経路でもdenyしてexitする", async () => {
+  it("a malformed answer through the kaoiro wrapper antigravity hook path prints {} for Stop and exits", async () => {
     await withServer((socket) => socket.end("not-json\n"), async (path) => {
       const child = spawn(process.execPath, [kaoiroPath, "wrapper", "antigravity", "hook"], {
         env: { ...process.env, CODEX_HOME: undefined, KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },
@@ -43,10 +43,10 @@ describe("hook gate client", () => {
       let stdout = "";
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk: string) => { stdout += chunk; });
-      child.stdin.end(JSON.stringify({ stepIdx: 1, toolCall: { name: "view_file", args: {} } }));
+      child.stdin.end(JSON.stringify({ hookEventName: "Stop", conversationId: "s", terminationReason: "NO_TOOL_CALL", fullyIdle: false }));
       const [code] = await once(child, "exit") as [number | null];
       expect(code).toBe(0);
-      expect(JSON.parse(stdout)).toMatchObject({ decision: "deny" });
+      expect(JSON.parse(stdout)).toEqual({});
     });
   });
 
@@ -108,34 +108,20 @@ describe("hook gate client", () => {
     expect(await runHook({}, stopPayload)).toEqual({});
   });
 
-  it("a PreToolUse hook prints the gate's allow and deny as they are", async () => {
-    const payload = { hookEventName: "PreToolUse", conversationId: "s", toolCall: { id: "c1", name: "read_file", args: {} } };
-    await withServer((socket) => socket.end(`${JSON.stringify({ decision: "allow" })}\n`), async (path) => {
-      expect(await runHook({ KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" }, payload))
-        .toEqual({ decision: "allow" });
+  it("a hook of any other event is denied without asking the gate", async () => {
+    let asked = 0;
+    await withServer((socket) => { asked += 1; socket.end(`${JSON.stringify({ decision: "allow" })}\n`); }, async (path) => {
+      for (const env of [{ KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" }, {}]) {
+        expect(await runHook(env, { hookEventName: "PreToolUse", conversationId: "s", toolCall: { id: "c1", name: "read_file", args: {} } }))
+          .toEqual({ decision: "deny", reason: "kaoiro: only the Stop hook is served" });
+      }
     });
-    await withServer((socket) => socket.end(`${JSON.stringify({ decision: "deny", reason: "kaoiro: no" })}\n`), async (path) => {
-      expect(await runHook({ KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" }, payload))
-        .toEqual({ decision: "deny", reason: "kaoiro: no" });
-    });
+    expect(asked).toBe(0);
   });
 
-  it("a PreToolUse hook names an unusable gate in its deny reason", async () => {
-    await withServer((socket) => socket.end("not-json\n"), async (path) => {
-      const answer = await runHook(
-        { KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },
-        { hookEventName: "PreToolUse", conversationId: "s", toolCall: { id: "c1", name: "read_file", args: {} } },
-      ) as { decision: string; reason: string };
-      expect(answer.decision).toBe("deny");
-      expect(answer.reason).toMatch(/^kaoiro: gate unavailable \(/);
-    });
-  });
-
-  it.each(["0", "-5", "abc", ""])("a gate deadline of %j is not configured: deny, or {} for Stop", async (deadline) => {
-    await withServer((socket) => socket.end(`${JSON.stringify({ decision: "allow" })}\n`), async (path) => {
+  it.each(["0", "-5", "abc", ""])("a gate deadline of %j is not configured: a Stop hook prints {}", async (deadline) => {
+    await withServer((socket) => socket.end(`${JSON.stringify({ decision: "continue", reason: "wait" })}\n`), async (path) => {
       const env = { KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: deadline };
-      expect(await runHook(env, { hookEventName: "PreToolUse", conversationId: "s", toolCall: { id: "c1", name: "read_file", args: {} } }))
-        .toEqual({ decision: "deny", reason: "kaoiro: gate environment is not configured" });
       expect(await runHook(env, stopPayload)).toEqual({});
     });
   });
@@ -168,15 +154,6 @@ describe("hook gate client", () => {
       await once(child, "exit");
       expect(stdout.trim().split("\n")).toHaveLength(1);
       expect(JSON.parse(stdout)).toEqual({ decision: "deny", reason: "kaoiro: malformed hook payload" });
-    });
-  });
-
-  it("a PreToolUse hook denies a continue answer", async () => {
-    await withServer((socket) => socket.end(`${JSON.stringify({ decision: "continue", reason: "wait" })}\n`), async (path) => {
-      expect(await runHook(
-        { KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },
-        { hookEventName: "PreToolUse", conversationId: "s", toolCall: { id: "c1", name: "read_file", args: {} } },
-      )).toMatchObject({ decision: "deny" });
     });
   });
 

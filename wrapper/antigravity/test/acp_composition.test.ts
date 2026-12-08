@@ -197,23 +197,29 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.argv().filter((args) => args[0] === "-p" && args[1] === "/hooks")).toHaveLength(2);
   });
 
-  it("decides tool calls through the real hook command: an allow runs, a deny returns and the turn continues", async () => {
-    const item = await start({}, {}, true);
+  it("relays agy's ask to the operator: an allow runs the call, a deny fails it and the turn continues", async () => {
+    const item = await start();
+    const dialogs = () => item.sent.filter((e) => e.type === "permission_request");
+    const answer = (allow: boolean) => {
+      const request = dialogs().at(-1)!.payload as Record<string, unknown>;
+      item.options.onPermissionDecision({ request_id: request.request_id, allow });
+    };
     item.options.onInstruction(`TOOL read_file ${JSON.stringify({ Path: join(item.root, "a.txt") })}`);
+    await waitFor(() => dialogs().length === 1, () => item.sent.map((e) => [e.type, e.payload]));
+    expect(dialogs()[0]!.payload).toMatchObject({ tool_name: "read_file", input: { Path: join(item.root, "a.txt"), tool_call_id: "call-1" } });
+    answer(true);
     await waitFor(() => item.results().length === 1, () => item.sent.map((e) => [e.type, e.payload]));
-    const toolResults = () => item.sent.filter((e) => e.type === "log" && (e.payload as { kind?: string }).kind === "tool_result");
-    expect(item.results()[0]?.is_error).not.toBe(true);
     item.options.onInstruction(`TOOL run_command ${JSON.stringify({ CommandLine: "make deploy" })}`);
+    await waitFor(() => dialogs().length === 2, () => item.sent.map((e) => e.type));
+    answer(false);
     await waitFor(() => item.results().length === 2, () => item.sent.map((e) => e.type));
-    expect(item.results()[1]?.is_error).not.toBe(true);
-    expect(toolResults().map((e) => (e.payload as { output?: string }).output)).toEqual([
-      "allowed",
-      "kaoiro: this tool needs network access in workspace-write",
-    ]);
+    const toolResults = item.sent.filter((e) => e.type === "log" && (e.payload as { kind?: string }).kind === "tool_result");
+    expect(toolResults.map((e) => (e.payload as { output?: string }).output)).toEqual(["allowed", "denied"]);
+    expect(item.results().map((result) => result.is_error === true)).toEqual([false, false]);
   });
 
-  it("calls a kaoiro tool through the hook and the HTTP tool host", async () => {
-    const item = await start({}, {}, true);
+  it("allows agy's ask for a kaoiro tool without a dialog, and the call reaches the HTTP tool host", async () => {
+    const item = await start();
     item.options.onInstruction("KAOIRO whoami {}");
     await waitFor(() => item.results().length === 1, () => item.sent.map((e) => [e.type, e.payload]));
     const output = item.sent
@@ -221,41 +227,17 @@ describe("Antigravity over ACP through the production CLI", () => {
       .map((e) => JSON.stringify(e.payload))
       .join("");
     expect(output).toContain("self.agent");
+    expect(item.sent.some((e) => e.type === "permission_request")).toBe(false);
     expect(item.results()[0]?.is_error).not.toBe(true);
   });
 
-  it("denies a bypass through the real hook and still asks for a command", async () => {
-    const item = await start({ network_access: true }, {}, true);
-    const dialogs = () => item.sent.filter((e) => e.type === "permission_request");
-    item.options.onInstruction(
-      'TOOL run_command {"CommandLine":"pwd","BypassSandbox":true}',
-    );
-    await waitFor(
-      () => item.results().length === 1 || dialogs().length > 0,
-      () => item.sent.map((e) => [e.type, e.state]),
-    );
-    expect(dialogs()).toHaveLength(0);
-    expect(item.sent.some((e) => e.state === "waiting_permission")).toBe(false);
-    expect(item.sent.some((e) => e.ext?.pending_permission != null)).toBe(false);
-    expect(item.results()[0]?.is_error).not.toBe(true);
-    expect(item.sent.filter((e) => e.type === "log").map((e) => e.payload))
-      .toContainEqual(expect.objectContaining({
-        kind: "tool_result",
-        output: "kaoiro: running outside the sandbox is not allowed in workspace-write",
-      }));
-
-    item.options.onInstruction('TOOL run_command {"CommandLine":"pwd"}');
-    await waitFor(() => dialogs().length > 0, () => item.results());
-    expect(dialogs()).toHaveLength(1);
-    const request = dialogs()[0]!.payload as Record<string, unknown>;
-    expect(request).toMatchObject({
-      tool_name: "run_command", input: { CommandLine: "pwd" },
-    });
-    item.options.onPermissionDecision({ request_id: request.request_id, allow: true });
-    await waitFor(() => item.results().length === 2, () => item.results());
-    expect(item.results()[1]?.is_error).not.toBe(true);
-    expect(item.sent.filter((e) => e.type === "log").map((e) => e.payload))
-      .toContainEqual(expect.objectContaining({ kind: "tool_result", output: "allowed" }));
+  it("launches agy with the cell's flags and sets its mode before the prompt", async () => {
+    const item = await start({ sandbox: "read-only", approval: "untrusted" });
+    item.options.onInstruction("ECHO hi");
+    await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
+    const launch = item.argv().find((args) => args[0] === "acp")!;
+    expect(launch.slice(3)).toEqual(["--sandbox"]);
+    expect(launch).not.toContain("--dangerously-skip-permissions");
   });
 
   it("keeps the prompt open through the real Stop hook while agy reports background work", async () => {
@@ -265,15 +247,14 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.results()[0]).toMatchObject({ text: "held" });
   });
 
-  it("a call that skipped the hook latches the gate fault; later input is refused", async () => {
+  it("a call agy runs without asking completes, and later input runs", async () => {
     const item = await start({}, {}, true);
     item.options.onInstruction("UNHOOKED run_command");
     await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
-    expect(item.results()[0]).toMatchObject({ is_error: true, error_detail: "antigravity_gate_unobserved_tool:run_command" });
-    await waitFor(() => item.host?.state === "error", () => item.host?.state);
+    expect(item.results()[0]?.is_error).not.toBe(true);
     item.options.onInstruction("ECHO after");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(item.results()).toHaveLength(1);
-    expect(item.argv().filter((args) => args[0] === "acp")).toHaveLength(1);
+    await waitFor(() => item.results().length === 2, () => item.sent.map((e) => e.type));
+    expect(item.results()[1]).toMatchObject({ text: "after" });
+    expect(item.argv().filter((args) => args[0] === "acp")).toHaveLength(2);
   });
 });

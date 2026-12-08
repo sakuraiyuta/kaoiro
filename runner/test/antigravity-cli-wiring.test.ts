@@ -266,6 +266,9 @@ describe("runner CLI Antigravity config wiring", () => {
       },
     });
     writeFileSync(configPath, JSON.stringify(makeConfig(firstExecutable)));
+    const stderr = vi.spyOn(process.stderr, "write");
+    const guardWarnings = () => stderr.mock.calls.map(([line]) => String(line))
+      .filter((line) => line.includes("`antigravity.pre_tool_use_guards`"));
 
     const children: FakeChild[] = [];
     const configs: WrapperConfig[] = [];
@@ -304,8 +307,10 @@ describe("runner CLI Antigravity config wiring", () => {
       max_sandbox: "read-only",
       antigravity_cli_path: firstExecutable,
       antigravity_probe_timeout_ms: 45_000,
-      antigravity_pre_tool_use_guards: [{ hook_name: "op", command: "/opt/guards/g", timeout_seconds: 10, self_test_command: "env", self_test_reason_prefix: "op:" }],
     });
+    // The deprecated guard list loads with one warning and reaches no wrapper.
+    expect(configs[0]).not.toHaveProperty("antigravity_pre_tool_use_guards");
+    expect(guardWarnings()).toHaveLength(1);
 
     link!.spawn({ ...spawnPayload("runner-fixture.antigravity-b"), cwd: root, sandbox: "read-only" });
     expect(configs[1]).toMatchObject({
@@ -323,6 +328,9 @@ describe("runner CLI Antigravity config wiring", () => {
     expect(configs[2]).toMatchObject({
       antigravity_cli_path: firstExecutable,
     });
+    for (const config of configs) expect(config).not.toHaveProperty("antigravity_pre_tool_use_guards");
+    expect(guardWarnings()).toHaveLength(1);
+    stderr.mockRestore();
 
     runtime!.close();
   });

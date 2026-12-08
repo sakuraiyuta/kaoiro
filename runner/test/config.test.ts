@@ -539,10 +539,18 @@ describe("parseRunnerConfig", () => {
       });
     });
 
-    it("parses pre_tool_use_guards with the wrapper's rules (issue #1427)", () => {
+    it("still validates pre_tool_use_guards, then warns once and keeps nothing (issues #1427, #1461)", () => {
       const guard = { hook_name: "op", command: "/opt/guards/pre-tool-use.sh", self_test_command: "env", self_test_reason_prefix: "op-guard:" };
-      expect(parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [guard] } }).antigravity)
-        .toEqual({ pre_tool_use_guards: [{ ...guard, timeout_seconds: 10 }] });
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      try {
+        expect(parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [guard] } }).antigravity).toEqual({});
+        const warnings = stderr.mock.calls.map(([line]) => String(line))
+          .filter((line) => line.includes("`antigravity.pre_tool_use_guards`"));
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("is ignored");
+      } finally {
+        stderr.mockRestore();
+      }
       expect(() => parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [{ ...guard, timeout_seconds: 0 }] } }))
         .toThrowError("antigravity.pre_tool_use_guards[0].timeout_seconds must be an integer from 1 through 30");
     });
