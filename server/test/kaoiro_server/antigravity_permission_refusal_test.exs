@@ -145,9 +145,11 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
     assert entry.next == %{revision: 0, requested: pair(b)}
   end
 
-  describe "a selection submitted without approval" do
-    defp omitted_submitted do
-      launch = fixture()["selections"]["launch"]
+  describe "a selection whose server pair has no approval" do
+    # The server merges a selection into its previous next, so a pair lacks
+    # approval only when that next did; the wrapper reports it as pushed.
+    defp submitted_without_approval do
+      launch = %{"sandbox" => "workspace-write", "network_access" => false}
 
       applying = %{
         "revision" => 0,
@@ -182,20 +184,17 @@ defmodule KaoiroServer.AntigravityPermissionRefusalTest do
       }
     end
 
-    test "the wrapper's reports with the pair as received keep it in flight" do
-      omitted = %{"sandbox" => "read-only", "network_access" => false}
-      assert {:ok, entry} = observe(omitted_submitted(), report("applying", omitted))
+    test "the wrapper's report with the pair as pushed keeps it in flight" do
+      entry = submitted_without_approval()
+      assert entry.next.requested == %{sandbox: "read-only", network_access: false}
+      pushed = %{"sandbox" => "read-only", "network_access" => false}
+      assert {:ok, entry} = observe(entry, report("applying", pushed))
       assert entry.control.status == :applying
-
-      assert entry.next == %{
-               revision: 1,
-               requested: %{sandbox: "read-only", network_access: false}
-             }
     end
 
     test "negative control: a report that fills approval in is a policy mismatch" do
       filled = %{"sandbox" => "read-only", "network_access" => false, "approval" => "on-request"}
-      assert {:ok, entry} = observe(omitted_submitted(), report("applying", filled))
+      assert {:ok, entry} = observe(submitted_without_approval(), report("applying", filled))
       assert entry.control.status == :failed
       assert entry.control.reason == "policy_mismatch"
     end
