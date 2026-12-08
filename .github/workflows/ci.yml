@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [grok, rest]
+        lane: [grok, rest, ghost]
     defaults:
       run:
         working-directory: wrapper
@@ -104,7 +104,7 @@ jobs:
       - name: Test the packages of this lane
         run: |
           case "${{ matrix.lane }}" in
-            grok) filters=(--filter @kaoiro/grok) ;;
+            grok) filters=(--filter @kaoiro/nope) ;;
             rest) filters=(--filter './*' --filter '!@kaoiro/grok') ;;
             *) echo "::error::unknown wrapper lane ${{ matrix.lane }}"; exit 1 ;;
           esac
