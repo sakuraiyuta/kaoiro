@@ -377,8 +377,11 @@ export function checkTestIsolation(root, { observe = observeVitest } = {}) {
 // The canonical Node entries run in these lanes, one CI job each. A named lane
 // runs exactly its listed files; `rest` runs every other canonical entry, so a
 // new entry needs no edit here.
-export const NODE_LANES = ["recovery-property", "rest"];
-export const NAMED_LANE_ENTRIES = { "recovery-property": ["server/deploy/test/recovery-property.test.mjs"] };
+export const NODE_LANES = ["recovery-property", "recovery-property-2", "rest"];
+export const NAMED_LANE_ENTRIES = {
+  "recovery-property": ["server/deploy/test/recovery-property.test.mjs"],
+  "recovery-property-2": ["server/deploy/test/recovery-property-2.test.mjs"],
+};
 
 /** The canonical entries a lane runs, and why the lane cannot run. */
 export function laneEntries(entries, lane, { lanes = NODE_LANES, named = NAMED_LANE_ENTRIES } = {}) {
