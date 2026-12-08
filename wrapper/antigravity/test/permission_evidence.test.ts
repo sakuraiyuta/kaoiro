@@ -125,6 +125,21 @@ describe("PermissionEvidence", () => {
     store.see(message(1));
     expect(store.take(1, request())).toEqual({ result: "match" });
   });
+
+  it("holds nothing for a request line without an object toolCall, so its ID's valid line still has evidence", () => {
+    const store = new PermissionEvidence();
+    store.see({ ...message(3), params: null });
+    store.see({ ...message(3), params: { sessionId: "s1", toolCall: "x" } });
+    store.see(message(3));
+    expect(store.take(3, request())).toEqual({ result: "match" });
+  });
+
+  it("holds nothing for an ID that is neither a string nor a number, so such lines spend no budget", () => {
+    const store = new PermissionEvidence();
+    for (let n = 0; n < 65; n += 1) store.see(message({ n }));
+    store.see(message(1));
+    expect(store.take(1, request())).toEqual({ result: "match" });
+  });
 });
 
 /** A child whose stdout the test writes and whose stdin it reads. */
