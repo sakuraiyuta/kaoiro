@@ -76,9 +76,10 @@ on 1.5.25. C is [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)
    ToolName (`agy` 1.5.26), and is allowed only when its own line carries
    `args` equal to its `rawInput` (Q143 (a)); what `agy` runs after the
    answer is written is not checked. When a line's `args` differ from its
-   `rawInput`, the operator is shown those `args`, marked and nested under
-   a key of the wrapper's own; an input that is not a JSON object is marked
-   and left out (Q139). A call can be answered only while it is live in the prompt's
+   `rawInput`, those `args` become the shown body and the wrapper marks the
+   difference; a body that is a JSON object and fits is nested under a key
+   of the wrapper's own, and one that is not a JSON object is marked and
+   left out (Q139). A call can be answered only while it is live in the prompt's
    window, and an answer that arrives after the turn moved on is cancelled.
    The relay is an ordered procedure, so the bookkeeping of a call's identity
    always runs before any answer.
