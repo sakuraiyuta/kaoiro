@@ -13,6 +13,10 @@ jobs:
   wrapper:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [grok, rest]
     defaults:
       run:
         working-directory: wrapper
@@ -88,14 +92,23 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
+      - name: Typecheck all eight packages once
+        if: matrix.lane == 'grok'
+        run: pnpm typecheck
       # antigravity's pretest builds its own dist (hook.js is
       # spawned as a real process), and that build needs the sibling
       # workspace packages' dist, so build the whole wrapper first.
       - run: pnpm build
       - run: pnpm -C ../runner build
       - run: uname -r && head -2 /etc/os-release && (bwrap --version || true)
-      - run: pnpm test
+      - name: Test the packages of this lane
+        run: |
+          case "${{ matrix.lane }}" in
+            grok) filters=(--filter @kaoiro/grok) ;;
+            rest) filters=(--filter './*' --filter '!@kaoiro/grok') ;;
+            *) echo "::error::unknown wrapper lane ${{ matrix.lane }}"; exit 1 ;;
+          esac
+          pnpm -r --fail-if-no-match "${filters[@]}" run test
 
   # No `working-directory` default here: the install has to happen at the
   # workspace root, and runner's typecheck needs the wrapper packages' emitted

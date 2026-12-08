@@ -829,8 +829,8 @@ const wiringMutations = {
   "a lane is removed": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [rest]\n", "lane line"), STRATEGY_WRONG],
   "a lane is duplicated": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, rest, rest]\n", "lane line"), STRATEGY_WRONG],
   "a lane is added": [text => replaceExactlyOnce(text, LANE_LINE, "        lane: [recovery-property, rest, extra]\n", "lane line"), STRATEGY_WRONG],
-  "fail-fast is removed": [text => replaceExactlyOnce(text, FAIL_FAST, "", "fail-fast line"), STRATEGY_WRONG],
-  "fail-fast is true": [text => replaceExactlyOnce(text, FAIL_FAST, FAIL_FAST.replace("false", "true"), "fail-fast line"), STRATEGY_WRONG],
+  "fail-fast is removed": [text => replaceExactlyOnce(text, `${FAIL_FAST}      matrix:\n${LANE_LINE}`, `      matrix:\n${LANE_LINE}`, "fail-fast line"), STRATEGY_WRONG],
+  "fail-fast is true": [text => replaceExactlyOnce(text, `${FAIL_FAST}      matrix:\n${LANE_LINE}`, `${FAIL_FAST.replace("false", "true")}      matrix:\n${LANE_LINE}`, "fail-fast line"), STRATEGY_WRONG],
   "the lane job loses its strategy": [text => replaceExactlyOnce(text, `    strategy:\n${FAIL_FAST}      matrix:\n${LANE_LINE}`, "", "strategy block"), STRATEGY_WRONG],
 };
 
