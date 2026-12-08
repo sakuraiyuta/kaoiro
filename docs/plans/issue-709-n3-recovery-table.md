@@ -468,8 +468,8 @@ different files (r1 should 3).
     more than 5 min, the director decides on a follow-up issue for CI
     sharding of the runner suite. That issue is outside N3.
 - **Where it runs.** In the CI complete tier (integration list of
-  `runner/test-tiers.json`). During development, on hakoniwa through
-  `heavy-test-remote`.
+  `runner/test-tiers.json`). During development, on an isolated test host
+  through `heavy-test-remote`.
 
 ### 4.3 Outside CI (real service manager and real native)
 

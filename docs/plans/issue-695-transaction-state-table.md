@@ -762,9 +762,9 @@ Negative controls (each separately, each recorded red):
 
 ### 7.3 Where it runs
 
-Both suites run on hakoniwa through `heavy-test-remote` (category `test`;
-`sandbox-test` only if the cgroup fixture needs a user namespace). Nothing runs
-against a production host, unit or Docker daemon.
+Both suites run on an isolated test host through `heavy-test-remote`
+(category `test`; `sandbox-test` only if the cgroup fixture needs a user
+namespace). Nothing runs against a production host, unit or Docker daemon.
 
 ## 8. Landing units
 
@@ -787,7 +787,8 @@ Each unit gets its own issue when it starts; L1 first.
   restore, and code recovery when `current` already equals the source (the switch
   treats it as a no-op after the guard, `kaoiro-runner-switch.sh:240-246`).
 - Negative controls as listed, each recorded with its red output.
-- Full `server/deploy` and `runner` suites on hakoniwa at each landing commit.
+- Full `server/deploy` and `runner` suites on an isolated test host at each
+  landing commit.
 
 ## 10. Docs to update
 
