@@ -19,11 +19,13 @@ The operator chose option A and approved the withdrawal inventory on
 then the refusal shape M2-α' ([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7502160283)).
 
 It replaces decision 2 of [ADR-0078](0078-antigravity-over-acp.md) (the
-hook as the only permission check), the PreToolUse half of its decision 3,
-and what remained of F4 and F4b of [ADR-0057](0057-antigravity-adapter.md):
+PreToolUse hook as the only permission check) and what remained of F4 and
+F4b of [ADR-0057](0057-antigravity-adapter.md):
 the gate's per-call table, the call verification, the sticky gate fault and
 the operator guards that the gate ran
-([issue #1427](https://github.com/sakuraiyuta/kaoiro/issues/1427)).
+([issue #1427](https://github.com/sakuraiyuta/kaoiro/issues/1427)). Decision 3
+of ADR-0078, the Stop hook's continuation limit and the refusal of a foreign
+Stop hook, stays as it is.
 
 ## Context
 

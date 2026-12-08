@@ -23,8 +23,8 @@ one resident process made in
 [issue #377](https://github.com/sakuraiyuta/kaoiro/issues/377).
 
 Partially superseded (2026-12-08): [ADR-0080](0080-antigravity-native-permissions.md)
-replaces decision 2 and the PreToolUse half of decision 3. `agy` runs its own
-permission controls and the wrapper relays its asks
+replaces decision 2, the PreToolUse check; decision 3, the Stop hook, stays.
+`agy` runs its own permission controls and the wrapper relays its asks
 ([issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)).
 
 ## Context

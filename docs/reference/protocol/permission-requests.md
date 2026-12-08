@@ -7,19 +7,22 @@ description: The set_permission wire contract -- request validation, relay, and 
 
 # Permission requests
 
-### Permission changes at an execution boundary
+## Permission changes at an execution boundary
 
 **Contract: accepted; capability-gated rollout.** `set_permission` changes an
 engine's sandbox/network/approval configuration for the next execution. Codex
 applies it at app-server `turn/start` while retaining the thread ID. The
-Antigravity wrapper applies an accepted change to its per-input gate within
-the [advertised launch ceilings](../engines/antigravity-tools-permissions.md#constraints).
+Antigravity wrapper applies an accepted change at the next input's start, as
+that input's launch flags and session mode, within the
+[advertised launch ceilings](../engines/antigravity-tools-permissions.md#constraints);
+a cell `agy` cannot run is
+[refused](../engines/antigravity-tools-permissions.md#selections-agy-cannot-run).
 Claude's separate `set_permission_mode` has six values that
 encode intent/classifier/approval semantics, map only approximately to sandbox,
 and cannot express network access. No reverse mapping from a sandbox pair to a
 Claude mode is defined.
 
-#### Request, relay, and acknowledgement
+### Request, relay, and acknowledgement
 
 Client to server:
 
