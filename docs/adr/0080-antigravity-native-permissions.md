@@ -83,8 +83,9 @@ on 1.5.25. C is [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)
    verification, the gate fault and its `gate_broken` rejection, the
    operator guards and their self-test, and the PreToolUse half of the hook
    list check. `antigravity.pre_tool_use_guards` is still validated and then
-   ignored with a warning. The persona prompt names kaoiro's tools as
-   `mcp_kaoiro_<name>`.
+   ignored with a warning. The persona prompt says to call kaoiro's tools
+   through `call_mcp_tool` (ServerName `kaoiro`), or as `mcp_kaoiro_<name>`
+   where that tool is absent.
 
 ## Consequences
 

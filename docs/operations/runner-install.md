@@ -308,6 +308,8 @@ in the `RunnerRegister` payload under `antigravity_cli_version`
 only. An unavailable CLI version is omitted from the host registration.
 To refresh the version and catalog after an upstream update, follow the
 [host restart procedure](../reference/configuration/runner.md#applying-host-configuration).
+When the version changes, measure again the `agy` behaviour the relay
+assumes ([vendor premises](../reference/engines/antigravity-tools-permissions.md#vendor-premises)).
 
 ### Antigravity session index
 

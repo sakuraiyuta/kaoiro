@@ -10,7 +10,9 @@ Measurements for [issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461
 They ground [ADR-0080](../../adr/0080-antigravity-native-permissions.md) and
 the [cell mapping](../../reference/engines/antigravity-tools-permissions.md).
 They describe what `agy` 1.5.25 did in these runs; they are not a coverage
-guarantee. Measure again when `agy` changes.
+guarantee. Measure again when `agy` changes. The last three sections also
+measure `agy` 1.5.26 (binary sha256 prefix `e3750a6a`), with the same model,
+a copy of the binary and a throwaway home deleted afterwards.
 
 ## Setup
 
@@ -111,3 +113,70 @@ upper-bound cost of the two runs was USD 0.05.
 The deleted opt-in native test covered the same guarantee (a Stop that
 holds the prompt, then an interrupt); this run measures it again on the new
 tree and the new permission mapping.
+
+## Request ID uniqueness (agy 1.5.25 and 1.5.26)
+
+The relay assumes that `agy` never has two requests with one JSON-RPC ID
+open on a connection
+([vendor premises](../../reference/engines/antigravity-tools-permissions.md#vendor-premises)).
+A plain ACP client ran one session per version in `default`, with a stub MCP
+server passed as `kaoiro`, and logged every request `agy` sent. It answered
+each ask with `allow_once` after its own 4 s timer, so asks sent meanwhile
+stayed open together. Each session got two inputs: P1 asked for five tools
+in one response (three `run_command`, the stub's `whoami` and `ping`); P2
+started two sub-agents at once, each running two shell commands. A request
+counted as open from its line to the response with the same ID; the counter
+first gave the expected counts on four synthetic frame sets (two IDs
+overlapping, one ID open twice, one ID reused after its answer, sequential).
+
+| Version | Requests with an ID | Methods | IDs | Same ID repeated | Most open at once |
+|---|---|---|---|---|---|
+| 1.5.26 | 7 | `session/request_permission` 7 | `"1"` to `"7"` | 0 | 2 (P2) |
+| 1.5.25 | 9 | `session/request_permission` 9 | `"1"` to `"9"` | 0 | 2 (P2) |
+
+- P1: in both versions the tool calls and their asks came one at a time; the
+  next ask arrived only after the previous one was answered.
+- P2: `invoke_subagent` did not ask. The sub-agents' `run_command` asks were
+  open together (1.5.26: `"6"` and `"7"`; 1.5.25: `"6"` and `"7"`, then `"8"`
+  and `"9"`), carried the parent's session ID and continued the parent's ID
+  sequence.
+- Inferred, not measured: `agy` numbers a connection's requests with one
+  counter that sub-agents share. Not measured: nested sub-agents, three or
+  more requests open at once, `swarm`, and long use of a connection after a
+  resume.
+- The upper-bound cost of the parent agent's ACP usage was USD 0.072 for
+  both sessions.
+
+## How agy 1.5.26 shows kaoiro's tools
+
+A plain ACP client passed two stub MCP servers in `session/new`, `kaoiro`
+and `decoy`, and allowed every ask. `agy` 1.5.26 ran in `default`,
+`accept-edits` and `auto` without `--sandbox` (part of 6 runs whose
+upper-bound cost was USD 0.18).
+
+- In all three modes every call to a server's tool was a `call_mcp_tool`
+  tool call with `rawInput` `{ServerName, ToolName, Arguments}` and the title
+  `MCP Tool <ToolName>`, and `agy` asked before each one under that name.
+  The call reached the named server.
+- There was no top-level `mcp_kaoiro_whoami`. Told to call it, the model
+  tried to run it through `run_command`.
+- `agy` 1.5.25 named the same calls `mcp_kaoiro_<name>` and
+  `mcp_decoy_<name>`, and showed the model no `call_mcp_tool`.
+
+## kaoiro tools in the production cell (agy 1.5.26)
+
+The production CLI path of the wrapper drove `agy` 1.5.26 under
+`danger-full-access` + `never` with network off (launched with
+`--dangerously-skip-permissions`), with a stand-in server link and a fake
+operator that denied every dialog. Each run had a new throwaway home whose
+`mcp_config.json` was empty. One input asked for kaoiro's `whoami` and one
+`send_to_agent`; one run per build. The upper-bound cost was USD 0.022.
+
+| Build | Asks | Dialogs | `whoami` | `send_to_agent` | Hooks run |
+|---|---|---|---|---|---|
+| `569607c5` (`develop`, no PreToolUse gate) | 0 | 0 | `call_mcp_tool`, completed | `call_mcp_tool`, completed; the stand-in link received the envelope once | Stop once |
+| `8fb99960` (release `v2026.12.07.1`, PreToolUse gate) | 0 | 0 | `call_mcp_tool`, failed: denied by the pre-tool hook | not called | PreToolUse once (deny), Stop once |
+
+Both prompts ended `end_turn` and left no process group. Neither session ID
+appeared in the real agent home (checked by exact ID after a positive
+control in the throwaway home).

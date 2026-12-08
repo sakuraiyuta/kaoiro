@@ -138,12 +138,14 @@ the first that answers ends the request, and only step 7 asks the operator.
    aborted, the window has closed or the call is no longer live; otherwise
    `allow_once` or `reject_once` from the decision.
 
-An answer is final only as its response line is written to `agy`'s stdin,
-the last point the wrapper controls: the ACP connection hands it to the
-host there, and an answer other than `cancelled` becomes `cancelled` if by
-then the SDK withdrew the request, the window closed, a stop latched or the
-call is no longer live. An answer never written because the process ended
-first is `cancelled`; `agy` received none.
+An answer is checked once more as its response line starts to be written to
+`agy`'s stdin, the last point the wrapper controls: the ACP connection hands
+it to the host there, and an answer other than `cancelled` becomes
+`cancelled` if by then the SDK withdrew the request, the window closed, a
+stop latched or the call is no longer live. A failure after the write began
+(such as `EPIPE`) changes nothing. An answer decided but not yet written
+when the process ended is recorded as `cancelled` at retirement; `agy`
+received none of it.
 
 Each generation records every tool call from its first `tool_call` or
 `tool_call_update`. A call is live only if first seen inside the prompt
@@ -155,12 +157,46 @@ the parent session's ID and are relayed like the parent's (measured).
 - A native `reject_once` or `cancelled` ends `agy`'s turn: the prompt
   returns `end_turn` with no reply (measured). An operator denial therefore
   ends the turn instead of returning a reason to the model.
+- The own case matches only the `mcp_kaoiro_<name>` form that `agy` 1.5.25
+  shows. `agy` 1.5.26 asks for every kaoiro tool as `call_mcp_tool`
+  ([kaoiro tools](#kaoiro-tools)), which is never own: when a supported cell
+  receives such an ask, it is rejected under `never` and relayed otherwise.
 - `request_session_reset` and `request_peer_session_reset` keep their own
-  operator approval (see [kaoiro tools](#kaoiro-tools)); their native ask is
-  answered as own, so the operator sees one prompt.
-- Each final answer is written once as a `native_permission` lifecycle
-  record with the call ID, the tool name, the answer and whether it was
-  relayed.
+  operator approval (see [kaoiro tools](#kaoiro-tools)). Their native ask in
+  the `mcp_kaoiro_<name>` form is answered as own, so the operator sees one
+  prompt. In the `call_mcp_tool` form it follows the rule above; only when
+  the relayed ask is allowed does the tool's own approval follow, a second
+  prompt.
+- The `native_permission` lifecycle record carries the call ID, the tool
+  name when the call has one, the answer and `relayed`. A request whose
+  answer was decided gets one record: when its response line starts to be
+  written, with the answer handed to the write (`cancelled` if the check
+  above changed it); or, when the process ended before that, at retirement
+  with `cancelled`, the decided answer not being recorded. The record does
+  not say which of the two a `cancelled` is. A request still waiting for its
+  answer when the generation ends has no record. `relayed` is true when the
+  relay received the permission broker's return value; that value may be a
+  denial returned without a dialog because the call had already aborted,
+  and a relayed answer can still be `cancelled`, for example when the call
+  is no longer live after the broker allowed it. No record shows that the
+  write succeeded, that `agy` received the answer, that the tool ran or that
+  the operator saw a dialog.
+
+### Vendor premises
+
+The relay keeps a decided answer under the request's JSON-RPC ID until it is
+written, so it assumes that `agy` never has two requests with one ID open on
+a connection. Observed on 2026-12-08
+([request ID uniqueness](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#request-id-uniqueness-agy-1525-and-1526)):
+`agy` 1.5.26 sent 7 requests and 1.5.25 sent 9, all
+`session/request_permission`; on each connection the IDs ran from `"1"` in
+order, the asks of the parent and of two sub-agents shared that sequence, at
+most 2 were open at once, and no ID repeated. Inferred, not measured: one
+counter per connection, shared by sub-agents. Not measured: nested
+sub-agents, three or more requests open at once, `swarm`, and long use of a
+connection after a resume. If two requests did share an ID, the later
+decision could replace the earlier one's answer; the relay does not handle
+that case. Measure again whenever `agy`'s version changes.
 
 ## Hooks and the hook list
 
@@ -303,9 +339,17 @@ turn.
   applies the same checks).
 - **Readiness.** The start waits up to 15 s for an authenticated
   `tools/list`, else it fails with `kaoiro MCP server did not connect`.
-- **Asks.** `agy` asks before a kaoiro tool in every mode (measured); the
-  relay answers a registered tool's ask (`mcp_kaoiro_<name>`) with
-  `allow_once` without a dialog in every cell ([the relay](#the-relay)).
+- **Asks.** `agy` 1.5.25 shows the tools as `mcp_kaoiro_<name>` and asks
+  before each in every mode (measured); the relay answers a registered
+  tool's ask in that form with `allow_once` without a dialog in every cell
+  ([the relay](#the-relay)). `agy` 1.5.26 reaches them only through
+  `call_mcp_tool` (ServerName `kaoiro`, ToolName the tool) and has no
+  top-level `mcp_kaoiro_<name>` tool. It asked before every MCP call in
+  `default`, `accept-edits` and `auto` without `--sandbox`
+  ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#how-agy-1526-shows-kaoiros-tools)),
+  and no ask arrived under `danger-full-access` + `never`
+  ([measured once](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-production-cell-agy-1526)).
+  Such an ask is not own ([the relay](#the-relay)).
 - **Signals.** A handler gets a signal that aborts when its HTTP request
   ends or the prompt's window closes; a call made while no window is open
   gets an already aborted signal. A `send_to_agent` result whose signal
@@ -407,6 +451,13 @@ turn.
   `foreign_stop_hook` until it is removed.
 - **Operator guards fail open.** A native guard hook that crashes, times out
   or cannot start lets the call run ([operator guards](#operator-guards)).
+- **kaoiro tools asked as `call_mcp_tool`.** When a supported cell receives a
+  kaoiro tool's ask in the `agy` 1.5.26 form, the ask is never own
+  ([the relay](#the-relay)): under `workspace-write` + `never` it is
+  rejected and the turn ends, and in the other cells that ask the operator
+  answers each call. `agy` asked so in `default`, `accept-edits` and `auto`
+  without `--sandbox`; under `danger-full-access` + `never` no ask arrived
+  (measured once).
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or

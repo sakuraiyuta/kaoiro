@@ -281,8 +281,10 @@ lines (`wrapper/antigravity/src/cli.ts`): `turn_start`,
 `interrupt_requested` (pending permission, pending question, child PID),
 `interrupt_settled` (exit code and signal when the child already exited,
 elapsed time), `send_not_started` (with its reason), `tool_timeout`,
-`native_permission` (the call ID, the tool name, the answer and whether it
-was relayed; see [the relay](antigravity-tools-permissions.md#the-relay)),
+`native_permission` (the call ID, the tool name when the call has one, the
+answer handed to the write or `cancelled` at retirement, and whether the
+permission broker's value was received; see
+[the relay](antigravity-tools-permissions.md#the-relay)),
 `generation_ended` and
 `out_of_turn_event`. They never carry the input text or tool input.
 

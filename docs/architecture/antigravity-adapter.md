@@ -70,8 +70,10 @@ appended to `agy`'s system prompt when a conversation is created
 (`session/new`); `session/resume` keeps it, so a later generation does not
 send it again. `display_name_sync` updates the displayed name only; it does
 not rewrite the persona prompt. Persona packs stay engine-independent
-(ADR-0032 F3). One line naming kaoiro's tools as `agy` shows them
-(`mcp_kaoiro_<name>`) is appended to it. Each generation's customization
+(ADR-0032 F3). One line saying how to call kaoiro's tools is appended to
+it: through `call_mcp_tool` with ServerName `kaoiro`, or as
+`mcp_kaoiro_<name>` where that tool is absent, since `agy` 1.5.26 shows only
+the first form and 1.5.25 only the second. Each generation's customization
 tree holds only the Stop hook registration.
 
 ## See Also
