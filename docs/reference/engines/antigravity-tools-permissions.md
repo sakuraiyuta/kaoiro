@@ -219,11 +219,14 @@ None of these ends the input; they only keep the answer from being own.
 
 ### The relayed input
 
-The relay shows `args` when the request's own line carried `args` that
-differ from its `rawInput`; this is the only case where the evidence shows
-a difference. It shows `rawInput` in every other case: when the two are
-equal, when the line had no `args`, and when the request has no evidence.
-In the last two the input `agy` will run was not observed.
+The relay chooses one body for the input it shows. The body is `args` when
+the request's own line carried `args` that differ from its `rawInput`; this
+is the only case where the evidence shows a difference, and the only one
+that adds `kaoiro_input_mismatch`. The body is `rawInput` in every other
+case: when the two are equal, when the line had no `args`, and when the
+request has no evidence. In the last two the input `agy` will run was not
+observed. Whatever the body, its shape, its reserved names and its size are
+then handled as follows.
 
 - With no mark due and no top-level name starting with `kaoiro_input`, the
   input is shown as before: its fields plus `tool_call_id`. The permission
@@ -234,7 +237,8 @@ In the last two the input `agy` will run was not observed.
   under `kaoiro_input`. A top-level name starting with `kaoiro_input` thus
   always comes from the wrapper.
   - `kaoiro_input_mismatch`: the evidence shows `args` that differ from
-    `rawInput`. `kaoiro_input` holds those `args`; `rawInput` is not shown.
+    `rawInput`, so the body is those `args`; `rawInput` is not shown.
+    `kaoiro_input` holds them only when they are a JSON object that fits.
   - `kaoiro_input_unavailable`: the shown input is not a JSON object, so it
     is left out and there is no `kaoiro_input`.
   - `kaoiro_input_omitted`: `kaoiro_input` was removed because the input
@@ -263,10 +267,11 @@ Step 4 also assumes that `agy` sends the input it runs as `args`, equal to
 all 17 requests from 1.5.26 and both from 1.5.25 carried `args` equal to
 `rawInput`, in every measured cell. If `agy` stopped sending `args`,
 kaoiro's tools would go by the cell instead of being own, and a relaying
-cell would show `rawInput` without a mark. If it sent other values, they
-would also go by the cell, and a relaying cell would show
-`kaoiro_input_mismatch` with those `args`. Measure again whenever `agy`'s
-version changes.
+cell would show `rawInput` as the body, without `kaoiro_input_mismatch`. If
+it sent other values, they would also go by the cell, and a relaying cell
+would add `kaoiro_input_mismatch` with those values as the body. Either way
+the body is shown as described in [the relayed input](#the-relayed-input).
+Measure again whenever `agy`'s version changes.
 
 ## Hooks and the hook list
 
@@ -540,15 +545,16 @@ turn.
 - **What the evidence shows.** It shows that a request's `args` equal its
   `rawInput`, not that `agy` then runs the tool with them. A request without
   evidence, or whose line had no `args`, cannot show a difference: the
-  operator sees `rawInput`, and the absence of `kaoiro_input_mismatch` is
+  shown body is `rawInput`, and the absence of `kaoiro_input_mismatch` is
   not proof that the two agree. A request whose `args` differ is never own,
   for kaoiro's tools or any other. Once it passes the relay's earlier
-  steps, `never` rejects it and the turn ends, and a relaying cell shows
-  `kaoiro_input_mismatch` with those `args` (observed only with `args`
-  rewritten by a test harness, not sent so by `agy` itself). A request whose input has a top-level
-  name starting with `kaoiro_input` is shown nested even without a mark,
-  and an oversized one is marked `kaoiro_input_omitted` instead of
-  `truncated`.
+  steps, `never` rejects it and the turn ends, and a relaying cell adds
+  `kaoiro_input_mismatch` with those `args` as the body, shown as described
+  in [the relayed input](#the-relayed-input) (observed only with `args`
+  rewritten by a test harness, not sent so by `agy` itself). A body with a
+  top-level name starting with `kaoiro_input` is shown nested even when no
+  mark is due, and an oversized one is marked `kaoiro_input_omitted`
+  instead of `truncated`.
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or
