@@ -316,6 +316,104 @@ describe("connectAcp inbound line summary", () => {
   });
 });
 
+describe("connectAcp inbound message hook", () => {
+  const line = (message: object) =>
+    JSON.stringify({ jsonrpc: "2.0", ...message });
+  const sentinel = line(sessionUpdate) + "\n";
+
+  /** Each hook call with the number of updates the SDK had dispatched. */
+  function open(options: { throwing?: boolean } = {}) {
+    const fake = fakeChild();
+    const h = handlers();
+    const seen: { message: Record<string, unknown> | undefined;
+      dispatched: number }[] = [];
+    const connection = connectAcp(fake.child, h, {
+      inboundMessage: (message) => {
+        seen.push({ message, dispatched: h.update.mock.calls.length });
+        if (options.throwing) throw new Error("hook failed");
+      },
+    });
+    return { ...fake, h, seen, connection };
+  }
+
+  it("passes each object line, every line of a chunk before the SDK sees it", async () => {
+    const p = open();
+    p.raw(line({ id: 1, method: "x/other", params: {} }) + "\n" + sentinel +
+      sentinel);
+    await vi.waitFor(() => expect(p.h.update).toHaveBeenCalledTimes(2));
+    expect(p.seen).toEqual([
+      { message: { jsonrpc: "2.0", id: 1, method: "x/other", params: {} },
+        dispatched: 0 },
+      { message: JSON.parse(sentinel), dispatched: 0 },
+      { message: JSON.parse(sentinel), dispatched: 0 },
+    ]);
+    p.connection.close();
+    p.end();
+  });
+
+  it.each([
+    ["text that is not JSON", "not json"],
+    ["a JSON number", "1"],
+    ["a JSON null", "null"],
+    ["an array", "[" + line({ method: "_x/other" }) + "]"],
+    // TextDecoder drops a BOM at the start of the stream only.
+    ["a line starting with a BOM", "﻿" + line({ method: "_x/other" })],
+  ] as const)("passes undefined for %s in mid-stream", async (_label, text) => {
+    const p = open();
+    // The SDK closes the connection on an array, so only the hook is awaited.
+    p.raw(sentinel + text + "\n" + sentinel);
+    await vi.waitFor(() => expect(p.seen).toHaveLength(3));
+    expect(p.seen.map((entry) => entry.message)).toEqual([
+      JSON.parse(sentinel), undefined, JSON.parse(sentinel)]);
+    p.connection.close();
+    p.end();
+  });
+
+  it("passes undefined once for a line over the limit, when it crosses", async () => {
+    const p = open();
+    const big = line({ id: 3, method: "x/big", params: {
+      p: "x".repeat(4 * 1024 * 1024) } });
+    p.raw(big.slice(0, 3 * 1024 * 1024));
+    p.raw(big.slice(3 * 1024 * 1024) + "\n" + sentinel);
+    await vi.waitFor(() => expect(p.h.update).toHaveBeenCalledTimes(1));
+    expect(p.seen.map((entry) => entry.message)).toEqual([
+      undefined, JSON.parse(sentinel)]);
+    p.connection.close();
+    p.end();
+  });
+
+  it("passes undefined for a final line without a newline, before the SDK dispatches it", async () => {
+    const p = open();
+    p.finish(line(sessionUpdate));
+    await vi.waitFor(() => expect(p.h.update).toHaveBeenCalledTimes(1));
+    expect(p.seen).toEqual([{ message: undefined, dispatched: 0 }]);
+    p.connection.close();
+  });
+
+  it("skips blank lines and never sees the client's own writes", async () => {
+    const p = open();
+    const written: string[] = [];
+    p.stdin.on("data", (data: Buffer) => written.push(data.toString()));
+    void new AcpSession(p.connection).initialize().catch(() => {});
+    await vi.waitFor(() => expect(written.join("")).toContain("initialize"));
+    p.raw("\n   \r\n" + sentinel);
+    await vi.waitFor(() => expect(p.h.update).toHaveBeenCalledTimes(1));
+    expect(p.seen.map((entry) => entry.message)).toEqual([
+      JSON.parse(sentinel)]);
+    p.connection.close();
+    p.end();
+  });
+
+  it("keeps the dispatch when the hook throws", async () => {
+    const p = open({ throwing: true });
+    p.raw("not json\n" + sentinel);
+    await vi.waitFor(() => expect(p.h.update).toHaveBeenCalledTimes(1));
+    expect(p.seen).toHaveLength(2);
+    p.connection.close();
+    p.end();
+  });
+});
+
 describe("metadataTee with a failing vendor extractor", () => {
   it("drops that line's metadata and keeps the transport and later lines", async () => {
     const seen: WireMetadata[] = [];
