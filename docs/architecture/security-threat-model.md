@@ -1,7 +1,7 @@
 ---
 title: Security threat model
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-08
 ---
 
 # Security threat model
@@ -90,7 +90,7 @@ records threats and mitigations before full operation or external release
 | Verify that a resumed session_id exists under the cwd bound to its agent; reject resumes to another cwd/arbitrary path (T3, verified by runner). Re-verify the replacement target of `switch_session` under the same cwd | Implemented in Phase 4 (4-5) |
 | The startup-instruction UI (#22) does not present arbitrary cwd / arbitrary repository clones; restrict selectable cwd to the runner-config allowlist to bound the RCE surface (scope=medium, T1/T5) | Implemented in Phase 4 (4-8) ([ADR-0023](../adr/0023-host-runner-architecture.md)) |
 | Consolidate spawn authentication through runner startup (daemon or one shot); authenticate with per-host runner tokens + server-issued per-agent tokens (secrets remain in the server and do not reach operators/clients). **Do not adopt** a wildcard shared token whose leakage affects the entire scope (consideration deferred to #71) | Implemented in Phase 4 (4-10) ([ADR-0024](../adr/0024-agent-instance-identity-and-spawn-auth.md) D2/D4). Revocation uses an agent_id-scoped denylist ([#72](https://github.com/sakuraiyuta/kaoiro/issues/72)) |
-| For an engine whose approval gate is enforced only by the wrapper (`antigravity`), disable the CLI's own prompts, make the wrapper hook the sole decision channel, and verify on the production path both that the gate is registered and that every tool call `agy` reports over ACP has a hook decision this wrapper recorded (otherwise latch a sticky gate fault; later input is rejected as `gate_broken`) | Implemented in phase-34 Stage A on 2026-09-04 (`6d48eab5`) ([ADR-0057](../adr/0057-antigravity-adapter.md) F4 / F4b); call matching over ACP ([ADR-0078](../adr/0078-antigravity-over-acp.md)) |
+| For `antigravity`, run `agy`'s own permission controls: map the cell onto `agy`'s mode and `--sandbox`, refuse cells with no native counterpart before any process starts, and answer `agy`'s permission asks only for a live call of the open prompt window, relaying them to the operator. The mode and sandbox are `agy`'s rules, not a boundary against the model (`auto` may approve a sandbox bypass by itself), and the model can plant hook files; kaoiro detects changes only to its own Stop-only customization tree | Implemented ([ADR-0080](../adr/0080-antigravity-native-permissions.md), [issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)); the residual risks are listed in [enforcement boundaries](../reference/security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide) |
 
 ## Open Questions
 

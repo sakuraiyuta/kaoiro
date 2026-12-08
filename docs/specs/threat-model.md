@@ -40,7 +40,7 @@ Moved to [Security enforcement boundaries](../reference/security/enforcement-bou
 
 ### Antigravity engine — the wrapper is the only enforcement point (phase-34)
 
-Moved to [Security enforcement boundaries](../reference/security/enforcement-boundaries.md#antigravity-engine--the-wrapper-is-the-only-enforcement-point).
+Moved to [Security enforcement boundaries](../reference/security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide).
 
 ## Open Questions
 

@@ -59,6 +59,12 @@ recovery of F4b, F5, and the ACK transport of F5a (its meaning stands).
 Antigravity runs over ACP with one `agy` process per prompt
 ([issue #1238](https://github.com/sakuraiyuta/kaoiro/issues/1238)).
 
+Partially superseded (2026-12-08): [ADR-0080](0080-antigravity-native-permissions.md)
+replaces what remained of F4 and F4b (the gate's per-call table, the call
+verification, the sticky gate fault and the operator guards). `agy`'s own
+modes, sandbox and asks decide, and the wrapper relays the asks
+([issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)).
+
 ## Context
 
 Issue #181 asks for Google Antigravity as a third kaoiro engine next to

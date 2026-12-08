@@ -2,7 +2,7 @@
 title: Architecture
 description: A three-layer structure of wrapper (TS/engine SDK), server (Elixir/Phoenix), and client (Web), with a host-resident runner, and its data flow.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-08
 related: [plugin-model, protocol, antigravity-adapter, codex-backends]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -38,9 +38,11 @@ The wrapper is a seven-package pnpm workspace (`core` / `agent-common` /
   (explicit exec configuration is rejected,
   [ADR-0058](../adr/0058-codex-app-server-turn-steer.md))
 - **`wrapper/antigravity` (`@kaoiro/antigravity`)** — concrete Antigravity
-  (`agy` CLI) adapter, driving `agy acp` over ACP with a hook-based permission
-  gate ([ADR-0057](../adr/0057-antigravity-adapter.md),
-  [ADR-0078](../adr/0078-antigravity-over-acp.md)); see
+  (`agy` CLI) adapter, driving `agy acp` over ACP with `agy`'s own mode and
+  sandbox and relaying its permission asks
+  ([ADR-0057](../adr/0057-antigravity-adapter.md),
+  [ADR-0078](../adr/0078-antigravity-over-acp.md),
+  [ADR-0080](../adr/0080-antigravity-native-permissions.md)); see
   [antigravity-adapter](antigravity-adapter.md)
 - **`wrapper/grok` (`@kaoiro/grok`)** — concrete Grok Build adapter over ACP
   ([ADR-0067](../adr/0067-grok-resident-acp-host.md)); see
@@ -81,7 +83,7 @@ flowchart LR
   end
   CC1 <-->|Agent SDK| W1
   CX  <-->|Adapter| W2
-  AGY <-->|ACP + hook gate| W3
+  AGY <-->|ACP + permission relay| W3
   RUN -.->|spawn/stop/restart supervision| W1
   RUN -.->|supervision| W2
   RUN -.->|supervision| W3
@@ -112,7 +114,7 @@ alternatives were considered, see
 |---|---|
 | State observation | Derive state from typed message sequences ([events](../reference/protocol/events.md)) |
 | Instruction injection | Session resume / streaming input |
-| Waiting for permission | Route `canUseTool` (Claude) / app-server approval requests (Codex) / PreToolUse hook to a unix socket, advisory sandbox (Antigravity) / ACP `session/request_permission` (Grok) to the external UI |
+| Waiting for permission | Route `canUseTool` (Claude) / app-server approval requests (Codex) / ACP `session/request_permission` (Antigravity, with an advisory sandbox, and Grok) to the external UI |
 
 Differences between engines are advertised as `ext.session_capabilities` in an
 envelope. The UI determines feature availability from this capability rather

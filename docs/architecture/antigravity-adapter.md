@@ -2,7 +2,7 @@
 title: Antigravity adapter
 description: Why kaoiro drives the Antigravity CLI over ACP and how the adapter owns its process and persona boundary.
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-08
 related: [protocol, plugin-model, claude-events, codex-app-server-events]
 ---
 
@@ -12,8 +12,9 @@ related: [protocol, plugin-model, claude-events, codex-app-server-events]
 
 Explains why the Antigravity CLI (`agy`) is the substrate of the engine
 `antigravity` and how the adapter owns its process and persona boundary.
-The decisions are [ADR-0057](../adr/0057-antigravity-adapter.md) and
-[ADR-0078](../adr/0078-antigravity-over-acp.md). The mapping from ACP
+The decisions are [ADR-0057](../adr/0057-antigravity-adapter.md),
+[ADR-0078](../adr/0078-antigravity-over-acp.md) and
+[ADR-0080](../adr/0080-antigravity-native-permissions.md). The mapping from ACP
 updates to [protocol state](../specs/protocol.md) and the turn lifecycle are
 in [Antigravity events](../reference/engines/antigravity-events.md); the tool
 and permission contract is in
@@ -46,11 +47,13 @@ does for its CLI, so no Python bridge is needed.
 
 Every input runs on its own `agy acp` process, a *generation*: spawn,
 `initialize`, `session/new` or `session/resume`, the model and level, the
-kaoiro tools listed on the shared HTTP tool host, then one
+session mode, the kaoiro tools listed on the shared HTTP tool host, then one
 `session/prompt`. The generation is retired once the input settles, and the
 next one starts only after the previous process exited. The conversation
 continues through `session/resume`. A permission change therefore needs
-nothing but the next start: its launch flags are chosen per generation.
+nothing but the next start: its launch flags and mode are chosen per
+generation. `agy`'s own mode and sandbox decide each tool call, and the
+adapter relays `agy`'s permission asks to the operator.
 
 The cost is a start per turn, a median of 2.2 s for `session/new` and 2.7 s
 for retire and resume with `agy` 1.5.14. In exchange, no process outlives
@@ -67,12 +70,14 @@ appended to `agy`'s system prompt when a conversation is created
 (`session/new`); `session/resume` keeps it, so a later generation does not
 send it again. `display_name_sync` updates the displayed name only; it does
 not rewrite the persona prompt. Persona packs stay engine-independent
-(ADR-0032 F3). The managed customization directory holds only the hook
-registration.
+(ADR-0032 F3). One line naming kaoiro's tools as `agy` shows them
+(`mcp_kaoiro_<name>`) is appended to it. Each generation's customization
+tree holds only the Stop hook registration.
 
 ## See Also
 
-- [ADR-0057](../adr/0057-antigravity-adapter.md) and
-  [ADR-0078](../adr/0078-antigravity-over-acp.md) — decisions
+- [ADR-0057](../adr/0057-antigravity-adapter.md),
+  [ADR-0078](../adr/0078-antigravity-over-acp.md) and
+  [ADR-0080](../adr/0080-antigravity-native-permissions.md) — decisions
 - [ADR-0032](../adr/0032-codex-adapter.md) / [ADR-0033](../adr/0033-permission-model-dual-axis.md)
 - Vendor: https://antigravity.google/docs/cli/overview

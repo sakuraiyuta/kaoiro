@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-08
 ---
 
 # Inter-agent tool authorization
@@ -159,12 +159,11 @@ from the server for that pair**.
   whitelist has no additional role.
 - Antigravity's inter-agent tools (`send_to_agent` / `list_agents` /
   `whoami`) are served by the wrapper's HTTP tool host (`ToolHost.listen` in
-  `wrapper/antigravity/src/host.ts`). Each call goes through the PreToolUse
-  hook like every tool, and the gate (`AcpToolPolicy` in
-  `wrapper/antigravity/src/gate.ts`) allows a registered `mcp_kaoiro_*` tool
-  before the network check and the permission cell. They carry no approval
-  axis: allowed by the gate's evaluation order, not merely fixed to `never`
-  like Codex.
+  `wrapper/antigravity/src/host.ts`). `agy` asks before each of them in
+  every mode, and the relay (`wrapper/antigravity/src/permission_relay.ts`)
+  answers the ask for a registered `mcp_kaoiro_*` tool with `allow_once`
+  without the operator, in every permission cell. They carry no approval
+  axis: allowed by the relay, not merely fixed to `never` like Codex.
 - Kind does not affect the decision (query/response and request/propose share
   the whitelist). Responsibility scope from ADR-0044 F2 is not an auto-allow
   axis; only first approval per conversation is the gate.

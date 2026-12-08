@@ -2,7 +2,7 @@
 title: Wrapper configuration
 description: Runner-relayed WrapperConfig fields and engine-local delivery controls.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 related: [protocol]
 ---
 
@@ -114,10 +114,10 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   "Antigravity configuration" sections for the declaration syntax and
   merge semantics.
 
-- `antigravity_cli_path` / `antigravity_probe_timeout_ms` /
-  `antigravity_pre_tool_use_guards` — runner-local values derived from
-  `antigravity.cli_path` / `antigravity.probe_timeout_ms` /
-  `antigravity.pre_tool_use_guards`.
+- `antigravity_cli_path` / `antigravity_probe_timeout_ms` — runner-local
+  values derived from `antigravity.cli_path` / `antigravity.probe_timeout_ms`.
+  A wrapper ignores an `antigravity_pre_tool_use_guards` field sent by an
+  older runner.
   They are not accepted from a server `spawn` payload and introduce no
   server/dashboard error vocabulary. The wrapper snapshots them at launch;
   path resolution or probe failure is reported only by an existing bounded,
