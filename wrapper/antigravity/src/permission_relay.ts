@@ -22,7 +22,8 @@ export interface RelayTurn {
   beginLease(): string | null;
   endLease(lease: string): void;
   decide(title: string, input: Record<string, unknown>, signal: AbortSignal): Promise<{ allow: boolean }>;
-  /** Runs at the moment the answer is decided, before it is returned. */
+  /** Runs at the moment the relay decides, before it returns. The answer
+   *  is final only as it is written to `agy` (the host confirms it there). */
   answered?(result: RelayResult): void;
 }
 

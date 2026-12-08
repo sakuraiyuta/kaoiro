@@ -166,6 +166,8 @@ interface Active {
   evidence: boolean;
   continuations: number;
   calls: Map<string, CallEntry>;
+  /** Answers decided and not yet written, by JSON-RPC request ID. */
+  answers: Map<unknown, { callId: string; name: string | undefined; answer: RelayAnswer; relayed: boolean; signal: AbortSignal }>;
   steps: Map<string, number>;
   text: string;
   assistantText: string;
@@ -773,6 +775,7 @@ export class AntigravityHost implements EngineAdapter {
       evidence: false,
       continuations: 0,
       calls: new Map(),
+      answers: new Map(),
       steps: new Map(),
       text: input.text,
       assistantText: "",
@@ -1013,7 +1016,8 @@ export class AntigravityHost implements EngineAdapter {
     }
     const generation = new Generation(++this.#serial, child, {
       update: (notification) => this.#update(active, notification),
-      permission: (request, signal) => this.#permission(active, request, signal),
+      permission: (request, signal, requestId) => this.#permission(active, request, signal, requestId),
+      confirmPermission: (requestId, response) => this.#confirmPermission(active, requestId, response),
       write: (result) => {
         if (result.method === "session/prompt") this.#promptWritten(active, result.ok);
       },
@@ -1161,11 +1165,16 @@ export class AntigravityHost implements EngineAdapter {
       (this.#options.toolDescriptors ?? []).some((descriptor) => descriptor.name === name.slice(KAOIRO_MCP_PREFIX.length));
   }
 
-  async #permission(active: Active, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
+  async #permission(
+    active: Active,
+    request: RequestPermissionRequest,
+    signal: AbortSignal,
+    requestId: unknown,
+  ): Promise<RequestPermissionResponse> {
     const callId = request.toolCall.toolCallId;
     const name = toolName(request.toolCall);
     if (!this.#inWindow(active)) this.#options.onOutOfTurnEvent?.({ eventKind: "session/request_permission", callId });
-    const { response } = await answerPermission({
+    const { response, answer, relayed } = await answerPermission({
       sessionId: active.sessionId,
       calls: active.calls,
       asks: active.mapping?.asks ?? "reject",
@@ -1176,22 +1185,42 @@ export class AntigravityHost implements EngineAdapter {
       beginLease: () => this.beginPermissionWaitLease(active.token, "native"),
       endLease: (lease) => { this.endPermissionWaitLease(lease); },
       decide: (title, input, live) => this.#options.permissionBroker.decide(title, input, live),
-      answered: ({ answer, relayed }) => {
-        try {
-          this.#options.onNativePermission?.({
-            callId,
-            ...(name === undefined ? {} : { name }),
-            answer,
-            relayed,
-            windowOpen: this.#inWindow(active),
-            ownerAborted: active.owner.signal.aborted,
-          });
-        } catch {
-          // A diagnostic callback cannot change the answer.
-        }
-      },
     }, request, signal);
+    active.answers.set(requestId, { callId, name, answer, relayed, signal });
     return response;
+  }
+
+  /** The answer is final only as it is written to `agy` (r5 §E): an answer
+   *  other than `cancelled` stands only while the relay's own conditions
+   *  still hold there — the request not withdrawn, the window open, no stop,
+   *  the call live — and the final one is reported once. */
+  #confirmPermission(active: Active, requestId: unknown, response: RequestPermissionResponse): RequestPermissionResponse {
+    const decided = active.answers.get(requestId);
+    if (decided === undefined) return { outcome: { outcome: "cancelled" } };
+    const owned = !decided.signal.aborted && this.#inWindow(active) && active.stop === null &&
+      active.calls.get(decided.callId)?.state === "live";
+    const final = response.outcome.outcome === "selected" && !owned ? { outcome: { outcome: "cancelled" as const } } : response;
+    this.#reportAnswer(active, requestId, final === response ? decided.answer : "cancelled");
+    return final;
+  }
+
+  /** The one report of a request's final answer. */
+  #reportAnswer(active: Active, requestId: unknown, answer: RelayAnswer): void {
+    const decided = active.answers.get(requestId);
+    if (decided === undefined) return;
+    active.answers.delete(requestId);
+    try {
+      this.#options.onNativePermission?.({
+        callId: decided.callId,
+        ...(decided.name === undefined ? {} : { name: decided.name }),
+        answer,
+        relayed: decided.relayed,
+        windowOpen: this.#inWindow(active),
+        ownerAborted: active.owner.signal.aborted,
+      });
+    } catch {
+      // A diagnostic callback cannot change the answer.
+    }
   }
 
   #answerStop(active: Active, request: StopRequest): { decision: "continue"; reason: string } | { decision: "stop" } {
@@ -1458,6 +1487,8 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminate(active, Math.min(remaining, this.#closeGraceMs));
     }
     const exit = await generation.exited;
+    // Answers decided but never written: agy received none of them.
+    for (const requestId of [...active.answers.keys()]) this.#reportAnswer(active, requestId, "cancelled");
     this.#closeTree(active);
     active.termination?.cancel();
     if (active.abortDeadline !== null) this.#clearTimer(active.abortDeadline.timer);

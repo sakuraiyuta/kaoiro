@@ -78,7 +78,19 @@ export interface AcpExtension<M extends WireMetadata = WireMetadata> {
    * `oversized`. A throw is ignored.
    */
   onInboundLine?: (summary: InboundLineSummary) => void;
+  /**
+   * Called as the response to a `session/request_permission` is written to
+   * child stdin, the last point this client controls; the returned response
+   * is the one written. A throw writes `cancelled`. Takes effect with
+   * `onWrite`.
+   */
+  confirmPermissionResponse?: (
+    id: unknown,
+    response: acp.RequestPermissionResponse,
+  ) => acp.RequestPermissionResponse;
 }
+
+const CANCELLED_PERMISSION: acp.RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 
 const observers = new Set<Observer>();
 let restoreConsole: (() => void) | undefined;
@@ -265,6 +277,7 @@ function callbackOutput<M extends WireMetadata>(
   onWrite: (result: AcpWriteResult) => void,
   onWriteStart: AcpExtension<M>["onWriteStart"],
   closeConnection: (error: Error) => void,
+  confirm?: { ids: Set<unknown>; response: NonNullable<AcpExtension<M>["confirmPermissionResponse"]> },
 ) {
   const { stdin } = child;
   let pending: ((error?: Error | null) => void) | undefined;
@@ -289,8 +302,20 @@ function callbackOutput<M extends WireMetadata>(
     write(chunk) {
       if (failure) throw failure;
       // The pinned SDK encodes one complete JSON-RPC message per write.
-      const msg: Record<string, unknown> & Pick<AcpWriteResult, "id"> =
+      let msg: Record<string, unknown> & Pick<AcpWriteResult, "id"> =
         JSON.parse(new TextDecoder().decode(chunk));
+      if (confirm !== undefined && msg.method === undefined && confirm.ids.delete(msg.id) && "result" in msg) {
+        let result: acp.RequestPermissionResponse;
+        try {
+          result = confirm.response(msg.id, msg.result as acp.RequestPermissionResponse);
+        } catch {
+          result = CANCELLED_PERMISSION;
+        }
+        if (result !== msg.result) {
+          msg = { ...msg, result };
+          chunk = new TextEncoder().encode(`${JSON.stringify(msg)}\n`);
+        }
+      }
       const method = safeName(msg.method);
       const identity = {
         ...(method !== undefined ? { method } : {}),
@@ -342,6 +367,8 @@ export interface AcpHandlers<M extends WireMetadata = WireMetadata> {
   permission: (
     request: acp.RequestPermissionRequest,
     signal: AbortSignal,
+    /** The JSON-RPC ID the response will carry. */
+    id?: unknown,
   ) => Promise<acp.RequestPermissionResponse>;
   metadata: (metadata: M) => void;
 }
@@ -362,10 +389,14 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
   const release = filterSdkConsole(observer);
   const input = Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>;
   let output: WritableStream<Uint8Array>;
+  const permissionIds = new Set<unknown>();
+  const confirm = extension.onWrite && extension.confirmPermissionResponse
+    ? { ids: permissionIds, response: extension.confirmPermissionResponse }
+    : undefined;
   if (extension.onWrite) {
     output = callbackOutput(child, handlers.metadata, extension.wireFields,
       extension.onWrite, extension.onWriteStart,
-      (error) => connection.close(error));
+      (error) => connection.close(error), confirm);
   } else {
     const tee = metadataTee("out", handlers.metadata, extension.wireFields);
     void tee.readable.pipeTo(Writable.toWeb(child.stdin)).catch(() => {});
@@ -389,9 +420,10 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
     );
   }
   const connection = app
-    .onRequest(acp.methods.client.session.requestPermission, (ctx) =>
-      handlers.permission(ctx.params, ctx.signal),
-    )
+    .onRequest(acp.methods.client.session.requestPermission, (ctx) => {
+      if (confirm !== undefined) permissionIds.add(ctx.requestId);
+      return handlers.permission(ctx.params, ctx.signal, ctx.requestId);
+    })
     .connect(stream);
   void connection.closed.finally(release).catch(() => {});
   return connection;

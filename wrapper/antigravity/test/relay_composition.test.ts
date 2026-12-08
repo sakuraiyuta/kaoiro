@@ -45,7 +45,7 @@ afterEach(async () => {
   }
 });
 
-function setup(overrides: Partial<WrapperConfig> = {}) {
+function setup(overrides: Partial<WrapperConfig> = {}, hostOptions: Record<string, unknown> = {}) {
   const sent: Envelope[] = [];
   const states: string[] = [];
   const ends: { error?: unknown }[] = [];
@@ -59,6 +59,7 @@ function setup(overrides: Partial<WrapperConfig> = {}) {
     toolDescriptors: [whoami],
     abortGraceMs: 200,
     closeGraceMs: 50,
+    ...hostOptions,
   });
   hosts.push(test);
   const asked = () => sent.filter((envelope) => envelope.type === "permission_request");
@@ -222,5 +223,91 @@ describe("the relay through the host", () => {
     expect(await second).toMatchObject(cancelled);
     expect(r.answers.map((answer) => answer.ownerAborted)).toEqual([true, true]);
     expect(r.states.at(-1)).not.toBe("waiting_permission");
+  });
+});
+
+// r5 §E (a), (b): the answer is final as it is written to agy. The operator
+// allows c1 while a held write keeps the ACP output busy, so the answer is
+// decided but not yet written; then one condition changes before the write.
+describe("an allowed answer decided before a change and written after it", () => {
+  async function decidedBeforeWrite(change: (r: ReturnType<typeof setup>, agy: FakeAgy) => Promise<void>) {
+    const r = setup({}, { closeGraceMs: 2_000, abortGraceMs: 2_000 });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r.test);
+    agy.toolCall("c1", "run_command", { CommandLine: "ls" });
+    const relayed = agy.ask("c1", "run_command");
+    const relayedId = agy.lastAskId;
+    await waitFor(() => r.asked().length === 1);
+    // An answer agy needs no operator for; its line's write is held open.
+    agy.toolCall("c2", "mcp_kaoiro_whoami", {});
+    agy.holdNextWrite = true;
+    const own = agy.ask("c2", "mcp_kaoiro_whoami");
+    await waitFor(() => agy.writeHeld);
+    r.operator(true);
+    // The relay's own checks pass: the decision is allow, not yet written.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.answers.map((answer) => answer.callId)).toEqual(["c2"]);
+    await change(r, agy);
+    agy.releaseWrite();
+    return { r, agy, relayed: await relayed, own: await own, relayedId };
+  }
+
+  it("(a) the turn settles first and the answer is still written: agy receives cancelled", async () => {
+    const { r, relayed, own } = await decidedBeforeWrite(async (r, agy) => {
+      // The process outlives SIGTERM, so the queued answer is written after the settlement.
+      agy.survivesTerm = true;
+      agy.respond("end_turn");
+      await waitFor(() => r.ends.length === 1);
+    });
+    expect(own).toMatchObject(selected("allow"));
+    expect(relayed).toMatchObject(cancelled);
+    expect(r.answers.filter((answer) => answer.callId === "c1")).toEqual([
+      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, windowOpen: false, ownerAborted: true },
+    ]);
+  });
+
+  it("(a) the turn settles first and the process ends unwritten: no allow reaches agy, reported cancelled once", async () => {
+    const { r, agy, own } = await decidedBeforeWrite(async (r, agy) => {
+      agy.respond("end_turn");
+      await waitFor(() => r.ends.length === 1);
+    });
+    expect(own).toMatchObject(selected("allow"));
+    await waitFor(() => r.answers.some((answer) => answer.callId === "c1"));
+    // The settled turn retires its process: the answer is cancelled or never written.
+    const written = agy.written.map((line) => JSON.parse(line) as Record<string, any>).filter((message) => message.id === "perm-1");
+    expect(written.every((message) => message.result?.outcome?.outcome === "cancelled")).toBe(true);
+    expect(r.answers.filter((answer) => answer.callId === "c1")).toEqual([
+      { callId: "c1", name: "run_command", answer: "cancelled", relayed: true, windowOpen: false, ownerAborted: true },
+    ]);
+  });
+
+  it("(b) agy withdraws the request first: agy receives cancelled", async () => {
+    const { r, relayed } = await decidedBeforeWrite(async (_r, agy) => {
+      agy.cancelRequest("perm-1");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(relayed).toMatchObject(cancelled);
+    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "cancelled", windowOpen: true });
+  });
+
+  it("an interrupt first: agy receives cancelled", async () => {
+    const { relayed } = await decidedBeforeWrite(async (r) => {
+      await r.test.host.interrupt();
+    });
+    expect(relayed).toMatchObject(cancelled);
+  });
+
+  it("the call completes first: agy receives cancelled", async () => {
+    const { relayed } = await decidedBeforeWrite(async (_r, agy) => {
+      agy.toolDone("c1", "run_command", { CommandLine: "ls" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(relayed).toMatchObject(cancelled);
+  });
+
+  it("negative control: nothing changes, and agy receives the allow", async () => {
+    const { r, relayed } = await decidedBeforeWrite(async () => {});
+    expect(relayed).toMatchObject(selected("allow"));
+    expect(r.answers.find((answer) => answer.callId === "c1")).toMatchObject({ answer: "allow_once", relayed: true, windowOpen: true });
   });
 });

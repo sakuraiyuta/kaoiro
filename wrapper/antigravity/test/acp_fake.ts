@@ -46,6 +46,8 @@ export class FakeAgy extends EventEmitter {
   echoResume = true;
   /** Hold the write callback of the session/prompt line until released. */
   holdPromptWrite = false;
+  /** Hold the write callback of the next line, whatever it is, until released. */
+  holdNextWrite = false;
   /** Hold the write callback of the first line of this method until
    *  released; the request is still answered. */
   holdWrite: string | undefined;
@@ -84,6 +86,10 @@ export class FakeAgy extends EventEmitter {
           this.#buffer = this.#buffer.slice(newline + 1);
           const message = JSON.parse(line) as Record<string, unknown>;
           if (message.method === "session/prompt" && this.holdPromptWrite) held = true;
+          if (this.holdNextWrite) {
+            this.holdNextWrite = false;
+            held = true;
+          }
           if (message.method !== undefined && message.method === this.holdWrite) {
             this.holdWrite = undefined;
             held = true;
@@ -104,7 +110,11 @@ export class FakeAgy extends EventEmitter {
     callback?.(error ?? null);
   }
 
-  /** Completes the write held by `holdWrite`. */
+  get writeHeld(): boolean {
+    return this.#promptWrite !== undefined;
+  }
+
+  /** Completes the write held by `holdWrite` or `holdNextWrite`. */
   releaseWrite(error?: Error): void {
     this.releasePromptWrite(error);
   }
