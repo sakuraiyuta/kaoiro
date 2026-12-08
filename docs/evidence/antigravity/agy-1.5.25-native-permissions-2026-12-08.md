@@ -217,3 +217,11 @@ registered with `agy mcp add`. 11 runs; the upper-bound cost was USD 0.20.
 - No run left a process group, a customization tree or an unhandled
   rejection, and no session ID appeared in the real agent home (checked by
   exact ID after a positive control in the throwaway home).
+
+After review, the start check was changed to read only a regular file, and
+T7 (2 runs) and T8 ran again at commit `5317d829`, which differs from
+`d0ab4bc4` only in that check, its tests and documents. The results matched
+the table. T8's three inputs came this time as inter-agent deliveries with
+sequence numbers 1 to 3: the refused input's delivery was retired once and
+never acknowledged, and the next two were acknowledged. These 3 runs cost
+at most USD 0.08 and left nothing behind, as above.
