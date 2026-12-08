@@ -95,8 +95,9 @@ sees them.
 In agent-common, `test/acp-boundary.test.ts` also checks the HTTP host for
 vendor names. It fails when any file under `src/acp/` names
 `_x.ai`, `GROK_`, `grok`, a Grok `_meta` or wire-metadata key
-(`promptId`, `requestId`, `prompt_id`, `request_id`, `cancellationCategory`,
-`vendor_kind`, `hook_event`), uses `rules` as code, or has a module specifier
+(`promptId`, `requestId` other than the SDK's `ctx.requestId`, `prompt_id`,
+`request_id`, `cancellationCategory`, `vendor_kind`, `hook_event`), uses
+`rules` as code, or has a module specifier
 that resolves outside `acp/`. The specifiers read are those of imports,
 re-exports, `import x = require()`, import types, and `import()` and
 `require()` calls; each relative one is resolved from its own file's

@@ -28,8 +28,8 @@ const RULES: readonly Rule[] = [
   { name: "grok", pattern: /grok/i },
   { name: "promptId", pattern: /promptId/ },
   // The SDK names the JSON-RPC ID of a request it hands over `ctx.requestId`;
-  // only that ACP field is allowed.
-  { name: "requestId", pattern: /(?<!\bctx\.)requestId/ },
+  // only that exact member of a variable named `ctx` is allowed.
+  { name: "requestId", pattern: /(?<!(?:^|[^\w$.])ctx\.)requestId|requestId(?=[\w$])/ },
   { name: "prompt_id", pattern: /prompt_id/ },
   { name: "request_id", pattern: /request_id/ },
   { name: "cancellationCategory", pattern: /cancellationCategory/ },
@@ -205,6 +205,9 @@ describe("the detector itself", () => {
     expect(scanSource("permissionIds.add(ctx.requestId);")).toEqual([]);
     expect(scanSource("const id = params.requestId;")).toContain("requestId");
     expect(scanSource("const id = myctx.requestId;")).toContain("requestId");
+    expect(scanSource("const id = ctx.requestIdOfVendor;")).toContain("requestId");
+    expect(scanSource("const id = vendor.ctx.requestId;")).toContain("requestId");
+    expect(scanSource("const id = $ctx.requestId;")).toContain("requestId");
   });
 
   it("lets prose use the word rules in a comment", () => {
