@@ -247,3 +247,24 @@ describe("a revision 0 control whose status is unknown", () => {
     expect(unnegotiated.test.agys).toHaveLength(1);
   });
 });
+
+describe("a supported selection whose approval was omitted", () => {
+  it("is shown, submitted and applied as received, while the input runs the current approval", async () => {
+    const r = setup(A);
+    const omitted = { sandbox: "read-only", network_access: false } as const;
+    await r.test.host.setPermission({ revision: 1, requested: omitted });
+    expect(r.ext().permission_control).toMatchObject({ revision: 1, status: "pending", requested: omitted });
+    expect(r.ext().permission_control.requested).not.toHaveProperty("approval");
+    await r.input("t1");
+    const agy = r.test.agys[0]!;
+    expect(agy.modes).toEqual(["default"]);
+    expect(r.ext().permission_control).toMatchObject({
+      revision: 1, status: "applying", requested: omitted, submitted: { revision: 1, requested: omitted, execution_id: "t1" },
+    });
+    expect(r.ext().permission_control.submitted.requested).not.toHaveProperty("approval");
+    agy.respond("end_turn");
+    await waitFor(() => r.ext().permission_control?.status === "applied");
+    expect(r.ext().permission_control.requested).toEqual(omitted);
+    expect(r.ext().permission_control.effective.permission).toMatchObject({ sandbox: "read-only", approval: A.approval });
+  });
+});
