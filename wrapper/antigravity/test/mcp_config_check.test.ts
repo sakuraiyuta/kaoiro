@@ -1,5 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -82,9 +83,31 @@ describe("readMcpConfig", () => {
     expect(readMcpConfig(home(), "kaoiro")).toEqual({ kind: "clear" });
     const dir = home();
     mkdirSync(join(dir, MCP_CONFIG_PATH), { recursive: true });
-    expect(readMcpConfig(dir, "kaoiro")).toEqual({ kind: "unreadable", reason: "EISDIR" });
+    expect(readMcpConfig(dir, "kaoiro")).toEqual({ kind: "unreadable", reason: "not a regular file" });
     expect(readMcpConfig(undefined, "kaoiro")).toEqual(unreadable);
     expect(readMcpConfig("", "kaoiro")).toEqual(unreadable);
+  });
+
+  it("follows a link to a regular file as before", () => {
+    const target = home("{\"mcpServers\":{\"kaoiro\":{}}}");
+    const linked = home();
+    mkdirSync(dirname(join(linked, MCP_CONFIG_PATH)), { recursive: true });
+    symlinkSync(join(target, MCP_CONFIG_PATH), join(linked, MCP_CONFIG_PATH));
+    expect(readMcpConfig(linked, "kaoiro")).toEqual({ kind: "taken" });
+  });
+
+  it("returns at once for a FIFO without a writer, as not a regular file", () => {
+    const dir = home();
+    mkdirSync(dirname(join(dir, MCP_CONFIG_PATH)), { recursive: true });
+    execFileSync("mkfifo", [join(dir, MCP_CONFIG_PATH)]);
+    expect(readMcpConfig(dir, "kaoiro")).toEqual({ kind: "unreadable", reason: "not a regular file" });
+  });
+
+  it("does not read a device behind a link, even one that reads as empty", () => {
+    const dir = home();
+    mkdirSync(dirname(join(dir, MCP_CONFIG_PATH)), { recursive: true });
+    symlinkSync("/dev/null", join(dir, MCP_CONFIG_PATH));
+    expect(readMcpConfig(dir, "kaoiro")).toEqual({ kind: "unreadable", reason: "not a regular file" });
   });
 });
 
@@ -150,6 +173,16 @@ describe("the start check through the host", () => {
       expect(r.test.agys).toHaveLength(1);
       expect(r.system()).toEqual([]);
     }
+  });
+
+  it("S5: a FIFO for the settings starts with one warning line, the wrapper not held", async () => {
+    const dir = home();
+    mkdirSync(dirname(join(dir, MCP_CONFIG_PATH)), { recursive: true });
+    execFileSync("mkfifo", [join(dir, MCP_CONFIG_PATH)]);
+    const r = setup(dir);
+    await r.input("t1");
+    expect(r.test.agys).toHaveLength(1);
+    expect(r.system()).toEqual([expect.stringMatching(/could not check agy's own MCP settings .*not a regular file/)]);
   });
 
   it("S5: starts with one warning line that quotes nothing from the file", async () => {
