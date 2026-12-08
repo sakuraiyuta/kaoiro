@@ -109,6 +109,8 @@ describe("one tree per generation", () => {
     const r = setup();
     const first = await turn(r, "t1", (agy) => writeFileSync(join(treeOf(agy), ".agents", "hooks.json"), "{}\n"));
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_tampered" });
+    // The prompt was dispatched, so its delivery is not retired.
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(r.systemLines()).toEqual([`antigravity: the customization tree changed during the turn: ${join(treeOf(first), ".agents", "hooks.json")}`]);
     await turn(r, "t2");
     expect(r.ends[1]!.error).toBeUndefined();

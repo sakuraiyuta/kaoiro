@@ -585,6 +585,7 @@ async function defaultCli(env: Record<string, string> = {}) {
   const retired: number[] = [];
   const notices: Envelope[] = [];
   const states: Envelope[] = [];
+  const systemLines: string[] = [];
   let options!: Record<string, any>;
   let host: { close(): void } | undefined;
   const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -613,6 +614,8 @@ async function defaultCli(env: Record<string, string> = {}) {
         send: (envelope: Envelope) => {
           if (envelope.type === "inter_agent_message") notices.push(envelope);
           if (envelope.type === "state_change") states.push(envelope);
+          const payload = envelope.payload as { kind?: string; text?: string } | undefined;
+          if (envelope.type === "log" && payload?.kind === "system") systemLines.push(payload.text ?? "");
         },
       } as never;
     },
@@ -631,7 +634,7 @@ async function defaultCli(env: Record<string, string> = {}) {
     stderr.mockRestore();
     rmSync(root, { force: true, recursive: true });
   };
-  return { options: () => options, acks, retired, notices, states, spawnedArgs, close };
+  return { options: () => options, acks, retired, notices, states, systemLines, spawnedArgs, close };
 }
 
 it("retires the deliveries of inputs refused before their prompt, and ACKs resume once a supported cell runs", async () => {
@@ -652,6 +655,39 @@ it("retires the deliveries of inputs refused before their prompt, and ACKs resum
     await cli.options().onInterAgentMessage(inbound(3, 1));
     await vi.waitFor(() => expect(cli.acks).toEqual([3]), { timeout: 10_000 });
     expect(cli.notices).toEqual([]);
+  } finally {
+    await cli.close();
+  }
+});
+
+it("retires the delivery of a refused mode whose tree also changed, and of an input whose tree cannot be made", async () => {
+  const cli = await defaultCli({ FAKE_AGY_REJECT_MODES: "accept-edits", FAKE_AGY_TAMPER_ON_MODE: "1" });
+  try {
+    // set_mode rewrites the tree, then fails: no prompt, and the tamper is the shown error.
+    await cli.options().onSetPermission({ revision: 1, requested: { sandbox: "workspace-write", network_access: false, approval: "untrusted" } });
+    await cli.options().onInterAgentMessage(inbound(1, 1));
+    await vi.waitFor(() => expect(cli.retired).toEqual([1]), { timeout: 10_000 });
+    expect(cli.systemLines.some((line) => line.startsWith("antigravity: the customization tree changed during the turn"))).toBe(true);
+    // A tree that cannot be made stops the start before any process.
+    await cli.options().onSetPermission({ revision: 2, requested: { sandbox: "workspace-write", network_access: false, approval: "on-request" } });
+    const holder = mkdtempSync(join(tmpdir(), "kaoiro-agy-cli-blocked-"));
+    const blocked = join(holder, "not-a-dir");
+    writeFileSync(blocked, "x");
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = blocked;
+    try {
+      await cli.options().onInterAgentMessage(inbound(2, 1));
+      await vi.waitFor(() => expect(cli.retired).toEqual([1, 2]), { timeout: 10_000 });
+    } finally {
+      if (saved === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = saved;
+      rmSync(holder, { force: true, recursive: true });
+    }
+    expect(cli.acks).toEqual([]);
+    expect(cli.notices).toEqual([]);
+    // A supported cell on a tree that can be made: the next delivery is acknowledged.
+    await cli.options().onInterAgentMessage(inbound(3, 1));
+    await vi.waitFor(() => expect(cli.acks).toEqual([3]), { timeout: 10_000 });
   } finally {
     await cli.close();
   }

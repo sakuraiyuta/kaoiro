@@ -1377,8 +1377,11 @@ export class AntigravityHost implements EngineAdapter {
     if (tampered) this.#systemLog(`antigravity: the customization tree changed during the turn: ${tree.hooksPath}`);
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
+    // P was never dispatched: a start failure settles before the prompt is
+    // written. This holds whichever error the input shows.
+    const undispatched = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail);
     if (this.#active === active) this.#active = null;
-    this.#publish(active, outcome);
+    this.#publish(active, outcome, undispatched);
   }
 
   #outcome(active: Active, settlement: Settlement, tampered: boolean): Outcome {
@@ -1390,8 +1393,7 @@ export class AntigravityHost implements EngineAdapter {
       if (settlement.permissionSyncTimeout === true) return { kind: "permission_sync_timeout" };
       // As for P's error response: the message text is not classified (4.7).
       const classify = settlement.apiError === true ? { detail: settlement.detail, reason: "api_error" as const } : { detail: settlement.detail };
-      const undispatched = PRE_DISPATCH_REFUSALS.has(settlement.detail) && active.delivery === "pending";
-      return { kind: "error", detail: settlement.detail, classify, ...(undispatched ? { undispatched: true as const } : {}) };
+      return { kind: "error", detail: settlement.detail, classify };
     }
     if (!active.acked) {
       const attempted = active.delivery === "attempted";
@@ -1417,7 +1419,7 @@ export class AntigravityHost implements EngineAdapter {
     return { kind: "error", detail: `antigravity_stop_reason:${stopReason}`, classify: { detail: `antigravity_stop_reason:${stopReason}` }, terminal: true };
   }
 
-  #publish(active: Active, outcome: Outcome): void {
+  #publish(active: Active, outcome: Outcome, undispatched: boolean): void {
     const turnToken = active.token;
     if (outcome.kind === "skipped") {
       if (this.#queue.length === 0 && !this.#closed) {
@@ -1430,7 +1432,6 @@ export class AntigravityHost implements EngineAdapter {
     let error: InterAgentErrorClassifyInput | undefined;
     let cancellation: { kind: "interrupt"; reason: "interrupted" } | undefined;
     let terminal = false;
-    let undispatched = false;
     if (outcome.kind === "interrupted") {
       this.#terminalError("interrupted");
       error = { reason: "interrupted" };
@@ -1450,7 +1451,6 @@ export class AntigravityHost implements EngineAdapter {
       this.#terminalError(outcome.detail);
       error = outcome.classify;
       terminal = outcome.terminal === true;
-      undispatched = outcome.undispatched === true;
     } else if (outcome.kind === "result") {
       if (active.sessionId !== undefined) this.#options.recovery?.confirm(active.sessionId);
       this.#apply({ kind: "result", subtype: "success" });
@@ -2023,5 +2023,5 @@ type Outcome =
   | { kind: "stale" }
   | { kind: "interrupted" }
   | { kind: "permission_sync_timeout" }
-  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean; undispatched?: true }
+  | { kind: "error"; detail: string; classify: InterAgentErrorClassifyInput; terminal?: boolean }
   | { kind: "result" };

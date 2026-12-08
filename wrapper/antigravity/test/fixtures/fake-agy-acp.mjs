@@ -25,7 +25,8 @@
 // FAKE_AGY_PROMPT_LOG (append each prompt's blocks as one JSON line),
 // FAKE_AGY_NEW_LOG (append each session/new `_meta` as one JSON line),
 // FAKE_AGY_IGNORE_CANCEL=1 (leave session/cancel unanswered),
-// FAKE_AGY_REJECT_MODES (comma-separated mode IDs that session/set_mode refuses).
+// FAKE_AGY_REJECT_MODES (comma-separated mode IDs that session/set_mode refuses),
+// FAKE_AGY_TAMPER_ON_MODE=1 (session/set_mode first rewrites each --add-dir hooks.json).
 import { spawn } from "node:child_process";
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -238,6 +239,9 @@ function acp() {
           }
           break;
         case "session/set_mode":
+          if (process.env.FAKE_AGY_TAMPER_ON_MODE === "1") {
+            for (const dir of addDirs()) writeFileSync(join(dir, ".agents", "hooks.json"), "{}\n");
+          }
           if ((process.env.FAKE_AGY_REJECT_MODES ?? "").split(",").includes(params.modeId)) {
             send({ id: message.id, error: { code: -32602, message: "Invalid params" } });
             break;
