@@ -252,8 +252,10 @@ decision could replace the earlier one's answer; the relay does not handle
 that case. Measure again whenever `agy`'s version changes.
 
 Step 4 also assumes that `agy` sends the input it runs as `args`, equal to
-`rawInput`. Observed on 2026-12-08: the 5 requests from 1.5.25 and the 14
-from 1.5.26 that were inspected all carried `args` equal to `rawInput`. If
+`rawInput`. Observed on 2026-12-08
+([asking cells](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-asking-cells-agy-1525-and-1526)):
+all 17 requests from 1.5.26 and both from 1.5.25 carried `args` equal to
+`rawInput`, in every measured cell. If
 `agy` stopped sending `args`, or sent other values, kaoiro's tools would go
 by the cell instead of being own; under a relaying cell the operator would
 see `kaoiro_input_mismatch` and the `args` that run. Measure again whenever
@@ -407,7 +409,9 @@ turn.
   `call_mcp_tool` (ServerName `kaoiro`, ToolName the tool) and has no
   top-level `mcp_kaoiro_<name>` tool. It asked before every MCP call in
   `default`, `accept-edits` and `auto` without `--sandbox`
-  ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#how-agy-1526-shows-kaoiros-tools)),
+  ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#how-agy-1526-shows-kaoiros-tools))
+  and in every measured cell with `--sandbox`
+  ([asking cells](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-asking-cells-agy-1525-and-1526)),
   and no ask arrived under `danger-full-access` + `never`
   ([measured once](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-production-cell-agy-1526)).
   Such an ask is own under the conditions of [the relay](#the-relay):

@@ -10,7 +10,7 @@ Measurements for [issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461
 They ground [ADR-0080](../../adr/0080-antigravity-native-permissions.md) and
 the [cell mapping](../../reference/engines/antigravity-tools-permissions.md).
 They describe what `agy` 1.5.25 did in these runs; they are not a coverage
-guarantee. Measure again when `agy` changes. The last three sections also
+guarantee. Measure again when `agy` changes. The last four sections also
 measure `agy` 1.5.26 (binary sha256 prefix `e3750a6a`), with the same model,
 a copy of the binary and a throwaway home deleted afterwards.
 
@@ -180,3 +180,37 @@ operator that denied every dialog. Each run had a new throwaway home whose
 Both prompts ended `end_turn` and left no process group. Neither session ID
 appeared in the real agent home (checked by exact ID after a positive
 control in the throwaway home).
+
+## kaoiro tools in the asking cells (agy 1.5.25 and 1.5.26)
+
+The production CLI path of the wrapper at commit `d0ab4bc4`
+([issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461), stage 2)
+drove copies of `agy` with a stand-in server link and a fake
+operator that denied every dialog. Each run had a new throwaway home and a
+new harness process. Where noted, a stub MCP server named `decoy` was
+registered with `agy mcp add`. 11 runs; the upper-bound cost was USD 0.20.
+
+| Run | Cell (flags, mode) | `agy` | kaoiro's tools | Other calls |
+|---|---|---|---|---|
+| T1 | `danger-full-access` + `on-request` (none, `default`) | 1.5.26 | `whoami`, `send_to_agent`: asked as `call_mcp_tool`, answered `allow_once` without a dialog, completed. `request_session_reset`: the same answer, then the tool's own approval dialog (denied) | `decoy`'s `whoami`: one dialog, denied, the stub received no call. `run_command`: one dialog, denied, not run |
+| T2 | `workspace-write` + `on-request` (`--sandbox`, `auto`) | 1.5.26 | as in T1 | `decoy`: one dialog, denied, no call |
+| T2b | `workspace-write` + `untrusted` (`--sandbox`, `accept-edits`) | 1.5.26 | as in T1 | none |
+| T2c | `read-only` + `on-request` (`--sandbox`, `default`) | 1.5.26 | as in T1 | none |
+| T3 | `workspace-write` + `never` (`--sandbox`, `auto`) | 1.5.26 | as in T1 | `decoy`: `reject_once` without a dialog, no call |
+| T4 | `danger-full-access` + `on-request` (none, `default`) | 1.5.25 | asked as `mcp_kaoiro_<name>`, answered `allow_once` without a dialog, completed | none |
+| T5 | as T1; the harness rewrote the `args` of `send_to_agent`'s request line | 1.5.26 | not own: one dialog whose top level held only `kaoiro_input` (the rewritten `args`), `kaoiro_input_mismatch` and `tool_call_id`; denied, nothing sent | none |
+| T6 | as T1; the harness removed `args` from `whoami`'s request line | 1.5.26 | not own: one dialog with the input as before (`rawInput` plus `tool_call_id`); denied | none |
+| T7 (2 runs) | `danger-full-access` + `never` (`--dangerously-skip-permissions`) | 1.5.26 | no asks; completed (with a plain instruction, the first `send_to_agent` failed on guessed argument names, then completed) | none |
+| T8 | `danger-full-access` + `never` | 1.5.26 | after `agy mcp add kaoiro …` the input failed with `antigravity_mcp_name_taken` and started no `agy`; with broken JSON it completed after one warning line; with an empty file it completed without one | none |
+
+- All 17 permission requests from 1.5.26 and both from 1.5.25 carried
+  `args` equal to `rawInput` (read on `agy`'s own lines, before the T5 and
+  T6 rewrites). The cells with `--sandbox` asked in the same form.
+- Each auto-allowed call was judged by its call ID: the request, the
+  `allow_once` answer, a `native_permission` record with `allow_once` and
+  `relayed` false, no dialog, and the call completed. The traces joined
+  lines across reads, and no run had an unreadable record or a cut line.
+- A denial ended `agy`'s turn with no reply, as before.
+- No run left a process group, a customization tree or an unhandled
+  rejection, and no session ID appeared in the real agent home (checked by
+  exact ID after a positive control in the throwaway home).
