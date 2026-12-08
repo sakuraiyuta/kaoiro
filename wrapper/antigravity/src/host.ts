@@ -52,7 +52,7 @@ import type {
   SessionCapabilitiesExt,
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
-import { activityProjection, classifyUpdate, toolName } from "./acp_events.js";
+import { activityProjection, callIdentity, classifyUpdate, toolName, type CallIdentity } from "./acp_events.js";
 import { antigravityCatalogSnapshot, parseAgyModelsOutput } from "./catalog.js";
 import { DEFAULT_AGY_PROBE_TIMEOUT_MS, resolveAgyExecutable, type AgyExecutableResolution } from "./cli-path.js";
 import { cellMapping, type AntigravityLaunchConfig, type CellMapping } from "./cell_mapping.js";
@@ -63,7 +63,8 @@ import {
   sweepStaleCustomizationDirs,
 } from "./customization.js";
 import { Generation, type AcpAgyChild, type StartSession } from "./generation.js";
-import { answerPermission, type CallEntry, type RelayAnswer } from "./permission_relay.js";
+import type { Evidence } from "./permission_evidence.js";
+import { answerPermission, observeCall, type CallEntry, type RelayAnswer } from "./permission_relay.js";
 import { HookGateServer, type HookGateServerOptions } from "./hook_gate.js";
 import { reportedPair, splitSlug, switchModel } from "./model_selection.js";
 import { effectiveNetworkAccess } from "./network_access.js";
@@ -84,8 +85,6 @@ const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
 /** Refusals of issue 1461 that end an input before its prompt is written. */
 const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE]);
-/** How `agy` names a kaoiro tool: the MCP server name, then the tool's. */
-const KAOIRO_MCP_PREFIX = "mcp_kaoiro_";
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
 
@@ -1016,7 +1015,7 @@ export class AntigravityHost implements EngineAdapter {
     }
     const generation = new Generation(++this.#serial, child, {
       update: (notification) => this.#update(active, notification),
-      permission: (request, signal, requestId) => this.#permission(active, request, signal, requestId),
+      permission: (request, signal, requestId, evidence) => this.#permission(active, request, signal, requestId, evidence),
       confirmPermission: (requestId, response) => this.#confirmPermission(active, requestId, response),
       write: (result) => {
         if (result.method === "session/prompt") this.#promptWritten(active, result.ok);
@@ -1111,7 +1110,7 @@ export class AntigravityHost implements EngineAdapter {
     let firstSeen = true;
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
       callId = update.toolCallId;
-      firstSeen = this.#trackCall(active, callId, toolName(update), update.status, inWindow);
+      firstSeen = this.#trackCall(active, callId, callIdentity(update), update.status, inWindow);
     }
     if (kind === "control") {
       if (inWindow) this.#options.onTurnProgress?.({ turnToken: active.token });
@@ -1147,22 +1146,17 @@ export class AntigravityHost implements EngineAdapter {
 
   /** Records a call's first sight and its one-way state changes. Returns
    *  whether this was the first sight. */
-  #trackCall(active: Active, callId: string, name: string | undefined, status: unknown, inWindow: boolean): boolean {
+  #trackCall(active: Active, callId: string, call: CallIdentity, status: unknown, inWindow: boolean): boolean {
     let entry = active.calls.get(callId);
     const first = entry === undefined;
     if (entry === undefined) {
-      entry = { name, state: inWindow && active.stop === null ? "live" : "foreign" };
+      entry = { ...call, state: inWindow && active.stop === null ? "live" : "foreign" };
       active.calls.set(callId, entry);
-    } else if (entry.state === "live" && name !== undefined && name !== entry.name) {
-      entry.state = "conflicted";
+    } else {
+      observeCall(entry, call);
     }
     if (entry.state === "live" && (status === "completed" || status === "failed")) entry.state = "retired";
     return first;
-  }
-
-  #ownTool(name: string | undefined): boolean {
-    return name !== undefined && name.startsWith(KAOIRO_MCP_PREFIX) &&
-      (this.#options.toolDescriptors ?? []).some((descriptor) => descriptor.name === name.slice(KAOIRO_MCP_PREFIX.length));
   }
 
   async #permission(
@@ -1170,6 +1164,7 @@ export class AntigravityHost implements EngineAdapter {
     request: RequestPermissionRequest,
     signal: AbortSignal,
     requestId: unknown,
+    evidence: Evidence | undefined,
   ): Promise<RequestPermissionResponse> {
     const callId = request.toolCall.toolCallId;
     const name = toolName(request.toolCall);
@@ -1181,11 +1176,11 @@ export class AntigravityHost implements EngineAdapter {
       ownerSignal: active.owner.signal,
       inWindow: () => this.#inWindow(active),
       stopped: () => active.stop !== null,
-      ownTool: (candidate) => this.#ownTool(candidate),
+      registered: (tool) => (this.#options.toolDescriptors ?? []).some((descriptor) => descriptor.name === tool),
       beginLease: () => this.beginPermissionWaitLease(active.token, "native"),
       endLease: (lease) => { this.endPermissionWaitLease(lease); },
       decide: (title, input, live) => this.#options.permissionBroker.decide(title, input, live),
-    }, request, signal);
+    }, request, signal, evidence);
     active.answers.set(requestId, { callId, name, answer, relayed, signal });
     return response;
   }

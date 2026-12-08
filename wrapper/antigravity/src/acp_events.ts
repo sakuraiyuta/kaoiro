@@ -30,6 +30,26 @@ export function toolName(update: unknown): string | undefined {
   return typeof name === "string" ? name : undefined;
 }
 
+/** Who a call reaches, as `agy` names it: the tool's name, and in
+ *  `rawInput` the MCP server and tool `call_mcp_tool` reaches. A field is
+ *  `undefined` when it is not sent as a string, as `server` and `tool` are
+ *  whenever `rawInput` is not an object. Tool call updates and permission
+ *  requests are read alike. */
+export interface CallIdentity {
+  name: string | undefined;
+  server: string | undefined;
+  tool: string | undefined;
+}
+
+export function callIdentity(update: unknown): CallIdentity {
+  const raw = isRecord(update) ? update.rawInput : undefined;
+  const field = (key: string): string | undefined => {
+    const value = isRecord(raw) ? raw[key] : undefined;
+    return typeof value === "string" ? value : undefined;
+  };
+  return { name: toolName(update), server: field("ServerName"), tool: field("ToolName") };
+}
+
 function outputText(update: Record<string, unknown>): string {
   const content = update.content;
   if (Array.isArray(content)) {
