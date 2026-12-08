@@ -571,9 +571,15 @@ export class AntigravityHost implements EngineAdapter {
     const control = message.control;
     if (control.revision < (this.#permissionControl?.revision ?? -1)) return;
     if (control.revision === 0 && control.status === "unknown") {
-      this.#pendingPermissionSwitch = null;
       this.#permissionControl = control;
       if (control.last_effective) this.#lastEffectivePermission = control.last_effective;
+      // The control is unknown, but its durable next is still the server's
+      // selection: a cell agy cannot run is refused even over a supported
+      // launch cell.
+      const next = message.next.requested;
+      const cell = { sandbox: next.sandbox, network_access: next.network_access, approval: next.approval ?? this.#currentCell().approval };
+      if (cellMapping(cell).refused) this.#stageRefused(message.next.revision, next);
+      else this.#dropSupportedSwitch();
       this.#emitState(this.#machine.state);
       return;
     }
