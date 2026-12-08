@@ -56,10 +56,11 @@ deployment behavior.
 
 ## Reviewer evidence
 
-The `test-isolation-node` job runs the canonical Node entries serially in two
-lanes, `recovery-property` and `rest`, and checks the explicit exceptions in
-`scripts/test-isolation/node-ci-exceptions.mjs`. Reviewers verify that each
-exception issue remains open and relevant; CI cannot verify tracker state.
+The `test-isolation-node` job runs the canonical Node entries serially in three
+lanes, `recovery-property`, `recovery-property-2` and `rest`, and checks the
+explicit exceptions in `scripts/test-isolation/node-ci-exceptions.mjs`.
+Reviewers verify that each exception issue remains open and relevant; CI cannot
+verify tracker state.
 The separate `python-tests` job installs the runner's unpinned `python3-pil`
 package and runs every `scripts/test/*.test.py` file serially with `python3`.
 These Python tests run outside the Node isolation guard and must keep external
@@ -88,9 +89,10 @@ The implementation reviewer records this evidence for the reviewed candidate:
   equality check.
 - Workflow event and overall conclusion.
 - Every job of the approved inventory and its conclusion, by the job names the
-  jobs API reports. The inventory is ten names: `wrapper (grok)`,
+  jobs API reports. The inventory is eleven names: `wrapper (grok)`,
   `wrapper (rest)`, `runner`, `test-isolation`,
-  `test-isolation-node (recovery-property)`, `test-isolation-node (rest)`,
+  `test-isolation-node (recovery-property)`,
+  `test-isolation-node (recovery-property-2)`, `test-isolation-node (rest)`,
   `python-tests`, `server`, `dashboard`, and `server-image`. Each name needs
   exactly one `success` record. This list is the expectation, not what the
   candidate's `ci.yml` declares: compare the run with the list as written on
@@ -122,12 +124,13 @@ ok="$(gh api "repos/sakuraiyuta/kaoiro/actions/runs/RUN_ID/attempts/ATTEMPT/jobs
   ([.jobs[] | [.name, .conclusion]] | sort) == ([
     "dashboard", "python-tests", "runner", "server", "server-image",
     "test-isolation", "test-isolation-node (recovery-property)",
+    "test-isolation-node (recovery-property-2)",
     "test-isolation-node (rest)", "wrapper (grok)", "wrapper (rest)"
   ] | map([., "success"]) | sort)')" &&
   test "$ok" = true
 ```
 
-Exit 0 means one complete response for that attempt holds exactly the ten
+Exit 0 means one complete response for that attempt holds exactly the eleven
 names, each once, each `success`. Any other job; a missing, duplicated, failed,
 cancelled, skipped, or running job; a truncated page; or a failed call exits
 non-zero.
@@ -155,6 +158,7 @@ Record the results in the review note or PR discussion, for example:
 | `runner` | `success` |
 | `test-isolation` | `success` |
 | `test-isolation-node (recovery-property)` | `success` |
+| `test-isolation-node (recovery-property-2)` | `success` |
 | `test-isolation-node (rest)` | `success` |
 | `python-tests` | `success` |
 | `server` | `success` |
