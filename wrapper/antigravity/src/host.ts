@@ -1387,10 +1387,9 @@ export class AntigravityHost implements EngineAdapter {
     if (tampered) this.#systemLog(`antigravity: the customization tree changed during the turn: ${tree.hooksPath}`);
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
-    // Whether P was ever dispatched follows its delivery, whichever error
-    // the input shows.
-    const undispatched = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail) &&
-      active.delivery === "pending";
+    // P was never dispatched: a start failure settles before the prompt is
+    // written. This holds whichever error the input shows.
+    const undispatched = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail);
     if (this.#active === active) this.#active = null;
     this.#publish(active, outcome, undispatched);
   }
