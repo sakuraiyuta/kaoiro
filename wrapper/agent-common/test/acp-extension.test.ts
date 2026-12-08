@@ -357,7 +357,7 @@ describe("connectAcp inbound message hook", () => {
     ["a JSON null", "null"],
     ["an array", "[" + line({ method: "_x/other" }) + "]"],
     // TextDecoder drops a BOM at the start of the stream only.
-    ["a line starting with a BOM", "﻿" + line({ method: "_x/other" })],
+    ["a line starting with a BOM", "\uFEFF" + line({ method: "_x/other" })],
   ] as const)("passes undefined for %s in mid-stream", async (_label, text) => {
     const p = open();
     // The SDK closes the connection on an array, so only the hook is awaited.
