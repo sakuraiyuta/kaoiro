@@ -94,8 +94,10 @@ or relays the ask to the operator.
 - kaoiro's own tool surface rides the shared HTTP `ToolHost`
   (`wrapper/agent-common/src/toolhost.ts`, [ADR-0078](../../adr/0078-antigravity-over-acp.md)):
   an MCP server on `127.0.0.1` that each `agy` process reaches with a bearer
-  minted for that process. The relay allows a registered `mcp_kaoiro_*`
-  tool's ask without a dialog. The host is reachable from the agent's own
+  minted for that process. The relay allows a registered tool's ask in the
+  `mcp_kaoiro_*` form (`agy` 1.5.25) without a dialog; the `call_mcp_tool`
+  form of 1.5.26 follows the cell
+  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The host is reachable from the agent's own
   shell and exposes only tools that agent already holds, so it is not a
   privilege boundary. (Codex keeps its own unix-socket tool host and bridge.)
 - The customization tree is wrapper-owned and made anew for each

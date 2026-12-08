@@ -249,8 +249,10 @@ the relay are in
   keeps the operator's selection instead of falling back on its own.
 - **kaoiro tools ride a per-generation bearer.** Each `agy` process reaches
   the kaoiro tools on the wrapper's HTTP tool host with a bearer minted for
-  that process; the relay allows a registered `mcp_kaoiro_*` tool's ask
-  without a dialog. The tool host closes when the process is retired, so a
+  that process; the relay allows a registered tool's ask in the
+  `mcp_kaoiro_*` form of `agy` 1.5.25 without a dialog, and an ask in the
+  `call_mcp_tool` form of 1.5.26 follows the cell
+  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The tool host closes when the process is retired, so a
   stored bearer authorizes nothing afterwards. The tools are the ones that
   agent already holds; the bearer grants no new capability.
 - **`agy`'s home holds conversations and the running process's bearer.**

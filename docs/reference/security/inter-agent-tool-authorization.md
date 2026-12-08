@@ -159,11 +159,15 @@ from the server for that pair**.
   whitelist has no additional role.
 - Antigravity's inter-agent tools (`send_to_agent` / `list_agents` /
   `whoami`) are served by the wrapper's HTTP tool host (`ToolHost.listen` in
-  `wrapper/antigravity/src/host.ts`). `agy` asks before each of them in
-  every mode, and the relay (`wrapper/antigravity/src/permission_relay.ts`)
-  answers the ask for a registered `mcp_kaoiro_*` tool with `allow_once`
-  without the operator, in every permission cell. They carry no approval
-  axis: allowed by the relay, not merely fixed to `never` like Codex.
+  `wrapper/antigravity/src/host.ts`). `agy` 1.5.25 asks before each of them
+  in every mode as `mcp_kaoiro_<name>`, and the relay
+  (`wrapper/antigravity/src/permission_relay.ts`) answers such an ask for a
+  registered tool with `allow_once` without the operator, in every
+  permission cell: no approval axis, allowed by the relay, not merely fixed
+  to `never` like Codex. `agy` 1.5.26 asks as `call_mcp_tool`, which the
+  relay does not answer as its own: in a cell that asks, the ask is rejected
+  under `never` and goes to the operator otherwise
+  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)).
 - Kind does not affect the decision (query/response and request/propose share
   the whitelist). Responsibility scope from ADR-0044 F2 is not an auto-allow
   axis; only first approval per conversation is the gate.
