@@ -188,6 +188,11 @@ class StartFailure extends Error {
 
 /** The RPC errors a start failure carries: the error itself, its `cause` and
  *  its `restoreCause`, each followed down `.cause` to depth 4. */
+function errorCode(error: unknown): string {
+  const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === "string" ? code : "unknown";
+}
+
 function wrappedRpcErrors(error: unknown): RequestError[] {
   const roots = error instanceof Error
     ? [error, error.cause, (error as { restoreCause?: unknown }).restoreCause]
@@ -944,12 +949,29 @@ export class AntigravityHost implements EngineAdapter {
     return active.customization;
   }
 
+  /** A failed cleanup step is logged; the input already has its result and
+   *  the next generation must still start (W6). */
+  #cleanup(what: string, step: () => void): void {
+    try {
+      step();
+    } catch (error) {
+      this.#systemLog(`antigravity: could not close ${what} (${errorCode(error)})`);
+    }
+  }
+
   /** Removes the input's tree once nothing runs on it. */
   #closeTree(active: Active): void {
     const tree = active.customization;
     if (tree === null) return;
     active.customization = null;
-    if (!tree.close()) this.#systemLog(`antigravity: left a customization directory whose root changed in place: ${tree.path}`);
+    const removal = tree.close();
+    if (removal.removed) return;
+    if (removal.reason === "root_changed") {
+      this.#systemLog(`antigravity: left a customization directory whose root changed in place: ${tree.path}`);
+      return;
+    }
+    // The input already has its result; the next one gets a new tree anyway.
+    this.#systemLog(`antigravity: could not remove the customization directory (${errorCode(removal.error)}): ${tree.path}`);
   }
 
   #spawnGeneration(
@@ -1401,9 +1423,9 @@ export class AntigravityHost implements EngineAdapter {
   /** Ends the generation after its input settled (design 4.6), and resolves
    *  once its process exited, so the next one starts only then (L4). */
   async #retire(active: Active, reason: GenerationEndReason): Promise<void> {
-    active.toolHost?.close();
-    active.gateServer?.close();
-    active.probe?.stop();
+    this.#cleanup("the kaoiro tool host", () => active.toolHost?.close());
+    this.#cleanup("the hook socket directory", () => active.gateServer?.close());
+    this.#cleanup("the permission probe", () => active.probe?.stop());
     const generation = active.generation;
     if (generation === null) {
       this.#closeTree(active);

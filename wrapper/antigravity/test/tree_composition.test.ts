@@ -2,11 +2,27 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { createTestHost, type FakeAgy, type TestHost } from "./acp_fake.js";
 
 // One customization tree per generation (design r3 §C).
+
+// The next removal of a path matching `failNext` fails, as an I/O error would.
+const removal = vi.hoisted(() => ({ failNext: null as RegExp | null }));
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    rmSync: (...args: Parameters<typeof actual.rmSync>) => {
+      if (removal.failNext?.test(String(args[0]))) {
+        removal.failNext = null;
+        throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+      }
+      return actual.rmSync(...args);
+    },
+  };
+});
 
 const hosts: TestHost[] = [];
 const scratch: string[] = [];
@@ -129,6 +145,54 @@ describe("one tree per generation", () => {
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_tampered" });
     expect(existsSync(root)).toBe(true);
     expect(r.systemLines()).toContain(`antigravity: left a customization directory whose root changed in place: ${root}`);
+  });
+
+  it("a tree whose removal fails is left, logged and isolated: one result, no rejection, and the next input runs on a new tree", async () => {
+    const r = setup();
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    try {
+      removal.failNext = /\/kaoiro-agy-(?!gate-)[^/]+$/;
+      const first = await turn(r, "t1");
+      const root = treeOf(first);
+      scratch.push(root);
+      expect(removal.failNext).toBeNull();
+      expect(existsSync(root)).toBe(true);
+      expect(r.ends).toHaveLength(1);
+      expect(r.ends[0]!.error).toBeUndefined();
+      expect(r.systemLines()).toEqual([`antigravity: could not remove the customization directory (EBUSY): ${root}`]);
+      const second = await turn(r, "t2");
+      expect(treeOf(second)).not.toBe(root);
+      expect(existsSync(treeOf(second))).toBe(false);
+      expect(r.ends).toHaveLength(2);
+      expect(r.ends[1]!.error).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
+  });
+
+  it("a hook socket directory whose removal fails is logged; the tree is still removed and the next input runs", async () => {
+    const r = setup();
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    try {
+      removal.failNext = /\/kaoiro-agy-gate-[^/]+$/;
+      const first = await turn(r, "t1");
+      expect(removal.failNext).toBeNull();
+      expect(existsSync(treeOf(first))).toBe(false);
+      expect(r.systemLines()).toEqual(["antigravity: could not close the hook socket directory (EBUSY)"]);
+      await turn(r, "t2");
+      expect(r.ends).toHaveLength(2);
+      expect(r.ends[1]!.error).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
   });
 
   it("a tree that cannot be made stops the start before spawn, with one terminal error; the queued input then runs", async () => {

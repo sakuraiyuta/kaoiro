@@ -175,7 +175,7 @@ describe("CustomizationDir", () => {
     symlinkSync(outside, join(dir.path, "link-out"));
     symlinkSync(outside, join(dir.path, ".agents", "nested-link"));
     try {
-      expect(dir.close()).toBe(true);
+      expect(dir.close()).toEqual({ removed: true });
       expect(existsSync(dir.path)).toBe(false);
       expect(readFileSync(sentinel, "utf8")).toBe("keep me\n");
       expect(readdirSync(outside)).toEqual(["sentinel.txt"]);
@@ -202,7 +202,7 @@ describe("CustomizationDir", () => {
         }
         expect(dir.sameRoot()).toBe(false);
         expect(dir.verify()).toBe(false);
-        expect(dir.close()).toBe(false);
+        expect(dir.close()).toEqual({ removed: false, reason: "root_changed" });
         expect(lstatSync(dir.path).isSymbolicLink() || lstatSync(dir.path).isDirectory()).toBe(true);
         expect(readFileSync(sentinel, "utf8")).toBe("keep me\n");
       } finally {

@@ -162,12 +162,17 @@ export class CustomizationDir {
     }
   }
 
-  /** Removes the tree when its root is still the created one. Returns
-   *  whether it did; a root that changed is left in place. */
-  close(): boolean {
+  /** Removes the tree when its root is still the created one. A root that
+   *  changed is left in place; a removal that fails is reported, not thrown. */
+  close(): TreeRemoval {
     return removeIfSameRoot(this.path, this.#identity);
   }
 }
+
+export type TreeRemoval =
+  | { removed: true }
+  | { removed: false; reason: "root_changed" }
+  | { removed: false; reason: "remove_failed"; error: unknown };
 
 function sameRoot(path: string, identity: { dev: number; ino: number; uid: number }): boolean {
   try {
@@ -179,10 +184,14 @@ function sameRoot(path: string, identity: { dev: number; ino: number; uid: numbe
 }
 
 /** `rmSync` unlinks links inside the tree without following them. */
-function removeIfSameRoot(path: string, identity: { dev: number; ino: number; uid: number }): boolean {
-  if (!sameRoot(path, identity)) return false;
-  rmSync(path, { recursive: true, force: true });
-  return true;
+function removeIfSameRoot(path: string, identity: { dev: number; ino: number; uid: number }): TreeRemoval {
+  if (!sameRoot(path, identity)) return { removed: false, reason: "root_changed" };
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch (error) {
+    return { removed: false, reason: "remove_failed", error };
+  }
+  return { removed: true };
 }
 
 export interface StaleSweepOptions {
