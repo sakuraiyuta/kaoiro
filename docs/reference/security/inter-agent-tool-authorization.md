@@ -167,7 +167,8 @@ from the server for that pair**.
   to `never` like Codex. When `agy` 1.5.26 asks before one of them, the ask
   names `call_mcp_tool` with ServerName `kaoiro`, and the relay answers it
   the same way. Either form is allowed only when the ask's own line carries
-  `args` equal to its `rawInput`; otherwise the ask is rejected under
+  `args` equal to its `rawInput`. Otherwise, once the ask passes the
+  relay's earlier checks (which cancel it otherwise), it is rejected under
   `never` and goes to the operator elsewhere. Whether an ask comes depends
   on the cell ([the relay](../engines/antigravity-tools-permissions.md#the-relay)),
   and a server named `kaoiro` in `agy`'s own settings refuses the start

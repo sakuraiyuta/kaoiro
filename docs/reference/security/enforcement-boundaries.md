@@ -252,7 +252,8 @@ the relay are in
   that process; the relay allows a registered tool's ask without a dialog,
   in the `mcp_kaoiro_*` form of `agy` 1.5.25 or the `call_mcp_tool` form of
   1.5.26 naming server `kaoiro`, when the ask's own line carries `args`
-  equal to its `rawInput`; any other ask follows the cell
+  equal to its `rawInput`. Any other ask follows the cell once it passes
+  the relay's earlier checks, which cancel it otherwise
   ([the relay](../engines/antigravity-tools-permissions.md#the-relay)).
   A server named `kaoiro` in `agy`'s own settings refuses the start; other
   sources of that name are a known gap

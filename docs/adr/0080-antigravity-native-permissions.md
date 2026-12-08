@@ -74,10 +74,11 @@ on 1.5.25. C is [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)
    operator. An own tool's ask may name it `mcp_kaoiro_<name>` (`agy`
    1.5.25) or `call_mcp_tool` with ServerName `kaoiro` and a registered
    ToolName (`agy` 1.5.26), and is allowed only when its own line carries
-   `args` equal to its `rawInput`, so the input that runs is the one checked
-   (Q143 (a)). The operator is shown the input that runs; when it differs
-   from the shown one, or is not a JSON object, the wrapper marks it and
-   nests it under a key of its own (Q139). A call can be answered only while it is live in the prompt's
+   `args` equal to its `rawInput` (Q143 (a)); what `agy` runs after the
+   answer is written is not checked. When a line's `args` differ from its
+   `rawInput`, the operator is shown those `args`, marked and nested under
+   a key of the wrapper's own; an input that is not a JSON object is marked
+   and left out (Q139). A call can be answered only while it is live in the prompt's
    window, and an answer that arrives after the turn moved on is cancelled.
    The relay is an ordered procedure, so the bookkeeping of a call's identity
    always runs before any answer.
