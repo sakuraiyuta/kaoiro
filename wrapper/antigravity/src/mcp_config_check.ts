@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** What agy's own MCP settings say about the server name kaoiro uses:
@@ -39,12 +39,21 @@ export function checkMcpConfig(input: { text: string } | { error: unknown }, ser
   return Object.hasOwn(servers, server) ? { kind: "taken" } : { kind: "clear" };
 }
 
-/** Reads and classifies the settings under `home`. */
+/** Reads and classifies the settings under `home`. Only a regular file,
+ *  or a link to one, is read: the open does not wait for a FIFO's writer,
+ *  and a FIFO or a device, which could block the read or never end it, is
+ *  unreadable. */
 export function readMcpConfig(home: string | undefined, server: string): McpConfigCheck {
   if (home === undefined || home === "") return { kind: "unreadable", reason: "HOME is not set" };
   let text: string;
   try {
-    text = readFileSync(join(home, MCP_CONFIG_PATH), "utf8");
+    const fd = openSync(join(home, MCP_CONFIG_PATH), constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) return { kind: "unreadable", reason: "not a regular file" };
+      text = readFileSync(fd, "utf8");
+    } finally {
+      closeSync(fd);
+    }
   } catch (error) {
     return checkMcpConfig({ error }, server);
   }
