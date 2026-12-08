@@ -165,10 +165,13 @@ from the server for that pair**.
   registered tool with `allow_once` without the operator, in every
   permission cell: no approval axis, allowed by the relay, not merely fixed
   to `never` like Codex. When `agy` 1.5.26 asks before one of them, the ask
-  names `call_mcp_tool`, which the relay does not answer as its own: such an
-  ask is rejected under `never` and goes to the operator otherwise. Whether
-  an ask comes depends on the cell
-  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)).
+  names `call_mcp_tool` with ServerName `kaoiro`, and the relay answers it
+  the same way. Either form is allowed only when the ask's own line carries
+  `args` equal to its `rawInput`; otherwise the ask is rejected under
+  `never` and goes to the operator elsewhere. Whether an ask comes depends
+  on the cell ([the relay](../engines/antigravity-tools-permissions.md#the-relay)),
+  and a server named `kaoiro` in `agy`'s own settings refuses the start
+  ([known limitations](../engines/antigravity-tools-permissions.md#known-limitations)).
 - Kind does not affect the decision (query/response and request/propose share
   the whitelist). Responsibility scope from ADR-0044 F2 is not an auto-allow
   axis; only first approval per conversation is the gate.

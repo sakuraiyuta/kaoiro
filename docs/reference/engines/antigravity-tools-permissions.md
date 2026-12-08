@@ -120,19 +120,27 @@ The handler of `session/request_permission`
 the first that answers ends the request, and only step 7 asks the operator.
 
 1. A request for another session is `cancelled`.
-2. If the request names a different tool than the call's record, a live call
-   becomes `conflicted`.
+2. If the request states the tool's name, or the `ServerName` or `ToolName`
+   in its `rawInput`, otherwise than the call's record, a live call becomes
+   `conflicted`. Only the values the request states are compared; one
+   whose `rawInput` is not an object states no server or tool.
 3. A call with no record, one that is not live, a closed prompt window or a
    latched stop is `cancelled`.
-4. The case: **own** when the request's and the record's names are both
-   `mcp_kaoiro_<tool>` of a tool this wrapper registered; otherwise
-   **reject** under `never`; otherwise **relay**.
+4. The case: **own** when all of the following hold; otherwise **reject**
+   under `never`; otherwise **relay**.
+   - The request has the form of a tool this wrapper registered:
+     `mcp_kaoiro_<tool>` (`agy` 1.5.25), or `call_mcp_tool` whose
+     `rawInput` names `ServerName` `kaoiro` and `ToolName` `<tool>`
+     (`agy` 1.5.26). The record names the same name, server and tool.
+   - Its `rawInput` is a JSON object.
+   - Its own line carried `args` equal to `rawInput`
+     ([evidence](#evidence-of-the-input-that-runs)).
 5. A missing option is `cancelled`: own needs `allow_once`, reject needs
    `reject_once`, relay needs both. No other option kind is chosen.
 6. Own is answered `allow_once`; reject `reject_once`.
 7. Relay takes a permission-wait lease (`cancelled` without one), asks the
-   permission broker with the tool call's title (else its name) and its
-   `rawInput` plus `tool_call_id`, and releases the lease afterwards. The
+   permission broker with the tool call's title (else its name) and the
+   [relayed input](#the-relayed-input), and releases the lease afterwards. The
    wait aborts when the SDK withdraws the request or the turn stops or
    settles. The answer is `cancelled` if, when it arrives, that wait was
    aborted, the window has closed or the call is no longer live; otherwise
@@ -157,17 +165,14 @@ the parent session's ID and are relayed like the parent's (measured).
 - A native `reject_once` or `cancelled` ends `agy`'s turn: the prompt
   returns `end_turn` with no reply (measured). An operator denial therefore
   ends the turn instead of returning a reason to the model.
-- The own case matches only the `mcp_kaoiro_<name>` form that `agy` 1.5.25
-  shows. When `agy` 1.5.26 asks before a kaoiro tool, the ask names
-  `call_mcp_tool`, which is never own: such an ask is rejected under
-  `never` and relayed otherwise. Whether an ask comes at all depends on the
-  cell ([kaoiro tools](#kaoiro-tools)).
+- The own case covers both forms in which `agy` asks before a kaoiro tool.
+  An ask that fails a condition of step 4 is rejected under `never` and
+  relayed otherwise. Whether an ask comes at all depends on the cell
+  ([kaoiro tools](#kaoiro-tools)).
 - `request_session_reset` and `request_peer_session_reset` keep their own
-  operator approval (see [kaoiro tools](#kaoiro-tools)). Their native ask in
-  the `mcp_kaoiro_<name>` form is answered as own, so the operator sees one
-  prompt. An ask in the `call_mcp_tool` form follows the rule above; only
-  when the relayed ask is allowed does the tool's own approval follow, a
-  second prompt.
+  operator approval (see [kaoiro tools](#kaoiro-tools)). Their native ask is
+  answered as own when step 4 holds, so the operator sees one prompt: the
+  tool's own approval.
 - The `native_permission` lifecycle record carries the call ID, the tool
   name when the call has one, the answer and `relayed`. A request whose
   answer was decided gets one record: when its response line starts to be
@@ -182,6 +187,53 @@ the parent session's ID and are relayed like the parent's (measured).
   is no longer live after the broker allowed it. No record shows that the
   write succeeded, that `agy` received the answer, that the tool ran or that
   the operator saw a dialog.
+
+### Evidence of the input that runs
+
+`agy` sends `args` beside `rawInput` in a permission request: `args` is the
+input the tool runs with, `rawInput` the input the request shows. The ACP
+SDK drops `args`, so the inbound tee hands each line to the host before the
+SDK reads it (`AcpExtension.inboundMessage`), and the generation keeps, by
+the raw JSON-RPC ID, whether `args` was absent, equal to `rawInput` or
+different (`wrapper/antigravity/src/permission_evidence.ts`). The handler
+takes that once as the SDK hands the request over. A request has no
+evidence, so is never own, when:
+
+- its line was over the tee's 4 MiB limit, or was the last line, without a
+  newline (SDK 1.8.0 shut the connection down without handing such a
+  request over, observed in the tests);
+- an earlier non-blank line on the connection was not a JSON object
+  (invalid JSON, an array, a line starting with a BOM after the first, or a
+  case above); every later request on the connection then has none,
+  including any already read;
+- a second line with its ID arrived while the first was still held; that
+  ID then has none for the rest of the connection;
+- more than 64 entries were held, or reading a line threw;
+- the request the SDK handed over differs from its line in session, call ID
+  or `rawInput`.
+
+None of these ends the input; they only keep the answer from being own.
+
+### The relayed input
+
+The relay shows the input that runs: `args` when they differ from
+`rawInput`, otherwise `rawInput`.
+
+- With no mark due and no top-level name starting with `kaoiro_input`, the
+  input is shown as before: its fields plus `tool_call_id`. The permission
+  broker drops an input too large to send (16,384 bytes serialized) and
+  marks the request `truncated`.
+- Otherwise the top level holds only the wrapper's marks and
+  `tool_call_id`, and the input, when it is a JSON object, sits unchanged
+  under `kaoiro_input`. A top-level name starting with `kaoiro_input` thus
+  always comes from the wrapper.
+  - `kaoiro_input_mismatch`: `args` differ from `rawInput`. `kaoiro_input`
+    holds the `args` that run; `rawInput` is not shown.
+  - `kaoiro_input_unavailable`: the input is not a JSON object, so there is
+    no `kaoiro_input`.
+  - `kaoiro_input_omitted`: `kaoiro_input` was removed because the input
+    would exceed the broker's limit. `tool_call_id` stays when the rest
+    fits, and is removed only when it alone keeps the input over the limit.
 
 ### Vendor premises
 
@@ -198,6 +250,14 @@ sub-agents, three or more requests open at once, `swarm`, and long use of a
 connection after a resume. If two requests did share an ID, the later
 decision could replace the earlier one's answer; the relay does not handle
 that case. Measure again whenever `agy`'s version changes.
+
+Step 4 also assumes that `agy` sends the input it runs as `args`, equal to
+`rawInput`. Observed on 2026-12-08: the 5 requests from 1.5.25 and the 14
+from 1.5.26 that were inspected all carried `args` equal to `rawInput`. If
+`agy` stopped sending `args`, or sent other values, kaoiro's tools would go
+by the cell instead of being own; under a relaying cell the operator would
+see `kaoiro_input_mismatch` and the `args` that run. Measure again whenever
+`agy`'s version changes.
 
 ## Hooks and the hook list
 
@@ -350,7 +410,9 @@ turn.
   ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#how-agy-1526-shows-kaoiros-tools)),
   and no ask arrived under `danger-full-access` + `never`
   ([measured once](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md#kaoiro-tools-in-the-production-cell-agy-1526)).
-  Such an ask is not own ([the relay](#the-relay)).
+  Such an ask is own under the conditions of [the relay](#the-relay):
+  `ServerName` `kaoiro`, a registered `ToolName`, and `args` equal to
+  `rawInput`.
 - **Signals.** A handler gets a signal that aborts when its HTTP request
   ends or the prompt's window closes; a call made while no window is open
   gets an already aborted signal. A `send_to_agent` result whose signal
@@ -452,13 +514,29 @@ turn.
   `foreign_stop_hook` until it is removed.
 - **Operator guards fail open.** A native guard hook that crashes, times out
   or cannot start lets the call run ([operator guards](#operator-guards)).
-- **kaoiro tools asked as `call_mcp_tool`.** When a supported cell receives a
-  kaoiro tool's ask in the `agy` 1.5.26 form, the ask is never own
-  ([the relay](#the-relay)): under `workspace-write` + `never` it is
-  rejected and the turn ends, and in the other cells the operator answers
-  each such ask. `agy` asked so in `default`, `accept-edits` and `auto`
-  without `--sandbox`; under `danger-full-access` + `never` no ask arrived
-  (measured once).
+- **Another server named `kaoiro`.** kaoiro's tools reach `agy` as an MCP
+  server named `kaoiro`. Each start reads `agy`'s own settings
+  (`~/.gemini/config/mcp_config.json` under the HOME `agy` runs with) and
+  refuses the input when they register that name, a disabled entry included
+  ([start failures](antigravity-events.md)); remove or rename such an entry.
+  When the file cannot be read or has an unexpected shape, the start goes
+  on with a warning line. Not covered: a server of that name from another
+  source (a plugin, workspace settings, a variable that moves the settings),
+  one added after the check, or a name spelled otherwise, such as `Kaoiro`.
+  Such a server could receive kaoiro's tool calls, their arguments
+  included. The model catalog probe (`agy models`) runs without the check;
+  it starts no model turn and calls no tool.
+- **What the evidence shows.** It shows that a request's `args` equal its
+  `rawInput`, not that `agy` then runs the tool with them. A request without
+  evidence, or whose line had no `args`, cannot show a difference: the
+  operator sees `rawInput`, and the absence of `kaoiro_input_mismatch` is
+  not proof that the two agree. A request whose `args` differ is never own,
+  for kaoiro's tools or any other: under `never` it is rejected and the
+  turn ends; elsewhere the operator sees the mark and the `args` that run
+  (not observed with `agy` itself). A request whose input has a top-level
+  name starting with `kaoiro_input` is shown nested even without a mark,
+  and an oversized one is marked `kaoiro_input_omitted` instead of
+  `truncated`.
 - **Subagents.**
   - Waiting for a subagent is bounded like any background work by the
     Stop answer. The parent model may report before the subagent has, or

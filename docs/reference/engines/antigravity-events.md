@@ -49,6 +49,11 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
      ([evidence](#permission-switch-evidence)); a cell `agy` cannot run ends
      the input here
      ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run));
+     then read `agy`'s own MCP settings: a server named `kaoiro` there, a
+     disabled one included, ends the input with
+     `antigravity_mcp_name_taken`, and settings that cannot be read add a
+     warning line
+     ([another server named kaoiro](antigravity-tools-permissions.md#known-limitations));
   2. make a new customization tree; start the kaoiro tool host and the
      gate socket;
   3. check `agy`'s hook list and refuse the start on a mismatch
@@ -165,8 +170,8 @@ stdout.
   captured permission switch fails with `restart_failed`.
 - An input refused before its prompt was written
   (`antigravity_unsupported_permission_cell`,
-  `antigravity_customization_unavailable`, `antigravity_mode_unavailable`)
-  is never acknowledged; its deliveries go to delivery retirement, as on a
+  `antigravity_mcp_name_taken`, `antigravity_customization_unavailable`,
+  `antigravity_mode_unavailable`) is never acknowledged; its deliveries go to delivery retirement, as on a
   permission sync timeout, so later ACKs are not held behind it.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
@@ -209,6 +214,7 @@ overflow ([peer error codes](../inter-agent/errors.md)).
 |---|---|
 | `antigravity_cli_unavailable:<reason>` | No usable `agy` executable |
 | `antigravity_unsupported_permission_cell` | The captured cell is one `agy` cannot run ([refused selections](antigravity-tools-permissions.md#selections-agy-cannot-run)); nothing was spawned |
+| `antigravity_mcp_name_taken` | `agy`'s own MCP settings (`~/.gemini/config/mcp_config.json`) register a server named `kaoiro`, a disabled one included; nothing was spawned, and a system line says to remove or rename it. Settings that cannot be read, or have an unexpected shape, do not fail the start: a system line `antigravity: could not check agy's own MCP settings (…)` warns instead |
 | `antigravity_customization_unavailable` | The input's customization tree could not be made |
 | `antigravity_hooks_refused:<reason>` | The hook list check failed: `registration_mismatch`, `foreign_stop_hook:<file>`, `timeout`, `stopped`, `nonzero_exit`, `invalid_json` or `spawn_failure:<detail>` |
 | `antigravity_mode_unavailable` | `session/set_mode` was refused or failed; no prompt was sent |

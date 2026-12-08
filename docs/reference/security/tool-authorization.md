@@ -75,7 +75,7 @@ or relays the ask to the operator.
 
 | Boundary | Mechanism | Implementation | On failure |
 |---|---|---|---|
-| `agy` child → wrapper | ACP `session/request_permission` on the generation's own connection. The relay answers only a live call first seen in the open prompt window: `allow_once` for the wrapper's own `mcp_kaoiro_*` tools, `reject_once` under `never`, otherwise the operator's decision | `wrapper/antigravity/src/permission_relay.ts`, `host.ts` | Another session, an unknown, retired or renamed call, a closed window, a latched stop, a missing option or a late answer → `cancelled`; a native rejection or cancellation ends `agy`'s turn |
+| `agy` child → wrapper | ACP `session/request_permission` on the generation's own connection. The relay answers only a live call first seen in the open prompt window: `allow_once` for the wrapper's own tools (`mcp_kaoiro_*`, or `call_mcp_tool` naming server `kaoiro`) when the ask's own line carries `args` equal to its `rawInput`, `reject_once` under `never`, otherwise the operator's decision | `wrapper/antigravity/src/permission_relay.ts`, `permission_evidence.ts`, `host.ts` | Another session, an unknown or retired call, one whose name, server or tool changed, a closed window, a latched stop, a missing option or a late answer → `cancelled`; a native rejection or cancellation ends `agy`'s turn |
 | wrapper → operator | `PermissionBroker` → `permission_request` (operator-only) → `permission_decision` (operator-only relay) | shared with the Claude path above | unchanged |
 | `agy` child → Stop hook | A Stop-only `.agents/hooks.json` in a new 0700 `mkdtemp` tree per generation, discovered through `--add-dir`; before each spawn the wrapper reads `agy`'s own hook list (`agy -p /hooks`) and requires exactly the managed Stop registration and no other enabled Stop hook | `customization.ts`, `checkHookList` | Start fails with `antigravity_hooks_refused:<reason>` (`registration_mismatch`, `foreign_stop_hook:<source>`, `timeout`, `nonzero_exit`, `invalid_json`, `spawn_failure:…`) |
 | Stop hook → wrapper | Per-generation unix socket inside a 0700 `mkdtemp` dir; per-spawn nonce carried in the hook's environment. Distinct from the HTTP `ToolHost` below, with its own secret | `hook.ts` → `hook_gate.ts` | Any failure answers `{}`, which lets `agy`'s loop end; a request of any other event is refused |
@@ -94,10 +94,11 @@ or relays the ask to the operator.
 - kaoiro's own tool surface rides the shared HTTP `ToolHost`
   (`wrapper/agent-common/src/toolhost.ts`, [ADR-0078](../../adr/0078-antigravity-over-acp.md)):
   an MCP server on `127.0.0.1` that each `agy` process reaches with a bearer
-  minted for that process. The relay allows a registered tool's ask in the
-  `mcp_kaoiro_*` form (`agy` 1.5.25) without a dialog; the `call_mcp_tool`
-  form of 1.5.26 follows the cell
-  ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The host is reachable from the agent's own
+  minted for that process. The relay allows a registered tool's ask without
+  a dialog, in the `mcp_kaoiro_*` form (`agy` 1.5.25) or the
+  `call_mcp_tool` form naming server `kaoiro` (1.5.26), when the ask's own
+  line carries `args` equal to its `rawInput`; any other ask follows the
+  cell ([the relay](../engines/antigravity-tools-permissions.md#the-relay)). The host is reachable from the agent's own
   shell and exposes only tools that agent already holds, so it is not a
   privilege boundary. (Codex keeps its own unix-socket tool host and bridge.)
 - The customization tree is wrapper-owned and made anew for each

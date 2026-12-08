@@ -17,6 +17,12 @@ Accepted ([issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)).
 The operator chose option A and approved the withdrawal inventory on
 2026-12-08 ([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7501413073)),
 then the refusal shape M2-α' ([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7502160283)).
+The asks in the `call_mcp_tool` form, the start check and the shown input
+follow the operator's decisions Q136
+([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7506838092)),
+Q139 ([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7508733915))
+and Q142 to Q144
+([decision](https://github.com/sakuraiyuta/kaoiro/issues/1461#issuecomment-7511333254)).
 
 It replaces decision 2 of [ADR-0078](0078-antigravity-over-acp.md) (the
 PreToolUse hook as the only permission check) and what remained of F4 and
@@ -65,7 +71,13 @@ on 1.5.25. C is [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)
    `unsupported_permission_pair`.
 2. **The wrapper relays `agy`'s asks.** Asks for the wrapper's own MCP tools
    are allowed, asks under `never` are rejected, and other asks go to the
-   operator. A call can be answered only while it is live in the prompt's
+   operator. An own tool's ask may name it `mcp_kaoiro_<name>` (`agy`
+   1.5.25) or `call_mcp_tool` with ServerName `kaoiro` and a registered
+   ToolName (`agy` 1.5.26), and is allowed only when its own line carries
+   `args` equal to its `rawInput`, so the input that runs is the one checked
+   (Q143 (a)). The operator is shown the input that runs; when it differs
+   from the shown one, or is not a JSON object, the wrapper marks it and
+   nests it under a key of its own (Q139). A call can be answered only while it is live in the prompt's
    window, and an answer that arrives after the turn moved on is cancelled.
    The relay is an ordered procedure, so the bookkeeping of a call's identity
    always runs before any answer.
@@ -86,6 +98,10 @@ on 1.5.25. C is [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)
    ignored with a warning. The persona prompt says to call kaoiro's tools
    through `call_mcp_tool` (ServerName `kaoiro`), or as `mcp_kaoiro_<name>`
    where that tool is absent.
+6. **Each start checks `agy`'s own MCP settings.** A server named `kaoiro`
+   registered there, a disabled one included, could take kaoiro's tool
+   calls, so it fails the input before spawn; settings that cannot be read
+   start the input with a warning (Q136 (a), Q144 (b)).
 
 ## Consequences
 
