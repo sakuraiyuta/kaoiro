@@ -381,7 +381,7 @@ test("legacy server descriptors and history are inert on every entrance", (t) =>
     return value;
   };
   // Parent 0o755 and node_major 22 match the shape measured against the
-  // retired reader in issue #757. Today's check only lstat()s the path.
+  // retired reader in issue #757.
   for (const kind of ["invalid", "directory", "dangling", "exporter"]) {
     if (kind === "exporter") chmodSync(server, 0o755);
     if (kind === "directory") mkdirSync(descriptor);
@@ -421,7 +421,7 @@ for (const kind of ["invalid", "directory", "dangling"]) test(`ordinary server u
   assert.deepEqual(world.locks(), []);
 });
 
-test("status does not inspect a retired descriptor", (t) => {
+test("status succeeds without a retired descriptor warning", (t) => {
   const world = makeWorld(t), preload = join(world.root, "metadata-failure.mjs");
   writeFileSync(preload, `import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';const original=fs.lstatSync;fs.lstatSync=(path,...args)=>{if(String(path).endsWith('/.kaoiro-release-authority.json')){const e=new Error('fixture denied');e.code='EACCES';throw e}return original(path,...args)};syncBuiltinESMExports();`);
   const result = world.exec(["node", "--import", preload, world.cli, "status", "--repo", world.work, "--config", world.config]);
