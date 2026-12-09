@@ -123,7 +123,6 @@ export async function runAntigravityCli(
   const prompt = config.initial_prompt;
   const resumeSessionId = config.resume_session_id;
   const resolvedWatchdog = resolveTurnWatchdogSettings(
-    process.env,
     (message) => writeRedactedStderr(message),
     config,
   );

@@ -79,7 +79,7 @@ const PATH_NAMES = [
 
 function quotedAssignment(
   source: string,
-  name: "carry" | "blind" | "paths",
+  name: "carry" | "paths",
 ): string {
   const found = source.match(new RegExp(`^${name}='([^']*)'$`, "gm"));
   if (found === null || found.length !== 1) {
@@ -140,10 +140,8 @@ function expandNames(pattern: string): string[] {
 describe("high-risk release gate name lists", () => {
   const source = readFileSync(RELEASE_DOC, "utf8");
   const carry = quotedAssignment(source, "carry");
-  const blind = quotedAssignment(source, "blind");
   const paths = quotedAssignment(source, "paths");
   const carryNames = splitTopLevel(carry).flatMap((alt) => expandNames(alt));
-  const blindNames = splitTopLevel(blind).flatMap((alt) => expandNames(alt));
   const readRows = BEHAVIOUR_ROWS.filter((row) => row.env !== undefined);
   const registryEnvs = new Set(readRows.map((row) => row.env));
 
@@ -153,34 +151,19 @@ describe("high-risk release gate name lists", () => {
     for (const name of carryNames) {
       expect(registryEnvs.has(name), name).toBe(true);
     }
-    expect(blindNames.every((name) => /^[A-Z0-9_]+$/.test(name))).toBe(
-      true,
-    );
-    expect(new Set(blindNames).size).toBe(blindNames.length);
-    for (const name of blindNames) {
-      expect(registryEnvs.has(name), name).toBe(true);
-    }
+    expect(source).not.toMatch(/^blind=/m);
   });
 
-  it("matches each variable still read to one list and no path name", () => {
-    const carried = (row: (typeof readRows)[number]) =>
-      row.env !== SERVER_URL_ENV &&
-      (row.engine === "claude-code" || row.engine === "all" || row.engine === "runner");
+  it("carries every variable still read except the URL, and no path name", () => {
+    expect(readRows.every((row) => row.engine === "all" || row.engine === "runner")).toBe(true);
     expect([...carryNames].sort()).toEqual(
-      readRows.filter(carried).map((row) => row.env!).sort(),
+      readRows.filter((row) => row.env !== SERVER_URL_ENV).map((row) => row.env!).sort(),
     );
     for (const row of readRows) {
       const env = row.env!;
-      const inCarry = fullMatch(carry, env);
-      const inBlind = fullMatch(blind, env);
-      expect([env, fullMatch(paths, env)]).toEqual([env, false]);
-      if (env === SERVER_URL_ENV) {
-        expect([env, inCarry, inBlind]).toEqual([env, false, false]);
-      } else if (carried(row)) {
-        expect([env, inCarry, inBlind]).toEqual([env, true, false]);
-      } else {
-        expect([env, inBlind, inCarry]).toEqual([env, true, false]);
-      }
+      expect([env, fullMatch(paths, env), fullMatch(carry, env)]).toEqual([
+        env, false, env !== SERVER_URL_ENV,
+      ]);
     }
   });
 

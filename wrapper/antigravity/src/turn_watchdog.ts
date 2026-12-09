@@ -1,7 +1,6 @@
 import { performance } from "node:perf_hooks";
 import {
   resolveConfigMs,
-  resolveDigitsMs,
   type SettingSource,
 } from "@kaoiro/wrapper-core";
 
@@ -13,7 +12,6 @@ export const DEFAULT_TOOL_TIMEOUT_MS = 10 * 60 * 1_000;
 export const MIN_TURN_WATCHDOG_INACTIVITY_MS = 60 * 1_000;
 export const MIN_TOOL_TIMEOUT_MS = 1_000;
 export const MAX_TURN_WATCHDOG_DELAY_MS = 2_147_483_647;
-export const TOOL_TIMEOUT_ENV = "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS";
 
 export interface TurnWatchdogSettings {
   inactivityMs: number;
@@ -39,12 +37,9 @@ export interface ResolvedTurnWatchdog {
   };
 }
 
-/** Resolves the watchdog values as config field, then the default, and the
- *  tool timeout as config field, then its variable, then the default
- *  (issue #469). Returning the sources with the settings lets the
+/** Resolves each value as config field, then the default (issue #469). Returning the sources with the settings lets the
  *  startup line report exactly what the watchdog is given. */
 export function resolveTurnWatchdogSettings(
-  env: Readonly<Record<string, string | undefined>>,
   warn: (message: string) => void,
   config?: TurnWatchdogConfigValues,
 ): ResolvedTurnWatchdog {
@@ -56,13 +51,9 @@ export function resolveTurnWatchdogSettings(
     config?.turn_watchdog_abort_grace_ms,
     DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
   );
-  const toolTimeout = resolveDigitsMs(
-    env,
-    TOOL_TIMEOUT_ENV,
+  const toolTimeout = resolveConfigMs(
     config?.antigravity_tool_timeout_ms,
     DEFAULT_TOOL_TIMEOUT_MS,
-    MIN_TOOL_TIMEOUT_MS,
-    MAX_TURN_WATCHDOG_DELAY_MS,
   );
   if (inactivity.value < DEFAULT_TURN_WATCHDOG_INACTIVITY_MS) {
     warn(
@@ -85,11 +76,10 @@ export function resolveTurnWatchdogSettings(
 }
 
 export function readTurnWatchdogSettings(
-  env: Readonly<Record<string, string | undefined>>,
   warn: (message: string) => void,
   config?: TurnWatchdogConfigValues,
 ): TurnWatchdogSettings {
-  return resolveTurnWatchdogSettings(env, warn, config).settings;
+  return resolveTurnWatchdogSettings(warn, config).settings;
 }
 
 export interface ToolTimeoutInfo {

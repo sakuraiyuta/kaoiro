@@ -13,7 +13,7 @@
 //                    every 100 ms until the prompt is cancelled
 //   RELEASED         a manage_task that ends 100 ms after it starts;
 //                    chunks every 100 ms; the reply "finished after the
-//                    deadline" KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS (default
+//                    deadline" KAOIRO_TEST_FAKE_AGY_TOOL_DEADLINE_MS (default
 //                    1000) + 600 ms after the tool call
 //   SUBTREE          start FAKE_AGY_GRANDCHILD (a node script) as a child,
 //                    publish its pid to FAKE_AGY_GRANDCHILD_PID_FILE, show a
@@ -169,7 +169,7 @@ function acp() {
       if (word === "RELEASED") {
         // Counted from the tool call, like the host's deadline, so the hook
         // command's start does not move the answer relative to it.
-        const deadline = Number(process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS ?? "1000");
+        const deadline = Number(process.env.KAOIRO_TEST_FAKE_AGY_TOOL_DEADLINE_MS ?? "1000");
         setTimeout(() => {
           clearInterval(ticker);
           update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "finished after the deadline" } });

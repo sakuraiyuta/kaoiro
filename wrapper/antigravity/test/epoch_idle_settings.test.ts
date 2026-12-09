@@ -2,10 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import type { WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
-import {
-  TOOL_TIMEOUT_ENV,
-  resolveTurnWatchdogSettings,
-} from "../src/turn_watchdog.js";
+import { resolveTurnWatchdogSettings } from "../src/turn_watchdog.js";
 
 const EPOCH_IDLE_MS_ENV = "KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS";
 
@@ -54,20 +51,23 @@ describe("antigravity.epoch_idle_ms (accepted and ignored)", () => {
   });
 });
 
-describe("tool timeout setting (issue #469)", () => {
-  it("selects the config field, then the variable, then the default, with its source", () => {
-    const sourceOf = (env: Record<string, string>, config?: number) =>
+describe("tool timeout setting (issue #469, #1483)", () => {
+  it("selects the config field, then the default, with its source; the retired variable is not read", () => {
+    const sourceOf = (config?: number) =>
       resolveTurnWatchdogSettings(
-        env,
         () => {},
         config === undefined ? undefined : { antigravity_tool_timeout_ms: config },
       );
-    expect(sourceOf({}).settings.toolTimeoutMs).toBe(600_000);
-    expect(sourceOf({}).sources.toolTimeoutMs).toBe("default");
-    expect(sourceOf({ [TOOL_TIMEOUT_ENV]: "2000" }).settings.toolTimeoutMs).toBe(2000);
-    expect(sourceOf({ [TOOL_TIMEOUT_ENV]: "2000" }).sources.toolTimeoutMs).toBe("env");
-    const withConfig = sourceOf({ [TOOL_TIMEOUT_ENV]: "2000" }, 3000);
-    expect(withConfig.settings.toolTimeoutMs).toBe(3000);
-    expect(withConfig.sources.toolTimeoutMs).toBe("config");
+    const previous = process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS;
+    try {
+      process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS = "2000";
+      expect(sourceOf().settings.toolTimeoutMs).toBe(600_000);
+      expect(sourceOf().sources.toolTimeoutMs).toBe("default");
+      expect(sourceOf(3000).settings.toolTimeoutMs).toBe(3000);
+      expect(sourceOf(3000).sources.toolTimeoutMs).toBe("config");
+    } finally {
+      if (previous === undefined) delete process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS;
+      else process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS = previous;
+    }
   });
 });

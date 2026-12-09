@@ -38,29 +38,20 @@ describe.each([
     }
   });
 
-  it("variable: the wrapper's digits-only grammar and ceiling, whitespace rejected, empty unset", () => {
-    expect(readSetVariables(base, { [variable]: "" })).toEqual([]);
-    expect(readSetVariables(base, { [variable]: "5000" }).map((s) => s.value)).toEqual([5000]);
-    expect(
-      readSetVariables(base, { [variable]: "2147483647" }).map((s) => s.value),
-    ).toEqual([2_147_483_647]);
-    for (const bad of [" ", "999", "1e3", "-1", "0x10", "2147483648"]) {
-      expect(() => readSetVariables(base, { [variable]: bad }), bad).toThrow(variable);
+  it("the retired variable is not read or validated, whatever its value", () => {
+    for (const value of ["5000", " ", "999", "1e3", "abc"]) {
+      expect(readSetVariables(base, { [variable]: value }), value).toEqual([]);
     }
   });
 
-  it("relay: the file value reaches Antigravity wrappers only, and a set variable removes it", () => {
+  it("relay: the file value reaches Antigravity wrappers only, even when the retired variable is set", () => {
     const withFile: RunnerConfig = { ...base, antigravity: { [key]: 7000 } };
     expect(computeBehaviourRelay(withFile, {})).toEqual({
       antigravity: { [wrapperField]: 7000 },
     });
-    expect(computeBehaviourRelay(withFile, { [variable]: "5000" })).toEqual({});
-  });
-
-  it("a disabled engine's variable is not validated", () => {
-    expect(
-      readSetVariables({ ...base, capabilities: ["codex"] }, { [variable]: "abc" }),
-    ).toEqual([]);
+    expect(computeBehaviourRelay(withFile, { [variable]: "5000" })).toEqual({
+      antigravity: { [wrapperField]: 7000 },
+    });
   });
 });
 
