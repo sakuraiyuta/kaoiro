@@ -317,6 +317,37 @@ describe("AgentHost.refreshCatalogFor (#query !== null live SDK path)", () => {
     ).toEqual(["sonnet", "haiku"]);
   });
 
+  it("a manual refresh after a successful fetch asks the SDK again and replaces the catalog", async () => {
+    // After one success the auto-retry path skips the SDK for good
+    // (#modelsSucceeded); the manual path must clear that and fetch again.
+    const states: Envelope[] = [];
+    let calls = 0;
+    const supportedModels = vi.fn(async () =>
+      ++calls === 1 ? richModelInfos : richModelInfos.slice(1),
+    );
+    const host = new AgentHost(config, {
+      onState: (env) => states.push(env),
+      queryFn: runningQueryFn(supportedModels),
+      now: () => "T",
+    });
+    await host.run();
+
+    expect(await host.refreshCatalogFor()).toEqual({
+      ok: true,
+      models_count: 2,
+    });
+    expect(supportedModels).toHaveBeenCalledTimes(1);
+
+    expect(await host.refreshCatalogFor()).toEqual({
+      ok: true,
+      models_count: 1,
+    });
+    expect(supportedModels).toHaveBeenCalledTimes(2);
+    expect(
+      (states.at(-1)?.ext?.models as { value: string }[]).map((m) => m.value),
+    ).toEqual(["haiku"]);
+  });
+
   it("SDK.supportedModels() の resolvedModel を ext.models へ透過し、欠落行/空文字行は absent のまま", async () => {
     const states: Envelope[] = [];
     const host = new AgentHost(config, {
