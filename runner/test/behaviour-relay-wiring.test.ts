@@ -139,11 +139,12 @@ describe("behaviour settings relay (issue #469)", () => {
           lines.push(String(chunk));
           return true;
         });
-      h.writeConfig({ claude_code: { folds_per_turn: 5 } });
+      h.writeConfig({ claude_code: { folds_per_turn: 5, urgent_overtake_limit: 3 } });
       const runtime = await runRunnerCli(h.dependencies, [configPath]);
       try {
         h.callbacks().onSpawn?.(h.spawn("a"));
         expect(h.configs[0]?.folds_per_turn).toBe(5);
+        expect(h.configs[0]?.urgent_overtake_limit).toBe(3);
         expect(lines.filter((l) => l.includes("KAOIRO_CLAUDE_FOLDS_PER_TURN"))).toEqual([]);
       } finally {
         runtime?.close();
