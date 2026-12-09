@@ -73,6 +73,7 @@ import { ceilingExceeded, type SwitchCeiling } from "./permission_switch.js";
 import { answerStop, type StopRequest } from "./stop_answer.js";
 import { signalSubtree, signalTarget, terminateWithGrace, type GraceTerminationHandle, type SignalTargetOperation } from "./subtree_termination.js";
 import { nonInteractiveToolEnv } from "./tool_child_env.js";
+import { UsageReader, type UsageSpawn } from "./usage_reader.js";
 import type { TurnWatchdogInterruptCause } from "./turn_watchdog.js";
 import { DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS, DEFAULT_TURN_WATCHDOG_INACTIVITY_MS } from "./turn_watchdog.js";
 
@@ -125,9 +126,11 @@ interface StepHandlers<T> {
   refuse?: (error: unknown) => void;
 }
 
+/** `reported` is the base model `agy` reports at attach when the account
+ *  default is in effect: the model a usage read then selects buckets for. */
 type ModelOutcome =
-  | { kind: "none" }
-  | { kind: "commit"; value: string }
+  | { kind: "none"; reported?: string }
+  | { kind: "commit"; value: string; reported?: string }
   | { kind: "switch_error"; requested: string; reason: string; rolledBackTo?: string };
 
 interface Active {
@@ -298,6 +301,8 @@ export interface AntigravityHostOptions {
   gateServerListen?: (options: HookGateServerOptions) => Promise<HookGateServer>;
   probeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
   modelsProbeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
+  /** Test-only seam for the `agy usage --json` child. */
+  usageSpawn?: UsageSpawn;
   gateProbeTimeoutMs?: number;
   /** The grace a cancel waits before SIGKILL (design L3). */
   abortGraceMs?: number;
@@ -397,6 +402,12 @@ export class AntigravityHost implements EngineAdapter {
   #receivedPermissionSync = false;
   readonly #toolNames = new Map<string, string>();
   #closePromise: Promise<void> | null = null;
+  /** Reads `agy usage --json` in the background; null unless the runner asked
+   *  for it (personal sign-in) and `agy` resolved. */
+  readonly #usage: UsageReader | null;
+  /** The base model `agy` reported at the last start while the account default
+   *  was in effect. */
+  #reportedModel: string | undefined;
 
   constructor(config: WrapperConfig, options: AntigravityHostOptions) {
     this.#config = config as AntigravityLaunchConfig;
@@ -418,10 +429,25 @@ export class AntigravityHost implements EngineAdapter {
     this.#nowMs = options.nowMs ?? (() => performance.now());
     this.#setTimer = options.setTimer ?? ((callback, delayMs) => setTimeout(callback, delayMs));
     this.#clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as never));
+    this.#usage = this.#config.antigravity_usage_read === true && this.#agyExecutable.ok
+      ? new UsageReader({
+        executable: this.#agyExecutable.path,
+        cwd: options.cwd,
+        childEnv: () => this.#safeChildEnv(),
+        onChange: () => this.#emitState(this.#machine.state),
+        onFailure: (reason) => this.#warn(`antigravity: usage read failed (${reason})`),
+        nowMs: this.#nowMs,
+        setTimer: this.#setTimer,
+        clearTimer: this.#clearTimer,
+        signalTarget: this.#signalTarget,
+        ...(options.usageSpawn === undefined ? {} : { spawn: options.usageSpawn }),
+      })
+      : null;
     this.#permissionSyncSupported = options.permissionSyncSupported ?? false;
     if (this.#permissionSyncSupported) this.#permissionControl = this.#baselineControl();
     sweepStaleCustomizationDirs();
     void this.#refreshCatalog();
+    this.#readUsage();
   }
 
   get abortGraceMs(): number {
@@ -549,9 +575,11 @@ export class AntigravityHost implements EngineAdapter {
     this.#clearPendingAfterStop();
     const active = this.#active;
     if (active !== null && !active.settled) this.#stopActive(active, "close");
+    const usage = this.#usage?.retire();
     this.#closePromise = (async () => {
       await this.#running?.catch(() => {});
       await this.#previousExit.catch(() => {});
+      await usage;
     })();
     return this.#closePromise;
   }
@@ -710,6 +738,7 @@ export class AntigravityHost implements EngineAdapter {
       model: ext.model,
       ...(ext.model_source === undefined ? {} : { model_source: ext.model_source }),
       cwd: ext.cwd,
+      ...(ext.rate_limits === undefined ? {} : { rate_limits: ext.rate_limits }),
       ...(this.#sessionId === null ? {} : { session_id: this.#sessionId }),
       ...(observed === null ? {} : {
         permission: observed.permission,
@@ -1481,6 +1510,7 @@ export class AntigravityHost implements EngineAdapter {
       terminal,
       ...(undispatched ? { undispatched: true as const } : {}),
     });
+    this.#readUsage();
   }
 
   /** Ends the generation after its input settled (design 4.6), and resolves
@@ -1739,7 +1769,7 @@ export class AntigravityHost implements EngineAdapter {
    *  start. It writes no host state: its step publishes the outcome. */
   async #modelOutcome(session: StartSession): Promise<ModelOutcome> {
     // The account default is the pair attach reports; nothing is sent for it.
-    if (this.#pendingModel === "") return { kind: "commit", value: "" };
+    if (this.#pendingModel === "") return { kind: "commit", value: "", reported: reportedPair(session).model };
     const committed = this.#config.model ?? "";
     if (committed !== "") {
       const result = await switchModel(session, splitSlug(committed, session), reportedPair(session));
@@ -1753,7 +1783,9 @@ export class AntigravityHost implements EngineAdapter {
     // An account default staged while the committed slug was being applied
     // waits for the next start: this G no longer has the attach pair.
     const pending = this.#pendingModel;
-    if (pending === null || pending === "") return { kind: "none" };
+    if (pending === null || pending === "") {
+      return committed === "" ? { kind: "none", reported: reportedPair(session).model } : { kind: "none" };
+    }
     if (pending === committed) return { kind: "commit", value: pending };
     const result = await switchModel(session, splitSlug(pending, session), reportedPair(session));
     if (result.kind === "applied") return { kind: "commit", value: pending };
@@ -1775,6 +1807,9 @@ export class AntigravityHost implements EngineAdapter {
       model === committed ? (this.#config.model_source ?? "config") : "config";
     const firstVerification = this.#verifiedModel === null;
     this.#verifiedModel = { model: model || "default", model_source: source };
+    const reported = model === "" && outcome.kind !== "switch_error" ? outcome.reported : undefined;
+    const reportedChanged = reported !== undefined && reported !== "" && reported !== this.#reportedModel;
+    if (reportedChanged) this.#reportedModel = reported;
 
     if (outcome.kind === "commit") {
       this.#config.model = model;
@@ -1799,7 +1834,7 @@ export class AntigravityHost implements EngineAdapter {
           ? {} : { rolled_back_to: outcome.rolledBackTo }),
       };
     }
-    if (firstVerification || outcome.kind === "commit" || reportError) {
+    if (firstVerification || outcome.kind === "commit" || reportError || reportedChanged) {
       this.#emitState(this.#machine.state);
     }
   }
@@ -1969,8 +2004,22 @@ export class AntigravityHost implements EngineAdapter {
       };
     }
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;
+    const rateLimits = this.#usage?.snapshot(this.#usageModel());
+    if (rateLimits !== undefined) ext.rate_limits = rateLimits;
     ext.cwd = this.#options.cwd;
     return ext;
+  }
+
+  /** The model a usage read selects buckets for: the committed slug, else the
+   *  base model `agy` reported for the account default, else none. */
+  #usageModel(): string | undefined {
+    const committed = this.#config.model ?? "";
+    return committed !== "" ? committed : this.#reportedModel;
+  }
+
+  #readUsage(): void {
+    if (this.#closed) return;
+    void this.#usage?.read();
   }
 
   #clearPendingAfterStop(): void {

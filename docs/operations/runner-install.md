@@ -270,9 +270,19 @@ instruct, including through other agents. Sharing or pooling an individual
 entitlement across users is prohibited. kaoiro does not check who owns the
 subscription. Provision a separate OS account or isolated environment for
 the runner with its own home and credential store. Leave Cloud credentials,
-project selections and other accounts out of that environment. kaoiro does
-not display Antigravity usage or remaining quota
-([issue #1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)).
+project selections and other accounts out of that environment.
+
+For a personal sign-in launch kaoiro shows the account's Antigravity usage and
+reset times on the peer ([ADR-0081](../adr/0081-antigravity-usage-read.md),
+[issue #1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)). The wrapper
+runs `agy usage --json` as the runner user, once when it starts and after each
+turn, at most every 10 minutes (30 minutes after a failure); it runs no model
+turn. There is no setting that turns the read off: the `personal-sign-in`
+declaration is the switch, and changing it changes how the peer signs in. Each
+read adds one `agy` log file of about 14 KB under
+`~/.gemini/antigravity-cli/log/` in the runner user's home, which `agy` does not
+rotate; a peer adds at most 2 MB a day. Delete old files there when they matter.
+A peer started without a model shows its usage after its first turn.
 
 1. Stop affected agents before switching profiles. In the runner service
    environment, set `HOME` and unset `GEMINI_API_KEY`, `AGY_ADC_AUTH` and

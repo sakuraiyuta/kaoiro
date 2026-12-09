@@ -29,31 +29,33 @@ quota values and is intentionally not checked in.
 
 ## Mapping contract
 
-- A committed model with prefix `gemini-4-argon-` selects only the exact id
-  `gemini-argon-wtu-weekly`. Other `gemini-*` models select `gemini-5h` and
-  `gemini-weekly`; `claude-*` and `gpt-*` select `3p-5h` and `3p-weekly`.
-  Existing prefix classification is preserved, including older catalog and
-  declared extra models. Unrecognized prefixes have no vendor usage snapshot;
-  an independent terminal-429 overlay can still appear.
-- Select by exact bucket id and its expected vendor window, never group name
-  or description. Argon expects `weekly` only and has no `five_hour` value.
-  The other two groups require both windows for stale-429 confirmation;
-  partial readings can still be displayed. Another group's positive quota
-  cannot confirm that the selected group has quota remaining.
-- `5h` maps to `five_hour`; `weekly` maps to `seven_day`.
+The usage reader (`wrapper/antigravity/src/usage_reader.ts`,
+[ADR-0081](../../adr/0081-antigravity-usage-read.md)) maps the output of
+`agy usage --json` ([1.5.27 measurements](agy-1.5.27-usage-read-2026-12-09.md))
+onto `ext.rate_limits`:
+
+- A bucket is chosen by its exact id and its expected vendor window, never by
+  group name or description. A model whose slug starts with `gemini-` uses
+  `gemini-5h` (`5h`) and `gemini-weekly` (`weekly`); `claude-` and `gpt-` use
+  `3p-5h` and `3p-weekly`. A slug containing `argon`, an empty model and any
+  other prefix get no window. There is no other-family fallback: a model never
+  uses a bucket of another family.
+- `5h` maps to `five_hour`; `weekly` maps to `seven_day`. Each window is
+  reported on its own when the other is absent.
 - `utilization` is `clamp(1 - remaining_fraction, 0, 1)`.
 - `reset_time` maps to Unix-seconds `resets_at` only when
   `remaining_fraction < 1`. For unused buckets the timestamp moves with each
-  probe, so it is not an active reset deadline.
-- A missing or unrecognized bucket set is an unusable sample. It does not
-  replace the last good snapshot for the current group; before one exists,
-  vendor usage is absent. There is no other-group fallback. The existing
-  failure floor and three-consecutive-failure suppression apply; successful
-  turns reset the count, so this is not a lifetime warning limit.
-- A group change clears snapshot, terminal overlay, pending confirmation and
-  its timer, including CANCELED turns that promote a pending model. A failed
-  cross-group model attempt reports its quota error/reset delay without
-  installing an overlay for the rolled-back current model.
+  run, so it is not an active reset deadline.
+- A bucket id outside the four above empties the family of its group, or both
+  families when the group holds no known id or ids of both. An account whose
+  plan adds a bucket therefore shows nothing for that family until the mapping
+  is extended. Earlier versions gave Argon its own `gemini-argon-wtu-weekly`
+  bucket on a paid plan.
+- A bucket with a window that does not match its id, a fraction outside 0..1,
+  or an unparseable `reset_time` is dropped alone. Both buckets that share an
+  id are dropped. A shape the reader does not understand (not JSON, `status`
+  other than `SUCCESS`, `num_turns` other than 0, another command, a group
+  without `buckets`) drops the whole table.
 
 ## Process observation correction
 
