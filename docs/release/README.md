@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-10
 ---
 
 # Release notes
@@ -69,6 +69,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.09.2](v2026.12.09.2.md) | 2026-12-10 | v2026.12.09.1 | The runner and the wrappers take behaviour settings only from `runner.config.json` or a launch file and ignore the 18 retired variables, including `KAOIRO_RUNNER_SERVER_URL`; the server refuses a wrapper join without delivery negotiation; the dashboard merges history per pane as sent. |
 | [v2026.12.09.1](v2026.12.09.1.md) | 2026-12-09 | v2026.12.08.2 | Antigravity peers on personal sign-in show their usage and reset times from `agy usage --json`; compatibility paths only older components used are retired, so a runner registering the capability `claude` and a spawn without `display_name` are refused; Codex and Muse share one history-replay controller. |
 | [v2026.12.08.2](v2026.12.08.2.md) | 2026-12-08 | v2026.12.08.1 | In the Antigravity cells that ask, kaoiro's tools are allowed without a dialog in both forms agy uses when the ask's own line shows the input to run equals the input shown; asks without that evidence follow the cell and mismatches are marked; a server named kaoiro in agy's own MCP settings refuses the start. |
 | [v2026.12.08.1](v2026.12.08.1.md) | 2026-12-08 | v2026.12.07.1 | Antigravity decides tool calls with agy's own permission controls and kaoiro relays agy's permission asks, so kaoiro's tools work again on agy 1.5.26; the PreToolUse gate, call verification and operator-guard delegation are removed; CI runs twelve required jobs. |
