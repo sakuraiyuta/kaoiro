@@ -366,9 +366,9 @@ defmodule KaoiroServerWeb.RunnerChannel do
     end
   end
 
-  # Legacy value "claude" is silently normalized to "claude-code" with a
-  # deprecation warning for one release window (ADR-0032 F4a, decided
-  # 2026-07-10); the next release rejects it outright.
+  # The pre-rename value "claude" is rejected (ADR-0032 F4a). It needs its
+  # own clause because the generic one would accept it as an unknown
+  # capability. Current runners rename a configured "claude" before sending.
   defp parse_capability_values(payload) do
     case Map.get(payload, "capabilities") do
       nil ->
@@ -377,14 +377,8 @@ defmodule KaoiroServerWeb.RunnerChannel do
       caps when is_list(caps) ->
         caps
         |> Enum.reduce_while([], fn
-          "claude", normalized ->
-            Logger.warning(
-              "RunnerRegister capability \"claude\" is deprecated " <>
-                "(ADR-0032 F4a); use \"claude-code\". The alias will be " <>
-                "rejected in the next release."
-            )
-
-            {:cont, ["claude-code" | normalized]}
+          "claude", _normalized ->
+            {:halt, :invalid}
 
           capability, normalized
           when is_binary(capability) and byte_size(capability) <= @max_capability_bytes ->

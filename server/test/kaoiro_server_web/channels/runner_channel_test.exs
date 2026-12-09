@@ -159,8 +159,9 @@ defmodule KaoiroServerWeb.RunnerChannelTest do
       assert entry.cwd_allowlist == ["/home/user/proj"]
     end
 
-    test "capabilities 旧値 claude は claude-code に正規化、engines は保持 (ADR-0032 F4a/F4bc)" do
+    test "capability claude is rejected and leaves no host; claude-code keeps engines (ADR-0032 F4a/F4bc)" do
       host_id = "lab-pc-engines"
+      @endpoint.subscribe("agents:lobby")
       socket = join_runner(host_id)
 
       engines = [
@@ -171,11 +172,24 @@ defmodule KaoiroServerWeb.RunnerChannelTest do
         }
       ]
 
+      for capabilities <- [["claude"], ["claude", "codex"], ["codex", "claude"]] do
+        ref =
+          push(
+            socket,
+            "register",
+            register_payload(%{"capabilities" => capabilities, "engines" => engines})
+          )
+
+        assert_reply ref, :error, %{reason: "invalid_capabilities"}
+        assert HostRegistry.get(host_id) == nil
+        refute_broadcast "hosts", _
+      end
+
       ref =
         push(
           socket,
           "register",
-          register_payload(%{"capabilities" => ["claude", "codex"], "engines" => engines})
+          register_payload(%{"capabilities" => ["claude-code", "codex"], "engines" => engines})
         )
 
       assert_reply ref, :ok

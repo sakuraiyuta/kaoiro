@@ -631,8 +631,8 @@ const BUNDLED_ENGINES: EngineKind[] = [
 ];
 
 /** Effective capabilities: the configured list (legacy "claude" normalized
- *  to "claude-code" with a warning — the server keeps the same one-release
- *  window, ADR-0032 F4a) or the bundled default. */
+ *  to "claude-code" with a warning, because the server rejects "claude",
+ *  ADR-0032 F4a) or the bundled default. */
 export function effectiveCapabilities(config: RunnerConfig): string[] {
   if (config.capabilities === undefined) return [...BUNDLED_ENGINES];
   return config.capabilities.map((value) => {
