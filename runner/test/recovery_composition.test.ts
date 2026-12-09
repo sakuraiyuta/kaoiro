@@ -32,7 +32,7 @@ it.each(cases)("composes real Supervisor and launcher: $name", async scenario =>
   const sup = new Supervisor({ hostId: "fixture", cwdAllowlist: [root], wrapperServerUrl: "ws://127.0.0.1:1/wrapper",
     launch: (...args) => { const child = actual(...args); children.push(child); child.on("exit", () => exited.add(child)); return child; },
     sendResult: r => results.push(r), sendSessions: () => {}, sendResetResult: r => resets.push(r), sendStopAgent: () => {}, listSessions: () => [], sessionExists: () => true });
-  const message = { version: "0", agent_id: "fixture.agent", persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, server_url: "ws://127.0.0.1:1/wrapper", token: "fixture" };
+  const message = { version: "0", agent_id: "fixture.agent", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, server_url: "ws://127.0.0.1:1/wrapper", token: "fixture" };
   const launches = () => readdirSync(root).filter(name => /^launch-\d+$/.test(name)).sort((a,b) => Number(a.slice(7))-Number(b.slice(7))).map(name => JSON.parse(readFileSync(join(root,name),"utf8")) as { resume: string | null; kind: string | null; hasPath: boolean });
   const wait = (predicate: () => boolean) => vi.waitFor(() => expect(predicate()).toBe(true), { timeout: 8000, interval: 10 });
   try {

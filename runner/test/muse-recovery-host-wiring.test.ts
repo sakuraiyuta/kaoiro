@@ -56,7 +56,7 @@ it.each([
     sendResetResult() {}, sendStopAgent() {}, listSessions: () => [], sessionExists: () => true });
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse", cwd: root,
-      persona: { id: "p", name: "P", sprite_set: "p" }, engine: "muse",
+      persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", engine: "muse",
       model: "muse-spark-1.2",
       ...(operation === "resume" ? { resume_session_id: "fixture-session" } : {}),
       ...(operation === "fresh-restore" ? { apply_resume_snapshot: true } : {}),
@@ -110,7 +110,7 @@ it.each([" ", "x".repeat(257)])(
       sendResetResult() {}, sendStopAgent() {}, listSessions: () => [], sessionExists: () => true });
     try {
       supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
-        persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine: "muse" });
+        persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
       await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 10_000 });
       supervisor.handleSwitchSession({ agent_id: "fixture.muse",
         resume_session_id: "fixture-session", request_id: "switch-effort",
@@ -153,7 +153,7 @@ it("refuses runner recovery after watchdog cancel followed by interrupt", async 
   const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
-      persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine: "muse" });
+      persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
     await vi.waitFor(() => expect(diagnostic.mock.calls.some(([value]) =>
       String(value).includes("checkpoint=blocked:watchdog"))).toBe(true),
     { timeout: 10_000 });
@@ -187,7 +187,7 @@ it(
       listSessions: () => [], sessionExists: () => true });
     try {
       supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
-        persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine: "muse" });
+        persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
       await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
       const resumed = JSON.parse(readFileSync(result, "utf8"));
       expect(resumed).toMatchObject({ resume: "fixture-session",
@@ -225,7 +225,7 @@ it.each(["none", "before-response", "before-checkpoint"])(
     listSessions: () => [], sessionExists: () => true });
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
-      persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine: "muse" });
+      persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
     await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
     expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({
       resume: "fixture-session", delivered: false,

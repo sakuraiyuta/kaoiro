@@ -40,7 +40,7 @@ async function harness(extra: Record<string, unknown> = {}, environment: Record<
   return { registers, stderr,
     spawn(engine = "claude-code") {
       callbacks.onSpawn?.({ version: "0", agent_id: `agent-${count++}`, engine, cwd: dir,
-        persona: { id: "P", name: "P", sprite_set: "P" } });
+        persona: { id: "P", name: "P", sprite_set: "P" }, display_name: "P" });
       return wrappers.at(-1)!;
     },
     close() { runtime?.close(); rmSync(dir, { recursive: true, force: true }); },

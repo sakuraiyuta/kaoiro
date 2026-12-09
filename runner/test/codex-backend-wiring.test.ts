@@ -29,7 +29,7 @@ it("relays the runner-local backend at startup and preserves running wrappers", 
     },
     installSignalHandlers: false,
   }, [configPath]);
-  const spawn = (id: string, extra = {}) => ({ version: "0", agent_id: id, persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine: "codex", ...extra });
+  const spawn = (id: string, extra = {}) => ({ version: "0", agent_id: id, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "codex", ...extra });
   try {
     callbacks.onSpawn?.(spawn("a", { backend: "exec", codex_backend: "exec", resume_snapshot: { backend: "exec" } }));
     expect(configs[0]?.codex_backend).toBe("app-server");

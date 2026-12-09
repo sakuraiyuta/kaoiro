@@ -1660,12 +1660,9 @@ export interface SpawnMessage {
   persona: WirePersona;
   /** Initial `display_name` (ADR-0050 D1, issue #209 D19/D20/MF-1). The
    *  operator's spawn custom name, or `persona.name`'s value at record
-   *  time when none was given. Optional on the wire for compatibility
-   *  with a server that predates this field — the runner falls back to
-   *  `persona.name` for the one-time migration when it is absent
-   *  (`resolveWrapperConfig`); `WrapperConfig.display_name` itself stays
-   *  required. */
-  display_name?: string;
+   *  time when none was given. Required: the runner refuses a spawn
+   *  without it. */
+  display_name: string;
   cwd: string;
   server_url?: string;
   token?: string;

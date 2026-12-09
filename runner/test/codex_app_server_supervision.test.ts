@@ -71,7 +71,7 @@ await runCodexCli({
     sendResult: () => {}, sendResetResult: () => {}, sendSessions: () => {}, sendStopAgent: () => {}, listSessions: () => [], sessionExists: () => false,
   });
   const spawnMessage = { version: "0", agent_id: "fixture.codex", engine: "codex", cwd: home,
-    persona: { id: "p", name: "P", sprite_set: "p" }, model: "gpt-5.6-sol", initial_prompt: "ONCE" };
+    persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", model: "gpt-5.6-sol", initial_prompt: "ONCE" };
   const started = (index: number) => vi.waitFor(() => expect(messages[index]?.filter(m => m.kind === "start"), stderr[index]).toHaveLength(1), { timeout: 10_000 });
   const idle = (index: number) => vi.waitFor(() => expect(messages[index]?.some(m => m.kind === "envelope" && m.envelope?.state === "idle"), stderr[index]).toBe(true), { timeout: 10_000 });
   try {

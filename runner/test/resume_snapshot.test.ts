@@ -16,7 +16,7 @@ import {
 const persona = { id: "p", name: "p", sprite_set: "s" } as const;
 
 function makeParsed(engine: EngineKind = "codex"): ParsedSpawn {
-  return { persona, cwd: "/w", engine };
+  return { persona, displayName: "p", cwd: "/w", engine };
 }
 
 describe("validateResolvedSnapshot (藤 D2 read-side sanitize)", () => {

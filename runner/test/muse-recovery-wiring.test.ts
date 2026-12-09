@@ -26,7 +26,7 @@ it.each(["candidate", "live"])(
   });
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
-      persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root,
+      persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root,
       engine: "muse", initial_prompt: "first" });
     await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
     const config = JSON.parse(readFileSync(result, "utf8"));

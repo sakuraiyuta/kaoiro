@@ -63,7 +63,7 @@ async function start(extra: Record<string, unknown>, environment: Record<string,
   } catch (error) { await stop(); throw error; }
   return { ...server, child, config, output: () => output, stop,
     async wrapper(id: string, engine: "claude-code" | "codex") {
-      server.sendSpawn({ version: "0", agent_id: id, cwd: dir, engine, persona: { id: "P", name: "P", sprite_set: "P" } });
+      server.sendSpawn({ version: "0", agent_id: id, cwd: dir, engine, persona: { id: "P", name: "P", sprite_set: "P" }, display_name: "P" });
       await vi.waitFor(() => expect(server.joins.has(id), output).toBe(true), { timeout: 15_000 });
       return server.joins.get(id)!;
     },

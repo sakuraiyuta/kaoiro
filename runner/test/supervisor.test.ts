@@ -31,7 +31,7 @@ const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
 const spawnMsg = {
   version: "0",
   agent_id: "lab-pc-1.claude-a",
-  persona: { id: "mio", name: "澪", sprite_set: "mio" },
+  persona: { id: "mio", name: "澪", sprite_set: "mio" }, display_name: "澪",
   cwd: "/home/user/git/kaoiro",
   server_url: "ws://localhost:4000/wrapper",
   token: "tok",
@@ -432,6 +432,21 @@ describe("spawn-only external child recovery", () => {
     expect(h.children).toHaveLength(1);
     expect(h.results.at(-1)).toMatchObject({ request_id: "valid", ok: true });
   });
+
+  it("refuses a spawn without display_name, bundled or external, and starts nothing", () => {
+    for (const [h, payload] of [
+      [harness(), spawnMsg],
+      [externalHarness(), message],
+    ] as const) {
+      const { display_name: _omit, ...rest } = payload;
+      void _omit;
+      h.sup.handleSpawn({ ...rest, request_id: "no-name" });
+      expect(h.children).toHaveLength(0);
+      expect(h.results.at(-1)).toMatchObject({
+        request_id: "no-name", ok: false, reason: "error",
+      });
+    }
+  });
 });
 
 describe("readAgentId", () => {
@@ -450,6 +465,7 @@ describe("parseSpawn / resolveWrapperConfig", () => {
   it("有効な spawn を解釈する", () => {
     expect(parseSpawn(spawnMsg)).toEqual({
       persona: spawnMsg.persona,
+      displayName: spawnMsg.display_name,
       cwd: spawnMsg.cwd,
       engine: "claude-code",
       serverUrl: spawnMsg.server_url,
@@ -480,9 +496,7 @@ describe("parseSpawn / resolveWrapperConfig", () => {
     expect(config).toEqual({
       agent_id: "lab-pc-1.claude-a",
       persona: spawnMsg.persona,
-      // spawnMsg omits display_name (legacy-server fixture) — falls back
-      // to persona.name (issue #209 MF-1 migration fallback).
-      display_name: spawnMsg.persona.name,
+      display_name: spawnMsg.display_name,
       server_url: spawnMsg.server_url,
       server_token: "tok",
     });
@@ -507,8 +521,7 @@ describe("parseSpawn / resolveWrapperConfig", () => {
 
   // issue #209 MF-1: display_name was dropped between server and wrapper —
   // SpawnMessage/ParsedSpawn/parseSpawn/resolveWrapperConfig now carry it
-  // through, with a one-time migration fallback for a legacy server that
-  // predates the field.
+  // through. The server sends it on every spawn and restore.
   describe("display_name (issue #209 MF-1)", () => {
     it("spawn の display_name を parseSpawn / resolveWrapperConfig で貫通する", () => {
       const parsed = parseSpawn({
@@ -528,15 +541,11 @@ describe("parseSpawn / resolveWrapperConfig", () => {
       expect(config.persona.name).toBe("澪");
     });
 
-    it("display_name 省略 (旧 server) は persona.name へフォールバックする", () => {
-      const parsed = parseSpawn(spawnMsg)!;
-      expect(parsed.displayName).toBeUndefined();
-      const config = resolveWrapperConfig(
-        "lab-pc-1.claude-a",
-        parsed,
-        "ws://localhost:4000/wrapper",
-      );
-      expect(config.display_name).toBe(spawnMsg.persona.name);
+    it("rejects a spawn without display_name instead of using persona.name", () => {
+      const { display_name: _omit, ...rest } = spawnMsg;
+      void _omit;
+      expect(parseSpawn(spawnMsg)).not.toBeNull();
+      expect(parseSpawn(rest)).toBeNull();
     });
 
     it("display_name が非 string なら parseSpawn 全体を fail-loud reject する", () => {
