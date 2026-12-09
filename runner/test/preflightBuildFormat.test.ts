@@ -43,7 +43,7 @@ describe("preflight-build-format server_url (issue #1483)", () => {
     const { checkBuildFormat } = (await import(PREFLIGHT)) as { checkBuildFormat: CheckBuildFormat };
     const fileTarget = await listen();
     const variableTarget = await listen();
-    const root = mkdtempSync(join(tmpdir(), "hisui1483-preflight-"));
+    const root = mkdtempSync(join(tmpdir(), "kaoiro-preflight-format-"));
     cleanups.push(() => {
       fileTarget.server.close();
       variableTarget.server.close();

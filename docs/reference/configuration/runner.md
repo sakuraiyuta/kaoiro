@@ -216,7 +216,7 @@ runner invocation.
 | `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 600000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored |
-| `permission_timeout_ms` | integer | 1..2147483647 | none (wait for the operator) | every wrapper (`parseConfig`) |
+| `permission_timeout_ms` | integer | 1..2147483647 | consumer-specific (see below) | every wrapper (`parseConfig`) |
 | `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper |
 | `server_url` | string | `ws://` or `wss://` URL | required | the runner |
 | `log_phoenix_heartbeats` | boolean | `true` / `false` | `false` | the runner at startup |
@@ -228,8 +228,10 @@ not read these variables and ignore them even when their values are invalid:
 `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS`, `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS`,
 `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS`, `KAOIRO_CODEX_APPROVAL_AXIS`,
 `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` and `KAOIRO_RUNNER_SERVER_URL`. Muse's
-`KAOIRO_MUSE_TURN_WATCHDOG_*` variables are its only watchdog settings and are
-still read.
+`KAOIRO_MUSE_TURN_WATCHDOG_*` variables are still read: the runner has no Muse
+watchdog key, so they are the only way to set Muse's watchdog for a runner
+launch. A directly launched Muse wrapper's launch-file fields take precedence
+over them.
 
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not

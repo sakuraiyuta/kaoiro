@@ -80,9 +80,10 @@ describe("Claude scheduler settings", () => {
       }
     });
 
-    it("parseConfig keeps the launch-file grammar: strings are coerced, empty is absent", () => {
+    it("parseConfig keeps the launch-file grammar: strings are coerced, empty and null are absent", () => {
       expect(parseConfig({ ...base, [field]: "2" })[field]).toBe(2);
       expect(parseConfig({ ...base, [field]: "" })[field]).toBeUndefined();
+      expect(parseConfig({ ...base, [field]: null })[field]).toBeUndefined();
       for (const bad of ["abc", 0, " "]) {
         expect(() => parseConfig({ ...base, [field]: bad }), JSON.stringify(bad)).toThrow(field);
       }

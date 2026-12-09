@@ -41,7 +41,35 @@ describe.each(["claude_code", "codex", "antigravity", "grok"] as const)(
       }
     });
 
-  
+    it("relay: the file value goes to this engine only", () => {
+      const withFile: RunnerConfig = {
+        ...base,
+        [block]: { turn_watchdog_inactivity_ms: 90_000, turn_watchdog_abort_grace_ms: 5000 },
+      };
+      expect(computeBehaviourRelay(withFile)).toEqual({
+        [ENGINE_OF[block]]: {
+          turn_watchdog_inactivity_ms: 90_000,
+          turn_watchdog_abort_grace_ms: 5000,
+        },
+      });
+    });
+  },
+);
+
+describe("permission_timeout_ms (top level, every engine)", () => {
+  const parse = (value: unknown) =>
+    parseRunnerConfig({ ...base, permission_timeout_ms: value }).permission_timeout_ms;
+
+  it("file: JSON integer within the Node timer range", () => {
+    expect(parse(1)).toBe(1);
+    expect(parse(600_000)).toBe(600_000);
+    expect(parse(2_147_483_647)).toBe(2_147_483_647);
+    for (const bad of [0, -1, 1.5, "5", true, null, NaN, Number.MAX_SAFE_INTEGER + 1, 2_147_483_648]) {
+      expect(() => parse(bad), String(bad)).toThrow(
+        "permission_timeout_ms must be an integer from 1 through 2147483647",
+      );
+    }
+  });
 
   it("relay: reaches every engine", () => {
     const withFile: RunnerConfig = { ...base, permission_timeout_ms: 5000 };

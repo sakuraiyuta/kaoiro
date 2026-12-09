@@ -192,23 +192,25 @@ export interface WrapperConfig {
   server_url: string;
   /** Wrapper auth token, paired with agent_id on the server (ADR-0011). */
   server_token?: string;
-  /** permission_request no-response window before the default deny
-   *  (ADR-0011 / ADR-0022; defaults to no timeout = wait until the
-   *  operator decides, matching the SDK's canUseTool behaviour). A
-   *  finite value opts into fail-closed deny after that many ms. */
+  /** permission_request and operator-question no-response window before
+   *  the default deny or cancellation (ADR-0011 / ADR-0022). Omitted = each
+   *  consumer's default: no deadline for most, while the Codex bridge gate
+   *  and the Grok and Muse session-reset approvals keep their own caps
+   *  (docs/reference/configuration/runner.md). */
   permission_timeout_ms?: number;
   /** Turn watchdog: SDK silence tolerated before the turn is interrupted.
-   *  Relayed from runner.config.json (issue #469); omitted = the engine's
-   *  environment variable, then 30 minutes. */
+   *  Relayed from runner.config.json (issue #469); omitted = 30 minutes
+   *  (Muse first reads its own environment variable). */
   turn_watchdog_inactivity_ms?: number;
   /** Turn watchdog: wait for the interrupt before the fail-stop. Omitted =
-   *  the engine's environment variable, then 60 seconds. */
+   *  the engine's default (60 seconds; Grok and Muse 3 seconds, Muse first
+   *  reading its own environment variable). */
   turn_watchdog_abort_grace_ms?: number;
   /** Antigravity absolute bound on one tool step. Relayed to Antigravity
-   *  wrappers only; omitted = the environment variable, then 10 minutes. */
+   *  wrappers only; omitted = 10 minutes. */
   antigravity_tool_timeout_ms?: number;
-  /** Antigravity idle-epoch lifetime. Relayed to Antigravity wrappers only;
-   *  omitted = the environment variable, then 30 minutes. */
+  /** Obsolete Antigravity idle-epoch lifetime. Relayed to Antigravity
+   *  wrappers only, which accept and ignore it. */
   antigravity_epoch_idle_ms?: number;
   /** Global opt-in for the Codex approval axis; false is the same as absent. */
   approval_axis?: boolean;
