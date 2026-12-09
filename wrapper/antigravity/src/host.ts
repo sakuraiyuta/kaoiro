@@ -1807,7 +1807,7 @@ export class AntigravityHost implements EngineAdapter {
       model === committed ? (this.#config.model_source ?? "config") : "config";
     const firstVerification = this.#verifiedModel === null;
     this.#verifiedModel = { model: model || "default", model_source: source };
-    const reported = model === "" && outcome.kind !== "switch_error" ? outcome.reported : undefined;
+    const reported = outcome.kind !== "switch_error" ? outcome.reported : undefined;
     if (reported !== undefined && reported !== "") this.#reportedModel = reported;
 
     if (outcome.kind === "commit") {

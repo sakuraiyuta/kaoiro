@@ -86,6 +86,8 @@ interface Setup {
   children: FakeUsageChild[];
   spawns: Array<{ command: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv }>;
   usageSignals: Array<{ destination: string; signal: string }>;
+  /** While true, a signal to a usage child does not end it. */
+  holdUsageExit: boolean;
   clock: { ms: number };
   rateLimits(): unknown;
 }
@@ -102,12 +104,13 @@ type Behavior = "ok" | "hold" | number;
 
 /** What the nth `agy usage` child does: print the usage and exit 0, exit with
  *  a code, or stay running until the test ends it. */
-function setup(overrides: Partial<WrapperConfig> = {}, behavior: (index: number) => Behavior = () => "ok"): Setup {
-  const s = { states: [], ends: [], warns: [], children: [], spawns: [], usageSignals: [], clock: { ms: 1_000 } } as unknown as Setup;
+function setup(overrides: Partial<WrapperConfig> = {}, behavior: (index: number) => Behavior = () => "ok", leaveAgyUnresolved = false): Setup {
+  const s = { states: [], ends: [], warns: [], children: [], spawns: [], usageSignals: [], holdUsageExit: false, clock: { ms: 1_000 } } as unknown as Setup;
   s.test = createTestHost(config(overrides), {
     onState: (envelope) => s.states.push(envelope),
     onTurnEnd: (info) => s.ends.push(info),
     warn: (message) => s.warns.push(message),
+    ...(leaveAgyUnresolved ? { agyPath: undefined as never } : {}),
     abortGraceMs: 200,
     closeGraceMs: 50,
     preAckBoundMs: 2_000,
@@ -128,7 +131,7 @@ function setup(overrides: Partial<WrapperConfig> = {}, behavior: (index: number)
         return true;
       }
       s.usageSignals.push({ destination, signal });
-      queueMicrotask(() => void (target as FakeUsageChild).finish(null));
+      if (!s.holdUsageExit) queueMicrotask(() => void (target as FakeUsageChild).finish(null));
       return true;
     },
   });
@@ -184,6 +187,13 @@ describe("AntigravityHost usage read", () => {
     await waitFor(() => s.children.length === 1);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(s.rateLimits()).toBeUndefined();
+    expect(s.test.host.statusSnapshot()).not.toHaveProperty("rate_limits");
+  });
+
+  it("starts no read when the agy executable cannot be resolved", async () => {
+    const s = setup({ model: "gemini-4-neon", antigravity_cli_path: "/nonexistent/kaoiro-usage-test/agy" }, () => "ok", true);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(s.spawns).toEqual([]);
     expect(s.test.host.statusSnapshot()).not.toHaveProperty("rate_limits");
   });
 
@@ -278,5 +288,19 @@ describe("AntigravityHost usage read", () => {
     s.clock.ms += USAGE_FAILURE_SPACING_MS;
     await s.test.host.send("late", undefined, undefined, "t1");
     expect(s.spawns).toHaveLength(1);
+  });
+
+  it("close does not settle before a read it stopped has ended", async () => {
+    const s = setup({ model: "gemini-4-neon" }, () => "hold");
+    s.holdUsageExit = true;
+    await waitFor(() => s.children.length === 1);
+    let closed = false;
+    const closing = s.test.host.close().then(() => { closed = true; });
+    await waitFor(() => s.usageSignals.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(closed).toBe(false);
+    await s.children[0]!.finish(null);
+    await closing;
+    expect(closed).toBe(true);
   });
 });
