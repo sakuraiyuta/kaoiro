@@ -306,11 +306,6 @@ What it does not cover:
   ([Behaviour settings](../reference/configuration/runner.md#behaviour-settings)).
 - Wrapper spawn, a real connection and registration, and any model turn.
   Connectivity and actual turns must be observed after restoration (section 4).
-- A refusal caused by the production environment itself. The candidate start
-  reads the fixture env, not the production `runner.env` or the unit's
-  environment, so a non-empty `KAOIRO_RUNNER_SERVER_URL` there stops the real
-  start while the gate passes. Check the names in the production process and
-  env file before the release instead.
 - macOS: the block uses `ss` and `systemctl --user`, and was measured on Linux
   only.
 

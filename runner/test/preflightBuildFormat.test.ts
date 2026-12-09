@@ -56,20 +56,11 @@ describe("preflight-build-format server_url (issue #1483)", () => {
     return { checkBuildFormat, fileTarget, variableTarget, root, configPath };
   }
 
-  it("asks the file's server only when the variable is unset or empty", async () => {
+  it("asks the file's server only, whatever KAOIRO_RUNNER_SERVER_URL says", async () => {
     const f = await fixture();
     await f.checkBuildFormat(f.root, f.configPath, {});
     await f.checkBuildFormat(f.root, f.configPath, { KAOIRO_RUNNER_SERVER_URL: "" });
-    expect([f.fileTarget.requests(), f.variableTarget.requests()]).toEqual([2, 0]);
-  });
-
-  it("refuses a nonempty variable before any request, without echoing it", async () => {
-    const f = await fixture();
-    await expect(
-      f.checkBuildFormat(f.root, f.configPath, { KAOIRO_RUNNER_SERVER_URL: f.variableTarget.url }),
-    ).rejects.toThrow("KAOIRO_RUNNER_SERVER_URL is no longer read");
-    await f.checkBuildFormat(f.root, f.configPath, { KAOIRO_RUNNER_SERVER_URL: f.variableTarget.url })
-      .catch((error: Error) => expect(error.message).not.toContain(f.variableTarget.url));
-    expect([f.fileTarget.requests(), f.variableTarget.requests()]).toEqual([0, 0]);
+    await f.checkBuildFormat(f.root, f.configPath, { KAOIRO_RUNNER_SERVER_URL: f.variableTarget.url });
+    expect([f.fileTarget.requests(), f.variableTarget.requests()]).toEqual([3, 0]);
   });
 });

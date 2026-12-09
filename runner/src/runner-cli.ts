@@ -47,7 +47,6 @@ import {
   type AgyExecutableResolution,
 } from "@kaoiro/antigravity";
 import {
-  refuseServerUrlOverride,
   buildRegister,
   effectiveCapabilities,
   loadRunnerConfig,
@@ -221,7 +220,6 @@ async function startRunner(
   }
   const before = configStamp(configPath);
   const config = loadConfig(configPath);
-  refuseServerUrlOverride(process.env);
   const token = takeRunnerToken(process.env);
   antigravityEnv = takeAntigravityEnv(process.env);
 

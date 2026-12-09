@@ -233,34 +233,27 @@ describe("behaviour settings relay (issue #469)", () => {
       }
     }));
 
-  it("a nonempty KAOIRO_RUNNER_SERVER_URL refuses the start before any link, without echoing the value", () =>
+  it("KAOIRO_RUNNER_SERVER_URL is not read: the runner connects to server_url in the file", () =>
     withRoot(async (root, configPath) => {
       const fileUrl = "ws://127.0.0.1:1/runner";
-      const variableUrl = "wss://planted-override.example:2/runner";
       const h = harness(root, configPath);
-      const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      const lines: string[] = [];
+      const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+        lines.push(String(chunk));
+        return true;
+      });
       try {
         h.writeConfig({ server_url: fileUrl });
-        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", variableUrl);
-        let caught: unknown;
-        try {
-          await runRunnerCli(h.dependencies, [configPath]);
-        } catch (error) {
-          caught = error;
+        for (const value of ["wss://planted-override.example:2/runner", "http://x", " "]) {
+          vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", value);
+          const runtime = await runRunnerCli(h.dependencies, [configPath]);
+          try {
+            expect(h.connectedUrl(), value).toBe(fileUrl);
+          } finally {
+            runtime?.close();
+          }
         }
-        expect((caught as Error | undefined)?.message).toContain(
-          "KAOIRO_RUNNER_SERVER_URL is no longer read",
-        );
-        expect((caught as Error).message).not.toContain("planted-override");
-        expect(h.connectedUrl()).toBe("");
-
-        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "");
-        const runtime = await runRunnerCli(h.dependencies, [configPath]);
-        try {
-          expect(h.connectedUrl()).toBe(fileUrl);
-        } finally {
-          runtime?.close();
-        }
+        expect(lines.filter((l) => l.includes("KAOIRO_RUNNER_SERVER_URL"))).toEqual([]);
       } finally {
         diagnostic.mockRestore();
       }

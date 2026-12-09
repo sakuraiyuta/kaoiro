@@ -2,8 +2,6 @@ import "../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ConfigError,
-  SERVER_URL_ENV,
-  refuseServerUrlOverride,
   buildHeartbeat,
   buildRegister,
   mergeExtraModels,
@@ -1019,31 +1017,6 @@ describe("wrapperUrlFrom", () => {
     expect(wrapperUrlFrom("wss://kaoiro.example:8443/runner")).toBe(
       "wss://kaoiro.example:8443/wrapper",
     );
-  });
-});
-
-describe("refuseServerUrlOverride (issue #1483)", () => {
-  const PLANTED = "wss://planted-override.example:4000/runner";
-
-  it("allows an unset or empty variable", () => {
-    expect(() => refuseServerUrlOverride({})).not.toThrow();
-    expect(() => refuseServerUrlOverride({ [SERVER_URL_ENV]: "" })).not.toThrow();
-  });
-
-  it("refuses any nonempty value, naming the variable but never its value", () => {
-    for (const value of [PLANTED, "http://x", " "]) {
-      let caught: unknown;
-      try {
-        refuseServerUrlOverride({ [SERVER_URL_ENV]: value });
-      } catch (error) {
-        caught = error;
-      }
-      expect(caught, value).toBeInstanceOf(ConfigError);
-      const message = (caught as Error).message;
-      expect(message).toContain(`${SERVER_URL_ENV} is no longer read`);
-      expect(message).toContain("server_url in runner.config.json");
-      expect(message).not.toContain(PLANTED);
-    }
   });
 });
 
