@@ -447,6 +447,12 @@ describe("spawn-only external child recovery", () => {
       });
     }
   });
+
+  it("gives an external wrapper the spawn's display_name, not persona.name", () => {
+    const h = externalHarness();
+    h.sup.handleSpawn({ ...message, display_name: "Fixture" });
+    expect(h.configs[0]!.display_name).toBe("Fixture");
+  });
 });
 
 describe("readAgentId", () => {
