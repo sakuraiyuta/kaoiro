@@ -289,11 +289,11 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
   it("selects the config field, then the default, with sources", () => {
     const quiet = () => {};
     expect(resolveTurnWatchdogSettings(quiet)).toMatchObject({
-      settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+      settings: { inactivityMs: 1_800_000, abortGraceMs: 60_000 },
       sources: { inactivityMs: "default", abortGraceMs: "default" },
     });
     expect(resolveTurnWatchdogSettings(quiet, { turn_watchdog_inactivity_ms: 7_200_000 })).toMatchObject({
-      settings: { inactivityMs: 7_200_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+      settings: { inactivityMs: 7_200_000, abortGraceMs: 60_000 },
       sources: { inactivityMs: "config", abortGraceMs: "default" },
     });
   });
@@ -315,11 +315,19 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
   });
 
   it("does not read the retired variables, even when they are set or invalid", () => {
-    for (const [inactivity, grace] of [["3600000", "5000"], [" ", "1e3"]]) {
-      vi.stubEnv(INACTIVITY_VARIABLE, inactivity);
-      vi.stubEnv(GRACE_VARIABLE, grace);
-      expect(resolveTurnWatchdogSettings(() => {})).toMatchObject({
-        settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+    // Each variable alone, then both: a reader keyed on the other one's
+    // absence would pass a both-set case only.
+    for (const vars of [
+      { [INACTIVITY_VARIABLE]: "3600000" },
+      { [GRACE_VARIABLE]: "5000" },
+      { [INACTIVITY_VARIABLE]: " " },
+      { [GRACE_VARIABLE]: "1e3" },
+      { [INACTIVITY_VARIABLE]: "3600000", [GRACE_VARIABLE]: "5000" },
+    ]) {
+      vi.unstubAllEnvs();
+      for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
+      expect(resolveTurnWatchdogSettings(() => {}), JSON.stringify(vars)).toMatchObject({
+        settings: { inactivityMs: 1_800_000, abortGraceMs: 60_000 },
         sources: { inactivityMs: "default", abortGraceMs: "default" },
       });
     }

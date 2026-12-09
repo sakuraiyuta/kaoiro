@@ -84,13 +84,18 @@ describe("computeBehaviourRelay", () => {
   const withFile: RunnerConfig = {
     ...base,
     claude_code: { folds_per_turn: 5, urgent_overtake_limit: 3 },
-    permission_timeout_ms: 7000,
   };
   const everyEngine = (fields: Record<string, number>) =>
     Object.fromEntries(EVERY_ENGINE.map((engine) => [engine, fields]));
 
   it("relays the file value of every key", () => {
     expect(computeBehaviourRelay(withFile)).toEqual({
+      "claude-code": { folds_per_turn: 5, urgent_overtake_limit: 3 },
+    });
+    expect(computeBehaviourRelay({ ...base, permission_timeout_ms: 7000 })).toEqual(
+      everyEngine({ permission_timeout_ms: 7000 }),
+    );
+    expect(computeBehaviourRelay({ ...withFile, permission_timeout_ms: 7000 })).toEqual({
       ...everyEngine({ permission_timeout_ms: 7000 }),
       "claude-code": { folds_per_turn: 5, urgent_overtake_limit: 3, permission_timeout_ms: 7000 },
     });
