@@ -4,14 +4,13 @@ import "./isolation.setup";
 // backdrop+positioned-div onto the shared Modal.svelte primitive (issue
 // #232 MF-3). Modal.svelte's own mechanics (showModal on mount, Escape
 // wiring, Tab-trap wraparound, focus-restore-on-unmount, outside-click)
-// are already pinned once, generically, in modal.integration.test.ts and
-// modal.spec.ts (e2e) -- this file pins only the CALLER-level contract,
+// are tested generically in modal.integration.test.ts; this file pins only
+// the CALLER-level contract,
 // mirroring personaDetailDialog.integration.test.ts's pattern: which
 // element gets initial focus (jsdom-observable via the `autofocus`
 // attribute) and that the wiring (dialog click / cancel event) reaches
 // `onClose`. Escape-to-close, Tab-trap, and focus-restore themselves need
-// a real browser (jsdom cannot simulate showModal()) -- covered in
-// launchDialog.spec.ts (e2e).
+// a real browser (jsdom cannot simulate showModal()).
 import { installDialogShim, testModalCloseContract } from "./modalCloseContract";
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,8 +111,7 @@ describe("LaunchDialog on Modal.svelte (issue #277)", () => {
   // The first tab ("新規") is the autofocus target, not Cancel (at the
   // form's bottom) -- a bottom target scrolls this scrollable form's
   // internal scroll owner past its own heading at low viewport heights.
-  // See launchDialog.spec.ts's e2e pin for the full scroll-position
-  // assertion this jsdom test cannot reach.
+  // This jsdom test cannot check the resulting scroll position.
   it("「新規」タブに autofocus が設定されている(dialog の初期フォーカス対象)", async () => {
     const { target } = await render();
 

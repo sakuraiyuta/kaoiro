@@ -20,9 +20,8 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
 // Modal.svelte (issue #232 MF-3) calls showModal() on mount, so every
 // test here needs this or mounting throws. Toggling `open` + firing
 // `close` is enough for THESE tests (they check onClose wiring, not
-// visual state); the browser's own focus-trap / initial-focus / Escape-
-// cancel behaviour this polyfill cannot simulate is covered by e2e
-// instead (modal.spec.ts).
+// visual state); the polyfill cannot simulate the browser's own focus-trap,
+// initial-focus or Escape-cancel behaviour.
 if (
   typeof HTMLDialogElement !== "undefined" &&
   typeof HTMLDialogElement.prototype.showModal !== "function"

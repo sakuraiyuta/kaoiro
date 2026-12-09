@@ -6,8 +6,7 @@ import "./isolation.setup";
 // hatch (`.settings-drawer-content { position: fixed; ... }`, director
 // decision -- see SettingsDrawer.svelte's own style block for the full
 // rationale) rather than a Modal.svelte extension. Modal.svelte's OWN
-// mechanics are already pinned once, generically, in
-// modal.integration.test.ts and modal.spec.ts (e2e) -- this file pins
+// mechanics are tested generically in modal.integration.test.ts; this file pins
 // only the CALLER-level contract (autofocus target, dialog-click/cancel
 // wiring), mirroring launchDialogModal.integration.test.ts's pattern.
 // Escape-to-close, Tab-trap, and focus-restore themselves need a real

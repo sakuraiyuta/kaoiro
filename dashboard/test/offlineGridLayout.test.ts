@@ -68,8 +68,7 @@ describe("実機検収 1 regression pin: offline section grid CSS", () => {
   });
 
   // The declarations above only take effect on the list if its parent box is
-  // the shrinking flex column. The effect itself is pinned in the real browser
-  // (e2e/offline.spec.ts); this pins that the rule exists and stands alone.
+  // the shrinking flex column. This pins the rule, not its rendered effect.
   it("makes the ::details-content box the shrinking flex column, in a rule of its own", () => {
     const selector = ".dashboard.with-offline .offline[open]::details-content";
     const box = block(appSvelteSource, selector);

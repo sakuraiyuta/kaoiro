@@ -3,7 +3,7 @@ import "./isolation.setup";
 // Issue 1074: the ctx / rate-limit gauges and the status line live in a pinned
 // area that AgentDetail mounts at two fixed places (under the agent ID and
 // above the log). jsdom applies no media queries, so both copies are in the
-// DOM here; which one is displayed is pinned by e2e/pinnedStatus.spec.ts.
+// DOM here; jsdom cannot determine which copy is displayed.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentDetail from "../src/lib/AgentDetail.svelte";

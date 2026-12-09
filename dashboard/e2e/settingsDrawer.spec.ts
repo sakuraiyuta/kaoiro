@@ -5,7 +5,7 @@
 // SettingsDrawer.svelte's style block for the full rationale) instead of
 // a Modal.svelte extension. jsdom cannot simulate
 // HTMLDialogElement.showModal(), so the actual a11y properties need a
-// real browser -- mirrors modal.spec.ts / launchDialog.spec.ts.
+// real browser.
 import { expect, test, type Page } from "@playwright/test";
 
 const DRAWER =
@@ -265,8 +265,7 @@ test.describe("SettingsDrawer a11y (issue #277)", () => {
     });
 
     // issue #277 round1 non-blocking (ふじ): Modal.svelte's OWN
-    // focus-restore-on-unmount (pinned generically in modal.spec.ts) is
-    // per-instance -- this confirms it also holds for the NESTED case,
+    // focus-restore-on-unmount is per-instance; this checks the NESTED case,
     // restoring to the drawer's own "閉じる" button (the confirm dialog's
     // own trigger) rather than e.g. the drawer's outer close button or
     // nowhere.

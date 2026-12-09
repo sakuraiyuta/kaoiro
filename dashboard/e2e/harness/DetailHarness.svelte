@@ -42,8 +42,7 @@
   // `logCount` 指定時は #184 の render window(LOG_WINDOW_SIZE=200)を
   // 超える件数の合成ログを生成し、ensureIndexVisible による window
   // 拡張込みの経路を実 DOM (実レイアウト・実 CSS scroll anchoring)で
-  // 検証できるようにする — window 拡張が絡む経路は jsdom では再現できない
-  // (timelineScroll.spec.ts 冒頭コメント参照)。
+  // 検証できるようにする — window 拡張が絡む経路は jsdom では再現できない。
   function makeLogs(agentId: string, count: number) {
     // 各 agent で ts を variant させ、each-block key (env.ts + ":" +
     // (env.seq ?? ...)) が別 agent のログと衝突しないようにする(実運用

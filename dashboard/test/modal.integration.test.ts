@@ -12,8 +12,7 @@ import Modal from "../src/lib/Modal.svelte";
 
 // jsdom does not implement HTMLDialogElement.showModal/close (measured
 // 2026-08-28, jsdom 29.1.1). The browser's own focus-trap / initial-focus
-// / Escape-cancel behaviour this polyfill cannot simulate is covered by
-// e2e instead (modal.spec.ts).
+// / Escape-cancel behaviour cannot be simulated by this polyfill.
 if (
   typeof HTMLDialogElement !== "undefined" &&
   typeof HTMLDialogElement.prototype.showModal !== "function"

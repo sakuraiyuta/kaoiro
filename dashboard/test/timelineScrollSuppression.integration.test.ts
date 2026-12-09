@@ -7,8 +7,7 @@ import "./isolation.setup";
 // suppression CONTROLLER's timing/ownership contract with fake timers and
 // a controllable afterLogUpdate — deterministic, real-browser-independent
 // coverage for the class of races real CSS scroll anchoring is not needed
-// to reproduce (unlike the position-landing regression itself, which is
-// dashboard/e2e/timelineScroll.spec.ts, real-Chromium-only).
+// to reproduce. The position-landing regression itself needs real Chromium.
 //
 // must-fix 1 (timer ownership): a re-armed jump (rapid consecutive click,
 // or an agent switch carrying its own jump) must not have its protection

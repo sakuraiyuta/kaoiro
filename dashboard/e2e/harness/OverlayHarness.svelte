@@ -43,8 +43,7 @@
   // trigger <button>, same reasoning as `persona` above -- the
   // focus-restore-on-close assertion needs a genuine "focus before open"
   // to return to. The existing unconditional `dialog`/`drawer` overlays
-  // stay as-is (short.spec.ts's viewport-clipping specs need them open
-  // immediately, with no trigger).
+  // stay open immediately, with no trigger.
   let dialogOpen = $state(false);
   let drawerOpen = $state(false);
   // issue #232 MF-3 round-2 must-fix (MF-R2-2): a Modal instance whose
