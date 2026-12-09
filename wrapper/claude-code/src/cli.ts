@@ -1244,11 +1244,9 @@ export async function runClaudeCli(
       // protocol.md (issue #187 段階3, renamed issue #209 D19/D23):
       // authoritative display_name from the server — fresh-join /
       // reconnect sync OR a live `rename_agent` relay, delivered via
-      // EITHER `persona_sync` (legacy) or `display_name_sync` (new,
-      // D22 dual-emit). Structural validation already happened in
-      // transport.ts; the revision-freshness check happens inside
-      // host.renameDisplayName itself (D15, and makes applying both
-      // dual-emitted events idempotent). Buffer if `host` is not yet
+      // `display_name_sync` (D22). Structural validation already happened
+      // in transport.ts; the revision-freshness check happens inside
+      // host.renameDisplayName itself (D15). Buffer if `host` is not yet
       // constructed, same discipline as onSetPermissionMode above.
       process.stdout.write(`  display_name_sync: ${displayName} (revision=${revision})\n`);
       if (host === undefined) {

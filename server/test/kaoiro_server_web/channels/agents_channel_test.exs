@@ -3330,7 +3330,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
   end
 
   describe "rename_agent (issue #187 段階3, D12)" do
-    test "live agent を rename でき、AgentDirectory が更新され wrapper へ persona_sync が relay される" do
+    test "renames a live agent, updates AgentDirectory and relays display_name_sync to the wrapper" do
       agent_id = "test.rename-1"
       put_agent(agent_id)
       AgentDirectory.record(agent_id, @ao["id"], @ao["name"])
@@ -3347,17 +3347,16 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       # a freshly-recorded entry from 1 to 2.
       assert_reply ref, :ok, %{"display_name" => "あお(改名)", "revision" => 2}
 
-      # issue #209 D22: DUAL-emit at the same revision — legacy
-      # `persona_sync` (old wrapper builds) and new `display_name_sync`
-      # (new wrapper builds), both version-stamped (ADR-0015, issue #187
-      # 段階3 ふじ MF-1 レビュー指摘).
-      assert_broadcast "persona_sync", %{"version" => "0", "name" => "あお(改名)", "revision" => 2}
-
+      # issue #209 D22: `display_name_sync` only, version-stamped
+      # (ADR-0015, issue #187 段階3 ふじ MF-1 レビュー指摘); the legacy
+      # `persona_sync` half is not emitted.
       assert_broadcast "display_name_sync", %{
         "version" => "0",
         "display_name" => "あお(改名)",
         "revision" => 2
       }
+
+      refute_broadcast "persona_sync", %{}
 
       assert %{display_name: "あお(改名)", revision: 2, persona_id: "ao"} =
                AgentDirectory.get(agent_id)
@@ -5679,7 +5678,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     # を起動し join してくる頃には、AgentDirectory に必ず entry が
     # committed 済みであることを保証する。以前 (record が cast だった頃)
     # は spawn broadcast が先に飛び、wrapper が極端に速く join した場合
-    # after_join の persona_sync/display_name_sync push が
+    # after_join の display_name_sync push が
     # `AgentDirectory.get/1` を nil で引いて sync をスキップし得た
     # (silently、リトライもされない)。この test は broadcast が届いた
     # 時点で AgentDirectory の書き込みが既に観測できることを直接 pin する

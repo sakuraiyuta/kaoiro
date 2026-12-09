@@ -1108,29 +1108,35 @@ describe("ServerLink — permission synchronization", () => {
   });
 });
 
-describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised issue #209 D22)", () => {
+// issue #187 段階3 / issue #209 D22: display_name_sync carries the
+// authoritative display name and revision on every join and on a live
+// rename. The value and revision narrows below are the only guard in front
+// of onRenameDisplayName.
+describe("ServerLink — display_name_sync (issue #187 段階3, issue #209 D22)", () => {
   beforeEach(() => mock.handlers.clear());
 
-  it("persona_sync は name/revision を onRenameDisplayName へ渡す", () => {
+  it("display_name_sync は display_name/revision を onRenameDisplayName へ渡す", () => {
     const seen: Array<[string, number]> = [];
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("persona_sync", { name: "あお(改名)", revision: 1 });
+    emit("display_name_sync", { display_name: "あお(改名)", revision: 1 });
     expect(seen).toEqual([["あお(改名)", 1]]);
   });
 
-  it("非文字列 name / 非数値 revision / 誤フィールドは無視する", () => {
+  it("非文字列 display_name / 非数値 revision / 誤フィールドは無視する", () => {
     const seen: Array<[string, number]> = [];
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("persona_sync", { name: 42, revision: 1 });
-    emit("persona_sync", { name: "x", revision: "1" });
-    emit("persona_sync", { name: "x", revision: 1.5 });
-    emit("persona_sync", { value: "x", revision: 1 });
+    emit("display_name_sync", { display_name: 42, revision: 1 });
+    emit("display_name_sync", { display_name: "x", revision: "1" });
+    emit("display_name_sync", { display_name: "x", revision: 1.5 });
+    emit("display_name_sync", { value: "x", revision: 1 });
+    // `name`, the key of the retired persona_sync event, is a wrong field.
+    emit("display_name_sync", { name: "x", revision: 1 });
     expect(seen).toEqual([]);
   });
 
@@ -1138,17 +1144,17 @@ describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised i
   // チェックだけで、server と同じ trim/grapheme/制御文字 contract を
   // 検証していなかった。`validDisplayNameOrNull` (users projection と
   // 同じ関数) を再利用する形に直した。
-  it("空文字 / 64 grapheme 超 / 制御文字混入の name は無視する", () => {
+  it("空文字 / 64 grapheme 超 / 制御文字混入の display_name は無視する", () => {
     const seen: Array<[string, number]> = [];
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("persona_sync", { name: "", revision: 1 });
-    emit("persona_sync", { name: "   ", revision: 2 });
-    emit("persona_sync", { name: "a".repeat(65), revision: 3 });
-    emit("persona_sync", {
-      name: `bad${String.fromCharCode(0x01)}name`,
+    emit("display_name_sync", { display_name: "", revision: 1 });
+    emit("display_name_sync", { display_name: "   ", revision: 2 });
+    emit("display_name_sync", { display_name: "a".repeat(65), revision: 3 });
+    emit("display_name_sync", {
+      display_name: `bad${String.fromCharCode(0x01)}name`,
       revision: 4,
     });
     expect(seen).toEqual([]);
@@ -1156,14 +1162,14 @@ describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised i
 
   // grapheme cluster での数え方が server (String.length/1) と一致する
   // ことを、users projection の narrow と同じ境界値で再確認する。
-  it("結合文字/ZWJ絵文字で server の 64 grapheme 境界ちょうどの name は通す", () => {
+  it("結合文字/ZWJ絵文字で server の 64 grapheme 境界ちょうどの display_name は通す", () => {
     const seen: Array<[string, number]> = [];
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
     const boundaryName = "👨‍👩‍👧‍👦".repeat(64);
-    emit("persona_sync", { name: boundaryName, revision: 1 });
+    emit("display_name_sync", { display_name: boundaryName, revision: 1 });
     expect(seen).toEqual([[boundaryName, 1]]);
   });
 
@@ -1178,15 +1184,13 @@ describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised i
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("persona_sync", { name: "x", revision: -1 });
+    emit("display_name_sync", { display_name: "x", revision: -1 });
     expect(seen).toEqual([]);
   });
 
   // ADR-0015 warn-then-accept (issue #187 段階3, ふじ MF-1 レビュー
-  // 指摘): persona_sync は段階3 で新設された server -> wrapper message
-  // のうち、version チェックがそもそも実装されていなかった最初の1つ。
-  // 一致時は無警告、欠落/不一致時は警告しつつ name/revision が valid
-  // なら受理継続する — rename 自体を version でブロックしない。
+  // 指摘): 一致時は無警告、欠落/不一致時は警告しつつ display_name/revision
+  // が valid なら受理継続する — rename 自体を version でブロックしない。
   it("version が一致 (\"0\") なら警告しない", () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const seen: Array<[string, number]> = [];
@@ -1194,51 +1198,10 @@ describe("ServerLink — persona_sync (issue #187 段階3, legacy key, revised i
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("persona_sync", { version: "0", name: "あお(改名)", revision: 1 });
+    emit("display_name_sync", { version: "0", display_name: "あお(改名)", revision: 1 });
     expect(seen).toEqual([["あお(改名)", 1]]);
     expect(stderr).not.toHaveBeenCalled();
     stderr.mockRestore();
-  });
-
-  it("version が欠落/不一致でも警告した上で name/revision が valid なら受理継続する", () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const seen: Array<[string, number]> = [];
-    new ServerLink("ws://x/wrapper", "a.agent", {
-      personaId: "ao",
-      onRenameDisplayName: (name, revision) => seen.push([name, revision]),
-    });
-    emit("persona_sync", { name: "あお(欠落)", revision: 1 });
-    emit("persona_sync", { version: "1", name: "あお(不一致)", revision: 2 });
-    expect(seen).toEqual([
-      ["あお(欠落)", 1],
-      ["あお(不一致)", 2],
-    ]);
-    expect(stderr).toHaveBeenCalledTimes(2);
-    expect(stderr.mock.calls[0]![0]).toContain("persona_sync");
-    expect(stderr.mock.calls[0]![0]).toContain("(absent)");
-    expect(stderr.mock.calls[1]![0]).toContain("persona_sync");
-    expect(stderr.mock.calls[1]![0]).toContain('"1"');
-    stderr.mockRestore();
-  });
-});
-
-// issue #209 D22: dual-emit compatibility — display_name_sync is the NEW
-// event (display_name key), fed through the SAME validate+dispatch as
-// persona_sync above. Only the happy path + the key itself are pinned
-// here; the exhaustive validation-boundary cases (malformed value/
-// revision, version stamp) are already covered by the persona_sync
-// block above and share the identical code path.
-describe("ServerLink — display_name_sync (issue #209 D22, new key)", () => {
-  beforeEach(() => mock.handlers.clear());
-
-  it("display_name_sync は display_name/revision を onRenameDisplayName へ渡す", () => {
-    const seen: Array<[string, number]> = [];
-    new ServerLink("ws://x/wrapper", "a.agent", {
-      personaId: "ao",
-      onRenameDisplayName: (name, revision) => seen.push([name, revision]),
-    });
-    emit("display_name_sync", { display_name: "あお(改名)", revision: 1 });
-    expect(seen).toEqual([["あお(改名)", 1]]);
   });
 
   it("version が欠落/不一致でも警告した上で display_name/revision が valid なら受理継続する", () => {
@@ -1249,29 +1212,25 @@ describe("ServerLink — display_name_sync (issue #209 D22, new key)", () => {
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
     emit("display_name_sync", { display_name: "あお(欠落)", revision: 1 });
-    expect(seen).toEqual([["あお(欠落)", 1]]);
-    expect(stderr).toHaveBeenCalledTimes(1);
+    emit("display_name_sync", { version: "1", display_name: "あお(不一致)", revision: 2 });
+    expect(seen).toEqual([
+      ["あお(欠落)", 1],
+      ["あお(不一致)", 2],
+    ]);
+    expect(stderr).toHaveBeenCalledTimes(2);
     expect(stderr.mock.calls[0]![0]).toContain("display_name_sync");
+    expect(stderr.mock.calls[0]![0]).toContain("(absent)");
+    expect(stderr.mock.calls[1]![0]).toContain("display_name_sync");
+    expect(stderr.mock.calls[1]![0]).toContain('"1"');
     stderr.mockRestore();
   });
 
-  // D22 の中核 — 同一 revision で dual-emit された 2 event を両方受理して
-  // も、revision guard (host 側実装) が適用するのは最初に届いた方だけに
-  // なる、という前提を wire 層で確認する。ここでは transport 層の責務
-  // (両 event とも同じ callback へ値を渡す) だけを見る — guard 自体は
-  // host.ts のテストが担う。
-  it("persona_sync と display_name_sync が同一 revision で両方届いても、両方とも onRenameDisplayName へ渡される (guard は host 側の責務)", () => {
-    const seen: Array<[string, number]> = [];
+  it("does not listen for the retired persona_sync event", () => {
     new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao",
-      onRenameDisplayName: (name, revision) => seen.push([name, revision]),
+      onRenameDisplayName: () => {},
     });
-    emit("persona_sync", { name: "あお(改名)", revision: 1 });
-    emit("display_name_sync", { display_name: "あお(改名)", revision: 1 });
-    expect(seen).toEqual([
-      ["あお(改名)", 1],
-      ["あお(改名)", 1],
-    ]);
+    expect(mock.handlers.get("persona_sync") ?? []).toHaveLength(0);
   });
 });
 
@@ -3554,9 +3513,9 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
 });
 
 // ADR-0015 receiver check, structurally (issue #208). The per-event
-// warn-then-accept behaviour was previously pinned for `persona_sync` /
-// `display_name_sync` only — the two events that happened to carry the
-// check. #208 moved the check into `#bindServerEvent`, so what needs
+// warn-then-accept behaviour was previously pinned for the display-name
+// sync events only — the events that happened to carry the check. #208
+// moved the check into `#bindServerEvent`, so what needs
 // pinning now is the STRUCTURE: every event this transport binds either
 // runs the check or is a declared carve-out. A raw `channel.on` added
 // later fails the first test here rather than going quietly unchecked.

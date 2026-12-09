@@ -205,7 +205,7 @@ describe("AgentDetail rename UI (issue #187 段階3 unit B, ふじ判定 4 点)"
     expect(target.querySelector("h2")?.textContent).toBe("あお");
 
     // Server-applied rename lands as the agent's NEXT envelope (a live
-    // wrapper re-emits state_change immediately after persona_sync) —
+    // wrapper re-emits state_change immediately after display_name_sync) —
     // simulate that arriving independently of this component's own
     // (unrelated) draft state, which never got touched here.
     props.envelope = envelopeFor("あお(改名)");

@@ -56,7 +56,7 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 | Status | Message |
 |---|---|
 | Server normalizes (`relay/5`) | `instruction` / `permission_decision` / `question_response` / `interrupt` / `set_model` / `set_effort` / `refresh_models` / `set_permission_mode` |
-| Stamped during assembly | `attach_open` / `attach_close` / `revoked` / `session_reset_failed` / `delivery_status` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `persona_sync` / `display_name_sync` |
+| Stamped during assembly | `attach_open` / `attach_close` / `revoked` / `session_reset_failed` / `delivery_status` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `display_name_sync` |
 | ADR-0063 phase 1, v0 contract | `work_notice` |
 | From envelope | `envelope` (IA relay; frame key carries `version`, including synthesized `SynthEnvelope`) |
 | Permanent carve-out | `attach_chunk` (below) |
