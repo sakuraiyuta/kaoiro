@@ -15,7 +15,6 @@ import {
   existsSync,
   fstatSync,
   fsyncSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -1716,7 +1715,6 @@ function prepareTarget({ bin, repo, serverDir, target, config, dir, journal, old
 export function runBuild(flags, config) {
   const { repo, target, dryRun } = normalizeBuildFlags(flags);
   const serverDir = resolve(repo, "server");
-  warnIgnoredReleaseDescriptor(serverDir);
   const { overridden } = resolveDockerBin(config);
   if (dryRun) {
     const status = gitOutput(["status", "--porcelain"], repo);
@@ -1761,7 +1759,6 @@ export function runBuild(flags, config) {
 export function runStart(flags, config) {
   const repo = flags.repo ?? process.cwd();
   const serverDir = resolve(repo, "server");
-  warnIgnoredReleaseDescriptor(serverDir);
   const { bin, overridden } = resolveDockerBin(config);
   const backupRoot = resolveBackupRoot(config);
 
@@ -1934,15 +1931,6 @@ function appendRecoveryHint(err, dir, transactionId) {
   if (text !== "") err.message += `\n${text}`;
   err.recoveryHinted = true;
   return err;
-}
-
-function warnIgnoredReleaseDescriptor(serverDir) {
-  try {
-    lstatSync(join(serverDir, ".kaoiro-release-authority.json"));
-  } catch (error) {
-    if (error.code === "ENOENT") return;
-  }
-  process.stderr.write("kaoiro: enrollment is retired; legacy release descriptor ignored\n");
 }
 
 function invocationOf(flags, repo) {
@@ -2191,7 +2179,6 @@ export function runUpdate(flags, config) {
   }
   const target = flags.target;
   const serverDir = resolve(repo, "server");
-  warnIgnoredReleaseDescriptor(serverDir);
   const { bin, overridden } = resolveDockerBin(config);
   const backupRoot = resolveBackupRoot(config);
   const dryRun = flags.dryRun === true;
@@ -3000,7 +2987,6 @@ export function runRollback(flags, config, deps = {}) {
   };
   const repo = flags.repo ?? process.cwd();
   const serverDir = resolve(repo, "server");
-  warnIgnoredReleaseDescriptor(serverDir);
   const { bin, overridden } = resolveDockerBin(config);
   const backupRoot = resolveBackupRoot(config);
 
@@ -3478,7 +3464,6 @@ function listDoneTransactionSummaries(backupRoot) {
 export function runStatus(flags, config) {
   const repo = flags.repo ?? process.cwd();
   const serverDir = resolve(repo, "server");
-  warnIgnoredReleaseDescriptor(serverDir);
   const { bin, overridden } = resolveDockerBin(config);
   const backupRoot = resolveBackupRoot(config);
   const hasState = hasPriorTransactions(bin, serverDir, backupRoot);

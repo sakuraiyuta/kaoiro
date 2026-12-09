@@ -370,7 +370,6 @@ config_exists=no
 run_wizard=yes
 [ "$config_exists" = no ] || [ "$reconfigure" = yes ] || run_wizard=no
 
-kaoiro_warn_retired_enrollment "$root"
 
 # ------------------------------------------------------------------ plan ---
 

@@ -79,14 +79,14 @@ describe("kaoiro-runner-switch.sh (issue #219)", () => {
     }
     const result = run(B);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr.split("\n").filter(line => line === "kaoiro: enrollment is retired; legacy release descriptor ignored")).toHaveLength(1);
+    expect(result.stderr).not.toContain("enrollment is retired; legacy release descriptor ignored");
     expect(readlinkSync(join(root, "current"))).toBe(`releases/${B}`);
     expect(existsSync(join(root, ".lock.update"))).toBe(false);
     expect(existsSync(join(root, ".lock.links"))).toBe(false);
     expect(existsSync(marker)).toBe(false);
   });
 
-  it("a descriptor metadata failure warns without blocking a direct switch", () => {
+  it("a direct switch does not inspect a retired descriptor", () => {
     seed(A); seed(B);
     symlinkSync(`releases/${A}`, join(root, "current"));
     const preload = join(root, "metadata-failure.mjs"), marker = join(root, "metadata-denied"), node = join(root, "metadata-node");
@@ -96,8 +96,8 @@ describe("kaoiro-runner-switch.sh (issue #219)", () => {
     chmodSync(node, 0o755);
     const result = runScript(switchScript, [B, "--install-dir", root], { KAOIRO_NODE: node });
     expect(result.status, result.stderr).toBe(0);
-    expect(readFileSync(marker, "utf8")).toBe("EACCES\n");
-    expect(result.stderr.split("\n").filter(line => line === "kaoiro: enrollment is retired; legacy release descriptor ignored")).toHaveLength(1);
+    expect(existsSync(marker)).toBe(false);
+    expect(result.stderr).not.toContain("enrollment is retired; legacy release descriptor ignored");
     expect(readlinkSync(join(root, "current"))).toBe(`releases/${B}`);
     expect(readlinkSync(join(root, "previous"))).toBe(`releases/${A}`);
     expect(existsSync(join(root, ".lock.links"))).toBe(false);

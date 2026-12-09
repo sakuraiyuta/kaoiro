@@ -162,15 +162,10 @@ High-risk changes also follow the [release and restore procedure](high-risk-chan
 Release tags and release notes record the operator's release decision; there is
 no completion collector, common receipt or enrolled admission gate.
 
-Server build/start/update/rollback/status checks only whether the fixed
-`.kaoiro-release-authority.json` descriptor exists under the server directory.
-Runner bootstrap/update/switch does the same for `release-authority.json` under
-the install root. A file, directory or dangling link emits one fixed stderr
-warning that enrollment is retired and the legacy descriptor is ignored.
-Metadata-read failure also warns without blocking the ordinary operation.
-The code neither parses the descriptor nor starts an exporter, consults old
-history, or removes old files. Each entrance warns at most once; a nested
-updater/switch can each warn. Stdout remains machine-readable.
+Server build/start/update/rollback/status and runner bootstrap/update/switch
+ignore legacy release-authority descriptors without a warning. The code does
+not inspect or parse these descriptors, start an exporter, consult old history,
+or remove old files. Stdout remains machine-readable.
 
 Legacy completion records, release locks, descriptors and tool directories are
 inert to these commands. They do not waive ordinary locks, artifact checks,
