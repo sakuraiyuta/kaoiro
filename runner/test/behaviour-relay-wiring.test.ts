@@ -256,22 +256,20 @@ describe("behaviour settings relay (issue #469)", () => {
       }
     }));
 
-  it("an invalid variable of an enabled engine stops the runner at start; a disabled engine's does not", () =>
+  it("an invalid variable still read stops the runner at start; a retired one does not", () =>
     withRoot(async (root, configPath) => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", " ");
-        h.writeConfig({}, ["antigravity"]);
-        await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
-          "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS",
-        );
+        vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", " ");
         h.writeConfig({}, ["claude-code"]);
-        const runtime = await runRunnerCli(h.dependencies, [configPath]);
-        runtime?.close();
-        expect(runtime).toBeDefined();
+        await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
+          "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS",
+        );
         // A retired variable no longer stops the runner, even when invalid.
-        vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "");
+        vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "");
+        vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", " ");
+        vi.stubEnv("KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS", "abc");
         vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
         vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
         h.writeConfig({});

@@ -6,8 +6,6 @@
 // inherited variable through its own reader and the two sides cannot
 // disagree about whether it is set.
 
-import { readTurnWatchdogSettings as readAntigravityWatchdog } from "@kaoiro/antigravity";
-import { readDigitsMs } from "@kaoiro/wrapper-core";
 import {
   CLAUDE_SCHEDULER_SETTINGS,
   PERMISSION_TIMEOUT_ENV,
@@ -234,16 +232,13 @@ const FLAG_ROWS: readonly BehaviourRow[] = [
   },
 ];
 
-/** Antigravity's two timing keys beside the watchdog. A set variable is parsed
- *  by the wrapper's own readers. */
+/** Antigravity's two timing keys beside the watchdog. */
 const ANTIGRAVITY_TIMING_ROWS: readonly BehaviourRow[] = [
   {
     block: "antigravity",
     key: "tool_timeout_ms",
     wrapperField: "antigravity_tool_timeout_ms",
     engine: "antigravity",
-    env: "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS",
-    envIsSet: (raw) => raw !== undefined && raw !== "",
     parseFile: (value) => {
       if (!integerInRange(value, ANTIGRAVITY_MIN_TIMING_MS, TURN_WATCHDOG_MAX_DELAY_MS)) {
         throw new ConfigError(
@@ -253,24 +248,12 @@ const ANTIGRAVITY_TIMING_ROWS: readonly BehaviourRow[] = [
       }
       return value;
     },
-    parseEnv: (raw) => {
-      try {
-        return readAntigravityWatchdog(
-          { KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS: raw },
-          () => {},
-        ).toolTimeoutMs;
-      } catch (error) {
-        throw new ConfigError(error instanceof Error ? error.message : String(error));
-      }
-    },
   },
   {
     block: "antigravity",
     key: "epoch_idle_ms",
     wrapperField: "antigravity_epoch_idle_ms",
     engine: "antigravity",
-    env: "KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS",
-    envIsSet: (raw) => raw !== undefined && raw !== "",
     parseFile: (value) => {
       if (!integerInRange(value, ANTIGRAVITY_MIN_TIMING_MS, TURN_WATCHDOG_MAX_DELAY_MS)) {
         throw new ConfigError(
@@ -279,20 +262,6 @@ const ANTIGRAVITY_TIMING_ROWS: readonly BehaviourRow[] = [
         );
       }
       return value;
-    },
-    // Accepted and ignored by the wrapper; the variable keeps its grammar.
-    parseEnv: (raw) => {
-      try {
-        return readDigitsMs(
-          { KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS: raw },
-          "KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS",
-          ANTIGRAVITY_MIN_TIMING_MS,
-          ANTIGRAVITY_MIN_TIMING_MS,
-          TURN_WATCHDOG_MAX_DELAY_MS,
-        );
-      } catch (error) {
-        throw new ConfigError(error instanceof Error ? error.message : String(error));
-      }
     },
   },
 ];
@@ -389,17 +358,6 @@ function fileValue(
   return row.falseIsAbsent && value === false ? undefined : value;
 }
 
-function isEnabled(
-  config: RunnerConfig,
-  engine: EngineKind | "all" | "runner",
-): boolean {
-  // Absent capabilities = every bundled engine (config.ts BUNDLED_ENGINES).
-  // A top-level row applies to every engine and a runner row to the runner
-  // itself, so both are always read.
-  if (engine === "all" || engine === "runner") return true;
-  return config.capabilities?.includes(engine) ?? true;
-}
-
 const ALL_ENGINES: readonly EngineKind[] = ["claude-code", "codex", "antigravity", "grok", "muse"];
 
 interface SetVariable {
@@ -407,16 +365,15 @@ interface SetVariable {
   value: BehaviourValue;
 }
 
-/** The deprecated variables that are set for engines this config enables,
- *  each parsed by the wrapper's own grammar. Throws ConfigError naming the
- *  variable. A variable of a disabled engine is neither read nor validated. */
+/** The deprecated variables that are set, each parsed by the wrapper's own
+ *  grammar. Throws ConfigError naming the variable. Every variable still read
+ *  applies to all engines or to the runner, so none depends on the config. */
 export function readSetVariables(
-  config: RunnerConfig,
+  _config: RunnerConfig,
   env: NodeJS.ProcessEnv,
 ): SetVariable[] {
   const set: SetVariable[] = [];
   for (const row of BEHAVIOUR_ROWS) {
-    if (!isEnabled(config, row.engine)) continue;
     if (row.env === undefined) continue;
     const raw = env[row.env];
     if (!row.envIsSet!(raw)) continue;

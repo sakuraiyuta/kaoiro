@@ -382,8 +382,8 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   instruction one the host creates. Each ACP tool call in the window is
   tracked from its first update to its `completed` or `failed` update; the
   oldest open call is bounded by `antigravity.tool_timeout_ms` in the runner
-  configuration (deprecated override `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS`;
-  default 600000 ms, minimum 1000), and progress never extends that bound.
+  configuration (default 600000 ms, minimum 1000), and progress never
+  extends that bound.
   On expiry the wrapper logs `[kaoiro] antigravity turn watchdog tool
   timeout: … step=<n> tool=<name> elapsed=<ms> threshold=<ms>` and a
   `tool_timeout` lifecycle record (step index in order of first sight and

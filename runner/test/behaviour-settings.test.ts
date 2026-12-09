@@ -33,7 +33,6 @@ const RETIRED_SCHEDULER_VARIABLES = [
 
 const PERMISSION = "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS";
 const HEARTBEATS = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
-const ANTIGRAVITY_TOOL_TIMEOUT = "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS";
 const EVERY_ENGINE = ["claude-code", "codex", "antigravity", "grok", "muse"] as const;
 
 describe("claude_code block in runner.config.json", () => {
@@ -130,14 +129,10 @@ describe("readSetVariables", () => {
     },
   );
 
-  it("does not read or validate the variable of a disabled engine", () => {
+  it("validates a variable still read whatever engines are enabled", () => {
     const claudeOnly: RunnerConfig = { ...base, capabilities: ["claude-code"] };
-    expect(
-      readSetVariables(claudeOnly, { [ANTIGRAVITY_TOOL_TIMEOUT]: "abc" }),
-    ).toEqual([]);
-    const antigravity: RunnerConfig = { ...base, capabilities: ["antigravity"] };
     expect(() =>
-      readSetVariables(antigravity, { [ANTIGRAVITY_TOOL_TIMEOUT]: "abc" }),
+      readSetVariables(claudeOnly, { [PERMISSION]: "abc" }),
     ).toThrow(ConfigError);
   });
 });
@@ -229,8 +224,8 @@ describe("registry", () => {
       [null, "codex", "codex", "turn_watchdog_abort_grace_ms"],
       [null, "antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
       [null, "antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
-      ["KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "antigravity", "antigravity", "tool_timeout_ms"],
-      ["KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS", "antigravity", "antigravity", "epoch_idle_ms"],
+      [null, "antigravity", "antigravity", "tool_timeout_ms"],
+      [null, "antigravity", "antigravity", "epoch_idle_ms"],
       ["KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "all", null, "permission_timeout_ms"],
       [null, "codex", "codex", "approval_axis"],
       ["KAOIRO_RUNNER_SERVER_URL", "runner", null, "server_url"],

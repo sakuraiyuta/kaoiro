@@ -4,7 +4,6 @@ import {
   DEFAULT_TOOL_TIMEOUT_MS,
   DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
   DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
-  TOOL_TIMEOUT_ENV,
   TurnWatchdog,
   readTurnWatchdogSettings,
   resolveTurnWatchdogSettings,
@@ -14,6 +13,7 @@ import {
 
 const INACTIVITY_VARIABLE = "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS";
 const GRACE_VARIABLE = "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS";
+const TOOL_TIMEOUT_VARIABLE = "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS";
 
 class FakeTimers {
   now = 0;
@@ -128,16 +128,15 @@ describe("Antigravity TurnWatchdog", () => {
 
   it("uses Antigravity-local settings and validates a short operational override", () => {
     const warnings: string[] = [];
-    expect(readTurnWatchdogSettings({}, (message) => warnings.push(message))).toEqual({
+    expect(readTurnWatchdogSettings((message) => warnings.push(message))).toEqual({
       inactivityMs: DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
       abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
       toolTimeoutMs: DEFAULT_TOOL_TIMEOUT_MS,
     });
-    expect(readTurnWatchdogSettings({
-      [TOOL_TIMEOUT_ENV]: "1000",
-    }, (message) => warnings.push(message), {
+    expect(readTurnWatchdogSettings((message) => warnings.push(message), {
       turn_watchdog_inactivity_ms: 60_000,
       turn_watchdog_abort_grace_ms: 1,
+      antigravity_tool_timeout_ms: 1_000,
     })).toEqual({
       inactivityMs: 60_000,
       abortGraceMs: 1,
@@ -145,7 +144,6 @@ describe("Antigravity TurnWatchdog", () => {
     });
     expect(warnings).toHaveLength(1);
     expect(DEFAULT_TOOL_TIMEOUT_MS).toBe(600_000);
-    expect(() => readTurnWatchdogSettings({ [TOOL_TIMEOUT_ENV]: "999" }, () => {})).toThrow(TOOL_TIMEOUT_ENV);
   });
 
   function toolHarness(settings = { inactivityMs: 1_000, abortGraceMs: 60, toolTimeoutMs: 10_000 }) {
@@ -245,11 +243,11 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
 
   it("selects the config field, then the default, with sources", () => {
     const quiet = () => {};
-    expect(resolveTurnWatchdogSettings({}, quiet)).toMatchObject({
+    expect(resolveTurnWatchdogSettings(quiet)).toMatchObject({
       settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
       sources: { inactivityMs: "default", abortGraceMs: "default" },
     });
-    expect(resolveTurnWatchdogSettings({}, quiet, { turn_watchdog_inactivity_ms: 7_200_000 })).toMatchObject({
+    expect(resolveTurnWatchdogSettings(quiet, { turn_watchdog_inactivity_ms: 7_200_000 })).toMatchObject({
       settings: { inactivityMs: 7_200_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
       sources: { inactivityMs: "config", abortGraceMs: "default" },
     });
@@ -257,7 +255,7 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
 
   it("names the config key when a config value is below the default", () => {
     const warnings: string[] = [];
-    resolveTurnWatchdogSettings({}, (m) => warnings.push(m), {
+    resolveTurnWatchdogSettings((m) => warnings.push(m), {
       turn_watchdog_inactivity_ms: 90_000,
     });
     expect(warnings).toHaveLength(1);
@@ -267,18 +265,22 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
 
   it("readTurnWatchdogSettings keeps its settings-only result", () => {
     expect(
-      readTurnWatchdogSettings({}, () => {}, { turn_watchdog_abort_grace_ms: 9000 }),
+      readTurnWatchdogSettings(() => {}, { turn_watchdog_abort_grace_ms: 9000 }),
     ).toMatchObject({ inactivityMs: 1_800_000, abortGraceMs: 9000 });
   });
 
   it("does not read the retired variables, even when they are set or invalid", () => {
-    for (const [inactivity, grace] of [["3600000", "5000"], [" ", "1e3"]]) {
-      const variables = { [INACTIVITY_VARIABLE]: inactivity, [GRACE_VARIABLE]: grace };
+    for (const [inactivity, grace, tool] of [["3600000", "5000", "5000"], [" ", "1e3", "999"]]) {
       vi.stubEnv(INACTIVITY_VARIABLE, inactivity);
       vi.stubEnv(GRACE_VARIABLE, grace);
-      expect(resolveTurnWatchdogSettings(variables, () => {})).toMatchObject({
-        settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
-        sources: { inactivityMs: "default", abortGraceMs: "default" },
+      vi.stubEnv(TOOL_TIMEOUT_VARIABLE, tool);
+      expect(resolveTurnWatchdogSettings(() => {})).toMatchObject({
+        settings: {
+          inactivityMs: 1_800_000,
+          abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
+          toolTimeoutMs: DEFAULT_TOOL_TIMEOUT_MS,
+        },
+        sources: { inactivityMs: "default", abortGraceMs: "default", toolTimeoutMs: "default" },
       });
     }
   });

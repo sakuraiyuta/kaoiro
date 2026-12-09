@@ -55,13 +55,14 @@ const PROMPTS = {
   released: "RELEASED",
 } as const;
 
-function writeFixture(root: string): { executable: string; configPath: string } {
+function writeFixture(root: string, toolTimeoutMs: number): { executable: string; configPath: string } {
   const executable = writeFakeAgy(root);
   const configPath = join(root, "wrapper.config.json");
   writeFileSync(configPath, JSON.stringify({
     ...config,
     antigravity_cli_path: executable,
     antigravity_probe_timeout_ms: 45_000,
+    antigravity_tool_timeout_ms: toolTimeoutMs,
   }));
   return { executable, configPath };
 }
@@ -131,8 +132,8 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
 
   it("terminates a tool that stays ACTIVE past the deadline while stdout keeps flowing", async () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-tool-timeout-"));
-    const { configPath } = writeFixture(root);
-    vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "1000");
+    const { configPath } = writeFixture(root, 1000);
+    vi.stubEnv("KAOIRO_TEST_FAKE_AGY_TOOL_DEADLINE_MS", "1000");
     const started = performance.now();
     let launched: Awaited<ReturnType<typeof launch>> | undefined;
     try {
@@ -174,9 +175,9 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
 
   it("releases the deadline on DONE so a turn that outlives it completes normally", async () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-tool-released-"));
-    const { configPath } = writeFixture(root);
+    const { configPath } = writeFixture(root, 4000);
     // Well above the hook command's start, which counts against it.
-    vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "4000");
+    vi.stubEnv("KAOIRO_TEST_FAKE_AGY_TOOL_DEADLINE_MS", "4000");
     let launched: Awaited<ReturnType<typeof launch>> | undefined;
     try {
       launched = await launch(configPath, "inbound", PROMPTS.released);
@@ -199,8 +200,8 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
 
   it("bounds an operator instruction turn the same way without inter-agent bookkeeping", async () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-tool-timeout-operator-"));
-    const { configPath } = writeFixture(root);
-    vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "1000");
+    const { configPath } = writeFixture(root, 1000);
+    vi.stubEnv("KAOIRO_TEST_FAKE_AGY_TOOL_DEADLINE_MS", "1000");
     let launched: Awaited<ReturnType<typeof launch>> | undefined;
     try {
       launched = await launch(configPath, "instruction", PROMPTS.blocked);

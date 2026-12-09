@@ -230,15 +230,13 @@ Precedence is variable, then `runner.config.json`, then the default. The
 runner does not copy a variable into the wrapper config: when a variable is
 set (not undefined and not the empty string), the runner relays nothing for
 that key and the wrapper reads the inherited variable through its own reader.
-At startup, the runner validates variables for enabled engines with the
-wrapper's own grammar. An invalid value (including whitespace alone) stops
-startup and identifies the variable. Variables for disabled engines are ignored.
+At startup, the runner validates each set variable with the wrapper's own
+grammar, whatever engines are enabled. An invalid value (including whitespace
+alone) stops startup and identifies the variable.
 The runner warns when a variable hides a file value.
 
 | Variable | Config key | Precedence |
 | --- | --- | --- |
-| `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS` | `antigravity.tool_timeout_ms` | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS` | `antigravity.epoch_idle_ms` | variable > file |
 | `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | variable > file > default |
 | `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
 | `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | variable > file > default |
@@ -250,16 +248,13 @@ bound other waits of the same engine: the inactivity value bounds the Claude
 wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
 idle session, and is shown in the Codex approval dialog; the abort grace bounds
 an Antigravity operator interrupt and Grok's close after its own cancel (at
-most 3 s). The Antigravity tool timeout variable is read with a digits-only
-grammar (`"1e3"` is rejected); the permission timeout variable uses `Number()`
-(`"1e3"` is accepted). Whitespace-only values are invalid for every numeric
-variable. What each Claude scheduler key controls is in
-[Wrapper configuration](wrapper.md).
+most 3 s). The permission timeout variable uses `Number()` (`"1e3"` is
+accepted); whitespace alone is invalid. What each Claude scheduler key controls
+is in [Wrapper configuration](wrapper.md).
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key
-and its variable (digits-only, 1000..2147483647) and relays the key, but the
-Antigravity wrapper ignores it, because no `agy` process outlives its prompt
+(1000..2147483647) and relays it, but the Antigravity wrapper ignores it, because no `agy` process outlives its prompt
 ([ADR-0078](../../adr/0078-antigravity-over-acp.md)). `server_url` and `log_phoenix_heartbeats` are acted on
 by the runner itself and are never relayed to a wrapper.
 
