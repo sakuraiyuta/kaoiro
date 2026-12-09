@@ -85,9 +85,8 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   // -- null になるのは tokens だけで、started_at は open のときと同じ
   // ISO 文字列が乗ってくる。closed fixture に started_at: null を使うと
   // 「closed だから null」という実態と逆の前提を fixture に埋め込んで
-  // しまう(こはく review follow-up, ふじ round2 B1)。
-  // An entry without a string started_at is malformed; the test below pins
-  // that it is dropped.
+  // しまう(こはく review follow-up, ふじ round2 B1)。started_at: null の
+  // ケースは malformed な entry として落ちることを下の別テストで pin する。
   it("server の snake_case reply を open/closed(started_at は closed でも保持)・nullable な tokens ごと変換する", async () => {
     RespondingWebSocket.nextResponse = {
       conversations: [
