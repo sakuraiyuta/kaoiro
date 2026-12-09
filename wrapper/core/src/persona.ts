@@ -296,7 +296,8 @@ export function parseConfig(
   }
 
   // Runner-relayed timing values (issue #469). A directly launched
-  // wrapper may set them too; absent means the engine reads its variable.
+  // wrapper may set them too; absent means the engine's default (Muse still
+  // reads its own variables first).
   for (const [field, min] of [
     ["turn_watchdog_inactivity_ms", TURN_WATCHDOG_MIN_INACTIVITY_MS],
     ["turn_watchdog_abort_grace_ms", TURN_WATCHDOG_MIN_ABORT_GRACE_MS],
@@ -329,7 +330,7 @@ export function parseConfig(
 
   for (const setting of CLAUDE_SCHEDULER_SETTINGS) {
     const value = raw[setting.field];
-    if (value === undefined || value === "") continue;
+    if (value === undefined || value === null || value === "") continue;
     const parsed = parseClaudeSchedulerNumber(value, setting.max);
     if (parsed === undefined) {
       throw new ConfigError(claudeSchedulerRangeMessage(setting));

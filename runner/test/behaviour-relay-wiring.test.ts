@@ -270,7 +270,15 @@ describe("behaviour settings relay (issue #469)", () => {
         vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
         vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
         vi.stubEnv("KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "maybe");
-        h.writeConfig({});
+        // Every engine whose retired variable is set is enabled, so a revived
+        // per-engine check would see it.
+        const agy = join(root, "agy");
+        writeFileSync(agy, "#!/bin/sh\nexit 0\n");
+        chmodSync(agy, 0o755);
+        h.writeConfig(
+          { antigravity: { auth: "google-cloud-sign-in", cli_path: agy } },
+          ["claude-code", "codex", "antigravity"],
+        );
         const started = await runRunnerCli(h.dependencies, [configPath]);
         started?.close();
         expect(started).toBeDefined();
