@@ -226,6 +226,20 @@ describe("AntigravityHost usage read", () => {
     expect(s.spawns).toHaveLength(1);
   });
 
+  it("takes the model agy reports when the operator switches back to the account default", async () => {
+    const s = setup({ model: "gemini-4-neon" });
+    s.test.onSpawn = (agy) => {
+      agy.models.push("claude-sonnet-5-5");
+      agy.config.set("model", "claude-sonnet-5-5");
+    };
+    await waitFor(() => s.rateLimits() !== undefined);
+    expect(s.rateLimits()).toEqual(GEMINI);
+    await s.test.host.setModel("");
+    await s.test.host.send("one", undefined, undefined, "t1");
+    await prompted(s);
+    await waitFor(() => JSON.stringify(s.rateLimits()) === JSON.stringify(THIRD_PARTY), () => s.rateLimits());
+  });
+
   it("reads again after a turn only once the spacing has passed", async () => {
     const s = setup({ model: "gemini-4-neon" });
     await waitFor(() => s.rateLimits() !== undefined);

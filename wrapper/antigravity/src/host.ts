@@ -447,7 +447,7 @@ export class AntigravityHost implements EngineAdapter {
     if (this.#permissionSyncSupported) this.#permissionControl = this.#baselineControl();
     sweepStaleCustomizationDirs();
     void this.#refreshCatalog();
-    this.#readUsage();
+    void this.#usage?.read();
   }
 
   get abortGraceMs(): number {
@@ -1510,7 +1510,7 @@ export class AntigravityHost implements EngineAdapter {
       terminal,
       ...(undispatched ? { undispatched: true as const } : {}),
     });
-    this.#readUsage();
+    void this.#usage?.read();
   }
 
   /** Ends the generation after its input settled (design 4.6), and resolves
@@ -1808,8 +1808,7 @@ export class AntigravityHost implements EngineAdapter {
     const firstVerification = this.#verifiedModel === null;
     this.#verifiedModel = { model: model || "default", model_source: source };
     const reported = model === "" && outcome.kind !== "switch_error" ? outcome.reported : undefined;
-    const reportedChanged = reported !== undefined && reported !== "" && reported !== this.#reportedModel;
-    if (reportedChanged) this.#reportedModel = reported;
+    if (reported !== undefined && reported !== "") this.#reportedModel = reported;
 
     if (outcome.kind === "commit") {
       this.#config.model = model;
@@ -1834,7 +1833,7 @@ export class AntigravityHost implements EngineAdapter {
           ? {} : { rolled_back_to: outcome.rolledBackTo }),
       };
     }
-    if (firstVerification || outcome.kind === "commit" || reportError || reportedChanged) {
+    if (firstVerification || outcome.kind === "commit" || reportError) {
       this.#emitState(this.#machine.state);
     }
   }
@@ -2015,11 +2014,6 @@ export class AntigravityHost implements EngineAdapter {
   #usageModel(): string | undefined {
     const committed = this.#config.model ?? "";
     return committed !== "" ? committed : this.#reportedModel;
-  }
-
-  #readUsage(): void {
-    if (this.#closed) return;
-    void this.#usage?.read();
   }
 
   #clearPendingAfterStop(): void {
