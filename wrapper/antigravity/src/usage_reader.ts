@@ -192,7 +192,8 @@ function defaultSpawn(command: string, args: string[], options: { cwd: string; e
   return nodeSpawn(command, args, {
     cwd: options.cwd,
     env: options.env,
-    detached: process.platform !== "win32",
+    // Its own process group, so a group signal reaches anything it starts.
+    detached: true,
     stdio: ["ignore", "pipe", "ignore"],
   });
 }
