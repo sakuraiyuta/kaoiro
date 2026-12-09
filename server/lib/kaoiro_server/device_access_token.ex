@@ -35,7 +35,8 @@ defmodule KaoiroServer.DeviceAccessToken do
   end
 
   @doc """
-  Decrypts `token` and checks both lifetimes against `now` (Unix seconds).
+  Decrypts `token` and checks the absolute lifetime against `now` (Unix seconds).
+  `Plug.Crypto` uses `System.os_time(:millisecond)` for the sliding lifetime.
   A failure carries no part of the payload.
   """
   @spec decrypt(String.t(), integer()) ::

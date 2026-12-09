@@ -52,9 +52,10 @@ defmodule KaoiroServer.DeviceAccessTokenTest do
       assert {:error, :expired} = DeviceAccessToken.decrypt(token, now)
     end
 
-    test "a token signed three days less one second ago is valid" do
+    test "a token five seconds younger than the sliding limit is valid" do
       now = now()
-      signed = now - 3 * @day + 1
+      # Allow for encryption and scheduling before the wall-clock check.
+      signed = now - 3 * @day + 5
       token = raw_token(%{provider: "nextcloud", uid: "ao", iat: signed}, signed)
 
       assert {:ok, _} = DeviceAccessToken.decrypt(token, now)
