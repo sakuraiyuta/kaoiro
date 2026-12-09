@@ -95,13 +95,12 @@ This stops inheritance and nothing else:
 - A value that a login shell profile or an engine's own configuration exports
   again does not come from the runner, and the runner does not remove it.
 
-`KAOIRO_RUNNER_SERVER_URL` is no longer read. When it is set to a non-empty
-value, the runner refuses to start, before it reads its token or connects
-anywhere, with `KAOIRO_RUNNER_SERVER_URL is no longer read; remove it and set
-server_url in runner.config.json`; the value is not printed. The update
-preflight refuses the same way. Remove the line from `runner.env` (or the
-variable from the unit's environment), put the destination in `server_url`
-and restart. Wrappers receive the URL derived from `server_url`. See
+`KAOIRO_RUNNER_SERVER_URL` is no longer read: the runner and the update
+preflight connect to `server_url` in `runner.config.json` even when the
+variable is set, and nothing is logged about it. A host that still relies on
+the variable connects to the file's URL, and sends its token there, so put the
+intended destination in `server_url` and remove the variable. Wrappers receive
+the URL derived from `server_url`. See
 [Runner install](../../operations/runner-install.md).
 
 ## Engine store
@@ -227,9 +226,8 @@ not read these variables and ignore them even when their values are invalid:
 `KAOIRO_CLAUDE_{YIELD_CLAIM_TIMEOUT_MS,PENDING_RECEIPT_ROOT_TIMEOUT_MS,URGENT_OVERTAKE_LIMIT,FOLDS_PER_TURN}`,
 `KAOIRO_{CLAUDE,CODEX,ANTIGRAVITY,GROK}_TURN_WATCHDOG_{INACTIVITY,ABORT_GRACE}_MS`,
 `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS`, `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS`,
-`KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS`, `KAOIRO_CODEX_APPROVAL_AXIS` and
-`KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The one exception is
-`KAOIRO_RUNNER_SERVER_URL`, which stops the start (see above). Muse's
+`KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS`, `KAOIRO_CODEX_APPROVAL_AXIS`,
+`KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` and `KAOIRO_RUNNER_SERVER_URL`. Muse's
 `KAOIRO_MUSE_TURN_WATCHDOG_*` variables are its only watchdog settings and are
 still read.
 

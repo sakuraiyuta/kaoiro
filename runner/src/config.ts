@@ -792,22 +792,4 @@ export function wrapperUrlFrom(serverUrl: string): string {
   return `${url.protocol}//${url.host}/wrapper`;
 }
 
-/** The retired override of `server_url` (issues #135 and #1483). */
-export const SERVER_URL_ENV = "KAOIRO_RUNNER_SERVER_URL";
-
-/**
- * Refuses a nonempty `KAOIRO_RUNNER_SERVER_URL` (issue #1483). The runner
- * connects to `server_url` in runner.config.json only. A host that still sets
- * the variable would otherwise send its token to the file's URL, which may be
- * stale, so the start stops before the token is read or any link is made.
- * The value is never echoed.
- */
-export function refuseServerUrlOverride(env: NodeJS.ProcessEnv = process.env): void {
-  const value = env[SERVER_URL_ENV];
-  if (value === undefined || value === "") return;
-  throw new ConfigError(
-    `${SERVER_URL_ENV} is no longer read; remove it and set server_url in runner.config.json`,
-  );
-}
-
 export { ConfigError };
