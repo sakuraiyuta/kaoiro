@@ -282,7 +282,7 @@ declaration is the switch, and changing it changes how the peer signs in. Each
 read adds one `agy` log file of about 14 KB under
 `~/.gemini/antigravity-cli/log/` in the runner user's home, which `agy` does not
 rotate; a peer adds at most 2 MB a day. Delete old files there when they matter.
-A peer started without a model shows its usage after its first turn.
+A peer started without a model shows its usage after its first turn starts.
 
 1. Stop affected agents before switching profiles. In the runner service
    environment, set `HOME` and unset `GEMINI_API_KEY`, `AGY_ADC_AUTH` and

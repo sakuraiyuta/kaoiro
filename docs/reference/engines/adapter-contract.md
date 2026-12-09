@@ -58,7 +58,7 @@ or a new wrapper, and review new adapters against it.
 - Known gaps (2026-12-09): no engine reports context usage before the first
   turn; Antigravity reports rate limits only for a personal sign-in launch
   ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)), and for a peer
-  on the account default only after its first turn
+  on the account default only after its first turn starts
   ([events reference](antigravity-events.md)); it does not report context
   usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)).
 
