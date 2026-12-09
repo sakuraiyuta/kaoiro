@@ -374,6 +374,9 @@ settings (phase-34 Stage B6, issue #292).
   project sign-in only after selecting a Cloud project with Pay As You Go.
   Personal sign-in requires the subscriber's own CLI profile and refuses
   `AGY_ADC_AUTH=true` or a nonempty `GOOGLE_APPLICATION_CREDENTIALS`.
+  A personal sign-in launch also starts the wrapper's usage read
+  ([ADR-0081](../../adr/0081-antigravity-usage-read.md)); no other setting
+  controls it.
   At startup the runner extracts `AGY_ADC_AUTH` and
   `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and injects
   them only into Antigravity processes (the Antigravity wrapper, `agy`, and
