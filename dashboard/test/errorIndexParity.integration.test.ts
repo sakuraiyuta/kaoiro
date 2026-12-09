@@ -103,7 +103,6 @@ const { default: App } = await import("../src/App.svelte");
 const {
   mergeTranscriptEntries,
   mergeHistories,
-  resetTranscriptHistory,
   filterAfterHistoryCleared,
   referenceLatestErrorKeyByAgent,
   setTranscriptMergeObserverForTest,
@@ -319,7 +318,7 @@ describe("App.svelte error index parity (issue #304)", () => {
       seq: 1,
     };
     h.onHistory?.({ a1: [first] }, {}, "per-pane-v1");
-    h.onHistoryReset?.("a1", false, "replay-1");
+    h.onHistoryReset?.("a1", "replay-1");
     await tick();
     captured.fullMergeCalls = 0;
 
@@ -361,7 +360,7 @@ describe("App.svelte error index parity (issue #304)", () => {
     await tick();
     await assertWarm("history clear");
 
-    h.onHistoryReset?.("a1", false, "replay-1");
+    h.onHistoryReset?.("a1", "replay-1");
     await tick();
     await assertWarm("history reset");
 
@@ -511,12 +510,8 @@ describe("App.svelte error index parity (issue #304)", () => {
             break;
           }
           case "reset": {
-            const preserveInterAgent = rand() < 0.5;
-            h.onHistoryReset?.(agentId, preserveInterAgent, `replay-${i}`);
-            testLogs[agentId] = resetTranscriptHistory(
-              testLogs[agentId] ?? [],
-              preserveInterAgent,
-            );
+            h.onHistoryReset?.(agentId, `replay-${i}`);
+            testLogs[agentId] = [];
             break;
           }
           case "clear48": {

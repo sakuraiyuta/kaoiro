@@ -53,7 +53,6 @@ import {
   activeTaskCountForDetail,
   createTranscriptIdentityIndex,
   mergeLiveTranscriptEntry,
-  resetTranscriptHistory,
   resolveLaunchDefaultEffort,
   resumeDriftFrom,
   SELECTABLE_APPROVAL_VALUES,
@@ -1235,25 +1234,30 @@ describe("inter-agent history replay (#102)", () => {
     expect(out["agent-b"]).toBeUndefined();
   });
 
-  it("resume history_reset では inter-agent envelope だけを保持する", () => {
-    expect(resetTranscriptHistory([log, message], true)).toEqual([message]);
-  });
-
-  it("clear history_reset では inter-agent envelope も消去する", () => {
-    expect(resetTranscriptHistory([log, message], false)).toEqual([]);
-  });
-
-  it("history_reset flag の省略は preserve=true として後方互換にする", () => {
-    expect(parseHistoryReset({ agent_id: "agent-a" })).toEqual({
-      agent_id: "agent-a",
-      preserve_inter_agent: true,
-    });
+  it("parseHistoryReset does not read preserve_inter_agent, whatever its value", () => {
+    for (const preserve of [undefined, true, false, "yes"]) {
+      const payload = preserve === undefined
+        ? { agent_id: "agent-a" }
+        : { agent_id: "agent-a", preserve_inter_agent: preserve };
+      expect(parseHistoryReset(payload)).toEqual({ agent_id: "agent-a" });
+    }
     expect(
       parseHistoryReset({
         agent_id: "agent-a",
-        preserve_inter_agent: false,
+        preserve_inter_agent: true,
+        replay_id: "replay-1",
       }),
-    ).toEqual({ agent_id: "agent-a", preserve_inter_agent: false });
+    ).toEqual({ agent_id: "agent-a", replay_id: "replay-1" });
+  });
+
+  it("parseHistoryReset rejects a malformed payload and drops an empty replay_id", () => {
+    expect(parseHistoryReset(null)).toBeNull();
+    expect(parseHistoryReset("agent-a")).toBeNull();
+    expect(parseHistoryReset({})).toBeNull();
+    expect(parseHistoryReset({ agent_id: 1 })).toBeNull();
+    expect(parseHistoryReset({ agent_id: "agent-a", replay_id: "" })).toEqual({
+      agent_id: "agent-a",
+    });
   });
 
   it("resume replay completion は agent_id と replay_id が揃う場合だけ受け取る", () => {
@@ -1562,7 +1566,7 @@ describe("inter-agent history replay (#102)", () => {
     ).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it("history_reset 後の逐次 replay log を保持 IA の間へ挿入する", () => {
+  it("inserts sequential replay logs between inter-agent rows already restored by replay_ia", () => {
     const ia2 = { ...message, ts: "2026-07-13T05:00:02Z", seq: 2 };
     const ia4 = { ...message, ts: "2026-07-13T05:00:04Z", seq: 4 };
     const replay = [
@@ -1570,7 +1574,7 @@ describe("inter-agent history replay (#102)", () => {
       { ...log, ts: "2026-07-13T05:00:03Z", seq: 3 },
       { ...log, ts: "2026-07-13T05:00:05Z", seq: 5 },
     ];
-    let transcript = resetTranscriptHistory([ia2, ia4], true);
+    let transcript: Envelope[] = [ia2, ia4];
     for (const envelope of replay) {
       transcript = mergeTranscriptEntries(transcript, [envelope]);
     }

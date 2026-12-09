@@ -25,8 +25,8 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
     await importOriginal<typeof import("../src/lib/protocol")>();
   return {
     ...actual,
-    // Everything else — applyProjectionEpoch, mergeTranscriptEntries,
-    // resetTranscriptHistory — stays the production implementation.
+    // Everything else — applyProjectionEpoch, mergeTranscriptEntries —
+    // stays the production implementation.
     connectKaoiro: (_url: string, handlers: KaoiroHandlers) => {
       captured.handlers = handlers;
       return {
@@ -243,7 +243,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onHosts?.([]);
     h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:05Z", "PRE-RESET"));
     // wrapper が replay を始めた: この行は投影から落ちる。
-    h.onHistoryReset?.("agent-a", false, "replay-1");
+    h.onHistoryReset?.("agent-a", "replay-1");
     // epoch 不一致で buffer が baseline に昇格する — mirror していないと
     // ここで PRE-RESET が蘇る。
     h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
@@ -312,7 +312,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onJoined?.();
     h.onSnapshot({ "agent-a": stateEnvelope("agent-a") });
     h.onHosts?.([]);
-    h.onHistoryReset?.("agent-a", false, "replay-2");
+    h.onHistoryReset?.("agent-a", "replay-2");
     h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
     // marker が生きていれば、この replay 行は「新着」扱いされない。
     h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:06Z", "REPLAYED"));
@@ -385,6 +385,26 @@ describe("復元 IA の pane 限定注入 (ADR-0051 D3-3 追補 / ふじ 30-10 M
     h.onHistory?.({}, {}, "per-pane-v1", "epoch-1");
     await tick();
   }
+
+  it("a resume history_reset clears the pane's inter-agent rows too", async () => {
+    const h = await mountApp();
+    await joinAsOperator(h);
+
+    h.onHistoryReplayEnvelope?.(
+      "agent-a",
+      interAgent("agent-b", "agent-a", "2026-08-08T00:00:01Z", "STALE-IA"),
+    );
+    h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:02Z", "STALE-LOG"));
+    await tick();
+    const before = await timelineText();
+    expect(before).toContain("STALE-IA");
+    expect(before).toContain("STALE-LOG");
+
+    h.onHistoryReset?.("agent-a", "replay-ia");
+    const after = await timelineText();
+    expect(after).not.toContain("STALE-IA");
+    expect(after).not.toContain("STALE-LOG");
+  });
 
   it("history_replay_envelope は指定 pane にだけ入る", async () => {
     const h = await mountApp();
