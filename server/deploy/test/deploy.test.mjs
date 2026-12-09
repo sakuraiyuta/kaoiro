@@ -71,6 +71,7 @@ const fs = require("node:fs"), cp = require("node:child_process");
 const args = process.argv.slice(2), fixture = JSON.parse(process.env.KAOIRO_TEST_POLICY_FIXTURE);
 const stateFile = process.env.KAOIRO_TEST_POLICY_STATE;
 const probe = args.some(a => a.startsWith("kaoiro-policy-"));
+// POLICY_DISPATCH starts this script only for the calls handled can claim; keep the two in step.
 const handled = args[0] === "create" || args[0] === "version" ||
   (args[0] === "exec" && fixture.newStore && !args.includes("rpc")) ||
   (args[0] === "image" && args[1] === "inspect") || (args[0] === "volume" && args[1] === "inspect") ||
@@ -106,6 +107,15 @@ else if (args[0] === "create") {
   output({ path, components: prefixes.map(p => ({ path: p, kind: p === fixture.symlink ? "symlink" : p === path ? "missing" : "directory" })) });
 } else if (args[0] === "rm") { if (fixture.cleanupFail) process.exit(1); output("probe-id"); }
 else process.exit(1);
+`;
+// Stands in front of POLICY_DOCKER so that only the calls it can handle start
+// node; every other call goes straight to the base fake. Each pattern below
+// covers one case of `handled` in POLICY_DOCKER; keep the two in step.
+const POLICY_DISPATCH = String.raw`#!/bin/sh
+case "$1" in create|version|exec|image|volume) exec node "$0.js" "$@" ;; esac
+case "$*" in *kaoiro-policy-*|*DeliveryPolicies.beam*|*PersistencePaths*) exec node "$0.js" "$@" ;; esac
+if [ "$1" = compose ] && [ "$2" = version ]; then exec node "$0.js" "$@"; fi
+exec "$KAOIRO_TEST_POLICY_BASE" "$@"
 `;
 const FAKE_DOCKER = `#!/bin/sh
 if [ -n "$KAOIRO_TEST_CALL_LOG" ]; then printf '%s\\n' "$*" >> "$KAOIRO_TEST_CALL_LOG"; fi
@@ -6123,7 +6133,8 @@ function withPolicyPlacement(options, fn) {
   const oldEnv = [`KAOIRO_USERS_PATH=${users.default_path}`, ...(options.fallbackMatch || options.newStore ? [] : [`${POLICY_ENV}=${policyPath}`])];
   const base = join(root, "policy-base-docker.sh"), calls = join(root, "policy-calls.log");
   writeFileSync(base, FAKE_DOCKER, { mode: 0o700 });
-  writeFileSync(bin, POLICY_DOCKER);
+  writeFileSync(bin, POLICY_DISPATCH);
+  writeFileSync(`${bin}.js`, POLICY_DOCKER);
   const variables = { KAOIRO_TEST_POLICY_FIXTURE: JSON.stringify(options), KAOIRO_TEST_POLICY_BASE: base,
     KAOIRO_TEST_POLICY_STATE: join(root, "policy-state.json"), KAOIRO_TEST_CALL_LOG: calls };
   const prior = Object.fromEntries(Object.keys(variables).map(key => [key, process.env[key]]));
