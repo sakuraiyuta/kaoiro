@@ -886,11 +886,11 @@ export interface SessionCapabilitiesExt {
 export type SessionResetMode = "new" | "clear";
 
 /** server -> dashboard transcript reset, sent ONLY when a resuming wrapper
- * rebuilds its display history from the SDK JSONL. Structured inter-agent
- * envelopes cannot be replayed from that JSONL, so they are preserved and
- * the flag is always true on this path; legacy servers may omit it, which
- * clients also read as true. `/clear` does not use this event (see
- * {@link SessionResetMode}). */
+ * rebuilds its display history from the SDK JSONL. The server sends
+ * `preserve_inter_agent: false` for tabs opened before an update; the
+ * bundled dashboard clears the agent's whole pane without reading it, and
+ * the replay restores inter-agent rows through `replay_ia`. `/clear` does
+ * not use this event (see {@link SessionResetMode}). */
 export interface HistoryResetPayload {
   agent_id: string;
   preserve_inter_agent?: boolean;
