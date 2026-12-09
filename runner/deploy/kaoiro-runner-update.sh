@@ -202,7 +202,6 @@ fi
 systemctl_bin="${KAOIRO_SYSTEMCTL:-systemctl}"
 UPDATE_UNIT="${service%.service}-update"
 
-kaoiro_warn_retired_enrollment "$root"
 
 # ---------------------------------------------------------------- detach ---
 

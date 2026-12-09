@@ -104,18 +104,6 @@ kaoiro_node() {
   printf '%s\n' "$node_bin"
 }
 
-kaoiro_warn_retired_enrollment() {
-  _legacy_status=0
-  if _legacy_node=$(kaoiro_node 2>/dev/null); then
-    "$_legacy_node" -e 'try { require("node:fs").lstatSync(process.argv[1]); process.exit(10); } catch (e) { process.exit(e.code === "ENOENT" ? 0 : 10); }' \
-      "$1/release-authority.json" >/dev/null 2>&1 || _legacy_status=$?
-  else
-    _legacy_status=10
-  fi
-  [ "$_legacy_status" -eq 0 ] || printf '%s\n' 'kaoiro: enrollment is retired; legacy release descriptor ignored' >&2
-  return 0
-}
-
 # A value beginning with `-` can be parsed as an OPTION by whatever command it
 # reaches next (tar, systemctl, systemd-run) — no shell metacharacter needed,
 # and quoting does not help because quoting only closes the shell layer.

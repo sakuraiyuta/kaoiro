@@ -433,8 +433,8 @@ artifacts; production activation refuses `untagged` unless `--allow-dirty` is
 explicitly used for development. See
 [Build identity and release tags](build-identity-and-release-tags.md).
 
-Bootstrap and switch ignore any legacy `release-authority.json` descriptor,
-with a fixed stderr warning. Ordinary artifact, identity and native-state
+Bootstrap and switch silently ignore any legacy `release-authority.json`
+descriptor. Ordinary artifact, identity and native-state
 checks still apply; see [legacy descriptor handling](build-identity-and-release-tags.md#deployment-completion-and-legacy-descriptors).
 
 Targets are `darwin-arm64` / `linux-x64` (the 2 architectures with actual

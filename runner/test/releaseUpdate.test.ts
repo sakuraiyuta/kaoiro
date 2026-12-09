@@ -1214,7 +1214,7 @@ await import("./cli.js");
       KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr.match(/kaoiro: enrollment is retired; legacy release descriptor ignored/g)).toHaveLength(2);
+    expect(result.stderr).not.toContain("enrollment is retired; legacy release descriptor ignored");
     expect(readlinkSync(join(root, "current"))).toBe(`releases/${B}`);
     expect(readlinkSync(join(root, "previous"))).toBe(`releases/${A}`);
     expect(readFileSync(join(history, "attempt.json"), "utf8")).toBe("unfinished legacy bytes");

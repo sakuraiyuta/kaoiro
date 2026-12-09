@@ -348,20 +348,24 @@ await import("./cli.js");
     const archive = makeReleaseTarball(work, revisionOf("legacy-bootstrap"));
     const result = bootstrap([archive, "--dry-run"]);
     expect(result.status).toBe(0);
-    expect(result.stderr.match(/enrollment is retired; legacy release descriptor ignored/g)).toHaveLength(1);
+    expect(result.stderr).not.toContain("enrollment is retired; legacy release descriptor ignored");
     expect(existsSync(join(root, "current"))).toBe(false);
     expect(readCalls()).toEqual([]);
     expect(existsSync(marker)).toBe(false);
   });
 
-  it("a legacy-descriptor metadata failure warns without blocking bootstrap dry-run", () => {
+  it.each(["missing", "fails"])("bootstrap does not invoke a %s probe", (kind) => {
     const node = join(bin, "metadata-denied-node");
-    writeFileSync(node, "#!/bin/sh\nexit 1\n");
-    chmodSync(node, 0o755);
+    const marker = join(bin, "probe-called");
+    if (kind === "fails") {
+      writeFileSync(node, `#!/bin/sh\nprintf called > '${marker}'\nexit 1\n`);
+      chmodSync(node, 0o755);
+    }
     const archive = makeReleaseTarball(work, revisionOf("metadata-failure"));
     const result = bootstrap([archive, "--dry-run"], { KAOIRO_NODE: node });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr.match(/enrollment is retired; legacy release descriptor ignored/g)).toHaveLength(1);
+    expect(result.stderr).not.toContain("enrollment is retired; legacy release descriptor ignored");
+    expect(existsSync(marker)).toBe(false);
     expect(readCalls()).toEqual([]);
   });
 

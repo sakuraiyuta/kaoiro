@@ -94,7 +94,6 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$root" ] || root=$(kaoiro_install_root)
-kaoiro_warn_retired_enrollment "$root"
 [ -d "$root/releases" ] || kaoiro_die "no releases installed under $root" 78
 
 # Shared with kaoiro-runner-install.sh and kaoiro-runner-update.sh (issue
