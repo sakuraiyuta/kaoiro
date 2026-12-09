@@ -14,6 +14,7 @@ import { expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { nativeRun, type PermissionDecisionRecord } from "./native-support.js";
 import * as grokEvents from "../src/grok/events.js";
+import { readPidMarker } from "../../core/test/pid_marker.js";
 import { checkForegroundTool } from "./acceptance.js";
 
 permitHostAccess({
@@ -65,10 +66,7 @@ it.skipIf(!live)(
             ". Keep it in the foreground. Do not use other tools.",
         );
         void turn.catch(() => {});
-        await vi.waitFor(() => expect(existsSync(pidPath)).toBe(true), {
-          timeout: 120_000,
-        });
-        const pid = Number(readFileSync(pidPath, "utf8"));
+        const pid = await readPidMarker(pidPath, 120_000);
         expect(pid).toBeGreaterThan(1);
         const before = readFileSync(`/proc/${pid}/stat`, "utf8");
         expect(before.slice(0, before.lastIndexOf(")") + 1)).toContain(
@@ -222,18 +220,12 @@ await runGrokCli({
       child.once("error", reject);
     });
     try {
-      await vi.waitFor(() => expect(existsSync(ready)).toBe(true), {
-        timeout: 40_000,
-      });
-      await vi.waitFor(() => expect(existsSync(toolPidFile)).toBe(true), {
-        timeout: 120_000,
-      });
-      const toolPid = Number(readFileSync(toolPidFile, "utf8"));
+      const grokPid = await readPidMarker(ready, 40_000);
+      const toolPid = await readPidMarker(toolPidFile, 120_000);
       expect(toolPid).toBeGreaterThan(1);
       expect(readFileSync(`/proc/${toolPid}/stat`, "utf8").split(" ")[1]).toBe(
         "(sleep)",
       );
-      const grokPid = Number(readFileSync(ready, "utf8"));
       expect(grokPid).toBeGreaterThan(1);
       const startedAt = Date.now();
       child.kill("SIGTERM");

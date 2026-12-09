@@ -132,7 +132,7 @@ describe("grok catalog in the runner register", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(h.link.updatedRegisters.map(grokModels).filter((models) => models.length > 1)).toEqual([]);
     } finally {
-      if (groupAlive(leader)) process.kill(-leader, "SIGKILL");
+      if (leader > 1 && groupAlive(leader)) process.kill(-leader, "SIGKILL");
     }
   }, 10_000);
 

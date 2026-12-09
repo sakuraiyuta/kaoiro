@@ -15,6 +15,7 @@ import {
   type WrapperConfig,
 } from "@kaoiro/agent-common";
 import { GrokHost, type GrokHostOptions } from "../src/host.js";
+import { readPidMarker } from "../../core/test/pid_marker.js";
 import { GrokProcess } from "../src/grok/process.js";
 import * as events from "../src/grok/events.js";
 import type { GrokWireMetadata } from "../src/grok/wire.js";
@@ -350,10 +351,7 @@ describe("resident ACP host", () => {
     hosts.push(host);
     const run = host.run();
     void run.catch(() => {});
-    await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), {
-      timeout: 5000,
-    });
-    const pid = Number(readFileSync(pidFile, "utf8"));
+    const pid = await readPidMarker(pidFile, 5000);
     const start = Date.now();
     host.close();
     await host.closed;
@@ -635,8 +633,7 @@ describe("resident ACP host", () => {
       env: { ...process.env, KAOIRO_TEST_GROK_PID_FILE: pidFile },
     });
     const turn = host.send("sleep");
-    await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true));
-    const pid = Number(readFileSync(pidFile, "utf8"));
+    const pid = await readPidMarker(pidFile, 1_000);
     await host.interrupt();
     await turn;
     host.close();
@@ -659,10 +656,7 @@ describe("resident ACP host", () => {
         KAOIRO_TEST_GROK_PID_FILE: pidFile,
       });
       const pid = processHost.child.pid!;
-      await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), {
-        timeout: 5_000,
-      });
-      const child = Number(readFileSync(pidFile, "utf8"));
+      const child = await readPidMarker(pidFile, 5_000);
       const start = Date.now();
       await processHost.close();
       expect(Date.now() - start).toBeLessThan(4_500);
