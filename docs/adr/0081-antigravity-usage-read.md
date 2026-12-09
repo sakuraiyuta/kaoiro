@@ -51,8 +51,8 @@ switch ([wrapper configuration](../reference/configuration/wrapper.md)).
 - Each read starts one `agy` process for about 4 seconds and writes one log file
   of about 14 KB that `agy` does not rotate. A peer reads at most once per 10
   minutes, and 30 minutes after a failure.
-- A peer started without a model reports after its first turn, because `agy acp`
-  starts per input and the model is unknown until `agy` reports it
+- A peer started without a model reports after its first turn starts, because
+  `agy acp` starts per input and the model is unknown until `agy` reports it
   ([events reference](../reference/engines/antigravity-events.md)).
 - The vendor's earlier replies on consumer plans concern `agy -p` and prompting
   `agy acp` from another agent, and none names `agy usage`. The operator's approval

@@ -412,9 +412,12 @@ This engine applies a switch by starting the next generation with it:
     ends. A peer on the account default reports after its first turn starts:
     `agy acp` and `session/new` start per input, so the model is unknown until
     `agy` reports it, and `rate_limits` is absent until then.
-  - Failure: a failed read keeps the last windows for up to 60 minutes after
-    the last success and then drops them. An output shape the reader does not
-    understand drops them at once. The host logs only a reason word (`timeout`,
+  - Failure: a failed read drops the windows only when it ends more than 60
+    minutes after the last success, so a window can be up to about 90 minutes
+    old (60 minutes plus one 30-minute failure spacing). A peer that is idle
+    keeps its last windows until its next turn, because nothing else reads. An
+    output shape the reader does not understand drops them at once. The host
+    logs only a reason word (`timeout`,
     `exit`, `size` or `shape`) when reads change from working to failing, never
     what the child printed.
   - Cost per read: one `agy` process for about 4 seconds (about 240 MB), one

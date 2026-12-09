@@ -37,9 +37,9 @@ onto `ext.rate_limits`:
 - A bucket is chosen by its exact id and its expected vendor window, never by
   group name or description. A model whose slug starts with `gemini-` uses
   `gemini-5h` (`5h`) and `gemini-weekly` (`weekly`); `claude-` and `gpt-` use
-  `3p-5h` and `3p-weekly`. A slug containing `argon`, an empty model and any
-  other prefix get no window. There is no other-family fallback: a model never
-  uses a bucket of another family.
+  `3p-5h` and `3p-weekly`. A `gemini-` slug that contains `argon`, an empty
+  model and any other prefix get no window. There is no other-family fallback:
+  a model never uses a bucket of another family.
 - `5h` maps to `five_hour`; `weekly` maps to `seven_day`. Each window is
   reported on its own when the other is absent.
 - `utilization` is `clamp(1 - remaining_fraction, 0, 1)`.
