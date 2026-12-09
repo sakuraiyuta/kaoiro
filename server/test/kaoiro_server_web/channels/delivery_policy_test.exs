@@ -1197,7 +1197,12 @@ defmodule KaoiroServerWeb.DeliveryPolicyTest do
     assert {:error, _} =
              WrapperSocket
              |> socket(nil, %{})
-             |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, %{"persona_id" => "default"})
+             |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, %{
+               "persona_id" => "default",
+               "inter_agent_delivery_ack" => "dispatch-v1",
+               "delivery_resync" => "skip-v1",
+               "delivery_generation" => id
+             })
 
     on_exit(fn -> KaoiroServer.TokenDenylist.restore(id) end)
     _ = wrapper
