@@ -5,10 +5,6 @@ import {
   readDigitsMs,
   resolveDigitsMs,
 } from "../src/turn_watchdog_settings.js";
-import {
-  isPermissionTimeoutEnvSet,
-  parsePermissionTimeoutEnv,
-} from "../src/permission_timeout.js";
 import { parseConfig } from "../src/persona.js";
 
 const base = {
@@ -83,32 +79,18 @@ describe("formatTurnWatchdogLine", () => {
   });
 });
 
-describe("permission timeout variable", () => {
-  it("keeps the legacy Number() grammar", () => {
-    expect(isPermissionTimeoutEnvSet(undefined)).toBe(false);
-    expect(isPermissionTimeoutEnvSet("")).toBe(false);
-    expect(isPermissionTimeoutEnvSet(" ")).toBe(true);
-    expect(parsePermissionTimeoutEnv("1")).toBe(1);
-    expect(parsePermissionTimeoutEnv("1e3")).toBe(1000);
-    expect(parsePermissionTimeoutEnv(" ")).toBeUndefined();
-    expect(parsePermissionTimeoutEnv("0")).toBeUndefined();
-    expect(parsePermissionTimeoutEnv("-5")).toBeUndefined();
-    expect(parsePermissionTimeoutEnv("1.5")).toBeUndefined();
-    expect(parsePermissionTimeoutEnv("abc")).toBeUndefined();
-  });
-
-  it("parseConfig reads the variable only when the field is absent", () => {
+describe("retired permission timeout variable", () => {
+  it("parseConfig does not read it, even when it is set or invalid", () => {
     const previous = process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS;
     try {
-      process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS = "2000";
-      expect(parseConfig({ ...base }).permission_timeout_ms).toBe(2000);
-      expect(
-        parseConfig({ ...base, permission_timeout_ms: 5000 }).permission_timeout_ms,
-      ).toBe(5000);
-      process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS = " ";
-      expect(() => parseConfig({ ...base })).toThrow(
-        "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS must be a positive integer",
-      );
+      for (const value of ["2000", " ", "abc"]) {
+        process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS = value;
+        expect(parseConfig({ ...base }), value).not.toHaveProperty("permission_timeout_ms");
+        expect(
+          parseConfig({ ...base, permission_timeout_ms: 5000 }).permission_timeout_ms,
+          value,
+        ).toBe(5000);
+      }
     } finally {
       if (previous === undefined) delete process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS;
       else process.env.KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS = previous;

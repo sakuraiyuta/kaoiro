@@ -19,11 +19,6 @@ export {
 export { formatConsumerSettingsLine } from "./consumer_settings.js";
 export { requirePositiveSafePid } from "./pid.js";
 export {
-  PERMISSION_TIMEOUT_ENV,
-  isPermissionTimeoutEnvSet,
-  parsePermissionTimeoutEnv,
-} from "./permission_timeout.js";
-export {
   TURN_WATCHDOG_MAX_DELAY_MS,
   TURN_WATCHDOG_MIN_ABORT_GRACE_MS,
   TURN_WATCHDOG_MIN_INACTIVITY_MS,

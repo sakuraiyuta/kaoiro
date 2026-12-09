@@ -151,7 +151,7 @@ describe("behaviour settings relay (issue #469)", () => {
       }
     }));
 
-  it("a set variable wins: nothing is relayed for that key, with deprecation and shadow warnings", () =>
+  it("the retired permission variable is not read: the file value is relayed, with no warning", () =>
     withRoot(async (root, configPath) => {
       vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "9000");
       const h = harness(root, configPath);
@@ -162,18 +162,12 @@ describe("behaviour settings relay (issue #469)", () => {
           lines.push(String(chunk));
           return true;
         });
-      h.writeConfig({ permission_timeout_ms: 5000, claude_code: { urgent_overtake_limit: 3 } });
+      h.writeConfig({ permission_timeout_ms: 5000 });
       const runtime = await runRunnerCli(h.dependencies, [configPath]);
       try {
         h.callbacks().onSpawn?.(h.spawn("a"));
-        // The wrapper will read the inherited variable itself.
-        expect(h.configs[0]).not.toHaveProperty("permission_timeout_ms");
-        expect(h.configs[0]?.urgent_overtake_limit).toBe(3);
-        const deprecated = () =>
-          lines.filter((l) => l.includes("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS is deprecated"));
-        const shadowed = () => lines.filter((l) => l.includes("is shadowed by"));
-        expect(deprecated()).toHaveLength(1);
-        expect(shadowed()).toHaveLength(1);
+        expect(h.configs[0]?.permission_timeout_ms).toBe(5000);
+        expect(lines.filter((l) => l.includes("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS"))).toEqual([]);
       } finally {
         runtime?.close();
         diagnostic.mockRestore();
@@ -261,13 +255,14 @@ describe("behaviour settings relay (issue #469)", () => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", " ");
+        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "http://fixture/runner");
         h.writeConfig({}, ["claude-code"]);
         await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
-          "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS",
+          "KAOIRO_RUNNER_SERVER_URL",
         );
         // A retired variable no longer stops the runner, even when invalid.
-        vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "");
+        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "");
+        vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", " ");
         vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", " ");
         vi.stubEnv("KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS", "abc");
         vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");

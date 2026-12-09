@@ -229,15 +229,13 @@ async function startRunner(
   const token = takeRunnerToken(process.env);
   antigravityEnv = takeAntigravityEnv(process.env);
 
-  // issue #469: a deprecated behaviour variable that is invalid stops the
-  // runner here instead of failing every later wrapper launch. A variable
-  // that is set is not relayed (the wrapper reads it itself), so the relay
-  // holds only the file values.
+  // issue #469: a deprecated runner variable that is invalid stops the runner
+  // here. The relay holds only the file values (issue #1483).
   for (const line of behaviourWarnings(fileConfig, readSetVariables(config, process.env))) {
     process.stderr.write(line);
   }
   const appliedDelivery = createDeliverySnapshot(config);
-  const behaviourRelay = deliveryBehaviourRelay(config, process.env, appliedDelivery);
+  const behaviourRelay = deliveryBehaviourRelay(config, appliedDelivery);
   const heartbeatLogging = resolveHeartbeatLogging(config, process.env);
 
   const external = await ExternalEngines.discover(config, configPath, signal);

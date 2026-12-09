@@ -33,6 +33,7 @@ const RETIRED_SCHEDULER_VARIABLES = [
 
 const PERMISSION = "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS";
 const HEARTBEATS = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
+const SERVER_URL = "KAOIRO_RUNNER_SERVER_URL";
 const EVERY_ENGINE = ["claude-code", "codex", "antigravity", "grok", "muse"] as const;
 
 describe("claude_code block in runner.config.json", () => {
@@ -97,30 +98,30 @@ describe("readSetVariables", () => {
 
   it("treats an undefined or exactly empty variable as unset", () => {
     expect(readSetVariables(enabled, {})).toEqual([]);
-    expect(readSetVariables(enabled, { [PERMISSION]: "" })).toEqual([]);
+    expect(readSetVariables(enabled, { [HEARTBEATS]: "" })).toEqual([]);
   });
 
-  it("returns set variables in table order, parsed by the wrapper's legacy grammar", () => {
+  it("returns set variables in table order, parsed by the runner's grammar", () => {
     const set = readSetVariables(enabled, {
       [HEARTBEATS]: "1",
-      [PERMISSION]: " 1e3 ",
+      [SERVER_URL]: "wss://kaoiro.example/runner",
     });
     expect(set.map((s) => [s.row.env, s.value])).toEqual([
-      [PERMISSION, 1000],
+      [SERVER_URL, "wss://kaoiro.example/runner"],
       [HEARTBEATS, true],
     ]);
   });
 
   it("stops the runner on an invalid variable, naming it", () => {
-    for (const bad of [" ", "0", "abc", "1.5", "-1"]) {
+    for (const bad of [" ", "http://x", "abc"]) {
       expect(
-        () => readSetVariables(enabled, { [PERMISSION]: bad }),
+        () => readSetVariables(enabled, { [SERVER_URL]: bad }),
         JSON.stringify(bad),
-      ).toThrow(PERMISSION);
+      ).toThrow(SERVER_URL);
     }
   });
 
-  it.each(RETIRED_SCHEDULER_VARIABLES)(
+  it.each([...RETIRED_SCHEDULER_VARIABLES, PERMISSION])(
     "%s is no longer read: no value and no refusal, even when invalid",
     (name) => {
       for (const value of ["5", " ", "0", "abc"]) {
@@ -128,13 +129,6 @@ describe("readSetVariables", () => {
       }
     },
   );
-
-  it("validates a variable still read whatever engines are enabled", () => {
-    const claudeOnly: RunnerConfig = { ...base, capabilities: ["claude-code"] };
-    expect(() =>
-      readSetVariables(claudeOnly, { [PERMISSION]: "abc" }),
-    ).toThrow(ConfigError);
-  });
 });
 
 describe("computeBehaviourRelay", () => {
@@ -146,69 +140,44 @@ describe("computeBehaviourRelay", () => {
   const everyEngine = (fields: Record<string, number>) =>
     Object.fromEntries(EVERY_ENGINE.map((engine) => [engine, fields]));
 
-  it("relays the file value of every key whose variable is not set", () => {
-    const expected = {
+  it("relays the file value of every key", () => {
+    expect(computeBehaviourRelay(withFile)).toEqual({
       ...everyEngine({ permission_timeout_ms: 7000 }),
       "claude-code": { folds_per_turn: 5, urgent_overtake_limit: 3, permission_timeout_ms: 7000 },
-    };
-    expect(computeBehaviourRelay(withFile, {})).toEqual(expected);
-    expect(computeBehaviourRelay(withFile, { [PERMISSION]: "" })).toEqual(expected);
-  });
-
-  it("relays nothing for a key whose variable is set, so the wrapper reads the variable", () => {
-    const expected = {
-      "claude-code": { folds_per_turn: 5, urgent_overtake_limit: 3 },
-    };
-    expect(computeBehaviourRelay(withFile, { [PERMISSION]: "9000" })).toEqual(expected);
-    // Whitespace counts as set: the runner never treats it as absent while
-    // the wrapper later reads the inherited copy.
-    expect(computeBehaviourRelay(withFile, { [PERMISSION]: " " })).toEqual(expected);
-  });
-
-  it("relays the file value of a scheduler key even when its retired variable is set", () => {
-    const fileOnly: RunnerConfig = { ...base, claude_code: { folds_per_turn: 4 } };
-    expect(
-      computeBehaviourRelay(fileOnly, { KAOIRO_CLAUDE_FOLDS_PER_TURN: "5" }),
-    ).toEqual({ "claude-code": { folds_per_turn: 4 } });
+    });
   });
 
   it("relays nothing without a file value, at startup", () => {
-    expect(computeBehaviourRelay(base, {})).toEqual({});
+    expect(computeBehaviourRelay(base)).toEqual({});
   });
 });
 
 describe("behaviourWarnings", () => {
-  const fileA: RunnerConfig = { ...base, permission_timeout_ms: 5000 };
-  const variables = { [PERMISSION]: "9000" };
+  const fileOn: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
+  const variables = { [HEARTBEATS]: "0" };
 
   it("warns once per variable about deprecation", () => {
-    const set = readSetVariables(base, variables);
-    const first = behaviourWarnings(base, set);
+    const first = behaviourWarnings(base, readSetVariables(base, variables));
     expect(first).toHaveLength(1);
     expect(first[0]).toContain(
-      `${PERMISSION} is deprecated; set "permission_timeout_ms"`,
+      `${HEARTBEATS} is deprecated; set "log_phoenix_heartbeats"`,
     );
   });
 
   it("warns that a file value is shadowed, at startup", () => {
-    const startup = behaviourWarnings(
-      fileA,
-      readSetVariables(fileA, variables),
-    );
+    const startup = behaviourWarnings(fileOn, readSetVariables(fileOn, variables));
     expect(startup).toHaveLength(2);
     expect(startup[1]).toContain(
-      `"permission_timeout_ms" in runner.config.json is shadowed by ${PERMISSION}`,
+      `"log_phoenix_heartbeats" in runner.config.json is shadowed by ${HEARTBEATS}`,
     );
   });
 
   it("does not warn about shadowing when the file equals the variable, or when unset", () => {
-    const equal: RunnerConfig = { ...base, permission_timeout_ms: 9000 };
     expect(
-      behaviourWarnings(equal, readSetVariables(equal, variables)).filter(line => line.includes("shadowed")),
+      behaviourWarnings(fileOn, readSetVariables(fileOn, { [HEARTBEATS]: "1" }))
+        .filter(line => line.includes("shadowed")),
     ).toEqual([]);
-    expect(
-      behaviourWarnings(fileA, readSetVariables(fileA, {})),
-    ).toEqual([]);
+    expect(behaviourWarnings(fileOn, readSetVariables(fileOn, {}))).toEqual([]);
   });
 });
 
@@ -226,7 +195,7 @@ describe("registry", () => {
       [null, "antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
       [null, "antigravity", "antigravity", "tool_timeout_ms"],
       [null, "antigravity", "antigravity", "epoch_idle_ms"],
-      ["KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "all", null, "permission_timeout_ms"],
+      [null, "all", null, "permission_timeout_ms"],
       [null, "codex", "codex", "approval_axis"],
       ["KAOIRO_RUNNER_SERVER_URL", "runner", null, "server_url"],
       ["KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "runner", null, "log_phoenix_heartbeats"],

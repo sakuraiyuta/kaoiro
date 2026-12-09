@@ -202,7 +202,7 @@ fail() {
 # runner/test/behaviour-docs.test.ts keeps these in step with that file.
 # carry: copied at start; the runner validates those with a row
 # in behaviour-settings.ts
-carry='KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
+carry='KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
 # paths: would make the shim read other settings than the default directory's
 paths='KAOIRO_RUNNER_(DIR|CONFIG|ENV)'
 # one strict grammar for the carried lines, used to copy AND to check
@@ -283,9 +283,8 @@ What the block fixes:
   random and never collides with a real host, and the server URL points at a
   closed local port, so nothing registers with the real server.
 - **Env.** The fixture env holds a dummy token and the production env
-  variables of every engine and of the runner itself that the runner still
-  reads, copied by name: `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` and
-  `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates each of them. One strict line grammar is
+  variables that the runner still reads, copied by name:
+  `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates it. One strict line grammar is
   used to copy and to check: `NAME=VALUE` (optionally after `export`), with
   `VALUE` limited to `[A-Za-z0-9._:/+-]*`, optionally inside one pair of
   matching quotes. A production line that names such a variable in any other form (a

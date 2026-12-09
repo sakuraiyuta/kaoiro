@@ -1,21 +1,16 @@
 // The runner's behaviour settings (issue #469): the one table that drives the
 // runner.config.json parse, the validation of the deprecated KAOIRO_* variable
-// that overrides each key, and the relay of file values to the wrapper.
-// A variable that is set is never copied into the wrapper
-// config: the runner relays nothing for that key, so the wrapper reads the
-// inherited variable through its own reader and the two sides cannot
-// disagree about whether it is set.
+// that still overrides a runner setting, and the relay of file values to the
+// wrapper. Wrappers read no behaviour variable (issue #1483), so the relay
+// depends on the file alone.
 
 import {
   CLAUDE_SCHEDULER_SETTINGS,
-  PERMISSION_TIMEOUT_ENV,
   TURN_WATCHDOG_MAX_DELAY_MS,
   TURN_WATCHDOG_MIN_ABORT_GRACE_MS,
   TURN_WATCHDOG_MIN_INACTIVITY_MS,
   claudeSchedulerRangeMessage,
-  isPermissionTimeoutEnvSet,
   parseClaudeSchedulerNumber,
-  parsePermissionTimeoutEnv,
 } from "@kaoiro/claude-code/settings";
 import type { EngineKind, WrapperConfig } from "@kaoiro/protocol";
 import { ConfigError } from "./config-error.js";
@@ -186,8 +181,6 @@ const PERMISSION_TIMEOUT_ROW: BehaviourRow = {
   key: "permission_timeout_ms",
   wrapperField: "permission_timeout_ms",
   engine: "all",
-  env: PERMISSION_TIMEOUT_ENV,
-  envIsSet: isPermissionTimeoutEnvSet,
   parseFile: (value) => {
     if (
       typeof value !== "number" ||
@@ -200,15 +193,6 @@ const PERMISSION_TIMEOUT_ROW: BehaviourRow = {
       );
     }
     return value;
-  },
-  parseEnv: (raw) => {
-    const parsed = parsePermissionTimeoutEnv(raw);
-    if (parsed === undefined) {
-      throw new ConfigError(
-        `${PERMISSION_TIMEOUT_ENV} must be an integer from 1 through ${TURN_WATCHDOG_MAX_DELAY_MS}`,
-      );
-    }
-    return parsed;
   },
 };
 
@@ -382,20 +366,15 @@ export function readSetVariables(
   return set;
 }
 
-/** Per-engine wrapper config fields to relay: the file value of every key
- *  whose variable is not set. */
+/** Per-engine wrapper config fields to relay: the file value of every key. */
 export type BehaviourRelay = Partial<
   Record<EngineKind, Partial<WrapperConfig>>
 >;
 
-export function computeBehaviourRelay(
-  config: RunnerConfig,
-  env: NodeJS.ProcessEnv,
-): BehaviourRelay {
+export function computeBehaviourRelay(config: RunnerConfig): BehaviourRelay {
   const relay: Record<string, Record<string, BehaviourValue>> = {};
   for (const row of BEHAVIOUR_ROWS) {
     if (row.engine === "runner" || row.wrapperField === undefined) continue;
-    if (row.env !== undefined && row.envIsSet!(env[row.env])) continue;
     const value = fileValue(config, row);
     if (value === undefined) continue;
     for (const engine of row.engine === "all" ? ALL_ENGINES : [row.engine]) {

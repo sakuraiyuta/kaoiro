@@ -18,11 +18,6 @@ import {
   parseClaudeSchedulerNumber,
 } from "./claude_scheduler.js";
 import {
-  PERMISSION_TIMEOUT_ENV,
-  isPermissionTimeoutEnvSet,
-  parsePermissionTimeoutEnv,
-} from "./permission_timeout.js";
-import {
   TURN_WATCHDOG_MAX_DELAY_MS,
   TURN_WATCHDOG_MIN_ABORT_GRACE_MS,
   TURN_WATCHDOG_MIN_INACTIVITY_MS,
@@ -283,9 +278,8 @@ export function parseConfig(
     config.transition_id = raw.transition_id;
   }
 
-  // permission_timeout_ms precedence (#60): explicit config wins (per-persona
-  // override) over the process-wide env var; both absent leaves it undefined,
-  // letting the broker fall back to the SDK default (no timeout, ADR-0022 F6).
+  // permission_timeout_ms: absent leaves it undefined, and each consumer
+  // applies its own default (ADR-0022 F6).
   if (raw.permission_timeout_ms !== undefined) {
     const timeout = raw.permission_timeout_ms;
     if (
@@ -299,17 +293,6 @@ export function parseConfig(
       );
     }
     config.permission_timeout_ms = timeout;
-  } else {
-    const envValue = process.env[PERMISSION_TIMEOUT_ENV];
-    if (isPermissionTimeoutEnvSet(envValue)) {
-      const parsed = parsePermissionTimeoutEnv(envValue);
-      if (parsed === undefined) {
-        throw new ConfigError(
-          `${PERMISSION_TIMEOUT_ENV} must be a positive integer`,
-        );
-      }
-      config.permission_timeout_ms = parsed;
-    }
   }
 
   // Runner-relayed timing values (issue #469). A directly launched

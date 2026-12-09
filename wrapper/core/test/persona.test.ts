@@ -601,7 +601,7 @@ describe("parseConfig", () => {
     }
   });
 
-  describe("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS env (#60)", () => {
+  describe("retired KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS (#60, #1483)", () => {
     const ENV_KEY = "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS";
 
     beforeEach(() => {
@@ -611,41 +611,18 @@ describe("parseConfig", () => {
       delete process.env[ENV_KEY];
     });
 
-    it("config が無ければ env を取り込む", () => {
-      process.env[ENV_KEY] = "5000";
-      expect(parseConfig({ ...valid })).toMatchObject({
-        permission_timeout_ms: 5000,
-      });
+    it("config が無ければ env があっても未設定のまま (各 consumer の既定)", () => {
+      for (const value of ["5000", "2147483648", "0", "abc", " "]) {
+        process.env[ENV_KEY] = value;
+        expect(parseConfig({ ...valid }), value).not.toHaveProperty("permission_timeout_ms");
+      }
     });
 
-    it("accepts the timer ceiling and rejects values above it", () => {
-      process.env[ENV_KEY] = "2147483647";
-      expect(parseConfig({ ...valid }).permission_timeout_ms).toBe(2_147_483_647);
-      process.env[ENV_KEY] = "2147483648";
-      expect(() => parseConfig({ ...valid })).toThrow(
-        "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS must be a positive integer",
-      );
-    });
-
-    it("config が明示されていれば env より優先する", () => {
+    it("config の値だけを使う", () => {
       process.env[ENV_KEY] = "5000";
       expect(
         parseConfig({ ...valid, permission_timeout_ms: 1234 }),
       ).toMatchObject({ permission_timeout_ms: 1234 });
-    });
-
-    it("env が空文字なら未設定扱い (broker は SDK デフォルト)", () => {
-      process.env[ENV_KEY] = "";
-      expect(parseConfig({ ...valid })).not.toHaveProperty(
-        "permission_timeout_ms",
-      );
-    });
-
-    it("env が不正値なら ConfigError", () => {
-      for (const bad of ["0", "-1", "1.5", "abc"]) {
-        process.env[ENV_KEY] = bad;
-        expect(() => parseConfig({ ...valid })).toThrow(ConfigError);
-      }
     });
   });
 
