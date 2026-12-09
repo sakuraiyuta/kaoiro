@@ -1,10 +1,10 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
-import { resolveTurnWatchdogSettings as grok } from "../src/settings.js";
 import { resolveTurnWatchdogSettings as muse } from "../../muse/src/settings.js";
 
+// Muse still reads its own variables through the shared reader; Grok's are
+// retired (issue #1483) and must not leak into Muse's reading either.
 describe.each([
-  ["GROK", "MUSE", grok],
   ["MUSE", "GROK", muse],
 ] as const)("%s watchdog settings", (engine, foreign, resolve) => {
   const inactivity = `KAOIRO_${engine}_TURN_WATCHDOG_INACTIVITY_MS`;

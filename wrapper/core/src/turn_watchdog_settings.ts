@@ -1,9 +1,7 @@
 // Shared pieces of the per-engine turn watchdog settings (issue #469): the
-// bounds, the digits-only environment grammar and the selection of
-// config field, then environment variable, then default. The three engines
-// keep their own variable names and defaults; the runner validates a set
-// variable by calling the engine's own reader, so grammar and bounds live
-// here once.
+// bounds, the digits-only environment grammar and the selection of config
+// field, then environment variable where an engine still reads one, then
+// default. Each engine keeps its own defaults.
 
 export const TURN_WATCHDOG_MIN_INACTIVITY_MS = 60_000;
 export const TURN_WATCHDOG_MIN_ABORT_GRACE_MS = 1;
@@ -56,25 +54,40 @@ export function resolveDigitsMs(
   };
 }
 
+/** config field (already validated by parseConfig), else the default. */
+export function resolveConfigMs(
+  configValue: number | undefined,
+  fallback: number,
+): ResolvedMs {
+  return configValue === undefined
+    ? { value: fallback, source: "default" }
+    : { value: configValue, source: "config" };
+}
+
+/** `names` null: the engine reads no variable, only the config field. */
 export function resolveStandardTurnWatchdogSettings(
   env: Readonly<Record<string, string | undefined>>,
   warn: (message: string) => void,
-  names: { inactivity: string; abortGrace: string },
+  names: { inactivity: string; abortGrace: string } | null,
   config?: {
     turn_watchdog_inactivity_ms?: number;
     turn_watchdog_abort_grace_ms?: number;
   },
 ) {
-  const inactivity = resolveDigitsMs(
-    env, names.inactivity, config?.turn_watchdog_inactivity_ms,
-    30 * 60_000, TURN_WATCHDOG_MIN_INACTIVITY_MS, TURN_WATCHDOG_MAX_DELAY_MS,
-  );
-  const abortGrace = resolveDigitsMs(
-    env, names.abortGrace, config?.turn_watchdog_abort_grace_ms,
-    3_000, TURN_WATCHDOG_MIN_ABORT_GRACE_MS, TURN_WATCHDOG_MAX_DELAY_MS,
-  );
+  const inactivity = names === null
+    ? resolveConfigMs(config?.turn_watchdog_inactivity_ms, 30 * 60_000)
+    : resolveDigitsMs(
+      env, names.inactivity, config?.turn_watchdog_inactivity_ms,
+      30 * 60_000, TURN_WATCHDOG_MIN_INACTIVITY_MS, TURN_WATCHDOG_MAX_DELAY_MS,
+    );
+  const abortGrace = names === null
+    ? resolveConfigMs(config?.turn_watchdog_abort_grace_ms, 3_000)
+    : resolveDigitsMs(
+      env, names.abortGrace, config?.turn_watchdog_abort_grace_ms,
+      3_000, TURN_WATCHDOG_MIN_ABORT_GRACE_MS, TURN_WATCHDOG_MAX_DELAY_MS,
+    );
   if (inactivity.value < 30 * 60_000) {
-    const name = inactivity.source === "config"
+    const name = inactivity.source === "config" || names === null
       ? "turn_watchdog_inactivity_ms"
       : names.inactivity;
     warn(

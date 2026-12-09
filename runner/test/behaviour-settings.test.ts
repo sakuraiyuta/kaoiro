@@ -33,7 +33,7 @@ const RETIRED_SCHEDULER_VARIABLES = [
 
 const PERMISSION = "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS";
 const HEARTBEATS = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
-const CODEX_INACTIVITY = "KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS";
+const ANTIGRAVITY_TOOL_TIMEOUT = "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS";
 const EVERY_ENGINE = ["claude-code", "codex", "antigravity", "grok", "muse"] as const;
 
 describe("claude_code block in runner.config.json", () => {
@@ -133,11 +133,11 @@ describe("readSetVariables", () => {
   it("does not read or validate the variable of a disabled engine", () => {
     const claudeOnly: RunnerConfig = { ...base, capabilities: ["claude-code"] };
     expect(
-      readSetVariables(claudeOnly, { [CODEX_INACTIVITY]: "abc" }),
+      readSetVariables(claudeOnly, { [ANTIGRAVITY_TOOL_TIMEOUT]: "abc" }),
     ).toEqual([]);
-    const codex: RunnerConfig = { ...base, capabilities: ["codex"] };
+    const antigravity: RunnerConfig = { ...base, capabilities: ["antigravity"] };
     expect(() =>
-      readSetVariables(codex, { [CODEX_INACTIVITY]: "abc" }),
+      readSetVariables(antigravity, { [ANTIGRAVITY_TOOL_TIMEOUT]: "abc" }),
     ).toThrow(ConfigError);
   });
 });
@@ -221,14 +221,14 @@ describe("registry", () => {
   it("lists the documented keys in table order, each tied to its engine and any variable still read", () => {
     expect(BEHAVIOUR_ROWS.map((r) => [r.env ?? null, r.engine, r.block ?? null, r.key])).toEqual([
       ...FILE_KEYS.map(([key]) => [null, "claude-code", "claude_code", key]),
-      ["KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS", "grok", "grok", "turn_watchdog_inactivity_ms"],
-      ["KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS", "grok", "grok", "turn_watchdog_abort_grace_ms"],
-      ["KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS", "claude-code", "claude_code", "turn_watchdog_inactivity_ms"],
-      ["KAOIRO_CLAUDE_TURN_WATCHDOG_ABORT_GRACE_MS", "claude-code", "claude_code", "turn_watchdog_abort_grace_ms"],
-      ["KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", "codex", "codex", "turn_watchdog_inactivity_ms"],
-      ["KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS", "codex", "codex", "turn_watchdog_abort_grace_ms"],
-      ["KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS", "antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
-      ["KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS", "antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
+      [null, "grok", "grok", "turn_watchdog_inactivity_ms"],
+      [null, "grok", "grok", "turn_watchdog_abort_grace_ms"],
+      [null, "claude-code", "claude_code", "turn_watchdog_inactivity_ms"],
+      [null, "claude-code", "claude_code", "turn_watchdog_abort_grace_ms"],
+      [null, "codex", "codex", "turn_watchdog_inactivity_ms"],
+      [null, "codex", "codex", "turn_watchdog_abort_grace_ms"],
+      [null, "antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
+      [null, "antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
       ["KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "antigravity", "antigravity", "tool_timeout_ms"],
       ["KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS", "antigravity", "antigravity", "epoch_idle_ms"],
       ["KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "all", null, "permission_timeout_ms"],

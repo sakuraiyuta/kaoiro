@@ -237,14 +237,6 @@ The runner warns when a variable hides a file value.
 
 | Variable | Config key | Precedence |
 | --- | --- | --- |
-| `KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS` | `grok.turn_watchdog_inactivity_ms` | variable > file > default |
-| `KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS` | `grok.turn_watchdog_abort_grace_ms` | variable > file > default |
-| `KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS` | `claude_code.turn_watchdog_inactivity_ms` | variable > file > default |
-| `KAOIRO_CLAUDE_TURN_WATCHDOG_ABORT_GRACE_MS` | `claude_code.turn_watchdog_abort_grace_ms` | variable > file > default |
-| `KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS` | `codex.turn_watchdog_inactivity_ms` | variable > file > default |
-| `KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS` | `codex.turn_watchdog_abort_grace_ms` | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS` | `antigravity.turn_watchdog_inactivity_ms` | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS` | `antigravity.turn_watchdog_abort_grace_ms` | variable > file > default |
 | `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS` | `antigravity.tool_timeout_ms` | variable > file > default |
 | `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS` | `antigravity.epoch_idle_ms` | variable > file |
 | `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | variable > file > default |
@@ -254,11 +246,16 @@ The runner warns when a variable hides a file value.
 
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
-ended the turn within `turn_watchdog_abort_grace_ms`. A variable for it is read
-with a digits-only grammar (`"1e3"` is rejected); the permission timeout
-variable uses `Number()` (`"1e3"` is accepted). Whitespace-only values are
-invalid for every numeric variable. What each Claude scheduler key controls is
-in [Wrapper configuration](wrapper.md).
+ended the turn within `turn_watchdog_abort_grace_ms`. The same values also
+bound other waits of the same engine: the inactivity value bounds the Claude
+wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
+idle session, and is shown in the Codex approval dialog; the abort grace bounds
+an Antigravity operator interrupt and Grok's close after its own cancel (at
+most 3 s). The Antigravity tool timeout variable is read with a digits-only
+grammar (`"1e3"` is rejected); the permission timeout variable uses `Number()`
+(`"1e3"` is accepted). Whitespace-only values are invalid for every numeric
+variable. What each Claude scheduler key controls is in
+[Wrapper configuration](wrapper.md).
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key
@@ -485,9 +482,7 @@ Add `grok` to capabilities to expose its launch catalog, which the runner
 reads at register time from a short-lived Grok `initialize` (see the
 [launch catalog](../engines/grok-acp.md#launch-catalog)). The `grok`
 block supports `turn_watchdog_inactivity_ms` and `turn_watchdog_abort_grace_ms`
-through the same behaviour registry; deprecated environment overrides are
-`KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS` and
-`KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS`. The Grok CLI must be on PATH.
+through the same behaviour registry. The Grok CLI must be on PATH.
 Session enumeration and the resume existence check run a short-lived Grok
 over ACP `session/list` (see the
 [Grok engine reference](../engines/grok-acp.md#cold-resume-and-session-discovery)).

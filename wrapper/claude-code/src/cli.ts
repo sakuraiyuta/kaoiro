@@ -203,7 +203,6 @@ export async function runClaudeCli(
   // Operational safety valve, deliberately wrapper-local rather than a
   // dashboard/server/runner configuration surface (issue #238).
   const resolvedWatchdog = resolveTurnWatchdogSettings(
-    process.env,
     (message) => writeRedactedStderr(message),
     config,
   );

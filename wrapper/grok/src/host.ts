@@ -298,7 +298,6 @@ export class GrokHost implements EngineAdapter {
     if (effort !== undefined)
       this.#pending.effort = { value: effort, source: effort_source ?? "config", operator: false };
     const resolved = resolveTurnWatchdogSettings(
-      options.env ?? process.env,
       writeRedactedStderr,
       options.config,
     );

@@ -388,10 +388,22 @@ afterAll(async () => {
   }
 });
 
+// Retired variables (issue #1483) are set in the runner's environment, which
+// every wrapper inherits, with values that differ from the file and from the
+// defaults. The file leaves codex.turn_watchdog_inactivity_ms out, so a
+// wrapper that still read the inherited variable would report it.
+const RETIRED_VARIABLES = {
+  KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS: "150000",
+  KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS: "240000",
+};
+
 describe("default composition (issue #469)", () => {
-  it(
-    "a config-only runner relays file settings that the real Claude, Codex and Antigravity wrappers' consumers report they received",
-    async () => {
+  it.each([
+    { name: "config only", retired: false },
+    { name: "retired variables set", retired: true },
+  ])(
+    "$name: the runner relays file settings that the real Claude, Codex and Antigravity wrappers' consumers report they received",
+    async ({ retired }) => {
       const root = mkdtempSync(join(tmpdir(), "ao-469-gate-"));
       const configPath = join(root, "runner.config.json");
       let output = "";
@@ -445,7 +457,7 @@ describe("default composition (issue #469)", () => {
               chatgpt_plan: "pro",
               backend: "app-server",
               approval_axis: true,
-              turn_watchdog_inactivity_ms: 90_000,
+              ...(retired ? {} : { turn_watchdog_inactivity_ms: 90_000 }),
               turn_watchdog_abort_grace_ms: 3000,
             },
             antigravity: {
@@ -458,8 +470,8 @@ describe("default composition (issue #469)", () => {
             },
           }),
         );
-        // No KAOIRO_* overrides; settings come from the config file.
-        // Limit Git transports so CLI plugin discovery cannot outlive shutdown
+        // No KAOIRO_* overrides in the "config only" case; settings come from
+        // the config file. Limit Git transports so CLI plugin discovery cannot outlive shutdown
         // while waiting on external network traffic.
         const started = spawn(
           process.execPath,
@@ -470,6 +482,7 @@ describe("default composition (issue #469)", () => {
               PATH: process.env.PATH ?? "",
               HOME: root,
               GIT_ALLOW_PROTOCOL: "file",
+              ...(retired ? RETIRED_VARIABLES : {}),
             },
             stdio: ["ignore", "pipe", "pipe"],
             detached: true,
@@ -504,31 +517,33 @@ describe("default composition (issue #469)", () => {
           const pid = requirePositiveSafePid(found[1]);
           if (pid > 1) wrapperPids.add(pid);
         }
-        expect(claude[2]).toBe(
-          "yield_claim_timeout_ms=1500 pending_receipt_root_timeout_ms=2500 " +
-            "urgent_overtake_limit=3 folds_per_turn=5 " +
-            "turn_watchdog_inactivity_ms=120000 turn_watchdog_abort_grace_ms=4000 " +
-            "permission_broker_timeout_ms=7000",
-        );
-        expect(codex[2]).toBe(
-          "turn_watchdog_inactivity_ms=90000 turn_watchdog_abort_grace_ms=3000 " +
-            "permission_broker_timeout_ms=7000 operator_steer=on approval_axis=on " +
-            "approval_deadline_ms=7000 approval_inactivity_limit_ms=90000",
-        );
-        // antigravity.epoch_idle_ms is accepted and ignored: set in the config
-        // above, reported on neither Antigravity line.
-        expect(antigravity[2]).toBe(
-          "turn_watchdog_inactivity_ms=80000 turn_watchdog_abort_grace_ms=5000 " +
-            "tool_timeout_ms=2000 host_abort_grace_ms=5000 " +
-            "permission_broker_timeout_ms=7000",
-        );
+        if (!retired) {
+          expect(claude[2]).toBe(
+            "yield_claim_timeout_ms=1500 pending_receipt_root_timeout_ms=2500 " +
+              "urgent_overtake_limit=3 folds_per_turn=5 " +
+              "turn_watchdog_inactivity_ms=120000 turn_watchdog_abort_grace_ms=4000 " +
+              "permission_broker_timeout_ms=7000",
+          );
+          expect(codex[2]).toBe(
+            "turn_watchdog_inactivity_ms=90000 turn_watchdog_abort_grace_ms=3000 " +
+              "permission_broker_timeout_ms=7000 operator_steer=on approval_axis=on " +
+              "approval_deadline_ms=7000 approval_inactivity_limit_ms=90000",
+          );
+          // antigravity.epoch_idle_ms is accepted and ignored: set in the config
+          // above, reported on neither Antigravity line.
+          expect(antigravity[2]).toBe(
+            "turn_watchdog_inactivity_ms=80000 turn_watchdog_abort_grace_ms=5000 " +
+              "tool_timeout_ms=2000 host_abort_grace_ms=5000 " +
+              "permission_broker_timeout_ms=7000",
+          );
 
-        // The flags are consumed by what each wrapper advertises at join: the
-        // echo that the real server acts on.
-        expect(endpoint.wrapperJoins.get("wrapper:gate.claude-code")?.inter_agent_delivery_modes)
-          .toEqual({ version: "v1", early: "fold", yield: "tool_boundary", stage_reports: true });
-        expect(endpoint.wrapperJoins.get("wrapper:gate.codex")?.operator_input_modes)
-          .toEqual({ version: "v1", early: "steer" });
+          // The flags are consumed by what each wrapper advertises at join: the
+          // echo that the real server acts on.
+          expect(endpoint.wrapperJoins.get("wrapper:gate.claude-code")?.inter_agent_delivery_modes)
+            .toEqual({ version: "v1", early: "fold", yield: "tool_boundary", stage_reports: true });
+          expect(endpoint.wrapperJoins.get("wrapper:gate.codex")?.operator_input_modes)
+            .toEqual({ version: "v1", early: "steer" });
+        }
 
         const claudeBehaviour = await lineFor(
           /\[kaoiro\] claude behaviour: pid=\d+ ([^\n]*)\n/,
@@ -541,9 +556,13 @@ describe("default composition (issue #469)", () => {
           "turn_watchdog_inactivity_ms=120000(config) turn_watchdog_abort_grace_ms=4000(config) " +
             "permission_timeout_ms=7000",
         );
+        // W1: Claude has the key in the file, so the file value wins over the
+        // retired variable. W2: Codex lacks it, so the default applies.
         expect(codexBehaviour[1]).toBe(
-          "turn_watchdog_inactivity_ms=90000(config) turn_watchdog_abort_grace_ms=3000(config) " +
-            "permission_timeout_ms=7000",
+          (retired
+            ? "turn_watchdog_inactivity_ms=1800000(default) "
+            : "turn_watchdog_inactivity_ms=90000(config) ") +
+            "turn_watchdog_abort_grace_ms=3000(config) permission_timeout_ms=7000",
         );
         expect(antigravityBehaviour[1]).toBe(
           "turn_watchdog_inactivity_ms=80000(config) turn_watchdog_abort_grace_ms=5000(config) " +
