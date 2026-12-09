@@ -176,20 +176,23 @@ never a tool-boundary interruption.
 
 ## Codex approval axis controls
 
-`KAOIRO_CODEX_APPROVAL_AXIS=1` in the Codex wrapper process environment
-makes approval a mutable axis for every Codex peer on the app-server
-backend; `KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS=momo,other` enables only the
-listed `persona.id` values. Both use `personaOptInSource`; only flag `1` enables globally. Otherwise a
-comma-separated list of exact persona IDs decides, with whitespace trimmed;
-an empty/invalid item invalidates the list. The default is off. An enabled wrapper
+`codex.approval_axis: true` in `runner.config.json` (the launch-file field
+`approval_axis` for a wrapper started by hand) makes approval a mutable axis
+for every Codex peer on the app-server backend;
+`KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS=momo,other` in the Codex wrapper process
+environment enables only the listed `persona.id` values. Both use
+`personaOptInSource`. Without the global opt-in, a comma-separated list of
+exact persona IDs decides, with whitespace trimmed; an empty/invalid item
+invalidates the list. The default is off. An enabled wrapper
 advertises `permission_switch_axes.approval` with `values: ["untrusted",
 "on-request", "never"]` (launch value and ceiling `never`) once permission
 sync is negotiated, writes the operator's selected approval into each
 `turn/start`, and routes command and file-change approval requests to the
 operator. Approvals have no deadline unless `permission_timeout_ms` is set.
-`codex.approval_axis: true` in `runner.config.json` is the same global opt-in as the
-variable `1`, and a set `KAOIRO_CODEX_APPROVAL_AXIS` wins over it. Config false is equivalent to absence and does not override a
-persona-list opt-in. These controls apply to app-server. The wrapper logs
+Config false is equivalent to absence and does not override a persona-list
+opt-in. The variable `KAOIRO_CODEX_APPROVAL_AXIS` is no longer read: `1` no
+longer opts in, and `0` no longer masks config true. These controls apply to
+app-server. The wrapper logs
 `codex: approval_axis=on|off` at startup. See
 [Codex app-server transport](../engines/codex-app-server.md#approval-requests-adr-0064)
 and [ADR-0064](../../adr/0064-codex-app-server-approval-requests.md).

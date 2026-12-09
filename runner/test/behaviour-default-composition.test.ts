@@ -391,10 +391,12 @@ afterAll(async () => {
 // Retired variables (issue #1483) are set in the runner's environment, which
 // every wrapper inherits, with values that differ from the file and from the
 // defaults. The file leaves codex.turn_watchdog_inactivity_ms out, so a
-// wrapper that still read the inherited variable would report it.
+// wrapper that still read the inherited variable would report it; the file's
+// codex.approval_axis true must win over the old variable's "0".
 const RETIRED_VARIABLES = {
   KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS: "150000",
   KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS: "240000",
+  KAOIRO_CODEX_APPROVAL_AXIS: "0",
 };
 
 describe("default composition (issue #469)", () => {
@@ -543,6 +545,9 @@ describe("default composition (issue #469)", () => {
             .toEqual({ version: "v1", early: "fold", yield: "tool_boundary", stage_reports: true });
           expect(endpoint.wrapperJoins.get("wrapper:gate.codex")?.operator_input_modes)
             .toEqual({ version: "v1", early: "steer" });
+        } else {
+          // W3: the flag the Codex wrapper used to read before the file.
+          expect(codex[2]).toContain(" approval_axis=on ");
         }
 
         const claudeBehaviour = await lineFor(

@@ -77,7 +77,7 @@ enabled = false
     vi.stubEnv("HOME", root);
     vi.stubEnv("CODEX_HOME", root);
     for (const name of ["KAOIRO_AGENT", "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID",
-      "KAOIRO_CODEX_APPROVAL_AXIS", "KAOIRO_CODEX_OPERATOR_STEER"]) vi.stubEnv(name, undefined);
+      "KAOIRO_CODEX_OPERATOR_STEER"]) vi.stubEnv(name, undefined);
     const inspector = new AppServerRpc();
     try {
       await inspector.request("initialize", { clientInfo: { name: "marker-hook-trust", version: "0" }, capabilities: { experimentalApi: true } }).result;
