@@ -180,7 +180,7 @@
       <article class="feature split" id="usage">
         <div class="feature-copy">
           <h3>余力を見て、次の一手を決める</h3>
-          <p class="feature-main">コンテキスト使用率は、モデルが一度に扱える情報量のうち、そのセッションが使っている割合です。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/antigravity-events.md#models-effort-usage-rate-limits">Antigravity に個人アカウントでサインイン</a>すると、選んだモデルの系列で取得できた利用枠 (5 時間・7 日間) ごとに、使用率とリセット時刻が別のゲージに出ます。他の認証方式では、このゲージに値は出ません。</p>
+          <p class="feature-main">コンテキストの使用量は、モデルが一度に扱える情報量のうち、セッションがどれだけ使っているかを示します。別のゲージには、サービス利用枠の使用率とリセット時刻が出ます。どちらも、エンジンが値を報告したときに表示されます。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/antigravity-events.md#models-effort-usage-rate-limits">Antigravity の個人サインイン (英語)</a>では、選んだモデルの系列で取得できた利用枠 (5 時間・7 日間) ごとに、使用率とリセット時刻が利用枠のゲージに出ます。他の認証方式では、このゲージに値は出ません。</p>
           <p class="feature-support">次の仕事を誰に頼むか、どの相手を新しいセッションに切り替えるかを、数字を見て決められます。枠に余裕のある相手へ、仕事を回せます。</p>
         </div>
         <figure class="feature-media shot">
@@ -473,7 +473,7 @@
       <article class="feature card" id="sessions">
         <div class="feature-copy">
           <h3>止める、続ける、新しく始める</h3>
-          <p class="feature-main">エージェントは、止めたあとも画面の「エージェントを復帰」から、同じ名前と顔のまま戻せます。対応しているエンジンでは、以前のセッション (一続きの作業) を選んで再開することも、リセットして新しい文脈から始めることもできます。Antigravity では、モデルと権限の設定を確認して保存したあと、New と Clear のどちらでも新しいセッションを始められます。Clear では直前のセッションが画面の履歴からも消えます。</p>
+          <p class="feature-main">エージェントは、止めたあとも画面の「エージェントを復帰」から、同じ名前と顔のまま戻せます。対応しているエンジンでは、以前のセッション (一続きの作業) を選んで再開することも、リセットして新しい文脈から始めることもできます。Antigravity では、モデルが確認され、現在の権限設定が保存済みの設定と一致すると、New と Clear のどちらでも新しいセッションを始められます。Clear では直前のセッションが画面の履歴からも消えます。</p>
           <p class="feature-support"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md#session-reset">Muse のリセット</a>には new と clear があり、どちらも新しいセッションを始めます。再開時には利用者とアシスタントのテキストを直近 200 件まで表示できます。画像とコンテキスト圧縮前の履歴は復元しません。</p>
         </div>
         <figure class="feature-media shot">
