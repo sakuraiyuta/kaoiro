@@ -2,6 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { createTestHost, FakeAgy, type TestHost } from "./acp_fake.js";
 import { USAGE_FAILURE_SPACING_MS, USAGE_SUCCESS_SPACING_MS, type UsageChild } from "../src/usage_reader.js";
@@ -222,7 +223,7 @@ describe("AntigravityHost usage read", () => {
     await s.test.host.setModel("claude-sonnet-5-5-low");
     await s.test.host.send("two", undefined, undefined, "t2");
     await prompted(s, 2);
-    await waitFor(() => JSON.stringify(s.rateLimits()) === JSON.stringify(THIRD_PARTY), () => s.rateLimits());
+    await waitFor(() => isDeepStrictEqual(s.rateLimits(), THIRD_PARTY), () => s.rateLimits());
     expect(s.spawns).toHaveLength(1);
   });
 
@@ -237,7 +238,7 @@ describe("AntigravityHost usage read", () => {
     await s.test.host.setModel("");
     await s.test.host.send("one", undefined, undefined, "t1");
     await prompted(s);
-    await waitFor(() => JSON.stringify(s.rateLimits()) === JSON.stringify(THIRD_PARTY), () => s.rateLimits());
+    await waitFor(() => isDeepStrictEqual(s.rateLimits(), THIRD_PARTY), () => s.rateLimits());
   });
 
   it("reads again after a turn only once the spacing has passed", async () => {
