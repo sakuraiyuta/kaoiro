@@ -244,11 +244,11 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
   it("selects the config field, then the default, with sources", () => {
     const quiet = () => {};
     expect(resolveTurnWatchdogSettings(quiet)).toMatchObject({
-      settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+      settings: { inactivityMs: 1_800_000, abortGraceMs: 60_000 },
       sources: { inactivityMs: "default", abortGraceMs: "default" },
     });
     expect(resolveTurnWatchdogSettings(quiet, { turn_watchdog_inactivity_ms: 7_200_000 })).toMatchObject({
-      settings: { inactivityMs: 7_200_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+      settings: { inactivityMs: 7_200_000, abortGraceMs: 60_000 },
       sources: { inactivityMs: "config", abortGraceMs: "default" },
     });
   });
@@ -270,15 +270,24 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
   });
 
   it("does not read the retired variables, even when they are set or invalid", () => {
-    for (const [inactivity, grace, tool] of [["3600000", "5000", "5000"], [" ", "1e3", "999"]]) {
-      vi.stubEnv(INACTIVITY_VARIABLE, inactivity);
-      vi.stubEnv(GRACE_VARIABLE, grace);
-      vi.stubEnv(TOOL_TIMEOUT_VARIABLE, tool);
-      expect(resolveTurnWatchdogSettings(() => {})).toMatchObject({
+    // Each variable alone, then all three: a reader keyed on another one's
+    // absence would pass an all-set case only.
+    for (const vars of [
+      { [INACTIVITY_VARIABLE]: "3600000" },
+      { [GRACE_VARIABLE]: "5000" },
+      { [TOOL_TIMEOUT_VARIABLE]: "5000" },
+      { [INACTIVITY_VARIABLE]: " " },
+      { [GRACE_VARIABLE]: "1e3" },
+      { [TOOL_TIMEOUT_VARIABLE]: "999" },
+      { [INACTIVITY_VARIABLE]: "3600000", [GRACE_VARIABLE]: "5000", [TOOL_TIMEOUT_VARIABLE]: "5000" },
+    ]) {
+      vi.unstubAllEnvs();
+      for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
+      expect(resolveTurnWatchdogSettings(() => {}), JSON.stringify(vars)).toMatchObject({
         settings: {
           inactivityMs: 1_800_000,
-          abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
-          toolTimeoutMs: DEFAULT_TOOL_TIMEOUT_MS,
+          abortGraceMs: 60_000,
+          toolTimeoutMs: 600_000,
         },
         sources: { inactivityMs: "default", abortGraceMs: "default", toolTimeoutMs: "default" },
       });

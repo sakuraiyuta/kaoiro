@@ -43,12 +43,23 @@ it("retains the sources of effective watchdog settings", () => {
 });
 
 it("does not read the retired Grok variables or Muse's, even when they are set or invalid", () => {
-  for (const [inactivity, grace] of [["120000", "2000"], [" ", "1e3"]]) {
-    for (const engine of ["GROK", "MUSE"]) {
-      vi.stubEnv(`KAOIRO_${engine}_TURN_WATCHDOG_INACTIVITY_MS`, inactivity);
-      vi.stubEnv(`KAOIRO_${engine}_TURN_WATCHDOG_ABORT_GRACE_MS`, grace);
-    }
-    expect(resolveTurnWatchdogSettings(vi.fn())).toEqual({
+  // Grok's own pair, Muse's pair and each variable alone, the other unset;
+  // then everything at once.
+  const pairs = (engine: string, inactivity: string, grace: string) => [
+    { [`KAOIRO_${engine}_TURN_WATCHDOG_INACTIVITY_MS`]: inactivity,
+      [`KAOIRO_${engine}_TURN_WATCHDOG_ABORT_GRACE_MS`]: grace },
+    { [`KAOIRO_${engine}_TURN_WATCHDOG_INACTIVITY_MS`]: inactivity },
+    { [`KAOIRO_${engine}_TURN_WATCHDOG_ABORT_GRACE_MS`]: grace },
+  ];
+  const cases = [
+    ...pairs("GROK", "120000", "2000"), ...pairs("GROK", " ", "1e3"),
+    ...pairs("MUSE", "120000", "2000"), ...pairs("MUSE", " ", "1e3"),
+    { ...pairs("GROK", "120000", "2000")[0], ...pairs("MUSE", "60000", "1")[0] },
+  ];
+  for (const vars of cases) {
+    vi.unstubAllEnvs();
+    for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
+    expect(resolveTurnWatchdogSettings(vi.fn()), JSON.stringify(vars)).toEqual({
       settings: { inactivityMs: 1_800_000, abortGraceMs: 3_000 },
       sources: { inactivityMs: "default", abortGraceMs: "default" },
     });
