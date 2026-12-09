@@ -54,5 +54,5 @@ and use it to bring this open question to a decision.
 
 - [ ] Decision recorded in `adr/NNNN-persona-voice-distinctiveness.md`
 - [ ] If making it strict, promote Constraints from SHOULD → MUST in
-      `../specs/persona-personality-injection.md` and add the validation method
+      `../architecture/personality-injection.md` and add the validation method
 - [ ] This file moved to ADR or deleted

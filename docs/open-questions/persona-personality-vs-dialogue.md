@@ -54,5 +54,5 @@ nothing at this time.
 - [ ] Decision recorded in `adr/NNNN-persona-personality-vs-dialogue.md`
       or integrated into the dialogue-bubble UI spec
 - [ ] Add the integration policy with the dialogue-bubble UI to the "Scope"
-      section of Spec `../specs/persona-personality-injection.md`
+      section of Spec `../architecture/personality-injection.md`
 - [ ] This file moved to ADR or deleted

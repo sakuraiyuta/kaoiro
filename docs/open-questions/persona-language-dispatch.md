@@ -56,6 +56,6 @@ only loading the language field in phase-0.
 ## Actions upon resolution
 
 - [ ] Decision recorded in `adr/NNNN-persona-language-dispatch.md`
-- [ ] Update the "Data model" and "Constraints" sections of Spec `../specs/persona-personality-injection.md`
+- [ ] Update the "Data model" and "Constraints" sections of Spec `../architecture/personality-injection.md`
 - [ ] Detail the phase-1 tasks in `../plans/persona-personality-injection.md`
 - [ ] This file moved to ADR or deleted

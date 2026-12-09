@@ -51,5 +51,5 @@ Reserve how to handle this scope expansion in the future.
 ## Actions upon resolution
 
 - [ ] Decision recorded in `adr/NNNN-persona-behavioral-prompt.md`
-- [ ] If expanding, update the "Scope" section of `../specs/persona-personality-injection.md`
+- [ ] If expanding, update the "Scope" section of `../architecture/personality-injection.md`
 - [ ] This file moved to ADR or deleted
