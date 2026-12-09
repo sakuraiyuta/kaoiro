@@ -2622,16 +2622,14 @@ export interface SpawnResult {
  *  closed tombstone reports `tokens` as `null` (dropped server-side at
  *  close), while `startedAt` is RETAINED across close (director decision
  *  A, issue #276 review follow-up) so a closed row still shows when it
- *  started. `startedAt` stays nullable in this type only for a server
- *  reply that omits it (legacy/defensive fallback), not because the
- *  conversation is closed. */
+ *  started. */
 export interface ConversationSummary {
   conversationId: string;
   participants: string[];
   turns: number;
   tokens: number | null;
   status: "open" | "closed";
-  startedAt: string | null;
+  startedAt: string;
 }
 
 export type ConversationList = ConversationSummary[] & { incomplete: boolean };
@@ -4195,11 +4193,10 @@ function parseLaunchDefaults(raw: unknown): Record<string, string> {
 
 /** Defensive parse of the list_conversations reply (issue #276):
  *  fail-closed per entry — a malformed entry is dropped, not the whole
- *  list. `tokens` is nullable on the wire (dropped server-side on
- *  close); `started_at` is nullable only as a legacy/defensive fallback
- *  -- a closed tombstone itself still carries its real value (director
- *  decision A). `null` passes through as-is for both; anything else
- *  non-numeric/non-string is treated as absent. */
+ *  list. `started_at` is required like the other fields; a closed
+ *  tombstone still carries its real value (director decision A).
+ *  `tokens` is nullable on the wire (dropped server-side on close);
+ *  anything non-numeric there is treated as absent. */
 function parseConversationList(raw: unknown): ConversationSummary[] {
   if (!Array.isArray(raw)) return [];
   const out: ConversationSummary[] = [];
@@ -4211,7 +4208,8 @@ function parseConversationList(raw: unknown): ConversationSummary[] {
       !Array.isArray(p.participants) ||
       !p.participants.every((v) => typeof v === "string") ||
       typeof p.turns !== "number" ||
-      (p.status !== "open" && p.status !== "closed")
+      (p.status !== "open" && p.status !== "closed") ||
+      typeof p.started_at !== "string"
     ) {
       continue;
     }
@@ -4221,7 +4219,7 @@ function parseConversationList(raw: unknown): ConversationSummary[] {
       turns: p.turns,
       tokens: typeof p.tokens === "number" ? p.tokens : null,
       status: p.status,
-      startedAt: typeof p.started_at === "string" ? p.started_at : null,
+      startedAt: p.started_at,
     });
   }
   return out;

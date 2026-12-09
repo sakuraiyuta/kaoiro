@@ -608,10 +608,9 @@
 
   // MM/DD HH:MM in the browser's locale (issue #276 review follow-up —
   // a row previously showed no start time at all). Mirrors
-  // AgentDetail.svelte's formatTime/fmtReset pattern: invalid or
-  // missing timestamps render as "" rather than "Invalid Date".
-  function formatStartedAt(iso: string | null): string {
-    if (iso === null) return "";
+  // AgentDetail.svelte's formatTime/fmtReset pattern: an unparseable
+  // timestamp renders as "" rather than "Invalid Date".
+  function formatStartedAt(iso: string): string {
     const at = new Date(iso);
     if (Number.isNaN(at.getTime())) return "";
     return at.toLocaleString([], {

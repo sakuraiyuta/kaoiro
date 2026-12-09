@@ -85,8 +85,9 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   // -- null になるのは tokens だけで、started_at は open のときと同じ
   // ISO 文字列が乗ってくる。closed fixture に started_at: null を使うと
   // 「closed だから null」という実態と逆の前提を fixture に埋め込んで
-  // しまう(こはく review follow-up, ふじ round2 B1)。started_at: null の
-  // ケースは legacy/defensive fallback として下の別テストへ分離する。
+  // しまう(こはく review follow-up, ふじ round2 B1)。
+  // An entry without a string started_at is malformed; the test below pins
+  // that it is dropped.
   it("server の snake_case reply を open/closed(started_at は closed でも保持)・nullable な tokens ごと変換する", async () => {
     RespondingWebSocket.nextResponse = {
       conversations: [
@@ -170,11 +171,9 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
     expect((await pending).incomplete).toBe(true);
   });
 
-  // started_at: null は「closed だから」ではなく、サーバが値を欠く
-  // legacy/defensive fallback のケースとして単独で pin する。status は
-  // open/closed どちらでも意味は同じ(値が来なかっただけ)なので open で
-  // 代表させる。
-  it("started_at が欠測 (null) の reply は startedAt を null のまま通す (legacy/defensive fallback)", async () => {
+  // started_at is required like the other fields: null, a missing key, or
+  // a non-string drops the entry instead of showing it without a time.
+  it("drops an entry whose started_at is not a string and keeps the valid one", async () => {
     RespondingWebSocket.nextResponse = {
       conversations: [
         {
@@ -183,7 +182,30 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "open",
+          started_at: "2026-08-29T00:00:00Z",
+        },
+        {
+          conversation_id: "null-start",
+          participants: ["a", "b"],
+          turns: 1,
+          tokens: null,
+          status: "closed",
           started_at: null,
+        },
+        {
+          conversation_id: "missing-start",
+          participants: ["a", "b"],
+          turns: 1,
+          tokens: null,
+          status: "closed",
+        },
+        {
+          conversation_id: "number-start",
+          participants: ["a", "b"],
+          turns: 1,
+          tokens: 10,
+          status: "open",
+          started_at: 1756425600000,
         },
       ],
     };
@@ -211,7 +233,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
   });
@@ -225,7 +247,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "open",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
         // conversation_id が数値
         {
@@ -234,7 +256,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "open",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
         // status が open/closed のどちらでもない
         {
@@ -243,7 +265,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "archived",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
         // participants が配列でない
         {
@@ -252,7 +274,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "open",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
         // turns が数値でない
         {
@@ -261,7 +283,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: "3",
           tokens: 10,
           status: "open",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
         // participants は配列だが要素に非 string を含む (advisory,
         // ふじ round2: .every((v) => typeof v === "string") 分岐が
@@ -272,7 +294,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
           turns: 1,
           tokens: 10,
           status: "open",
-          started_at: null,
+          started_at: "2026-08-29T00:00:00Z",
         },
       ],
     };

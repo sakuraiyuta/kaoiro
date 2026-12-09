@@ -52,7 +52,7 @@ function makeConnection(): KaoiroConnection {
             turns: 1,
             tokens: null,
             status: "open",
-            startedAt: null,
+            startedAt: "2026-08-29T00:00:00Z",
           },
         ],
         { incomplete: false },
