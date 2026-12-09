@@ -55,9 +55,11 @@ or a new wrapper, and review new adapters against it.
 - When an item cannot be reported at startup, the engine's reference page
   states why and when it is first reported (for example, context usage that
   the engine only reports during a turn).
-- Known gaps (2026-12-03): no engine reports context usage before the first
-  turn; Antigravity reports neither rate limits
-  ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)) nor context
+- Known gaps (2026-12-09): no engine reports context usage before the first
+  turn; Antigravity reports rate limits only for a personal sign-in launch
+  ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)), and for a peer
+  on the account default only after its first turn
+  ([events reference](antigravity-events.md)); it does not report context
   usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)).
 
 ## SIGTERM handling and process-termination timing

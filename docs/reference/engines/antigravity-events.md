@@ -396,8 +396,32 @@ This engine applies a switch by starting the next generation with it:
   fallback snapshot lists 15 slugs and the account default
   (`wrapper/antigravity/src/catalog.ts`). The wrapper accepts any value the
   server forwards; `agy` decides.
-- The host publishes no `rate_limits` and runs no usage probe. A
-  `usage_update` is a control update and is not projected. How `agy` reports
+- `rate_limits` is published only when the runner relays
+  `antigravity_usage_read`, which it does for `antigravity.auth:
+  personal-sign-in` ([ADR-0081](../../adr/0081-antigravity-usage-read.md),
+  [wrapper configuration](../configuration/wrapper.md)); otherwise the host
+  publishes none and starts no usage read. The host runs `agy usage --json` in
+  a background child and maps the buckets of the model's own family onto
+  `five_hour` and `seven_day` ([mapping contract](../../evidence/antigravity/usage-rate-limits.md#mapping-contract)).
+  - When: once when the host is built and after each turn ends; the first
+    input never waits for a read. One read runs at a time, at least 10 minutes
+    after a success and 30 minutes after a failure. A read ends after 20
+    seconds, and its output is capped at 64 KiB. It runs no model turn.
+  - First report: a peer launched with a model, or on a host whose environment
+    sets `KAOIRO_ANTIGRAVITY_DEFAULT_MODEL`, reports as soon as the first read
+    ends. A peer on the account default reports after its first turn starts:
+    `agy acp` and `session/new` start per input, so the model is unknown until
+    `agy` reports it, and `rate_limits` is absent until then.
+  - Failure: a failed read keeps the last windows for up to 60 minutes after
+    the last success and then drops them. An output shape the reader does not
+    understand drops them at once. The host logs only a reason word (`timeout`,
+    `exit`, `size` or `shape`) when reads change from working to failing, never
+    what the child printed.
+  - Cost per read: one `agy` process for about 4 seconds (about 240 MB), one
+    log file of about 14 KB that `agy` does not rotate, and one request to the
+    vendor ([measurements](../../evidence/antigravity/agy-1.5.27-usage-read-2026-12-09.md)).
+
+  A `usage_update` is a control update and is not projected. How `agy` reports
   a rate limit over ACP is not measured, so nothing is classified as one: a
   JSON-RPC error, during the start or as the prompt's answer, reaches the
   operator as `error_detail` and a peer as `api_error`, also when its message

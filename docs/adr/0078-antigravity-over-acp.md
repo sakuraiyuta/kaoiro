@@ -117,4 +117,6 @@ settled the shape of the host:
 
 The [personal sign-in amendment to ADR-0077](0077-antigravity-authentication.md#amendment-2026-12-01)
 also uses this ACP lifecycle. It neither restores the usage gauge nor
-changes the hook check before each turn.
+changes the hook check before each turn. The usage read added later for
+personal sign-in launches is a separate background child, not the removed
+probe ([ADR-0081](0081-antigravity-usage-read.md)).
