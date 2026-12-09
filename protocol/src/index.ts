@@ -1607,8 +1607,9 @@ export interface RunnerRegister<Id extends EngineId = EngineId> {
   allowed_personas?: string[];
   blocked_personas?: string[];
   cwd_allowlist: string[];
-  /** Engine IDs offered by this host. The server normalizes the legacy
-   *  capability alias "claude" to "claude-code". */
+  /** Engine IDs offered by this host. The server rejects the pre-rename
+   *  value "claude" with invalid_capabilities; the runner renames a
+   *  configured "claude" to "claude-code" before sending. */
   capabilities?: string[];
   /** Launch catalog per engine (ADR-0032 F4bc): the models (and their
    *  effort levels) the dashboard offers in the engine -> model -> effort
