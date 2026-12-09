@@ -4220,6 +4220,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert_reply ref, :ok, reply
       stamp = stamp_of(reply)
       stamped = with_stamp(env, stamp, reply)
+      delivered = Map.put(stamped, "delivery_seq", 1)
 
       assert_broadcast "envelope", ^stamped
       # ルーティング先(wrapper:<to>)にも stamp 付きで届く (受信側 wrapper が
@@ -4227,7 +4228,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert_received %Phoenix.Socket.Broadcast{
         topic: "wrapper:" <> ^to_id,
         event: "envelope",
-        payload: ^stamped
+        payload: ^delivered
       }
 
       # inter_agent_message は state_change ではないので AgentStates の latest
@@ -6213,13 +6214,14 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       ref = push(from_socket, "envelope", env)
       assert_reply ref, :ok, reply
       stamped = with_stamp(env, stamp_of(reply), reply)
+      delivered = Map.put(stamped, "delivery_seq", 1)
 
-      # server は error の意味を解釈せず、構造検証のみで素通しする
-      # (ingress stamp の付与だけが server 側の追記)。
+      # server は error の意味を解釈せず、構造検証のみで素通しする。
+      # 配送先には ingress stamp と配送シーケンスを付ける。
       assert_receive %Phoenix.Socket.Broadcast{
                        topic: "wrapper:" <> ^to_id,
                        event: "envelope",
-                       payload: ^stamped
+                       payload: ^delivered
                      },
                      TestTimeouts.out_of_band()
     end
