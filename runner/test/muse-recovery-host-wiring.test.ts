@@ -7,6 +7,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeLauncher } from "../src/spawn.js";
 import { Supervisor } from "../src/supervisor.js";
 
+// A child writeFileSync is visible before its bytes form one JSON value.
+function readCompleteJson(path: string): Promise<any> {
+  return vi.waitFor(
+    () => JSON.parse(readFileSync(path, "utf8")),
+    { timeout: 10_000 },
+  );
+}
+
 let settingsRoot: string;
 beforeEach(() => {
   settingsRoot = mkdtempSync(join(tmpdir(), "muse-runner-settings-"));
@@ -65,8 +73,7 @@ it.each([
         ...(effort ? { effort, effort_source: "launch" } : {}),
       } } : (effort ? { effort } : {})) });
     const output = operation === "resume" ? result : ready;
-    await vi.waitFor(() => expect(existsSync(output)).toBe(true), { timeout: 10_000 });
-    expect(JSON.parse(readFileSync(output, "utf8"))).toMatchObject({ warnings });
+    expect(await readCompleteJson(output)).toMatchObject({ warnings });
     expect(results).toContainEqual(expect.objectContaining({ ok: true }));
     const args = JSON.parse(readFileSync(launch, "utf8")).args as string[];
     expectPersonaArgs(args, "persona");
@@ -115,8 +122,7 @@ it.each([" ", "x".repeat(257)])(
       supervisor.handleSwitchSession({ agent_id: "fixture.muse",
         resume_session_id: "fixture-session", request_id: "switch-effort",
         resume_snapshot: { effort, effort_source: "config" } });
-      await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
-      expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({
+      expect(await readCompleteJson(result)).toMatchObject({
         resume: "fixture-session", warnings: 0, mode: { id: "promptUnmatched" },
       });
       expect(results).not.toContainEqual(expect.objectContaining({ ok: false }));
@@ -188,8 +194,7 @@ it(
     try {
       supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
         persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
-      await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
-      const resumed = JSON.parse(readFileSync(result, "utf8"));
+      const resumed = await readCompleteJson(result);
       expect(resumed).toMatchObject({ resume: "fixture-session",
         mode: { id: "promptUnmatched" }, initial: null });
       const sent = readFileSync(prompts, "utf8");
@@ -226,8 +231,7 @@ it.each(["none", "before-response", "before-checkpoint"])(
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
       persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine: "muse" });
-    await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
-    expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({
+    expect(await readCompleteJson(result)).toEqual({
       resume: "fixture-session", delivered: false,
       checkpoint: expect.objectContaining({ state: "live",
         session_id: "fixture-session", muse_persona_delivered: false }),

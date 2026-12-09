@@ -1,5 +1,5 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,14 @@ import { expect, it, vi } from "vitest";
 import { makeLauncher } from "../src/spawn.js";
 import { computeBehaviourRelay } from "../src/behaviour-settings.js";
 import { Supervisor } from "../src/supervisor.js";
+
+// A child writeFileSync is visible before its bytes form one JSON value.
+function readCompleteJson(path: string): Promise<any> {
+  return vi.waitFor(
+    () => JSON.parse(readFileSync(path, "utf8")),
+    { timeout: 10_000 },
+  );
+}
 
 it.each(["candidate", "live"])(
   "reads a real %s checkpoint into the next Muse launch file", async (kind) => {
@@ -28,8 +36,7 @@ it.each(["candidate", "live"])(
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",
       persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root,
       engine: "muse", initial_prompt: "first" });
-    await vi.waitFor(() => expect(existsSync(result)).toBe(true), { timeout: 10_000 });
-    const config = JSON.parse(readFileSync(result, "utf8"));
+    const config = await readCompleteJson(result);
     expect(config).toMatchObject({ resume_session_id: "fixture-session",
       permission_timeout_ms: 5000 });
     if (kind === "candidate") expect(config.recovery_resume_kind).toBe("candidate");
