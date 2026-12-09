@@ -3460,12 +3460,37 @@ describe("applyProjectionEpoch", () => {
     ]);
   });
 
-  it("epoch absent (旧 server) は従来動作へ fallback し、保持 epoch を変えない", () => {
-    const local = log("a", "2026-08-08T00:00:02Z", "local");
+  it("with an epoch held, a push without a valid epoch discards the baseline and keeps the held epoch", () => {
+    const old = log("a", "2026-08-08T00:00:00Z", "baseline only");
+    const live = log("a", "2026-08-08T00:00:02Z", "live since join");
+    const history = log("a", "2026-08-08T00:00:01Z", "history");
 
     const result = applyProjectionEpoch({
       ...base,
       previousEpoch: "epoch-1",
+      incomingEpoch: undefined,
+      previousWatermarks: { a: "2026-01-01T00:00:00Z", gone: "2026-01-01T00:00:00Z" },
+      incomingWatermarks: { a: "2026-08-08T00:00:00Z" },
+      histories: { a: [history] },
+      baseline: { a: [old, live] },
+      sinceJoin: { a: [live] },
+    });
+
+    expect(result.discarded).toBe(true);
+    expect(result.epoch).toBe("epoch-1");
+    expect(result.logs.a?.map((e) => e.payload?.text)).toEqual([
+      "history",
+      "live since join",
+    ]);
+    expect(result.clearWatermarks).toEqual({ a: "2026-08-08T00:00:00Z" });
+  });
+
+  it("without an epoch held, a push without a valid epoch merges and holds none", () => {
+    const local = log("a", "2026-08-08T00:00:02Z", "local");
+
+    const result = applyProjectionEpoch({
+      ...base,
+      previousEpoch: null,
       incomingEpoch: undefined,
       histories: {},
       baseline: { a: [local] },
@@ -3473,7 +3498,7 @@ describe("applyProjectionEpoch", () => {
     });
 
     expect(result.discarded).toBe(false);
-    expect(result.epoch).toBe("epoch-1");
+    expect(result.epoch).toBeNull();
     expect(result.logs.a?.map((e) => e.payload?.text)).toEqual(["local"]);
   });
 
@@ -3537,7 +3562,7 @@ describe("parseHistoryPayload — projection_epoch (ADR-0051 D4)", () => {
     expect(parsed.projectionEpoch).toBe("epoch-1");
   });
 
-  it("欠落 / 空 / 非文字列は undefined = legacy server 扱い", () => {
+  it("欠落 / 空 / 非文字列は undefined (有効な epoch なし)", () => {
     expect(parseHistoryPayload({ agents: {} }).projectionEpoch).toBeUndefined();
     expect(
       parseHistoryPayload({ agents: {}, projection_epoch: "" }).projectionEpoch,

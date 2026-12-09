@@ -434,8 +434,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       # `projection_epoch` (ADR-0051 D4) identifies THIS projection's
       # lifetime. A tab that reconnects across a server restart sees a
       # different value and discards the baseline it would otherwise
-      # merge into — the ghost-log fix. Absent on a legacy server, where
-      # the client keeps its old merge behaviour.
+      # merge into — the ghost-log fix.
       push_versioned(socket, "history", history_payload())
 
       push_versioned(

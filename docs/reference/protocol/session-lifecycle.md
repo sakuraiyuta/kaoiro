@@ -117,7 +117,10 @@ The direct read is required because the SDK does not re-yield prior history into
   assigned at AgentStates initialization. On mismatch, the client discards its old baseline
   (display logs, clearWatermarks, replay markers, unread state) and merges only authoritative
   history with live envelopes received on this connection. Matching epochs retain the old
-  merge; absent (old server) falls back to legacy behavior ([ADR-0051](../../adr/0051-history-restart-resilience.md) D4).
+  merge. A tab that already holds an epoch treats a push without a valid epoch (absent, empty
+  or not a string) as a mismatch, and keeps the epoch it holds. A tab that holds no epoch yet
+  (the first push of a page load, or only pushes without a valid epoch since) merges
+  ([ADR-0051](../../adr/0051-history-restart-resilience.md) D4).
   The live-buffer window runs only from each connection-generation join until that connection's
   first `history` push. Each new join drops the prior buffer and replay marker; live envelopes
   after the window closes are not buffered, preventing disconnected rows from reappearing on
@@ -182,14 +185,14 @@ the `reset_session` command shape.
 
 ### Identity and persona (must)
 
- - `agent_id` is a stable ID fixed in configuration; do not use volatile runtime IDs.
- - `session_id` identifies an SDK conversation and is independent of agent_id (one agent to
+- `agent_id` is a stable ID fixed in configuration; do not use volatile runtime IDs.
+- `session_id` identifies an SDK conversation and is independent of agent_id (one agent to
    many sessions). The server keeps only the last session_id per agent as the default resume
    target; the host runner enumerates all candidates ([ADR-0014](../../adr/0014-session-resume-and-restore.md)).
- - `persona` (ID, display name, sprite) is selected by wrapper initial configuration; the user
+- `persona` (ID, display name, sprite) is selected by wrapper initial configuration; the user
    assigns personas to hosts/processes.
- - Server and client persist display and mood keyed by `agent_id` (and `persona.id`).
- - Details are in [ADR-0003](../../adr/0003-persona-identity-persistence.md); future rendering
+- Server and client persist display and mood keyed by `agent_id` (and `persona.id`).
+- Details are in [ADR-0003](../../adr/0003-persona-identity-persistence.md); future rendering
    kinds (static diff, animation, 3D) may be added to `persona` ([ADR-0004](../../adr/0004-client-rendering-staged.md)).
 
 ## Related protocol topics

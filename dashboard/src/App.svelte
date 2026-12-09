@@ -1362,11 +1362,12 @@
           // a display hint for the live-clear UI.
           //
           // ADR-0051 D4: `projection_epoch` decides WHAT this push merges
-          // into. Same epoch (or a legacy server that sends none) keeps the
-          // old behaviour; a different one means the projection the local
-          // baseline was built against no longer exists, so the baseline is
-          // dropped and only this connection's live rows survive alongside
-          // the authoritative history.
+          // into. Same epoch, or no epoch held yet, keeps the old
+          // behaviour; once an epoch is held, a different one or none means
+          // the projection the local baseline was built against cannot be
+          // shown to exist, so the baseline is dropped and only this
+          // connection's live rows survive alongside the authoritative
+          // history.
           const applied = applyProjectionEpoch({
             previousEpoch: projectionEpoch,
             incomingEpoch: epoch,

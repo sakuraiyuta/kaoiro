@@ -3854,9 +3854,8 @@ export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
       }
     }
   }
-  // ADR-0051 D4: opaque id of the server-side projection's lifetime.
-  // Absent = legacy server, and `applyProjectionEpoch` then keeps the old
-  // merge behaviour rather than guessing.
+  // ADR-0051 D4: opaque id of the server-side projection's lifetime. An
+  // absent, empty or non-string value supplies no valid epoch.
   const projectionEpoch =
     typeof payload.projection_epoch === "string" &&
     payload.projection_epoch !== ""
@@ -3875,7 +3874,8 @@ export interface ProjectionEpochInput {
   /** Epoch the current baseline was built against; null before the first
    *  `history` push of this page load. */
   previousEpoch: string | null;
-  /** Epoch on the push being applied; undefined on a legacy server. */
+  /** Epoch on the push being applied; undefined when the push supplies no
+   *  valid epoch. */
   incomingEpoch: string | undefined;
   histories: Record<string, Envelope[]>;
   /** Watermarks on this push. */
@@ -3911,15 +3911,17 @@ export interface ProjectionEpochResult {
  * loses real rows (ふじ 1 巡目 must-fix 4). Hence the split: the old
  * baseline goes, `sinceJoin` stays.
  *
- * A mismatch is only actionable when both epochs are known — an absent
- * incoming epoch means a legacy server, and an absent previous one means
- * this is the first push, where there is no stale baseline by definition.
+ * Once the tab holds an epoch, a push that does not carry that same epoch —
+ * a different one, or no valid epoch at all — cannot be shown to belong to
+ * the baseline's projection, so the baseline goes. Without a held epoch
+ * (the first push of a page load, or only epoch-less pushes since) there is
+ * no stale baseline to tell apart, and the push is merged. The held epoch
+ * survives a push without a valid epoch.
  */
 export function applyProjectionEpoch(
   input: ProjectionEpochInput,
 ): ProjectionEpochResult {
   const discarded =
-    input.incomingEpoch !== undefined &&
     input.previousEpoch !== null &&
     input.incomingEpoch !== input.previousEpoch;
 
