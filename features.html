@@ -184,7 +184,7 @@
       <article class="feature split" id="usage">
         <div class="feature-copy">
           <h3>Check the headroom before the next move</h3>
-          <p class="feature-main">Context usage shows how much of the model’s context window the session is using. A separate gauge shows the share of the service allowance used and when it resets. Each reading appears when the engine reports it. <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/v2026.12.01.1.md#antigravity-personal-sign-in">Antigravity usage and remaining quota</a> are not shown.</p>
+          <p class="feature-main">Context usage shows how much of the model’s context window a session is using. For <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/antigravity-events.md#models-effort-usage-rate-limits">Antigravity with personal sign-in</a>, a separate gauge shows the share used and the reset time for each five-hour or seven-day allowance the selected model family reports. Other Antigravity sign-in methods leave this gauge empty.</p>
           <p class="feature-support">These numbers help you decide whom to give the next job, and which agent to move to a fresh session. You can route work to an agent that still has room.</p>
         </div>
         <figure class="feature-media shot">
@@ -354,8 +354,8 @@
       <article class="feature split" id="notifications">
         <div class="feature-copy">
           <h3>Sound and notifications when it is your turn</h3>
-          <p class="feature-main">When an agent starts waiting for a reply or an approval, an open dashboard tells you with a sound and a desktop notification.</p>
-          <p class="feature-support">Leave the dashboard open and get on with other work.</p>
+          <p class="feature-main">An agent can flag a decision it needs from you. Open <strong>Action needed</strong> to see which agents need help and read their reasons, also shown on their cards.</p>
+          <p class="feature-support">With the dashboard open, you can receive a sound or desktop notification for a new flag, a reply request or an approval request, depending on your settings.</p>
         </div>
         <div class="feature-media">
           <div class="table-wrap">
@@ -450,7 +450,7 @@
       <article class="feature stack" id="input">
         <div class="feature-copy">
           <h3>Send instructions, and change course midway</h3>
-          <p class="feature-main">Send instructions from the browser with the file types the session accepts. For example, a ready Muse session can accept PNG images and UTF-8 text or code when it advertises those types.</p>
+          <p class="feature-main">Send instructions from the browser with the file types the session accepts. For example, a ready Muse session can accept PNG images and UTF-8 text or code when it advertises those types. In Claude Code you can send a supported attachment on its own.</p>
           <p class="feature-support">Add instructions as the work goes on, or interrupt it and take a different direction.</p>
         </div>
         <figure class="feature-media shot">
@@ -464,7 +464,7 @@
       <article class="feature card" id="tuning">
         <div class="feature-copy">
           <h3>Change settings as the job moves on</h3>
-          <p class="feature-main">You can change the model, reasoning effort or permissions during a session when the agent advertises the corresponding control.</p>
+          <p class="feature-main">You can change the model, reasoning effort or permissions during a session when the agent advertises the corresponding control. In Antigravity, a model change takes effect on the next turn.</p>
           <p class="feature-support">Muse offers model and effort choices at launch once its catalog loads. You cannot switch either setting mid-session. Muse does not keep the selected effort on resume, restore or runner restart.</p>
         </div>
         <figure class="feature-media shot">
@@ -477,7 +477,7 @@
       <article class="feature card" id="sessions">
         <div class="feature-copy">
           <h3>Stop, continue or start fresh</h3>
-          <p class="feature-main">After an agent is stopped, &quot;Restore agent&quot; brings it back with the same name and face. Where supported, you can also pick an earlier session (one continuous run of work) to resume, or reset and begin from a fresh context.</p>
+          <p class="feature-main">After an agent is stopped, &quot;Restore agent&quot; brings it back with the same name and face. Where supported, you can also pick an earlier session (one continuous run of work) to resume, or reset and begin from a fresh context. Once Antigravity has a verified model and matching saved permissions, New and Clear both start a fresh session. Clear also removes the previous session from the displayed history.</p>
           <p class="feature-support"><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md#session-reset">Muse supports new and clear resets</a>. Both start a new session. On resume it can show up to the latest 200 user and assistant text entries. Images and history from before compaction are left out.</p>
         </div>
         <figure class="feature-media shot">

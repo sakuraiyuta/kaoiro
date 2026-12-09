@@ -69,7 +69,7 @@
       <ul class="cards">
         <li><h3>Anthropic (Claude Code)</h3><p><a href="https://code.claude.com/docs/en/agent-sdk/overview">Claude Agent SDK overview</a><br><a href="https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan">Using Claude Code with your Pro or Max plan</a></p></li>
         <li><h3>OpenAI (Codex)</h3><p><a href="https://learn.chatgpt.com/docs/app-server">Codex app-server (Auth endpoints の節)</a><br><a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">Using your ChatGPT plan in other apps and sites</a></p></li>
-        <li><h3>Google (Antigravity)</h3><p>Cloud の方式は Application Default Credentials と、従量課金の Google Cloud プロジェクトに結び付けたサインインです。個人のサインイン (<code>personal-sign-in</code>) は明示的に選ぶ方式で、専用の CLI プロフィールと、契約者本人だけが指示できる runner が必要です。kaoiro は使用量と残りの利用枠を表示しません。 <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a><br><a href="https://antigravity.google/terms/">Antigravity の追加規約</a></p></li>
+        <li><h3>Google (Antigravity)</h3><p>Cloud の方式は Application Default Credentials と、従量課金の Google Cloud プロジェクトに結び付けたサインインです。個人のサインイン (<code>personal-sign-in</code>) は明示的に選ぶ方式で、専用の CLI プロフィールと、契約者本人だけが指示できる runner が必要です。対応するモデル系列の利用枠の使用率とリセット時刻を確認できるのは、個人サインインのときだけです。 <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/runner-install.md#antigravity-authentication">Antigravity の認証 (英語)</a><br><a href="https://antigravity.google/terms/">Antigravity の追加規約</a></p></li>
         <li><h3>xAI (Grok Build)</h3><p><a href="https://x.ai/legal/terms-of-service">Terms of Service - Consumer</a></p></li>
         <li><h3>Meta (Muse)</h3><p>runner の利用者で <code>muse login</code> を実行します。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/reference/engines/muse-acp.md">Muse の設定と作業フォルダの信頼 (英語)</a>を参照してください。</p></li>
       </ul>
@@ -123,7 +123,7 @@
       <h2 id="daily">日々の運用</h2>
       <ul class="cards">
         <li><h3>承認と通知</h3><p>エージェントが操作を返したら、デスクトップ通知と状態ごとの音で知らせます。ダッシュボードはスマートフォンの幅まで縮むので、席を離れていても応えられます。</p></li>
-        <li><h3>更新と rollback</h3><p>server と runner の更新には決まった順序があります。<a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual の 4 節</a> に従い、戻すときは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">5 節</a> を使います。runner を再起動すると、その下のエージェントは全部止まります。</p></li>
+        <li><h3>更新と rollback</h3><p>通常運用では server、ダッシュボード、runner、wrapper のリリースを揃えます。server の再起動で「要対応」の印は消えるので、先に一覧を確認してください。更新の順序は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#4-update">production manual の 4 節</a> に従い、戻すときは <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/production.md#5-rollback">5 節</a> を使います。runner を再起動すると、その下のエージェントは全部止まります。</p></li>
         <li><h3>困ったとき</h3><p><a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/deployment-troubleshooting.md">deployment troubleshooting</a> から始めてください。</p></li>
         <li><h3>リリースノート</h3><p>release ごとの変更は <a href="https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/release/README.md">リリースノート</a> にあります。</p></li>
       </ul>
