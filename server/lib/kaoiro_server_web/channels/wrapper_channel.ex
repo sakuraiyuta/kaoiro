@@ -398,7 +398,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       case PersonaAssets.prompt(socket.assigns.persona_id) do
         prompt when is_binary(prompt) ->
           # ADR-0015 (issue #208): flat `version` frame key, like the
-          # `persona_sync` / `display_name_sync` pushes below.
+          # `display_name_sync` push below.
           push(socket, "persona_prompt", %{version: "0", prompt: prompt})
 
         nil ->
@@ -425,7 +425,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       socket = push_delivery_policy(socket)
       push_permission_sync(socket, agent_id)
 
-      push_persona_sync(socket, agent_id)
+      push_display_name_sync(socket, agent_id)
       broadcast_delivery_status(agent_id)
 
       # ADR-0055 phase-33 Stage B (director裁定 2026-08-31): a reset-driven
@@ -482,10 +482,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # every join is simpler and no less correct than tracking a
   # per-connection "did I already push this revision" flag server-side.
   #
-  # issue #209 D22: DUAL-emits both `persona_sync` (legacy `name` key,
-  # old wrapper builds) and `display_name_sync` (new `display_name` key)
-  # at the SAME revision — same rationale as the live-relay dual-emit in
-  # `agents_channel.ex`'s `rename_agent` handler. `AgentDirectory.get/1`
+  # issue #209 D22: the push is `display_name_sync` (`display_name` key),
+  # the same event as the live relay in `agents_channel.ex`'s
+  # `rename_agent` handler. `AgentDirectory.get/1`
   # never returns canonical persona data anymore (issue #209 D19) —
   # `display_name` is a pure instance-state field, no join against
   # `PersonaAssets` needed here.
@@ -524,18 +523,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
-  defp push_persona_sync(socket, agent_id) do
+  defp push_display_name_sync(socket, agent_id) do
     case AgentDirectory.get(agent_id) do
       %{display_name: display_name, revision: revision} ->
         # ADR-0015 (issue #187 段階3, ふじ MF-1 レビュー指摘): flat
-        # version stamp, matching the live-relay pushes from
+        # version stamp, matching the live-relay push from
         # `agents_channel.ex`'s `rename_agent` handler.
-        push(socket, "persona_sync", %{
-          "version" => "0",
-          "name" => display_name,
-          "revision" => revision
-        })
-
         push(socket, "display_name_sync", %{
           "version" => "0",
           "display_name" => display_name,

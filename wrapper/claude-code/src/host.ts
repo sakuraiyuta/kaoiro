@@ -2362,9 +2362,8 @@ export class AgentHost implements EngineAdapter {
     }
   }
 
-  /** Applies a display_name sync push — `persona_sync` (legacy) or
-   *  `display_name_sync` (new), issue #209 D22 dual-emit; both funnel
-   *  into this one call (issue #187 段階3, renamed from `renamePersona`
+  /** Applies a `display_name_sync` push (issue #209 D22) through this
+   *  one call (issue #187 段階3, renamed from `renamePersona`
    *  in issue #209 D19/D23): the server's authoritative current display
    *  name, sent on every join (fresh AND reconnect, D14 acceptance 1)
    *  and on a live `rename_agent`.
@@ -2375,11 +2374,9 @@ export class AgentHost implements EngineAdapter {
    *  method safe to call with pushes arriving in EITHER order — the
    *  cases that matter are a stale relay from an out-of-order broadcast
    *  (D15: two `rename_agent` calls racing on the server can complete
-   *  their broadcasts in either order), a join-time sync that simply
+   *  their broadcasts in either order), and a join-time sync that simply
    *  confirms the name this session already has (revision unchanged —
-   *  no re-emit needed), and issue #209 D22's dual-emit itself (both
-   *  `persona_sync` and `display_name_sync` arrive at the same revision
-   *  — the second call here is a guaranteed no-op via this same guard).
+   *  no re-emit needed).
    *
    *  Only `display_name` is mutable here — `persona.id` / `name` /
    *  `sprite_set` and the injected personality prompt stay fixed for the

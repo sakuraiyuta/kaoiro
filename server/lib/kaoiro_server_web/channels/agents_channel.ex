@@ -1330,7 +1330,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       # Ordered BEFORE the spawn broadcast (issue #209 D22):
       # `AgentDirectory.record/4` is now a synchronous call specifically so
       # this ordering closes the race where a wrapper joins immediately
-      # after launch and its after-join `persona_sync`/`display_name_sync`
+      # after launch and its after-join `display_name_sync`
       # push reads a not-yet-committed entry as `nil` — see `record/4`'s
       # own doc.
       AgentDirectory.record(agent_id, persona["id"], display_name)
@@ -1765,7 +1765,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # relay is best-effort, mirroring every other server → wrapper push on
   # this topic (`set_model` et al., protocol.md #54): a disconnected
   # wrapper simply misses it and converges later via the after-join
-  # `persona_sync` push (`wrapper_channel.ex`, D14 acceptance 1).
+  # `display_name_sync` push (`wrapper_channel.ex`, D14 acceptance 1).
   #
   # The TOCTOU window formerly documented here — `fetch_restorable_agent_id/1`
   # (via `restorable_agent?/1`'s `AgentStates.known?/1 or AgentDirectory.get/1
@@ -1791,31 +1791,18 @@ defmodule KaoiroServerWeb.AgentsChannel do
          {:ok, display_name} <- validate_agent_rename_name(payload) do
       case AgentDirectory.rename(agent_id, display_name) do
         {:ok, %{display_name: display_name, revision: revision}} ->
-          # issue #209 D22: DUAL-EMIT, both at the SAME revision. Old
-          # wrapper builds only understand `persona_sync` (`name` key) —
-          # they MUST keep receiving it during the compatibility window;
-          # this is not an optional legacy shim, D22 rejected dropping it
-          # outright (self-hosted/same-build deploy is not a guarantee
-          # server and every wrapper process restart atomically). New
-          # wrapper builds understand BOTH `persona_sync` and
-          # `display_name_sync` as display_name mutations and apply
-          # whichever arrives FIRST via the same revision guard (D15) —
-          # the second is then a no-op, never a rollback. Removing
-          # `persona_sync` is an explicit follow-up (D22 — not this
-          # issue).
+          # issue #209 D22: the wrapper applies `display_name_sync` through
+          # its revision guard (D15), so this relay and the after-join push
+          # (`wrapper_channel.ex`) converge in either order. The paired
+          # update stops every wrapper before the server changes, so no
+          # wrapper of another release receives it (issue #1483).
           #
           # ADR-0015: every server -> wrapper message needs the flat
           # version stamp — this is ADR-0015's own requirement, NOT
           # derived from sibling messages on this topic. The stamp
-          # matches the after-join `persona_sync` / `display_name_sync`
-          # pushes (`wrapper_channel.ex`), same `{"version" => "0", ...}`
-          # shape regardless of producer.
-          KaoiroServerWeb.Endpoint.broadcast(
-            "wrapper:#{agent_id}",
-            "persona_sync",
-            %{"version" => "0", "name" => display_name, "revision" => revision}
-          )
-
+          # matches the after-join `display_name_sync` push
+          # (`wrapper_channel.ex`), same `{"version" => "0", ...}` shape
+          # regardless of producer.
           KaoiroServerWeb.Endpoint.broadcast(
             "wrapper:#{agent_id}",
             "display_name_sync",
