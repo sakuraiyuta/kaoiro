@@ -70,7 +70,8 @@ const fs = require("node:fs"), cp = require("node:child_process");
 const args = process.argv.slice(2), fixture = JSON.parse(process.env.KAOIRO_TEST_POLICY_FIXTURE);
 const stateFile = process.env.KAOIRO_TEST_POLICY_STATE;
 const probe = args.some(a => a.startsWith("kaoiro-policy-"));
-// POLICY_DISPATCH starts this script only for the calls handled can claim; keep the two in step.
+// POLICY_DISPATCH starts this script only for the calls handled claims and the
+// registry call counted below; keep the two in step.
 const handled = args[0] === "create" || args[0] === "version" ||
   (args[0] === "exec" && fixture.newStore && !args.includes("rpc")) ||
   (args[0] === "image" && args[1] === "inspect") || (args[0] === "volume" && args[1] === "inspect") ||
@@ -107,9 +108,11 @@ else if (args[0] === "create") {
 } else if (args[0] === "rm") { if (fixture.cleanupFail) process.exit(1); output("probe-id"); }
 else process.exit(1);
 `;
-// Stands in front of POLICY_DOCKER so that only the calls it can handle start
+// Stands in front of POLICY_DOCKER so that only the calls it acts on start
 // node; every other call goes straight to the base fake. Each pattern below
-// covers one case of `handled` in POLICY_DOCKER; keep the two in step.
+// covers one case of `handled` in POLICY_DOCKER, except *PersistencePaths*,
+// the registry call it counts before passing it on. A pattern may match more
+// calls than its case, never fewer; keep the two in step.
 const POLICY_DISPATCH = String.raw`#!/bin/sh
 case "$1" in create|version|exec|image|volume) exec node "$0.js" "$@" ;; esac
 case "$*" in *kaoiro-policy-*|*DeliveryPolicies.beam*|*PersistencePaths*) exec node "$0.js" "$@" ;; esac
