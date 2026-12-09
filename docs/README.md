@@ -175,6 +175,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 ## Contributing documentation
 
 - Adding an engine (external or bundled): [Adding an engine](contributing/adding-an-engine.md).
+- Setting test waits and asserting timing: [Test reliability](contributing/test-reliability.md).
 - Multi-agent workflow rules: [Agent operations](specs/agent-operations.md).
 
 ## UI documentation

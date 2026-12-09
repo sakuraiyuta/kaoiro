@@ -33,7 +33,7 @@ import {
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveConfigDir } from "../src/setup.js";
 import { engineArtifact } from "../src/engines.js";
 import { makeReleaseTarball, revisionOf, runScript } from "./releaseFixture.js";
@@ -193,17 +193,29 @@ describe("kaoiro-runner-bootstrap.sh (issue #314)", () => {
       const integrity = `sha512-${createHash("sha512").update(readFileSync(tgz)).digest("base64")}`;
       const artifact = engineArtifact("claude-code")!;
       const portFile = join(dir, "port");
+      const helperWaitMs = 30_000;
       const server = spawn(process.execPath, ["-e", `
         const http = require('node:http'), fs = require('node:fs');
         const server = http.createServer((req, res) => res.end(fs.readFileSync(process.argv[1])));
-        server.listen(0, '127.0.0.1', () => fs.writeFileSync(process.argv[2], String(server.address().port)));
+        server.listen(0, '127.0.0.1', () => {
+          const portFile = process.argv[2];
+          const pending = portFile + '.tmp';
+          fs.writeFileSync(pending, String(server.address().port));
+          fs.renameSync(pending, portFile);
+        });
       `, tgz, portFile], { stdio: "ignore" });
       try {
-        for (let i = 0; i < 100 && !existsSync(portFile); i++) {
-          await new Promise((resolve) => setTimeout(resolve, 20));
-        }
-        expect(existsSync(portFile)).toBe(true);
-        const registry = `http://127.0.0.1:${readFileSync(portFile, "utf8")}`;
+        await vi.waitFor(() => {
+          expect(existsSync(portFile), "Registry helper did not publish its port")
+            .toBe(true);
+        }, { interval: 20, timeout: helperWaitMs });
+        const portText = readFileSync(portFile, "utf8");
+        expect(portText, "Registry helper published an invalid port")
+          .toMatch(/^[0-9]{1,5}$/);
+        const port = Number(portText);
+        expect(port).toBeGreaterThanOrEqual(1);
+        expect(port).toBeLessThanOrEqual(65_535);
+        const registry = `http://127.0.0.1:${port}`;
         const entry = `
 if (process.argv[2] === "engines") {
   const fs = await import("node:fs");
@@ -234,13 +246,16 @@ await import("./cli.js");
         }
       } finally {
         if (server.exitCode === null && server.signalCode === null) {
-          await new Promise<void>((resolve) => {
-            server.once("exit", () => resolve());
-            if (!server.kill("SIGTERM")) resolve();
-          });
+          server.kill("SIGTERM");
+          await vi.waitFor(() => {
+            expect(
+              server.exitCode !== null || server.signalCode !== null,
+              "Registry helper did not exit after SIGTERM",
+            ).toBe(true);
+          }, { interval: 20, timeout: helperWaitMs });
         }
       }
-    });
+    }, 90_000);
 
     it("install → switch → unit 配置 → enable --now まで一気通貫で完了する", () => {
       writeConfig();
