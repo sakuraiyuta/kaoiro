@@ -4238,7 +4238,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       refute Map.has_key?(AgentStates.histories(), from_id)
       projection = AgentStates.ia_projection()
       assert [{^stamp, ^stamped}] = projection[from_id]
-      assert [{^stamp, ^stamped}] = projection[to_id]
+      assert [{^stamp, ^delivered}] = projection[to_id]
     end
 
     test "planned 切断はreconnecting、matching join はreconnected、次の予告なし切断はdisconnected" do
