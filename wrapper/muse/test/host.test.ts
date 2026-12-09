@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { MuseRateLimitReader } from "../src/muse/rate_limits.js";
 import { MuseProcess } from "../src/muse/process.js";
+import { readPidMarker } from "../../core/test/pid_marker.js";
 import { MuseHost, type MuseHostOptions } from "../src/host.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { InterAgentTool, classifyInterAgentError, type WhoamiSnapshot } from "@kaoiro/agent-common";
@@ -123,9 +124,7 @@ describe("muse host", () => {
       const { host, run } = await started({ env: { ...process.env,
         KAOIRO_TEST_USAGE_HANG_FILE: path,
       } });
-      await vi.waitFor(() => expect(existsSync(path)).toBe(true),
-        { timeout: 5_000 });
-      const pid = Number(readFileSync(path, "utf8"));
+      const pid = await readPidMarker(path, 5_000);
       const start = performance.now();
       host.close();
       await run;

@@ -195,8 +195,7 @@ it("production spawn owns a resistant probe tree through host close",
       probeCommand: [process.execPath, fileURLToPath(new URL("./fixtures/probe-tree.cjs",
         import.meta.url))], killEscalateMs: 750,
     });
-    await vi.waitFor(() => expect(existsSync(marker)).toBe(true));
-    tree = JSON.parse(readFileSync(marker, "utf8"));
+    tree = await vi.waitFor(() => JSON.parse(readFileSync(marker, "utf8")));
     expect(cli.spawnProbe).not.toHaveBeenCalled();
     const child = tree!;
     expect(alive(child.grandchild)).toBe(true);
