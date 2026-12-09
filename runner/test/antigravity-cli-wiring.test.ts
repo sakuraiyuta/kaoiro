@@ -308,9 +308,9 @@ describe("runner CLI Antigravity config wiring", () => {
       antigravity_cli_path: firstExecutable,
       antigravity_probe_timeout_ms: 45_000,
     });
-    // The deprecated guard list loads with one warning and reaches no wrapper.
+    // The old guard list is ignored and reaches no wrapper.
     expect(configs[0]).not.toHaveProperty("antigravity_pre_tool_use_guards");
-    expect(guardWarnings()).toHaveLength(1);
+    expect(guardWarnings()).toHaveLength(0);
 
     link!.spawn({ ...spawnPayload("runner-fixture.antigravity-b"), cwd: root, sandbox: "read-only" });
     expect(configs[1]).toMatchObject({
@@ -329,7 +329,7 @@ describe("runner CLI Antigravity config wiring", () => {
       antigravity_cli_path: firstExecutable,
     });
     for (const config of configs) expect(config).not.toHaveProperty("antigravity_pre_tool_use_guards");
-    expect(guardWarnings()).toHaveLength(1);
+    expect(guardWarnings()).toHaveLength(0);
     stderr.mockRestore();
 
     runtime!.close();

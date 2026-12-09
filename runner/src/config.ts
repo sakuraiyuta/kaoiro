@@ -8,7 +8,6 @@ import { createDeliverySnapshot, projectDeliveryRegister, type AppliedDeliverySn
 // the env (KAOIRO_RUNNER_TOKEN).
 
 import { readFileSync } from "node:fs";
-import { parsePreToolUseGuards } from "@kaoiro/wrapper-core";
 import { isAbsolute } from "node:path";
 import { resolveCodexCatalog } from "@kaoiro/codex";
 import { claudeBootstrapCatalog } from "@kaoiro/claude-code/catalog";
@@ -535,22 +534,6 @@ export function parseRunnerConfig(raw: unknown): RunnerConfig {
         );
       }
       antigravity.probe_timeout_ms = timeout;
-    }
-    if (raw.antigravity.pre_tool_use_guards !== undefined) {
-      // Still validated so an existing file keeps loading as before, but
-      // ignored: `agy` decides tool calls itself (issue #1461).
-      try {
-        parsePreToolUseGuards(
-          raw.antigravity.pre_tool_use_guards,
-          "antigravity.pre_tool_use_guards",
-        );
-      } catch (error) {
-        throw new ConfigError(error instanceof Error ? error.message : String(error));
-      }
-      process.stderr.write(
-        "runner: warn — `antigravity.pre_tool_use_guards` in runner.config.json is ignored: " +
-          "Antigravity now decides tool calls with its own mode and sandbox (issue #1461).\n",
-      );
     }
     if (raw.antigravity.extra_models !== undefined) {
       antigravity.extra_models = parseExtraModels(
