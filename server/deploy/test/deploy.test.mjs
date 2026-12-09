@@ -4,6 +4,7 @@ import childProcess, { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs, {
   chmodSync,
+  cpSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -17,7 +18,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, test } from "node:test";
+import { after, afterEach, beforeEach, test } from "node:test";
 import { CHILD_PATH, childEnvironmentProfile } from "../../../runner/deploy/child-process-environment.mjs";
 
 import { DEFAULT_CONFIG } from "../kaoiro-deploy-config.mjs";
@@ -878,18 +879,41 @@ fi
 `;
 
 let curlBin;
+let template;
+
+// Every test starts from the same three repositories. Build them once per file
+// and copy them into each test's root, so headSha is the same in every test.
+function fixtureTemplate() {
+  if (template === undefined) {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-deploy-template-"));
+    const source = join(dir, "source");
+    const bare = join(dir, "bare.git");
+    const sha = initRepo(source);
+    // --no-local: a local-path clone hardlinks or copies objects/ as files and
+    // races with a concurrent writer there (git refuses a hardlink whose source
+    // changed); the regular transport reads complete objects only.
+    execFileSync("git", ["clone", "--bare", "--no-local", "-q", source, bare]);
+    execFileSync("git", ["clone", "--no-local", "-q", bare, join(dir, "work")]);
+    template = { dir, sha };
+  }
+  return template;
+}
+
+after(() => {
+  if (template !== undefined) rmSync(template.dir, { recursive: true, force: true });
+});
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "kaoiro-deploy-cli-"));
   sourceDir = join(root, "source");
   bareDir = join(root, "bare.git");
   workDir = join(root, "work");
-  headSha = initRepo(sourceDir);
-  // --no-local: a local-path clone hardlinks or copies objects/ as files and
-  // races with a concurrent writer there (git refuses a hardlink whose source
-  // changed); the regular transport reads complete objects only.
-  execFileSync("git", ["clone", "--bare", "--no-local", "-q", sourceDir, bareDir]);
-  execFileSync("git", ["clone", "--no-local", "-q", bareDir, workDir]);
+  const fixture = fixtureTemplate();
+  cpSync(fixture.dir, root, { recursive: true });
+  headSha = fixture.sha;
+  // The copies still name the template as their clone source.
+  execFileSync("git", ["-C", workDir, "remote", "set-url", "origin", bareDir]);
+  execFileSync("git", ["-C", bareDir, "remote", "set-url", "origin", sourceDir]);
 
   bin = join(root, "fake-docker.sh");
   writeFileSync(bin, FAKE_DOCKER);
