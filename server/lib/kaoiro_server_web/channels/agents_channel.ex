@@ -425,12 +425,11 @@ defmodule KaoiroServerWeb.AgentsChannel do
       #
       # `history_projection: "per-pane-v1"` (ふじ R3 must-fix, 2026-07-23)
       # is the wire marker that this payload has already been fanned out
-      # to both sender and receiver panes per envelope. Old clients that
-      # do their own fanOut recognize the marker's absence (legacy
-      # servers) and keep fanning. New clients that see the marker skip
-      # fanOut so they do not double-count the sender copy. Marker
-      # values are additive — future projections bump the version tag,
-      # never remove the field.
+      # to both sender and receiver panes per envelope. The bundled
+      # dashboard no longer reads it and always merges the payload as
+      # per-pane; it is still sent for tabs opened before an update,
+      # whose code copies rows between panes when the marker is not
+      # `per-pane-v1`.
       #
       # `projection_epoch` (ADR-0051 D4) identifies THIS projection's
       # lifetime. A tab that reconnects across a server restart sees a

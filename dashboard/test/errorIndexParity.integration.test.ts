@@ -287,7 +287,7 @@ describe("App.svelte error index parity (issue #304)", () => {
       randomEnvelope(mulberry32(21), "a1", "s1", false),
       randomEnvelope(mulberry32(22), "a1", "s1", false),
     ].sort((a, b) => a.ts.localeCompare(b.ts));
-    h.onHistory?.({ a1: initial }, {}, "per-pane-v1");
+    h.onHistory?.({ a1: initial }, {});
     await tick();
     captured.fullMergeCalls = 0;
 
@@ -317,7 +317,7 @@ describe("App.svelte error index parity (issue #304)", () => {
       ts: "2026-10-01T00:00:01Z",
       seq: 1,
     };
-    h.onHistory?.({ a1: [first] }, {}, "per-pane-v1");
+    h.onHistory?.({ a1: [first] }, {});
     h.onHistoryReset?.("a1", "replay-1");
     await tick();
     captured.fullMergeCalls = 0;
@@ -348,11 +348,11 @@ describe("App.svelte error index parity (issue #304)", () => {
     };
 
     const first = live();
-    h.onHistory?.({ a1: [first] }, {}, "per-pane-v1", "epoch-1");
+    h.onHistory?.({ a1: [first] }, {}, "epoch-1");
     await tick();
 
     const replacement = live();
-    h.onHistory?.({ a1: [replacement] }, {}, "per-pane-v1", "epoch-2");
+    h.onHistory?.({ a1: [replacement] }, {}, "epoch-2");
     await tick();
     await assertWarm("same-length history replacement");
 
@@ -387,7 +387,7 @@ describe("App.svelte error index parity (issue #304)", () => {
       type: "session_boundary",
       payload: { request_id: "clear-1", mode: "clear" },
     } as unknown as Envelope;
-    h.onHistory?.({ a1: [first] }, {}, "per-pane-v1", "epoch-1");
+    h.onHistory?.({ a1: [first] }, {}, "epoch-1");
     h.onEnvelope(marker);
     await tick();
     h.onSessionResetCompleted?.({
@@ -415,7 +415,7 @@ describe("App.svelte error index parity (issue #304)", () => {
   it("releases sidecar ownership immediately after agent deletion and logout", async () => {
     const h = await mountApp();
     const first = randomEnvelope(mulberry32(51), "a1", "s1", false);
-    h.onHistory?.({ a1: [first] }, {}, "per-pane-v1", "epoch-1");
+    h.onHistory?.({ a1: [first] }, {}, "epoch-1");
     await tick();
 
     h.onAgentDeleted?.("a1");
@@ -505,7 +505,7 @@ describe("App.svelte error index parity (issue #304)", () => {
             const histories = {
               [agentId]: [...(testLogs[agentId] ?? []), envelope],
             };
-            h.onHistory?.(histories, {}, "per-pane-v1");
+            h.onHistory?.(histories, {});
             testLogs = mergeHistories(histories, testLogs);
             break;
           }

@@ -2200,43 +2200,6 @@ export function referenceLatestErrorKeyByAgent(
   return result;
 }
 
-/** Legacy-server branch of `onHistory` (ふじ R3 must-fix, 2026-07-23):
- *  when the server omits `history_projection` (pre-M6/R3 build), the
- *  history payload is still keyed by sender only, so the client must
- *  fan each IA out to the receiver pane itself. Modern servers set
- *  `history_projection: "per-pane-v1"` and this function is skipped —
- *  the payload is already per-pane and running it again would duplicate
- *  the sender copy on the receiver's transcript.
- *
- *  `clearWatermarks` (issue #106, ISO ts per agent) is applied to the
- *  fan-out'd receiver copy only. The sender-side filter was already
- *  performed by the legacy server (its sender-keyed `all/1` was
- *  pre-filtered before the wire push). Peer transcripts stay unaffected
- *  by an unrelated agent's clear — the "peer 側の表示にも影響なし"
- *  semantics. */
-export function fanOutInterAgentHistory(
-  histories: Record<string, Envelope[]>,
-  clearWatermarks: Record<string, string> = {},
-): Record<string, Envelope[]> {
-  const expanded: Record<string, Envelope[]> = {};
-  for (const [id, entries] of Object.entries(histories)) {
-    expanded[id] = [...(expanded[id] ?? []), ...entries];
-    for (const envelope of entries) {
-      if (envelope.type !== "inter_agent_message") continue;
-      const to = (envelope.payload as { to?: unknown } | undefined)?.to;
-      if (typeof to === "string" && to !== "" && to !== id) {
-        const wm = clearWatermarks[to];
-        if (typeof wm === "string" && envelope.ts <= wm) continue;
-        expanded[to] = [...(expanded[to] ?? []), envelope];
-      }
-    }
-  }
-  for (const entries of Object.values(expanded)) {
-    entries.sort(compareTranscriptEnvelopes);
-  }
-  return expanded;
-}
-
 /** States where the agent is executing and an interrupt (ESC equivalent,
  *  #51) could land work. idle / waiting_input / done / error /
  *  disconnected have nothing to interrupt. Single source of truth so the
@@ -2776,21 +2739,16 @@ export interface KaoiroHandlers {
   /** Single-agent update (any envelope type; caller routes by type). */
   onEnvelope: (envelope: Envelope) => void;
   /** Reply-log history per agent (operator-only, ADR-0012); pushed once
-   *  on join, chronological. Absent for viewers. `clearWatermarks`
+   *  on join, chronological. Absent for viewers. `histories` is keyed by
+   *  pane: the server already put each IA on both the sender's and the
+   *  receiver's pane and applied the watermark filter, so the client
+   *  merges it as is and never copies rows between panes. `clearWatermarks`
    *  (issue #106): agent_id => ISO-8601 UTC ts of that agent's most
    *  recent operator `clear_history`; today display-only (server owns
-   *  the filter). `projection` (ふじ R3, 2026-07-23): wire marker for
-   *  how `histories` was projected — `"per-pane-v1"` means the server
-   *  already fanned each IA to both sender AND receiver panes and
-   *  applied the watermark filter, so the client must NOT re-fanOut
-   *  (that double-counts the sender copy). `undefined` means a legacy
-   *  server that keyed IA by sender only; the client must fanOut
-   *  itself, matching the pre-R3 behaviour. Empty map on legacy servers
-   *  or when no clears exist. */
+   *  the filter). Empty map on legacy servers or when no clears exist. */
   onHistory?: (
     histories: Record<string, Envelope[]>,
     clearWatermarks: Record<string, string>,
-    projection?: string,
     projectionEpoch?: string,
     incomplete?: boolean,
   ) => void;
@@ -3766,49 +3724,15 @@ export function parseHistoryReplayEnvelope(
   return { paneAgentId: p.pane_agent_id, envelope: p.envelope };
 }
 
-/** ふじ 4th advisory 2 (2026-07-23): single production helper that
- *  wraps the `onHistory` glue App.svelte used to inline (branch on
- *  projection marker → fanOut fallback for markerless legacy servers →
- *  merge with local live-buffer). Extracted so App and the R3 composite
- *  table test both call the same code path — the pre-4th test's
- *  `applyOnHistory` was a hand-rolled re-implementation that could
- *  drift silently.
- *
- *  Contract:
- *    - `projection === "per-pane-v1"` → server already fanned out per
- *      pane; use `histories` directly.
- *    - anything else (undefined, unknown value, empty string) → legacy
- *      sender-keyed payload; run `fanOutInterAgentHistory` to build
- *      the receiver copies before merge.
- *    - `mergeHistories` dedupes by identity key so the old-client +
- *      new-server case (marker ignored, fanOut re-adds a receiver
- *      copy already present) collapses to one visible copy per pane. */
-export function projectAndMergeHistory(
-  histories: Record<string, Envelope[]>,
-  clearWatermarks: Record<string, string>,
-  projection: string | undefined,
-  local: Record<string, Envelope[]>,
-): Record<string, Envelope[]> {
-  const projected =
-    projection === "per-pane-v1"
-      ? histories
-      : fanOutInterAgentHistory(histories, clearWatermarks);
-  return mergeHistories(projected, local);
-}
-
 /** ふじ A2 must-fix (2026-07-23, 3rd review): merges a per-agent history
  *  map (`histories`, from `onHistory`) with a per-agent live-buffer
  *  map (`local`, accumulated between join and the history push). Each
  *  pane is deduped by `mergeTranscriptEntries` on
- *  `agent_id|session_id|ts|seq|type` — the identity key is what makes
- *  the R3 rolling-upgrade case (old client + new server) safe: even
- *  when old client's `fanOutInterAgentHistory` produces a receiver
- *  copy the new server already sent, both hit the same identity key
- *  and only one survives.
+ *  `agent_id|session_id|ts|seq|type`, so a live envelope that the history
+ *  push also carries shows once.
  *
- *  Extracted from App.svelte so the 4-quadrant composite test
- *  (new/old client × new/old server → merged pane) can exercise the
- *  same production code, not a reimplementation. */
+ *  Extracted from App.svelte so the tests exercise the same production
+ *  code, not a reimplementation. */
 export function mergeHistories(
   histories: Record<string, Envelope[]>,
   local: Record<string, Envelope[]>,
@@ -3892,7 +3816,6 @@ export function filterAfterHistoryCleared(
 export interface ParsedHistoryPayload {
   histories: Record<string, Envelope[]>;
   clearWatermarks: Record<string, string>;
-  projection?: string;
   projectionEpoch?: string;
   incomplete?: boolean;
 }
@@ -3900,22 +3823,17 @@ export interface ParsedHistoryPayload {
 /** Extracts the fields the `history` push carries from an operator-role
  *  join. Split out so tests can exercise the wire-shape handling without
  *  spinning up a Phoenix channel mock (ふじ R3 must-fix, 2026-07-23):
- *   - `agents`: per-agent envelope array (skipped when non-array).
+ *   - `agents`: per-pane envelope array (skipped when non-array).
  *   - `clear_watermarks` (issue #106): agent_id => ISO ts display hint.
  *     Missing/malformed values fall through to an empty map.
- *   - `history_projection`: wire marker `"per-pane-v1"` when the server
- *     has already fanned IA out per pane; absent (undefined) means a
- *     legacy sender-keyed payload and the client must fanOut itself.
- *     A non-string / empty value collapses to undefined — the safer
- *     default is legacy branch (running fanOut on already-fanned data
- *     duplicates; the reverse only re-sorts idempotently). */
+ *  The `history_projection` marker the server still sends for tabs opened
+ *  before an update is not read: `agents` is always merged as per-pane. */
 export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
   const empty: ParsedHistoryPayload = { histories: {}, clearWatermarks: {} };
   if (value === null || typeof value !== "object") return empty;
   const payload = value as {
     agents?: unknown;
     clear_watermarks?: unknown;
-    history_projection?: unknown;
     projection_epoch?: unknown;
     history_incomplete?: unknown;
   };
@@ -3936,11 +3854,6 @@ export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
       }
     }
   }
-  const projection =
-    typeof payload.history_projection === "string" &&
-    payload.history_projection !== ""
-      ? payload.history_projection
-      : undefined;
   // ADR-0051 D4: opaque id of the server-side projection's lifetime.
   // Absent = legacy server, and `applyProjectionEpoch` then keeps the old
   // merge behaviour rather than guessing.
@@ -3953,7 +3866,6 @@ export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
   return {
     histories,
     clearWatermarks,
-    ...(projection === undefined ? {} : { projection }),
     ...(projectionEpoch === undefined ? {} : { projectionEpoch }),
     ...(incomplete ? { incomplete: true } : {}),
   };
@@ -3970,7 +3882,6 @@ export interface ProjectionEpochInput {
   incomingWatermarks: Record<string, string>;
   /** Watermarks the client currently holds. */
   previousWatermarks: Record<string, string>;
-  projection: string | undefined;
   /** Everything the client currently shows — the merge baseline. */
   baseline: Record<string, Envelope[]>;
   /** ONLY the live envelopes this connection received since it joined. */
@@ -4019,12 +3930,7 @@ export function applyProjectionEpoch(
   const local = discarded ? input.sinceJoin : input.baseline;
 
   return {
-    logs: projectAndMergeHistory(
-      input.histories,
-      clearWatermarks,
-      input.projection,
-      local,
-    ),
+    logs: mergeHistories(input.histories, local),
     clearWatermarks,
     epoch: input.incomingEpoch ?? input.previousEpoch,
     discarded,
@@ -4900,7 +4806,6 @@ export function connectKaoiro(
     handlers.onHistory?.(
       parsed.histories,
       parsed.clearWatermarks,
-      parsed.projection,
       parsed.projectionEpoch,
       parsed.incomplete,
     );

@@ -12,7 +12,6 @@ import {
   fetchPersonaManifest,
   fetchPersonaPackDetail,
   fetchServerHealth,
-  fanOutInterAgentHistory,
   findPrecedingUserPrompt,
   findRetryContext,
   formatAgentLabel,
@@ -44,7 +43,6 @@ import {
   filterInterAgentTargetsByWatermark,
   filterAfterHistoryCleared,
   mergeHistories,
-  projectAndMergeHistory,
   resultOf,
   taskOf,
   applyTaskEnvelope,
@@ -1206,34 +1204,6 @@ describe("inter-agent history replay (#102)", () => {
     type: "log",
   };
 
-  it("ふじ R3 (2026-07-23): fanOutInterAgentHistory は legacy-server branch — sender-keyed history を receiver pane にも複製する", () => {
-    // R3 で復活: modern server は `history_projection: 'per-pane-v1'` を
-    // 立てて pre-fan-out 済み payload を送る → client は fanOut スキップ。
-    // 旧 server (marker 無し) の payload は sender-keyed のみなので、
-    // client がこの関数で receiver pane へ fanOut する。この test は
-    // 後者の legacy branch を pin する。
-    const senderKeyed = { "agent-a": [log, message] };
-    const out = fanOutInterAgentHistory(senderKeyed);
-    // sender pane はそのまま。
-    expect(out["agent-a"]).toEqual([log, message]);
-    // receiver pane に IA だけが複製される (log は fanOut 対象外)。
-    expect(out["agent-b"]).toEqual([message]);
-  });
-
-  it("ふじ R3: legacy branch の fanOut では receiver 側 watermark が envelope.ts 以降なら drop", () => {
-    // pre-M6 の server は sender-keyed history のみを送ってきて、client
-    // が receiver 側 filter を担っていた。marker-less rolling upgrade で
-    // その旧 semantics に戻る場面の pin。
-    const senderKeyed = { "agent-a": [message] };
-    const out = fanOutInterAgentHistory(senderKeyed, {
-      "agent-b": "2099-01-01T00:00:00Z",
-    });
-    // sender pane は影響なし。
-    expect(out["agent-a"]).toEqual([message]);
-    // receiver pane は watermark >= envelope.ts で drop → key なし。
-    expect(out["agent-b"]).toBeUndefined();
-  });
-
   it("parseHistoryReset does not read preserve_inter_agent, whatever its value", () => {
     for (const preserve of [undefined, true, false, "yes"]) {
       const payload = preserve === undefined
@@ -1323,10 +1293,7 @@ describe("inter-agent history replay (#102)", () => {
     expect(transcriptEntryKey(firstLog)).toBe(transcriptEntryKey(secondLog));
   });
 
-  // ふじ R3 must-fix (2026-07-23): projection marker で rolling upgrade
-  // の両方向を pin する。marker あり = new server pre-fanned、marker
-  // 無し = old server sender-keyed のみ → client が fanOut を担当。
-  describe("parseHistoryPayload (R3 projection marker)", () => {
+  describe("parseHistoryPayload", () => {
     it("new server: history_projection=per-pane-v1 を通す", () => {
       const parsed = parseHistoryPayload({
         agents: { "agent-a": [message] },
@@ -1334,30 +1301,30 @@ describe("inter-agent history replay (#102)", () => {
         history_projection: "per-pane-v1",
         history_incomplete: true,
       });
-      expect(parsed.projection).toBe("per-pane-v1");
       expect(parsed.histories["agent-a"]).toEqual([message]);
       expect(parsed.clearWatermarks["agent-a"]).toBe("2026-07-23T15:00:00Z");
       expect(parsed.incomplete).toBe(true);
     });
 
-    it("old server: history_projection 未同梱なら projection=undefined (legacy 分岐)", () => {
-      const parsed = parseHistoryPayload({
+    it("reads the same payload whatever history_projection holds", () => {
+      const base = {
         agents: { "agent-a": [message] },
-        clear_watermarks: {},
+        clear_watermarks: { "agent-b": "2026-07-23T15:00:00Z" },
+        projection_epoch: "epoch-1",
+        history_incomplete: true,
+      };
+      const expected = parseHistoryPayload(base);
+      expect(expected).toStrictEqual({
+        histories: { "agent-a": [message] },
+        clearWatermarks: { "agent-b": "2026-07-23T15:00:00Z" },
+        projectionEpoch: "epoch-1",
+        incomplete: true,
       });
-      expect(parsed.projection).toBeUndefined();
-      expect(parsed.histories["agent-a"]).toEqual([message]);
-    });
-
-    it("garbage な history_projection 値は undefined に落として safe-legacy 分岐", () => {
-      // 非文字列 / 空文字列 は legacy 扱い。fanOut を再走行しても既に
-      // fan-out 済みデータには影響しないが、fan-out 未済みなら receiver
-      // pane を組み立てないと表示落ちする → 迷ったら legacy が安全。
-      const parsed = parseHistoryPayload({
-        agents: { "agent-a": [message] },
-        history_projection: 42,
-      });
-      expect(parsed.projection).toBeUndefined();
+      for (const marker of ["per-pane-v1", "per-pane-v2", "", 42, null]) {
+        expect(
+          parseHistoryPayload({ ...base, history_projection: marker }),
+        ).toStrictEqual(expected);
+      }
     });
 
     it("payload 全体が壊れていても空 map を返す (fail-safe)", () => {
@@ -1456,8 +1423,9 @@ describe("inter-agent history replay (#102)", () => {
     });
   });
 
-  // Exercise marker-present, markerless, and live-buffer history paths.
-  describe("history projection and merge (parse → project → merge)", () => {
+  // Exercise the production merge path (parse → applyProjectionEpoch) for
+  // pane-keyed history and the live buffer.
+  describe("history merge (parse → applyProjectionEpoch)", () => {
     // IA の 1 turn。sender = agent-a, receiver = agent-b。
     const ia: Envelope = {
       version: "0",
@@ -1475,64 +1443,43 @@ describe("inter-agent history replay (#102)", () => {
       },
     };
 
-    // App.svelte onHistory の glue と 1 対 1 対応する compose 関数。
-    // ふじ 4th advisory 2 (2026-07-23): production helper
-    // `projectAndMergeHistory` を呼ぶだけの薄いラッパ。App の glue も
-    // 同じ helper を呼ぶので、この test は本物の production 経路を
-    // 通しで pin することになる (旧版は fanOut/merge を手動合成して
-    // いたので drift 余地があった)。
+    // The first history push of a page load (no held epoch), so the merge
+    // runs against `local` as the baseline, as App.svelte's glue does.
     function applyOnHistory(
       payload: unknown,
       local: Record<string, Envelope[]> = {},
     ): Record<string, Envelope[]> {
       const parsed = parseHistoryPayload(payload);
-      return projectAndMergeHistory(
-        parsed.histories,
-        parsed.clearWatermarks,
-        parsed.projection,
-        local,
-      );
+      return applyProjectionEpoch({
+        previousEpoch: null,
+        incomingEpoch: parsed.projectionEpoch,
+        histories: parsed.histories,
+        incomingWatermarks: parsed.clearWatermarks,
+        previousWatermarks: {},
+        baseline: local,
+        sinceJoin: local,
+      }).logs;
     }
 
-    it("quadrant 1: new server + new client (marker=per-pane-v1, direct merge)", () => {
+    it("pane-keyed history: merges each pane as sent", () => {
       // server pre-fan-out 済み: sender pane / receiver pane 双方に copy 済み。
       const payload = {
         agents: { "agent-a": [ia], "agent-b": [ia] },
         clear_watermarks: {},
-        history_projection: "per-pane-v1",
       };
       const merged = applyOnHistory(payload);
       expect(merged["agent-a"]).toEqual([ia]);
       expect(merged["agent-b"]).toEqual([ia]);
     });
 
-    it("quadrant 3: old server + new client (marker absent → fanOut fallback で receiver pane を組み立てる)", () => {
-      // 旧 server は sender-keyed history のみ送る (受信 pane 未組立)。
-      // 新 client が marker absent を検知して fanOut fallback を走らせ、
-      // receiver pane に copy を追加する。
+    it("does not copy an inter-agent row from the sender's pane to the receiver's", () => {
       const payload = {
         agents: { "agent-a": [ia] },
         clear_watermarks: {},
       };
       const merged = applyOnHistory(payload);
       expect(merged["agent-a"]).toEqual([ia]);
-      expect(merged["agent-b"]).toEqual([ia]);
-    });
-
-    it("e503 中間版 (server pre-fan-out 済み だが marker 未添付) + new client → dedupe で receiver 1 copy", () => {
-      // R3 の regression が実際に起きた中間 build 状態: server は per-pane
-      // 化していたが marker を送っていなかったので、new client が
-      // fanOut fallback に落ちて receiver pane を 2 重に組立てるはず。
-      // でも identity key dedupe が働くので visible には 1 copy。
-      // (それでも protocol 標識を欠かすと意味論が曖昧なので R3 で
-      // marker を追加した、という regression pin)
-      const payload = {
-        agents: { "agent-a": [ia], "agent-b": [ia] },
-        clear_watermarks: {},
-      };
-      const merged = applyOnHistory(payload);
-      expect(merged["agent-a"]).toEqual([ia]);
-      expect(merged["agent-b"]).toEqual([ia]);
+      expect(merged["agent-b"]).toBeUndefined();
     });
 
     it("local 側 live-buffer との merge も pane ごとに identity dedupe される", () => {
@@ -1542,7 +1489,6 @@ describe("inter-agent history replay (#102)", () => {
       const payload = {
         agents: { "agent-a": [ia], "agent-b": [ia] },
         clear_watermarks: {},
-        history_projection: "per-pane-v1",
       };
       const local: Record<string, Envelope[]> = {
         "agent-a": [ia],
@@ -3470,7 +3416,6 @@ describe("applyProjectionEpoch", () => {
   const base = {
     incomingWatermarks: {} as Record<string, string>,
     previousWatermarks: {} as Record<string, string>,
-    projection: "per-pane-v1" as string | undefined,
   };
 
   it("(i) epoch 不一致では亡霊 baseline を捨て、この接続の live 行は残す", () => {
@@ -3520,7 +3465,6 @@ describe("applyProjectionEpoch", () => {
 
     const result = applyProjectionEpoch({
       ...base,
-      projection: undefined,
       previousEpoch: "epoch-1",
       incomingEpoch: undefined,
       histories: {},

@@ -1354,20 +1354,12 @@
             }
           }
         },
-        onHistory: (histories, watermarks, projection, epoch, incomplete) => {
+        onHistory: (histories, watermarks, epoch, incomplete) => {
           // issue #106 M6/M7 (2026-07-23): server pre-fans-out and
           // pre-filters IA per pane using its ingress ordering domain,
           // so `histories` already reflects the authoritative view for
-          // every agent when the projection marker is present.
-          // Watermarks are kept only as a display hint for the
-          // live-clear UI.
-          //
-          // ふじ R3 must-fix (2026-07-23): the projection marker gates
-          // the rolling-upgrade window (per-pane-v1 → direct merge,
-          // absent → legacy fanOut). ふじ 4th advisory 2 (same date):
-          // the projection-branch + fanOut + merge chain lives in
-          // `projectAndMergeHistory` so this glue and the R3 composite
-          // table test call the same production helper.
+          // every agent and is merged as is. Watermarks are kept only as
+          // a display hint for the live-clear UI.
           //
           // ADR-0051 D4: `projection_epoch` decides WHAT this push merges
           // into. Same epoch (or a legacy server that sends none) keeps the
@@ -1381,7 +1373,6 @@
             histories,
             incomingWatermarks: watermarks,
             previousWatermarks: clearWatermarks,
-            projection,
             baseline: logs,
             sinceJoin: liveSinceJoin,
           });

@@ -133,7 +133,7 @@ describe("snapshot_incomplete の可観測性 (issue #203 V-4)", () => {
     const handlers = await mountApp();
 
     handlers.onWrapperBuildInfoSnapshot?.({}, true);
-    handlers.onHistory?.({}, {}, "per-pane-v1", "epoch-1", true);
+    handlers.onHistory?.({}, {}, "epoch-1", true);
     handlers.onHosts?.([], true);
     handlers.onDirectory?.({}, true);
     await tick();
@@ -145,13 +145,13 @@ describe("snapshot_incomplete の可観測性 (issue #203 V-4)", () => {
     expect(notice).toContain("エージェント一覧の一部を表示できません");
 
     handlers.onWrapperBuildInfoSnapshot?.({}, false);
-    handlers.onHistory?.({}, {}, "per-pane-v1", "epoch-1", false);
+    handlers.onHistory?.({}, {}, "epoch-1", false);
     handlers.onHosts?.([], false);
     handlers.onDirectory?.({}, false);
     await tick();
     expect(document.querySelector(".snapshot-notice")).toBeNull();
 
-    handlers.onHistory?.({}, {}, "per-pane-v1", "epoch-1", true);
+    handlers.onHistory?.({}, {}, "epoch-1", true);
     await tick();
     expect(document.querySelector(".snapshot-notice")).not.toBeNull();
 

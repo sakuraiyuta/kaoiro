@@ -175,7 +175,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
       Object.fromEntries(agentIds.map((id) => [id, stateEnvelope(id)])),
     );
     h.onHosts?.([]);
-    h.onHistory?.(histories, {}, "per-pane-v1", epoch);
+    h.onHistory?.(histories, {}, epoch);
     await tick();
   }
 
@@ -202,7 +202,6 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onHistory?.(
       { "agent-a": [assistantLog("agent-a", "2026-08-08T00:00:03Z", "REBUILT")] },
       {},
-      "per-pane-v1",
       "epoch-2",
     );
 
@@ -226,7 +225,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onJoined?.();
     h.onSnapshot({ "agent-a": stateEnvelope("agent-a") });
     h.onHosts?.([]);
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-1");
+    h.onHistory?.({}, {}, "epoch-1");
 
     expect(await timelineText()).toContain("KEEP-ME");
   });
@@ -246,7 +245,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onHistoryReset?.("agent-a", "replay-1");
     // epoch 不一致で buffer が baseline に昇格する — mirror していないと
     // ここで PRE-RESET が蘇る。
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
+    h.onHistory?.({}, {}, "epoch-2");
 
     expect(await timelineText()).not.toContain("PRE-RESET");
   });
@@ -277,7 +276,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     });
     // clear 後の行は残る = mirror は「丸ごと捨てる」ではなく filter である。
     h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:08Z", "POST-CLEAR"));
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
+    h.onHistory?.({}, {}, "epoch-2");
 
     const text = await timelineText();
     expect(text).not.toContain("PRE-CLEAR");
@@ -298,7 +297,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onHosts?.([]);
     h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:05Z", "DOOMED"));
     h.onAgentDeleted?.("agent-a");
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
+    h.onHistory?.({}, {}, "epoch-2");
 
     expect(await timelineText()).not.toContain("DOOMED");
   });
@@ -313,7 +312,7 @@ describe("接続世代つき live buffer (ADR-0051 D4 / ふじ 30-10 M1)", () =>
     h.onSnapshot({ "agent-a": stateEnvelope("agent-a") });
     h.onHosts?.([]);
     h.onHistoryReset?.("agent-a", "replay-2");
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-2");
+    h.onHistory?.({}, {}, "epoch-2");
     // marker が生きていれば、この replay 行は「新着」扱いされない。
     h.onEnvelope(assistantLog("agent-a", "2026-08-08T00:00:06Z", "REPLAYED"));
     await tick();
@@ -382,7 +381,7 @@ describe("復元 IA の pane 限定注入 (ADR-0051 D3-3 追補 / ふじ 30-10 M
       "agent-b": stateEnvelope("agent-b"),
     });
     h.onHosts?.([]);
-    h.onHistory?.({}, {}, "per-pane-v1", "epoch-1");
+    h.onHistory?.({}, {}, "epoch-1");
     await tick();
   }
 

@@ -409,6 +409,33 @@ it("preserves missing hosts diagnostics as unknown and forwards warnings", async
   conn.disconnect();
 });
 
+it("hands the history push to onHistory as histories, watermarks, epoch and incomplete", async () => {
+  const handlers = { ...makeHandlers(), onHistory: vi.fn() };
+  const { conn, ws } = await connectAndJoin(handlers);
+  const row = {
+    version: "0",
+    agent_id: "a",
+    ts: "2026-12-09T00:00:00Z",
+    type: "log",
+    state: "idle",
+    payload: { kind: "assistant", text: "row" },
+  };
+  injectServerPush(ws, "history", {
+    version: "0",
+    agents: { a: [row] },
+    clear_watermarks: { b: "2026-12-09T00:00:01Z" },
+    projection_epoch: "epoch-wire",
+    history_incomplete: true,
+  });
+  expect(handlers.onHistory).toHaveBeenLastCalledWith(
+    { a: [row] },
+    { b: "2026-12-09T00:00:01Z" },
+    "epoch-wire",
+    true,
+  );
+  conn.disconnect();
+});
+
 it("sends room cleanup scope only when requested", async () => {
   const { conn, ws } = await connectAndJoin();
   const requests = [
