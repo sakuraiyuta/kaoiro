@@ -30,7 +30,7 @@ it.each(["candidate", "live"])(
     listSessions: () => [], sessionExists: () => true,
     behaviourRelay: computeBehaviourRelay({ host_id: "fixture",
       server_url: "ws://fixture/runner", cwd_allowlist: [root],
-      permission_timeout_ms: 5000 }, {}),
+      permission_timeout_ms: 5000 }),
   });
   try {
     supervisor.handleSpawn({ version: "0", agent_id: "fixture.muse",

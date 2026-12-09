@@ -46,10 +46,10 @@ describe.each([
 
   it("relay: the file value reaches Antigravity wrappers only, even when the retired variable is set", () => {
     const withFile: RunnerConfig = { ...base, antigravity: { [key]: 7000 } };
-    expect(computeBehaviourRelay(withFile, {})).toEqual({
+    expect(computeBehaviourRelay(withFile)).toEqual({
       antigravity: { [wrapperField]: 7000 },
     });
-    expect(computeBehaviourRelay(withFile, { [variable]: "5000" })).toEqual({
+    expect(computeBehaviourRelay(withFile)).toEqual({
       antigravity: { [wrapperField]: 7000 },
     });
   });
@@ -87,7 +87,7 @@ describe("log_phoenix_heartbeats", () => {
     expect(resolveHeartbeatLogging(on, { [HEARTBEATS]: "" })).toBe(true);
     expect(resolveHeartbeatLogging(on, { [HEARTBEATS]: "0" })).toBe(false);
     expect(resolveHeartbeatLogging(base, { [HEARTBEATS]: "1" })).toBe(true);
-    expect(computeBehaviourRelay(on, {})).toEqual({});
+    expect(computeBehaviourRelay(on)).toEqual({});
   });
 
   it("the filter asks for the setting on every line", () => {
@@ -128,7 +128,7 @@ describe("server_url", () => {
       );
     }
     expect(
-      computeBehaviourRelay(base, { [SERVER_URL]: "wss://kaoiro.example/runner" }),
+      computeBehaviourRelay(base),
     ).toEqual({});
   });
 

@@ -42,10 +42,10 @@ describe.each(FLAGS)("%s.%s", (block, engine, key, variable) => {
   });
 
   it("relay: only config true, only to this engine, whatever the retired variable says", () => {
-    expect(computeBehaviourRelay(withFile(true), {})).toEqual({ [engine]: { [key]: true } });
-    expect(computeBehaviourRelay(withFile(false), {})).toEqual({});
-    expect(computeBehaviourRelay(withFile(true), { [variable]: "0" })).toEqual({ [engine]: { [key]: true } });
-    expect(computeBehaviourRelay(withFile(false), { [variable]: "1" })).toEqual({});
+    expect(computeBehaviourRelay(withFile(true))).toEqual({ [engine]: { [key]: true } });
+    expect(computeBehaviourRelay(withFile(false))).toEqual({});
+    expect(computeBehaviourRelay(withFile(true))).toEqual({ [engine]: { [key]: true } });
+    expect(computeBehaviourRelay(withFile(false))).toEqual({});
   });
 });
 
@@ -58,7 +58,7 @@ describe.each([
     expect(file[block]).not.toHaveProperty(key);
     const env = { [variable]: "0", [`${variable}_PERSONAS`]: "other" };
     expect(readSetVariables(file, env)).toEqual([]);
-    expect(computeBehaviourRelay(file, env)).toEqual({});
+    expect(computeBehaviourRelay(file)).toEqual({});
     expect(behaviourWarnings(file, readSetVariables(file, env))).toEqual([]);
   });
 });

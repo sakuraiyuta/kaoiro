@@ -221,23 +221,20 @@ runner invocation.
 | `server_url` | string | `ws://` or `wss://` URL | required | the runner |
 | `log_phoenix_heartbeats` | boolean | `true` / `false` | `false` | the runner at startup |
 
-**Deprecated variables.** The variables below still override their key. Each logs a deprecation warning
-and will be removed in a later release. Any other variable named after a key
-above is no longer read, by the runner or by a wrapper, and is ignored even
-when its value is invalid.
+**Deprecated variables.** The variables below still override a setting of the
+runner itself. Each logs a deprecation warning and will be removed in a later
+release. Any other variable named after a key above is no longer read, by the
+runner or by a wrapper, and is ignored even when its value is invalid. The
+wrappers read every behaviour setting from the relayed file values only.
 
-Precedence is variable, then `runner.config.json`, then the default. The
-runner does not copy a variable into the wrapper config: when a variable is
-set (not undefined and not the empty string), the runner relays nothing for
-that key and the wrapper reads the inherited variable through its own reader.
-At startup, the runner validates each set variable with the wrapper's own
-grammar, whatever engines are enabled. An invalid value (including whitespace
-alone) stops startup and identifies the variable.
-The runner warns when a variable hides a file value.
+Precedence is variable (when set: not undefined and not the empty string),
+then `runner.config.json`, then the default. At startup, the runner validates
+each set variable. An invalid value (including whitespace alone) stops startup
+and identifies the variable. The runner warns when a variable hides a file
+value.
 
 | Variable | Config key | Precedence |
 | --- | --- | --- |
-| `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | variable > file > default |
 | `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
 | `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | variable > file > default |
 
@@ -248,9 +245,15 @@ bound other waits of the same engine: the inactivity value bounds the Claude
 wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
 idle session, and is shown in the Codex approval dialog; the abort grace bounds
 an Antigravity operator interrupt and Grok's close after its own cancel (at
-most 3 s). The permission timeout variable uses `Number()` (`"1e3"` is
-accepted); whitespace alone is invalid. What each Claude scheduler key controls
-is in [Wrapper configuration](wrapper.md).
+most 3 s). What each Claude scheduler key controls is in
+[Wrapper configuration](wrapper.md).
+
+When `permission_timeout_ms` is absent, each consumer applies its own default:
+permission requests of Claude Code, Antigravity, Grok and Muse and Codex
+app-server approvals wait without a deadline; the Codex bridge gate waits at
+most 300 s; Grok and Muse session-reset approvals keep their own cap. Questions
+to the operator also wait without a deadline until answered, cancelled or
+closed.
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key

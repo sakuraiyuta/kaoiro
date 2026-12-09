@@ -81,8 +81,8 @@ export function projectDeliveryRegister(register: RunnerRegister<EngineKind>, sn
   });
 }
 
-export function deliveryBehaviourRelay(config: RunnerConfig, env: NodeJS.ProcessEnv, snapshot: AppliedDeliverySnapshot): BehaviourRelay {
-  const relay = computeBehaviourRelay(config, env);
+export function deliveryBehaviourRelay(config: RunnerConfig, snapshot: AppliedDeliverySnapshot): BehaviourRelay {
+  const relay = computeBehaviourRelay(config);
   for (const { engine } of DELIVERY_ENGINE_SETTINGS) {
     relay[engine] = { ...relay[engine], in_flight_delivery_enabled: snapshot.engines[engine].ceiling };
   }
