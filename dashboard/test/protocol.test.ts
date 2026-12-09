@@ -1294,7 +1294,7 @@ describe("inter-agent history replay (#102)", () => {
   });
 
   describe("parseHistoryPayload", () => {
-    it("new server: history_projection=per-pane-v1 を通す", () => {
+    it("reads histories, clear watermarks and history_incomplete", () => {
       const parsed = parseHistoryPayload({
         agents: { "agent-a": [message] },
         clear_watermarks: { "agent-a": "2026-07-23T15:00:00Z" },
