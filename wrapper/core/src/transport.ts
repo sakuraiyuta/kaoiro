@@ -199,7 +199,7 @@ function describeVersion(value: unknown): string {
 /** ADR-0015's receiver rule: only an exact match is normal, a mismatch is
  *  warned about, and the message is processed EITHER WAY (best-effort
  *  accept). Mirrors `warnOnVersionMismatch` in `runner/src/transport.ts`
- *  (issue #187 段階3, ふじ MF-1 レビュー指摘: the display-name sync push
+ *  (issue #187 段階3, review finding MF-1: the display-name sync push
  *  predates this wrapper-side check entirely — the first server -> wrapper
  *  message on this topic to carry a `version` key at all). */
 function warnOnVersionMismatch(event: string, version: unknown): void {
