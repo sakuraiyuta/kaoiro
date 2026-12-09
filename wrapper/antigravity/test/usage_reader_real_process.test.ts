@@ -114,7 +114,14 @@ process.stdout.write(${JSON.stringify(OUTPUT)});`,
         childEnv: () => ({ PATH: process.env["PATH"] ?? "", USAGE_TEST_MARK: "kept" }),
         onChange: () => { changes += 1; },
       });
-      await reader.read();
+      const running = reader.read()!;
+      // A child that waits for stdin would never end; stop it so it cannot outlive the test.
+      const outcome = await Promise.race([
+        running.then(() => "done"),
+        new Promise<string>((resolve) => setTimeout(() => resolve("stuck"), 5_000)),
+      ]);
+      if (outcome === "stuck") await reader.retire();
+      expect(outcome).toBe("done");
       expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({
         argv: ["usage", "--json"],
         cwd: realpathSync(root),
@@ -175,8 +182,8 @@ setInterval(() => {}, 1000);`,
       expect(isAlive(grandchildPid)).toBe(true);
 
       timers.advance(1_000);
-      await running;
       await waitFor(() => !isAlive(selfPid) && !isAlive(grandchildPid), 5_000);
+      await running;
     } finally {
       forceKill(grandchildPid);
       forceKill(selfPid);
