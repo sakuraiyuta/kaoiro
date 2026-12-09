@@ -35,7 +35,7 @@ async function withRunner(
 ) {
   const server = await startPhoenixOutageServer();
   const link = new RunnerLink(server.url("/runner"), register.host_id, {
-    register, heartbeatMs: 60_000,
+    register, heartbeatMs: 60_000, logHeartbeats: () => false,
   });
   try {
     expect(await waitUntil(() => server.count("register") === 1, 5_000))
