@@ -98,8 +98,6 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
     });
   const signals = process.listeners("SIGINT");
   vi.stubEnv("HOME", home);vi.stubEnv("CODEX_HOME", home);
-  vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", "60000");
-  vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS", "1000");
   let host!: CodexHost;
   let link!: ServerLink, session: AppServerSession | undefined;
   let permissionDecision: ((decision: { request_id: string; allow: boolean }) => void) | undefined;
@@ -109,7 +107,7 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
   let callbacks!: CodexHostOptions;
   const running = runCodexCli({ watchdogClock: clock,
     parseCliArgs: () => ({ configPath: "fixture" }),
-    loadConfig: () => ({ ...(fixtureOptions.resume === undefined ? {} : { resume_session_id: fixtureOptions.resume }), agent_id: agentId, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: wire.url, ...(fixtureOptions.recoveryCheckpoint ? { recovery_checkpoint_path: join(home, "recovery") } : {}), model: "gpt-5.6-sol", approval_axis: fixtureOptions.approvalAxis ?? false, ...(fixtureOptions.permissionTimeoutMs === undefined ? {} : { permission_timeout_ms: fixtureOptions.permissionTimeoutMs }) }),
+    loadConfig: () => ({ ...(fixtureOptions.resume === undefined ? {} : { resume_session_id: fixtureOptions.resume }), agent_id: agentId, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: wire.url, turn_watchdog_inactivity_ms: 60_000, turn_watchdog_abort_grace_ms: 1_000, ...(fixtureOptions.recoveryCheckpoint ? { recovery_checkpoint_path: join(home, "recovery") } : {}), model: "gpt-5.6-sol", approval_axis: fixtureOptions.approvalAxis ?? false, ...(fixtureOptions.permissionTimeoutMs === undefined ? {} : { permission_timeout_ms: fixtureOptions.permissionTimeoutMs }) }),
     createServerLink: (url, id, options) => {
       permissionDecision = options.onPermissionDecision;
       return (link = new ServerLink(url, id, { ...options,

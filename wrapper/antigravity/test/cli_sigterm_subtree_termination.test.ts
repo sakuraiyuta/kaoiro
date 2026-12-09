@@ -132,10 +132,6 @@ describe.skipIf(!isLinux)("Antigravity CLI SIGTERM subtree termination (issue #3
   });
 
   it("SIGTERM triggers close() and terminates the real subtree instead of Node's default immediate death", async () => {
-    // The Host's abortGraceMs rides the CLI's resolved TurnWatchdog abort
-    // grace (issue #379 wiring); shorten it so this test does not wait out
-    // the 60s production default.
-    vi.stubEnv("KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS", "300");
     const root = mkdtempSync(join(tmpdir(), "kaoiro-signal-test-cli-sigterm-"));
     const { executable, selfPidFile, grandchildPidFile, grandchildReadyFile } = writeFixture(root);
     const configPath = join(root, "wrapper.config.json");
@@ -143,6 +139,10 @@ describe.skipIf(!isLinux)("Antigravity CLI SIGTERM subtree termination (issue #3
       ...config,
       antigravity_cli_path: executable,
       antigravity_probe_timeout_ms: 45_000,
+      // The Host's abortGraceMs rides the CLI's resolved TurnWatchdog abort
+      // grace (issue #379 wiring); shorten it so this test does not wait out
+      // the 60s production default.
+      turn_watchdog_abort_grace_ms: 300,
     }));
     let selfPid: number | undefined;
     let grandchildPid: number | undefined;

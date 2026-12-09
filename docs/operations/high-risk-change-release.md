@@ -12,8 +12,8 @@ related: [deployment]
 ([issue #240](https://github.com/sakuraiyuta/kaoiro/issues/240#issuecomment-6063195371),
 [answers Q1–Q5](https://github.com/sakuraiyuta/kaoiro/issues/240#issuecomment-6064701974)).
 The start gate in section 3 was measured on 2026-10-09
-([evidence](../evidence/deployment/high-risk-change-start-gate.md)), before the
-Grok variables were added to its `blind` list.
+([evidence](../evidence/deployment/high-risk-change-start-gate.md)), before its
+name lists last changed.
 The operator removed the staged turn check from this procedure
 ([decision](https://github.com/sakuraiyuta/kaoiro/issues/709#issuecomment-6648103777)).
 
@@ -202,9 +202,9 @@ fail() {
 # runner/test/behaviour-docs.test.ts keeps these in step with that file.
 # carry: copied at start; the runner validates those with a row
 # in behaviour-settings.ts
-carry='KAOIRO_CLAUDE_TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
+carry='KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
 # blind: validated only for an enabled engine, which the fixture does not enable
-blind='KAOIRO_CODEX_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|APPROVAL_AXIS)|KAOIRO_ANTIGRAVITY_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|TOOL_TIMEOUT_MS|EPOCH_IDLE_MS)|KAOIRO_GROK_TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS'
+blind='KAOIRO_CODEX_APPROVAL_AXIS|KAOIRO_ANTIGRAVITY_(TOOL_TIMEOUT_MS|EPOCH_IDLE_MS)'
 # paths: would make the shim read other settings than the default directory's
 paths='KAOIRO_RUNNER_(DIR|CONFIG|ENV)'
 # one strict grammar for the carried lines, used to copy AND to check
@@ -221,7 +221,7 @@ sh -n "$prod/runner.env" 2>/dev/null || fail "production env is not valid shell"
 n=$(envlines | grep -Ec "$paths")
 [ "$n" -eq 0 ] || fail "$n production env line(s) name KAOIRO_RUNNER_DIR/CONFIG/ENV; production does not run the default settings this gate reads"
 n=$(envlines | grep -Ec "$blind")
-[ "$n" -eq 0 ] || fail "$n production env line(s) set a Codex, Antigravity or Grok variable that this gate cannot validate (the fixture enables only claude-code); move it to its runner.config.json key, where it is validated"
+[ "$n" -eq 0 ] || fail "$n production env line(s) set a Codex or Antigravity variable that this gate cannot validate (the fixture enables only claude-code); move it to its runner.config.json key, where it is validated"
 # every non-comment line that names a carried variable must be a strict assignment
 n=$(envlines | grep -E "$carry" | grep -Evc "^(export +)?$assign\$")
 [ "$n" -eq 0 ] || fail "$n production env line(s) name a carried variable outside NAME=VALUE (value $val, optionally in one pair of quotes)"
@@ -287,9 +287,8 @@ What the block fixes:
   random and never collides with a real host, and the server URL points at a
   closed local port, so nothing registers with the real server.
 - **Env.** The fixture env holds a dummy token and the production env
-  variables of `claude-code` and of the runner itself that the runner still
-  reads, copied by name: the two `KAOIRO_CLAUDE_TURN_WATCHDOG_*` variables,
-  `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` and
+  variables of every engine and of the runner itself that the runner still
+  reads, copied by name: `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` and
   `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates each of them. One strict line grammar is
   used to copy and to check: `NAME=VALUE` (optionally after `export`), with
   `VALUE` limited to `[A-Za-z0-9._:/+-]*`, optionally inside one pair of
@@ -298,8 +297,8 @@ What the block fixes:
   before the start instead of being copied or dropped silently. The token,
   `PATH`, `CODEX_HOME` and the URL are never copied. The copied names (never
   values) are printed.
-- **Variables the gate cannot check.** The runner validates a Codex,
-  Antigravity or Grok behaviour variable only for an enabled engine, and the fixture
+- **Variables the gate cannot check.** The runner validates a Codex or
+  Antigravity behaviour variable only for an enabled engine, and the fixture
   enables only `claude-code`. A production env line that sets one of them stops
   the gate, with the advice to move it to its `runner.config.json` key: config
   blocks are validated for every engine, so the gate does check them there. A

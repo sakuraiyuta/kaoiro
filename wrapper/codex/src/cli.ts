@@ -206,7 +206,6 @@ export async function runCodexCli(
     fileURLToPath(new URL("../dist/build-info.json", import.meta.url)),
   );
   const resolvedWatchdog = resolveTurnWatchdogSettings(
-    process.env,
     (message) => writeRedactedStderr(message),
     config,
   );

@@ -6,7 +6,6 @@
 // inherited variable through its own reader and the two sides cannot
 // disagree about whether it is set.
 
-import { readTurnWatchdogSettings as readCodexWatchdog } from "@kaoiro/codex";
 import { readTurnWatchdogSettings as readAntigravityWatchdog } from "@kaoiro/antigravity";
 import { readDigitsMs } from "@kaoiro/wrapper-core";
 import {
@@ -19,10 +18,8 @@ import {
   isPermissionTimeoutEnvSet,
   parseClaudeSchedulerNumber,
   parsePermissionTimeoutEnv,
-  readTurnWatchdogSettings as readClaudeWatchdog,
 } from "@kaoiro/claude-code/settings";
 import type { EngineKind, WrapperConfig } from "@kaoiro/protocol";
-import { readTurnWatchdogSettings as readGrokWatchdog } from "@kaoiro/grok";
 import { ConfigError } from "./config-error.js";
 import { DELIVERY_ENGINE_SETTINGS } from "@kaoiro/agent-common";
 import type { RunnerConfig } from "./config.js";
@@ -145,35 +142,11 @@ const WATCHDOG_RANGES = {
 
 type WatchdogKey = keyof typeof WATCHDOG_RANGES;
 
-/** Each engine keeps its own variable names; the grammar and bounds of a set
- *  variable come from that engine's own reader. */
 const WATCHDOG_ENGINES = [
-  {
-    block: "grok", engine: "grok", read: readGrokWatchdog,
-    inactivity: "KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS",
-    abortGrace: "KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS",
-  },
-  {
-    block: "claude_code",
-    engine: "claude-code",
-    read: readClaudeWatchdog,
-    inactivity: "KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS",
-    abortGrace: "KAOIRO_CLAUDE_TURN_WATCHDOG_ABORT_GRACE_MS",
-  },
-  {
-    block: "codex",
-    engine: "codex",
-    read: readCodexWatchdog,
-    inactivity: "KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS",
-    abortGrace: "KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS",
-  },
-  {
-    block: "antigravity",
-    engine: "antigravity",
-    read: readAntigravityWatchdog,
-    inactivity: "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS",
-    abortGrace: "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS",
-  },
+  { block: "grok", engine: "grok" },
+  { block: "claude_code", engine: "claude-code" },
+  { block: "codex", engine: "codex" },
+  { block: "antigravity", engine: "antigravity" },
 ] as const;
 
 function integerInRange(
@@ -193,16 +166,11 @@ const WATCHDOG_ROWS: readonly BehaviourRow[] = WATCHDOG_ENGINES.flatMap(
   (spec) =>
     (Object.keys(WATCHDOG_RANGES) as WatchdogKey[]).map((key): BehaviourRow => {
       const [min, max] = WATCHDOG_RANGES[key];
-      const env =
-        key === "turn_watchdog_inactivity_ms" ? spec.inactivity : spec.abortGrace;
       return {
         block: spec.block,
         key,
         wrapperField: key,
         engine: spec.engine,
-        env,
-        // Same test as the readers: undefined or exactly "" is unset.
-        envIsSet: (raw) => raw !== undefined && raw !== "",
         parseFile: (value) => {
           if (!integerInRange(value, min, max)) {
             throw new ConfigError(
@@ -210,19 +178,6 @@ const WATCHDOG_ROWS: readonly BehaviourRow[] = WATCHDOG_ENGINES.flatMap(
             );
           }
           return value;
-        },
-        parseEnv: (raw) => {
-          let settings;
-          try {
-            settings = spec.read({ [env]: raw }, () => {});
-          } catch (error) {
-            throw new ConfigError(
-              error instanceof Error ? error.message : String(error),
-            );
-          }
-          return key === "turn_watchdog_inactivity_ms"
-            ? settings.inactivityMs
-            : settings.abortGraceMs;
         },
       };
     }),

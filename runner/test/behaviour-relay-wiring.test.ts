@@ -261,18 +261,19 @@ describe("behaviour settings relay (issue #469)", () => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
-        h.writeConfig({});
+        vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", " ");
+        h.writeConfig({}, ["antigravity"]);
         await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
-          "KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS",
+          "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS",
         );
         h.writeConfig({}, ["claude-code"]);
         const runtime = await runRunnerCli(h.dependencies, [configPath]);
         runtime?.close();
         expect(runtime).toBeDefined();
         // A retired variable no longer stops the runner, even when invalid.
-        vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", "");
+        vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", "");
         vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
+        vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
         h.writeConfig({});
         const started = await runRunnerCli(h.dependencies, [configPath]);
         started?.close();

@@ -29,6 +29,7 @@ export {
   TURN_WATCHDOG_MIN_INACTIVITY_MS,
   formatTurnWatchdogLine,
   readDigitsMs,
+  resolveConfigMs,
   resolveDigitsMs,
   resolveStandardTurnWatchdogSettings,
 } from "./turn_watchdog_settings.js";

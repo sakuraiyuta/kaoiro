@@ -1,17 +1,18 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
   DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
   MAX_TURN_WATCHDOG_DELAY_MS,
   MIN_TURN_WATCHDOG_INACTIVITY_MS,
-  TURN_WATCHDOG_ABORT_GRACE_ENV,
-  TURN_WATCHDOG_INACTIVITY_ENV,
   TurnWatchdog,
   readTurnWatchdogSettings,
   resolveTurnWatchdogSettings,
   type TurnWatchdogWarning,
 } from "../src/turn_watchdog.js";
+
+const INACTIVITY_VARIABLE = "KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS";
+const GRACE_VARIABLE = "KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS";
 
 class FakeTimers {
   now = 0;
@@ -189,65 +190,45 @@ describe("Codex TurnWatchdog", () => {
 });
 
 describe("Codex TurnWatchdog settings", () => {
-  it("uses engine-local defaults and validates operational overrides", () => {
+  it("uses engine-local defaults and warns on a short configured value", () => {
     const warnings: string[] = [];
-    expect(readTurnWatchdogSettings({}, (message) => warnings.push(message))).toEqual({
+    expect(readTurnWatchdogSettings((message) => warnings.push(message))).toEqual({
       inactivityMs: DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
       abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
     });
     expect(
-      readTurnWatchdogSettings(
-        {
-          [TURN_WATCHDOG_INACTIVITY_ENV]: "60000",
-          [TURN_WATCHDOG_ABORT_GRACE_ENV]: "1",
-        },
-        (message) => warnings.push(message),
-      ),
+      readTurnWatchdogSettings((message) => warnings.push(message), {
+        turn_watchdog_inactivity_ms: MIN_TURN_WATCHDOG_INACTIVITY_MS,
+        turn_watchdog_abort_grace_ms: 1,
+      }),
     ).toEqual({ inactivityMs: MIN_TURN_WATCHDOG_INACTIVITY_MS, abortGraceMs: 1 });
     expect(warnings).toHaveLength(1);
-    expect(() =>
-      readTurnWatchdogSettings(
-        { [TURN_WATCHDOG_INACTIVITY_ENV]: String(MAX_TURN_WATCHDOG_DELAY_MS + 1) },
-        () => {},
-      ),
-    ).toThrow();
+    expect(
+      readTurnWatchdogSettings(() => {}, { turn_watchdog_inactivity_ms: MAX_TURN_WATCHDOG_DELAY_MS }),
+    ).toMatchObject({ inactivityMs: MAX_TURN_WATCHDOG_DELAY_MS });
   });
 });
 
-describe("resolveTurnWatchdogSettings (issue #469)", () => {
-  const inactivityEnv = TURN_WATCHDOG_INACTIVITY_ENV;
-  const graceEnv = TURN_WATCHDOG_ABORT_GRACE_ENV;
+describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
-  it("selects the config field, then the variable, then the default, with sources", () => {
+  it("selects the config field, then the default, with sources", () => {
     const quiet = () => {};
-    expect(resolveTurnWatchdogSettings({}, quiet)).toMatchObject({
-      settings: { inactivityMs: 1_800_000, abortGraceMs: 60_000 },
+    expect(resolveTurnWatchdogSettings(quiet)).toMatchObject({
+      settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
       sources: { inactivityMs: "default", abortGraceMs: "default" },
     });
-    expect(
-      resolveTurnWatchdogSettings(
-        { [inactivityEnv]: "3600000", [graceEnv]: "5000" },
-        quiet,
-      ),
-    ).toMatchObject({
-      settings: { inactivityMs: 3_600_000, abortGraceMs: 5000 },
-      sources: { inactivityMs: "env", abortGraceMs: "env" },
-    });
-    expect(
-      resolveTurnWatchdogSettings(
-        { [inactivityEnv]: "3600000", [graceEnv]: "5000" },
-        quiet,
-        { turn_watchdog_inactivity_ms: 7_200_000 },
-      ),
-    ).toMatchObject({
-      settings: { inactivityMs: 7_200_000, abortGraceMs: 5000 },
-      sources: { inactivityMs: "config", abortGraceMs: "env" },
+    expect(resolveTurnWatchdogSettings(quiet, { turn_watchdog_inactivity_ms: 7_200_000 })).toMatchObject({
+      settings: { inactivityMs: 7_200_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+      sources: { inactivityMs: "config", abortGraceMs: "default" },
     });
   });
 
   it("names the config key when a config value is below the default", () => {
     const warnings: string[] = [];
-    resolveTurnWatchdogSettings({}, (m) => warnings.push(m), {
+    resolveTurnWatchdogSettings((m) => warnings.push(m), {
       turn_watchdog_inactivity_ms: 90_000,
     });
     expect(warnings).toHaveLength(1);
@@ -257,16 +238,18 @@ describe("resolveTurnWatchdogSettings (issue #469)", () => {
 
   it("readTurnWatchdogSettings keeps its settings-only result", () => {
     expect(
-      readTurnWatchdogSettings({}, () => {}, { turn_watchdog_abort_grace_ms: 9000 }),
+      readTurnWatchdogSettings(() => {}, { turn_watchdog_abort_grace_ms: 9000 }),
     ).toMatchObject({ inactivityMs: 1_800_000, abortGraceMs: 9000 });
   });
 
-  it("rejects whitespace and exponent forms of the variable, as before", () => {
-    expect(() => resolveTurnWatchdogSettings({ [inactivityEnv]: " " }, () => {})).toThrow(
-      inactivityEnv,
-    );
-    expect(() => resolveTurnWatchdogSettings({ [graceEnv]: "1e3" }, () => {})).toThrow(
-      graceEnv,
-    );
+  it("does not read the retired variables, even when they are set or invalid", () => {
+    for (const [inactivity, grace] of [["3600000", "5000"], [" ", "1e3"]]) {
+      vi.stubEnv(INACTIVITY_VARIABLE, inactivity);
+      vi.stubEnv(GRACE_VARIABLE, grace);
+      expect(resolveTurnWatchdogSettings(() => {})).toMatchObject({
+        settings: { inactivityMs: 1_800_000, abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS },
+        sources: { inactivityMs: "default", abortGraceMs: "default" },
+      });
+    }
   });
 });

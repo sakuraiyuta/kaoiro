@@ -27,14 +27,19 @@ const WATCHDOG_VARIABLES = {
     "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS",
     "KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS",
   ],
+  grok: [
+    "KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS",
+    "KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS",
+  ],
 } as const;
 const ENGINE_OF = {
   claude_code: "claude-code",
   codex: "codex",
   antigravity: "antigravity",
+  grok: "grok",
 } as const;
 
-describe.each(["claude_code", "codex", "antigravity"] as const)(
+describe.each(["claude_code", "codex", "antigravity", "grok"] as const)(
   "%s turn watchdog keys",
   (block) => {
     const [inactivityName, graceName] = WATCHDOG_VARIABLES[block];
@@ -59,22 +64,16 @@ describe.each(["claude_code", "codex", "antigravity"] as const)(
       }
     });
 
-    it("variable: the engine's digits-only grammar, whitespace rejected, empty unset", () => {
-      expect(readSetVariables(base, { [inactivityName]: "" })).toEqual([]);
-      expect(
-        readSetVariables(base, { [inactivityName]: "3600000" }).map((s) => s.value),
-      ).toEqual([3_600_000]);
-      for (const bad of [" ", "1e3", "59999", "2147483648", "-1", "0x10"]) {
-        expect(() => readSetVariables(base, { [inactivityName]: bad }), bad).toThrow(
-          inactivityName,
-        );
-      }
-      for (const bad of [" ", "1e3", "0", "2147483648"]) {
-        expect(() => readSetVariables(base, { [graceName]: bad }), bad).toThrow(graceName);
+    it("the retired variables are not read or validated, whatever their value", () => {
+      for (const value of ["3600000", " ", "1e3", "59999", "-1"]) {
+        expect(
+          readSetVariables(base, { [inactivityName]: value, [graceName]: value }),
+          value,
+        ).toEqual([]);
       }
     });
 
-    it("relay: the file value goes to this engine only, a set variable removes its key", () => {
+    it("relay: the file value goes to this engine only, even when a retired variable is set", () => {
       const withFile: RunnerConfig = {
         ...base,
         [block]: { turn_watchdog_inactivity_ms: 90_000, turn_watchdog_abort_grace_ms: 5000 },
@@ -85,18 +84,14 @@ describe.each(["claude_code", "codex", "antigravity"] as const)(
           turn_watchdog_abort_grace_ms: 5000,
         },
       });
-      expect(computeBehaviourRelay(withFile, { [inactivityName]: "70000" })).toEqual({
-        [ENGINE_OF[block]]: { turn_watchdog_abort_grace_ms: 5000 },
-      });
-    });
-
-    it("a disabled engine's variable is not validated", () => {
-      const others = (["claude-code", "codex", "antigravity"] as const).filter(
-        (engine) => engine !== ENGINE_OF[block],
-      );
       expect(
-        readSetVariables({ ...base, capabilities: [...others] }, { [inactivityName]: "abc" }),
-      ).toEqual([]);
+        computeBehaviourRelay(withFile, { [inactivityName]: "70000", [graceName]: "9" }),
+      ).toEqual({
+        [ENGINE_OF[block]]: {
+          turn_watchdog_inactivity_ms: 90_000,
+          turn_watchdog_abort_grace_ms: 5000,
+        },
+      });
     });
   },
 );
