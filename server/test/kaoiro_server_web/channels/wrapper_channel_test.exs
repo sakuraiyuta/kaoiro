@@ -956,7 +956,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
              SessionLifecycleEvents.list_for_agent(agent_id)
   end
 
-  describe "persona_sync push on join (issue #187 段階3, D14 acceptance 1, revised issue #209 D22)" do
+  describe "display_name_sync push on join (issue #187 段階3, D14 acceptance 1, revised issue #209 D22)" do
     # issue #209 MF-2 acceptance pin (クロエ実測検証, wrapper 側半分):
     # revision は @initial_revision = 1 から始まる (0 ではない) — a legacy
     # wrapper build's own sync guard is `if (revision <= this.#personaRevision)
@@ -964,14 +964,14 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
     # AT revision 0 would be silently dropped by such a wrapper as "not
     # newer". Starting at 1 guarantees the first push always compares
     # strictly greater than that baseline.
-    test "AgentDirectory に entry があれば join のたびに現在の display_name/revision を push する (persona_sync + display_name_sync dual-emit)" do
+    test "pushes the current display_name/revision on every join, and no persona_sync" do
       agent_id = "test.persona-sync-fresh"
       AgentDirectory.record(agent_id, "ao", "あお")
 
       _socket = join_wrapper(agent_id)
 
-      assert_push "persona_sync", %{"name" => "あお", "revision" => 1}
       assert_push "display_name_sync", %{"display_name" => "あお", "revision" => 1}
+      refute_push "persona_sync", %{}
     end
 
     test "rename 後に reconnect すると新しい display_name/revision が push される (再同期)" do
@@ -982,8 +982,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       _socket = join_wrapper(agent_id)
 
-      assert_push "persona_sync", %{"name" => "あお(改名)", "revision" => 2}
       assert_push "display_name_sync", %{"display_name" => "あお(改名)", "revision" => 2}
+      refute_push "persona_sync", %{}
     end
 
     test "AgentDirectory に entry が無ければ persona_sync/display_name_sync は push されない" do
@@ -995,17 +995,15 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       refute_push "display_name_sync", %{}
     end
 
-    # ADR-0015 (issue #187 段階3, ふじ MF-1 レビュー指摘): after-join push
-    # にも version stamp が要る。上の 2 テストは %{"name" => ..., "revision"
-    # => ...} という部分一致で version の有無を検証できないため、ここで
-    # 直接 pin する。issue #209 D22: 両 event とも同じ version stamp。
-    test "push には両 event とも version スタンプが乗る (ADR-0015)" do
+    # ADR-0015 (issue #187 段階3, ふじ MF-1 レビュー指摘): the after-join
+    # push needs the version stamp too. The tests above match
+    # %{"display_name" => ..., "revision" => ...} partially and cannot see
+    # whether `version` is present, so it is pinned here directly.
+    test "the push carries the version stamp (ADR-0015)" do
       agent_id = "test.persona-sync-version"
       AgentDirectory.record(agent_id, "ao", "あお")
 
       _socket = join_wrapper(agent_id)
-
-      assert_push "persona_sync", %{"version" => "0", "name" => "あお", "revision" => 1}
 
       assert_push "display_name_sync", %{
         "version" => "0",

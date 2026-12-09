@@ -199,8 +199,8 @@ function describeVersion(value: unknown): string {
 /** ADR-0015's receiver rule: only an exact match is normal, a mismatch is
  *  warned about, and the message is processed EITHER WAY (best-effort
  *  accept). Mirrors `warnOnVersionMismatch` in `runner/src/transport.ts`
- *  (issue #187 段階3, ふじ MF-1 レビュー指摘: `persona_sync` predates
- *  this wrapper-side check entirely — the first server -> wrapper
+ *  (issue #187 段階3, ふじ MF-1 レビュー指摘: the display-name sync push
+ *  predates this wrapper-side check entirely — the first server -> wrapper
  *  message on this topic to carry a `version` key at all). */
 function warnOnVersionMismatch(event: string, version: unknown): void {
   if (version === WRAPPER_PROTOCOL_VERSION) return;
@@ -248,7 +248,6 @@ export const SERVER_EVENT_VERSION_POLICY = {
   delivery_policy: "checked",
   refresh_models: "checked",
   set_permission_mode: "checked",
-  persona_sync: "checked",
   display_name_sync: "checked",
   attach_open: "checked",
   attach_chunk: "binaryFrame",
@@ -405,18 +404,15 @@ export interface ServerLinkOptions {
   onSetPermissionMode?: (mode: string) => void;
   /** The AUTHORITATIVE `display_name` state (issue #209 D19/D23 — renamed
    *  from `onRenamePersona`; `persona` canonical data is never mutated by
-   *  either event this rides on), pushed by the server on every join (fresh
+   *  the event this rides on), pushed by the server on every join (fresh
    *  AND reconnect, issue #187 段階3 D14 acceptance 1) and on a live
    *  `rename_agent` relay. `revision` is a monotonic per-agent_id counter
    *  (`AgentDirectory.rename/2`) — the handler MUST drop a push whose
    *  revision is <= the last one it applied (D15: two `rename_agent` calls
    *  racing on the server can broadcast in either order, and this is what
    *  lets the wrapper converge on the newer one regardless of arrival
-   *  order). Fed by BOTH `persona_sync` (legacy `name` key) and
-   *  `display_name_sync` (new `display_name` key) — issue #209 D22
-   *  dual-emit compatibility window; the server sends both at the same
-   *  revision, and the revision guard above makes applying both idempotent
-   *  (whichever arrives first wins, the second is a no-op). */
+   *  order). Fed by `display_name_sync` (`display_name` key, issue #209
+   *  D22). */
   onRenameDisplayName?: (displayName: string, revision: number) => void;
   /** attach_open relayed by the server (file-upload spec / ADR-0025).
    *  Announces an upcoming upload; the wrapper registers a pending entry. */
@@ -1917,10 +1913,10 @@ export class ServerLink {
         options.onSetPermissionMode?.(payload.mode);
       }
     });
-    // protocol.md (issue #187 段階3): server -> wrapper `persona_sync`
-    // carries the authoritative current name + revision, both on join
-    // (fresh AND reconnect) and on a live `rename_agent`. `name` gets the
-    // SAME value-level narrow `userDirectoryEntryFrom` uses
+    // protocol.md (issue #187 段階3): server -> wrapper `display_name_sync`
+    // carries the authoritative current display name + revision, both on
+    // join (fresh AND reconnect) and on a live `rename_agent`. The name gets
+    // the SAME value-level narrow `userDirectoryEntryFrom` uses
     // (`validDisplayNameOrNull` — trim / <= 64 grapheme clusters / no
     // control chars), not just `typeof === "string"` (ふじ MF-4 レビュー
     // 指摘: a bare string check let an empty, overlong, or control-char
@@ -1947,13 +1943,6 @@ export class ServerLink {
     // comparison itself still happens in `host.renamePersona`, not
     // here — same division of labor `set_permission_mode` has with
     // `host.setPermissionMode`.
-    // issue #209 D22: dual-emit compatibility window — the server sends
-    // BOTH `persona_sync` (legacy `name` key) and `display_name_sync`
-    // (new `display_name` key) at the same revision. Both funnel through
-    // this same validate+dispatch so the two events are indistinguishable
-    // to `onRenameDisplayName` beyond which key each payload happened to
-    // carry; the revision guard in host.ts makes applying both idempotent
-    // (D15 — whichever arrives first wins, the second is a no-op).
     //
     // ADR-0015 warn-then-accept (issue #187 段階3, ふじ MF-1 レビュー指摘):
     // a version mismatch/absence never blocks the rename itself, it only
@@ -1977,10 +1966,6 @@ export class ServerLink {
       options.onRenameDisplayName?.(displayName, rawRevision);
     };
 
-    this.#bindServerEvent("persona_sync", (payload: unknown) => {
-      if (!isObject(payload)) return;
-      applyDisplayNameSync(payload.name, payload.revision);
-    });
     this.#bindServerEvent("display_name_sync", (payload: unknown) => {
       if (!isObject(payload)) return;
       applyDisplayNameSync(payload.display_name, payload.revision);

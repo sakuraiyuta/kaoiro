@@ -102,8 +102,8 @@ state. This intentionally differs from dashboard presentation, which may
 fall back to a live label when a directory label is unusable. The directory
 API omits an invalid field rather than asserting a stale name as current.
 
-The wrapper receives the persisted name through `display_name_sync` (or the
-legacy `persona_sync`) on join and rename. All engine CLIs retain the newest
+The wrapper receives the persisted name through `display_name_sync` on join
+and rename. All engine CLIs retain the newest
 sync received before host construction, then apply it through the same
 revision guard as a live rename. Equal or older revisions cannot roll back
 the synchronized config. `whoami` reads its `display_name` from a self-only

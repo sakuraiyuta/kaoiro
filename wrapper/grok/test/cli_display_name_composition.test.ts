@@ -32,7 +32,7 @@ it.each(["startup", "live"])("applies %s rename through the real ServerLink", as
     if (phase === "startup") {
       sync("Renamed", 5);
       sync("Old", 4);
-      server.push("persona_sync", { version: "0", name: "Duplicate", revision: 5 });
+      sync("Duplicate", 5);
       expect(host).toBeUndefined();
     }
     server.push("persona_prompt", { version: "0", prompt: "Fixture persona" });
@@ -41,7 +41,7 @@ it.each(["startup", "live"])("applies %s rename through the real ServerLink", as
     await vi.waitFor(() => expect(states().at(-1)?.display_name).toBe("Renamed"));
     expect(config.display_name).toBe("Renamed");
     sync("Old", 4);
-    server.push("persona_sync", { version: "0", name: "Duplicate", revision: 5 });
+    sync("Duplicate", 5);
     sync("Latest", 6);
     await vi.waitFor(() => expect(states().at(-1)?.display_name).toBe("Latest"));
     expect(config.display_name).toBe("Latest");

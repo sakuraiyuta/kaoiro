@@ -23,7 +23,7 @@ it("buffers startup rename and applies later revisions through the default host 
     await vi.waitFor(() => expect(server.joins).toBe(1));
     sync("Startup rename", 5);
     sync("Old", 4);
-    server.push("persona_sync", { version: "0", name: "Duplicate", revision: 5 });
+    sync("Duplicate", 5);
     expect(host).toBeUndefined();
     server.push("persona_prompt", { version: "0", prompt: "Fixture persona" });
     await vi.waitFor(() => expect(host).toBeDefined());
@@ -32,7 +32,7 @@ it("buffers startup rename and applies later revisions through the default host 
     sync("Live rename", 6);
     await vi.waitFor(() => expect(states().at(-1)?.display_name).toBe("Live rename"));
     sync("Old", 5);
-    server.push("persona_sync", { version: "0", name: "Duplicate", revision: 6 });
+    sync("Duplicate", 6);
     sync("Latest", 7);
     await vi.waitFor(() => expect(states().at(-1)?.display_name).toBe("Latest"));
     expect(states().map(x => x.display_name)).not.toContain("Old");

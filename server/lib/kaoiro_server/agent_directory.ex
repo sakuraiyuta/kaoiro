@@ -52,8 +52,8 @@ defmodule KaoiroServer.AgentDirectory do
   require Logger
 
   # Wire-domain upper bound for `revision` — the same JS
-  # `Number.MAX_SAFE_INTEGER` boundary `transport.ts`'s `persona_sync` /
-  # `display_name_sync` narrows enforce (2^53 - 1). `rename/3` must never
+  # `Number.MAX_SAFE_INTEGER` boundary `transport.ts`'s
+  # `display_name_sync` narrow enforces (2^53 - 1). `rename/3` must never
   # emit a revision past this: doing so would produce a value every
   # wrapper's narrow drops on receipt, leaving that agent's persona
   # permanently unable to converge (issue #187 段階3, ふじ MF-5 レビュー
@@ -65,9 +65,9 @@ defmodule KaoiroServer.AgentDirectory do
   # (pre-issue-#209) wrapper build starts its own counter at
   # `#personaRevision = 0` and drops any sync push with `revision <= 0`
   # (`if (revision <= this.#personaRevision) return;`). A fresh spawn's
-  # revision-0 entry would therefore push its FIRST persona_sync /
-  # display_name_sync at revision 0, which such a wrapper silently drops
-  # as "not newer" — a spawn custom name never converges for that
+  # revision-0 entry would therefore push its FIRST sync at revision 0,
+  # which such a wrapper silently drops as "not newer" — a spawn custom
+  # name never converges for that
   # new-server / old-wrapper pairing. Starting at 1 (and lifting any
   # already-persisted revision 0 up to 1 on load, see `clamp_revision/1`)
   # guarantees the first push a legacy wrapper ever sees compares strictly
@@ -99,7 +99,7 @@ defmodule KaoiroServer.AgentDirectory do
   handler) MUST have this write committed before it broadcasts `spawn` to
   the runner, or a wrapper that joins immediately after launch can race
   ahead of the cast still sitting in this GenServer's mailbox —
-  `wrapper_channel.ex`'s after-join `push_persona_sync/2` would then read
+  `wrapper_channel.ex`'s after-join `push_display_name_sync/2` would then read
   `AgentDirectory.get/1` as `nil` and skip the sync entirely (silently,
   not retried), and an operator `rename_agent` landing in the same window
   would see `{:error, :not_found}` even though the agent visibly exists.

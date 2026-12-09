@@ -42,8 +42,7 @@ export interface EngineAdapter {
   setPendingPermission(pending: PendingPermissionExt | null): void;
   /** Question-side twin of setPendingPermission (ADR-0027). */
   setPendingQuestion(pending: PendingQuestionExt | null): void;
-  /** Applies a server-pushed display_name sync — `persona_sync` (legacy) or
-   *  `display_name_sync` (new), issue #209 D22 dual-emit; both funnel into
+  /** Applies a server-pushed `display_name_sync` (issue #209 D22) through
    *  this one call (issue #187 段階3, D12/D14, renamed from `renamePersona`
    *  in issue #209 D19/D23 — canonical `persona` data is never mutated by
    *  this call). Renames the live session's display name in place and
