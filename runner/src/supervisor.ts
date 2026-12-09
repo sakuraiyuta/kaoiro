@@ -485,6 +485,9 @@ export function resolveWrapperConfig(
   // runner.config.json for this spawn's engine (behaviour-settings.ts).
   // Applied first so every spawn-derived field below can only overwrite it.
   behaviourRelay?: Partial<WrapperConfig>,
+  // issue #1340: the runner's own personal sign-in declaration, never a spawn
+  // field. Appended last for the same reason as the params above.
+  antigravityUsageRead?: boolean,
 ): WrapperConfig {
   const config: WrapperConfig = {
     ...behaviourRelay,
@@ -542,6 +545,7 @@ export function resolveWrapperConfig(
     if (antigravityProbeTimeoutMs !== undefined) {
       config.antigravity_probe_timeout_ms = antigravityProbeTimeoutMs;
     }
+    if (antigravityUsageRead === true) config.antigravity_usage_read = true;
     // ADR-0057 F4c Stage B0 (issue #359): relay the caller-resolved ceiling
     // verbatim. It was resolved once at the initial launch and is held
     // immutable on the ChildEntry, so a relaunch (crash restart / switch /
@@ -1549,6 +1553,7 @@ export class Supervisor {
       antigravityCeiling,
       this.#codexBackend,
       this.#behaviourRelay?.[parsed.engine],
+      this.#antigravityAuth === "personal-sign-in",
     );
   }
 

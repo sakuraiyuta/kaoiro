@@ -530,6 +530,8 @@ export function parseConfig(
     }
     config.antigravity_probe_timeout_ms = raw.antigravity_probe_timeout_ms;
   }
+  // Strict true only; anything else leaves the usage read off.
+  if (raw.antigravity_usage_read === true) config.antigravity_usage_read = true;
   if (raw.claude_engine_catalog !== undefined) {
     // Defensive shape + per-row validation (ADR-0039 F9 v2 = 藤 review
     // turn-7 A condition). Reject arrays or rows that would surface as

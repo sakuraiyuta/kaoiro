@@ -72,6 +72,7 @@ const ROUND_TRIP_CASES: {
   },
   antigravity_cli_path: { value: "/opt/agy tools/agy" },
   antigravity_probe_timeout_ms: { value: 30_000 },
+  antigravity_usage_read: { value: true },
   codex_internal_subagents: { value: true },
   codex_backend: { value: "app-server" },
   codex_tool_home: { value: "/tmp/kaoiro-tool-home" },
@@ -93,6 +94,12 @@ describe("parseConfig", () => {
     for (const value of [false, null, "true", 1, {}]) {
       expect(parseConfig({ ...valid, muse_persona_delivered: value })
         .muse_persona_delivered).toBeUndefined();
+    }
+  });
+  it("uses only strict true to start the Antigravity usage read", () => {
+    for (const value of [false, null, "true", 1, {}]) {
+      expect(parseConfig({ ...valid, antigravity_usage_read: value }))
+        .not.toHaveProperty("antigravity_usage_read");
     }
   });
   it("preserves explicit ceiling false and rejects non-booleans", () => {

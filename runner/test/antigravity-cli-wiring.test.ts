@@ -330,6 +330,11 @@ describe("runner CLI Antigravity config wiring", () => {
       antigravity_cli_path: firstExecutable,
     });
     for (const config of configs) expect(config).not.toHaveProperty("antigravity_pre_tool_use_guards");
+    // issue #1340: only the personal sign-in declaration asks for the usage read, on every launch.
+    for (const config of configs) {
+      if (auth === "personal-sign-in") expect(config.antigravity_usage_read).toBe(true);
+      else expect(config).not.toHaveProperty("antigravity_usage_read");
+    }
     expect(guardWarnings()).toHaveLength(0);
     stderr.mockRestore();
 
