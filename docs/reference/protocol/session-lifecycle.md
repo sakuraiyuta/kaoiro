@@ -113,8 +113,9 @@ The direct read is required because the SDK does not re-yield prior history into
   **two-integer array `[us, seq]`**. The same shape is used by top-level envelope
   `ingress_stamp`, acceptance-ack replies, wrapper sidecar rows, and `replay_ia` items.
   Receivers strictly validate two integers and discard out-of-shape values fail-closed.
-- **Projection epoch**: Join `history` push payloads carry `projection_epoch`, an opaque UUID
-  assigned at AgentStates initialization. On mismatch, the client discards its old baseline
+- **Projection epoch**: Join `history` push payloads carry `projection_epoch`, an opaque string
+  assigned at AgentStates initialization (today 16 random bytes in unpadded URL-safe Base64);
+  clients compare it only for equality. On mismatch, the client discards its old baseline
   (display logs, clearWatermarks, replay markers, unread state) and merges only authoritative
   history with live envelopes received on this connection. Matching epochs retain the old
   merge. A tab that already holds an epoch treats a push without a valid epoch (absent, empty
