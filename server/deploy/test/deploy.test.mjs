@@ -898,7 +898,15 @@ function fixtureTemplate() {
       template = { dir, sha };
     } catch (error) {
       // after() only knows a finished template; never reuse a half-built one.
-      rmSync(dir, { recursive: true, force: true });
+      // If it cannot be removed, report both failures: the build error first.
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          `${error.message}\ncleanup of ${dir} failed: ${cleanupError.message}`,
+        );
+      }
       throw error;
     }
   }
