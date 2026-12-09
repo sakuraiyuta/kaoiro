@@ -96,7 +96,6 @@
     noteIfNewestError,
     applyProjectionEpoch,
     recomputeLatestError,
-    resetTranscriptHistory,
     applyTaskEnvelope,
     purgeTasksForAgent,
     computeActiveTaskCountByAgent,
@@ -906,9 +905,8 @@
   /** Removes ephemeral timeline state for a specific set of stale keys.
    * ふじ再レビュー must-fix (2026-07-25): the previous "prune all of the
    * agent's rows" version dropped read/pulse state for entries that
-   * filterAfterHistoryCleared / resetTranscriptHistory kept alive (IA
-   * envelopes with preserve_inter_agent: true), so previously-read rows
-   * reappeared as unread after resume. Callers now compute the actual
+   * filterAfterHistoryCleared kept alive, so previously-read rows
+   * reappeared as unread. Callers now compute the actual
    * before→after diff via computeStaleTimelineKeys and pass only the
    * discarded keys; full-drop cases (agent_deleted) still pass every key.
    */
@@ -1457,22 +1455,21 @@
             filterAfterHistoryCleared(rows, sessionId, clearWatermarks[agentId]),
           );
         },
-        onHistoryReset: (agentId, preserveInterAgent, replayId) => {
+        onHistoryReset: (agentId, replayId) => {
           // history_reset is resume replay only; /new and /clear preserve
-          // the existing display projection (#106).
+          // the existing display projection (#106). The pane is cleared
+          // whole: the replay restores inter-agent rows through replay_ia.
           const prev = logs[agentId] ?? [];
-          const next = resetTranscriptHistory(prev, preserveInterAgent);
+          const next: Envelope[] = [];
           pruneTimelineStateByKeys(
             computeStaleTimelineKeys(prev, next, conversationEntryKey),
           );
           logs = { ...logs, [agentId]: next };
           replaceTranscriptIdentityIndex(agentId, logs[agentId]);
-          // issue #304: resetTranscriptHistory can drop the entry the
-          // index currently points at -- full per-agent rescan, as above.
+          // issue #304: the reset can drop the entry the index currently
+          // points at -- full per-agent rescan, as above.
           errorIndex = recomputeLatestError(errorIndex, agentId, next);
-          mirrorIntoLiveBuffer(agentId, (rows) =>
-            resetTranscriptHistory(rows, preserveInterAgent),
-          );
+          mirrorIntoLiveBuffer(agentId, () => []);
           activeTimelineReplays = beginTimelineReplay(
             activeTimelineReplays,
             agentId,

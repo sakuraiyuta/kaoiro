@@ -117,9 +117,10 @@ describe("computeStaleTimelineKeys (ふじ #118 再レビュー must-fix 2026-07
     );
   });
 
-  it("preserve_inter_agent: true 相当 (IA だけ next に残る) — IA の read/pulse state は保持される", () => {
-    // resetTranscriptHistory(prev, true) が IA だけ残す挙動を再現。
-    // 過去実装 (prev 全てを stale) だとこの IA も read/pulse から消えていた。
+  it("a row that survives into next keeps its read/pulse state (as filterAfterHistoryCleared keeps rows)", () => {
+    // The IA row stays in next, as filterAfterHistoryCleared keeps an IA row
+    // newer than the clear watermark. The old implementation (all of prev
+    // stale) dropped this row's read/pulse state as well.
     const assistantEntry = assistant(1, "before");
     const iaEntry = ia(2, "agent-b");
     const stale = computeStaleTimelineKeys(
