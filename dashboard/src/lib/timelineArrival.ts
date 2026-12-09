@@ -78,11 +78,10 @@ export function isTimelineReplayEnvelope(
  * ふじ再レビュー must-fix). Used by App.svelte's timeline-state prune to drop
  * read / new-pulse bookkeeping ONLY for rows actually being discarded. The
  * previous "all of prev is stale" implementation clobbered read state for
- * entries that filterAfterHistoryCleared / resetTranscriptHistory kept alive
- * (typically IA envelopes with preserve_inter_agent: true), making previously
- * read rows re-appear as unread after a resume. Full-drop cases (agent_deleted)
- * still get the whole set via `next = []`. Pure so it is unit-testable
- * alongside beginTimelineReplay / completeTimelineReplay. */
+ * entries that filterAfterHistoryCleared kept alive, making previously read
+ * rows re-appear as unread. Full-drop cases (agent_deleted, a resume
+ * history_reset) still get the whole set via `next = []`. Pure so it is
+ * unit-testable alongside beginTimelineReplay / completeTimelineReplay. */
 export function computeStaleTimelineKeys(
   prev: readonly Envelope[],
   next: readonly Envelope[],

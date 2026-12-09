@@ -878,11 +878,11 @@ export function reservedSessionResetMode(
  *  @kaoiro/protocol's SessionResetOrigin. */
 export type SessionResetOrigin = "operator" | "agent_self" | "director";
 
-/** `history_reset` broadcast payload. The optional form records the v0
- * compatibility rule: omission means preserve structured IA history. */
+/** `history_reset` broadcast payload. The server also sends
+ * `preserve_inter_agent: false` for tabs opened before an update; this client
+ * clears the whole pane and does not read it. */
 export interface HistoryResetPayload {
   agent_id: string;
-  preserve_inter_agent?: boolean;
   /** Pairs the reset with `history_replay_complete`. New wrappers always
    * provide it; omission keeps the pre-#121 wire shape readable. */
   replay_id?: string;
@@ -2237,19 +2237,6 @@ export function fanOutInterAgentHistory(
   return expanded;
 }
 
-/** Resume JSONL replay cannot reconstruct structured inter-agent payloads. */
-export function retainInterAgentHistory(entries: Envelope[]): Envelope[] {
-  return entries.filter((envelope) => envelope.type === "inter_agent_message");
-}
-
-/** Applies the normalized `history_reset` policy to one transcript. */
-export function resetTranscriptHistory(
-  entries: Envelope[],
-  preserveInterAgent: boolean,
-): Envelope[] {
-  return preserveInterAgent ? retainInterAgentHistory(entries) : [];
-}
-
 /** States where the agent is executing and an interrupt (ESC equivalent,
  *  #51) could land work. idle / waiting_input / done / error /
  *  disconnected have nothing to interrupt. Single source of truth so the
@@ -2819,14 +2806,11 @@ export interface KaoiroHandlers {
     sessionId: string,
     clearWatermark?: string,
   ) => void;
-  /** A transcript projection reset used only by resume replay. It preserves
-   *  structured IA history; `/new` and `/clear` leave the projection intact.
+  /** A transcript projection reset used only by resume replay. It clears the
+   *  pane, inter-agent rows included, which the replay restores through
+   *  `replay_ia`; `/new` and `/clear` leave the projection intact.
    *  Operator-only. */
-  onHistoryReset?: (
-    agentId: string,
-    preserveInterAgent: boolean,
-    replayId?: string,
-  ) => void;
+  onHistoryReset?: (agentId: string, replayId?: string) => void;
   /** Deterministic end boundary for the resume replay paired by replay_id. */
   onHistoryReplayComplete?: (agentId: string, replayId: string) => void;
   /** One inter-agent row restored from a wrapper's sidecar, addressed to
@@ -3733,19 +3717,15 @@ export function parseSessionResetFailed(
   };
 }
 
-/** Normalizes the backwards-compatible `history_reset` payload. */
+/** Normalizes the `history_reset` payload. */
 export function parseHistoryReset(
   value: unknown,
-): { agent_id: string; preserve_inter_agent: boolean; replay_id?: string } | null {
+): { agent_id: string; replay_id?: string } | null {
   if (typeof value !== "object" || value === null) return null;
   const p = value as Partial<HistoryResetPayload>;
   if (typeof p.agent_id !== "string") return null;
   return {
     agent_id: p.agent_id,
-    preserve_inter_agent:
-      typeof p.preserve_inter_agent === "boolean"
-        ? p.preserve_inter_agent
-        : true,
     ...(typeof p.replay_id === "string" && p.replay_id !== ""
       ? { replay_id: p.replay_id }
       : {}),
@@ -4958,11 +4938,7 @@ export function connectKaoiro(
   bindServerEvent(c, "history_reset", (payload: unknown) => {
     const reset = parseHistoryReset(payload);
     if (reset !== null) {
-      handlers.onHistoryReset?.(
-        reset.agent_id,
-        reset.preserve_inter_agent,
-        reset.replay_id,
-      );
+      handlers.onHistoryReset?.(reset.agent_id, reset.replay_id);
     }
   });
   bindServerEvent(c, "history_replay_complete", (payload: unknown) => {
