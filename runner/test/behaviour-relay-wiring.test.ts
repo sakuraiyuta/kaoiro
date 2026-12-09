@@ -42,7 +42,7 @@ function harness(root: string, configPath: string) {
   const spawn = (id: string, engine = "claude-code") => ({
     version: "0",
     agent_id: id,
-    persona: { id: "p", name: "P", sprite_set: "p" },
+    persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P",
     cwd: root,
     engine,
   });

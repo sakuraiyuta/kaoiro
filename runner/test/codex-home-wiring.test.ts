@@ -35,7 +35,7 @@ async function bootRunner() {
     },
     installSignalHandlers: false,
   }, [configPath]);
-  const spawn = (id: string, engine: string) => ({ version: "0", agent_id: id, persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine });
+  const spawn = (id: string, engine: string) => ({ version: "0", agent_id: id, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine });
   const lines = () => stderr.mock.calls.map(([text]) => String(text)).filter((text) => text.startsWith("runner: "));
   return { runtime, callbacks: () => callbacks, configs, results, spawn, lines, stop: () => { runtime?.close(); stderr.mockRestore(); } };
 }

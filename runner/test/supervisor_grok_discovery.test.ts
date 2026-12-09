@@ -17,7 +17,7 @@ const SESSION = "11111111-2222-3333-4444-555555555555";
 const OTHER = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const base = {
   version: "0",
-  persona: { id: "mio", name: "澪", sprite_set: "mio" },
+  persona: { id: "mio", name: "澪", sprite_set: "mio" }, display_name: "澪",
   cwd: CWD,
   engine: "grok",
   server_url: "ws://localhost:4000/wrapper",

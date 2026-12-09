@@ -411,7 +411,7 @@ describe("default composition (issue #469)", () => {
             {
               version: "0",
               agent_id: `gate.${engine}`,
-              persona: { id: "p", name: "P", sprite_set: "p" },
+              persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P",
               cwd: root,
               engine,
             },
@@ -707,19 +707,19 @@ describe("runner credential (issue #1169)", () => {
         send([null, null, topic, "spawn", {
           version: "0",
           agent_id: "gate.claude-code",
-          persona: { id: "p", name: "P", sprite_set: "p" },
+          persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P",
           cwd: root,
           engine: "claude-code",
         }]);
         for (const engine of ["antigravity", "external"]) {
           send([null, null, topic, "spawn", {
             version: "0", agent_id: `gate.${engine}`,
-            persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root, engine,
+            persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine,
           }]);
         }
         send([null, null, topic, "spawn", {
           version: "0", agent_id: "gate.antigravity-restore",
-          persona: { id: "p", name: "P", sprite_set: "p" }, cwd: root,
+          persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root,
           engine: "antigravity", apply_resume_snapshot: true,
         }]);
         send([null, null, topic, "refresh_engine_catalog", {

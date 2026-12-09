@@ -71,7 +71,7 @@ async function start(
     }),
     spawn: (model: string, effort: string) => control.onSpawn!({
       agent_id: "muse-fixture", request_id: "request", engine: "muse", cwd,
-      persona: { id: "p", name: "P", sprite_set: "p" }, model, effort,
+      persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", model, effort,
     }),
   };
 }

@@ -151,7 +151,7 @@ describe("external engine registration", () => {
 
 const spawn = {
   agent_id: "host.one", cwd: "/work", engine: "sample",
-  persona: { id: "p", name: "P", sprite_set: "p" }, request_id: "restore",
+  persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", request_id: "restore",
 };
 const parse = (extra: object) => parseSpawn({ ...spawn, ...extra }, () => catalog);
 it("restores a fresh external session with catalog-validated source pairs", () => {
