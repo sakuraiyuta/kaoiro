@@ -27,8 +27,8 @@ export interface RunnerLinkOptions {
   /** Liveness ping interval in ms. */
   heartbeatMs: number;
   /** Whether to keep Phoenix's periodic heartbeat lines, asked on every log
-   *  line. Omitted = off. */
-  logHeartbeats?: () => boolean;
+   *  line (`log_phoenix_heartbeats` in runner.config.json). */
+  logHeartbeats: () => boolean;
   /** Operator lifecycle control relayed by the server (ADR-0023). Payloads are
    *  opaque here — the supervisor validates them. */
   onSpawn?: (payload: unknown) => void;
@@ -330,7 +330,7 @@ export class RunnerLink {
     this.#hostId = hostId;
     this.#register = options.register;
     this.#token = options.token;
-    this.#logHeartbeats = options.logHeartbeats ?? (() => false);
+    this.#logHeartbeats = options.logHeartbeats;
     this.#callbacks = {
       onSpawn: options.onSpawn,
       onStop: options.onStop,
