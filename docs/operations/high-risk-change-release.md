@@ -198,16 +198,8 @@ fail() {
   elif [ -n "${probe:-}" ]; then rm -rf -- "$probe"; fi
   exit 1
 }
-# Env names, by rows of runner/src/behaviour-settings.ts.
-# runner/test/behaviour-docs.test.ts keeps these in step with that file.
-# carry: copied at start; the runner validates those with a row
-# in behaviour-settings.ts
-carry='KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
 # paths: would make the shim read other settings than the default directory's
 paths='KAOIRO_RUNNER_(DIR|CONFIG|ENV)'
-# one strict grammar for the carried lines, used to copy AND to check
-val='[A-Za-z0-9._:/+-]*'; dq='"'; sq="'"
-assign="($carry)=($val|$dq$val$dq|$sq$val$sq)"
 envlines() { grep -Ev '^[[:blank:]]*#' "$prod/runner.env"; }
 # --- preconditions (nothing has started yet)
 printf '%s' "$rev" | grep -Eq '^[0-9a-f]{40}$' || fail "release id is not a clean 40-hex id (-dirty fails)"
@@ -218,9 +210,6 @@ sh -n "$prod/runner.env" 2>/dev/null || fail "production env is not valid shell"
 [ -z "$(ss -ltnH "sport = :$port")" ] || fail "port $port is not free"
 n=$(envlines | grep -Ec "$paths")
 [ "$n" -eq 0 ] || fail "$n production env line(s) name KAOIRO_RUNNER_DIR/CONFIG/ENV; production does not run the default settings this gate reads"
-# every non-comment line that names a carried variable must be a strict assignment
-n=$(envlines | grep -E "$carry" | grep -Evc "^(export +)?$assign\$")
-[ "$n" -eq 0 ] || fail "$n production env line(s) name a carried variable outside NAME=VALUE (value $val, optionally in one pair of quotes)"
 # production Node: sourced from the user manager's PATH, the way the unit's shim resolves it (prints a path only)
 mgr_path=$(systemctl --user show-environment | sed -n 's/^PATH=//p')
 [ -n "$mgr_path" ] || fail "cannot read PATH from the user manager"
@@ -235,15 +224,9 @@ mkdir "$probe/conf" "$probe/home" "$probe/work"
   Object.assign(c,{host_id:h,server_url:u,cwd_allowlist:[w],capabilities:["claude-code"]});
   fs.writeFileSync(d,JSON.stringify(c),{mode:0o600})' \
   "$prod/runner.config.json" "$probe/conf/runner.config.json" "$host" "$url" "$probe/work" || fail "fixture config"
-# --- fixture env: a dummy token + the strict carried assignments (never token/PATH/CODEX_HOME/URL)
-{ printf 'KAOIRO_RUNNER_TOKEN=dummy\n'
-  grep -E "^(export +)?$assign\$" "$prod/runner.env" | sed -E 's/^export +//'; } > "$probe/conf/runner.env"
+# --- fixture env: a dummy token only; nothing is copied from production
+printf 'KAOIRO_RUNNER_TOKEN=dummy\n' > "$probe/conf/runner.env"
 chmod 600 "$probe/conf/runner.env"
-if grep -Evq "^(KAOIRO_RUNNER_TOKEN=dummy|$assign)\$" "$probe/conf/runner.env"; then
-  fail "fixture env holds a line outside the strict grammar"; fi
-echo "env variables copied into the start gate (names only;" \
-  "the runner validates those with a row in behaviour-settings.ts):"
-sed -n -E 's/^([A-Z0-9_]+)=.*/  \1/p' "$probe/conf/runner.env" | grep -v '^  KAOIRO_RUNNER_TOKEN$'
 # --- start, with the environment fixed
 env -i HOME="$probe/home" PATH=/usr/bin:/bin KAOIRO_NODE="$node_bin" \
   KAOIRO_RUNNER_DIR="$probe/conf" KAOIRO_RUNNER_CONFIG="$probe/conf/runner.config.json" \
@@ -282,22 +265,13 @@ What the block fixes:
   values at the real entry point (shim, verifier, `dist/kaoiro.mjs`). The host id is
   random and never collides with a real host, and the server URL points at a
   closed local port, so nothing registers with the real server.
-- **Env.** The fixture env holds a dummy token and the production env
-  variables that the runner still reads, copied by name:
-  `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates it. One strict line grammar is
-  used to copy and to check: `NAME=VALUE` (optionally after `export`), with
-  `VALUE` limited to `[A-Za-z0-9._:/+-]*`, optionally inside one pair of
-  matching quotes. A production line that names such a variable in any other form (a
-  `;`, a `$(...)`, leading blanks, two assignments on one line) stops the gate
-  before the start instead of being copied or dropped silently. The token,
-  `PATH`, `CODEX_HOME` and the URL are never copied. The copied names (never
-  values) are printed.
+- **Env.** The fixture env holds a dummy token only. Nothing is copied from
+  the production `runner.env`: behaviour settings live in `runner.config.json`,
+  which the fixture carries.
 - **Path variables.** A production env line that names `KAOIRO_RUNNER_DIR`,
   `KAOIRO_RUNNER_CONFIG` or `KAOIRO_RUNNER_ENV` stops the gate, because
   production would then read other settings than the default directory's.
-  The two name lists at the top of the block follow
-  `runner/src/behaviour-settings.ts`; when a variable that the runner reads is
-  added or retired there, update them, as with the path list in section 1.
+  Keep the list in step with the path list in section 1.
 - **Node.** Resolved the way the shim does after sourcing `runner.env`, from the
   user manager's `PATH` (`systemctl --user show-environment`) rather than the
   operator's shell. If that resolves to a version-managed shim that cannot run
@@ -315,20 +289,16 @@ What the block fixes:
 
 Two properties are guarded, by different checks:
 
-- **The start cannot be redirected by a production line.** The strict copy
-  alone is enough: a line such as `NAME=0; KAOIRO_RUNNER_SERVER_URL=...` is not
-  copied. The fixture-content check overlaps it, and the post-start line check
-  is the backstop. `env -i` and the explicit URL are not the guarantee: the
-  shim sources the env file, and an assignment there overrides the explicit
-  environment.
-- **No line the gate claims to check is dropped silently.** Only the
-  production-line checks (the strict-assignment check and the path stop)
-  guard this. Without them a near-miss line
-  is not copied and the gate passes without having validated it.
+- **The start cannot be redirected by a production line.** No production line
+  is copied, and the post-start line check is the backstop. `env -i` and the
+  explicit URL are not the guarantee: the shim sources the env file, and an
+  assignment there would override the explicit environment.
+- **A path override is not dropped silently.** The path stop is the only
+  production-line check; without it the gate would pass while production
+  reads settings from another directory.
 
-What the gate covers: layout, shim, verifier, every config block, the env
-variables that the runner still reads (the copied ones above), and Node. What
-it does not cover:
+What the gate covers: layout, shim, verifier, every config block, and Node.
+What it does not cover:
 
 - Native probes (`agy` and the Grok catalog), skipped on purpose because the fixture
   enables only the `claude-code` capability. Engine settings are checked in

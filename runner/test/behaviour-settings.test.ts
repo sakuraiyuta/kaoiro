@@ -98,17 +98,13 @@ describe("readSetVariables", () => {
 
   it("treats an undefined or exactly empty variable as unset", () => {
     expect(readSetVariables(enabled, {})).toEqual([]);
-    expect(readSetVariables(enabled, { [HEARTBEATS]: "" })).toEqual([]);
+    expect(readSetVariables(enabled, { [SERVER_URL]: "" })).toEqual([]);
   });
 
-  it("returns set variables in table order, parsed by the runner's grammar", () => {
-    const set = readSetVariables(enabled, {
-      [HEARTBEATS]: "1",
-      [SERVER_URL]: "wss://kaoiro.example/runner",
-    });
+  it("returns a set variable parsed by the runner's grammar", () => {
+    const set = readSetVariables(enabled, { [SERVER_URL]: "wss://kaoiro.example/runner" });
     expect(set.map((s) => [s.row.env, s.value])).toEqual([
       [SERVER_URL, "wss://kaoiro.example/runner"],
-      [HEARTBEATS, true],
     ]);
   });
 
@@ -121,10 +117,10 @@ describe("readSetVariables", () => {
     }
   });
 
-  it.each([...RETIRED_SCHEDULER_VARIABLES, PERMISSION])(
+  it.each([...RETIRED_SCHEDULER_VARIABLES, PERMISSION, HEARTBEATS])(
     "%s is no longer read: no value and no refusal, even when invalid",
     (name) => {
-      for (const value of ["5", " ", "0", "abc"]) {
+      for (const value of ["5", "1", " ", "0", "abc"]) {
         expect(readSetVariables(enabled, { [name]: value }), value).toEqual([]);
       }
     },
@@ -153,31 +149,26 @@ describe("computeBehaviourRelay", () => {
 });
 
 describe("behaviourWarnings", () => {
-  const fileOn: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
-  const variables = { [HEARTBEATS]: "0" };
+  const fileOther: RunnerConfig = { ...base, server_url: "wss://other.example/runner" };
+  const variables = { [SERVER_URL]: "wss://prod.example/runner" };
 
   it("warns once per variable about deprecation", () => {
-    const first = behaviourWarnings(base, readSetVariables(base, variables));
+    const fileSame: RunnerConfig = { ...base, server_url: "wss://prod.example/runner" };
+    const first = behaviourWarnings(fileSame, readSetVariables(fileSame, variables));
     expect(first).toHaveLength(1);
-    expect(first[0]).toContain(
-      `${HEARTBEATS} is deprecated; set "log_phoenix_heartbeats"`,
-    );
+    expect(first[0]).toContain(`${SERVER_URL} is deprecated; set "server_url"`);
   });
 
-  it("warns that a file value is shadowed, at startup", () => {
-    const startup = behaviourWarnings(fileOn, readSetVariables(fileOn, variables));
+  it("warns that a different file value is shadowed, at startup", () => {
+    const startup = behaviourWarnings(fileOther, readSetVariables(fileOther, variables));
     expect(startup).toHaveLength(2);
     expect(startup[1]).toContain(
-      `"log_phoenix_heartbeats" in runner.config.json is shadowed by ${HEARTBEATS}`,
+      `"server_url" in runner.config.json is shadowed by ${SERVER_URL}`,
     );
   });
 
-  it("does not warn about shadowing when the file equals the variable, or when unset", () => {
-    expect(
-      behaviourWarnings(fileOn, readSetVariables(fileOn, { [HEARTBEATS]: "1" }))
-        .filter(line => line.includes("shadowed")),
-    ).toEqual([]);
-    expect(behaviourWarnings(fileOn, readSetVariables(fileOn, {}))).toEqual([]);
+  it("does not warn when the variable is unset", () => {
+    expect(behaviourWarnings(fileOther, readSetVariables(fileOther, {}))).toEqual([]);
   });
 });
 
@@ -198,7 +189,7 @@ describe("registry", () => {
       [null, "all", null, "permission_timeout_ms"],
       [null, "codex", "codex", "approval_axis"],
       ["KAOIRO_RUNNER_SERVER_URL", "runner", null, "server_url"],
-      ["KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "runner", null, "log_phoenix_heartbeats"],
+      [null, "runner", null, "log_phoenix_heartbeats"],
     ]);
   });
 });

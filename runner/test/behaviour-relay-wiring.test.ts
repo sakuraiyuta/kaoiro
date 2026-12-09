@@ -202,7 +202,7 @@ describe("behaviour settings relay (issue #469)", () => {
       }
     }));
 
-  it("log_phoenix_heartbeats is fixed at startup, and a set variable wins", () =>
+  it("log_phoenix_heartbeats is fixed at startup, and the retired variable is not read", () =>
     withRoot(async (root, configPath) => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -217,11 +217,19 @@ describe("behaviour settings relay (issue #469)", () => {
       }
       vi.stubEnv("KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "0");
       h.writeConfig({ log_phoenix_heartbeats: true });
-      const withVariable = await runRunnerCli(h.dependencies, [configPath]);
+      const fileOn = await runRunnerCli(h.dependencies, [configPath]);
+      try {
+        expect(h.callbacks().logHeartbeats!()).toBe(true);
+      } finally {
+        fileOn?.close();
+      }
+      vi.stubEnv("KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "1");
+      h.writeConfig({});
+      const fileAbsent = await runRunnerCli(h.dependencies, [configPath]);
       try {
         expect(h.callbacks().logHeartbeats!()).toBe(false);
       } finally {
-        withVariable?.close();
+        fileAbsent?.close();
       }
     }));
 

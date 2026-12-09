@@ -70,23 +70,18 @@ describe("log_phoenix_heartbeats", () => {
     expect(parseRunnerConfig({ ...base }).log_phoenix_heartbeats).toBeUndefined();
   });
 
-  it("variable: exactly 1 is on and anything else set is off, with no validation error", () => {
-    expect(readSetVariables(base, { [HEARTBEATS]: "" })).toEqual([]);
-    expect(readSetVariables(base, { [HEARTBEATS]: "1" }).map((s) => s.value)).toEqual([true]);
-    for (const other of ["0", "true", "yes", " ", "01"]) {
-      expect(readSetVariables(base, { [HEARTBEATS]: other }).map((s) => s.value), other).toEqual([
-        false,
-      ]);
+  it("the retired variable is not read, warned about or validated", () => {
+    const on: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
+    for (const value of ["1", "0", "true", " "]) {
+      expect(readSetVariables(on, { [HEARTBEATS]: value }), value).toEqual([]);
+      expect(behaviourWarnings(on, readSetVariables(on, { [HEARTBEATS]: value })), value).toEqual([]);
     }
   });
 
-  it("resolves variable, then file, then off, and relays nothing", () => {
+  it("resolves the file value, else off, and relays nothing", () => {
     const on: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
-    expect(resolveHeartbeatLogging(base, {})).toBe(false);
-    expect(resolveHeartbeatLogging(on, {})).toBe(true);
-    expect(resolveHeartbeatLogging(on, { [HEARTBEATS]: "" })).toBe(true);
-    expect(resolveHeartbeatLogging(on, { [HEARTBEATS]: "0" })).toBe(false);
-    expect(resolveHeartbeatLogging(base, { [HEARTBEATS]: "1" })).toBe(true);
+    expect(resolveHeartbeatLogging(base)).toBe(false);
+    expect(resolveHeartbeatLogging(on)).toBe(true);
     expect(computeBehaviourRelay(on)).toEqual({});
   });
 
@@ -101,19 +96,6 @@ describe("log_phoenix_heartbeats", () => {
     expect(filter.shouldWrite("push", heartbeat, {})).toBe(false);
   });
 
-  it("names the key and warns about shadowing", () => {
-    const next: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
-    const lines = behaviourWarnings(
-      next,
-      readSetVariables(next, { [HEARTBEATS]: "0" }),
-    ).join("");
-    expect(lines).toContain(
-      `${HEARTBEATS} is deprecated; set "log_phoenix_heartbeats" in runner.config.json`,
-    );
-    expect(lines).toContain(
-      `"log_phoenix_heartbeats" in runner.config.json is shadowed by ${HEARTBEATS}`,
-    );
-  });
 });
 
 describe("server_url", () => {

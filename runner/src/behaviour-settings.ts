@@ -52,7 +52,6 @@ export function parseInFlightDelivery(value: unknown): InFlightDeliveryConfig {
  *  config.ts, because the registry below is built at module load and config.ts
  *  imports this module. */
 export const SERVER_URL_ENV = "KAOIRO_RUNNER_SERVER_URL";
-export const PHOENIX_HEARTBEAT_LOGS_ENV = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
 
 /** Turn watchdog keys, present in every engine block. */
 export interface WatchdogConfig {
@@ -274,16 +273,12 @@ const RUNNER_ROWS: readonly BehaviourRow[] = [
     key: "log_phoenix_heartbeats",
     wrapperField: undefined,
     engine: "runner",
-    env: PHOENIX_HEARTBEAT_LOGS_ENV,
-    envIsSet: (raw) => raw !== undefined && raw !== "",
     parseFile: (value) => {
       if (typeof value !== "boolean") {
         throw new ConfigError("log_phoenix_heartbeats must be a boolean");
       }
       return value;
     },
-    // Exactly "1" turns it on; anything else is off, as before.
-    parseEnv: (raw) => raw === "1",
   },
 ];
 
@@ -404,13 +399,7 @@ export function behaviourWarnings(config: RunnerConfig, set: readonly SetVariabl
   return lines;
 }
 
-/** Whether Phoenix heartbeat lines are kept: a set variable wins (exactly
- *  "1" is on), else the file value, else off. */
-export function resolveHeartbeatLogging(
-  config: RunnerConfig,
-  env: NodeJS.ProcessEnv,
-): boolean {
-  const raw = env[PHOENIX_HEARTBEAT_LOGS_ENV];
-  if (raw !== undefined && raw !== "") return raw === "1";
+/** Whether Phoenix heartbeat lines are kept: the file value, else off. */
+export function resolveHeartbeatLogging(config: RunnerConfig): boolean {
   return config.log_phoenix_heartbeats === true;
 }

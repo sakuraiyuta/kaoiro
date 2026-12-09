@@ -15,10 +15,7 @@ import type {
   SessionResetResult,
   SpawnResult,
 } from "@kaoiro/protocol";
-import {
-  buildHeartbeat,
-  isPhoenixHeartbeatLoggingEnabled,
-} from "./config.js";
+import { buildHeartbeat } from "./config.js";
 
 export interface RunnerLinkOptions {
   /** Per-host runner auth token (ADR-0023), sent as a connect param. Omitted
@@ -30,7 +27,7 @@ export interface RunnerLinkOptions {
   /** Liveness ping interval in ms. */
   heartbeatMs: number;
   /** Whether to keep Phoenix's periodic heartbeat lines, asked on every log
-   *  line. Omitted = the deprecated KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS. */
+   *  line. Omitted = off. */
   logHeartbeats?: () => boolean;
   /** Operator lifecycle control relayed by the server (ADR-0023). Payloads are
    *  opaque here — the supervisor validates them. */
@@ -260,7 +257,8 @@ export class PhoenixHeartbeatLogFilter {
 
 export interface PhoenixWireLoggerOptions {
   /** Retain heartbeat push/reply lines. Default false for an operationally
-   *  useful runner.log; KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS=1 enables it. */
+   *  useful runner.log; `log_phoenix_heartbeats` in runner.config.json
+   *  enables it. */
   includeHeartbeats: boolean | (() => boolean);
   /** Injectable sink for focused unit tests; production writes stderr. */
   write?: (line: string) => void;
@@ -332,8 +330,7 @@ export class RunnerLink {
     this.#hostId = hostId;
     this.#register = options.register;
     this.#token = options.token;
-    this.#logHeartbeats =
-      options.logHeartbeats ?? (() => isPhoenixHeartbeatLoggingEnabled());
+    this.#logHeartbeats = options.logHeartbeats ?? (() => false);
     this.#callbacks = {
       onSpawn: options.onSpawn,
       onStop: options.onStop,
@@ -380,8 +377,8 @@ export class RunnerLink {
       // Surface Phoenix transport / channel state to runner.log so silent
       // reconnect failures (auth reject, vsn mismatch, sleep/wake) stop
       // being invisible. The periodic heartbeat push/reply pair is omitted
-      // by default; KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS=1 restores full wire
-      // output for protocol debugging.
+      // by default; `log_phoenix_heartbeats` restores full wire output for
+      // protocol debugging.
       // Phoenix's "transport" kind embeds endPointURL() which appends the
       // `params` object as a query string, so a raw pass-through would leak
       // KAOIRO_RUNNER_TOKEN into runner.log on every connect/reconnect —

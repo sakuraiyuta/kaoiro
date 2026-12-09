@@ -134,12 +134,11 @@ The runner's Phoenix wire log omits periodic heartbeat pushes and corresponding
 replies by default. Other transport / reconnect / error / control messages
 continue to be emitted as before. Set `"log_phoenix_heartbeats": true` in
 `runner.config.json` only when full logging is required for connection-level
-investigation. The change takes effect at the next runner start. The
-deprecated variable `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` still overrides the
-key (exactly `1` keeps heartbeats; any other set value omits them). For
-temporary dogfood investigation, launching with
-`KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS=1 scripts/dogfood.sh` also emits the full
-log to `tmp/dogfood-logs/runner.log`.
+investigation. The change takes effect at the next runner start. For
+temporary dogfood investigation, set the key in the generated
+`runner/runner.config.json` before launching `scripts/dogfood.sh`; the full log
+then goes to `tmp/dogfood-logs/runner.log`. The variable
+`KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` is no longer read.
 
 ## Host delivery ceilings and defaults
 
@@ -236,7 +235,6 @@ value.
 | Variable | Config key | Precedence |
 | --- | --- | --- |
 | `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
-| `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | variable > file > default |
 
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
