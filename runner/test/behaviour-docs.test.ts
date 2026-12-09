@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   BEHAVIOUR_ROWS,
   HOST_DELIVERY_ROWS,
-  SERVER_URL_ENV,
   behaviourConfigPath,
 } from "../src/behaviour-settings.js";
 
@@ -47,13 +46,8 @@ describe("runner.md behaviour settings tables", () => {
     expect(documentedKeys()).toEqual(BEHAVIOUR_ROWS.map(behaviourConfigPath));
   });
 
-  it("lists exactly the deprecated variables still read, with their config key", () => {
-    expect(documentedVariables()).toEqual(
-      BEHAVIOUR_ROWS.filter((row) => row.env !== undefined).map((row) => [
-        row.env,
-        behaviourConfigPath(row),
-      ]),
-    );
+  it("lists no variable that overrides a key: none is read any more", () => {
+    expect(documentedVariables()).toEqual([]);
   });
 });
 
@@ -140,21 +134,17 @@ function expandNames(pattern: string): string[] {
 describe("high-risk release gate name lists", () => {
   const source = readFileSync(RELEASE_DOC, "utf8");
   const paths = quotedAssignment(source, "paths");
-  const registryEnvs = new Set(
-    BEHAVIOUR_ROWS.filter((row) => row.env !== undefined).map((row) => row.env),
-  );
 
-  it("copies no production variable: only the URL is still read, and the gate sets it itself", () => {
-    expect([...registryEnvs]).toEqual([SERVER_URL_ENV]);
+  it("copies no production variable and passes no URL override", () => {
     expect(source).not.toMatch(/^carry=/m);
     expect(source).not.toMatch(/^blind=/m);
+    expect(source).not.toMatch(/KAOIRO_RUNNER_SERVER_URL="\$url"/);
   });
 
   it("expands paths to the three runner path names", () => {
     const names = expandNames(paths);
     expect(names).toEqual(PATH_NAMES);
     for (const name of names) {
-      expect(registryEnvs.has(name), name).toBe(false);
       expect(fullMatch(paths, name), name).toBe(true);
     }
   });

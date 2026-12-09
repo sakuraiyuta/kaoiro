@@ -7,7 +7,12 @@ export async function checkBuildFormat(root, configPath, env = process.env, allo
   if (identity.version === "untagged" && !allowUntagged) throw new Error("production activation requires a completed landing or release tag; use --allow-dirty only for development");
   if (identity.version !== "untagged" && !/^\d{4}\.\d{2}\.\d{2}\.[1-9][0-9]{0,5}$/.test(identity.version)) return;
   const config = JSON.parse(readFileSync(configPath, "utf8"));
-  const serverUrl = env.KAOIRO_RUNNER_SERVER_URL || config.server_url;
+  // The runner refuses this retired override (issue #1483); stop before any
+  // request, and never echo its value.
+  if (env.KAOIRO_RUNNER_SERVER_URL !== undefined && env.KAOIRO_RUNNER_SERVER_URL !== "") {
+    throw new Error("KAOIRO_RUNNER_SERVER_URL is no longer read; remove it and set server_url in runner.config.json");
+  }
+  const serverUrl = config.server_url;
   if (typeof serverUrl !== "string" || !/^wss?:\/\//.test(serverUrl)) throw new Error("invalid runner server_url");
   const url = new URL(serverUrl);
   url.protocol = url.protocol === "wss:" ? "https:" : "http:";

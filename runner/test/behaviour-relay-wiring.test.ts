@@ -233,48 +233,50 @@ describe("behaviour settings relay (issue #469)", () => {
       }
     }));
 
-  it("KAOIRO_RUNNER_SERVER_URL takes precedence over the file and warns at startup", () =>
+  it("a nonempty KAOIRO_RUNNER_SERVER_URL refuses the start before any link, without echoing the value", () =>
     withRoot(async (root, configPath) => {
-      vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "wss://prod.example/runner");
+      const fileUrl = "ws://127.0.0.1:1/runner";
+      const variableUrl = "wss://planted-override.example:2/runner";
       const h = harness(root, configPath);
-      const lines: string[] = [];
-      const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-        lines.push(String(chunk));
-        return true;
-      });
-      h.writeConfig({ server_url: "ws://fixture/runner" });
-      const runtime = await runRunnerCli(h.dependencies, [configPath]);
+      const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        expect(h.connectedUrl()).toBe("wss://prod.example/runner");
-        const deprecated = () =>
-          lines.filter((l) => l.includes("KAOIRO_RUNNER_SERVER_URL is deprecated"));
-        const shadowed = () =>
-          lines.filter((l) => l.includes('"server_url" in runner.config.json is shadowed'));
-        expect(deprecated()).toHaveLength(1);
-        expect(shadowed()).toHaveLength(1);
+        h.writeConfig({ server_url: fileUrl });
+        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", variableUrl);
+        let caught: unknown;
+        try {
+          await runRunnerCli(h.dependencies, [configPath]);
+        } catch (error) {
+          caught = error;
+        }
+        expect((caught as Error | undefined)?.message).toContain(
+          "KAOIRO_RUNNER_SERVER_URL is no longer read",
+        );
+        expect((caught as Error).message).not.toContain("planted-override");
+        expect(h.connectedUrl()).toBe("");
+
+        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "");
+        const runtime = await runRunnerCli(h.dependencies, [configPath]);
+        try {
+          expect(h.connectedUrl()).toBe(fileUrl);
+        } finally {
+          runtime?.close();
+        }
       } finally {
-        runtime?.close();
         diagnostic.mockRestore();
       }
     }));
 
-  it("an invalid variable still read stops the runner at start; a retired one does not", () =>
+  it("a retired variable does not stop the runner, even when invalid", () =>
     withRoot(async (root, configPath) => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "http://fixture/runner");
-        h.writeConfig({}, ["claude-code"]);
-        await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
-          "KAOIRO_RUNNER_SERVER_URL",
-        );
-        // A retired variable no longer stops the runner, even when invalid.
-        vi.stubEnv("KAOIRO_RUNNER_SERVER_URL", "");
         vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", " ");
         vi.stubEnv("KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS", " ");
         vi.stubEnv("KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS", "abc");
         vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
         vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
+        vi.stubEnv("KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS", "maybe");
         h.writeConfig({});
         const started = await runRunnerCli(h.dependencies, [configPath]);
         started?.close();

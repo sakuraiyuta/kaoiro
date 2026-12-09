@@ -230,7 +230,7 @@ chmod 600 "$probe/conf/runner.env"
 # --- start, with the environment fixed
 env -i HOME="$probe/home" PATH=/usr/bin:/bin KAOIRO_NODE="$node_bin" \
   KAOIRO_RUNNER_DIR="$probe/conf" KAOIRO_RUNNER_CONFIG="$probe/conf/runner.config.json" \
-  KAOIRO_RUNNER_ENV="$probe/conf/runner.env" KAOIRO_RUNNER_SERVER_URL="$url" \
+  KAOIRO_RUNNER_ENV="$probe/conf/runner.env" \
   timeout -k 2 8 sh "$shim" 2> "$probe/err" >/dev/null
 code=$?
 # --- checks
@@ -255,8 +255,8 @@ What the block fixes:
 
 - **Environment.** The start runs under `env -i`. Only `HOME` (an empty
   throwaway directory), `PATH=/usr/bin:/bin` and `KAOIRO_NODE` survive, plus the
-  four settings passed explicitly: `KAOIRO_RUNNER_DIR`, `KAOIRO_RUNNER_CONFIG`,
-  `KAOIRO_RUNNER_ENV` and `KAOIRO_RUNNER_SERVER_URL`. Everything else is
+  three settings passed explicitly: `KAOIRO_RUNNER_DIR`, `KAOIRO_RUNNER_CONFIG`
+  and `KAOIRO_RUNNER_ENV`. The URL is the fixture config's. Everything else is
   dropped: inherited `KAOIRO_RUNNER_*`, `CODEX_HOME`, `XDG_*`, the production
   token, and the `PATH` that `runner.env` would add.
 - **Config.** The fixture is the production `runner.config.json` with only
@@ -290,9 +290,9 @@ What the block fixes:
 Two properties are guarded, by different checks:
 
 - **The start cannot be redirected by a production line.** No production line
-  is copied, and the post-start line check is the backstop. `env -i` and the
-  explicit URL are not the guarantee: the shim sources the env file, and an
-  assignment there would override the explicit environment.
+  is copied, and the post-start line check is the backstop. `env -i` is not the
+  guarantee: the shim sources the env file, and an assignment there would
+  override the explicit environment.
 - **A path override is not dropped silently.** The path stop is the only
   production-line check; without it the gate would pass while production
   reads settings from another directory.
@@ -306,6 +306,11 @@ What it does not cover:
   ([Behaviour settings](../reference/configuration/runner.md#behaviour-settings)).
 - Wrapper spawn, a real connection and registration, and any model turn.
   Connectivity and actual turns must be observed after restoration (section 4).
+- A refusal caused by the production environment itself. The candidate start
+  reads the fixture env, not the production `runner.env` or the unit's
+  environment, so a non-empty `KAOIRO_RUNNER_SERVER_URL` there stops the real
+  start while the gate passes. Check the names in the production process and
+  env file before the release instead.
 - macOS: the block uses `ss` and `systemctl --user`, and was measured on Linux
   only.
 

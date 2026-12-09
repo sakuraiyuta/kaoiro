@@ -103,9 +103,9 @@ chmod 600 "$conf/runner.env"
 ```
 
 [Runner configuration](../reference/configuration/runner.md) is canonical for
-`server_url` in `runner.config.json` and for the deprecated `KAOIRO_RUNNER_SERVER_URL`
-override that still takes precedence over it. Put the connection target in
-`server_url` and keep `runner.env` for secrets such as `KAOIRO_RUNNER_TOKEN`.
+`server_url` in `runner.config.json`. Put the connection target in `server_url`
+and keep `runner.env` for secrets such as `KAOIRO_RUNNER_TOKEN`. A non-empty
+`KAOIRO_RUNNER_SERVER_URL` makes the runner refuse to start; remove it.
 
 [Setup wizards](../reference/configuration/setup-wizards.md) is canonical for the
 items asked, destinations, and validation rules in `kaoiro-runner-setup.sh`.

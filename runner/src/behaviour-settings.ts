@@ -1,8 +1,6 @@
 // The runner's behaviour settings (issue #469): the one table that drives the
-// runner.config.json parse, the validation of the deprecated KAOIRO_* variable
-// that still overrides a runner setting, and the relay of file values to the
-// wrapper. Wrappers read no behaviour variable (issue #1483), so the relay
-// depends on the file alone.
+// runner.config.json parse and the relay of file values to the wrapper. No
+// behaviour setting is read from the environment (issue #1483).
 
 import {
   CLAUDE_SCHEDULER_SETTINGS,
@@ -48,11 +46,6 @@ export function parseInFlightDelivery(value: unknown): InFlightDeliveryConfig {
   return parsed;
 }
 
-/** Environment variables of the runner's own settings. Defined here, not in
- *  config.ts, because the registry below is built at module load and config.ts
- *  imports this module. */
-export const SERVER_URL_ENV = "KAOIRO_RUNNER_SERVER_URL";
-
 /** Turn watchdog keys, present in every engine block. */
 export interface WatchdogConfig {
   turn_watchdog_inactivity_ms?: number;
@@ -93,12 +86,6 @@ interface BehaviourRow {
   readonly falseIsAbsent?: true;
   /** Parses a runner.config.json value; throws ConfigError. */
   readonly parseFile: (value: unknown) => BehaviourValue;
-  /** The deprecated variable that still overrides the key. A row without one
-   *  is read from runner.config.json only, by the runner and the wrapper. */
-  readonly env?: string;
-  readonly envIsSet?: (raw: string | undefined) => boolean;
-  /** Parses a set variable through the wrapper's own grammar; throws. */
-  readonly parseEnv?: (raw: string) => BehaviourValue;
 }
 
 const CLAUDE_SCHEDULER_ROWS: readonly BehaviourRow[] =
@@ -249,8 +236,7 @@ const ANTIGRAVITY_TIMING_ROWS: readonly BehaviourRow[] = [
   },
 ];
 
-/** Settings the runner acts on itself. Their variables are deprecated like the
- *  others and still win; nothing is relayed to a wrapper. */
+/** Settings the runner acts on itself; nothing is relayed to a wrapper. */
 const RUNNER_ROWS: readonly BehaviourRow[] = [
   {
     block: undefined,
@@ -258,15 +244,7 @@ const RUNNER_ROWS: readonly BehaviourRow[] = [
     wrapperField: undefined,
     engine: "runner",
     fileParsedElsewhere: true,
-    env: SERVER_URL_ENV,
-    envIsSet: (raw) => raw !== undefined && raw !== "",
     parseFile: (value) => String(value),
-    parseEnv: (raw) => {
-      if (!raw.startsWith("ws://") && !raw.startsWith("wss://")) {
-        throw new ConfigError(`${SERVER_URL_ENV} must start with ws:// or wss://`);
-      }
-      return raw;
-    },
   },
   {
     block: undefined,
@@ -339,28 +317,6 @@ function fileValue(
 
 const ALL_ENGINES: readonly EngineKind[] = ["claude-code", "codex", "antigravity", "grok", "muse"];
 
-interface SetVariable {
-  row: BehaviourRow;
-  value: BehaviourValue;
-}
-
-/** The deprecated variables that are set, each parsed by the wrapper's own
- *  grammar. Throws ConfigError naming the variable. Every variable still read
- *  applies to all engines or to the runner, so none depends on the config. */
-export function readSetVariables(
-  _config: RunnerConfig,
-  env: NodeJS.ProcessEnv,
-): SetVariable[] {
-  const set: SetVariable[] = [];
-  for (const row of BEHAVIOUR_ROWS) {
-    if (row.env === undefined) continue;
-    const raw = env[row.env];
-    if (!row.envIsSet!(raw)) continue;
-    set.push({ row, value: row.parseEnv!(raw as string) });
-  }
-  return set;
-}
-
 /** Per-engine wrapper config fields to relay: the file value of every key. */
 export type BehaviourRelay = Partial<
   Record<EngineKind, Partial<WrapperConfig>>
@@ -377,26 +333,6 @@ export function computeBehaviourRelay(config: RunnerConfig): BehaviourRelay {
     }
   }
   return relay as BehaviourRelay;
-}
-
-/** Report deprecated environment overrides and conflicting file settings at startup. */
-export function behaviourWarnings(config: RunnerConfig, set: readonly SetVariable[]): string[] {
-  const lines: string[] = [];
-  for (const { row, value } of set) {
-    const path = behaviourConfigPath(row);
-    lines.push(
-      `runner: warn - ${row.env} is deprecated; set "${path}" in ` +
-        "runner.config.json (the variable still overrides the file)\n",
-    );
-    const file = fileValue(config, row);
-    if (file !== undefined && file !== value) {
-      lines.push(
-        `runner: warn - "${path}" in runner.config.json is shadowed by ` +
-          `${row.env}\n`,
-      );
-    }
-  }
-  return lines;
 }
 
 /** Whether Phoenix heartbeat lines are kept: the file value, else off. */
