@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   CLAUDE_SCHEDULER_SETTINGS,
   claudeSchedulerRangeMessage,
-  isClaudeSchedulerEnvSet,
   parseClaudeSchedulerNumber,
 } from "../src/claude_scheduler.js";
 import { parseConfig } from "../src/persona.js";
@@ -29,10 +28,10 @@ const base = {
 };
 
 describe("Claude scheduler settings", () => {
-  it("keeps the documented field, variable and ceiling for each setting", () => {
+  it("keeps the documented field and ceiling for each setting", () => {
     expect(
-      CLAUDE_SCHEDULER_SETTINGS.map((s) => [s.field, s.env, s.max]),
-    ).toEqual(DOCUMENTED.map((d) => [...d]));
+      CLAUDE_SCHEDULER_SETTINGS.map((s) => [s.field, s.max]),
+    ).toEqual(DOCUMENTED.map(([field, , max]) => [field, max]));
   });
 
   describe.each(DOCUMENTED)("%s", (field, env, max) => {
@@ -67,27 +66,26 @@ describe("Claude scheduler settings", () => {
       );
     });
 
-    it("parseConfig reads the variable when the field is absent, config wins", () => {
+    it("parseConfig no longer reads the retired variable", () => {
       const previous = process.env[env];
       try {
-        process.env[env] = "2";
-        expect(parseConfig({ ...base })[field]).toBe(2);
-        expect(parseConfig({ ...base, [field]: 5 })[field]).toBe(5);
-        process.env[env] = "";
-        expect(parseConfig({ ...base })[field]).toBeUndefined();
-        process.env[env] = " ";
-        expect(() => parseConfig({ ...base })).toThrow(field);
+        for (const value of ["5", " ", "abc"]) {
+          process.env[env] = value;
+          expect(parseConfig({ ...base })[field], value).toBeUndefined();
+          expect(parseConfig({ ...base, [field]: 2 })[field], value).toBe(2);
+        }
       } finally {
         if (previous === undefined) delete process.env[env];
         else process.env[env] = previous;
       }
     });
-  });
 
-  it("treats exactly the empty string as an unset variable", () => {
-    expect(isClaudeSchedulerEnvSet(undefined)).toBe(false);
-    expect(isClaudeSchedulerEnvSet("")).toBe(false);
-    expect(isClaudeSchedulerEnvSet(" ")).toBe(true);
-    expect(isClaudeSchedulerEnvSet("0")).toBe(true);
+    it("parseConfig keeps the launch-file grammar: strings are coerced, empty is absent", () => {
+      expect(parseConfig({ ...base, [field]: "2" })[field]).toBe(2);
+      expect(parseConfig({ ...base, [field]: "" })[field]).toBeUndefined();
+      for (const bad of ["abc", 0, " "]) {
+        expect(() => parseConfig({ ...base, [field]: bad }), JSON.stringify(bad)).toThrow(field);
+      }
+    });
   });
 });

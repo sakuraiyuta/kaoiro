@@ -190,10 +190,41 @@ also loads that workspace's skills and rules.
 The service launcher reads `runner.env` each time it starts the runner.
 
 Behaviour settings of the runner and its wrappers live in `runner.config.json`
-(issue #469). A deprecated `KAOIRO_*` variable still overrides the key; it
-logs a deprecation warning and will be removed in a later release. Settings
-are per host; engine settings go in the engine's block (`claude_code`,
-`codex`, `antigravity` or `grok`) and settings for every engine are top-level keys.
+(issue #469). Settings are per host; engine settings go in the engine's block
+(`claude_code`, `codex`, `antigravity` or `grok`) and settings for every engine
+are top-level keys. A wrapper started by hand reads the same settings from the
+fields of its launch file.
+
+Numeric settings in `runner.config.json` require JSON numbers.
+`log_phoenix_heartbeats` requires a JSON boolean and `server_url` a string.
+Invalid values reject startup. All wrapper launches use the settings from that
+runner invocation.
+
+| Config key | Type | Range | Default | Reader |
+| --- | --- | --- | --- | --- |
+| `claude_code.yield_claim_timeout_ms` | integer | 1..60000 | 2000 | Claude wrapper (`parseConfig`) |
+| `claude_code.pending_receipt_root_timeout_ms` | integer | 1..60000 | 2000 (a resume note after compaction uses at least 30000) | Claude wrapper (`parseConfig`) |
+| `claude_code.urgent_overtake_limit` | integer | 1..64 | 2 | Claude wrapper (`parseConfig`) |
+| `claude_code.folds_per_turn` | integer | 1..64 | 3 | Claude wrapper (`parseConfig`) |
+| `grok.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Grok wrapper (`readTurnWatchdogSettings`) |
+| `grok.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 3000 | Grok wrapper (`readTurnWatchdogSettings`) |
+| `claude_code.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Claude wrapper (`resolveTurnWatchdogSettings`) |
+| `claude_code.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Claude wrapper (`resolveTurnWatchdogSettings`) |
+| `codex.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
+| `codex.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 600000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored |
+| `permission_timeout_ms` | integer | 1..2147483647 | none (wait for the operator) | every wrapper (`parseConfig`) |
+| `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper (`flagArgument`) |
+| `server_url` | string | `ws://` or `wss://` URL | required | the runner |
+| `log_phoenix_heartbeats` | boolean | `true` / `false` | `false` | the runner at startup |
+
+**Deprecated variables.** The variables below still override their key. Each logs a deprecation warning
+and will be removed in a later release. Any other variable named after a key
+above is no longer read, by the runner or by a wrapper, and is ignored even
+when its value is invalid.
 
 Precedence is variable, then `runner.config.json`, then the default. The
 runner does not copy a variable into the wrapper config: when a variable is
@@ -202,40 +233,32 @@ that key and the wrapper reads the inherited variable through its own reader.
 At startup, the runner validates variables for enabled engines with the
 wrapper's own grammar. An invalid value (including whitespace alone) stops
 startup and identifies the variable. Variables for disabled engines are ignored.
+The runner warns when a variable hides a file value.
 
-Numeric settings in `runner.config.json` require JSON numbers.
-`log_phoenix_heartbeats` requires a JSON boolean and `server_url` a string.
-Invalid values reject startup. The runner warns when a variable hides a file
-value. All wrapper launches use the settings from that runner invocation.
-
-| Variable | Config key | Type | Range | Default | Reader | Precedence |
-| --- | --- | --- | --- | --- | --- | --- |
-| `KAOIRO_CLAUDE_YIELD_CLAIM_TIMEOUT_MS` | `claude_code.yield_claim_timeout_ms` | integer | 1..60000 | 2000 | Claude wrapper (`parseConfig`) | variable > file > default |
-| `KAOIRO_CLAUDE_PENDING_RECEIPT_ROOT_TIMEOUT_MS` | `claude_code.pending_receipt_root_timeout_ms` | integer | 1..60000 | 2000 (a resume note after compaction uses at least 30000) | Claude wrapper (`parseConfig`) | variable > file > default |
-| `KAOIRO_CLAUDE_URGENT_OVERTAKE_LIMIT` | `claude_code.urgent_overtake_limit` | integer | 1..64 | 2 | Claude wrapper (`parseConfig`) | variable > file > default |
-| `KAOIRO_CLAUDE_FOLDS_PER_TURN` | `claude_code.folds_per_turn` | integer | 1..64 | 3 | Claude wrapper (`parseConfig`) | variable > file > default |
-| `KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS` | `grok.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Grok wrapper (`readTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS` | `grok.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 3000 | Grok wrapper (`readTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS` | `claude_code.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Claude wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_CLAUDE_TURN_WATCHDOG_ABORT_GRACE_MS` | `claude_code.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Claude wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS` | `codex.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Codex wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS` | `codex.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Codex wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS` | `antigravity.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS` | `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS` | `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 600000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) | variable > file > default |
-| `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS` | `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored | variable > file |
-| `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | integer | 1..2147483647 | none (wait for the operator) | every wrapper (`parseConfig`) | variable > file > default |
-| `KAOIRO_CODEX_APPROVAL_AXIS` | `codex.approval_axis` | boolean | `true` / `false` (variable: exactly `1` is on) | `false` | Codex wrapper (`flagArgument`) | set variable beats file; only `1` or file `true` is global, else the persona list |
-| `KAOIRO_RUNNER_SERVER_URL` | `server_url` | string | `ws://` or `wss://` URL | required in the file | the runner (`applyServerUrlOverride`) | variable > file |
-| `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | boolean | `true` / `false` (variable: exactly `1` is on) | `false` | the runner at startup | variable > file > default |
+| Variable | Config key | Precedence |
+| --- | --- | --- |
+| `KAOIRO_GROK_TURN_WATCHDOG_INACTIVITY_MS` | `grok.turn_watchdog_inactivity_ms` | variable > file > default |
+| `KAOIRO_GROK_TURN_WATCHDOG_ABORT_GRACE_MS` | `grok.turn_watchdog_abort_grace_ms` | variable > file > default |
+| `KAOIRO_CLAUDE_TURN_WATCHDOG_INACTIVITY_MS` | `claude_code.turn_watchdog_inactivity_ms` | variable > file > default |
+| `KAOIRO_CLAUDE_TURN_WATCHDOG_ABORT_GRACE_MS` | `claude_code.turn_watchdog_abort_grace_ms` | variable > file > default |
+| `KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS` | `codex.turn_watchdog_inactivity_ms` | variable > file > default |
+| `KAOIRO_CODEX_TURN_WATCHDOG_ABORT_GRACE_MS` | `codex.turn_watchdog_abort_grace_ms` | variable > file > default |
+| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_INACTIVITY_MS` | `antigravity.turn_watchdog_inactivity_ms` | variable > file > default |
+| `KAOIRO_ANTIGRAVITY_TURN_WATCHDOG_ABORT_GRACE_MS` | `antigravity.turn_watchdog_abort_grace_ms` | variable > file > default |
+| `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS` | `antigravity.tool_timeout_ms` | variable > file > default |
+| `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS` | `antigravity.epoch_idle_ms` | variable > file |
+| `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | variable > file > default |
+| `KAOIRO_CODEX_APPROVAL_AXIS` | `codex.approval_axis` | set variable beats file; only `1` or file `true` is global, else the persona list |
+| `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
+| `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | variable > file > default |
 
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
 ended the turn within `turn_watchdog_abort_grace_ms`. A variable for it is read
 with a digits-only grammar (`"1e3"` is rejected); the permission timeout
-variable and the scheduler variables use `Number()` (`"1e3"` is accepted).
-Whitespace-only values are invalid for every numeric variable. What each Claude
-scheduler key controls is in [Wrapper configuration](wrapper.md).
+variable uses `Number()` (`"1e3"` is accepted). Whitespace-only values are
+invalid for every numeric variable. What each Claude scheduler key controls is
+in [Wrapper configuration](wrapper.md).
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
 step. `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key

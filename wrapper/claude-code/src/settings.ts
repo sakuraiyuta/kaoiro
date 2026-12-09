@@ -4,7 +4,6 @@
 export {
   CLAUDE_SCHEDULER_SETTINGS,
   claudeSchedulerRangeMessage,
-  isClaudeSchedulerEnvSet,
   parseClaudeSchedulerNumber,
 } from "@kaoiro/wrapper-core";
 export type {

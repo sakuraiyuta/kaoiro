@@ -14,7 +14,6 @@ export {
 export {
   CLAUDE_SCHEDULER_SETTINGS,
   claudeSchedulerRangeMessage,
-  isClaudeSchedulerEnvSet,
   parseClaudeSchedulerNumber,
 } from "./claude_scheduler.js";
 export { formatConsumerSettingsLine } from "./consumer_settings.js";
