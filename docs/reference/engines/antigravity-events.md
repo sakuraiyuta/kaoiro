@@ -403,6 +403,8 @@ This engine applies a switch by starting the next generation with it:
   publishes none and starts no usage read. The host runs `agy usage --json` in
   a background child and maps the buckets of the model's own family onto
   `five_hour` and `seven_day` ([mapping contract](../../evidence/antigravity/usage-rate-limits.md#mapping-contract)).
+  The slug prefix decides the family first, and `argon` empties only a
+  `gemini-` slug.
   - When: once when the host is built and after each turn ends; the first
     input never waits for a read. One read runs at a time, at least 10 minutes
     after a success and 30 minutes after a failure. A read ends after 20
@@ -416,7 +418,9 @@ This engine applies a switch by starting the next generation with it:
     minutes after the last success, so a window can be up to about 90 minutes
     old (60 minutes plus one 30-minute failure spacing). A peer that is idle
     keeps its last windows until its next turn, because nothing else reads. An
-    output shape the reader does not understand drops them at once. The host
+    output shape the reader does not understand drops them at once. That
+    includes a group that is not an object or whose `buckets` is not an array,
+    so an unrelated new group in that form hides the account's usage. The host
     logs only a reason word (`timeout`,
     `exit`, `size` or `shape`) when reads change from working to failing, never
     what the child printed.
