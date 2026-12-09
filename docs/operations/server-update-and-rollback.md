@@ -681,7 +681,7 @@ flight from one that was killed, and it lists the lock the same way during a
 healthy `update`. The owner check above is mandatory before removing it.
 
 Legacy release locks do not appear in status or block the ordinary deployment
-lock. Legacy descriptors produce a fixed stderr warning and are ignored; see
+lock. Legacy descriptors are ignored without warning; see
 [legacy descriptor and JSON compatibility](build-identity-and-release-tags.md#deployment-completion-and-legacy-descriptors).
 
 **(1) The commit step failed before reaching `done`** (4.3 step 5 / step 5-c)

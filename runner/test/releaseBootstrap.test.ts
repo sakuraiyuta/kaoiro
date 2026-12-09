@@ -335,7 +335,7 @@ await import("./cli.js");
     else if (kind === "dangling") symlinkSync(join(root, "missing-descriptor"), descriptor);
     else {
       // Parent 0o755 and node_major 22 match the shape measured against the
-      // retired reader in issue #757. Today's check only lstat()s the path.
+      // retired reader in issue #757.
       chmodSync(root, 0o755);
       const exporter = join(root, "legacy-exporter.mjs");
       writeFileSync(exporter, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'called'); process.exit(1);`);

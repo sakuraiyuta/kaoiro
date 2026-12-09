@@ -101,7 +101,7 @@ Detached enqueue is not completion. Record the actual worker result, registered
 identity and required Codex acceptance using the
 [deployment completion checks](build-identity-and-release-tags.md#deployment-completion-and-legacy-descriptors).
 
-Legacy descriptors produce a fixed warning and are ignored; see
+Legacy descriptors are ignored without warning; see
 [legacy descriptor handling](build-identity-and-release-tags.md#deployment-completion-and-legacy-descriptors).
 
 ## 4.6 Migrate to the release profile and update thereafter (issue #219)
