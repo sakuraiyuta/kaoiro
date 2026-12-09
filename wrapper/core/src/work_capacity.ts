@@ -1,8 +1,6 @@
 import type { WorkCapacityDiagnostic } from "@kaoiro/protocol";
 const scopes: Record<string, readonly string[]> = {
   work_max_records: ["store"],
-  work_active_per_assignee: ["assignee"],
-  work_nominated_per_principal: ["director", "assignee"],
   work_receipts_per_work_principal: ["work_principal"],
   work_receipts_per_principal: ["principal"],
   work_pending_transfers: ["holds", "transfers"],

@@ -3270,8 +3270,18 @@ describe("ServerLink — hydration verdict と IA acceptance ack (ADR-0051)", ()
 
   it("preserves bounded capacity diagnostics and ignores malformed or future details", async () => {
     const link = new ServerLink("ws://localhost:4000/wrapper", "host-1.self", { personaId: "ao" });
-    const capacity = { limit: "work_nominated_per_principal", scope: "director", maximum: 16 };
-    for (const details of [capacity, undefined, { ...capacity, maximum: 0 }, { ...capacity, scope: "future" }, { ...capacity, limit: "future" }, { ...capacity, maximum: "16" }]) {
+    const capacity = { limit: "work_max_records", scope: "store", maximum: 16 };
+    const legacy = { limit: "work_nominated_per_principal", scope: "director", maximum: 16 };
+    const inputs = [
+      capacity, undefined,
+      { ...legacy, maximum: 0 }, { ...legacy, scope: "future" },
+      { ...legacy, limit: "future" }, { ...legacy, maximum: "16" },
+      { ...capacity, maximum: 0 }, { ...capacity, scope: "future" },
+      { ...capacity, limit: "future" }, { ...capacity, maximum: "16" },
+      legacy, { ...legacy, scope: "assignee" },
+      { limit: "work_active_per_assignee", scope: "assignee", maximum: 16 },
+    ];
+    for (const details of inputs) {
       const pending = link.sendInterAgent(interAgentEnvelope());
       mock.lastPush?.receivers.get("error")?.({ reason: "work_capacity", details: { capacity: details } });
       await expect(pending).resolves.toEqual({ kind: "rejected", reason: "work_capacity", ...(details === capacity ? { details: { capacity } } : {}) });
