@@ -67,7 +67,8 @@ function spawnPayload(agentId: string): Record<string, unknown> {
   return {
     version: "0",
     agent_id: agentId,
-    persona: { id: "momo", name: "もも", sprite_set: "momo" }, display_name: "もも",
+    persona: { id: "momo", name: "もも", sprite_set: "momo" },
+    display_name: "Fixture",
     cwd: ".",
     engine: "antigravity",
   };
