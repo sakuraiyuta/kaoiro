@@ -112,6 +112,7 @@ const original=cp.spawn;cp.spawn=function(ex,args,options){
     expect((registration.engines as any[]).find(e => e.id === "claude-code").launch_delivery_policy).toMatchObject({ceiling,
       mechanisms: {operator_early: ceiling ? "fold" : "none", inter_agent_early: ceiling ? "fold" : "none", inter_agent_yield: ceiling ? "tool_boundary" : "none"}});
     wire.push("spawn", {version:"0",agent_id:"fuji560.native.claude",persona:{id:"p",name:"P",sprite_set:"p"},cwd:root,
+      display_name:"P",
       engine:"claude-code",model:"claude-haiku-4-5-20251001",permission_mode:"default"});
     await check(() => expect(wire.joins).toBe(2));
     const declaration = wire.received.find(item => item.event === "phx_join" && item.payload.delivery_policy === "v1")!.payload;
