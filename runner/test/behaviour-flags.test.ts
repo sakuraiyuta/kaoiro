@@ -31,37 +31,21 @@ describe.each(FLAGS)("%s.%s", (block, engine, key, variable) => {
     }
   });
 
-  it("variable: exactly 1 is on, any other set value is off and never an error, empty is unset", () => {
-    expect(readSetVariables(base, { [variable]: "" })).toEqual([]);
-    expect(readSetVariables(base, { [variable]: "1" }).map((s) => s.value)).toEqual([true]);
-    for (const other of ["0", "true", " ", "yes", "01"]) {
-      expect(readSetVariables(base, { [variable]: other }).map((s) => s.value), other).toEqual([
-        false,
-      ]);
+  it("the retired variable is not read, warned about or validated", () => {
+    for (const value of ["1", "0", "true", " "]) {
+      expect(readSetVariables(withFile(true), { [variable]: value }), value).toEqual([]);
+      expect(
+        behaviourWarnings(withFile(true), readSetVariables(withFile(true), { [variable]: value })),
+        value,
+      ).toEqual([]);
     }
   });
 
-  it("relay: only config true, only to this engine, and nothing when the variable is set", () => {
+  it("relay: only config true, only to this engine, whatever the retired variable says", () => {
     expect(computeBehaviourRelay(withFile(true), {})).toEqual({ [engine]: { [key]: true } });
     expect(computeBehaviourRelay(withFile(false), {})).toEqual({});
-    expect(computeBehaviourRelay(withFile(true), { [variable]: "0" })).toEqual({});
-    expect(computeBehaviourRelay(withFile(true), { [variable]: "1" })).toEqual({});
-  });
-
-  it("warns that config true is shadowed only when the variable is not 1", () => {
-    const lines = (file: RunnerConfig, value: string) =>
-      behaviourWarnings(file, readSetVariables(file, { [variable]: value }));
-    const shadowed = `"${block}.${key}" in runner.config.json is shadowed by ${variable}`;
-    expect(lines(withFile(true), "0").join("")).toContain(shadowed);
-    expect(lines(withFile(true), "1").join("")).not.toContain("shadowed");
-    // `false` is the same as absent: a variable cannot shadow it.
-    expect(lines(withFile(false), "1").join("")).not.toContain("shadowed");
-    expect(lines(withFile(false), "1")[0]).toContain(`${variable} is deprecated; set "${block}.${key}"`);
-  });
-
-  it("does not read the variable of a disabled engine", () => {
-    const others = (["claude-code", "codex", "antigravity"] as const).filter((e) => e !== engine);
-    expect(readSetVariables({ ...base, capabilities: [...others] }, { [variable]: "1" })).toEqual([]);
+    expect(computeBehaviourRelay(withFile(true), { [variable]: "0" })).toEqual({ [engine]: { [key]: true } });
+    expect(computeBehaviourRelay(withFile(false), { [variable]: "1" })).toEqual({});
   });
 });
 

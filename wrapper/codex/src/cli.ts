@@ -41,7 +41,6 @@ import {
   makeStateChange,
   mergePendingDisplayNameSync,
   operatorApprovalGated,
-  flagArgument,
   peerSessionResetRootInput,
   personaOptInSource,
   requestPeerSessionResetDescriptor,
@@ -198,7 +197,7 @@ export async function runCodexCli(
   writeRedactedStderr(`codex: operator_steer=${operatorSteer ? "on" : "off"}\n`);
   const approvalAxis = personaOptInSource(
     config.persona.id,
-    flagArgument(process.env.KAOIRO_CODEX_APPROVAL_AXIS, config.approval_axis),
+    config.approval_axis === true ? "1" : undefined,
     process.env.KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS,
   ) !== "off";
   writeRedactedStderr(`codex: approval_axis=${approvalAxis ? "on" : "off"}\n`);

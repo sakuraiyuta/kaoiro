@@ -49,10 +49,11 @@ describe("approval axis opt-in composition", () => {
   });
 
   it.each([
-    ["the global flag", { KAOIRO_CODEX_APPROVAL_AXIS: "1" }],
-    ["the persona list", { KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS: "other, p" }],
-  ])("wires the shared broker for %s, with no deadline unless configured", async (_label, env) => {
-    const { hostOptions, sent, host } = await compose("app-server", env);
+    ["config true", {}, { approval_axis: true }],
+    ["the persona list", { KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS: "other, p" }, {}],
+    ["config true over the retired variable 0", { KAOIRO_CODEX_APPROVAL_AXIS: "0" }, { approval_axis: true }],
+  ] as const)("wires the shared broker for %s, with no deadline unless configured", async (_label, env, extra) => {
+    const { hostOptions, sent, host } = await compose("app-server", env, extra);
     expect(hostOptions.appServerApprovals).toMatchObject({ deadlineMs: null, inactivityLimitMs: 1_800_000 });
     const decision = hostOptions.appServerApprovals.decide("codex:command_execution", { command: "ls" }, new AbortController().signal, { deadlineMs: null });
     expect(sent.filter(e => e.type === "permission_request").map(e => (e.payload as { tool_name: string }).tool_name)).toEqual(["codex:command_execution"]);
@@ -60,8 +61,15 @@ describe("approval axis opt-in composition", () => {
     void decision;
   });
 
+  it("does not read the retired global variable", async () => {
+    for (const env of [{ KAOIRO_CODEX_APPROVAL_AXIS: "1" }, { KAOIRO_CODEX_APPROVAL_AXIS: "1", KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS: "other" }]) {
+      const { hostOptions } = await compose("app-server", env);
+      expect(hostOptions, JSON.stringify(env)).not.toHaveProperty("appServerApprovals");
+    }
+  });
+
   it("uses permission_timeout_ms as the approval deadline when configured", async () => {
-    const { hostOptions } = await compose("app-server", { KAOIRO_CODEX_APPROVAL_AXIS: "1" }, { permission_timeout_ms: 90_000 });
+    const { hostOptions } = await compose("app-server", {}, { approval_axis: true, permission_timeout_ms: 90_000 });
     expect(hostOptions.appServerApprovals.deadlineMs).toBe(90_000);
   });
 });
@@ -71,8 +79,7 @@ describe("approval axis opt-in composition", () => {
 // simulated.
 describe("approval axis through the default CLI composition", () => {
   async function approvalTurn() {
-    vi.stubEnv("KAOIRO_CODEX_APPROVAL_AXIS", "1");
-    const f = await cliAppFixture(true);
+    const f = await cliAppFixture(true, "app-server", "legacy", { approvalAxis: true });
     const requested = { sandbox: "workspace-write", network_access: false, approval: "on-request" };
     f.wire.push("permission_sync", { version: "0", next: { revision: 1, requested },
       control: { revision: 1, requested, status: "pending", constraints: { approval: "never", enforcement: "os" } } });

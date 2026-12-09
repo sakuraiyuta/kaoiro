@@ -52,7 +52,7 @@ it.each([undefined, "app-server"] as const)("runs the %s production factories ag
       initial_prompt: "Exercise actual command output", ...(backend === undefined ? {} : { codex_backend: backend }) }));
     vi.stubEnv("HOME", home); vi.stubEnv("CODEX_HOME", home);
     for (const name of ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "CODEX_MODEL_DEFAULT",
-      "KAOIRO_CODEX_APPROVAL_AXIS", "KAOIRO_CODEX_OPERATOR_STEER"]) vi.stubEnv(name, undefined);
+      "KAOIRO_CODEX_OPERATOR_STEER"]) vi.stubEnv(name, undefined);
     running = runCodexCli({}, ["run", configPath]);
     await vi.waitFor(() => expect(wire.joins).toBe(1));
     wire.push("permission_sync", { version: "0", control: null, next: null });

@@ -216,37 +216,22 @@ const PERMISSION_TIMEOUT_ROW: BehaviourRow = {
 
 const ANTIGRAVITY_MIN_TIMING_MS = 1_000;
 
-/** The approval-axis opt-in. Config `true` is the global opt-in, the same
- *  as the variable being exactly "1"; `false` is the same as absent. A set
- *  variable is not relayed (the wrapper's flag argument takes the variable
- *  first, so omission and "variable first" agree). */
-function flagRow(
-  block: BehaviourBlock,
-  engine: EngineKind,
-  key: "approval_axis",
-  env: string,
-): BehaviourRow {
-  return {
-    block,
-    key,
-    wrapperField: key,
-    engine,
+/** The approval-axis opt-in. Config `true` is the global opt-in; `false` is
+ *  the same as absent, so it never overrides a persona-list opt-in. */
+const FLAG_ROWS: readonly BehaviourRow[] = [
+  {
+    block: "codex",
+    key: "approval_axis",
+    wrapperField: "approval_axis",
+    engine: "codex",
     falseIsAbsent: true,
-    env,
-    envIsSet: (raw) => raw !== undefined && raw !== "",
     parseFile: (value) => {
       if (typeof value !== "boolean") {
-        throw new ConfigError(`${block}.${key} must be a boolean`);
+        throw new ConfigError("codex.approval_axis must be a boolean");
       }
       return value;
     },
-    // Exactly "1" is the global opt-in; any other set value is not.
-    parseEnv: (raw) => raw === "1",
-  };
-}
-
-const FLAG_ROWS: readonly BehaviourRow[] = [
-  flagRow("codex", "codex", "approval_axis", "KAOIRO_CODEX_APPROVAL_AXIS"),
+  },
 ];
 
 /** Antigravity's two timing keys beside the watchdog. A set variable is parsed

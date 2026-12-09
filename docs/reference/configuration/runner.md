@@ -217,7 +217,7 @@ runner invocation.
 | `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 600000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored |
 | `permission_timeout_ms` | integer | 1..2147483647 | none (wait for the operator) | every wrapper (`parseConfig`) |
-| `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper (`flagArgument`) |
+| `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper |
 | `server_url` | string | `ws://` or `wss://` URL | required | the runner |
 | `log_phoenix_heartbeats` | boolean | `true` / `false` | `false` | the runner at startup |
 
@@ -240,7 +240,6 @@ The runner warns when a variable hides a file value.
 | `KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS` | `antigravity.tool_timeout_ms` | variable > file > default |
 | `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS` | `antigravity.epoch_idle_ms` | variable > file |
 | `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` | `permission_timeout_ms` | variable > file > default |
-| `KAOIRO_CODEX_APPROVAL_AXIS` | `codex.approval_axis` | set variable beats file; only `1` or file `true` is global, else the persona list |
 | `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
 | `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS` | `log_phoenix_heartbeats` | variable > file > default |
 
