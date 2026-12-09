@@ -83,7 +83,7 @@ config は gitignore 済み)。スキーマと読み込みは `core/src/persona.
 | `persona` | ✓ | `{ id, name, sprite_set }`。表示名・立ち絵セット |
 | `server_url` | ✓ | サーバの wrapper ソケット(例 `ws://localhost:4000/wrapper`)。ADR-0029 F3 で必須(server 集約 SoT + fail-closed) |
 | `server_token` | | wrapper 認証トークン。サーバで `KAOIRO_WRAPPER_TOKENS` を設定した時に必要(下記) |
-| `permission_timeout_ms` | | ツール許可の無応答 deny と、operator への質問の取り消しまでの時間(ms)。**省略時の既定は consumer ごとに違う** ([runner の設定](../docs/reference/configuration/runner.md)。多くは期限なしで operator の決定まで待つが、Codex の bridge は 300 秒、Grok と Muse の session reset の承認はそれぞれの上限、[ADR-0022](../docs/adr/0022-pending-permission-authoritative-source.md) F6)。`1..2147483647` の整数を与えたときだけ fail-closed deny になる |
+| `permission_timeout_ms` | | ツール許可の無応答 deny と、operator への質問の取り消しまでの時間(ms)。**省略時の既定は consumer ごとに違う** ([runner の設定](../docs/reference/configuration/runner.md)。多くは期限なしで operator の決定まで待つが、Codex の bridge は 300 秒、Grok と Muse の session reset の承認はそれぞれの上限、[ADR-0022](../docs/adr/0022-pending-permission-authoritative-source.md) F6)。値は `1..2147483647` の整数 |
 | `context_work_budget_percent` | | Claude の SDK context window に対する soft 作業予算の割合。`0 < 値 <= 100` の有限数、既定 `60`。wrapper は各 reading の `maxTokens` から token 分母を導出し、`ext.context_budget` と context 通知へ生窓比と併記する(issue #254)。runner 経由では `runner.config.json` の同名 top-level field から渡る |
 
 ### engine × config field 対応
