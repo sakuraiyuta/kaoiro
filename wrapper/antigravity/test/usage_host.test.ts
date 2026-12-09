@@ -2,6 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { createTestHost, FakeAgy, type TestHost } from "./acp_fake.js";
@@ -102,15 +103,22 @@ afterEach(async () => {
 
 type Behavior = "ok" | "hold" | number;
 
+interface HostSetup {
+  /** The host cannot resolve an agy executable. */
+  leaveAgyUnresolved?: boolean;
+  cwd?: string;
+}
+
 /** What the nth `agy usage` child does: print the usage and exit 0, exit with
  *  a code, or stay running until the test ends it. */
-function setup(overrides: Partial<WrapperConfig> = {}, behavior: (index: number) => Behavior = () => "ok", leaveAgyUnresolved = false): Setup {
+function setup(overrides: Partial<WrapperConfig> = {}, behavior: (index: number) => Behavior = () => "ok", hostSetup: HostSetup = {}): Setup {
   const s = { states: [], ends: [], warns: [], children: [], spawns: [], usageSignals: [], holdUsageExit: false, clock: { ms: 1_000 } } as unknown as Setup;
   s.test = createTestHost(config(overrides), {
     onState: (envelope) => s.states.push(envelope),
     onTurnEnd: (info) => s.ends.push(info),
     warn: (message) => s.warns.push(message),
-    ...(leaveAgyUnresolved ? { agyPath: undefined as never } : {}),
+    ...(hostSetup.leaveAgyUnresolved === true ? { agyPath: undefined as never } : {}),
+    ...(hostSetup.cwd === undefined ? {} : { cwd: hostSetup.cwd }),
     abortGraceMs: 200,
     closeGraceMs: 50,
     preAckBoundMs: 2_000,
@@ -161,10 +169,11 @@ describe("AntigravityHost usage read", () => {
     const previous = process.env["CODEX_HOME"];
     process.env["CODEX_HOME"] = "/tmp/codex-home-for-test";
     try {
-      const s = setup({ model: "gemini-4-neon-high" });
+      const cwd = fileURLToPath(new URL("./fixtures", import.meta.url));
+      const s = setup({ model: "gemini-4-neon-high" }, () => "ok", { cwd });
       await waitFor(() => s.rateLimits() !== undefined, () => s.states.length);
       expect(s.spawns).toHaveLength(1);
-      expect(s.spawns[0]).toMatchObject({ args: ["usage", "--json"], cwd: process.cwd() });
+      expect(s.spawns[0]).toMatchObject({ args: ["usage", "--json"], cwd });
       expect(s.spawns[0]!.env["CODEX_HOME"]).toBeUndefined();
       expect(s.spawns[0]!.env["PATH"]).toBe(process.env["PATH"]);
       expect(s.rateLimits()).toEqual(GEMINI);
@@ -191,7 +200,7 @@ describe("AntigravityHost usage read", () => {
   });
 
   it("starts no read when the agy executable cannot be resolved", async () => {
-    const s = setup({ model: "gemini-4-neon", antigravity_cli_path: "/nonexistent/kaoiro-usage-test/agy" }, () => "ok", true);
+    const s = setup({ model: "gemini-4-neon", antigravity_cli_path: "/nonexistent/kaoiro-usage-test/agy" }, () => "ok", { leaveAgyUnresolved: true });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(s.spawns).toEqual([]);
     expect(s.test.host.statusSnapshot()).not.toHaveProperty("rate_limits");
@@ -263,6 +272,18 @@ describe("AntigravityHost usage read", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(s.spawns).toHaveLength(expectedReads);
     }
+  });
+
+  it("also reads after a turn that failed", async () => {
+    const s = setup({ model: "gemini-4-neon" });
+    await waitFor(() => s.rateLimits() !== undefined);
+    s.clock.ms += USAGE_SUCCESS_SPACING_MS;
+    await s.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(s);
+    agy.fail(-32603, "boom");
+    await waitFor(() => s.ends.length === 1);
+    expect(s.ends[0]).toMatchObject({ error: { reason: "api_error" } });
+    await waitFor(() => s.spawns.length === 2);
   });
 
   it("keeps the last windows and warns once with a reason word when a later read fails", async () => {
