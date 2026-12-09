@@ -345,6 +345,11 @@ function harness(options: { onChange?: () => void; onFailure?: (reason: UsageFai
 }
 
 describe("UsageReader", () => {
+  it("uses the designed limits", () => {
+    expect([USAGE_TIMEOUT_MS, USAGE_SUCCESS_SPACING_MS, USAGE_FAILURE_SPACING_MS, USAGE_TABLE_MAX_AGE_MS, USAGE_STDOUT_LIMIT_BYTES])
+      .toEqual([20_000, 600_000, 1_800_000, 3_600_000, 65_536]);
+  });
+
   it("runs `agy usage --json` with the given cwd and environment and publishes the table", async () => {
     const h = harness();
     await h.readOnce(BASE);
