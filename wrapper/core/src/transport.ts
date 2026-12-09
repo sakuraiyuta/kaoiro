@@ -393,11 +393,11 @@ export interface ServerLinkOptions {
     onNegotiated?: (supported: boolean) => void;
     onSync?: (message: PermissionSyncMessage, generation: number) => void;
   };
-  /** An operator's manual retry of supportedModels() relayed by the server
-   *  (protocol.md, ADR-0037 F6, phase-18-5). Payload is `{}` — the topic
-   *  addresses the agent. The wrapper resets its retry counter + succeeded
-   *  flag and kicks a fresh #refreshSupportedModels() attempt. */
-  onRefreshModels?: (payload: { request_id?: string }) => void;
+  /** An operator's manual model-catalog refresh relayed by the server
+   *  (protocol.md, ADR-0037 F6, ADR-0039 F9 v2). The topic addresses the
+   *  agent; `request_id` is the client's correlation id, echoed on the
+   *  wrapper's `refresh_models_result` envelope. */
+  onRefreshModels?: (payload: { request_id: string }) => void;
   /** An operator's permission-mode switch relayed by the server (#58). Also
    *  the carrier of the server's after-join push of the persisted last
    *  choice. Payload is `{ mode: string }` — one of the SDK PermissionMode
@@ -1892,22 +1892,13 @@ export class ServerLink {
         this.#completePermissionSync();
       }
     });
-    // protocol.md (ADR-0037 F6, phase-18-5): server -> wrapper `refresh_models`
-    // has no payload fields; the topic already addresses the agent. Fire the
-    // handler unconditionally — extra keys are ignored for forward compat.
+    // protocol.md (ADR-0037 F6, ADR-0039 F9 v2): server -> wrapper
+    // `refresh_models` carries the client's `request_id`. A message without a
+    // string `request_id` has no `refresh_models_result` to pair with, so it
+    // is dropped; extra keys are ignored for forward compat.
     this.#bindServerEvent("refresh_models", (payload: unknown) => {
-      // ADR-0039 F9 v2 = 藤 review D2a: payload now carries request_id so
-      // the wrapper's refresh_models_result envelope can correlate. Older
-      // servers may still push a bare {} — pass through as undefined.
-      const rid =
-        typeof payload === "object" &&
-        payload !== null &&
-        typeof (payload as { request_id?: unknown }).request_id === "string"
-          ? (payload as { request_id: string }).request_id
-          : undefined;
-      options.onRefreshModels?.({
-        ...(rid === undefined ? {} : { request_id: rid }),
-      });
+      if (!isObject(payload) || typeof payload.request_id !== "string") return;
+      options.onRefreshModels?.({ request_id: payload.request_id });
     });
     // protocol.md (#58): server -> wrapper `set_permission_mode` carries the
     // operator's mode pick AND the server's after-join push of the persisted

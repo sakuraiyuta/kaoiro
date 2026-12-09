@@ -1028,7 +1028,7 @@ export class AgentHost implements EngineAdapter {
    *  against the SDK's measured catalog once available (ADR-0037 F8). Null
    *  when no persist alias was supplied. Consumed once by the first
    *  refresh-success run of #validatePersistModelAgainstCatalog — manual
-   *  retry (retrySupportedModels) does NOT re-seed this snapshot, which is
+   *  refresh (refreshCatalogFor) does NOT re-seed this snapshot, which is
    *  intentional: re-validating on manual retry would suppress the
    *  legitimate first-success path when the catalog only becomes reachable
    *  after a retry. */
@@ -4606,17 +4606,6 @@ export class AgentHost implements EngineAdapter {
     return true;
   }
 
-  /** Manual retry of supportedModels() (ADR-0037 F6, phase-18-5). Resets the
-   *  bounded-retry counter and the succeeded-cache so #refreshSupportedModels
-   *  will attempt a fresh fetch on the next tick, even after the auto-retry
-   *  cap was reached. Invoked from cli.ts on the server's `refresh_models`
-   *  control message. Kicks the async fetch fire-and-forget — nothing to await. */
-  retrySupportedModels(): void {
-    this.#modelsRetryCount = 0;
-    this.#modelsSucceeded = false;
-    void this.#refreshSupportedModels();
-  }
-
   /** In-flight dedup for `refreshCatalogFor` (ADR-0039 F9 v2). Concurrent
    *  manual refresh callers coalesce onto ONE execution but each caller
    *  gets its own `refresh_models_result` envelope emitted by cli.ts. */
@@ -4653,7 +4642,7 @@ export class AgentHost implements EngineAdapter {
     models_count?: number;
   }> {
     // Reset the retry cap so a fresh attempt runs even after the auto-retry
-    // path gave up (same intent as retrySupportedModels()).
+    // path gave up.
     this.#modelsRetryCount = 0;
     this.#modelsSucceeded = false;
 

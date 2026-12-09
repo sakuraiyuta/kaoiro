@@ -78,9 +78,10 @@ Windows and runner-owned catalog refresh retain child-only probe behavior.
 counting init as trial 1; `MAX_MODEL_REFRESH_RETRIES = 3`) and retries on a
 turn-driven `result` message. It is silent after the cap, emitting one
 diagnostic breadcrumb through `process.stderr.write` only at the cap. An
-operator manual retry starts `retrySupportedModels()` through the
+operator manual retry runs `refreshCatalogFor()` through the
 `refresh_models` control message (client → server → wrapper), resetting the
-counter / succeeded flag and kicking a refetch. The cap state derives
+counter / succeeded flag and refetching; the wrapper reports the outcome as
+`refresh_models_result` with the request's `request_id`. The cap state derives
 `EnvelopeExt.models_error?: boolean` as persistent state with derive-always
 (`#modelsRetryCount >= MAX && !#modelsSucceeded`), consumed client-side by a
 persistent class (`.cc-refresh-error` on the ↻ button) and a rising-edge tracker

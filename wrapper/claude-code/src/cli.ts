@@ -1175,55 +1175,48 @@ export async function runClaudeCli(
       });
     },
     onRefreshModels: (payload) => {
-      // protocol.md (ADR-0037 F6, phase-18-5) + ADR-0039 F9 v2 = 藤 review
-      // D2a: manual refresh. When the server relays `request_id` we run
-      // host.refreshCatalogFor() (awaited) and emit refresh_models_result
-      // so AgentDetail's loading spinner can pair with the actual outcome.
-      // Bare payload (older client / test) still supports fire-and-forget
-      // via retrySupportedModels() for backwards compat.
-      if (payload?.request_id !== undefined) {
-        const rid = payload.request_id;
-        process.stdout.write(`  refresh_models (request_id=${rid})\n`);
-        // 藤 review turn-10 must-fix 2: even though refreshCatalogFor() is
-        // documented as never-reject, keep a defensive .catch backstop so
-        // a future refactor that accidentally throws still produces a
-        // paired result envelope. The client spinner MUST always settle.
-        void host
-          .refreshCatalogFor()
-          .catch(
-            (err): {
-              ok: false;
-              reason: "cli_error";
-              models_count?: number;
-            } => {
-              writeRedactedStderr(
-                `refresh_models handler unexpectedly threw: ${
-                  err instanceof Error ? err.message : String(err)
-                }\n`,
-              );
-              return { ok: false, reason: "cli_error" };
-            },
-          )
-          .then((outcome) => {
-            const env = makeRefreshModelsResult(
-              config,
-              host.state,
-              new Date().toISOString(),
-              {
-                request_id: rid,
-                ok: outcome.ok,
-                ...(outcome.reason ? { reason: outcome.reason } : {}),
-                ...(outcome.models_count !== undefined
-                  ? { models_count: outcome.models_count }
-                  : {}),
-              },
+      // protocol.md (ADR-0037 F6) + ADR-0039 F9 v2 = 藤 review D2a: manual
+      // refresh. Run host.refreshCatalogFor() (awaited) and emit
+      // refresh_models_result so AgentDetail's loading spinner can pair with
+      // the actual outcome.
+      const rid = payload.request_id;
+      process.stdout.write(`  refresh_models (request_id=${rid})\n`);
+      // 藤 review turn-10 must-fix 2: even though refreshCatalogFor() is
+      // documented as never-reject, keep a defensive .catch backstop so
+      // a future refactor that accidentally throws still produces a
+      // paired result envelope. The client spinner MUST always settle.
+      void host
+        .refreshCatalogFor()
+        .catch(
+          (err): {
+            ok: false;
+            reason: "cli_error";
+            models_count?: number;
+          } => {
+            writeRedactedStderr(
+              `refresh_models handler unexpectedly threw: ${
+                err instanceof Error ? err.message : String(err)
+              }\n`,
             );
-            link?.send(env);
-          });
-      } else {
-        process.stdout.write("  refresh_models (legacy no request_id)\n");
-        host.retrySupportedModels();
-      }
+            return { ok: false, reason: "cli_error" };
+          },
+        )
+        .then((outcome) => {
+          const env = makeRefreshModelsResult(
+            config,
+            host.state,
+            new Date().toISOString(),
+            {
+              request_id: rid,
+              ok: outcome.ok,
+              ...(outcome.reason ? { reason: outcome.reason } : {}),
+              ...(outcome.models_count !== undefined
+                ? { models_count: outcome.models_count }
+                : {}),
+            },
+          );
+          link?.send(env);
+        });
     },
     onSetPermissionMode: (mode) => {
       // protocol.md (#58): operator pick OR server after-join push of the

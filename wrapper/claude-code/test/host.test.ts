@@ -6961,8 +6961,8 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     expect(callCount).toBe(1);
   });
 
-  it("retrySupportedModels() は cap 済み silent 状態から再 fetch を kick する (ADR-0037 F6, phase-18-5)", async () => {
-    // The point of the manual retry is that it MUST overcome the auto-retry
+  it("a manual refreshCatalogFor() re-fetches after the auto-retry cap (ADR-0037 F6, ADR-0039 F9 v2)", async () => {
+    // The point of the manual refresh is that it MUST overcome the auto-retry
     // cap. After 3 continuous failures the host is silent; the operator's
     // refresh_models control resets count + succeeded and kicks a fresh
     // attempt. That attempt succeeds here, so callCount must be 4 (3 pre-cap
@@ -6977,10 +6977,10 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
         // third failure. The 4th result carries the manual retry effect.
         yield result("success", { result: "t0" });
         yield result("success", { result: "t1" });
-        // At this point auto retry is exhausted. Fire the manual retry from
+        // At this point auto retry is exhausted. Fire the manual refresh from
         // outside — before the loop pulls the next result.
         await Promise.resolve();
-        hostRef?.retrySupportedModels();
+        void hostRef?.refreshCatalogFor();
         yield result("success", { result: "t2" });
       }
       return asQuery(gen(), async () => {}, undefined, {
@@ -7227,7 +7227,7 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
     }
   });
 
-  it("retry cycle integration: 3 失敗で cap → 手動 retry → 4 回目 success で ext.models 置換 + models_error 解消 (ADR-0037 F6, phase-18-12)", async () => {
+  it("retry cycle integration: cap after 3 failures, then a manual refreshCatalogFor() succeeds on the 4th call, replaces ext.models and clears models_error (ADR-0037 F6, phase-18-12)", async () => {
     // The wrapper-side end-to-end of the cap → manual-retry → success path
     // that phase-18-4/5/6 built. Individual pins live in the earlier tests
     // in this describe block; this one observes the transitions together:
@@ -7243,9 +7243,9 @@ describe("AgentHost — model/effort 切替 (#54)", () => {
         yield result("success", { result: "t0" });
         yield result("success", { result: "t1" });
         // Cap reached after t1's retry (init=1 + t0=2 + t1=3). Fire the
-        // manual retry, then a fresh turn's result triggers the 4th call.
+        // manual refresh, which makes the 4th call.
         await Promise.resolve();
-        hostRef?.retrySupportedModels();
+        void hostRef?.refreshCatalogFor();
         yield result("success", { result: "t2" });
       }
       return asQuery(gen(), async () => {}, undefined, {

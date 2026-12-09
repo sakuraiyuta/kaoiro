@@ -1275,30 +1275,38 @@ describe("ServerLink — display_name_sync (issue #209 D22, new key)", () => {
   });
 });
 
-describe("ServerLink — refresh_models 制御 (ADR-0037 F6, phase-18-5)", () => {
+describe("ServerLink — refresh_models 制御 (ADR-0037 F6, ADR-0039 F9 v2)", () => {
   beforeEach(() => mock.handlers.clear());
 
-  it("refresh_models は onRefreshModels を発火する (payload なし)", () => {
-    let calls = 0;
+  it("passes the request_id of refresh_models to onRefreshModels", () => {
+    const seen: unknown[] = [];
     new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao",
-      onRefreshModels: () => {
-        calls += 1;
-      },
+      onRefreshModels: (payload) => seen.push(payload),
     });
-    emit("refresh_models", {});
-    expect(calls).toBe(1);
+    emit("refresh_models", { request_id: "r1" });
+    expect(seen).toEqual([{ request_id: "r1" }]);
   });
 
-  it("refresh_models は payload の余分な key を無視して onRefreshModels を発火する", () => {
-    let calls = 0;
+  it("ignores extra keys and still passes the request_id", () => {
+    const seen: unknown[] = [];
     new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao",
-      onRefreshModels: () => {
-        calls += 1;
-      },
+      onRefreshModels: (payload) => seen.push(payload),
     });
     // Forward-compat: additional fields must not suppress the trigger.
-    emit("refresh_models", { extra: "ignored", nested: { a: 1 } });
-    expect(calls).toBe(1);
+    emit("refresh_models", { request_id: "r2", extra: "ignored", nested: { a: 1 } });
+    expect(seen).toEqual([{ request_id: "r2" }]);
+  });
+
+  it("drops a refresh_models without a string request_id", () => {
+    const seen: unknown[] = [];
+    new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao",
+      onRefreshModels: (payload) => seen.push(payload),
+    });
+    emit("refresh_models", {});
+    emit("refresh_models", { extra: "ignored" });
+    emit("refresh_models", { request_id: 1 });
+    emit("refresh_models", { request_id: null });
+    expect(seen).toEqual([]);
   });
 });
 
