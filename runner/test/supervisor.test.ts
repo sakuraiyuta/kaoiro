@@ -771,6 +771,29 @@ describe("parseSpawn / resolveWrapperConfig", () => {
       "/runner-local/agy", 30_000,
     )).toMatchObject({ antigravity_cli_path: "/runner-local/agy" });
   });
+  describe("Antigravity usage read relay (issue #1340)", () => {
+    const resolve = (engine: string, usageRead: boolean | undefined, extra: Record<string, unknown> = {}) =>
+      resolveWrapperConfig(
+        "lab-pc-1.antigravity-a", parseSpawn({ ...spawnMsg, engine, ...extra })!, "ws://localhost:4000/wrapper",
+        undefined, undefined, undefined, null, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined, usageRead,
+      );
+    it("relays the runner's request to an Antigravity launch", () => {
+      expect(resolve("antigravity", true)).toMatchObject({ antigravity_usage_read: true });
+    });
+    it.each([false, undefined])("sets nothing when the runner did not ask (%s)", (usageRead) => {
+      expect(resolve("antigravity", usageRead)).not.toHaveProperty("antigravity_usage_read");
+    });
+    it.each(["claude-code", "codex", "grok", "muse"])("sets nothing for a %s launch", (engine) => {
+      expect(resolve(engine, true)).not.toHaveProperty("antigravity_usage_read");
+    });
+    it("does not accept the field from a server spawn payload", () => {
+      expect(resolve("antigravity", undefined, { antigravity_usage_read: true }))
+        .not.toHaveProperty("antigravity_usage_read");
+      expect(resolve("antigravity", false, { antigravity_usage_read: true }))
+        .not.toHaveProperty("antigravity_usage_read");
+    });
+  });
   it("server_url 省略を許す(案A: runner が補完)", () => {
     const { server_url: _omit, ...rest } = spawnMsg;
     void _omit;

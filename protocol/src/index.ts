@@ -301,6 +301,11 @@ export interface WrapperConfig {
   antigravity_cli_path?: string;
   /** Timeout for Antigravity readiness probes only, in milliseconds. */
   antigravity_probe_timeout_ms?: number;
+  /** Set by the runner only for a personal sign-in launch: the wrapper reads
+   *  `agy usage --json` in the background to fill `ext.rate_limits` (issue
+   *  #1340). Never supplied by the server or dashboard; absent means the
+   *  wrapper starts no usage read. */
+  antigravity_usage_read?: true;
   /** Claude-only: live-probed engine catalog snapshot from the runner's
    *  memory cache (ADR-0039 F9 追補). When set, the Claude adapter seeds
    *  its #models with this rich list instead of the ADR-0037 F1 single

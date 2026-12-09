@@ -123,6 +123,13 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   path resolution or probe failure is reported only by an existing bounded,
   redacted local diagnostic.
 
+- `antigravity_usage_read` — set to `true` by the runner only for an
+  Antigravity launch whose `antigravity.auth` is `personal-sign-in`
+  ([issue #1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)); absent
+  otherwise. It is not accepted from a server `spawn` payload or a resume
+  snapshot, and a wrapper takes only a strict `true`. There is no runner
+  setting for it besides that declaration.
+
 - `max_sandbox` / `max_approval` / `max_network_access` — runner-local
   values derived from `antigravity.max_sandbox` /
   `antigravity.max_approval` / `antigravity.max_network_access`
