@@ -54,8 +54,8 @@ onto `ext.rate_limits`:
 - A bucket with a window that does not match its id, a fraction outside 0..1,
   or an unparseable `reset_time` is dropped alone. Both buckets that share an
   id are dropped. A shape the reader does not understand (not JSON, `status`
-  other than `SUCCESS`, `num_turns` other than 0, another command, a group
-  without `buckets`) drops the whole table.
+  other than `SUCCESS`, `num_turns` other than 0, another command, a group that
+  is not an object or whose `buckets` is not an array) drops the whole table.
 
 ## Process observation correction
 
