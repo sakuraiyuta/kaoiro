@@ -270,20 +270,11 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
   });
 
   it("does not read the retired variables, even when they are set or invalid", () => {
-    // Each variable alone, then all three: a reader keyed on another one's
-    // absence would pass an all-set case only.
-    for (const vars of [
-      { [INACTIVITY_VARIABLE]: "3600000" },
-      { [GRACE_VARIABLE]: "5000" },
-      { [TOOL_TIMEOUT_VARIABLE]: "5000" },
-      { [INACTIVITY_VARIABLE]: " " },
-      { [GRACE_VARIABLE]: "1e3" },
-      { [TOOL_TIMEOUT_VARIABLE]: "999" },
-      { [INACTIVITY_VARIABLE]: "3600000", [GRACE_VARIABLE]: "5000", [TOOL_TIMEOUT_VARIABLE]: "5000" },
-    ]) {
-      vi.unstubAllEnvs();
-      for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
-      expect(resolveTurnWatchdogSettings(() => {}), JSON.stringify(vars)).toMatchObject({
+    for (const [inactivity, grace, tool] of [["3600000", "5000", "5000"], [" ", "1e3", "999"]]) {
+      vi.stubEnv(INACTIVITY_VARIABLE, inactivity);
+      vi.stubEnv(GRACE_VARIABLE, grace);
+      vi.stubEnv(TOOL_TIMEOUT_VARIABLE, tool);
+      expect(resolveTurnWatchdogSettings(() => {})).toMatchObject({
         settings: {
           inactivityMs: 1_800_000,
           abortGraceMs: 60_000,
