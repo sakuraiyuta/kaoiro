@@ -144,11 +144,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
          {:ok, persona_id} <- fetch_persona_id(params),
          :ok <- authorize_persona(persona_id),
          :ok <- reject_if_connected(agent_id),
-         {:ok, pointer} <- SessionPointers.fetch(agent_id) do
+         {:ok, pointer} <- SessionPointers.fetch(agent_id),
+         {:ok, generation} <- fetch_delivery_generation(params) do
       launch_engine = if pointer, do: pointer.engine
       external_engine = if ExternalEngine.external?(launch_engine), do: launch_engine
       _ = KaoiroServer.DeliveryPolicies.ensure(agent_id)
-      {delivery, binding_token} = bind_delivery(agent_id, params)
+      {delivery, binding_token} = DeliveryStates.bind_resync(agent_id, generation, self())
 
       modes =
         if(valid_delivery_modes?(params["inter_agent_delivery_modes"]),
@@ -194,7 +195,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
         %{
           "hydration" => hydration_verdict(agent_id),
           "action_marker" => "v1",
-          "status_line" => "v1"
+          "status_line" => "v1",
+          "delivery" => delivery,
+          "delivery_resync" => "skip-v1"
         }
         |> maybe_put_optional_field(
           "inter_agent_reply_basis",
@@ -204,7 +207,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "notice_attribution",
           if(params["notice_attribution"] == "v1", do: "v1")
         )
-        |> maybe_put_optional_field("delivery", delivery)
         |> maybe_put_optional_field(
           "delivery_policy",
           if(params["delivery_policy"] == "v1", do: "v1")
@@ -226,10 +228,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
           if(operator_modes != nil, do: "v1")
         )
         |> maybe_put_optional_field(
-          "delivery_resync",
-          if(delivery != nil and params["delivery_resync"] == "skip-v1", do: "skip-v1")
-        )
-        |> maybe_put_optional_field(
           "permission_sync",
           if(permission_sync_engine, do: true)
         )
@@ -240,9 +238,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:inter_agent_reply_basis, params["inter_agent_reply_basis"] == "v1")
        |> assign(:notice_attribution, params["notice_attribution"] == "v1")
        |> assign(:activity_replay_id, nil)
-       |> assign(:delivery_generation, params["delivery_generation"])
+       |> assign(:delivery_generation, generation)
        |> assign(:delivery_binding_token, binding_token)
-       |> assign(:delivery_resync, delivery != nil and params["delivery_resync"] == "skip-v1")
        |> assign(:work_control, params["work_control"] == "v1")
        |> assign(
          :delivery_modes,
@@ -264,25 +261,15 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # `transition_id` identifies a session transition, not a wrapper process:
   # runner crash relaunch intentionally reuses it.  The random generation is
   # therefore the only lifetime identity for #237's dispatch observation.
-  defp bind_delivery(
-         agent_id,
-         %{
-           "inter_agent_delivery_ack" => "dispatch-v1",
-           "delivery_generation" => generation
-         } = params
-       )
-       when is_binary(generation) and byte_size(generation) in 1..128 do
-    if params["delivery_resync"] == "skip-v1" do
-      DeliveryStates.bind_resync(agent_id, generation, self())
-    else
-      {DeliveryStates.bind(agent_id, generation), nil}
-    end
-  end
+  defp fetch_delivery_generation(%{
+         "inter_agent_delivery_ack" => "dispatch-v1",
+         "delivery_resync" => "skip-v1",
+         "delivery_generation" => generation
+       })
+       when is_binary(generation) and byte_size(generation) in 1..128,
+       do: {:ok, generation}
 
-  defp bind_delivery(agent_id, _params) do
-    :ok = DeliveryStates.disarm(agent_id)
-    {nil, nil}
-  end
+  defp fetch_delivery_generation(_params), do: {:error, :unsupported_delivery_negotiation}
 
   # What this channel presents on every fenced ledger call: its pid and the
   # token its own bind minted. The token, not the pid, is what the ledger
@@ -990,16 +977,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp handle_wrapper_in("delivery_ack", %{"delivery_seq" => seq}, socket)
        when is_integer(seq) and seq > 0 do
     status =
-      if socket.assigns.delivery_resync do
-        DeliveryStates.acknowledge(
-          socket.assigns.agent_id,
-          socket.assigns.delivery_generation,
-          delivery_owner(socket),
-          seq
-        )
-      else
-        DeliveryStates.ack(socket.assigns.agent_id, seq)
-      end
+      DeliveryStates.acknowledge(
+        socket.assigns.agent_id,
+        socket.assigns.delivery_generation,
+        delivery_owner(socket),
+        seq
+      )
 
     case status do
       {:error, reason} ->

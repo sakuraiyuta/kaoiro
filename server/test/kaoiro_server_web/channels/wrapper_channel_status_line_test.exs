@@ -63,7 +63,10 @@ defmodule KaoiroServerWeb.WrapperChannelStatusLineTest do
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
       |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> agent_id, %{
-        "persona_id" => "default"
+        "persona_id" => "default",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => agent_id
       })
 
     assert_reply push(socket, "envelope", envelope(agent_id)), :ok

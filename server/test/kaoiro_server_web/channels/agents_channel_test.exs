@@ -1859,7 +1859,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         KaoiroServerWeb.WrapperSocket
         |> socket(nil, %{})
         |> join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
-          "persona_id" => "default"
+          "persona_id" => "default",
+          "inter_agent_delivery_ack" => "dispatch-v1",
+          "delivery_resync" => "skip-v1",
+          "delivery_generation" => id
         })
 
       wrapper
@@ -6468,6 +6471,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           |> socket(nil, %{})
           |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
             "persona_id" => @ao["id"],
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => id,
             "permission_sync" => %{"engine" => "antigravity"}
           })
 
@@ -7769,7 +7775,12 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         |> subscribe_and_join(
           KaoiroServerWeb.WrapperChannel,
           "wrapper:" <> agent_id,
-          %{"persona_id" => "default"}
+          %{
+            "persona_id" => "default",
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => agent_id
+          }
         )
 
       cell = %{
@@ -7877,7 +7888,12 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         |> subscribe_and_join(
           KaoiroServerWeb.WrapperChannel,
           "wrapper:" <> agent_id,
-          %{"persona_id" => "default"}
+          %{
+            "persona_id" => "default",
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => agent_id
+          }
         )
 
       cell = %{
@@ -10188,7 +10204,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
       |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
-        "persona_id" => "default"
+        "persona_id" => "default",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => id
       })
 
     env_ref =
@@ -10252,7 +10271,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
       |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
-        "persona_id" => "default"
+        "persona_id" => "default",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => id
       })
 
     env_ref =

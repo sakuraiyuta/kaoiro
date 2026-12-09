@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -23,7 +23,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | Direction | Event | Contents |
 |---|---|---|
 | wrapper → server | `envelope` | Full envelope. Accepted `inter_agent_message` replies carry `ingress_stamp: [us, seq]`, the same server-owned `delivery_authority` as the relayed payload, optional `work` and `work_control_result`, and `delivery.advisory` (`recipient_state`, `granted`, optional `downgrade`, `mechanism`, `unresolved_count`, `guidance: "accepted; do not resend"`). `unresolved_count` excludes submitted or retired entries above an earlier unresolved sequence; it is not the gap between issued and acknowledged sequence numbers. `mechanism` is `queue`, `fold`, `cut`, `steer`, `hook`, or `unknown`; receivers treat an unrecognized value as `unknown`. A receipt hit rejects with `work_operation_deduplicated`, `send_not_attempted: true`, stored `work_control_result` and delivery knowledge (`recorded`, `not_recorded`, or `unknown`), with no ingress stamp. An unknown work outcome rejects with `work_outcome_unknown`, `send_not_attempted: true`, and `details.operation_id` for an operation, or `details.work_id` and `details.conversation_id` for ordinary-message linking without an operation ID, also with no ingress stamp. A timed-out link may still commit; message delivery has not started. The tool projects these details beside `error` and directs ordinary sends to inspect work links rather than query an operation receipt. Other envelope types receive an empty reply. Causal ordering follows [directory event contracts](../../reference/inter-agent/directory.md#event-contracts); sidecar recording uses [ADR-0051](../../adr/0051-history-restart-resilience.md). |
-| wrapper → server | `delivery_ack` | `{ delivery_seq: positive integer }`, the SDK-dispatch confirmation watermark (issue #237); unnegotiated, duplicate, or future values are no-op, not resend requests. |
+| wrapper → server | `delivery_ack` | `{ delivery_seq: positive integer }`, the SDK-dispatch confirmation watermark. The server checks the current binding owner and generation. Duplicate or future values leave the watermark unchanged. |
 | wrapper → server | `delivery_stage` | ADR-0063 negotiated v1: `{version: "0", incarnation, generation, delivery_seq, stage, mode?, handoff?, evidence?, reason?, yield_disposition?, at}`. `stage` is `queued`, `submitted`, `included`, `settled`, or `unknown`; the server records `accepted` and `lost`, and returns `expired` on query. Codex steer handoffs are `turn_steer_accepted`, `turn_steer_item_observed`, and `turn_steer_write_uncertain`; eligible unknown reports resolve a gap as uncertainty, not loss. `yield_disposition` is set once. The current owner and ledger identity are checked before recording. |
 | wrapper → server | `yield_claim` | `{version: "0", incarnation, generation, yield_token, conversation_id, turn_number, work_id, authority_epoch}`. The serialized server decision returns `{granted: true, repeated?}` or `{granted: false, reason}`; a stale owner receives `stale_channel`. |
 | wrapper → server | `work_transfer_ack` | Retired sender control; current wrappers do not emit it. The server retains the explicit error reply `{reason: "unsupported_work_operation"}` indefinitely for v1 compatibility; no removal is planned. |
@@ -31,8 +31,8 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | wrapper → server | `work_status_request` | `{version: "0", work_id?}`. Lists non-terminal work with `pending_transfers: []`, or reads a named full record for a director, assignee or operator. Legacy values can remain in the record but grant no access. |
 | wrapper → server | `work_check_request` | Retired sender control; current wrappers do not emit it. The server retains the explicit error reply `{reason: "unsupported_work_operation"}` indefinitely for v1 compatibility; no removal is planned. |
 | wrapper → server | `wrapper_build_info` | `{ build_revision, build_dirty, build_version, build_channel, build_branch? }` reports the wrapper artifact immediately after each successful channel join. The server derives `agent_id` from the topic, validates the complete identity pair, keeps only the latest connected value, and broadcasts it to operator-capable clients. `build_version` is `"unknown"`, `"untagged"`, legacy `YYYY.M.PATCH`, or calendar-valid `YYYY.MM.DD.N` (zero-padded month/day, positive N up to 999999). The flat protocol `version` is added by the wrapper control-event funnel. |
-| wrapper → server | `delivery_status_request` | `{conversation_id?, turn_number?}`; without a message pair, reads the sender's ledger watermark. With a pair, reads the sender-authorized stage set or `expired`. Absence of a watermark is legacy/disarmed unknown. |
-| wrapper → server | `delivery_resync` | Negotiated by the additional join capability `delivery_resync: "skip-v1"`, echoed in the join reply. `{generation, request_id, cutoff, missing_ranges}` retires a bounded page of missing sequences under the current channel owner and generation. The reply echoes `request_id` and `skipped_ranges` with post-skip `delivery`; errors are `invalid_delivery_resync` or `stale_delivery_owner`. Version remains `"0"`. See [gap recovery](../../reference/inter-agent/delivery.md#negotiated-gap-recovery). |
+| wrapper → server | `delivery_status_request` | `{conversation_id?, turn_number?}`; without a message pair, reads the sender's ledger watermark. With a pair, reads the sender-authorized stage set or `expired`. Absence of a watermark means unknown. |
+| wrapper → server | `delivery_resync` | `{generation, request_id, cutoff, missing_ranges}` retires a bounded page of missing sequences under the current channel owner and generation. The join reply echoes `delivery_resync: "skip-v1"`. The resync reply echoes `request_id` and `skipped_ranges` with post-skip `delivery`; errors are `invalid_delivery_resync` or `stale_delivery_owner`. Version remains `"0"`. See [gap recovery](../../reference/inter-agent/delivery.md#negotiated-gap-recovery). |
 | wrapper → server | `history_reset` | `{ replay_id }` starts replay. Use the server ID when the join verdict requires replay, otherwise a legacy wrapper ID. Clear display projection, retain IA for `replay_ia`, and acknowledge an absent entry as no-op ([ADR-0051](../../adr/0051-history-restart-resilience.md), [ADR-0014](../../adr/0014-session-resume-and-restore.md)). |
 | wrapper → server | `history_replay_complete` | `{ replay_id }` follows the final JSONL/sidecar row. The server broadcasts it and CAS-transitions matching in-flight hydration ([ADR-0051](../../adr/0051-history-restart-resilience.md)). |
 | wrapper → server | `replay_ia` | `{ replay_id, items: [{ envelope, ingress_stamp }] }` restores one pane from the sidecar. Bind to the topic agent, upsert only that pane, reject stale/malformed stamps, and broadcast `history_replay_envelope`; operator-only ([ADR-0051](../../adr/0051-history-restart-resilience.md)). |
@@ -142,7 +142,12 @@ wrapper-to-server `session_lifecycle` event is not a dashboard broadcast or an
 
 ### ADR-0063 capability and event contract
 
-The wrapper join request may declare
+A wrapper join requires `inter_agent_delivery_ack: "dispatch-v1"`,
+`delivery_resync: "skip-v1"`, and a string `delivery_generation` of
+1–128 bytes. Missing or invalid values reject the join with
+`unsupported_delivery_negotiation` before delivery is bound or registered.
+
+The wrapper join request may also declare
 `inter_agent_delivery_modes: {version: "v1", early, yield, stage_reports}`
 and independently `work_control: "v1"` and
 `notice_attribution: "v1"` (sequence-scoped failure notices), and

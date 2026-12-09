@@ -27,7 +27,15 @@ defmodule KaoiroServerWeb.ReplyBasisChannelTest do
       |> subscribe_and_join(
         KaoiroServerWeb.WrapperChannel,
         "wrapper:" <> agent_id,
-        Map.put(params, "persona_id", persona_id)
+        Map.merge(
+          %{
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => agent_id
+          },
+          params
+        )
+        |> Map.put("persona_id", persona_id)
       )
 
     {reply, socket}

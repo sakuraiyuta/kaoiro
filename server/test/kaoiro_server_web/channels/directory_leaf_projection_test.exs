@@ -184,7 +184,15 @@ defmodule KaoiroServerWeb.DirectoryLeafProjectionTest do
       |> subscribe_and_join(
         WrapperChannel,
         "wrapper:#{id}",
-        Map.put(params, "persona_id", "default")
+        Map.merge(
+          %{
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => id
+          },
+          params
+        )
+        |> Map.put("persona_id", "default")
       )
 
     socket
