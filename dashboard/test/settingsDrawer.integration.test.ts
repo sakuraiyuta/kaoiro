@@ -222,7 +222,7 @@ describe("SettingsDrawer", () => {
         turns: 8,
         tokens: null,
         status: "closed",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
     const { target } = await renderDrawer(vi.fn(), conn);
@@ -253,7 +253,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
     const agents: Record<string, Envelope> = {
@@ -311,7 +311,7 @@ describe("SettingsDrawer", () => {
     ]);
   });
 
-  it("started_at が null の行(サーバ未対応・欠測)は時刻を追加表示しない", async () => {
+  it("a row whose started_at does not parse as a date shows no time", async () => {
     const conn = makeConnection(async () => [
       {
         conversationId: "c2",
@@ -319,7 +319,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "closed",
-        startedAt: null,
+        startedAt: "not-a-date",
       },
     ]);
     const { target } = await renderDrawer(vi.fn(), conn);
@@ -330,8 +330,9 @@ describe("SettingsDrawer", () => {
     await tick();
 
     const meta = target.querySelector(".conv-meta")!;
-    expect(meta.textContent).toContain("1 turns / closed");
-    expect(meta.textContent).not.toMatch(/\d{2}\/\d{2}/);
+    expect(meta.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "1 turns / closed",
+    );
   });
 
   it("会話が 0 件なら空である旨を表示する", async () => {
@@ -391,7 +392,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ];
 
@@ -449,7 +450,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ];
 
@@ -528,7 +529,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
     await Promise.resolve();
@@ -553,7 +554,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
     await Promise.resolve();
@@ -580,7 +581,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
 
@@ -621,7 +622,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
     await Promise.resolve();
@@ -643,7 +644,7 @@ describe("SettingsDrawer", () => {
         turns: 1,
         tokens: 10,
         status: "open",
-        startedAt: null,
+        startedAt: "2026-08-29T00:00:00Z",
       },
     ];
 
@@ -706,7 +707,7 @@ describe("SettingsDrawer", () => {
           turns: 1,
           tokens: 10,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         },
         {
           conversationId: "c2",
@@ -714,7 +715,7 @@ describe("SettingsDrawer", () => {
           turns: 2,
           tokens: 20,
           status: "closed",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         },
       ]);
       const { target } = await renderDrawer(vi.fn(), conn);
@@ -739,7 +740,7 @@ describe("SettingsDrawer", () => {
           turns: 1,
           tokens: 10,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         },
       ]);
       const { target } = await renderDrawer(vi.fn(), conn);
@@ -795,7 +796,7 @@ describe("SettingsDrawer", () => {
           turns: 1,
           tokens: 10,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         },
         {
           conversationId: "bbbbbbbb-2222",
@@ -803,7 +804,7 @@ describe("SettingsDrawer", () => {
           turns: 4,
           tokens: 40,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         },
       ]);
       const { target } = await renderDrawer(vi.fn(), conn);
@@ -848,7 +849,7 @@ describe("SettingsDrawer", () => {
             turns: 1,
             tokens: 10,
             status,
-            startedAt: null,
+            startedAt: "2026-08-29T00:00:00Z",
           },
         ];
       });
@@ -890,7 +891,7 @@ describe("SettingsDrawer", () => {
                 turns: 1,
                 tokens: reads === 1 ? 10 : null,
                 status: reads === 1 ? "open" : "closed",
-                startedAt: null,
+                startedAt: "2026-08-29T00:00:00Z",
               },
             ];
           },
@@ -935,7 +936,7 @@ describe("SettingsDrawer", () => {
             turns: 1,
             tokens: 10,
             status: "open",
-            startedAt: null,
+            startedAt: "2026-08-29T00:00:00Z",
           },
         ],
         () => Promise.reject(new Error("timeout")),
@@ -989,7 +990,7 @@ describe("SettingsDrawer", () => {
             turns: 1,
             tokens: 10,
             status: "open",
-            startedAt: null,
+            startedAt: "2026-08-29T00:00:00Z",
           },
         ]);
         const connB = makeConnection(async () => [
@@ -999,7 +1000,7 @@ describe("SettingsDrawer", () => {
             turns: 1,
             tokens: 10,
             status: "open",
-            startedAt: null,
+            startedAt: "2026-08-29T00:00:00Z",
           },
         ]);
         const target = document.createElement("div");
@@ -1054,7 +1055,7 @@ describe("SettingsDrawer", () => {
           turns: 1,
           tokens: 10,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         };
         const rowB: ConversationSummary = {
           conversationId: "c-b",
@@ -1062,7 +1063,7 @@ describe("SettingsDrawer", () => {
           turns: 1,
           tokens: 10,
           status: "open",
-          startedAt: null,
+          startedAt: "2026-08-29T00:00:00Z",
         };
 
         let resolveCloseA: (() => void) | null = null;
