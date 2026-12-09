@@ -345,7 +345,6 @@ export class UsageReader {
   }
 
   #replaceTable(table: UsageTable | undefined): void {
-    if (this.#retired) return;
     const changed = tableKey(this.#table) !== tableKey(table);
     this.#table = table;
     if (!changed) return;
