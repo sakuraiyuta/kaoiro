@@ -39,7 +39,8 @@ it("restores at the launch cwd through default T3 queries and retains exact auth
     const payload = {
       version: "0",
       agent_id: "restore-cwd-test.resume",
-      persona: { id: "fuji", name: "Fuji", sprite_set: "fuji" }, display_name: "Fuji",
+      persona: { id: "fuji", name: "Fuji", sprite_set: "fuji" },
+      display_name: "Fixture",
       cwd,
       engine: "claude-code",
       resume_session_id: sessionId,
