@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-11-30
+last_updated: 2026-12-09
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -18,9 +18,9 @@ wrapper read an SDK turn. Per-recipient
 observes later dispatch confirmation and negotiated explicit retirement. It
 retains no payloads and does not guarantee retransmission or delivery.
 
-- For live/synthetic messages to a wrapper that joined with capability
-  `inter_agent_delivery_ack: "dispatch-v1"`, the server adds a recipient-local
-  positive `delivery_seq` to the outer envelope and advances `issued_seq`.
+- For live/synthetic messages sent under a wrapper's delivery binding, the
+  server adds a recipient-local positive `delivery_seq` to the outer
+  envelope and advances `issued_seq`.
 - A wrapper does not ack queue insertion or `receiveInbound` arrival. It confirms
   a contiguous prefix as `delivery_ack {delivery_seq}` when an actual SDK turn
   starts, or when intentional non-injection (consumed/terminal/stale) is fully
@@ -52,10 +52,10 @@ retains no payloads and does not guarantee retransmission or delivery.
   passes the stale value.
 - `whoami`, `list_agents` entries, and the operator dashboard's
   `snapshot.deliveries` / `delivery_status` all read the same server ledger. An
-  absent field is **unknown** (legacy/disarmed), not zero.
+  absent field means the recipient's ledger is **unknown**.
 
 `transition_id` correlates session transitions and cannot identify a process because
-a runner crash relaunch may reuse it. An ack-capable `ServerLink` joins with a
+a runner crash relaunch may reuse it. `ServerLink` joins with a
 random per-process `delivery_generation`. WebSocket reconnects with the same
 generation retain gaps. A different generation (reset/crash/explicit restart) is a
 boundary that lost the old process memory, so the server atomically abandons old
@@ -75,11 +75,11 @@ exits, and the wrapper reconnects.
 
 ### Negotiated gap recovery
 
-An additional join capability, `delivery_resync: "skip-v1"`, enables explicit
-retirement of missing deliveries without changing envelope version `"0"`.
-The server echoes that capability only when supported. Without the echo, a
-new wrapper records recovery as unavailable and sends no resync requests;
-an old wrapper keeps the original dispatch-only behavior on a new server.
+The server requires the [delivery join fields](../protocol/channels.md)
+and echoes `delivery_resync: "skip-v1"` on a successful join. This permits
+explicit retirement of missing deliveries on envelope version `"0"`.
+On a join reply without the echo, the wrapper records recovery as
+unavailable and sends no resync requests.
 
 The wrapper tracks receipt separately from dispatch. At rejoin, missing
 sequences at or below the join's `issued_seq` are resynchronized immediately.

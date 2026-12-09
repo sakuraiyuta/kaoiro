@@ -36,7 +36,15 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       |> subscribe_and_join(
         KaoiroServerWeb.WrapperChannel,
         "wrapper:" <> agent_id,
-        Map.put(params, "persona_id", "default")
+        Map.merge(
+          %{
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_resync" => "skip-v1",
+            "delivery_generation" => agent_id
+          },
+          params
+        )
+        |> Map.put("persona_id", "default")
       )
 
     socket

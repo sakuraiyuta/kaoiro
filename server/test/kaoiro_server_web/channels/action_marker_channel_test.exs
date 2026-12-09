@@ -20,7 +20,12 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     {:ok, %{"action_marker" => "v1"}, channel} =
       WrapperSocket
       |> socket(nil, %{})
-      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, %{"persona_id" => "default"})
+      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, %{
+        "persona_id" => "default",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => id
+      })
 
     assert_reply push(channel, "envelope", envelope(id)), :ok
     {id, channel}

@@ -59,7 +59,10 @@ defmodule KaoiroServerWeb.RestoreCwdTest do
     {:ok, _, wrapper} =
       socket(KaoiroServerWeb.WrapperSocket, nil, %{})
       |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
-        "persona_id" => "fuji"
+        "persona_id" => "fuji",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => id
       })
 
     envelope = %{

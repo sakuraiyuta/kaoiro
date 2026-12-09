@@ -10,6 +10,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
   alias KaoiroServer.AgentActivity
   alias KaoiroServer.Auth
   alias KaoiroServer.ConversationStates
+  alias KaoiroServer.DeliveryPolicies
   alias KaoiroServer.DeliveryStates
   alias KaoiroServer.HostRegistry
   alias KaoiroServer.PeerSessionResetReplyReasons
@@ -208,16 +209,26 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
   # ADR-0051 D2: the join reply carries the hydration verdict, so tests that
   # exercise the handshake need it rather than just the socket.
   defp join_wrapper_with_reply(agent_id, persona_id \\ "default", params \\ %{}) do
+    params =
+      agent_id
+      |> delivery_join_params()
+      |> Map.merge(params)
+      |> Map.put("persona_id", persona_id)
+
     {:ok, reply, socket} =
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
-      |> subscribe_and_join(
-        KaoiroServerWeb.WrapperChannel,
-        "wrapper:" <> agent_id,
-        Map.put(params, "persona_id", persona_id)
-      )
+      |> subscribe_and_join(WrapperChannel, "wrapper:" <> agent_id, params)
 
     {reply, socket}
+  end
+
+  defp delivery_join_params(generation) do
+    %{
+      "inter_agent_delivery_ack" => "dispatch-v1",
+      "delivery_resync" => "skip-v1",
+      "delivery_generation" => generation
+    }
   end
 
   test "delivery join echoes current incarnation after same-generation reconnect" do
@@ -1115,7 +1126,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
     |> subscribe_and_join(
       KaoiroServerWeb.WrapperChannel,
       "wrapper:" <> agent_id,
-      %{"persona_id" => "default"}
+      Map.put(delivery_join_params(agent_id), "persona_id", "default")
     )
   end
 
@@ -1234,7 +1245,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
                |> subscribe_and_join(
                  KaoiroServerWeb.WrapperChannel,
                  "wrapper:ok.id-1_2",
-                 %{"persona_id" => "default"}
+                 Map.put(delivery_join_params("generation"), "persona_id", "default")
                )
     end
   end
@@ -5760,16 +5771,15 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       }
     end
 
-    test "dispatch-v1 recipient gets delivery_seq only after route and ack closes the same server ledger" do
+    test "negotiated delivery gets a sequence after routing and the owner can acknowledge it" do
       from_id = "test.delivery-from"
       to_id = "test.delivery-to"
       on_exit(fn -> KaoiroServer.DeliveryStates.delete(to_id) end)
 
-      to_socket =
-        join_wrapper(to_id, "default", %{
-          "inter_agent_delivery_ack" => "dispatch-v1",
-          "delivery_generation" => "process-a"
-        })
+      {reply, to_socket} =
+        join_wrapper_with_reply(to_id, "default", %{"delivery_generation" => "a"})
+
+      assert %{"delivery_resync" => "skip-v1", "delivery" => %{issued_seq: 0}} = reply
 
       assert_reply push(to_socket, "envelope", envelope(to_id, "idle")), :ok
       from_socket = seed_known(from_id)
@@ -5799,27 +5809,72 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       }
     end
 
-    test "legacy rejoin disarms an old capability ledger and reports unknown, not 0/0" do
-      agent_id = "test.delivery-legacy-rejoin"
-      on_exit(fn -> KaoiroServer.DeliveryStates.delete(agent_id) end)
+    for {label, fields} <- [
+          {"missing both advertisements",
+           %{"inter_agent_delivery_ack" => :omit, "delivery_resync" => :omit}},
+          {"missing ACK", %{"inter_agent_delivery_ack" => :omit}},
+          {"unknown ACK", %{"inter_agent_delivery_ack" => "dispatch-v2"}},
+          {"null ACK", %{"inter_agent_delivery_ack" => nil}},
+          {"missing skip", %{"delivery_resync" => :omit}},
+          {"unknown skip", %{"delivery_resync" => "skip-v2"}},
+          {"null skip", %{"delivery_resync" => nil}},
+          {"missing generation", %{"delivery_generation" => :omit}},
+          {"empty generation", %{"delivery_generation" => ""}},
+          {"oversize generation", %{"delivery_generation" => String.duplicate("g", 129)}},
+          {"non-string generation", %{"delivery_generation" => 1}}
+        ] do
+      test "rejects #{label} before touching delivery state" do
+        agent_id = "test.delivery-negotiation-#{System.unique_integer([:positive])}"
 
-      capable =
-        join_wrapper(agent_id, "default", %{
-          "inter_agent_delivery_ack" => "dispatch-v1",
-          "delivery_generation" => "process-a"
+        on_exit(fn ->
+          DeliveryStates.delete(agent_id)
+          DeliveryPolicies.delete(agent_id)
+        end)
+
+        {_status, token} = DeliveryStates.bind_resync(agent_id, "incumbent", self())
+        incarnation = DeliveryStates.incarnation(agent_id)
+        owner = {self(), token}
+        assert DeliveryStates.owns_delivery?(agent_id, "incumbent", owner, incarnation)
+        assert 1 = DeliveryStates.issue(agent_id)
+        assert %{issued_seq: 1, acked_seq: 0} = status = DeliveryStates.get(agent_id)
+        assert {:ok, nil} = DeliveryPolicies.get(agent_id)
+        assert nil == WorkStore.delivery_snapshot(agent_id)
+
+        params =
+          "candidate"
+          |> delivery_join_params()
+          |> Map.put("persona_id", "default")
+          |> Map.merge(unquote(Macro.escape(fields)))
+          |> Map.reject(fn {_key, value} -> value == :omit end)
+
+        result =
+          KaoiroServerWeb.WrapperSocket
+          |> socket(nil, %{})
+          |> subscribe_and_join(WrapperChannel, "wrapper:" <> agent_id, params)
+
+        assert {
+                 {:error, %{reason: "unsupported_delivery_negotiation"}},
+                 ^status,
+                 true,
+                 nil,
+                 {:ok, nil}
+               } =
+                 {result, DeliveryStates.get(agent_id),
+                  DeliveryStates.owns_delivery?(agent_id, "incumbent", owner, incarnation),
+                  WorkStore.delivery_snapshot(agent_id), DeliveryPolicies.get(agent_id)}
+      end
+    end
+
+    test "accepts a 128-byte delivery generation" do
+      id = "test.delivery-negotiation-max-generation"
+      on_exit(fn -> DeliveryStates.delete(id) end)
+
+      {reply, _socket} =
+        join_wrapper_with_reply(id, "default", %{
+          "delivery_generation" => String.duplicate("g", 128)
         })
 
-      assert 1 = KaoiroServer.DeliveryStates.issue(agent_id)
-      assert %{issued_seq: 1, acked_seq: 0} = KaoiroServer.DeliveryStates.get(agent_id)
-      Process.unlink(capable.channel_pid)
-      :ok = close(capable)
-
-      {reply, legacy} = join_wrapper_with_reply(agent_id)
-      refute Map.has_key?(reply, "delivery")
-      assert nil == KaoiroServer.DeliveryStates.get(agent_id)
-
-      status_ref = push(legacy, "delivery_status_request", %{})
-      assert_reply status_ref, :ok, %{}
+      assert %{"delivery_resync" => "skip-v1", "delivery" => %{issued_seq: 0}} = reply
     end
 
     test "自己ルーティングは :self_routing で拒否する" do
