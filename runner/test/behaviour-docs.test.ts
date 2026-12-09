@@ -79,7 +79,7 @@ const PATH_NAMES = [
 
 function quotedAssignment(
   source: string,
-  name: "carry" | "paths",
+  name: "paths",
 ): string {
   const found = source.match(new RegExp(`^${name}='([^']*)'$`, "gm"));
   if (found === null || found.length !== 1) {
@@ -139,32 +139,15 @@ function expandNames(pattern: string): string[] {
 
 describe("high-risk release gate name lists", () => {
   const source = readFileSync(RELEASE_DOC, "utf8");
-  const carry = quotedAssignment(source, "carry");
   const paths = quotedAssignment(source, "paths");
-  const carryNames = splitTopLevel(carry).flatMap((alt) => expandNames(alt));
-  const readRows = BEHAVIOUR_ROWS.filter((row) => row.env !== undefined);
-  const registryEnvs = new Set(readRows.map((row) => row.env));
+  const registryEnvs = new Set(
+    BEHAVIOUR_ROWS.filter((row) => row.env !== undefined).map((row) => row.env),
+  );
 
-  it("lists literal names only, each of a variable the runner still reads", () => {
-    expect(carryNames.every((name) => /^[A-Z0-9_]+$/.test(name))).toBe(true);
-    expect(new Set(carryNames).size).toBe(carryNames.length);
-    for (const name of carryNames) {
-      expect(registryEnvs.has(name), name).toBe(true);
-    }
+  it("copies no production variable: only the URL is still read, and the gate sets it itself", () => {
+    expect([...registryEnvs]).toEqual([SERVER_URL_ENV]);
+    expect(source).not.toMatch(/^carry=/m);
     expect(source).not.toMatch(/^blind=/m);
-  });
-
-  it("carries every variable still read except the URL, and no path name", () => {
-    expect(readRows.every((row) => row.engine === "all" || row.engine === "runner")).toBe(true);
-    expect([...carryNames].sort()).toEqual(
-      readRows.filter((row) => row.env !== SERVER_URL_ENV).map((row) => row.env!).sort(),
-    );
-    for (const row of readRows) {
-      const env = row.env!;
-      expect([env, fullMatch(paths, env), fullMatch(carry, env)]).toEqual([
-        env, false, env !== SERVER_URL_ENV,
-      ]);
-    }
   });
 
   it("expands paths to the three runner path names", () => {

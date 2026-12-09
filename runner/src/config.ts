@@ -20,7 +20,6 @@ import type { CodexAuthMode } from "./codex-auth.js";
 import { normalizeAgyCliVersion } from "./antigravity-version.js";
 import { isBuildInfoConsistent, type BuildInfo } from "./build_info.js";
 import {
-  PHOENIX_HEARTBEAT_LOGS_ENV,
   SERVER_URL_ENV,
   parseBehaviourBlock,
   parseTopLevelBehaviour,
@@ -796,20 +795,6 @@ export function wrapperUrlFrom(serverUrl: string): string {
 
 /** env override name for `server_url` (issue #135). */
 export { SERVER_URL_ENV };
-
-/** Set to `1` to include Phoenix's periodic heartbeat wire logs. They are
- *  suppressed by default because the steady-state push/reply pair obscures
- *  operational messages in runner.log. */
-export { PHOENIX_HEARTBEAT_LOGS_ENV };
-
-/** Whether the runner should retain the normally-suppressed periodic Phoenix
- *  heartbeat push/reply wire logs. Kept as an explicit `1` opt-in so a typo
- *  cannot unexpectedly make a production control-plane log noisy. */
-export function isPhoenixHeartbeatLoggingEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  return env[PHOENIX_HEARTBEAT_LOGS_ENV] === "1";
-}
 
 /**
  * Applies the `KAOIRO_RUNNER_SERVER_URL` env override to a loaded config's

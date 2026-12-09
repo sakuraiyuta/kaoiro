@@ -236,7 +236,7 @@ async function startRunner(
   }
   const appliedDelivery = createDeliverySnapshot(config);
   const behaviourRelay = deliveryBehaviourRelay(config, appliedDelivery);
-  const heartbeatLogging = resolveHeartbeatLogging(config, process.env);
+  const heartbeatLogging = resolveHeartbeatLogging(config);
 
   const external = await ExternalEngines.discover(config, configPath, signal);
   signal.throwIfAborted();
