@@ -202,7 +202,7 @@ fail() {
 # runner/test/behaviour-docs.test.ts keeps these in step with that file.
 # carry: copied at start; the runner validates those with a row
 # in behaviour-settings.ts
-carry='KAOIRO_CLAUDE_[A-Z0-9_]+|KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
+carry='KAOIRO_CLAUDE_TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS|KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS'
 # blind: validated only for an enabled engine, which the fixture does not enable
 blind='KAOIRO_CODEX_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|APPROVAL_AXIS)|KAOIRO_ANTIGRAVITY_(TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS|TOOL_TIMEOUT_MS|EPOCH_IDLE_MS)|KAOIRO_GROK_TURN_WATCHDOG_(INACTIVITY|ABORT_GRACE)_MS'
 # paths: would make the shim read other settings than the default directory's
@@ -287,10 +287,10 @@ What the block fixes:
   random and never collides with a real host, and the server URL points at a
   closed local port, so nothing registers with the real server.
 - **Env.** The fixture env holds a dummy token and the production env
-  variables of `claude-code` and of the runner itself, copied by name:
-  `KAOIRO_CLAUDE_*`, `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` and
-  `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates each of them that
-  has a row in `runner/src/behaviour-settings.ts`. One strict line grammar is
+  variables of `claude-code` and of the runner itself that the runner still
+  reads, copied by name: the two `KAOIRO_CLAUDE_TURN_WATCHDOG_*` variables,
+  `KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS` and
+  `KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The runner validates each of them. One strict line grammar is
   used to copy and to check: `NAME=VALUE` (optionally after `export`), with
   `VALUE` limited to `[A-Za-z0-9._:/+-]*`, optionally inside one pair of
   matching quotes. A production line that names such a variable in any other form (a

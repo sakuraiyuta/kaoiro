@@ -122,9 +122,9 @@ describe("parseConfig", () => {
   it.each([
     ["yield_claim_timeout_ms", "KAOIRO_CLAUDE_YIELD_CLAIM_TIMEOUT_MS"],
     ["pending_receipt_root_timeout_ms", "KAOIRO_CLAUDE_PENDING_RECEIPT_ROOT_TIMEOUT_MS"],
-  ] as const)("%s accepts a positive configured duration with an environment fallback", (key, envName) => {
+  ] as const)("%s accepts a positive configured duration and ignores the retired variable", (key, envName) => {
     process.env[envName] = "3000";
-    expect(parseConfig(valid)[key]).toBe(3000);
+    expect(parseConfig(valid)[key]).toBeUndefined();
     expect(parseConfig({ ...valid, [key]: 2000 })[key]).toBe(2000);
     for (const bad of [0, -1, 1.5, 60001, "invalid"]) {
       expect(() => parseConfig({ ...valid, [key]: bad })).toThrow(ConfigError);
@@ -135,9 +135,9 @@ describe("parseConfig", () => {
   it.each([
     ["urgent_overtake_limit", "KAOIRO_CLAUDE_URGENT_OVERTAKE_LIMIT"],
     ["folds_per_turn", "KAOIRO_CLAUDE_FOLDS_PER_TURN"],
-  ] as const)("%s uses config ahead of env and rejects values outside 1..64", (key, envName) => {
+  ] as const)("%s reads only the config and rejects values outside 1..64", (key, envName) => {
     process.env[envName] = "4";
-    expect(parseConfig(valid)[key]).toBe(4);
+    expect(parseConfig(valid)[key]).toBeUndefined();
     expect(parseConfig({ ...valid, [key]: 2 })[key]).toBe(2);
     expect(parseConfig({ ...valid, [key]: 1 })[key]).toBe(1);
     expect(parseConfig({ ...valid, [key]: 64 })[key]).toBe(64);
@@ -145,7 +145,7 @@ describe("parseConfig", () => {
       expect(() => parseConfig({ ...valid, [key]: bad })).toThrow(ConfigError);
     }
     process.env[envName] = "65";
-    expect(() => parseConfig(valid)).toThrow(ConfigError);
+    expect(parseConfig(valid)[key]).toBeUndefined();
     expect(parseConfig({ ...valid, [key]: 3 })[key]).toBe(3);
     delete process.env[envName];
   });

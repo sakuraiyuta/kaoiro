@@ -345,7 +345,7 @@ export function parseConfig(
   }
 
   for (const setting of CLAUDE_SCHEDULER_SETTINGS) {
-    const value = raw[setting.field] ?? process.env[setting.env];
+    const value = raw[setting.field];
     if (value === undefined || value === "") continue;
     const parsed = parseClaudeSchedulerNumber(value, setting.max);
     if (parsed === undefined) {

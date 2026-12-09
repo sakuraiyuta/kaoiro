@@ -13,10 +13,26 @@ const RUNNER_DOC = new URL(
   import.meta.url,
 );
 
-function documentedRows(): Array<[string, string]> {
+function tableCells(): string[][] {
+  return readFileSync(RUNNER_DOC, "utf8")
+    .split("\n")
+    .map((line) => line.split("|").map((cell) => cell.trim()));
+}
+
+function documentedKeys(): string[] {
+  const keys: string[] = [];
+  for (const cells of tableCells()) {
+    const key = /^`([a-z0-9_.]+)`$/.exec(cells[1] ?? "");
+    if (key !== null && /^(integer|boolean|string)$/.test(cells[2] ?? "")) {
+      keys.push(key[1]!);
+    }
+  }
+  return keys;
+}
+
+function documentedVariables(): Array<[string, string]> {
   const rows: Array<[string, string]> = [];
-  for (const line of readFileSync(RUNNER_DOC, "utf8").split("\n")) {
-    const cells = line.split("|").map((cell) => cell.trim());
+  for (const cells of tableCells()) {
     const variable = /^`(KAOIRO_[A-Z0-9_]+)`$/.exec(cells[1] ?? "");
     const key = /^`([a-z0-9_.]+)`$/.exec(cells[2] ?? "");
     if (variable !== null && key !== null) {
@@ -26,10 +42,17 @@ function documentedRows(): Array<[string, string]> {
   return rows;
 }
 
-describe("runner.md behaviour settings table", () => {
-  it("lists every registry row, with the same variable and config key, and nothing else", () => {
-    expect(documentedRows()).toEqual(
-      BEHAVIOUR_ROWS.map((row) => [row.env, behaviourConfigPath(row)]),
+describe("runner.md behaviour settings tables", () => {
+  it("lists every registry row's config key, in registry order, and nothing else", () => {
+    expect(documentedKeys()).toEqual(BEHAVIOUR_ROWS.map(behaviourConfigPath));
+  });
+
+  it("lists exactly the deprecated variables still read, with their config key", () => {
+    expect(documentedVariables()).toEqual(
+      BEHAVIOUR_ROWS.filter((row) => row.env !== undefined).map((row) => [
+        row.env,
+        behaviourConfigPath(row),
+      ]),
     );
   });
 });
@@ -47,8 +70,6 @@ const RELEASE_DOC = new URL(
   "../../docs/operations/high-risk-change-release.md",
   import.meta.url,
 );
-
-const CLAUDE_WILDCARD = "KAOIRO_CLAUDE_[A-Z0-9_]+";
 
 const PATH_NAMES = [
   "KAOIRO_RUNNER_DIR",
@@ -121,24 +142,16 @@ describe("high-risk release gate name lists", () => {
   const carry = quotedAssignment(source, "carry");
   const blind = quotedAssignment(source, "blind");
   const paths = quotedAssignment(source, "paths");
-  const carryAlts = splitTopLevel(carry);
-  const literals = carryAlts.filter((alt) => alt !== CLAUDE_WILDCARD);
-  const carryLiteralNames = literals.flatMap((alt) => expandNames(alt));
+  const carryNames = splitTopLevel(carry).flatMap((alt) => expandNames(alt));
   const blindNames = splitTopLevel(blind).flatMap((alt) => expandNames(alt));
-  const registryEnvs = new Set(BEHAVIOUR_ROWS.map((row) => row.env));
+  const readRows = BEHAVIOUR_ROWS.filter((row) => row.env !== undefined);
+  const registryEnvs = new Set(readRows.map((row) => row.env));
 
-  it("keeps the Claude wildcard separate from literal carry names", () => {
-    expect(carryAlts.filter((alt) => alt === CLAUDE_WILDCARD)).toEqual([
-      CLAUDE_WILDCARD,
-    ]);
-    expect(
-      carryLiteralNames.every((name) => /^[A-Z0-9_]+$/.test(name)),
-    ).toBe(true);
-    expect(new Set(carryLiteralNames).size).toBe(carryLiteralNames.length);
-    for (const name of carryLiteralNames) {
-      const row = BEHAVIOUR_ROWS.find((item) => item.env === name);
-      expect(row, name).toBeDefined();
-      expect(row?.engine, name).not.toBe("claude-code");
+  it("lists literal names only, each of a variable the runner still reads", () => {
+    expect(carryNames.every((name) => /^[A-Z0-9_]+$/.test(name))).toBe(true);
+    expect(new Set(carryNames).size).toBe(carryNames.length);
+    for (const name of carryNames) {
+      expect(registryEnvs.has(name), name).toBe(true);
     }
     expect(blindNames.every((name) => /^[A-Z0-9_]+$/.test(name))).toBe(
       true,
@@ -149,47 +162,25 @@ describe("high-risk release gate name lists", () => {
     }
   });
 
-  it("matches each registry row to one list and no path name", () => {
-    const carryLiteralEnvs = BEHAVIOUR_ROWS
-      .filter((row) =>
-        row.env !== SERVER_URL_ENV &&
-        (row.engine === "all" || row.engine === "runner"))
-      .map((row) => row.env);
-    expect([...carryLiteralNames].sort()).toEqual(
-      [...carryLiteralEnvs].sort(),
+  it("matches each variable still read to one list and no path name", () => {
+    const carried = (row: (typeof readRows)[number]) =>
+      row.env !== SERVER_URL_ENV &&
+      (row.engine === "claude-code" || row.engine === "all" || row.engine === "runner");
+    expect([...carryNames].sort()).toEqual(
+      readRows.filter(carried).map((row) => row.env!).sort(),
     );
-    for (const row of BEHAVIOUR_ROWS) {
-      const inCarry = fullMatch(carry, row.env);
-      const inBlind = fullMatch(blind, row.env);
-      const inPaths = fullMatch(paths, row.env);
-      expect([row.env, inPaths]).toEqual([row.env, false]);
-      if (row.env === SERVER_URL_ENV) {
-        expect([row.env, inCarry, inBlind]).toEqual([
-          row.env, false, false,
-        ]);
-        continue;
+    for (const row of readRows) {
+      const env = row.env!;
+      const inCarry = fullMatch(carry, env);
+      const inBlind = fullMatch(blind, env);
+      expect([env, fullMatch(paths, env)]).toEqual([env, false]);
+      if (env === SERVER_URL_ENV) {
+        expect([env, inCarry, inBlind]).toEqual([env, false, false]);
+      } else if (carried(row)) {
+        expect([env, inCarry, inBlind]).toEqual([env, true, false]);
+      } else {
+        expect([env, inBlind, inCarry]).toEqual([env, true, false]);
       }
-      if (row.engine === "claude-code") {
-        expect([
-          row.env,
-          fullMatch(CLAUDE_WILDCARD, row.env),
-          carryLiteralNames.includes(row.env),
-          inCarry,
-          inBlind,
-        ]).toEqual([row.env, true, false, true, false]);
-        continue;
-      }
-      if (row.engine === "all" || row.engine === "runner") {
-        expect([
-          row.env,
-          carryLiteralNames.includes(row.env),
-          inCarry,
-          inBlind,
-        ]).toEqual([row.env, true, true, false]);
-        continue;
-      }
-      expect([row.env, inBlind, inCarry, carryLiteralNames.includes(row.env)])
-        .toEqual([row.env, true, false, false]);
     }
   });
 

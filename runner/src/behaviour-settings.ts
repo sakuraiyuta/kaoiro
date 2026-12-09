@@ -16,7 +16,6 @@ import {
   TURN_WATCHDOG_MIN_ABORT_GRACE_MS,
   TURN_WATCHDOG_MIN_INACTIVITY_MS,
   claudeSchedulerRangeMessage,
-  isClaudeSchedulerEnvSet,
   isPermissionTimeoutEnvSet,
   parseClaudeSchedulerNumber,
   parsePermissionTimeoutEnv,
@@ -103,12 +102,14 @@ interface BehaviourRow {
   /** A file value of `false` is the same as an absent key (global opt-in
    *  flags): it is neither relayed nor reported as shadowed. */
   readonly falseIsAbsent?: true;
-  readonly env: string;
-  readonly envIsSet: (raw: string | undefined) => boolean;
   /** Parses a runner.config.json value; throws ConfigError. */
   readonly parseFile: (value: unknown) => BehaviourValue;
+  /** The deprecated variable that still overrides the key. A row without one
+   *  is read from runner.config.json only, by the runner and the wrapper. */
+  readonly env?: string;
+  readonly envIsSet?: (raw: string | undefined) => boolean;
   /** Parses a set variable through the wrapper's own grammar; throws. */
-  readonly parseEnv: (raw: string) => BehaviourValue;
+  readonly parseEnv?: (raw: string) => BehaviourValue;
 }
 
 const CLAUDE_SCHEDULER_ROWS: readonly BehaviourRow[] =
@@ -117,8 +118,6 @@ const CLAUDE_SCHEDULER_ROWS: readonly BehaviourRow[] =
     key: setting.field,
     wrapperField: setting.field,
     engine: "claude-code",
-    env: setting.env,
-    envIsSet: isClaudeSchedulerEnvSet,
     parseFile: (value) => {
       const parsed =
         typeof value === "number"
@@ -127,15 +126,6 @@ const CLAUDE_SCHEDULER_ROWS: readonly BehaviourRow[] =
       if (parsed === undefined) {
         throw new ConfigError(
           `claude_code.${claudeSchedulerRangeMessage(setting)}`,
-        );
-      }
-      return parsed;
-    },
-    parseEnv: (raw) => {
-      const parsed = parseClaudeSchedulerNumber(raw, setting.max);
-      if (parsed === undefined) {
-        throw new ConfigError(
-          `${setting.env} must be an integer from 1 through ${setting.max}`,
         );
       }
       return parsed;
@@ -487,9 +477,10 @@ export function readSetVariables(
   const set: SetVariable[] = [];
   for (const row of BEHAVIOUR_ROWS) {
     if (!isEnabled(config, row.engine)) continue;
+    if (row.env === undefined) continue;
     const raw = env[row.env];
-    if (!row.envIsSet(raw)) continue;
-    set.push({ row, value: row.parseEnv(raw as string) });
+    if (!row.envIsSet!(raw)) continue;
+    set.push({ row, value: row.parseEnv!(raw as string) });
   }
   return set;
 }
@@ -507,7 +498,7 @@ export function computeBehaviourRelay(
   const relay: Record<string, Record<string, BehaviourValue>> = {};
   for (const row of BEHAVIOUR_ROWS) {
     if (row.engine === "runner" || row.wrapperField === undefined) continue;
-    if (row.envIsSet(env[row.env])) continue;
+    if (row.env !== undefined && row.envIsSet!(env[row.env])) continue;
     const value = fileValue(config, row);
     if (value === undefined) continue;
     for (const engine of row.engine === "all" ? ALL_ENGINES : [row.engine]) {

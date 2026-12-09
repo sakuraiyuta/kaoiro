@@ -128,7 +128,7 @@ describe("behaviour settings relay (issue #469)", () => {
       }),
   );
 
-  it("a set variable wins: nothing is relayed for that key, with deprecation and shadow warnings", () =>
+  it("a retired scheduler variable is not read: the file value is relayed, with no warning", () =>
     withRoot(async (root, configPath) => {
       vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", "9");
       const h = harness(root, configPath);
@@ -139,15 +139,38 @@ describe("behaviour settings relay (issue #469)", () => {
           lines.push(String(chunk));
           return true;
         });
-      h.writeConfig({ claude_code: { folds_per_turn: 5, urgent_overtake_limit: 3 } });
+      h.writeConfig({ claude_code: { folds_per_turn: 5 } });
+      const runtime = await runRunnerCli(h.dependencies, [configPath]);
+      try {
+        h.callbacks().onSpawn?.(h.spawn("a"));
+        expect(h.configs[0]?.folds_per_turn).toBe(5);
+        expect(lines.filter((l) => l.includes("KAOIRO_CLAUDE_FOLDS_PER_TURN"))).toEqual([]);
+      } finally {
+        runtime?.close();
+        diagnostic.mockRestore();
+      }
+    }));
+
+  it("a set variable wins: nothing is relayed for that key, with deprecation and shadow warnings", () =>
+    withRoot(async (root, configPath) => {
+      vi.stubEnv("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS", "9000");
+      const h = harness(root, configPath);
+      const lines: string[] = [];
+      const diagnostic = vi
+        .spyOn(process.stderr, "write")
+        .mockImplementation((chunk) => {
+          lines.push(String(chunk));
+          return true;
+        });
+      h.writeConfig({ permission_timeout_ms: 5000, claude_code: { urgent_overtake_limit: 3 } });
       const runtime = await runRunnerCli(h.dependencies, [configPath]);
       try {
         h.callbacks().onSpawn?.(h.spawn("a"));
         // The wrapper will read the inherited variable itself.
-        expect(h.configs[0]).not.toHaveProperty("folds_per_turn");
+        expect(h.configs[0]).not.toHaveProperty("permission_timeout_ms");
         expect(h.configs[0]?.urgent_overtake_limit).toBe(3);
         const deprecated = () =>
-          lines.filter((l) => l.includes("KAOIRO_CLAUDE_FOLDS_PER_TURN is deprecated"));
+          lines.filter((l) => l.includes("KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS is deprecated"));
         const shadowed = () => lines.filter((l) => l.includes("is shadowed by"));
         expect(deprecated()).toHaveLength(1);
         expect(shadowed()).toHaveLength(1);
@@ -238,15 +261,22 @@ describe("behaviour settings relay (issue #469)", () => {
       const h = harness(root, configPath);
       const diagnostic = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
+        vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", " ");
         h.writeConfig({});
         await expect(runRunnerCli(h.dependencies, [configPath])).rejects.toThrow(
-          "KAOIRO_CLAUDE_FOLDS_PER_TURN must be an integer from 1 through 64",
+          "KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS",
         );
-        h.writeConfig({}, ["codex"]);
+        h.writeConfig({}, ["claude-code"]);
         const runtime = await runRunnerCli(h.dependencies, [configPath]);
         runtime?.close();
         expect(runtime).toBeDefined();
+        // A retired variable no longer stops the runner, even when invalid.
+        vi.stubEnv("KAOIRO_CODEX_TURN_WATCHDOG_INACTIVITY_MS", "");
+        vi.stubEnv("KAOIRO_CLAUDE_FOLDS_PER_TURN", " ");
+        h.writeConfig({});
+        const started = await runRunnerCli(h.dependencies, [configPath]);
+        started?.close();
+        expect(started).toBeDefined();
       } finally {
         diagnostic.mockRestore();
       }
