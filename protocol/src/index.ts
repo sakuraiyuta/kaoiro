@@ -1853,8 +1853,9 @@ export type EngineCatalogFailReason =
 
 /** Closed vocabulary for a per-agent refresh_models completion (ADR-0039 F9
  *  v2, 藤 review turn-7 D2a). Superset-compatible with the shared probe
- *  failure vocabulary; `unsupported_engine` reuses the same string for
- *  non-Claude adapters that no-op the control. */
+ *  failure vocabulary. Only the runner's `catalog_result` sends
+ *  `unsupported_engine`: wrappers other than Claude Code do not register the
+ *  control and send no refresh_models_result. */
 export type RefreshModelsFailReason = EngineCatalogFailReason;
 
 /** Payload of a `type: "refresh_models_result"` envelope (ADR-0039 F9 v2 =
