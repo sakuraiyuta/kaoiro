@@ -3348,7 +3348,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert_reply ref, :ok, %{"display_name" => "あお(改名)", "revision" => 2}
 
       # issue #209 D22: `display_name_sync` only, version-stamped
-      # (ADR-0015, issue #187 段階3 ふじ MF-1 レビュー指摘); the legacy
+      # (ADR-0015, issue #187 段階3 review finding MF-1); the legacy
       # `persona_sync` half is not emitted.
       assert_broadcast "display_name_sync", %{
         "version" => "0",

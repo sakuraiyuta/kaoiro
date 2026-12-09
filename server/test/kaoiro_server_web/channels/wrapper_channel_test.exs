@@ -995,7 +995,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       refute_push "display_name_sync", %{}
     end
 
-    # ADR-0015 (issue #187 段階3, ふじ MF-1 レビュー指摘): the after-join
+    # ADR-0015 (issue #187 段階3, review finding MF-1): the after-join
     # push needs the version stamp too. The tests above match
     # %{"display_name" => ..., "revision" => ...} partially and cannot see
     # whether `version` is present, so it is pinned here directly.

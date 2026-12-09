@@ -1121,8 +1121,8 @@ describe("ServerLink — display_name_sync (issue #187 段階3, issue #209 D22)"
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("display_name_sync", { display_name: "あお(改名)", revision: 1 });
-    expect(seen).toEqual([["あお(改名)", 1]]);
+    emit("display_name_sync", { display_name: "Renamed", revision: 1 });
+    expect(seen).toEqual([["Renamed", 1]]);
   });
 
   it("非文字列 display_name / 非数値 revision / 誤フィールドは無視する", () => {
@@ -1198,8 +1198,8 @@ describe("ServerLink — display_name_sync (issue #187 段階3, issue #209 D22)"
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("display_name_sync", { version: "0", display_name: "あお(改名)", revision: 1 });
-    expect(seen).toEqual([["あお(改名)", 1]]);
+    emit("display_name_sync", { version: "0", display_name: "Renamed", revision: 1 });
+    expect(seen).toEqual([["Renamed", 1]]);
     expect(stderr).not.toHaveBeenCalled();
     stderr.mockRestore();
   });
@@ -1211,11 +1211,11 @@ describe("ServerLink — display_name_sync (issue #187 段階3, issue #209 D22)"
       personaId: "ao",
       onRenameDisplayName: (name, revision) => seen.push([name, revision]),
     });
-    emit("display_name_sync", { display_name: "あお(欠落)", revision: 1 });
-    emit("display_name_sync", { version: "1", display_name: "あお(不一致)", revision: 2 });
+    emit("display_name_sync", { display_name: "Missing version", revision: 1 });
+    emit("display_name_sync", { version: "1", display_name: "Mismatched version", revision: 2 });
     expect(seen).toEqual([
-      ["あお(欠落)", 1],
-      ["あお(不一致)", 2],
+      ["Missing version", 1],
+      ["Mismatched version", 2],
     ]);
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(stderr.mock.calls[0]![0]).toContain("display_name_sync");
