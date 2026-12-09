@@ -10,7 +10,6 @@ export {
   PERMISSION_MODES,
   loadConfig,
   parseConfig,
-  parsePreToolUseGuards,
 } from "./persona.js";
 export {
   CLAUDE_SCHEDULER_SETTINGS,

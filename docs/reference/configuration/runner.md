@@ -397,13 +397,12 @@ settings (phase-34 Stage B6, issue #292).
   default of 30000. It bounds only `agy models` and `/hooks` probes, not a
   model turn or permission deadline. `KAOIRO_NODE` selects Node for runner
   helpers and is unrelated to this executable path.
-- `pre_tool_use_guards` is deprecated and ignored. An existing entry is
-  still validated (at most 8 guards with `hook_name`, `command`,
-  `timeout_seconds`, `self_test_command` and `self_test_reason_prefix`), so
-  a file that loaded before still loads, and each load writes one warning to
-  stderr. Nothing is passed to the wrapper. Register an operator guard as a
-  hook in `agy`'s own user-level hooks file instead, where `agy` runs it
-  natively ([Operator guards](../engines/antigravity-tools-permissions.md#operator-guards)).
+- `pre_tool_use_guards` is a retired key. Like other unknown keys it is
+  silently ignored without validation; it does not configure a guard. Register
+  an operator guard as a hook in `agy`'s own user-level hooks file instead
+  ([Operator guards](../engines/antigravity-tools-permissions.md#operator-guards)).
+  An older runner may reject a malformed value after a rollback; use a
+  configuration accepted by the target release.
 
 - `extra_models` (`EngineModelInfo[]`) — the same operator-declaration
   mechanism as Codex's `extra_models` above, reusing the identical

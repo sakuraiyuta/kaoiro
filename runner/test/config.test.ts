@@ -539,20 +539,22 @@ describe("parseRunnerConfig", () => {
       });
     });
 
-    it("still validates pre_tool_use_guards, then warns once and keeps nothing (issues #1427, #1461)", () => {
-      const guard = { hook_name: "op", command: "/opt/guards/pre-tool-use.sh", self_test_command: "env", self_test_reason_prefix: "op-guard:" };
+    it.each([
+      [],
+      [{ hook_name: "op", command: "/opt/guard" }],
+      "invalid",
+      null,
+    ])("ignores an old pre_tool_use_guards value without warning: %j", (value) => {
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       try {
-        expect(parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [guard] } }).antigravity).toEqual({});
-        const warnings = stderr.mock.calls.map(([line]) => String(line))
-          .filter((line) => line.includes("`antigravity.pre_tool_use_guards`"));
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0]).toContain("is ignored");
+        expect(parseRunnerConfig({
+          ...valid, antigravity: { pre_tool_use_guards: value },
+        }).antigravity).toEqual({});
+        expect(stderr.mock.calls.map(([line]) => String(line))
+          .filter(line => line.includes("pre_tool_use_guards"))).toHaveLength(0);
       } finally {
         stderr.mockRestore();
       }
-      expect(() => parseRunnerConfig({ ...valid, antigravity: { pre_tool_use_guards: [{ ...guard, timeout_seconds: 0 }] } }))
-        .toThrowError("antigravity.pre_tool_use_guards[0].timeout_seconds must be an integer from 1 through 30");
     });
 
     it.each(["", "agy", "./agy", "~/bin/agy", "/opt/agy\0shim"])(

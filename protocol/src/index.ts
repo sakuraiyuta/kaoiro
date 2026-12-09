@@ -163,20 +163,6 @@ export interface WrapperBuildIdentity {
  *  not the config file. */
 export type Persona = WirePersona;
 
-/** The shape of a deprecated `runner.config.json` entry,
- *  `antigravity.pre_tool_use_guards`: still validated, then ignored
- *  (issue #1461). Never sent to a wrapper. */
-export interface AntigravityPreToolUseGuard {
-  hook_name: string;
-  /** Absolute path, byte-equal to the guard's `PreToolUse` registration. */
-  command: string;
-  timeout_seconds: number;
-  /** A harmless command line the guard is known to deny. */
-  self_test_command: string;
-  /** The start of the guard's own deny reason for that command. */
-  self_test_reason_prefix: string;
-}
-
 /** Wrapper init config. agent_id is a stable id, constant across restarts.
  *  server_url points the wrapper at the kaoiro server's wrapper socket
  *  (ws:// or wss://) and is required — the wrapper cannot open its SDK

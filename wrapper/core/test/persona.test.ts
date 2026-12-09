@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WrapperConfig } from "@kaoiro/protocol";
-import { ConfigError, parseConfig, parsePreToolUseGuards } from "../src/persona.js";
+import { ConfigError, parseConfig } from "../src/persona.js";
 
 const valid = {
   agent_id: "lab-pc-1.claude-a",
@@ -170,28 +170,7 @@ describe("parseConfig", () => {
       }
     });
 
-    it("the runner's validator keeps the command byte for byte and defaults the timeout to 10 seconds", () => {
-      expect(parsePreToolUseGuards([guard], "f")).toEqual([{ ...guard, timeout_seconds: 10 }]);
-      expect(parsePreToolUseGuards([{ ...guard, timeout_seconds: 30 }], "f")[0]!.timeout_seconds).toBe(30);
-    });
 
-    it.each([
-      ["not an array", guard],
-      ["more than 8 entries", Array.from({ length: 9 }, (_, i) => ({ ...guard, hook_name: `g${i}` }))],
-      ["a duplicate hook_name", [guard, guard]],
-      ["an unknown key", [{ ...guard, matcher: "run_command" }]],
-      ["a bad hook_name", [{ ...guard, hook_name: "a b" }]],
-      ["a relative command", [{ ...guard, command: "guard.sh" }]],
-      ["a command with NUL", [{ ...guard, command: "/opt/g\0" }]],
-      ["timeout 0", [{ ...guard, timeout_seconds: 0 }]],
-      ["timeout 31", [{ ...guard, timeout_seconds: 31 }]],
-      ["a fractional timeout", [{ ...guard, timeout_seconds: 1.5 }]],
-      ["a null timeout", [{ ...guard, timeout_seconds: null }]],
-      ["a missing self_test_command", [{ ...guard, self_test_command: undefined }]],
-      ["an empty self_test_reason_prefix", [{ ...guard, self_test_reason_prefix: " " }]],
-    ])("the runner's validator rejects %s", (_label, value) => {
-      expect(() => parsePreToolUseGuards(value, "f")).toThrow(ConfigError);
-    });
   });
 
   it.each([60.5, 100])(

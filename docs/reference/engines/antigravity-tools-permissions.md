@@ -330,7 +330,7 @@ file, and `agy` runs them natively. An explicit `deny` reaches the model as
 `tool call denied by pre-tool hook: <reason>` and the turn continues; a guard
 that crashes, times out or cannot start lets the call run (measured). kaoiro
 does not run or check them. `antigravity.pre_tool_use_guards` in
-`runner.config.json` is validated and ignored with a warning
+`runner.config.json` is silently ignored without validation
 ([runner configuration](../configuration/runner.md)).
 
 ## The Stop hook answer
