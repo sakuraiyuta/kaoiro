@@ -1,7 +1,7 @@
 ---
 title: Documentation rules — where a page goes and how it moves
 status: accepted
-last_updated: 2026-10-15
+last_updated: 2026-12-09
 description: The layered docs/ taxonomy (architecture / operations / reference / adr / evidence / contributing), the placement test for a new page, and the sync-then-move order for reorganizing existing pages.
 ---
 
@@ -28,9 +28,19 @@ the migration of the pre-2026-09 tree is tracked in
 `specs/` is the pre-taxonomy folder and has been dissolved into
 `architecture/`, `operations/`, `reference/`, and `evidence/`
 (Phase 35, ADR-0060, [issue #368](https://github.com/sakuraiyuta/kaoiro/issues/368)).
-Only backwards-compatibility redirect stubs
-and the three kept pages (`personas`, `agent-operations`, and provisional
-`protocol-external-human`) remain there; do not add new pages there.
+The three kept pages (`personas`, `agent-operations`, and provisional
+`protocol-external-human`) and any remaining backwards-compatibility redirect
+stubs stay there. Do not add new pages there.
+
+## Plans and evidence retention
+
+- Remove a plan in the change that lands its last unit. Move any remaining
+  work to an issue or its owning page before removing the plan.
+- Keep an evidence file only when a later reader has a stated use, such as a
+  source or test input, a reference from current documentation, or a dated
+  vendor premise that must be re-measured when the engine version changes.
+  Otherwise, summarize the result and its limits in the issue and do not
+  commit the evidence file.
 
 ## Placement test
 

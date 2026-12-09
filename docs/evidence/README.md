@@ -10,11 +10,9 @@ Antigravity (`agy` CLI) adapter measurements.
 
 - [cli-contract.md](antigravity/cli-contract.md) — customization and headless-MCP observations for the Antigravity CLI adapter
 - [conversation-summaries-schema.md](antigravity/conversation-summaries-schema.md) — `agy` 1.2.11 session-metadata schema and synthetic SQLite read behavior
-- [gate-tool-observations.md](antigravity/gate-tool-observations.md) — gate tool-step correlation observations
 - [usage-rate-limits.md](antigravity/usage-rate-limits.md) — `/usage` response fields and current family mapping contract
 - [issue-384-probe-stop-2026-10-03.md](antigravity/issue-384-probe-stop-2026-10-03.md) — PID-directed stop behavior of the live `/usage` probe
 - [print-mode-background-tasks.md](antigravity/print-mode-background-tasks.md) — `agy --print` background-task promotion/loss behavior (issue #377)
-- [agy-1.5.10-acp-investigation-2026-11-18.md](antigravity/agy-1.5.10-acp-investigation-2026-11-18.md) — first look at `agy acp` 1.5.10: sessions, permission requests, hooks, `--sandbox`, MCP
 - [agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md](antigravity/agy-1.5.14-acp-measurements-2026-11-22-setup-and-sessions.md) — `agy acp` 1.5.14 measurement setup, sessions, start cost, models and self-update
 - [agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md](antigravity/agy-1.5.14-acp-measurements-2026-11-22-hooks-and-turns.md) — PreToolUse and Stop hooks, background commands and the Stop-hook hold
 - [agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md](antigravity/agy-1.5.14-acp-measurements-2026-11-22-sandbox-and-subagents.md) — teardown, `--sandbox` confinement and subagents
@@ -25,7 +23,6 @@ Antigravity (`agy` CLI) adapter measurements.
 
 Claude Agent SDK adapter measurements.
 
-- [issue-401/postchange-2026-09-26.md](claude/issue-401/postchange-2026-09-26.md) — post-change wrapper-build verification run for issue #401
 - [sdk-boundaries-2026.md](claude/sdk-boundaries-2026.md) — Claude SDK notification and permission boundary observations
 - [subagent-workflow-detection.md](claude/subagent-workflow-detection.md) — whether a workflow-spawned child agent surfaces as its own task event
 
@@ -64,10 +61,7 @@ Inter-agent message-crossing investigation (issue #407), oldest first.
 
 - [2026-09-26-call-provenance.md](issue-407/2026-09-26-call-provenance.md) — tool-call provenance at engine ingress (round 4)
 - [2026-09-26-cross-turn.md](issue-407/2026-09-26-cross-turn.md) — delayed inter-agent calls across SDK turn boundaries (round 6)
-- [2026-09-26-implementation.md](issue-407/2026-09-26-implementation.md) — implementation-candidate content-bound checks
 - [2026-09-26-interrupt-comparison.md](issue-407/2026-09-26-interrupt-comparison.md) — reply-binding vs. interruption option comparison (joint review)
-- [2026-09-26-round8.md](issue-407/2026-09-26-round8.md) — round-8 reconnect and adapter regression checks
-- [2026-09-26-round9.md](issue-407/2026-09-26-round9.md) — round-9 channel-lifecycle verification
 
 ## issue-408/
 
@@ -81,11 +75,6 @@ Claude background-task notification-lifecycle investigation (issue #422), oldest
 
 - [2026-09-27-notification-turn.md](issue-422/2026-09-27-notification-turn.md) — original background-notification reply-origin reproduction
 - [2026-09-27-prompt-boundary.md](issue-422/2026-09-27-prompt-boundary.md) — SDK 0.3.280 hook observations for option A
-- [2026-09-27-notification-admission.md](issue-422/2026-09-27-notification-admission.md) — Claude notification-admission verification (superseded by round 2)
-- [2026-09-27-notification-admission-round2.md](issue-422/2026-09-27-notification-admission-round2.md) — correction and artifact for round 1
-- [2026-09-27-notification-admission-round3.md](issue-422/2026-09-27-notification-admission-round3.md) — artifact and decision
-- [2026-09-27-notification-admission-round3-native.md](issue-422/2026-09-27-notification-admission-round3-native.md) — native-gate artifact and scope, supersedes round 3's test-only inference
-- [2026-09-27-notification-admission-round4.md](issue-422/2026-09-27-notification-admission-round4.md) — measurement contract before implementation
 - [2026-09-27-implementation-gate.md](issue-422/2026-09-27-implementation-gate.md) — implementation-gate result: the uncommitted option-A candidate did not pass
 
 ## issue-426/
@@ -115,52 +104,8 @@ Default in-flight delivery (issue #463), stage 0.
 
 - [2026-10-09-c0-baseline-and-codex-evidence.md](issue-463/2026-10-09-c0-baseline-and-codex-evidence.md) — baseline claims with controls, dated production observations, and the per-artifact Codex evidence inventory with its gaps
 
-## issue-464/
-
-- [codex-home-isolation-nonlive-2026-10-01.md](issue-464/codex-home-isolation-nonlive-2026-10-01.md) — child-process audit, non-live package gates, and guard mutations; final-pin native resume gate pending.
-
-## issue-479/
-
-Server channel-test reply budget (issue #479): default `assert_reply` latency and the ChannelCase default.
-
-- [channel-reply-budget-2026-10-08.md](issue-479/channel-reply-budget-2026-10-08.md) — per-site latency under 100 ms and 2000 ms budgets, three runs at load 8 to 14, and the negative controls for the ChannelCase default.
-
-## issue-550/
-
-claude-code SIGTERM test: exit 143 from the tsx CLI relay (issue #550).
-
-- [sigterm-readiness-2026-10-08.md](issue-550/sigterm-readiness-2026-10-08.md) — the tsx relay window (N1 method), injected-pause controls for the target file, the early-SIGTERM control, and the suite count.
-
-## issue-554/
-
-Channel test store isolation and OAuth watcher budgets (issue #554).
-
-- [channel-isolation-and-watcher-budget-2026-10-09.md](issue-554/channel-isolation-and-watcher-budget-2026-10-09.md) — the repeat-until-failure baseline, the C1 probe gate (exit 1 at the 250 ms threshold, held for D2), and the mutation exit codes.
-
-## issue-716/
-
-Vitest first-import isolation guards and checker acceptance measurements.
-
-- [2026-10-23-first-import-guard.md](issue-716/2026-10-23-first-import-guard.md) — inventory, negative controls, checker mutations, issue-706 compatibility, and focused per-package measurements.
-
-## issue-1078/
-
-The same-room boundary on the director-requested peer session reset.
-
-- [cross-room-reset-2026-11-10.md](issue-1078/cross-room-reset-2026-11-10.md) — the behaviour before the refusal: a cross-room reset succeeded in either order of the move and the assignment, the work stayed active, and the same-room control succeeded too.
-
-## issue-1075/
-
-The AgentDetail engine / kaoiro tab split.
-
-- [detail-tabs-item-set-2026-11-11.md](issue-1075/detail-tabs-item-set-2026-11-11.md) — the rendered item set per input before and after the split (all 19 status row kinds, equal per input), and the tabs in a viewer session.
-
 ## issue-1105/
 
 Browser caching of persona sprite images.
 
 - [browser-cache-2026-11-14.md](issue-1105/browser-cache-2026-11-14.md) — real endpoint headers and Chromium cache reuse before the design and on the implementation: repeats reach the server 0 times under the long-lived private cache, re-download under no-store once the image is collected or the page reloads, and 401 for uncached URLs after revocation.
-
-## External engine registration
-
-- [External engine startup and declaration checks](issue-1234-external-engine-registration.md) — 2026-11-21 measurements of startup, receiver compatibility, restore, rollback and a live peer exchange.

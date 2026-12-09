@@ -3,7 +3,6 @@ title: Phase 2 — Client + Characters + State-Based Expressions
 description: Display agents as characters in the Web client and map their states to expressions.
 status: done
 phase: 2
-depends_on: [phase-1.5-minimal-server-client]
 last_updated: 2026-06-16
 ---
 
@@ -52,4 +51,3 @@ None.
 
 - Specs: [architecture](../architecture/system-overview.md)
 - ADRs: [0004](../adr/0004-client-rendering-staged.md)
-- Previous: [phase-1.5-minimal-server-client](phase-1.5-minimal-server-client.md)

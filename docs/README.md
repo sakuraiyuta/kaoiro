@@ -6,7 +6,7 @@ kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) 
 |--------|------|
 | [architecture/](architecture/) | How kaoiro is built today and why — start at [overview](architecture/overview.md) and [system-overview](architecture/system-overview.md) |
 | [reference/](reference/) | Exact current contracts (protocol, configuration, engines, ui) and the [glossary](reference/glossary.md) |
-| [specs/](specs/) | Pre-taxonomy feature specifications — dissolved into `architecture/`, `reference/`, `operations/`, `evidence/` and `contributing/` ([ADR-0060](adr/0060-documentation-taxonomy-and-migration.md), [issue #368](https://github.com/sakuraiyuta/kaoiro/issues/368), completed via [plans/phase-35](plans/phase-35-docs-migration.md)); moved pages leave a stub |
+| [specs/](specs/) | Pre-taxonomy feature specifications — dissolved into `architecture/`, `reference/`, `operations/`, `evidence/` and `contributing/` ([ADR-0060](adr/0060-documentation-taxonomy-and-migration.md), [issue #368](https://github.com/sakuraiyuta/kaoiro/issues/368)); some moved pages retain a stub for existing links |
 | [evidence/](evidence/) | Dated measurements and their limits — [index](evidence/README.md) |
 | [operations/](operations/) | Operator runbooks |
 | [release/](release/README.md) | One note per production release: changes since the previous release, upgrade steps, known issues |
