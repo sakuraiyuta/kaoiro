@@ -1,9 +1,7 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
 import {
-  behaviourWarnings,
   computeBehaviourRelay,
-  readSetVariables,
   resolveHeartbeatLogging,
 } from "../src/behaviour-settings.js";
 import { parseRunnerConfig } from "../src/config.js";
@@ -16,15 +14,10 @@ const base: RunnerConfig = {
   cwd_allowlist: ["/work"],
 };
 
-const TOOL = "KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS";
-const EPOCH = "KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS";
-const HEARTBEATS = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
-const SERVER_URL = "KAOIRO_RUNNER_SERVER_URL";
-
 describe.each([
-  ["tool_timeout_ms", TOOL, "antigravity_tool_timeout_ms"],
-  ["epoch_idle_ms", EPOCH, "antigravity_epoch_idle_ms"],
-] as const)("antigravity.%s", (key, variable, wrapperField) => {
+  ["tool_timeout_ms", "antigravity_tool_timeout_ms"],
+  ["epoch_idle_ms", "antigravity_epoch_idle_ms"],
+] as const)("antigravity.%s", (key, wrapperField) => {
   const parse = (value: unknown) =>
     parseRunnerConfig({ ...base, antigravity: { [key]: value } }).antigravity?.[key];
 
@@ -38,17 +31,9 @@ describe.each([
     }
   });
 
-  it("the retired variable is not read or validated, whatever its value", () => {
-    for (const value of ["5000", " ", "999", "1e3", "abc"]) {
-      expect(readSetVariables(base, { [variable]: value }), value).toEqual([]);
-    }
-  });
 
-  it("relay: the file value reaches Antigravity wrappers only, even when the retired variable is set", () => {
+  it("relay: the file value reaches Antigravity wrappers only", () => {
     const withFile: RunnerConfig = { ...base, antigravity: { [key]: 7000 } };
-    expect(computeBehaviourRelay(withFile)).toEqual({
-      antigravity: { [wrapperField]: 7000 },
-    });
     expect(computeBehaviourRelay(withFile)).toEqual({
       antigravity: { [wrapperField]: 7000 },
     });
@@ -70,13 +55,6 @@ describe("log_phoenix_heartbeats", () => {
     expect(parseRunnerConfig({ ...base }).log_phoenix_heartbeats).toBeUndefined();
   });
 
-  it("the retired variable is not read, warned about or validated", () => {
-    const on: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
-    for (const value of ["1", "0", "true", " "]) {
-      expect(readSetVariables(on, { [HEARTBEATS]: value }), value).toEqual([]);
-      expect(behaviourWarnings(on, readSetVariables(on, { [HEARTBEATS]: value })), value).toEqual([]);
-    }
-  });
 
   it("resolves the file value, else off, and relays nothing", () => {
     const on: RunnerConfig = { ...base, log_phoenix_heartbeats: true };
@@ -99,34 +77,7 @@ describe("log_phoenix_heartbeats", () => {
 });
 
 describe("server_url", () => {
-  it("variable: must start with ws:// or wss://, empty is unset, nothing is relayed", () => {
-    expect(readSetVariables(base, { [SERVER_URL]: "" })).toEqual([]);
-    expect(
-      readSetVariables(base, { [SERVER_URL]: "wss://kaoiro.example/runner" }).map((s) => s.value),
-    ).toEqual(["wss://kaoiro.example/runner"]);
-    for (const bad of ["http://x/runner", " ", "kaoiro.example"]) {
-      expect(() => readSetVariables(base, { [SERVER_URL]: bad }), bad).toThrow(
-        `${SERVER_URL} must start with ws:// or wss://`,
-      );
-    }
-    expect(
-      computeBehaviourRelay(base),
-    ).toEqual({});
-  });
-
-  it("warns once about deprecation and when the file value differs", () => {
-    const env = { [SERVER_URL]: "wss://prod.example/runner" };
-    const startup = behaviourWarnings(base, readSetVariables(base, env));
-    expect(startup).toHaveLength(2);
-    expect(startup[0]).toContain(
-      `${SERVER_URL} is deprecated; set "server_url" in runner.config.json`,
-    );
-    expect(startup[1]).toContain(
-      `"server_url" in runner.config.json is shadowed by ${SERVER_URL}`,
-    );
-    const same: RunnerConfig = { ...base, server_url: "wss://prod.example/runner" };
-    expect(
-      behaviourWarnings(same, readSetVariables(same, env)).filter(line => line.includes("shadowed")),
-    ).toEqual([]);
+  it("is never relayed to a wrapper", () => {
+    expect(computeBehaviourRelay(base)).toEqual({});
   });
 });

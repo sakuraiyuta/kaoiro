@@ -20,7 +20,6 @@ import type { CodexAuthMode } from "./codex-auth.js";
 import { normalizeAgyCliVersion } from "./antigravity-version.js";
 import { isBuildInfoConsistent, type BuildInfo } from "./build_info.js";
 import {
-  SERVER_URL_ENV,
   parseBehaviourBlock,
   parseTopLevelBehaviour,
   type AntigravityBehaviourConfig,
@@ -793,26 +792,22 @@ export function wrapperUrlFrom(serverUrl: string): string {
   return `${url.protocol}//${url.host}/wrapper`;
 }
 
-/** env override name for `server_url` (issue #135). */
-export { SERVER_URL_ENV };
+/** The retired override of `server_url` (issues #135 and #1483). */
+export const SERVER_URL_ENV = "KAOIRO_RUNNER_SERVER_URL";
 
 /**
- * Applies the `KAOIRO_RUNNER_SERVER_URL` env override to a loaded config's
- * `server_url` (issue #135): distribution/service deployments (systemd/
- * launchd units, #136) inject the connection target via env rather than
- * editing the gitignored `runner.config.json`. Precedence: env > config
- * file — unset/empty env leaves the config untouched. Re-validates the
- * same `ws://`/`wss://` shape `parseRunnerConfig` enforces on the file
- * value, so a malformed env fails fast at startup instead of
- * reaching `RunnerLink`.
+ * Refuses a nonempty `KAOIRO_RUNNER_SERVER_URL` (issue #1483). The runner
+ * connects to `server_url` in runner.config.json only. A host that still sets
+ * the variable would otherwise send its token to the file's URL, which may be
+ * stale, so the start stops before the token is read or any link is made.
+ * The value is never echoed.
  */
-export function applyServerUrlOverride(config: RunnerConfig): RunnerConfig {
-  const override = process.env[SERVER_URL_ENV];
-  if (override === undefined || override === "") return config;
-  if (!override.startsWith("ws://") && !override.startsWith("wss://")) {
-    throw new ConfigError(`${SERVER_URL_ENV} must start with ws:// or wss://`);
-  }
-  return { ...config, server_url: override };
+export function refuseServerUrlOverride(env: NodeJS.ProcessEnv = process.env): void {
+  const value = env[SERVER_URL_ENV];
+  if (value === undefined || value === "") return;
+  throw new ConfigError(
+    `${SERVER_URL_ENV} is no longer read; remove it and set server_url in runner.config.json`,
+  );
 }
 
 export { ConfigError };

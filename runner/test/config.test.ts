@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ConfigError,
   SERVER_URL_ENV,
-  applyServerUrlOverride,
+  refuseServerUrlOverride,
   buildHeartbeat,
   buildRegister,
   mergeExtraModels,
@@ -1022,38 +1022,28 @@ describe("wrapperUrlFrom", () => {
   });
 });
 
-describe("applyServerUrlOverride (issue #135)", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
+describe("refuseServerUrlOverride (issue #1483)", () => {
+  const PLANTED = "wss://planted-override.example:4000/runner";
+
+  it("allows an unset or empty variable", () => {
+    expect(() => refuseServerUrlOverride({})).not.toThrow();
+    expect(() => refuseServerUrlOverride({ [SERVER_URL_ENV]: "" })).not.toThrow();
   });
 
-  it(`${SERVER_URL_ENV} 未設定なら config をそのまま返す`, () => {
-    vi.stubEnv(SERVER_URL_ENV, "");
-    const config = parseRunnerConfig(valid);
-    expect(applyServerUrlOverride(config)).toEqual(config);
-  });
-
-  it(`${SERVER_URL_ENV} 設定時は server_url を上書きする (env > config file)`, () => {
-    vi.stubEnv(SERVER_URL_ENV, "wss://prod.example:4000/runner");
-    const config = parseRunnerConfig(valid);
-    expect(applyServerUrlOverride(config)).toEqual({
-      ...config,
-      server_url: "wss://prod.example:4000/runner",
-    });
-  });
-
-  it("ws:// / wss:// 以外は ConfigError にする", () => {
-    vi.stubEnv(SERVER_URL_ENV, "http://prod.example:4000/runner");
-    const config = parseRunnerConfig(valid);
-    expect(() => applyServerUrlOverride(config)).toThrow(ConfigError);
-  });
-
-  it("config 自体は変更せず新しいオブジェクトを返す", () => {
-    vi.stubEnv(SERVER_URL_ENV, "wss://prod.example:4000/runner");
-    const config = parseRunnerConfig(valid);
-    const overridden = applyServerUrlOverride(config);
-    expect(overridden).not.toBe(config);
-    expect(config.server_url).toBe(valid.server_url);
+  it("refuses any nonempty value, naming the variable but never its value", () => {
+    for (const value of [PLANTED, "http://x", " "]) {
+      let caught: unknown;
+      try {
+        refuseServerUrlOverride({ [SERVER_URL_ENV]: value });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught, value).toBeInstanceOf(ConfigError);
+      const message = (caught as Error).message;
+      expect(message).toContain(`${SERVER_URL_ENV} is no longer read`);
+      expect(message).toContain("server_url in runner.config.json");
+      expect(message).not.toContain(PLANTED);
+    }
   });
 });
 

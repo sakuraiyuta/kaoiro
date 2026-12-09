@@ -2,10 +2,8 @@ import "../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it } from "vitest";
 import {
   BEHAVIOUR_ROWS,
-  behaviourWarnings,
   computeBehaviourRelay,
   parseBehaviourBlock,
-  readSetVariables,
 } from "../src/behaviour-settings.js";
 import { ConfigError, parseRunnerConfig } from "../src/config.js";
 import type { RunnerConfig } from "../src/config.js";
@@ -23,17 +21,6 @@ const FILE_KEYS = [
   ["folds_per_turn", 64],
 ] as const;
 
-// Variables the runner and the wrapper no longer read (issue #1483).
-const RETIRED_SCHEDULER_VARIABLES = [
-  "KAOIRO_CLAUDE_YIELD_CLAIM_TIMEOUT_MS",
-  "KAOIRO_CLAUDE_PENDING_RECEIPT_ROOT_TIMEOUT_MS",
-  "KAOIRO_CLAUDE_URGENT_OVERTAKE_LIMIT",
-  "KAOIRO_CLAUDE_FOLDS_PER_TURN",
-] as const;
-
-const PERMISSION = "KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS";
-const HEARTBEATS = "KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS";
-const SERVER_URL = "KAOIRO_RUNNER_SERVER_URL";
 const EVERY_ENGINE = ["claude-code", "codex", "antigravity", "grok", "muse"] as const;
 
 describe("claude_code block in runner.config.json", () => {
@@ -93,40 +80,6 @@ describe("claude_code block in runner.config.json", () => {
   });
 });
 
-describe("readSetVariables", () => {
-  const enabled = base;
-
-  it("treats an undefined or exactly empty variable as unset", () => {
-    expect(readSetVariables(enabled, {})).toEqual([]);
-    expect(readSetVariables(enabled, { [SERVER_URL]: "" })).toEqual([]);
-  });
-
-  it("returns a set variable parsed by the runner's grammar", () => {
-    const set = readSetVariables(enabled, { [SERVER_URL]: "wss://kaoiro.example/runner" });
-    expect(set.map((s) => [s.row.env, s.value])).toEqual([
-      [SERVER_URL, "wss://kaoiro.example/runner"],
-    ]);
-  });
-
-  it("stops the runner on an invalid variable, naming it", () => {
-    for (const bad of [" ", "http://x", "abc"]) {
-      expect(
-        () => readSetVariables(enabled, { [SERVER_URL]: bad }),
-        JSON.stringify(bad),
-      ).toThrow(SERVER_URL);
-    }
-  });
-
-  it.each([...RETIRED_SCHEDULER_VARIABLES, PERMISSION, HEARTBEATS])(
-    "%s is no longer read: no value and no refusal, even when invalid",
-    (name) => {
-      for (const value of ["5", "1", " ", "0", "abc"]) {
-        expect(readSetVariables(enabled, { [name]: value }), value).toEqual([]);
-      }
-    },
-  );
-});
-
 describe("computeBehaviourRelay", () => {
   const withFile: RunnerConfig = {
     ...base,
@@ -148,48 +101,24 @@ describe("computeBehaviourRelay", () => {
   });
 });
 
-describe("behaviourWarnings", () => {
-  const fileOther: RunnerConfig = { ...base, server_url: "wss://other.example/runner" };
-  const variables = { [SERVER_URL]: "wss://prod.example/runner" };
-
-  it("warns once per variable about deprecation", () => {
-    const fileSame: RunnerConfig = { ...base, server_url: "wss://prod.example/runner" };
-    const first = behaviourWarnings(fileSame, readSetVariables(fileSame, variables));
-    expect(first).toHaveLength(1);
-    expect(first[0]).toContain(`${SERVER_URL} is deprecated; set "server_url"`);
-  });
-
-  it("warns that a different file value is shadowed, at startup", () => {
-    const startup = behaviourWarnings(fileOther, readSetVariables(fileOther, variables));
-    expect(startup).toHaveLength(2);
-    expect(startup[1]).toContain(
-      `"server_url" in runner.config.json is shadowed by ${SERVER_URL}`,
-    );
-  });
-
-  it("does not warn when the variable is unset", () => {
-    expect(behaviourWarnings(fileOther, readSetVariables(fileOther, {}))).toEqual([]);
-  });
-});
-
 describe("registry", () => {
-  it("lists the documented keys in table order, each tied to its engine and any variable still read", () => {
-    expect(BEHAVIOUR_ROWS.map((r) => [r.env ?? null, r.engine, r.block ?? null, r.key])).toEqual([
-      ...FILE_KEYS.map(([key]) => [null, "claude-code", "claude_code", key]),
-      [null, "grok", "grok", "turn_watchdog_inactivity_ms"],
-      [null, "grok", "grok", "turn_watchdog_abort_grace_ms"],
-      [null, "claude-code", "claude_code", "turn_watchdog_inactivity_ms"],
-      [null, "claude-code", "claude_code", "turn_watchdog_abort_grace_ms"],
-      [null, "codex", "codex", "turn_watchdog_inactivity_ms"],
-      [null, "codex", "codex", "turn_watchdog_abort_grace_ms"],
-      [null, "antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
-      [null, "antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
-      [null, "antigravity", "antigravity", "tool_timeout_ms"],
-      [null, "antigravity", "antigravity", "epoch_idle_ms"],
-      [null, "all", null, "permission_timeout_ms"],
-      [null, "codex", "codex", "approval_axis"],
-      ["KAOIRO_RUNNER_SERVER_URL", "runner", null, "server_url"],
-      [null, "runner", null, "log_phoenix_heartbeats"],
+  it("lists the documented keys in table order, each tied to its engine", () => {
+    expect(BEHAVIOUR_ROWS.map((r) => [r.engine, r.block ?? null, r.key])).toEqual([
+      ...FILE_KEYS.map(([key]) => ["claude-code", "claude_code", key]),
+      ["grok", "grok", "turn_watchdog_inactivity_ms"],
+      ["grok", "grok", "turn_watchdog_abort_grace_ms"],
+      ["claude-code", "claude_code", "turn_watchdog_inactivity_ms"],
+      ["claude-code", "claude_code", "turn_watchdog_abort_grace_ms"],
+      ["codex", "codex", "turn_watchdog_inactivity_ms"],
+      ["codex", "codex", "turn_watchdog_abort_grace_ms"],
+      ["antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
+      ["antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],
+      ["antigravity", "antigravity", "tool_timeout_ms"],
+      ["antigravity", "antigravity", "epoch_idle_ms"],
+      ["all", null, "permission_timeout_ms"],
+      ["codex", "codex", "approval_axis"],
+      ["runner", null, "server_url"],
+      ["runner", null, "log_phoenix_heartbeats"],
     ]);
   });
 });

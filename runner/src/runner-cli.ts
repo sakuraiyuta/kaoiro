@@ -24,8 +24,6 @@ import {
   loadBuildInfo,
 } from "./build_info.js";
 import {
-  behaviourWarnings,
-  readSetVariables,
   resolveHeartbeatLogging,
 } from "./behaviour-settings.js";
 import { ClaudeCatalogCache } from "./claude_catalog_cache.js";
@@ -49,7 +47,7 @@ import {
   type AgyExecutableResolution,
 } from "@kaoiro/antigravity";
 import {
-  applyServerUrlOverride,
+  refuseServerUrlOverride,
   buildRegister,
   effectiveCapabilities,
   loadRunnerConfig,
@@ -145,7 +143,6 @@ type RunnerLinkLike = Pick<
 export interface RunnerCliDependencies {
   parseRunnerArgs?: typeof parseRunnerArgs;
   loadRunnerConfig?: typeof loadRunnerConfig;
-  applyServerUrlOverride?: typeof applyServerUrlOverride;
   resolveCodexAuthMode?: typeof resolveCodexAuthMode;
   resolveAgyExecutable?: typeof resolveAgyExecutable;
   resolveAntigravityCatalog?: typeof resolveAntigravityCatalog;
@@ -197,7 +194,6 @@ async function startRunner(
 ): Promise<RunnerCliRuntime | undefined> {
   const parseArgs = dependencies.parseRunnerArgs ?? parseRunnerArgs;
   const loadConfig = dependencies.loadRunnerConfig ?? loadRunnerConfig;
-  const applyOverride = dependencies.applyServerUrlOverride ?? applyServerUrlOverride;
   const resolveCodex = dependencies.resolveCodexAuthMode ?? resolveCodexAuthMode;
   const resolveExecutable = dependencies.resolveAgyExecutable ?? resolveAgyExecutable;
   const probeCatalog = dependencies.resolveAntigravityCatalog ?? resolveAntigravityCatalog;
@@ -224,16 +220,11 @@ async function startRunner(
     return;
   }
   const before = configStamp(configPath);
-  const fileConfig = loadConfig(configPath);
-  const config = applyOverride(fileConfig);
+  const config = loadConfig(configPath);
+  refuseServerUrlOverride(process.env);
   const token = takeRunnerToken(process.env);
   antigravityEnv = takeAntigravityEnv(process.env);
 
-  // issue #469: a deprecated runner variable that is invalid stops the runner
-  // here. The relay holds only the file values (issue #1483).
-  for (const line of behaviourWarnings(fileConfig, readSetVariables(config, process.env))) {
-    process.stderr.write(line);
-  }
   const appliedDelivery = createDeliverySnapshot(config);
   const behaviourRelay = deliveryBehaviourRelay(config, appliedDelivery);
   const heartbeatLogging = resolveHeartbeatLogging(config);

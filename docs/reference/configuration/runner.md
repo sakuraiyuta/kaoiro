@@ -65,8 +65,8 @@ one host with the other.
 
 Set `KAOIRO_RUNNER_TOKEN=<token issued in 1.1>` in `runner.env` (pair it with
 `<host_id>:<token>` in server-side `KAOIRO_RUNNER_TOKENS`) and run `chmod 600`.
-Set `server_url` in `runner.config.json`. The deprecated variable
-`KAOIRO_RUNNER_SERVER_URL` still overrides it (see below).
+Set `server_url` in `runner.config.json`; it is the only connection target
+(see below).
 
 For local launchers, `runner/runner.env` is a separate gitignored file that
 contains only `KAOIRO_RUNNER_TOKEN=<64 lowercase hex>`. `scripts/dev.sh` and
@@ -95,12 +95,14 @@ This stops inheritance and nothing else:
 - A value that a login shell profile or an engine's own configuration exports
   again does not come from the runner, and the runner does not remove it.
 
-The deprecated `KAOIRO_RUNNER_SERVER_URL` overrides `server_url` at startup
-when non-empty and must begin with `ws://` or `wss://`. An invalid override
-fails startup. The runner warns when the variable is set and when it hides a
-different file value. Move the destination into the file and remove the variable
-from `runner.env` before restarting. Wrappers receive the runner's effective
-URL. See [Runner install](../../operations/runner-install.md).
+`KAOIRO_RUNNER_SERVER_URL` is no longer read. When it is set to a non-empty
+value, the runner refuses to start, before it reads its token or connects
+anywhere, with `KAOIRO_RUNNER_SERVER_URL is no longer read; remove it and set
+server_url in runner.config.json`; the value is not printed. The update
+preflight refuses the same way. Remove the line from `runner.env` (or the
+variable from the unit's environment), put the destination in `server_url`
+and restart. Wrappers receive the URL derived from `server_url`. See
+[Runner install](../../operations/runner-install.md).
 
 ## Engine store
 
@@ -220,21 +222,16 @@ runner invocation.
 | `server_url` | string | `ws://` or `wss://` URL | required | the runner |
 | `log_phoenix_heartbeats` | boolean | `true` / `false` | `false` | the runner at startup |
 
-**Deprecated variables.** The variables below still override a setting of the
-runner itself. Each logs a deprecation warning and will be removed in a later
-release. Any other variable named after a key above is no longer read, by the
-runner or by a wrapper, and is ignored even when its value is invalid. The
-wrappers read every behaviour setting from the relayed file values only.
-
-Precedence is variable (when set: not undefined and not the empty string),
-then `runner.config.json`, then the default. At startup, the runner validates
-each set variable. An invalid value (including whitespace alone) stops startup
-and identifies the variable. The runner warns when a variable hides a file
-value.
-
-| Variable | Config key | Precedence |
-| --- | --- | --- |
-| `KAOIRO_RUNNER_SERVER_URL` | `server_url` | variable > file |
+No environment variable overrides these keys. The runner and the wrappers do
+not read these variables and ignore them even when their values are invalid:
+`KAOIRO_CLAUDE_{YIELD_CLAIM_TIMEOUT_MS,PENDING_RECEIPT_ROOT_TIMEOUT_MS,URGENT_OVERTAKE_LIMIT,FOLDS_PER_TURN}`,
+`KAOIRO_{CLAUDE,CODEX,ANTIGRAVITY,GROK}_TURN_WATCHDOG_{INACTIVITY,ABORT_GRACE}_MS`,
+`KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS`, `KAOIRO_ANTIGRAVITY_EPOCH_IDLE_MS`,
+`KAOIRO_WRAPPER_PERMISSION_TIMEOUT_MS`, `KAOIRO_CODEX_APPROVAL_AXIS` and
+`KAOIRO_RUNNER_LOG_PHOENIX_HEARTBEATS`. The one exception is
+`KAOIRO_RUNNER_SERVER_URL`, which stops the start (see above). Muse's
+`KAOIRO_MUSE_TURN_WATCHDOG_*` variables are its only watchdog settings and are
+still read.
 
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
