@@ -886,15 +886,21 @@ let template;
 function fixtureTemplate() {
   if (template === undefined) {
     const dir = mkdtempSync(join(tmpdir(), "kaoiro-deploy-template-"));
-    const source = join(dir, "source");
-    const bare = join(dir, "bare.git");
-    const sha = initRepo(source);
-    // --no-local: a local-path clone hardlinks or copies objects/ as files and
-    // races with a concurrent writer there (git refuses a hardlink whose source
-    // changed); the regular transport reads complete objects only.
-    execFileSync("git", ["clone", "--bare", "--no-local", "-q", source, bare]);
-    execFileSync("git", ["clone", "--no-local", "-q", bare, join(dir, "work")]);
-    template = { dir, sha };
+    try {
+      const source = join(dir, "source");
+      const bare = join(dir, "bare.git");
+      const sha = initRepo(source);
+      // --no-local: a local-path clone hardlinks or copies objects/ as files and
+      // races with a concurrent writer there (git refuses a hardlink whose source
+      // changed); the regular transport reads complete objects only.
+      execFileSync("git", ["clone", "--bare", "--no-local", "-q", source, bare]);
+      execFileSync("git", ["clone", "--no-local", "-q", bare, join(dir, "work")]);
+      template = { dir, sha };
+    } catch (error) {
+      // after() only knows a finished template; never reuse a half-built one.
+      rmSync(dir, { recursive: true, force: true });
+      throw error;
+    }
   }
   return template;
 }
