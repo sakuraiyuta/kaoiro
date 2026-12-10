@@ -12,7 +12,7 @@ kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-ser
 and OpenCode ACP [direct child lifecycle notifications](../engines/opencode-acp.md#child-tasks)
 to `local_agent` task starts and completions.
 
-### Source data (SDK messages)
+## Source data (SDK messages)
 
 They appear in the parent session's `query()` message stream. For details, see
 [agent-sdk-events](../engines/claude-events.md).
@@ -35,7 +35,7 @@ when `task_notification.status` carries a value other than the three known
 ones, also see the addendum to
 [ADR-0047](../../adr/0047-task-envelope-schema.md).
 
-### Dedicated envelope type `task`
+## Dedicated envelope type `task`
 
 Task lifecycle flows through the **dedicated envelope type** `task` (ADR-0019
 F2). The parent's `state_change` remains its own unchanged `KaoiroState`. The

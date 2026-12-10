@@ -215,7 +215,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     if (text === "child retry") {
       batch(status("retry", "created"), status("retry", "failed"),
-        status("retry", "interrupted"));
+        status("retry", "interrupted"), status("failure", "created"),
+        status("failure", "failed"));
       finish(id, "parent survives");
       continue;
     }

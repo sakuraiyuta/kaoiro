@@ -640,12 +640,14 @@ it("keeps a terminal routable across start and terminal send exceptions", async 
   let failedTerminal = false;
   vi.spyOn(ServerLink.prototype, "send").mockImplementation(
     function (this: ServerLink, frame) {
-      if (frame.type === "task" && frame.payload.status === "failed") {
+      if (frame.type === "task" && frame.payload.task_id === "retry" &&
+          frame.payload.status === "failed") {
         failedTerminal = true;
         throw new Error("fixture terminal send failed");
       }
       original.call(this, frame);
-      if (frame.type === "task" && frame.payload.kind === "started") {
+      if (frame.type === "task" && frame.payload.task_id === "retry" &&
+          frame.payload.kind === "started") {
         failedStart = true;
         throw new Error("fixture start send failed after caching");
       }
@@ -655,7 +657,10 @@ it("keeps a terminal routable across start and terminal send exceptions", async 
   await vi.waitFor(() => expect(results(run)).toHaveLength(1));
   expect(failedStart && failedTerminal).toBe(true);
   expect(warn.mock.calls).toEqual([["OpenCode child task publication failed"]]);
-  expect(childPayloads(run).map(p => p.status)).toEqual(["running", "stopped"]);
+  expect(childPayloads(run).map(p => [p.task_id, p.kind, p.status])).toEqual([
+    ["retry", "started", "running"], ["retry", "completed", "stopped"],
+    ["failure", "started", "running"], ["failure", "completed", "failed"],
+  ]);
   expect(results(run)[0]?.payload).toMatchObject({
     text: "parent survives", is_error: false,
   });
