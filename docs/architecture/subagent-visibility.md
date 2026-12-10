@@ -10,9 +10,10 @@ related: [protocol, architecture]
 
 ## Purpose
 
-Codex app-server reports one ring dot per [active direct child](../reference/engines/codex-app-server-events.md#direct-child-tasks).
-Grok reports [observed direct children](../reference/engines/grok-acp.md#capabilities)
-through the same task envelope.
+TaskRing displays one dot per active direct child reported by the Codex,
+Grok, and OpenCode wrappers. See
+[child task envelopes](../reference/protocol/tasks.md) for the observation
+limits of each engine.
 
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they

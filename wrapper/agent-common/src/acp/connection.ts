@@ -15,9 +15,11 @@ type VendorFields<M extends WireMetadata> = Partial<
   Omit<M, keyof WireMetadata>
 >;
 
+export const openCodeChildUpdateMethod = "opencode/session/child_update";
+
 /**
  * An extra notification beyond the ACP client methods. ACP names extension
- * methods with a leading underscore; connectAcp rejects any other name.
+ * methods with a leading underscore. OpenCode has one reserved vendor name.
  */
 export interface AcpNotification<P = unknown> {
   method: string;
@@ -67,6 +69,8 @@ export interface AcpExtension<M extends WireMetadata = WireMetadata> {
    */
   onWriteStart?: (identity: Omit<AcpWriteResult, "ok">) => void;
   notifications?: readonly AcpNotification[];
+  /** Projects one parsed message before ACP dispatch, in wire order. */
+  projectInbound?: (message: acp.AnyMessage) => acp.AnyMessage;
   /**
    * Vendor fields for one parsed JSON-RPC line, merged after `variant`. A
    * throw drops that line's metadata and never interrupts the transport.
@@ -406,7 +410,7 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
   extension: AcpExtension<M> = {},
 ) {
   for (const { method } of extension.notifications ?? []) {
-    if (!method.startsWith("_")) {
+    if (!method.startsWith("_") && method !== openCodeChildUpdateMethod) {
       throw new Error(
         `ACP extension notification "${method}" must start with "_"`,
       );
@@ -436,6 +440,21 @@ export function connectAcp<M extends WireMetadata = WireMetadata>(
         extension.onInboundLine, extension.inboundMessage),
     ),
   );
+  const project = extension.projectInbound;
+  if (project) {
+    stream.readable = stream.readable.pipeThrough(
+      new TransformStream<acp.AnyMessage, acp.AnyMessage>({
+        transform(message, controller) {
+          try {
+            message = project(message);
+          } catch {
+            // Leave ordinary ACP dispatch in service if a projection fails.
+          }
+          controller.enqueue(message);
+        },
+      }),
+    );
+  }
   const app = acp
     .client({ name: "kaoiro" })
     .onNotification(acp.methods.client.session.update, (ctx) =>

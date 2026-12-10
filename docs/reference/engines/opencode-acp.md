@@ -1,7 +1,7 @@
 ---
 title: OpenCode external ACP engine
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-10
 ---
 
 # OpenCode external ACP engine
@@ -120,3 +120,25 @@ of the server connection.
 
 For the release procedure, classify this wrapper and its shared transport
 changes as TL. Engines affected: all. B5: plain shell only.
+
+## Child tasks
+
+The wrapper enables `opencode/child-session-updates` in the ACP initialize
+request. Initialization requires the pinned engine to confirm support with
+boolean `true` before a native session is opened.
+
+OpenCode emits `opencode/session/child_update`. For each observed direct
+child, `created` starts a `local_agent` task. `completed`, `failed` and
+`interrupted` end it as completed, failed and stopped, respectively. The
+native child session ID is the task ID. The wrapper admits at most 64
+starts per native root and 64 active children across the connection.
+
+TaskRing continues to show an active child after the parent responds or is
+interrupted. As a fork starts, the previous root stops admitting children
+and can still report terminals for tracked children. A child whose terminal
+never arrives remains visible until the wrapper disconnects.
+
+Child progress projected onto the parent is delivered through the standard
+ACP update handler until the matching prompt response. Child lifecycle
+notifications are independent of the parent's response and tool status.
+See the [measurement record](../../evidence/opencode/child-session-updates.md).

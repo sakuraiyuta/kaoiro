@@ -8,15 +8,17 @@ related: [protocol]
 
 # Child task envelopes
 
-kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks)
-and Grok [direct child notifications](../engines/grok-acp.md#capabilities) to
-`local_agent` task starts and completions. Each engine's reference describes
-its observation limits.
+Kaoiro maps observed direct children to `local_agent` task starts and
+completions. Each engine's reference describes its observation limits.
 
-### Source data (SDK messages)
+- [Codex app-server assignments](../engines/codex-app-server-events.md#direct-child-tasks)
+- [Grok Build ACP notifications](../engines/grok-acp.md#capabilities)
+- [OpenCode ACP lifecycle notifications](../engines/opencode-acp.md#child-tasks)
 
-They appear in the parent session's `query()` message stream. For details, see
-[agent-sdk-events](../engines/claude-events.md).
+## Source data (SDK messages)
+
+Claude Code emits these SDK messages in the parent session's `query()`
+stream. See [Claude Code SDK events](../engines/claude-events.md).
 
 | Message | type/subtype | Main fields |
 |---|---|---|
@@ -36,7 +38,7 @@ when `task_notification.status` carries a value other than the three known
 ones, also see the addendum to
 [ADR-0047](../../adr/0047-task-envelope-schema.md).
 
-### Dedicated envelope type `task`
+## Dedicated envelope type `task`
 
 Task lifecycle flows through the **dedicated envelope type** `task` (ADR-0019
 F2). The parent's `state_change` remains its own unchanged `KaoiroState`. The

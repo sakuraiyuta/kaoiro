@@ -1,14 +1,17 @@
 import { once } from "node:events";
 import * as acp from "@agentclientprotocol/sdk";
 import {
-  clipText, makeLog, makeResult, makeStateChange,
+  clipText, makeLog, makeResult, makeStateChange, makeTask,
   type EngineAdapter, type Envelope, type KaoiroState,
   type PendingPermissionExt, type ToolDescriptor, type WrapperConfig,
 } from "@kaoiro/agent-common";
 import { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
-import { connectAcp } from "@kaoiro/agent-common/dist/acp/connection.js";
+import {
+  connectAcp, notification, openCodeChildUpdateMethod,
+} from "@kaoiro/agent-common/dist/acp/connection.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { TurnWatchdog, type RecoveryReporter } from "@kaoiro/wrapper-core";
+import { childCapability, OpenCodeChildTasks } from "./child_tasks.js";
 import { OpenCodeProcess } from "./process.js";
 import { verifyExecutable, type Settings } from "./settings.js";
 
@@ -51,6 +54,7 @@ export class OpenCodeHost implements EngineAdapter {
   #confirmed = false;
   #cancelTimer: NodeJS.Timeout | undefined;
   readonly #lifetime = new AbortController();
+  readonly #children: OpenCodeChildTasks;
   readonly #watchdog = new TurnWatchdog({
     settings: { inactivityMs: 30 * 60_000, abortGraceMs: 3_000 },
     onWarning: () => {},
@@ -67,7 +71,12 @@ export class OpenCodeHost implements EngineAdapter {
     failStopUnattributed: () => this.fail("OpenCode lost turn ownership"),
   });
 
-  constructor(private readonly options: Options) {}
+  constructor(private readonly options: Options) {
+    this.#children = new OpenCodeChildTasks(
+      task => makeTask(options.config, this.state, new Date().toISOString(), task),
+      envelope => options.send(envelope),
+    );
+  }
 
   get selection() {
     const { config } = this.options;
@@ -156,6 +165,19 @@ export class OpenCodeHost implements EngineAdapter {
       update: (message) => this.#update(message),
       permission: (request, signal) => this.#permission(request, signal),
       metadata: () => {},
+    }, {
+      notifications: [notification(
+        openCodeChildUpdateMethod, params => params,
+        params => this.#children.observe(params),
+      )],
+      onWrite: () => {},
+      onWriteStart: ({ method, id }) => {
+        const turn = this.#active;
+        if (method === "session/prompt" && turn && !this.closed) {
+          this.#children.promptWritten(id, turn.nativeId);
+        }
+      },
+      projectInbound: message => this.#children.project(message),
     });
     void connection.closed.then(
       () => this.fail("OpenCode ACP connection closed"),
@@ -163,13 +185,16 @@ export class OpenCodeHost implements EngineAdapter {
     );
     const session = new AcpSession(connection);
     this.#session = session;
-    const capabilities = await session.initialize();
+    const capabilities = await session.initialize({ _meta: { [childCapability]: true } });
     if (this.closed) return;
     const agent = capabilities.agentCapabilities;
     if (capabilities.protocolVersion !== 1 ||
         agent?.mcpCapabilities?.http !== true ||
         !agent.sessionCapabilities?.fork || !agent.sessionCapabilities.delete) {
       throw new Error("OpenCode requires ACP v1, HTTP MCP, fork and delete");
+    }
+    if (agent._meta?.[childCapability] !== true) {
+      throw new Error("OpenCode requires ACP child session updates");
     }
     await session.newSession(cwd, [toolHost.mcpServer()]);
     if (this.closed) return;
@@ -183,6 +208,7 @@ export class OpenCodeHost implements EngineAdapter {
     await toolHost.listed(30_000);
     if (this.closed) return;
     this.#model = selected;
+    this.#children.bind(session.sessionId);
   }
 
   async #checkModel(session: AcpSession, selected: string, set: boolean) {
@@ -197,6 +223,7 @@ export class OpenCodeHost implements EngineAdapter {
   }
 
   async #fork(session: AcpSession, predecessor: string): Promise<string> {
+    this.#children.bind();
     const timer = setTimeout(
       () => this.fail("OpenCode session handoff timed out"), 30_000,
     );
@@ -226,6 +253,7 @@ export class OpenCodeHost implements EngineAdapter {
       );
       this.#lifetime.signal.throwIfAborted();
       this.#nativeIds.add(id);
+      this.#children.bind(id);
       this.#confirmed = true;
       return id;
     } catch {
@@ -401,6 +429,7 @@ export class OpenCodeHost implements EngineAdapter {
 
   close(): void {
     if (this.closed) return;
+    this.#children.close();
     this.#lifetime.abort();
     this.#active?.controller.abort();
     this.#watchdog.end(this.#active?.token);

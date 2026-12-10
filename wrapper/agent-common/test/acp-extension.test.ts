@@ -122,6 +122,43 @@ describe("connectAcp with an extension", () => {
   });
 });
 
+it("starts without advertising vendor capabilities by default", async () => {
+  const { child, emit, stdin, end } = fakeChild();
+  const connection = connectAcp(child, handlers());
+  const request = new Promise<Record<string, unknown>>(resolve => {
+    stdin.once("data", data => resolve(JSON.parse(data.toString())));
+  });
+  const session = new AcpSession(connection);
+  const initializing = session.initialize();
+  try {
+    const line = await request;
+    emit({ id: line.id, result: { protocolVersion: 1 } });
+    await initializing;
+    expect(line.method).toBe("initialize");
+    expect(line.params).toHaveProperty("clientCapabilities", {});
+  } finally {
+    connection.close();
+    end();
+  }
+});
+
+it("passes the original notification if the projection throws", async () => {
+  const { child, emit, end } = fakeChild();
+  const h = handlers();
+  const connection = connectAcp(child, h, {
+    projectInbound: () => { throw new Error("projection failed"); },
+  });
+  try {
+    emit(sessionUpdate);
+    await vi.waitFor(() => expect(h.update.mock.calls).toEqual([
+      [sessionUpdate.params],
+    ]));
+  } finally {
+    connection.close();
+    end();
+  }
+});
+
 describe("connectAcp inbound line summary", () => {
   const line = (message: object) =>
     JSON.stringify({ jsonrpc: "2.0", ...message });
