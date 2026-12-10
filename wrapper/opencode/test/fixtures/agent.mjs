@@ -183,10 +183,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     if (text === "child lifecycle" || text === "child cancel") {
       batch(status("early", "completed"),
-        status("early", "created", "wrong"),
-        status("early", "created", sid, { parentSessionId: "wrong" }),
-        status("early", "created", sid, { depth: 2 }),
-        status("early", "created", sid, { depth: 2, parentSessionId: "sub" }),
+        status("unrelated-root", "created", "wrong"),
+        status("wrong-parent", "created", sid, { parentSessionId: "wrong" }),
+        status("bad-depth", "created", sid, { depth: 2 }),
+        status("grandchild", "created", sid, { depth: 2, parentSessionId: "sub" }),
         status(sid, "created"), status("", "created"),
         status("tasklist", "created"), status("early", "running"),
         child("ignored", { type: "update", status: "created" }),
