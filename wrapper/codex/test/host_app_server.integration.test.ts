@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -15,6 +16,7 @@ type Request = { model: string; reasoning: { effort: string }; input: Array<{ ty
 // Real CLI startup can make outward update requests. Analytics/plugins are off;
 // model/auth use loopback, and the Phoenix peer is a test wire fixture, not Phoenix.
 it.each([null, "low"])("runs the default app backend through real ServerLink sync/rejoin, queued turns, policy, images, rollback and MCP interrupt (initial override=%s)", async initialOverride => {
+  requireBuiltRunner();
   const home = await mkdtemp(join(tmpdir(), "fuji-348-host-live-")), codexHome = join(home, ".codex");await mkdir(codexHome);
   // Image sweeping is keyed by agent ID across processes, not isolated HOME.
   const agentId = `live-host-${randomUUID()}`;

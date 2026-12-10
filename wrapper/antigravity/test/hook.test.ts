@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type Socket } from "node:net";
@@ -35,6 +36,7 @@ describe("hook gate client", () => {
   });
 
   it("a malformed answer through the kaoiro wrapper antigravity hook path prints {} for Stop and exits", async () => {
+    requireBuiltRunner();
     await withServer((socket) => socket.end("not-json\n"), async (path) => {
       const child = spawn(process.execPath, [kaoiroPath, "wrapper", "antigravity", "hook"], {
         env: { ...process.env, CODEX_HOME: undefined, KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },
@@ -95,6 +97,7 @@ describe("hook gate client", () => {
   const stopPayload = { hookEventName: "Stop", conversationId: "s", terminationReason: "NO_TOOL_CALL", fullyIdle: false };
 
   it("a Stop hook prints the gate's continue, and {} for stop, a missing gate or a broken answer", async () => {
+    requireBuiltRunner();
     await withServer((socket) => socket.end(`${JSON.stringify({ decision: "continue", reason: "wait" })}\n`), async (path) => {
       expect(await runHook({ KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" }, stopPayload))
         .toEqual({ decision: "continue", reason: "wait" });
@@ -109,6 +112,7 @@ describe("hook gate client", () => {
   });
 
   it("a hook of any other event is denied without asking the gate", async () => {
+    requireBuiltRunner();
     let asked = 0;
     await withServer((socket) => { asked += 1; socket.end(`${JSON.stringify({ decision: "allow" })}\n`); }, async (path) => {
       for (const env of [{ KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" }, {}]) {
@@ -120,6 +124,7 @@ describe("hook gate client", () => {
   });
 
   it.each(["0", "-5", "abc", ""])("a gate deadline of %j is not configured: a Stop hook prints {}", async (deadline) => {
+    requireBuiltRunner();
     await withServer((socket) => socket.end(`${JSON.stringify({ decision: "continue", reason: "wait" })}\n`), async (path) => {
       const env = { KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: deadline };
       expect(await runHook(env, stopPayload)).toEqual({});
@@ -127,6 +132,7 @@ describe("hook gate client", () => {
   });
 
   it.each([["null"], ["5"], ["[]"], ['"text"']])("a payload %s that is not an object is denied as malformed", async (payload) => {
+    requireBuiltRunner();
     await withServer((socket) => socket.end(`${JSON.stringify({ decision: "allow" })}\n`), async (path) => {
       const child = spawn(process.execPath, [kaoiroPath, "wrapper", "antigravity", "hook"], {
         env: { ...process.env, CODEX_HOME: undefined, KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },
@@ -142,6 +148,7 @@ describe("hook gate client", () => {
   });
 
   it("a payload that is not JSON gives exactly one deny line", async () => {
+    requireBuiltRunner();
     await withServer((socket) => socket.end(`${JSON.stringify({ decision: "allow" })}\n`), async (path) => {
       const child = spawn(process.execPath, [kaoiroPath, "wrapper", "antigravity", "hook"], {
         env: { ...process.env, CODEX_HOME: undefined, KAOIRO_GATE_SOCKET: path, KAOIRO_GATE_NONCE: "nonce", KAOIRO_GATE_DEADLINE_MS: "500" },

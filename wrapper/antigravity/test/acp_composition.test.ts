@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,6 +256,7 @@ describe("Antigravity over ACP through the production CLI", () => {
   });
 
   it("keeps the prompt open through the real Stop hook while agy reports background work", async () => {
+    requireBuiltRunner();
     const item = await start({}, {}, true);
     item.options.onInstruction("HOLDSTOP");
     await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));

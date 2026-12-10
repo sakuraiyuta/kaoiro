@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { spawn } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,6 +12,7 @@ import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.
 // The built CLI and pinned app-server use their default constructors. The
 // external provider/wire are scripted; the RPC observer forwards unchanged.
 it.each(["operator", "peer"] as const)("enforces policy for %s at native CLI composition", async source => {
+  requireBuiltRunner();
   const root = await mkdtemp(join(tmpdir(), "fuji560-codex-native-"));
   const requests: any[] = [];
   const trace: Array<{ event: string; revision?: number; text?: string }> = [];

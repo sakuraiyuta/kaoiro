@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.
 
 // Only the external peers are scripted; the production CLI factories are used.
 it.each([undefined, "app-server"] as const)("runs the %s production factories against a local provider", async backend => {
+  requireBuiltRunner();
   const hosts = vi.spyOn(CodexHost.prototype, "run");
   const home = await mkdtemp(join(homedir(), "niko-539-cli-native-"));
   const nonce = `native-${randomUUID()}`;

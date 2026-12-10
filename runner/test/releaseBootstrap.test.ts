@@ -60,7 +60,7 @@ const configDirViaShell = (
     KAOIRO_RUNNER_DIR: undefined,
     KAOIRO_UNAME: undefined,
     ...env,
-  });
+  }, "kaoiro_config_dir");
 
 describe("kaoiro-runner-bootstrap.sh (issue #314)", () => {
   let dir: string;
@@ -169,6 +169,32 @@ describe("kaoiro-runner-bootstrap.sh (issue #314)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("bounds a deploy script even while its child holds stdio open", async () => {
+    const request = join(dir, "ping");
+    const reply = join(dir, "pong");
+    const grandchild = `
+      const fs = require("node:fs");
+      setTimeout(() => process.exit(0), 80_000);
+      setInterval(() => {
+        if (fs.existsSync(process.argv[1])) {
+          fs.writeFileSync(process.argv[2], "alive");
+          process.exit(0);
+        }
+      }, 20);
+    `;
+    const parent = `
+      require("node:child_process").spawn(process.execPath,
+        ["-e", ...process.argv.slice(1)], { stdio: "inherit" });
+      process.on("SIGTERM", () => {});
+    `;
+    expect(() => runScript(process.execPath,
+      ["-e", parent, grandchild, request, reply], {}, "inherited stdio"))
+      .toThrow("Timed out running inherited stdio after 60000 ms");
+    writeFileSync(request, "");
+    await vi.waitFor(() => expect(existsSync(reply)).toBe(true),
+      { timeout: 10_000 });
+  }, 90_000);
+
   describe("順序と正常系(config 既存 = wizard スキップ)", () => {
     it("refuses a candidate without an engines script before switching", () => {
       writeConfig();
@@ -204,11 +230,22 @@ describe("kaoiro-runner-bootstrap.sh (issue #314)", () => {
           fs.renameSync(pending, portFile);
         });
       `, tgz, portFile], { stdio: "ignore" });
+      let launchError: Error | undefined;
+      server.once("error", error => { launchError = error; });
+      const ended = () =>
+        server.exitCode !== null || server.signalCode !== null;
+      let bodyFailure: { error: unknown } | undefined;
       try {
         await vi.waitFor(() => {
-          expect(existsSync(portFile), "Registry helper did not publish its port")
+          expect(launchError !== undefined || ended() || existsSync(portFile),
+            "Registry helper did not publish its port")
             .toBe(true);
         }, { interval: 20, timeout: helperWaitMs });
+        if (launchError) throw launchError;
+        if (ended() && !existsSync(portFile)) {
+          throw new Error("Registry helper exited before publishing its port: " +
+            (server.exitCode ?? server.signalCode));
+        }
         const portText = readFileSync(portFile, "utf8");
         expect(portText, "Registry helper published an invalid port")
           .toMatch(/^[0-9]{1,5}$/);
@@ -244,18 +281,37 @@ await import("./cli.js");
           expect(result.stderr).toContain("Engine integrity mismatch");
           expect(existsSync(join(root, "current"))).toBe(false);
         }
+      } catch (error) {
+        bodyFailure = { error };
+        throw error;
       } finally {
-        if (server.exitCode === null && server.signalCode === null) {
-          server.kill("SIGTERM");
-          await vi.waitFor(() => {
-            expect(
-              server.exitCode !== null || server.signalCode !== null,
-              "Registry helper did not exit after SIGTERM",
-            ).toBe(true);
-          }, { interval: 20, timeout: helperWaitMs });
+        try {
+          await stopHelper();
+        } catch (cleanup) {
+          if (!bodyFailure) throw cleanup;
+          throw new AggregateError([bodyFailure.error, cleanup],
+            `Bootstrap failed: ${bodyFailure.error}; cleanup: ${cleanup}`);
         }
       }
-    }, 90_000);
+
+      async function stopHelper() {
+        if (server.pid === undefined || ended()) return;
+        server.kill("SIGTERM");
+        try {
+          await vi.waitFor(() => {
+            expect(ended(), "Registry helper did not exit after SIGTERM")
+              .toBe(true);
+          }, { interval: 20, timeout: helperWaitMs });
+        } catch (timeout) {
+          server.kill("SIGKILL");
+          await vi.waitFor(() => {
+            expect(ended(), "Registry helper did not exit after SIGKILL (10s)")
+              .toBe(true);
+          }, { interval: 20, timeout: 10_000 });
+          throw timeout;
+        }
+      }
+    }, 150_000);
 
     it("install → switch → unit 配置 → enable --now まで一気通貫で完了する", () => {
       writeConfig();

@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer } from "node:http";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
@@ -15,6 +16,7 @@ import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.
 const execFileAsync = promisify(execFile);
 
 it.each([undefined, "app-server"] as const)("marks native %s shells with inherit-none across cold resumes", async backend => {
+  requireBuiltRunner();
   const root = await mkdtemp(join(homedir(), ".fuji659-codex-"));
   const requests: Array<Record<string, unknown>> = [];
   const wire = await phoenixLoopback();

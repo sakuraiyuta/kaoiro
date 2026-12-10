@@ -118,6 +118,7 @@ export function runScript(
   script: string,
   args: string[],
   env: Record<string, string | undefined> = {},
+  label = script,
 ): RunResult {
   const merged: Record<string, string> = {};
   for (const [key, value] of Object.entries({
@@ -126,7 +127,13 @@ export function runScript(
     if (value !== undefined) merged[key] = value;
   }
   if (env.CODEX_HOME === undefined) delete merged.CODEX_HOME;
-  const result = spawnSync(script, args, { encoding: "utf8", env: merged });
+  const timeout = 60_000;
+  const result = spawnSync(script, args, {
+    encoding: "utf8", env: merged, timeout, killSignal: "SIGKILL",
+  });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+    throw new Error(`Timed out running ${label} after ${timeout} ms`);
+  }
   if (result.error !== undefined) throw result.error;
   return {
     status: result.status,

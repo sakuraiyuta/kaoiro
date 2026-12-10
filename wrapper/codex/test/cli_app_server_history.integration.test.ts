@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { MAX_HISTORY } from "../src/history.js";
 // The default pinned CLI may contact update services at startup. Local model
 // and auth are sufficient; analytics and external plugin clones are disabled.
 it("wires full and tail history through the CLI, default Host session and real ServerLink across reconnect", async () => {
+  requireBuiltRunner();
   const home = await mkdtemp(join(tmpdir(), "fuji-348-history-"));
   let calls = 0;
   let release!: () => void;

@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
@@ -51,6 +52,7 @@ it("notification diagnostics tolerate an output failure", () => {
 // Only external provider/Phoenix services are fixtures; native text is never injected.
 it.each(["completion-response", "event-inform", "setting-absent", "gate-absent", "bash-idle", "monitor-fold", "bash-long-label", "monitor-long-label", "bash-time-limit"] as const)(
   "native Monitor advice: %s", async mode => {
+    requireBuiltRunner();
     const sdkPath = dirname(createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk"));
     const sdk = JSON.parse(await readFile(join(sdkPath, "package.json"), "utf8"));
     const advice = monitorNotifications[0]!.advice;

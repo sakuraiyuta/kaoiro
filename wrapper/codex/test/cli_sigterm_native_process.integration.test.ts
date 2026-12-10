@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 // Exercise native child and sandboxed descendant teardown through the CLI
 // signal listener; a resolved host promise alone cannot establish cleanup.
 import { createServer } from "node:http";
@@ -382,6 +383,7 @@ async function waitFor(
 it.skipIf(!isLinux).each(["app-server"] as const)(
   "%s: SIGTERM triggers close() -> the real Codex child and its sandboxed grandchild both terminate (issue #391 M1/S2, Linux-only)",
   async (backend) => {
+    requireBuiltRunner();
     const home = await mkdtemp(join(tmpdir(), "ao391-cli-exec-sigterm-"));
     const wire = await phoenixLoopback();
     let turnCount = 0;
