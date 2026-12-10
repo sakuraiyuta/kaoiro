@@ -8,14 +8,17 @@ related: [protocol]
 
 # Child task envelopes
 
-kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks)
-and OpenCode ACP [direct child lifecycle notifications](../engines/opencode-acp.md#child-tasks)
-to `local_agent` task starts and completions.
+Kaoiro maps observed direct children to `local_agent` task starts and
+completions. Each engine's reference describes its observation limits.
+
+- [Codex app-server assignments](../engines/codex-app-server-events.md#direct-child-tasks)
+- [Grok Build ACP notifications](../engines/grok-acp.md#capabilities)
+- [OpenCode ACP lifecycle notifications](../engines/opencode-acp.md#child-tasks)
 
 ## Source data (SDK messages)
 
-They appear in the parent session's `query()` message stream. For details, see
-[agent-sdk-events](../engines/claude-events.md).
+Claude Code emits these SDK messages in the parent session's `query()`
+stream. See [Claude Code SDK events](../engines/claude-events.md).
 
 | Message | type/subtype | Main fields |
 |---|---|---|

@@ -21,6 +21,7 @@ import {
   makeInstructionRejected,
   makeLog,
   makeResult,
+  makeTask,
   permissionSyncFailure,
   makeStateChange,
   stepState,
@@ -55,6 +56,7 @@ import {
   updatePromptId,
 } from "./grok/events.js";
 import { PromptOwnership } from "./grok/ownership.js";
+import { SubagentObserver } from "./grok/subagent_observer.js";
 import {
   grokExtension,
   grokKillTask,
@@ -180,6 +182,7 @@ interface Generation {
   heldDropped: number;
   models: GrokModel[];
   rateLimitsReader: GrokRateLimitReader;
+  subagents: SubagentObserver;
 }
 class SwitchTimeout extends Error {
   constructor() { super("grok configuration request timed out"); }
@@ -643,12 +646,13 @@ export class GrokHost implements EngineAdapter {
           else if (generation?.role === "loading") this.#hold(generation, metadata);
         },
       }, grokExtension(
-        (notification) => { if (generation?.role === "current") this.#vendor(notification); },
+        (notification) => { if (generation?.role === "current") this.#vendor(notification, generation); },
         (params) => { if (generation?.role === "current") this.#queueChanged(params); },
         (params) => { if (generation?.role === "current") this.#taskBackgrounded(params); },
       ));
       generation = { role: "loading", process: childProcess, session: new AcpSession(connection), toolHost,
         profile, policy, failed, fail, held: [], heldDropped: 0, models: [],
+        subagents: new SubagentObserver(),
         rateLimitsReader: new GrokRateLimitReader({
           request: (cancellationSignal) => connection.agent.request(
             "_x.ai/billing", {}, { cancellationSignal },
@@ -1239,7 +1243,16 @@ export class GrokHost implements EngineAdapter {
       }
     }
   }
-  #vendor(notification: Record<string, unknown>) {
+  #vendor(notification: Record<string, unknown>, generation: Generation) {
+    try {
+      generation.subagents.observe(notification, this.#sessionId, (payload) => {
+        this.#options.send(makeTask(this.#options.config, this.state,
+          new Date().toISOString(), payload));
+      });
+    } catch {
+      try { writeRedactedStderr("[kaoiro] grok subagent observation failed\n"); }
+      catch { /* Observation must not change the parent turn. */ }
+    }
     for (const note of imageDroppedNotes(notification, this.#sessionId))
       this.#systemLog(`Grok: ${note}`);
     const completion = turnCompletion(notification, this.#sessionId);

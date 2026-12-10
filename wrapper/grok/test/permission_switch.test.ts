@@ -410,6 +410,18 @@ describe("permission switch at the queued head boundary", () => {
 });
 
 describe("lane cancellation and failure boundaries", () => {
+  it("does not synthesize a child finish when the successor fails to load", async () => {
+    let host: GrokHost | undefined;
+    const startedHost = await started({ onLaneStep: step => {
+      if (host && step === "load") throw new Error("test load failure");
+    } });
+    host = startedHost.host;
+    await host.send("subagent-start");
+    await host.setPermission(choose(1));
+    await expect(host.send("next")).rejects.toThrow("permission_gate_blocked");
+    expect(startedHost.envelopes.filter(e => e.type === "task")
+      .map(e => e.payload.kind)).toEqual(["started"]);
+  });
   it("omits the wire step when stopping fails before retirement", async () => {
     let armed = false;
     const { host, events, envelopes } = await started({ onLaneStep: step => {
@@ -668,6 +680,8 @@ it.each(["loading", "current"])("ignores a retired connection's delayed callback
   const startedHost = await started({ decidePermission: decide, onMetadata: value => metadata.push(value),
     onLaneStep: step => { if (host && phase === "loading" && step === "load") releaseClosed(); } });
   host = startedHost.host;
+  await host.send("subagent-start");
+  expect(startedHost.envelopes.filter(e => e.type === "task")).toHaveLength(1);
   await host.setPermission(choose(1)); await host.send("new-generation");
   if (phase === "current") releaseClosed();
   await new Promise(resolve => setImmediate(resolve));
@@ -682,12 +696,15 @@ it.each(["loading", "current"])("ignores a retired connection's delayed callback
   callbacks.metadata({ direction: "in", method: "retired-marker" });
   first![2]?.notifications?.[0]?.handle({ sessionId: "fixture-session", update: {
     sessionUpdate: "turn_completed", prompt_id: "retired-only" } });
+  const recorded = JSON.parse(readFileSync(new URL("./fixtures/subagent-observed.json", import.meta.url), "utf8"));
+  first![2]?.notifications?.[0]?.handle({ ...recorded.parallel[2], sessionId: "fixture-session" });
   const response = await callbacks.permission({ sessionId: "fixture-session",
     toolCall: { toolCallId: "retired", title: "retired" }, options: [] }, new AbortController().signal);
   expect(response.outcome.outcome).toBe("cancelled");
   expect(completions).not.toHaveBeenCalled();
   expect(decide).not.toHaveBeenCalled();
   expect(startedHost.envelopes.length).toBe(before);
+  expect(startedHost.envelopes.filter(e => e.type === "task")).toHaveLength(1);
   expect(JSON.stringify(metadata)).not.toContain("retired-marker");
   await host.interrupt(); await turn;
   await host.send("still-open");

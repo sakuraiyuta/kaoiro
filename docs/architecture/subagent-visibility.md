@@ -10,10 +10,10 @@ related: [protocol, architecture]
 
 ## Purpose
 
-Codex app-server reports one ring dot per [active direct child](../reference/engines/codex-app-server-events.md#direct-child-tasks).
-
-OpenCode reports one ring dot per
-[observed direct child](../reference/engines/opencode-acp.md#child-tasks).
+TaskRing displays one dot per active direct child reported by the Codex,
+Grok, and OpenCode wrappers. See
+[child task envelopes](../reference/protocol/tasks.md) for the observation
+limits of each engine.
 
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they
@@ -45,7 +45,7 @@ These are separate from the global `plans/` roadmap phase numbers (numbering:
 
 Measurement: [Subagent workflow detection evidence](../evidence/claude/subagent-workflow-detection.md).
 
-**Policy (the root=1 compromise)**: children inside workflows are not
+**Claude policy (the root=1 compromise)**: children inside workflows are not
 “unobservable”; they are observable in an undocumented progress field but are
 intentionally excluded from kaoiro's stable task-event source of truth. The
 overhead ring (TaskRing) has one dot per root task and does not distinguish the

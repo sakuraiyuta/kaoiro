@@ -1,0 +1,96 @@
+{
+  "parallel": [
+    {
+      "sessionId": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+      "update": {
+        "sessionUpdate": "subagent_spawned",
+        "subagent_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+        "attempt_id": "at1.115d172151a541abac53d9ad8a6f0e3a",
+        "parent_session_id": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+        "child_session_id": "01a25fb4-6086-7352-9d67-6455374b68b0"
+      }
+    },
+    {
+      "sessionId": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+      "update": {
+        "sessionUpdate": "subagent_spawned",
+        "subagent_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9",
+        "attempt_id": "at1.3fb5d757386c4dbab68d9d18370e396e",
+        "parent_session_id": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+        "child_session_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9"
+      }
+    },
+    {
+      "sessionId": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+      "update": {
+        "sessionUpdate": "subagent_finished",
+        "subagent_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+        "attempt_id": "at1.115d172151a541abac53d9ad8a6f0e3a",
+        "child_session_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+        "status": "completed",
+        "will_wake": true
+      }
+    },
+    {
+      "sessionId": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+      "update": {
+        "sessionUpdate": "subagent_finished",
+        "subagent_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9",
+        "attempt_id": "at1.3fb5d757386c4dbab68d9d18370e396e",
+        "child_session_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9",
+        "status": "completed",
+        "will_wake": true
+      }
+    }
+  ],
+  "final-sleep": [
+    {
+      "sessionId": "01a25fb8-f902-7de1-83f4-bad4f2f01d59",
+      "update": {
+        "sessionUpdate": "subagent_spawned",
+        "subagent_id": "01a25fb9-b8bf-7561-9b30-867011fc5a75",
+        "attempt_id": "at1.8f0cc411e46f49b28cef01fb1737ba0e",
+        "parent_session_id": "01a25fb8-f902-7de1-83f4-bad4f2f01d59",
+        "child_session_id": "01a25fb9-b8bf-7561-9b30-867011fc5a75"
+      }
+    },
+    {
+      "sessionId": "01a25fb8-f902-7de1-83f4-bad4f2f01d59",
+      "update": {
+        "sessionUpdate": "subagent_finished",
+        "subagent_id": "01a25fb9-b8bf-7561-9b30-867011fc5a75",
+        "attempt_id": "at1.8f0cc411e46f49b28cef01fb1737ba0e",
+        "child_session_id": "01a25fb9-b8bf-7561-9b30-867011fc5a75",
+        "status": "cancelled",
+        "will_wake": false
+      }
+    }
+  ],
+  "negative": [
+    {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call-5fee434a-4fcc-4c6c-9740-914225152f41-0",
+      "title": "spawn_subagent"
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call-5fee434a-4fcc-4c6c-9740-914225152f41-0",
+      "title": "probe child",
+      "kind": "other"
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call-5fee434a-4fcc-4c6c-9740-914225152f41-0",
+      "status": "failed"
+    }
+  ],
+  "progress": {
+    "sessionId": "01a25fb4-30c1-7221-99be-17a4c4d70aa9",
+    "update": {
+      "sessionUpdate": "subagent_progress",
+      "subagent_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+      "attempt_id": "at1.115d172151a541abac53d9ad8a6f0e3a",
+      "child_session_id": "01a25fb4-6086-7352-9d67-6455374b68b0"
+    }
+  }
+}

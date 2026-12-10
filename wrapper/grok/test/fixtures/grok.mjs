@@ -484,6 +484,27 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           finish(msg.id, "", "end_turn", undefined, true);
           break;
         }
+        if (text === "subagent-disabled") {
+          const fixture = JSON.parse(readFileSync(new URL("./subagent-observed.json", import.meta.url), "utf8"));
+          for (const note of fixture.negative) update(note);
+          finish(msg.id, text);
+          break;
+        }
+        if (["subagent-start", "subagent-start-2", "subagent-hold",
+          "subagent-finish", "subagent-finish-2"].includes(text)) {
+          const fixture = JSON.parse(readFileSync(new URL("./subagent-observed.json", import.meta.url), "utf8"));
+          const index = text === "subagent-start-2" ? 1 : text === "subagent-finish" ? 2 :
+            text === "subagent-finish-2" ? 3 : 0;
+          const note = fixture.parallel[index];
+          note.sessionId = sid;
+          if (note.update.parent_session_id) note.update.parent_session_id = sid;
+          notification("_x.ai/session_notification", note);
+          if (text === "subagent-hold") {
+            update({ sessionUpdate: "tool_call", toolCallId: "subagent-call",
+              title: "spawn_subagent", status: "in_progress", kind: "execute" });
+          } else finish(msg.id, text);
+          break;
+        }
         // A prompt at the size limit is answered without repeating it.
         if (text.startsWith("cap:")) {
           finish(msg.id, "cap accepted");

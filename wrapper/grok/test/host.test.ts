@@ -18,6 +18,8 @@ import { GrokHost, type GrokHostOptions } from "../src/host.js";
 import { readPidMarker } from "../../core/test/pid_marker.js";
 import { GrokProcess } from "../src/grok/process.js";
 import * as events from "../src/grok/events.js";
+import * as usage from "../src/grok/usage.js";
+import { SubagentObserver } from "../src/grok/subagent_observer.js";
 import type { GrokWireMetadata } from "../src/grok/wire.js";
 const executable = fileURLToPath(
   new URL("./fixtures/grok.mjs", import.meta.url),
@@ -71,6 +73,111 @@ const pendingQuestion: PendingQuestionExt = {
     { label: "No", description: "Stop" },
   ] }],
 };
+
+describe("subagent notifications", () => {
+  it("keeps the child after the parent ends and closes it on its own finish", async () => {
+    const { host, envelopes } = await started();
+    await host.send("subagent-start");
+    let tasks = envelopes.filter(e => e.type === "task");
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]!.payload).toMatchObject({ kind: "started", status: "running",
+      task_type: "local_agent", agent_id: config.agent_id });
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload.is_error).toBe(false);
+    await host.send("subagent-finish");
+    tasks = envelopes.filter(e => e.type === "task");
+    expect(tasks).toHaveLength(2);
+    expect(tasks[1]!.payload).toMatchObject({ kind: "completed", status: "completed",
+      task_id: tasks[0]!.payload.task_id });
+  });
+
+  it("contains observer exceptions and keeps the parent turn working", async () => {
+    const observe = SubagentObserver.prototype.observe;
+    const spy = vi.spyOn(SubagentObserver.prototype, "observe").mockImplementation(function (
+      this: SubagentObserver, note, parent, send,
+    ) {
+      const update = note.update as { sessionUpdate?: string } | undefined;
+      if (["subagent_spawned", "turn_completed", "response_completed", "model_changed"]
+        .includes(update?.sessionUpdate ?? "")) throw new Error("observer failure");
+      return observe.call(this, note, parent, send);
+    });
+    const selection = vi.spyOn(usage, "reportedSelection");
+    const { host, envelopes } = await started();
+    await host.send("subagent-start");
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "subagent-start", is_error: false });
+    expect(host.statusExtSnapshot()).toHaveProperty("context.used_tokens", 1110);
+    await host.send("rogue-model-changed");
+    expect(selection.mock.calls.some(([note]) =>
+      (note.update as { sessionUpdate?: string } | undefined)?.sessionUpdate === "model_changed"))
+      .toBe(true);
+    await host.send("after-failure");
+    expect(spy).toHaveBeenCalled();
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "after-failure", is_error: false });
+  });
+
+  it("keeps the parent working when observation and its diagnostic both throw", async () => {
+    const { host, envelopes } = await started();
+    const observe = SubagentObserver.prototype.observe;
+    vi.spyOn(SubagentObserver.prototype, "observe").mockImplementation(function (
+      this: SubagentObserver, note, parent, send,
+    ) {
+      if ((note.update as { sessionUpdate?: string } | undefined)?.sessionUpdate ===
+          "subagent_spawned") throw new Error("observer failure");
+      return observe.call(this, note, parent, send);
+    });
+    const write = process.stderr.write.bind(process.stderr);
+    let failures = 0;
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      if (String(chunk).includes("grok subagent observation failed")) {
+        failures += 1;
+        throw new Error("diagnostic failure");
+      }
+      return write(chunk);
+    }) as typeof process.stderr.write);
+    await host.send("subagent-start");
+    expect(failures).toBe(1);
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "subagent-start", is_error: false });
+    await host.send("after-failure");
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "after-failure", is_error: false });
+  });
+
+  it("does not end a child merely because its parent was interrupted", async () => {
+    const { host, envelopes } = await started();
+    const turn = host.send("subagent-hold");
+    await vi.waitFor(() => expect(host.state).toBe("tool_running"));
+    expect(envelopes.filter(e => e.type === "task")).toHaveLength(1);
+    await host.interrupt();
+    await turn;
+    expect(envelopes.filter(e => e.type === "task")).toHaveLength(1);
+    await host.send("subagent-finish");
+    expect(envelopes.filter(e => e.type === "task").map(e => e.payload.kind))
+      .toEqual(["started", "completed"]);
+  });
+
+  it("does not infer a child from the observed failed spawn call", async () => {
+    const { host, envelopes } = await started();
+    await host.send("subagent-disabled");
+    expect(envelopes.some(e => e.type === "task")).toBe(false);
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload.is_error).toBe(false);
+  });
+
+  it("keeps a child through a self-started turn and does not end it on close", async () => {
+    const { host, envelopes } = await started();
+    await host.send("subagent-start");
+    await host.send("arm-foreign");
+    await vi.waitFor(() => expect(envelopes.some(e => e.type === "log" &&
+      e.payload.text === "Grok's own turn ended")).toBe(true), { timeout: 10_000 });
+    expect(envelopes.filter(e => e.type === "task").map(e => e.payload.kind))
+      .toEqual(["started"]);
+    host.close();
+    await host.closed;
+    expect(envelopes.filter(e => e.type === "task").map(e => e.payload.kind))
+      .toEqual(["started"]);
+  });
+});
 async function waitForHeldChunks(received: { mock: { calls: [SessionNotification][] } }) {
   await vi.waitFor(() => expect(received.mock.calls.filter(([notification]) =>
     notification.update.sessionUpdate === "agent_message_chunk")).toHaveLength(3));
