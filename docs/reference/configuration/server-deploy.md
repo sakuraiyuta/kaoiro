@@ -79,7 +79,7 @@ in the order they occur:
 | `preflight` | The container was confirmed running; nothing else touched yet |
 | `old_image_saved` | Old image retagged (`kaoiro-server:rollback-<sha>`) and verified by read-back |
 | `build_prepared` | Target image built (`kaoiro-server:<target-sha>`) |
-| `env_consistency_checked` | The #220 persistence-path check ran (or was recorded as skipped, pre-#310) |
+| `env_consistency_checked` | The v2 persistence-path check passed |
 | `maintenance_gate_passed` | The operator approved the stop window (`--maintenance-approved`) |
 | `stopping` | About to run `docker compose stop` (checkpoint before the risky step) |
 | `stopped` | Stop completed; exit code and OOM-killed recorded |

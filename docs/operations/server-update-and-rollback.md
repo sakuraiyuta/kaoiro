@@ -381,25 +381,9 @@ docker run --rm --entrypoint /app/bin/kaoiro_server <image_id> eval \
 exactly the keys `store` (string), `env` (the persistence-path env var name),
 `default_file` (the bare filename under the fallback dir), and `default_path`
 (the ABSOLUTE path `runtime.exs`'s own fallback resolves to when `env` is
-unset — A-MF-2 below). issue #322 M5: module presence is decided FIRST, by
-the beam-file check above, never by the eval call's own exit code — `eval`
-can fail for several DISTINCT reasons its exit code cannot tell apart: a
-pre-#310 image (before `config/runtime.exs` relaxed its required-variable
-raises for `RELEASE_COMMAND=="eval"`) raising on missing
-`SECRET_KEY_BASE`/`PHX_HOST`, an OOM, image corruption, or a docker daemon
-failure. Deciding any of those means "module absent" was fail-open by
-construction, regardless of which one actually fired. Now: the beam file
-absent means this module has not
-landed on this image (a pre-#310 image, or an old image a rollback targets)
-— recorded as `env_consistency: {skipped: true, reason}`, never a failure.
-The beam file present but the eval process failing (non-zero exit, exiting 0
-but printing anything other than a valid JSON array, an element missing one
-of the four keys, an empty `env`/`default_path`) is always treated as
-actively wrong — `update` throws `DeployError` rather than skipping, the
-same way `docker compose config` returning garbage does elsewhere in this
-section. Also fail-closed: the presence probe's own `docker run` failing to
-even start (image missing, daemon unreachable) throws `DeployError` too,
-distinct from its controlled `present`/`absent` answer.
+unset). The beam-file probe determines module presence. The update refuses
+before stopping the service if either image lacks the module, the probe
+fails, the eval call fails, or either image's manifest is malformed.
 
 Two image-side conditions make the eval-based manifest query work at all (the
 beam-file presence check above needs neither — it boots no config and starts
@@ -458,9 +442,8 @@ in 5-b below. Copying a file to the volume cannot unblock this or a new update.
 Finish or roll back an in-progress update before changing the deploy tool.
 An unfinished journal with a v1 environment observation appears under
 `unfinishedTransaction.error` in `status` and blocks a new update. Preserve
-the records. For recovery, pin a deploy tool that supports the saved format
-and use its matching recovery artifacts and runbook. Complete or recover a
-pending v2 transaction with a v2-aware tool before downgrading.
+the records and follow [failure handling](#44-failure-handling). Complete or
+recover a pending v2 transaction with a v2-aware tool before downgrading.
 
 `update` then exits non-zero, naming the transaction and requiring
 `--maintenance-approved`:
@@ -597,6 +580,12 @@ For the `status` command's output fields, the transaction phase table, and the c
 For an open transaction with a valid journal, recovery hints in `next:` lines
 name the commands for its recorded phase. The same commands are available
 as `unfinishedTransaction.recovery` in `status`.
+
+If rollback (including `--dry-run` or `--confirm-restore`) refuses a v1
+journal or manifest, recover with a pinned deploy tool that supports the
+saved format and use its matching artifacts and runbook. Any `next:` update
+or rollback command printed by the current tool will hit the same refusal.
+
 After a killed run nothing is printed; the next invocation is refused by the
 lock and names every held server lock with its own `note:` / `next:` lines (see
 (0a)), then points at `status`, which lists the same locks under `locks`. The design is
