@@ -7,8 +7,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
+import * as agentCommon from "@kaoiro/agent-common";
+import * as acpConnection from "@kaoiro/agent-common/dist/acp/connection.js";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
-import { RecoveryReporter, ServerLink } from "@kaoiro/wrapper-core";
+import { RecoveryReporter, ServerLink, TurnWatchdog } from "@kaoiro/wrapper-core";
 import { runOpenCodeCli } from "../src/cli.js";
 import { OpenCodeHost } from "../src/host.js";
 import { OpenCodeProcess } from "../src/process.js";
@@ -305,13 +307,16 @@ it("fails an active prompt locally when the server link drops", async () => {
   const toolHost: ToolHost = await listen.mock.results[0]!.value;
   const toolUrl = toolHost.stats().url;
 
-  server.push("instruction", { version: "0", text: "healthy prompt" });
+  server.push("instruction", { version: "0", text: "child handoff" });
   await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
     ?.payload).toMatchObject({ is_error: false }));
   server.push("instruction", { version: "0", text: "permission" });
   await vi.waitFor(() => expect(events().some(
     frame => frame.type === "permission_request",
   )).toBe(true));
+
+  expect(events().filter(frame => frame.type === "task" &&
+    frame.payload.kind === "started")).toHaveLength(4);
   const received = server.received.length;
   const attempted = send.mock.calls.length;
   server.drop();
@@ -330,6 +335,7 @@ it("fails an active prompt locally when the server link drops", async () => {
       }),
     }),
   ]);
+  expect(sent.some(frame => frame.type === "task")).toBe(false);
   expect(sent.some(frame => frame.type === "inter_agent_message")).toBe(false);
   expect(server.joins).toBe(1);
   expect(server.received.slice(received).filter(frame =>
@@ -467,3 +473,239 @@ it.each([["observe", "live"], ["confirm", "unbound"]] as const)(
     expect(readFileSync(join(root, "events"), "utf8")).toBe("spawn\nfirst\nfork\n");
   },
 );
+
+type FixtureRun = Awaited<ReturnType<typeof start>>;
+const tasks = (run: FixtureRun) =>
+  run.events().filter(frame => frame.type === "task");
+const results = (run: FixtureRun) =>
+  run.events().filter(frame => frame.type === "result");
+const childPayloads = (run: FixtureRun) => tasks(run).map(frame => frame.payload);
+function instruct({ server }: FixtureRun, text: string) {
+  server.push("instruction", { version: "0", text });
+}
+async function childFixture(fault?: string) {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const run = await start(undefined, fault);
+  await run.ready();
+  return run;
+}
+
+it.each(["child-missing", "child-false", "child-malformed"])(
+  "stops before session/new on %s support",
+  async fault => {
+    vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+    const run = await start(undefined, fault);
+    await expect(run.outcome).resolves.toMatchObject({
+      message: "OpenCode requires ACP child session updates",
+    });
+    expect(readFileSync(join(run.root, "startup"), "utf8")).toBe("true\n");
+    expect(readFileSync(join(run.root, "events"), "utf8")).toBe("spawn\n");
+    expect(tasks(run)).toEqual([]);
+  },
+);
+
+it.each(["end_turn", "cancelled"])(
+  "keeps independent child tasks around parent %s",
+  async reason => {
+    const run = await childFixture();
+    expect(readFileSync(join(run.root, "startup"), "utf8")).toBe("true\nnew\n");
+    instruct(run, reason === "cancelled" ? "child cancel" : "child lifecycle");
+    await vi.waitFor(() => expect(tasks(run)).toHaveLength(3));
+    if (reason === "cancelled") {
+      run.server.push("interrupt", { version: "0" });
+    }
+    await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+    expect(results(run)[0]?.payload.is_error).toBe(false);
+    expect(results(run)[0]?.ext.interrupted === true).toBe(reason === "cancelled");
+    expect(tasks(run)).toHaveLength(3);
+    writeFileSync(join(run.root, "release-child"), "");
+    await vi.waitFor(() => expect(tasks(run)).toHaveLength(4));
+    const expected = JSON.parse(readFileSync(new URL(
+      "./child_task_envelopes.json", import.meta.url,
+    ), "utf8"));
+    expect(tasks(run).map(({ ts: _, seq: __, ...frame }) => frame)).toEqual(expected);
+  },
+);
+
+it("admits a direct child created after the parent response", async () => {
+  const run = await childFixture();
+  instruct(run, "child wake");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+  expect(tasks(run)).toEqual([]);
+  writeFileSync(join(run.root, "release-child"), "");
+  await vi.waitFor(() => expect(tasks(run)).toHaveLength(2));
+  expect(tasks(run).map(frame => [frame.payload.kind, frame.state])).toEqual([
+    ["started", "waiting_input"], ["completed", "waiting_input"],
+  ]);
+});
+
+it("preserves standard parent projection through the matching response", async () => {
+  const connect = acpConnection.connectAcp;
+  const seen: unknown[] = [];
+  vi.spyOn(acpConnection, "connectAcp").mockImplementation(
+    (child, handlers, extension) => connect(child, {
+      ...handlers, update: message => {
+        const childMeta = message.update._meta?.["opencode/child-session"];
+        if (childMeta && typeof childMeta === "object" &&
+            "parentID" in childMeta && childMeta.parentID === message.sessionId) {
+          seen.push({ ...message.update, _meta: {
+            "opencode/child-session": { ...childMeta, parentID: "root" },
+          } });
+        } else {
+          seen.push(message.update);
+        }
+        handlers.update(message);
+      },
+    }, extension),
+  );
+  const progress = vi.spyOn(TurnWatchdog.prototype, "progress");
+  const run = await childFixture();
+  const observe = async (mode: string, count: number) => {
+    const eventsFrom = run.events().length;
+    const updatesFrom = seen.length;
+    const progressFrom = progress.mock.calls.length;
+    instruct(run, "child projection " + mode);
+    await vi.waitFor(() => {
+      expect(results(run)).toHaveLength(count);
+      expect(run.events().at(-1)?.state).toBe("waiting_input");
+    });
+    return {
+      result: results(run).at(-1)?.payload,
+      states: run.events().slice(eventsFrom)
+        .filter(frame => frame.type === "state_change").map(frame => frame.state),
+      updates: seen.slice(updatesFrom),
+      watchdog: progress.mock.calls.length - progressFrom,
+    };
+  };
+  const standard = await observe("standard", 1);
+  expect(standard.result).toMatchObject({
+    text: "child;grandchild;parent", is_error: false,
+  });
+  expect(standard.watchdog).toBeGreaterThanOrEqual(5);
+  expect(standard.states).toContain("tool_running");
+  expect(await observe("extension", 2)).toEqual(standard);
+  const failed = await observe("failed", 3);
+  expect(failed.result).toMatchObject({
+    text: "child;grandchild;parent", error_code: "opencode_tool_failed",
+  });
+  const errored = await observe("error", 4);
+  expect(errored.updates).toHaveLength(5);
+  expect(errored.result).toMatchObject({
+    text: "child;grandchild;parent", error_code: "opencode_prompt_failed",
+  });
+});
+
+it("bounds UTF-8 IDs, past starts per root and active tasks across forks", async () => {
+  const warning = vi.spyOn(console, "error").mockImplementation(() => {});
+  const run = await childFixture();
+  instruct(run, "child limits");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+  expect(childPayloads(run).map(p => p.task_id)).toEqual([
+    "é".repeat(128), ...Array.from({ length: 63 }, (_, i) => "b" + i), "b0",
+  ]);
+  expect(childPayloads(run).at(-1)).toMatchObject({ kind: "completed" });
+  expect(warning.mock.calls).toEqual([["OpenCode child task admission limit reached"]]);
+
+  instruct(run, "child next limits");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(2));
+  expect(childPayloads(run).slice(65).map(p => [p.task_id, p.kind])).toEqual([
+    ["new-root", "started"], ["b1", "completed"], ["now-fits", "started"],
+  ]);
+  expect(warning.mock.calls).toEqual(Array(2).fill(
+    ["OpenCode child task admission limit reached"],
+  ));
+});
+
+it("skips an oversized start even if admission diagnostics cannot write", async () => {
+  const warning = vi.spyOn(console, "error").mockImplementationOnce(() => {
+    throw new Error("fixture stderr unavailable");
+  });
+  const makeTask = agentCommon.makeTask;
+  vi.spyOn(agentCommon, "makeTask").mockImplementation((...args) => ({
+    ...makeTask(...args), display_name: "x".repeat(16 * 1024),
+  }));
+  const run = await childFixture();
+  instruct(run, "child retry");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+  expect(results(run)[0]?.payload).toMatchObject({ is_error: false });
+  expect(warning.mock.calls).toEqual([["OpenCode child task admission limit reached"]]);
+  expect(tasks(run)).toEqual([]);
+});
+
+it("keeps a terminal routable across start and terminal send exceptions", async () => {
+  const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+  const original = ServerLink.prototype.send;
+  const run = await childFixture();
+  let failedStart = false;
+  let failedTerminal = false;
+  vi.spyOn(ServerLink.prototype, "send").mockImplementation(
+    function (this: ServerLink, frame) {
+      if (frame.type === "task" && frame.payload.status === "failed") {
+        failedTerminal = true;
+        throw new Error("fixture terminal send failed");
+      }
+      original.call(this, frame);
+      if (frame.type === "task" && frame.payload.kind === "started") {
+        failedStart = true;
+        throw new Error("fixture start send failed after caching");
+      }
+    },
+  );
+  instruct(run, "child retry");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+  expect(failedStart && failedTerminal).toBe(true);
+  expect(warn.mock.calls).toEqual([["OpenCode child task publication failed"]]);
+  expect(childPayloads(run).map(p => p.status)).toEqual(["running", "stopped"]);
+  expect(results(run)[0]?.payload).toMatchObject({
+    text: "parent survives", is_error: false,
+  });
+});
+
+it.each(["promote", "delete"])("retains old terminals through %s", async mode => {
+  const run = await childFixture(mode === "delete" ? mode : undefined);
+  instruct(run, "child handoff");
+  await vi.waitFor(() => expect(results(run)).toHaveLength(1));
+  expect(childPayloads(run).map(p => p.task_id)).toEqual([
+    "before", "after", "missing", "collision",
+  ]);
+  instruct(run, "next child root");
+  if (mode === "delete") {
+    await expect(run.outcome).resolves.toMatchObject({
+      message: "OpenCode session handoff failed",
+    });
+    expect(childPayloads(run).slice(4).map(p => [p.task_id, p.kind]))
+      .toEqual([["before", "completed"]]);
+  } else {
+    await vi.waitFor(() => expect(results(run)).toHaveLength(2));
+    expect(childPayloads(run).slice(4).map(p => [p.task_id, p.kind])).toEqual([
+      ["before", "completed"], ["after", "completed"],
+      ["new", "started"], ["new", "completed"],
+    ]);
+    run.stop();
+    await expect(run.outcome).resolves.toBeUndefined();
+    expect(run.server.received.some(f => f.event === "disconnect_intent"))
+      .toBe(true);
+  }
+});
+
+it("preserves the parent permission and native outcome after child progress", async () => {
+  const run = await childFixture();
+  const permissions = () => run.events().filter(f => f.type === "permission_request");
+  for (const [i, mode] of ["standard", "extension", "standard", "extension"].entries()) {
+    const allow = i < 2;
+    instruct(run, "permission " + mode);
+    await vi.waitFor(() => expect(permissions()).toHaveLength(i + 1));
+    const { payload } = permissions()[i]!;
+    expect(payload).toMatchObject({ request_id: expect.any(String) });
+    run.server.push("permission_decision", {
+      version: "0", request_id: payload.request_id, allow,
+    });
+    await vi.waitFor(() => expect(results(run)).toHaveLength(i + 1));
+    expect(results(run)[i]?.payload).toMatchObject({
+      text: "child before permissionnative turn ended", is_error: !allow,
+    });
+    expect(permissions()).toHaveLength(i + 1);
+    expect(run.events().filter(f => f.type === "inter_agent_message"))
+      .toHaveLength(Math.min(i + 1, 2));
+  }
+});

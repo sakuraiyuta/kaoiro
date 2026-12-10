@@ -1,0 +1,82 @@
+[
+  {
+    "version": "0",
+    "agent_id": "fixture.openc",
+    "persona": {
+      "id": "default",
+      "name": "Default",
+      "sprite_set": "default"
+    },
+    "display_name": "OpenCode test",
+    "type": "task",
+    "state": "thinking",
+    "payload": {
+      "kind": "started",
+      "agent_id": "fixture.openc",
+      "task_id": "early",
+      "task_type": "local_agent",
+      "status": "running"
+    },
+    "ext": {}
+  },
+  {
+    "version": "0",
+    "agent_id": "fixture.openc",
+    "persona": {
+      "id": "default",
+      "name": "Default",
+      "sprite_set": "default"
+    },
+    "display_name": "OpenCode test",
+    "type": "task",
+    "state": "thinking",
+    "payload": {
+      "kind": "started",
+      "agent_id": "fixture.openc",
+      "task_id": "late",
+      "task_type": "local_agent",
+      "status": "running"
+    },
+    "ext": {}
+  },
+  {
+    "version": "0",
+    "agent_id": "fixture.openc",
+    "persona": {
+      "id": "default",
+      "name": "Default",
+      "sprite_set": "default"
+    },
+    "display_name": "OpenCode test",
+    "type": "task",
+    "state": "thinking",
+    "payload": {
+      "kind": "completed",
+      "agent_id": "fixture.openc",
+      "task_id": "early",
+      "task_type": "local_agent",
+      "status": "completed"
+    },
+    "ext": {}
+  },
+  {
+    "version": "0",
+    "agent_id": "fixture.openc",
+    "persona": {
+      "id": "default",
+      "name": "Default",
+      "sprite_set": "default"
+    },
+    "display_name": "OpenCode test",
+    "type": "task",
+    "state": "waiting_input",
+    "payload": {
+      "kind": "completed",
+      "agent_id": "fixture.openc",
+      "task_id": "late",
+      "task_type": "local_agent",
+      "status": "completed"
+    },
+    "ext": {}
+  }
+]

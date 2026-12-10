@@ -9,13 +9,13 @@ export class AcpSession {
   configOptions: acp.SessionConfigOption[] | undefined;
   constructor(readonly connection: acp.ClientConnection) {}
 
-  async initialize() {
+  async initialize(clientCapabilities: acp.ClientCapabilities = {}) {
     this.initializeResponse = await this.connection.agent.request(
       acp.methods.agent.initialize,
       {
         protocolVersion: acp.PROTOCOL_VERSION,
         clientInfo: { name: "kaoiro", version: "0.0.0" },
-        clientCapabilities: {},
+        clientCapabilities,
       },
     );
     return this.initializeResponse;

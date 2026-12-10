@@ -23,6 +23,42 @@ if (process.env.KAOIRO_AGENT !== "1" || process.env.KAOIRO_TEST_SECRET) {
 let model = config.model;
 let tools;
 let prompt;
+let cancellingChild = false;
+let childHandoff;
+const capability = "opencode/child-session-updates";
+const method = "opencode/session/child_update";
+const child = (childSessionId, data, rootSessionId = sid, fields = {}) => ({
+  method,
+  params: {
+    rootSessionId, parentSessionId: rootSessionId, childSessionId,
+    depth: 1, title: "private child title", ...fields, ...data,
+  },
+});
+const status = (id, status, root, fields) =>
+  child(id, { type: "status", status }, root, fields);
+function projection(id, payload, nested = {}, outer = {}) {
+  const { parentID = sid, depth = 1, ...metadata } = nested;
+  return child(id, { type: "update", update: {
+    ...payload, _meta: { "opencode/child-session": {
+      id, parentID, depth, ...metadata,
+    } },
+  } }, sid, { parentSessionId: parentID, depth, ...outer });
+}
+const textChunk = text => ({
+  sessionUpdate: "agent_message_chunk", content: { type: "text", text },
+});
+const toolUpdate = status => ({
+  sessionUpdate: "tool_call_update", toolCallId: "child:tool", status,
+});
+function batch(...frames) {
+  process.stdout.write(frames.map(frame =>
+    JSON.stringify({ jsonrpc: "2.0", ...frame }) + "\n").join(""));
+}
+async function releaseChild() {
+  const marker = join(config.fixture, "release-child");
+  while (!existsSync(marker)) await delay(10);
+}
+
 const modelState = () => ({ configOptions: [{
   id: "model", name: "Model", type: "select", currentValue: model,
   options: [
@@ -54,6 +90,10 @@ const send = (meta, auth) => mcp("tools/call", {
 }, auth);
 const origin = id => ({ "ai.opencode/sessionID": id });
 
+function writeOptIn(value) {
+  appendFileSync(join(config.fixture, "startup"), JSON.stringify(value) + "\n");
+}
+
 function textUpdate(text) {
   output({
     method: "session/update",
@@ -71,13 +111,19 @@ function finish(id, text) {
 for await (const line of createInterface({ input: process.stdin })) {
   const { method, id, params, result } = JSON.parse(line);
   if (method === "initialize") {
+    writeOptIn(params.clientCapabilities?._meta?.[capability]);
     reply(id, {
       protocolVersion: 1, agentCapabilities: {
+        ...(fault === "child-missing" ? {} : {
+          _meta: { [capability]: fault === "child-false" ? false :
+            fault === "child-malformed" ? "true" : true },
+        }),
         mcpCapabilities: { http: true },
         sessionCapabilities: fault === "capability" ? {} : { fork: {}, delete: {} },
       },
     });
   } else if (method === "session/new") {
+    appendFileSync(join(config.fixture, "startup"), "new\n");
     [tools] = params.mcpServers;
     await mcp("initialize", {
       protocolVersion: "2025-11-25", capabilities: {},
@@ -98,6 +144,9 @@ for await (const line of createInterface({ input: process.stdin })) {
       continue;
     }
     previous = sid;
+    if (childHandoff) {
+      batch(status("stale", "created"), status("before", "completed"));
+    }
     if (fault !== "id") sid = randomUUID();
     if (fault === "model") model = "local/wrong";
     reply(id, { sessionId: sid, ...modelState() });
@@ -114,6 +163,120 @@ for await (const line of createInterface({ input: process.stdin })) {
     const text = params.prompt[0].text;
     if (params.sessionId !== sid) throw new Error("wrong prompt session");
     mark(text);
+    if (text === "child handoff") {
+      childHandoff = true;
+      batch(...["before", "after", "missing", "collision"].map(id =>
+        status(id, "created")));
+      finish(id, "first");
+      continue;
+    }
+    if (text === "next child root") {
+      batch(status("stale", "created", previous),
+        status("before", "completed", previous),
+        status("after", "completed"),
+        status("after", "completed", previous),
+        status("collision", "created"),
+        status("new", "created"), status("new", "failed", previous),
+        status("new", "completed"));
+      finish(id, "next");
+      continue;
+    }
+    if (text === "child lifecycle" || text === "child cancel") {
+      batch(status("early", "completed"),
+        status("early", "created", "wrong"),
+        status("early", "created", sid, { parentSessionId: "wrong" }),
+        status("early", "created", sid, { depth: 2 }),
+        status("early", "created", sid, { depth: 2, parentSessionId: "sub" }),
+        status(sid, "created"), status("", "created"),
+        status("tasklist", "created"), status("early", "running"),
+        child("ignored", { type: "update", status: "created" }),
+        status("early", "created"), status("early", "created"),
+        status("late", "created"), status("early", "completed"),
+        status("early", "completed"), status("early", "created"),
+        status("late", "stopped"), status("late", true),
+        status("late", "future"), status("late", "completed", "wrong"),
+        status("late", "completed", sid, { parentSessionId: "wrong" }),
+        status("late", "completed", sid, { depth: 2 }));
+      if (text === "child cancel") {
+        cancellingChild = true;
+        prompt = id;
+      } else {
+        finish(id, "parent end");
+        await releaseChild();
+        output(status("late", "completed"));
+      }
+      continue;
+    }
+    if (text === "child wake") {
+      finish(id, "parent end");
+      await releaseChild();
+      batch(status("wake", "created"), status("wake", "completed"));
+      continue;
+    }
+    if (text === "child retry") {
+      batch(status("retry", "created"), status("retry", "failed"),
+        status("retry", "interrupted"));
+      finish(id, "parent survives");
+      continue;
+    }
+    if (text === "child limits") {
+      batch(status("a".repeat(257), "created"),
+        status("é".repeat(129), "created"),
+        status("é".repeat(128), "created"),
+        ...Array.from({ length: 63 }, (_, i) => status("b" + i, "created")),
+        status("full", "created"), status("b0", "completed"),
+        status("spent", "created"));
+      finish(id, "full");
+      continue;
+    }
+    if (text === "child next limits") {
+      batch(status("new-root", "created"), status("also-full", "created"),
+        status("b1", "completed", previous),
+        status("now-fits", "created"));
+      finish(id, "next");
+      continue;
+    }
+    if (text.startsWith("child projection ")) {
+      const mode = text.split(" ").at(-1);
+      const update = (frame) => mode === "standard" ? {
+        method: "session/update",
+        params: { sessionId: sid, update: frame.params.update },
+      } : frame;
+      const failure = mode === "error"
+        ? { error: { code: -32603, message: "fixture error" } }
+        : { result: { stopReason: "end_turn" } };
+      batch(
+        ...(mode === "standard" ? [] : [{ id: "unrelated", result: {} }]),
+        update(projection("kid", textChunk("child;"))),
+        update(projection("grand", textChunk("grandchild;"),
+          { parentID: "kid", depth: 2 })),
+        update(projection("kid", { ...toolUpdate("in_progress"),
+          sessionUpdate: "tool_call", title: "child tool" })),
+        update(projection("kid", toolUpdate(mode === "failed" ? "failed" : "completed"))),
+        ...(mode === "standard" ? [] : [
+          projection("kid", textChunk("bad child"), { id: "different" }),
+          projection("kid", textChunk("bad parent"),
+            { parentID: "different", depth: 2 }, { parentSessionId: "ancestor" }),
+          projection("kid", textChunk("bad depth"),
+            { parentID: "ancestor", depth: 3 }, { depth: 2 }),
+          projection("kid", textChunk("stale root"), { parentID: "other" }, {
+            rootSessionId: "other",
+          }),
+          { ...projection("kid", textChunk("invalid notification")), id: "fake" },
+          { ...projection("kid", textChunk("invalid protocol")), jsonrpc: "1.0" },
+          child("kid", { type: "update", update: textChunk("missing context") }),
+        ]),
+        { method: "session/update", params: { sessionId: sid,
+          update: textChunk("parent") } },
+        { id, ...failure },
+        ...(mode === "standard" ? [] : [
+          projection("kid", textChunk("late child")),
+          projection("kid", toolUpdate("failed")),
+          status("kid", "failed"),
+        ]),
+      );
+      continue;
+    }
     if (text.includes("fixture asks for a reply")) {
       const { result } = await mcp("tools/call", {
         name: "send_to_agent", _meta: origin(sid),
@@ -157,9 +320,15 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     if (text === "cancel") {
       prompt = id;
-    } else if (text === "permission" || text === "failed tool then send") {
+    } else if (text.startsWith("permission") || text === "failed tool then send") {
       prompt = id;
-      if (text !== "permission") {
+      if (text === "permission standard") {
+        const update = projection("kid", textChunk("child before permission"));
+        output({ method: "session/update",
+          params: { sessionId: sid, update: update.params.update } });
+      } else if (text === "permission extension") {
+        output(projection("kid", textChunk("child before permission")));
+      } else if (text === "failed tool then send") {
         output({
           method: "session/update",
           params: { sessionId: sid, update: {
@@ -184,6 +353,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === "session/cancel") {
     mark("cancel-rpc");
     reply(prompt, { stopReason: "cancelled" });
+    if (cancellingChild) {
+      await releaseChild();
+      output(status("late", "completed"));
+    }
   } else if (id === "permission") {
     if (result.outcome.optionId === "once") {
       for (const meta of [undefined, origin(1), origin(previous ?? "sibling")]) {

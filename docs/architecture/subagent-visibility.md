@@ -2,7 +2,7 @@
 title: Subagent visibility
 description: Why subagent/workflow activity is surfaced to clients as child entities through a dedicated envelope, and the overhead-ring UI's implementation history.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-10
 related: [protocol, architecture]
 ---
 
@@ -11,6 +11,9 @@ related: [protocol, architecture]
 ## Purpose
 
 Codex app-server reports one ring dot per [active direct child](../reference/engines/codex-app-server-events.md#direct-child-tasks).
+
+OpenCode reports one ring dot per
+[observed direct child](../reference/engines/opencode-acp.md#child-tasks).
 
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they

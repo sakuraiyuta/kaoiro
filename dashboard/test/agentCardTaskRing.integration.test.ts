@@ -6,6 +6,7 @@ import "./isolation.setup";
 // dot 数の生成自体は issue #233、TaskRing.svelte 自身のテストが担当する。
 import { mount, tick, unmount } from "svelte";
 import childTaskEnvelopes from "../../wrapper/codex/test/child_task_envelopes.json";
+import openCodeTaskEnvelopes from "../../wrapper/opencode/test/child_task_envelopes.json";
 import { afterEach, describe, expect, it } from "vitest";
 import AgentCard from "../src/lib/AgentCard.svelte";
 import {
@@ -153,4 +154,23 @@ it("keeps the Codex dot across a parent interrupt until child completion", async
   expect(await dots()).toBe(1);
   table = applyTaskEnvelope(table, tasks[1]!);
   expect(await dots()).toBe(0);
+});
+
+it("renders direct OpenCode children across a parent response", async () => {
+  const parent = { ...envelope(), agent_id: openCodeTaskEnvelopes[0]!.agent_id };
+  let table = applyTaskEnvelope({}, parent);
+  const dots = async () => {
+    const count = computeActiveTaskCountByAgent(table)[parent.agent_id] ?? 0;
+    return (await render(count, null, parent)).querySelectorAll(".task-ring").length;
+  };
+  expect(await dots()).toBe(0);
+  const frames = openCodeTaskEnvelopes.map(frame => ({ ...parent, ...frame } as Envelope));
+  for (const [index, count] of [1, 2, 1, 0].entries()) {
+    if (index === 3) {
+      table = applyTaskEnvelope(table, { ...parent, state: "waiting_input" });
+      expect(await dots()).toBe(1);
+    }
+    table = applyTaskEnvelope(table, frames[index]!);
+    expect(await dots()).toBe(count);
+  }
 });

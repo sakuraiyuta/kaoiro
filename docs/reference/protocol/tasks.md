@@ -2,13 +2,14 @@
 title: Child task envelopes
 description: Child task lifecycle envelopes, operator-only delivery, and legacy checklist compatibility.
 status: accepted
-last_updated: 2026-11-28
+last_updated: 2026-12-10
 related: [protocol]
 ---
 
 # Child task envelopes
 
 kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks)
+and OpenCode ACP [direct child lifecycle notifications](../engines/opencode-acp.md#child-tasks)
 to `local_agent` task starts and completions.
 
 ### Source data (SDK messages)
