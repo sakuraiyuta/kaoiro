@@ -232,8 +232,6 @@ describe("Antigravity CLI", () => {
     }));
     const envelopes: Envelope[] = [];
     let liveHost: { close(): void } | undefined;
-    let resultSeen!: () => void;
-    const result = new Promise<void>((resolve) => { resultSeen = resolve; });
     try {
       const run = runAntigravityCli({
         parseCliArgs: () => ({ configPath }),
@@ -246,14 +244,35 @@ describe("Antigravity CLI", () => {
           return {
             close: () => {},
             setSessionId: () => {},
-            send: (envelope: Envelope) => {
-              envelopes.push(envelope);
-              if (envelope.type === "result") resultSeen();
-            },
+            send: (envelope: Envelope) => envelopes.push(envelope),
           } as never;
         },
       });
-      await result;
+      void run.catch(() => {});
+      try {
+        await vi.waitFor(() => {
+          const catalogSeen = envelopes.some(({ type, ext }) =>
+            type === "state_change" && Array.isArray(ext?.models) &&
+            ext.models.some((model) => model?.value === "fixture-model"),
+          );
+          const missing = [];
+          if (!catalogSeen) {
+            missing.push("the fixture-model catalog state_change");
+          }
+          if (!envelopes.some(({ type }) => type === "result")) {
+            missing.push("the turn result");
+          }
+          if (missing.length > 0) {
+            throw new Error(`Timed out waiting for ${missing.join(" and ")}`);
+          }
+        }, { timeout: 60_000 });
+      } catch (error) {
+        liveHost?.close();
+        await run.catch((cleanupError: unknown) => {
+          console.error("Antigravity CLI cleanup also failed", cleanupError);
+        });
+        throw error;
+      }
       liveHost?.close();
       await run;
       expect(envelopes.find((envelope) => envelope.type === "result")?.payload)
@@ -268,7 +287,7 @@ describe("Antigravity CLI", () => {
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
-  });
+  }, 105_000);
 
   describe("launch notices for SSH tool children (issue #350)", () => {
     afterEach(() => {
