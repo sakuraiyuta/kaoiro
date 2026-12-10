@@ -232,10 +232,14 @@ describe("Antigravity CLI", () => {
     }));
     const envelopes: Envelope[] = [];
     let liveHost: { close(): void } | undefined;
+    let closeLateHost = false;
     try {
       const run = runAntigravityCli({
         parseCliArgs: () => ({ configPath }),
-        onHostCreated: (host) => { liveHost = host; },
+        onHostCreated: (host) => {
+          if (closeLateHost) host.close();
+          else liveHost = host;
+        },
         createServerLink: (_url, _agentId, options) => {
           queueMicrotask(() => {
             options.onPersonaPrompt?.("persona");
@@ -248,9 +252,12 @@ describe("Antigravity CLI", () => {
           } as never;
         },
       });
-      void run.catch(() => {});
+      let runSettled = false;
+      const markRunSettled = () => { runSettled = true; };
+      void run.then(markRunSettled, markRunSettled);
       try {
         await vi.waitFor(() => {
+          if (runSettled) return;
           const catalogSeen = envelopes.some(({ type, ext }) =>
             type === "state_change" && Array.isArray(ext?.models) &&
             ext.models.some((model) => model?.value === "fixture-model"),
@@ -266,11 +273,22 @@ describe("Antigravity CLI", () => {
             throw new Error(`Timed out waiting for ${missing.join(" and ")}`);
           }
         }, { timeout: 60_000 });
+        if (runSettled) {
+          await run;
+          throw new Error(
+            "Antigravity CLI exited before the turn and catalog were ready",
+          );
+        }
       } catch (error) {
-        liveHost?.close();
-        await run.catch((cleanupError: unknown) => {
-          console.error("Antigravity CLI cleanup also failed", cleanupError);
-        });
+        closeLateHost = true;
+        if (liveHost !== undefined) {
+          liveHost.close();
+          if (!runSettled) {
+            await run.catch((cleanupError: unknown) => {
+              console.error("Antigravity CLI cleanup also failed", cleanupError);
+            });
+          }
+        }
         throw error;
       }
       liveHost?.close();
