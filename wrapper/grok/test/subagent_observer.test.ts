@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { makeTask } from "@kaoiro/agent-common";
@@ -30,6 +31,9 @@ describe("Grok subagent observer", () => {
     expect(send.mock.calls.map(([value]) => value.task_id)).toEqual([
       parallel[0]!.update.subagent_id, parallel[1]!.update.subagent_id,
       parallel[0]!.update.subagent_id, parallel[1]!.update.subagent_id,
+    ]);
+    expect(send.mock.calls.map(([value]) => value.task_type)).toEqual([
+      "local_agent", "local_agent", "local_agent", "local_agent",
     ]);
   });
 
@@ -80,6 +84,28 @@ describe("Grok subagent observer", () => {
     observer.observe(parallel[1]!, parent, send);
     observer.observe(parallel[2]!, parent, send);
     expect(send.mock.calls.map(([value]) => value.kind)).toEqual(["started", "completed"]);
+  });
+
+  it("limits identifiers by UTF-8 bytes at the 256-byte boundary", () => {
+    const observer = new SubagentObserver();
+    const send = vi.fn();
+    const start = parallel[0]!;
+    const accepted = "é".repeat(128);
+    const rejected = "é".repeat(129);
+    expect(Buffer.byteLength(accepted)).toBe(256);
+    expect(Buffer.byteLength(rejected)).toBe(258);
+    observer.observe(changed(start, { subagent_id: accepted }), start.sessionId, send);
+    observer.observe(changed(start, { subagent_id: rejected }), start.sessionId, send);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0].task_id).toBe(accepted);
+  });
+
+  it("accepts the session_id alias for matching notifications", () => {
+    const observer = new SubagentObserver();
+    const send = vi.fn();
+    const { sessionId, ...note } = parallel[0]!;
+    observer.observe({ ...note, session_id: sessionId }, sessionId, send);
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("fits the per-generation limit in both replay cache bounds", () => {

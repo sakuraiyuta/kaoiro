@@ -1,0 +1,86 @@
+[
+  {
+    "type": "task",
+    "agent_id": "grok-ring",
+    "payload": {
+      "kind": "started",
+      "status": "running",
+      "task_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+      "task_type": "local_agent",
+      "agent_id": "grok-ring"
+    }
+  },
+  {
+    "type": "result",
+    "agent_id": "grok-ring",
+    "payload": {
+      "text": "subagent-start",
+      "is_error": false
+    }
+  },
+  {
+    "type": "result",
+    "agent_id": "grok-ring",
+    "payload": {
+      "text": "parent-finished",
+      "is_error": false
+    }
+  },
+  {
+    "type": "task",
+    "agent_id": "grok-ring",
+    "payload": {
+      "kind": "started",
+      "status": "running",
+      "task_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9",
+      "task_type": "local_agent",
+      "agent_id": "grok-ring"
+    }
+  },
+  {
+    "type": "result",
+    "agent_id": "grok-ring",
+    "payload": {
+      "text": "subagent-start-2",
+      "is_error": false
+    }
+  },
+  {
+    "type": "task",
+    "agent_id": "grok-ring",
+    "payload": {
+      "kind": "completed",
+      "status": "completed",
+      "task_id": "01a25fb4-6086-7352-9d67-6455374b68b0",
+      "task_type": "local_agent",
+      "agent_id": "grok-ring"
+    }
+  },
+  {
+    "type": "result",
+    "agent_id": "grok-ring",
+    "payload": {
+      "text": "subagent-finish",
+      "is_error": false
+    }
+  },
+  {
+    "type": "task",
+    "agent_id": "grok-ring",
+    "payload": {
+      "kind": "completed",
+      "status": "completed",
+      "task_id": "01a25fb4-6087-76b0-a33c-6913acb5dfc9",
+      "task_type": "local_agent",
+      "agent_id": "grok-ring"
+    }
+  },
+  {
+    "type": "result",
+    "agent_id": "grok-ring",
+    "payload": {
+      "text": "subagent-finish-2",
+      "is_error": false
+    }
+  }
+]

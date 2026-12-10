@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-10
 ---
 
 # Grok Build ACP engine

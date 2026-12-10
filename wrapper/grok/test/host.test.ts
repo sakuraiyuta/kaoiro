@@ -116,6 +116,34 @@ describe("subagent notifications", () => {
       .toMatchObject({ text: "after-failure", is_error: false });
   });
 
+  it("keeps the parent working when observation and its diagnostic both throw", async () => {
+    const { host, envelopes } = await started();
+    const observe = SubagentObserver.prototype.observe;
+    vi.spyOn(SubagentObserver.prototype, "observe").mockImplementation(function (
+      this: SubagentObserver, note, parent, send,
+    ) {
+      if ((note.update as { sessionUpdate?: string } | undefined)?.sessionUpdate ===
+          "subagent_spawned") throw new Error("observer failure");
+      return observe.call(this, note, parent, send);
+    });
+    const write = process.stderr.write.bind(process.stderr);
+    let failures = 0;
+    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      if (String(chunk).includes("grok subagent observation failed")) {
+        failures += 1;
+        throw new Error("diagnostic failure");
+      }
+      return write(chunk);
+    }) as typeof process.stderr.write);
+    await host.send("subagent-start");
+    expect(failures).toBe(1);
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "subagent-start", is_error: false });
+    await host.send("after-failure");
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.payload)
+      .toMatchObject({ text: "after-failure", is_error: false });
+  });
+
   it("does not end a child merely because its parent was interrupted", async () => {
     const { host, envelopes } = await started();
     const turn = host.send("subagent-hold");

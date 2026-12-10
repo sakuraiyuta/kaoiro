@@ -2,7 +2,7 @@
 title: Subagent visibility
 description: Why subagent/workflow activity is surfaced to clients as child entities through a dedicated envelope, and the overhead-ring UI's implementation history.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-10
 related: [protocol, architecture]
 ---
 
@@ -53,10 +53,6 @@ is a known semantic compromise, not a claim that children are completely
 unobservable. Rerun this probe when the SDK is upgraded. Once stable child
 `task_started` events are emitted, the existing path will pick them up and this
 policy can be reconsidered.
-
-Grok direct-child notifications are projected independently; see the
-[Grok reference](../reference/engines/grok-acp.md#capabilities) for their
-scope and limits.
 
 ## See Also
 
