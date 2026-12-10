@@ -53,7 +53,8 @@ describe("Grok subagent observer", () => {
     const end = parallel[2]!;
     const parent = start.sessionId;
     observer.observe(end, parent, send);
-    observer.observe({ update: start.update }, undefined, send);
+    observer.observe({ update: { ...start.update, parent_session_id: undefined } },
+      undefined, send);
     observer.observe({ ...start, sessionId: "foreign" }, parent, send);
     observer.observe(changed(start, { parent_session_id: "foreign" }), parent, send);
     observer.observe(changed(start, { subagent_id: "tasklist" }), parent, send);
