@@ -119,6 +119,7 @@ export function runScript(
   args: string[],
   env: Record<string, string | undefined> = {},
   label = script,
+  timeout = 60_000,
 ): RunResult {
   const merged: Record<string, string> = {};
   for (const [key, value] of Object.entries({
@@ -127,7 +128,6 @@ export function runScript(
     if (value !== undefined) merged[key] = value;
   }
   if (env.CODEX_HOME === undefined) delete merged.CODEX_HOME;
-  const timeout = 60_000;
   const result = spawnSync(script, args, {
     encoding: "utf8", env: merged, timeout, killSignal: "SIGKILL",
   });

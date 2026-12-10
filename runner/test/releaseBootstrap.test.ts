@@ -188,8 +188,8 @@ describe("kaoiro-runner-bootstrap.sh (issue #314)", () => {
       process.on("SIGTERM", () => {});
     `;
     expect(() => runScript(process.execPath,
-      ["-e", parent, grandchild, request, reply], {}, "inherited stdio"))
-      .toThrow("Timed out running inherited stdio after 60000 ms");
+      ["-e", parent, grandchild, request, reply], {}, "inherited stdio", 1_000))
+      .toThrow("Timed out running inherited stdio after 1000 ms");
     writeFileSync(request, "");
     await vi.waitFor(() => expect(existsSync(reply)).toBe(true),
       { timeout: 10_000 });
