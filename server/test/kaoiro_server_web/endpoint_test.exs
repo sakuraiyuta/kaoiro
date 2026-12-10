@@ -13,7 +13,7 @@ defmodule KaoiroServerWeb.EndpointTest do
       assert Version.compare(version, "1.8.18") != :lt
     end
 
-    test "socket options do not disable the parser heap limit" do
+    test "endpoint socket mount options do not disable the parser heap limit" do
       for {_path, _module, opts} <- KaoiroServerWeb.Endpoint.__sockets__() do
         refute Keyword.get(opts, :max_parse_heap_size) == :infinity
       end
