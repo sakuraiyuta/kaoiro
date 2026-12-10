@@ -2,6 +2,10 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { readRecoveryCheckpoint, parseCliArgs } from "@kaoiro/wrapper-core";
 import { cliAppFixture } from "./fixtures/cli_app_server.js";
+import { readFileSync } from "node:fs";
+
+const childTaskEnvelopes = JSON.parse(readFileSync(
+  new URL("./child_task_envelopes.json", import.meta.url), "utf8"));
 
 const rateLimitStates = (f: Awaited<ReturnType<typeof cliAppFixture>>) => f.envelopes("state_change")
   .map(envelope => (envelope as { ext?: { rate_limits?: unknown } }).ext?.rate_limits)
@@ -430,3 +434,37 @@ it("reports the Codex home it runs against", async () => {
     expect(stderr.mock.calls.some(([text]) => String(text) === `codex: home=${process.env.CODEX_HOME}\n`)).toBe(true);
   } finally { stderr.mockRestore();await f.close(); }
 });
+
+it.each(["completed", "interrupted"])(
+  "publishes a direct child's own outcome after parent %s", async outcome => {
+    const f = await cliAppFixture();
+    try {
+      await f.inbound(1, "read");
+      await f.waitForAcks([1]);
+      const state = f.host.state;
+      f.send({ method: "item/started", params: {
+        threadId: "thread", turnId: "turn-1", item: {
+          id: "launch", type: "subAgentActivity", kind: "started",
+          agentThreadId: "reader", agentPath: "/root/reader",
+        },
+      } });
+      await vi.waitFor(() => expect(f.envelopes("task")).toHaveLength(1));
+      expect(f.host.state).toBe(state);
+      expect(f.envelopes("task")[0]?.state).toBe(state);
+      f.terminal(outcome);
+      await vi.waitFor(() => expect(f.envelopes("result")).toHaveLength(1));
+      expect(f.envelopes("task")).toHaveLength(1);
+      f.send({ method: "turn/completed", params: {
+        threadId: "reader", turn: { id: "initial", status: "completed" },
+      } });
+      await vi.waitFor(() => expect(f.envelopes("task")).toHaveLength(2));
+      const parent = f.envelopes("result")[0]!.agent_id;
+      expect(f.envelopes("task").map(({ type, agent_id, payload }) => {
+        expect(agent_id).toBe(parent);
+        expect(payload).toMatchObject({ agent_id: parent });
+        return { type, agent_id: "parent", payload: {
+          ...payload as Record<string, unknown>, agent_id: "parent",
+        } };
+      })).toEqual(childTaskEnvelopes);
+    } finally { await f.close(); }
+  });

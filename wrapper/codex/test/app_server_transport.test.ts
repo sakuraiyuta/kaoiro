@@ -820,3 +820,72 @@ describe("turn/start outcome after the write", () => {
     expect(String(new AppServerTurnStartUnknownError(worded))).toBe(String(worded));
   });
 });
+
+it("delivers the same parent stream and telemetry if child observation throws", async () => {
+  const run = async (throwOnTask: boolean) => {
+    const f = fixture();
+    const context = vi.fn(), foreign = vi.fn(), publish = vi.fn(() => {
+      throw new Error("task publication failed");
+    });
+    const transport = new AppServerTransport({
+      spawnChild: () => f.child, onContext: context, onForeignTurn: foreign,
+      ...(throwOnTask ? { onChildTask: publish } : {}),
+    });
+    closers.push(() => transport.close());
+    f.handle(request => {
+      if (request.method === "initialize") f.respond(request, { userAgent: "test/0.170.0" });
+      if (request.method === "thread/start") f.respond(request, { thread: { id: "thread-1" } });
+      if (request.method === "turn/start") {
+        f.send(notification("turn/started"));
+        f.send({ method: "item/started", params: { threadId: "thread-1",
+          turnId: "turn-1", item: { type: "subAgentActivity",
+            kind: "started", agentThreadId: "child" } } });
+        f.send({ method: "item/started", params: { threadId: "thread-1",
+          turnId: "turn-1", item: { type: "contextCompaction", id: "compact" } } });
+        f.send(notification("turn/started", "foreign"));
+        f.send(notification("turn/completed"));
+        f.respond(request, { turn: { id: "turn-1" } });
+      }
+    });
+    const threadId = await transport.startThread();
+    const stream = await transport.startTurn({ threadId, hostTurnToken: "t", input: "test" });
+    const events = await collect(stream.events);
+    expect(publish).toHaveBeenCalledTimes(throwOnTask ? 1 : 0);
+    expect(foreign).toHaveBeenCalled();
+    expect(context).toHaveBeenCalledWith(expect.objectContaining({ kind: "compaction" }));
+    expect(events.map(e => e.method)).toEqual(["turn/started", "item/started",
+      "item/started", "turn/completed"]);
+    return { events, context: context.mock.calls, foreign: foreign.mock.calls };
+  };
+  expect(await run(true)).toEqual(await run(false));
+});
+
+it("drops buffered child outcomes after RPC failure", async () => {
+  const f = fixture();
+  const publish = vi.fn(), disconnect = vi.fn();
+  const transport = new AppServerTransport({
+    spawnChild: () => f.child, onChildTask: publish, onDisconnect: disconnect,
+  });
+  closers.push(() => transport.close());
+  f.handle(request => {
+    if (request.method === "initialize") f.respond(request, { userAgent: "test/0.170.0" });
+    if (request.method === "thread/start") f.respond(request, { thread: { id: "parent" } });
+  });
+  await transport.startThread();
+  f.send(notification("turn/started", "initial", "parent"));
+  f.send({ method: "item/started", params: {
+    threadId: "parent", turnId: "initial", item: {
+      type: "subAgentActivity", kind: "started", agentThreadId: "child",
+    },
+  } });
+  await tick();
+  expect(publish.mock.calls).toEqual([[{
+    task_id: "child", task_type: "local_agent", kind: "started", status: "running",
+  }]]);
+
+  f.send(notification("turn/completed", "assignment", "child"));
+  f.child.emit("error", new Error("fixture child failed"));
+  expect(disconnect).toHaveBeenCalledOnce();
+  await tick();
+  expect(publish).toHaveBeenCalledTimes(1);
+});

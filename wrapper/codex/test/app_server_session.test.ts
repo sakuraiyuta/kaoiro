@@ -372,3 +372,31 @@ it("real app-server resolver carries recovery and accepted follow-ups within one
     expect(wire).toHaveLength(4);
   } finally { controller.abort(); ia.endReplyInput("T"); }
 });
+
+it.each([true, false])("observes bound child tasks only when enabled (%s)", async enabled => {
+  const f = childFixture(20);
+  const publish = vi.fn();
+  const session = await AppServerSession.create({
+    turnSignal: () => null, onChildTask: publish, internalSubagents: enabled,
+    transport: { spawnChild: () => f.child },
+  });
+  sessions.push(session);
+  const launch = (agentThreadId: string) => ({ method: "item/started", params: {
+    threadId: "thread", turnId: "t", item: {
+      type: "subAgentActivity", kind: "started", agentThreadId,
+    },
+  } });
+  await session.startThread();
+  // Close during publication. The second line is routed from the same
+  // stdout chunk before the transport's queued close begins.
+  publish.mockImplementationOnce(() => { void session.close(); });
+  const batch = [
+    { method: "turn/started", params: { threadId: "thread", turn: { id: "t" } } },
+    launch("first"), launch("late"),
+  ];
+  (f.child.stdout as PassThrough).write(
+    batch.map(frame => JSON.stringify(frame)).join("\n") + "\n");
+  await new Promise(resolve => setImmediate(resolve));
+  await session.close();
+  expect(publish).toHaveBeenCalledTimes(enabled ? 1 : 0);
+});

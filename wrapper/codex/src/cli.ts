@@ -1096,6 +1096,7 @@ export async function runCodexCli(
       liveInputBlocked: () => sessionReset.blocksLiveInput,
     } : {}),
     onState,
+    onTask: envelope => link?.send(envelope),
     onLog,
     prepareInput: (turnToken) => {
       const prepared = interAgentTurns.prepareInput(turnToken);

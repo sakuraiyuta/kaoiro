@@ -8,13 +8,15 @@ related: [protocol]
 
 # Child task envelopes
 
+kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks)
+and Grok [direct child notifications](../engines/grok-acp.md#capabilities) to
+`local_agent` task starts and completions. Each engine's reference describes
+its observation limits.
+
 ### Source data (SDK messages)
 
 They appear in the parent session's `query()` message stream. For details, see
 [agent-sdk-events](../engines/claude-events.md).
-Grok's independently observed direct children use the same envelope; its
-mapping and observation limits are described in the
-[Grok reference](../engines/grok-acp.md#capabilities).
 
 | Message | type/subtype | Main fields |
 |---|---|---|

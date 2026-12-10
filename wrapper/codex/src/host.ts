@@ -26,7 +26,7 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import { DeliveryPolicyController, PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
-import { StateChangeDedup, initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeResult, makeStateChange, stepState } from "@kaoiro/agent-common";
+import { StateChangeDedup, initialMachineState, makeAttachRejected, makeInstructionRejected, makeLog, makeTask, makeResult, makeStateChange, stepState } from "@kaoiro/agent-common";
 import type { AdapterEvent, EffectiveStatusSnapshot, EngineAdapter, Envelope, KaoiroState, MachineState, ModelSource, PendingPermissionExt, PendingQuestionExt, PermissionMode, AttachRejectedPayload, InstructionRejectedPayload, ResolvedSnapshotExt, ResultPayload, SwitchErrorExt, ToolDescriptor, WhoamiSnapshot, WrapperConfig } from "@kaoiro/agent-common";
 import { writeRedactedStderr } from "@kaoiro/agent-common";
 import { clipText, computeResumeDrift, effectiveStatusEnvelopeFields, effectiveStatusWhoamiFields } from "@kaoiro/agent-common";
@@ -228,6 +228,7 @@ export interface CodexHostOptions {
   appServerSessionFactory?: AppServerHostRuntimeOptions["createSession"];
   /** Invoked on every state transition with the common envelope. */
   onState: (envelope: Envelope) => void;
+  onTask?: (envelope: Envelope) => void;
   /** Invoked per relayable log line (assistant text / tool call / result). */
   onLog?: (envelope: Envelope) => void;
   /** Settles only this token's conversations. SDK failures carry free-form
@@ -1311,6 +1312,8 @@ export class CodexHost implements EngineAdapter {
           ...(this.#model !== null && this.#modelSource !== "default" ? { model: this.#model } : {}) },
         tools: this.#options.toolDescriptors ?? [], internalSubagents: this.#config.codex_internal_subagents ?? true,
         turnSignal: () => this.#turnScope?.signal ?? null,
+        onChildTask: task => this.#options.onTask?.(
+          makeTask(this.#config, this.#machine.state, this.#now(), task)),
         bridgeStderrPath: `${this.#turnTraceCaptureDir}/bridge.stderr.log`,
         onDisconnect: error => this.#stopAppServer(error),
         onForeignTurn: turn => this.#onForeignTurn(turn),

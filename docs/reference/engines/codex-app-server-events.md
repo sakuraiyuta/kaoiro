@@ -12,6 +12,23 @@ Current implementation contracts, extracted from the package README. The
 Measured coverage and limits are in the [projection evidence](../../evidence/codex-app-server/projection-and-history.md)
 and [rate-limit refresh evidence](../../evidence/codex-app-server/rate-limit-refresh-2026-10-02.md).
 
+## Direct child tasks
+
+With internal subagents enabled, the bound parent thread's launch creates
+one `local_agent` task per directly spawned child. Its ID is the child
+thread ID. Only the child's first assignment ends the task. Completed,
+failed and interrupted map to completed, failed and stopped. Parent
+completion and interruption leave children visible. Nested launches,
+follow-up assignments, progress and historical tasks are outside this mapping.
+
+The observer admits at most 5,000 active children and 5,000 distinct
+launches per parent turn. At capacity it drops additional starts and keeps
+tracking admitted children. Socket rejoin uses the ordinary bounded task
+replay cache. Wrapper disconnect clears outstanding tasks.
+See the [measurement and ordering limits](../../evidence/codex-app-server/direct-child-tasks.md).
+
+## Parent turn events
+
 `startProjectedTurn` returns the same independent identities and one projection
 iterator owning the raw notification stream. Known items reuse the SDK-item
 adapter (`adapter.ts`) for progress and bounded log payloads; file-change
