@@ -859,3 +859,33 @@ it("delivers the same parent stream and telemetry if child observation throws", 
   };
   expect(await run(true)).toEqual(await run(false));
 });
+
+it("drops buffered child outcomes after RPC failure", async () => {
+  const f = fixture();
+  const publish = vi.fn(), disconnect = vi.fn();
+  const transport = new AppServerTransport({
+    spawnChild: () => f.child, onChildTask: publish, onDisconnect: disconnect,
+  });
+  closers.push(() => transport.close());
+  f.handle(request => {
+    if (request.method === "initialize") f.respond(request, { userAgent: "test/0.170.0" });
+    if (request.method === "thread/start") f.respond(request, { thread: { id: "parent" } });
+  });
+  await transport.startThread();
+  f.send(notification("turn/started", "initial", "parent"));
+  f.send({ method: "item/started", params: {
+    threadId: "parent", turnId: "initial", item: {
+      type: "subAgentActivity", kind: "started", agentThreadId: "child",
+    },
+  } });
+  await tick();
+  expect(publish.mock.calls).toEqual([[{
+    task_id: "child", task_type: "local_agent", kind: "started", status: "running",
+  }]]);
+
+  f.send(notification("turn/completed", "assignment", "child"));
+  f.child.emit("error", new Error("fixture child failed"));
+  expect(disconnect).toHaveBeenCalledOnce();
+  await tick();
+  expect(publish).toHaveBeenCalledTimes(1);
+});

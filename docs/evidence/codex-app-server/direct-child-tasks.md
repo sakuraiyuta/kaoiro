@@ -19,3 +19,8 @@ The wrapper observes a live, ordered connection. A launch must be attributed
 before the child terminal arrives. It uses the first child turn when observed,
 and accepts a terminal directly if the launch was observed without a child
 turn start. Missing or unmatched terminals can leave a dot until disconnect.
+
+With Codex 0.170.0 and a loopback provider, the CLI ran its normal task path
+through ServerLink with the MCP bridge disabled. In both runs the child task
+was running before the parent result, then completed on success or failed on
+HTTP 400. Disconnecting the CLI's `onTask` callback yielded zero task envelopes.

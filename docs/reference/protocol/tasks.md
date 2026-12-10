@@ -8,8 +8,8 @@ related: [protocol]
 
 # Child task envelopes
 
-Codex app-server publishes `local_agent` starts and completions for
-[direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks).
+kaoiro maps Codex app-server [direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks)
+to `local_agent` task starts and completions.
 
 ### Source data (SDK messages)
 
