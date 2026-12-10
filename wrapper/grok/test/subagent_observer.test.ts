@@ -53,12 +53,14 @@ describe("Grok subagent observer", () => {
     const end = parallel[2]!;
     const parent = start.sessionId;
     observer.observe(end, parent, send);
+    observer.observe({ update: start.update }, undefined, send);
     observer.observe({ ...start, sessionId: "foreign" }, parent, send);
     observer.observe(changed(start, { parent_session_id: "foreign" }), parent, send);
     observer.observe(changed(start, { subagent_id: "tasklist" }), parent, send);
     observer.observe(changed(start, { subagent_id: "a".repeat(257) }), parent, send);
     observer.observe(changed(start, { subagent_id: "\ud800" }), parent, send);
     observer.observe(changed(start, { attempt_id: "" }), parent, send);
+    observer.observe(changed(start, { child_session_id: "" }), parent, send);
     observer.observe(changed(start, { child_session_id: parent }), parent, send);
     expect(send).not.toHaveBeenCalled();
     observer.observe(start, parent, send);
