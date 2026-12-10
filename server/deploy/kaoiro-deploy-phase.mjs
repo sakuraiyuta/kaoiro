@@ -16,11 +16,11 @@ import {
   IMAGE_ID_RE,
   isComposePlanIfRecorded,
   isPathSha,
-  isValidEnvConsistency,
   isValidRequiredEntries,
   ROLLBACK_TAG_RE,
   SHA_RE,
 } from "./kaoiro-deploy-manifest.mjs";
+import { isValidEnvConsistencyV2 } from "./kaoiro-deploy-env-v2.mjs";
 import { isPlacementReference } from "./kaoiro-delivery-policy-placement.mjs";
 
 export class PhaseError extends Error {}
@@ -172,10 +172,9 @@ const OBSERVATION_SCHEMAS = {
     typeof obs.target_sha === "string" &&
     SHA_RE.test(obs.target_sha) &&
     isComposePlanIfRecorded(obs.target_plan),
-  // issue #220 absorption: the observation IS the manifest's own
-  // env_consistency shape (isValidEnvConsistency, imported rather than
-  // redefined — see that function's own doc comment).
-  [PHASE.ENV_CONSISTENCY_CHECKED]: (obs) => isValidEnvConsistency(obs),
+  // Keep this at the phase boundary so discovery reports an invalid
+  // unfinished journal instead of skipping it as an unreadable file.
+  [PHASE.ENV_CONSISTENCY_CHECKED]: isValidEnvConsistencyV2,
   [PHASE.MAINTENANCE_GATE_PASSED]: obs =>
     !Object.hasOwn(obs, "policy_store_placement") || isPlacementReference(obs.policy_store_placement),
   // クロエ round 1 review SF-2: a checkpoint written immediately before

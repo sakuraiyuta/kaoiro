@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { existingStoreObservation, v1Observations }
+  from "../test-support/env-observation.mjs";
 
 import {
   isValidManifestShape,
@@ -18,19 +20,7 @@ function validManifest() {
     schema_version: 1,
     transaction_id: "20260906T101500Z",
     compose_artifact: { path: "server/docker-compose.yaml", sha256: "a".repeat(64) },
-    env_consistency: {
-      skipped: false,
-      entries: {
-        KAOIRO_CLIENT_TOKENS: {
-          declared: "set",
-          compose: "set",
-          container_effective: "set",
-          container_source: "env",
-          assumed_default_source: "old_image",
-          match: true,
-        },
-      },
-    },
+    env_consistency: existingStoreObservation(),
     image_id: "sha256:" + "b".repeat(64),
     source_sha: "c".repeat(40),
     target_sha: "d".repeat(40),
@@ -55,86 +45,19 @@ test("isValidManifestShape accepts a well-formed manifest", () => {
   assert.equal(isValidManifestShape(validManifest()), true);
 });
 
-test("isValidManifestShape accepts a measured never-existed store without changing older entries", () => {
-  const manifest = validManifest();
-  const entry = manifest.env_consistency.entries.KAOIRO_CLIENT_TOKENS;
-  entry.file_probe_path = entry.container_effective;
-  entry.file_probe_result = "absent";
-  entry.first_application = "never_existed";
-  assert.equal(isValidManifestShape(manifest), true);
-  delete entry.file_probe_path;
-  delete entry.file_probe_result;
-  delete entry.first_application;
-  assert.equal(isValidManifestShape(manifest), true);
-});
-
-test("isValidManifestShape binds an undetermined probe to its reason and refuses first application", () => {
-  const manifest = validManifest();
-  const entry = manifest.env_consistency.entries.KAOIRO_CLIENT_TOKENS;
-  entry.match = false;
-  entry.file_probe_path = entry.container_effective;
-  entry.file_probe_result = "undetermined";
-  entry.file_probe_reason = "permission_denied";
-  assert.equal(isValidManifestShape(manifest), true);
-  entry.first_application = "never_existed";
-  assert.equal(isValidManifestShape(manifest), false);
-  delete entry.first_application;
-  delete entry.file_probe_reason;
-  assert.equal(isValidManifestShape(manifest), false);
-});
-
-test("isValidManifestShape rejects an unbound first-application observation", () => {
-  const manifest = validManifest();
-  const entry = manifest.env_consistency.entries.KAOIRO_CLIENT_TOKENS;
-  entry.first_application = "never_existed";
-  assert.equal(isValidManifestShape(manifest), false);
-  entry.file_probe_path = "/different/path";
-  entry.file_probe_result = "absent";
-  assert.equal(isValidManifestShape(manifest), false);
-  entry.file_probe_path = entry.container_effective;
-  entry.file_probe_result = "present";
-  assert.equal(isValidManifestShape(manifest), false);
-  delete entry.first_application;
-  delete entry.file_probe_result;
-  assert.equal(isValidManifestShape(manifest), false);
-  entry.file_probe_result = "absent";
-  assert.equal(isValidManifestShape(manifest), false);
-});
-
-// issue #339: the acknowledgement is required of what the CLI writes now,
-// not of what it already wrote. The read boundary keeps accepting a
-// first-application entry that carries no acknowledgement field (the shape
-// the earlier automatic admission persisted) so legacy journals and
-// manifests still resume and roll back.
-function firstApplicationEntry(extra = {}) {
-  const manifest = validManifest();
-  const entry = manifest.env_consistency.entries.KAOIRO_CLIENT_TOKENS;
-  entry.file_probe_path = entry.container_effective;
-  entry.file_probe_result = "absent";
-  entry.first_application = "never_existed";
-  Object.assign(entry, extra);
-  return manifest;
+for (const [name, observation] of Object.entries(v1Observations)) {
+  test(`isValidManifestShape rejects a ${name} v1 env observation`, () => {
+    assert.equal(isValidManifestShape({
+      ...validManifest(),
+      env_consistency: observation,
+    }), false);
+  });
 }
 
-test("isValidManifestShape reads a historical never-existed entry that has no acknowledgement field", () => {
-  assert.equal(isValidManifestShape(firstApplicationEntry()), true);
-});
-
-test("isValidManifestShape reads a never-existed entry that records the operator's acknowledgement", () => {
-  assert.equal(isValidManifestShape(firstApplicationEntry({ operator_accepted_new_store: true })), true);
-});
-
-test("isValidManifestShape rejects a recorded refusal, a non-boolean, or an acknowledgement with nothing to acknowledge", () => {
-  for (const value of [false, "true", 1, null]) {
-    assert.equal(
-      isValidManifestShape(firstApplicationEntry({ operator_accepted_new_store: value })),
-      false,
-      `operator_accepted_new_store: ${JSON.stringify(value)}`,
-    );
-  }
-  const plain = validManifest();
-  plain.env_consistency.entries.KAOIRO_CLIENT_TOKENS.operator_accepted_new_store = true;
-  assert.equal(isValidManifestShape(plain), false);
+test("isValidManifestShape rejects a corrupt v2 env observation", () => {
+  const manifest = validManifest();
+  manifest.env_consistency.target_manifest_sha256 = "0".repeat(64);
+  assert.equal(isValidManifestShape(manifest), false);
 });
 
 test("isValidManifestShape rejects a bad source_sha", () => {
@@ -188,42 +111,6 @@ test("isValidManifestShape rejects duplicate required_entries paths", () => {
   assert.equal(isValidManifestShape(bad), false);
 });
 
-test("isValidManifestShape rejects an env_consistency entry with a non-boolean match", () => {
-  const bad = validManifest();
-  bad.env_consistency = {
-    skipped: false,
-    entries: {
-      KAOIRO_CLIENT_TOKENS: {
-        declared: "set",
-        compose: "set",
-        container_effective: "set",
-        container_source: "env",
-        match: "yes",
-      },
-    },
-  };
-  assert.equal(isValidManifestShape(bad), false);
-});
-
-// issue #220 absorption: env_consistency's discriminated union.
-test("isValidManifestShape accepts env_consistency reporting skipped with a reason", () => {
-  const manifest = validManifest();
-  manifest.env_consistency = { skipped: true, reason: "eval exited 1: module not landed" };
-  assert.equal(isValidManifestShape(manifest), true);
-});
-
-test("isValidManifestShape rejects env_consistency skipped:true with no reason", () => {
-  const bad = validManifest();
-  bad.env_consistency = { skipped: true };
-  assert.equal(isValidManifestShape(bad), false);
-});
-
-test("isValidManifestShape rejects env_consistency skipped:false with no entries", () => {
-  const bad = validManifest();
-  bad.env_consistency = { skipped: false };
-  assert.equal(isValidManifestShape(bad), false);
-});
-
 test("isValidManifestShape rejects a bare per-key map with no skipped discriminator (the pre-#220 shape)", () => {
   const bad = validManifest();
   bad.env_consistency = {
@@ -235,29 +122,6 @@ test("isValidManifestShape rejects a bare per-key map with no skipped discrimina
       match: true,
     },
   };
-  assert.equal(isValidManifestShape(bad), false);
-});
-
-// クロエ round 5 review A-MF-2: container_effective replaces the original
-// 2-way raw-env `container` field — never null (the image's own
-// default_path fills in when the container's raw env is unset), and
-// container_source names which of the two it actually is.
-test("isValidManifestShape rejects an env_consistency entry with a null container_effective", () => {
-  const bad = validManifest();
-  bad.env_consistency.entries.KAOIRO_CLIENT_TOKENS.container_effective = null;
-  assert.equal(isValidManifestShape(bad), false);
-});
-
-test("isValidManifestShape rejects an env_consistency entry with an unknown container_source", () => {
-  const bad = validManifest();
-  bad.env_consistency.entries.KAOIRO_CLIENT_TOKENS.container_source = "guessed";
-  assert.equal(isValidManifestShape(bad), false);
-});
-
-// issue #322 M5 follow-up (nit-1): same shape as container_source above.
-test("isValidManifestShape rejects an env_consistency entry with an unknown assumed_default_source", () => {
-  const bad = validManifest();
-  bad.env_consistency.entries.KAOIRO_CLIENT_TOKENS.assumed_default_source = "guessed";
   assert.equal(isValidManifestShape(bad), false);
 });
 

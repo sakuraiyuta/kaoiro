@@ -3,12 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { isValidEnvConsistencyV2, isWithinStateVolume, parsePersistenceManifest } from "../kaoiro-deploy-env-v2.mjs";
-import { isValidEnvConsistency } from "../kaoiro-deploy-manifest.mjs";
+import { existingStoreObservation }
+  from "../test-support/env-observation.mjs";
 
 const digest = s => createHash("sha256").update(s).digest("hex");
-const raw = JSON.stringify([{store:"users",env:"USERS",default_file:"users.dets",default_path:"/tmp/users.dets"}]);
+const record = existingStoreObservation;
+const raw = record().target_manifest_raw;
 const old = JSON.stringify([{store:"other",env:"OTHER",default_file:"other.dets",default_path:"/tmp/other.dets"}]);
-const record = () => ({guard_schema:2,old_image_id:`sha256:${"a".repeat(64)}`,target_image_id:`sha256:${"b".repeat(64)}`,path_policy:"textual_state_volume_v1",target_manifest_raw:raw,target_manifest_sha256:digest(raw),entries:{USERS:{kind:"existing",store_id:"users",target_env:"USERS",target_path:"/var/lib/kaoiro/users.dets",old_env:"USERS",old_effective_path:"/var/lib/kaoiro/users.dets",old_path_source:"env",volume_name:"state"}}});
 const newRecord = () => {
   const r = record();
   r.entries.USERS = {kind:"new_store",store_id:"users",target_env:"USERS",target_path:"/var/lib/kaoiro/users.dets",old_effective_path:null,old_manifest_contract:"exhaustive_stable_v1",old_manifest_raw:old,old_manifest_sha256:digest(old),target_probe_path:"/tmp/users.dets",probe_result:"absent",destination_probe_result:"absent",operator_accepted_new_store:true,volume_name:"state"};
@@ -91,11 +92,10 @@ test("manifest rejects duplicate keys and duplicate store identities", () => {
   const one = JSON.parse(raw)[0]; assert.throws(() => parsePersistenceManifest(JSON.stringify([one, {...one,env:"OTHER"}])));
 });
 
-test("shared reader keeps legacy records and rejects partial v2 as legacy", () => {
-  assert.equal(isValidEnvConsistency({skipped:true, reason:"legacy"}), true);
-  assert.equal(isValidEnvConsistency({skipped:false, entries:{}}), true);
-  assert.equal(isValidEnvConsistency(record()), true);
-  assert.equal(isValidEnvConsistency({guard_schema:2, skipped:true, reason:"legacy"}), false);
+test("v2 reader refuses a record carrying the v1 skip fields", () => {
+  assert.equal(isValidEnvConsistencyV2({
+    guard_schema: 2, skipped: true, reason: "persistence module absent",
+  }), false);
 });
 
 test("v2 fails closed on malformed identity, manifest, and evidence", () => {

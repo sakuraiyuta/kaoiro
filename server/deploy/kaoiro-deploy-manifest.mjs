@@ -60,120 +60,6 @@ export function isPathSha(value) {
   );
 }
 
-/** One env-var's comparison record (ふじ design review M1 fixed the
- *  per-key VALUE SHAPE; director ruling 2026-09-06, A-MF-1 fixed which
- *  fields the computed `match` actually covers). Normally `match` is
- *  `compose === container_effective`; a measured `never_existed` first
- *  application is the sole exception. The bundled docker-compose.yaml sets every
- *  canonical persistence-path var as a literal `environment:` entry
- *  while `.env.example`/`mix kaoiro.env` emit the same vars commented
- *  out, so a three-way check including `declared` (`.env`'s own line)
- *  would read as a permanent mismatch on every correctly-configured
- *  production host. `declared` is kept as a reference-only observation
- *  (never gates `match`). `compose` is `null` when compose does not
- *  declare this var at all (its own failure mode — the #217 class,
- *  never comparable to any container value). `container_effective`
- *  (クロエ round 5 review A-MF-2, replacing the original 2-way `container`
- *  raw-env field) is never `null` — the running container's own env
- *  value if set, else the image's own documented default path for that
- *  store (`container_source` names which of the two it is), so a first
- *  application (the old container never had the var set at all) is
- *  compared against what it was ALREADY effectively reading, not
- *  against an env value that structurally cannot exist before the very
- *  deploy this check is gating recreates the container. The three optional
- *  first-application fields bind an absent-file observation to that path;
- *  older persisted entries without them remain valid.
- *
- *  `operator_accepted_new_store` (issue #339) records that the operator
- *  named this store with `--accept-new-store`. This is the READ boundary:
- *  it must stay compatible with entries the pre-#339 automatic admission
- *  persisted (`first_application: "never_existed"` with no such field), so
- *  absence is valid and a legacy journal or manifest still resumes. Only
- *  the WRITE boundary (checkEnvConsistency) requires the acknowledgement,
- *  by always attaching it to the entries it admits. When the field is
- *  present it must be exactly `true` and sit on a first-application entry —
- *  an acknowledgement with nothing to acknowledge, or a recorded refusal,
- *  is not a shape any writer produces. */
-function isEnvConsistencyEntry(value) {
-  const probePathPresent = Object.hasOwn(value ?? {}, "file_probe_path");
-  const probeResultPresent = Object.hasOwn(value ?? {}, "file_probe_result");
-  const probeReasonPresent = Object.hasOwn(value ?? {}, "file_probe_reason");
-  const firstApplicationPresent = Object.hasOwn(value ?? {}, "first_application");
-  const acceptancePresent = Object.hasOwn(value ?? {}, "operator_accepted_new_store");
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (value.declared === null || typeof value.declared === "string") &&
-    (value.compose === null || typeof value.compose === "string") &&
-    typeof value.container_effective === "string" &&
-    value.container_effective !== "" &&
-    (value.container_source === "env" || value.container_source === "default") &&
-    // issue #322 M5 follow-up (nit-1): records which image's own
-    // manifest actually supplied container_effective's fallback value
-    // (kaoiro-server-deploy.mjs's checkEnvConsistency, M5) — validated
-    // the same shape as container_source just above it.
-    (value.assumed_default_source === "old_image" || value.assumed_default_source === "target_image") &&
-    probePathPresent === probeResultPresent &&
-    (!probePathPresent ||
-      (value.file_probe_path === value.container_effective &&
-        (value.file_probe_result === "present" || value.file_probe_result === "absent" || value.file_probe_result === "undetermined"))) &&
-    (probeReasonPresent === (value.file_probe_result === "undetermined")) &&
-    (!probeReasonPresent ||
-      ["unexpected_output", "permission_denied", "probe_command_failed"].includes(value.file_probe_reason)) &&
-    (value.file_probe_result !== "undetermined" || value.match === false) &&
-    (!firstApplicationPresent ||
-      (value.first_application === "never_existed" && value.file_probe_result === "absent" && value.match === true)) &&
-    (value.file_probe_result !== "absent" || firstApplicationPresent) &&
-    (!acceptancePresent || (value.operator_accepted_new_store === true && firstApplicationPresent)) &&
-    typeof value.match === "boolean"
-  );
-}
-
-/** env_consistency is a discriminated union (issue #220 absorption,
- *  director ruling 2026-09-06) — exported so
- *  kaoiro-deploy-phase.mjs's ENV_CONSISTENCY_CHECKED observation schema
- *  validates the SAME shape this file enforces on the manifest, one
- *  definition rather than two independently drifting ones (the same
- *  pattern as ROLLBACK_TAG_RE above).
- *
- *  `{skipped: true, reason}`: either the target image lacks the
- *  persistence-path module entirely (issue #322 M5: decided by a
- *  SEPARATE beam-file probe run BEFORE `eval` at all — never by `eval`'s
- *  own exit code, which now throws DeployError instead of skipping when
- *  the module IS present but eval still fails), or the module is
- *  present but the OLD image's own manifest could not be trusted (M5
- *  follow-up should-2: a shape violation there, not this transaction's
- *  own defect). Recorded rather than silently treated as "no keys to
- *  check", so an operator reading the manifest later can tell "checked,
- *  found nothing to flag" apart from "never actually checked".
- *
- *  `{skipped: false, entries: {<env var name>: {declared, compose,
- *  container_effective, container_source, assumed_default_source,
- *  match}}}`: the target image's eval succeeded — one comparison per
- *  canonical persistence-path key it reported, each entry validated by
- *  isEnvConsistencyEntry below (see its own doc comment for what each
- *  field means). A bare per-key map (the shape before this
- *  discriminator existed) is no longer valid on its own; every writer
- *  already produces the new shape, and silently accepting the old one
- *  would make a writer bug indistinguishable from an intentional skip. */
-export function isValidEnvConsistency(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  if (Object.hasOwn(value, "guard_schema")) return isValidEnvConsistencyV2(value);
-  if (value.skipped === true) {
-    return typeof value.reason === "string" && value.reason !== "";
-  }
-  if (value.skipped === false) {
-    if (typeof value.entries !== "object" || value.entries === null || Array.isArray(value.entries)) {
-      return false;
-    }
-    return Object.values(value.entries).every(isEnvConsistencyEntry);
-  }
-  return false;
-}
-
 export function isComposeIdentity(identity) {
   return typeof identity === "object" && identity !== null &&
     typeof identity.project_name === "string" && identity.project_name !== "" &&
@@ -216,7 +102,7 @@ export function isValidManifestShape(value) {
   }
   if (!isPathSha(value.compose_artifact)) return false;
   if (!isComposePlanIfRecorded(value.recovery_plan) || !isComposePlanIfRecorded(value.target_plan)) return false;
-  if (!isValidEnvConsistency(value.env_consistency)) return false;
+  if (!isValidEnvConsistencyV2(value.env_consistency)) return false;
   if (Object.hasOwn(value, "policy_store_placement") && !isPlacementReference(value.policy_store_placement)) return false;
   if (typeof value.image_id !== "string" || !IMAGE_ID_RE.test(value.image_id)) {
     return false;

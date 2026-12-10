@@ -1906,17 +1906,8 @@ export const UNRESUMABLE_PHASES = reachablePhases(PHASE.STOPPING, TRANSITIONS);
 // next commands rendered from kaoiro-deploy-recovery.mjs, re-read from the
 // journal on disk so the hint names the phase that was actually persisted.
 
-const LEGACY_GUARD_WARNING = "Legacy transaction: its environment observation was not verified by the new persistence guards.";
-
-function legacyGuardWarning(journal) {
-  if (![PHASE.ENV_CONSISTENCY_CHECKED, PHASE.MAINTENANCE_GATE_PASSED].includes(journal.phase)) return null;
-  const observation = journal.history.find(entry => entry.phase === PHASE.ENV_CONSISTENCY_CHECKED)?.observation;
-  return observation && observation.guard_schema !== 2 ? LEGACY_GUARD_WARNING : null;
-}
-
 function recoveryText(transactionId, journal) {
-  const lines = [legacyGuardWarning(journal), formatRecovery(renderRecovery(transactionId, journal))];
-  return lines.filter(Boolean).join("\n");
+  return formatRecovery(renderRecovery(transactionId, journal));
 }
 
 function appendRecoveryHint(err, dir, transactionId) {
@@ -2262,8 +2253,6 @@ export function runUpdate(flags, config) {
         );
       }
       ({ id: transactionId, dir, journal } = unfinished);
-      const legacyWarning = legacyGuardWarning(journal);
-      if (legacyWarning) process.stderr.write(`${legacyWarning}\n`);
       hintDir = dir;
       // issue #695: eligibility comes from the recovery table, before any
       // write or Docker call. A commit-half phase used to pass this point
@@ -3420,16 +3409,9 @@ function listDoneTransactionSummaries(backupRoot) {
       const manifest = readManifest(dir);
       sourceSha = manifest.source_sha;
       targetSha = manifest.target_sha;
-      // issue #220 absorption (turn 8 follow-up): surfaces the recorded
-      // {skipped:true, reason} or {skipped:false, entries} directly —
-      // an operator picking a rollback target needs to know whether
-      // env_consistency was ever actually checked for it.
       envConsistency = manifest.env_consistency;
     } catch {
-      // manifest.json is written exactly once, right after ARCHIVED
-      // (runUpdate's own writeManifest call) — unreadable here means the
-      // directory was damaged AFTER the fact, not that this transaction
-      // never finished (listDoneTransactionIds already required DONE).
+      // Manifest facts are unavailable. The journal can still attest DONE.
     }
     let doneAt = null;
     try {
@@ -3537,7 +3519,7 @@ export function runStatus(flags, config) {
               id: unfinished.id,
               phase: unfinished.journal.phase,
               envConsistency: unfinishedEnvConsistency,
-              legacyGuardWarning: legacyGuardWarning(unfinished.journal),
+              legacyGuardWarning: null,
               recovery: renderRecovery(unfinished.id, unfinished.journal),
             },
     doneTransactions: listDoneTransactionSummaries(backupRoot),

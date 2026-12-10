@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-10
 related: [deployment]
 ---
 
@@ -455,11 +455,12 @@ node server/deploy/kaoiro-server-deploy.mjs update --transaction <transaction-id
 For an existing or uncertain store, follow the refusal and rollback guidance
 in 5-b below. Copying a file to the volume cannot unblock this or a new update.
 
-Finish or roll back an older in-progress update before updating the deploy
-tool. An older `env_consistency_checked` or `maintenance_gate_passed` journal
-has not passed the new guards even if it can be resumed; status and resume warn
-about it. Do not downgrade the deploy tool while a v2 transaction is pending;
-complete or recover it with a v2-aware tool.
+Finish or roll back an in-progress update before changing the deploy tool.
+An unfinished journal with a v1 environment observation appears under
+`unfinishedTransaction.error` in `status` and blocks a new update. Preserve
+the records. For recovery, pin a deploy tool that supports the saved format
+and use its matching recovery artifacts and runbook. Complete or recover a
+pending v2 transaction with a v2-aware tool before downgrading.
 
 `update` then exits non-zero, naming the transaction and requiring
 `--maintenance-approved`:
@@ -593,9 +594,9 @@ For the `status` command's output fields, the transaction phase table, and the c
 
 ### 4.4 Failure handling
 
-Every refusal and failure that leaves a transaction open ends with `next:`
-lines naming the exact commands for the phase the journal actually reached,
-and `status` returns the same commands as `unfinishedTransaction.recovery`.
+For an open transaction with a valid journal, recovery hints in `next:` lines
+name the commands for its recorded phase. The same commands are available
+as `unfinishedTransaction.recovery` in `status`.
 After a killed run nothing is printed; the next invocation is refused by the
 lock and names every held server lock with its own `note:` / `next:` lines (see
 (0a)), then points at `status`, which lists the same locks under `locks`. The design is
@@ -717,13 +718,16 @@ node server/deploy/kaoiro-server-deploy.mjs rollback \
   --transaction <transaction-id> --confirm-restore
 ```
 
-(`--dry-run` first to preview without confirming; the preview shows whether
-the restore is destructive.) `rollback` re-reads and
-re-validates the transaction's journal before trusting anything in it, and
-closes a transaction that stopped at `preflight` by record alone, and refuses
-one already mid-rollback (see (3a)) or fully rolled back — **do not leave “did
-the new server open state?” to human judgment**; what `rollback` does at each
-phase comes from the recovery table above.
+Use `--dry-run` to validate the journal and see whether the recorded phase
+calls for destructive recovery. The real destructive command also validates
+the manifest and recovery artifacts. A v1 environment observation in the
+manifest causes a refusal before Docker mutation, even if the preview
+reported a destructive operation.
+
+`rollback` re-validates the selected journal, closes a transaction parked
+at `preflight` by record alone, and refuses one already mid-rollback (see
+(3a)) or fully rolled back. The recovery table above defines the decision
+for each phase.
 
 - **Non-destructive** (transaction reached anywhere from `old_image_saved`
   through `archived` — `docker compose up -d` never ran, so no DETS restore is

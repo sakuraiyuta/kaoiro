@@ -2,7 +2,7 @@
 title: Server deploy configuration
 description: The kaoiro-server-deploy.mjs CLI's --config keys, the status command's output, and the transaction phase / branch-classification state machines.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-10
 related: [deployment]
 ---
 
@@ -45,9 +45,16 @@ object:
 | `container` | `{running: true, container}`, or `{running: false, branch, reason, container}` (the A/B/C/D branch table below), or `{running: false, error}` when docker itself is unreachable |
 | `locks` | Held deploy locks, each `{kind, path, next, note}`, or `[]` when none are held |
 | `health` | `null` when nothing is running. A successful `GET /api/health` is `{url, ...body}`; a failed fetch is `{url, error}`; a failure before the request is `{error}` |
-| `unfinishedTransaction` | `null`, or `{id, phase, envConsistency, legacyGuardWarning, recovery}` while a transaction is in progress (`legacyGuardWarning` is `null` or a string; `recovery` is the next-command list), or `{error, directory}` when the journal is unreadable or inconsistent |
+| `unfinishedTransaction` | `null`, or `{id, phase, envConsistency, legacyGuardWarning, recovery}` while a transaction is in progress (`legacyGuardWarning` is always `null`; `recovery` is the next-command list), or `{error, directory}` when the journal is unreadable or inconsistent |
 | `doneTransactions` | Every completed transaction: `{id, sourceSha, targetSha, envConsistency, doneAt}` |
 | `scopeNote` | States exactly what this command reads and does not (runner-side signals, the 5-b judgment, and a runner build failure's own cause are all out of scope) |
+
+Saved environment observations must use guard schema v2. For an unfinished
+journal with a v1 observation, `status` reports `{error, directory}` and
+continues reporting the other status fields. A completed journal can still
+appear in `doneTransactions` when its manifest fails validation. Its
+`sourceSha`, `targetSha` and `envConsistency` then report `null`. See
+[the recovery runbook](../../operations/server-update-and-rollback.md#44-failure-handling).
 
 `container.branch` (only present when no *running* container is found) is one
 of: `A` (one *exited* container — `start` would resume it directly with

@@ -1,6 +1,8 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { existingStoreObservation, v1Observations }
+  from "../test-support/env-observation.mjs";
 
 import {
   isKnownPhase,
@@ -51,11 +53,7 @@ const ARCHIVED_OBS = {
   archive: { path: "/backup/archive.tar.gz", sha256: "f".repeat(64) },
   required_entries: [{ path: "users.dets", owner: "1000:1000", mode: "0600" }],
 };
-// issue #220 absorption: a "checked, nothing to flag" observation — the
-// discriminated-union shape kaoiro-deploy-manifest.mjs's
-// isValidEnvConsistency defines, imported into this schema rather than
-// redefined.
-const ENV_CONSISTENCY_OBS = { skipped: false, entries: {} };
+const ENV_CONSISTENCY_OBS = existingStoreObservation();
 
 function fullJournal(phase = PHASE.MAINTENANCE_GATE_PASSED) {
   return {
@@ -207,78 +205,25 @@ test("validateJournalAgainstStateMachine rejects a BUILD_PREPARED observation wi
   assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);
 });
 
-// issue #220 absorption.
-test("validateJournalAgainstStateMachine accepts an ENV_CONSISTENCY_CHECKED observation reporting skipped", () => {
-  const journal = fullJournal();
-  journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(PHASE.ENV_CONSISTENCY_CHECKED, {
-    skipped: true,
-    reason: "eval exited 1: module not landed on this image",
+for (const [name, observation] of Object.entries(v1Observations)) {
+  test(`state-machine validation rejects a ${name} v1 env observation`, () => {
+    const journal = fullJournal();
+    journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] =
+      entry(PHASE.ENV_CONSISTENCY_CHECKED, observation);
+    assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);
   });
-  assert.doesNotThrow(() => validateJournalAgainstStateMachine(journal));
-});
-
-test("validateJournalAgainstStateMachine accepts an ENV_CONSISTENCY_CHECKED observation with per-key entries", () => {
-  const journal = fullJournal();
-  journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(PHASE.ENV_CONSISTENCY_CHECKED, {
-    skipped: false,
-    entries: {
-      KAOIRO_USERS_PATH: {
-        declared: null,
-        compose: "/var/lib/kaoiro/users.dets",
-        container_effective: "/var/lib/kaoiro/users.dets",
-        container_source: "env",
-        assumed_default_source: "old_image",
-        match: true,
-      },
-    },
-  });
-  assert.doesNotThrow(() => validateJournalAgainstStateMachine(journal));
-});
-
-// issue #339: the same shared reader decides what a journal may carry at
-// ENV_CONSISTENCY_CHECKED, so a transaction that passed the check under the
-// earlier automatic admission still resumes.
-function firstApplicationObservation(extra = {}) {
-  return {
-    skipped: false,
-    entries: {
-      KAOIRO_WORK_STORE_PATH: {
-        declared: null,
-        compose: "/var/lib/kaoiro/work_store.dets",
-        container_effective: "/tmp/kaoiro-dets/work_store.dets",
-        container_source: "default",
-        assumed_default_source: "target_image",
-        file_probe_path: "/tmp/kaoiro-dets/work_store.dets",
-        file_probe_result: "absent",
-        first_application: "never_existed",
-        match: true,
-        ...extra,
-      },
-    },
-  };
 }
 
-test("validateJournalAgainstStateMachine accepts a first-application observation with and without the operator's acknowledgement", () => {
-  for (const extra of [{}, { operator_accepted_new_store: true }]) {
-    const journal = fullJournal();
-    journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(
-      PHASE.ENV_CONSISTENCY_CHECKED,
-      firstApplicationObservation(extra),
-    );
-    assert.doesNotThrow(() => validateJournalAgainstStateMachine(journal), JSON.stringify(extra));
-  }
-});
-
-test("validateJournalAgainstStateMachine rejects a first-application observation carrying a refused acknowledgement", () => {
+test("state-machine validation rejects a corrupt v2 env observation", () => {
   const journal = fullJournal();
-  journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(
-    PHASE.ENV_CONSISTENCY_CHECKED,
-    firstApplicationObservation({ operator_accepted_new_store: false }),
-  );
+  const observation = existingStoreObservation();
+  observation.target_manifest_sha256 = "0".repeat(64);
+  journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] =
+    entry(PHASE.ENV_CONSISTENCY_CHECKED, observation);
   assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);
 });
 
-test("validateJournalAgainstStateMachine rejects an ENV_CONSISTENCY_CHECKED observation that is neither skipped nor checked", () => {
+test("validateJournalAgainstStateMachine rejects an ENV_CONSISTENCY_CHECKED observation with no evidence", () => {
   const journal = fullJournal();
   journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(PHASE.ENV_CONSISTENCY_CHECKED, {});
   assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);

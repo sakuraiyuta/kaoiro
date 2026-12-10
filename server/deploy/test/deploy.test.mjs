@@ -21,6 +21,8 @@ import { fileURLToPath } from "node:url";
 import { after, afterEach, beforeEach, test } from "node:test";
 import { CHILD_PATH, childEnvironmentProfile } from "../../../runner/deploy/child-process-environment.mjs";
 
+import { existingStoreObservation }
+  from "../test-support/env-observation.mjs";
 import { DEFAULT_CONFIG } from "../kaoiro-deploy-config.mjs";
 import { readJournal, writeJournal } from "../kaoiro-deploy-journal.mjs";
 import { LockError } from "../kaoiro-deploy-lock.mjs";
@@ -2949,12 +2951,6 @@ test("the deploy CLI process refuses two unflagged new stores, then resumes the 
   assert.equal(readdirSyncNonHidden(backupRoot).length, 1);
 });
 
-// The observation a transaction already recorded at ENV_CONSISTENCY_CHECKED
-// is never re-measured: a later resume writes the final manifest from the
-// journal's own entry. Both shapes must survive that unchanged — a
-// historical one (the pre-#339 automatic admission wrote
-// `first_application: "never_existed"` and nothing else) must not gain an
-// acknowledgement nobody gave, and a new one must keep the one it has.
 function prepareThroughEnvConsistency() {
   const prepared = attemptUpdate("running", () =>
     withNewWorkStore({}, () => runUpdate(workStoreFlags(), configWithOverride())));
@@ -2993,29 +2989,6 @@ test("resuming an already-checked transaction carries a new acknowledged observa
   resumeAlreadyChecked(transactionId);
   assert.deepEqual(readManifest(dir).env_consistency, recorded);
   assert.deepEqual(recordedEnvObservation(dir), recorded);
-});
-
-test("resuming a legacy observation warns and preserves it without inventing acknowledgement", () => {
-  const { transactionId, dir } = prepareThroughEnvConsistency();
-  const journal = readJournal(dir);
-  const oldEntry = journal.history.find((e) => e.phase === PHASE.ENV_CONSISTENCY_CHECKED);
-  oldEntry.observation = {skipped:false, entries:{KAOIRO_WORK_STORE_PATH:{
-    declared:null, compose:WORK_STORE_VOLUME, container_effective:WORK_STORE_DEFAULT,
-    container_source:"default", assumed_default_source:"target_image", match:true,
-    file_probe_path:WORK_STORE_DEFAULT, file_probe_result:"absent", first_application:"never_existed",
-  }}};
-  const historical = oldEntry.observation;
-  writeFileSync(join(dir, "journal.json"), `${JSON.stringify(journal, null, 2)}\n`);
-  const status = withScenario("running", () => runStatus({repo:workDir}, configWithOverride()));
-  assert.match(status.unfinishedTransaction.legacyGuardWarning, /not verified by the new persistence guards/);
-  let warning = "";
-  const originalWrite = process.stderr.write;
-  process.stderr.write = function(chunk, ...args) { warning += String(chunk); return true; };
-  try { resumeAlreadyChecked(transactionId); }
-  finally { process.stderr.write = originalWrite; }
-  assert.match(warning, /not verified by the new persistence guards/);
-  assert.deepEqual(readManifest(dir).env_consistency, historical);
-  assert.equal(Object.hasOwn(historical.entries.KAOIRO_WORK_STORE_PATH, "operator_accepted_new_store"), false);
 });
 
 test("runUpdate refuses when compose does not declare a persistence-path var the image requires at all", () => {
@@ -3865,7 +3838,7 @@ test("runUpdate prunes DONE transactions beyond keep_generations that are also o
       schema_version: 1,
       transaction_id: oldIds[0],
       compose_artifact: { path: "server/docker-compose.yaml", sha256: "a".repeat(64) },
-      env_consistency: { skipped: false, entries: {} },
+      env_consistency: existingStoreObservation(),
       image_id: `sha256:${"b".repeat(64)}`,
       source_sha: "9".repeat(40),
       target_sha: "d".repeat(40),
@@ -3973,7 +3946,7 @@ test("runUpdate keeps the newest keep_generations DONE transactions even when al
       schema_version: 1,
       transaction_id: olderId,
       compose_artifact: { path: "server/docker-compose.yaml", sha256: "a".repeat(64) },
-      env_consistency: { skipped: false, entries: {} },
+      env_consistency: existingStoreObservation(),
       image_id: `sha256:${"b".repeat(64)}`,
       source_sha: "9".repeat(40),
       target_sha: "d".repeat(40),
@@ -4070,7 +4043,7 @@ function writeSyntheticTransaction(backupRoot, id, { phase, sourceSha }) {
       schema_version: 1,
       transaction_id: id,
       compose_artifact: { path: "server/docker-compose.yaml", sha256: "a".repeat(64) },
-      env_consistency: { skipped: false, entries: {} },
+      env_consistency: existingStoreObservation(),
       image_id: `sha256:${"b".repeat(64)}`,
       source_sha: sourceSha,
       target_sha: "d".repeat(40),
@@ -4625,7 +4598,7 @@ test("runUpdate's unfinished-transaction guidance for a transaction parked at ST
       rollback_tag: `kaoiro-server:rollback-${oldSha}`,
     }),
     entry("build_prepared", { image_id: imageId, image_tag: "kaoiro-server:latest", target_sha: targetSha }),
-    entry("env_consistency_checked", { skipped: false, entries: {} }),
+    entry("env_consistency_checked", existingStoreObservation()),
     entry("maintenance_gate_passed", {}),
     entry("stopping", {}),
     entry("stopped", { stop_exit_code: 0, stop_oom_killed: false }),
@@ -4938,6 +4911,7 @@ test("status surfaces an unfinished transaction's id and phase", () => {
   const journal = readJournal(join(backupRoot, transactionId));
   const observation = journal.history.find(e => e.phase === PHASE.ENV_CONSISTENCY_CHECKED).observation;
   assert.deepEqual(result.unfinishedTransaction.envConsistency, observation);
+  assert.equal(result.unfinishedTransaction.legacyGuardWarning, null);
   assert.equal(observation.guard_schema, 2);
   assert.equal(observation.entries.KAOIRO_USERS_PATH.old_effective_path, "/var/lib/kaoiro/users.dets");
 });
