@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -17,6 +18,7 @@ type Input = { type?: string; role?: string; output?: unknown; content?: { text?
 // IA coordinator/lease/ack, and watchdog clock all use their production defaults.
 // The pinned CLI can contact update services; model/auth stay on loopback.
 it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batching and dispatch-only acknowledgement (watchdog interrupt=%s)", async interrupt => {
+  requireBuiltRunner();
   const begun = performance.now();
   const stages: Array<{ elapsedMs: number; stage: string; detail?: string }> = [];
   const mark = (stage: string, detail?: string) => stages.push({ elapsedMs: Math.round(performance.now() - begun), stage,

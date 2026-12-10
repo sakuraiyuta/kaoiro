@@ -93,6 +93,11 @@ A first import protects ordinary module evaluation and test code that runs after
 
 ## Running the checks
 
+Native wrapper tests that start the runner entry, directly or through a child
+(such as a Codex MCP bridge), call `requireBuiltRunner()` from
+`scripts/test/fixtures/built-runner.mjs` before starting the native case.
+Build the wrapper first and the runner second to create `runner/dist/kaoiro.js`.
+
 Run this block as a script from the repository root; do not paste it into an
 interactive shell.
 

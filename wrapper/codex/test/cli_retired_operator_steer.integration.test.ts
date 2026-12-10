@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ const cli = join(dirname(fileURLToPath(import.meta.url)), "../../../runner/dist/
 const secret = "secret-persona-id";
 
 async function startup(env: Record<string, string>, extra: Record<string, unknown>) {
+  requireBuiltRunner();
   const root = await mkdtemp(join(tmpdir(), "ao563-codex-direct-"));
   const configPath = join(root, "kaoiro.json");
   await writeFile(configPath, JSON.stringify({ agent_id: "ao563.direct.codex", persona: { id: "p", name: "P", sprite_set: "p" },

@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import { CodexHost } from "../src/host.js";
 it.each([
   ["app-server", false], ["app-server", true],
 ] as const)("%s waits for the bridge and fails closed on startup timeout=%s", async (engine, timeout) => {
+  requireBuiltRunner();
   const home = await mkdtemp(join(tmpdir(), "fuji-348-bridge-startup-"));
   const requests: Array<{ input: Array<Record<string, unknown>> }> = [];
   let toolCalls = 0;

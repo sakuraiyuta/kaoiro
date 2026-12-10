@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { spawn } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import { readRequestBody } from "./fixtures/read_request_body.js";
 const cases = (["operator", "peer"] as const).flatMap(source =>
   (["absent", "false", "persona-list", "ceiling-false"] as const).map(legacy => ({ source, legacy })));
 it.each(cases)("fences $source delivery with $legacy through the built runner, CLI and native SDK", async ({ source, legacy }) => {
+  requireBuiltRunner();
   const ceiling = legacy !== "ceiling-false";
   const root = await mkdtemp(join(tmpdir(), "fuji560-claude-native-"));
   const trace: Array<{ event: string; revision?: number; text?: string }> = [];

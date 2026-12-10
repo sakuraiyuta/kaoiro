@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
 import { createServer } from "node:http";
 import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { materializeLocalImages, cleanupLocalImages } from "../src/upload.js";
 // and plugins are off (external plugin clones can outlive child shutdown and
 // race HOME cleanup). The provider/auth are local; offline startup can be slow.
 it("uses the default session and real MCP bridge for images and instructions across resume", async () => {
+  requireBuiltRunner();
   const home = await mkdtemp(join(tmpdir(), "fuji-348-session-"));
   const requests: Array<{ input: Array<Record<string, unknown>> }> = [];
   const diagnostics: string[] = [];
