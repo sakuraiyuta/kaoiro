@@ -381,20 +381,22 @@ it.each([true, false])("observes bound child tasks only when enabled (%s)", asyn
     transport: { spawnChild: () => f.child },
   });
   sessions.push(session);
-  const send = (method: string, params: Record<string, unknown>) =>
-    (f.child.stdout as PassThrough).write(JSON.stringify({ method, params }) + "\n");
-  const launch = (agentThreadId: string) => send("item/started", {
+  const launch = (agentThreadId: string) => ({ method: "item/started", params: {
     threadId: "thread", turnId: "t", item: {
       type: "subAgentActivity", kind: "started", agentThreadId,
     },
-  });
+  } });
   await session.startThread();
-  send("turn/started", { threadId: "thread", turn: { id: "t" } });
-  launch("first");
+  // Close during publication. The second line is routed from the same
+  // stdout chunk before the transport's queued close begins.
+  publish.mockImplementationOnce(() => { void session.close(); });
+  const batch = [
+    { method: "turn/started", params: { threadId: "thread", turn: { id: "t" } } },
+    launch("first"), launch("late"),
+  ];
+  (f.child.stdout as PassThrough).write(
+    batch.map(frame => JSON.stringify(frame)).join("\n") + "\n");
   await new Promise(resolve => setImmediate(resolve));
-  expect(publish).toHaveBeenCalledTimes(enabled ? 1 : 0);
-  const closing = session.close();
-  launch("late");
-  await closing;
+  await session.close();
   expect(publish).toHaveBeenCalledTimes(enabled ? 1 : 0);
 });
