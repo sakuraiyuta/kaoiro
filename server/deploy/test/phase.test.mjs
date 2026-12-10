@@ -210,7 +210,9 @@ for (const [name, observation] of Object.entries(v1Observations)) {
     const journal = fullJournal();
     journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] =
       entry(PHASE.ENV_CONSISTENCY_CHECKED, observation);
-    assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);
+    assert.throws(
+      () => validateJournalAgainstStateMachine(journal), PhaseError,
+    );
   });
 }
 
@@ -223,7 +225,7 @@ test("state-machine validation rejects a corrupt v2 env observation", () => {
   assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);
 });
 
-test("validateJournalAgainstStateMachine rejects an ENV_CONSISTENCY_CHECKED observation with no evidence", () => {
+test("state-machine validation rejects an empty env observation", () => {
   const journal = fullJournal();
   journal.history[indexOf(journal, PHASE.ENV_CONSISTENCY_CHECKED)] = entry(PHASE.ENV_CONSISTENCY_CHECKED, {});
   assert.throws(() => validateJournalAgainstStateMachine(journal), PhaseError);

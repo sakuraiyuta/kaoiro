@@ -3927,35 +3927,12 @@ test("runUpdate keeps the newest keep_generations DONE transactions even when al
 
   const olderId = "20200101T000000Z";
   const newerId = "20200102T000000Z";
-  for (const id of [olderId, newerId]) {
-    const dir = join(backupRoot, id);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, "journal.json"),
-      JSON.stringify({ schema_version: 1, transaction_id: id, phase: "done", history: [] }),
-    );
-  }
-  // A manifest (SF-2: no manifest means "skip, do not delete" — this test
-  // is pinning the COUNT bound, so olderId must actually be eligible for
-  // deletion, not merely skipped for an unrelated reason). Its own
-  // rollback_tag is unique (not shared with newerId or this run's own
-  // transaction), so MF-1's tag-survival protection does not interfere.
-  writeFileSync(
-    join(backupRoot, olderId, "manifest.json"),
-    JSON.stringify({
-      schema_version: 1,
-      transaction_id: olderId,
-      compose_artifact: { path: "server/docker-compose.yaml", sha256: "a".repeat(64) },
-      env_consistency: existingStoreObservation(),
-      image_id: `sha256:${"b".repeat(64)}`,
-      source_sha: "9".repeat(40),
-      target_sha: "d".repeat(40),
-      volume_id: "kaoiro_kaoiro-state",
-      archive: { path: "/backup/archive.tar.gz", sha256: "e".repeat(64) },
-      required_entries: [{ path: "users.dets", owner: "1000:1000", mode: "0600" }],
-      rollback_tag: `kaoiro-server:rollback-${"9".repeat(40)}`,
-    }),
-  );
+  writeSyntheticTransaction(backupRoot, olderId, {
+    phase: "done", sourceSha: "9".repeat(40),
+  });
+  writeSyntheticTransaction(backupRoot, newerId, {
+    phase: "done", sourceSha: "8".repeat(40),
+  });
 
   const result = withScenario("running-clean-stop", () =>
     runUpdate(

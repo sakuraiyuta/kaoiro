@@ -94,7 +94,7 @@ test("a rolled-back v1 history stays out of discovery and rollback", (t) => {
   assert.equal(world.calls(), calls);
 });
 
-test("confirmed rollback refuses a completed transaction's v1 manifest", (t) => {
+test("confirmed rollback refuses a v1 manifest in a DONE transaction", (t) => {
   const world = makeWorld(t);
   const updated = world.update("--maintenance-approved");
   assert.equal(updated.status, 0, updated.stderr);
