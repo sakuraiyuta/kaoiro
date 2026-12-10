@@ -60,6 +60,7 @@ describe("Grok subagent observer", () => {
     observer.observe(changed(start, { subagent_id: "\ud800" }), parent, send);
     observer.observe(changed(start, { attempt_id: "" }), parent, send);
     observer.observe(changed(start, { child_session_id: parent }), parent, send);
+    expect(send).not.toHaveBeenCalled();
     observer.observe(start, parent, send);
     observer.observe(changed(end, { attempt_id: "other" }), parent, send);
     observer.observe(changed(end, { child_session_id: "other" }), parent, send);
