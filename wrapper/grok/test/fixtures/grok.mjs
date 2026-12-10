@@ -490,9 +490,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           finish(msg.id, text);
           break;
         }
-        if (["subagent-start", "subagent-hold", "subagent-finish"].includes(text)) {
+        if (["subagent-start", "subagent-start-2", "subagent-hold",
+          "subagent-finish", "subagent-finish-2"].includes(text)) {
           const fixture = JSON.parse(readFileSync(new URL("./subagent-observed.json", import.meta.url), "utf8"));
-          const note = fixture.parallel[text === "subagent-finish" ? 2 : 0];
+          const index = text === "subagent-start-2" ? 1 : text === "subagent-finish" ? 2 :
+            text === "subagent-finish-2" ? 3 : 0;
+          const note = fixture.parallel[index];
           note.sessionId = sid;
           if (note.update.parent_session_id) note.update.parent_session_id = sid;
           notification("_x.ai/session_notification", note);

@@ -33,7 +33,7 @@ it("renders the observed child through the CLI task stream", async () => {
         await unmount(component);
       }
     }
-    expect(checkpoints).toEqual([0, 1, 1, 1, 0, 0]);
+    expect(checkpoints).toEqual([0, 1, 1, 1, 2, 2, 1, 1, 0, 0]);
   } finally {
     target.remove();
     rmSync(cwd, { recursive: true, force: true });

@@ -410,6 +410,18 @@ describe("permission switch at the queued head boundary", () => {
 });
 
 describe("lane cancellation and failure boundaries", () => {
+  it("does not synthesize a child finish when the successor fails to load", async () => {
+    let host: GrokHost | undefined;
+    const startedHost = await started({ onLaneStep: step => {
+      if (host && step === "load") throw new Error("test load failure");
+    } });
+    host = startedHost.host;
+    await host.send("subagent-start");
+    await host.setPermission(choose(1));
+    await expect(host.send("next")).rejects.toThrow("permission_gate_blocked");
+    expect(startedHost.envelopes.filter(e => e.type === "task")
+      .map(e => e.payload.kind)).toEqual(["started"]);
+  });
   it("omits the wire step when stopping fails before retirement", async () => {
     let armed = false;
     const { host, events, envelopes } = await started({ onLaneStep: step => {

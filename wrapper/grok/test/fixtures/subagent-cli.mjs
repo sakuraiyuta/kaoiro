@@ -29,7 +29,9 @@ await runGrokCli({
       }
       await host.send("subagent-start");
       await host.send("parent-finished");
+      await host.send("subagent-start-2");
       await host.send("subagent-finish");
+      await host.send("subagent-finish-2");
     })().finally(() => host.close());
     void probe.catch(() => {});
   },

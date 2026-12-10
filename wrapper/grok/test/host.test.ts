@@ -135,6 +135,20 @@ describe("subagent notifications", () => {
     expect(envelopes.some(e => e.type === "task")).toBe(false);
     expect(envelopes.filter(e => e.type === "result").at(-1)?.payload.is_error).toBe(false);
   });
+
+  it("keeps a child through a self-started turn and does not end it on close", async () => {
+    const { host, envelopes } = await started();
+    await host.send("subagent-start");
+    await host.send("arm-foreign");
+    await vi.waitFor(() => expect(envelopes.some(e => e.type === "log" &&
+      e.payload.text === "Grok's own turn ended")).toBe(true), { timeout: 10_000 });
+    expect(envelopes.filter(e => e.type === "task").map(e => e.payload.kind))
+      .toEqual(["started"]);
+    host.close();
+    await host.closed;
+    expect(envelopes.filter(e => e.type === "task").map(e => e.payload.kind))
+      .toEqual(["started"]);
+  });
 });
 async function waitForHeldChunks(received: { mock: { calls: [SessionNotification][] } }) {
   await vi.waitFor(() => expect(received.mock.calls.filter(([notification]) =>
