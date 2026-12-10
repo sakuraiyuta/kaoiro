@@ -10,6 +10,8 @@ related: [protocol, architecture]
 
 ## Purpose
 
+Codex app-server reports one ring dot per [active direct child](../reference/engines/codex-app-server-events.md#direct-child-tasks).
+
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they
 launched, their concurrency, running type/name, and state—and notifies clients.

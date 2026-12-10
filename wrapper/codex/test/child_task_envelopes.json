@@ -1,0 +1,24 @@
+[
+  {
+    "type": "task",
+    "agent_id": "parent",
+    "payload": {
+      "agent_id": "parent",
+      "task_id": "reader",
+      "task_type": "local_agent",
+      "kind": "started",
+      "status": "running"
+    }
+  },
+  {
+    "type": "task",
+    "agent_id": "parent",
+    "payload": {
+      "agent_id": "parent",
+      "task_id": "reader",
+      "task_type": "local_agent",
+      "kind": "completed",
+      "status": "completed"
+    }
+  }
+]

@@ -15,10 +15,13 @@ import type { AppServerHistory } from "./app_server_history.js";
 import type { AppServerContextEvent } from "./app_server_context.js";
 import type { AppServerRateLimits } from "./app_server_telemetry.js";
 
+import type { ChildTask } from "./app_server_child_tasks.js";
+
 export interface AppServerSessionOptions {
   thread?: Omit<AppServerThreadOptions, "config">;
   toolHome?: string;
   internalSubagents?: boolean;
+  onChildTask?: (task: ChildTask) => void;
   tools?: ToolDescriptor[];
   turnSignal: () => AbortSignal | null;
   bridgeStderrPath?: string;
@@ -114,6 +117,8 @@ export class AppServerSession {
     };
     this.#transport = new AppServerTransport({
       ...options.transport,
+      ...(options.internalSubagents !== false && options.onChildTask
+        ? { onChildTask: task => { if (!this.#closing) options.onChildTask?.(task); } } : {}),
       ...(options.onDisconnect === undefined ? {} : { onDisconnect: options.onDisconnect }),
       ...(options.onForeignTurn === undefined ? {} : { onForeignTurn: options.onForeignTurn }),
       ...(options.enforceForeignTurn === undefined ? {} : { enforceForeignTurn: options.enforceForeignTurn }),

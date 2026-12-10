@@ -1,4 +1,5 @@
 import { redactCredentials, writeRedactedStderr, type WrapperConfig } from "@kaoiro/agent-common";
+import { AppServerChildTasks, type ChildTask } from "./app_server_child_tasks.js";
 import { clipUtf16Head } from "@kaoiro/wrapper-core";
 import { readAppServerHistory, type AppServerHistory } from "./app_server_history.js";
 import {
@@ -174,6 +175,7 @@ export class AppServerTransport {
   readonly #options: Omit<AppServerRpcOptions, "onNotification" | "onFailure" | "onServerRequest"> & { onDisconnect?: (error: Error) => void };
   readonly #onContext: ((event: AppServerContextEvent) => void) | undefined;
   readonly #onRateLimits: ((snapshot: AppServerRateLimits) => void) | undefined;
+  #childTasks: AppServerChildTasks | undefined;
   readonly #approvals: ApprovalRouter;
   readonly #maxBeforeResponse: number;
   #generation = 0;
@@ -199,10 +201,12 @@ export class AppServerTransport {
   constructor(options: Omit<AppServerRpcOptions, "onNotification" | "onFailure" | "onServerRequest"> & {
     threadOpenTimeoutMs?: number; onDisconnect?: (error: Error) => void;
     onRateLimits?: (snapshot: AppServerRateLimits) => void;
+    onChildTask?: (task: ChildTask) => void;
     onContext?: (event: AppServerContextEvent) => void;
     onForeignTurn?: (turn: AppServerForeignTurn) => void; enforceForeignTurn?: boolean;
     approvals?: AppServerApprovalOptions; maxBeforeResponse?: number;
   } = {}) {
+    if (options.onChildTask) this.#childTasks = new AppServerChildTasks(options.onChildTask);
     this.#threadOpenTimeoutMs = options.threadOpenTimeoutMs;
     this.#onRateLimits = options.onRateLimits;
     this.#onContext = options.onContext;
@@ -246,6 +250,7 @@ export class AppServerTransport {
   }
 
   #rpcFailed(error: Error): void {
+    this.#childTasks = undefined;
     const first = this.#failure === undefined;
     this.#failure ??= error;
     this.#disconnected.abort(error);
@@ -461,6 +466,7 @@ export class AppServerTransport {
   }
 
   async close(): Promise<void> {
+    this.#childTasks = undefined;
     this.#closing = true;
     this.#wakeRetry?.();
     await this.#rpc.close();
@@ -582,6 +588,14 @@ export class AppServerTransport {
         this.#onRateLimits?.(this.#account.snapshot);
       }
       return;
+    }
+    if (this.#childTasks && this.#attempt.promoted && rpc === this.#rpc &&
+        generation === this.#generation && this.#boundThreadId) {
+      try {
+        this.#childTasks.observe(this.#boundThreadId, event);
+      } catch {
+        // Optional task telemetry must not interrupt parent RPC delivery.
+      }
     }
     if (event.method === "serverRequest/resolved") {
       const requestId = event.params.requestId;

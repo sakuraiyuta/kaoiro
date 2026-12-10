@@ -8,6 +8,9 @@ related: [protocol]
 
 # Child task envelopes
 
+Codex app-server publishes `local_agent` starts and completions for
+[direct child assignments](../engines/codex-app-server-events.md#direct-child-tasks).
+
 ### Source data (SDK messages)
 
 They appear in the parent session's `query()` message stream. For details, see

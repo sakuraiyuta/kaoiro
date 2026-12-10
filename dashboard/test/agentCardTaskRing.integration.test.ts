@@ -5,6 +5,7 @@ import "./isolation.setup";
 // しない (こはく scoping: 数値表示は対象外) — activeTaskCount の値に応じた
 // dot 数の生成自体は issue #233、TaskRing.svelte 自身のテストが担当する。
 import { mount, tick, unmount } from "svelte";
+import childTaskEnvelopes from "../../wrapper/codex/test/child_task_envelopes.json";
 import { afterEach, describe, expect, it } from "vitest";
 import AgentCard from "../src/lib/AgentCard.svelte";
 import {
@@ -47,13 +48,14 @@ const manifestWithSprite: PersonaManifest = {
 async function render(
   activeTaskCount?: number,
   manifest: PersonaManifest | null = null,
+  parent = envelope(),
 ) {
   const target = document.createElement("div");
   document.body.append(target);
   const component = mount(AgentCard, {
     target,
     props: {
-      envelope: envelope(),
+      envelope: parent,
       manifest,
       ...(activeTaskCount !== undefined ? { activeTaskCount } : {}),
     },
@@ -134,4 +136,21 @@ describe("AgentCard 頭上リング (issue #170)", () => {
     expect(ring).not.toBeNull();
     expect(ring?.classList.contains("face-orbit")).toBe(false);
   });
+});
+
+it("keeps the Codex dot across a parent interrupt until child completion", async () => {
+  const parent = { ...envelope(), agent_id: "parent" };
+  const tasks = childTaskEnvelopes.map(frame => ({ ...parent, ...frame } as Envelope));
+  let table = applyTaskEnvelope({}, parent);
+  const dots = async () => {
+    const target = await render(computeActiveTaskCountByAgent(table).parent ?? 0, null, parent);
+    return target.querySelectorAll(".task-ring").length;
+  };
+  expect(await dots()).toBe(0);
+  table = applyTaskEnvelope(table, tasks[0]!);
+  expect(await dots()).toBe(1);
+  table = applyTaskEnvelope(table, { ...parent, state: "waiting_input" });
+  expect(await dots()).toBe(1);
+  table = applyTaskEnvelope(table, tasks[1]!);
+  expect(await dots()).toBe(0);
 });
