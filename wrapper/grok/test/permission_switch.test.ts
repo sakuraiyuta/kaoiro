@@ -668,6 +668,8 @@ it.each(["loading", "current"])("ignores a retired connection's delayed callback
   const startedHost = await started({ decidePermission: decide, onMetadata: value => metadata.push(value),
     onLaneStep: step => { if (host && phase === "loading" && step === "load") releaseClosed(); } });
   host = startedHost.host;
+  await host.send("subagent-start");
+  expect(startedHost.envelopes.filter(e => e.type === "task")).toHaveLength(1);
   await host.setPermission(choose(1)); await host.send("new-generation");
   if (phase === "current") releaseClosed();
   await new Promise(resolve => setImmediate(resolve));
@@ -682,12 +684,15 @@ it.each(["loading", "current"])("ignores a retired connection's delayed callback
   callbacks.metadata({ direction: "in", method: "retired-marker" });
   first![2]?.notifications?.[0]?.handle({ sessionId: "fixture-session", update: {
     sessionUpdate: "turn_completed", prompt_id: "retired-only" } });
+  const recorded = JSON.parse(readFileSync(new URL("./fixtures/subagent-observed.json", import.meta.url), "utf8"));
+  first![2]?.notifications?.[0]?.handle({ ...recorded.parallel[2], sessionId: "fixture-session" });
   const response = await callbacks.permission({ sessionId: "fixture-session",
     toolCall: { toolCallId: "retired", title: "retired" }, options: [] }, new AbortController().signal);
   expect(response.outcome.outcome).toBe("cancelled");
   expect(completions).not.toHaveBeenCalled();
   expect(decide).not.toHaveBeenCalled();
   expect(startedHost.envelopes.length).toBe(before);
+  expect(startedHost.envelopes.filter(e => e.type === "task")).toHaveLength(1);
   expect(JSON.stringify(metadata)).not.toContain("retired-marker");
   await host.interrupt(); await turn;
   await host.send("still-open");

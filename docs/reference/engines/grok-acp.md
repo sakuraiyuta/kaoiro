@@ -113,6 +113,22 @@ early and yield delivery as a sender; the server applies the recipient's
 modes and work authority. The declared receiving modes remain
 `early: "none"` and `yield: "none"`.
 
+Direct child subagents observed in the current Grok session appear as
+`local_agent` task envelopes. A child remains visible after its parent's
+turn ends until its own finish notification arrives. The wrapper maps
+`completed` to completed and `cancelled` to stopped; other finish statuses
+map to failed. A Grok failure status has not been measured. Workflow or
+scheduler children with the same notifications are included, but their
+notifications have not been measured. See the
+[subagent evidence](../../evidence/grok/2026-12-10-subagent-notifications.md).
+
+The observer retains up to 800 distinct child IDs per generation, including
+finished IDs, to suppress duplicates. It declines later starts with a warning
+and keeps processing admitted children. Missing notifications can leave a
+dot visible until the wrapper closes. Session replacement does not synthesize
+child outcomes. The shared transport may evict running entries from its replay
+cache; an evicted dot can be missing after reconnect.
+
 Receiving early input remains unsupported. Grok 1.0.52 accepts
 `_x.ai/interject` and may apply the text within the running prompt. A queued
 response and the echoed `interjectionId` confirm receipt, not consumption

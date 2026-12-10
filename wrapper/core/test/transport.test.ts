@@ -1,5 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 
 // ServerLink wraps phoenix Socket/Channel; mock the module so the channel
 // event handlers can be invoked directly. `handlers` captures every
@@ -112,6 +113,12 @@ import type { Envelope, PermissionSyncMessage } from "@kaoiro/protocol";
 import type { VersionedWrapperEvent } from "../src/transport.js";
 import { createDeliveryAcknowledgementRuntime } from "../../agent-common/src/delivery_ack.js";
 import { DeliveryPolicyController } from "../src/delivery_policy.js";
+import { SubagentObserver } from "../../grok/src/grok/subagent_observer.js";
+import { makeTask } from "../../agent-common/src/state.js";
+const observed = JSON.parse(readFileSync(new URL(
+  "../../grok/test/fixtures/subagent-observed.json", import.meta.url), "utf8")) as {
+    parallel: { sessionId: string; update: Record<string, string> }[];
+  };
 
 beforeEach(() => {
   mock.connected = true;
@@ -258,6 +265,34 @@ describe("ServerLink — reconnect active task replay (issue #178)", () => {
     mock.lastPush = null;
     mock.pushes = [];
     mock.onOpen = null;
+  });
+
+  it("replays only the surviving observed Grok child after disconnection", () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    const observer = new SubagentObserver();
+    const config = { agent_id: "a.agent", display_name: "Ao",
+      persona: { id: "ao", name: "Ao", sprite_set: "ao" }, server_url: "ws://x" };
+    const notes = observed.parallel;
+    const parent = notes[0]!.sessionId;
+    const send = (payload: Parameters<typeof makeTask>[3]) =>
+      link.send(makeTask(config, "waiting_input", "2026-12-10T00:00:00.000Z", payload));
+    observer.observe(notes[0]!, parent, send);
+    observer.observe(notes[1]!, parent, send);
+    mock.connected = false;
+    mock.channelState = "joining";
+    observer.observe(notes[2]!, parent, send);
+    mock.pushes = [];
+    mock.connected = true;
+    mock.channelState = "joined";
+    mock.onOpen?.();
+    const replayed = mock.pushes.filter(p => p.event === "envelope")
+      .map(p => p.payload as Envelope).filter(e => e.type === "task");
+    expect(replayed.map(e => e.payload.task_id)).toEqual([notes[1]!.update.subagent_id]);
+    observer.observe(notes[3]!, parent, send);
+    mock.pushes = [];
+    mock.onOpen?.();
+    expect(mock.pushes.filter(p => (p.payload as Envelope).type === "task")).toHaveLength(0);
+    link.close();
   });
 
   it("preserves Antigravity launch observations on pre-join and post-join replay", () => {

@@ -12,6 +12,9 @@ related: [protocol]
 
 They appear in the parent session's `query()` message stream. For details, see
 [agent-sdk-events](../engines/claude-events.md).
+Grok's independently observed direct children use the same envelope; its
+mapping and observation limits are described in the
+[Grok reference](../engines/grok-acp.md#capabilities).
 
 | Message | type/subtype | Main fields |
 |---|---|---|

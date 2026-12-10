@@ -40,7 +40,7 @@ These are separate from the global `plans/` roadmap phase numbers (numbering:
 
 Measurement: [Subagent workflow detection evidence](../evidence/claude/subagent-workflow-detection.md).
 
-**Policy (the root=1 compromise)**: children inside workflows are not
+**Claude policy (the root=1 compromise)**: children inside workflows are not
 “unobservable”; they are observable in an undocumented progress field but are
 intentionally excluded from kaoiro's stable task-event source of truth. The
 overhead ring (TaskRing) has one dot per root task and does not distinguish the
@@ -49,6 +49,10 @@ is a known semantic compromise, not a claim that children are completely
 unobservable. Rerun this probe when the SDK is upgraded. Once stable child
 `task_started` events are emitted, the existing path will pick them up and this
 policy can be reconsidered.
+
+Grok direct-child notifications are projected independently; see the
+[Grok reference](../reference/engines/grok-acp.md#capabilities) for their
+scope and limits.
 
 ## See Also
 
