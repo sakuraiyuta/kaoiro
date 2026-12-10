@@ -3,6 +3,23 @@ defmodule KaoiroServerWeb.EndpointTest do
 
   alias KaoiroServer.TransportLimits
 
+  describe "Phoenix security floor" do
+    test "locked Phoenix version is at least 1.8.18" do
+      lock = File.read!(Path.expand("../../mix.lock", __DIR__))
+
+      [_, version] =
+        Regex.run(~r/^  "phoenix": \{:hex, :phoenix, "([^"]+)"/m, lock)
+
+      assert Version.compare(version, "1.8.18") != :lt
+    end
+
+    test "socket options do not disable the parser heap limit" do
+      for {_path, _module, opts} <- KaoiroServerWeb.Endpoint.__sockets__() do
+        refute Keyword.get(opts, :max_parse_heap_size) == :infinity
+      end
+    end
+  end
+
   describe "socket max_frame_size (M2)" do
     test "3 ソケットすべてが TransportLimits の実 frame 上限を使う" do
       # A socket without an explicit cap falls back to Phoenix's
