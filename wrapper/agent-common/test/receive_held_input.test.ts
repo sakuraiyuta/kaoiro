@@ -88,15 +88,20 @@ describe("receive_held_input (issue #971)", () => {
     expect(t.pendingConversationIdsForTurn("T")).toEqual([]);
   });
 
-  it("moves an obligation an unstarted batch already holds to the claiming turn", () => {
-    const a1 = inbound("a", "x", 1);
-    const { claim } = claimOf([a1]);
+  it("moves an obligation only from the batch the input was taken from", () => {
+    const a1 = inbound("a", "x", 1), b1 = inbound("b", "y", 1);
+    const { claim } = claimOf([], { items: [
+      { envelope: a1, mode: "reply-owed", sourceToken: "queued" },
+      { envelope: b1, mode: "reply-owed", sourceToken: "queued" },
+    ] });
     const t = tool(() => claim);
     t.replyBasis.begin("T", []);
     expect(t.notePendingInjection(a1, "queued")).toBe(true);
+    expect(t.notePendingInjection(b1, "elsewhere")).toBe(true);
     expect(handoffToolResult(t.receiveHeldInput({ origin: { token: "T" } }), () => {})).toBe(true);
     expect(t.pendingConversationIdsForTurn("T")).toEqual(["x"]);
     expect(t.pendingConversationIdsForTurn("queued")).toEqual([]);
+    expect(t.pendingConversationIdsForTurn("elsewhere")).toEqual(["y"]);
   });
 
   it("returns a notice-only take when the call is cancelled before handoff", () => {
@@ -162,20 +167,30 @@ describe("receive_held_input (issue #971)", () => {
 });
 
 describe("transferPendingInjection (issue #971)", () => {
-  it("moves a record held by another token so only the claiming turn resolves it", () => {
+  it("moves a record held by the source token so only the claiming turn resolves it", () => {
     const t = tool();
     const envelope = inbound("a", "x", 1);
     expect(t.notePendingInjection(envelope, "queued")).toBe(true);
     expect(t.notePendingInjection(envelope, "claimer")).toBe(false);
-    expect(t.transferPendingInjection(envelope, "claimer")).toBe(true);
+    expect(t.transferPendingInjection(envelope, "claimer", "queued")).toBe(true);
     expect(t.pendingConversationIdsForTurn("queued")).toEqual([]);
     expect(t.resolveTurnEnd("queued", ["x"], { code: "api_error", message: "m" })).toEqual([]);
     expect(t.resolveTurnEnd("claimer", ["x"], { code: "api_error", message: "m" })).toHaveLength(1);
   });
 
+  it("leaves a record another token holds", () => {
+    const t = tool();
+    const envelope = inbound("a", "x", 1);
+    expect(t.notePendingInjection(envelope, "queued")).toBe(true);
+    expect(t.transferPendingInjection(envelope, "claimer", "other")).toBe(false);
+    expect(t.transferPendingInjection(envelope, "claimer", null)).toBe(false);
+    expect(t.pendingConversationIdsForTurn("queued")).toEqual(["x"]);
+    expect(t.pendingConversationIdsForTurn("claimer")).toEqual([]);
+  });
+
   it("creates the record when none exists", () => {
     const t = tool();
-    expect(t.transferPendingInjection(inbound("a", "x", 1), "claimer")).toBe(true);
+    expect(t.transferPendingInjection(inbound("a", "x", 1), "claimer", null)).toBe(true);
     expect(t.pendingConversationIdsForTurn("claimer")).toEqual(["x"]);
   });
 });

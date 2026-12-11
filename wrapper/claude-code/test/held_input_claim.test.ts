@@ -35,6 +35,7 @@ describe("claimHeld (issue #971)", () => {
     c.receive(inbound("a", "z", 1), "reply-owed");          // pending behind T1
     const claim = c.claimHeld("T1", all);
     expect(bodies(claim.items)).toEqual(["b:y:1", "server:x:0", "a:z:1"]);
+    expect(claim.items.map(item => item.sourceToken)).toEqual(["T2", "T3", null]);
     expect(claim.oversized).toEqual([]);
     expect(claim.notClaimable).toEqual({});
     claim.commit();
