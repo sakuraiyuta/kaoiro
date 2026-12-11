@@ -97,7 +97,7 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
       if (!interrupt && !ticketUsed && ticket && basis) {
         ticketUsed = true;
         const input = {
-          to: peer, conversation_id: "c1", kind: "response", body: "TICKET-USED",
+          to: peer, conversation_id: "waiting-cid", kind: "response", body: "TICKET-USED",
           in_reply_to: Number(basis), reply_ticket: ticket,
         };
         respond(response, `text(await tools.mcp__kaoiro__send_to_agent(${JSON.stringify(input)}));`);
