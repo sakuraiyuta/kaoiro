@@ -251,10 +251,10 @@ export interface AntigravityHostOptions {
     /** True when `agy` answered the prompt (any stop reason), not when the
      *  turn succeeded. */
     terminal: boolean;
-    /** The input ended before its prompt write began: its deliveries were
-     *  never acknowledged and go to retirement. */
+    /** The input ended before its prompt write began; what follows is the
+     *  table in docs/reference/engines/antigravity-events.md. */
     undispatched?: true;
-    /** One of the 1461 refusals: its retirement is not identity-checked. */
+    /** One of the refusals of issue 1461 (same table). */
     preDispatchRefusal?: true;
   }) => void;
   onTurnBoundary?: (info: { turnToken: string }) => void;

@@ -409,10 +409,9 @@ export async function runAntigravityCli(
     interAgentTurns,
     deliveryIdentity,
   );
-  /** Retires the exact batch of an input that ended before its prompt write
-   *  began: `taken` (the ledger owns it), `empty` (already resolved elsewhere)
-   *  or `unavailable` (the wrapper's own notice tells the sender). Which input
-   *  takes which branch is the table in docs/reference/engines/
+  /** Settles the batch of an input that ended before its prompt write began
+   *  and returns `taken`, `empty` or `unavailable`. Which input takes which
+   *  branch, and what the sender gets, is the table in docs/reference/engines/
    *  antigravity-events.md ("Undispatched inputs"). */
   const retireUndispatched = (turnToken: string, refusal: boolean): "taken" | "empty" | "unavailable" => {
     const envelopes = interAgentTurns.deliveryEnvelopesForTurn(turnToken);
@@ -601,10 +600,10 @@ export async function runAntigravityCli(
           : {}),
       });
       // Never acknowledged, so dropping the batch would leave a hole in the
-      // contiguous ACK; retirement accounts for it instead. One owner per
-      // input: the permission-sync helper, or the recovery ledger for an
-      // undispatched input. An undispatched input whose retirement is
-      // unavailable keeps its injection and takes the ordinary notice below.
+      // contiguous ACK. Which input is retired, and who tells the sender, is
+      // the table in docs/reference/engines/antigravity-events.md
+      // ("Undispatched inputs"); `unavailable` falls through to the ordinary
+      // branch below with its injection intact.
       let retired = false;
       if (error?.reason === "permission_sync_timeout") {
         retirePermissionSyncInput({
@@ -614,7 +613,7 @@ export async function runAntigravityCli(
         });
         retired = true;
       } else if (undispatched === true && retireUndispatched(turnToken, preDispatchRefusal === true) !== "unavailable") {
-        // No error: this only clears the injection, so no wrapper notice.
+        // Without an error this only clears the injection; it builds no notice.
         interAgent.resolveTurnEnd(turnToken, conversationIds);
         retired = true;
       }
