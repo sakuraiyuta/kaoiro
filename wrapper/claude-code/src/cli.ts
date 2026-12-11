@@ -706,6 +706,10 @@ export async function runClaudeCli(
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),
+    conversationTools: {
+      link: () => link,
+      approve: (_name, input, signal) => host.approveConversationClose(input, signal),
+    },
     readStatusLine: (agentId) =>
       link?.readStatusLine(agentId) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),

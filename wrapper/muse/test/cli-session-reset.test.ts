@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import type { ServerLink, ServerLinkOptions } from "@kaoiro/wrapper-core";
-import type { Envelope } from "@kaoiro/agent-common";
+import type { Envelope, ToolDescriptor } from "@kaoiro/agent-common";
 import { runMuseCli } from "../src/cli.js";
 import { MuseHost } from "../src/host.js";
 
@@ -24,6 +24,7 @@ it.each([
   const resets: string[] = [];
   const timeline: string[] = [];
   let host!: MuseHost;
+  let tools: ToolDescriptor[] = [];
   const work = runMuseCli({
     parseCliArgs: () => ({ configPath: "unused" }),
     loadConfig: () => ({ agent_id: "muse-test", server_url: "ws://localhost",
@@ -49,14 +50,21 @@ it.each([
           resets.push(value);
           return { requestId: "reset-1" };
         },
+        conversationToolsUnavailable: () => undefined,
+        requestConversationClose: async () => {
+          throw new Error("denied tool sent a close");
+        },
         close() {}, setSessionId() {}, reportDisconnectIntent: async () => {},
       } as unknown as ServerLink;
     },
-    createHost: options => new MuseHost({ ...options, cwd: root,
+    createHost: options => {
+      tools = options.toolDescriptors ?? [];
+      return new MuseHost({ ...options, cwd: root,
       executable: fileURLToPath(
         new URL("./fixtures/muse.mjs", import.meta.url)),
       env: { ...process.env, HOME: root,
-        XDG_CONFIG_HOME: join(root, "config") } }),
+          XDG_CONFIG_HOME: join(root, "config") } });
+    },
     onHostCreated: value => { host = value; },
   });
   try {
@@ -65,6 +73,18 @@ it.each([
     expect(host.statusExtSnapshot().session_capabilities).toMatchObject({
       supports_session_reset: true, session_reset_modes: ["new", "clear"],
     });
+    const checkClose = mode === "new" && answer === "deny";
+    if (checkClose) {
+      expect(tools.filter(d => d.name === "list_conversations")).toHaveLength(1);
+      const close = tools.filter(d => d.name === "close_conversation");
+      expect(close).toHaveLength(1);
+      const result = await close[0]!.handler({ conversation_id: "cid" }, {
+        signal: new AbortController().signal,
+      });
+      expect(result.isError).toBe(true);
+      expect(envelopes.find(e => e.type === "permission_request")?.payload.tool_name)
+        .toBe("mcp__kaoiro__close_conversation");
+    }
     await host.send(`reset:${mode}:${end}`).catch(() => {});
     if (count) await vi.waitFor(() => expect(resets).toHaveLength(count));
     else await new Promise(resolve => setTimeout(resolve, 250));
@@ -76,7 +96,7 @@ it.each([
         .toBeLessThan(timeline.indexOf("reset"));
     }
     expect(envelopes.filter(e => e.type === "permission_request"))
-      .toHaveLength(1);
+      .toHaveLength(checkClose ? 2 : 1);
   } finally {
     host?.close();
     await work;

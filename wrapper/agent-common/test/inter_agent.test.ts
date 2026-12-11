@@ -2358,7 +2358,9 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     const { tool } = makeTool("self.agent");
     const descriptors = tool.descriptors();
     expect(descriptors.map((d) => d.name).sort()).toEqual([
+      "close_conversation",
       "list_agents",
+      "list_conversations",
       "raise_action_needed",
       "read_status_line",
       "send_to_agent",

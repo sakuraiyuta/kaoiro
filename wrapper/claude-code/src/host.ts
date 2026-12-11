@@ -57,6 +57,8 @@ import type {
 } from "@kaoiro/agent-common";
 import {
   INTER_AGENT_TOOL_FQN,
+  CLOSE_CONVERSATION_TOOL_FQN,
+  validateCloseConversationInput,
   initialMachineState,
   effectiveStatusEnvelopeFields,
   effectiveStatusWhoamiFields,
@@ -3268,7 +3270,14 @@ export class AgentHost implements EngineAdapter {
               message: "unbound or retired inter-agent tool call" };
           signal = AbortSignal.any([origin.signal, signal]);
         }
-        const decision = await this.#canUseTool(toolName, input, signal);
+        // The descriptor owns the approval even if SDK policy skips this hook.
+        const validation = toolName === CLOSE_CONVERSATION_TOOL_FQN
+          ? validateCloseConversationInput(input) : undefined;
+        const decision: PermissionResult = validation === undefined
+          ? await this.#canUseTool(toolName, input, signal)
+          : validation.ok
+            ? { behavior: "allow", updatedInput: input }
+            : { behavior: "deny", message: validation.message };
         if (call && decision.behavior === "allow") {
           if (signal.aborted || this.#mcpAdmissionClosed(call))
             return { behavior: "deny",
@@ -3764,6 +3773,18 @@ export class AgentHost implements EngineAdapter {
       if (this.#abandonWait(wait)) withdrew = true;
     }
     return withdrew;
+  }
+
+  async approveConversationClose(
+    input: Record<string, unknown>, signal?: AbortSignal,
+  ): Promise<PermissionDecision> {
+    const turn = this.#activeTurn;
+    if (!turn || this.#closed || this.#admissionFailStopped || signal?.aborted) {
+      return { allow: false };
+    }
+    const decision = await this.#canUseTool(CLOSE_CONVERSATION_TOOL_FQN, input, signal);
+    return { allow: decision.behavior === "allow" && this.#activeTurn === turn &&
+      !this.#closed && !this.#admissionFailStopped && !signal?.aborted };
   }
 
   async #canUseTool(

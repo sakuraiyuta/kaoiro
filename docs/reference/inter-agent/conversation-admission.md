@@ -95,6 +95,17 @@ now fails fast and visibly.
     confirmation that no old wrappers remain, not a fixed TTL such as
     `CLOSED_TRACK_TTL_MS`.
 
+### Agent tool close
+
+Ordinary admission records a pending slot before the message enters the
+delivery path. Issuance attaches the exact identity to that slot without
+waiting for the tracker. The close operation captures an open-entry snapshot,
+checks delivery evidence outside the tracker and then compares the original
+entry identity and accepted turn count/number inside it. Any intervening
+admission invalidates the comparison. Close and admission share the
+tracker's serialization. A send to a tombstone receives
+`conversation_closed` when it reaches that check.
+
 ## Related inter-agent topics
 
 - [Inter-agent messaging](../../architecture/inter-agent-messaging.md).

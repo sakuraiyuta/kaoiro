@@ -76,6 +76,7 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 
 `envelope` is stamped by its frame key. `delivery_ack` / `delivery_status_request` / `delivery_resync` /
 `history_reset` / `replay_ia` / `history_replay_complete` / `directory_request` / `status_line_set` / `status_line_get` /
+`conversation_list_request` / `conversation_close_request` /
 `action_marker_raise` / `action_marker_withdraw` /
 `session_reset_request` / `wrapper_build_info` / `session_lifecycle` / `disconnect_intent`
 are declared in `WRAPPER_CONTROL_EVENT_POLICY`;

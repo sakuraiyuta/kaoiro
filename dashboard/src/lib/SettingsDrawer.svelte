@@ -876,6 +876,9 @@
                 >
                 <span class="conv-meta">
                   {conv.turns} turns / {conv.status}
+                  {#if conv.closeReason}
+                    / {conv.closeReason}
+                  {/if}
                   {#if formatStartedAt(conv.startedAt)}
                     / {formatStartedAt(conv.startedAt)}
                   {/if}

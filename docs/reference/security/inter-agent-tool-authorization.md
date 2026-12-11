@@ -68,6 +68,16 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   tools are unwrapped as on the other engines
   ([Grok ACP host](../engines/grok-acp.md)).
 
+### Conversation tools
+
+Claude Code adds `mcp__kaoiro__list_conversations` to its default allow set.
+A configured `allowed_tools` list continues to replace the defaults.
+Across the five bundled engines, `close_conversation` asks through the
+operator broker for each call. Claude performs this at the SDK tool
+handler using the host's permission path, including when SDK policy
+automatically allows invocation. On the other engines the bridge or HTTP
+tool handler applies the broker. Denied and retired calls send no close RPC.
+
 ## MCP (`mcp__kaoiro__send_to_agent`)
 
 - Inject the in-process MCP server from `wrapper/agent-common/src/inter_agent.ts`

@@ -280,6 +280,8 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   action_marker_raise: "versioned",
   action_marker_withdraw: "versioned",
   status_line_get: "versioned",
+  conversation_list_request: "versioned",
+  conversation_close_request: "versioned",
   session_reset_request: "versioned",
   peer_session_reset_request: "versioned",
   session_lifecycle: "versioned",
@@ -1693,6 +1695,7 @@ export class ServerLink {
   #workControlSupported = false;
   #actionMarkerSupported = false;
   #statusLineSupported = false;
+  #conversationToolsSupported = false;
   #onPeerSessionResetResult: ((notice: PeerSessionResetNotice) => void) | undefined;
   /** Requests whose own reply has not settled yet (issue #677). */
   #peerResetInflight = 0;
@@ -2047,6 +2050,7 @@ export class ServerLink {
       this.#workControlSupported = false;
       this.#actionMarkerSupported = false;
       this.#statusLineSupported = false;
+      this.#conversationToolsSupported = false;
       this.#deliveryIncarnation = null;
       options.onInterAgentDeliveryModes?.(false, null);
       options.onWorkControl?.(false);
@@ -2117,6 +2121,8 @@ export class ServerLink {
           isObject(reply) && reply.action_marker === "v1";
         this.#statusLineSupported =
           isObject(reply) && reply.status_line === "v1";
+        this.#conversationToolsSupported =
+          isObject(reply) && reply.conversation_tools === "v1";
         this.#deliveryIncarnation = isObject(reply) && typeof reply.inter_agent_delivery_incarnation === "string" && reply.inter_agent_delivery_incarnation.length > 0
           ? reply.inter_agent_delivery_incarnation
           : null;
@@ -2990,6 +2996,46 @@ export class ServerLink {
     const held = [...this.#peerResetEarly.values()];
     this.#peerResetEarly.clear();
     for (const notice of held) this.#onPeerSessionResetResult?.(notice);
+  }
+
+  conversationToolsUnavailable(): string | undefined {
+    if (this.#permissionSyncClosed || !this.#socket.isConnected() ||
+        this.#channel.state !== "joined") return "not_connected";
+    if (!this.#conversationToolsSupported) return "conversation_tools_unsupported";
+  }
+
+  requestConversations(includeClosed: boolean): Promise<Record<string, unknown>> {
+    return this.#requestConversationTool(
+      "conversation_list_request", { include_closed: includeClosed },
+    );
+  }
+
+  requestConversationClose(
+    conversationId: string, signal: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    if (signal.aborted) return Promise.resolve({ error: "stale_tool_call" });
+    return this.#requestConversationTool(
+      "conversation_close_request", { conversation_id: conversationId },
+    );
+  }
+
+  #requestConversationTool(
+    event: "conversation_list_request" | "conversation_close_request",
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const unavailable = this.conversationToolsUnavailable();
+    if (unavailable) return Promise.resolve({ error: unavailable });
+    const write = event === "conversation_close_request";
+    const unknown = { error: write ? "conversation_close_unconfirmed" : "conversation_list_unavailable" };
+    return new Promise((resolve) => {
+      this.#pushVersioned(event, payload)
+        .receive("ok", (value: unknown) => resolve(isObject(value) ? value : unknown))
+        .receive("error", (value: unknown) => {
+          resolve(isObject(value) && typeof value.reason === "string"
+            ? { error: value.reason } : unknown);
+        })
+        .receive("timeout", () => resolve(unknown));
+    });
   }
 
   #statusLinePrecheck():

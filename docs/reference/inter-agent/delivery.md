@@ -268,6 +268,20 @@ grant early or normal with a downgrade such as `yield_token_unavailable`,
 result; the receipt does not store that downgrade. See [work authority and
 operations](work.md#work-authority-and-operations).
 
+### Close handoff evidence
+
+Agent tool close checks each accepted ordinary message in both directions
+using the stage record for its issued recipient, incarnation, generation
+and sequence, then matches the sender, recipient, conversation and turn.
+The read applies current stage retention. A missing, expired, lost,
+uncertain or skipped record fails the check. Claude prompt/fold receipt,
+Codex app-server root acceptance or observed steer item, and explicit
+ticket-use inclusion can qualify. A response-first steer qualifies after
+the existing successful steer settlement confirms the matching item.
+Bare steer acceptance, exec write and tool-result submission alone do
+not qualify. The check establishes that close cannot discard a queued
+input. It does not determine the outcome of the input's execution.
+
 ### Codex app-server early handoff
 
 The app-server path writes a bounded peer input through `turn/steer` while its

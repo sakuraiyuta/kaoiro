@@ -222,6 +222,7 @@ describe("SettingsDrawer", () => {
         turns: 8,
         tokens: null,
         status: "closed",
+        closeReason: "peer_closed",
         startedAt: "2026-08-29T00:00:00Z",
       },
     ]);
@@ -242,6 +243,7 @@ describe("SettingsDrawer", () => {
     expect(target.querySelector(".conv-list li")?.textContent).toContain(
       "8 turns / closed",
     );
+    expect(target.querySelector(".conv-list li")?.textContent).toContain("peer_closed");
     expect(target.textContent).not.toContain("閉じた会話 1 件を非表示");
   });
 

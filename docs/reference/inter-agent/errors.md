@@ -241,6 +241,23 @@ instead. Retrying that same call, changing its conversation ID, or
 adding a ticket cannot repair an unbound origin. A Claude notification with
 unknown task metadata is rejected rather than assigned the latest turn.
 
+## Conversation tool errors
+
+- `not_participant` covers unknown and non-member IDs alike.
+- `conversation_closed` identifies a caller's retained tombstone. A repeat
+  produces no additional notice.
+- `conversation_active` means peer-done eligibility is absent. Use the
+  normal done exchange or existing expiry.
+- `conversation_delivery_unconfirmed` means the evidence check could not
+  establish handoff of every admitted ordinary input. Let pending input
+  reach the engine and check its outcome. Loss on process replacement
+  can keep a conversation ineligible until its existing close or expiry.
+- `conversation_changed` means the open conversation changed after
+  capture. List again and reassess before trying again.
+- `conversation_close_unconfirmed` means the request was sent and its
+  outcome is unknown. Check retained rows with `include_closed` or use
+  the operator view before retrying. Incomplete lists cannot prove absence.
+
 ## Native continuation proof errors
 
 In the [Claude native continuation mode](../engines/claude-events.md#native-continuation-ownership),

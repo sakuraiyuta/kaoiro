@@ -10,6 +10,8 @@ import {
   type McpSdkServerConfigWithInstance,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  CLOSE_CONVERSATION_INPUT_SHAPE,
+  LIST_CONVERSATIONS_INPUT_SHAPE,
   RAISE_ACTION_NEEDED_INPUT_SHAPE,
   READ_STATUS_LINE_INPUT_SHAPE,
   SEND_TO_AGENT_INPUT_SHAPE,
@@ -41,7 +43,10 @@ export interface ClaudeOnlyTool {
 export function kaoiroToolDescriptors(
   interAgent: InterAgentTool,
   claudeOnly: ClaudeOnlyTool[] = [],
-): ToolDescriptor[] {
+): [
+  ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor,
+  ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor, ...ToolDescriptor[],
+] {
   const byName = new Map(
     interAgent.descriptors().map((d) => [d.name, d] as const),
   );
@@ -52,8 +57,10 @@ export function kaoiroToolDescriptors(
   const readStatusLine = byName.get("read_status_line");
   const raise = byName.get("raise_action_needed");
   const withdraw = byName.get("withdraw_action_needed");
+  const listConversations = byName.get("list_conversations");
+  const closeConversation = byName.get("close_conversation");
   if (!send || !list || !whoami || !setStatusLine || !readStatusLine ||
-      !raise || !withdraw) {
+      !raise || !withdraw || !listConversations || !closeConversation) {
     throw new Error("inter-agent descriptors missing a required tool");
   }
   return [
@@ -64,6 +71,8 @@ export function kaoiroToolDescriptors(
     readStatusLine,
     raise,
     withdraw,
+    listConversations,
+    closeConversation,
     ...claudeOnly.map((t) => t.descriptor),
   ];
 }
@@ -79,11 +88,8 @@ export function buildKaoiroMcpServer(
   claudeOnly: ClaudeOnlyTool[] = [],
   resolveOrigin?: (id: unknown) => Promise<ReplyOrigin | undefined>,
 ): McpSdkServerConfigWithInstance {
-  const [send, list, whoami, setStatusLine, readStatusLine, raise, withdraw] =
-    kaoiroToolDescriptors(interAgent) as [
-      ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor,
-      ToolDescriptor, ToolDescriptor, ToolDescriptor,
-    ];
+  const [send, list, whoami, setStatusLine, readStatusLine, raise, withdraw,
+    listConversations, closeConversation] = kaoiroToolDescriptors(interAgent);
   return createSdkMcpServer({
     name: "kaoiro",
     tools: [
@@ -123,6 +129,17 @@ export function buildKaoiroMcpServer(
       tool(
         withdraw.name, withdraw.description, WITHDRAW_ACTION_NEEDED_INPUT_SHAPE,
         (args) => withdraw.handler(args),
+      ),
+      tool(
+        listConversations.name, listConversations.description,
+        LIST_CONVERSATIONS_INPUT_SHAPE, (args) => listConversations.handler(args),
+      ),
+      tool(
+        closeConversation.name, closeConversation.description,
+        CLOSE_CONVERSATION_INPUT_SHAPE, (args, extra) => {
+          const signal = (extra as { signal?: AbortSignal }).signal;
+          return closeConversation.handler(args, signal ? { signal } : {});
+        },
       ),
       ...claudeOnly.map((t) =>
         tool(

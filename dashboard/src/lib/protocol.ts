@@ -2593,6 +2593,7 @@ export interface ConversationSummary {
   tokens: number | null;
   status: "open" | "closed";
   startedAt: string;
+  closeReason?: "peer_closed";
 }
 
 export type ConversationList = ConversationSummary[] & { incomplete: boolean };
@@ -4128,6 +4129,9 @@ function parseConversationList(raw: unknown): ConversationSummary[] {
       tokens: typeof p.tokens === "number" ? p.tokens : null,
       status: p.status,
       startedAt: p.started_at,
+      ...(p.status === "closed" && p.close_reason === "peer_closed"
+        ? { closeReason: p.close_reason }
+        : {}),
     });
   }
   return out;
