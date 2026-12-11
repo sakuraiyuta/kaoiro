@@ -13,8 +13,9 @@ Accepted for [issue #971](https://github.com/sakuraiyuta/kaoiro/issues/971).
 The operator chose a claiming tool (option B) on 2026-11-05 and scheduled it for
 milestone 2. The design passed three design-review rounds
 ([summary](https://github.com/sakuraiyuta/kaoiro/issues/971#issuecomment-7632494806)).
-Membership in Claude's default allow set and the footer sentence follow the
-recommended answers and are subject to the operator's confirmation.
+The operator then confirmed membership in Claude's default allow set, the
+engine scope (Claude and Codex) and the footer sentence
+([decisions](https://github.com/sakuraiyuta/kaoiro/issues/971#issuecomment-7632849397)).
 
 ## Context
 
