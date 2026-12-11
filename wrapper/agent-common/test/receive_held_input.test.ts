@@ -88,6 +88,40 @@ describe("receive_held_input (issue #971)", () => {
     expect(t.pendingConversationIdsForTurn("T")).toEqual([]);
   });
 
+  it("moves an obligation an unstarted batch already holds to the claiming turn", () => {
+    const a1 = inbound("a", "x", 1);
+    const { claim } = claimOf([a1]);
+    const t = tool(() => claim);
+    t.replyBasis.begin("T", []);
+    expect(t.notePendingInjection(a1, "queued")).toBe(true);
+    expect(handoffToolResult(t.receiveHeldInput({ origin: { token: "T" } }), () => {})).toBe(true);
+    expect(t.pendingConversationIdsForTurn("T")).toEqual(["x"]);
+    expect(t.pendingConversationIdsForTurn("queued")).toEqual([]);
+  });
+
+  it("returns a notice-only take when the call is cancelled before handoff", () => {
+    const { claim, commit, rollback } = claimOf([inbound("server", "x", 0)]);
+    const t = tool(() => claim);
+    t.replyBasis.begin("T", []);
+    const controller = new AbortController();
+    const result = t.receiveHeldInput({ origin: { token: "T", signal: controller.signal } });
+    controller.abort();
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(handoffToolResult(result, () => {})).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("refuses handoff once the turn retires, even without a ticket", () => {
+    const { claim, commit, rollback } = claimOf([inbound("server", "x", 0)]);
+    const t = tool(() => claim);
+    t.replyBasis.begin("T", []);
+    const result = t.receiveHeldInput({ origin: { token: "T" } });
+    t.replyBasis.retire("T");
+    expect(handoffToolResult(result, () => {})).toBe(false);
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("returns the take when a ticket cannot be prepared", () => {
     const { claim, commit, rollback } = claimOf([inbound("a", "x", 1)]);
     const t = tool(() => claim);
