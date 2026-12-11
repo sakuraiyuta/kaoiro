@@ -236,9 +236,9 @@ over them.
 The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
 ended the turn within `turn_watchdog_abort_grace_ms`. Codex labels a settled
-watchdog interruption `watchdog_interrupted` in the peer notice and result. The same values also
-bound other waits of the same engine: the inactivity value bounds the Claude
-wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
+watchdog interruption `watchdog_interrupted` in the peer notice and result.
+The same values also bound other waits of the same engine: the inactivity value
+bounds the Claude wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
 idle session, and is shown in the Codex approval dialog; the abort grace bounds
 an Antigravity operator interrupt and Grok's close after its own cancel (at
 most 3 s). What each Claude scheduler key controls is in
