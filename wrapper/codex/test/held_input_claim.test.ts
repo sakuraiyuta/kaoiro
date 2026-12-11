@@ -189,6 +189,14 @@ describe("Codex claimHeld (issue #971)", () => {
     expect(lease.sourceTokens?.get(lease.envelopes[0]!)).toBe("T2");
   });
 
+  it("finds nothing to recover in a steer fallback root", () => {
+    const c = coordinator();
+    c.receive(inbound("a", "active", 1), "reply-owed");
+    c.reserveSteer("s1", inbound("b", "x", 1), "reply-owed", 1);
+    c.settleSteerReservation("s1", true);                   // fallback root for b
+    expect(c.claimRecovery("x", "b", "T1", all)).toBeUndefined();
+  });
+
   it("does not recover a conversation a steer reservation holds", () => {
     const c = coordinator();
     c.receive(inbound("a", "active", 1), "reply-owed");
