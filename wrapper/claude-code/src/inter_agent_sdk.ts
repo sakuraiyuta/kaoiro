@@ -84,24 +84,28 @@ export function buildKaoiroMcpServer(
       ToolDescriptor, ToolDescriptor, ToolDescriptor, ToolDescriptor,
       ToolDescriptor, ToolDescriptor, ToolDescriptor,
     ];
+  const receive = interAgent.descriptors().find((d) => d.name === "receive_held_input");
+  // Both tools take reply authority from the owning turn: resolve the call's
+  // origin, then commit the result only at the SDK write boundary.
+  const handOff = async (descriptor: ToolDescriptor, args: Record<string, unknown>, extra: unknown) => {
+    const call = extra as { signal?: AbortSignal; _meta?: Record<string, unknown> };
+    const origin = await resolveOrigin?.(call._meta?.["claudecode/toolUseId"]);
+    const result = await descriptor.handler(args, {
+      ...(origin ? { origin: { ...origin, signal: AbortSignal.any([...(origin.signal ? [origin.signal] : []), ...(call.signal ? [call.signal] : [])]) } } : {}),
+      ...(call.signal ? { signal: call.signal } : {}),
+    });
+    // A result whose turn ended: the receipt of a send the server accepted, else a stale call.
+    const retired = () => retireToolResult(result) ?? { content: [{ type: "text" as const, text: "stale_tool_call" }], isError: true };
+    if (call.signal?.aborted) return retired();
+    if (!handoffToolResult(result, () => { JSON.stringify(result); })) return retired();
+    return result;
+  };
   return createSdkMcpServer({
     name: "kaoiro",
     tools: [
       // The Zod shape is the schema SSOT; the descriptor handler re-validates
       // with the same schema, so both engines enforce identical inputs.
-      tool(send.name, send.description, SEND_TO_AGENT_INPUT_SHAPE, async (args, extra) => {
-        const call = extra as { signal?: AbortSignal; _meta?: Record<string, unknown> };
-        const origin = await resolveOrigin?.(call._meta?.["claudecode/toolUseId"]);
-        const result = await send.handler(args, {
-          ...(origin ? { origin: { ...origin, signal: AbortSignal.any([...(origin.signal ? [origin.signal] : []), ...(call.signal ? [call.signal] : [])]) } } : {}),
-          ...(call.signal ? { signal: call.signal } : {}),
-        });
-        // A result whose turn ended: the receipt of a send the server accepted, else a stale call.
-        const retired = () => retireToolResult(result) ?? { content: [{ type: "text" as const, text: "stale_tool_call" }], isError: true };
-        if (call.signal?.aborted) return retired();
-        if (!handoffToolResult(result, () => { JSON.stringify(result); })) return retired();
-        return result;
-      }),
+      tool(send.name, send.description, SEND_TO_AGENT_INPUT_SHAPE, async (args, extra) => handOff(send, args, extra)),
       tool(list.name, list.description, {}, () => list.handler({})),
       tool(whoami.name, whoami.description, {}, () => whoami.handler({})),
       tool(
@@ -124,6 +128,11 @@ export function buildKaoiroMcpServer(
         withdraw.name, withdraw.description, WITHDRAW_ACTION_NEEDED_INPUT_SHAPE,
         (args) => withdraw.handler(args),
       ),
+      // receive_held_input (issue #971) is optional: a separate spread, never
+      // an eighth element of the required tuple or the throw list above.
+      ...(receive === undefined ? [] : [
+        tool(receive.name, receive.description, {}, async (args, extra) => handOff(receive, args, extra)),
+      ]),
       ...claudeOnly.map((t) =>
         tool(
           t.descriptor.name,

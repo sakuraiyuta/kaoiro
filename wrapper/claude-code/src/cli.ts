@@ -680,6 +680,10 @@ export async function runClaudeCli(
     },
     claimRecovery: (cid, peer, fit, expectedTurn) =>
       interAgentTurns.claimRecovery(cid, peer, host.activeInterAgentTurnToken?.() ?? null, fit, expectedTurn),
+    // A yield candidate is waiting on its claim or cut, so its conversation
+    // stays queued (issue #971).
+    claimHeld: (fit) =>
+      interAgentTurns.claimHeld(host.activeInterAgentTurnToken?.() ?? null, fit, token => yieldCandidates.has(token)),
     config,
     getState: () => host.state,
     getActiveInterAgentTurnToken: () =>
