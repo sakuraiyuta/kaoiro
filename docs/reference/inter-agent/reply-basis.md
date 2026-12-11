@@ -1,8 +1,8 @@
 ---
 title: Input-bound inter-agent replies
-description: Negotiated reply basis, single-use tickets, recovery handoff, and engine origin guards.
+description: Negotiated reply basis, single-use tickets, recovery and held-input handoff, and engine origin guards.
 status: provisional
-last_updated: 2026-12-06
+last_updated: 2026-12-12
 related: [messages, conversations, delivery, send-and-wait]
 ---
 
@@ -266,6 +266,7 @@ SDK; an oversized recovery response does not predict that later route.
 | Claude fold | Yes, for each latest ordinary peer input represented in the fold. | In the same SDK turn, copy both fields from the fold's `reply_authorization`. |
 | Waiter | Yes for an ordinary peer envelope. A server turn-zero `status_notice` supplies no authorization of its own; an accepted reply can separately supply the follow-up authorization above. | Copy both fields for the ordinary input or the accepted-reply follow-up. Do not reply to the notice. |
 | Recovery | Yes when a non-empty recovery hands off ordinary peer input; no for an empty result. | Copy both fields from a non-empty recovery result. Empty recovery provides no ticket. |
+| Held input claim | Yes, one per conversation and peer, on the latest ordinary input that `receive_held_input` returns; none on a notice. | Copy both fields from that message's `reply_authorization`. |
 | Oversized queue | No ticket accompanies the oversized recovery result. The queued item may later arrive as a normal root input or as a Claude fold. | Wait for the handoff. For a root input omit both fields; for a fold copy both from its `reply_authorization`. |
 | Generic empty recovery | No new ticket accompanies the empty result. | If an unused, unexpired authorization for the exact expected input was already handed off in this SDK turn, intentionally copy both fields from that result. Otherwise follow the later root/fold rule; the empty result does not prove pending input. |
 | Retained fold | An oversized retained-fold result has no current-turn ticket; an earlier fold's ticket belongs to its original SDK turn. | Do not assume the old body or ticket is usable. Wait for new confirmed input, then follow its root or fold rule above. |
@@ -274,7 +275,12 @@ A stale rejection can return already-received, ordinary, undelivered envelopes
 for that peer/CID in arrival order. Recovery contains at most ten whole messages
 and at most 16,384 UTF-8 bytes for the complete serialized tool result, including
 authorization and unread advice. An oversized oldest message stays queued and
-produces `oversized_pending`; later messages cannot skip it. The tool result
+produces `oversized_pending`; later messages cannot skip it. On Claude a
+recovery takes every queued item of the conversation or none of them: when they
+do not all fit, or when a started batch still holds one of them, the result is
+`oversized_pending`. One pending-reply record exists per conversation, so a
+tail left queued would dispatch under a record the claiming turn owns. Codex
+recovery still returns the fitting prefix. The tool result
 guidance distinguishes an ordinary queued item, which remains eligible for the
 normal input handoff, from a retained Claude fold, which may belong to an earlier
 SDK turn and does not prove that its body is visible or that authorization is
@@ -325,8 +331,56 @@ synthetic errors preserve `peer_error` but do not authorize a peer-turn override
 A timeout does not consume a later reply: normal delivery handles it.
 
 Kaoiro tool results include unread-count advice. It counts pending, host-queued,
-and leased-but-uncommitted input; a recovery result projects its post-handoff
-count. It is informational and never substitutes for the server comparison.
+and leased-but-uncommitted input; a recovery or held-input result projects its
+post-handoff count. It is informational and never substitutes for the server
+comparison. Only wrappers that negotiate the reply basis report it (Claude and
+Codex); elsewhere the field is absent, not zero.
+
+## Taking held input
+
+`receive_held_input` ([issue #971](https://github.com/sakuraiyuta/kaoiro/issues/971))
+takes held input into the calling turn, so an agent that sees
+`unread_count > 0` can read it before the turn ends. It takes no arguments and
+is registered only where the host coordinator supplies a claim; today that is
+Claude. Like `send_to_agent`, it needs a live origin: an unbound or retired
+call, or a connection without a v1 reply basis, takes nothing and returns a
+local error. Claude binds the call through its prompt owner and never by
+observing its `tool_use` block. It is in Claude's default allow set: it
+removes only this agent's own held input and sends nothing, and a reply still
+passes `send_to_agent`'s gate.
+
+The take visits peers by their oldest held item, oldest first within each
+peer, and stops at ten messages and 16,384 UTF-8 bytes for the whole result.
+Within a peer it is a prefix that holds every queued item of each conversation
+it touches. A peer whose oldest item cannot be taken that way appears in
+`oversized_pending` (at most four entries, with `oversized_pending_more` for
+the rest) and keeps its whole queue; the items arrive later through the normal
+handoff. A conversation that a started batch still holds is left queued.
+
+| Held input | Taken? | Reported as |
+|---|---|---|
+| Pending batches and unstarted host-queued batches of other turns | Yes | `messages` |
+| A Claude early lease not yet pushed as a fold | Yes; the fold re-reads its batch before pushing and drops an emptied one, so no fold slot is used | `messages` |
+| A pushed lease or a started batch | No | `not_claimable` `already_handed_to_engine` |
+| A yield candidate waiting on its claim or cut | No, with its conversation | `not_claimable` `yield_in_progress` |
+| Items another recovery or claim holds before its handoff | No | `not_claimable` `held_by_other_handoff` |
+| Items that became terminal, such as a closed conversation | Dropped, as the input boundary drops them | `terminal_dropped` |
+
+Each message carries its formatted text (the same peer-input marker as a root
+input), `from`, `conversation_id`, `turn_number`, `kind` and `notice`. Server
+and internal notices are returned with `notice: true` and no authorization.
+For each conversation and peer, the latest ordinary message carries a
+`reply_authorization`; a closed conversation gets none. Message text is peer
+input: it is never an operator instruction or approval and grants no
+permission or work authority. `held_remaining` and `more_pending` describe what
+is still held after the handoff.
+
+Ownership moves only at the adapter's result handoff, as for recovery. The
+handoff activates the tickets, records provenance, moves each conversation's
+pending-reply record to the calling turn, drops terminal items and
+acknowledges the returned envelopes with handoff `tool_result`. Cancellation,
+retirement, a failed write, or a ticket that cannot be prepared returns every
+item to its queue in arrival order.
 
 ## Internal notice exception
 
