@@ -173,10 +173,13 @@ stdout.
   a start failure of any kind (the start-failure details below), an operator
   `interrupt`, a connection that closed before the line was written, or a
   `pre_ack` expiry for a prompt still queued behind an earlier write. Its
-  `delivery` is still `pending`, and the process's input is closed before the
-  report, so no byte of the prompt is written afterwards.
+  `delivery` is still `pending`. When a prompt had already been handed to the
+  ACP client, the process's input is closed before the report, so no byte of
+  it is written afterwards; a start failure never hands one over, and its
+  process, if one started, is retired after the end is published.
 - Retirement of such an input is decided per batch, once, when the input
-  ends, so later ACKs are not held behind it. An envelope is admitted when its
+  ends, so later ACKs are not held behind it. Except for the four refusals
+  below, an envelope is admitted when its
   delivery identity was captured on arrival with a known incarnation and is
   still the one the ledger serves while the link is joined; an absent
   incarnation, another or replaced identity, and a link that is down are
@@ -193,12 +196,15 @@ stdout.
   wrapper notice, because their sequence space is no longer the ledger's;
   this arises only when one coalesced batch spans a rejoin that changed the
   incarnation without the server retiring the old generation.
-- The four refusals that end an input before anything is spawned
-  (`antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken`,
-  `antigravity_customization_unavailable`, `antigravity_mode_unavailable`)
-  are retired with no identity or readiness check, as on a permission sync
-  timeout; without skip-v1 they take the wrapper's one notice. A permission
-  sync expiry sends no wrapper notice either way. An input ended by `close`
+- The four refusals that end an input before its prompt is written
+  (`antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken` and
+  `antigravity_customization_unavailable`, all before any process starts, and
+  `antigravity_mode_unavailable`, refused by `session/set_mode` after the
+  process has attached) are retired with no identity or readiness check, as
+  on a permission sync timeout, even while the link is down, the ledger is
+  busy or the identity is absent; without skip-v1 (the retirement call returns
+  `false`) they take the wrapper's one notice. A permission sync expiry sends
+  no wrapper notice either way. An input ended by `close`
   or `fail_stop`, and a rejected `send`, have their own owners and are not
   retired by this rule. A retirement request already on the wire is resent by
   the ledger as the same request after a cut, and a join that omits the
@@ -242,14 +248,19 @@ classifier: `api_error`, unless the text names a rate limit or a context
 overflow ([peer error codes](../inter-agent/errors.md)).
 
 Those are the wrapper's notices. An input that ended before its prompt write
-began (see [delivery acknowledgement](#delivery-acknowledgement)) is retired
-instead whenever skip-v1 is negotiated, and its sender gets the server's
-retirement notice rather than the wrapper's classified error: for an ordinary
-peer delivery, one `inform` to its sender (turn number 0, error code
-`interrupted`) per newly retired delivery that still has a retained
-descriptor, sent by a one-second flush while the sender is connected. A delivery the server already skipped or resolved produces none,
-and nothing promises immediate arrival. The wrapper's own notice is per
-still-unanswered conversation ID.
+began (see [delivery acknowledgement](#delivery-acknowledgement)) gets the
+server's retirement notice instead of the wrapper's classified error only when
+its retirement was taken by the recovery ledger: for the four refusals,
+whenever skip-v1 is negotiated; for every other such input, only when an
+admitted envelope exists and the ledger can put the request on the wire at
+once (not while the link is down, the ledger waits for another request's
+reply, or the identity is absent). Otherwise the wrapper's own notice, per
+still-unanswered conversation ID, is what the sender gets. The server's
+notice, for an ordinary peer delivery, is one `inform` to its sender (turn
+number 0, error code `interrupted`) per newly retired delivery that still has
+a retained descriptor, sent by a one-second flush while the sender is
+connected. A delivery the server already skipped or resolved produces none,
+and nothing promises immediate arrival.
 
 | Start-failure detail | Cause |
 |---|---|
@@ -289,8 +300,9 @@ and writes no record.
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |
 
 - An input stopped by `interrupt` or `pre_ack` before its write began is
-  retired, like any input that ends before its write
-  ([delivery acknowledgement](#delivery-acknowledgement)).
+  undispatched, like any input that ends before its write; its batch is
+  retired or takes the wrapper's notice by the rule of
+  [delivery acknowledgement](#delivery-acknowledgement).
 - Before its write begins, a prompt already handed to the ACP client never
   reaches `agy` once its input stops, or once its response settles it: the process's stdin is closed before
   the input settles, so a queued line cannot follow an earlier write that
