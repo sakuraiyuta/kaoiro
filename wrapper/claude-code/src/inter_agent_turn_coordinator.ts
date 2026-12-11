@@ -54,7 +54,9 @@ export type HeldNotClaimableReason = "already_handed_to_engine" | "yield_in_prog
 /** A `receive_held_input` take (issue #971). `items` excludes input that
  * became terminal; `commit` drops that input the way `prepareInput` does. */
 export interface HeldInputClaim {
-  items: readonly InterAgentBatchItem[];
+  /** `sourceToken` is the dispatched batch an item came from; null for a
+   *  pending item. */
+  items: readonly (InterAgentBatchItem & { sourceToken: string | null })[];
   oversized: readonly Envelope[];
   notClaimable: Partial<Record<HeldNotClaimableReason, number>>;
   terminalDropped: number;
@@ -218,6 +220,8 @@ export class InterAgentTurnCoordinator {
     const keyOf = (item: InterAgentBatchItem) => JSON.stringify([item.envelope.agent_id, item.envelope.payload.conversation_id ?? null]);
     const blocked = new Set(this.#unavailable(activeToken, excluded).map(keyOf));
     const order = (item: InterAgentBatchItem) => this.#receiveOrder.get(item.envelope) ?? Number.MAX_SAFE_INTEGER;
+    const sourceOf = new Map<Envelope, string>();
+    for (const batch of this.#batchByTurnToken.values()) for (const item of batch.items) sourceOf.set(item.envelope, batch.turnToken);
     const byPeer = new Map<string, InterAgentBatchItem[]>();
     for (const item of this.#available(activeToken)) {
       const list = byPeer.get(item.envelope.agent_id) ?? [];
@@ -257,7 +261,8 @@ export class InterAgentTurnCoordinator {
     const envelopes = delivered.map(item => item.envelope);
     const lease = taken.length ? this.#lease(taken, envelopes) : { commit: () => {}, rollback: () => {} };
     return {
-      items: delivered, oversized, notClaimable, terminalDropped: terminal.length,
+      items: delivered.map(item => ({ ...item, sourceToken: sourceOf.get(item.envelope) ?? null })),
+      oversized, notClaimable, terminalDropped: terminal.length,
       commit: () => { lease.commit(); for (const item of terminal) this.#onTerminalQueued?.(item); },
       rollback: lease.rollback,
     };

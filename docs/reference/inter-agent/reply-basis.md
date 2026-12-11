@@ -377,7 +377,9 @@ is still held after the handoff.
 
 Ownership moves only at the adapter's result handoff, as for recovery. The
 handoff activates the tickets, records provenance, moves each conversation's
-pending-reply record to the calling turn, drops terminal items and
+pending-reply record to the calling turn (only a record held by the batch the
+input was taken from moves; one held by another turn stays), drops terminal
+items and
 acknowledges the returned envelopes with handoff `tool_result`. Cancellation,
 retirement, a failed write, or a ticket that cannot be prepared returns every
 item to its queue in arrival order.
