@@ -67,6 +67,21 @@ describe("Codex claimHeld (issue #971)", () => {
     expect(claim.notClaimable).toEqual({ already_handed_to_engine: 1 });
   });
 
+  it("still takes a peer's other conversations behind its started batch or steer fallback", () => {
+    const c = coordinator();
+    c.receive(inbound("a", "active", 1), "reply-owed");     // T1
+    c.receive(inbound("b", "x", 1), "reply-owed");          // T2
+    c.receive(inbound("b", "y", 1), "reply-owed");          // pending behind T2
+    c.prepareInput("T2");                                   // T2 started
+    expect(bodies(c.claimHeld("T1", all).items)).toEqual(["b:y:1"]);
+    const f = coordinator();
+    f.receive(inbound("a", "active", 1), "reply-owed");
+    f.reserveSteer("s1", inbound("b", "x", 1), "reply-owed", 1);
+    f.settleSteerReservation("s1", true);                   // fallback root for b
+    f.receive(inbound("b", "y", 1), "reply-owed");          // pending behind the fallback
+    expect(bodies(f.claimHeld("T1", all).items)).toEqual(["b:y:1"]);
+  });
+
   it("leaves a steer reservation, its fallback and every queued item of their conversation", () => {
     const dispatched: DispatchedCodexInterAgentBatch[] = [];
     const c = coordinator({ dispatched });
