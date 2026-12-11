@@ -275,12 +275,15 @@ A stale rejection can return already-received, ordinary, undelivered envelopes
 for that peer/CID in arrival order. Recovery contains at most ten whole messages
 and at most 16,384 UTF-8 bytes for the complete serialized tool result, including
 authorization and unread advice. An oversized oldest message stays queued and
-produces `oversized_pending`; later messages cannot skip it. On Claude a
-recovery takes every queued item of the conversation or none of them: when they
-do not all fit, or when a started batch still holds one of them, the result is
-`oversized_pending`. One pending-reply record exists per conversation, so a
-tail left queued would dispatch under a record the claiming turn owns. Codex
-recovery still returns the fitting prefix. The tool result
+produces `oversized_pending`; later messages cannot skip it. A recovery takes
+every queued item of the conversation or none of them: when they do not all
+fit, or when a started batch (or, on Codex, a steer reservation or fallback)
+still holds one of them, the result is `oversized_pending`. One pending-reply
+record exists per conversation, so a tail left queued would dispatch under a
+record the claiming turn owns. When the taken input came from a host-queued
+batch that already owns the conversation's pending-reply record, the handoff
+moves that record to the claiming turn, so the claiming turn's end resolves
+it. The tool result
 guidance distinguishes an ordinary queued item, which remains eligible for the
 normal input handoff, from a retained Claude fold, which may belong to an earlier
 SDK turn and does not prove that its body is visible or that authorization is
@@ -341,13 +344,14 @@ Codex); elsewhere the field is absent, not zero.
 `receive_held_input` ([issue #971](https://github.com/sakuraiyuta/kaoiro/issues/971))
 takes held input into the calling turn, so an agent that sees
 `unread_count > 0` can read it before the turn ends. It takes no arguments and
-is registered only where the host coordinator supplies a claim; today that is
-Claude. Like `send_to_agent`, it needs a live origin: an unbound or retired
+is registered only where the host coordinator supplies a claim: Claude and
+Codex. Like `send_to_agent`, it needs a live origin: an unbound or retired
 call, or a connection without a v1 reply basis, takes nothing and returns a
 local error. Claude binds the call through its prompt owner and never by
-observing its `tool_use` block. It is in Claude's default allow set: it
-removes only this agent's own held input and sends nothing, and a reply still
-passes `send_to_agent`'s gate.
+observing its `tool_use` block. It is in Claude's default allow set, and Codex
+auto-approves it like the other kaoiro bridge tools: it removes only this
+agent's own held input and sends nothing, and a reply still passes
+`send_to_agent`'s gate.
 
 The take visits peers by their oldest held item, oldest first within each
 peer, and stops at ten messages and 16,384 UTF-8 bytes for the whole result.
@@ -363,6 +367,7 @@ handoff. A conversation that a started batch still holds is left queued.
 | A Claude early lease not yet pushed as a fold | Yes; the fold re-reads its batch before pushing and drops an emptied one, so no fold slot is used | `messages` |
 | A pushed lease or a started batch | No | `not_claimable` `already_handed_to_engine` |
 | A yield candidate waiting on its claim or cut | No, with its conversation | `not_claimable` `yield_in_progress` |
+| A Codex steer reservation or its fallback root | No, with its conversation | Not counted, as for `unread_count` |
 | Items another recovery or claim holds before its handoff | No | `not_claimable` `held_by_other_handoff` |
 | Items that became terminal, such as a closed conversation | Dropped, as the input boundary drops them | `terminal_dropped` |
 
