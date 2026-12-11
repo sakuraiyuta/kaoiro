@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-12
 ---
 
 # Inter-agent tool authorization
@@ -34,6 +34,13 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   request. The dashboard attributes it to the peer and draws plain text
   without links. Tool guidance excludes operational instructions and
   secrets. Explicit Claude `allowed_tools` lists still replace the default.
+
+- `receive_held_input` ([ADR-0082](../../adr/0082-receive-held-input.md)) is in
+  Claude's default set. It removes only the caller's own held input from its
+  queue and issues reply tickets; it sends nothing, and a reply still passes
+  `send_to_agent`'s gate. Its own scope is the reason for the entry, not the
+  status line precedent. Claude binds the call through its prompt owner, like
+  `send_to_agent`. Codex registers no claim provider yet, so it has no such tool.
 
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`

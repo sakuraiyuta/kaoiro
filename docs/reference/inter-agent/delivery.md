@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -385,6 +385,13 @@ later ordinary batch from that peer cannot replace its reply obligation.
 An unmatched hook containing a task-notification still passes through the
 existing foreign-notification guard; knowing a `fold_id` does not preserve
 send authority after a rejected notification.
+
+`receive_held_input` can take an early lease that has not been pushed as a
+fold. The fold re-reads its batch with `prepareInput` just before the push and
+removes an emptied batch from the host queue without pushing, so the input is
+not delivered twice and no fold slot or overtake is used. A pushed lease and a
+yield candidate stay with the fold or cut
+([taking held input](reply-basis.md#taking-held-input)).
 
 A fold leaves the live turn's default reply snapshot unchanged. Its ticket is
 bound to that turn, is single-use, and retires with the turn. Spending it
