@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -276,8 +276,12 @@ and sequence, then matches the sender, recipient, conversation and turn.
 The read applies current stage retention. A missing, expired, lost,
 uncertain or skipped record fails the check. Claude prompt/fold receipt,
 Codex app-server root acceptance or observed steer item, and explicit
-ticket-use inclusion can qualify. A response-first steer qualifies after
-the existing successful steer settlement confirms the matching item.
+ticket-use inclusion can qualify. A response-first steer qualifies with
+`handoff: "turn_steer_accepted"` after a `settled` report with reason
+`turn_end`. The Codex wrapper emits that settlement only for a valid
+response and a matching observed item without a conflict. The wire
+record carries the wrapper's settlement rather than a separate item
+proof. See the [steer probe observations](../../evidence/codex-app-server/stage2-steer-probes-2026-09-30.md#observations).
 Bare steer acceptance, exec write and tool-result submission alone do
 not qualify. The check establishes that close cannot discard a queued
 input. It does not determine the outcome of the input's execution.

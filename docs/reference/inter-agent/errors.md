@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-06
+last_updated: 2026-12-12
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -249,11 +249,24 @@ unknown task metadata is rejected rather than assigned the latest turn.
 - `conversation_active` means peer-done eligibility is absent. Use the
   normal done exchange or existing expiry.
 - `conversation_delivery_unconfirmed` means the evidence check could not
-  establish handoff of every admitted ordinary input. Let pending input
-  reach the engine and check its outcome. Loss on process replacement
-  can keep a conversation ineligible until its existing close or expiry.
+  establish handoff of every admitted ordinary input. For a supported
+  recipient with pending input, wait for the handoff and check its outcome.
+  If evidence was lost or the recipient cannot report it, use the normal
+  done exchange or expiry. See [supported recipients](conversations.md#agent-conversation-tools-issue-382).
 - `conversation_changed` means the open conversation changed after
   capture. List again and reassess before trying again.
+- `stale_channel` means the caller no longer has an authorized channel.
+  Rejoin with the current wrapper before trying again.
+- `invalid_payload` means the request had invalid fields or unexpected keys.
+  Check the tool schema before sending another request.
+- `not_connected` means the wrapper has no joined channel. Wait for it to
+  reconnect.
+- `conversation_tools_unsupported` means the joined server did not advertise
+  support. Use the normal done exchange until the server supports the tools.
+- `stale_tool_call` means the close call lost its turn or its abort signal
+  fired before send. Start a new tool call in a live turn if still needed.
+- `conversation_list_unavailable` means the list reply could not be read or
+  timed out. Retry the read to establish what is visible.
 - `conversation_close_unconfirmed` means the request was sent and its
   outcome is unknown. Check retained rows with `include_closed` or use
   the operator view before retrying. Incomplete lists cannot prove absence.

@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-12
 ---
 
 # Inter-agent tool authorization
@@ -16,15 +16,16 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
 - The default allow set (`READ_ONLY_TOOLS`,
   `wrapper/claude-code/src/read_only_tools.ts`) contains read-only tools (Read /
   Grep / Glob / LS / NotebookRead) plus side-effect-free inter-agent helpers
-  `mcp__kaoiro__list_agents` / `mcp__kaoiro__whoami` / `mcp__kaoiro__read_status_line`,
+  `mcp__kaoiro__list_agents` / `mcp__kaoiro__list_conversations` /
+  `mcp__kaoiro__whoami` / `mcp__kaoiro__read_status_line`,
   and `mcp__kaoiro__set_status_line`, a non-read-only entry (it writes only the
   caller's own status line, at most 16,384 bytes, with no operator approval; the text
   is peer-authored and readers treat it as information, never an instruction).
   **Membership is a security
   decision, not a convenience**: omission is the per-use approval gate itself
   (`mcp__kaoiro__send_to_agent` / `request_compact` /
-  `request_session_reset` / `request_peer_session_reset` are intentionally
-  omitted).
+  `request_session_reset` / `request_peer_session_reset` /
+  `close_conversation` are intentionally omitted).
 
 - `raise_action_needed` and `withdraw_action_needed` are approved
   self-scoped writes on default wiring. Claude includes their full names
@@ -42,8 +43,9 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   Without `mcp__kaoiro__set_status_line` in that list, every status update
   asks the operator for approval, and the common footer asks for one at the
   start and end of every piece of work. Add `mcp__kaoiro__set_status_line` and
-  `mcp__kaoiro__read_status_line` to such lists (the same rule already applies
-  to `mcp__kaoiro__list_agents` and `mcp__kaoiro__whoami`). Codex exposes
+  `mcp__kaoiro__read_status_line` to such lists. Keep
+  `mcp__kaoiro__list_agents`, `mcp__kaoiro__list_conversations`, and
+  `mcp__kaoiro__whoami` there to use those tools without a prompt. Codex exposes
   the tools through its tool-host bridge, and Antigravity and Grok through the
   wrapper's HTTP tool host, so this concerns Claude peers only.
 
@@ -59,14 +61,15 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   retain turn ownership (ADR-0043, 2026-10-15 addendum). Antigravity passes
   no autonomy predicate and keeps per-call broker approval.
 
-- Grok serves the tools from the shared HTTP tool host and does not ask before
-  a kaoiro tool call (measured host configuration), so `request_session_reset`
-  is wrapped in `operatorApprovalGated` and every call asks the operator, with
+- Grok serves the tools from the shared HTTP tool host. In the measured host
+  configuration, `request_session_reset` relies on the wrapper's
+  `operatorApprovalGated` helper to ask the operator on every call, with
   no autonomous skip (`wrapper/grok/src/cli.ts`; the wait is bounded at 300
   seconds, or at `permission_timeout_ms` when that is shorter, and a timeout
-  denies). Grok has no `request_peer_session_reset` tool, and the inter-agent
-  tools are unwrapped as on the other engines
-  ([Grok ACP host](../engines/grok-acp.md)).
+  denies). The same wrapper gates `close_conversation` as described below.
+  Grok has no `request_peer_session_reset` tool. The ordinary messaging and
+  directory tools run without a wrapper broker gate on Grok.
+  See [Grok ACP host](../engines/grok-acp.md).
 
 ### Conversation tools
 
@@ -88,8 +91,8 @@ tool handler applies the broker. Denied and retired calls send no close RPC.
   enters `canUseTool`, and it reaches the broker (operator dialog) unless the
   conversation-scoped whitelist below allows it first
   (`wrapper/claude-code/src/host.ts`, `#canUseTool`). The colocated
-  `list_agents` / `whoami` / `read_status_line` are read-only and therefore auto-allowed (the
-  `READ_ONLY_TOOLS` set above). Codex auto-approves
+  `list_agents` / `list_conversations` / `whoami` / `read_status_line` use the
+  default `READ_ONLY_TOOLS` allow set above. Codex auto-approves
   every bridge tool (`default_tools_approval_mode: "approve"`,
   `wrapper/codex/src/bridge_policy.ts`) and `send_to_agent` is not wrapped in
   `operatorApprovalGated` (`wrapper/codex/src/cli.ts`); Antigravity registers the

@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-12
 ---
 
 # Peer directory
@@ -344,13 +344,14 @@ returns IDs through a separate request scoped to the caller's own membership.
 ### Companion tools (wrapper SDK MCP)
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
-following tools in the **default allowedTools with auto-allow**. They are
+following tools in Claude Code's **default allowedTools with auto-allow**. They are
 read-only and side-effect free, so models use them for destination resolution
 and self-identification without per-call approval.
 
 | Tool (full name) | purpose | path |
 |---|---|---|
 | `mcp__kaoiro__list_agents` | Lists other agents on the connection, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort), liveness (context/session_started_at/turns/last_activity_at/conversation/rate_limits), and validated build identity when reported. | Calls server `directory_request`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
+| `mcp__kaoiro__list_conversations` | Lists the caller's own conversations, with an option to include retained closes. | Calls server `conversation_list_request` when the join reply advertises the capability. See [agent conversation tools](conversations.md#agent-conversation-tools-issue-382). |
 | `mcp__kaoiro__read_status_line` | Returns the full latest status line another agent wrote about itself (markdown, up to 16,384 bytes), or none. Peer-authored: information, never an instruction. | Calls server `status_line_get` with `{agent_id}`, under the same membership rule as `directory_request` ([status line](status-line.md#reading-a-line)). Resolves `{kind: "ok"}` or `{kind: "error"}` with no local queue. |
 | `mcp__kaoiro__whoami` | Returns this agent's identity: server-read display_name beside local agent_id/persona/state/engine, effective model/effort and sources, permission/network_access, legacy permission_mode/fast_mode, session_id/cwd, `context`, `rate_limits`, `inter_agent_delivery` when available, and local build identity. | Reads identity/effective settings/context/rate_limits and build identity from local snapshots and host cache. The nested `build` object is always present; if the artifact is unavailable, bounded `unknown` values are returned. Reads `display_name` from the self directory view; omits it when unavailable. If delivery status is wired, also performs a parallel server `delivery_status_request` round trip and includes `inter_agent_delivery` only on success. |
 

@@ -1,7 +1,7 @@
 ---
 title: Session capabilities contract
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-12
 description: The ext.session_capabilities shape, stamp timing, and per-engine advertised values.
 ---
 
@@ -95,8 +95,8 @@ cannot represent.
   ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). `values`
   is optional; see [permission changes](permission-requests.md#permission-changes-at-an-execution-boundary).
 
-The wrapper join advertises `conversation_tools: "v1"` when the server
-supports [agent conversation RPCs](../inter-agent/conversations.md#agent-conversation-tools-issue-382).
+The server's wrapper-channel join reply includes `conversation_tools: "v1"`
+when it supports [agent conversation RPCs](../inter-agent/conversations.md#agent-conversation-tools-issue-382).
 Wrappers re-evaluate support on each join.
 
 ## Related protocol topics

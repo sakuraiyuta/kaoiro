@@ -13,9 +13,11 @@ export const LIST_CONVERSATIONS_INPUT_SHAPE = {
 
 export const CLOSE_CONVERSATION_INPUT_SHAPE = {
   conversation_id: z.string().min(1),
-  reason: z.string().refine(
-    (reason) => Buffer.byteLength(reason, "utf8") <= 256 && !/\p{Cc}/u.test(reason),
-  ).optional().describe("Optional context for operator approval, up to 256 UTF-8 bytes."),
+  reason: z.string().refine((reason) =>
+    Buffer.byteLength(reason, "utf8") <= 256 && !/[\p{Cc}\p{Cf}]/u.test(reason),
+  ).optional().describe(
+    "Optional context for operator approval, up to 256 UTF-8 bytes.",
+  ),
 };
 
 const listInput = z.strictObject(LIST_CONVERSATIONS_INPUT_SHAPE);
@@ -48,7 +50,9 @@ const maxListBytes = 16_384;
 const guidance: Record<string, string> = {
   conversation_active: "Use the regular done exchange or let an old thread expire.",
   conversation_changed: "List the conversation again and reassess before closing.",
-  conversation_delivery_unconfirmed: "Allow pending input to reach the engine and check its outcome.",
+  conversation_delivery_unconfirmed:
+    "Close requires confirmed handoff for every delivery. Use the normal " +
+    "done exchange or wait for expiry if evidence is unavailable.",
   conversation_close_unconfirmed: "The close outcome is unknown. Check retained rows using include_closed or check the operator view before retrying.",
 };
 

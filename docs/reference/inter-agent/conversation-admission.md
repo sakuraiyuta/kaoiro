@@ -1,7 +1,7 @@
 ---
 title: Inter-agent conversation admission
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-12
 description: Inter-agent conversation admission and its boundaries.
 ---
 

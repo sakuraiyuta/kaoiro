@@ -2,7 +2,7 @@
 title: Inter-agent session tools
 description: Exact contract for agent-requested compaction, context threshold notices, and session reset.
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-12
 related: [protocol, inter-agent-messaging]
 ---
 

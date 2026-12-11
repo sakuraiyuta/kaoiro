@@ -311,7 +311,7 @@ describe("conversation tool contract", () => {
   it("validates before approval, asks every time, and sends only the approved CID", async () => {
     const { approve, requestConversationClose, close } = compose();
     const signal = new AbortController().signal;
-    for (const reason of ["é".repeat(129), "unsafe\u0001"]) {
+    for (const reason of ["é".repeat(129), "unsafe\u0001", "unsafe\u202E"]) {
       expect((await close.handler({ conversation_id: "cid", reason }, { signal })).isError).toBe(true);
     }
     expect(approve).not.toHaveBeenCalled();

@@ -269,8 +269,12 @@ describe("production Codex IA steer composition", () => {
 
   it("marks accepted but unobserved input uncertain and tells the sender to wait", async () => {
     const result = await compose("app-server", true, "early", "accepted-unobserved");
-    expect(result.reports.map(report => [report.stage, report.reason])).toEqual([
-      ["queued", undefined], ["submitted", undefined], ["unknown", "turn_steer_not_observed"],
+    expect(result.reports.map(report => [
+      report.stage, report.handoff ?? report.reason,
+    ])).toEqual([
+      ["queued", undefined],
+      ["submitted", "turn_steer_accepted"],
+      ["unknown", "turn_steer_not_observed"],
     ]);
     expect((result.notices[0]?.payload as unknown as InterAgentMessagePayload)?.error).toMatchObject({
       code: "timeout", affected_deliveries: [{ delivery_seq: 1, peer_turn_number: 2 }],
