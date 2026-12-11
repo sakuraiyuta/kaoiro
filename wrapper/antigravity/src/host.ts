@@ -86,6 +86,10 @@ const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
 const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
 const MCP_NAME_TAKEN = "antigravity_mcp_name_taken";
+/** The refusals of issue 1461: they end an input before anything is spawned or
+ *  written, and their retirement keeps its earlier contract (no identity or
+ *  readiness check). */
+const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE, MCP_NAME_TAKEN]);
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
 
@@ -250,6 +254,8 @@ export interface AntigravityHostOptions {
     /** The input ended before its prompt write began: its deliveries were
      *  never acknowledged and go to retirement. */
     undispatched?: true;
+    /** One of the 1461 refusals: its retirement is not identity-checked. */
+    preDispatchRefusal?: true;
   }) => void;
   onTurnBoundary?: (info: { turnToken: string }) => void;
   onTurnProgress?: (info: { turnToken: string }) => void;
@@ -1434,9 +1440,11 @@ export class AntigravityHost implements EngineAdapter {
     // P's write never began, whichever error the input shows: `delivery`
     // leaves "pending" before the write, and the fence in the settle closure
     // stops a write that was still queued.
-    const undispatched = active.delivery === "pending" && (outcome.kind === "error" || outcome.kind === "interrupted");
+    // The 1461 refusals are undispatched whatever the outcome, as before.
+    const refusal = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail);
+    const undispatched = refusal || (active.delivery === "pending" && (outcome.kind === "error" || outcome.kind === "interrupted"));
     if (this.#active === active) this.#active = null;
-    this.#publish(active, outcome, undispatched);
+    this.#publish(active, outcome, undispatched, refusal);
   }
 
   #outcome(active: Active, settlement: Settlement, tampered: boolean): Outcome {
@@ -1474,7 +1482,7 @@ export class AntigravityHost implements EngineAdapter {
     return { kind: "error", detail: `antigravity_stop_reason:${stopReason}`, classify: { detail: `antigravity_stop_reason:${stopReason}` }, terminal: true };
   }
 
-  #publish(active: Active, outcome: Outcome, undispatched: boolean): void {
+  #publish(active: Active, outcome: Outcome, undispatched: boolean, refusal: boolean): void {
     const turnToken = active.token;
     if (outcome.kind === "skipped") {
       if (this.#queue.length === 0 && !this.#closed) {
@@ -1520,6 +1528,7 @@ export class AntigravityHost implements EngineAdapter {
       ...(cancellation === undefined ? {} : { cancellation }),
       terminal,
       ...(undispatched ? { undispatched: true as const } : {}),
+      ...(refusal ? { preDispatchRefusal: true as const } : {}),
     });
     void this.#usage?.read();
   }

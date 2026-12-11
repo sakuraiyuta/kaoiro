@@ -178,13 +178,19 @@ a broken connection. A subsequent generation bind retires surviving metadata.
 Antigravity retires an input that ends before its prompt write begins through
 an error or an operator interrupt this way, batch by batch, with the scope and
 exceptions in [acknowledgement](../engines/antigravity-events.md#delivery-acknowledgement).
-Only envelopes admitted under the delivery identity the ledger still serves
-are retired, because a retirement matches a bare sequence number on the
-current ledger. A retirement the ledger accepted is the ledger's: a pending
-push, a lost reply (retried as the same request) or a request that adds
-nothing produces no wrapper-owned notice. Without skip-v1, or with no admitted
-envelope, the wrapper sends its own single notice instead; a permission sync
-expiry sends none either way.
+Only envelopes admitted under the delivery identity the ledger serves now
+(a known incarnation, the link joined) are retired, and only when the ledger
+can put the request on the wire at once (`ServerLink.deliveryRetirementReady`,
+a read-only query), because a retirement matches a bare sequence number on the
+current ledger and a request the ledger only holds goes out on the next join
+without a new check. A retirement the ledger accepted is the ledger's: a
+pending push, a lost reply (retried as the same request) or a request that
+adds nothing produces no wrapper-owned notice. Without skip-v1, while the
+link is down, while the ledger waits for another request's reply, or with no
+admitted envelope, the wrapper sends its own single notice instead and the
+sequence stays unretired; a permission sync expiry sends none either way. A
+request already sent can still be resent after a cut, and a join that omits
+the incarnation on one side does not replace the ledger.
 
 The server's notice for a retired ordinary peer delivery goes to that
 delivery's sender: one `inform` with turn number 0 and error code

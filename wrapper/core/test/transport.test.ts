@@ -559,6 +559,99 @@ describe("ServerLink — join params (phase-27 transition_id, #150)", () => {
       vi.useRealTimers();
     }
   });
+
+  describe("deliveryRetirementReady (issue #1469)", () => {
+    beforeEach(() => {
+      mock.handlers.clear(); mock.pushes = []; mock.lastPush = null; mock.joinReceivers.clear();
+    });
+    const envelope = (seq: number) => ({ version: "0", type: "inter_agent_message", delivery_seq: seq }) as unknown as Envelope;
+    const requests = () => mock.pushes.filter((push) => push.event === "delivery_resync");
+    function joined() {
+      const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+      mock.joinReceivers.get("ok")?.({
+        delivery_resync: "skip-v1",
+        inter_agent_delivery_incarnation: "i1",
+        delivery: { issued_seq: 0, acked_seq: 0, pending_since: null },
+      });
+      const first = envelope(1);
+      const second = envelope(2);
+      emit("envelope", first);
+      emit("envelope", second);
+      return { link, first, second };
+    }
+    const answer = (push: { payload: unknown; receivers: Map<string, (payload: unknown) => void> }, seq: number) =>
+      push.receivers.get("ok")?.({
+        request_id: (push.payload as { request_id: string }).request_id,
+        delivery: { issued_seq: 2, acked_seq: 0, pending_since: "T" },
+        skipped_ranges: [[seq, seq]],
+      });
+
+    it("is true only while a retirement would go on the wire in this run, and stays read-only", async () => {
+      vi.useFakeTimers();
+      const { link, first } = joined();
+      try {
+        const before = mock.pushes.length;
+        expect(link.deliveryRetirementReady()).toBe(true);
+        expect(mock.pushes.length).toBe(before);
+        // A socket that is already closing, before the link was told: the
+        // ledger still says joined, but the push would be held for the next join.
+        mock.connected = false;
+        expect(link.deliveryRetirementReady()).toBe(false);
+        mock.connected = true;
+        mock.channelState = "errored";
+        expect(link.deliveryRetirementReady()).toBe(false);
+        mock.channelState = "joined";
+        expect(link.deliveryRetirementReady()).toBe(true);
+        // Request A is on the wire and its reply is held: not ready, and the
+        // checked path would not retire a second delivery.
+        link.retireInterAgentDeliveries([first]);
+        expect(requests()).toHaveLength(1);
+        expect(link.deliveryRetirementReady()).toBe(false);
+        answer(mock.lastPush!, 1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(link.deliveryRetirementReady()).toBe(true);
+        expect(requests()).toHaveLength(1);
+        // A disconnect makes it false until the link joins again.
+        mock.onClose?.();
+        expect(link.deliveryRetirementReady()).toBe(false);
+        mock.joinReceivers.get("ok")?.({
+          delivery_resync: "skip-v1",
+          inter_agent_delivery_incarnation: "i1",
+          delivery: { issued_seq: 2, acked_seq: 1, pending_since: "T" },
+        });
+        expect(link.deliveryRetirementReady()).toBe(true);
+      } finally {
+        link.close();
+        vi.useRealTimers();
+      }
+    });
+
+    it("control: a direct retirement while another request waits is only queued, and goes out after that reply", async () => {
+      vi.useFakeTimers();
+      const { link, first, second } = joined();
+      try {
+        link.retireInterAgentDeliveries([first]);
+        const requestA = mock.lastPush!;
+        expect(requests()).toHaveLength(1);
+        // The hazard the readiness query avoids: nothing is sent for 2 now.
+        link.retireInterAgentDeliveries([second]);
+        expect(requests()).toHaveLength(1);
+        expect(link.deliveryRetirementReady()).toBe(false);
+        answer(requestA, 1);
+        await vi.advanceTimersByTimeAsync(0);
+        // It is sent for the first time only after A's reply, and the ledger is
+        // busy again until that second reply.
+        expect(requests()).toHaveLength(2);
+        expect(link.deliveryRetirementReady()).toBe(false);
+        answer(mock.lastPush!, 2);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(link.deliveryRetirementReady()).toBe(true);
+      } finally {
+        link.close();
+        vi.useRealTimers();
+      }
+    });
+  });
 });
 
 describe("ServerLink — ファイルアップロード wire (ADR-0025)", () => {

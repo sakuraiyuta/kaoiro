@@ -410,18 +410,23 @@ export async function runAntigravityCli(
     deliveryIdentity,
   );
   /** Retires the exact batch of an input that ended before its prompt write
-   *  began. `taken`: the recovery ledger owns the retirement (also when the
-   *  push is pending or a reply is lost); `empty`: the batch was already
-   *  resolved elsewhere; `unavailable`: no skip-v1, or no envelope admitted
-   *  under the identity the ledger serves, so the wrapper's own notice must
-   *  tell the sender. Only admitted envelopes are retired: the ledger matches
-   *  a bare sequence number and may since have been replaced. */
-  const retireUndispatched = (turnToken: string): "taken" | "empty" | "unavailable" => {
+   *  began. `taken`: the recovery ledger owns the retirement (also when a
+   *  reply is lost); `empty`: the batch was already resolved elsewhere;
+   *  `unavailable`: nothing was retired, so the wrapper's own notice must tell
+   *  the sender. A refusal of issue 1461 keeps its earlier contract: retired
+   *  with no identity or readiness check. Any other input is retired only when
+   *  both proofs hold now: an envelope admitted under the identity the ledger
+   *  serves (a retirement matches a bare sequence number and the ledger may
+   *  since have been replaced), and a ledger that puts the request on the wire
+   *  in this run (a request it only holds goes out on the next join, unchecked).
+   *  Nothing is parked or queued here. */
+  const retireUndispatched = (turnToken: string, refusal: boolean): "taken" | "empty" | "unavailable" => {
     const envelopes = interAgentTurns.deliveryEnvelopesForTurn(turnToken);
     if (envelopes.length === 0) return "empty";
+    if (refusal) return link?.retireInterAgentDeliveries?.(envelopes) === true ? "taken" : "unavailable";
     const admitted = envelopes.filter(envelope => deliveryAcknowledgementRuntime.admitsRetirement(envelope));
-    if (admitted.length === 0) return "unavailable";
-    return link?.retireInterAgentDeliveries?.(admitted) === true ? "taken" : "unavailable";
+    if (admitted.length === 0 || link?.deliveryRetirementReady?.() !== true) return "unavailable";
+    return link.retireInterAgentDeliveries?.(admitted) === true ? "taken" : "unavailable";
   };
   const buildInfo = loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
   link = createServerLink(config.server_url, config.agent_id, deliveryAcknowledgementRuntime.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
@@ -587,7 +592,7 @@ export async function runAntigravityCli(
     onToolEnd: ({ turnToken, stepIndex }) => {
       turnWatchdog.toolEnd(turnToken, stepIndex);
     },
-    onTurnEnd: ({ turnToken, conversationIds, error, cancellation, terminal, undispatched }) => {
+    onTurnEnd: ({ turnToken, conversationIds, error, cancellation, terminal, undispatched, preDispatchRefusal }) => {
       // issue #396 (ADR-0043 D3): the state_change this turn's own outcome
       // produced (#publishTerminalResult/#terminalError, called earlier in
       // the SAME host.ts finally block, before onTurnBoundary/onTurnEnd)
@@ -614,7 +619,7 @@ export async function runAntigravityCli(
           clearInjection: () => { interAgent.resolveTurnEnd(turnToken, conversationIds); },
         });
         retired = true;
-      } else if (undispatched === true && retireUndispatched(turnToken) !== "unavailable") {
+      } else if (undispatched === true && retireUndispatched(turnToken, preDispatchRefusal === true) !== "unavailable") {
         // No error: this only clears the injection, so no wrapper notice.
         interAgent.resolveTurnEnd(turnToken, conversationIds);
         retired = true;

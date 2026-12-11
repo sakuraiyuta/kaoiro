@@ -273,14 +273,21 @@ describe("DeliveryAcknowledgement.admitsRetirement (issue #1469)", () => {
   const i1 = { incarnation: "i1", generation: "g" };
   const i2 = { incarnation: "i2", generation: "g" };
 
-  it("admits an envelope captured under the identity the ledger serves, also while disconnected", () => {
-    const { runtime, join, disconnect } = setup(i1);
+  it("admits an envelope captured under the identity the ledger serves while the link is joined", () => {
+    const { runtime, join } = setup(i1);
     join(i1);
     const admitted = envelope(1);
     runtime.captureDelivery(admitted);
     expect(runtime.admitsRetirement(admitted)).toBe(true);
+  });
+
+  it("refuses while the link is down, even under the same identity", () => {
+    const { runtime, join, disconnect } = setup(i1);
+    join(i1);
+    const admitted = envelope(1);
+    runtime.captureDelivery(admitted);
     disconnect();
-    expect(runtime.admitsRetirement(admitted)).toBe(true);
+    expect(runtime.admitsRetirement(admitted)).toBe(false);
   });
 
   it("refuses an envelope from another incarnation, with the link up or down", () => {
@@ -293,10 +300,26 @@ describe("DeliveryAcknowledgement.admitsRetirement (issue #1469)", () => {
     runtime.captureDelivery(fresh);
     expect(runtime.admitsRetirement(old)).toBe(false);
     expect(runtime.admitsRetirement(fresh)).toBe(true);
-    // Replaced before the disconnect: the old identity stays refused.
     disconnect();
     expect(runtime.admitsRetirement(old)).toBe(false);
-    expect(runtime.admitsRetirement(fresh)).toBe(true);
+    expect(runtime.admitsRetirement(fresh)).toBe(false);
+  });
+
+  it("refuses an unknown identity: null at capture, or a join that reports no incarnation", () => {
+    const { runtime, join } = setup(null);
+    join(null);
+    const unknown = envelope(1);
+    runtime.captureDelivery(unknown);
+    expect(runtime.admitsRetirement(unknown)).toBe(false);
+    // Captured under null, then the link reports an incarnation: still refused.
+    join(i1);
+    expect(runtime.admitsRetirement(unknown)).toBe(false);
+    // Captured under a known identity, then a join without an incarnation.
+    const known = envelope(2);
+    runtime.captureDelivery(known);
+    expect(runtime.admitsRetirement(known)).toBe(true);
+    join(null);
+    expect(runtime.admitsRetirement(known)).toBe(false);
   });
 
   it("fails closed for an uncaptured envelope and before any join status", () => {

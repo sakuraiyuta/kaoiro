@@ -45,10 +45,11 @@ function inbound(peer: string, deliverySeq: number): Envelope {
 
 const seqOf = (envelope: Envelope): number => (envelope as unknown as { delivery_seq: number }).delivery_seq;
 
-async function harness(retire: (items: Envelope[]) => boolean) {
+async function harness(retire: (items: Envelope[]) => boolean, initial: { identity: Identity } = { identity: FIRST }) {
   let linkOptions!: Record<string, any>;
   let hostOptions!: Record<string, any>;
-  let identity: Identity = FIRST;
+  let identity: Identity = initial.identity;
+  let ledgerReady = true;
   const sent: { turnToken: string; conversationIds: readonly string[] }[] = [];
   const notices: Envelope[] = [];
   const acks: number[] = [];
@@ -63,6 +64,7 @@ async function harness(retire: (items: Envelope[]) => boolean) {
     noticeAttributionMode: () => "v1",
     deliveryIncarnation: () => identity?.incarnation ?? null,
     deliveryGeneration: () => "g",
+    deliveryRetirementReady: () => ledgerReady,
     acknowledgeInterAgentDelivery: (seq: number) => { acks.push(seq); },
     retireInterAgentDeliveries: (items: Envelope[]) => {
       retirements.push(items.map(seqOf));
@@ -105,14 +107,19 @@ async function harness(retire: (items: Envelope[]) => boolean) {
       linkOptions.onInterAgentDeliveryStatus({ issued_seq: 0, acked_seq: 0 });
     },
     disconnect: () => { identity = null; },
+    confirmSkip: (status: { issued_seq: number; acked_seq: number; skipped_ranges: [number, number][] }) => {
+      linkOptions.onInterAgentDeliveryStatus(status);
+    },
+    /** Whether the ledger would put a retirement on the wire now. */
+    setReady: (next: boolean) => { ledgerReady = next; },
     deliver: async (envelope: Envelope, expectedSent: number) => {
       await linkOptions.onInterAgentMessage(envelope);
       await vi.waitFor(() => expect(sent).toHaveLength(expectedSent));
     },
     /** The input at `index` ends before its prompt write began. */
-    endUndispatched: (index: number, error: { detail?: string; reason?: string }) => {
+    endUndispatched: (index: number, error: { detail?: string; reason?: string }, refusal = false) => {
       const { turnToken, conversationIds } = sent[index]!;
-      hostOptions.onTurnEnd({ turnToken, conversationIds, error, terminal: false, undispatched: true });
+      hostOptions.onTurnEnd({ turnToken, conversationIds, error, terminal: false, undispatched: true, ...(refusal ? { preDispatchRefusal: true } : {}) });
       hostOptions.onTurnBoundary({ turnToken });
     },
     end: (index: number, error: { detail?: string; reason?: string }) => {
@@ -169,15 +176,62 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
     }
   });
 
-  it("an envelope admitted under the identity the ledger still serves is retired, also while the link is down", async () => {
+  it("an envelope admitted under the identity the ledger serves is retired when the ledger is ready", async () => {
+    const h = await harness(() => true);
+    try {
+      await h.deliver(inbound("peer.a", 1), 1);
+      h.endUndispatched(0, { detail: "antigravity_auth_required" });
+      expect(h.retirements).toEqual([[1]]);
+      expect(h.notices).toEqual([]);
+      expect(h.acks).toEqual([]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("with the link down at the failure nothing is retired or queued: one wrapper notice, none more after a rejoin", async () => {
     const h = await harness(() => true);
     try {
       await h.deliver(inbound("peer.a", 1), 1);
       h.disconnect();
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
-      expect(h.retirements).toEqual([[1]]);
-      expect(h.notices).toEqual([]);
-      expect(h.acks).toEqual([]);
+      expect(h.retirements).toEqual([]);
+      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      // A rejoin under the same identity and one that reports no incarnation.
+      h.join(FIRST);
+      h.join(null);
+      await Promise.resolve();
+      expect(h.retirements).toEqual([]);
+      expect(h.notices).toHaveLength(1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("an unknown identity is refused at once: null at capture, and an incarnation reported later", async () => {
+    const h = await harness(() => true, { identity: null });
+    try {
+      await h.deliver(inbound("peer.a", 1), 1);
+      h.endUndispatched(0, { detail: "antigravity_auth_required" });
+      expect(h.retirements).toEqual([]);
+      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      h.join(FIRST);
+      await Promise.resolve();
+      expect(h.retirements).toEqual([]);
+      expect(h.notices).toHaveLength(1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("a ledger that cannot put the request on the wire now is not asked: one wrapper notice, no retire call", async () => {
+    const h = await harness(() => true);
+    try {
+      await h.deliver(inbound("peer.a", 1), 1);
+      h.setReady(false);
+      h.endUndispatched(0, { detail: "antigravity_auth_required" });
+      expect(h.retirements).toEqual([]);
+      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
     } finally {
       await h.close();
     }
@@ -205,12 +259,12 @@ describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)
   it.each([
     ["an older start failure", "antigravity_auth_required"],
     ["one of the four existing refusals", "antigravity_mode_unavailable"],
-  ] as const)("without skip-v1, %s sends the wrapper's one notice", async (_label, detail) => {
+  ] as const)("without skip-v1, %s sends the wrapper's one notice", async (label, detail) => {
     const h = await harness(() => false);
     try {
       await h.deliver(inbound("peer.a", 1), 1);
       await h.deliver(inbound("peer.a", 2), 1);
-      h.endUndispatched(0, { detail });
+      h.endUndispatched(0, { detail }, label.startsWith("one of the four"));
       expect(h.retirements).toEqual([[1]]);
       expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
       expect((h.notices[0]!.payload as unknown as { conversation_id: string }).conversation_id).toBe("c-peer.a-1");
@@ -245,6 +299,40 @@ describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)
       expect(h.retirements).toEqual([]);
       expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
       expect(h.acks).toEqual([1]);
+    } finally {
+      await h.close();
+    }
+  });
+});
+
+describe("Antigravity CLI: the 1461 refusals keep their earlier retirement (issue #1469)", () => {
+  it("is retired with no identity or readiness check: absent identity and a busy ledger change nothing", async () => {
+    const h = await harness(() => true, { identity: null });
+    try {
+      h.setReady(false);
+      await h.deliver(inbound("peer.a", 1), 1);
+      await h.deliver(inbound("peer.a", 2), 1);
+      h.endUndispatched(0, { detail: "antigravity_mode_unavailable" }, true);
+      expect(h.retirements).toEqual([[1]]);
+      expect(h.notices).toEqual([]);
+      // The server confirms the skip, and the next healthy input's ACK goes out.
+      h.confirmSkip({ issued_seq: 2, acked_seq: 0, skipped_ranges: [[1, 1]] });
+      await vi.waitFor(() => expect(h.sent).toHaveLength(2));
+      h.start(1);
+      // The skip completes 1; the healthy input's turn start completes 2.
+      expect(h.acks).toEqual([1, 2]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("the same failure without the flag, under the same absent identity, takes the wrapper notice and retires nothing", async () => {
+    const h = await harness(() => true, { identity: null });
+    try {
+      await h.deliver(inbound("peer.a", 1), 1);
+      h.endUndispatched(0, { detail: "antigravity_mode_unavailable" });
+      expect(h.retirements).toEqual([]);
+      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
     } finally {
       await h.close();
     }

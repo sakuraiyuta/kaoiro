@@ -604,6 +604,7 @@ async function defaultCli(env: Record<string, string> = {}, holdRetirement = fal
         noticeAttributionMode: () => "v1",
         deliveryIncarnation: () => "i",
         deliveryGeneration: () => "g",
+        deliveryRetirementReady: () => true,
         acknowledgeInterAgentDelivery: (sequence: number) => acks.push(sequence),
         retireInterAgentDeliveries: (items: Envelope[]) => {
           for (const item of items) retired.push((item as unknown as { delivery_seq: number }).delivery_seq);
