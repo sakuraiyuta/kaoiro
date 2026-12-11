@@ -190,8 +190,14 @@ async function readUsage(q: Query, timeoutMs: number): Promise<ProbeRateLimits |
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); }),
     ]);
     if (!usage?.rate_limits_available || usage.rate_limits === null) return undefined;
-    const { five_hour, seven_day } = usage.rate_limits;
-    if (five_hour == null && seven_day == null) return undefined;
+    const { five_hour, seven_day, model_scoped } = usage.rate_limits;
+    // A scoped-only reply still carries a reading (issue #1090).
+    const scoped = Array.isArray(model_scoped) && model_scoped.length > 0
+      ? model_scoped.filter((row) => typeof row === "object" && row !== null).map((row) => ({
+        display_name: row.display_name, utilization: row.utilization, resets_at: row.resets_at,
+      }))
+      : undefined;
+    if (five_hour == null && seven_day == null && scoped === undefined) return undefined;
     return {
       ...(five_hour === undefined ? {} : { five_hour: five_hour === null ? null : {
         utilization: five_hour.utilization, resets_at: five_hour.resets_at,
@@ -199,6 +205,7 @@ async function readUsage(q: Query, timeoutMs: number): Promise<ProbeRateLimits |
       ...(seven_day === undefined ? {} : { seven_day: seven_day === null ? null : {
         utilization: seven_day.utilization, resets_at: seven_day.resets_at,
       } }),
+      ...(scoped === undefined ? {} : { model_scoped: scoped }),
     };
   } catch {
     return undefined;

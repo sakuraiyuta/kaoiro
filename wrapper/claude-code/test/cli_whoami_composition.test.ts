@@ -89,6 +89,8 @@ describe("Claude CLI whoami composition (issue #244)", () => {
         state: "idle" as const,
         rate_limits: {
           seven_day: { utilization: 0.25, resets_at: 1787371200 },
+          // Issue #1090: a scoped window travels with the canonical ones.
+          seven_day_fable: { utilization: 0.05, resets_at: 1787371200 },
         },
       }),
       run: async () => {},
@@ -110,6 +112,10 @@ describe("Claude CLI whoami composition (issue #244)", () => {
     });
 
     const result = await whoamiHandler({});
+    expect(JSON.parse(result.content[0]!.text).rate_limits).toEqual({
+      seven_day: { utilization: 0.25, resets_at: 1787371200 },
+      seven_day_fable: { utilization: 0.05, resets_at: 1787371200 },
+    });
     expect(JSON.parse(result.content[0]!.text)).toMatchObject({
       build: {
         revision: buildArtifact.revision,

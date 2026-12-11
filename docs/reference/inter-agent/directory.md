@@ -461,6 +461,14 @@ value peers read through `list_agents`.
   description.
 - Omit each key until the engine has reported it once. **Absent = unknown**, not
   unlimited (including a source-free or unavailable startup probe).
+- Claude Code reports each per-model weekly meter the account lists as
+  `seven_day_<name>` (for example `seven_day_fable`), next to the all-models
+  `seven_day`. `<name>` is the meter's one-word name, lower-cased. A meter
+  whose name is not one word of ASCII letters and digits is not reported.
+  The value is the last observed one; it can be older than `seven_day`, so
+  check `resets_at`. These windows count toward the cap of eight, after the
+  canonical windows. See
+  [rate-limit windows](../engines/claude-events.md#rate-limit-windows-and-per-model-weekly-meters).
 - Muse reports the subscription's weekly allowance from the official no-turn
   CLI read. See [Muse weekly allowance](../engines/muse-acp.md#weekly-allowance).
 - Antigravity reports an observed individual quota exhaustion in the canonical

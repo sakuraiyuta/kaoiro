@@ -846,6 +846,51 @@ function notificationSummaryMatches(trusted: string, shown: string | undefined):
  * one. State derivation is funneled through one synchronous apply step, so the
  * message loop and the permission callback never interleave mid-update.
  */
+/** Every window a `rate_limit_event` can name. Usage-scoped rows never write
+ *  or remove one of these keys. The Record type turns a new SDK value into a
+ *  type error until it is listed here. */
+const EVENT_OWNED_WINDOWS: ReadonlySet<string> = new Set(Object.keys({
+  five_hour: true,
+  seven_day: true,
+  seven_day_opus: true,
+  seven_day_sonnet: true,
+  seven_day_overage_included: true,
+  overage: true,
+} satisfies Record<NonNullable<SDKRateLimitInfo["rateLimitType"]>, true>));
+
+/** A usage-scoped row becomes a window only when its name is one word of
+ *  ASCII letters and digits. The name is never rewritten, so two names cannot
+ *  merge into one key, and `seven_day_` plus 22 characters stays within the
+ *  32-byte window key of the directory projection (issue #1090). */
+const SCOPED_WINDOW_NAME = /^[A-Za-z][A-Za-z0-9]{0,21}$/;
+
+/** Converts one `/usage` window (0..100 percent, ISO 8601 reset) to the
+ *  `ext.rate_limits` convention (0..1, Unix seconds). An unusable field is
+ *  omitted; undefined when neither field is usable. */
+function usageWindowValue(
+  reported: { utilization?: unknown; resets_at?: unknown },
+): { utilization?: number; resets_at?: number } | undefined {
+  const utilization =
+    typeof reported.utilization === "number" &&
+    Number.isFinite(reported.utilization) &&
+    reported.utilization >= 0 &&
+    reported.utilization <= 100
+      ? reported.utilization / 100
+      : undefined;
+  const parsedReset =
+    typeof reported.resets_at === "string"
+      ? Date.parse(reported.resets_at)
+      : Number.NaN;
+  const resets_at = Number.isFinite(parsedReset)
+    ? Math.floor(parsedReset / 1000)
+    : undefined;
+  if (utilization === undefined && resets_at === undefined) return undefined;
+  return {
+    ...(utilization === undefined ? {} : { utilization }),
+    ...(resets_at === undefined ? {} : { resets_at }),
+  };
+}
+
 export class AgentHost implements EngineAdapter {
   readonly #config: WrapperConfig;
   /** Last-applied display_name sync revision (issue #187 段階3, D15,
@@ -1120,7 +1165,15 @@ export class AgentHost implements EngineAdapter {
     string,
     { status?: string; utilization?: number; resets_at?: number }
   >();
-  #nativeRateLimitsSeen = false;
+  /** Windows a native source (event or live `/usage`) has set. A startup
+   *  probe reading never replaces one of them. */
+  readonly #nativeWindows = new Set<string>();
+  /** Usage-scoped keys and the exact `display_name` that published each. */
+  readonly #scopedNames = new Map<string, string>();
+  /** Scoped keys seen under two names; unpublished for the wrapper lifetime. */
+  readonly #ambiguousScoped = new Set<string>();
+  readonly #nativeScopedKeys = new Set<string>();
+  #nativeScopedEmptySeen = false;
   #probeSettlement: Promise<void> | undefined;
   readonly #probeTasks = new Set<Promise<ProbeOutcome>>();
   readonly #startupProbeAbort = new AbortController();
@@ -4198,14 +4251,12 @@ export class AgentHost implements EngineAdapter {
 
   /** Records the latest rate-limit snapshot for its window (#16). */
   #applyRateLimit(info: SDKRateLimitInfo): void {
-    // The SDK's weekly event gained `seven_day_overage_included`. It is the
-    // same weekly subscription window for the operator-facing meter; keeping
-    // it as a separate raw key makes it invisible to the stable dashboard
-    // seven_day row.
-    const window =
-      info.rateLimitType === "seven_day_overage_included"
-        ? "seven_day"
-        : info.rateLimitType;
+    // The CLI's own usage screen labels `seven_day_overage_included` as the
+    // Fable meter, so folding it into `seven_day` would mix two meters. Its
+    // fields are ignored; the refresh after every event reads that meter from
+    // the usage reply as a scoped window (issue #1090).
+    if (info.rateLimitType === "seven_day_overage_included") return;
+    const window = info.rateLimitType;
     if (window === undefined) return;
     const previous = this.#rateLimits.get(window);
     const nextReset =
@@ -4232,7 +4283,7 @@ export class AgentHost implements EngineAdapter {
       snapshot.resets_at = nextReset;
     }
     this.#rateLimits.set(window, snapshot);
-    this.#nativeRateLimitsSeen = true;
+    this.#nativeWindows.add(window);
   }
 
   #runOwnedProbe(includeUsage = false): Promise<ProbeOutcome> {
@@ -4288,7 +4339,7 @@ export class AgentHost implements EngineAdapter {
       if (stateChanged) {
         this.#emitState(this.#machine.state);
       }
-      if (!this.#nativeRateLimitsSeen && outcome.rate_limits !== undefined) {
+      if (outcome.rate_limits !== undefined) {
         this.#applyUsageRateLimits(outcome.rate_limits, false);
       }
     } catch {
@@ -4298,38 +4349,18 @@ export class AgentHost implements EngineAdapter {
 
   #applyUsageRateLimits(rateLimits: ProbeRateLimits, native: boolean): void {
     let changed = false;
-    let usable = false;
-    const windows = [
-      ["five_hour", rateLimits.five_hour],
-      ["seven_day", rateLimits.seven_day],
-    ] as const;
-    for (const [window, reported] of windows) {
+    for (const window of ["five_hour", "seven_day"] as const) {
+      const reported = rateLimits[window];
       if (reported === null || reported === undefined) continue;
-      const utilization =
-        typeof reported.utilization === "number" &&
-        Number.isFinite(reported.utilization) &&
-        reported.utilization >= 0 &&
-        reported.utilization <= 100
-          ? reported.utilization / 100
-          : undefined;
-      const parsedReset =
-        typeof reported.resets_at === "string"
-          ? Date.parse(reported.resets_at)
-          : Number.NaN;
-      const resets_at = Number.isFinite(parsedReset)
-        ? Math.floor(parsedReset / 1000)
-        : undefined;
-      if (utilization === undefined && resets_at === undefined) continue;
-      usable = true;
+      const value = usageWindowValue(reported);
+      if (value === undefined) continue;
+      // A startup probe reading never replaces a window that a native
+      // source has set; other windows still take it (issue #1090).
+      if (!native && this.#nativeWindows.has(window)) continue;
+      if (native) this.#nativeWindows.add(window);
 
       const previous = this.#rateLimits.get(window);
-      const next = { ...previous } as {
-        status?: string;
-        utilization?: number;
-        resets_at?: number;
-      };
-      if (utilization !== undefined) next.utilization = utilization;
-      if (resets_at !== undefined) next.resets_at = resets_at;
+      const next = { ...previous, ...value };
       if (
         previous?.status === next.status &&
         previous?.utilization === next.utilization &&
@@ -4338,8 +4369,80 @@ export class AgentHost implements EngineAdapter {
       this.#rateLimits.set(window, next);
       changed = true;
     }
-    if (native && usable) this.#nativeRateLimitsSeen = true;
+    if (this.#applyScopedRows(rateLimits.model_scoped, native)) changed = true;
     if (changed) this.#emitState(this.#machine.state);
+  }
+
+  /** Applies the usage reply's per-model weekly rows (`model_scoped`) as
+   *  `seven_day_<name>` windows. Returns whether `#rateLimits` changed.
+   *
+   *  - Key: only a one-word ASCII name; never an event-owned key.
+   *  - Identity: a key keeps the exact name that published it. A second
+   *    spelling, from either source or twice in one reply, hides the key for
+   *    the wrapper lifetime, so a changed name never shows a wrong value.
+   *  - Value: the last observed one. A new reset without a usable
+   *    utilization drops the old utilization.
+   *  - Removal: only an explicitly empty native array, which lists no
+   *    per-model window at all. An absent or non-empty array removes nothing.
+   *  - Precedence: a probe row applies only to a key no native row has set,
+   *    and never after an explicitly empty native array. */
+  #applyScopedRows(raw: unknown, native: boolean): boolean {
+    if (!Array.isArray(raw)) return false;
+    let changed = false;
+    if (raw.length === 0) {
+      if (!native) return false;
+      this.#nativeScopedEmptySeen = true;
+      for (const key of this.#scopedNames.keys()) {
+        if (this.#rateLimits.delete(key)) changed = true;
+      }
+      this.#scopedNames.clear();
+      return changed;
+    }
+    const rows = new Map<
+      string,
+      { name: string; value: { utilization?: number; resets_at?: number } }
+    >();
+    const repeated = new Set<string>();
+    for (const item of raw) {
+      if (typeof item !== "object" || item === null) continue;
+      const row = item as Record<string, unknown>;
+      const name = row.display_name;
+      if (typeof name !== "string" || !SCOPED_WINDOW_NAME.test(name)) continue;
+      const key = `seven_day_${name.toLowerCase()}`;
+      if (EVENT_OWNED_WINDOWS.has(key)) continue;
+      const value = usageWindowValue(row);
+      if (value === undefined) continue;
+      if (rows.has(key)) repeated.add(key);
+      else rows.set(key, { name, value });
+    }
+    for (const [key, { name, value }] of rows) {
+      if (this.#ambiguousScoped.has(key)) continue;
+      const known = this.#scopedNames.get(key);
+      if (repeated.has(key) || (known !== undefined && known !== name)) {
+        this.#ambiguousScoped.add(key);
+        this.#scopedNames.delete(key);
+        if (this.#rateLimits.delete(key)) changed = true;
+        continue;
+      }
+      if (
+        !native &&
+        (this.#nativeScopedEmptySeen || this.#nativeScopedKeys.has(key))
+      ) continue;
+      if (native) this.#nativeScopedKeys.add(key);
+      this.#scopedNames.set(key, name);
+
+      const previous = this.#rateLimits.get(key);
+      const resetChanged =
+        value.resets_at !== undefined && previous?.resets_at !== value.resets_at;
+      const next = { ...(resetChanged ? {} : previous), ...value };
+      if (
+        previous?.utilization === next.utilization &&
+        previous?.resets_at === next.resets_at
+      ) continue;
+      this.#rateLimits.set(key, next);
+      changed = true;
+    }
+    return changed;
   }
 
   /**
@@ -4363,8 +4466,12 @@ export class AgentHost implements EngineAdapter {
     }
     this.#rateLimitsInflight = true;
     try {
+      // skipBehaviors skips the local transcript scan, which only feeds the
+      // unused `behaviors` field (about 1.9 s per pre-turn call, issue #1090).
       const usage =
-        await this.#query?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET();
+        await this.#query?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
+          skipBehaviors: true,
+        });
       if (
         this.#closed ||
         usage === undefined ||

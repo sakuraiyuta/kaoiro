@@ -7113,6 +7113,36 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       end
     end
 
+    test "directory preserves Claude's scoped weekly windows exactly (issue #1090)" do
+      peer_id = "test.dir-scoped-peer"
+      peer_socket = join_wrapper(peer_id)
+      self_socket = join_wrapper("test.dir-scoped-self")
+      ref = push(self_socket, "envelope", envelope("test.dir-scoped-self", "idle"))
+      assert_reply ref, :ok
+
+      # The longest scoped key is `seven_day_` plus a 22-character name.
+      limits = %{
+        "five_hour" => %{"status" => "allowed", "resets_at" => 1_797_048_000},
+        "seven_day" => %{"utilization" => 0.18, "resets_at" => 1_797_206_400},
+        "seven_day_fable" => %{"utilization" => 0.05, "resets_at" => 1_797_206_400},
+        "seven_day_abcdefghijklmnopqrstuv" => %{"utilization" => 0.01}
+      }
+
+      ref =
+        push(
+          peer_socket,
+          "envelope",
+          envelope(peer_id, "idle")
+          |> Map.put("ext", %{"engine" => "claude-code", "rate_limits" => limits})
+        )
+
+      assert_reply ref, :ok
+      ref = push(self_socket, "directory_request", %{})
+      assert_reply ref, :ok, %{"agents" => agents}
+      entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
+      assert entry["rate_limits"] == limits
+    end
+
     test "rate_limits は allow-list・bound・canonical 優先で projection する" do
       peer_id = "test.dir-rates-peer"
       peer_socket = join_wrapper(peer_id)

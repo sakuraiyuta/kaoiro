@@ -148,6 +148,33 @@ describe("optional usage probe", () => {
     expect(emitted[0]).not.toHaveProperty("rate_limits");
   });
 
+  it("reports a scoped-only usage reply (issue #1090)", async () => {
+    const usage = vi.fn(async () => ({
+      rate_limits_available: true,
+      rate_limits: {
+        five_hour: null,
+        seven_day: null,
+        model_scoped: [
+          { display_name: "Fable", utilization: 6, resets_at: "2026-12-14T00:00:00Z", extra: 1 },
+          null,
+        ],
+      },
+    }));
+    const fakeQuery = (() => ({
+      initializationResult: async () => ({ models: [{ value: "sonnet", displayName: "Sonnet" }] }),
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: usage,
+      close: () => {},
+    })) as unknown as typeof query;
+    const emitted: unknown[] = [];
+    expect(await runProbe(["--usage"], fakeQuery, (result) => emitted.push(result))).toBe(0);
+    expect(usage).toHaveBeenCalledWith({ skipBehaviors: true });
+    expect((emitted[0] as { rate_limits?: unknown }).rate_limits).toEqual({
+      five_hour: null,
+      seven_day: null,
+      model_scoped: [{ display_name: "Fable", utilization: 6, resets_at: "2026-12-14T00:00:00Z" }],
+    });
+  });
+
   it("reports the catalog when /usage times out", async () => {
     let closed = false;
     const fakeQuery = (() => ({

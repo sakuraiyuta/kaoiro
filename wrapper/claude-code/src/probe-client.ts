@@ -31,9 +31,14 @@ export interface ProbeUsageWindow {
   utilization: number | null;
   resets_at: string | null;
 }
+/** One per-model weekly row of the usage reply (`model_scoped`). */
+export interface ProbeScopedWindow extends ProbeUsageWindow {
+  display_name: string;
+}
 export interface ProbeRateLimits {
   five_hour?: ProbeUsageWindow | null;
   seven_day?: ProbeUsageWindow | null;
+  model_scoped?: ProbeScopedWindow[];
 }
 
 export interface ProbeOutcome {
@@ -377,14 +382,32 @@ function probeRateLimits(value: unknown): ProbeRateLimits | undefined {
   for (const key of ["five_hour", "seven_day"] as const) {
     const item = raw[key];
     if (item === null) { out[key] = null; continue; }
-    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
-    const window = item as Record<string, unknown>;
-    if ((typeof window.utilization === "number" || window.utilization === null) &&
-        (typeof window.resets_at === "string" || window.resets_at === null)) {
-      out[key] = { utilization: window.utilization as number | null, resets_at: window.resets_at as string | null };
+    const window = probeUsageWindow(item);
+    if (window !== undefined) out[key] = window;
+  }
+  if (Array.isArray(raw.model_scoped)) {
+    // A malformed row is dropped without dropping its siblings.
+    const rows: ProbeScopedWindow[] = [];
+    for (const item of raw.model_scoped) {
+      const window = probeUsageWindow(item);
+      const name = (item as Record<string, unknown> | null)?.display_name;
+      if (window !== undefined && typeof name === "string") {
+        rows.push({ display_name: name, ...window });
+      }
     }
+    out.model_scoped = rows;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function probeUsageWindow(item: unknown): ProbeUsageWindow | undefined {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) return undefined;
+  const window = item as Record<string, unknown>;
+  if ((typeof window.utilization === "number" || window.utilization === null) &&
+      (typeof window.resets_at === "string" || window.resets_at === null)) {
+    return { utilization: window.utilization as number | null, resets_at: window.resets_at as string | null };
+  }
+  return undefined;
 }
 
 const REASON_SET: ReadonlySet<EngineCatalogFailReason> = new Set([

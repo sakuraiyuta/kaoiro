@@ -25,6 +25,7 @@ Claude Agent SDK adapter measurements.
 
 - [sdk-boundaries-2026.md](claude/sdk-boundaries-2026.md) — Claude SDK notification and permission boundary observations
 - [subagent-workflow-detection.md](claude/subagent-workflow-detection.md) — whether a workflow-spawned child agent surfaces as its own task event
+- [usage-scoped-windows-2026-12-11.md](claude/issue-1090/usage-scoped-windows-2026-12-11.md) — where CLI 2.1.327 reports the Fable weekly meter (issue #1090)
 
 ## codex/
 

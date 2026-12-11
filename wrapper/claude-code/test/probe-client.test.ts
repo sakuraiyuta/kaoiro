@@ -100,6 +100,28 @@ describe("parseProbeStdout", () => {
     });
   });
 
+  it("keeps valid model_scoped rows and drops a malformed row alone (issue #1090)", () => {
+    const out = parseProbeStdout(JSON.stringify({
+      ok: false,
+      reason: "timeout",
+      rate_limits: {
+        model_scoped: [
+          { display_name: "Fable", utilization: 6, resets_at: "2026-12-14T00:00:00Z", extra: 1 },
+          { display_name: 7, utilization: 1, resets_at: null },
+          { display_name: "Zeta", utilization: "3", resets_at: null },
+          null,
+          { display_name: "Omega", utilization: null, resets_at: null },
+        ],
+      },
+    }));
+    expect(out?.rate_limits).toEqual({
+      model_scoped: [
+        { display_name: "Fable", utilization: 6, resets_at: "2026-12-14T00:00:00Z" },
+        { display_name: "Omega", utilization: null, resets_at: null },
+      ],
+    });
+  });
+
   it("commands 配列を parse 結果に残す (issue #424)", () => {
     const out = parseProbeStdout(
       JSON.stringify({

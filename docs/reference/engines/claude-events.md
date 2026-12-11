@@ -57,8 +57,9 @@ The wrapper emits its first idle `state_change` immediately. At idle, including
 a resumed session, it
 starts the existing isolated catalog probe with `--usage`; the probe's SDK
 Query sends no user message and uses a private temporary cwd and minimal
-Options. Its separate `/usage` request can return the five-hour and seven-day
-account windows before the production Query is created. A usage failure or
+Options. Its separate `/usage` request can return the five-hour, seven-day and
+per-model weekly account windows before the production Query is created. A
+usage failure or
 timeout does not fail catalog collection. The host converts the probe's raw
 0–100 utilization and ISO reset times in `#applyUsageRateLimits`, the same
 method used after a production Query's `/usage` response, then emits a
@@ -70,6 +71,57 @@ subprocess through the probe client's existing signal escalation.
 
 The [live measurement](../../evidence/issue-408/2026-09-26-pre-turn-rate-limits.md)
 records the SDK and startup results.
+
+### Rate-limit windows and per-model weekly meters
+
+Sources ([issue #1090](https://github.com/sakuraiyuta/kaoiro/issues/1090)):
+
+- A `rate_limit_event` sets the window its `rateLimitType` names. A
+  `seven_day_overage_included` event is ignored: the CLI's own usage screen
+  labels it as the Fable meter, so it is not folded into the all-models
+  `seven_day`. CLI 2.1.327 was not observed to send it.
+- The SDK's experimental usage request
+  (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`) runs at
+  `system/init`, after every `rate_limit_event` and after every result, with
+  `skipBehaviors: true` (the local transcript scan only feeds the unused
+  `behaviors` field). The startup probe makes the same request.
+- Both read `five_hour`, `seven_day` and `model_scoped[]`, the per-model
+  weekly rows (for example `display_name: "Fable"`).
+
+Each `model_scoped` row becomes the window `seven_day_<name>`:
+
+1. **Key.** Only a `display_name` of one word of ASCII letters and digits, at
+   most 22 characters (`^[A-Za-z][A-Za-z0-9]{0,21}$`), is used. The key is
+   `seven_day_` plus the lower-cased name, at most 32 bytes. Other names are
+   skipped, never rewritten. A key equal to a window a `rate_limit_event` can
+   name (such as `seven_day_opus`) is skipped too, so scoped rows never write
+   or remove those windows.
+2. **Identity.** A key keeps the exact name that published it. A row with
+   another spelling of the same key ("Fable" and "FABLE"), from either source,
+   or two rows for one key in the same reply, remove the window, and the key
+   is not published again for the wrapper lifetime. A changed name shape thus
+   hides the window and never shows a wrong value.
+3. **Value.** The last observed value per key. A row with a new `resets_at`
+   and no usable `utilization` drops the old utilization. A malformed row is
+   skipped and its siblings are applied.
+4. **Removal.** Only an explicitly empty native `model_scoped` array (the
+   endpoint listed no per-model window) removes the scoped windows. An absent
+   array, a reply that lists other models only, or a non-empty array with no
+   usable row removes nothing.
+5. **Precedence.** A startup probe row applies to a key only if no native
+   reply has set that key and no explicitly empty native array has been seen.
+   For `five_hour` and `seven_day`, a probe value applies only to a window
+   that no native event or reply has set.
+
+**Freshness.** A scoped window is the last observed value: the pre-turn or
+probe reading at spawn and restore, and the reading after each Fable turn.
+After a turn that did not use the model, the reply can omit `model_scoped`,
+which leaves the last value in place. That value is not a lower bound, because
+the vendor documents model-specific resets; read it with `resets_at`.
+Readings taken seconds apart differed by one utilization point once.
+
+The [measurement](../../evidence/claude/issue-1090/usage-scoped-windows-2026-12-11.md)
+records what CLI 2.1.327 sends.
 
 ### Task (subagent/workflow) messages
 

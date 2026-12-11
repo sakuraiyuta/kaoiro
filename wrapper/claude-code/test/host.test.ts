@@ -3041,7 +3041,7 @@ describe("AgentHost — query injection", () => {
     });
   });
 
-  it("同一windowのpartial eventだけutilizationを保持し、新resetでは破棄してoverage込み週次を7dayへ統合する", async () => {
+  it("同一windowのpartial eventだけutilizationを保持し、新resetでは破棄する", async () => {
     const envs: Envelope[] = [];
     const host = new AgentHost(config, {
       onState: (e) => envs.push(e),
@@ -3075,7 +3075,7 @@ describe("AgentHost — query injection", () => {
           type: "rate_limit_event",
           rate_limit_info: {
             status: "allowed_warning",
-            rateLimitType: "seven_day_overage_included",
+            rateLimitType: "seven_day",
             utilization: 0.73,
             resetsAt: 1782000000,
           },

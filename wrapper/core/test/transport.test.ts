@@ -2050,6 +2050,34 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     ]);
   });
 
+  it("keeps Claude's scoped weekly windows within the cap (issue #1090)", async () => {
+    // The longest scoped key: `seven_day_` plus a 22-character name, 32 bytes.
+    const longest = "seven_day_abcdefghijklmnopqrstuv";
+    const many: Record<string, unknown> = {};
+    for (const key of ["z5", "z4", "z3", "z2", "z1", longest]) {
+      many[key] = { utilization: 0.1 };
+    }
+    many.seven_day_fable = { utilization: 0.05, resets_at: 1797206400 };
+    many.seven_day_opus = { utilization: 0.2 };
+    many.seven_day = { utilization: 0.18, resets_at: 1797206400 };
+    many.five_hour = { utilization: 0.5 };
+
+    const narrowed = await narrowOne({ rate_limits: many });
+
+    expect(new Set(Object.keys(narrowed.rate_limits as object))).toEqual(new Set([
+      "five_hour",
+      "seven_day",
+      longest,
+      "seven_day_fable",
+      "seven_day_opus",
+      "z1",
+      "z2",
+      "z3",
+    ]));
+    expect((narrowed.rate_limits as Record<string, unknown>).seven_day_fable)
+      .toEqual({ utilization: 0.05, resets_at: 1797206400 });
+  });
+
   it("agents/users が無い reply でも空配列で resolve する (旧 server 後方互換)", async () => {
     const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
     const pending = link.requestDirectory();
