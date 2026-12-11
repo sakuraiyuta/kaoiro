@@ -100,12 +100,8 @@ A refused cell never runs:
   sync was negotiated and a sync, possibly empty, was received while the
   control is still the revision-0 baseline for that cell. Without a
   submission nothing is reported. The input's inter-agent deliveries were
-  never acknowledged, so with skip-v1 they go to delivery retirement, as on a
-  permission sync timeout, and later deliveries are acknowledged as usual;
-  without skip-v1 the wrapper sends its one classified notice and the sequence
-  stays unretired. The rule for every input that ends before its prompt write
-  begins, with its exceptions, is in
-  [delivery acknowledgement](antigravity-events.md#delivery-acknowledgement).
+  never acknowledged; their retirement and the sender's notice are in
+  [undispatched inputs](antigravity-events.md#undispatched-inputs-retirement-and-notices).
 - **Clearing.** Only a supported selection with a higher revision replaces a
   staged refusal. An over-ceiling rejection keeps it.
 

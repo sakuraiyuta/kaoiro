@@ -410,16 +410,10 @@ export async function runAntigravityCli(
     deliveryIdentity,
   );
   /** Retires the exact batch of an input that ended before its prompt write
-   *  began. `taken`: the recovery ledger owns the retirement (also when a
-   *  reply is lost); `empty`: the batch was already resolved elsewhere;
-   *  `unavailable`: nothing was retired, so the wrapper's own notice must tell
-   *  the sender. A refusal of issue 1461 keeps its earlier contract: retired
-   *  with no identity or readiness check. Any other input is retired only when
-   *  both proofs hold now: an envelope admitted under the identity the ledger
-   *  serves (a retirement matches a bare sequence number and the ledger may
-   *  since have been replaced), and a ledger that puts the request on the wire
-   *  in this run (a request it only holds goes out on the next join, unchecked).
-   *  Nothing is parked or queued here. */
+   *  began: `taken` (the ledger owns it), `empty` (already resolved elsewhere)
+   *  or `unavailable` (the wrapper's own notice tells the sender). Which input
+   *  takes which branch is the table in docs/reference/engines/
+   *  antigravity-events.md ("Undispatched inputs"). */
   const retireUndispatched = (turnToken: string, refusal: boolean): "taken" | "empty" | "unavailable" => {
     const envelopes = interAgentTurns.deliveryEnvelopesForTurn(turnToken);
     if (envelopes.length === 0) return "empty";
