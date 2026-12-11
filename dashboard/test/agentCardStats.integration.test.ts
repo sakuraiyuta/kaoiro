@@ -480,3 +480,101 @@ describe("AgentCard stats (issue #183)", () => {
     });
   });
 });
+
+describe("AgentCard usage-scoped weekly bars (issue 1090)", () => {
+  const LATER = Date.parse("2026-08-07T00:00:00Z") / 1000;
+  // A reset one hour after the frozen clock, so the stats timer delay is
+  // exactly this value (see the timer lifecycle tests above).
+  const RESETS_AT_SEC = Date.parse("2026-08-04T11:00:00Z") / 1000;
+  const EXPECTED_DELAY = 3_600_001;
+
+  function statLabels(target: Element): string[] {
+    return [...target.querySelectorAll(".stat-label")].map(
+      (node) => node.textContent?.trim() ?? "",
+    );
+  }
+
+  function statsTimerCalls(spy: { mock: { calls: unknown[][] } }) {
+    return spy.mock.calls.filter((call) => call[1] === EXPECTED_DELAY);
+  }
+
+  it("shows a 7day Fable bar after 7day with an M/D reset and the full label as title", async () => {
+    const target = await render({
+      engine: "claude-code",
+      rate_limits: {
+        five_hour: { utilization: 0.3, resets_at: LATER },
+        seven_day: { utilization: 0.6, resets_at: LATER },
+        seven_day_fable: { utilization: 0.5, resets_at: LATER },
+      },
+    });
+    expect(statLabels(target)).toEqual(["5h", "7day", "7day Fable"]);
+    const fable = statRow(target, "7day Fable");
+    const value = fable?.querySelector(".meter-val")?.textContent ?? "";
+    expect(value).toContain("50%");
+    expect(value).toMatch(/\d{1,2}\/\d{1,2}/);
+    expect(value).not.toMatch(/:/);
+    expect(fable?.querySelector(".stat-label")?.getAttribute("title")).toBe("7day Fable");
+  });
+
+  it("arms the stats timer at the Fable reset alone and falls to リセット済み", async () => {
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+    const target = await render({
+      rate_limits: {
+        seven_day_fable: { utilization: 0.5, resets_at: RESETS_AT_SEC },
+      },
+    });
+    expect(statsTimerCalls(setTimeoutSpy)).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(EXPECTED_DELAY);
+    await tick();
+
+    expect(statRow(target, "7day Fable")?.querySelector(".meter-val")?.textContent?.trim()).toBe(
+      "リセット済み",
+    );
+  });
+
+  it("arms no timer for a Fable window while the card stats are off", async () => {
+    updateSettings({ agentCardStatsEnabled: false });
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+    const target = await render({
+      rate_limits: {
+        seven_day_fable: { utilization: 0.5, resets_at: RESETS_AT_SEC },
+      },
+    });
+    expect(statsTimerCalls(setTimeoutSpy)).toHaveLength(0);
+    expect(target.querySelector(".stats")).toBeNull();
+  });
+
+  it("makes up no bar and no timer for a key outside the scoped rule", async () => {
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+    const target = await render({
+      rate_limits: {
+        "seven_day_Model-A": { utilization: 0.5, resets_at: RESETS_AT_SEC },
+        seven_day_overage_included: { utilization: 0.5, resets_at: RESETS_AT_SEC },
+        seven_day_sonnet: { utilization: 0.5, resets_at: RESETS_AT_SEC },
+      },
+    });
+    expect(target.querySelector(".stats")).toBeNull();
+    expect(statsTimerCalls(setTimeoutSpy)).toHaveLength(0);
+  });
+
+  const WEEKLY = { utilization: 0.6, resets_at: LATER };
+  const FIVE_HOUR = { utilization: 0.3, resets_at: LATER };
+  const controls: [string, Record<string, unknown>, string[]][] = [
+    ["codex", { five_hour: FIVE_HOUR, seven_day: WEEKLY }, ["5h", "7day"]],
+    ["antigravity", { five_hour: FIVE_HOUR, seven_day: WEEKLY }, ["5h", "7day"]],
+    ["grok", { seven_day: WEEKLY }, ["7day"]],
+  ];
+
+  it.each(controls)(
+    "keeps a %s snapshot's existing bars and adds no scoped bar",
+    async (engine, limits, labels) => {
+      const target = await render({ engine, rate_limits: limits });
+      expect(statLabels(target)).toEqual(labels);
+      expect(statRow(target, "7day")?.querySelector(".meter-val")?.textContent).toContain("60%");
+      if (labels.includes("5h")) {
+        expect(statRow(target, "5h")?.querySelector(".meter-val")?.textContent).toContain("30%");
+      }
+    },
+  );
+});

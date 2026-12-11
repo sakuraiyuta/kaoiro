@@ -172,3 +172,91 @@ describe("AgentDetail rate-limit snapshot freshness (#154)", () => {
     );
   });
 });
+
+describe("AgentDetail usage-scoped weekly windows (issue 1090)", () => {
+  const LATER = Date.parse("2026-08-04T10:00:00Z") / 1000;
+
+  async function renderLimits(
+    rateLimits: Record<string, unknown>,
+    engine = "claude-code",
+  ) {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const e = envelope(LATER);
+    e.ext = { engine, rate_limits: rateLimits };
+    component = mount(AgentDetail, { target, props: { envelope: e, onClose: vi.fn() } });
+    await tick();
+    return target;
+  }
+
+  // The gauges render in both pinned placements (head and main); read the
+  // first, as rateValue() does.
+  function rateLabels(target: Element): string[] {
+    const gauges = target.querySelector("dl.pinned-gauges");
+    return [...(gauges?.querySelectorAll("dt") ?? [])]
+      .map((node) => node.textContent?.trim() ?? "")
+      .filter((label) => /^(5h|7day)/.test(label));
+  }
+
+  it("shows each scoped row after 7day, in key order, before the fixed model rows", async () => {
+    const target = await renderLimits({
+      five_hour: { utilization: 0.2, resets_at: LATER },
+      seven_day: { utilization: 0.4, resets_at: LATER },
+      seven_day_opus: { utilization: 0.1, resets_at: LATER },
+      seven_day_zeta: { utilization: 0.7, resets_at: LATER },
+      seven_day_fable: { utilization: 0.5, resets_at: LATER },
+    });
+    expect(rateLabels(target)).toEqual(["5h", "7day", "7day Fable", "7day Zeta", "7day Opus"]);
+    expect(rateValue(target, "7day Fable")).toContain("50%");
+    expect(rateValue(target, "7day")).toContain("40%");
+  });
+
+  it("drops a scoped row's stale usage at its reset without a new envelope", async () => {
+    const target = await renderLimits({
+      five_hour: { utilization: 0.2, resets_at: LATER },
+      seven_day: { utilization: 0.4, resets_at: LATER },
+      seven_day_fable: {
+        utilization: 0.5,
+        resets_at: Date.parse("2026-07-28T10:00:01Z") / 1000,
+      },
+    });
+    expect(rateValue(target, "7day Fable")).toContain("50%");
+
+    await vi.advanceTimersByTimeAsync(1001);
+    await tick();
+
+    expect(rateValue(target, "7day Fable")).toBe("リセット済み");
+    expect(rateValue(target, "7day")).toContain("40%");
+  });
+
+  it("makes up no row for a non-window value or a key outside the scoped rule", async () => {
+    const target = await renderLimits({
+      five_hour: { utilization: 0.2, resets_at: LATER },
+      seven_day: { utilization: 0.4, resets_at: LATER },
+      seven_day_fable: "not a window",
+      "seven_day_Model-A": { utilization: 0.9, resets_at: LATER },
+      seven_day_overage_included: { utilization: 0.9, resets_at: LATER },
+      seven_day_9x: { utilization: 0.9, resets_at: LATER },
+      seven_day_: { utilization: 0.9, resets_at: LATER },
+    });
+    expect(rateLabels(target)).toEqual(["5h", "7day"]);
+  });
+
+  const WEEKLY = { utilization: 0.6, resets_at: LATER };
+  const FIVE_HOUR = { utilization: 0.3, resets_at: LATER };
+  const controls: [string, Record<string, unknown>, string[]][] = [
+    ["codex", { five_hour: FIVE_HOUR, seven_day: WEEKLY }, ["5h", "7day"]],
+    ["antigravity", { five_hour: FIVE_HOUR, seven_day: WEEKLY }, ["5h", "7day"]],
+    ["grok", { seven_day: WEEKLY }, ["7day"]],
+  ];
+
+  it.each(controls)(
+    "keeps a %s snapshot's existing rows and adds no scoped row",
+    async (engine, limits, labels) => {
+      const target = await renderLimits(limits, engine);
+      expect(rateLabels(target)).toEqual(labels);
+      expect(rateValue(target, "7day")).toContain("60%");
+      if (labels.includes("5h")) expect(rateValue(target, "5h")).toContain("30%");
+    },
+  );
+});

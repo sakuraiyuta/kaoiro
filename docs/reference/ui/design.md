@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-12
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -634,6 +634,20 @@ var(--line)`, `rounded.sm`. Animate fill width over 0.15s ease-out.
 Context fields preserve the native token total and reported model window:
 `used_percentage` may exceed 100 before automatic compaction, while the bar
 and its rounded label clamp to 100; that window is not a provider admission limit.
+
+Rate-limit meters read `ext.rate_limits`. The AgentDetail gauges show `5h`,
+`7day` (a placeholder until the first weekly reading), each usage-scoped
+weekly window `seven_day_<name>` in key order, labelled "7day" and the name
+with its first letter upper-cased (Claude Code,
+[issue #1090](https://github.com/sakuraiyuta/kaoiro/issues/1090)), then
+`7day Opus`, `7day Sonnet` and overage. AgentCard shows `5h`, `7day` and the
+usage-scoped bars; a long scoped label is cut with an ellipsis and kept whole
+in its title. A window an engine does not send has no row, so Codex,
+Antigravity and Grok keep their own rows. Once a window's `resets_at` has
+passed, its row shows the reset label ("Reset", 「リセット済み」) instead of the
+stale usage, without a new envelope: AgentDetail wakes at the next reset of
+any window, and the card wakes only for the windows it draws and only while
+card stats are on (`settings.agentCardStatsEnabled`).
 
 ### Slash Menu / Switch Menu
 

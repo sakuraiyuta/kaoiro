@@ -17,6 +17,7 @@
     pendingPermissionFrom,
     pendingQuestionFrom,
     RUNNING_STATES,
+    scopedWeeklyWindows,
     STOP_SAFE_STATES,
   } from "./protocol";
   import type { Envelope, PersonaManifest } from "./protocol";
@@ -360,9 +361,10 @@
   // ふじ round-2 S1: gated on the toggle (a grid can hold many cards, and
   // #174 already paid down a dashboard input-lag regression from a similar
   // per-tile-timer cost — a hidden card must not keep one alive) and scoped
-  // to only the two windows actually rendered, so an unrendered window
-  // (`seven_day_opus`, `overage`, ...) cannot arm a timer for a bar nobody
-  // sees. Reading `settings.agentCardStatsEnabled` here makes toggling it
+  // to only the windows actually rendered (5h, 7day and the usage-scoped
+  // weekly bars of issue 1090), so an unrendered window (`seven_day_opus`,
+  // `overage`, ...) cannot arm a timer for a bar nobody sees. Reading
+  // `settings.agentCardStatsEnabled` here makes toggling it
   // off a reactive dependency: Svelte re-runs this effect, invoking the
   // PREVIOUS run's cleanup (clearing any live timer) before the guard below
   // exits early with no new one.
@@ -373,7 +375,12 @@
     statsClock;
     const now = Date.now();
     let next: number | null = null;
-    for (const key of ["five_hour", "seven_day"] as const) {
+    const rendered = [
+      "five_hour",
+      "seven_day",
+      ...scopedWeeklyWindows(limits).map(({ key }) => key),
+    ];
+    for (const key of rendered) {
       const win = limits?.[key];
       if (typeof win !== "object" || win === null) continue;
       const at = resetAtMs((win as Record<string, unknown>).resets_at);
@@ -397,12 +404,21 @@
     statsClock;
     return buildRateBar(ccRateLimits?.seven_day, fmtMD, Date.now());
   });
+  const scopedBars = $derived.by(() => {
+    statsClock;
+    const now = Date.now();
+    return scopedWeeklyWindows(ccRateLimits).flatMap(({ key, label }) => {
+      const bar = buildRateBar(ccRateLimits?.[key], fmtMD, now);
+      return bar === null ? [] : [{ key, label, bar }];
+    });
+  });
   const hasStats = $derived(
     settings.agentCardStatsEnabled &&
       (metaLine !== "" ||
         ctxPct !== null ||
         fiveHourBar !== null ||
-        sevenDayBar !== null),
+        sevenDayBar !== null ||
+        scopedBars.length > 0),
   );
 
   // Interrupt button visible only when the agent is executing (#51 C2). Live
@@ -642,6 +658,15 @@
             <span class="meter-val">{rateBarLabel(sevenDayBar)}</span>
           </div>
         {/if}
+        {#each scopedBars as scoped (scoped.key)}
+          <div class="stat-row">
+            <span class="stat-label scoped" title={scoped.label}>{scoped.label}</span>
+            <div class="meter" data-status={scoped.bar.status}>
+              <div class="meter-fill" style:width="{scoped.bar.pct ?? 0}%"></div>
+            </div>
+            <span class="meter-val">{rateBarLabel(scoped.bar)}</span>
+          </div>
+        {/each}
       </div>
     {/if}
   </button>
@@ -943,6 +968,14 @@
   .stat-label {
     font-size: var(--fs-micro);
     color: var(--fg-dim);
+  }
+
+  /* A scoped weekly name can be up to 22 characters; the full label stays in
+     the title. */
+  .stat-label.scoped {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .stats .meter {

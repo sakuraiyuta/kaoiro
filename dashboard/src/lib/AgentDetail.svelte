@@ -54,6 +54,7 @@
     resultOf,
     resumeDriftFrom,
     RUNNING_STATES,
+    scopedWeeklyWindows,
     reservedSessionResetMode,
     SELECTABLE_APPROVAL_VALUES,
     SELECTABLE_SANDBOX_VALUES,
@@ -464,14 +465,25 @@
   /** Build display rows from ext.rate_limits, in a stable window order. The
    *  weekly `seven_day` window is always emitted (with a null pct = "awaiting
    *  data" placeholder) so its absence reads as pending, not a missing
-   *  feature; other windows appear only once the SDK surfaces them. */
+   *  feature; other windows appear only once the SDK surfaces them. The
+   *  usage-scoped weekly windows (issue 1090) follow `seven_day`. */
   function buildRateRows(raw: unknown, now: number): RateRow[] {
     const limits =
       typeof raw === "object" && raw !== null
         ? (raw as Record<string, Record<string, unknown> | undefined>)
         : {};
+    const scoped = new Map(
+      scopedWeeklyWindows(limits).map(({ key, label }) => [key, label]),
+    );
+    const fixed = Object.keys(RATE_LABELS);
+    const afterWeekly = fixed.indexOf("seven_day") + 1;
+    const keys = [
+      ...fixed.slice(0, afterWeekly),
+      ...scoped.keys(),
+      ...fixed.slice(afterWeekly),
+    ];
     const rows: RateRow[] = [];
-    for (const key of Object.keys(RATE_LABELS)) {
+    for (const key of keys) {
       const win = limits[key];
       if (typeof win !== "object" || win === null) {
         if (key === "seven_day") {
@@ -494,7 +506,7 @@
       const resetComplete = resetsAt !== null && resetsAt < now;
       rows.push({
         key,
-        label: rateLabel(key),
+        label: scoped.get(key) ?? rateLabel(key),
         pct: resetComplete ? 0 : pctNorm(win.utilization),
         reset: resetComplete ? null : fmtReset(win.resets_at),
         status: resetComplete

@@ -839,6 +839,33 @@ export function engineFrom(envelope: Envelope): string | null {
   return typeof raw === "string" && raw !== "" ? raw : null;
 }
 
+// The keys a Claude Code wrapper can publish from the usage reply's
+// per-model weekly rows (issue 1090). seven_day_opus and seven_day_sonnet
+// come from rate-limit events and keep their own fixed rows.
+const SCOPED_WEEKLY_WINDOW = /^seven_day_[a-z][a-z0-9]{0,21}$/;
+const EVENT_WEEKLY_WINDOWS: ReadonlySet<string> = new Set([
+  "seven_day_opus",
+  "seven_day_sonnet",
+]);
+
+/** The usage-scoped weekly window keys in ext.rate_limits, in ASCII order,
+ *  each with its label ("seven_day_fable" -> "7day Fable"). The caller
+ *  still checks each value, as it does for the fixed windows. */
+export function scopedWeeklyWindows(
+  raw: unknown,
+): { key: string; label: string }[] {
+  if (typeof raw !== "object" || raw === null) return [];
+  return Object.keys(raw)
+    .filter(
+      (key) => SCOPED_WEEKLY_WINDOW.test(key) && !EVENT_WEEKLY_WINDOWS.has(key),
+    )
+    .sort()
+    .map((key) => {
+      const name = key.slice("seven_day_".length);
+      return { key, label: `7day ${name[0]!.toUpperCase()}${name.slice(1)}` };
+    });
+}
+
 /** Reads ext.model_source (ADR-0032 F4bc addendum, phase-15 D1), or null
  *  when absent. Values are the resolution origin the wrapper stamped:
  *  "launch" | "env" | "config" | "default". UI reads this — NOT ext.engine —
