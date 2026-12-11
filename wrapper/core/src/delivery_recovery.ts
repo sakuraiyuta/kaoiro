@@ -101,6 +101,14 @@ export class DeliveryRecovery {
     return true;
   }
 
+  /** Read-only: whether `retire` would put its request on the wire in the
+   * same run. Skip-v1 is supported, the ledger is joined and has no request
+   * pending or in flight; otherwise a retirement is only queued here and goes
+   * out later, on whatever join comes next. */
+  retirementReady(): boolean {
+    return this.#supported && this.#connected && !this.#disposed && this.#pending === undefined && !this.#inFlight;
+  }
+
   async flushRetirements(): Promise<void> {
     if (!this.#supported || !this.#connected || (this.#retiring.size === 0 && this.#pending === undefined)) return;
     await new Promise<void>((resolve) => this.#settledWaiters.add(resolve));

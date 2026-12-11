@@ -2403,6 +2403,14 @@ export class ServerLink {
     return this.#deliveryRecovery.retire(envelopes);
   }
 
+  /** Read-only: whether a retirement requested now goes on the wire in the
+   *  same run. The socket and channel are checked too: a socket that is
+   *  already closing still shows the ledger as joined before the link is told,
+   *  and the channel would hold the push for the next join. */
+  deliveryRetirementReady(): boolean {
+    return this.#deliveryRecovery.retirementReady() && this.#socket.isConnected() && this.#channel.state === "joined";
+  }
+
   async flushInterAgentRetirements(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

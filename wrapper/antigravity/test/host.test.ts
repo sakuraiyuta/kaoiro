@@ -148,6 +148,7 @@ describe("AntigravityHost over ACP: start", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
     expect(r.ends[0]!.error).toMatchObject({ detail: "antigravity_mode_unavailable" });
+    expect(r.ends[0]).toMatchObject({ undispatched: true, preDispatchRefusal: true });
     const control = (r.states.at(-1)!.ext as Record<string, any>).permission_control;
     expect(control).toMatchObject({ revision: 0, status: "failed", reason: "restart_failed" });
   });
@@ -162,7 +163,7 @@ describe("AntigravityHost over ACP: start", () => {
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.ends.length === 1);
     expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
-    expect(r.ends[0]).toMatchObject({ error: { detail: "antigravity_customization_tampered" }, undispatched: true });
+    expect(r.ends[0]).toMatchObject({ error: { detail: "antigravity_customization_tampered" }, undispatched: true, preDispatchRefusal: true });
   });
 
   it("runs one prompt per process and resumes the session on the next process (L4, P10)", async () => {
@@ -2250,6 +2251,8 @@ describe("AntigravityHost over ACP: an input that ends before its prompt write b
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
     expect(r.ends[0]).toMatchObject({ turnToken: "t1", undispatched: true, error: { detail } });
+    // Only the refusals of issue 1461 keep their earlier retirement.
+    expect(r.ends[0]).not.toHaveProperty("preDispatchRefusal");
     for (const agy of r.test.agys) expect(agy.count("session/prompt")).toBe(0);
     expect(r.acks).toEqual([]);
   });

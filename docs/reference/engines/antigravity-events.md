@@ -175,21 +175,35 @@ stdout.
   `pre_ack` expiry for a prompt still queued behind an earlier write. Its
   `delivery` is still `pending`, and the process's input is closed before the
   report, so no byte of the prompt is written afterwards.
-- Retirement of such an input is decided per batch, so later ACKs are not
-  held behind it. An envelope is admitted when its delivery identity was
-  captured on arrival and is the one the ledger still serves when the failure
-  is classified. The admitted envelopes go to delivery retirement, as on a
-  permission sync timeout, and the wrapper sends no notice for them. When
-  retirement is unavailable (skip-v1 was not negotiated) or no envelope of
-  the batch is admitted, the wrapper sends its one classified notice per
-  still-unanswered conversation instead. In a batch that mixes admitted and
-  other envelopes, the admitted ones are retired and the conversations of the
-  others are cleared without a wrapper notice, because their sequence space
-  is no longer the ledger's; this arises only when one coalesced batch spans
-  a rejoin that changed the incarnation without the server retiring the old
-  generation. A permission sync expiry sends no wrapper notice either way. An
-  input ended by `close` or `fail_stop`, and a rejected `send`, have their own
-  owners and are not retired by this rule.
+- Retirement of such an input is decided per batch, once, when the input
+  ends, so later ACKs are not held behind it. An envelope is admitted when its
+  delivery identity was captured on arrival with a known incarnation and is
+  still the one the ledger serves while the link is joined; an absent
+  incarnation, another or replaced identity, and a link that is down are
+  refused. The admitted envelopes go to delivery retirement, as on a
+  permission sync timeout, when the recovery ledger can put the request on the
+  wire at once, and the wrapper sends no notice for them. Nothing is queued
+  in the ledger or parked by this path. When retirement is unavailable
+  (skip-v1 was not negotiated), when the ledger waits for another request's
+  reply, or when no envelope of the batch is admitted, the wrapper sends its
+  one classified notice per still-unanswered conversation instead, and the
+  sequence stays unretired, so later ACKs can stay held until the process
+  restarts. In a batch that mixes admitted and other envelopes, the admitted
+  ones are retired and the conversations of the others are cleared without a
+  wrapper notice, because their sequence space is no longer the ledger's;
+  this arises only when one coalesced batch spans a rejoin that changed the
+  incarnation without the server retiring the old generation.
+- The four refusals that end an input before anything is spawned
+  (`antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken`,
+  `antigravity_customization_unavailable`, `antigravity_mode_unavailable`)
+  are retired with no identity or readiness check, as on a permission sync
+  timeout; without skip-v1 they take the wrapper's one notice. A permission
+  sync expiry sends no wrapper notice either way. An input ended by `close`
+  or `fail_stop`, and a rejected `send`, have their own owners and are not
+  retired by this rule. A retirement request already on the wire is resent by
+  the ledger as the same request after a cut, and a join that omits the
+  incarnation on one side does not replace the ledger; this holds for every
+  retirement, the earlier ones included.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
 

@@ -137,12 +137,17 @@ export class DeliveryAcknowledgement {
     this.#send(advanced);
   };
 
-  /** Whether `envelope` was admitted under the identity the ledger still
-   * serves. A retirement matches a bare sequence number, so it must not reach
-   * an envelope from another sequence space; false also fails closed for an
-   * uncaptured envelope and while no join status has been observed. */
-  readonly admitsRetirement = (envelope: Envelope): boolean =>
-    this.#identityAllows(envelope).allowed;
+  /** Whether `envelope` was admitted under the identity the ledger serves
+   * now, with the link joined. A retirement matches a bare sequence number, so
+   * it must not reach an envelope from another sequence space. False fails
+   * closed: a null captured or last-joined identity (continuity cannot be
+   * proved), another or replaced identity, an uncaptured envelope, no join
+   * status observed yet, and a link that is down. */
+  readonly admitsRetirement = (envelope: Envelope): boolean => {
+    if (this.#identity === undefined) return true;
+    const verdict = this.#identityAllows(envelope);
+    return verdict.allowed && !verdict.disconnected && (this.#capturedIdentity.get(envelope) ?? null) !== null;
+  };
 
   /** Actual SDK turn start is the confirmation point for injected batches. */
   readonly acknowledgeTurnStart = (turnToken: string, turns: DeliveryTurnSource): void => {
