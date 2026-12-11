@@ -168,50 +168,60 @@ stdout.
   A prompt still queued behind an earlier write at the pre-ACK bound was
   never attempted: it settles unread, without `receipt_unknown`, and a
   captured permission switch fails with `restart_failed`.
-- An input that ends before its prompt write begins, through an error or an
-  operator interrupt, is never acknowledged and is reported as undispatched:
-  a start failure of any kind (the start-failure details below), an operator
-  `interrupt`, a connection that closed before the line was written, or a
-  `pre_ack` expiry for a prompt still queued behind an earlier write. Its
-  `delivery` is still `pending`. When a prompt had already been handed to the
-  ACP client, the process's input is closed before the report, so no byte of
-  it is written afterwards; a start failure never hands one over, and its
-  process, if one started, is retired after the end is published.
-- Retirement of such an input is decided per batch, once, when the input
-  ends, so later ACKs are not held behind it. Except for the four refusals
-  below, an envelope is admitted when its
-  delivery identity was captured on arrival with a known incarnation and is
-  still the one the ledger serves while the link is joined; an absent
-  incarnation, another or replaced identity, and a link that is down are
-  refused. The admitted envelopes go to delivery retirement, as on a
-  permission sync timeout, when the recovery ledger can put the request on the
-  wire at once, and the wrapper sends no notice for them. Nothing is queued
-  in the ledger or parked by this path. When retirement is unavailable
-  (skip-v1 was not negotiated), when the ledger waits for another request's
-  reply, or when no envelope of the batch is admitted, the wrapper sends its
-  one classified notice per still-unanswered conversation instead, and the
-  sequence stays unretired, so later ACKs can stay held until the process
-  restarts. In a batch that mixes admitted and other envelopes, the admitted
-  ones are retired and the conversations of the others are cleared without a
-  wrapper notice, because their sequence space is no longer the ledger's;
-  this arises only when one coalesced batch spans a rejoin that changed the
-  incarnation without the server retiring the old generation.
-- The four refusals that end an input before its prompt is written
-  (`antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken` and
-  `antigravity_customization_unavailable`, all before any process starts, and
-  `antigravity_mode_unavailable`, refused by `session/set_mode` after the
-  process has attached) are retired with no identity or readiness check, as
-  on a permission sync timeout, even while the link is down, the ledger is
-  busy or the identity is absent; without skip-v1 (the retirement call returns
-  `false`) they take the wrapper's one notice. A permission sync expiry sends
-  no wrapper notice either way. An input ended by `close`
-  or `fail_stop`, and a rejected `send`, have their own owners and are not
-  retired by this rule. A retirement request already on the wire is resent by
-  the ledger as the same request after a cut, and a join that omits the
-  incarnation on one side does not replace the ledger; this holds for every
-  retirement, the earlier ones included.
+- An input that ends before its prompt write begins is never acknowledged.
+  Whether its deliveries are retired, and whether the sender hears from the
+  server or from the wrapper, is decided in one place:
+  [undispatched inputs](#undispatched-inputs-retirement-and-notices).
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
+
+### Undispatched inputs: retirement and notices
+
+An input is undispatched when it ends, through an error or an operator
+interrupt, before its prompt write begins: a start failure of any kind (the
+start-failure details under [turn outcome](#turn-outcome)), an operator
+`interrupt`, a connection that closed before the line was written, or a
+`pre_ack` expiry for a prompt still queued behind an earlier write. Its
+`delivery` is still `pending`, and the turn end carries `undispatched`. When a
+prompt had already been handed to the ACP client, the process's input is
+closed before the report, so no byte of it is written afterwards; a start
+failure never hands one over, and its process, if one started, is retired after
+the end is published. Retirement is decided per batch, once, when the input
+ends, and nothing is queued in the recovery ledger or parked by this path.
+
+Four refusals are flagged `preDispatchRefusal` as well:
+`antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken` and
+`antigravity_customization_unavailable` (all before any process starts), and
+`antigravity_mode_unavailable` (refused by `session/set_mode` after the process
+attached). All four end before the prompt write.
+
+This table is the one statement of which batch is retired and what the sender
+gets; other pages refer to it. An envelope is *admitted* when its delivery
+identity was captured on arrival with a known incarnation and is still the one
+the ledger serves while the link is joined. The ledger is *ready* when it
+supports skip-v1, is joined and idle, and its socket and channel are up
+(`ServerLink.deliveryRetirementReady`).
+
+| Input | Retirement call (`cli.ts`) | Sender gets | Pinned by (`cli_pre_dispatch_retirement.test.ts` unless noted) |
+|---|---|---|---|
+| Permission sync expiry (not flagged `undispatched`) | the helper retires the batch's envelopes, if any, with no check, with or without skip-v1 (`:609-615`) | no wrapper notice | "a permission-sync expiry keeps its own behavior" |
+| One of the four refusals, skip-v1 negotiated | called on every envelope with no identity or readiness check, also while the link is down, the ledger is busy or the identity is absent (`:420`); the ledger takes it | the server's notice; no wrapper notice | "is retired with no identity or readiness check" |
+| One of the four refusals, no skip-v1 (the call returns `false`) | called, refused (`:420`) | the wrapper's one classified notice per unanswered conversation; the sequence stays unretired | "without skip-v1, one of the four existing refusals sends the wrapper's one notice" |
+| Any other undispatched input, no envelope admitted (null, other or replaced incarnation, link down, never captured) | none (`:421-422`) | the wrapper's notice; the sequence stays unretired | "a held start that fails after a rejoin", "with the link down at the failure", "an unknown identity is refused at once" |
+| Any other undispatched input, an envelope admitted, the ledger not ready (no skip-v1, link down, another request waits for its reply, socket or channel not up) | none (`:422`) | the wrapper's notice; the sequence stays unretired | "a ledger that cannot put the request on the wire now is not asked", "without skip-v1, an older start failure sends the wrapper's one notice"; readiness itself in `core/test/transport.test.ts` |
+| Any other undispatched input, an envelope admitted, the ledger ready | called on the admitted envelopes (`:423`); the ledger takes it | the server's notice; no wrapper notice | "an envelope admitted under the identity the ledger serves is retired when the ledger is ready"; `cli_delivery_composition.test.ts` "retires the exact sequence of an older start failure" |
+| The same with a mixed batch (a coalesced batch that spans a rejoin that changed the incarnation without the server retiring the old generation) | called on the admitted subset | the server's notice for it; none for the other conversations, which are cleared silently | none (the identity predicate is unit-tested in `agent-common`) |
+| An empty batch (already resolved elsewhere) | none (`:419`) | nothing from this path | none |
+| Not undispatched (the prompt write began; `close`, `fail_stop` or a rejected `send`) | outside this table | the ordinary error path; those three have their own owners and are not retired by this rule | "an ordinary failure after the write began is untouched" |
+
+The server's notice is described under
+[delivery recovery](../inter-agent/delivery.md): its granularity, its timing
+and the fact that it promises no immediate arrival. Limits that hold for every
+retirement, the earlier ones included: a request already on the wire is resent
+by the ledger as the same request after a cut, and a join that omits the
+incarnation on one side does not replace the ledger. A failure that leaves the
+sequence unretired (the wrapper-notice rows) can keep later ACKs held until the
+process restarts.
 
 ### Turn outcome
 
@@ -247,20 +257,9 @@ the detail and gives `api_error`. Every other detail goes through the shared
 classifier: `api_error`, unless the text names a rate limit or a context
 overflow ([peer error codes](../inter-agent/errors.md)).
 
-Those are the wrapper's notices. An input that ended before its prompt write
-began (see [delivery acknowledgement](#delivery-acknowledgement)) gets the
-server's retirement notice instead of the wrapper's classified error only when
-its retirement was taken by the recovery ledger: for the four refusals,
-whenever skip-v1 is negotiated; for every other such input, only when an
-admitted envelope exists and the ledger can put the request on the wire at
-once (not while the link is down, the ledger waits for another request's
-reply, or the identity is absent). Otherwise the wrapper's own notice, per
-still-unanswered conversation ID, is what the sender gets. The server's
-notice, for an ordinary peer delivery, is one `inform` to its sender (turn
-number 0, error code `interrupted`) per newly retired delivery that still has
-a retained descriptor, sent by a one-second flush while the sender is
-connected. A delivery the server already skipped or resolved produces none,
-and nothing promises immediate arrival.
+Those are the wrapper's notices. An undispatched input may get the server's
+retirement notice instead, as the table under
+[undispatched inputs](#undispatched-inputs-retirement-and-notices) says.
 
 | Start-failure detail | Cause |
 |---|---|
@@ -300,9 +299,7 @@ and writes no record.
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |
 
 - An input stopped by `interrupt` or `pre_ack` before its write began is
-  undispatched, like any input that ends before its write; its batch is
-  retired or takes the wrapper's notice by the rule of
-  [delivery acknowledgement](#delivery-acknowledgement).
+  undispatched ([undispatched inputs](#undispatched-inputs-retirement-and-notices)).
 - Before its write begins, a prompt already handed to the ACP client never
   reaches `agy` once its input stops, or once its response settles it: the process's stdin is closed before
   the input settles, so a queued line cannot follow an earlier write that
