@@ -78,7 +78,7 @@ async function compose(staleFor?: { cid: string; expected: number }) {
       return { kind: "accepted", stamp: null };
     },
   };
-  const scratch = mkdtempSync(join(tmpdir(), "hisui971-codex-held-"));
+  const scratch = mkdtempSync(join(tmpdir(), "kaoiro971-codex-held-"));
   vi.stubEnv("HOME", scratch);
   vi.stubEnv("CODEX_HOME", join(scratch, "codex"));
   const beforeSignals = process.listeners("SIGINT");
