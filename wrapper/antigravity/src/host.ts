@@ -1100,8 +1100,10 @@ export class AntigravityHost implements EngineAdapter {
       active.settle = (settlement) => {
         if (active.resolved) return;
         active.resolved = true;
-        // Same synchronous block as `resolved`: a write that starts later is
-        // ignored by `promptAttempted`, so it must have nothing to write to.
+        // Same synchronous block as `resolved`, and the only fence a response
+        // needs: a write that starts later is ignored by `promptAttempted`, so
+        // it must already have nothing to write to. A prompt never handed over
+        // has no write to fence; `#stopActive` fences before it settles.
         this.#fenceUnwritten(active);
         resolve(settlement);
       };
@@ -1415,8 +1417,6 @@ export class AntigravityHost implements EngineAdapter {
 
   /** Decides the input's one outcome (design L2) and publishes it. */
   #finish(active: Active, settlement: Settlement): void {
-    // Before anything is reported: also covers a hand-off that threw.
-    this.#fenceUnwritten(active);
     active.owner.abort(new Stopped());
     active.resolved = true;
     if (active.preAckTimer !== null) this.#clearTimer(active.preAckTimer);
@@ -1432,8 +1432,8 @@ export class AntigravityHost implements EngineAdapter {
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
     // P's write never began, whichever error the input shows: `delivery`
-    // leaves "pending" before the write, and #fenceUnwritten stops a write
-    // that was still queued.
+    // leaves "pending" before the write, and the fence in the settle closure
+    // stops a write that was still queued.
     const undispatched = active.delivery === "pending" && (outcome.kind === "error" || outcome.kind === "interrupted");
     if (this.#active === active) this.#active = null;
     this.#publish(active, outcome, undispatched);

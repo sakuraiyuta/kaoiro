@@ -101,9 +101,9 @@ A refused cell never runs:
   control is still the revision-0 baseline for that cell. Without a
   submission nothing is reported. The input's inter-agent deliveries were
   never acknowledged, so they go to delivery retirement, as on a permission
-  sync timeout, and later deliveries are acknowledged as usual; so are those
-  of every input that ends before its prompt write begins
-  ([delivery acknowledgement](antigravity-events.md#delivery-acknowledgement)).
+  sync timeout, and later deliveries are acknowledged as usual; the rule for
+  every input that ends before its prompt write begins, with its exceptions,
+  is in [delivery acknowledgement](antigravity-events.md#delivery-acknowledgement).
 - **Clearing.** Only a supported selection with a higher revision replaces a
   staged refusal. An over-ceiling rejection keeps it.
 

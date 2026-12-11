@@ -728,23 +728,27 @@ it("retires the exact sequence of an older start failure, and a later input's AC
   // second one starts normally: one failure, then a healthy input.
   const cli = await defaultCli({ FAKE_AGY_FAIL_INIT_ONCE: join(scratch, "failed-once"), FAKE_AGY_PROMPT_LOG: promptLog }, true);
   try {
+    // Both deliveries are in before anything runs: the second waits behind the
+    // failing one, so the same steps run on the unfixed code up to the checks.
     await cli.options().onInterAgentMessage(inbound(1, 1));
-    await vi.waitFor(() => expect(cli.retired).toEqual([1]), { timeout: 10_000 });
-    expect(prompts()).toBe(0);
-    expect(cli.notices).toEqual([]);
-    // An unrelated delivery runs on a healthy child and reaches its ACK point.
     await cli.options().onInterAgentMessage(inbound(2, 1));
     await vi.waitFor(() => expect(prompts()).toBe(1), { timeout: 10_000 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    // Only the failed input's sequence was retired, and its reply is held:
-    // the later sequence is not acknowledged past the unresolved one.
-    expect(cli.retired).toEqual([1]);
+    // The healthy input ran to its end ("done", then idle again), so its ACK
+    // point has passed.
+    await vi.waitFor(() => {
+      const seen = cli.states.map((state) => state.state);
+      expect(seen.includes("done") && seen.at(-1) === "waiting_input").toBe(true);
+    }, { timeout: 10_000 });
+    // The retirement reply is held: the later sequence is not acknowledged
+    // past the unresolved one. This holds with or without the fix.
     expect(cli.acks).toEqual([]);
+    // Only the failed input's sequence was retired, and no wrapper notice.
+    expect(cli.retired).toEqual([1]);
+    expect(cli.notices).toEqual([]);
     // The server confirms the exact skip: the held ACK is released.
     cli.options().onInterAgentDeliveryStatus({ issued_seq: 2, acked_seq: 0, skipped_ranges: [[1, 1]] });
     await vi.waitFor(() => expect(cli.acks).toEqual([2]));
     expect(cli.retired).toEqual([1]);
-    expect(cli.notices).toEqual([]);
   } finally {
     await cli.close();
     rmSync(scratch, { force: true, recursive: true });

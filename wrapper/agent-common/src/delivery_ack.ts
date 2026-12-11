@@ -145,7 +145,7 @@ export class DeliveryAcknowledgement {
     this.#identityAllows(envelope).allowed;
 
   /** Actual SDK turn start is the confirmation point for injected batches. */
-  readonly acknowledgeTurnStart =(turnToken: string, turns: DeliveryTurnSource): void => {
+  readonly acknowledgeTurnStart = (turnToken: string, turns: DeliveryTurnSource): void => {
     if (turns.deliveryEnvelopesForTurn !== undefined) {
       for (const envelope of turns.deliveryEnvelopesForTurn(turnToken)) {
         this.acknowledgeEnvelope(envelope);

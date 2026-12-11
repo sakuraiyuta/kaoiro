@@ -175,17 +175,24 @@ report an unknown outcome after settlement instead. Shutdown attempts retirement
 closing transport, bounded to five seconds; it cannot promise acceptance after
 a broken connection. A subsequent generation bind retires surviving metadata.
 
-Antigravity retires every input that ends before its prompt write begins this
-way ([acknowledgement](../engines/antigravity-events.md#delivery-acknowledgement)),
-and only envelopes admitted under the delivery identity the ledger still
-serves, because a retirement matches a bare sequence number on the current
-ledger. A retirement the ledger accepted is the ledger's: a pending push, a
-lost reply (retried as the same request) or a request that adds nothing
-produces no wrapper-owned notice. Without skip-v1 the wrapper sends its own
-single notice instead. The server's notice for a retired delivery is one
-`inform` with turn number 0 and error code `interrupted` per newly retired
-delivery that still has a retained descriptor, sent by a one-second flush
-while the sender is connected; it makes no promise of immediate arrival.
+Antigravity retires an input that ends before its prompt write begins through
+an error or an operator interrupt this way, batch by batch, with the scope and
+exceptions in [acknowledgement](../engines/antigravity-events.md#delivery-acknowledgement).
+Only envelopes admitted under the delivery identity the ledger still serves
+are retired, because a retirement matches a bare sequence number on the
+current ledger. A retirement the ledger accepted is the ledger's: a pending
+push, a lost reply (retried as the same request) or a request that adds
+nothing produces no wrapper-owned notice. Without skip-v1, or with no admitted
+envelope, the wrapper sends its own single notice instead; a permission sync
+expiry sends none either way.
+
+The server's notice for a retired ordinary peer delivery goes to that
+delivery's sender: one `inform` with turn number 0 and error code
+`interrupted` per newly retired delivery that still has a retained descriptor,
+sent by a one-second flush while the sender is connected. It makes no promise
+of immediate arrival. A retired synthetic server notice (a reconnect or
+conversation-closed notice) is regenerated for its own recipient instead and
+does not notify a sender.
 
 A terminal intentional disconnect (`operator`, `runner`, or `agent_self`) also
 retires every unresolved sequence of the channel's exact owner and generation.
