@@ -29,10 +29,14 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
           await firstJoinHeld;
           return {};
         }
-        if (count === 2) return { status_line: "v1" };
+        if (count === 2) return { status_line: "v1", conversation_tools: "v1" };
         return {};
       },
       (event, payload) => {
+        if (event === "conversation_list_request") return { conversations: [] };
+        if (event === "conversation_close_request") {
+          return { status: "closed", conversation_id: payload.conversation_id };
+        }
         if (event === "directory_request") return { agents: [], users: [] };
         if (event === "status_line_set") {
           return {
@@ -61,6 +65,9 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
       wire.received.filter(
         (item) => item.event === "status_line_set" || item.event === "status_line_get",
       );
+    const conversationEvents = () =>
+      wire.received.filter((item) => item.event.startsWith("conversation_"));
+    const signal = new AbortController().signal;
 
     try {
       // Mid-join: phx_join has reached the server, reply is still held.
@@ -73,6 +80,7 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
         kind: "error",
         reason: "not_connected",
       });
+      expect(await link.requestConversations(false)).toEqual({ error: "not_connected" });
 
       // Release join 1 (server without status_line capability).
       releaseFirstJoin();
@@ -90,6 +98,10 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
       });
       expect(statusFrames()).toEqual([]);
       expect(wire.joins).toBe(1);
+      expect(await link.requestConversationClose("cid", signal)).toEqual({
+        error: "conversation_tools_unsupported",
+      });
+      expect(conversationEvents()).toEqual([]);
       // Same connection remains healthy for ordinary requests.
       expect(await link.requestDirectory()).toEqual({ agents: [], users: [] });
       expect(wire.joins).toBe(1);
@@ -110,6 +122,17 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
         "status_line_set",
         "status_line_get",
       ]);
+      expect(await link.requestConversations(true)).toEqual({ conversations: [] });
+      expect(await link.requestConversationClose("cid", signal)).toEqual({
+        status: "closed", conversation_id: "cid",
+      });
+      expect(await link.requestConversationClose("cid", AbortSignal.abort())).toEqual({
+        error: "stale_tool_call",
+      });
+      expect(conversationEvents().map((item) => item.payload)).toEqual([
+        { version: "0", include_closed: true },
+        { version: "0", conversation_id: "cid" },
+      ]);
 
       // Server-only rollback (join 3: status_line omitted again).
       wire.drop();
@@ -127,6 +150,10 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
         "status_line_get",
       ]);
       expect(wire.joins).toBe(3);
+      expect(await link.requestConversations(false)).toEqual({
+        error: "conversation_tools_unsupported",
+      });
+      expect(conversationEvents()).toHaveLength(2);
       expect(await link.requestDirectory()).toEqual({ agents: [], users: [] });
       expect(wire.joins).toBe(3);
     } finally {

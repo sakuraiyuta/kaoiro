@@ -101,6 +101,7 @@ defmodule KaoiroServer.ConversationStates do
   require Logger
 
   alias KaoiroServer.Rooms
+  alias KaoiroServer.TokenDenylist
 
   # Longer than the 2,000 ms a room save may take inside `Rooms`, so the
   # caller of a room change still hears the outcome.
@@ -213,13 +214,37 @@ defmodule KaoiroServer.ConversationStates do
         server \\ __MODULE__
       )
       when is_boolean(new_conversation?) do
-    GenServer.call(
-      server,
-      {:record, conversation_id, from, to, body, turn_number, done?, new_conversation?, :legacy}
+    record_bound_message(
+      conversation_id,
+      from,
+      to,
+      body,
+      turn_number,
+      done?,
+      new_conversation?,
+      :legacy,
+      server
     )
   end
 
   def record_bound_message(
+        cid,
+        from,
+        to,
+        body,
+        turn,
+        done?,
+        new?,
+        admission,
+        server \\ __MODULE__
+      ) do
+    case record_bound_delivery(cid, from, to, body, turn, done?, new?, admission, server) do
+      {:ok, _entry_ref} -> :ok
+      result -> result
+    end
+  end
+
+  def record_bound_delivery(
         cid,
         from,
         to,
@@ -235,6 +260,18 @@ defmodule KaoiroServer.ConversationStates do
                 (is_integer(admission) and admission in 0..9_007_199_254_740_991)) do
     GenServer.call(server, {:record, cid, from, to, body, turn, done?, new?, admission})
   end
+
+  def attach_delivery(cid, entry_ref, slot, identity, server \\ __MODULE__),
+    do: GenServer.cast(server, {:attach_delivery, cid, entry_ref, slot, identity})
+
+  def list_for_participant(agent_id, include_closed?, server \\ __MODULE__),
+    do: GenServer.call(server, {:list_for_participant, agent_id, include_closed?})
+
+  def prepare_peer_close(cid, agent_id, server \\ __MODULE__),
+    do: GenServer.call(server, {:prepare_peer_close, cid, agent_id})
+
+  def commit_peer_close(cid, agent_id, snapshot, server \\ __MODULE__),
+    do: GenServer.call(server, {:commit_peer_close, cid, agent_id, snapshot})
 
   def preview_bound_message(
         cid,
@@ -464,7 +501,14 @@ defmodule KaoiroServer.ConversationStates do
             state
           )
 
-        {:reply, result, if(action == :preview, do: state, else: next)}
+        reply =
+          if result == :ok and action == :record and admission != :notice do
+            {:ok, next.conversations[cid][:entry_ref]}
+          else
+            result
+          end
+
+        {:reply, reply, if(action == :preview, do: state, else: next)}
 
       {:error, _reason} = rejected ->
         {:reply, rejected, state}
@@ -525,7 +569,7 @@ defmodule KaoiroServer.ConversationStates do
   def handle_call(:list_for_operator, _from, state) do
     projection =
       for {cid, entry} <- state.conversations do
-        %{
+        row = %{
           "conversation_id" => cid,
           "participants" => entry.agents |> MapSet.to_list() |> Enum.sort(),
           "turns" => operator_turns(entry),
@@ -533,9 +577,64 @@ defmodule KaoiroServer.ConversationStates do
           "status" => Atom.to_string(entry.status),
           "started_at" => Map.get(entry, :started_at_wall)
         }
+
+        if entry[:reason] == :peer_closed, do: put_close_reason(row, entry), else: row
       end
 
     {:reply, projection, state}
+  end
+
+  def handle_call({:list_for_participant, agent_id, include_closed?}, _from, state) do
+    rows =
+      for {cid, entry} <- state.conversations,
+          include_closed? or entry.status == :open,
+          MapSet.member?(entry.agents, agent_id) do
+        row = %{
+          "conversation_id" => cid,
+          "participants" => entry.agents |> Enum.sort(),
+          "turns" => operator_turns(entry),
+          "status" => Atom.to_string(entry.status),
+          "started_at" => entry[:started_at_wall],
+          "last_turn_from" => entry[:last_turn_from]
+        }
+
+        case entry.status do
+          :open ->
+            Map.put(row, "close_basis", if(peer_done?(entry, agent_id), do: "peer_done"))
+
+          :closed ->
+            put_close_reason(row, entry)
+        end
+      end
+
+    {:reply, Enum.sort_by(rows, &{&1["started_at"], &1["conversation_id"]}, :desc), state}
+  end
+
+  def handle_call({:prepare_peer_close, cid, agent_id}, _from, state) do
+    result =
+      with {:ok, entry} <- participant_open_entry(state, cid, agent_id),
+           true <- peer_done?(entry, agent_id) or {:error, :conversation_active},
+           slots when is_map(slots) and map_size(slots) > 0 <- entry[:delivery_slots],
+           false <- Enum.any?(slots, fn {_slot, identity} -> is_nil(identity) end) do
+        {:ok, close_snapshot(entry), slots}
+      else
+        {:error, reason} -> {:error, reason}
+        _ -> {:error, :conversation_delivery_unconfirmed}
+      end
+
+    {:reply, result, state}
+  end
+
+  def handle_call({:commit_peer_close, cid, agent_id, snapshot}, {caller, _}, state) do
+    with {:ok, entry} <- participant_open_entry(state, cid, agent_id),
+         true <- close_snapshot(entry) == snapshot or {:error, :conversation_changed},
+         true <- Process.alive?(caller) and TokenDenylist.not_revoked?(agent_id) do
+      {:reply, {:ok, Enum.sort(entry.agents)},
+       close(state, cid, entry, :peer_closed, state.clock.())}
+    else
+      {:error, reason} -> {:reply, {:error, reason}, state}
+      false -> {:reply, {:error, :stale_channel}, state}
+    end
   end
 
   def handle_call({:close_by_operator, cid}, _from, state) do
@@ -604,6 +703,19 @@ defmodule KaoiroServer.ConversationStates do
       |> Enum.split(limit)
 
     {:reply, {targets, length(unclaimed)}, state}
+  end
+
+  @impl true
+  def handle_cast({:attach_delivery, cid, entry_ref, slot, identity}, state) do
+    case state.conversations[cid] do
+      %{status: :open, entry_ref: ^entry_ref, delivery_slots: %{^slot => nil} = slots} = entry
+      when is_reference(entry_ref) ->
+        updated = %{entry | delivery_slots: Map.put(slots, slot, identity)}
+        {:noreply, put_in(state.conversations[cid], updated)}
+
+      _ ->
+        {:noreply, state}
+    end
   end
 
   @impl true
@@ -758,6 +870,10 @@ defmodule KaoiroServer.ConversationStates do
               turns: 0,
               max_turn_number: 0,
               ordinary_turns: %{},
+              entry_ref: make_ref(),
+              delivery_slots: %{},
+              last_turn_from: nil,
+              last_ordinary_done: false,
               tokens: 0,
               started_at: now,
               # Wallclock counterpart of `started_at` for operator display
@@ -787,6 +903,20 @@ defmodule KaoiroServer.ConversationStates do
             # is stale: a later disconnect must notify its peers again.
             notified_unreachable: MapSet.delete(entry.notified_unreachable, from)
         }
+
+        next =
+          case admission do
+            :notice ->
+              next
+
+            _ ->
+              next
+              |> Map.put(:last_turn_from, from)
+              |> Map.put(:last_ordinary_done, done?)
+              |> Map.update(:delivery_slots, nil, fn slots ->
+                if is_map(slots), do: Map.put(slots, {from, to, turn_number}, nil)
+              end)
+          end
 
         evaluate(state, cid, next, limits, now)
     end
@@ -844,6 +974,7 @@ defmodule KaoiroServer.ConversationStates do
       closed_at: now,
       agents: entry.agents,
       last_turn: entry.turns,
+      last_turn_from: entry[:last_turn_from],
       # issue #276 director decision (A): keep the wallclock start time on
       # the tombstone so an operator can still see when a closed
       # conversation started. Every caller passes an OPEN entry here (see
@@ -852,6 +983,33 @@ defmodule KaoiroServer.ConversationStates do
       started_at_wall: Map.get(entry, :started_at_wall)
     }
   end
+
+  defp put_close_reason(row, %{status: :closed, reason: reason}),
+    do: Map.put(row, "close_reason", Atom.to_string(reason))
+
+  defp put_close_reason(row, _entry), do: row
+
+  defp peer_done?(entry, agent_id) do
+    MapSet.size(entry.agents) == 2 and entry[:last_ordinary_done] == true and
+      entry[:last_turn_from] != agent_id
+  end
+
+  defp participant_open_entry(state, cid, agent_id) do
+    case state.conversations[cid] do
+      %{agents: agents} = entry ->
+        cond do
+          not MapSet.member?(agents, agent_id) -> {:error, :not_participant}
+          entry.status == :closed -> {:error, :conversation_closed}
+          true -> {:ok, entry}
+        end
+
+      nil ->
+        {:error, :not_participant}
+    end
+  end
+
+  defp close_snapshot(entry),
+    do: {entry[:entry_ref], entry.turns, entry.max_turn_number}
 
   # issue #276: an OPEN entry's live turn count keeps counting; a CLOSED
   # tombstone has none (`turns` is dropped at close, see the moduledoc) —

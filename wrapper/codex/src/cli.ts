@@ -633,6 +633,10 @@ export async function runCodexCli(
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),
+    conversationTools: {
+      link: () => link,
+      approve: (name, input, signal) => permissionBroker!.decide(name, input, signal),
+    },
     readStatusLine: (agentId) =>
       link?.readStatusLine(agentId) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),

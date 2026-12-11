@@ -2375,6 +2375,9 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     directory_request: (link) => void link.requestDirectory(),
     status_line_set: (link) => void link.setStatusLine("working"),
     status_line_get: (link) => void link.readStatusLine("b.agent"),
+    conversation_list_request: (link) => void link.requestConversations(false),
+    conversation_close_request: (link) =>
+      void link.requestConversationClose("cid", new AbortController().signal),
     action_marker_raise: (link) => void link.raiseActionNeeded("request"),
     action_marker_withdraw: (link) =>
       void link.withdrawActionNeeded("0123456789012345678901"),
@@ -2407,7 +2410,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1", status_line: "v1",
+      delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2426,7 +2429,7 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1", status_line: "v1",
+      delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });

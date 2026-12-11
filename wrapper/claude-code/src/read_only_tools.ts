@@ -10,6 +10,7 @@
 
 import {
   LIST_AGENTS_TOOL_FQN,
+  LIST_CONVERSATIONS_TOOL_FQN,
   RAISE_ACTION_NEEDED_TOOL_FQN,
   READ_STATUS_LINE_TOOL_FQN,
   SET_STATUS_LINE_TOOL_FQN,
@@ -30,6 +31,7 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // without a broker round-trip per call. Use the exported FQN constants so
   // a rename in inter_agent.ts cannot silently desync the auto-allow set.
   LIST_AGENTS_TOOL_FQN,
+  LIST_CONVERSATIONS_TOOL_FQN,
   WHOAMI_TOOL_FQN,
   // Status line tools (issue 482). `read_status_line` is a server-round-trip
   // read like list_agents. `set_status_line` is NOT read-only: it writes this

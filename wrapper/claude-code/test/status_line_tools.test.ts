@@ -2,8 +2,10 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import {
   INTER_AGENT_TOOL_FQN,
+  CLOSE_CONVERSATION_TOOL_FQN,
   InterAgentTool,
   LIST_AGENTS_TOOL_FQN,
+  LIST_CONVERSATIONS_TOOL_FQN,
   READ_STATUS_LINE_TOOL_FQN,
   SET_STATUS_LINE_TOOL_FQN,
   WHOAMI_TOOL_FQN,
@@ -55,13 +57,17 @@ describe("the status line tools on Claude", () => {
       "read_status_line",
       "raise_action_needed",
       "withdraw_action_needed",
+      "list_conversations",
+      "close_conversation",
     ]);
   });
 
   it("refuse to compose when either one is missing from the common descriptors", () => {
     const full = interAgent().descriptors();
 
-    for (const missing of ["set_status_line", "read_status_line"]) {
+    for (const missing of [
+      "set_status_line", "read_status_line", "list_conversations", "close_conversation",
+    ]) {
       const partial = { descriptors: () => full.filter((d) => d.name !== missing) } as unknown as InterAgentTool;
 
       expect(() => kaoiroToolDescriptors(partial)).toThrow(/missing a required tool/);
@@ -80,6 +86,8 @@ describe("the status line tools on Claude", () => {
       "read_status_line",
       "raise_action_needed",
       "withdraw_action_needed",
+      "list_conversations",
+      "close_conversation",
     ]);
     expect(Object.keys(tools.find((t) => t.name === "set_status_line")!.inputSchema.properties)).toEqual(["text"]);
     expect(Object.keys(tools.find((t) => t.name === "read_status_line")!.inputSchema.properties)).toEqual(["agent_id"]);
@@ -134,4 +142,26 @@ describe("the auto-allow default", () => {
   it("still leaves the approval-gated send out", () => {
     expect(READ_ONLY_TOOLS.has(INTER_AGENT_TOOL_FQN)).toBe(false);
   });
+});
+
+it("requires an operator answer at the SDK tool handler", async () => {
+  expect(READ_ONLY_TOOLS.has(LIST_CONVERSATIONS_TOOL_FQN)).toBe(true);
+  expect(READ_ONLY_TOOLS.has(CLOSE_CONVERSATION_TOOL_FQN)).toBe(false);
+  const approve = vi.fn(async () => ({ allow: false }));
+  const requestConversationClose = vi.fn();
+  const tool = interAgent({ conversationTools: {
+    approve,
+    link: () => ({
+      conversationToolsUnavailable: () => undefined,
+      requestConversations: async () => ({ conversations: [] }),
+      requestConversationClose,
+    }),
+  } });
+  const call = await rpc(tool, "tools/call", {
+    name: "close_conversation", arguments: { conversation_id: "cid" },
+  });
+  expect(call.result.isError).toBe(true);
+  expect(approve).toHaveBeenCalledWith(CLOSE_CONVERSATION_TOOL_FQN,
+    { conversation_id: "cid" }, expect.any(AbortSignal));
+  expect(requestConversationClose).not.toHaveBeenCalled();
 });

@@ -96,7 +96,10 @@ defmodule KaoiroServer.DeliveryStates do
     do: GenServer.call(server, {:release, reservation})
 
   def issue_reserved(agent_id, reservation, descriptor, server \\ __MODULE__),
-    do: GenServer.call(server, {:issue_reserved, agent_id, reservation, descriptor})
+    do: GenServer.call(server, {:issue_reserved, agent_id, reservation, descriptor, :seq})
+
+  def issue_reserved_with_identity(agent_id, reservation, descriptor, server \\ __MODULE__),
+    do: GenServer.call(server, {:issue_reserved, agent_id, reservation, descriptor, :identity})
 
   def issue_synthetic(agent_id, descriptor, server \\ __MODULE__),
     do: GenServer.call(server, {:issue_synthetic, agent_id, descriptor})
@@ -157,6 +160,12 @@ defmodule KaoiroServer.DeliveryStates do
 
   def owns_delivery?(agent_id, generation, owner, incarnation, server \\ __MODULE__),
     do: GenServer.call(server, {:owns_delivery, agent_id, generation, owner, incarnation})
+
+  def confirm_conversation_handoffs(binding, cid, slots, server \\ __MODULE__, timeout \\ 500) do
+    GenServer.call(server, {:confirm_conversation_handoffs, binding, cid, slots}, timeout)
+  catch
+    :exit, _ -> {:error, :conversation_delivery_unconfirmed}
+  end
 
   def all(server \\ __MODULE__), do: GenServer.call(server, :all)
 
@@ -508,13 +517,13 @@ defmodule KaoiroServer.DeliveryStates do
     end
   end
 
-  def handle_call({:issue_reserved, agent_id, token, descriptor}, {owner, _}, state) do
+  def handle_call({:issue_reserved, agent_id, token, descriptor, format}, {owner, _}, state) do
     case state.reservations[token] do
       %{agent_id: ^agent_id, owner: ^owner} ->
-        issue_with_metadata(agent_id, descriptor, release_reservation(state, token))
+        issue_with_metadata(agent_id, descriptor, release_reservation(state, token), format)
 
       nil when is_nil(token) ->
-        issue_with_metadata(agent_id, nil, state)
+        issue_with_metadata(agent_id, nil, state, format)
 
       _ ->
         {:reply, {:error, :invalid_delivery_reservation}, state}
@@ -530,6 +539,30 @@ defmodule KaoiroServer.DeliveryStates do
     result =
       owns_recovery?(state, agent_id, generation, owner) and
         entry.incarnation == incarnation
+
+    {:reply, result, state}
+  end
+
+  def handle_call(
+        {:confirm_conversation_handoffs, {agent_id, generation, owner, incarnation}, cid, slots},
+        _from,
+        state
+      ) do
+    now = System.system_time(:millisecond)
+    config = Application.get_env(:kaoiro_server, :delivery_intent, [])
+
+    result =
+      cond do
+        not owns_recovery?(state, agent_id, generation, owner) or
+            state.entries[agent_id].incarnation != incarnation ->
+          {:error, :stale_channel}
+
+        Enum.all?(slots, &confirmed_handoff?(state.stages, cid, &1, now, config)) ->
+          :ok
+
+        true ->
+          {:error, :conversation_delivery_unconfirmed}
+      end
 
     {:reply, result, state}
   end
@@ -775,7 +808,7 @@ defmodule KaoiroServer.DeliveryStates do
     end
   end
 
-  defp issue_with_metadata(agent_id, descriptor, state) do
+  defp issue_with_metadata(agent_id, descriptor, state, format \\ :seq) do
     case state.entries[agent_id] do
       nil ->
         {:reply, nil, state}
@@ -830,7 +863,20 @@ defmodule KaoiroServer.DeliveryStates do
         :ok = :dets.insert(state.table, entry_record(agent_id, next))
         :ok = :dets.sync(state.table)
 
-        {:reply, seq,
+        result =
+          case format do
+            :seq ->
+              seq
+
+            :identity ->
+              identity =
+                if is_map(descriptor) and get_in(histories, [key, seq]),
+                  do: {agent_id, next.incarnation, next.generation, seq}
+
+              {seq, identity}
+          end
+
+        {:reply, result,
          %{
            state
            | entries: Map.put(state.entries, agent_id, next),
@@ -1058,8 +1104,6 @@ defmodule KaoiroServer.DeliveryStates do
   defp bound_stage_histories(histories) do
     config = Application.get_env(:kaoiro_server, :delivery_intent, [])
     now = System.system_time(:millisecond)
-    max_age = Keyword.get(config, :delivery_stage_max_age_ms, 86_400_000)
-    settled_age = Keyword.get(config, :delivery_stage_retention_ms, 3_600_000)
     max_records = Keyword.get(config, :delivery_stage_max_records, 2_000)
 
     live =
@@ -1067,10 +1111,7 @@ defmodule KaoiroServer.DeliveryStates do
       |> Enum.flat_map(fn {key, by_seq} ->
         Enum.map(by_seq, fn {seq, record} -> {key, seq, record} end)
       end)
-      |> Enum.reject(fn {_key, _seq, record} ->
-        changed = stage_time_ms(record.changed_at)
-        now - changed > if(terminal_record?(record), do: settled_age, else: max_age)
-      end)
+      |> Enum.reject(fn {_key, _seq, record} -> stage_expired?(record, now, config) end)
 
     overflow = max(length(live) - max_records, 0)
 
@@ -1082,6 +1123,49 @@ defmodule KaoiroServer.DeliveryStates do
     |> Enum.reduce(%{}, fn {key, seq, record}, acc ->
       Map.update(acc, key, %{seq => record}, &Map.put(&1, seq, record))
     end)
+  end
+
+  defp stage_expired?(record, now, config) do
+    age =
+      if terminal_record?(record),
+        do: Keyword.get(config, :delivery_stage_retention_ms, 3_600_000),
+        else: Keyword.get(config, :delivery_stage_max_age_ms, 86_400_000)
+
+    now - stage_time_ms(record.changed_at) > age
+  end
+
+  defp confirmed_handoff?(histories, cid, {slot, identity}, now, config) do
+    with {sender, recipient, turn} <- slot,
+         {^recipient, incarnation, generation, seq} <- identity,
+         %{
+           sender: ^sender,
+           recipient: ^recipient,
+           conversation_id: ^cid,
+           turn_number: ^turn,
+           incarnation: ^incarnation,
+           generation: ^generation,
+           delivery_seq: ^seq,
+           stages: stages,
+           last_stage: stage
+         } = record <- get_in(histories, [{recipient, incarnation}, seq]),
+         true <- stage in ~w(submitted included settled),
+         false <- Map.has_key?(stages, "lost") or Map.has_key?(stages, "unknown"),
+         false <- record[:reason] in ~w(terminal_skip stale_skip failed_before_handoff),
+         false <- stage_expired?(record, now, config) do
+      positive_handoff?(record, stages)
+    else
+      _ -> false
+    end
+  end
+
+  defp positive_handoff?(record, stages) do
+    # Response-first steer preserves its original handoff. The wrapper
+    # settles it with turn_end only after observing the matching item.
+    (record[:evidence] == "ticket_used" and Map.has_key?(stages, "included")) or
+      (Map.has_key?(stages, "submitted") and
+         (record[:handoff] in ~w(prompt_hook fold_hook turn_start_accepted turn_steer_item_observed) or
+            (record[:handoff] == "turn_steer_accepted" and record[:last_stage] == "settled" and
+               record[:reason] == "turn_end")))
   end
 
   # The wrapper stops tracking a delivery once it reports `unknown`, so a record

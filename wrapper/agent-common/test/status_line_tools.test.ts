@@ -1,5 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StatusLineReadResult, StatusLineSetResult } from "@kaoiro/protocol";
 import {
   InterAgentTool,
@@ -51,6 +51,8 @@ describe("status line tool descriptors", () => {
       "read_status_line",
       "raise_action_needed",
       "withdraw_action_needed",
+      "list_conversations",
+      "close_conversation",
     ]);
   });
 
@@ -260,5 +262,81 @@ describe("read_status_line", () => {
       expect(result.isError).toBe(true);
       expect(text(result)).toMatch(/invalid input/);
     }
+  });
+});
+
+describe("conversation tool contract", () => {
+  function compose() {
+    const approve = vi.fn(async () => ({ allow: true }));
+    const requestConversations = vi.fn(async () => ({
+      conversations: [{
+        conversation_id: "cid", participants: ["a", "b"], turns: 2,
+        started_at: "2026-01-01T00:00:00Z", status: "open",
+        last_turn_from: "b", close_basis: "peer_done", tokens: 100,
+      }],
+    }));
+    const requestConversationClose = vi.fn(async (id: string, _signal: AbortSignal) => ({
+      status: "closed", conversation_id: id,
+    }));
+    const tools = toolWith({ conversationTools: {
+      approve,
+      link: () => ({
+        conversationToolsUnavailable: () => undefined,
+        requestConversations,
+        requestConversationClose,
+      }),
+    } });
+    return {
+      approve, requestConversations, requestConversationClose,
+      list: descriptor(tools, "list_conversations"),
+      close: descriptor(tools, "close_conversation"),
+    };
+  }
+
+  it("lists only public fields and marks rows cut to the model budget", async () => {
+    const { approve, requestConversations, list } = compose();
+    const result = JSON.parse(text(await list.handler({ include_closed: true })));
+    expect(requestConversations).toHaveBeenCalledWith(true);
+    expect(result.conversations[0]).toMatchObject({ conversation_id: "cid", last_turn_from: "b" });
+    expect(result.conversations[0]).not.toHaveProperty("tokens");
+    expect(approve).not.toHaveBeenCalled();
+    requestConversations.mockResolvedValueOnce({
+      conversations: [{ ...result.conversations[0], conversation_id: "a".repeat(17_000) }],
+    });
+    expect(JSON.parse(text(await list.handler({})))).toEqual({
+      conversations: [], conversations_incomplete: true,
+    });
+  });
+
+  it("validates before approval, asks every time, and sends only the approved CID", async () => {
+    const { approve, requestConversationClose, close } = compose();
+    const signal = new AbortController().signal;
+    for (const reason of ["é".repeat(129), "unsafe\u0001"]) {
+      expect((await close.handler({ conversation_id: "cid", reason }, { signal })).isError).toBe(true);
+    }
+    expect(approve).not.toHaveBeenCalled();
+    expect(requestConversationClose).not.toHaveBeenCalled();
+    for (const reason of ["done", "finished"]) {
+      const input = { conversation_id: "cid", reason };
+      expect((await close.handler(input, { signal })).isError).toBeUndefined();
+      expect(approve).toHaveBeenLastCalledWith("mcp__kaoiro__close_conversation", input, signal);
+      expect(requestConversationClose).toHaveBeenLastCalledWith("cid", signal);
+    }
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not close after a denial or an approval that retires its tool call", async () => {
+    const { approve, requestConversationClose, close } = compose();
+    const controller = new AbortController();
+    const { signal } = controller;
+    approve.mockResolvedValueOnce({ allow: false });
+    expect((await close.handler({ conversation_id: "cid" }, { signal })).isError).toBe(true);
+    approve.mockImplementationOnce(async () => {
+      controller.abort();
+      return { allow: true };
+    });
+    expect((await close.handler({ conversation_id: "cid" }, { signal })).isError).toBe(true);
+    expect(approve).toHaveBeenCalledTimes(2);
+    expect(requestConversationClose).not.toHaveBeenCalled();
   });
 });

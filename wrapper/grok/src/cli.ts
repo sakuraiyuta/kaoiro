@@ -221,6 +221,10 @@ export async function runGrokCli(
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error", reason: "not_connected" }),
+    conversationTools: {
+      link: () => link,
+      approve: (name, input, signal) => permission.decide(name, input, signal),
+    },
     readStatusLine: (id) =>
       link?.readStatusLine(id) ??
       Promise.resolve({ kind: "error", reason: "not_connected" }),

@@ -120,6 +120,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "action_marker_raise" => :versioned,
     "action_marker_withdraw" => :versioned,
     "status_line_get" => :versioned,
+    "conversation_list_request" => :versioned,
+    "conversation_close_request" => :versioned,
     "history_reset" => :versioned,
     "history_replay_complete" => :versioned,
     "replay_ia" => :versioned,
@@ -150,6 +152,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       external_engine = if ExternalEngine.external?(launch_engine), do: launch_engine
       _ = KaoiroServer.DeliveryPolicies.ensure(agent_id)
       {delivery, binding_token} = DeliveryStates.bind_resync(agent_id, generation, self())
+      incarnation = DeliveryStates.incarnation(agent_id)
 
       modes =
         if(valid_delivery_modes?(params["inter_agent_delivery_modes"]),
@@ -196,6 +199,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "hydration" => hydration_verdict(agent_id),
           "action_marker" => "v1",
           "status_line" => "v1",
+          "conversation_tools" => "v1",
           "delivery" => delivery,
           "delivery_resync" => "skip-v1"
         }
@@ -213,7 +217,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
         )
         |> maybe_put_optional_field(
           "inter_agent_delivery_incarnation",
-          if(delivery != nil, do: DeliveryStates.incarnation(agent_id))
+          incarnation
         )
         |> maybe_put_optional_field(
           "work_control",
@@ -239,6 +243,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:notice_attribution, params["notice_attribution"] == "v1")
        |> assign(:activity_replay_id, nil)
        |> assign(:delivery_generation, generation)
+       |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
        |> assign(:work_control, params["work_control"] == "v1")
        |> assign(
@@ -683,7 +688,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       received_at = DateTime.utc_now() |> DateTime.to_iso8601()
 
       case {inter_agent, envelope} do
-        {{:accept, to, escalate, reservation, work_result, authority}, _} ->
+        {{:accept, to, escalate, reservation, work_result, authority, entry_ref}, _} ->
           accept_inter_agent(
             envelope,
             agent_id,
@@ -692,6 +697,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
             reservation,
             work_result,
             authority,
+            entry_ref,
             received_at,
             socket
           )
@@ -802,6 +808,57 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   # Issue 482. The agent id is the socket's own; a payload `agent_id` is never
   # read, so a wrapper can only ever write its own line.
+  defp handle_wrapper_in("conversation_list_request", request, socket) do
+    agent_id = socket.assigns.agent_id
+
+    with {:ok, include_closed?} <- conversation_list_input(request),
+         true <- TokenDenylist.not_revoked?(agent_id) do
+      rows = ConversationStates.list_for_participant(agent_id, include_closed?)
+      empty = %{"conversations" => [], "conversations_incomplete" => true}
+      budget = TransportLimits.reply_payload_budget(socket.topic, empty)
+      kept = TransportLimits.bounded_list(rows, budget)
+
+      reply = %{"conversations" => kept}
+
+      reply =
+        if length(kept) < length(rows),
+          do: Map.put(reply, "conversations_incomplete", true),
+          else: reply
+
+      {:reply, {:ok, reply}, socket}
+    else
+      false -> {:reply, {:error, %{reason: "stale_channel"}}, socket}
+      :invalid -> {:reply, {:error, %{reason: "invalid_payload"}}, socket}
+    end
+  end
+
+  defp handle_wrapper_in(
+         "conversation_close_request",
+         %{"version" => "0", "conversation_id" => cid} = request,
+         socket
+       )
+       when map_size(request) == 2 and is_binary(cid) and cid != "" do
+    id = socket.assigns.agent_id
+
+    binding =
+      {id, socket.assigns.delivery_generation, delivery_owner(socket),
+       socket.assigns.delivery_incarnation}
+
+    with true <- TokenDenylist.not_revoked?(id),
+         {:ok, snapshot, slots} <- ConversationStates.prepare_peer_close(cid, id),
+         :ok <- DeliveryStates.confirm_conversation_handoffs(binding, cid, slots),
+         {:ok, participants} <- ConversationStates.commit_peer_close(cid, id, snapshot) do
+      SynthEnvelope.deliver_conversation_closed(cid, participants, :peer_closed)
+      {:reply, {:ok, %{"status" => "closed", "conversation_id" => cid}}, socket}
+    else
+      false -> {:reply, {:error, %{reason: "stale_channel"}}, socket}
+      {:error, reason} -> {:reply, {:error, %{reason: to_string(reason)}}, socket}
+    end
+  end
+
+  defp handle_wrapper_in("conversation_close_request", _request, socket),
+    do: {:reply, {:error, %{reason: "invalid_payload"}}, socket}
+
   defp handle_wrapper_in("status_line_set", payload, socket) do
     text = if is_map(payload), do: Map.get(payload, "text")
 
@@ -1670,6 +1727,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
          reservation,
          work_result,
          authority,
+         entry_ref,
          received_at,
          socket
        ) do
@@ -1703,16 +1761,25 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     retained = AgentStates.upsert_ia(from, stamp, stamped)
 
+    cid = envelope["payload"]["conversation_id"]
+    turn = envelope["payload"]["turn_number"]
+
     {recipient_envelope, delivery_changed?} =
-      case DeliveryStates.issue_reserved(to, reservation, %{
+      case DeliveryStates.issue_reserved_with_identity(to, reservation, %{
              sender: from,
-             conversation_id: envelope["payload"]["conversation_id"],
-             turn_number: envelope["payload"]["turn_number"],
+             conversation_id: cid,
+             turn_number: turn,
              kind: envelope["payload"]["kind"],
              mode: authority.granted
            }) do
-        seq when is_integer(seq) -> {Map.put(stamped, "delivery_seq", seq), true}
-        nil -> {stamped, false}
+        {seq, identity} ->
+          if is_reference(entry_ref) and identity != nil,
+            do: ConversationStates.attach_delivery(cid, entry_ref, {from, to, turn}, identity)
+
+          {Map.put(stamped, "delivery_seq", seq), true}
+
+        nil ->
+          {stamped, false}
       end
 
     _ = AgentStates.upsert_ia(to, stamp, recipient_envelope)
@@ -1945,6 +2012,14 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # legitimately hides every user, admins included.
   defp role_string(:admin), do: "admin"
   defp role_string(_other), do: nil
+
+  defp conversation_list_input(%{"version" => "0"} = request)
+       when map_size(request) == 1, do: {:ok, false}
+
+  defp conversation_list_input(%{"version" => "0", "include_closed" => closed?} = request)
+       when map_size(request) == 2 and is_boolean(closed?), do: {:ok, closed?}
+
+  defp conversation_list_input(_request), do: :invalid
 
   defp fetch_status_line_agent_id(%{"agent_id" => id}) when is_binary(id) do
     if AgentId.valid?(id), do: {:ok, id}, else: {:error, :invalid_agent_id}
@@ -3329,7 +3404,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
                          reservation
                        ),
                      record_result <-
-                       ConversationStates.record_bound_message(
+                       ConversationStates.record_bound_delivery(
                          cid,
                          from,
                          to,
@@ -3344,12 +3419,16 @@ defmodule KaoiroServerWeb.WrapperChannel do
                     # has now signalled done; the tracker has already closed the
                     # entry into a tombstone atomically (issue #167; spec MUST: 両
                     # owner-side done で対話完了). No extra close needed.
+                    {:ok, entry_ref} ->
+                      {:ok, {:accept, to, nil, reservation, work_result, authority, entry_ref}}
+
                     ok when ok in [:ok, :both_done] ->
-                      {:ok, {:accept, to, nil, reservation, work_result, authority}}
+                      {:ok, {:accept, to, nil, reservation, work_result, authority, nil}}
 
                     {:exceeded, reason} ->
                       {:ok,
-                       {:accept, to, {cid, from, to, reason}, reservation, work_result, authority}}
+                       {:accept, to, {cid, from, to, reason}, reservation, work_result, authority,
+                        nil}}
 
                     # Cross-conversation pollution attempt, global cap reached,
                     # or an explicitly-named conversation_id with no entry at all

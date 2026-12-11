@@ -43,6 +43,7 @@ import type {
   WrapperBuildIdentity,
 } from "@kaoiro/protocol";
 import { clipUtf16Head, type InterAgentAcceptance } from "@kaoiro/wrapper-core";
+import { conversationToolDescriptors, type ConversationToolOptions } from "./conversation_tools.js";
 import { makeInterAgentMessage } from "./state.js";
 import { ReplyBasis, REPLY_TICKET_REQUIRED_GUIDANCE, REPLY_AUTHORIZATION_USAGE_GUIDANCE, FOLLOWUP_AUTHORIZATION_GUIDANCE, ordinaryPeerInput, bindToolResultHandoff, appendToolResultHandoff, bindAcceptedSend, type ReplyAttempt, type ReplyOrigin, type ReplyAuthorization, type ReplyTicketGuidance } from "./reply_basis.js";
 import type { ToolHandlerContext } from "./tooling.js";
@@ -978,6 +979,7 @@ export interface InterAgentToolOptions {
    *  returned as separate arrays — see `DirectoryResult`'s own doc for
    *  why they are never merged. */
   requestDirectory?: () => Promise<DirectoryResult>;
+  conversationTools?: ConversationToolOptions;
   /** Status line writer, normally `ServerLink#setStatusLine`. Omitting it
    *  (unit tests only) makes `set_status_line` return an error result. */
   setStatusLine?: (text: string) => Promise<StatusLineSetResult>;
@@ -2025,6 +2027,7 @@ export class InterAgentTool {
           ));
         },
       },
+      ...conversationToolDescriptors(this.#options.conversationTools),
       ...(this.#options.workTools === undefined ? [] : workToolDescriptors(this.#options.workTools)),
     ];
   }

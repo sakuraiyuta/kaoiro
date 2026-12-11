@@ -75,6 +75,12 @@ defmodule KaoiroServer.TokenDenylist do
     GenServer.call(server, {:revoked?, agent_id})
   end
 
+  def not_revoked?(agent_id) when is_binary(agent_id) do
+    GenServer.call(__MODULE__, {:revoked?, agent_id}, 100) == false
+  catch
+    :exit, _ -> false
+  end
+
   @doc "agent_id => revoked_at_ts (nil if the revoke omitted a ts)."
   def all(server \\ __MODULE__) do
     GenServer.call(server, :all)

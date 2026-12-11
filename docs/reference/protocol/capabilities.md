@@ -95,6 +95,10 @@ cannot represent.
   ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). `values`
   is optional; see [permission changes](permission-requests.md#permission-changes-at-an-execution-boundary).
 
+The wrapper join advertises `conversation_tools: "v1"` when the server
+supports [agent conversation RPCs](../inter-agent/conversations.md#agent-conversation-tools-issue-382).
+Wrappers re-evaluate support on each join.
+
 ## Related protocol topics
 
 See [Protocol documentation](../../README.md#protocol-documentation) for the

@@ -1994,4 +1994,93 @@ defmodule KaoiroServer.DeliveryStatesTest do
                DeliveryStates.retire_owned_generation("recipient", @gen, owner, name)
     end
   end
+
+  @tag :issue_382
+  test "checks exact live evidence without borrowing retained history", %{name: name} do
+    recipient = "closeproof.recipient"
+    sender = "closeproof.sender"
+    cid = "c"
+    slot = {sender, recipient, 1}
+    owner = self()
+
+    issue = fn generation ->
+      {_, token} = DeliveryStates.bind_resync(recipient, generation, owner, name)
+      {:ok, reservation} = DeliveryStates.reserve(recipient, owner, name)
+
+      {seq, {^recipient, incarnation, ^generation, seq} = identity} =
+        DeliveryStates.issue_reserved_with_identity(
+          recipient,
+          reservation,
+          %{sender: sender, conversation_id: cid, turn_number: 1},
+          name
+        )
+
+      {{recipient, generation, {owner, token}, incarnation}, identity, seq}
+    end
+
+    report = fn {_, generation, owner_token, incarnation}, seq, fields ->
+      :ok =
+        DeliveryStates.report_stage(
+          recipient,
+          generation,
+          owner_token,
+          Map.merge(fields, %{
+            "at" => DateTime.utc_now() |> DateTime.to_iso8601(),
+            "incarnation" => incarnation,
+            "generation" => generation,
+            "delivery_seq" => seq
+          }),
+          name
+        )
+    end
+
+    {old_binding, old_identity, old_seq} = issue.("old")
+    report.(old_binding, old_seq, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+
+    assert :ok =
+             DeliveryStates.confirm_conversation_handoffs(
+               old_binding,
+               cid,
+               %{slot => old_identity},
+               name
+             )
+
+    {binding, identity, seq} = issue.("current")
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             DeliveryStates.confirm_conversation_handoffs(binding, cid, %{slot => identity}, name)
+
+    report.(binding, seq, %{"stage" => "submitted", "handoff" => "turn_steer_accepted"})
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             DeliveryStates.confirm_conversation_handoffs(binding, cid, %{slot => identity}, name)
+
+    report.(binding, seq, %{"stage" => "settled", "reason" => "turn_end"})
+
+    assert :ok =
+             DeliveryStates.confirm_conversation_handoffs(binding, cid, %{slot => identity}, name)
+
+    report.(binding, seq, %{"stage" => "settled", "reason" => "terminal_skip"})
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             DeliveryStates.confirm_conversation_handoffs(binding, cid, %{slot => identity}, name)
+
+    wrong_identity = put_elem(old_identity, 2, "current")
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             DeliveryStates.confirm_conversation_handoffs(
+               binding,
+               cid,
+               %{slot => wrong_identity},
+               name
+             )
+
+    assert {:error, :stale_channel} =
+             DeliveryStates.confirm_conversation_handoffs(
+               old_binding,
+               cid,
+               %{slot => old_identity},
+               name
+             )
+  end
 end

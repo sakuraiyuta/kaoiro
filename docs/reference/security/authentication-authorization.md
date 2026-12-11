@@ -114,6 +114,13 @@ viewer, and a hidden id and a nonexistent id answer the history request alike
 (`unknown_agent`). `status_line_settings` and `set_status_line_retention` are
 operator-capable only. See [status line](../inter-agent/status-line.md).
 
+The wrapper events `conversation_list_request` and `conversation_close_request`
+use the authenticated agent identity and restrict results to its own
+conversations. Mutating requests require the live delivery owner binding
+and a non-revoked caller. The wrapper tool's approval is its model/tool
+boundary. The server enforces participant and eligibility checks on the
+wrapper RPC independently.
+
 ## Operator-only inbound (`handle_in`)
 
 Call `require_operator(socket)` first, both directly and inside

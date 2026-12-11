@@ -7,7 +7,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // InterAgentTool.
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
-import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
 
 const config: WrapperConfig = {
@@ -17,7 +17,12 @@ const config: WrapperConfig = {
   server_url: "ws://localhost:4000/wrapper",
 };
 
-async function compose() {
+async function compose(
+  exercise?: (tools: ToolDescriptor[]) => Promise<void>,
+) {
+  const requestedApproval = vi.fn();
+  const requestConversationClose = vi.fn();
+  let onPermission: ((envelope: Envelope) => void) | undefined;
   const setStatusLine = vi.fn(async (_text: string) => ({
     kind: "ok" as const,
     status_line: { bytes: 5, truncated: false, updated_at: "2026-10-03T12:00:00.000001Z" },
@@ -30,7 +35,12 @@ async function compose() {
   let hostOptions!: Record<string, unknown>;
   const link = {
     close: () => {},
-    send: () => {},
+    send: (envelope: Envelope) => {
+      if (envelope.type === "permission_request") onPermission?.(envelope);
+    },
+    conversationToolsUnavailable: () => undefined,
+    requestConversations: async () => ({ conversations: [] }),
+    requestConversationClose,
     setStatusLine,
     readStatusLine,
   };
@@ -38,7 +48,9 @@ async function compose() {
     state: "idle",
     statusExtSnapshot: () => ({ engine: "antigravity" }),
     statusSnapshot: () => ({ agent_id: config.agent_id, persona: config.persona, state: "idle" as const }),
-    run: async () => {},
+    run: async () => {
+      await exercise?.(hostOptions.toolDescriptors as ToolDescriptor[]);
+    },
     setPendingPermission: () => {},
     setPendingQuestion: () => {},
     activeInterAgentTurnToken: () => "turn-1",
@@ -50,6 +62,12 @@ async function compose() {
     parseCliArgs: () => ({ configPath: "test" }),
     loadConfig: () => ({ ...config }),
     createServerLink: (_url, _agentId, options) => {
+      onPermission = (envelope) => {
+        requestedApproval(envelope.payload.tool_name);
+        queueMicrotask(() => options.onPermissionDecision?.({
+          request_id: String(envelope.payload.request_id), allow: false,
+        }));
+      };
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return link as never;
     },
@@ -58,7 +76,7 @@ async function compose() {
       return host as never;
     },
   });
-  return { descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine };
+  return { descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
 }
 
 describe("Antigravity CLI status line composition (issue 482)", () => {
@@ -75,4 +93,16 @@ describe("Antigravity CLI status line composition (issue 482)", () => {
     expect(setStatusLine).not.toHaveBeenCalled();
     expect(readStatusLine).not.toHaveBeenCalled();
   });
+});
+
+it("routes conversation close through the operator broker", async () => {
+  const fixture = await compose(async (tools) => {
+    const signal = new AbortController().signal;
+    expect(tools.filter(d => d.name === "list_conversations")).toHaveLength(1);
+    expect(tools.filter(d => d.name === "close_conversation")).toHaveLength(1);
+    const close = tools.find(d => d.name === "close_conversation")!;
+    expect((await close.handler({ conversation_id: "cid" }, { signal })).isError).toBe(true);
+  });
+  expect(fixture.requestedApproval).toHaveBeenCalledWith("mcp__kaoiro__close_conversation");
+  expect(fixture.requestConversationClose).not.toHaveBeenCalled();
 });

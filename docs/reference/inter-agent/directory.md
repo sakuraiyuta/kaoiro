@@ -338,6 +338,9 @@ array; the wrapper narrows both cases to `users: []` because consumers
 | synthesized `envelope` (S→W) | wrapper disconnect / matching recovery | For each other participant in conversations of the wrapper, push `kind=inform` with `error.code=reconnecting` for planned disconnect, `error.code=disconnected` plus optional `error.origin` / `error.reason` for a terminal disconnect, or error-free `kind=inform` (`reconnected`) after exact-token recovery (see [“Unresponsive notices”](errors.md#unresponsive-notices-payloaderror)). |
 | `directory_request` (W→S) | `{}` (empty payload) | wrapper-A receives all peer entries **except itself** in `{:ok, %{agents: [...], users: [...]}}`. Agent fields and omission rules follow “Peer-directory information boundary”; users follow “Exposed user fields” (issue #187 phase 2). Used by [`list_agents`](#companion-tools-wrapper-sdk-mcp). |
 
+The [participant conversation tool](conversations.md#agent-conversation-tools-issue-382)
+returns IDs through a separate request scoped to the caller's own membership.
+
 ### Companion tools (wrapper SDK MCP)
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the

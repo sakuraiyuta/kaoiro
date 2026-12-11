@@ -87,7 +87,7 @@ limits. They return no `{:exceeded, reason}` and synthesize no
 
 | Config key | Unit | Default | Use | Reference time |
 |---|---|---|---|---|
-| `open_conversation_ttl_ms` | ms | 86_400_000 (24 hours) | Reclaim an OPEN entry whose replies stopped (memory-DoS defense) | `started_at` |
+| `open_conversation_ttl_ms` | ms | 86_400_000 (24 hours) | Reclaim an OPEN entry by age (memory-DoS defense) | `started_at` |
 | `tombstone_ttl_ms` | ms | 86_400_000 (24 hours) | Delete CLOSED tombstones and release their IDs | `closed_at` |
 
 `tombstone_ttl_ms` is aligned with the wrapper's `CLOSED_TRACK_TTL_MS` (24 hours;
@@ -105,6 +105,7 @@ stateDiagram-v2
   [*] --> open: first message
   open --> half_closed: one owner side sends done=true
   half_closed --> closed: other side also sends done=true
+  half_closed --> closed: peer-done tool close after confirmed handoff
   open --> closed: hard limit exceeded
   half_closed --> closed: hard limit exceeded
   open --> closed: open_conversation_ttl_ms elapsed (GC, no escalation)
@@ -118,8 +119,8 @@ stateDiagram-v2
   other has not. Inject a dedicated “close proposal” rather than a normal reply
   directive: reply once with `done=true` to close, or use a normal response to
   continue (wrapper behavior below).
-- **closed (terminal)**: Both owner sides sent done=true, a hard limit was
-  exceeded, or `open_conversation_ttl_ms` elapsed (below). The server transitions
+- **closed (terminal)**: Mutual done, an authorized close, a room change that
+  splits the conversation, a hard limit, or GC can close the entry. The server transitions
   the entry to a tombstone (`status: closed`, `reason`, `closed_at`, participating
   agent set, `last_turn`) without deleting it. Later messages for the same
   `conversation_id` are neither relayed, stored, nor normally broadcast; reject
@@ -318,6 +319,34 @@ Therefore:
   while the wrapper alone guards reuse has no benefit; equal TTLs simplify the
   operational mental model. The effective guard remains the wrapper's
   24-hour TTL.
+
+## Agent conversation tools (issue #382)
+
+The [agent tools](https://github.com/sakuraiyuta/kaoiro/issues/382)
+are available on Claude Code, Codex, Antigravity, Grok and Muse
+when the wrapper server advertises the conversation tool RPCs.
+
+- `list_conversations({include_closed?: boolean})` returns the caller's
+  conversations, newest first with ID breaking ties. The default is open
+  only. Opt in to retained tombstones. Each row has `conversation_id`,
+  `participants` (sorted agent IDs), `turns` (count), `started_at`, `status`
+  and `last_turn_from` (last ordinary sender, nullable). Open rows add
+  `close_basis` (`peer_done` or null), an eligibility hint independent of
+  delivery. Closed rows add `close_reason`. The transport and model output
+  budgets can omit rows. An incomplete result has
+  `conversations_incomplete: true` and cannot establish absence.
+- `close_conversation({conversation_id, reason?: string})` asks the operator
+  every time. An optional reason is plain approval context, at most 256
+  UTF-8 bytes with no control characters. For an open two-party conversation,
+  the last accepted ordinary message must be a peer's `done=true` and
+  [every ordinary input must have confirmed handoff](delivery.md#close-handoff-evidence).
+  There is no age-based close. Existing GC handles expiration.
+- The tool returns `{status: "closed", conversation_id}` on confirmed
+  success. Both participants are targeted by the existing terminal
+  notice with reason `peer_closed`. The dashboard operator conversation
+  row shows that reason. A close consumes no message turn or tokens.
+  See [close errors](errors.md#conversation-tool-errors) for refusals and
+  outcomes that need a follow-up lookup.
 
 ## Related inter-agent topics
 

@@ -17,11 +17,13 @@ const cases = (["operator", "peer"] as const).flatMap(source =>
 it.each(cases)("fences $source delivery with $legacy through the built runner, CLI and native SDK", async ({ source, legacy }) => {
   requireBuiltRunner();
   const ceiling = legacy !== "ceiling-false";
+  const checkTicket = source === "peer" && legacy === "absent";
   const root = await mkdtemp(join(tmpdir(), "fuji560-claude-native-"));
   const trace: Array<{ event: string; revision?: number; text?: string }> = [];
   const requests: any[] = [];
   let held: ServerResponse | undefined;
   let toolsIssued = 0;
+  let ticketIssued = false;
   const provider = createServer(async (request, response) => {
     if (request.url === "/barrier") { held = response; trace.push({ event: "native_tool_wait" }); return; }
     const raw = await readRequestBody(request); if (raw === undefined) return;
@@ -36,8 +38,23 @@ it.each(cases)("fences $source delivery with $legacy through the built runner, C
     response.writeHead(200, { "content-type": "text/event-stream" });
     emit("message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant",
       model: payload.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } });
-    const issueTool = toolsIssued < 2;
-    if (issueTool) {
+    const folded = JSON.stringify(payload.messages).replace(/\\+"/g, '"');
+    const ticket = /"reply_ticket"\s*:\s*"([^"]+)"/.exec(folded)?.[1];
+    const basis = /"in_reply_to"\s*:\s*(\d+)/.exec(folded)?.[1];
+    const useTicket = checkTicket && toolsIssued === 2 && !ticketIssued && ticket && basis;
+    const issueTool = toolsIssued < 2 || useTicket;
+    if (useTicket) {
+      ticketIssued = true;
+      emit("content_block_start", { type: "content_block_start", index: 0, content_block: {
+        type: "tool_use", id: "tool_reply_ticket", name: "mcp__kaoiro__send_to_agent", input: {},
+      } });
+      emit("content_block_delta", { type: "content_block_delta", index: 0, delta: {
+        type: "input_json_delta", partial_json: JSON.stringify({
+          to: "peer-2", conversation_id: "native-cid-2", kind: "response",
+          body: "TICKET-USED", in_reply_to: Number(basis), reply_ticket: ticket,
+        }),
+      } });
+    } else if (issueTool) {
       toolsIssued++;
       const address = provider.address(); if (!address || typeof address === "string") throw new Error("No provider port");
       const script = `require('http').get('http://127.0.0.1:${address.port}/barrier',r=>r.resume())`;
@@ -152,6 +169,8 @@ const original=cp.spawn;cp.spawn=function(ex,args,options){
       await check(() => expect(output).toContain("instruction: OFF-NATIVE"));
     } else {
       await check(() => expect(wire.received.some(item => item.event === "delivery_stage" && item.payload.delivery_seq === 2 && item.payload.handoff === "fold_hook")).toBe(true));
+      expect(wire.received.some(item => item.event === "delivery_stage" &&
+        item.payload.delivery_seq === 2 && item.payload.stage === "included")).toBe(false);
       input(3, "OFF-NATIVE", "yield");
       await check(() => expect(claimCalls).toBe(1));
       await check(() => expect(wire.received.some(item => item.event === "delivery_stage" && item.payload.delivery_seq === 3 && item.payload.reason === "local_policy_disabled")).toBe(true));
@@ -171,6 +190,12 @@ const original=cp.spawn;cp.spawn=function(ex,args,options){
       expect(stages.filter(item => item.payload.stage === "submitted")).toHaveLength(1);
       expect(stages.find(item => item.payload.stage === "submitted")?.payload).toMatchObject({ mode: "normal", handoff: "prompt_hook" });
       expect(stages.filter(item => item.payload.yield_disposition)).toHaveLength(1);
+    }
+    if (checkTicket) {
+      await check(() => expect(wire.received.filter(item => item.event === "delivery_stage" &&
+        item.payload.delivery_seq === 2 && item.payload.stage === "included").map(
+        item => item.payload.evidence,
+      )).toEqual(["ticket_used"]));
     }
     console.log(JSON.stringify({ native_policy: { engine: "claude", source, legacy, credentialed_turns: 0, trace, accepted: accepted() } }));
   } finally {

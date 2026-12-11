@@ -95,6 +95,9 @@ immediate action is required, not imply imminent danger. The threshold remains
 the wrapper constant `CONTEXT_NOTICE_THRESHOLD_PERCENT`; config wiring is
 deferred until dogfooding.
 
+See [agent conversation tools](conversations.md#agent-conversation-tools-issue-382)
+for listing and closing conversations independently of session operations.
+
 #### `request_session_reset` (phase-28 C2)
 
 Operators can inspect recorded resets through **Session history** in the agent

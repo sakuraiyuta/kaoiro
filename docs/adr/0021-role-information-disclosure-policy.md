@@ -97,6 +97,10 @@ The six fields after `persona{...}` (`context`–`rate_limits`) were added in [#
 
 **F6-5 — Disclose `conversation` through the other `agent_id`, but do not disclose `conversation_id`.** The decided disclosure scope is “whether an active conversation exists + the list of other agent_ids” (#150 decision 4), and the identifier exceeds that scope. This is a decision not to disclose it because it is outside the scope; it is not a conclusion here about the confidentiality of conversation_id in [#17](https://github.com/sakuraiyuta/kaoiro/issues/17). Re-evaluating the trust boundary itself remains a future item in F6-6.
 
+The separately approved [agent conversation tool](../reference/inter-agent/conversations.md#agent-conversation-tools-issue-382)
+discloses conversation IDs to the authenticated participant. The peer
+directory continues to omit those IDs.
+
 **F6-6 — Basis for validity and re-evaluation (carried out in issue #187 phase 2).** This section originally concluded, on the basis that “kaoiro is currently a closed system under a single operator and peers are limited to agents started by the same person,” that the exposure risk of mutually visualising operating status was small and outweighed by the benefit of reducing operator intervention. It set the condition “re-evaluate when external inbound is introduced or when the trust boundary between agents is no longer per operator.”
 
 Phase A of [ADR-0050](0050-principal-model-and-graded-access-control.md) (identity + admin role, issues #187 / #188) begins to break part of this basis—the premise that agents are “started by the same person.” Principals are type-separated into user / agent (D1), and the user side has multiple roles including viewer. The Context of ADR-0050 itself states that “the decisions of this ADR precisely trigger that condition,” and the constraint section of issue #187 carries this forward. Therefore, do not add an exception to this section; actually re-evaluate it.

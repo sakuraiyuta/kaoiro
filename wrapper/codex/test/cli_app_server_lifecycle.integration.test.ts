@@ -50,7 +50,10 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
   const clock = watchdogClock();
   const home = await mkdtemp(join(tmpdir(), "fuji-348-cli-ia-"));
   const agentId = `cli-${randomUUID()}`, peer = "peer.agent";
-  const wire = await phoenixLoopback(() => ({ inter_agent_delivery_modes: "v1", inter_agent_delivery_incarnation: "inc-450" }), (event) => event === "directory_request"
+  const wire = await phoenixLoopback(() => ({
+    inter_agent_delivery_modes: "v1", inter_agent_delivery_incarnation: "inc-450",
+    inter_agent_reply_basis: "v1",
+  }), (event) => event === "directory_request"
     ? { agents: [{ agent_id: peer, persona: { id: "p", name: "Peer", sprite_set: "p" }, state: "waiting_input" }], users: [] }
     : { ingress_stamp: [1, 1] });
   const originalPush = wire.received.push.bind(wire.received);
@@ -62,7 +65,7 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
   let release!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
   const requests: Input[][] = [], toolOutputs: unknown[] = [], userTurns: string[] = [];
-  let toolIssued = false, held = false;
+  let toolIssued = false, held = false, ticketUsed = false;
   const respond = (response: ServerResponse, script?: string) => {
     const id = `response-${requests.length}`;
     const output = script === undefined
@@ -88,7 +91,19 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
       respond(response, `text(await tools.mcp__kaoiro__list_agents({})); text(await tools.mcp__kaoiro__send_to_agent({to:"${peer}",conversation_id:"c1",kind:"response",body:"WAITING",wait_for_response:true,timeout_ms:10000}));`);
     } else {
       if (text.includes("FIRST")) { held = true;await blocked; }
-      respond(response);
+      const output = JSON.stringify(toolOutputs).replace(/\\+"/g, '"');
+      const ticket = /"reply_ticket"\s*:\s*"([^"]+)"/.exec(output)?.[1];
+      const basis = /"in_reply_to"\s*:\s*(\d+)/.exec(output)?.[1];
+      if (!interrupt && !ticketUsed && ticket && basis) {
+        ticketUsed = true;
+        const input = {
+          to: peer, conversation_id: "c1", kind: "response", body: "TICKET-USED",
+          in_reply_to: Number(basis), reply_ticket: ticket,
+        };
+        respond(response, `text(await tools.mcp__kaoiro__send_to_agent(${JSON.stringify(input)}));`);
+      } else {
+        respond(response);
+      }
     }
   });
   await new Promise<void>(resolve => provider.listen(0, "127.0.0.1", resolve));
@@ -156,6 +171,21 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
     // Each host-dispatched delivery is submitted once, at the turn/start
     // response, and only then settled.
     const stageReports = () => wire.received.filter(e => e.event === "delivery_stage").map(e => e.payload);
+    if (!interrupt) {
+      await vi.waitFor(() => expect(stageReports().filter(r =>
+        r.delivery_seq === 5 && r.stage === "included",
+      )).toEqual([expect.objectContaining({ evidence: "ticket_used" })]));
+      const waiterStages = stageReports().filter(r => r.delivery_seq === 5);
+      expect(waiterStages.findIndex(r => r.stage === "included")).toBeGreaterThan(
+        waiterStages.findIndex(r => r.stage === "submitted" && r.handoff === "tool_result"),
+      );
+      expect(waiterStages).toContainEqual(expect.objectContaining({
+        stage: "submitted", handoff: "tool_result",
+      }));
+      expect(outbound().filter(e =>
+        (e.payload.payload as { body?: string }).body === "TICKET-USED",
+      )).toHaveLength(1);
+    }
     await vi.waitFor(() => expect(stageReports().filter(r => r.stage === "settled" && [1, 2, 3, 4].includes(r.delivery_seq as number))).toHaveLength(4));
     for (const seq of [1, 2, 3, 4]) {
       const forSeq = stageReports().filter(r => r.delivery_seq === seq);

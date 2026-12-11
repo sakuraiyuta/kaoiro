@@ -351,6 +351,8 @@ describe("kaoiro MCP server registration", () => {
       "read_status_line",
       "raise_action_needed",
       "withdraw_action_needed",
+      "list_conversations",
+      "close_conversation",
       "request_compact",
       "request_session_reset",
     ]);
@@ -385,6 +387,8 @@ describe("kaoiro MCP server registration", () => {
       "read_status_line",
       "raise_action_needed",
       "withdraw_action_needed",
+      "list_conversations",
+      "close_conversation",
     ]);
     expect(kaoiroToolDescriptors(interAgent()).map((d) => d.name)).toEqual(
       names,

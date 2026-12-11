@@ -946,4 +946,129 @@ defmodule KaoiroServer.ConversationStatesTest do
                ConversationStates.close_by_operator("no-such-cid", name)
     end
   end
+
+  @tag :issue_382
+  test "a restarted tracker does not attach an old receipt to a fresh accepted turn" do
+    name = start_tracker(:cs_close_restart)
+    cid = "reused"
+    slot = {"b", "a", 1}
+    old_identity = {"a", "old-incarnation", "old-generation", 1}
+    fresh_identity = {"a", "fresh-incarnation", "fresh-generation", 1}
+
+    assert {:ok, old_ref} =
+             ConversationStates.record_bound_delivery(
+               cid,
+               "b",
+               "a",
+               "done",
+               1,
+               true,
+               true,
+               :legacy,
+               name
+             )
+
+    :ok = ConversationStates.attach_delivery(cid, old_ref, slot, old_identity, name)
+
+    assert {:ok, _, %{^slot => ^old_identity}} =
+             ConversationStates.prepare_peer_close(cid, "a", name)
+
+    stop_supervised!(ConversationStates)
+    start_supervised!({ConversationStates, name: name})
+
+    assert {:ok, fresh_ref} =
+             ConversationStates.record_bound_delivery(
+               cid,
+               "b",
+               "a",
+               "done",
+               1,
+               true,
+               true,
+               :legacy,
+               name
+             )
+
+    refute fresh_ref == old_ref
+    :ok = ConversationStates.attach_delivery(cid, old_ref, slot, old_identity, name)
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             ConversationStates.prepare_peer_close(cid, "a", name)
+
+    :ok = ConversationStates.attach_delivery(cid, fresh_ref, slot, fresh_identity, name)
+
+    assert :ok =
+             ConversationStates.record_bound_message(
+               cid,
+               "a",
+               "b",
+               "notice",
+               2,
+               false,
+               false,
+               :notice,
+               name
+             )
+
+    assert {:ok, snapshot, %{^slot => ^fresh_identity}} =
+             ConversationStates.prepare_peer_close(cid, "a", name)
+
+    assert {:ok, ["a", "b"]} = ConversationStates.commit_peer_close(cid, "a", snapshot, name)
+
+    assert {:error, :conversation_closed} =
+             ConversationStates.commit_peer_close(cid, "a", snapshot, name)
+  end
+
+  @tag :issue_382
+  test "a pending earlier input blocks close even with an exact latest receipt" do
+    name = start_tracker(:cs_close_preissue)
+    cid = "held"
+    slot = {"b", "a", 2}
+
+    assert {:ok, ref} =
+             ConversationStates.record_bound_delivery(
+               cid,
+               "a",
+               "b",
+               "held",
+               1,
+               false,
+               true,
+               :legacy,
+               name
+             )
+
+    assert {:ok, ^ref} =
+             ConversationStates.record_bound_delivery(
+               cid,
+               "b",
+               "a",
+               "done",
+               2,
+               true,
+               false,
+               :legacy,
+               name
+             )
+
+    :ok =
+      ConversationStates.attach_delivery(cid, ref, slot, {"a", "current", "generation", 1}, name)
+
+    assert {:error, :conversation_delivery_unconfirmed} =
+             ConversationStates.prepare_peer_close(cid, "a", name)
+  end
+
+  @tag :issue_382
+  test "age and stale_turn do not grant close eligibility" do
+    {name, clock} = start_tracker_with_clock(:cs_close_age, open_conversation_ttl_ms: 10)
+    assert :ok = ConversationStates.record_message("c", "b", "a", "ongoing", 1, false, true, name)
+    advance_clock(clock, 11)
+
+    assert {:error, :stale_turn} =
+             ConversationStates.record_message("c", "b", "a", "old packet", 1, false, false, name)
+
+    assert {:error, :conversation_active} = ConversationStates.prepare_peer_close("c", "a", name)
+    sync_gc(Process.whereis(name))
+    assert {:error, :conversation_closed} = ConversationStates.prepare_peer_close("c", "a", name)
+  end
 end

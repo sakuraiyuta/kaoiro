@@ -7,6 +7,13 @@ export { ENGINE_ARTIFACTS } from "./engine-artifacts.js";
 export { askUserQuestionDescriptor } from "./ask_user_question.js";
 export { AGENT_MARKER_ENV, withAgentMarker } from "./agent_environment.js";
 export { mergeExtraModels } from "./catalog.js";
+export {
+  CLOSE_CONVERSATION_INPUT_SHAPE,
+  CLOSE_CONVERSATION_TOOL_FQN,
+  LIST_CONVERSATIONS_INPUT_SHAPE,
+  LIST_CONVERSATIONS_TOOL_FQN,
+  validateCloseConversationInput,
+} from "./conversation_tools.js";
 export type { EngineAdapter } from "./engine.js";
 export { mergePendingDisplayNameSync } from "./engine.js";
 export { HistoryReplayer } from "./history_replay.js";

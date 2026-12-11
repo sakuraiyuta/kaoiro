@@ -10291,4 +10291,252 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert entry.control.status == :pending
     end
   end
+
+  describe "participant conversation tools" do
+    setup do
+      suffix = System.unique_integer([:positive])
+      ids = for side <- ["a", "b", "c"], do: "test.conv-#{side}-#{suffix}"
+
+      peers =
+        Enum.map(ids, fn id ->
+          {reply, socket} =
+            join_wrapper_with_reply(id, "default", %{
+              "inter_agent_delivery_modes" => %{
+                "version" => "v1",
+                "early" => "fold",
+                "yield" => "none",
+                "stage_reports" => true
+              }
+            })
+
+          assert %{"conversation_tools" => "v1"} = reply
+          assert_reply push(socket, "envelope", envelope(id, "idle")), :ok
+          {id, socket, reply["inter_agent_delivery_incarnation"]}
+        end)
+
+      on_exit(fn -> Enum.each(ids, &DeliveryStates.delete/1) end)
+      [a, b, c] = peers
+      %{a: a, b: b, c: c, cid: "conversation-tool-#{suffix}"}
+    end
+
+    @tag :issue_382
+    test "scopes list and close and returns a single peer_closed tombstone", %{
+      a: {a_id, a_socket, _} = a,
+      b: {b_id, _b_socket, _} = b,
+      c: {_c_id, c_socket, _} = c,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, true)
+      send_for_close(a, c, cid <> "-other", 1, false)
+      assert {:ok, _} = ConversationStates.close_by_operator(cid <> "-other")
+
+      assert_reply push(a_socket, "conversation_list_request", %{"version" => "0"}), :ok, %{
+        "conversations" => [row]
+      }
+
+      assert row == %{
+               "conversation_id" => cid,
+               "participants" => [a_id, b_id],
+               "turns" => 1,
+               "status" => "open",
+               "started_at" => row["started_at"],
+               "last_turn_from" => b_id,
+               "close_basis" => "peer_done"
+             }
+
+      for foreign <- [cid, cid <> "-missing"] do
+        assert_reply close_request(c_socket, foreign), :error, %{reason: "not_participant"}
+      end
+
+      assert_reply close_request(a_socket, cid), :error, %{
+        reason: "conversation_delivery_unconfirmed"
+      }
+
+      report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+
+      assert_reply close_request(a_socket, cid), :ok, %{
+        "conversation_id" => ^cid,
+        "status" => "closed"
+      }
+
+      for id <- [a_id, b_id] do
+        assert_push "envelope", %{
+          "agent_id" => "server",
+          "payload" => %{
+            "conversation_id" => ^cid,
+            "to" => ^id,
+            "body" => "conversation closed: peer_closed"
+          }
+        }
+      end
+
+      assert_reply close_request(a_socket, cid), :error, %{reason: "conversation_closed"}
+      assert_reply close_request(c_socket, cid), :error, %{reason: "not_participant"}
+      refute_push "envelope", %{"agent_id" => "server", "payload" => %{"conversation_id" => ^cid}}
+
+      assert_reply push(a_socket, "conversation_list_request", %{
+                     "version" => "0",
+                     "include_closed" => true
+                   }),
+                   :ok,
+                   %{"conversations" => retained}
+
+      assert %{"close_reason" => "peer_closed", "last_turn_from" => ^b_id} =
+               Enum.find(retained, &(&1["conversation_id"] == cid))
+
+      refute Map.has_key?(Enum.find(retained, &(&1["conversation_id"] == cid)), "close_basis")
+
+      assert %{"close_reason" => "peer_closed"} =
+               Enum.find(ConversationStates.list_for_operator(), &(&1["conversation_id"] == cid))
+
+      for event <- ["conversation_close_request", "conversation_list_request"] do
+        assert_reply push(a_socket, event, %{"version" => "0", "agent_id" => b_id}), :error, %{
+          reason: "invalid_payload"
+        }
+      end
+    end
+
+    @tag :issue_382
+    test "latest ordinary sender and done bit still matter after handoff", %{
+      a: {_, socket, _} = a,
+      b: b,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, true)
+      send_for_close(a, b, cid, 2, false)
+      report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+      report_close_stage(b, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+      assert_reply close_request(socket, cid), :error, %{reason: "conversation_active"}
+
+      send_for_close(b, a, cid, 3, false)
+      report_close_stage(a, 2, %{"stage" => "submitted", "handoff" => "fold_hook"})
+      assert_reply close_request(socket, cid), :error, %{reason: "conversation_active"}
+    end
+
+    @tag :issue_382
+    test "every exact delivery needs positive evidence and close refuses revoked owners", %{
+      a: {id, socket, _} = a,
+      b: b,
+      cid: cid
+    } do
+      send_for_close(a, b, cid, 1, false)
+      send_for_close(b, a, cid, 2, true)
+      report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "turn_start_accepted"})
+
+      for handoff <- ["turn_steer_accepted", "exec_input_written", "tool_result"] do
+        report_close_stage(b, 1, %{"stage" => "submitted", "handoff" => handoff})
+
+        assert_reply close_request(socket, cid), :error, %{
+          reason: "conversation_delivery_unconfirmed"
+        }
+      end
+
+      report_close_stage(b, 1, %{"stage" => "included", "evidence" => "ticket_used"})
+      assert :ok = TokenDenylist.revoke(id)
+      on_exit(fn -> TokenDenylist.restore(id) end)
+      assert_reply close_request(socket, cid), :error, %{reason: "stale_channel"}
+      assert %{status: :open} = ConversationStates.get(cid)
+      assert :ok = TokenDenylist.restore(id)
+      assert_reply close_request(socket, cid), :ok, %{"status" => "closed"}
+    end
+
+    @tag :issue_382
+    test "proof timeout refuses and tracker admission invalidates an in-flight snapshot", %{
+      a: {a_id, socket, _} = a,
+      b: {b_id, _, _} = b,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, true)
+      report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+      :ok = :sys.suspend(DeliveryStates)
+
+      try do
+        assert_reply close_request(socket, cid),
+                     :error,
+                     %{reason: "conversation_delivery_unconfirmed"},
+                     1500
+
+        assert %{status: :open} = ConversationStates.get(cid)
+        :ok = :sys.resume(DeliveryStates)
+        _ = DeliveryStates.all()
+        :ok = :sys.suspend(DeliveryStates)
+
+        pending = close_request(socket, cid)
+
+        assert wait_for_work_call(DeliveryStates, fn
+                 {:confirm_conversation_handoffs, _, ^cid, _} -> true
+                 _ -> false
+               end)
+
+        assert :ok =
+                 ConversationStates.record_message(cid, b_id, a_id, "new done", 2, true, false)
+
+        :ok = :sys.resume(DeliveryStates)
+        assert_reply pending, :error, %{reason: "conversation_changed"}
+        assert %{status: :open} = ConversationStates.get(cid)
+      after
+        :sys.resume(DeliveryStates)
+      end
+    end
+
+    @tag :issue_382
+    test "checks the caller again after a pending evidence read", %{
+      a: {id, socket, _} = a,
+      b: b,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, true)
+      report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
+      :ok = :sys.suspend(DeliveryStates)
+      on_exit(fn -> TokenDenylist.restore(id) end)
+
+      try do
+        pending = close_request(socket, cid)
+
+        assert wait_for_work_call(DeliveryStates, fn
+                 {:confirm_conversation_handoffs, _, ^cid, _} -> true
+                 _ -> false
+               end)
+
+        assert :ok = TokenDenylist.revoke(id)
+        :ok = :sys.resume(DeliveryStates)
+        assert_reply pending, :error, %{reason: "stale_channel"}
+        assert %{status: :open} = ConversationStates.get(cid)
+      after
+        :sys.resume(DeliveryStates)
+      end
+    end
+
+    defp close_request(socket, cid),
+      do:
+        push(socket, "conversation_close_request", %{"version" => "0", "conversation_id" => cid})
+
+    defp send_for_close({from, socket, _}, {to, _, _}, cid, turn, done?) do
+      assert_reply push(
+                     socket,
+                     "envelope",
+                     inter_envelope(from, to,
+                       cid: cid,
+                       turn: turn,
+                       meta: %{"done" => done?, "propose_next" => ""}
+                     )
+                   ),
+                   :ok
+    end
+
+    defp report_close_stage({id, socket, incarnation}, seq, stage) do
+      assert_reply push(
+                     socket,
+                     "delivery_stage",
+                     Map.merge(stage, %{
+                       "version" => "0",
+                       "incarnation" => incarnation,
+                       "generation" => id,
+                       "delivery_seq" => seq,
+                       "at" => DateTime.utc_now() |> DateTime.to_iso8601()
+                     })
+                   ),
+                   :ok
+    end
+  end
 end
