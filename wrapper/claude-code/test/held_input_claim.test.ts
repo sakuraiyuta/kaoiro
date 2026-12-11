@@ -104,6 +104,15 @@ describe("claimHeld (issue #971)", () => {
     expect(claim.notClaimable).toEqual({ already_handed_to_engine: 1 });
   });
 
+  it("still takes a peer's other conversations behind its started batch", () => {
+    const c = coordinator();
+    c.receive(inbound("a", "active", 1), "reply-owed");     // T1
+    c.receive(inbound("b", "x", 1), "reply-owed");          // T2
+    c.receive(inbound("b", "y", 1), "reply-owed");          // pending behind T2
+    c.prepareInput("T2");                                   // T2 started
+    expect(bodies(c.claimHeld("T1", all).items)).toEqual(["b:y:1"]);
+  });
+
   it("drops input that became terminal at commit and keeps it queued on rollback", () => {
     const dropped: InterAgentBatchItem[] = [];
     let closed = false;
