@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-08
+last_updated: 2026-12-12
 related: [protocol, antigravity-adapter]
 ---
 
@@ -168,11 +168,21 @@ stdout.
   A prompt still queued behind an earlier write at the pre-ACK bound was
   never attempted: it settles unread, without `receipt_unknown`, and a
   captured permission switch fails with `restart_failed`.
-- An input refused before its prompt was written
-  (`antigravity_unsupported_permission_cell`,
-  `antigravity_mcp_name_taken`, `antigravity_customization_unavailable`,
-  `antigravity_mode_unavailable`) is never acknowledged; its deliveries go to delivery retirement, as on a
-  permission sync timeout, so later ACKs are not held behind it.
+- An input that ends before its prompt write begins is never acknowledged
+  and is reported as undispatched: a start failure of any kind (the
+  start-failure details below), an operator `interrupt`, a connection that
+  closed before the line was written, or a `pre_ack` expiry for a prompt
+  still queued behind an earlier write. Its `delivery` is still `pending`,
+  and the process's input is closed before the report, so no byte of the
+  prompt is written afterwards. Its exact batch goes to delivery retirement,
+  as on a permission sync timeout, so later ACKs are not held behind it.
+  Only envelopes admitted under the delivery identity the ledger still serves
+  are retired; an envelope from another incarnation, an uncaptured one, or
+  one admitted before any join status was observed is not, and takes the
+  wrapper's notice. Without skip-v1, or with no envelope admitted, the
+  wrapper sends its one classified notice instead, for every such input.
+  An input ended by `close` or `fail_stop`, and a rejected `send`, are not
+  retired by this rule; shutdown handling owns them.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
 
@@ -209,6 +219,16 @@ among them gives `antigravity_auth_required`, any other JSON-RPC error keeps
 the detail and gives `api_error`. Every other detail goes through the shared
 classifier: `api_error`, unless the text names a rate limit or a context
 overflow ([peer error codes](../inter-agent/errors.md)).
+
+Those are the wrapper's notices. An input that ended before its prompt write
+began (see [delivery acknowledgement](#delivery-acknowledgement)) is retired
+instead whenever skip-v1 is negotiated, and its sender gets the server's
+retirement notice rather than the wrapper's classified error: one `inform`
+(turn number 0, error code `interrupted`) per newly retired delivery that
+still has a retained descriptor, sent by a one-second flush while the sender
+is connected. A delivery the server already skipped or resolved produces none,
+and nothing promises immediate arrival. The wrapper's own notice is per
+still-unanswered conversation ID.
 
 | Start-failure detail | Cause |
 |---|---|
@@ -247,8 +267,11 @@ and writes no record.
 | `pre_ack` | The pre-ACK bound | As `close` | As `close`, for a prompt queued behind an earlier write |
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |
 
+- An input stopped by `interrupt` or `pre_ack` before its write began is
+  retired, like any input that ends before its write
+  ([delivery acknowledgement](#delivery-acknowledgement)).
 - Before its write begins, a prompt already handed to the ACP client never
-  reaches `agy` once its input stops: the process's stdin is closed before
+  reaches `agy` once its input stops, or once its response settles it: the process's stdin is closed before
   the input settles, so a queued line cannot follow an earlier write that
   completes later. A prompt whose write began is not affected.
 - Only the first route of an input sends `session/cancel` and arms a

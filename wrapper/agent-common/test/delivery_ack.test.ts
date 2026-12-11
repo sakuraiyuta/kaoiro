@@ -256,3 +256,61 @@ describe("DeliveryAcknowledger (issue #237)", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("DeliveryAcknowledgement.admitsRetirement (issue #1469)", () => {
+  type Identity = { incarnation: string; generation: string } | null;
+  function setup(initial: Identity) {
+    let identity = initial;
+    const runtime = createDeliveryAcknowledgementRuntime(() => {}, { deliverySequencesForTurn: () => [] }, () => identity);
+    const status = runtime.withServerLinkOptions({});
+    return {
+      runtime,
+      join: (next: Identity) => { identity = next; status.onInterAgentDeliveryStatus({ acked_seq: 0 }); },
+      disconnect: () => { identity = null; },
+    };
+  }
+  const envelope = (seq: number) => ({ delivery_seq: seq }) as unknown as Envelope;
+  const i1 = { incarnation: "i1", generation: "g" };
+  const i2 = { incarnation: "i2", generation: "g" };
+
+  it("admits an envelope captured under the identity the ledger serves, also while disconnected", () => {
+    const { runtime, join, disconnect } = setup(i1);
+    join(i1);
+    const admitted = envelope(1);
+    runtime.captureDelivery(admitted);
+    expect(runtime.admitsRetirement(admitted)).toBe(true);
+    disconnect();
+    expect(runtime.admitsRetirement(admitted)).toBe(true);
+  });
+
+  it("refuses an envelope from another incarnation, with the link up or down", () => {
+    const { runtime, join, disconnect } = setup(i1);
+    join(i1);
+    const old = envelope(1);
+    runtime.captureDelivery(old);
+    join(i2);
+    const fresh = envelope(1);
+    runtime.captureDelivery(fresh);
+    expect(runtime.admitsRetirement(old)).toBe(false);
+    expect(runtime.admitsRetirement(fresh)).toBe(true);
+    // Replaced before the disconnect: the old identity stays refused.
+    disconnect();
+    expect(runtime.admitsRetirement(old)).toBe(false);
+    expect(runtime.admitsRetirement(fresh)).toBe(true);
+  });
+
+  it("fails closed for an uncaptured envelope and before any join status", () => {
+    const { runtime, join } = setup(i1);
+    const early = envelope(1);
+    runtime.captureDelivery(early);
+    expect(runtime.admitsRetirement(early)).toBe(false);
+    join(i1);
+    expect(runtime.admitsRetirement(early)).toBe(true);
+    expect(runtime.admitsRetirement(envelope(2))).toBe(false);
+  });
+
+  it("admits everything when the runtime has no identity source", () => {
+    const runtime = createDeliveryAcknowledgementRuntime(() => {}, { deliverySequencesForTurn: () => [] });
+    expect(runtime.admitsRetirement(envelope(1))).toBe(true);
+  });
+});

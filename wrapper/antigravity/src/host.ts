@@ -86,8 +86,6 @@ const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
 const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
 const MCP_NAME_TAKEN = "antigravity_mcp_name_taken";
-/** Refusals of issue 1461 that end an input before its prompt is written. */
-const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE, MCP_NAME_TAKEN]);
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
 
@@ -249,7 +247,7 @@ export interface AntigravityHostOptions {
     /** True when `agy` answered the prompt (any stop reason), not when the
      *  turn succeeded. */
     terminal: boolean;
-    /** A refusal before the prompt was written: the input's deliveries were
+    /** The input ended before its prompt write began: its deliveries were
      *  never acknowledged and go to retirement. */
     undispatched?: true;
   }) => void;
@@ -1102,6 +1100,9 @@ export class AntigravityHost implements EngineAdapter {
       active.settle = (settlement) => {
         if (active.resolved) return;
         active.resolved = true;
+        // Same synchronous block as `resolved`: a write that starts later is
+        // ignored by `promptAttempted`, so it must have nothing to write to.
+        this.#fenceUnwritten(active);
         resolve(settlement);
       };
       active.preAckTimer = this.#setTimer(() => {
@@ -1121,6 +1122,13 @@ export class AntigravityHost implements EngineAdapter {
         },
       );
     });
+  }
+
+  /** Closes the process's input while the prompt's write has not begun, so a
+   *  write still queued behind an earlier one can never reach `agy` after the
+   *  input is reported as undispatched. A begun write is not touched. */
+  #fenceUnwritten(active: Active): void {
+    if (active.delivery === "pending") this.#closeHandedPrompt(active);
   }
 
   /** A failed write was already recorded as attempted when it began. */
@@ -1407,6 +1415,8 @@ export class AntigravityHost implements EngineAdapter {
 
   /** Decides the input's one outcome (design L2) and publishes it. */
   #finish(active: Active, settlement: Settlement): void {
+    // Before anything is reported: also covers a hand-off that threw.
+    this.#fenceUnwritten(active);
     active.owner.abort(new Stopped());
     active.resolved = true;
     if (active.preAckTimer !== null) this.#clearTimer(active.preAckTimer);
@@ -1421,9 +1431,10 @@ export class AntigravityHost implements EngineAdapter {
     if (tampered) this.#systemLog(`antigravity: the customization tree changed during the turn: ${tree.hooksPath}`);
     this.#permissionWithoutEvidence(active, settlement);
     const outcome = this.#outcome(active, settlement, tampered);
-    // P was never dispatched: a start failure settles before the prompt is
-    // written. This holds whichever error the input shows.
-    const undispatched = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail);
+    // P's write never began, whichever error the input shows: `delivery`
+    // leaves "pending" before the write, and #fenceUnwritten stops a write
+    // that was still queued.
+    const undispatched = active.delivery === "pending" && (outcome.kind === "error" || outcome.kind === "interrupted");
     if (this.#active === active) this.#active = null;
     this.#publish(active, outcome, undispatched);
   }

@@ -29,6 +29,19 @@ describe("delivery recovery", () => {
     recovery.dispose();
   });
 
+  it("requests a retirement queued while disconnected when the same ledger rejoins", () => {
+    const { recovery, request } = setup();
+    recovery.join(true, status(0, 0));
+    recovery.receive(envelope(1));
+    recovery.observe(status(1, 0));
+    recovery.disconnected();
+    expect(recovery.retire([envelope(1)])).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    recovery.join(true, status(1, 0));
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ missing_ranges: [[1, 1]], reason: "interrupted" }));
+    recovery.dispose();
+  });
+
   it("finds an interior loss after the join cutoff without retiring a received queued turn", async () => {
     const { recovery, request } = setup();
     recovery.join(true, status(67, 67));

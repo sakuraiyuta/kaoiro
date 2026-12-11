@@ -137,8 +137,15 @@ export class DeliveryAcknowledgement {
     this.#send(advanced);
   };
 
+  /** Whether `envelope` was admitted under the identity the ledger still
+   * serves. A retirement matches a bare sequence number, so it must not reach
+   * an envelope from another sequence space; false also fails closed for an
+   * uncaptured envelope and while no join status has been observed. */
+  readonly admitsRetirement = (envelope: Envelope): boolean =>
+    this.#identityAllows(envelope).allowed;
+
   /** Actual SDK turn start is the confirmation point for injected batches. */
-  readonly acknowledgeTurnStart = (turnToken: string, turns: DeliveryTurnSource): void => {
+  readonly acknowledgeTurnStart =(turnToken: string, turns: DeliveryTurnSource): void => {
     if (turns.deliveryEnvelopesForTurn !== undefined) {
       for (const envelope of turns.deliveryEnvelopesForTurn(turnToken)) {
         this.acknowledgeEnvelope(envelope);
@@ -249,6 +256,7 @@ export function createDeliveryAcknowledgementWiring(
 export interface DeliveryAcknowledgementRuntime {
   acknowledgeDelivery(envelope: Envelope): void;
   captureDelivery(envelope: Envelope): void;
+  admitsRetirement(envelope: Envelope): boolean;
   withServerLinkOptions<TOptions extends object>(
     options: TOptions,
   ): TOptions & {
@@ -279,6 +287,7 @@ export function createDeliveryAcknowledgementRuntime(
   return {
     acknowledgeDelivery: acknowledgement.acknowledgeEnvelope,
     captureDelivery: acknowledgement.captureEnvelope,
+    admitsRetirement: acknowledgement.admitsRetirement,
     withServerLinkOptions: (options) => ({
       ...options,
       onInterAgentDeliveryStatus: (status: { acked_seq: number } | null) =>
