@@ -231,13 +231,17 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     assert_reply move, :ok, %{"closed_count" => 1}
     assert_reply close, :error, %{reason: "conversation_closed"}
 
-    for recipient <- [a, b] do
-      assert_push "envelope", %{
-        "agent_id" => "server",
-        "payload" => %{
-          "conversation_id" => ^cid,
-          "to" => ^recipient,
-          "body" => "conversation closed: room_changed"
+    for recipient <- [a, b], topic <- ["wrapper:" <> recipient, "agents:lobby"] do
+      assert_receive %Phoenix.Socket.Message{
+        topic: ^topic,
+        event: "envelope",
+        payload: %{
+          "agent_id" => "server",
+          "payload" => %{
+            "conversation_id" => ^cid,
+            "to" => ^recipient,
+            "body" => "conversation closed: room_changed"
+          }
         }
       }
     end
