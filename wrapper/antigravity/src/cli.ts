@@ -409,7 +409,21 @@ export async function runAntigravityCli(
     interAgentTurns,
     deliveryIdentity,
   );
-  const buildInfo = loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
+  /** Retires the exact batch of an input that ended before its prompt write
+   *  began. `taken`: the recovery ledger owns the retirement (also when the
+   *  push is pending or a reply is lost); `empty`: the batch was already
+   *  resolved elsewhere; `unavailable`: no skip-v1, or no envelope admitted
+   *  under the identity the ledger serves, so the wrapper's own notice must
+   *  tell the sender. Only admitted envelopes are retired: the ledger matches
+   *  a bare sequence number and may since have been replaced. */
+  const retireUndispatched = (turnToken: string): "taken" | "empty" | "unavailable" => {
+    const envelopes = interAgentTurns.deliveryEnvelopesForTurn(turnToken);
+    if (envelopes.length === 0) return "empty";
+    const admitted = envelopes.filter(envelope => deliveryAcknowledgementRuntime.admitsRetirement(envelope));
+    if (admitted.length === 0) return "unavailable";
+    return link?.retireInterAgentDeliveries?.(admitted) === true ? "taken" : "unavailable";
+  };
+  const buildInfo =loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
   link = createServerLink(config.server_url, config.agent_id, deliveryAcknowledgementRuntime.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
     noticeAttribution: "v1",
     personaId: config.persona.id,
@@ -588,13 +602,24 @@ export async function runAntigravityCli(
           : {}),
       });
       // Never acknowledged, so dropping the batch would leave a hole in the
-      // contiguous ACK; retirement accounts for it instead.
-      if (error?.reason === "permission_sync_timeout" || undispatched === true) {
+      // contiguous ACK; retirement accounts for it instead. One owner per
+      // input: the permission-sync helper, or the recovery ledger for an
+      // undispatched input. An undispatched input whose retirement is
+      // unavailable keeps its injection and takes the ordinary notice below.
+      let retired = false;
+      if (error?.reason === "permission_sync_timeout") {
         retirePermissionSyncInput({
           envelopes: interAgentTurns.deliveryEnvelopesForTurn(turnToken),
           retire: envelopes => link?.retireInterAgentDeliveries(envelopes),
           clearInjection: () => { interAgent.resolveTurnEnd(turnToken, conversationIds); },
         });
+        retired = true;
+      } else if (undispatched === true && retireUndispatched(turnToken) !== "unavailable") {
+        // No error: this only clears the injection, so no wrapper notice.
+        interAgent.resolveTurnEnd(turnToken, conversationIds);
+        retired = true;
+      }
+      if (retired) {
         const settled = interAgentTurns.settle(turnToken);
         if (settled !== undefined && !watchdogFailStopped) interAgentTurns.dispatchNextForPeer(settled.peer);
         return;

@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
@@ -565,7 +565,7 @@ it("retires a sync-failed batch without ACK or peer notice and resumes ACKs at t
 
 /** The production default CLI and host over a fake agy executable, with a
  *  stand-in server link that records ACKs, retirements and results. */
-async function defaultCli(env: Record<string, string> = {}) {
+async function defaultCli(env: Record<string, string> = {}, holdRetirement = false) {
   const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-cli-cells-"));
   const record = join(root, "argv.jsonl");
   const executable = writeFakeAgy(root, { record, env });
@@ -607,8 +607,9 @@ async function defaultCli(env: Record<string, string> = {}) {
         acknowledgeInterAgentDelivery: (sequence: number) => acks.push(sequence),
         retireInterAgentDeliveries: (items: Envelope[]) => {
           for (const item of items) retired.push((item as unknown as { delivery_seq: number }).delivery_seq);
-          // The server accounts for a retired delivery as settled.
-          options.onInterAgentDeliveryStatus({ issued_seq: retired.at(-1), acked_seq: retired.at(-1) });
+          // The server accounts for a retired delivery as settled, unless the
+          // test holds its reply.
+          if (!holdRetirement) options.onInterAgentDeliveryStatus({ issued_seq: retired.at(-1), acked_seq: retired.at(-1) });
           return true;
         },
         send: (envelope: Envelope) => {
@@ -718,3 +719,34 @@ it.each([
     await cli.close();
   }
 });
+
+it("retires the exact sequence of an older start failure, and a later input's ACK waits for the confirmed skip", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "kaoiro-agy-1469-"));
+  const promptLog = join(scratch, "prompts.jsonl");
+  const prompts = (): number => (existsSync(promptLog) ? readFileSync(promptLog, "utf8").trim().split("\n").filter(Boolean).length : 0);
+  // The first child answers initialize with "Authentication required", the
+  // second one starts normally: one failure, then a healthy input.
+  const cli = await defaultCli({ FAKE_AGY_FAIL_INIT_ONCE: join(scratch, "failed-once"), FAKE_AGY_PROMPT_LOG: promptLog }, true);
+  try {
+    await cli.options().onInterAgentMessage(inbound(1, 1));
+    await vi.waitFor(() => expect(cli.retired).toEqual([1]), { timeout: 10_000 });
+    expect(prompts()).toBe(0);
+    expect(cli.notices).toEqual([]);
+    // An unrelated delivery runs on a healthy child and reaches its ACK point.
+    await cli.options().onInterAgentMessage(inbound(2, 1));
+    await vi.waitFor(() => expect(prompts()).toBe(1), { timeout: 10_000 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Only the failed input's sequence was retired, and its reply is held:
+    // the later sequence is not acknowledged past the unresolved one.
+    expect(cli.retired).toEqual([1]);
+    expect(cli.acks).toEqual([]);
+    // The server confirms the exact skip: the held ACK is released.
+    cli.options().onInterAgentDeliveryStatus({ issued_seq: 2, acked_seq: 0, skipped_ranges: [[1, 1]] });
+    await vi.waitFor(() => expect(cli.acks).toEqual([2]));
+    expect(cli.retired).toEqual([1]);
+    expect(cli.notices).toEqual([]);
+  } finally {
+    await cli.close();
+    rmSync(scratch, { force: true, recursive: true });
+  }
+}, 20_000);

@@ -26,9 +26,11 @@
 // FAKE_AGY_NEW_LOG (append each session/new `_meta` as one JSON line),
 // FAKE_AGY_IGNORE_CANCEL=1 (leave session/cancel unanswered),
 // FAKE_AGY_REJECT_MODES (comma-separated mode IDs that session/set_mode refuses),
-// FAKE_AGY_TAMPER_ON_MODE=1 (session/set_mode first rewrites each --add-dir hooks.json).
+// FAKE_AGY_TAMPER_ON_MODE=1 (session/set_mode first rewrites each --add-dir hooks.json),
+// FAKE_AGY_FAIL_INIT_ONCE=<marker path> (the first `initialize` of any process answers
+// "Authentication required" and creates the marker; later ones succeed).
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -219,6 +221,11 @@ function acp() {
       }
       switch (message.method) {
         case "initialize":
+          if (process.env.FAKE_AGY_FAIL_INIT_ONCE && !existsSync(process.env.FAKE_AGY_FAIL_INIT_ONCE)) {
+            writeFileSync(process.env.FAKE_AGY_FAIL_INIT_ONCE, "1");
+            send({ id: message.id, error: { code: -32000, message: "Authentication required" } });
+            break;
+          }
           send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
           break;
         case "session/new":

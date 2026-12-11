@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-08
+last_updated: 2026-12-12
 related: [protocol, antigravity-adapter]
 ---
 
@@ -101,9 +101,9 @@ A refused cell never runs:
   control is still the revision-0 baseline for that cell. Without a
   submission nothing is reported. The input's inter-agent deliveries were
   never acknowledged, so they go to delivery retirement, as on a permission
-  sync timeout, and later deliveries are acknowledged as usual; so do those
-  of an input whose mode `agy` refuses or whose customization tree cannot
-  be made ([start failures](antigravity-events.md#turn-outcome)).
+  sync timeout, and later deliveries are acknowledged as usual; so are those
+  of every input that ends before its prompt write begins
+  ([delivery acknowledgement](antigravity-events.md#delivery-acknowledgement)).
 - **Clearing.** Only a supported selection with a higher revision replaces a
   staged refusal. An over-ceiling rejection keeps it.
 

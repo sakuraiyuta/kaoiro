@@ -1,5 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InterAgentTool, classifyInterAgentError, type Envelope, type WhoamiSnapshot, type WrapperConfig } from "@kaoiro/agent-common";
@@ -34,7 +35,7 @@ interface Recorded {
   states: Envelope[];
   logs: Envelope[];
   acks: string[];
-  ends: { turnToken: string; error?: { reason?: string; detail?: string }; cancellation?: unknown; terminal: boolean }[];
+  ends: { turnToken: string; error?: { reason?: string; detail?: string }; cancellation?: unknown; terminal: boolean; undispatched?: true }[];
   rejected: { turnToken?: string; reason: string }[];
   outOfTurn: { eventKind: string; callId?: string }[];
   progress: string[];
@@ -399,9 +400,9 @@ describe("AntigravityHost over ACP: the Stop answer (L10)", () => {
     await r.test.host.send("one", undefined, undefined, "t1");
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error!.detail).toBe("antigravity_hooks_refused:foreign_stop_hook:/elsewhere/.agents/hooks.json");
-    // Only the refusals of the cell, the tree and the mode are retired; this
-    // start failure keeps its notice (tracked apart).
-    expect(r.ends[0]).not.toHaveProperty("undispatched");
+    // Every input that ends before its prompt write begins is retired, a
+    // refused hook list included (issue #1469).
+    expect(r.ends[0]).toMatchObject({ turnToken: "t1", undispatched: true });
     expect(r.test.agys).toHaveLength(0);
     r.test.extraHookGroups.length = 0;
     r.test.extraHookGroups.push({ name: "off", enabled: false, source: "/elsewhere/.agents/hooks.json", actions: [{ event: "Stop", type: "command", command: "x", timeout_seconds: 30 }] });
@@ -491,6 +492,7 @@ describe("AntigravityHost over ACP: delivery ACK (L7)", () => {
     expect(agy.count("session/prompt")).toBe(0);
     expect(r.acks).toEqual([]);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed" });
+    expect(r.ends[0]).toMatchObject({ undispatched: true });
   });
 
   it("a control update is not a confirmation; a callback that never returns hits the pre-ACK bound", async () => {
@@ -502,6 +504,7 @@ describe("AntigravityHost over ACP: delivery ACK (L7)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.acks).toEqual([]);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed", reason: "receipt_unknown" });
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(r.test.signals.some((s) => s.pid === agy.pid && s.signal === "SIGTERM")).toBe(true);
   });
 
@@ -514,6 +517,7 @@ describe("AntigravityHost over ACP: delivery ACK (L7)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.acks).toEqual([]);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed", reason: "receipt_unknown" });
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(agy.count("session/prompt")).toBe(1);
   });
 
@@ -526,6 +530,7 @@ describe("AntigravityHost over ACP: delivery ACK (L7)", () => {
     await waitFor(() => r.ends.length === 1);
     expect(r.acks).toEqual([]);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed", reason: "receipt_unknown" });
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
   });
 
   it("close with the callback pending settles once without an ACK; a late callback changes nothing", async () => {
@@ -1365,6 +1370,7 @@ describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
     r.test.host.requestInterruptForTurn("t1", { kind: "tool_timeout", stepIndex: 1, toolName: "run_command", elapsedMs: 1, toolTimeoutMs: 1 });
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_delivery_unconfirmed", reason: "receipt_unknown" });
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
   });
 
   it("(5) over (6): the tool deadline outranks a process error", async () => {
@@ -1430,6 +1436,9 @@ describe("AntigravityHost over ACP: failures that are not terminal (L2)", () => 
       if (failure === "closed") (await prompted(r, 1)).exit(1);
       await waitFor(() => r.ends.length === 1);
       expect(r.ends[0]!.error).toBeDefined();
+      // The prompt's own write began in the "closed" and "pre_ack" cases.
+      if (failure === "start") expect(r.ends[0]).toMatchObject({ undispatched: true });
+      else expect(r.ends[0]).not.toHaveProperty("undispatched");
       const next = await prompted(r, 2);
       next.respond("end_turn");
       await waitFor(() => r.ends.length === 2);
@@ -1448,6 +1457,7 @@ describe("AntigravityHost over ACP: failures that are not terminal (L2)", () => 
     await waitFor(() => r.ends.length === 1);
     expect(r.rejected).toEqual([{ turnToken: "t2", reason: "closed" }]);
     expect(r.ends[0]).toMatchObject({ turnToken: "t1", terminal: false });
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(r.test.agys[0]!.count("session/prompt")).toBe(0);
   });
 });
@@ -1578,6 +1588,7 @@ describe("AntigravityHost over ACP: the window opens at the prompt write (C1)", 
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toBeUndefined();
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
   });
 
   it("activity before the prompt write begins is out of turn: no ACK and no projection; an ask is cancelled and a Stop answered stop", async () => {
@@ -1611,7 +1622,7 @@ describe("AntigravityHost over ACP: the window opens at the prompt write (C1)", 
     await r.test.host.send("two", undefined, undefined, "t2");
     await r.test.host.interrupt();
     await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
-    expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" } });
+    expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { reason: "interrupted" }, undispatched: true });
     expect(atEnd[0]).toEqual({ destroyed: true, alive: true });
     agy.releaseWrite();
     await tick();
@@ -1697,6 +1708,7 @@ describe("AntigravityHost over ACP: the pre-ACK bound by write state (ruling of 
     await clock.advance(1_800_000);
     await waitFor(() => r.ends.length === 1);
     expect(r.ends[0]!.error).toEqual({ detail: UNCONFIRMED });
+    expect(r.ends[0]).toMatchObject({ undispatched: true });
     expect(r.acks).toEqual([]);
     expect(control()).toMatchObject({ revision: 3, status: "failed", reason: "restart_failed" });
     expect(agy.stdin.destroyed).toBe(true);
@@ -2003,6 +2015,7 @@ describe("AntigravityHost over ACP: start ownership (C2, C3)", () => {
     agy.message("x");
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]).not.toHaveProperty("undispatched");
     expect(r.acks).toEqual(["t1"]);
   });
 });
@@ -2176,5 +2189,117 @@ describe("AntigravityHost self view through whoami (issue #222 A1)", () => {
     expect(self).not.toHaveProperty("network_access");
     expect(self).not.toHaveProperty("session_capabilities");
     expect(self).not.toHaveProperty("models");
+  });
+});
+
+describe("AntigravityHost over ACP: an input that ends before its prompt write begins is undispatched (issue #1469)", () => {
+  const authRequired = { code: -32000, message: "Authentication required" };
+  const recovery = { accept: () => true, confirm: () => true, observe: () => true, refuseLaunch: () => {}, failure: undefined };
+
+  /** Each older start failure, one injection per row of the design's table. */
+  const older: [string, () => Recorded, string][] = [
+    ["row 11: authentication required", () => {
+      const r = setup();
+      r.test.onSpawn = (agy) => { agy.failRequest.set("initialize", authRequired); };
+      return r;
+    }, "antigravity_auth_required"],
+    ["row 12: another JSON-RPC error", () => {
+      const r = setup();
+      r.test.onSpawn = (agy) => { agy.failRequest.set("initialize", { code: -32000, message: "upstream failed" }); };
+      return r;
+    }, "antigravity_api_error: upstream failed"],
+    ["row 13: resume refused", () => {
+      const r = setup({}, { resumeSessionId: "stored", recovery });
+      r.test.onSpawn = (agy) => { agy.rejectResume = true; };
+      return r;
+    }, "antigravity_resume_failed"],
+    ["row 13: resume echoed another session", () => {
+      const r = setup({}, { resumeSessionId: "stored", recovery });
+      r.test.onSpawn = (agy) => { agy.resumeEcho = "another"; };
+      return r;
+    }, "antigravity_resume_echoed_another_session"],
+    ["row 14: model not applied", () => setup({ model: "gone-model" }), "antigravity_model_not_applied:gone-model"],
+    ["row 15: MCP server not listed", () => {
+      const r = setup({}, { mcpReadyTimeoutMs: 50 });
+      r.test.onSpawn = (agy) => { agy.listOnAttach = false; };
+      return r;
+    }, "kaoiro MCP server did not connect"],
+    ["row 9: spawn throws", () => setup({}, { spawn: () => { throw new Error("no exec"); } }), "antigravity_cli_spawn_failure: no exec"],
+    ["row 10: child process error", () => {
+      const r = setup();
+      r.test.onSpawn = (agy) => {
+        Object.defineProperty(agy, "pid", { value: undefined });
+        process.nextTick(() => {
+          agy.exitCode = -2;
+          agy.emit("error", Object.assign(new Error("spawn /fake/agy ENOENT"), { code: "ENOENT" }));
+          agy.stdout.end();
+          agy.stderr.end();
+          agy.emit("close", -2, null);
+        });
+      };
+      return r;
+    }, "antigravity_cli_process_error: spawn /fake/agy ENOENT"],
+    ["row 7: tool host listener throws", () => setup({}, { toolHostListen: async () => { throw new Error("tool host unavailable"); } }), "tool host unavailable"],
+    ["row 7: gate listener throws", () => setup({}, { gateServerListen: async () => { throw new Error("gate unavailable"); } }), "gate unavailable"],
+    ["row 16: prepareInput throws", () => setup({}, { prepareInput: () => { throw new Error("prepare failed"); } }), "prepare failed"],
+    ["row 16: waitForPermissionSync rejects", () => setup({}, { waitForPermissionSync: async () => { throw new Error("sync failed"); } }), "sync failed"],
+  ];
+
+  it.each(older)("%s ends undispatched: no prompt is written, nothing is acknowledged, the detail is unchanged", async (_label, make, detail) => {
+    const r = make();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
+    expect(r.ends[0]).toMatchObject({ turnToken: "t1", undispatched: true, error: { detail } });
+    for (const agy of r.test.agys) expect(agy.count("session/prompt")).toBe(0);
+    expect(r.acks).toEqual([]);
+  });
+
+  it("row 6: an unusable agy executable fails the input before any process", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-agy-1469-"));
+    try {
+      const r = setup({ antigravity_cli_path: join(dir, "missing-agy") }, { agyPath: undefined });
+      await r.test.host.send("one", undefined, undefined, "t1");
+      await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
+      expect(r.ends[0]).toMatchObject({ turnToken: "t1", undispatched: true, error: { detail: "antigravity_cli_unavailable:executable_missing" } });
+      expect(r.test.agys).toHaveLength(0);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("a start failure that is not an RPC error keeps its detail and still retires the next input's turn independently", async () => {
+    const r = setup({}, { mcpReadyTimeoutMs: 50 });
+    r.test.onSpawn = (agy) => { agy.listOnAttach = r.test.agys.length !== 1; };
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await r.test.host.send("two", undefined, undefined, "t2");
+    await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
+    expect(r.ends[0]).toMatchObject({ turnToken: "t1", undispatched: true });
+    const next = await prompted(r, 2);
+    next.respond("end_turn");
+    await waitFor(() => r.ends.length === 2);
+    expect(r.ends[1]).toMatchObject({ turnToken: "t2", terminal: true });
+    expect(r.ends[1]).not.toHaveProperty("undispatched");
+    expect(r.acks).toEqual(["t2"]);
+  });
+
+  it.each([
+    ["released", undefined],
+    ["released with a failed write", new Error("EPIPE")],
+  ] as const)("a prompt settled by its response before its write began is never written (earlier write %s)", async (_label, releaseError) => {
+    const { r, handed } = heldNew();
+    await r.test.host.send("queued text", undefined, undefined, "t1");
+    const { agy, skip } = await queued(r, handed);
+    // The prompt's request id is the one after the last request agy received.
+    const last = agy.requests.filter((q) => q.id !== undefined).at(-1)!.id;
+    agy.line(JSON.stringify({ jsonrpc: "2.0", id: Number(last) + 1, result: { stopReason: "end_turn" } }));
+    await waitFor(() => r.ends.length === 1, () => r.ends, 2_000);
+    expect(r.ends[0]).toMatchObject({ turnToken: "t1", error: { detail: UNCONFIRMED }, undispatched: true });
+    // The output is closed before the input is reported.
+    expect(agy.stdin.destroyed).toBe(true);
+    agy.releaseWrite(releaseError);
+    await tick();
+    expect(agy.writtenAfter(skip)).not.toContain("session/prompt");
+    expect(agy.count("session/prompt")).toBe(0);
+    expect(r.acks).toEqual([]);
   });
 });
