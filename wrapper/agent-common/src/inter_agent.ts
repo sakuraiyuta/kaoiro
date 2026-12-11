@@ -222,7 +222,9 @@ const HELD_INPUT_GUIDANCE =
 
 /** One `receive_held_input` take, supplied by the host coordinator. */
 export interface HeldInputClaimProvider {
-  items: readonly { envelope: Envelope; mode: InboundReplyMode }[];
+  /** `sourceToken` is the turn token of the dispatched batch the item was
+   *  taken from, or null for input no batch had been dispatched for. */
+  items: readonly { envelope: Envelope; mode: InboundReplyMode; sourceToken?: string | null }[];
   oversized: readonly Envelope[];
   notClaimable: Readonly<Record<string, number | undefined>>;
   terminalDropped: number;
@@ -1702,14 +1704,14 @@ export class InterAgentTool {
   }
 
   /** Moves a conversation's reply obligation to the turn that took its held
-   *  input (issue #971). A claim takes a conversation only when no started
-   *  batch holds it, so a record owned by another token belongs to an
-   *  unstarted batch whose items were all taken. Without a record this is
-   *  `notePendingInjection`. */
-  transferPendingInjection(envelope: Envelope, turnToken: string): boolean {
+   *  input (issue #971). Only a record owned by `fromToken`, the batch the
+   *  input was taken from, moves; a record owned by any other token stays
+   *  with that token. Without a record this is `notePendingInjection`. */
+  transferPendingInjection(envelope: Envelope, turnToken: string, fromToken: string | null): boolean {
     const cid = (envelope.payload as Partial<InterAgentMessagePayload>).conversation_id;
     const existing = typeof cid === "string" ? this.#pendingInjections.get(cid) : undefined;
     if (existing === undefined || existing.turnToken === turnToken) return this.notePendingInjection(envelope, turnToken);
+    if (fromToken === null || existing.turnToken !== fromToken) return false;
     existing.turnToken = turnToken;
     return true;
   }
@@ -3095,7 +3097,8 @@ export class InterAgentTool {
           if (ticket.activate()) this.#options.onTicketPrepared?.(ticket.authorization.reply_ticket, origin.token, [envelope]);
         }
         this.replyBasis.observe(ordinary, origin.token);
-        for (const envelope of ordinary) this.transferPendingInjection(envelope, origin.token);
+        const sources = new Map(claim.items.map(item => [item.envelope, item.sourceToken ?? null]));
+        for (const envelope of ordinary) this.transferPendingInjection(envelope, origin.token, sources.get(envelope) ?? null);
         claim.commit();
         if (envelopes.length) this.#options.onInputHandoff?.(envelopes, origin.token);
       },
