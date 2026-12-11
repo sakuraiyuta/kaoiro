@@ -8,6 +8,7 @@ export const protocol = {
   disconnectAgentSelf: "Stopped by the agent itself",
   disconnectUnplanned: "Unexpected disconnection",
   errorSubtype: {
+    watchdog_interrupted: "Turn stopped by the inactivity watchdog",
     error_max_turns: "Maximum turns reached",
     error_during_execution: "Error during execution",
     error_max_budget_usd: "Budget limit reached",

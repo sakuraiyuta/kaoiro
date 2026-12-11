@@ -242,6 +242,7 @@ const ERROR_CODE_GUIDANCE: Readonly<Record<string, string>> = {
   receipt_unknown: "do not resend this input",
   timeout: "the peer may still be mid-turn — wait before retrying",
   interrupted: "confirm the peer's state before retrying",
+  watchdog_interrupted: "check the peer state and investigate before retrying",
   reconnecting:
     "planned restart in progress — do not escalate; wait for the reconnected notice before retrying",
   disconnected: "the peer is unreachable — do not retry, escalate to the operator",
@@ -339,6 +340,8 @@ const ERROR_CODE_MESSAGE: Readonly<Record<string, string>> = {
     "the input may already have been read; do not send it again",
   timeout: "the peer's turn timed out",
   interrupted: "the peer's turn was interrupted",
+  watchdog_interrupted:
+    "the peer's turn was interrupted by its inactivity watchdog",
   reconnecting: "the peer is temporarily unavailable for a planned restart",
   disconnected: "the peer disconnected",
   stale_turn:
@@ -405,7 +408,8 @@ export function classifyInterAgentError(
   const reason = input.reason;
   if (
     reason === "permission_gate_blocked" ||
-    reason === "receipt_unknown"
+    reason === "receipt_unknown" ||
+    reason === "watchdog_interrupted"
   ) {
     return { code: reason, message: messageForCode(reason) };
   }

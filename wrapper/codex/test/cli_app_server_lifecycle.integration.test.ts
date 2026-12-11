@@ -138,6 +138,10 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
     if (interrupt) {
       clock.advance(60000);
       await vi.waitFor(() => expect(results().length).toBeGreaterThan(0), { timeout: 15_000 });
+      expect(results()[0]?.payload.payload).toMatchObject({
+        is_error: true, error_subtype: "watchdog_interrupted",
+      });
+      expect(results()[0]?.payload.payload).not.toHaveProperty("error_summary");
     } else {
       inbound(5, "c1", "REPLY", peer, 3);
       await vi.waitFor(() => expect(held).toBe(true), { timeout: 15_000 });

@@ -622,6 +622,31 @@ it.each([undefined, "turn_failure"])("waiter peer errors acknowledge at handoff 
   expect(ack).not.toHaveBeenCalled(); handoffToolResult(result, () => {}); expect(ack).toHaveBeenCalledOnce();
 });
 
+it("returns a watchdog interruption to a waiting peer", async () => {
+  let tool!: InterAgentTool;
+  const error = {
+    ...inbound(3),
+    payload: { ...inbound(3).payload, kind: "inform", body: "failed",
+      error: classifyInterAgentError({ reason: "watchdog_interrupted" }),
+      notice_type: "turn_failure" },
+  } as Envelope;
+  tool = new InterAgentTool({ config, getState: () => "thinking", send: () => {},
+    replyBasisMode: () => "v1",
+    sendInterAgent: async () => {
+      queueMicrotask(() => { void tool.receiveInbound(error); });
+      return { kind: "accepted", stamp: null };
+    },
+  });
+  tool.beginReplyInput("T");
+  const result = await tool.invoke({ to: "peer", conversation_id: "c",
+    kind: "query", body: "question", wait_for_response: true, timeout_ms: 100 },
+  { origin: { token: "T" } });
+  expect(JSON.parse(result.content[0]!.text).peer_error).toMatchObject({
+    code: "watchdog_interrupted",
+    message: "the peer's turn was interrupted by its inactivity watchdog",
+  });
+});
+
 it.each([
   { name: "errorless status", error: undefined, rollback: false },
   { name: "errorful status", error: { code: "delivery_lost", message: "not dispatched", peer: "peer" }, rollback: false },

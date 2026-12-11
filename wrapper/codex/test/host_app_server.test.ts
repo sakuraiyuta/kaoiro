@@ -183,10 +183,75 @@ it("keeps queued text after token-fenced interrupt and omits the reset-authorizi
   const f = fixture();await f.host.send("A", undefined, [], "A");await f.host.send("B", undefined, [], "B");await f.until(1);
   expect(f.host.requestInterruptForTurn("wrong")).toBe(false);
   expect(f.host.requestInterruptForTurn("A")).toBe(true);
-  await f.until(2);expect(f.ends.mock.calls[0]?.[0]).toMatchObject({ error: { reason: "interrupted" }, abandoned: "watchdog_interrupt" });
+  await f.until(2);expect(f.ends.mock.calls[0]?.[0]).toMatchObject({ error: { reason: "watchdog_interrupted" }, abandoned: "watchdog_interrupt" });
   expect(f.ends.mock.calls[0]?.[0]).not.toHaveProperty("terminal");
+  expect(f.logs.find(e => e.type === "result")?.payload).toMatchObject({
+    is_error: true, error_subtype: "watchdog_interrupted",
+  });
   expect(f.host.requestInterruptForTurn("A")).toBe(false);f.terminal();
 });
+
+it.each(["operator", "watchdog"] as const)(
+  "preserves the first interruption cause when %s interrupts first",
+  async first => {
+    const f = fixture();
+    f.interrupted = false;
+    await f.host.send("A", undefined, [], "A");
+    await f.until(1);
+    if (first === "operator") await f.host.interrupt();
+    else expect(f.host.requestInterruptForTurn("A")).toBe(true);
+    if (first === "operator") f.host.requestInterruptForTurn("A");
+    else await f.host.interrupt();
+    f.terminal("interrupted");
+    await vi.waitFor(() => expect(f.ends).toHaveBeenCalledTimes(1));
+    const reason = first === "watchdog" ? "watchdog_interrupted" : "interrupted";
+    expect(f.ends.mock.calls[0]?.[0]).toMatchObject({ error: { reason } });
+    expect(f.logs.find(e => e.type === "result")?.payload.error_subtype)
+      .toBe(reason);
+  },
+);
+
+it("does not carry an earlier watchdog cause into a pre-dispatch failure", async () => {
+  const f = fixture({ prepareInput: token => {
+    if (token === "B") throw new Error("pre-dispatch failure");
+    return undefined;
+  } });
+  await f.host.send("A", undefined, [], "A");
+  await f.until(1);
+  expect(f.host.requestInterruptForTurn("A")).toBe(true);
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  await f.host.send("B", undefined, [], "B");
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+  expect(f.ends.mock.calls[1]?.[0]).not.toHaveProperty("abandoned");
+});
+
+it("keeps an unattributed SDK interruption generic", async () => {
+  const f = fixture();
+  await f.host.send("A", undefined, [], "A");
+  await f.until(1);
+  f.terminal("interrupted");
+  await vi.waitFor(() => expect(f.ends).toHaveBeenCalledTimes(1));
+  expect(f.ends.mock.calls[0]?.[0]).toMatchObject({
+    error: { reason: "interrupted" },
+  });
+  expect(f.logs.find(e => e.type === "result")?.payload.error_subtype)
+    .toBe("interrupted");
+});
+
+it.each(["completed", "failed"])(
+  "does not relabel a %s terminal after a watchdog request",
+  async status => {
+    const f = fixture();
+    f.interrupted = false;
+    await f.host.send("A", undefined, [], "A");
+    await f.until(1);
+    expect(f.host.requestInterruptForTurn("A")).toBe(true);
+    f.terminal(status);
+    await vi.waitFor(() => expect(f.ends).toHaveBeenCalledTimes(1));
+    expect(f.logs.find(e => e.type === "result")?.payload.error_subtype)
+      .not.toBe("watchdog_interrupted");
+  },
+);
 
 it("does not abandon a completed boundary from its onTurnBoundary callback", async () => {
   let f: ReturnType<typeof fixture>;let accepted: boolean | undefined;
