@@ -16,7 +16,8 @@ export const CLOSE_CONVERSATION_INPUT_SHAPE = {
   reason: z.string().refine((reason) =>
     Buffer.byteLength(reason, "utf8") <= 256 && !/[\p{Cc}\p{Cf}]/u.test(reason),
   ).optional().describe(
-    "Optional context for operator approval, up to 256 UTF-8 bytes.",
+    "Optional context for operator approval, up to 256 UTF-8 bytes. " +
+    "Unicode control (Cc) and format (Cf) characters are rejected.",
   ),
 };
 

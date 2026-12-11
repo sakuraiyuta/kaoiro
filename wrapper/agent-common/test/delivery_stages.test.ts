@@ -170,6 +170,34 @@ describe("DeliveryStageReporter", () => {
     expect(reports[2]).toMatchObject({ reason: "turn_end" });
   });
 
+  it("leaves an accepted steer for steer settlement on unknown turn end", () => {
+    const reports: Record<string, unknown>[] = [];
+    const root = envelope(7);
+    const steer = envelope(8);
+    steer.payload.delivery_authority = { requested: "early", granted: "early" };
+    const reporter = new DeliveryStageReporter({
+      send: report => { reports.push(report); },
+      identity: () => ({ incarnation: "i", generation: "g" }),
+      turns: { deliveryEnvelopesForTurn: () => [root] },
+    });
+    reporter.queued(root);
+    reporter.queued(steer);
+    reporter.steerSubmitted("turn", [steer], "turn_steer_accepted");
+
+    reporter.unknownTurn("turn", "turn_start_disconnected");
+    reporter.steerUnknown([steer], "turn_steer_not_observed", "turn_steer_accepted");
+
+    expect(reports.map(report => [
+      report.delivery_seq, report.stage, report.handoff ?? report.reason,
+    ])).toEqual([
+      [7, "queued", undefined],
+      [8, "queued", undefined],
+      [8, "submitted", "turn_steer_accepted"],
+      [7, "unknown", "turn_start_disconnected"],
+      [8, "unknown", "turn_steer_not_observed"],
+    ]);
+  });
+
   it("does not attach a later incarnation to a delivery received before the first join", () => {
     const reports: unknown[] = [];
     let currentIdentity: { incarnation: string; generation: string } | null = null;

@@ -344,9 +344,10 @@ If the capability is absent, calls return `conversation_tools_unsupported`.
   peer's `done=true` and
   [every ordinary input must have confirmed handoff](delivery.md#close-handoff-evidence).
   Only Claude Code and Codex app-server recipients currently report
-  qualifying evidence. If any ordinary delivery went to Antigravity, Grok
-  or Muse, close returns `conversation_delivery_unconfirmed`. Use the
-  regular done exchange or let the conversation expire through GC.
+  qualifying evidence. If any ordinary delivery went to Antigravity, Grok,
+  Muse or the [retired Codex exec backend](../../operations/codex-backend-switch.md),
+  close returns `conversation_delivery_unconfirmed`. Use the regular done
+  exchange or let the conversation expire through GC.
 - The tool returns `{status: "closed", conversation_id}` on confirmed
   success. Both participants are targeted by the existing terminal
   notice with reason `peer_closed`. The dashboard operator conversation
