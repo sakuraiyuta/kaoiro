@@ -138,7 +138,7 @@ enabled = false
     expect(host.requestInterruptForTurn("wrong")).toBe(false);expect(host.requestInterruptForTurn("tool")).toBe(true);
     expect(toolSignal?.aborted).toBe(true);
     await vi.waitFor(() => expect(ends).toHaveLength(7), { timeout: 10_000 });
-    expect(ends[5]).toMatchObject({ error: { reason: "interrupted" } });expect(ends[5]).not.toHaveProperty("terminal");
+    expect(ends[5]).toMatchObject({ error: { reason: "watchdog_interrupted" } });expect(ends[5]).not.toHaveProperty("terminal");
     expect(ends[6]?.terminal).toBe("turn.completed");expect(logs.filter(e => e.type === "result")).toHaveLength(7);
   } finally {
     host?.close();await running;link?.close();await wire.close();provider.closeAllConnections();

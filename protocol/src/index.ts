@@ -59,7 +59,8 @@ export interface LogPayload {
 export interface ResultPayload {
   text?: string;
   is_error?: boolean;
-  /** SDK error termination subtype (issue #123). Set on error results only
+  /** Error termination subtype (issue #123). Codex also reports its own
+   *  `watchdog_interrupted` cause. Set on error results only
    *  so the UI can differentiate max_turns / during_execution / max_budget /
    *  max_structured_output_retries. Wire-typed as a plain string here so
    *  this shared type stays SDK-agnostic; wrapper-side callers narrow to
