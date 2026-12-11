@@ -40,6 +40,7 @@ export {
   INTER_AGENT_ERROR_MESSAGE_CODES,
   INTER_AGENT_TOOL_FQN,
   InterAgentTool,
+  RECEIVE_HELD_INPUT_TOOL_FQN,
   LIST_AGENTS_TOOL_FQN,
   MAX_COALESCED_BYTES,
   MAX_COALESCED_MESSAGES,
@@ -62,6 +63,7 @@ export {
   isFormattedInterAgentMessage,
 } from "./inter_agent.js";
 export type {
+  HeldInputClaimProvider,
   InboundReplyMode,
   InterAgentErrorClassifyInput,
   InterAgentToolOptions,
