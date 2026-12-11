@@ -51,6 +51,19 @@ interface SteerReservation {
 
 const MAX_STEER_RECOVERY_RECORDS = 256;
 
+export type CodexHeldNotClaimableReason = "already_handed_to_engine" | "held_by_other_handoff";
+
+/** Held input taken for the running turn (issue #971). `sourceToken` is the
+ * dispatched batch an item came from; null for a pending item. */
+export interface CodexHeldInputClaim {
+  items: readonly (CodexInterAgentBatchItem & { sourceToken: string | null })[];
+  oversized: readonly Envelope[];
+  notClaimable: Partial<Record<CodexHeldNotClaimableReason, number>>;
+  terminalDropped: number;
+  commit: () => void;
+  rollback: () => void;
+}
+
 export interface CodexInterAgentTurnCoordinatorOptions {
   /** Runs synchronously once a free peer receives its oldest queued batch. */
   onDispatch: (batch: DispatchedCodexInterAgentBatch) => unknown;
@@ -232,7 +245,7 @@ export class CodexInterAgentTurnCoordinator {
       + [...this.#recoveryLeases].reduce((n, items) => n + items.length, 0);
   }
 
-  claimRecovery(cid: string, peer: string, activeToken: string | null, fit: (envelopes: readonly Envelope[]) => boolean, expectedTurn?: number): { envelopes: readonly Envelope[]; oversizedPending?: boolean; foldedEarlier?: true; recoverySource?: "handoff_queue" | "retained_fold"; commit: () => void; rollback: () => void } | undefined {
+  claimRecovery(cid: string, peer: string, activeToken: string | null, fit: (envelopes: readonly Envelope[]) => boolean, expectedTurn?: number): { envelopes: readonly Envelope[]; sourceTokens?: ReadonlyMap<Envelope, string>; oversizedPending?: boolean; foldedEarlier?: true; recoverySource?: "handoff_queue" | "retained_fold"; commit: () => void; rollback: () => void } | undefined {
     if (expectedTurn !== undefined) {
       const retained = this.#steeredRecovery.get(JSON.stringify([cid, peer, expectedTurn]));
       if (retained !== undefined) {
@@ -240,35 +253,122 @@ export class CodexInterAgentTurnCoordinator {
         return { envelopes: [retained], foldedEarlier: true, recoverySource: "retained_fold", commit: () => {}, rollback: () => {} };
       }
     }
-    const selected: CodexInterAgentBatchItem[] = [];
-    const candidates = [
-      ...[...this.#batchByTurnToken.values()].filter(batch => batch.peer === peer && batch.turnToken !== activeToken && !this.#inputStarted.has(batch.turnToken) && batch.fallbackId === undefined).flatMap(batch => batch.items),
-      ...(this.#pendingBatches.get(peer) ?? []).flatMap(batch => batch.items),
-    ];
-    for (const item of candidates) {
-      if (item.envelope.payload.conversation_id !== cid || item.envelope.agent_id !== peer || item.envelope.payload.notice_type !== undefined) continue;
-      if (!fit([...selected, item].map(i => i.envelope))) {
-        if (!selected.length) return { envelopes: [], oversizedPending: true, recoverySource: "handoff_queue", commit: () => {}, rollback: () => {} };
-        break;
-      }
-      selected.push(item);
-    }
+    const matches = (item: CodexInterAgentBatchItem): boolean =>
+      item.envelope.payload.conversation_id === cid && item.envelope.agent_id === peer && item.envelope.payload.notice_type === undefined;
+    const selected = this.#available(activeToken).filter(matches);
     if (!selected.length) return undefined;
+    // One pending-reply record exists per conversation, so a conversation is
+    // taken whole or not at all: a tail left queued would dispatch under a
+    // record the claiming turn already owns (issue #971).
+    const blocked = this.#unavailable(activeToken).some(matches);
+    if (blocked || !fit(selected.map(item => item.envelope))) return { envelopes: [], oversizedPending: true, recoverySource: "handoff_queue", commit: () => {}, rollback: () => {} };
+    const envelopes = selected.map(item => item.envelope);
+    return { envelopes, sourceTokens: this.#sourceTokens(), ...this.#lease(selected, envelopes) };
+  }
+
+  /** Takes held input for the running turn (issue #971). Each peer gives the
+   * longest FIFO prefix that holds every queued item of each conversation it
+   * touches and fits; a peer whose oldest item does not fit gives nothing and
+   * is reported as oversized. Steer reservations and their fallbacks are
+   * never taken and block their conversations, as started batches do. */
+  claimHeld(activeToken: string | null, fit: (envelopes: readonly Envelope[]) => boolean): CodexHeldInputClaim {
+    const notClaimable: Partial<Record<CodexHeldNotClaimableReason, number>> = {};
+    const count = (reason: CodexHeldNotClaimableReason, n: number) => { if (n > 0) notClaimable[reason] = (notClaimable[reason] ?? 0) + n; };
+    for (const batch of this.#batchByTurnToken.values()) {
+      if (batch.turnToken !== activeToken && batch.fallbackId === undefined && this.#inputStarted.has(batch.turnToken)) count("already_handed_to_engine", batch.items.length);
+    }
+    count("held_by_other_handoff", [...this.#recoveryLeases].reduce((n, items) => n + items.length, 0));
+    const keyOf = (item: CodexInterAgentBatchItem) => JSON.stringify([item.envelope.agent_id, item.envelope.payload.conversation_id ?? null]);
+    const blocked = new Set(this.#unavailable(activeToken).map(keyOf));
+    const order = (item: CodexInterAgentBatchItem) => this.#receiveOrder.get(item.envelope) ?? Number.MAX_SAFE_INTEGER;
+    const sourceOf = this.#sourceTokens();
+    const byPeer = new Map<string, CodexInterAgentBatchItem[]>();
+    for (const item of this.#available(activeToken)) {
+      const list = byPeer.get(item.envelope.agent_id) ?? [];
+      list.push(item); byPeer.set(item.envelope.agent_id, list);
+    }
+    const lists = [...byPeer.values()].map(list => list.sort((a, b) => order(a) - order(b))).sort((a, b) => order(a[0]!) - order(b[0]!));
+    const delivered: CodexInterAgentBatchItem[] = [];
+    const taken: CodexInterAgentBatchItem[] = [];
+    const terminal: CodexInterAgentBatchItem[] = [];
+    const oversized: Envelope[] = [];
+    for (const list of lists) {
+      const remaining = new Map<string, number>();
+      for (const item of list) remaining.set(keyOf(item), (remaining.get(keyOf(item)) ?? 0) + 1);
+      const prefix: CodexInterAgentBatchItem[] = [];
+      let best = 0;
+      let bestDelivered: CodexInterAgentBatchItem[] = [];
+      for (const item of list) {
+        const key = keyOf(item);
+        if (blocked.has(key)) break;
+        const mode = this.#reclassifyQueued?.(item) ?? item.mode;
+        prefix.push(mode === item.mode ? item : { ...item, mode });
+        const candidate = prefix.filter(entry => entry.mode !== "terminal");
+        if (!fit([...delivered, ...candidate].map(entry => entry.envelope))) break;
+        remaining.set(key, remaining.get(key)! - 1);
+        if ([...new Set(prefix.map(keyOf))].every(k => remaining.get(k) === 0)) { best = prefix.length; bestDelivered = candidate; }
+      }
+      if (best === 0) {
+        if (list[0] !== undefined && !blocked.has(keyOf(list[0]))) oversized.push(list[0].envelope);
+        continue;
+      }
+      delivered.push(...bestDelivered);
+      for (const [index, item] of prefix.slice(0, best).entries()) {
+        taken.push(list[index]!);
+        if (item.mode === "terminal") terminal.push(list[index]!);
+      }
+    }
+    const envelopes = delivered.map(item => item.envelope);
+    const lease = taken.length ? this.#lease(taken, envelopes) : { commit: () => {}, rollback: () => {} };
+    return {
+      items: delivered.map(item => ({ ...item, sourceToken: sourceOf.get(item.envelope) ?? null })),
+      oversized, notClaimable, terminalDropped: terminal.length,
+      commit: () => { lease.commit(); for (const item of terminal) this.#onTerminalQueued?.(item); },
+      rollback: lease.rollback,
+    };
+  }
+
+  /** The dispatched batch each queued envelope belongs to. */
+  #sourceTokens(): Map<Envelope, string> {
+    const sources = new Map<Envelope, string>();
+    for (const batch of this.#batchByTurnToken.values()) for (const item of batch.items) sources.set(item.envelope, batch.turnToken);
+    return sources;
+  }
+
+  /** Items a claim may take: unstarted host-queued batches of other tokens,
+   * excluding steer fallbacks, and every pending batch. */
+  #available(activeToken: string | null): CodexInterAgentBatchItem[] {
+    return [
+      ...[...this.#batchByTurnToken.values()].filter(batch => batch.turnToken !== activeToken && !this.#inputStarted.has(batch.turnToken) && batch.fallbackId === undefined).flatMap(batch => batch.items),
+      ...[...this.#pendingBatches.values()].flat().flatMap(batch => batch.items),
+    ];
+  }
+
+  /** Items held elsewhere that a claim must not take, so their conversations
+   * stay whole: started batches, steer fallbacks and steer reservations. */
+  #unavailable(activeToken: string | null): CodexInterAgentBatchItem[] {
+    return [
+      ...[...this.#batchByTurnToken.values()].filter(batch => batch.turnToken !== activeToken && (this.#inputStarted.has(batch.turnToken) || batch.fallbackId !== undefined)).flatMap(batch => batch.items),
+      ...[...this.#steerReservations.values()].map(reservation => ({ envelope: reservation.envelope, mode: reservation.mode })),
+    ];
+  }
+
+  #lease(selected: readonly CodexInterAgentBatchItem[], envelopes: readonly Envelope[]): { commit: () => void; rollback: () => void } {
+    const peers = new Set(selected.map(item => item.envelope.agent_id));
     const priorDispatched = new Map(this.#batchByTurnToken);
-    const priorPending = (this.#pendingBatches.get(peer) ?? []).map(batch => ({ batch, items: [...batch.items] }));
+    const priorPending = [...peers].flatMap(peer => (this.#pendingBatches.get(peer) ?? []).map(batch => ({ peer, batch, items: [...batch.items] })));
     const taken = new Set(selected);
     for (const [token, batch] of this.#batchByTurnToken) {
       const items = batch.items.filter(item => !taken.has(item));
       if (items.length !== batch.items.length) this.#batchByTurnToken.set(token, { ...batch, items });
     }
-    for (const batch of this.#pendingBatches.get(peer) ?? []) {
+    for (const { batch } of priorPending) {
       batch.items = batch.items.filter(item => !taken.has(item));
       batch.bytes = Buffer.byteLength(formatInboundMessages(batch.items), "utf8");
     }
-    const envelopes = selected.map(item => item.envelope);
     this.#recoveryLeases.add(envelopes);
     let settled = false;
-    return { envelopes,
+    return {
       commit: () => { settled = true; this.#recoveryLeases.delete(envelopes); },
       rollback: () => {
         if (settled) return; settled = true; this.#recoveryLeases.delete(envelopes);
@@ -282,15 +382,17 @@ export class CodexInterAgentTurnCoordinator {
           const current = this.#batchByTurnToken.get(token);
           if (current && !this.#inputStarted.has(token)) this.#batchByTurnToken.set(token, { ...current, items: restore(before.items, current.items) });
         }
-        for (const { batch, items } of priorPending) if (this.#pendingBatches.get(peer)?.includes(batch)) {
+        for (const { peer, batch, items } of priorPending) if (this.#pendingBatches.get(peer)?.includes(batch)) {
           batch.items = restore(items, batch.items); batch.bytes = Buffer.byteLength(formatInboundMessages(batch.items), "utf8");
         }
-        if (!remaining.size) return;
-        const returned = [...remaining];
-        const queue = this.#pendingBatches.get(peer) ?? [];
-        queue.unshift({ items: returned, bytes: Buffer.byteLength(formatInboundMessages(returned), "utf8") });
-        this.#pendingBatches.set(peer, queue);
-        this.#dispatchNext(peer);
+        for (const peer of peers) {
+          const returned = [...remaining].filter(item => item.envelope.agent_id === peer);
+          if (!returned.length) continue;
+          const queue = this.#pendingBatches.get(peer) ?? [];
+          queue.unshift({ items: returned, bytes: Buffer.byteLength(formatInboundMessages(returned), "utf8") });
+          this.#pendingBatches.set(peer, queue);
+          this.#dispatchNext(peer);
+        }
       },
     };
   }

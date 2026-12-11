@@ -210,8 +210,11 @@ describe("recovery ownership", () => {
     expect(coordinator.claimRecovery("recover", "peer.agent", "T1", () => false))
       .toMatchObject({ oversizedPending: true, recoverySource: "handoff_queue" });
     expect(coordinator.unreadCount("T1")).toBe(2);
-    const lease = coordinator.claimRecovery("recover", "peer.agent", "T1", e => e.length <= 1)!;
-    expect(lease.envelopes).toEqual([first]); expect(coordinator.unreadCount("T1")).toBe(2);
+    // A conversation is taken whole or not at all (issue #971).
+    expect(coordinator.claimRecovery("recover", "peer.agent", "T1", e => e.length <= 1))
+      .toMatchObject({ envelopes: [], oversizedPending: true, recoverySource: "handoff_queue" });
+    const lease = coordinator.claimRecovery("recover", "peer.agent", "T1", e => e.length <= 2)!;
+    expect(lease.envelopes).toEqual([first, second]); expect(coordinator.unreadCount("T1")).toBe(2);
     lease.rollback(); lease.rollback(); expect(coordinator.unreadCount("T1")).toBe(2);
     coordinator.settle("T1"); coordinator.dispatchNextForPeer("peer.agent");
     expect(coordinator.prepareInput("T2")?.batch?.items[0]?.envelope).toBe(first);
