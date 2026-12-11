@@ -15,7 +15,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { AgentHost } from "../src/host.js";
 import type { AgentHostOptions } from "../src/host.js";
-import { INTER_AGENT_TOOL_FQN } from "@kaoiro/agent-common";
+import { INTER_AGENT_TOOL_FQN, RECEIVE_HELD_INPUT_TOOL_FQN } from "@kaoiro/agent-common";
 import type { WrapperConfig } from "@kaoiro/agent-common";
 import { SharpImageDownsizer, setDefaultImageDownsizer } from "../src/upload.js";
 import { buildChunkPayload } from "./helpers.js";
@@ -1130,5 +1130,47 @@ describe("wrapper inputs with text attachments", () => {
     await play(rig);
     expect(rig.obs.bound).toBe(owned);
     expect(rig.freezes).toHaveLength(owned ? 0 : 1);
+  });
+});
+
+// issue #971: receive_held_input takes reply authority from its turn, so it is
+// bound through the prompt owner exactly like send_to_agent, never by
+// observing its tool_use block.
+describe("receive_held_input origin binding", () => {
+  const boundSoon = async (c: Ctx, id: string) =>
+    (await Promise.race([c.rig.host.resolveToolOrigin(id), new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 50))])) !== undefined;
+  const receiveTool = (c: Ctx, promptId: string, toolUseId: string): Promise<unknown> =>
+    fire(c, "PreToolUse", { prompt_id: promptId, tool_name: RECEIVE_HELD_INPUT_TOOL_FQN, tool_use_id: toolUseId }, toolUseId);
+  const toolUse = (name: string, id: string): SDKMessage =>
+    msg({ type: "assistant", session_id: S, parent_tool_use_id: null, message: { content: [{ type: "tool_use", id, name, input: {} }] } });
+
+  it("binds a call from the owning prompt", async () => {
+    const rig = makeRig(async function* (c) {
+      yield* firstTurn(c);
+      await c.rig.host.send("INSTR-971");
+      await c.input.next();
+      await prompt(c, "p2", "INSTR-971");
+      await receiveTool(c, "p2", "receive");
+      c.rig.obs.bound = await boundSoon(c, "receive");
+      yield res(1);
+    });
+    await play(rig);
+    expect(rig.obs.bound).toBe(true);
+  });
+
+  it("does not bind a call by observing its tool_use block", async () => {
+    const rig = makeRig(async function* (c) {
+      yield* firstTurn(c);
+      await c.rig.host.send("INSTR-971");
+      await c.input.next();
+      await prompt(c, "p2", "INSTR-971");
+      yield toolUse(RECEIVE_HELD_INPUT_TOOL_FQN, "observed-receive");
+      yield toolUse("mcp__kaoiro__whoami", "observed-whoami");
+      c.rig.obs.receive = await boundSoon(c, "observed-receive");
+      c.rig.obs.whoami = await boundSoon(c, "observed-whoami");
+      yield res(1);
+    });
+    await play(rig);
+    expect(rig.obs).toMatchObject({ receive: false, whoami: true });
   });
 });
