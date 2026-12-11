@@ -41,7 +41,8 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   queue and issues reply tickets; it sends nothing, and a reply still passes
   `send_to_agent`'s gate. Its own scope is the reason for the entry, not the
   status line precedent. Claude binds the call through its prompt owner, like
-  `send_to_agent`. Codex registers no claim provider yet, so it has no such tool.
+  `send_to_agent`. Codex auto-approves it at the bridge, like the other kaoiro
+  tools.
 
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`

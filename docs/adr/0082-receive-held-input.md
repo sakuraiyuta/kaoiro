@@ -50,9 +50,10 @@ In summary:
    ticket. Ordinary input gets one ticket per conversation and peer.
 5. Ownership, tickets and acknowledgements move only at the adapter's result
    handoff; anything else returns the input to its queue.
-6. The tool is registered only where a host coordinator supplies a claim. This
-   change wires Claude; Codex follows in a separate unit with the same rules and
-   with the same transfer fix for its recovery path.
+6. The tool is registered only where a host coordinator supplies a claim:
+   Claude, and Codex in a second unit with the same rules. Codex also never
+   takes a steer reservation or its fallback, and its recovery path moves the
+   pending-reply record the same way.
 
 ## Consequences
 
@@ -62,8 +63,11 @@ In summary:
   the change keeps its recorded footer and tool list
   ([ADR-0065](0065-footer-changes-on-resumed-sessions.md)), so it learns of the
   tool only through the tool list of a new session.
-- A Claude recovery whose conversation does not fit as a whole now returns
+- A recovery whose conversation does not fit as a whole now returns
   `oversized_pending` where it used to return a prefix; the remaining input
   arrives through the normal handoff.
+- A Codex turn that took input from a host-queued batch, through the tool or a
+  recovery, now reports that conversation's turn failure when it fails; before,
+  the emptied batch resolved the obligation as if it had succeeded.
 - Antigravity, Grok, Muse and OpenCode do not report `unread_count` and do not
   register the tool.
