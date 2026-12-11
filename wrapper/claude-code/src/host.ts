@@ -59,6 +59,7 @@ import {
   INTER_AGENT_TOOL_FQN,
   CLOSE_CONVERSATION_TOOL_FQN,
   validateCloseConversationInput,
+  RECEIVE_HELD_INPUT_TOOL_FQN,
   initialMachineState,
   effectiveStatusEnvelopeFields,
   effectiveStatusWhoamiFields,
@@ -218,6 +219,11 @@ const MIN_TASK_UPDATE_INTERVAL_MS = 3_000;
  *  must not produce a steady heartbeat of near-identical updates for a
  *  long-running subagent that has not meaningfully progressed. */
 const TASK_UPDATE_TOKEN_DELTA_THRESHOLD = 500;
+
+
+/** Tools whose calls take reply authority from the owning turn, so they are
+ * bound through the prompt owner rather than by observation (issue #971). */
+const ORIGIN_BOUND_TOOL_FQNS: ReadonlySet<string> = new Set([INTER_AGENT_TOOL_FQN, RECEIVE_HELD_INPUT_TOOL_FQN]);
 
 export const CLAUDE_EFFORT_LEVELS = [
   "low",
@@ -3101,7 +3107,7 @@ export class AgentHost implements EngineAdapter {
     if (this.#nativeUnavailable !== null) {
       // An unowned root can no longer earn a native origin: refuse its send
       // now rather than let the origin wait out its deadline.
-      if (!input.agent_id && input.prompt_id && input.tool_name === INTER_AGENT_TOOL_FQN && !this.#promptOwners.has(input.prompt_id)) {
+      if (!input.agent_id && input.prompt_id && ORIGIN_BOUND_TOOL_FQNS.has(input.tool_name) && !this.#promptOwners.has(input.prompt_id)) {
         this.toolOrigins.reject(callId);
         this.#warn("native continuation refused: native_unavailable");
       }
@@ -3156,7 +3162,7 @@ export class AgentHost implements EngineAdapter {
   }
 
   #observePromptTool(input: HookInput, toolUseId: string | undefined): void {
-    if (this.#admissionFailStopped || input.hook_event_name !== "PreToolUse" || input.agent_id || input.tool_name !== INTER_AGENT_TOOL_FQN ||
+    if (this.#admissionFailStopped || input.hook_event_name !== "PreToolUse" || input.agent_id || !ORIGIN_BOUND_TOOL_FQNS.has(input.tool_name) ||
         !input.prompt_id || !toolUseId || toolUseId !== input.tool_use_id) return;
     const owner = this.#promptOwners.get(input.prompt_id);
     if (!owner || owner.tainted || owner.sessionId !== input.session_id || this.#activeTurn?.turnToken !== owner.token) return;
@@ -3316,7 +3322,7 @@ export class AgentHost implements EngineAdapter {
         this.#mcpCalls.delete(options.toolUseID);
         this.#wakeReceiptWaiters();
         let signal = options.signal;
-        if (toolName === INTER_AGENT_TOOL_FQN && this.#options.queryOptions?.mcpServers?.kaoiro) {
+        if (ORIGIN_BOUND_TOOL_FQNS.has(toolName) && this.#options.queryOptions?.mcpServers?.kaoiro) {
           const origin = await this.resolveToolOrigin(options.toolUseID);
           if (!origin?.signal || origin.signal.aborted || signal.aborted)
             return { behavior: "deny",
@@ -3383,7 +3389,7 @@ export class AgentHost implements EngineAdapter {
         const nativeInit = message.type === "system" && message.subtype === "init";
         if (nativeInit) sawSystemInit = true;
         if (message.type === "assistant") {
-          for (const block of message.message.content) if (block.type === "tool_use" && block.name !== INTER_AGENT_TOOL_FQN) this.toolOrigins.observe(block.id);
+          for (const block of message.message.content) if (block.type === "tool_use" && !ORIGIN_BOUND_TOOL_FQNS.has(block.name)) this.toolOrigins.observe(block.id);
         }
         // A received SDK frame is the watchdog's only progress signal. Do
         // not feed server instructions, permission callbacks, or local timer
