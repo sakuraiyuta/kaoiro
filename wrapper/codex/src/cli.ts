@@ -610,6 +610,7 @@ export async function runCodexCli(
       interAgentTurns.creditSteeredBody(envelopes);
     },
     claimRecovery: (cid, peer, fit, expectedTurn) => interAgentTurns.claimRecovery(cid, peer, host.activeInterAgentTurnToken?.() ?? null, fit, expectedTurn),
+    claimHeld: fit => interAgentTurns.claimHeld(host.activeInterAgentTurnToken?.() ?? null, fit),
     config,
     getState: () => host.state,
     getActiveInterAgentTurnToken: () =>
@@ -1162,13 +1163,18 @@ export async function runCodexCli(
     // produce one, so no broker approval applies.
     onTurnEnd: ({
       turnToken,
-      conversationIds,
+      conversationIds: hostConversationIds,
       error,
       cancellation,
       terminal,
       abandoned,
       handoff,
     }) => {
+      // A conversation the turn took through receive_held_input or recovery
+      // is pending under this token without being in the host's list
+      // (issue #971), so the turn's end resolves both.
+      const conversationIds = [...new Set([...hostConversationIds,
+        ...(interAgent?.pendingConversationIdsForTurn(turnToken) ?? [])])];
       if (handoff?.outcome === "unknown") deliveryStages.unknownTurn(turnToken, handoff.reason);
       else if (error?.reason !== "permission_sync_timeout") deliveryStages.settled(turnToken);
       // ADR-0043 D3 on codex (issue #347 M1): only an SDK-declared terminal
