@@ -190,7 +190,9 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     blue = create_room(operator, "Blue")
     on_exit(fn -> Enum.each([a, b], &DeliveryStates.delete/1) end)
 
-    {sent, cid} = send_ia(sb, b, a, %{"meta" => %{"done" => true}})
+    {sent, cid} =
+      send_ia(sb, b, a, %{"meta" => %{"done" => true, "propose_next" => ""}})
+
     assert_reply sent, :ok
     %{issued_seq: seq} = DeliveryStates.get(a)
 
