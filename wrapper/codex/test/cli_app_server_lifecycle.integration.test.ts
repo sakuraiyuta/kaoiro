@@ -88,7 +88,7 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
     toolOutputs.push(...input.filter(i => i.type === "custom_tool_call_output").map(i => i.output));
     if (!toolIssued) {
       toolIssued = true;
-      respond(response, `text(await tools.mcp__kaoiro__list_agents({})); text(await tools.mcp__kaoiro__send_to_agent({to:"${peer}",conversation_id:"c1",kind:"response",body:"WAITING",wait_for_response:true,timeout_ms:10000}));`);
+      respond(response, `text(await tools.mcp__kaoiro__list_agents({})); text(await tools.mcp__kaoiro__send_to_agent({to:"${peer}",conversation_id:"waiting-cid",kind:"response",body:"WAITING",wait_for_response:true,timeout_ms:10000}));`);
     } else {
       if (text.includes("FIRST")) { held = true;await blocked; }
       const output = JSON.stringify(toolOutputs).replace(/\\+"/g, '"');
@@ -157,8 +157,22 @@ it.each([false, true])("runs CLI components through MCP IA wait, mid-turn batchi
         is_error: true, error_subtype: "watchdog_interrupted",
       });
       expect(results()[0]?.payload.payload).not.toHaveProperty("error_summary");
+      const message = "the peer's turn was interrupted by its inactivity watchdog";
+      const notices = () => outbound().filter(e => {
+        const payload = e.payload.payload as { conversation_id?: string; error?: unknown };
+        return payload.conversation_id === "c1" && payload.error !== undefined;
+      });
+      await vi.waitFor(() => expect(notices()).toHaveLength(1));
+      expect(notices()[0]?.payload.payload).toMatchObject({
+        to: peer, conversation_id: "c1", notice_type: "turn_failure",
+        body: `peer error (watchdog_interrupted): ${message}`,
+        error: { code: "watchdog_interrupted", message },
+      });
+      expect(JSON.stringify(notices()[0]?.payload.payload)).not.toContain(
+        "App-server turn interrupted",
+      );
     } else {
-      inbound(5, "c1", "REPLY", peer, 3);
+      inbound(5, "waiting-cid", "REPLY", peer, 3);
       await vi.waitFor(() => expect(held).toBe(true), { timeout: 15_000 });
       expect(toolOutputs.some(value => JSON.stringify(value).includes("REPLY")), JSON.stringify(toolOutputs)).toBe(true);
       expect(userTurns).toHaveLength(1);expect(results()).toHaveLength(0);

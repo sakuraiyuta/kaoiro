@@ -49,6 +49,7 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   }
 
   @doc false
+  # stale_turn belongs to stale_delivery rather than turn_failure.
   def turn_failure_codes, do: Map.keys(@messages) -- ["stale_turn"]
 
   def admission(payload, true) do

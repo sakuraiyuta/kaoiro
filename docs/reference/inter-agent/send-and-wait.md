@@ -117,7 +117,8 @@ its instruction order; see
 **Trade-off: a turn failure can affect multiple conversations in the batch.**
 After sending a turn to the SDK the wrapper cannot identify which message
 caused a failure. If a coalesced turn fails with `context_overflow`,
-`api_error`, `watchdog_interrupted`, or similar, send a `payload.error` notice (see [“Unresponsive
+`api_error`, `watchdog_interrupted`, or similar, send a `payload.error` notice
+(see [“Unresponsive
   notices”](errors.md#unresponsive-notices-payloaderror)) **separately for each still-pending conversation_id owned by that
 turn's token**, addressed to its recorded sender. Ordinary inputs create these
 obligations. Incoming error notices, resolved entries and entries owned by
