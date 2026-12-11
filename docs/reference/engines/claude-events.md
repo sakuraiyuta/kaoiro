@@ -114,7 +114,8 @@ Each `model_scoped` row becomes the window `seven_day_<name>`:
    that no native event or reply has set.
 
 **Freshness.** A scoped window is the last observed value: the pre-turn or
-probe reading at spawn and restore, and the reading after each Fable turn.
+probe reading at init, spawn and restore, and the reading after each Fable
+turn.
 After a turn that did not use the model, the reply can omit `model_scoped`,
 which leaves the last value in place. That value is not a lower bound, because
 the vendor documents model-specific resets; read it with `resets_at`.
