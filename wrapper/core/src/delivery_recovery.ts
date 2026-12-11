@@ -101,10 +101,8 @@ export class DeliveryRecovery {
     return true;
   }
 
-  /** Read-only: whether `retire` would put its request on the wire in the
-   * same run. Skip-v1 is supported, the ledger is joined and has no request
-   * pending or in flight; otherwise a retirement is only queued here and goes
-   * out later, on whatever join comes next. */
+  /** Read-only: whether skip-v1 is supported, the ledger is joined and not
+   * disposed, and no request is pending or in flight. */
   retirementReady(): boolean {
     return this.#supported && this.#connected && !this.#disposed && this.#pending === undefined && !this.#inFlight;
   }

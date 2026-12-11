@@ -1440,7 +1440,6 @@ export class AntigravityHost implements EngineAdapter {
     // P's write never began, whichever error the input shows: `delivery`
     // leaves "pending" before the write, and the fence in the settle closure
     // stops a write that was still queued.
-    // The 1461 refusals are undispatched whatever the outcome, as before.
     const refusal = settlement.kind === "start_failed" && PRE_DISPATCH_REFUSALS.has(settlement.detail);
     const undispatched = refusal || (active.delivery === "pending" && (outcome.kind === "error" || outcome.kind === "interrupted"));
     if (this.#active === active) this.#active = null;

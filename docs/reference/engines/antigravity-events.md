@@ -202,16 +202,16 @@ the ledger serves while the link is joined. The ledger is *ready* when it
 supports skip-v1, is joined and idle, and its socket and channel are up
 (`ServerLink.deliveryRetirementReady`).
 
-| Input | Retirement call (`cli.ts`) | Sender gets | Pinned by (`cli_pre_dispatch_retirement.test.ts` unless noted) |
+| Input | Retirement call (`cli.ts`; branches of `onTurnEnd` and `retireUndispatched`) | Sender gets | Pinned by (`cli_pre_dispatch_retirement.test.ts` unless noted) |
 |---|---|---|---|
-| Permission sync expiry (not flagged `undispatched`) | the helper retires the batch's envelopes, if any, with no check, with or without skip-v1 (`:609-615`) | no wrapper notice | "a permission-sync expiry keeps its own behavior" |
-| One of the four refusals, skip-v1 negotiated | called on every envelope with no identity or readiness check, also while the link is down, the ledger is busy or the identity is absent (`:420`); the ledger takes it | the server's notice; no wrapper notice | "is retired with no identity or readiness check" |
-| One of the four refusals, no skip-v1 (the call returns `false`) | called, refused (`:420`) | the wrapper's one classified notice per unanswered conversation; the sequence stays unretired | "without skip-v1, one of the four existing refusals sends the wrapper's one notice" |
-| Any other undispatched input, no envelope admitted (null, other or replaced incarnation, link down, never captured) | none (`:421-422`) | the wrapper's notice; the sequence stays unretired | "a held start that fails after a rejoin", "with the link down at the failure", "an unknown identity is refused at once" |
-| Any other undispatched input, an envelope admitted, the ledger not ready | none (`:422`) | the wrapper's notice; the sequence stays unretired | "a ledger that cannot put the request on the wire now is not asked"; the readiness conditions in `core/test/transport.test.ts` ("deliveryRetirementReady") |
-| Any other undispatched input, an envelope admitted, the ledger ready | called on the admitted envelopes (`:423`); the ledger takes it | the server's notice; no wrapper notice | "an envelope admitted under the identity the ledger serves is retired when the ledger is ready"; `cli_delivery_composition.test.ts` "retires the exact sequence of an older start failure" |
+| Permission sync expiry (not flagged `undispatched`) | the helper retires the batch's envelopes, if any, with no check, with or without skip-v1 (`onTurnEnd`, first branch) | no wrapper notice | "a permission-sync expiry keeps its own behavior" |
+| One of the four refusals, skip-v1 negotiated | called on every envelope with no identity or readiness check, also while the link is down, the ledger is busy or the identity is absent (`retireUndispatched`, the refusal call); the ledger takes it | the server's notice; no wrapper notice | "is retired with no identity or readiness check" |
+| One of the four refusals, no skip-v1 (the call returns `false`) | called, refused (`retireUndispatched`, the refusal call) | the wrapper's one classified notice per unanswered conversation; the sequence stays unretired | "without skip-v1, one of the four existing refusals sends the wrapper's one notice" |
+| Any other undispatched input, no envelope admitted (null, other or replaced incarnation, link down, never captured) | none (`retireUndispatched`, before the call) | the wrapper's notice; the sequence stays unretired | "a held start that fails after a rejoin", "with the link down at the failure", "an unknown identity is refused at once" |
+| Any other undispatched input, an envelope admitted, the ledger not ready | none (`retireUndispatched`, before the call) | the wrapper's notice; the sequence stays unretired | "a ledger that cannot put the request on the wire now is not asked"; the readiness conditions in `core/test/transport.test.ts` ("deliveryRetirementReady") |
+| Any other undispatched input, an envelope admitted, the ledger ready | called on the admitted envelopes (`retireUndispatched`, the checked call); the ledger takes it | the server's notice; no wrapper notice | "an envelope admitted under the identity the ledger serves is retired when the ledger is ready"; `cli_delivery_composition.test.ts` "retires the exact sequence of an older start failure" |
 | The same with a mixed batch (a coalesced batch that spans a rejoin that changed the incarnation without the server retiring the old generation) | called on the admitted subset | the server's notice for it; none for the other conversations, which are cleared silently | none (the identity predicate is unit-tested in `agent-common`) |
-| An empty batch (already resolved elsewhere) | none (`:419`) | nothing from this path | none |
+| An empty batch (already resolved elsewhere) | none (`retireUndispatched`, the empty-batch return) | nothing from this path | none |
 | Not undispatched (the prompt write began; `close`, `fail_stop` or a rejected `send`) | outside this table | the ordinary error path; those three have their own owners and are not retired by this rule | "an ordinary failure after the write began is untouched" |
 
 The server's notice is described under
@@ -298,8 +298,8 @@ and writes no record.
 | `pre_ack` | The pre-ACK bound | As `close` | As `close`, for a prompt queued behind an earlier write |
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |
 
-- An input stopped by `interrupt` or `pre_ack` before its write began is
-  undispatched ([undispatched inputs](#undispatched-inputs-retirement-and-notices)).
+- A stop by `interrupt` or `pre_ack` before the write began is covered by
+  [undispatched inputs](#undispatched-inputs-retirement-and-notices).
 - Before its write begins, a prompt already handed to the ACP client never
   reaches `agy` once its input stops, or once its response settles it: the process's stdin is closed before
   the input settles, so a queued line cannot follow an earlier write that
