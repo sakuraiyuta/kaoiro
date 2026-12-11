@@ -85,7 +85,7 @@ function driver(): Driver {
           answered?.();
           return reply;
         },
-      })) as unknown as AgentHostOptions["queryFn"],
+      })) as unknown as NonNullable<AgentHostOptions["queryFn"]>,
     probeFn: async () => ({
       ok: true,
       models: [],
