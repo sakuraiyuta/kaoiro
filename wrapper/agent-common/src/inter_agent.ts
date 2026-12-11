@@ -991,7 +991,9 @@ export interface InterAgentToolOptions {
   /** Wired only by hosts whose coordinator can take held input; without it
    *  `receive_held_input` is not registered (issue #971). */
   claimHeld?: (fit: (envelopes: readonly Envelope[]) => boolean) => HeldInputClaimProvider;
-  claimRecovery?: (cid: string, peer: string, fit: (envelopes: readonly Envelope[]) => boolean, expectedTurn?: number) => { envelopes: readonly Envelope[]; oversizedPending?: boolean; foldedEarlier?: true; recoverySource?: "handoff_queue" | "retained_fold"; commit: () => void; rollback: () => void } | undefined;
+  /** `sourceTokens` maps a taken envelope to the dispatched batch it came
+   *  from, so the handoff can move that batch's pending-reply record. */
+  claimRecovery?: (cid: string, peer: string, fit: (envelopes: readonly Envelope[]) => boolean, expectedTurn?: number) => { envelopes: readonly Envelope[]; sourceTokens?: ReadonlyMap<Envelope, string>; oversizedPending?: boolean; foldedEarlier?: true; recoverySource?: "handoff_queue" | "retained_fold"; commit: () => void; rollback: () => void } | undefined;
   config: WrapperConfig;
   /** Current wrapper state — stamped onto the outer envelope frame. */
   getState: () => KaoiroState;
@@ -3113,7 +3115,7 @@ export class InterAgentTool {
   /** `accepted` builds the result for a send the server already accepted, when
    *  no authorization can be issued for the input: the input is returned and
    *  the result must not say that no send was attempted. */
-  #inputResult(origin: ReplyOrigin, cid: string, peer: string, fields: Record<string, unknown>, envelopes: readonly Envelope[], lease?: { commit: () => void; rollback: () => void }, accepted?: () => InterAgentToolResult): InterAgentToolResult {
+  #inputResult(origin: ReplyOrigin, cid: string, peer: string, fields: Record<string, unknown>, envelopes: readonly Envelope[], lease?: { sourceTokens?: ReadonlyMap<Envelope, string>; commit: () => void; rollback: () => void }, accepted?: () => InterAgentToolResult): InterAgentToolResult {
     let returned = false;
     const release = () => {
       if (returned) return; returned = true;
@@ -3136,7 +3138,7 @@ export class InterAgentTool {
         origin.signal?.removeEventListener("abort", abort); returned = true;
         const activated = ticket?.activate(); this.replyBasis.observe(ordinary, origin.token);
         if (activated && ticket) this.#options.onTicketPrepared?.(ticket.authorization.reply_ticket, origin.token, ordinary);
-        if (lease) for (const envelope of ordinary) this.notePendingInjection(envelope, origin.token);
+        if (lease) for (const envelope of ordinary) this.transferPendingInjection(envelope, origin.token, lease.sourceTokens?.get(envelope) ?? null);
         lease?.commit();
         this.#options.onInputHandoff?.(envelopes, origin.token);
       },

@@ -512,6 +512,21 @@ describe("actual shared send path", () => {
     expect(JSON.parse(replay.content[0]!.text).error).toBe("spent_reply_ticket"); expect(envelopes).toHaveLength(3);
     expect(rollback).not.toHaveBeenCalled();
   });
+  it.each([
+    { source: "Q", owner: "T" },
+    { source: "other", owner: "Q" },
+  ])("stale recovery moves a pending-reply record only from its source batch ($source)", async ({ source, owner }) => {
+    const recovered = inbound(3);
+    const tool = new InterAgentTool({ config, getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1",
+      claimRecovery: () => ({ envelopes: [recovered], sourceTokens: new Map([[recovered, source]]), commit: vi.fn(), rollback: vi.fn() }),
+      sendInterAgent: async () => ({ kind: "rejected", reason: "stale_reply_basis" }),
+    });
+    expect(tool.notePendingInjection(recovered, "Q")).toBe(true);
+    tool.beginReplyInput("T");
+    const result = await tool.invoke({ to: "peer", conversation_id: "c", kind: "response", body: "reply" }, { origin: { token: "T" } });
+    expect(handoffToolResult(result, () => {})).toBe(true);
+    expect(tool.pendingConversationIdsForTurn(owner)).toEqual(["c"]);
+  });
   it("a broken result adapter restores ownership without making its ticket usable", async () => {
     const rollback = vi.fn(); const ack = vi.fn();
     const tool = new InterAgentTool({ config, getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", onInputHandoff: ack,
