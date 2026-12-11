@@ -411,6 +411,9 @@ A-attributed input. A matching B notice returns with B's original peer turn
 and wait/no-retry guidance. Old unscoped notices do not claim sequence
 coverage and never authorize a retry of a possibly delivered steer.
 
+Codex watchdog interruptions use the fixed `watchdog_interrupted` code and
+message; the server and wrapper must support the same vocabulary.
+
 These notices still advance transport turns and use normal delivery/quota
 accounting. They neither close conversations nor advance ordinary peer history.
 `resolveTurnEnd` and stale-delivery producers use the acceptance-aware notice

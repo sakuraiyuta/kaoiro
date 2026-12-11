@@ -311,3 +311,14 @@ their existing response/item reconciliation, definite precondition fallback
 and possibly written unknown outcome. Policy changes do not reset limits or
 relax queue, ownership, reset, settings or foreign-turn guards. See
 [policy negotiation](../protocol/channels.md#per-agent-delivery-policy).
+
+Codex reports an interrupted terminal caused by the turn watchdog as
+`watchdog_interrupted` to peers and in the operator result. An operator or
+unattributed interrupt retains `interrupted`. A watchdog fail-stop does not
+invent an interrupted terminal.
+
+The `watchdog_interrupted` peer notice requires a server that accepts the same
+code and fixed message. Deploy the server before the new wrapper using the
+[coordinated update procedure](../../operations/runner-update-and-rollback.md#coordinated-server-and-wrapper-updates).
+An old server rejects the new notice; peers receive no notice. Roll back the
+server and runner as a matched pair before restoring wrappers.

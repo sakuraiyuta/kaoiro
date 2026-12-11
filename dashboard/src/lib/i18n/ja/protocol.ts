@@ -7,6 +7,7 @@ export const protocol = {
   disconnectUnplanned: "不慮の接続断",
   // Keyed by the wrapper's error_subtype codes.
   errorSubtype: {
+    watchdog_interrupted: "無活動監視によりターンを中断",
     error_max_turns: "最大ターン数到達",
     error_during_execution: "実行中エラー",
     error_max_budget_usd: "予算上限到達",

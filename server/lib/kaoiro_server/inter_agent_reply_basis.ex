@@ -42,10 +42,14 @@ defmodule KaoiroServer.InterAgentReplyBasis do
     "api_error" => "the peer reported an unspecified error",
     "timeout" => "the peer's turn timed out",
     "interrupted" => "the peer's turn was interrupted",
+    "watchdog_interrupted" => "the peer's turn was interrupted by its inactivity watchdog",
     "permission_gate_blocked" =>
       "the peer stopped waiting to start an execution because permission dispatch remained blocked; the operator must reapply the same sandbox/network values to create a new revision before you resend",
     "stale_turn" => "the peer's local turn counter had already advanced past this message"
   }
+
+  @doc false
+  def turn_failure_codes, do: Map.keys(@messages) -- ["stale_turn"]
 
   def admission(payload, true) do
     cond do
@@ -73,7 +77,7 @@ defmodule KaoiroServer.InterAgentReplyBasis do
     permitted_code =
       case payload["notice_type"] do
         "stale_delivery" -> code == "stale_turn"
-        "turn_failure" -> Map.has_key?(@messages, code) and code != "stale_turn"
+        "turn_failure" -> code in turn_failure_codes()
         _ -> false
       end
 

@@ -46,7 +46,8 @@ of `payload.error` is the discriminator.
 ### Error codes (initial set)
 
 `code` is an open string rather than an enum so engine-specific values can be
-added later. Treat an unknown code as `api_error`.
+added later. An unrecognized classifier input falls back to `api_error`;
+a received unknown code retains its value and receives generic guidance.
 
 | code | meaning | recommended action for origin |
 |---|---|---|
@@ -58,6 +59,7 @@ added later. Treat an unknown code as `api_error`.
 | `timeout` | peer processing timed out (Antigravity: a tool step past the absolute `antigravity.tool_timeout_ms` deadline ended the turn with `error_detail: tool_timeout`, [antigravity tools and permissions](../engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)) | Wait, then retry. |
 | `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same sandbox/network values (allocating a new revision), then resend. Never retry automatically. |
 | `interrupted` | peer turn was interrupted or a queued message was retired before dispatch | It may be operator-driven; check state before retrying. |
+| `watchdog_interrupted` | Codex watchdog interrupted the peer turn | Check peer state and investigate before retrying. |
 | `reconnecting` | server announced a wrapper restart | Do not escalate; wait for `reconnected`, then retry the same `conversation_id`. |
 | `disconnected` | peer wrapper disconnected; optional `origin` / `reason` identifies the terminal cause | Retry is futile until it returns; escalate. |
 | `stale_turn` | receiver discarded a message whose turn_number was at or below its known maximum (AC9) | Send using a new conversation_id. |

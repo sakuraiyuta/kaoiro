@@ -2,6 +2,19 @@ defmodule KaoiroServer.InterAgentReplyBasisTest do
   use ExUnit.Case, async: true
   alias KaoiroServer.InterAgentReplyBasis
   @fixtures Path.expand("../../../protocol/fixtures/inter-agent-internal-notices.json", __DIR__)
+
+  test "turn failure fixtures cover the server vocabulary in both directions" do
+    codes =
+      @fixtures
+      |> File.read!()
+      |> Jason.decode!()
+      |> Enum.filter(&(&1["notice_type"] == "turn_failure"))
+      |> Enum.map(& &1["code"])
+      |> MapSet.new()
+
+    assert codes == MapSet.new(InterAgentReplyBasis.turn_failure_codes())
+  end
+
   test "protocol fixtures define the entire internal notification exception" do
     for fixture <- Jason.decode!(File.read!(@fixtures)) do
       code = fixture["code"]
@@ -22,6 +35,11 @@ defmodule KaoiroServer.InterAgentReplyBasisTest do
 
       assert {:ok, :notice} = InterAgentReplyBasis.admission(notice, true)
       assert {:error, :invalid_internal_notice} = InterAgentReplyBasis.admission(notice, false)
+
+      changed_message = put_in(notice, ["error", "message"], message <> " changed")
+
+      assert {:error, :invalid_internal_notice} =
+               InterAgentReplyBasis.admission(changed_message, true)
 
       assert {:ok, :legacy} =
                InterAgentReplyBasis.admission(Map.delete(notice, "notice_type"), false)

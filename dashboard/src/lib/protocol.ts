@@ -1479,7 +1479,8 @@ export interface ResultPayload {
    *  `error_during_execution` / `error_max_budget_usd` /
    *  `error_max_structured_output_retries`). The Codex app-server
    *  projection sets `interrupted` or `error_during_execution` on a
-   *  failed or interrupted turn. `error_rollout_corrupted` is a value
+   *  failure, or `watchdog_interrupted` for its watchdog interruption.
+   *  `error_rollout_corrupted` is a value
    *  the retired exec runtime set (issues #253 and #262). No current
    *  path assigns it. The label below stays so stored results still
    *  render. The UI treats any other unknown string as fallback

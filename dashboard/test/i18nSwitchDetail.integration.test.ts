@@ -98,11 +98,14 @@ describe("protocol helpers", () => {
         () => "Hisui",
       );
     expect(errorSubtypeLabel("error_max_turns")).toBe(ja.protocol.errorSubtype.error_max_turns);
+    expect(errorSubtypeLabel("watchdog_interrupted")).toBe("無活動監視によりターンを中断");
     expect(disconnectLabel({ origin: "operator", reason: "stop" })).toBe(ja.protocol.disconnectOperator);
     expect(reset()).toBe("director Hisui (work wrk_1) が要求");
 
     setLocale("en");
     expect(errorSubtypeLabel("error_max_turns")).toBe("Maximum turns reached");
+    expect(errorSubtypeLabel("watchdog_interrupted"))
+      .toBe("Turn stopped by the inactivity watchdog");
     expect(errorSubtypeLabel("some_new_subtype")).toBeNull();
     expect(disconnectLabel({ origin: "operator", reason: "stop" })).toBe("Stopped by the operator");
     expect(disconnectLabel({ origin: "unplanned", reason: "socket_lost" })).toBe(

@@ -1360,6 +1360,7 @@ export class CodexHost implements EngineAdapter {
     tempDir: string | undefined, conversationIds: readonly string[], turnToken: string,
   ): Promise<void> {
     const runtime = this.#appRuntime!;
+    this.#turnAbandoned = null;
     const gate: PermissionDispatchWait = { generation: this.#lifecycleGeneration, deadline: null, blocked: null };
     let settled = false, boundary = false, started = false;
     let attempted: AttemptedTurnSettings | null = null;
@@ -1452,9 +1453,14 @@ export class CodexHost implements EngineAdapter {
       }
       const terminalType = terminal.status === "interrupted" ? undefined : terminal.status === "completed" ? "turn.completed" : "turn.failed";
       if (terminalType) this.#options.onLifecycle?.({ kind: "terminal", turnToken, type: terminalType, authoritative: true });
-      settle(terminal.payload, { turnToken, conversationIds,
+      const watchdogInterrupted = terminal.status === "interrupted" &&
+        this.#turnAbandoned === "watchdog_interrupt";
+      const payload = watchdogInterrupted
+        ? { ...terminal.payload, error_subtype: "watchdog_interrupted" }
+        : terminal.payload;
+      settle(payload, { turnToken, conversationIds,
         ...(terminalType === undefined ? {} : { terminal: terminalType }),
-        ...(terminal.status === "completed" ? {} : { error: { detail: terminal.payload.error_detail ?? "App-server turn failed", ...(terminal.status === "interrupted" ? { reason: "interrupted" } : {}) } }),
+        ...(terminal.status === "completed" ? {} : { error: { detail: terminal.payload.error_detail ?? "App-server turn failed", ...(terminal.status === "interrupted" ? { reason: watchdogInterrupted ? "watchdog_interrupted" : "interrupted" } : {}) } }),
         ...(this.#turnAbandoned === null ? {} : { abandoned: this.#turnAbandoned }),
       });
     } catch (error) {
