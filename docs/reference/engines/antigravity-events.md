@@ -182,14 +182,14 @@ interrupt, before its prompt write begins: a start failure of any kind (the
 start-failure details under [turn outcome](#turn-outcome)), an operator
 `interrupt`, a connection that closed before the line was written, or a
 `pre_ack` expiry for a prompt still queued behind an earlier write. Its
-`delivery` is still `pending`, and the turn end carries `undispatched`. When a
-prompt had already been handed to the ACP client, the process's input is
-closed before the report, so no byte of it is written afterwards; a start
-failure never hands one over, and its process, if one started, is retired after
-the end is published. Retirement is decided per batch, once, when the input
-ends, and nothing is queued in the recovery ledger or parked by this path.
+`delivery` is still `pending`. When a prompt had already been handed to the
+ACP client, the process's input is closed before the report, so no byte of it
+is written afterwards; a start failure never hands one over, and its process,
+if one started, is retired after the end is published. The host marks inputs
+for the CLI with the turn-end fields `undispatched` and `preDispatchRefusal`;
+which input carries which is in the table below.
 
-Four refusals are flagged `preDispatchRefusal` as well:
+`preDispatchRefusal` means one of four refusals:
 `antigravity_unsupported_permission_cell`, `antigravity_mcp_name_taken` and
 `antigravity_customization_unavailable` (all before any process starts), and
 `antigravity_mode_unavailable` (refused by `session/set_mode` after the process
@@ -208,7 +208,7 @@ supports skip-v1, is joined and idle, and its socket and channel are up
 | One of the four refusals, skip-v1 negotiated | called on every envelope with no identity or readiness check, also while the link is down, the ledger is busy or the identity is absent (`:420`); the ledger takes it | the server's notice; no wrapper notice | "is retired with no identity or readiness check" |
 | One of the four refusals, no skip-v1 (the call returns `false`) | called, refused (`:420`) | the wrapper's one classified notice per unanswered conversation; the sequence stays unretired | "without skip-v1, one of the four existing refusals sends the wrapper's one notice" |
 | Any other undispatched input, no envelope admitted (null, other or replaced incarnation, link down, never captured) | none (`:421-422`) | the wrapper's notice; the sequence stays unretired | "a held start that fails after a rejoin", "with the link down at the failure", "an unknown identity is refused at once" |
-| Any other undispatched input, an envelope admitted, the ledger not ready (no skip-v1, link down, another request waits for its reply, socket or channel not up) | none (`:422`) | the wrapper's notice; the sequence stays unretired | "a ledger that cannot put the request on the wire now is not asked", "without skip-v1, an older start failure sends the wrapper's one notice"; readiness itself in `core/test/transport.test.ts` |
+| Any other undispatched input, an envelope admitted, the ledger not ready | none (`:422`) | the wrapper's notice; the sequence stays unretired | "a ledger that cannot put the request on the wire now is not asked"; the readiness conditions in `core/test/transport.test.ts` ("deliveryRetirementReady") |
 | Any other undispatched input, an envelope admitted, the ledger ready | called on the admitted envelopes (`:423`); the ledger takes it | the server's notice; no wrapper notice | "an envelope admitted under the identity the ledger serves is retired when the ledger is ready"; `cli_delivery_composition.test.ts` "retires the exact sequence of an older start failure" |
 | The same with a mixed batch (a coalesced batch that spans a rejoin that changed the incarnation without the server retiring the old generation) | called on the admitted subset | the server's notice for it; none for the other conversations, which are cleared silently | none (the identity predicate is unit-tested in `agent-common`) |
 | An empty batch (already resolved elsewhere) | none (`:419`) | nothing from this path | none |
@@ -257,9 +257,9 @@ the detail and gives `api_error`. Every other detail goes through the shared
 classifier: `api_error`, unless the text names a rate limit or a context
 overflow ([peer error codes](../inter-agent/errors.md)).
 
-Those are the wrapper's notices. An undispatched input may get the server's
-retirement notice instead, as the table under
-[undispatched inputs](#undispatched-inputs-retirement-and-notices) says.
+Those are the wrapper's notices. Which inputs get the server's notice instead
+is in the table under
+[undispatched inputs](#undispatched-inputs-retirement-and-notices).
 
 | Start-failure detail | Cause |
 |---|---|

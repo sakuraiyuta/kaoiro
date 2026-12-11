@@ -175,15 +175,12 @@ report an unknown outcome after settlement instead. Shutdown attempts retirement
 closing transport, bounded to five seconds; it cannot promise acceptance after
 a broken connection. A subsequent generation bind retires surviving metadata.
 
-Antigravity retires an input that ends before its prompt write begins this
-way when its table says so
-([undispatched inputs](../engines/antigravity-events.md#undispatched-inputs-retirement-and-notices)).
+Which Antigravity inputs are retired is in
+[undispatched inputs](../engines/antigravity-events.md#undispatched-inputs-retirement-and-notices).
 A retirement matches a bare sequence number on the current ledger, and the
-ledger sends a request it only holds on the next join without a new check.
-A retirement the ledger accepted is the ledger's: a pending push, a lost reply
-(retried as the same request) or a request that adds nothing produces no
-wrapper-owned notice. A request already sent can still be resent after a cut,
-and a join that omits the incarnation on one side does not replace the ledger.
+ledger sends a request it only holds on the next join without a new check. A
+request already sent can still be resent after a cut, and a join that omits
+the incarnation on one side does not replace the ledger.
 
 The server's notice for a retired ordinary peer delivery goes to that
 delivery's sender: one `inform` with turn number 0 and error code
