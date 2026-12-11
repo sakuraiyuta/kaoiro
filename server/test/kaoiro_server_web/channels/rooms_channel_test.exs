@@ -181,6 +181,81 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     refute_push "envelope", %{"payload" => %{"conversation_id" => ^cid}}
   end
 
+  @tag :issue_382
+  test "a room move wins against a prepared peer close and retains its reason", ctx do
+    %{a: a, b: b} = ctx
+    sa = peer(a)
+    sb = peer(b)
+    operator = client(:operator)
+    blue = create_room(operator, "Blue")
+    on_exit(fn -> Enum.each([a, b], &DeliveryStates.delete/1) end)
+
+    {sent, cid} = send_ia(sb, b, a, %{"meta" => %{"done" => true}})
+    assert_reply sent, :ok
+    %{issued_seq: seq} = DeliveryStates.get(a)
+
+    stage = %{
+      "version" => "0",
+      "incarnation" => DeliveryStates.incarnation(a),
+      "generation" => a,
+      "delivery_seq" => seq,
+      "stage" => "submitted",
+      "handoff" => "prompt_hook",
+      "at" => DateTime.utc_now() |> DateTime.to_iso8601()
+    }
+
+    assert_reply push(sa, "delivery_stage", stage), :ok
+    assert {:ok, _, _} = ConversationStates.prepare_peer_close(cid, a)
+    :ok = :sys.suspend(ConversationStates)
+
+    close =
+      push(sa, "conversation_close_request", %{
+        "version" => "0",
+        "conversation_id" => cid
+      })
+
+    await_queued(ConversationStates, :prepare_peer_close)
+
+    move =
+      push(operator, "move_agent", %{
+        "version" => "0",
+        "agent_id" => a,
+        "room_id" => blue
+      })
+
+    await_queued(ConversationStates, :room_change)
+    :ok = :sys.resume(ConversationStates)
+
+    assert_reply move, :ok, %{"closed_count" => 1}
+    assert_reply close, :error, %{reason: "conversation_closed"}
+
+    for recipient <- [a, b] do
+      assert_push "envelope", %{
+        "agent_id" => "server",
+        "payload" => %{
+          "conversation_id" => ^cid,
+          "to" => ^recipient,
+          "body" => "conversation closed: room_changed"
+        }
+      }
+    end
+
+    refute_push "envelope", %{"agent_id" => "server", "payload" => %{"conversation_id" => ^cid}}
+
+    list = push(sa, "conversation_list_request", %{"version" => "0", "include_closed" => true})
+
+    assert_reply list, :ok, %{
+      "conversations" => [
+        %{
+          "conversation_id" => ^cid,
+          "status" => "closed",
+          "last_turn_from" => ^b,
+          "close_reason" => "room_changed"
+        }
+      ]
+    }
+  end
+
   test "with no room in use everyone is in the lobby and messages flow", ctx do
     sa = peer(ctx.a)
     _sb = peer(ctx.b)

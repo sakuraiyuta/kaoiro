@@ -1,6 +1,7 @@
 ---
 title: Information disclosure policy for viewer / operator roles — allow-list approach and per-envelope matrix
 status: accepted
+last_updated: 2026-12-12
 date: 2026-06-22
 opened: 2026-06-22
 supersedes: []

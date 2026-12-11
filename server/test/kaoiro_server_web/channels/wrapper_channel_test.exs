@@ -10354,7 +10354,10 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       report_close_stage(a, 1, %{"stage" => "submitted", "handoff" => "prompt_hook"})
 
-      assert_reply close_request(a_socket, cid), :ok, %{
+      first_close = close_request(a_socket, cid)
+      second_close = close_request(a_socket, cid)
+
+      assert_reply first_close, :ok, %{
         "conversation_id" => ^cid,
         "status" => "closed"
       }
@@ -10370,7 +10373,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
         }
       end
 
-      assert_reply close_request(a_socket, cid), :error, %{reason: "conversation_closed"}
+      assert_reply second_close, :error, %{reason: "conversation_closed"}
       assert_reply close_request(c_socket, cid), :error, %{reason: "not_participant"}
       refute_push "envelope", %{"agent_id" => "server", "payload" => %{"conversation_id" => ^cid}}
 

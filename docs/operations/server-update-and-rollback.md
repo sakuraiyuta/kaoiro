@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 related: [deployment]
 ---
 
@@ -1087,6 +1087,19 @@ Antigravity peers need no change
 For action-needed markers, add `mcp__kaoiro__raise_action_needed` and
 `mcp__kaoiro__withdraw_action_needed` to an explicit Claude `allowed_tools`
 list if that peer should use them without a permission prompt.
+
+### 4.8 Agent conversation tools
+
+Add `mcp__kaoiro__list_conversations` to an explicit Claude `allowed_tools`
+list to keep the normal auto-allow behavior. `close_conversation` requires
+operator approval on every call across the five bundled engines.
+
+When a rollback removes `conversation_tools: "v1"` from the wrapper-channel
+join reply, both tools return `conversation_tools_unsupported` on rejoin.
+They send neither conversation RPC. List calls return an error, so an agent
+can distinguish a rollback from an empty conversation list. The normal
+done exchange remains available.
+See [agent conversation tools](../reference/inter-agent/conversations.md#agent-conversation-tools-issue-382).
 
 ## Dashboard delivery compatibility
 

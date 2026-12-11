@@ -1,7 +1,7 @@
 ---
 title: Inter-agent conversation contract
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-12
 description: Inter-agent conversation contract and its boundaries.
 ---
 
@@ -122,8 +122,9 @@ stateDiagram-v2
 - **closed (terminal)**: Mutual done, an authorized close, a room change that
   splits the conversation, a hard limit, or GC can close the entry. The server transitions
   the entry to a tombstone (`status: closed`, `reason`, `closed_at`, participating
-  agent set, `last_turn`) without deleting it. Later messages for the same
-  `conversation_id` are neither relayed, stored, nor normally broadcast; reject
+  agent set, `last_turn`, `last_turn_from`) without deleting it. Later
+  messages for the same `conversation_id` are neither relayed, stored, nor
+  normally broadcast; reject
   with `{:error, :conversation_closed}`. Terminal inbound messages on wrappers
   are **never injected into the model** (issue #211 direction 1). The old spec
   injected an “informational only, do not call send_to_agent” prompt, but spending
@@ -322,9 +323,10 @@ Therefore:
 
 ## Agent conversation tools (issue #382)
 
-The [agent tools](https://github.com/sakuraiyuta/kaoiro/issues/382)
-are available on Claude Code, Codex, Antigravity, Grok and Muse
-when the wrapper server advertises the conversation tool RPCs.
+Claude Code, Codex, Antigravity, Grok and Muse always register the
+[agent tools](https://github.com/sakuraiyuta/kaoiro/issues/382).
+Both tools require the server's `conversation_tools: "v1"` join reply.
+If the capability is absent, calls return `conversation_tools_unsupported`.
 
 - `list_conversations({include_closed?: boolean})` returns the caller's
   conversations, newest first with ID breaking ties. The default is open
@@ -337,10 +339,14 @@ when the wrapper server advertises the conversation tool RPCs.
   `conversations_incomplete: true` and cannot establish absence.
 - `close_conversation({conversation_id, reason?: string})` asks the operator
   every time. An optional reason is plain approval context, at most 256
-  UTF-8 bytes with no control characters. For an open two-party conversation,
-  the last accepted ordinary message must be a peer's `done=true` and
+  UTF-8 bytes with no Unicode control or format characters. In an open
+  two-party conversation, the last accepted ordinary message must be a
+  peer's `done=true` and
   [every ordinary input must have confirmed handoff](delivery.md#close-handoff-evidence).
-  There is no age-based close. Existing GC handles expiration.
+  Only Claude Code and Codex app-server recipients currently report
+  qualifying evidence. If any ordinary delivery went to Antigravity, Grok
+  or Muse, close returns `conversation_delivery_unconfirmed`. Use the
+  regular done exchange or let the conversation expire through GC.
 - The tool returns `{status: "closed", conversation_id}` on confirmed
   success. Both participants are targeted by the existing terminal
   notice with reason `peer_closed`. The dashboard operator conversation

@@ -806,8 +806,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
     marker_reply(payload, "id", socket, &AgentStates.withdraw_action_marker/2)
   end
 
-  # Issue 482. The agent id is the socket's own; a payload `agent_id` is never
-  # read, so a wrapper can only ever write its own line.
   defp handle_wrapper_in("conversation_list_request", request, socket) do
     agent_id = socket.assigns.agent_id
 
@@ -859,6 +857,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp handle_wrapper_in("conversation_close_request", _request, socket),
     do: {:reply, {:error, %{reason: "invalid_payload"}}, socket}
 
+  # The agent ID comes from the socket so only the owner can set this line.
   defp handle_wrapper_in("status_line_set", payload, socket) do
     text = if is_map(payload), do: Map.get(payload, "text")
 
