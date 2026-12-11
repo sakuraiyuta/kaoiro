@@ -219,7 +219,7 @@ export class InterAgentTurnCoordinator {
     const blocked = new Set(this.#unavailable(activeToken, excluded).map(keyOf));
     const order = (item: InterAgentBatchItem) => this.#receiveOrder.get(item.envelope) ?? Number.MAX_SAFE_INTEGER;
     const byPeer = new Map<string, InterAgentBatchItem[]>();
-    for (const item of this.#available(activeToken, excluded)) {
+    for (const item of this.#available(activeToken)) {
       const list = byPeer.get(item.envelope.agent_id) ?? [];
       list.push(item); byPeer.set(item.envelope.agent_id, list);
     }
@@ -264,10 +264,12 @@ export class InterAgentTurnCoordinator {
   }
 
   /** Items a claim may take: unstarted batches of other tokens and every
-   * pending batch. */
-  #available(activeToken: string | null, excluded: (turnToken: string) => boolean = () => false): InterAgentBatchItem[] {
+   * pending batch. A caller-excluded batch is not filtered here: its
+   * conversations are blocked through #unavailable, which also stops the
+   * excluded items themselves. */
+  #available(activeToken: string | null): InterAgentBatchItem[] {
     return [
-      ...[...this.#batchByTurnToken.values()].filter(batch => batch.turnToken !== activeToken && !this.#inputStarted.has(batch.turnToken) && !excluded(batch.turnToken)).flatMap(batch => batch.items),
+      ...[...this.#batchByTurnToken.values()].filter(batch => batch.turnToken !== activeToken && !this.#inputStarted.has(batch.turnToken)).flatMap(batch => batch.items),
       ...[...this.#pendingBatches.values()].flat().flatMap(batch => batch.items),
     ];
   }
