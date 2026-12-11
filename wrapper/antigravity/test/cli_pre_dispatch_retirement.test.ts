@@ -214,6 +214,7 @@ describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)
       expect(h.retirements).toEqual([[1]]);
       expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
       expect((h.notices[0]!.payload as unknown as { conversation_id: string }).conversation_id).toBe("c-peer.a-1");
+      expect((h.notices[0]!.payload as unknown as { error: { code: string } }).error.code).toBe("api_error");
       await vi.waitFor(() => expect(h.sent).toHaveLength(2));
       expect(h.notices).toHaveLength(1);
     } finally {

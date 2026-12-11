@@ -168,21 +168,28 @@ stdout.
   A prompt still queued behind an earlier write at the pre-ACK bound was
   never attempted: it settles unread, without `receipt_unknown`, and a
   captured permission switch fails with `restart_failed`.
-- An input that ends before its prompt write begins is never acknowledged
-  and is reported as undispatched: a start failure of any kind (the
-  start-failure details below), an operator `interrupt`, a connection that
-  closed before the line was written, or a `pre_ack` expiry for a prompt
-  still queued behind an earlier write. Its `delivery` is still `pending`,
-  and the process's input is closed before the report, so no byte of the
-  prompt is written afterwards. Its exact batch goes to delivery retirement,
-  as on a permission sync timeout, so later ACKs are not held behind it.
-  Only envelopes admitted under the delivery identity the ledger still serves
-  are retired; an envelope from another incarnation, an uncaptured one, or
-  one admitted before any join status was observed is not, and takes the
-  wrapper's notice. Without skip-v1, or with no envelope admitted, the
-  wrapper sends its one classified notice instead, for every such input.
-  An input ended by `close` or `fail_stop`, and a rejected `send`, are not
-  retired by this rule; shutdown handling owns them.
+- An input that ends before its prompt write begins, through an error or an
+  operator interrupt, is never acknowledged and is reported as undispatched:
+  a start failure of any kind (the start-failure details below), an operator
+  `interrupt`, a connection that closed before the line was written, or a
+  `pre_ack` expiry for a prompt still queued behind an earlier write. Its
+  `delivery` is still `pending`, and the process's input is closed before the
+  report, so no byte of the prompt is written afterwards.
+- Retirement of such an input is decided per batch, so later ACKs are not
+  held behind it. An envelope is admitted when its delivery identity was
+  captured on arrival and is the one the ledger still serves when the failure
+  is classified. The admitted envelopes go to delivery retirement, as on a
+  permission sync timeout, and the wrapper sends no notice for them. When
+  retirement is unavailable (skip-v1 was not negotiated) or no envelope of
+  the batch is admitted, the wrapper sends its one classified notice per
+  still-unanswered conversation instead. In a batch that mixes admitted and
+  other envelopes, the admitted ones are retired and the conversations of the
+  others are cleared without a wrapper notice, because their sequence space
+  is no longer the ledger's; this arises only when one coalesced batch spans
+  a rejoin that changed the incarnation without the server retiring the old
+  generation. A permission sync expiry sends no wrapper notice either way. An
+  input ended by `close` or `fail_stop`, and a rejected `send`, have their own
+  owners and are not retired by this rule.
 - A confirmation after the input settled has no effect. A write failure
   after the ACK does not withdraw it; the ACK does not promise a result.
 
@@ -223,10 +230,10 @@ overflow ([peer error codes](../inter-agent/errors.md)).
 Those are the wrapper's notices. An input that ended before its prompt write
 began (see [delivery acknowledgement](#delivery-acknowledgement)) is retired
 instead whenever skip-v1 is negotiated, and its sender gets the server's
-retirement notice rather than the wrapper's classified error: one `inform`
-(turn number 0, error code `interrupted`) per newly retired delivery that
-still has a retained descriptor, sent by a one-second flush while the sender
-is connected. A delivery the server already skipped or resolved produces none,
+retirement notice rather than the wrapper's classified error: for an ordinary
+peer delivery, one `inform` to its sender (turn number 0, error code
+`interrupted`) per newly retired delivery that still has a retained
+descriptor, sent by a one-second flush while the sender is connected. A delivery the server already skipped or resolved produces none,
 and nothing promises immediate arrival. The wrapper's own notice is per
 still-unanswered conversation ID.
 

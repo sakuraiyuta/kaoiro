@@ -427,7 +427,7 @@ export async function runAntigravityCli(
     if (admitted.length === 0) return "unavailable";
     return link?.retireInterAgentDeliveries?.(admitted) === true ? "taken" : "unavailable";
   };
-  const buildInfo =loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
+  const buildInfo = loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
   link = createServerLink(config.server_url, config.agent_id, deliveryAcknowledgementRuntime.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
     noticeAttribution: "v1",
     personaId: config.persona.id,
