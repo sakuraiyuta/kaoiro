@@ -53,6 +53,7 @@ async function compose(options: { holdSteerWrite?: boolean; steerOutcome?: "P" |
   let number = 0;
   let heldSteerWrite: (() => void) | undefined;
   const settledWriteStates: string[] = [];
+  const terminalCallbacks: Array<"turn end" | "steer settlement"> = [];
   const send = (value: unknown) => stdout.write(JSON.stringify(value) + "\n");
   let coordinator: CodexInterAgentTurnCoordinator | undefined;
   const originalReserve = CodexInterAgentTurnCoordinator.prototype.reserveSteer;
@@ -120,11 +121,24 @@ async function compose(options: { holdSteerWrite?: boolean; steerOutcome?: "P" |
     createHost: (hostConfig, hostOptionsArg) => {
       const o0 = hostOptionsArg as CodexHostOptions;
       hostOptions = o0;
-      const created = new CodexHost(hostConfig, { ...o0,         appServerSessionFactory: o => AppServerSession.create({ ...o, transport: { spawnChild: () => child, shutdownTimeoutMs: 100,
-          ...(options.steerOutcome === "none" ? { requestTimeoutMs: 300 } : {}) } }) });
+      const created = new CodexHost(hostConfig, { ...o0,
+        onTurnEnd: end => {
+          terminalCallbacks.push("turn end");
+          o0.onTurnEnd?.(end);
+        },
+        appServerSessionFactory: o => AppServerSession.create({
+          ...o,
+          transport: {
+            spawnChild: () => child,
+            shutdownTimeoutMs: 100,
+            ...(options.steerOutcome === "none" ? { requestTimeoutMs: 300 } : {}),
+          },
+        }),
+      });
       const originalSteer = created.steerInterAgentInput.bind(created);
       vi.spyOn(created, "steerInterAgentInput").mockImplementation((text, hooks, batchId) =>
         originalSteer(text, { ...hooks, onSettle: (...args) => {
+          terminalCallbacks.push("steer settlement");
           settledWriteStates.push(args[4]);
           hooks.onSettle(...args);
         } }, batchId));
@@ -158,6 +172,7 @@ async function compose(options: { holdSteerWrite?: boolean; steerOutcome?: "P" |
   fixturesCreated += 1;
   quiescenceChecks.push(assertQuiescent);
   return { host: host!, hostOptions, linkOptions, byMethod, texts, terminal, completedSteerItem, retired, reports, assertQuiescent,
+    exit, terminalCallbacks,
     settledWriteStates, releaseSteerWrite: () => { heldSteerWrite?.(); heldSteerWrite = undefined; },
     get coordinator() { return coordinator; } };
 }
@@ -343,6 +358,34 @@ it("retires a precondition response after its frozen steer settles", async () =>
   expect(f.reports.map(r => r.stage)).toContain("queued");
   expect(f.reports.map(r => r.stage)).not.toContain("unknown");
   expect(f.retired.filter(e => e.payload.conversation_id === "cid")).toHaveLength(1);
+});
+
+it("keeps an accepted steer unknown when the app-server exits", async () => {
+  const f = await compose({ steerOutcome: "A" });
+  await f.host.send("BASE", undefined, undefined, undefined, {
+    source: "operator", intent: "normal",
+  });
+  await vi.waitFor(() => expect(f.byMethod("turn/start")).toHaveLength(1));
+  await f.linkOptions.onInterAgentMessage(inbound(1, "cid", "EARLY", "early"));
+  const stages = () => f.reports
+    .filter(report => report.delivery_seq === 1)
+    .map(report => [report.stage, report.handoff ?? report.reason]);
+  const accepted = [
+    ["queued", undefined],
+    ["submitted", "turn_steer_accepted"],
+  ];
+  await vi.waitFor(() => expect(stages()).toEqual(accepted));
+
+  f.exit();
+
+  await vi.waitFor(() => {
+    expect(f.terminalCallbacks).toEqual(["turn end", "steer settlement"]);
+    expect(f.host.state).toBe("error");
+  });
+  expect(stages()).toEqual([
+    ...accepted,
+    ["unknown", "turn_steer_not_observed"],
+  ]);
 });
 
 it("does not retire an accepted steer when watchdog stops the active turn", async () => {
