@@ -86,9 +86,10 @@ const UNSUPPORTED_CELL = "antigravity_unsupported_permission_cell";
 const CUSTOMIZATION_UNAVAILABLE = "antigravity_customization_unavailable";
 const MODE_UNAVAILABLE = "antigravity_mode_unavailable";
 const MCP_NAME_TAKEN = "antigravity_mcp_name_taken";
-/** The refusals of issue 1461: they end an input before anything is spawned or
- *  written, and their retirement keeps its earlier contract (no identity or
- *  readiness check). */
+/** The refusals of issue 1461: they end an input before its prompt is written
+ *  (the mode refusal after the process has attached, the others before any
+ *  process starts), and their retirement keeps its earlier contract (no
+ *  identity or readiness check). */
 const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE, MCP_NAME_TAKEN]);
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";

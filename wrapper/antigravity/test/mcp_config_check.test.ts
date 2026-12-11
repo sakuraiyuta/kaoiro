@@ -123,7 +123,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 5_000): Promise<voi
 /** A host whose start checks `homeDir`, or the process's HOME if `null`. */
 function setup(homeDir: string | null) {
   const logs: Envelope[] = [];
-  const ends: { error?: { detail?: string }; undispatched?: true }[] = [];
+  const ends: { error?: { detail?: string }; undispatched?: true; preDispatchRefusal?: true }[] = [];
   const test = createTestHost({
     agent_id: "a1",
     persona: { id: "p", name: "P", sprite_set: "p" },
@@ -158,7 +158,7 @@ describe("the start check through the host", () => {
     const r = setup(dir);
     await r.input("t1");
     expect(r.test.agys).toHaveLength(0);
-    expect(r.ends[0]).toMatchObject({ error: { detail: TAKEN }, undispatched: true });
+    expect(r.ends[0]).toMatchObject({ error: { detail: TAKEN }, undispatched: true, preDispatchRefusal: true });
     expect(r.system()).toEqual([expect.stringMatching(/server named "kaoiro".*remove or rename that entry, a disabled one too/)]);
     writeFileSync(join(dir, MCP_CONFIG_PATH), "{\"mcpServers\":{\"decoy\":{}}}");
     await r.input("t2");

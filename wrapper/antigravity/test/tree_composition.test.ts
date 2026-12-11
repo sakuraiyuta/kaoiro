@@ -215,6 +215,7 @@ describe("one tree per generation", () => {
     }
     expect(r.test.agys).toHaveLength(0);
     expect(r.ends[0]!.error).toEqual({ detail: "antigravity_customization_unavailable" });
+    expect(r.ends[0]).toMatchObject({ undispatched: true, preDispatchRefusal: true });
     await turn(r, "t2");
     expect(r.ends[1]!.error).toBeUndefined();
   });

@@ -90,6 +90,7 @@ describe("a pushed selection agy cannot run", () => {
     expect(r.test.agys).toHaveLength(0);
     expect(r.ends).toHaveLength(1);
     expect(r.ends[0]!.error).toEqual({ detail: UNSUPPORTED });
+    expect(r.ends[0]).toMatchObject({ undispatched: true, preDispatchRefusal: true });
     expect(r.ext().permission_control).toEqual(FIXTURE.uniform);
     await r.input("t2");
     expect(r.test.agys).toHaveLength(0);
