@@ -13,6 +13,7 @@ import {
   LIST_CONVERSATIONS_TOOL_FQN,
   RAISE_ACTION_NEEDED_TOOL_FQN,
   READ_STATUS_LINE_TOOL_FQN,
+  RECEIVE_HELD_INPUT_TOOL_FQN,
   SET_STATUS_LINE_TOOL_FQN,
   WITHDRAW_ACTION_NEEDED_TOOL_FQN,
   WHOAMI_TOOL_FQN,
@@ -46,6 +47,11 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   // Action markers are operator-approved self-scoped display writes.
   RAISE_ACTION_NEEDED_TOOL_FQN,
   WITHDRAW_ACTION_NEEDED_TOOL_FQN,
+  // receive_held_input (issue #971) removes this agent's own held input from
+  // its queue and issues reply tickets; it sends nothing, and any reply still
+  // goes through send_to_agent's gate. Its own scope is the reason for the
+  // entry, not the status line precedent above.
+  RECEIVE_HELD_INPUT_TOOL_FQN,
   // NOTE: mcp__kaoiro__request_compact (phase-28 B2) and
   // mcp__kaoiro__request_session_reset (C2) and
   // mcp__kaoiro__request_peer_session_reset (issue #677) are deliberately
