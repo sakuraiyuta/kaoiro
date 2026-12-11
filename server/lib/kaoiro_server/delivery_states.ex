@@ -161,8 +161,8 @@ defmodule KaoiroServer.DeliveryStates do
   def owns_delivery?(agent_id, generation, owner, incarnation, server \\ __MODULE__),
     do: GenServer.call(server, {:owns_delivery, agent_id, generation, owner, incarnation})
 
-  def confirm_conversation_handoffs(binding, cid, slots, server \\ __MODULE__, timeout \\ 500) do
-    GenServer.call(server, {:confirm_conversation_handoffs, binding, cid, slots}, timeout)
+  def confirm_conversation_handoffs(binding, cid, slots, server \\ __MODULE__) do
+    GenServer.call(server, {:confirm_conversation_handoffs, binding, cid, slots}, 500)
   catch
     :exit, _ -> {:error, :conversation_delivery_unconfirmed}
   end

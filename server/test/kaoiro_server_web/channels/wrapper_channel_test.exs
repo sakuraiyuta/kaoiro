@@ -10424,7 +10424,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
         assert_reply close_request(socket, cid),
                      :error,
                      %{reason: "conversation_delivery_unconfirmed"},
-                     1500
+                     TestTimeouts.slow_path()
 
         assert %{status: :open} = ConversationStates.get(cid)
         :ok = :sys.resume(DeliveryStates)
