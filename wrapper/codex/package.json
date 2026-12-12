@@ -15,8 +15,8 @@
     "@kaoiro/agent-common": "workspace:*",
     "@kaoiro/wrapper-core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
-    "@openai/codex": "0.170.0",
-    "@openai/codex-sdk": "0.170.0"
+    "@openai/codex": "0.177.3",
+    "@openai/codex-sdk": "0.177.3"
   },
   "devDependencies": {
     "@kaoiro/protocol": "workspace:*",
