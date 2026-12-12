@@ -331,6 +331,67 @@ describe("phase-16 dashboard model switch integration", () => {
     expect(target.querySelector('[title="effort を切替"]')).toBeNull();
   });
 
+  // Same advertised fields as the wrapper's GPT-6.3-Astra and GPT-6.2-Sol rows
+  // (wrapper/codex/src/catalog.ts, issue #1559).
+  const astra63: ModelOption = {
+    value: "gpt-6.3-astra",
+    display_name: "GPT-6.3-Astra",
+    description: "Our most capable and intuitive model.",
+    effort_levels: ["low", "medium", "high", "xhigh", "max", "ultra"],
+    default_effort: "medium",
+  };
+  const sol62: ModelOption = {
+    value: "gpt-6.2-sol",
+    display_name: "GPT-6.2-Sol",
+    description: "Fast, go-to model for coding and everyday work.",
+    effort_levels: ["low", "medium", "high", "xhigh", "max", "ultra"],
+    default_effort: "low",
+  };
+
+  it("LaunchDialog offers GPT-6.3-Astra with its medium default and no persistent effort", async () => {
+    const conn = connection();
+    const { target } = await renderLaunch([astra63, sol62], conn);
+    const model = selectFor(target, "モデル");
+    expect([...model.options].map((o) => o.value)).toContain("gpt-6.3-astra");
+    model.value = "gpt-6.3-astra";
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    const effort = selectFor(target, "effort");
+    expect(effort.value).toBe("medium");
+    const levels = [...effort.options].map((o) => o.value).filter((v) => v !== "");
+    expect(levels).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    target.querySelector("form")!.requestSubmit();
+    await tick();
+    expect(conn.spawn).toHaveBeenCalledWith(expect.objectContaining({
+      engine: "codex", model: "gpt-6.3-astra", effort: "medium",
+    }));
+  });
+
+  it("switches a GPT-6.2 session to GPT-6.3-Astra and offers its efforts", async () => {
+    const conn = connection();
+    const capabilities = { supports_attachments: false, supports_user_input_dialog: true, supports_model_switch: true, supports_effort_switch: true };
+    const { target } = await renderDetail({
+      model: "gpt-6.2-sol", models: [astra63, sol62], session_capabilities: capabilities, effective: { effort: "low" },
+    }, conn);
+    (target.querySelector('[title="モデルを切替"]') as HTMLButtonElement).click();
+    await tick();
+    const astra = [...target.querySelectorAll('[role="option"]')]
+      .find((button) => button.textContent === "GPT-6.3-Astra") as HTMLButtonElement;
+    astra.click();
+    await tick();
+    expect(conn.setModel).toHaveBeenCalledWith("host-a.fuji", "gpt-6.3-astra");
+
+    const pending = await renderDetail({
+      model: "gpt-6.2-sol", models: [astra63, sol62], session_capabilities: capabilities,
+      pending_model: "gpt-6.3-astra", effective: { effort: "low" },
+    });
+    (pending.target.querySelector('[title="effort を切替"]') as HTMLButtonElement).click();
+    await tick();
+    const choices = [...pending.target.querySelectorAll('[aria-label="effort 候補"] [role="option"]')]
+      .map((button) => button.textContent);
+    expect(choices).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+  });
+
   it("drives model pending UI through the connection and renders effective state", async () => {
     const conn = connection();
     const { target } = await renderDetail({
