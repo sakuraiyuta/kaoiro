@@ -414,6 +414,77 @@ keeps its existing row text. A one-word turn on `gpt-6.3-astra` completed on
 0.177.3 and was rejected on 0.170.0 ("not supported when using Codex with a
 ChatGPT account"). Versions 0.171.0 through 0.177.2 were not tested.
 
+## App-server `model/list` measurements (2026-12-12)
+
+These measurements are the basis for
+[ADR-0083](../../adr/0083-codex-live-model-catalog.md) and
+[issue #1560](https://github.com/sakuraiyuta/kaoiro/issues/1560). They used
+Codex CLI 0.177.3 (native SHA-256
+`09896056e5ecc23fa753f5bc300cdde6bf0226f5d09aa2fe9f3e7271bfc72d5e`) and
+read-only app-server calls only: no thread, except where noted, and no turn.
+The homes were:
+
+- a throwaway home signed in to one paid ChatGPT account;
+- fresh empty homes (signed out);
+- copies whose access-token signature was garbled and whose refresh token was
+  replaced by a junk value. This forced a failed refresh; it does not
+  reproduce a naturally expired session.
+
+Offline runs used a network namespace with no interfaces.
+
+| Case | `model/list` result | Elapsed |
+|---|---|---:|
+| Signed in, online, fresh cache | 13 rows, live | 5 ms |
+| Signed in, online, no cache | 13 rows, live | 359 ms |
+| Signed in, offline, fresh cache | 13 rows, live (from cache) | 6–8 ms |
+| Signed in, offline, stale cache | 15 rows, bundled, no error | 5008 ms |
+| Signed in, offline, no cache | 15 rows, bundled, no error | 5004–5006 ms |
+| Signed out, online or offline | 15 rows, bundled, no error | 2–3 ms |
+| Token that cannot be refreshed | 15 rows, bundled, no error | 305 ms |
+
+- **No failure is reported.** Every failure case returned the same bundled
+  rows, which `codex debug models --bundled` also prints. The only trace was
+  a stderr line, `failed to refresh available models`. `codex debug models`
+  without `--bundled` behaves the same way.
+- **Live and bundled rows differ in one field.** Every live row, including
+  those served from the cache, had an `availableAccessPrograms` object, and
+  every bundled row had `null`. The generated schema says only that `null`
+  means "the catalog does not provide access-program metadata". This was
+  observed on one account and is not an upstream contract.
+- **Paging.** The cursor is an opaque decimal offset string. Without `limit`,
+  or with `limit: 100`, the whole list came in one page. A malformed cursor
+  returned JSON-RPC -32600.
+- **Hidden rows.** Four of the 13 live rows are `hidden: true`, including
+  `gpt-5.6-sol` and `gpt-5.6-terra`. Upstream now marks those two for upgrade.
+- **Withheld effort.** `gpt-6.3-astra` lists `persistent` in both the live and
+  the bundled rows.
+- **`account/read`.**
+  - Signed out: `{account: null}` in 2–4 ms.
+  - Token that cannot be refreshed: error -32603 after 887 ms.
+  - Signed in and offline: error -32603 "workspace routing discovery timed
+    out" after 15003 ms.
+- **Exit.** In one offline run with no cache, the process did not exit within
+  5 s of stdin EOF. A SIGTERM sent during a pending refresh was ignored for
+  5 s.
+- **Shared home.** An app-server held one open thread on the signed-in home,
+  standing in for an idle wrapper. With it running, a probe on the same home
+  left `auth.json` byte-identical (full SHA-256 at four phases). This held on
+  the fresh-cache path and on the online-fetch path. The probe touched only
+  two cache files' mtimes, and on a fetch it rewrote `models_cache.json`,
+  which every Codex process on the home also writes. It left no lock or
+  process behind. A SIGKILL leaves an `arg0` helper directory and sqlite
+  `-wal`/`-shm` files; the next Codex start removed them. Contention during
+  an actual token refresh was not measured, because a valid token cannot be
+  put into its refresh window on demand.
+
+The selected public fields of a live response and a bundled response are kept
+as test fixtures:
+[`model_list_live_2026-12-12.json`](../../../wrapper/codex/test/fixtures/model_list_live_2026-12-12.json)
+(SHA-256 `d6d6d446799bedbe7192514cf99c401dd283902b784807e12151c79ffa177e9e`)
+and
+[`model_list_bundled_0.177.3.json`](../../../wrapper/codex/test/fixtures/model_list_bundled_0.177.3.json)
+(SHA-256 `b1bddb54452b0020994e52537465b190fc2939c7c25d44cd13c9b19d34ca7b80`).
+
 ## `codex doctor` isolation measurement (2026-11-20)
 
 Isolated runs of pinned Codex CLI 0.170.0
