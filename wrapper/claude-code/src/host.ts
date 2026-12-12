@@ -701,6 +701,14 @@ interface QueuedTurn {
   inputEnvelopes?: readonly Envelope[];
   operatorFolded?: boolean;
   resumeId?: string;
+  /** issue #1564: an assistant, tool-result or stream frame arrived while this
+   *  turn was the active one. Frames cannot be attributed to a root, so any
+   *  such frame keeps #raiseSendingAfterShownResult off (conservative). */
+  modelFrameSeen?: boolean;
+  /** issue #1564: interrupt() ran while this turn was active. The control ACK
+   *  does not close the turn, so a later success result must not read as
+   *  resumed work. */
+  interrupted?: boolean;
 }
 
 interface PushedReceipt {
@@ -1989,6 +1997,8 @@ export class AgentHost implements EngineAdapter {
    *  inheriting half-staged state. With no pending uploads the loop is a
    *  no-op, preserving the legacy interrupt-only behaviour. */
   async interrupt(): Promise<void> {
+    const interrupted = this.#activeTurn;
+    if (interrupted !== null && interrupted.kind !== "sdk_notification") interrupted.interrupted = true;
     const control = this.#nativeRegistry?.beginInterrupt();
     this.#pendingNative?.controller.abort();
     this.toolOrigins.retire();
@@ -2087,6 +2097,40 @@ export class AgentHost implements EngineAdapter {
         conversationIds: activeTurn?.conversationIds ?? [],
       });
     });
+  }
+
+  /** issue #1564: records that the active wrapper root reached the model. The
+   * adapter's own notion of model activity (assistant, tool_result) plus a raw
+   * stream_event, which the adapter maps to no state change. */
+  #noteModelFrame(message: SDKMessage, events: readonly AdapterEvent[]): void {
+    const turn = this.#activeTurn;
+    if (turn === null || turn.kind === "sdk_notification") return;
+    if (message.type === "stream_event" || events.some(event => event.kind === "assistant" || event.kind === "tool_result")) {
+      turn.modelFrameSeen = true;
+    }
+  }
+
+  /** issue #1564: every `user_send` this change adds goes through here, so the
+   * closed-host exclusion exists once. `user_send` is inert unless the machine
+   * is at rest, and #apply already withholds it after a fail-stop (which also
+   * sets #closed). A host that ended on stream EOF reads no more messages and
+   * yields no more roots, so no sibling check is needed. */
+  #raiseSending(): void {
+    if (this.#closed) return;
+    this.#apply({ kind: "user_send" });
+  }
+
+  /** issue #1564 (Q1): the reducer has already turned a shown-only success
+   * result into done / waiting_input, so a wrapper root that has not reached
+   * the model yet would read at rest and its next init would derive idle.
+   * Excluded: an error result, a root that saw a frame or was interrupted, and
+   * a root with a live permission or question wait. */
+  #raiseSendingAfterShownResult(result: ResultPayload): void {
+    const turn = this.#activeTurn;
+    if (result.is_error === true || turn === null || turn.kind === "sdk_notification" ||
+        turn.modelFrameSeen === true || turn.interrupted === true) return;
+    for (const wait of this.#turnBoundWaits) if (wait.owner === turn.turnToken) return;
+    this.#raiseSending();
   }
 
   /** A busy root frame with no owner and no hook seen is still a root interval
@@ -3515,6 +3559,7 @@ export class AgentHost implements EngineAdapter {
         // State first, so a log envelope carries the state this message
         // settled into; then relay the message's reply lines.
         const events = sdkMessageToEvents(message);
+        this.#noteModelFrame(message, events);
         this.#observeRootFrame(message, events, knownBeforeFrame);
         for (const event of events) this.#apply(event);
         for (const entry of sdkMessageToLogs(message)) this.#emitLog(entry);
@@ -3655,6 +3700,7 @@ export class AgentHost implements EngineAdapter {
             // prove which rejected prompt ended or clear an earlier collision.
             this.#emitResult(result, sdkMessageToCost(message));
             this.#clearNotificationCandidates();
+            this.#raiseSendingAfterShownResult(result);
           } else if (!notificationResult && ownerKind === "sdk_notification") {
             this.#failStopLive("notification result lacks task-notification ownership; host admission stopped until this wrapper is relaunched");
           } else if (!liveInterval && this.#pendingPushedReceipt?.kind === "resume") {
@@ -5473,6 +5519,9 @@ export class AgentHost implements EngineAdapter {
           turnToken: turn.turnToken,
           conversationIds: turn.conversationIds,
         });
+        // issue #1564 (Q2): a root queued during a running turn, or behind a
+        // notification candidate or a foreign root, starts from a rest state.
+        this.#raiseSending();
         yield turn.message;
         continue;
       }
