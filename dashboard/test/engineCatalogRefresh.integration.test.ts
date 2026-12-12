@@ -289,13 +289,27 @@ describe("LaunchDialog engine-catalog refresh (Option E, ADR-0039)", () => {
     expect(alert?.textContent).toContain("auth_failed");
   });
 
-  it("Codex-only host では refresh button を表示しない", async () => {
+  it("refreshes the Codex catalog on a Codex-only host (issue #1560)", async () => {
     const { conn, calls } = makeConnection();
     const target = await renderLaunch([codexHost()], conn);
     await selectHost(target, "host-b");
-    expect(refreshButton(target)).toBeNull();
-    // auto refresh も発火しない (engine !== claude-code)
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ hostId: "host-b", engine: "codex", force: false });
+    calls[0]!.deferred.resolve({
+      host_id: "host-b",
+      engine: "codex",
+      request_id: "r-codex",
+      ok: false,
+      reason: "upstream_unavailable",
+    });
+    await settle();
+    expect(target.querySelector("[role=\"alert\"]")?.textContent)
+      .toContain("upstream_unavailable");
+    const btn = refreshButton(target);
+    expect(btn?.disabled).toBe(false);
+    btn!.click();
+    await settle();
+    expect(calls.at(-1)).toMatchObject({ engine: "codex", force: true });
   });
 
   it("resolved_model 欠落時は補足行を出さず、モデル選択肢は従来表示のまま", async () => {
@@ -459,7 +473,8 @@ describe("LaunchDialog engine-catalog refresh (Option E, ADR-0039)", () => {
     });
     await settle();
     expect(target.querySelector("[role=\"alert\"]")).toBeNull();
-    expect(refreshButton(target)).toBeNull(); // Codex なので button なし
+    // The Codex host starts its own refresh (issue #1560).
+    expect(calls.at(-1)).toMatchObject({ hostId: "host-b", engine: "codex" });
   });
 
   it("unmount 後の late result は async continuation も含めて no-crash (藤 review 3-3)", async () => {

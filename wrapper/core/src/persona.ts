@@ -203,6 +203,13 @@ function parseExtraModelsField(
   return rows;
 }
 
+/** Validates a catalog the way parseConfig validates `codex_engine_catalog`,
+ *  so a producer can reject a list the wrapper would refuse to start with
+ *  (issue #1560). Throws ConfigError. */
+export function parseEngineModelRows(value: unknown, key: string): EngineModelInfo[] {
+  return parseExtraModelsField({ [key]: value }, key);
+}
+
 /** Charset is restricted so agent_id stays safe in channel topics and URLs
  *  (protocol.md Constraints). */
 const AGENT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
@@ -481,6 +488,11 @@ export function parseConfig(
   }
   if (raw.codex_extra_models !== undefined) {
     config.codex_extra_models = parseExtraModelsField(raw, "codex_extra_models");
+  }
+  // issue #1560: the runner's live Codex catalog has the same row shape and
+  // the same wire bound as a declaration.
+  if (raw.codex_engine_catalog !== undefined) {
+    config.codex_engine_catalog = parseExtraModelsField(raw, "codex_engine_catalog");
   }
   if (raw.antigravity_extra_models !== undefined) {
     config.antigravity_extra_models = parseExtraModelsField(

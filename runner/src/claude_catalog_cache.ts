@@ -30,9 +30,8 @@ export interface ClaudeCatalogCacheOptions {
   now?: () => number;
 }
 
-/** Cache + dedup for one engine. Currently only used for "claude-code",
- *  but the shape stays engine-neutral in case a second live-catalog engine
- *  lands. */
+/** Cache + dedup for one engine. The runner keeps one instance for
+ *  "claude-code" and one for "codex" (issue #1560). */
 export class ClaudeCatalogCache {
   readonly #ttlMs: number;
   readonly #now: () => number;

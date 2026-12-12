@@ -58,6 +58,7 @@
   let refreshingCatalog = $state(false);
   let catalogError = $state<string | null>(null);
   const CLAUDE_ENGINE = "claude-code";
+  const CODEX_ENGINE = "codex";
   // Guard against a late catalog_result / cancel after this dialog closes
   // (藤 turn-11 追補): $effect returns a cleanup that flips `alive=false`
   // and future refresh completions bail out before touching state.
@@ -309,8 +310,9 @@
   // Loading is held until the runner's catalog_result arrives (transport
   // disconnect / timeout / server ack failure all reject). Stale results
   // from a prior host/engine are dropped via generation compare (藤 review C).
+  // Codex refreshes from app-server model/list since issue #1560.
   const canRefresh = $derived(engine === CLAUDE_ENGINE ||
-    ops?.refresh_engine_catalog === true);
+    engine === CODEX_ENGINE || ops?.refresh_engine_catalog === true);
   async function triggerCatalogRefresh(force: boolean): Promise<void> {
     if (!hostId || !canRefresh || !canOperate()) return;
     const gen = ++refreshGeneration.current;
@@ -712,8 +714,8 @@
 
       {#if canRefresh}
         <!-- Option E, ADR-0039: manual force-refresh of the (host, engine)
-             catalog. Claude only — Codex catalogs are static (ADR-0035 F1),
-             so no button is offered for other engines. -->
+             catalog for Claude, Codex (ADR-0083) and external engines that
+             declare the operation. -->
         <div class="catalog-refresh">
           <button
             type="button"

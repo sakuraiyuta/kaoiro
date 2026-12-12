@@ -8,6 +8,8 @@
     "test/bundleRuntime.test.ts",
     "test/bundledRelease.test.ts",
     "test/cli-entrypoint.test.ts",
+    "test/codex-catalog-wiring.test.ts",
+    "test/codex-model-list-probe.test.ts",
     "test/codex_app_server_supervision.test.ts",
     "test/delivery-composition.test.ts",
     "test/frozenBuildIdentity.test.ts",

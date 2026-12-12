@@ -72,6 +72,54 @@ describe("CodexHost statusExtSnapshot", () => {
     }
   });
 
+  // issue #1560: the runner relays its cached live model/list catalog. The
+  // host feeds it to the same resolveCodexCatalog call as the register.
+  it("uses the relayed live catalog for ChatGPT auth (issue #1560)", () => {
+    const live = [
+      { value: "gpt-live-a", display_name: "Live A", effort_levels: ["low", "high"], default_effort: "low" },
+      { value: "gpt-6-luna", display_name: "Live Luna", effort_levels: ["low"] },
+    ];
+    const host = new CodexHost(
+      {
+        ...CONFIG,
+        codex_engine_catalog: live,
+        codex_extra_models: [{ value: "gpt-9-nova", display_name: "GPT-9 Nova" }],
+      },
+      { onState: () => {}, appendSystemPrompt: "p" },
+    );
+    try {
+      const models = host.statusExtSnapshot().models as { value: string; display_name: string }[];
+      expect(models.map((m) => m.value)).toEqual(["gpt-live-a", "gpt-6-luna", "gpt-9-nova"]);
+      expect(models[1]!.display_name).toBe("Live Luna");
+    } finally {
+      host.close();
+    }
+  });
+
+  it("ignores a relayed live catalog under API-key auth (issue #1560)", () => {
+    const withLive = new CodexHost(
+      {
+        ...CONFIG,
+        codex_auth_mode: "apikey",
+        codex_engine_catalog: [{ value: "gpt-live-a", display_name: "Live A" }],
+      },
+      { onState: () => {}, appendSystemPrompt: "p" },
+    );
+    const without = new CodexHost(
+      { ...CONFIG, codex_auth_mode: "apikey" },
+      { onState: () => {}, appendSystemPrompt: "p" },
+    );
+    try {
+      const values = (host: CodexHost) =>
+        (host.statusExtSnapshot().models as { value: string }[]).map((m) => m.value);
+      expect(values(withLive)).toEqual(values(without));
+      expect(values(withLive)).not.toContain("gpt-live-a");
+    } finally {
+      withLive.close();
+      without.close();
+    }
+  });
+
   // issue #292: codex_extra_models (relayed from runner.config.json's
   // codex.extra_models) merges into the resolved catalog before ext.models
   // is stamped.

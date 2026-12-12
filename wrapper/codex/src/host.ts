@@ -578,11 +578,14 @@ export class CodexHost implements EngineAdapter {
     );
     // issue #292: operator-declared codex_extra_models layer onto the
     // constructor's own catalog (ext.models / effort-switch / setModel).
+    // issue #1560: the runner's live model/list catalog is the same input
+    // its register used, so both resolve to the same list.
     this.#catalog = resolveCodexCatalog(
       config.codex_auth_mode ?? "unknown",
       config.codex_chatgpt_plan,
       config.codex_extra_models,
       options.codexClientVersion,
+      config.codex_engine_catalog,
     );
     assertCuratedModelCompatible(
       this.#model,

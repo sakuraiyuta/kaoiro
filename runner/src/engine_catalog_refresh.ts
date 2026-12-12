@@ -16,22 +16,29 @@ import type {
   EngineModelInfo,
   RunnerRegister,
 } from "@kaoiro/protocol";
+import { resolveCodexCatalog } from "@kaoiro/codex";
 import { buildRegister, type RunnerConfig } from "./config.js";
 import type { BuildInfo } from "./build_info.js";
 import { ClaudeCatalogCache } from "./claude_catalog_cache.js";
 import { runClaudeProbe } from "@kaoiro/claude-code/probe-client";
 import type { ProbeOutcome } from "@kaoiro/claude-code/probe-client";
 import { storedEngineExecutable } from "./engines.js";
+import { runCodexModelListProbe } from "./codex_model_list_probe.js";
 
 /** Engines whose launch catalog can be freshened via a live probe. Codex
- *  is static-catalog by ADR-0035 F1, so refresh requests targeting it are
- *  rejected as unsupported_engine (fail-loud rather than silent no-op). */
-const LIVE_PROBE_ENGINES: readonly EngineKind[] = ["claude-code"];
+ *  joined with issue #1560 (ADR-0083); every other engine is rejected as
+ *  unsupported_engine (fail-loud rather than silent no-op). */
+const LIVE_PROBE_ENGINES: readonly EngineKind[] = ["claude-code", "codex"];
 
 export interface RefreshEngineCatalogDeps {
   /** Host identity established by this runner invocation. */
   getHostId: () => string;
   cache: ClaudeCatalogCache;
+  /** The Codex `model/list` cache (issue #1560). Absent = Codex refreshes
+   *  are unsupported, as before. */
+  codexCache?: ClaudeCatalogCache;
+  /** Injectable for tests; defaults to runCodexModelListProbe. */
+  codexProbe?: () => Promise<ProbeOutcome>;
   getCurrentConfig: () => RunnerConfig;
   getDeliverySnapshot?: () => AppliedDeliverySnapshot;
   getCodexAuthMode: () => CodexAuthMode;
@@ -87,7 +94,10 @@ export function makeRefreshEngineCatalogHandler(
     const req = parsePayload(payload);
     if (req === null) return;
 
-    if (!LIVE_PROBE_ENGINES.includes(req.engine)) {
+    if (
+      !LIVE_PROBE_ENGINES.includes(req.engine) ||
+      (req.engine === "codex" && deps.codexCache === undefined)
+    ) {
       emitFailure(deps, req, "unsupported_engine");
       return;
     }
@@ -108,10 +118,36 @@ async function handle(
   deps: RefreshEngineCatalogDeps,
   req: ParsedRefreshRequest,
 ): Promise<void> {
-  const probeFn = deps.probe ?? (() => runClaudeProbe({
-    engineExecutable: storedEngineExecutable("claude-code"),
-  }));
-  const outcome = await deps.cache.refresh(probeFn, req.force);
+  const config = deps.getCurrentConfig();
+  if (req.engine === "codex" && deps.getCodexAuthMode() !== "chatgpt") {
+    // A live catalog replaces only the ChatGPT plan catalog; API-key auth
+    // was not measured (issue #1560). Nothing is probed and the advertised
+    // catalog stays as it is.
+    deps.sendCatalogResult({
+      version: "0",
+      host_id: deps.getHostId(),
+      engine: req.engine,
+      request_id: req.request_id,
+      ok: true,
+      models_count: resolveCodexCatalog(
+        deps.getCodexAuthMode(),
+        config.codex?.chatgpt_plan,
+        config.codex?.extra_models,
+      ).length,
+    });
+    return;
+  }
+  const outcome = req.engine === "codex"
+    ? await deps.codexCache!.refresh(
+      deps.codexProbe ?? (() => runCodexModelListProbe()),
+      req.force,
+    )
+    : await deps.cache.refresh(
+      deps.probe ?? (() => runClaudeProbe({
+        engineExecutable: storedEngineExecutable("claude-code"),
+      })),
+      req.force,
+    );
 
   if (outcome.ok && outcome.models !== undefined) {
     // Only push a new register when the cache actually just changed —
@@ -120,17 +156,19 @@ async function handle(
     // so exactly ONE updateRegister happens per real probe (藤 review medium
     // item + concurrent-dedup 抑制).
     if (outcome.source !== ClaudeCatalogCache.CACHE_HIT) {
-      const config = deps.getCurrentConfig();
+      // Both caches feed the rebuild, so refreshing one engine keeps the
+      // other's live catalog in the register.
       const nextRegister = buildRegister(
         config,
         deps.getAntigravityCliVersion(),
         deps.getCodexAuthMode(),
-        outcome.models,
+        deps.cache.getStale() ?? undefined,
         deps.buildInfo,
         deps.getAntigravityCatalog(),
         deps.getDeliverySnapshot?.(),
         deps.getGrokCatalog?.(),
         deps.getMuseCatalog?.(),
+        deps.codexCache?.getStale() ?? undefined,
       );
       deps.updateRegister(nextRegister);
     }

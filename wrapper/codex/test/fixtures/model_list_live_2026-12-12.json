@@ -1,0 +1,539 @@
+{
+ "data": [
+  {
+   "id": "gpt-6.3-astra",
+   "model": "gpt-6.3-astra",
+   "displayName": "GPT-6.3-Astra",
+   "description": "Our most capable and intuitive model.",
+   "hidden": false,
+   "isDefault": true,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    },
+    {
+     "reasoningEffort": "persistent",
+     "description": "Keep working on long-running tasks"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-6.2-sol",
+   "model": "gpt-6.2-sol",
+   "displayName": "GPT-6.2-Sol",
+   "description": "Fast, go-to model for coding and everyday work.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "low",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-6.2-astra",
+   "model": "gpt-6.2-astra",
+   "displayName": "GPT-6.2-Astra",
+   "description": "Previous generation model for complex coding and professional work.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "low",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-reserve",
+   "model": "gpt-reserve",
+   "displayName": "GPT-Reserve",
+   "description": "Fast and affordable agentic coding model.",
+   "hidden": true,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "gpt-6.1-terra",
+   "model": "gpt-6.1-terra",
+   "displayName": "GPT-6.1 Terra",
+   "description": "Efficient model that excels at visual understanding and computer use.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "low",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-6.1-sol",
+   "model": "gpt-6.1-sol",
+   "displayName": "GPT-6.1-Sol",
+   "description": "Previous generation model for coding and everyday work.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "low",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-6-astra",
+   "model": "gpt-6-astra",
+   "displayName": "GPT-6-Astra",
+   "description": "Previous generation model for complex coding and professional work.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "unavailableForModel"
+   }
+  },
+  {
+   "id": "gpt-6-sol",
+   "model": "gpt-6-sol",
+   "displayName": "GPT-6-Sol",
+   "description": "Legacy model for coding and everyday work.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "gpt-6-luna",
+   "model": "gpt-6-luna",
+   "displayName": "GPT-6-Luna",
+   "description": "Fast and affordable model for easier tasks.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "gpt-5.6-sol",
+   "model": "gpt-5.6-sol",
+   "displayName": "GPT-5.6-Sol",
+   "description": "Legacy model for coding and everyday work.",
+   "hidden": true,
+   "isDefault": false,
+   "upgrade": "gpt-6.2-sol",
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "low",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "gpt-5.6-terra",
+   "model": "gpt-5.6-terra",
+   "displayName": "GPT-5.6-Terra",
+   "description": "Legacy balanced model for agentic coding.",
+   "hidden": true,
+   "isDefault": false,
+   "upgrade": "gpt-6.1-terra",
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "reasoningEffort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "gpt-5.6-luna",
+   "model": "gpt-5.6-luna",
+   "displayName": "GPT-5.6-Luna",
+   "description": "Legacy fast model for simpler tasks.",
+   "hidden": false,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  },
+  {
+   "id": "codex-auto-review",
+   "model": "codex-auto-review",
+   "displayName": "Codex Auto Review",
+   "description": "Automatic approval review model for Codex.",
+   "hidden": true,
+   "isDefault": false,
+   "upgrade": null,
+   "supportedReasoningEfforts": [
+    {
+     "reasoningEffort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "reasoningEffort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "reasoningEffort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "reasoningEffort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    }
+   ],
+   "defaultReasoningEffort": "medium",
+   "availableAccessPrograms": {
+    "cyber": [
+     "standard"
+    ],
+    "daybreakAvailability": "enrollmentRequired"
+   }
+  }
+ ],
+ "nextCursor": null
+}

@@ -156,6 +156,7 @@ export interface RunnerCliDependencies {
     options: RunnerLinkOptions,
   ) => RunnerLinkLike;
   catalogProbe?: RefreshEngineCatalogDeps["probe"];
+  codexCatalogProbe?: RefreshEngineCatalogDeps["codexProbe"];
   /** The Grok catalog probe's executable and environment, for tests. */
   grokCatalogProbe?: GrokCatalogProbeOptions;
   museCatalogProbe?: Partial<MuseProbeOptions>;
@@ -310,6 +311,7 @@ async function startRunner(
     // finishes between spawns reaches the next child. Empty / null falls
     // back to the bootstrap floor server-side (resolveWrapperConfig).
     getClaudeEngineCatalog: () => claudeCatalog.getStale(),
+    getCodexEngineCatalog: () => codexCatalog.getStale(),
     getMuseCatalog: () => museModels,
     launch: createLauncher(undefined, id => external.command(id), antigravityEnv),
     externalCatalog: id => appliedRegister.engines?.find(row => row.id === id && row.operations?.spawn),
@@ -324,12 +326,18 @@ async function startRunner(
   // whenever a probe succeeds, so LaunchDialog picks up the fresh catalog
   // via the ordinary `hosts` broadcast — no server-side store needed.
   const claudeCatalog = new ClaudeCatalogCache();
+  // issue #1560: the same cache shape for the Codex model/list catalog.
+  const codexCatalog = new ClaudeCatalogCache();
   const grokCatalog = new GrokCatalog(probeGrokCatalog, dependencies.grokCatalogProbe ?? {});
   let closing: Promise<void> | undefined;
   const handleRefreshEngineCatalog = makeRefreshEngineCatalogHandler({
     getHostId: () => config.host_id,
     cache: claudeCatalog,
+    codexCache: codexCatalog,
     ...(dependencies.catalogProbe === undefined ? {} : { probe: dependencies.catalogProbe }),
+    ...(dependencies.codexCatalogProbe === undefined
+      ? {}
+      : { codexProbe: dependencies.codexCatalogProbe }),
     getCurrentConfig: () => config,
     getDeliverySnapshot: () => appliedDelivery,
     getCodexAuthMode: () => codexAuthMode,
@@ -430,6 +438,7 @@ async function startRunner(
       appliedDelivery,
       grokCatalog.current(),
       museModels,
+      codexCatalog.getStale() ?? undefined,
     ), config);
     link.updateRegister(next);
     appliedRegister = next;

@@ -3006,8 +3006,8 @@ export interface KaoiroConnection {
    * or rejects if the server ack fails, the transport disconnects before
    * the result arrives, or the client-side wait times out. The refreshed
    * catalog itself arrives separately via a `hosts` broadcast on success.
-   * Claude-only in practice — Codex catalogs are static (ADR-0035 F1),
-   * so the runner replies `unsupported_engine` for other engines. */
+   * Bundled engines with a live catalog are Claude and Codex (ADR-0083);
+   * the runner replies `unsupported_engine` for the others. */
   refreshEngineCatalog: (
     hostId: string,
     engine: string,
