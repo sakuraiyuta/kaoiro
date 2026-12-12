@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-12-07
+last_updated: 2026-12-12
 ---
 
 # Codex app-server transport
@@ -288,7 +288,7 @@ The 16 KB rule applies.
 The broker's settle runs the record's callback before the slot changes and
 reports the cause: an operator allow writes `accept`, a deny `decline`, a
 deadline `decline`; an abort or close writes nothing. `decline` carries no
-message. Command approvals on the pinned CLI (0.170.0) carry an
+message. Command approvals on the pinned CLI (0.177.3) carry an
 `availableDecisions` list
 that is not in the generated schema and omits `decline`; `decline` was
 measured to be honoured, and that capture is pinned in a test with the Codex
