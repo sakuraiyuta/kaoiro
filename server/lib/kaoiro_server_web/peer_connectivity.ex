@@ -13,6 +13,7 @@ defmodule KaoiroServerWeb.PeerConnectivity do
   alias KaoiroServer.ConversationStates
   alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.PlannedDisconnects
+  alias KaoiroServer.TokenDenylist
   alias KaoiroServerWeb.SynthEnvelope
 
   @doc """
@@ -25,8 +26,10 @@ defmodule KaoiroServerWeb.PeerConnectivity do
   The caller is the channel that owned the entry. `reconnecting` goes out
   inside the PlannedDisconnects transition, so any later close follows it. A
   window opens only while AgentStates still holds that owner's disconnect with
-  no stop recorded since; a stop records its intent and a purge deletes the
-  entry before they cancel here, so the terminal state wins either way.
+  no stop recorded since and the agent's token is not revoked; a stop records
+  its intent, a purge deletes the entry and a revoke writes the denylist
+  before they cancel here or cut the channel off, so the terminal state wins
+  either way.
   """
   def disconnect(agent_id, ts, disconnect \\ nil) do
     owner = self()
@@ -38,7 +41,7 @@ defmodule KaoiroServerWeb.PeerConnectivity do
 
     recoverable =
       if DisconnectAttribution.recoverable?(disconnect),
-        do: [recoverable: fn -> AgentStates.recovery_admissible?(agent_id, owner) end],
+        do: [recoverable: fn -> recovery_admissible?(agent_id, owner) end],
         else: []
 
     case PlannedDisconnects.adopt_disconnect(agent_id, [notify: notify] ++ recoverable) do
@@ -53,6 +56,10 @@ defmodule KaoiroServerWeb.PeerConnectivity do
         :unexpected
     end
   end
+
+  # A revoked id can never rejoin (issue #72), so its disconnect stays terminal.
+  defp recovery_admissible?(agent_id, owner),
+    do: AgentStates.recovery_admissible?(agent_id, owner) and not TokenDenylist.revoked?(agent_id)
 
   @doc "Completes a matching planned transition and emits `reconnected`."
   def confirm_connection(agent_id, transition_id, ts \\ now()) do
