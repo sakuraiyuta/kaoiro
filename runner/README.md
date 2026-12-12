@@ -27,8 +27,10 @@
   F1 追補、phase-22 / 23)。session_id を持たない agent の fresh-restore
   (`apply_resume_snapshot`)も同経路(phase-25)。
 - **engine catalog の live probe**。`refresh_engine_catalog` を受けて短命な
-  SDK probe を回し、memory-only の last-known-good キャッシュを更新して
-  再 register する([ADR-0039](../docs/adr/0039-engine-catalog-live-probe.md))。
+  probe (Claude は SDK、Codex は app-server の `model/list`) を回し、
+  memory-only の last-known-good キャッシュを更新して再 register する
+  ([ADR-0039](../docs/adr/0039-engine-catalog-live-probe.md)、
+  [ADR-0083](../docs/adr/0083-codex-live-model-catalog.md))。
 
 ## 使い方
 

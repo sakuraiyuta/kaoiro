@@ -5,9 +5,14 @@ export {
   threadEventToEvents,
   threadEventToLogs,
 } from "./adapter.js";
-export { resolveCodexCatalog } from "./catalog.js";
+export { projectCodexModelList, resolveCodexCatalog } from "./catalog.js";
+export { resolveAppServerBinary } from "./app_server_rpc.js";
 export { codexHome, codexHomeProblem } from "./codex_home.js";
-export type { ChatGptPlan, CodexAuthMode } from "./catalog.js";
+export type {
+  ChatGptPlan,
+  CodexAuthMode,
+  CodexModelListProjection,
+} from "./catalog.js";
 export { CodexHost } from "./host.js";
 export type {
   CodexHostOptions,

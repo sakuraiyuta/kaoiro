@@ -96,8 +96,10 @@ tone: “The saved {req} is not in the current catalog; starting with default.�
 
 The client retry button (↻) is always provided beside the switch button in
 `AgentDetail.svelte` (Phase 18-9), but an `agentEngine === "claude-code"` gate
-keeps it out of Codex (ADR-0035 has a static Codex catalog with no handler,
-preventing a dead button). The same engine gate applies to `models_error`
+keeps it out of Codex (the Codex wrapper has no `refresh_models` handler; its
+catalog comes from the runner at spawn, per
+[ADR-0083](../../adr/0083-codex-live-model-catalog.md), so the gate prevents
+a dead button). The same engine gate applies to `models_error`
 derivation, so the client does not react even if a Codex adapter bug emits it
 (defensive gate).
 
@@ -108,9 +110,11 @@ choices and points the operator to refresh the catalog or wait until after the
 first turn. See the local validation reasons in
 [model-effort.md](../protocol/model-effort.md#claude-effort-selection-before-the-first-turn-issue-446-adr-0037-f10).
 
-The Codex-side catalog retains the final decision in
-[ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F1 (a
-static catalog independent of runtime probes) without change. The
+The Codex-side catalog follows
+[ADR-0083](../../adr/0083-codex-live-model-catalog.md): a runner probe of the
+app-server's `model/list`, with the curated catalog of
+[ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F1 as
+the fallback. The
 protocol schema does not change the `EngineCatalogEntry` container shape
 (`models: EngineModelInfo[]`, an array that may be empty) (ADR-0037 F4). The
 ADR-0037 change added only `models_error?: boolean` to `EnvelopeExt`;
@@ -211,8 +215,8 @@ independent UX decision.
 the catalog's `resolvedModel` spelling. Wrapper tests pin that either reporting
 representation works.
 
-The Codex catalog is static and does not distinguish canonical from alias, so it
-is unchanged. A row with absent `resolved_model` behaves as it did before the
+The Codex catalog carries no `resolved_model` and does not distinguish
+canonical from alias, so it is unchanged. A row with absent `resolved_model` behaves as it did before the
 field was added.
 
 ## kaoiro declares no model; the bundled CLI reports the list at run time (issue #398; probe updated 2026-11-10)

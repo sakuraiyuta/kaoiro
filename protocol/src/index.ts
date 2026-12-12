@@ -319,6 +319,15 @@ export interface WrapperConfig {
    *  back to `claudeBootstrapCatalog()`; the SDK's own catalog still
    *  overrides both once `#refreshSupportedModels()` succeeds. */
   claude_engine_catalog?: EngineModelInfo[];
+  /** Codex-only: the runner's cached live `model/list` catalog
+   *  (`projectCodexModelList`), before any merge (issue #1560, ADR-0083).
+   *  The wrapper passes it to `resolveCodexCatalog` as `liveModels`, the
+   *  same input the runner's register uses, so a new agent's model switch
+   *  starts from the launch dialog's catalog. It is resolved once at start;
+   *  a later refresh does not reach a running wrapper. Used only under
+   *  ChatGPT auth. Absent = no live catalog yet; the wrapper resolves the
+   *  curated plan catalog. */
+  codex_engine_catalog?: EngineModelInfo[];
   /** Codex / Antigravity sandbox axis (ADR-0033 F3, ADR-0057 F4c); Claude
    *  ignores it. Omitted = "workspace-write". */
   sandbox?: PermissionAxesExt["sandbox"];
@@ -1858,7 +1867,10 @@ export type EngineCatalogFailReason =
   | "cli_error"
   | "invalid_output"
   | "timeout"
-  | "unsupported_engine";
+  | "unsupported_engine"
+  /** Codex `model/list` answered with the catalog bundled in the binary
+   *  (signed out, offline, or a token that cannot be refreshed). */
+  | "upstream_unavailable";
 
 /** Closed vocabulary for a per-agent refresh_models completion (ADR-0039 F9
  *  v2, 藤 review turn-7 D2a). Superset-compatible with the shared probe

@@ -90,6 +90,7 @@ function harness(
       | null
       | undefined;
     getMuseCatalog?: SupervisorOptions["getMuseCatalog"];
+    getCodexEngineCatalog?: SupervisorOptions["getCodexEngineCatalog"];
     contextWorkBudgetPercent?: number;
     antigravityAuth?: SupervisorOptions["antigravityAuth"];
     antigravityExecutable?: AgyExecutableResolution;
@@ -139,6 +140,9 @@ function harness(
           listSessions: () => opts.sessions ?? [],
           sessionExists: () => opts.exists ?? false,
         }),
+    ...(opts.getCodexEngineCatalog === undefined
+      ? {}
+      : { getCodexEngineCatalog: opts.getCodexEngineCatalog }),
     ...(opts.getClaudeEngineCatalog === undefined
       ? {}
       : { getClaudeEngineCatalog: opts.getClaudeEngineCatalog }),
@@ -3138,6 +3142,27 @@ describe("Supervisor startup settings", () => {
     });
     h.sup.handleSpawn({ ...spawnMsg, cwd: "/cwd", engine: "codex" });
     expect(h.configs.at(-1)?.claude_engine_catalog).toBeUndefined();
+  });
+
+  it("relays the cached live Codex catalog to codex spawns only (issue #1560)", () => {
+    const catalog = [{ value: "gpt-live-a", display_name: "Live A" }];
+    const h = harness({
+      cwdAllowlist: ["/cwd"],
+      codex: { codexAuthMode: "chatgpt", codexChatgptPlan: "plus" },
+      getCodexEngineCatalog: () => catalog,
+    });
+    h.sup.handleSpawn({ ...spawnMsg, cwd: "/cwd", engine: "codex" });
+    expect(h.configs.at(-1)?.codex_engine_catalog).toEqual(catalog);
+    h.sup.handleSpawn({ ...spawnMsg, agent_id: "lab-pc-1.claude-b", cwd: "/cwd", engine: "claude-code" });
+    expect(h.configs.at(-1)?.codex_engine_catalog).toBeUndefined();
+  });
+
+  it("leaves codex_engine_catalog unset without a live Codex catalog (issue #1560)", () => {
+    for (const empty of [null, undefined, []]) {
+      const h = harness({ cwdAllowlist: ["/cwd"], getCodexEngineCatalog: () => empty });
+      h.sup.handleSpawn({ ...spawnMsg, cwd: "/cwd", engine: "codex" });
+      expect(h.configs.at(-1)).not.toHaveProperty("codex_engine_catalog");
+    }
   });
 });
 

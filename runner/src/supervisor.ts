@@ -232,6 +232,12 @@ export interface SupervisorOptions {
     | WrapperConfig["claude_engine_catalog"]
     | null
     | undefined;
+  /** issue #1560: the runner's cached live Codex `model/list` catalog,
+   *  read at every spawn like getClaudeEngineCatalog. */
+  getCodexEngineCatalog?: () =>
+    | WrapperConfig["codex_engine_catalog"]
+    | null
+    | undefined;
   sendResult: (result: SpawnResult) => void;
   sendSessions: (sessions: RunnerSessions) => void;
   /** phase-17 17-5: report a session-reset outcome (ADR-0036 F7). Required
@@ -490,6 +496,8 @@ export function resolveWrapperConfig(
   // issue #1340: the runner's own personal sign-in declaration, never a spawn
   // field. Appended last for the same reason as the params above.
   antigravityUsageRead?: boolean,
+  // issue #1560: the cached live Codex catalog, before any merge.
+  codexEngineCatalog?: WrapperConfig["codex_engine_catalog"] | null,
 ): WrapperConfig {
   const config: WrapperConfig = {
     ...behaviourRelay,
@@ -534,6 +542,12 @@ export function resolveWrapperConfig(
     // resolution the runner already applied to the register's.
     if (codexExtraModels !== undefined && codexExtraModels.length > 0) {
       config.codex_extra_models = codexExtraModels;
+    }
+    // issue #1560: the same live input the register resolved, so the
+    // wrapper's catalog matches the launch dialog's.
+    if (codexEngineCatalog !== undefined && codexEngineCatalog !== null &&
+        codexEngineCatalog.length > 0) {
+      config.codex_engine_catalog = codexEngineCatalog;
     }
   }
   if (parsed.engine === "antigravity") {
@@ -693,6 +707,9 @@ export class Supervisor {
   readonly #getClaudeEngineCatalog:
     | (() => WrapperConfig["claude_engine_catalog"] | null | undefined)
     | undefined;
+  readonly #getCodexEngineCatalog:
+    | (() => WrapperConfig["codex_engine_catalog"] | null | undefined)
+    | undefined;
   readonly #children = new Map<string, ChildEntry>();
   #shutdown: Promise<void> | undefined;
   #finishShutdown: (() => void) | undefined;
@@ -747,6 +764,7 @@ export class Supervisor {
     this.#behaviourRelay = options.behaviourRelay;
     this.#contextWorkBudgetPercent = options.contextWorkBudgetPercent;
     this.#getClaudeEngineCatalog = options.getClaudeEngineCatalog;
+    this.#getCodexEngineCatalog = options.getCodexEngineCatalog;
   }
 
   /** Handles a server `spawn`: validates, enforces the cwd allow-list, the
@@ -1601,6 +1619,7 @@ export class Supervisor {
       this.#codexBackend,
       this.#behaviourRelay?.[parsed.engine],
       this.#antigravityAuth === "personal-sign-in",
+      parsed.engine === "codex" ? this.#getCodexEngineCatalog?.() ?? null : null,
     );
   }
 

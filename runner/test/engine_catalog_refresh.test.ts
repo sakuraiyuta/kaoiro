@@ -79,6 +79,42 @@ function makeHarness(
   return { handler, registers, results, cache };
 }
 
+const LIVE_CODEX: EngineModelInfo[] = [
+  { value: "gpt-live-a", display_name: "Live A", effort_levels: ["low"] },
+  { value: "gpt-live-b", display_name: "Live B" },
+];
+
+const codexValues = (register: RunnerRegister) =>
+  register.engines?.find((e) => e.id === "codex")?.models.map((m) => m.value) ?? [];
+
+/** A handler wired with both engine caches, as runner-cli.ts wires it. */
+function makeCodexHarness(
+  codexProbe: () => Promise<ProbeOutcome>,
+  codexAuthMode: CodexAuthMode = "chatgpt",
+) {
+  const cache = {
+    claude: new ClaudeCatalogCache({ ttlMs: 60_000 }),
+    codex: new ClaudeCatalogCache({ ttlMs: 60_000 }),
+  };
+  const registers: RunnerRegister[] = [];
+  const results: EngineCatalogResult[] = [];
+  const handler = makeRefreshEngineCatalogHandler({
+    getHostId: () => "lab-pc-1",
+    cache: cache.claude,
+    codexCache: cache.codex,
+    codexProbe,
+    getCurrentConfig: () => ({ ...CONFIG, codex: { ...CONFIG.codex, chatgpt_plan: "plus" } }),
+    getCodexAuthMode: () => codexAuthMode,
+    getAntigravityCatalog: () => undefined,
+    getAntigravityCliVersion: () => "agy-cli 1.2.3",
+    updateRegister: (r) => registers.push(r),
+    sendCatalogResult: (r) => results.push(r),
+    buildInfo: BUILD_INFO,
+    probe: async () => ({ ok: true, models: MODELS, elapsed_ms: 1, source: "init" }),
+  });
+  return { handler, registers, results, cache };
+}
+
 describe("makeRefreshEngineCatalogHandler", () => {
   it("有効な payload で probe が成功したら updateRegister + ok=true を送る", async () => {
     const h = makeHarness();
@@ -128,21 +164,59 @@ describe("makeRefreshEngineCatalogHandler", () => {
     });
   });
 
-  it("engine=codex は unsupported_engine で即失敗を返す (probe は呼ばない)", async () => {
-    const probe = vi.fn<() => Promise<ProbeOutcome>>();
-    const h = makeHarness(probe);
-    h.handler({
-      version: "0",
-      engine: "codex",
-      request_id: "req-3",
-    });
+  it("does not probe Codex under API-key or unknown auth and keeps today's catalog (issue #1560)", async () => {
+    for (const authMode of ["apikey", "unknown"] as const) {
+      const codexProbe = vi.fn<() => Promise<ProbeOutcome>>();
+      const h = makeCodexHarness(codexProbe, authMode);
+      const before = codexValues(buildRegister(CONFIG, undefined, authMode, undefined, BUILD_INFO));
+      h.cache.codex.refresh(async () => ({ ok: true, models: LIVE_CODEX, elapsed_ms: 1 }), true);
+      await new Promise((r) => setImmediate(r));
+      h.handler({ version: "0", engine: "codex", request_id: `req-${authMode}`, force: true });
+      await new Promise((r) => setImmediate(r));
+      expect(codexProbe).not.toHaveBeenCalled();
+      expect(h.registers).toHaveLength(0);
+      expect(h.results).toEqual([{
+        version: "0", host_id: "lab-pc-1", engine: "codex",
+        request_id: `req-${authMode}`, ok: true, models_count: before.length,
+      }]);
+    }
+  });
+
+  it("publishes a live Codex catalog under ChatGPT auth (issue #1560)", async () => {
+    const h = makeCodexHarness(async () => ({ ok: true, models: LIVE_CODEX, elapsed_ms: 3 }));
+    h.handler({ version: "0", engine: "codex", request_id: "req-live" });
     await new Promise((r) => setImmediate(r));
-    expect(probe).not.toHaveBeenCalled();
-    expect(h.results[0]).toMatchObject({
-      engine: "codex",
-      ok: false,
-      reason: "unsupported_engine",
-    });
+    expect(h.registers).toHaveLength(1);
+    expect(codexValues(h.registers[0]!)).toEqual(["gpt-live-a", "gpt-live-b", "gpt-extra"]);
+    expect(h.results).toEqual([{
+      version: "0", host_id: "lab-pc-1", engine: "codex",
+      request_id: "req-live", ok: true, models_count: 2,
+    }]);
+  });
+
+  it("keeps the last live Codex catalog when a later probe fails (issue #1560)", async () => {
+    let next: ProbeOutcome = { ok: true, models: LIVE_CODEX, elapsed_ms: 3 };
+    const h = makeCodexHarness(async () => next);
+    h.handler({ version: "0", engine: "codex", request_id: "req-1" });
+    await new Promise((r) => setImmediate(r));
+    next = { ok: false, reason: "upstream_unavailable", elapsed_ms: 5_000 };
+    h.handler({ version: "0", engine: "codex", request_id: "req-2", force: true });
+    await new Promise((r) => setImmediate(r));
+    expect(h.registers).toHaveLength(1);
+    expect(h.cache.codex.getStale()).toEqual(LIVE_CODEX);
+    expect(h.results[1]).toMatchObject({ ok: false, reason: "upstream_unavailable" });
+  });
+
+  it("keeps each engine's live catalog when the other one refreshes (issue #1560)", async () => {
+    const h = makeCodexHarness(async () => ({ ok: true, models: LIVE_CODEX, elapsed_ms: 3 }));
+    h.handler({ version: "0", engine: "codex", request_id: "req-codex" });
+    await new Promise((r) => setImmediate(r));
+    h.handler({ version: "0", engine: "claude-code", request_id: "req-claude" });
+    await new Promise((r) => setImmediate(r));
+    expect(h.registers).toHaveLength(2);
+    const last = h.registers[1]!;
+    expect(codexValues(last)).toEqual(["gpt-live-a", "gpt-live-b", "gpt-extra"]);
+    expect(last.engines?.find((e) => e.id === "claude-code")?.models).toEqual(MODELS);
   });
 
   it("engine / request_id 欠落の malformed payload は無応答 (silently drop)", async () => {

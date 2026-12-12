@@ -761,3 +761,24 @@ it("switches a GPT-6.2 session to GPT-6.3-Astra and keeps a supported effort", a
   await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
   expect(f.host.statusSnapshot().model).toBe("gpt-6.3-astra");
 });
+
+// issue #1560: a model switch resets the pending effort against the live
+// catalog the runner relayed, not the curated one. gpt-6-luna accepts max in
+// the curated catalog; the live row here does not, so only the live run resets
+// and the next turn takes the configured default (config/read answers low).
+it("resets the effort against the relayed live catalog on a model switch", async () => {
+  const live = [{ value: "gpt-6-luna", display_name: "GPT-6-Luna", effort_levels: ["low", "medium"], default_effort: "medium" }];
+  const effortAfterSwitch = async (launch: WrapperConfig) => {
+    const f = fixture({}, launch);
+    await f.host.setModel("gpt-6-luna");
+    await f.host.send("after switch", undefined, [], "after switch");
+    await f.until(1);
+    const params = f.turns()[0]?.params as { model?: string; effort?: string | null };
+    f.terminal();
+    return params;
+  };
+  const curated = await effortAfterSwitch({ ...config, effort: "max" });
+  expect(curated).toMatchObject({ model: "gpt-6-luna", effort: "max" });
+  const relayed = await effortAfterSwitch({ ...config, effort: "max", codex_engine_catalog: live });
+  expect(relayed).toMatchObject({ model: "gpt-6-luna", effort: "low" });
+});

@@ -1,4 +1,5 @@
 import { ENGINE_ARTIFACTS, mergeExtraModels, writeRedactedStderr } from "@kaoiro/agent-common";
+import { parseEngineModelRows } from "@kaoiro/wrapper-core";
 import type { EngineModelInfo } from "@kaoiro/protocol";
 
 export type CodexAuthMode = "chatgpt" | "apikey" | "unknown";
@@ -16,8 +17,8 @@ export type ChatGptPlan =
 // Existing rows use the bundled models.json snapshot documented in
 // docs/evidence/codex/model-catalog.md (SHA-256 fd219bd9f061278275f528939f82f54d2eb97df4b25c23b022adbe48813d920b).
 // TERRA_61 uses the signed-in remote catalog captured on 2026-10-27;
-// it is absent from bundled models.json. Advertisement stays static so it
-// never requires a runtime model/list probe (ADR-0035 H3).
+// it is absent from bundled models.json. These curated rows are the fallback
+// when the runner has no live `model/list` catalog (ADR-0083).
 const SOL: EngineModelInfo = {
   value: "gpt-5.6-sol",
   display_name: "GPT-5.6-Sol",
@@ -280,11 +281,123 @@ function filterCatalogByClientVersion(
   });
 }
 
+/** Effort values kaoiro can represent; the dashboard orders efforts by this
+ *  list and drops others. Upstream values outside it (such as `persistent`)
+ *  are withheld until their semantics are measured (issue #1560). */
+const REPRESENTABLE_EFFORTS: ReadonlySet<string> = new Set([
+  "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+]);
+
+const warnedWithheldEfforts = new Set<string>();
+
+export type CodexModelListProjection =
+  | { ok: true; models: EngineModelInfo[] }
+  | { ok: false; reason: "upstream_unavailable" | "invalid_output" };
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+/** Projects app-server `model/list` rows onto the launch catalog.
+ *
+ *  `model/list` never reports an authentication or network failure: it
+ *  answers with the catalog bundled in the binary instead. On CLI 0.177.3
+ *  every bundled row had `availableAccessPrograms: null` and every row
+ *  fetched for the account had an object there, so one null (or absent)
+ *  value marks the whole list as the bundled fallback. That is an
+ *  observation of the pinned CLI, not an upstream contract
+ *  (docs/evidence/codex/model-catalog.md). Hidden rows are left out, as in
+ *  Codex's own picker; `codex.extra_models` can bring one back. */
+export function projectCodexModelList(
+  rows: readonly unknown[],
+): CodexModelListProjection {
+  if (rows.length === 0) return { ok: false, reason: "invalid_output" };
+  const parsed: {
+    value: string;
+    display_name: string;
+    description: string;
+    hidden: boolean;
+    efforts: string[];
+    default_effort: string;
+    access: unknown;
+  }[] = [];
+  for (const raw of rows) {
+    const row = record(raw);
+    const efforts = row?.supportedReasoningEfforts;
+    if (
+      row === null ||
+      typeof row.model !== "string" || row.model === "" ||
+      typeof row.displayName !== "string" || row.displayName === "" ||
+      typeof row.description !== "string" ||
+      typeof row.hidden !== "boolean" ||
+      typeof row.defaultReasoningEffort !== "string" ||
+      !Array.isArray(efforts) ||
+      !efforts.every((entry) => typeof record(entry)?.reasoningEffort === "string")
+    ) {
+      return { ok: false, reason: "invalid_output" };
+    }
+    parsed.push({
+      value: row.model,
+      display_name: row.displayName,
+      description: row.description,
+      hidden: row.hidden,
+      efforts: efforts.map((entry) => record(entry)!.reasoningEffort as string),
+      default_effort: row.defaultReasoningEffort,
+      access: row.availableAccessPrograms,
+    });
+  }
+  if (parsed.some((row) => record(row.access) === null)) {
+    return { ok: false, reason: "upstream_unavailable" };
+  }
+  const models: EngineModelInfo[] = [];
+  for (const row of parsed) {
+    if (row.hidden) continue;
+    const effortLevels = row.efforts.filter((effort) => {
+      if (REPRESENTABLE_EFFORTS.has(effort)) return true;
+      if (!warnedWithheldEfforts.has(effort)) {
+        warnedWithheldEfforts.add(effort);
+        writeRedactedStderr(
+          `codex: warn — withholding effort ${effort}: kaoiro cannot represent it yet\n`,
+        );
+      }
+      return false;
+    });
+    models.push({
+      value: row.value,
+      display_name: row.display_name,
+      ...(row.description.trim() === "" ? {} : { description: row.description }),
+      effort_levels: effortLevels,
+      ...(effortLevels.includes(row.default_effort)
+        ? { default_effort: row.default_effort }
+        : {}),
+    });
+  }
+  if (models.length === 0) return { ok: false, reason: "invalid_output" };
+  // The wrapper parses the relayed list with the same rules and refuses to
+  // start on a violation (row count, string length, duplicates), so such a
+  // list is rejected here and the curated catalog stays in use.
+  try {
+    parseEngineModelRows(models, "codex_engine_catalog");
+  } catch {
+    return { ok: false, reason: "invalid_output" };
+  }
+  return { ok: true, models };
+}
+
+/** `liveModels` is the account's catalog from `model/list`
+ *  (projectCodexModelList). It replaces the curated plan catalog only for
+ *  ChatGPT auth; API-key auth was not measured and keeps today's catalog.
+ *  The runner's register and the wrapper both call this with the same
+ *  input, so a wrapper starts with the launch dialog's catalog. The wrapper
+ *  resolves it once at start; a later refresh does not reach it. */
 export function resolveCodexCatalog(
   authMode: CodexAuthMode,
   plan?: ChatGptPlan,
   extraModels?: readonly EngineModelInfo[],
   clientVersion = BUNDLED_CODEX_VERSION,
+  liveModels?: readonly EngineModelInfo[],
 ): EngineModelInfo[] {
   let catalog: EngineModelInfo[];
   if (authMode === "unknown") {
@@ -299,6 +412,8 @@ export function resolveCodexCatalog(
       );
     }
     catalog = copyCatalog(APIKEY_MODELS);
+  } else if (liveModels !== undefined && liveModels.length > 0) {
+    catalog = copyCatalog([...liveModels]);
   } else if (plan === undefined) {
     writeRedactedStderr(
       "codex: warn — chatgpt_plan is not configured; " +

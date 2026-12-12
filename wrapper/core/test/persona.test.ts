@@ -67,6 +67,12 @@ const ROUND_TRIP_CASES: {
   codex_extra_models: {
     value: [{ value: "gpt-6-astra", display_name: "GPT-6-Astra" }],
   },
+  codex_engine_catalog: {
+    value: [{
+      value: "gpt-live-a", display_name: "Live A", description: "Live model.",
+      effort_levels: ["low", "medium"], default_effort: "medium",
+    }],
+  },
   antigravity_extra_models: {
     value: [{ value: "gemini-3.7-flash", display_name: "Gemini 3.7 Flash" }],
   },

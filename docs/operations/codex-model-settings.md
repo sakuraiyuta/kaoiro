@@ -82,14 +82,17 @@ The `CODEX_HOME` environment variable can also relocate `~/.codex` itself.
 
 ### (D) kaoiro's own `extra_models` declaration (issue #292)
 
-kaoiro advertises a CURATED static snapshot of the entitled-model set
-(`wrapper/codex/src/catalog.ts`, ADR-0035 H3) rather than probing Codex at
-runtime, so a brand-new upstream model is invisible to LaunchDialog /
-AgentDetail until a kaoiro release updates that snapshot. The `gpt-6-astra`
-example below was added when that model was not yet in the catalog; it
-illustrates the escape hatch only for models missing from the catalog.
-`runner.config.json`'s `codex.extra_models` lets an operator declare one
-themselves in the meantime:
+Under ChatGPT auth, kaoiro reads the account's catalog from the bundled CLI's
+`model/list` ([ADR-0083](../adr/0083-codex-live-model-catalog.md)). A new
+upstream model appears once the bundled CLI accepts it; press the launch
+dialog's refresh button to read the list again before the one-hour cache
+expires. That list leaves out models upstream hides (for example
+`gpt-5.6-sol` / `gpt-5.6-terra`). Under API-key auth, or before a live list
+has been read, kaoiro advertises its curated snapshot
+(`wrapper/codex/src/catalog.ts`). In every case, `runner.config.json`'s
+`codex.extra_models` lets an operator declare a model the list lacks. The
+`gpt-6-astra` example below dates from when that model was missing from the
+snapshot:
 
 ```json
 "codex": {

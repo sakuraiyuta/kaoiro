@@ -114,6 +114,16 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   "Antigravity configuration" sections for the declaration syntax and
   merge semantics.
 
+- `codex_engine_catalog` (`EngineModelInfo[]`) — the runner's cached live
+  Codex `model/list` catalog, before any merge
+  ([ADR-0083](../../adr/0083-codex-live-model-catalog.md)). The wrapper passes
+  it to the same `resolveCodexCatalog` call the register uses, so `ext.models`,
+  the effort switch and the `setModel` effort reset start from the launch
+  dialog's catalog at spawn time. The wrapper resolves it once at start; a
+  later runner refresh does not reach a running wrapper. It is used only
+  under ChatGPT auth. Rows obey the `codex_extra_models` row rules. Absent means the runner has no live list,
+  and the curated plan catalog applies.
+
 - `antigravity_cli_path` / `antigravity_probe_timeout_ms` — runner-local
   values derived from `antigravity.cli_path` / `antigravity.probe_timeout_ms`.
   A wrapper ignores an `antigravity_pre_tool_use_guards` field sent by an

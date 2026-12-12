@@ -332,17 +332,20 @@ establish them.
   `chatgpt_plan`. A misdeclaration drifts the catalog from actual entitlements,
   causing explicit requests for unsupported models / efforts to fail loudly on
   the SDK side and fall back to the existing `switch_error` rollback.
-- `chatgpt_plan` — operator-declared ChatGPT plan (used for catalog resolution;
-  ignored under API-key auth).
+- `chatgpt_plan` — operator-declared ChatGPT plan. It selects the curated
+  catalog used under ChatGPT auth until the runner has read the account's live
+  `model/list` catalog, and whenever that read fails without an earlier live
+  list ([ADR-0083](../../adr/0083-codex-live-model-catalog.md)). It does not
+  filter a live list, and it is ignored under API-key auth.
 - `extra_models` (`EngineModelInfo[]`, issue #292) — lets the operator
-  declare a model kaoiro's curated catalog
-  (`wrapper/codex/src/catalog.ts`, ADR-0035 H3) has not caught up with yet,
+  declare a model that the advertised catalog (the live `model/list` list or
+  the curated `wrapper/codex/src/catalog.ts`) lacks, such as a hidden one,
   without waiting for a kaoiro release. Only `value` is required; every
   field accepts only `EngineModelInfo`'s INPUT subset — `resolved_model`
   is upstream-derived metadata and is never read from config.
   `display_name` defaults to `value`; omitting `effort_levels` means no
   effort UI is offered (ADR-0035's "never infer an effort level" rule). A
-  matching `value` overrides the curated catalog's entry; a new `value` is
+  matching `value` overrides the advertised catalog's entry; a new `value` is
   appended (`mergeExtraModels`). The same merge applies both to the
   runner's register (LaunchDialog) and to the wrapper's own catalog
   resolution (`ext.models` / effort-switch / `setModel`). This does not

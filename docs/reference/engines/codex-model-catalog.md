@@ -12,7 +12,43 @@ The historical plan table, authentication asymmetry, doctor output, and
 primary sources are in [the catalog evidence](../../evidence/codex/model-catalog.md).
 For model-change procedures, see [Codex model settings](../../operations/codex-model-settings.md).
 
-## Advertised catalog
+## Live catalog (ChatGPT auth)
+
+Under `codex.auth_mode: "chatgpt"`, the runner reads the account's catalog
+from the bundled CLI's app-server `model/list`
+([ADR-0083](../../adr/0083-codex-live-model-catalog.md)). The probe runs when
+the launch dialog selects a Codex host, and when the operator presses the
+refresh button; it never runs at runner start. A live list is cached in the
+runner's memory for one hour.
+
+- The probe runs on the runner's `CODEX_HOME` and calls only `initialize` and
+  `model/list`. Its wall clock is 20 s, and it follows at most 10 pages.
+- `model/list` answers a failed fetch (signed out, offline, or a token that
+  cannot be refreshed) with the catalog bundled in the binary. A list in which
+  any row lacks `availableAccessPrograms` is treated as that fallback, and the
+  refresh fails with `upstream_unavailable`. An empty list, a malformed row or
+  a list with no visible row fails as `invalid_output`.
+- Hidden rows are left out, as in Codex's own picker. Efforts kaoiro cannot
+  represent, such as `persistent`, are withheld; so is a default that names
+  one. An empty description is left out of the row. A list the wrapper config
+  parser would still refuse (more than 32 rows, an over-long field, a
+  duplicate value) fails as `invalid_output`.
+- `chatgpt_plan` does not filter a live list. `codex.extra_models` is merged
+  on top (declared rows win), and declared minimum versions still apply.
+- The same list reaches each new Codex wrapper as
+  `WrapperConfig.codex_engine_catalog`, so a new agent's model switch starts
+  from the launch dialog's catalog. A wrapper keeps the catalog it started
+  with: a refresh afterwards changes the launch dialog and later spawns, not
+  agents already running.
+- On failure, the last live list stays. With none, the curated catalog below
+  stays.
+
+API-key auth spawns no probe and uses the curated API-key catalog below.
+Unknown auth spawns no probe either; its catalog is empty apart from
+`codex.extra_models`. A listed model is not proof of entitlement; a switch to a model the account
+cannot use still fails and rolls back.
+
+## Curated catalog (fallback and API-key auth)
 
 [The plan table](../../evidence/codex/model-catalog.md#plan--available-model-2026-07-11-astra-column-added-2026-09-05-sol6luna6-columns-added-2026-09-23) is an **upstream availability snapshot**, not kaoiro's advertised
 catalog. The current kaoiro snapshot advertises Astra6.3 / Sol6.2 / Astra6.2 / Sol6.1 / Astra / Terra6.1 / Sol6 /
@@ -76,9 +112,9 @@ account. See the [dated adoption evidence](../../evidence/codex-app-server/pin-0
   LaunchDialog, and mid-session switches from AgentDetail are accepted through
   `set_model` / `set_effort`. Details: [ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)
   and [phase-16](../../plans/phase-16-codex-model-switch.md).
-- **The entitlement-determination asymmetry remains**: The catalog relies on
-  the operator declaration; it can be reconsidered when the SDK gains an
-  enumeration API.
+- **Live catalog (ADR-0083, issue #1560)**: Under ChatGPT auth, the account's
+  `model/list` catalog replaces the plan declaration when the runner holds
+  one. The plan declaration governs only the curated fallback.
 - **Explicit authentication mode declaration (issue #1214)**:
   The runner does not run `codex doctor`. Declare `codex.auth_mode`
   (`"apikey"`, or `"chatgpt"` with `codex.chatgpt_plan`) in

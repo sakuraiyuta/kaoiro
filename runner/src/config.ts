@@ -667,6 +667,7 @@ export function buildRegister(
   deliverySnapshot: AppliedDeliverySnapshot = createDeliverySnapshot(config),
   grokCatalogOverride?: EngineCatalogEntry["models"],
   museCatalogOverride?: EngineCatalogEntry["models"],
+  codexCatalogOverride?: EngineCatalogEntry["models"],
 ): RunnerRegister<EngineKind> {
   const capabilities = effectiveCapabilities(config);
   const engines: EngineCatalogEntry<EngineKind>[] = [];
@@ -682,10 +683,14 @@ export function buildRegister(
   if (capabilities.includes("codex")) {
     engines.push({
       id: "codex",
+      // issue #1560: the runner's cached live model/list catalog, if any.
+      // The wrapper resolves the same input (WrapperConfig.codex_engine_catalog).
       models: resolveCodexCatalog(
         codexAuthMode,
         config.codex?.chatgpt_plan,
         config.codex?.extra_models,
+        undefined,
+        codexCatalogOverride,
       ),
       // ADR-0033 F3: Codex exposes a launch-fixed sandbox axis (+ its
       // network_access toggle) but not approval (upstream-fixed to
