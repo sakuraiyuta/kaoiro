@@ -322,9 +322,11 @@ export interface WrapperConfig {
   /** Codex-only: the runner's cached live `model/list` catalog
    *  (`projectCodexModelList`), before any merge (issue #1560, ADR-0083).
    *  The wrapper passes it to `resolveCodexCatalog` as `liveModels`, the
-   *  same input the runner's register uses, so the launch dialog and the
-   *  model switch agree. Used only under ChatGPT auth. Absent = no live
-   *  catalog yet; the wrapper resolves the curated plan catalog. */
+   *  same input the runner's register uses, so a new agent's model switch
+   *  starts from the launch dialog's catalog. It is resolved once at start;
+   *  a later refresh does not reach a running wrapper. Used only under
+   *  ChatGPT auth. Absent = no live catalog yet; the wrapper resolves the
+   *  curated plan catalog. */
   codex_engine_catalog?: EngineModelInfo[];
   /** Codex / Antigravity sandbox axis (ADR-0033 F3, ADR-0057 F4c); Claude
    *  ignores it. Omitted = "workspace-write". */

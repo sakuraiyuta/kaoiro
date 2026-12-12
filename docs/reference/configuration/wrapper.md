@@ -118,8 +118,9 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   Codex `model/list` catalog, before any merge
   ([ADR-0083](../../adr/0083-codex-live-model-catalog.md)). The wrapper passes
   it to the same `resolveCodexCatalog` call the register uses, so `ext.models`,
-  the effort switch and the `setModel` effort reset follow the launch dialog's
-  catalog. It is used only under ChatGPT auth. Rows obey the
+  the effort switch and the `setModel` effort reset start from the launch
+  dialog's catalog at spawn time. The wrapper resolves it once at start; a
+  later runner refresh does not reach a running wrapper. It is used only under ChatGPT auth. Rows obey the
   `codex_extra_models` row rules. Absent means the runner has no live list,
   and the curated plan catalog applies.
 

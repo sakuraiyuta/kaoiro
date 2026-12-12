@@ -26,21 +26,26 @@ runner's memory for one hour.
 - `model/list` answers a failed fetch (signed out, offline, or a token that
   cannot be refreshed) with the catalog bundled in the binary. A list in which
   any row lacks `availableAccessPrograms` is treated as that fallback, and the
-  refresh fails with `upstream_unavailable`.
+  refresh fails with `upstream_unavailable`. An empty list, a malformed row or
+  a list with no visible row fails as `invalid_output`.
 - Hidden rows are left out, as in Codex's own picker. Efforts kaoiro cannot
   represent, such as `persistent`, are withheld; so is a default that names
-  one. A list the wrapper config parser would refuse fails as
-  `invalid_output`.
+  one. An empty description is left out of the row. A list the wrapper config
+  parser would still refuse (more than 32 rows, an over-long field, a
+  duplicate value) fails as `invalid_output`.
 - `chatgpt_plan` does not filter a live list. `codex.extra_models` is merged
   on top (declared rows win), and declared minimum versions still apply.
 - The same list reaches each new Codex wrapper as
-  `WrapperConfig.codex_engine_catalog`. The launch dialog and the model
-  switch therefore resolve the same catalog.
+  `WrapperConfig.codex_engine_catalog`, so a new agent's model switch starts
+  from the launch dialog's catalog. A wrapper keeps the catalog it started
+  with: a refresh afterwards changes the launch dialog and later spawns, not
+  agents already running.
 - On failure, the last live list stays. With none, the curated catalog below
   stays.
 
-API-key and unknown auth spawn no probe and use the curated catalog below. A
-listed model is not proof of entitlement; a switch to a model the account
+API-key auth spawns no probe and uses the curated API-key catalog below.
+Unknown auth spawns no probe either; its catalog is empty apart from
+`codex.extra_models`. A listed model is not proof of entitlement; a switch to a model the account
 cannot use still fails and rolls back.
 
 ## Curated catalog (fallback and API-key auth)

@@ -46,28 +46,35 @@ are in [the catalog evidence](../evidence/codex/model-catalog.md#app-server-mode
    RPC phase has 15 s; stdin is then closed, and the process group is sent
    SIGKILL after 2 s.
 2. **Live or bundled.** A list is live only when every row carries a non-null
-   `availableAccessPrograms`. Anything else fails as `upstream_unavailable`,
-   a new `EngineCatalogFailReason`. This rests on an observation of the
-   pinned CLI, not on an upstream contract. The native checks in issue #1560
+   `availableAccessPrograms`. A list of well-formed rows in which any row
+   lacks it fails as `upstream_unavailable`, a new `EngineCatalogFailReason`.
+   An empty list, a malformed row, or a list with no visible row fails as
+   `invalid_output`. This rests on an observation of the pinned CLI, not on
+   an upstream contract. The native checks in issue #1560
    are therefore repeated on every Codex CLI pin change.
 3. **Projection.**
    - Hidden rows are left out, as in Codex's own picker.
    - Efforts outside kaoiro's representable set (for example `persistent`)
      are withheld, and so is a default that names a withheld effort.
-   - A list the wrapper config parser would refuse is rejected at the probe.
-     This covers the row bound, field length, duplicates and empty
-     descriptions.
+   - An empty or blank description is left out of the row, because the
+     wrapper config parser refuses one.
+   - A list the wrapper config parser would still refuse is rejected at the
+     probe as `invalid_output`. This covers the row bound, field length and
+     duplicates.
 4. **Resolution.** `resolveCodexCatalog` takes the live list as `liveModels`.
    Under ChatGPT auth, the live list replaces the plan catalog, and
    `chatgpt_plan` does not filter it. API-key and unknown auth keep today's
-   catalog, and the runner spawns no probe for them. `codex.extra_models` and
+   catalog, and the runner spawns no probe for them. Under unknown auth,
+   today's catalog is empty apart from `codex.extra_models`. `codex.extra_models` and
    the client-version filter apply as before.
 5. **One input for both paths.** The runner caches the live list for an hour,
    in memory, in the same cache class as Claude. It passes the list to
    `buildRegister` for the launch dialog, and to every Codex spawn as
    `WrapperConfig.codex_engine_catalog`. The wrapper resolves it with the
-   same function. A failed refresh keeps the last live list; with none, the
-   curated plan catalog stays.
+   same function when it starts and keeps that catalog for its lifetime, so
+   a new spawn matches the launch dialog at that moment; a refresh after a
+   wrapper started does not change that wrapper's catalog. A failed refresh
+   keeps the last live list; with none, the curated plan catalog stays.
 6. **Dashboard.** The launch dialog refreshes Codex as it refreshes Claude,
    automatically on host or engine change and with the manual button.
 

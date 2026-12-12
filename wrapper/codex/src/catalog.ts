@@ -390,7 +390,8 @@ export function projectCodexModelList(
  *  (projectCodexModelList). It replaces the curated plan catalog only for
  *  ChatGPT auth; API-key auth was not measured and keeps today's catalog.
  *  The runner's register and the wrapper both call this with the same
- *  input, so the launch dialog and the model switch agree. */
+ *  input, so a wrapper starts with the launch dialog's catalog. The wrapper
+ *  resolves it once at start; a later refresh does not reach it. */
 export function resolveCodexCatalog(
   authMode: CodexAuthMode,
   plan?: ChatGptPlan,

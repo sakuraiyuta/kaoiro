@@ -469,9 +469,12 @@ Offline runs used a network namespace with no interfaces.
 - **Shared home.** An app-server held one open thread on the signed-in home,
   standing in for an idle wrapper. With it running, a probe on the same home
   left `auth.json` byte-identical (full SHA-256 at four phases). This held on
-  the fresh-cache path and on the online-fetch path. The probe touched only
-  two cache files' mtimes, and on a fetch it rewrote `models_cache.json`,
-  which every Codex process on the home also writes. It left no lock or
+  the fresh-cache path and on the online-fetch path. On the fresh-cache path
+  the probe changed only two cache files' mtimes. On the fetch path
+  `models_cache.json` changed during the probe, and the probe's stderr also
+  logged `failed to write models cache: background task failed`. This record
+  cannot tell which process's write landed, or whether the failed write was
+  the probe's. Every Codex process on the home writes this file. It left no lock or
   process behind. A SIGKILL leaves an `arg0` helper directory and sqlite
   `-wal`/`-shm` files; the next Codex start removed them. Contention during
   an actual token refresh was not measured, because a valid token cannot be
