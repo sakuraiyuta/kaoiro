@@ -120,8 +120,8 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   it to the same `resolveCodexCatalog` call the register uses, so `ext.models`,
   the effort switch and the `setModel` effort reset start from the launch
   dialog's catalog at spawn time. The wrapper resolves it once at start; a
-  later runner refresh does not reach a running wrapper. It is used only under ChatGPT auth. Rows obey the
-  `codex_extra_models` row rules. Absent means the runner has no live list,
+  later runner refresh does not reach a running wrapper. It is used only
+  under ChatGPT auth. Rows obey the `codex_extra_models` row rules. Absent means the runner has no live list,
   and the curated plan catalog applies.
 
 - `antigravity_cli_path` / `antigravity_probe_timeout_ms` — runner-local
