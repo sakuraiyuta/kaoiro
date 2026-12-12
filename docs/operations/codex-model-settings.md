@@ -1,7 +1,7 @@
 ---
 title: Codex model settings
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-12
 ---
 <!-- markdownlint-disable MD033 -->
 
@@ -47,10 +47,11 @@ Codex CLI help:
 - One-off override: `codex -m gpt-6.1-sol "..."`
 - Dot notation: `codex -c model="gpt-5.6-luna" "..."`
 
-`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol` and `gpt-6.1-terra` are in kaoiro's curated catalog for paid
+`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol` and `gpt-6.1-terra` are in kaoiro's curated catalog for paid
 ChatGPT plans and API-key authentication and can be selected directly. They
 do not need an `extra_models` declaration. Terra 6.1 requires the bundled CLI
-to be at least 0.161.0; the measured floor for both GPT-6.2 models is 0.170.0.
+to be at least 0.161.0; the measured floor for both GPT-6.2 models is 0.170.0,
+and for GPT-6.3-Astra it is 0.177.3.
 Free/Go continue to advertise `gpt-5.6-terra` only.
 
 The same flags pass to subcommands such as `codex exec` / `codex mcp-server`.

@@ -1,7 +1,7 @@
 ---
 title: Codex model catalog reference
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-12
 related: [codex-exec-events, protocol, plugin-model]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -15,7 +15,7 @@ For model-change procedures, see [Codex model settings](../../operations/codex-m
 ## Advertised catalog
 
 [The plan table](../../evidence/codex/model-catalog.md#plan--available-model-2026-07-11-astra-column-added-2026-09-05-sol6luna6-columns-added-2026-09-23) is an **upstream availability snapshot**, not kaoiro's advertised
-catalog. The current kaoiro snapshot advertises Sol6.2 / Astra6.2 / Sol6.1 / Astra / Terra6.1 / Sol6 /
+catalog. The current kaoiro snapshot advertises Astra6.3 / Sol6.2 / Astra6.2 / Sol6.1 / Astra / Terra6.1 / Sol6 /
 Luna6 / Sol5.6 / Terra5.6 / Luna5.6 for ChatGPT Plus and above, Terra5.6 for
 Free/Go, and additionally
 only `gpt-5.5` and `gpt-5.4-mini` for API-key authentication. It deliberately
@@ -47,14 +47,19 @@ existing shared paid catalog also includes it for API-key authentication;
 actual entitlement remains account-dependent. See the
 [dated Terra evidence](../../evidence/codex/model-catalog.md#signed-in-remote-catalog-2026-10-27).
 
-## Bundled 0.170.0 baseline
+## Bundled 0.177.3 baseline
 
-The CLI and SDK are pinned together at 0.170.0. The two new GPT-6.2 entries
-come from the signed-in remote catalog and support low through ultra effort,
-with low as the default. The remote did not declare a minimum client version;
-0.170.0 is the measured floor, while 0.165.0–0.169.x were not tested. Free/Go
-retain their existing catalog. Catalog inclusion does not establish entitlement
-for every account. See the [dated adoption evidence](../../evidence/codex-app-server/pin-0.170.0-adoption-gates-2026-11-19.md).
+The CLI and SDK are pinned together at 0.177.3. GPT-6.3-Astra comes from the
+signed-in remote catalog and is listed first. kaoiro advertises low through
+ultra effort, with medium as the default, as upstream declares. Upstream also
+lists a `persistent` effort ("Keep working on long-running tasks"); kaoiro
+withholds it because its turn lifetime, quota use and interaction with the
+active-turn watchdog are unmeasured, and the dashboard's effort switch does not
+order it. The remote declared no minimum client version; 0.177.3 is the
+measured floor (0.170.0 rejects the model), while 0.171.0 through 0.177.2 were
+not tested. The GPT-6.2 rows keep their 0.170.0 floor. Free/Go retain their
+existing catalog. Catalog inclusion does not establish entitlement for every
+account. See the [dated adoption evidence](../../evidence/codex-app-server/pin-0.177.3-adoption-gates-2026-12-12.md).
 
 ## Implications for kaoiro
 

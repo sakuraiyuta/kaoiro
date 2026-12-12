@@ -1,7 +1,7 @@
 ---
 title: Codex model catalog evidence
 status: accepted
-last_updated: 2026-10-27
+last_updated: 2026-12-12
 ---
 <!-- markdownlint-disable MD033 -->
 
@@ -399,6 +399,20 @@ entitlements. CLI 0.170.0 completed short turns for both; 0.164.0 rejected
 both with `model_not_found`. Versions 0.165.0 through 0.169.x were not tested.
 kaoiro keeps its existing Free/Go and API-key catalog policies; inclusion does
 not establish entitlement for other accounts.
+
+## Signed-in remote catalog (2026-12-12)
+
+A signed-in ChatGPT catalog retrieved with Codex CLI 0.177.3 listed
+`gpt-6.3-astra` first, with `visibility=list`. The selected public fields are
+preserved in
+[the fixture](../../../wrapper/codex/test/fixtures/models_63_remote_2026-12-12.json).
+It advertises low, medium, high, xhigh, max, ultra and `persistent` effort,
+with medium as the default, and declares no minimum client version or plan
+entitlements. The same catalog changed the `gpt-6.2-astra` description to
+"Previous generation model for complex coding and professional work."; kaoiro
+keeps its existing row text. A one-word turn on `gpt-6.3-astra` completed on
+0.177.3 and was rejected on 0.170.0 ("not supported when using Codex with a
+ChatGPT account"). Versions 0.171.0 through 0.177.2 were not tested.
 
 ## `codex doctor` isolation measurement (2026-11-20)
 
