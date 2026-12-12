@@ -10690,6 +10690,29 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       end
     end
 
+    test "a revoked token keeps the disconnect terminal at once" do
+      {agent_id, peer_id, cid, socket} = recovery_pair("recovery-revoke")
+      on_exit(fn -> TokenDenylist.restore(agent_id) end)
+      Process.unlink(socket.channel_pid)
+      terminate = Process.monitor(socket.channel_pid)
+
+      # The handler's order: record the revoke, then cut the channel off.
+      :ok = TokenDenylist.revoke(agent_id, "2026-12-12T00:00:00Z")
+
+      KaoiroServerWeb.Endpoint.broadcast("wrapper:" <> agent_id, "revoked", %{
+        "version" => "0",
+        "reason" => "operator_revoke",
+        "revoked_at" => "2026-12-12T00:00:00Z"
+      })
+
+      assert_receive {:DOWN, ^terminate, :process, _pid, :shutdown}, TestTimeouts.out_of_band()
+
+      assert %{"error" => %{"code" => "disconnected", "reason" => "socket_lost"}} =
+               assert_server_notice(peer_id, cid)
+
+      assert PlannedDisconnects.get(agent_id) == nil
+    end
+
     test "a self-reported crash and a lost socket both open a window" do
       for {label, reason, attribution} <- [
             {"crash", "crash", %{"origin" => "agent_self", "reason" => "crash"}},

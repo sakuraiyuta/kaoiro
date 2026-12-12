@@ -62,8 +62,9 @@ A wrapper terminate with no lifecycle intent and a recoverable attribution
 `unplanned/socket_lost`) opens a `:recovery` intent instead of the terminal
 `disconnected`
 ([issue #1562](https://github.com/sakuraiyuta/kaoiro/issues/1562)). The runner normally relaunches such a wrapper, or the wrapper
-rejoins its socket, within seconds. Operator and runner stops and
-`agent_self/quota_exhausted` stay terminal.
+rejoins its socket, within seconds. Operator and runner stops,
+`agent_self/quota_exhausted` and the disconnect of an agent whose token is
+revoked stay terminal.
 
 - The window starts in phase `disconnected`. Its targets come from the ordinary
   marking claim, so a crash-looping wrapper does not re-announce a
@@ -75,8 +76,9 @@ rejoins its socket, within seconds. Operator and runner stops and
   for a planned cycle. A lifecycle command that begins while a window is open
   replaces it and inherits its whole target union.
 - Opening the window and its notice is one transition with the adoption of
-  a lifecycle intent. A stop or purge that lands before it keeps the
-  disconnect terminal; any close reaches peers after the opening notice
+  a lifecycle intent. A stop, purge or token revoke that lands before it
+  keeps the disconnect terminal; any close reaches peers after the opening
+  notice
   ([ordering rules](../inter-agent/errors.md#server-synthesized-reconnecting--reconnected--disconnected-rules)).
 - The window is not a lifecycle intent. The terminate's `planned?` decision
   (and with it the delivery-ledger retirement of an intentional disconnect)

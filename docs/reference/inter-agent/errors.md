@@ -186,7 +186,8 @@ the template also guarantees the required secret masking.
   `agent_self/stop` (including a Claude fail-stop), `agent_self/crash` or
   `unplanned/socket_lost` — opens a server-owned **recovery window**
   ([issue #1562](https://github.com/sakuraiyuta/kaoiro/issues/1562)). Operator and runner stops and `agent_self/quota_exhausted`
-  stay terminal, as does a disconnect without a valid attribution.
+  stay terminal, as does a disconnect without a valid attribution or of an
+  agent whose wrapper token is revoked (it can no longer rejoin).
   - Targets come from the ordinary marking claim, so a conversation already
     told about an earlier outage is not told again until the agent speaks
     there; a crash-looping wrapper gets no new notice per cycle.
@@ -200,9 +201,13 @@ the template also guarantees the required secret masking.
   - Adopting a lifecycle intent, deciding whether to open a window and
     sending the opening `reconnecting` are one `PlannedDisconnects`
     transition. A window opens only while the disconnect is still the
-    agent's state with no stop recorded since and the entry not purged, so a
-    stop or purge that lands first keeps the disconnect terminal, and every
-    later close reaches peers after the opening notice.
+    agent's state with no stop recorded since, the entry not purged and the
+    token not revoked, so a stop, purge or revoke that lands first keeps the
+    disconnect terminal, and every later close reaches peers after the
+    opening notice.
+  - A runner `stop_agent` or a token revoke that arrives after the window
+    opened does not close it: the window ends at its timeout with
+    `disconnected`.
   - Bounces, the 50-pair cap, timeout (60 s), operator stop and purge work
     as for lifecycle intents. A lifecycle `begin` replaces an open window,
     returns `:ok`, and inherits its whole target union.
