@@ -102,6 +102,10 @@ interface Run { host: AgentHost; running: Promise<void>; log: Entry[]; close: ()
 /** One production-composition run: runClaudeCli, a recording observer around query(), a stub server link. */
 function startRun(options: { root: string; port: number; log: Entry[]; prompt: string; resume?: string; recordHooks?: boolean; allowedTools?: string[] }): Run {
   const { root, port, log } = options;
+  // runClaudeCli takes its SIGTERM handler back but never its SIGINT one, so a second
+  // run in this process would stack a handler that closes an already finished host.
+  const signals = ["SIGINT", "SIGTERM"] as const;
+  const listenersBefore = signals.map(name => process.listeners(name));
   const env: Record<string, string> = Object.fromEntries(Object.keys(process.env).map(key => [key, ""]));
   Object.assign(env, { PATH: process.env.PATH ?? "", HOME: root, TMPDIR: root, CLAUDE_CONFIG_DIR: join(root, "config"),
     ANTHROPIC_API_KEY: "placeholder", ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`,
@@ -146,7 +150,12 @@ function startRun(options: { root: string; port: number; log: Entry[]; prompt: s
   void running.catch(error => { startupError = error; });
   return {
     get host() { return host!; }, running, log,
-    close: async () => { host?.close(); try { await running; } catch { /* a run that failed to start is reported by its own wait */ } if (startupError !== undefined) throw startupError; },
+    close: async () => {
+      host?.close();
+      try { await running; } catch { /* a run that failed to start is reported by its own wait */ }
+      signals.forEach((name, i) => { for (const listener of process.listeners(name)) if (!listenersBefore[i]!.includes(listener)) process.off(name, listener); });
+      if (startupError !== undefined) throw startupError;
+    },
   };
 }
 
