@@ -810,6 +810,7 @@ describe("buildRegister", () => {
         (engine) => engine.id === "codex",
       );
       expect(codex?.models.map((model) => model.value)).toEqual([
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
         "gpt-6.1-sol",
@@ -841,6 +842,7 @@ describe("buildRegister", () => {
       (engine) => engine.id === "codex",
     );
     expect(codex?.models.map((model) => model.value)).toEqual([
+      "gpt-6.3-astra",
       "gpt-6.2-sol",
       "gpt-6.2-astra",
       "gpt-6.1-sol",
