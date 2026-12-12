@@ -75,14 +75,17 @@ describe("runCodexModelListProbe", () => {
     expect(eleven.log().filter((entry) => entry.method === "model/list")).toHaveLength(10);
   });
 
+  // The call count tells the cursor checks apart from the page cap, which
+  // would also end these lists as invalid_output.
   it.each([
-    ["repeat-cursor", "invalid_output"],
-    ["numeric-cursor", "invalid_output"],
-    ["rpc-error", "cli_error"],
-    ["exit", "cli_error"],
-  ])("fails %s as %s", async (scenario, reason) => {
-    expect(await runCodexModelListProbe(lane(scenario).options))
-      .toMatchObject({ ok: false, reason });
+    ["repeat-cursor", "invalid_output", 2],
+    ["numeric-cursor", "invalid_output", 1],
+    ["rpc-error", "cli_error", 1],
+    ["exit", "cli_error", 1],
+  ])("fails %s as %s after %i model/list call(s)", async (scenario, reason, calls) => {
+    const l = lane(scenario);
+    expect(await runCodexModelListProbe(l.options)).toMatchObject({ ok: false, reason });
+    expect(l.log().filter((entry) => entry.method === "model/list")).toHaveLength(calls);
   });
 
   it("fails spawn_failed when the executable is missing", async () => {
