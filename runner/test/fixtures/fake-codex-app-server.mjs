@@ -16,6 +16,8 @@ if (CASE === "stubborn" || CASE === "hang") {
   // Keeps running after stdin EOF and ignores SIGTERM, like an app-server
   // waiting on its 5 s offline refresh.
   setInterval(() => {}, 1_000);
+  // Bounds an orphan when a mutation removes the probe's SIGKILL.
+  setTimeout(() => process.exit(0), 20_000);
   process.on("SIGTERM", () => {
     if (LOG) appendFileSync(LOG, '{"signal":"SIGTERM"}\n');
   });
