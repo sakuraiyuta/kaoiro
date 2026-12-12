@@ -122,6 +122,11 @@ removed by this per-host migration, not by merging code.**
 systemctl --user stop kaoiro-runner
 ```
 
+If the stop takes longer than expected, check the runner journal for
+`wrapper shutdown deadline reached` and systemd's `final-sigterm` timeout.
+See the [runner stop contract](../reference/deployment/runner-artifacts.md#restart-policy-and-exit-codes)
+for the application deadline and the service manager's grace periods.
+
 **(4) Advance local to the target and build**
 
 **Always use `--frozen-lockfile`.** If the target changed dependencies, building

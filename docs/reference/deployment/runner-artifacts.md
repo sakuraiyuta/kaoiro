@@ -60,9 +60,26 @@ whose contents are not fixed.
 
 ## Restart policy and exit codes
 
-- On SIGTERM, the runner stops its subordinate wrappers and ends with **exit 0**.
-  Because systemd uses `Restart=on-failure` and launchd uses
-  `KeepAlive.SuccessfulExit=false`, a clean stop is not restarted.
+- On SIGTERM or SIGINT, the running runner sends SIGTERM to its direct
+  wrappers and waits up to **20 seconds** for their exit. In-flight ACP
+  probe cleanup runs in parallel. The runner then exits with **exit 0**,
+  which systemd and launchd treat as an intentional stop.
+- If any wrapper exit remains unconfirmed at the deadline, the runner
+  logs `runner: wrapper shutdown deadline reached` with the unconfirmed
+  count and up to eight agent IDs, engines and PIDs. A server outage can
+  leave wrappers waiting for delivery retirement or a disconnect reply.
+  The warning can list such wrappers while they finish normal cleanup,
+  including during systemd's subsequent `final-sigterm` phase.
+- On systemd, ordinary stops still finish once cleanup drains, typically
+  in a few seconds. With the shipped unit, a direct wrapper that survives
+  both stop phases can delay systemd's SIGKILL to approximately **50 s**
+  (20 s runner wait plus 30 s final grace), compared with around 30 s
+  after a prompt runner exit. A descendant that outlives a promptly
+  exiting wrapper can still hit the 30 s final grace. These timings
+  describe the service manager's phases and are estimates.
+- The macOS LaunchAgent uses launchd's system-defined stop grace. If that
+  grace expires first, launchd can kill the runner before it logs the
+  warning or exits 0.
 - The launch shim returns **exit 78** (`EX_CONFIG`) on configuration errors
   (missing config / node not found / release verification failure).
   Verification is performed by

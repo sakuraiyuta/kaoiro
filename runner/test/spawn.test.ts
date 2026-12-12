@@ -1,4 +1,5 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
+import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { makeLauncher, toManagedChild } from "../src/spawn.js";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
 import * as engines from "../src/engines.js";
 import { engineArtifact } from "../src/engines.js";
+import { Supervisor } from "../src/supervisor.js";
 
 // The built entry, started by this test's own node: the command a runner
 // started through `kaoiro runner` hands to its launcher.
@@ -167,6 +169,7 @@ process.exit(0);`);
 
 /** A child stub that can emit `exit` and `error` separately. */
 class FakeChild {
+  pid?: number;
   readonly #exit: Array<() => void> = [];
   readonly #error: Array<() => void> = [];
   kills = 0;
@@ -216,6 +219,53 @@ describe("toManagedChild", () => {
     toManagedChild(child).kill();
     expect(child.kills).toBe(1);
   });
+
+  it("completes cleanup when the real child fails to spawn", async () => {
+    const absent = join(tmpdir(), "runner-missing-executable", "node");
+    const child = spawn(absent, []);
+    const cleanup = vi.fn();
+    const managed = toManagedChild(child, undefined, cleanup);
+    await new Promise<void>(resolve => managed.on("exit", resolve));
+    expect(managed.pid).toBeUndefined();
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+
+  it.each(["stop", "shutdown"])("retains a live child on a %s signal error",
+    async (mode) => {
+      const child = new FakeChild();
+      child.pid = 123;
+      child.kill = () => { child.emitError(); return false; };
+      const cleanup = vi.fn();
+      const ok = vi.fn();
+      const launch = vi.fn(() => toManagedChild(child, undefined, cleanup));
+      const supervisor = new Supervisor({
+        hostId: "fixture", wrapperServerUrl: "ws://runner.invalid/wrapper",
+        cwdAllowlist: [tmpdir()], launch, sendResult: ok, sendStopAgent() {},
+        sendSessions() {}, sendResetResult() {},
+      });
+      const request = {
+        agent_id: "fixture.wrapper", cwd: tmpdir(), token: "dummy",
+        persona: { id: "sample", name: "Sample", sprite_set: "sample" },
+        server_url: "ws://runner.invalid/wrapper",
+      };
+      supervisor.handleSpawn(request);
+      expect(ok).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+      let closing: Promise<void> | undefined;
+      if (mode === "stop") {
+        supervisor.handleStop(request);
+        supervisor.handleSpawn(request);
+        expect(ok).toHaveBeenLastCalledWith(
+          expect.objectContaining({ reason: "already_running" }),
+        );
+      } else {
+        closing = supervisor.stopAll();
+      }
+      expect(cleanup).not.toHaveBeenCalled();
+      expect(launch).toHaveBeenCalledOnce();
+      child.emitExit();
+      await closing;
+      expect(cleanup).toHaveBeenCalledOnce();
+    });
 });
 
 it("the launcher isolates bundled and configured commands before their first action", async () => {

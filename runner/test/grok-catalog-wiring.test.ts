@@ -136,6 +136,35 @@ describe("grok catalog in the runner register", () => {
     }
   }, 10_000);
 
+  it("shares runtime close and ignores late catalog refreshes", async () => {
+    let finish!: () => void;
+    const probe = vi.fn(() => new Promise<{ ok: true; models: []; elapsed_ms: number; source: "init" }>(
+      resolve => { finish = () => resolve({ ok: true, models: [], elapsed_ms: 1,
+        source: "init" }); },
+    ));
+    const h = await start({}, { catalogProbe: probe }, {
+      capabilities: ["claude-code"],
+    });
+    const result = vi.spyOn(h.link, "sendCatalogResult");
+    const update = vi.spyOn(h.link, "updateRegister");
+    const linkClose = vi.spyOn(h.link, "close");
+    const refresh = (id: string) => h.link.options.onRefreshEngineCatalog?.({
+      version: "0", engine: "claude-code", request_id: id, force: true,
+    });
+    refresh("early");
+    expect(probe).toHaveBeenCalledOnce();
+    const closing = h.runtime.close();
+    expect(h.runtime.close()).toBe(closing);
+    expect(linkClose).toHaveBeenCalledOnce();
+    finish();
+    await closing;
+    refresh("late");
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(probe).toHaveBeenCalledOnce();
+    expect(result).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("signals the group before a shutdown exits the process", async () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-grok-catalog-exit-"));
     dirs.push(root);

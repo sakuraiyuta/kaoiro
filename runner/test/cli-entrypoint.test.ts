@@ -1,10 +1,13 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const runnerRoot = fileURLToPath(new URL("../", import.meta.url));
 const cli = join(runnerRoot, "dist", "kaoiro.js");
@@ -119,3 +122,49 @@ describe("runner CLI built entry point", () => {
     }
   });
 });
+
+it("waits for both wrapper exits after runner shutdown signals", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kaoiro-runner-stop-"));
+  const path = (file: string) => join(dir, file);
+  const driver = fileURLToPath(new URL("./fixtures/runner-stop-driver.ts",
+    import.meta.url));
+  const runner = spawn(process.execPath, ["--import", "tsx", driver, dir], {
+    cwd: runnerRoot, stdio: ["ignore", "ignore", "pipe"],
+  });
+  let stderr = "";
+  runner.stderr.on("data", chunk => { stderr += chunk; });
+  const exited = once(runner, "exit");
+  const first = "fixture.first";
+  const second = "fixture.second";
+  const observed = (file: string) => vi.waitFor(() => {
+    expect(existsSync(path(file)), stderr).toBe(true);
+  }, { timeout: 2_500 });
+  try {
+    await Promise.all([observed(first + ".ready"), observed(second + ".ready")]);
+    expect(runner.kill("SIGTERM")).toBe(true);
+    await Promise.all([observed(first + ".term"), observed(second + ".term")]);
+    writeFileSync(path(first + ".release"), "");
+    await observed(first + ".exit");
+    expect(runner.exitCode, stderr).toBeNull();
+    expect(runner.kill("SIGINT")).toBe(true);
+    await observed("runner.sigint");
+    expect(existsSync(path(second + ".exit"))).toBe(false);
+    writeFileSync(path(second + ".release"), "");
+    expect(await exited).toEqual([0, null]);
+    for (const id of [first, second]) {
+      expect(readFileSync(path(id + ".term"), "utf8")).toBe("TERM\n");
+      expect(existsSync(path(id + ".cleanup"))).toBe(true);
+      expect(existsSync(path(id + ".exit"))).toBe(true);
+    }
+  } finally {
+    for (const id of [first, second]) writeFileSync(path(id + ".release"), "");
+    if (runner.exitCode === null && runner.signalCode === null) {
+      runner.kill("SIGKILL");
+    }
+    await exited;
+    for (const id of [first, second]) {
+      if (existsSync(path(id + ".term"))) await observed(id + ".cleanup");
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 12_000);

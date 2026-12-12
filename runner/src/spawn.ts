@@ -14,6 +14,7 @@ import type { LaunchFn, ManagedChild } from "./supervisor.js";
 
 /** The child-process surface toManagedChild needs; ChildProcess satisfies it. */
 interface ExitErrorChild {
+  readonly pid?: number | undefined;
   on(event: "exit", listener: (code?: number | null, signal?: NodeJS.Signals | null) => void): void;
   on(event: "error", listener: () => void): void;
   kill(signal?: NodeJS.Signals): boolean;
@@ -21,14 +22,17 @@ interface ExitErrorChild {
 
 /**
  * Adapts a child process to ManagedChild. The supervisor's single exit
- * listener fires ONCE, on whichever of `exit` or `error` comes first: a spawn
- * that fails with `error` and no `exit` (e.g. the cwd was removed after the
- * allow-list check) must still reach the supervisor, or the agent would be
- * stranded in its map forever (never restarted, never freed). Exported for
- * unit tests.
+ * listener fires once on exit or failed spawn. A signalling error on a
+ * started process leaves the child and its launch files in place.
  */
 export function toManagedChild(child: ExitErrorChild, readRecovery?: () => RecoverySnapshot, cleanup?: () => void): ManagedChild {
+  const onSpawnError = (listener: () => void): void => {
+    child.on("error", () => {
+      if (child.pid === undefined) listener();
+    });
+  };
   const managed: ManagedChild = {
+    ...(child.pid === undefined ? {} : { pid: child.pid }),
     on: (_event: "exit", listener: () => void): void => {
       let fired = false;
       const fire = (): void => {
@@ -37,7 +41,7 @@ export function toManagedChild(child: ExitErrorChild, readRecovery?: () => Recov
         listener();
       };
       child.on("exit", fire);
-      child.on("error", fire);
+      onSpawnError(fire);
     },
     kill: (signal?: NodeJS.Signals): boolean => {
       return child.kill(signal);
@@ -56,7 +60,7 @@ export function toManagedChild(child: ExitErrorChild, readRecovery?: () => Recov
     managed.signal = signal ?? null;
     collect();
   });
-  child.on("error", collect);
+  onSpawnError(collect);
   return managed;
 }
 

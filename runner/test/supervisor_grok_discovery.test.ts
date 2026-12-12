@@ -170,6 +170,35 @@ describe("grok discovery: abort ownership", () => {
     await flush();
     expect(h.sessionsSent).toEqual([]);
   });
+
+  it("retains no pending resume, switch or enumeration across shutdown",
+    async () => {
+      const h = harness();
+      const live = { ...base, agent_id: "fixture.grok-a" };
+      const resume = { ...base, agent_id: "fixture.grok-b",
+        resume_session_id: OTHER };
+      const enumeration = { cwd: CWD, engine: "grok" };
+      await running(h, live.agent_id);
+      h.sup.handleSpawn(resume);
+      h.sup.handleSwitchSession({ ...live, resume_session_id: OTHER });
+      h.sup.handleEnumerate(enumeration);
+      const close = h.sup.stopAll();
+      h.sup.handleSpawn(resume);
+      h.sup.handleSwitchSession({ ...live, resume_session_id: OTHER });
+      h.sup.handleEnumerate(enumeration);
+      expect(h.checks).toHaveLength(3);
+      expect(h.lists).toHaveLength(1);
+      const pending = [...h.checks.slice(1), ...h.lists];
+      expect(pending.every(check => check.signal?.aborted)).toBe(true);
+      for (const check of h.checks.slice(1)) check.resolve(true);
+      h.lists[0]!.resolve([]);
+      await flush();
+      h.children[0]!.exit();
+      await close;
+      expect(h.children).toHaveLength(1);
+      expect(h.results).toHaveLength(1);
+      expect(h.sessionsSent).toEqual([]);
+    });
 });
 
 describe("grok discovery: a stopped check kills the real probe", () => {

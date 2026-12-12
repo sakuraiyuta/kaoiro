@@ -71,6 +71,7 @@ export const RESTART_WINDOW_MS = 60_000;
  *  a second missed exit is reported as a reset failure rather than silently
  *  leaving the old process and a pending server lock behind (#248). */
 export const RESET_TERMINATION_GRACE_MS = 5_000;
+export const RUNNER_SHUTDOWN_MS = 20_000;
 
 /** agent_id rides a temp config filename and the spawn_result, so its charset
  *  is restricted exactly like the server's AgentId guard (no path separators). */
@@ -78,6 +79,7 @@ const AGENT_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** The minimal child handle the supervisor needs; ChildProcess satisfies it. */
 export interface ManagedChild {
+  readonly pid?: number;
   readRecovery?: () => RecoverySnapshot;
   recoveryTarget?: { expected: boolean; kind: "candidate" | "strict" };
   recovery?: RecoverySnapshot;
@@ -692,6 +694,8 @@ export class Supervisor {
     | (() => WrapperConfig["claude_engine_catalog"] | null | undefined)
     | undefined;
   readonly #children = new Map<string, ChildEntry>();
+  #shutdown: Promise<void> | undefined;
+  #finishShutdown: (() => void) | undefined;
   /** session_ids currently being resumed — the F4 local lock against a second
    *  concurrent resume of the same session. */
   readonly #activeSessions = new Set<string>();
@@ -749,6 +753,7 @@ export class Supervisor {
    *  agent_id dedup, and (for resume) the T3 existence check and F4 lock;
    *  launches the wrapper and reports the outcome. */
   handleSpawn(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
     if (agentId === null) {
       process.stderr.write("runner: spawn with missing/invalid agent_id\n");
@@ -851,6 +856,7 @@ export class Supervisor {
 
   /** Handles a server `stop`: a deliberate exit, no auto-restart. */
   handleStop(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
     if (agentId === null) return;
     // A stop racing an async T3 check cancels the not-yet-launched spawn.
@@ -873,6 +879,7 @@ export class Supervisor {
   /** Handles a server `restart`: kill then relaunch fresh; resets the crash
    *  budget since this is an intentional cycle. */
   handleRestart(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
     if (agentId === null) return;
     const entry = this.#children.get(agentId);
@@ -919,6 +926,7 @@ export class Supervisor {
    *  spuriously blocked. Silent on a missing agent (mirrors `restart` / `stop`
    *  — the entry may have exited between the operator click and the arrival). */
   handleSwitchSession(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
     if (agentId === null) {
       process.stderr.write(
@@ -1115,6 +1123,7 @@ export class Supervisor {
    *  (spawn ok + wrapper join), not a one-shot restart. Missing agent /
    *  malformed payload is a silent drop like the other handlers. */
   handleResetSession(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     const agentId = readAgentId(payload);
     if (agentId === null) {
       process.stderr.write(
@@ -1277,6 +1286,7 @@ export class Supervisor {
    *  and replies with `sessions`. Only allow-listed cwds are enumerated, so an
    *  operator cannot probe arbitrary paths. */
   handleEnumerate(payload: unknown): void {
+    if (this.#shutdown !== undefined) return;
     if (!isObject(payload)) return;
     const cwd = payload.cwd;
     if (typeof cwd !== "string") return;
@@ -1329,19 +1339,56 @@ export class Supervisor {
       });
   }
 
-  /** Stops every child (deliberate); used on runner shutdown. */
-  stopAll(): void {
+  /** Closes admission and gives the current children time to shut down. */
+  stopAll(deadline = performance.now() + RUNNER_SHUTDOWN_MS): Promise<void> {
+    if (this.#shutdown !== undefined) return this.#shutdown;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.#shutdown = new Promise<void>((resolve) => {
+      this.#finishShutdown = () => {
+        clearTimeout(timer);
+        this.#finishShutdown = undefined;
+        resolve();
+      };
+    });
     // Cancel async checks and the latest enumeration. Their continuations
     // compare tokens and the generation before acting; the aborts stop the
     // probes they started.
     for (const agentId of [...this.#pendingSpawns.keys()]) this.#cancelPendingSpawn(agentId);
     for (const agentId of [...this.#pendingSwitches.keys()]) this.#cancelPendingSwitch(agentId);
     this.#supersedeEnumeration();
+    for (const entry of this.#children.values()) {
+      entry.stopping = true;
+      this.#clearResetTerminationTimer(entry);
+    }
+    if (this.#children.size === 0) {
+      this.#finishShutdown?.();
+      return this.#shutdown;
+    }
+    timer = setTimeout(() => {
+      const wrappers = [];
+      for (const [agentId, entry] of this.#children) {
+        wrappers.push({
+          agent_id: agentId.slice(0, 80),
+          engine: entry.parsed.engine.slice(0, 80),
+          pid: entry.child.pid ?? null,
+        });
+        if (wrappers.length === 8) break;
+      }
+      process.stderr.write("runner: wrapper shutdown deadline reached " +
+        JSON.stringify({ unconfirmed: this.#children.size, wrappers }) + "\n");
+      this.#finishShutdown?.();
+    }, Math.max(0, deadline - performance.now()));
+    // Real children keep the loop alive until their exit or the deadline.
+    timer.unref();
     for (const [agentId, entry] of this.#children) {
       this.#sendStopAgent(agentId);
-      entry.stopping = true;
-      entry.child.kill();
+      try {
+        entry.child.kill("SIGTERM");
+      } catch {
+        process.stderr.write("runner: wrapper shutdown SIGTERM failed\n");
+      }
     }
+    return this.#shutdown;
   }
 
   /** Invalidates the running enumeration, if any, and returns the next
@@ -1635,8 +1682,7 @@ export class Supervisor {
   /** Drives the old reset target to a definitive outcome. The old process is
    *  never replaced until its own exit callback runs: spawning a fresh wrapper
    *  while the old one is still connected would create two owners for one
-   *  agent. A child that reports `kill() === false` is already gone, so its
-   *  missing exit is advanced through the normal exit branch on a microtask. */
+   *  agent. Ordinary reset treats `kill() === false` as a synthetic exit. */
   #terminateForReset(
     agentId: string,
     entry: ChildEntry,
@@ -1713,6 +1759,7 @@ export class Supervisor {
   }
 
   #onExit(agentId: string, exitedChild?: ManagedChild): void {
+    if (exitedChild === undefined && this.#shutdown !== undefined) return;
     const entry = this.#children.get(agentId);
     if (entry === undefined || (exitedChild !== undefined && exitedChild !== entry.child)) return;
 
@@ -1720,6 +1767,7 @@ export class Supervisor {
 
     if (entry.stopping) {
       this.#remove(agentId, entry);
+      if (this.#children.size === 0) this.#finishShutdown?.();
       return;
     }
     // phase-17 17-5: reset exit runs BEFORE the ordinary restart branch

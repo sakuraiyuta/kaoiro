@@ -39,7 +39,7 @@ import { resolveAgyVersion } from "./antigravity-version.js";
 import { probeMuseCatalog } from "./muse-catalog.js";
 import type { MuseProbeOptions } from "./muse_acp_probe.js";
 import { GrokCatalog, probeGrokCatalog, type GrokCatalogProbeOptions } from "./grok-catalog.js";
-import { acpProbesSettled } from "./acp_probe.js";
+import { ACP_PROBE_SETTLE_MS, acpProbesSettled } from "./acp_probe.js";
 import {
   DEFAULT_AGY_PROBE_TIMEOUT_MS,
   antigravityCatalogSnapshot,
@@ -57,7 +57,9 @@ import { configStamp, notifyConfigSaves } from "./config-watcher.js";
 import { extraModelsOptions } from "./extra-models-options.js";
 import { makeLauncher } from "./spawn.js";
 import type { AntigravityMaxConfig } from "./permission_ceiling.js";
-import { Supervisor, type SupervisorOptions } from "./supervisor.js";
+import {
+  RUNNER_SHUTDOWN_MS, Supervisor, type SupervisorOptions,
+} from "./supervisor.js";
 import { RunnerLink, type RunnerLinkOptions } from "./transport.js";
 
 /** Liveness ping cadence; matches the phoenix transport heartbeat default. */
@@ -162,7 +164,7 @@ export interface RunnerCliDependencies {
 
 export interface RunnerCliRuntime {
   supervisor: Supervisor;
-  close(): void;
+  close(): Promise<void>;
 }
 
 export async function runRunnerCli(
@@ -323,6 +325,7 @@ async function startRunner(
   // via the ordinary `hosts` broadcast — no server-side store needed.
   const claudeCatalog = new ClaudeCatalogCache();
   const grokCatalog = new GrokCatalog(probeGrokCatalog, dependencies.grokCatalogProbe ?? {});
+  let closing: Promise<void> | undefined;
   const handleRefreshEngineCatalog = makeRefreshEngineCatalogHandler({
     getHostId: () => config.host_id,
     cache: claudeCatalog,
@@ -336,11 +339,14 @@ async function startRunner(
     getGrokCatalog: () => grokCatalog.current(),
     getMuseCatalog: () => museModels,
     updateRegister: (register) => {
+      if (closing !== undefined) return;
       const next = external.register(register, config);
       link.updateRegister(next);
       appliedRegister = next;
     },
-    sendCatalogResult: (result) => link.sendCatalogResult(result),
+    sendCatalogResult: (result) => {
+      if (closing === undefined) link.sendCatalogResult(result);
+    },
     buildInfo,
   });
 
@@ -366,7 +372,9 @@ async function startRunner(
     onEnumerateSessions: (payload) => supervisor.handleEnumerate(payload),
     onSwitchSession: (payload) => supervisor.handleSwitchSession(payload),
     onResetSession: (payload) => supervisor.handleResetSession(payload),
-    onRefreshEngineCatalog: handleRefreshEngineCatalog,
+    onRefreshEngineCatalog: (payload) => {
+      if (closing === undefined) handleRefreshEngineCatalog(payload);
+    },
   });
 
   process.stderr.write(
@@ -379,16 +387,22 @@ async function startRunner(
   // reconciliation is no longer meaningful — a new pack ingest reaches
   // blacklist-mode hosts without a re-register.
 
-  let closed = false;
   const watcher = notifyConfigSaves(configPath, before);
 
-  const close = (): void => {
-    closed = true;
+  const close = (): Promise<void> => {
+    if (closing !== undefined) return closing;
+    const deadline = performance.now() + RUNNER_SHUTDOWN_MS;
+    let settle!: (result: Promise<void>) => void;
+    closing = new Promise<void>((resolve) => { settle = resolve; });
     grokCatalog.abort();
     museProbe.abort();
     watcher.close();
-    supervisor.stopAll();
+    const wrappers = supervisor.stopAll(deadline);
     link.close();
+    const probeBudget = Math.max(0, deadline - performance.now());
+    const probes = acpProbesSettled(Math.min(ACP_PROBE_SETTLE_MS, probeBudget));
+    settle(Promise.all([wrappers, probes]).then(() => {}));
+    return closing;
   };
   if (dependencies.installSignalHandlers ?? true) {
     // Native probes end their process groups with a bounded TERM/KILL
@@ -398,8 +412,7 @@ async function startRunner(
     const shutdown = (): void => {
       if (shuttingDown) return;
       shuttingDown = true;
-      close();
-      void acpProbesSettled().finally(() => process.exit(0));
+      void close().then(() => process.exit(0));
     };
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
@@ -424,7 +437,7 @@ async function startRunner(
   const capabilities = effectiveCapabilities(config);
   if (capabilities.includes("grok")) {
     void grokCatalog.refresh().then((changed) => {
-      if (changed && !closed) publishCatalogs();
+      if (changed && closing === undefined) publishCatalogs();
     });
   }
   if (capabilities.includes("muse")) {
@@ -432,7 +445,7 @@ async function startRunner(
       cwd: process.cwd(), ...dependencies.museCatalogProbe,
       signal: museProbe.signal,
     }).then((models) => {
-      if (!models || closed) return;
+      if (!models || closing !== undefined) return;
       museModels = models;
       publishCatalogs();
     });
