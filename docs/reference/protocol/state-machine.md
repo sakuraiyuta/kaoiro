@@ -1,7 +1,7 @@
 ---
 title: State machine contract
 status: accepted
-last_updated: 2026-09-27
+last_updated: 2026-12-12
 description: The v0 agent state set, its SDK derivation, and the settled state transition diagram.
 ---
 
@@ -15,7 +15,7 @@ for the SDK's **settled message/callback contract and derivation mapping**.
 | State | Meaning | Source (SDK) | Future expression |
 |---|---|---|---|
 | `idle` | Started, no work yet | `SDKSystemMessage` (init) | Normal |
-| `sending` | Instruction sent, waiting for response | Wrapper-derived on instruction acceptance (outside SDK, #32) | Sent |
+| `sending` | Instruction sent, waiting for response | Wrapper-derived on instruction acceptance (outside SDK, #32); the Claude host also raises it when a queued root reaches the SDK, see [Claude events](../engines/claude-events.md#state-derivation-mapping) | Sent |
 | `thinking` | Model is generating | `SDKAssistantMessage` (text/thinking) | Thinking |
 | `tool_running` | Tool is running | `SDKAssistantMessage` (tool_use) → `SDKUserMessage` (tool_result) | Focused |
 | `waiting_permission` | Waiting for tool permission | Engine permission callback or wrapper-owned bridge approval wait with its decision pending | Waiting for operator |

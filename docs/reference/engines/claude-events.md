@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-12
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -690,8 +690,8 @@ stamps it on the next `state_change` (the same pattern as `pending_permission`).
 
 | kaoiro state | Derivation trigger (SDK) |
 |---|---|
-| `idle` | Receives `SDKSystemMessage` (init), before awaiting the next input |
-| `sending` | Outside the SDK: when the wrapper accepts an operator instruction into the input queue (rest state only). The first `SDKAssistantMessage` exits it to thinking/tool_running (#32) |
+| `idle` | Receives `SDKSystemMessage` (init) while the state is not already `sending`; a `sending` state is kept ([issue #1564](https://github.com/sakuraiyuta/kaoiro/issues/1564)) |
+| `sending` | Outside the SDK: when the wrapper accepts an operator instruction into the input queue (rest state only). The host raises it again from a rest state, never after the host is closed, in two places ([issue #1564](https://github.com/sakuraiyuta/kaoiro/issues/1564)): when the input queue hands a wrapper root to the SDK, and right after a late `task-notification` result is shown without settling the active wrapper root, provided that root has seen no assistant, tool-result or stream frame, was not interrupted and has no open permission or question wait, and the result is not an error. Not covered: a pushed root (`fold` or `cut`) and a resume-note root admitted at their hook, and a duplicate retired result. The first `SDKAssistantMessage` exits it to thinking/tool_running (#32) |
 | `thinking` | `SDKAssistantMessage` content is only text/thinking. Finer granularity comes from `stream_event` (`includePartialMessages`) |
 | `tool_running` | From tool_use appearing in `SDKAssistantMessage` until corresponding `SDKUserMessage` (tool_result) |
 | `waiting_permission` | During a `canUseTool` call (Promise pending) |
@@ -700,6 +700,13 @@ stamps it on the next `state_change` (the same pattern as `pending_permission`).
 | `done` | `SDKResultMessage` subtype `success` (instant → `waiting_input`) |
 | `error` | `SDKResultMessage` subtype `error_*` / is_error, or `SDKAssistantMessage.error` |
 | `disconnected` | Outside the SDK (wrapper ↔ server disconnect; derived server-side) |
+
+Once `sending` reaches the server, the existing session-reset state check refuses a
+reset with `agent_busy` (it accepts only `idle` or `waiting_input`), where a root
+waiting for its first model frame used to read `idle` and pass that check. The short
+`waiting_input` between a late result and the raise, transport latency and the 2 s
+dispatch cooldown remain, so no refusal over the whole interval is claimed
+([session tools](../inter-agent/session-tools.md)).
 
 `system/task_*` (subagent/workflow) **does not map** to `KaoiroState` — it does
 not change the parent state and derives separately to a dedicated envelope
