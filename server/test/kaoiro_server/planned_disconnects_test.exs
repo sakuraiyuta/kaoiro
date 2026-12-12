@@ -258,4 +258,89 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
 
     assert :noop = PlannedDisconnects.cancel("agent.stop", name)
   end
+
+  describe "recovery windows (issue #1562)" do
+    test "recover opens a disconnected window over the claimed targets and counts as no lifecycle" do
+      owner = self()
+
+      claim = fn agent_id, limit ->
+        send(owner, {:claim, agent_id, limit})
+        {[{"cid-r", ["peer.r"]}], 0}
+      end
+
+      name = start_tracker(:pd_recovery_open, claim_provider: claim)
+
+      assert {:recovering,
+              %{
+                kind: :recovery,
+                phase: :disconnected,
+                targets: [{"cid-r", ["peer.r"]}],
+                notice_targets: [{"cid-r", ["peer.r"]}]
+              }} = PlannedDisconnects.recover("agent.r", name)
+
+      assert_receive {:claim, "agent.r", 50}
+      refute PlannedDisconnects.active?("agent.r", name)
+      assert :noop = PlannedDisconnects.recover("agent.r", name)
+
+      assert :ok = PlannedDisconnects.begin("agent.l", "tr-l", :restart, name)
+      assert :noop = PlannedDisconnects.recover("agent.l", name)
+      assert PlannedDisconnects.active?("agent.l", name)
+    end
+
+    test "any join token closes a window" do
+      name =
+        start_tracker(:pd_recovery_tokens, claim_provider: fn _agent_id, _limit -> {[], 0} end)
+
+      for token <- [:absent, "", "unrelated", nil] do
+        assert {:recovering, _intent} = PlannedDisconnects.recover("agent.t", name)
+
+        assert {:reconnected, %{kind: :recovery}} =
+                 PlannedDisconnects.confirm_connection("agent.t", token, name)
+
+        assert PlannedDisconnects.get("agent.t", name) == nil
+      end
+    end
+
+    test "a window arms its own timeout" do
+      owner = self()
+
+      name =
+        start_tracker(:pd_recovery_timeout,
+          timeout_ms: 10,
+          claim_provider: fn _agent_id, _limit -> {[], 0} end,
+          on_timeout: fn agent_id, transition_id, intent ->
+            send(owner, {:timed_out, agent_id, transition_id, intent.kind})
+          end
+        )
+
+      assert {:recovering, %{transition_id: transition_id}} =
+               PlannedDisconnects.recover("agent.o", name)
+
+      assert_receive {:timed_out, "agent.o", ^transition_id, :recovery}
+      assert PlannedDisconnects.get("agent.o", name) == nil
+    end
+
+    test "begin replaces a window with :ok and owes the whole union its close" do
+      name =
+        start_tracker(:pd_recovery_begin,
+          claim_provider: fn _agent_id, _limit -> {[{"cid-c", ["peer.c"]}], 0} end
+        )
+
+      assert {:recovering, _intent} = PlannedDisconnects.recover("agent.b", name)
+
+      assert {:tracked, _intent} =
+               PlannedDisconnects.track_bounce("agent.b", "cid-bounce", "peer.b", name)
+
+      assert :ok = PlannedDisconnects.begin("agent.b", "tr-reset", :reset, name)
+      assert PlannedDisconnects.active?("agent.b", name)
+
+      union = [{"cid-bounce", ["peer.b"]}, {"cid-c", ["peer.c"]}]
+
+      assert %{kind: :reset, phase: :announced, transition_id: "tr-reset", targets: ^union} =
+               PlannedDisconnects.get("agent.b", name)
+
+      assert {:reconnected, %{targets: ^union}} =
+               PlannedDisconnects.confirm_connection("agent.b", "tr-reset", name)
+    end
+  end
 end

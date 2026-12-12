@@ -4301,7 +4301,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       # The planned notice used a read-only snapshot, so the ordinary
       # unreachable claim remains available even if no post-reconnect IA was
-      # exchanged before a later unexpected crash.
+      # exchanged before a later unexpected crash. A lost socket now opens a
+      # recovery window (issue #1562), whose marking claim still finds it.
       assert_reply push(new_socket, "envelope", envelope(agent_id, "idle")), :ok
       Process.unlink(new_socket.channel_pid)
       :ok = close(new_socket)
@@ -4313,7 +4314,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
           "agent_id" => "server",
           "payload" => %{
             "conversation_id" => ^cid,
-            "error" => %{"code" => "disconnected"}
+            "error" => %{"code" => "reconnecting"}
           }
         }
       }
@@ -5214,8 +5215,9 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       # A wrong production call to claim_unreachable_targets here would mark
       # the dropped conversation despite never delivering its terminal.
-      # Reconnect without re-speaking, then crash ordinarily: it must remain
-      # claimable and receive its first disconnected notice now.
+      # Reconnect without re-speaking, then lose the socket: it must remain
+      # claimable and receive its first notice now, from the recovery
+      # window's marking claim (issue #1562).
       replacement = join_wrapper(agent_id)
       assert_reply push(replacement, "envelope", envelope(agent_id, "idle")), :ok
       Process.unlink(replacement.channel_pid)
@@ -5225,7 +5227,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
         "payload" => %{
           "to" => ^overflow_peer_id,
           "conversation_id" => ^overflow_cid,
-          "error" => %{"code" => "disconnected"}
+          "error" => %{"code" => "reconnecting"}
         }
       }
     end
@@ -5912,7 +5914,9 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       # to を先に切断させておく。会話がまだ無いので claim_unreachable_targets
       # の disconnect トリガー (#127) は発火しない — issue #257 が問題にして
       # いた、事前チェックが無ければ record_message まで素通りしてしまう経路
-      # そのもの。
+      # そのもの。A runner stop keeps this disconnect terminal: a lost socket
+      # would open a recovery window instead (issue #1562).
+      assert :ok = AgentStates.record_disconnect_intent(to_id, "runner", "stop")
       :ok = close(to_socket)
 
       env = inter_envelope(from_id, to_id, cid: cid)
@@ -6259,6 +6263,9 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       @endpoint.subscribe("wrapper:" <> from_id)
 
       # 相手 (to) の wrapper が切断 → 送信元 (from) に応答不能が届く。
+      # A runner stop keeps the notice terminal; a lost socket would open a
+      # recovery window instead (issue #1562).
+      assert :ok = AgentStates.record_disconnect_intent(to_id, "runner", "stop")
       :ok = close(to_socket)
 
       assert_receive %Phoenix.Socket.Broadcast{
@@ -6331,7 +6338,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
                        payload: %{
                          "payload" => %{
                            "error" => %{
-                             "code" => "disconnected",
+                             "code" => "reconnecting",
                              "origin" => "agent_self",
                              "reason" => "crash"
                            }
@@ -6350,8 +6357,10 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       entry = Enum.find(agents, &(&1["agent_id"] == to_id))
       assert entry["disconnect"] == details
 
+      # A self-reported crash is recoverable (issue #1562): the retry is
+      # bounced into the recovery window instead of a terminal rejection.
       retry_ref = push(from_socket, "envelope", inter_envelope(from_id, to_id, cid: cid))
-      assert_reply retry_ref, :error, %{reason: "disconnected", disconnect: ^details}
+      assert_reply retry_ref, :error, %{reason: "peer_reconnecting"}
 
       on_exit(fn -> AgentStates.delete(to_id) end)
     end
@@ -9382,6 +9391,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       # 同一 conversation で 2 回 disconnect notice を発生させる。合成通知は
       # 常に turn_number=0 なので、identity が conversation_id|turn_number
       # だった頃はここで衝突して 1 件に潰れていた (ADR-0051 D3-1)。
+      # Each lost socket opens a recovery window (issue #1562), and the
+      # speaker's rejoin closes the first one, so three notices coexist.
       for turn <- 1..2 do
         speaker_socket = join_wrapper(speaker)
         seed_entry(speaker_socket, speaker)
@@ -9419,8 +9430,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
             env["agent_id"] == "server",
             do: {stamp, get_in(env, ["payload", "error", "code"])}
 
-      assert [{first, "disconnected"}, {second, "disconnected"}] = notices
-      assert first < second
+      assert [{first, "reconnecting"}, {middle, nil}, {second, "reconnecting"}] = notices
+      assert first < middle and middle < second
       # 送信側 pane は存在しない: server 合成は recipient pane のみ。
       refute Map.has_key?(AgentStates.ia_projection(), "server")
     end
@@ -10540,6 +10551,262 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
                      })
                    ),
                    :ok
+    end
+  end
+
+  describe "recovery window (issue #1562)" do
+    defp recovery_pair(prefix) do
+      agent_id = "test.#{prefix}-agent"
+      peer_id = "test.#{prefix}-peer"
+      cid = "cnv-#{prefix}-#{System.unique_integer([:positive])}"
+      _peer_socket = seed_known(peer_id)
+      socket = seed_known(agent_id)
+
+      assert :ok =
+               ConversationStates.record_message(cid, agent_id, peer_id, "before", 1, false, true)
+
+      # seed_known's subscribe_and_join already subscribes this process to
+      # the peer topic; a second subscription would duplicate every notice.
+      {agent_id, peer_id, cid, socket}
+    end
+
+    defp drop_socket(socket) do
+      Process.unlink(socket.channel_pid)
+      :ok = close(socket)
+    end
+
+    defp self_disconnect(socket, reason) do
+      ref = push(socket, "disconnect_intent", %{"version" => "0", "reason" => reason})
+      assert_reply ref, :ok
+      drop_socket(socket)
+    end
+
+    # Takes the next server notice for one peer and conversation, in arrival
+    # order, and returns its IA payload.
+    defp assert_server_notice(peer_id, cid) do
+      assert_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        event: "envelope",
+        payload: %{"agent_id" => "server", "payload" => %{"conversation_id" => ^cid} = payload}
+      }
+
+      payload
+    end
+
+    # The confirm runs in the channel's :after_join; a pushed envelope is
+    # processed after it, so its reply means the join has been confirmed.
+    defp rejoin(agent_id, params \\ %{}) do
+      socket = join_wrapper(agent_id, "default", params)
+      assert_reply push(socket, "envelope", envelope(agent_id, "idle")), :ok
+      socket
+    end
+
+    test "a self-reported stop opens a window: peers get reconnecting with the attribution" do
+      {agent_id, peer_id, cid, socket} = recovery_pair("recovery-stop")
+      self_disconnect(socket, "stop")
+
+      body = "peer #{agent_id} is temporarily unavailable: waiting for automatic recovery"
+
+      assert %{
+               "kind" => "inform",
+               "body" => ^body,
+               "error" => %{
+                 "code" => "reconnecting",
+                 "message" => ^body,
+                 "origin" => "agent_self",
+                 "reason" => "stop"
+               }
+             } = assert_server_notice(peer_id, cid)
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        payload: %{"payload" => %{"error" => %{"code" => "disconnected"}}}
+      }
+
+      assert %{kind: :recovery, phase: :disconnected} = PlannedDisconnects.get(agent_id)
+      refute PlannedDisconnects.active?(agent_id)
+
+      assert [%{kind: "disconnected", details: %{"origin" => "agent_self", "reason" => "stop"}}] =
+               SessionLifecycleEvents.list_for_agent(agent_id)
+    end
+
+    test "any join closes the window, with the transition_id omitted or unrelated" do
+      for {label, params} <- [
+            {"omitted", %{}},
+            {"unrelated", %{"transition_id" => "unrelated-transition"}}
+          ] do
+        {agent_id, peer_id, cid, socket} = recovery_pair("recovery-join-#{label}")
+        drop_socket(socket)
+
+        assert %{"error" => %{"code" => "reconnecting"}} = assert_server_notice(peer_id, cid)
+
+        _new_socket = rejoin(agent_id, params)
+
+        reconnected_body =
+          "peer #{agent_id} is reachable; resend with the same conversation_id if needed"
+
+        payload = assert_server_notice(peer_id, cid)
+        assert payload["body"] == reconnected_body
+        refute Map.has_key?(payload, "error")
+        assert PlannedDisconnects.get(agent_id) == nil
+
+        assert [%{kind: "reconnected"}, %{kind: "disconnected"}] =
+                 SessionLifecycleEvents.list_for_agent(agent_id)
+      end
+    end
+
+    test "a window that sees no join closes with terminal disconnected at its timeout" do
+      {agent_id, peer_id, cid, socket} = recovery_pair("recovery-timeout")
+      drop_socket(socket)
+
+      assert %{"error" => %{"code" => "reconnecting"}} = assert_server_notice(peer_id, cid)
+
+      # Fire the store's own timer message through the production callback.
+      assert %{transition_id: transition_id} = PlannedDisconnects.get(agent_id)
+      send(PlannedDisconnects, {:timeout, agent_id, transition_id})
+      _ = :sys.get_state(PlannedDisconnects)
+
+      assert %{"error" => %{"code" => "disconnected"}} = assert_server_notice(peer_id, cid)
+      assert PlannedDisconnects.get(agent_id) == nil
+    end
+
+    test "operator and runner stops and quota exhaustion stay terminal at once" do
+      for {label, mark} <- [
+            {"runner", &AgentStates.record_disconnect_intent(&1, "runner", "stop")},
+            {"operator", &AgentStates.record_disconnect_intent(&1, "operator", "stop")},
+            {"quota", nil}
+          ] do
+        {agent_id, peer_id, cid, socket} = recovery_pair("recovery-terminal-#{label}")
+
+        if mark do
+          assert :ok = mark.(agent_id)
+          drop_socket(socket)
+        else
+          self_disconnect(socket, "quota_exhausted")
+        end
+
+        assert %{"error" => %{"code" => "disconnected"}} = assert_server_notice(peer_id, cid)
+        assert PlannedDisconnects.get(agent_id) == nil
+      end
+    end
+
+    test "a self-reported crash and a lost socket both open a window" do
+      for {label, reason, attribution} <- [
+            {"crash", "crash", %{"origin" => "agent_self", "reason" => "crash"}},
+            {"socket", nil, %{"origin" => "unplanned", "reason" => "socket_lost"}}
+          ] do
+        {agent_id, peer_id, cid, socket} = recovery_pair("recovery-open-#{label}")
+        if reason, do: self_disconnect(socket, reason), else: drop_socket(socket)
+
+        assert %{"error" => %{"code" => "reconnecting"} = error} =
+                 assert_server_notice(peer_id, cid)
+
+        assert Map.take(error, ["origin", "reason"]) == attribution
+        assert %{kind: :recovery} = PlannedDisconnects.get(agent_id)
+      end
+    end
+
+    test "a send during the window is bounced, and its sender gets the close on rejoin" do
+      {agent_id, _peer_id, _cid, socket} = recovery_pair("recovery-bounce")
+      sender_id = "test.recovery-bounce-sender"
+      sender_socket = seed_known(sender_id)
+      drop_socket(socket)
+
+      bounce_cid = "cnv-recovery-bounce-#{System.unique_integer([:positive])}"
+      ref = push(sender_socket, "envelope", inter_envelope(sender_id, agent_id, cid: bounce_cid))
+      assert_reply ref, :error, %{reason: "peer_reconnecting"}
+      assert ConversationStates.get(bounce_cid) == nil
+
+      _new_socket = rejoin(agent_id)
+
+      refute Map.has_key?(assert_server_notice(sender_id, bounce_cid), "error")
+    end
+
+    test "an operator stop during the window closes it terminally; a later join sends nothing" do
+      {agent_id, peer_id, cid, socket} = recovery_pair("recovery-stop-window")
+      drop_socket(socket)
+
+      assert %{"error" => %{"code" => "reconnecting"}} = assert_server_notice(peer_id, cid)
+
+      assert :disconnected =
+               KaoiroServerWeb.PeerConnectivity.stop(agent_id, %{
+                 "origin" => "operator",
+                 "reason" => "stop"
+               })
+
+      assert %{
+               "error" => %{"code" => "disconnected", "origin" => "operator", "reason" => "stop"}
+             } = assert_server_notice(peer_id, cid)
+
+      _new_socket = rejoin(agent_id)
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        payload: %{"agent_id" => "server"}
+      }
+    end
+
+    test "a stale window leaves an intentional disconnect's ledger retirement in place" do
+      from_id = "test.recovery-retire-from"
+      to_id = "test.recovery-retire-to"
+      cid = "cnv-recovery-retire-#{System.unique_integer([:positive])}"
+
+      to_socket =
+        join_wrapper(to_id, "default", %{
+          "inter_agent_delivery_ack" => "dispatch-v1",
+          "delivery_resync" => "skip-v1",
+          "delivery_generation" => "generation-recovery-retire"
+        })
+
+      from_socket = seed_known(from_id)
+      push(to_socket, "envelope", envelope(to_id, "idle")) |> assert_reply(:ok)
+      ref = push(from_socket, "envelope", inter_envelope(from_id, to_id, cid: cid))
+      assert_reply ref, :ok
+      assert %{issued_seq: 1, acked_seq: 0} = DeliveryStates.get(to_id)
+
+      # A window still open while the wrapper is connected must not make the
+      # terminate treat this disconnect as planned.
+      assert {:recovering, _intent} = PlannedDisconnects.recover(to_id)
+      @endpoint.subscribe("agents:lobby")
+      self_disconnect(to_socket, "crash")
+
+      assert_broadcast "delivery_status", %{
+        "agent_id" => ^to_id,
+        "delivery" => %{issued_seq: 1, acked_seq: 1, lost_count: 1}
+      }
+    end
+
+    test "a second window before the agent speaks does not re-announce a marked conversation" do
+      {agent_id, peer_id, cid, socket} = recovery_pair("recovery-loop")
+      sender_id = "test.recovery-loop-sender"
+      sender_socket = seed_known(sender_id)
+      drop_socket(socket)
+
+      assert %{"error" => %{"code" => "reconnecting"}} = assert_server_notice(peer_id, cid)
+      second = rejoin(agent_id)
+      refute Map.has_key?(assert_server_notice(peer_id, cid), "error")
+
+      drop_socket(second)
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        payload: %{"agent_id" => "server"}
+      }
+
+      assert %{kind: :recovery, targets: []} = PlannedDisconnects.get(agent_id)
+
+      bounce_cid = "cnv-recovery-loop-bounce-#{System.unique_integer([:positive])}"
+      ref = push(sender_socket, "envelope", inter_envelope(sender_id, agent_id, cid: bounce_cid))
+      assert_reply ref, :error, %{reason: "peer_reconnecting"}
+
+      _third = rejoin(agent_id)
+
+      _close = assert_server_notice(sender_id, bounce_cid)
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        payload: %{"agent_id" => "server"}
+      }
     end
   end
 end

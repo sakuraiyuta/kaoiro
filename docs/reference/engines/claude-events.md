@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-12
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -463,6 +463,15 @@ None of these steps has a guaranteed duration. In the
 the wrapper exited about 2.3 s after the fail-stop, the relaunched wrapper
 connected 2.86–2.91 s after it, and an input sent 1.5 s after the new
 wrapper's first state finished 4.81–4.97 s after the fail-stop.
+
+**What peers see.** The `stop` disconnect of a fail-stop opens a server
+recovery window ([issue #1562](https://github.com/sakuraiyuta/kaoiro/issues/1562),
+[recovery window](../protocol/session-lifecycle.md#recovery-window-issue-1562)).
+Peers in the agent's conversations get `reconnecting` instead of a terminal
+`disconnected`, and `reconnected` when the relaunched wrapper joins. If no
+wrapper joins within 60 s (recovery refused or capped), they get
+`disconnected`. A session-binding failure reports no disconnect intent, so
+its lost socket opens the same window and ends at that timeout.
 
 **Session after relaunch.** The runner selects the latest launch-owned
 candidate/live checkpoint rather than its original spawn argument. A fresh id

@@ -11,13 +11,16 @@ defmodule KaoiroServerWeb.PeerConnectivity do
 
   alias KaoiroServer.AgentStates
   alias KaoiroServer.ConversationStates
+  alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.PlannedDisconnects
   alias KaoiroServerWeb.SynthEnvelope
 
   @doc """
   Classifies an owner-checked wrapper disconnect and notifies conversation
-  peers. Returns `:planned` when `reconnecting` was emitted, otherwise
-  `:unexpected` after emitting the ordinary terminal `disconnected` notice.
+  peers. Returns `:planned` when a lifecycle intent emitted `reconnecting`,
+  `:recovering` when a recoverable disconnect opened a recovery window and
+  emitted `reconnecting`, otherwise `:unexpected` after emitting the ordinary
+  terminal `disconnected` notice.
   """
   def disconnect(agent_id, ts, disconnect \\ nil) do
     case PlannedDisconnects.disconnect(agent_id) do
@@ -26,8 +29,15 @@ defmodule KaoiroServerWeb.PeerConnectivity do
         :planned
 
       :noop ->
-        deliver_disconnected(agent_id, ts, [], false, disconnect)
-        :unexpected
+        with true <- DisconnectAttribution.recoverable?(disconnect),
+             {:recovering, intent} <- PlannedDisconnects.recover(agent_id) do
+          deliver_reconnecting(agent_id, intent, ts, disconnect)
+          :recovering
+        else
+          _ ->
+            deliver_disconnected(agent_id, ts, [], false, disconnect)
+            :unexpected
+        end
     end
   end
 
@@ -116,8 +126,15 @@ defmodule KaoiroServerWeb.PeerConnectivity do
     end
   end
 
-  defp deliver_reconnecting(agent_id, intent, ts) do
-    message = "peer #{agent_id} is temporarily unavailable: planned restart in progress"
+  defp deliver_reconnecting(agent_id, intent, ts, disconnect \\ nil) do
+    message =
+      if intent.kind == :recovery,
+        do: "peer #{agent_id} is temporarily unavailable: waiting for automatic recovery",
+        else: "peer #{agent_id} is temporarily unavailable: planned restart in progress"
+
+    error =
+      %{"code" => "reconnecting", "message" => message}
+      |> maybe_merge_disconnect(disconnect)
 
     for {cid, peers} <- intent.notice_targets, peer <- peers do
       payload = %{
@@ -126,7 +143,7 @@ defmodule KaoiroServerWeb.PeerConnectivity do
         "turn_number" => 0,
         "kind" => "inform",
         "body" => message,
-        "error" => %{"code" => "reconnecting", "message" => message},
+        "error" => error,
         "meta" => %{"done" => false, "propose_next" => ""},
         "owner" => %{"kind" => "user", "id" => "system"}
       }

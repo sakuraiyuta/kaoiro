@@ -60,8 +60,8 @@ a received unknown code retains its value and receives generic guidance.
 | `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same sandbox/network values (allocating a new revision), then resend. Never retry automatically. |
 | `interrupted` | peer turn was interrupted or a queued message was retired before dispatch | It may be operator-driven; check state before retrying. |
 | `watchdog_interrupted` | Codex watchdog interrupted the peer turn | Check peer state and investigate before retrying. |
-| `reconnecting` | server announced a wrapper restart | Do not escalate; wait for `reconnected`, then retry the same `conversation_id`. |
-| `disconnected` | peer wrapper disconnected; optional `origin` / `reason` identifies the terminal cause | Retry is futile until it returns; escalate. |
+| `reconnecting` | server announced a planned wrapper cycle, or a recovery window after a recoverable disconnect ([issue #1562](https://github.com/sakuraiyuta/kaoiro/issues/1562); the notice then repeats `origin` / `reason`) | Do not escalate; wait for `reconnected`, then retry the same `conversation_id`. |
+| `disconnected` | peer wrapper disconnected with no return expected (operator or runner stop, quota exhaustion, a window that timed out); optional `origin` / `reason` identifies the terminal cause | Retry is futile until it returns; escalate. |
 | `stale_turn` | receiver discarded a message whose turn_number was at or below its known maximum (AC9) | Send using a new conversation_id. |
 
 `receipt_unknown` is not a sub-code of issue 600. Issue 600 remains a
@@ -74,8 +74,8 @@ the guidance line.
 | source | trigger | path |
 |---|---|---|
 | peer wrapper | A turn with unanswered ordinary peer input fails or is discarded before execution | Send through ServerLink to the conversation origin as a normal `inter_agent_message`, without invoking the model or broker. |
-| server | wrapper channel terminated | Synthesize `code=reconnecting` for a planned cycle or `code=disconnected` otherwise. A terminal notice repeats the validated `origin` / `reason`, then pushes to every other participant in each conversation of that wrapper. |
-| server (preflight) | `envelope` send addressed to a `to` that is known but unexpectedly disconnected, with no active planned intent | Reject the `envelope` push itself with `reason=disconnected` and optional `disconnect {origin, reason}` before `ConversationStates.record_message` (issue #257) — without this, the disconnect that would ever trigger the notice above already fired (or never will while `to` stays down), so no notice follows and the send would silently drop. The sending wrapper maps the synchronous reject to the same structured `peer_error.code=disconnected` as the async notice. |
+| server | wrapper channel terminated | Synthesize `code=reconnecting` for a planned cycle or a recovery window, or `code=disconnected` otherwise. A recovery or terminal notice repeats the validated `origin` / `reason`, then pushes to every other participant in each conversation of that wrapper. |
+| server (preflight) | `envelope` send addressed to a `to` that is known but disconnected, with no active planned intent or recovery window | Reject the `envelope` push itself with `reason=disconnected` and optional `disconnect {origin, reason}` before `ConversationStates.record_message` (issue #257) — without this, the disconnect that would ever trigger the notice above already fired (or never will while `to` stays down), so no notice follows and the send would silently drop. The sending wrapper maps the synchronous reject to the same structured `peer_error.code=disconnected` as the async notice. |
 | receiver wrapper | AC9 discarded a stale/duplicate turn (issue #212 defect 3) | Send directly through ServerLink to the discarded envelope's sender, except when that envelope is itself an error notice or the conversation is already closed (next section). |
 
 An incoming envelope with a non-null `payload.error` is a notice. A matching
@@ -137,7 +137,8 @@ the template also guarantees the required secret masking.
   Before sending to the runner, reserve one intent per agent and carry the
   server-issued `request_id` through runner to wrapper `transition_id`.
   Direct kills, SIGKILL, autonomous runner/service restarts, and operator
-  `stop` do not start a planned cycle. If `stop` races an active intent,
+  `stop` do not start a planned cycle; a recoverable disconnect opens a
+  recovery window instead (below). If `stop` races an active intent,
   cancel the intent instead of returning `agent_busy`, and close already-notified
   targets with terminal `disconnected`.
 - On a planned disconnect, take a read-only snapshot of peers in open
@@ -149,9 +150,10 @@ the template also guarantees the required secret masking.
   pairs. Do not consume the ordinary-unreachable mark: a peer that already got a
   terminal notice may still need `reconnected`, and can receive `disconnected`
   again after recovery without exchanging IA.
-- In either `announced` or `disconnected` phase, close the intent and send a
-  normal `kind=inform` with no `payload.error` (protocol outcome `reconnected`)
-  only when a later join presents the same non-empty `transition_id`. Fixed
+- In either `announced` or `disconnected` phase, close a lifecycle intent and
+  send a normal `kind=inform` with no `payload.error` (protocol outcome
+  `reconnected`) only when a later join presents the same non-empty
+  `transition_id`. Fixed
   wording says the peer is reachable and may be retried with the same
   conversation_id without asserting physical reconnection. Mismatched, empty,
   or missing tokens do not close the intent.
@@ -180,11 +182,32 @@ the template also guarantees the required secret masking.
   terminal handling marks and delivers only this bounded union and claims no
   additional ordinary target.
 
-New IA to a destination with an active planned intent is rejected during server
-preflight as `peer_reconnecting`. The reject updates no `ConversationStates`,
-pane, or recipient delivery ledger. The active check and union insertion are
-atomic in one `PlannedDisconnects.track_bounce` call. If closure wins first and
-returns `:noop`, continue normal preflight and do not return
+- A disconnect with no lifecycle intent whose attribution is recoverable —
+  `agent_self/stop` (including a Claude fail-stop), `agent_self/crash` or
+  `unplanned/socket_lost` — opens a server-owned **recovery window**
+  ([issue #1562](https://github.com/sakuraiyuta/kaoiro/issues/1562)). Operator and runner stops and `agent_self/quota_exhausted`
+  stay terminal, as does a disconnect without a valid attribution.
+  - Targets come from the ordinary marking claim, so a conversation already
+    told about an earlier outage is not told again until the agent speaks
+    there; a crash-looping wrapper gets no new notice per cycle.
+  - Peers receive `reconnecting` with the message `peer <id> is temporarily
+    unavailable: waiting for automatic recovery` and the disconnect's
+    `origin` / `reason`.
+  - **Any** later join of the same agent closes the window with
+    `reconnected`, with or without a `transition_id`: a recovery window
+    carries no token. Lifecycle intents keep the exact-token rule above.
+  - Bounces, the 50-pair cap, timeout (60 s), operator stop and purge work
+    as for lifecycle intents. A lifecycle `begin` replaces an open window,
+    returns `:ok`, and inherits its whole target union.
+  - A recovery window is not a lifecycle intent: the terminate's ledger
+    retirement and the restart guard ignore it.
+
+New IA to a destination with an active planned intent or recovery window is
+rejected during server preflight as `peer_reconnecting`. The reject updates no
+`ConversationStates`, pane, or recipient delivery ledger. The active check and
+union insertion are atomic in one `PlannedDisconnects.track_bounce` call. If
+closure wins first and returns `:noop`, continue normal preflight and do not
+return
 `peer_reconnecting` for a message that was not recorded. After 50 slots, an
 unregistered pair is rejected as `peer_reconnecting_capacity` and is not added
 to state. Its sender receives no `reconnecting` and has no contract to wait for
@@ -199,7 +222,8 @@ Every state-machine exit (matching join, failure, timeout, operator stop,
 disconnected-agent purge, or setup failure before runner relay) passes the same
 target union to either `reconnected` or terminal `disconnected`. The existing
 ordinary-claim rule—do not notify the same conversation again until it speaks—
-remains; delivery gaps outside the planned window are out of scope.
+remains, and recovery windows use it too; delivery gaps outside these windows
+are out of scope.
 
 ### Receiver handling
 

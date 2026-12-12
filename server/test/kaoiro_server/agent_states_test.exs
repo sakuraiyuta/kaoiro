@@ -247,6 +247,31 @@ defmodule KaoiroServer.AgentStatesTest do
       :ok = AgentStates.put(envelope("c.dead"), owner: dead, server: store)
       refute AgentStates.connected?("c.dead", server: store)
     end
+
+    # issue #1562: the recovery window is opened inside the old channel's
+    # terminate, which runs in the owner process. Keeping the owner on
+    # disconnect is what refuses a rejoin until that window exists.
+    test "disconnect keeps the owner, so connected? holds until the owner exits",
+         %{store: store} do
+      owner =
+        spawn(fn ->
+          receive do
+            :stop -> :ok
+          end
+        end)
+
+      :ok = AgentStates.put(envelope("c.leaving"), owner: owner, server: store)
+
+      assert {:ok, _envelope} =
+               AgentStates.disconnect("c.leaving", owner, "2026-12-12T00:00:00Z", server: store)
+
+      assert AgentStates.connected?("c.leaving", server: store)
+
+      ref = Process.monitor(owner)
+      send(owner, :stop)
+      assert_receive {:DOWN, ^ref, :process, ^owner, _}
+      refute AgentStates.connected?("c.leaving", server: store)
+    end
   end
 
   describe "delete/1 (issue #14)" do

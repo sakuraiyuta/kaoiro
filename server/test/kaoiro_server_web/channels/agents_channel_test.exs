@@ -6197,6 +6197,31 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       refute PlannedDisconnects.active?(agent_id)
     end
 
+    test "restart of a disconnected agent in a recovery window is relayed, not refused" do
+      # issue #1562: a recovery window is not a lifecycle intent.
+      host_id = "lab-pc-restart-recovery"
+      agent_id = host_id <> ".a"
+      register_host(host_id)
+
+      :ok =
+        AgentStates.put(%{
+          "version" => "0",
+          "agent_id" => agent_id,
+          "ts" => "2026-12-12T00:00:00Z",
+          "type" => "state_change",
+          "state" => "disconnected"
+        })
+
+      assert {:recovering, _intent} = PlannedDisconnects.recover(agent_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      socket = join_as(:operator)
+
+      ref = push(socket, "restart", %{"host_id" => host_id, "agent_id" => agent_id})
+      assert_reply ref, :ok
+      assert_broadcast "restart", %{"agent_id" => ^agent_id}
+      assert %{kind: :recovery} = PlannedDisconnects.get(agent_id)
+    end
+
     test "restart/stop は agent_id の owning host だけが relay と intent mutation を行える" do
       owner_host = "lab-pc-lifecycle-owner"
       wrong_host = "lab-pc-lifecycle-wrong"
