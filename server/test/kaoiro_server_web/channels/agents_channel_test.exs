@@ -6212,7 +6212,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           "state" => "disconnected"
         })
 
-      assert {:recovering, _intent} = PlannedDisconnects.recover(agent_id)
+      assert {:recovering, _intent} =
+               PlannedDisconnects.adopt_disconnect(agent_id, recoverable: fn -> true end)
+
       @endpoint.subscribe("runner:" <> host_id)
       socket = join_as(:operator)
 

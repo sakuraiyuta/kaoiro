@@ -21,23 +21,36 @@ defmodule KaoiroServerWeb.PeerConnectivity do
   `:recovering` when a recoverable disconnect opened a recovery window and
   emitted `reconnecting`, otherwise `:unexpected` after emitting the ordinary
   terminal `disconnected` notice.
+
+  The caller is the channel that owned the entry. `reconnecting` goes out
+  inside the PlannedDisconnects transition, so any later close follows it. A
+  window opens only while AgentStates still holds that owner's disconnect with
+  no stop recorded since; a stop records its intent and a purge deletes the
+  entry before they cancel here, so the terminal state wins either way.
   """
   def disconnect(agent_id, ts, disconnect \\ nil) do
-    case PlannedDisconnects.disconnect(agent_id) do
-      {:planned, intent} ->
-        deliver_reconnecting(agent_id, intent, ts)
+    owner = self()
+
+    notify = fn intent ->
+      attribution = if intent.kind == :recovery, do: disconnect
+      deliver_reconnecting(agent_id, intent, ts, attribution)
+    end
+
+    recoverable =
+      if DisconnectAttribution.recoverable?(disconnect),
+        do: [recoverable: fn -> AgentStates.recovery_admissible?(agent_id, owner) end],
+        else: []
+
+    case PlannedDisconnects.adopt_disconnect(agent_id, [notify: notify] ++ recoverable) do
+      {:planned, _intent} ->
         :planned
 
+      {:recovering, _intent} ->
+        :recovering
+
       :noop ->
-        with true <- DisconnectAttribution.recoverable?(disconnect),
-             {:recovering, intent} <- PlannedDisconnects.recover(agent_id) do
-          deliver_reconnecting(agent_id, intent, ts, disconnect)
-          :recovering
-        else
-          _ ->
-            deliver_disconnected(agent_id, ts, [], false, disconnect)
-            :unexpected
-        end
+        deliver_disconnected(agent_id, ts, [], false, disconnect)
+        :unexpected
     end
   end
 
@@ -126,7 +139,7 @@ defmodule KaoiroServerWeb.PeerConnectivity do
     end
   end
 
-  defp deliver_reconnecting(agent_id, intent, ts, disconnect \\ nil) do
+  defp deliver_reconnecting(agent_id, intent, ts, disconnect) do
     message =
       if intent.kind == :recovery,
         do: "peer #{agent_id} is temporarily unavailable: waiting for automatic recovery",

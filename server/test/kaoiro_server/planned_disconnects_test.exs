@@ -260,7 +260,10 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
   end
 
   describe "recovery windows (issue #1562)" do
-    test "recover opens a disconnected window over the claimed targets and counts as no lifecycle" do
+    defp recover(agent_id, name),
+      do: PlannedDisconnects.adopt_disconnect(agent_id, [recoverable: fn -> true end], name)
+
+    test "an admitted disconnect opens a window over the claimed targets, not a lifecycle" do
       owner = self()
 
       claim = fn agent_id, limit ->
@@ -276,15 +279,55 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
                 phase: :disconnected,
                 targets: [{"cid-r", ["peer.r"]}],
                 notice_targets: [{"cid-r", ["peer.r"]}]
-              }} = PlannedDisconnects.recover("agent.r", name)
+              }} = recover("agent.r", name)
 
       assert_receive {:claim, "agent.r", 50}
       refute PlannedDisconnects.active?("agent.r", name)
-      assert :noop = PlannedDisconnects.recover("agent.r", name)
+      assert :noop = recover("agent.r", name)
 
+      # An intent that exists first is adopted on its own path.
       assert :ok = PlannedDisconnects.begin("agent.l", "tr-l", :restart, name)
-      assert :noop = PlannedDisconnects.recover("agent.l", name)
+      assert {:planned, %{kind: :restart}} = recover("agent.l", name)
       assert PlannedDisconnects.active?("agent.l", name)
+    end
+
+    test "a refused or raising check opens no window and claims nothing" do
+      owner = self()
+
+      claim = fn agent_id, _limit ->
+        send(owner, {:claim, agent_id})
+        {[], 0}
+      end
+
+      name = start_tracker(:pd_recovery_refused, claim_provider: claim)
+
+      checks = [{"agent.n", fn -> false end}, {"agent.x", fn -> raise "boom" end}]
+
+      for {agent_id, check} <- checks do
+        assert :noop = PlannedDisconnects.adopt_disconnect(agent_id, [recoverable: check], name)
+        assert PlannedDisconnects.get(agent_id, name) == nil
+        refute_received {:claim, ^agent_id}
+      end
+    end
+
+    test "the opening notice runs inside the transition, for a window and an adopted intent" do
+      owner = self()
+      notify = fn intent -> send(owner, {:notified, self(), intent.kind}) end
+      name = start_tracker(:pd_recovery_notify, claim_provider: fn _agent, _limit -> {[], 0} end)
+      server = Process.whereis(name)
+      :ok = PlannedDisconnects.begin("agent.p", "tr-p", :switch_session, name)
+
+      for {agent_id, kind} <- [{"agent.w", :recovery}, {"agent.p", :switch_session}] do
+        opts = [notify: notify, recoverable: fn -> true end]
+
+        assert {_outcome, %{kind: ^kind}} =
+                 PlannedDisconnects.adopt_disconnect(agent_id, opts, name)
+
+        assert_received {:notified, ^server, ^kind}
+      end
+
+      assert :noop = PlannedDisconnects.adopt_disconnect("agent.w", [notify: notify], name)
+      refute_received {:notified, _server, _kind}
     end
 
     test "any join token closes a window" do
@@ -292,7 +335,7 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
         start_tracker(:pd_recovery_tokens, claim_provider: fn _agent_id, _limit -> {[], 0} end)
 
       for token <- [:absent, "", "unrelated", nil] do
-        assert {:recovering, _intent} = PlannedDisconnects.recover("agent.t", name)
+        assert {:recovering, _intent} = recover("agent.t", name)
 
         assert {:reconnected, %{kind: :recovery}} =
                  PlannedDisconnects.confirm_connection("agent.t", token, name)
@@ -314,7 +357,7 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
         )
 
       assert {:recovering, %{transition_id: transition_id}} =
-               PlannedDisconnects.recover("agent.o", name)
+               recover("agent.o", name)
 
       assert_receive {:timed_out, "agent.o", ^transition_id, :recovery}
       assert PlannedDisconnects.get("agent.o", name) == nil
@@ -326,7 +369,7 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
           claim_provider: fn _agent_id, _limit -> {[{"cid-c", ["peer.c"]}], 0} end
         )
 
-      assert {:recovering, _intent} = PlannedDisconnects.recover("agent.b", name)
+      assert {:recovering, _intent} = recover("agent.b", name)
 
       assert {:tracked, _intent} =
                PlannedDisconnects.track_bounce("agent.b", "cid-bounce", "peer.b", name)

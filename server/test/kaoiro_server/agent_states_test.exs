@@ -272,6 +272,30 @@ defmodule KaoiroServer.AgentStatesTest do
       assert_receive {:DOWN, ^ref, :process, ^owner, _}
       refute AgentStates.connected?("c.leaving", server: store)
     end
+
+    test "a recovery window is admissible only for the owner's disconnect with no stop since",
+         %{store: store} do
+      owner = spawn(fn -> Process.sleep(:infinity) end)
+      other = spawn(fn -> Process.sleep(:infinity) end)
+      admissible? = &AgentStates.recovery_admissible?(&1, &2, server: store)
+
+      :ok = AgentStates.put(envelope("c.window"), owner: owner, server: store)
+      refute admissible?.("c.window", owner)
+
+      assert {:ok, _envelope} =
+               AgentStates.disconnect("c.window", owner, "2026-12-12T00:00:00Z", server: store)
+
+      assert admissible?.("c.window", owner)
+      refute admissible?.("c.window", other)
+
+      :ok = AgentStates.record_disconnect_intent("c.window", "operator", "stop", server: store)
+      refute admissible?.("c.window", owner)
+
+      :ok = AgentStates.put(envelope("c.purged"), owner: owner, server: store)
+      {:ok, _envelope} = AgentStates.disconnect("c.purged", owner, "t", server: store)
+      :ok = AgentStates.delete("c.purged", server: store)
+      refute admissible?.("c.purged", owner)
+    end
   end
 
   describe "delete/1 (issue #14)" do

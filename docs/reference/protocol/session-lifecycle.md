@@ -69,10 +69,15 @@ rejoins its socket, within seconds. Operator and runner stops and
   marking claim, so a crash-looping wrapper does not re-announce a
   conversation until the agent speaks there again. Peers get
   `error.code=reconnecting` with the disconnect's `origin` / `reason`.
-- Any later join of the agent closes it with `reconnected`; the window holds
-  no `transition_id`. Bounces, the cap, the 60-second timeout, operator stop
-  and purge behave as for a planned cycle. A lifecycle command that begins
-  while a window is open replaces it and inherits its whole target union.
+- Any later join of the agent closes it with `reconnected`; the window's
+  `transition_id` is server-internal and a join does not present it.
+  Bounces, the cap, the 60-second timeout, operator stop and purge behave as
+  for a planned cycle. A lifecycle command that begins while a window is open
+  replaces it and inherits its whole target union.
+- Opening the window and its notice is one transition with the adoption of
+  a lifecycle intent. A stop or purge that lands before it keeps the
+  disconnect terminal; any close reaches peers after the opening notice
+  ([ordering rules](../inter-agent/errors.md#server-synthesized-reconnecting--reconnected--disconnected-rules)).
 - The window is not a lifecycle intent. The terminate's `planned?` decision
   (and with it the delivery-ledger retirement of an intentional disconnect)
   and the restart guard ignore it.
