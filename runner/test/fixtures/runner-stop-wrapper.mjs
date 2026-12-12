@@ -1,6 +1,8 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync, existsSync, readFileSync, writeFileSync,
+} from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 if (process.argv[2] === "worker") {

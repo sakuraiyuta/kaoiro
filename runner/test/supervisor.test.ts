@@ -1251,59 +1251,65 @@ describe("Supervisor resume (T3 / F4)", () => {
       vi.restoreAllMocks();
     });
 
-    it("drains an empty supervisor and a child that exits during TERM", async () => {
-      const h = harness();
-      await h.sup.stopAll();
-      h.sup.handleSpawn(spawnMsg);
-      expect(h.children).toHaveLength(0);
+    it("drains an empty supervisor and a child that exits during TERM",
+      async () => {
+        const h = harness();
+        await h.sup.stopAll();
+        h.sup.handleSpawn(spawnMsg);
+        expect(h.children).toHaveLength(0);
 
-      const live = harness();
-      live.sup.handleSpawn(spawnMsg);
-      const child = live.last();
-      child.onKill = () => { child.exit(); return true; };
-      await live.sup.stopAll();
-      expect(child.signals).toEqual(["SIGTERM"]);
-    }, 1_000);
+        const live = harness();
+        live.sup.handleSpawn(spawnMsg);
+        const child = live.last();
+        child.onKill = () => { child.exit(); return true; };
+        await live.sup.stopAll();
+        expect(child.signals).toEqual(["SIGTERM"]);
+      }, 1_000);
 
-    it("shares the deadline and only reports wrappers with unconfirmed exits", async () => {
-      vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-      const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
-      const h = harness();
-      for (let index = 0; index < 11; index++) {
-        h.sup.handleSpawn({ ...spawnMsg, agent_id: `fixture.agent-${index}` });
-      }
-      h.children[1]!.pid = 123;
-      h.children[0]!.onKill = () => { throw new Error("signal failed"); };
-      const done = vi.fn();
-      const close = h.sup.stopAll();
-      void close.then(done);
-      h.children[0]!.exit();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(h.sup.stopAll()).toBe(close);
-      await vi.advanceTimersByTimeAsync(18_999);
-      expect(done).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(done).toHaveBeenCalledOnce();
-      expect(h.children.every(child => child.signals.join() === "SIGTERM"))
-        .toBe(true);
-      const prefix = "runner: wrapper shutdown deadline reached ";
-      const warnings = log.mock.calls.map(([line]) => String(line))
-        .filter(line => line.startsWith(prefix));
-      expect(warnings).toHaveLength(1);
-      const { unconfirmed, wrappers } = JSON.parse(warnings[0]!.slice(prefix.length));
-      expect(unconfirmed).toBe(10);
-      expect(wrappers).toHaveLength(8);
-      expect(wrappers[0]).toEqual({
-        agent_id: "fixture.agent-1", engine: "claude-code", pid: 123,
+    it("shares the deadline and only reports wrappers with unconfirmed exits",
+      async () => {
+        vi.useFakeTimers({
+          toFake: ["performance", "setTimeout", "clearTimeout"],
+        });
+        const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+        const h = harness();
+        for (let index = 0; index < 11; index++) {
+          h.sup.handleSpawn({ ...spawnMsg, agent_id: `fixture.agent-${index}` });
+        }
+        h.children[1]!.pid = 123;
+        h.children[0]!.onKill = () => { throw new Error("signal failed"); };
+        const done = vi.fn();
+        const close = h.sup.stopAll();
+        void close.then(done);
+        h.children[0]!.exit();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(h.sup.stopAll()).toBe(close);
+        await vi.advanceTimersByTimeAsync(18_999);
+        expect(done).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(done).toHaveBeenCalledOnce();
+        expect(h.children.every(child => child.signals.join() === "SIGTERM"))
+          .toBe(true);
+        const prefix = "runner: wrapper shutdown deadline reached ";
+        const warnings = log.mock.calls.map(([line]) => String(line))
+          .filter(line => line.startsWith(prefix));
+        expect(warnings).toHaveLength(1);
+        const warning = JSON.parse(warnings[0]!.slice(prefix.length));
+        expect(warning.unconfirmed).toBe(10);
+        expect(warning.wrappers).toHaveLength(8);
+        expect(warning.wrappers[0]).toEqual({
+          agent_id: "fixture.agent-1", engine: "claude-code", pid: 123,
+        });
+        expect(warning.wrappers[1]).toEqual({
+          agent_id: "fixture.agent-2", engine: "claude-code", pid: null,
+        });
       });
-      expect(wrappers[1]).toEqual({
-        agent_id: "fixture.agent-2", engine: "claude-code", pid: null,
-      });
-    });
 
     it.each([true, false])("takes over a pending reset after TERM returns %s",
       async (sent) => {
-        vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+        vi.useFakeTimers({
+          toFake: ["performance", "setTimeout", "clearTimeout"],
+        });
         const h = harness();
         h.sup.handleSpawn(spawnMsg);
         const child = h.last();
@@ -1324,6 +1330,7 @@ describe("Supervisor resume (T3 / F4)", () => {
         h.sup.handleResetSession({
           agent_id: spawnMsg.agent_id, mode: "new", request_id: "reset-late",
         });
+        expect(child.kills).toBe(2);
         expect(child.signals).toEqual(["SIGTERM", "SIGTERM"]);
         child.exit();
         await close;

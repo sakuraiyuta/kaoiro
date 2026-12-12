@@ -245,6 +245,7 @@ describe("toManagedChild", () => {
       });
       const request = {
         agent_id: "fixture.wrapper", cwd: tmpdir(), token: "dummy",
+        display_name: "Sample",
         persona: { id: "sample", name: "Sample", sprite_set: "sample" },
         server_url: "ws://runner.invalid/wrapper",
       };

@@ -138,10 +138,12 @@ describe("grok catalog in the runner register", () => {
 
   it("shares runtime close and ignores late catalog refreshes", async () => {
     let finish!: () => void;
-    const probe = vi.fn(() => new Promise<{ ok: true; models: []; elapsed_ms: number; source: "init" }>(
-      resolve => { finish = () => resolve({ ok: true, models: [], elapsed_ms: 1,
-        source: "init" }); },
-    ));
+    const outcome = {
+      ok: true as const, models: [], elapsed_ms: 1, source: "init" as const,
+    };
+    const probe = vi.fn(() => new Promise<typeof outcome>(resolve => {
+      finish = () => resolve(outcome);
+    }));
     const h = await start({}, { catalogProbe: probe }, {
       capabilities: ["claude-code"],
     });

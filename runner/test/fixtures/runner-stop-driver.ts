@@ -37,6 +37,7 @@ process.on("SIGINT", () => writeFileSync(join(cwd, "runner.sigint"), ""));
 for (const id of ["fixture.first", "fixture.second"]) {
   controls.onSpawn?.({
     agent_id: id, cwd, token: "dummy", engine: "claude-code",
+    display_name: "Sample",
     persona: { id: "sample", name: "Sample", sprite_set: "sample" },
     server_url: "ws://runner.invalid/wrapper",
   });

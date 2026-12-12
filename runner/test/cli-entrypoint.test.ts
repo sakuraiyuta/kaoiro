@@ -137,10 +137,12 @@ it("waits for both wrapper exits after runner shutdown signals", async () => {
   const first = "fixture.first";
   const second = "fixture.second";
   const observed = (file: string) => vi.waitFor(() => {
-    expect(existsSync(path(file)), stderr).toBe(true);
+    expect(existsSync(path(file)), `Waiting for ${file}\n${stderr}`).toBe(true);
   }, { timeout: 2_500 });
   try {
-    await Promise.all([observed(first + ".ready"), observed(second + ".ready")]);
+    await Promise.all([
+      observed(first + ".ready"), observed(second + ".ready"),
+    ]);
     expect(runner.kill("SIGTERM")).toBe(true);
     await Promise.all([observed(first + ".term"), observed(second + ".term")]);
     writeFileSync(path(first + ".release"), "");
