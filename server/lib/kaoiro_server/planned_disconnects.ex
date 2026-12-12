@@ -18,6 +18,18 @@ defmodule KaoiroServer.PlannedDisconnects do
   peer reachability are different facts, while restart and switch-session do
   not have a reset lock at all.  Like the other in-memory conversation and
   reset trackers, all intents disappear on a server restart.
+
+  A `:recovery` intent is the server's own window for a disconnect the runner
+  normally recovers from (issue #1562). `adopt_disconnect/3` opens it already
+  disconnected, with targets taken by the marking ordinary claim; any join of
+  the agent closes it. `active?/1` counts only lifecycle intents, so it does
+  not change a terminate's `planned?` decision or refuse a restart, and
+  `begin/4` replaces it instead of answering `agent_busy`.
+
+  Adopting an intent, deciding whether to open a window and sending the
+  opening notice form one transition, so a `begin/4`, `cancel/1`, `fail/4`,
+  timeout or join that consumes the intent is always ordered after that
+  notice.
   """
 
   use GenServer
@@ -69,6 +81,8 @@ defmodule KaoiroServer.PlannedDisconnects do
         timeout_ms: Keyword.get(opts, :timeout_ms, @default_timeout_ms),
         target_provider:
           Keyword.get(opts, :target_provider, &ConversationStates.unreachable_targets/2),
+        claim_provider:
+          Keyword.get(opts, :claim_provider, &ConversationStates.claim_unreachable_targets/2),
         max_targets: Keyword.get(opts, :max_targets, @max_unreachable_notices),
         on_timeout: Keyword.get(opts, :on_timeout, &default_on_timeout/3)
       },
@@ -101,8 +115,24 @@ defmodule KaoiroServer.PlannedDisconnects do
   pair that could not fit is returned in `intent.dropped_targets` for the web
   boundary to log explicitly.
   """
-  def disconnect(agent_id, server \\ __MODULE__) when is_binary(agent_id) do
-    GenServer.call(server, {:disconnect, agent_id})
+  def disconnect(agent_id, server \\ __MODULE__) when is_binary(agent_id),
+    do: adopt_disconnect(agent_id, [], server)
+
+  @doc """
+  `disconnect/2` with the peer-facing steps inside the same transition.
+
+    * `:notify` is called with the adopted or newly opened public intent
+      before this server handles any other call.
+    * `:recoverable` is called only when no intent exists. `true` opens a
+      recovery window, `{:recovering, intent}`, whose targets come from the
+      marking ordinary claim: a conversation already told about an earlier
+      outage is not told again until the agent speaks there.
+
+  A raising callback is logged; a raising `:recoverable` opens no window.
+  """
+  def adopt_disconnect(agent_id, opts, server \\ __MODULE__)
+      when is_binary(agent_id) and is_list(opts) do
+    GenServer.call(server, {:disconnect, agent_id, Map.new(opts)})
   end
 
   @doc """
@@ -156,7 +186,7 @@ defmodule KaoiroServer.PlannedDisconnects do
     GenServer.call(server, {:cancel_transition, agent_id, transition_id})
   end
 
-  @doc "Returns true while any planned intent is active for the agent."
+  @doc "Returns true while a lifecycle intent (not a recovery window) is active."
   def active?(agent_id, server \\ __MODULE__) when is_binary(agent_id) do
     GenServer.call(server, {:active?, agent_id})
   end
@@ -171,29 +201,22 @@ defmodule KaoiroServer.PlannedDisconnects do
 
   @impl true
   def handle_call({:begin, agent_id, transition_id, kind}, _from, state) do
-    if Map.has_key?(state.pending, agent_id) do
-      {:reply, {:error, :agent_busy}, state}
-    else
-      timer_ref =
-        Process.send_after(self(), {:timeout, agent_id, transition_id}, state.timeout_ms)
+    case Map.get(state.pending, agent_id) do
+      nil ->
+        {:reply, :ok, announce(state, agent_id, transition_id, kind, MapSet.new())}
 
-      intent = %Intent{
-        agent_id: agent_id,
-        transition_id: transition_id,
-        kind: kind,
-        phase: :announced,
-        targets: MapSet.new(),
-        notice_targets: nil,
-        dropped_targets: MapSet.new(),
-        unclaimed: 0,
-        timer_ref: timer_ref
-      }
+      %Intent{kind: :recovery} = recovery ->
+        # Every recovery target already holds `reconnecting`; the lifecycle
+        # intent that replaces the window owes them its close.
+        state = discard_intent(state, agent_id)
+        {:reply, :ok, announce(state, agent_id, transition_id, kind, recovery.targets)}
 
-      {:reply, :ok, put_intent(state, agent_id, intent)}
+      %Intent{} ->
+        {:reply, {:error, :agent_busy}, state}
     end
   end
 
-  def handle_call({:disconnect, agent_id}, _from, state) do
+  def handle_call({:disconnect, agent_id, opts}, _from, state) do
     case Map.get(state.pending, agent_id) do
       %Intent{phase: :announced} = intent ->
         {snapshot_targets, unclaimed} =
@@ -213,10 +236,18 @@ defmodule KaoiroServer.PlannedDisconnects do
             unclaimed: unclaimed
         }
 
-        {:reply, {:planned, public_intent(disconnected)},
+        {:reply, {:planned, notify(opts, disconnected)},
          put_intent(state, agent_id, disconnected)}
 
-      _ ->
+      nil ->
+        if safe_apply(opts[:recoverable], [], "recovery check", agent_id, false) == true do
+          recovery = open_recovery(state, agent_id)
+          {:reply, {:recovering, notify(opts, recovery)}, put_intent(state, agent_id, recovery)}
+        else
+          {:reply, :noop, state}
+        end
+
+      _intent ->
         {:reply, :noop, state}
     end
   end
@@ -245,6 +276,11 @@ defmodule KaoiroServer.PlannedDisconnects do
 
   def handle_call({:confirm_connection, agent_id, transition_id}, _from, state) do
     case Map.get(state.pending, agent_id) do
+      # Any join of the agent, with or without a token (`:absent` when the
+      # param is omitted), means it is reachable again.
+      %Intent{kind: :recovery} = intent ->
+        {:reply, {:reconnected, public_intent(intent)}, discard_intent(state, agent_id)}
+
       %Intent{phase: phase, transition_id: ^transition_id} = intent
       when phase in [:announced, :disconnected] and
              is_binary(transition_id) and transition_id != "" ->
@@ -273,7 +309,8 @@ defmodule KaoiroServer.PlannedDisconnects do
   end
 
   def handle_call({:active?, agent_id}, _from, state) do
-    {:reply, Map.has_key?(state.pending, agent_id), state}
+    {:reply, match?(%Intent{kind: kind} when kind in @kinds, Map.get(state.pending, agent_id)),
+     state}
   end
 
   def handle_call({:get, agent_id}, _from, state) do
@@ -309,7 +346,8 @@ defmodule KaoiroServer.PlannedDisconnects do
         # transition: a same-token join is either processed before this
         # timeout and cancels it, or after it and is stale. There is no window
         # in which both success and timeout can consume the intent.
-        safe_timeout(state.on_timeout, agent_id, transition_id, public_intent(intent))
+        args = [agent_id, transition_id, public_intent(intent)]
+        safe_apply(state.on_timeout, args, "timeout callback", agent_id, :ok)
         {:noreply, %{state | pending: Map.delete(state.pending, agent_id)}}
 
       _ ->
@@ -347,19 +385,67 @@ defmodule KaoiroServer.PlannedDisconnects do
       {[], 0}
   end
 
-  defp safe_timeout(callback, agent_id, transition_id, intent) do
-    callback.(agent_id, transition_id, intent)
+  defp safe_apply(nil, _args, _label, _agent_id, fallback), do: fallback
+
+  defp safe_apply(callback, args, label, agent_id, fallback) do
+    apply(callback, args)
   rescue
     error ->
       Logger.warning(
-        "planned disconnect timeout callback failed for #{agent_id}: " <>
-          Exception.message(error)
+        "planned disconnect #{label} failed for #{agent_id}: " <> Exception.message(error)
       )
+
+      fallback
   catch
     kind, reason ->
-      Logger.warning(
-        "planned disconnect timeout callback #{kind} for #{agent_id}: #{inspect(reason)}"
-      )
+      Logger.warning("planned disconnect #{label} #{kind} for #{agent_id}: #{inspect(reason)}")
+      fallback
+  end
+
+  defp notify(opts, intent) do
+    public = public_intent(intent)
+    _ = safe_apply(opts[:notify], [public], "notice", intent.agent_id, :ok)
+    public
+  end
+
+  defp open_recovery(state, agent_id) do
+    {claimed, unclaimed} = safe_targets(state.claim_provider, agent_id, state.max_targets)
+
+    {targets, dropped_targets} =
+      admit_targets(MapSet.new(), target_pairs(claimed), state.max_targets)
+
+    transition_id =
+      "recovery-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+
+    %Intent{
+      agent_id: agent_id,
+      transition_id: transition_id,
+      kind: :recovery,
+      phase: :disconnected,
+      targets: targets,
+      notice_targets: targets,
+      dropped_targets: dropped_targets,
+      unclaimed: unclaimed,
+      timer_ref: Process.send_after(self(), {:timeout, agent_id, transition_id}, state.timeout_ms)
+    }
+  end
+
+  defp announce(state, agent_id, transition_id, kind, targets) do
+    timer_ref = Process.send_after(self(), {:timeout, agent_id, transition_id}, state.timeout_ms)
+
+    intent = %Intent{
+      agent_id: agent_id,
+      transition_id: transition_id,
+      kind: kind,
+      phase: :announced,
+      targets: targets,
+      notice_targets: nil,
+      dropped_targets: MapSet.new(),
+      unclaimed: 0,
+      timer_ref: timer_ref
+    }
+
+    put_intent(state, agent_id, intent)
   end
 
   defp put_intent(state, agent_id, intent),

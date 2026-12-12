@@ -21,4 +21,15 @@ defmodule KaoiroServer.DisconnectAttribution do
     do: origin in ["operator", "runner", "agent_self"] and valid?(disconnect)
 
   def intentional?(_other), do: false
+
+  # A disconnect the runner normally recovers from on its own (a wrapper
+  # exit or crash it relaunches, or a lost socket the wrapper rejoins).
+  # Operator and runner stops and quota exhaustion are excluded: no quick
+  # return is expected after them.
+  @recoverable [{"agent_self", "stop"}, {"agent_self", "crash"}, {"unplanned", "socket_lost"}]
+
+  def recoverable?(%{"origin" => origin, "reason" => reason}),
+    do: {origin, reason} in @recoverable
+
+  def recoverable?(_other), do: false
 end

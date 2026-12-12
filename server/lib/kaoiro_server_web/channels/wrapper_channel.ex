@@ -2853,13 +2853,15 @@ defmodule KaoiroServerWeb.WrapperChannel do
         # entry to a reconnect must not tell peers the agent is gone.
         # ADR-0055 phase-33 Stage B: merge server-known disconnect into the
         # same timeline as wrapper-observed compact/resume events. `:planned`
-        # means `reconnecting` was the peer-facing notice (a reconnect is
-        # expected); `:unexpected` means the terminal `disconnected` was.
+        # and `:recovering` mean `reconnecting` was the peer-facing notice (a
+        # reconnect is expected); `:unexpected` means the terminal
+        # `disconnected` was. A recovery window still records the attributed
+        # disconnect; the join that closes it appends `reconnected`.
         case PeerConnectivity.disconnect(agent_id, ts, disconnect) do
           :planned ->
             SessionLifecycleEvents.append(agent_id, "reconnecting", nil, ts)
 
-          :unexpected ->
+          outcome when outcome in [:recovering, :unexpected] ->
             SessionLifecycleEvents.record_disconnect_event(agent_id, ts, disconnect)
         end
 

@@ -195,6 +195,17 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, {:disconnect, agent_id, owner, ts, planned?, external_engine})
   end
 
+  @doc """
+  True while `owner`'s disconnect is the entry's state and no stop intent has
+  been recorded since it. A recovery window opens only then (issue #1562): a
+  stop records its intent and a purge deletes the entry before either cancels
+  the window.
+  """
+  def recovery_admissible?(agent_id, owner, opts \\ []) do
+    server = Keyword.get(opts, :server, __MODULE__)
+    GenServer.call(server, {:recovery_admissible?, agent_id, owner})
+  end
+
   @doc "Records one owner-bound disconnect intent after validating its closed origin/reason pair."
   def record_disconnect_intent(agent_id, origin, reason, opts \\ []) do
     server = Keyword.get(opts, :server, __MODULE__)
@@ -677,6 +688,19 @@ defmodule KaoiroServer.AgentStates do
       _ ->
         {:reply, {:error, :stale_disconnect_owner}, state}
     end
+  end
+
+  def handle_call({:recovery_admissible?, agent_id, owner}, _from, state) do
+    admissible? =
+      case state.agents do
+        %{^agent_id => %{owner: ^owner, envelope: %{"state" => "disconnected"}} = entry} ->
+          map_size(entry.disconnect_intents) == 0
+
+        _ ->
+          false
+      end
+
+    {:reply, admissible?, state}
   end
 
   def handle_call({:disconnect, agent_id, owner, ts, planned?, engine}, _from, state) do

@@ -247,6 +247,55 @@ defmodule KaoiroServer.AgentStatesTest do
       :ok = AgentStates.put(envelope("c.dead"), owner: dead, server: store)
       refute AgentStates.connected?("c.dead", server: store)
     end
+
+    # issue #1562: the recovery window is opened inside the old channel's
+    # terminate, which runs in the owner process. Keeping the owner on
+    # disconnect is what refuses a rejoin until that window exists.
+    test "disconnect keeps the owner, so connected? holds until the owner exits",
+         %{store: store} do
+      owner =
+        spawn(fn ->
+          receive do
+            :stop -> :ok
+          end
+        end)
+
+      :ok = AgentStates.put(envelope("c.leaving"), owner: owner, server: store)
+
+      assert {:ok, _envelope} =
+               AgentStates.disconnect("c.leaving", owner, "2026-12-12T00:00:00Z", server: store)
+
+      assert AgentStates.connected?("c.leaving", server: store)
+
+      ref = Process.monitor(owner)
+      send(owner, :stop)
+      assert_receive {:DOWN, ^ref, :process, ^owner, _}
+      refute AgentStates.connected?("c.leaving", server: store)
+    end
+
+    test "a recovery window is admissible only for the owner's disconnect with no stop since",
+         %{store: store} do
+      owner = spawn(fn -> Process.sleep(:infinity) end)
+      other = spawn(fn -> Process.sleep(:infinity) end)
+      admissible? = &AgentStates.recovery_admissible?(&1, &2, server: store)
+
+      :ok = AgentStates.put(envelope("c.window"), owner: owner, server: store)
+      refute admissible?.("c.window", owner)
+
+      assert {:ok, _envelope} =
+               AgentStates.disconnect("c.window", owner, "2026-12-12T00:00:00Z", server: store)
+
+      assert admissible?.("c.window", owner)
+      refute admissible?.("c.window", other)
+
+      :ok = AgentStates.record_disconnect_intent("c.window", "operator", "stop", server: store)
+      refute admissible?.("c.window", owner)
+
+      :ok = AgentStates.put(envelope("c.purged"), owner: owner, server: store)
+      {:ok, _envelope} = AgentStates.disconnect("c.purged", owner, "t", server: store)
+      :ok = AgentStates.delete("c.purged", server: store)
+      refute admissible?.("c.purged", owner)
+    end
   end
 
   describe "delete/1 (issue #14)" do

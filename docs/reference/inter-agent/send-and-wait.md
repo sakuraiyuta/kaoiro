@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-12
 description: Send and wait contracts and compatibility.
 ---
 
@@ -202,7 +202,7 @@ conversation IDs (`unknown_agent`, `self_routing`, `participants_mismatch`,
  (the latter three from issue #167), `unknown_conversation_id` (issue #252),
 `delivery_backlog`, `peer_reconnecting`, `peer_reconnecting_capacity` (issue #256),
 `disconnected` (issue #257, when `to` is known but not currently connected
-and no planned intent covers it), and `room_mismatch` / `rooms_unavailable`
+and no planned intent or recovery window covers it), and `room_mismatch` / `rooms_unavailable`
 ([rooms](rooms.md#the-same-room-rule))) are returned in the `envelope` reply.
 `room_mismatch` is decided right after `unknown_agent`, before the
 reachability checks, so it registers no later notice; the tool tells the
