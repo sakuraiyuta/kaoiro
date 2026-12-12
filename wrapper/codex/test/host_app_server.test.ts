@@ -750,3 +750,14 @@ it("passes the configured engine path into the app-server transport", async () =
   });
   f.terminal();
 });
+
+it("switches a GPT-6.2 session to GPT-6.3-Astra and keeps a supported effort", async () => {
+  const f = fixture({}, { ...config, model: "gpt-6.2-sol", effort: "low" });
+  expect((f.host.statusExtSnapshot().models as { value: string }[])[0]?.value).toBe("gpt-6.3-astra");
+  await f.host.send("before", undefined, [], "before");await f.until(1);f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  await f.host.setModel("gpt-6.3-astra");await f.host.send("after", undefined, [], "after");await f.until(2);
+  expect(f.turns()[1]?.params).toMatchObject({ model: "gpt-6.3-astra", effort: "low" });f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+  expect(f.host.statusSnapshot().model).toBe("gpt-6.3-astra");
+});

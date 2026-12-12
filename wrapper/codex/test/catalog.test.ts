@@ -30,6 +30,10 @@ const models62Remote = JSON.parse(readFileSync(
 )) as { models: { slug: string; display_name: string; description: string;
   default_reasoning_level: string; supported_reasoning_levels: { effort: string }[] }[] };
 
+const models63Remote = JSON.parse(readFileSync(
+  new URL("./fixtures/models_63_remote_2026-12-12.json", import.meta.url), "utf8",
+)) as typeof models62Remote;
+
 const values = (authMode: "chatgpt" | "apikey" | "unknown", plan?:
   | "free"
   | "go"
@@ -49,6 +53,7 @@ describe("resolveCodexCatalog", () => {
         description,
       })),
     ).toEqual([
+      { value: "gpt-6.3-astra", description: "Our most capable and intuitive model." },
       { value: "gpt-6.2-sol", description: "Fast, go-to model for coding and everyday work." },
       { value: "gpt-6.2-astra", description: "Our most capable model for complex coding and professional work." },
       {
@@ -139,7 +144,7 @@ describe("resolveCodexCatalog", () => {
     const efforts = captured.supported_reasoning_levels.map(
       ({ effort }) => effort,
     );
-    expect(catalog[4]).toMatchObject({
+    expect(catalog[5]).toMatchObject({
       value: captured.slug,
       display_name: "GPT-6.1-Terra",
       description: captured.description,
@@ -163,6 +168,28 @@ describe("resolveCodexCatalog", () => {
         .some(model => model.value === captured.slug)).toBe(false);
       expect(resolveCodexCatalog(auth, "plus", undefined, "0.170.0")
         .some(model => model.value === captured.slug)).toBe(true);
+    }
+  });
+
+  it.each(models63Remote.models)("matches $slug to the remote capture without persistent", (captured) => {
+    const upstream = captured.supported_reasoning_levels.map(({ effort }) => effort);
+    expect(upstream).toContain("persistent");
+    const efforts = upstream.filter(effort => effort !== "persistent");
+    for (const auth of ["chatgpt", "apikey"] as const) {
+      const catalog = resolveCodexCatalog(auth, "plus");
+      expect(catalog[0]).toMatchObject({
+        value: captured.slug, display_name: captured.display_name,
+        description: captured.description, effort_levels: efforts,
+        default_effort: captured.default_reasoning_level, minimal_client_version: "0.177.3",
+      });
+      expect(effortLevelsForModel(catalog, captured.slug)).not.toContain("persistent");
+      expect(resolveCodexCatalog(auth, "plus", undefined, "0.170.0")
+        .some(model => model.value === captured.slug)).toBe(false);
+      expect(resolveCodexCatalog(auth, "plus", undefined, "0.177.3")
+        .some(model => model.value === captured.slug)).toBe(true);
+    }
+    for (const plan of ["free", "go"] as const) {
+      expect(values("chatgpt", plan)).not.toContain(captured.slug);
     }
   });
 
@@ -204,6 +231,7 @@ describe("resolveCodexCatalog", () => {
     "ChatGPT %s follows remote priority for paid models",
     (plan) => {
       expect(values("chatgpt", plan)).toEqual([
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
         "gpt-6.1-sol",
@@ -220,6 +248,7 @@ describe("resolveCodexCatalog", () => {
 
   it("API-key auth は plan と別の curated catalog を返す", () => {
     expect(values("apikey")).toEqual([
+      "gpt-6.3-astra",
       "gpt-6.2-sol",
       "gpt-6.2-astra",
       "gpt-6.1-sol",
@@ -293,7 +322,7 @@ describe("resolveCodexCatalog", () => {
     const first = resolveCodexCatalog("chatgpt", "plus");
     first[0]!.display_name = "mutated";
     expect(resolveCodexCatalog("chatgpt", "plus")[0]?.display_name).toBe(
-      "GPT-6.2-Sol",
+      "GPT-6.3-Astra",
     );
   });
 
@@ -330,6 +359,7 @@ describe("resolveCodexCatalog", () => {
     ["gpt-6-astra", "0.153.0"],
     ["gpt-6.1-sol", "0.153.0"],
     ["gpt-6.1-terra", "0.161.0"],
+    ["gpt-6.3-astra", "0.177.3"],
     ["gpt-6.2-sol", "0.170.0"],
     ["gpt-6.2-astra", "0.170.0"],
     ["gpt-6-sol", "0.155.0"],

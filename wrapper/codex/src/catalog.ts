@@ -54,6 +54,19 @@ const ASTRA: EngineModelInfo = {
   minimal_client_version: "0.153.0",
 };
 
+// The signed-in remote catalog (2026-12-12) declares no minimum; 0.177.3 is
+// the verified baseline (0.170.0 rejects it, 0.171.0 through 0.177.2 were not
+// measured). Upstream also lists `persistent`, which is withheld until its
+// long-running turn semantics are measured (issue #1559).
+const ASTRA_63: EngineModelInfo = {
+  value: "gpt-6.3-astra",
+  display_name: "GPT-6.3-Astra",
+  description: "Our most capable and intuitive model.",
+  effort_levels: ["low", "medium", "high", "xhigh", "max", "ultra"],
+  default_effort: "medium",
+  minimal_client_version: "0.177.3",
+};
+
 // The remote rows declare no minimum. 0.170.0 is the verified baseline;
 // versions 0.165.0 through 0.169.x have not been measured.
 const SOL_62: EngineModelInfo = {
@@ -111,9 +124,10 @@ const LUNA_6: EngineModelInfo = {
   minimal_client_version: "0.155.0",
 };
 
-// Remote priority: Sol 6.1 1, Astra 2, Terra 6.1 3, Sol 6 4, Luna 6 5,
+// Astra 6.3 is first in the 2026-12-12 remote catalog. Older rows keep the
+// remote priority: Sol 6.1 1, Astra 2, Terra 6.1 3, Sol 6 4, Luna 6 5,
 // gpt-5.6-sol 6, gpt-5.6-terra 8, gpt-5.6-luna 9.
-const CHATGPT_PLUS_MODELS = [SOL_62, ASTRA_62, SOL_61, ASTRA, TERRA_61, SOL_6, LUNA_6, SOL, TERRA, LUNA];
+const CHATGPT_PLUS_MODELS = [ASTRA_63, SOL_62, ASTRA_62, SOL_61, ASTRA, TERRA_61, SOL_6, LUNA_6, SOL, TERRA, LUNA];
 // kaoiro advertises only Terra on Free/Go; paid plans share the curated
 // catalog. See docs/reference/engines/codex-model-catalog.md.
 const CHATGPT_TERRA = [TERRA];

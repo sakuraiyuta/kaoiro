@@ -244,6 +244,31 @@ describe("app-server turn lifecycle", () => {
     expect(f.sent[1]?.method).toBe("initialized");
   });
 
+  it("ignores request-scoped 0.177 notifications without buffering or delivering them", async () => {
+    const f = fixture();
+    // Lines in the same chunk as the turn/start response are still buffered, so
+    // two slots fit the two turn events; buffering any scoped one overflows.
+    const transport = new AppServerTransport({ spawnChild: () => f.child, requestTimeoutMs: 1000, maxBeforeResponse: 2 });
+    closers.push(() => transport.close());
+    const scoped = () => {
+      f.send({ method: "thread/sample/textDelta", params: { requestId: 1, delta: "x" } });
+      f.send({ method: "thread/search/partial", params: { requestId: "r", data: {} } });
+    };
+    f.handle(request => {
+      if (request.method === "initialize") f.respond(request, { userAgent: "kaoiro/0.177.3 (test)" });
+      if (request.method === "thread/start") f.respond(request, { thread: { id: "thread-1" } });
+      if (request.method !== "turn/start") return;
+      scoped();
+      f.send(notification("item/completed"));
+      f.respond(request, { turn: { id: "turn-1" } });
+      scoped();
+      f.send(notification("turn/completed"));
+    });
+    await transport.startThread();
+    const turn = await transport.startTurn({ threadId: "thread-1", hostTurnToken: "host-1", input: "hello" });
+    expect((await collect(turn.events)).map(x => x.method)).toEqual(["item/completed", "turn/completed"]);
+  });
+
   it("drains buffered terminal after EOF even before turn/start promise resumes", async () => {
     const f = transportFixture();
     await f.transport.startThread();
