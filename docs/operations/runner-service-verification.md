@@ -1,8 +1,8 @@
 ---
 title: Runner service verification
-description: A one-time-per-host manual self-test proving systemd-run --no-block starts the runner update in a separate cgroup from its caller, so stopping the runner does not kill an in-flight --detach update.
+description: Manual self-tests on real systemd. One proves systemd-run --no-block starts the runner update in a separate cgroup from its caller, so stopping the runner does not kill an in-flight --detach update. The other re-checks that one OOM kill inside the runner unit does not stop it.
 status: accepted
-last_updated: 2026-09-27
+last_updated: 2026-12-13
 related: [deployment]
 ---
 
@@ -62,8 +62,69 @@ For hosts with Antigravity enabled, also verify in the live service journal
 is emitted and matches `agy --version`, confirming CLI resolution and version
 reporting (`antigravity_cli_version`) succeed without warnings.
 
+## OOM policy
+
+The runner unit sets `OOMPolicy=continue`
+([behaviour and known limits](runner-install.md#out-of-memory-kills)). Re-run
+this check when the host or the systemd major version changes. It uses
+disposable units only, never the production runner. Each probe unit has its
+own memory limit and no swap, so every OOM kill stays inside the probe unit
+and never becomes a host-wide OOM. Never run `body.sh` outside such a unit.
+
+Run it from a kaoiro checkout. It reads the policy from the shipped template,
+so it checks the shipped value rather than a copy.
+
+```sh
+policy=$(sed -n 's/^OOMPolicy=//p' runner/deploy/kaoiro-runner.service)
+probe_dir=$(mktemp -d)
+cat > "$probe_dir/body.sh" <<'EOF'
+#!/bin/bash
+# $1 = victim: tool | wrapper | runner. The victim grows until the kernel
+# kills it; the sibling stands for another agent.
+eat() { s=x; while :; do s=$s$s; done; }
+(for i in $(seq 15); do sleep 1; done; echo "sibling exit 0") &
+case $1 in
+  tool) (sleep 2; eat) & wait $!; echo "tool exited $?" ;;
+  wrapper)
+    ( (for i in $(seq 10); do sleep 1; done; echo "orphan exit 0") &
+      sleep 2; eat ) &
+    wait $!; echo "wrapper exited $?" ;;
+  runner) sleep 2; eat ;;
+esac
+wait
+EOF
+probe() {  # $1 = OOMPolicy, $2 = victim
+  unit="kaoiro-oom-probe-$2-$1"; since=$(date '+%Y-%m-%d %H:%M:%S')
+  timeout 120 systemd-run --user --wait --pipe --collect --unit="$unit" \
+    -p MemoryMax=192M -p MemorySwapMax=0 -p RuntimeMaxSec=60 \
+    -p OOMPolicy="$1" /bin/bash "$probe_dir/body.sh" "$2" 2>&1 \
+    | grep -E '^Finished with result|^(tool|wrapper) exited|^(sibling|orphan) exit 0'
+  journalctl --user -u "$unit" --since "$since" -o cat --no-pager \
+    | grep -F 'killed by the OOM killer'
+}
+probe "$policy" tool
+probe "$policy" wrapper
+probe "$policy" runner
+probe stop tool    # negative control: today's default
+rm -r "$probe_dir"
+```
+
+Expected output, per probe:
+
+| Probe | `Finished with result` | Other lines |
+|---|---|---|
+| `continue`, tool | `success` | `tool exited 137`, `sibling exit 0`, the OOM killer line |
+| `continue`, wrapper | `success` | `wrapper exited 137`, `orphan exit 0` (the [known limit](runner-install.md#out-of-memory-kills)), `sibling exit 0`, the OOM killer line |
+| `continue`, runner | `signal` | the OOM killer line; no `sibling exit 0` |
+| `stop`, tool | `oom-kill` | the OOM killer line; no `sibling exit 0` (`tool exited 137` may print before the unit stops) |
+
+If the negative control does not end in `oom-kill`, the probe did not cause
+an OOM kill, and the other rows prove nothing. If a probe hits the
+`timeout`, run `systemctl --user stop kaoiro-oom-probe-<victim>-<policy>`.
+
 ## See Also
 
 - [Runner update and rollback](runner-update-and-rollback.md).
+- [Runner OOM policy](../evidence/deployment/runner-oom-policy.md) -- the dated measurement behind the OOM policy check.
 - [Runner service isolation](../evidence/deployment/runner-service-isolation.md) -- the dated measurement this procedure produced.
 - [Runner install and distribution](runner-install.md#antigravity-presence-check-and-version-reporting).

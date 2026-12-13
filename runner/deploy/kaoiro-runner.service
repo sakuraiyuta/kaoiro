@@ -36,6 +36,11 @@ RestartPreventExitStatus=78
 # SIGTERM makes the runner stop its wrapper children, then exit 0. Leave time
 # for that before the cgroup is SIGKILLed.
 TimeoutStopSec=30
+# Agent tool commands live in this unit's cgroup. With the default (stop), one
+# OOM kill of any of them stops the whole unit and every agent; continue loses
+# only the killed process (systemd >= 243). Behaviour and known limits:
+# docs/operations/runner-install.md#out-of-memory-kills.
+OOMPolicy=continue
 # journalctl --user -u kaoiro-runner -f
 StandardOutput=journal
 StandardError=journal
