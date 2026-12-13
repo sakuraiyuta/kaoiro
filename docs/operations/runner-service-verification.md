@@ -72,23 +72,29 @@ disposable units only, never the production runner.
 Each probe unit is started with `MemoryMax=192M` and `MemorySwapMax=0`, but
 the requested limits are not trusted on their own:
 
-- Before it allocates anything, `body.sh` reads its own cgroup's effective
-  `memory.max` and `memory.swap.max`. If they are missing or differ from the
-  expected values, it prints the values and exits without allocating.
+- In every probe, before it allocates anything, `body.sh` reads its own
+  cgroup's effective `memory.max` and `memory.swap.max`. If either is
+  missing or differs from the expected value (`201326592` and `0`), it
+  prints the values and exits 2 without allocating. This refusal does not
+  stop the block: the next probe starts and repeats the check. The refusal
+  was verified separately
+  ([evidence](../evidence/deployment/runner-oom-policy.md)).
 - The allocation is bounded. It stops after the first size above the
   expected limit, whether or not it was killed. Without a working limit, one
   allocation peaked at about 650 MiB
   ([evidence](../evidence/deployment/runner-oom-policy.md)).
-- The block refuses to start with less than 2 GiB of memory available, and
-  it stops if it cannot create its working files.
+- The block itself stops before any probe, with exit 1, in three cases:
+  less than 2 GiB of memory is available, the template has no `OOMPolicy`
+  line, or it cannot create its working files.
 
 Run it only on a host with that headroom, and never run `body.sh` outside a
 probe unit.
 
 Run it from a kaoiro checkout. It reads the policy from the shipped template,
 so it checks the shipped value rather than a copy. The block runs in a
-subshell, so a failed check ends the block without closing your shell. The
-output is not filtered.
+subshell, so the stops above end the block without closing your shell.
+Nothing in the block judges the results. Read every probe's output yourself
+against the table below. The output is not filtered.
 
 ```sh
 (
@@ -129,28 +135,26 @@ case $1 in
 esac
 wait
 EOF
-probe() {  # $1 = OOMPolicy, $2 = victim, $3 = expected memory.max
+probe() {  # $1 = OOMPolicy, $2 = victim
   unit="kaoiro-oom-probe-$2-$1"; since=$(date '+%Y-%m-%d %H:%M:%S')
   timeout 120 systemd-run --user --wait --pipe --collect --unit="$unit" \
     -p MemoryMax=192M -p MemorySwapMax=0 -p RuntimeMaxSec=60 \
-    -p OOMPolicy="$1" /bin/bash "$probe_dir/body.sh" "$2" "${3:-201326592}"
+    -p OOMPolicy="$1" /bin/bash "$probe_dir/body.sh" "$2" 201326592
   journalctl --user -u "$unit" --since "$since" -o cat --no-pager \
     | grep -F 'killed by the OOM killer'
 }
-probe "$policy" tool 104857600  # guard check: expects the wrong limit
 probe "$policy" tool
 probe "$policy" wrapper
 probe "$policy" runner
-probe stop tool                 # negative control: today's default
+probe stop tool    # negative control: today's default
 )
 ```
 
 Expected output, per probe. The lines named here appear among the unit's
-other output.
+other output; compare them by eye.
 
 | Probe | `Finished with result` | Lines |
 |---|---|---|
-| guard check (expects 100 MiB) | `exit-code` | `limit check failed: memory.max=201326592 …; not allocating`; no OOM killer line |
 | `continue`, tool | `success` | `tool exited 137`, `sibling exit 0`, the OOM killer line |
 | `continue`, wrapper | `success` | `wrapper exited 137`, `orphan exit 0` (the [known limit](runner-install.md#out-of-memory-kills)), `sibling exit 0`, the OOM killer line |
 | `continue`, runner | `signal` | the OOM killer line; no `sibling exit 0` |
@@ -158,8 +162,9 @@ other output.
 
 How to read a run that does not match:
 
-- If the guard check allocates instead of refusing, stop: the limit check
-  does not work on this host.
+- A `limit check failed` line means that probe did not allocate, because
+  its unit's effective limits were not the expected ones. On this host the
+  rows prove nothing; find out why before running the block again.
 - An `eat: not killed` line means the limit did not stop that allocation,
   and that row proves nothing.
 - If the negative control does not end in `oom-kill`, the probe did not cause
