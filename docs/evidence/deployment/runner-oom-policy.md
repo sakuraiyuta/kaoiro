@@ -2,14 +2,14 @@
 title: Runner OOM policy evidence
 description: Measured systemd reactions to one OOM kill inside the runner unit under OOMPolicy=stop and continue, with stand-in processes, on one host.
 status: recorded
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
 # Runner OOM policy evidence
 
-**Measurement record (2026-12-13, Linux 7.0, systemd 255 user instance,
-cgroup v2, `systemd-oomd` inactive).** The decision and the alternatives that
+**Measurement record (2026-12-13 and 2026-12-14, Linux 7.0, systemd 255 user
+instance, cgroup v2, `systemd-oomd` inactive).** The decision and the alternatives that
 were measured but not shipped (per-wrapper scopes, `BindsTo=`, delegated
 sub-cgroups) are in
 [issue #1571](https://github.com/sakuraiyuta/kaoiro/issues/1571).
@@ -48,18 +48,37 @@ killed PID was the intended victim.
 | `continue` | wrapper | stayed active | all heartbeats, `exit 0` | the runner saw 137; the victim's engine ran to the end inside the cgroup (the known limit) |
 | `continue` | runner | failed, `signal` | stopped | `KillMode=control-group` stopped every wrapper |
 
-The documented check was run on the same day, from the commit that adds this
-record. Only the unit names were changed. Results:
+## Documented check (2026-12-14)
 
-| `OOMPolicy` | Victim | `Finished with result` | Lines |
-|---|---|---|---|
-| `continue` (read from the shipped template) | tool | `success` | `tool exited 137`, `sibling exit 0` |
-| `continue` | wrapper | `success` | `wrapper exited 137`, `orphan exit 0`, `sibling exit 0` |
-| `continue` | runner | `signal` | — |
-| `stop` | tool | `oom-kill` | `tool exited 137`, and no `sibling exit 0` |
+The [OOM policy check](../../operations/runner-service-verification.md#oom-policy)
+was run as written, from the commit that last changed it. Only the unit names
+were changed.
 
-Every run also logged the unit's
-`A process of this unit has been killed by the OOM killer.` line.
+| Probe | `Finished with result` | Lines |
+|---|---|---|
+| guard check (expects 100 MiB) | `exit-code` | `limit check failed: memory.max=201326592 memory.swap.max=0 (expected 104857600 and 0); not allocating`; no OOM killer line |
+| `continue` (read from the shipped template), tool | `success` | `tool exited 137`, `sibling exit 0` |
+| `continue`, wrapper | `success` | `wrapper exited 137`, `orphan exit 0`, `sibling exit 0` |
+| `continue`, runner | `signal` | no `sibling exit 0` |
+| `stop`, tool | `oom-kill` | no `tool exited`, no `sibling exit 0` |
+
+Every probe except the guard check logged the unit's
+`A process of this unit has been killed by the OOM killer.` line. No probe
+printed `eat: not killed`.
+
+Stops before any unit is created (negative controls, the same block):
+
+- With `TMPDIR` pointing at a missing directory, `mktemp` failed and the
+  block exited 1.
+- With the headroom threshold raised in a copy, the block printed
+  `less than 2 GiB of memory available; not running` and exited 1.
+- Outside a checkout, `sed` reported the missing template, and the block
+  printed `no OOMPolicy line in the template` and exited 1.
+
+Bound of one allocation: the procedure's `eat` loop, with the 192 MiB
+expectation, was run in a unit capped at `MemoryMax=1G` and `MemorySwapMax=0`.
+It was not killed and stopped by itself at a 256 MiB string. The process peak
+was `VmHWM: 658952 kB`.
 
 ## Limits
 
