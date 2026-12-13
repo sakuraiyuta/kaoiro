@@ -7,8 +7,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
     AgentStates,
     ConversationStates,
     DeliveryStates,
-    IngressOrder,
-    PlannedDisconnects
+    IngressOrder
   }
 
   alias KaoiroServer.TestTimeouts
@@ -58,7 +57,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
 
   # A resync recipient holding one real loss intent: a peer's synthetic
   # `disconnected` notice (seq 1) retired by the recipient's resync. The
-  # dispatcher's next tick regenerates it as a reachability notice.
+  # dispatcher's next tick sends the recipient a generic loss notice.
   defp recipient_with_loss(to_id) do
     on_exit(fn -> DeliveryStates.delete(to_id) end)
 
@@ -202,7 +201,6 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       calls = [
         {DeliveryStates, fn -> DeliveryStates.pending_losses() end},
         {AgentStates, fn -> AgentStates.connected?("x") end},
-        {PlannedDisconnects, fn -> PlannedDisconnects.get("x") end},
         {ConversationStates, fn -> ConversationStates.get("x") end},
         {IngressOrder, fn -> IngressOrder.allocate() end}
       ]

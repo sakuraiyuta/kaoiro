@@ -11,7 +11,9 @@ defmodule KaoiroServerWeb.PeerConnectivity do
 
   alias KaoiroServer.AgentStates
   alias KaoiroServer.ConversationStates
+  alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.PlannedDisconnects
+  alias KaoiroServer.TokenDenylist
   alias KaoiroServerWeb.SynthEnvelope
 
   @doc """
@@ -26,7 +28,7 @@ defmodule KaoiroServerWeb.PeerConnectivity do
         :planned
 
       :noop ->
-        deliver_disconnected(agent_id, ts, [], false, disconnect)
+        deliver_ordinary_disconnect(agent_id, ts, disconnect)
         :unexpected
     end
   end
@@ -147,25 +149,55 @@ defmodule KaoiroServerWeb.PeerConnectivity do
     message = "peer #{agent_id} is reachable; resend with the same conversation_id if needed"
 
     for {cid, peers} <- intent.targets, peer <- peers do
-      payload = %{
-        "to" => peer,
-        "conversation_id" => cid,
-        "turn_number" => 0,
-        "kind" => "inform",
-        "body" => message,
-        "meta" => %{"done" => false, "propose_next" => ""},
-        "owner" => %{"kind" => "user", "id" => "system"}
-      }
-
-      SynthEnvelope.deliver(peer, SynthEnvelope.build(payload, ts), %{
-        synthetic: true,
-        kind: "reconnected",
-        subject: agent_id,
-        conversation_id: cid
-      })
+      deliver_notice(agent_id, ts, cid, peer, "reconnected", message)
     end
 
     :ok
+  end
+
+  @doc false
+  def deliver_return_notice(agent_id, ts, {cid, ref, peer}) do
+    with true <- AgentStates.return_notice_allowed?(agent_id, self(), peer),
+         %{status: :open, entry_ref: ^ref, agents: agents} <- ConversationStates.get(cid),
+         true <- MapSet.member?(agents, agent_id) and MapSet.member?(agents, peer),
+         true <- TokenDenylist.not_revoked?(agent_id) do
+      message =
+        "The server observed peer #{agent_id} return at #{ts} after a disconnect. " <>
+          "This notice needs no reply. Check the peer's current state " <>
+          "before retrying a send that you know was rejected."
+
+      deliver_notice(agent_id, ts, cid, peer, "reconnected", message)
+    end
+
+    :ok
+  catch
+    :exit, {_, {GenServer, :call, _}} ->
+      Logger.warning("peer return notice abandoned after a store call exited for #{agent_id}")
+      :abandon
+  end
+
+  defp deliver_ordinary_disconnect(agent_id, ts, disconnect) do
+    if DisconnectAttribution.return_notice?(disconnect) do
+      {targets, unclaimed} =
+        ConversationStates.claim_unreachable_targets_with_refs(
+          agent_id,
+          PlannedDisconnects.max_unreachable_notices()
+        )
+
+      notified =
+        for {cid, ref, peers} <- targets, peer <- peers do
+          deliver_terminal_notice(agent_id, ts, cid, peer, disconnect)
+          {cid, ref, peer}
+        end
+
+      warn_on_cap("disconnect", agent_id, unclaimed)
+
+      if notified != [] do
+        AgentStates.stage_return_notice(agent_id, self(), ts, notified)
+      end
+    else
+      deliver_disconnected(agent_id, ts, [], false, disconnect)
+    end
   end
 
   defp deliver_disconnected(agent_id, ts, required_targets),
@@ -175,8 +207,6 @@ defmodule KaoiroServerWeb.PeerConnectivity do
     do: deliver_disconnected(agent_id, ts, required_targets, fill_remaining, nil)
 
   defp deliver_disconnected(agent_id, ts, required_targets, fill_remaining, disconnect) do
-    message = "peer #{agent_id} is unreachable: wrapper disconnected"
-
     {targets, unclaimed} =
       cond do
         required_targets == [] ->
@@ -204,31 +234,38 @@ defmodule KaoiroServerWeb.PeerConnectivity do
       end
 
     for {cid, peers} <- targets, peer <- peers do
-      error =
-        %{"code" => "disconnected", "message" => message}
-        |> maybe_merge_disconnect(disconnect)
-
-      payload = %{
-        "to" => peer,
-        "conversation_id" => cid,
-        "turn_number" => 0,
-        "kind" => "inform",
-        "body" => message,
-        "error" => error,
-        "meta" => %{"done" => false, "propose_next" => ""},
-        "owner" => %{"kind" => "user", "id" => "system"}
-      }
-
-      SynthEnvelope.deliver(peer, SynthEnvelope.build(payload, ts), %{
-        synthetic: true,
-        kind: "disconnected",
-        subject: agent_id,
-        conversation_id: cid
-      })
+      deliver_terminal_notice(agent_id, ts, cid, peer, disconnect)
     end
 
     warn_on_cap("disconnect", agent_id, unclaimed)
     :ok
+  end
+
+  defp deliver_terminal_notice(agent_id, ts, cid, peer, disconnect) do
+    message = "peer #{agent_id} is unreachable: wrapper disconnected"
+    error = maybe_merge_disconnect(%{"code" => "disconnected", "message" => message}, disconnect)
+    deliver_notice(agent_id, ts, cid, peer, "disconnected", message, error)
+  end
+
+  defp deliver_notice(agent_id, ts, cid, peer, kind, message, error \\ nil) do
+    payload = %{
+      "to" => peer,
+      "conversation_id" => cid,
+      "turn_number" => 0,
+      "kind" => "inform",
+      "body" => message,
+      "meta" => %{"done" => false, "propose_next" => ""},
+      "owner" => %{"kind" => "user", "id" => "system"}
+    }
+
+    payload = if error, do: Map.put(payload, "error", error), else: payload
+
+    SynthEnvelope.deliver(peer, SynthEnvelope.build(payload, ts), %{
+      synthetic: true,
+      kind: kind,
+      subject: agent_id,
+      conversation_id: cid
+    })
   end
 
   defp maybe_merge_disconnect(error, %{"origin" => origin, "reason" => reason}),

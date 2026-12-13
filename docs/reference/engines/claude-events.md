@@ -497,6 +497,9 @@ pointer holds none). Confirm that the agent
 reconnects and reports `idle` or `waiting_input` with a new live wrapper, and
 that new input can be accepted.
 
+After an unexpected disconnect, the first live state can also trigger a
+[return notice for conversation peers](../inter-agent/errors.md#return-after-an-ordinary-terminal-disconnect).
+
 On either path, the old wrapper's unresolved owner is settled on stream
 teardown, once, before the new wrapper starts. A session reset cannot recover
 the live `error` state: the reset endpoint accepts only `idle` or

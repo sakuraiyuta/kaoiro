@@ -408,7 +408,12 @@ defmodule KaoiroServer.ConversationStates do
   server-derived notice is not a conversation turn.
   """
   def claim_unreachable_targets(agent_id, limit, server \\ __MODULE__) do
-    GenServer.call(server, {:claim_unreachable, agent_id, limit})
+    GenServer.call(server, {:claim_unreachable, agent_id, limit, false})
+  end
+
+  @doc false
+  def claim_unreachable_targets_with_refs(agent_id, limit, server \\ __MODULE__) do
+    GenServer.call(server, {:claim_unreachable, agent_id, limit, true})
   end
 
   @doc """
@@ -656,7 +661,7 @@ defmodule KaoiroServer.ConversationStates do
     end
   end
 
-  def handle_call({:claim_unreachable, agent_id, limit}, _from, state) do
+  def handle_call({:claim_unreachable, agent_id, limit, include_refs?}, _from, state) do
     pending = unreachable_pending(state.conversations, agent_id)
 
     {claimed, unclaimed} = Enum.split(pending, limit)
@@ -668,7 +673,14 @@ defmodule KaoiroServer.ConversationStates do
         end)
       end)
 
-    {:reply, {claimed, length(unclaimed)}, %{state | conversations: conversations}}
+    targets =
+      if include_refs? do
+        for {cid, peers} <- claimed, do: {cid, conversations[cid].entry_ref, peers}
+      else
+        claimed
+      end
+
+    {:reply, {targets, length(unclaimed)}, %{state | conversations: conversations}}
   end
 
   def handle_call({:mark_terminal, agent_id, required_targets}, _from, state) do

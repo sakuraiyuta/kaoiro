@@ -21,4 +21,11 @@ defmodule KaoiroServer.DisconnectAttribution do
     do: origin in ["operator", "runner", "agent_self"] and valid?(disconnect)
 
   def intentional?(_other), do: false
+
+  def return_notice?(%{"origin" => "agent_self", "reason" => reason})
+      when reason in ["stop", "crash"],
+      do: true
+
+  def return_notice?(%{"origin" => "unplanned", "reason" => "socket_lost"}), do: true
+  def return_notice?(_other), do: false
 end

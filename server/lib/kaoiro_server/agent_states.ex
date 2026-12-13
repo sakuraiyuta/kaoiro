@@ -77,6 +77,10 @@ defmodule KaoiroServer.AgentStates do
   # Wrapper connections may be unauthenticated (dev mode), so cap the map
   # to keep fabricated agent_ids from growing memory without bound.
   @max_agents 1000
+  @max_return_notice_targets 50
+  @return_notice_ms 60_000
+  @wrapper_live_states ~w(idle sending thinking tool_running waiting_permission
+                          waiting_question waiting_input done error)
 
   # Base envelope cap per agent (ADR-0012 history A). Newest-first in
   # storage; reversed to chronological order when served. ADR-0051 D6
@@ -150,7 +154,18 @@ defmodule KaoiroServer.AgentStates do
   def put_with_delivery_policy(%{"agent_id" => agent_id} = envelope, initial_view, opts \\ []) do
     server = Keyword.get(opts, :server, __MODULE__)
     owner = Keyword.get(opts, :owner)
-    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, :envelope})
+    result = if opts[:take_return_notice], do: :with_return_notice, else: :envelope
+    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, result})
+  end
+
+  @doc false
+  def stage_return_notice(agent_id, owner, disconnected_at, targets, server \\ __MODULE__) do
+    GenServer.call(server, {:stage_return_notice, agent_id, owner, disconnected_at, targets})
+  end
+
+  @doc false
+  def return_notice_allowed?(agent_id, owner, peer, server \\ __MODULE__) do
+    GenServer.call(server, {:return_notice_allowed?, agent_id, owner, peer})
   end
 
   @doc """
@@ -584,7 +599,7 @@ defmodule KaoiroServer.AgentStates do
       # Choose inside the store call so an earlier policy refresh wins over
       # the channel's join seed; the returned broadcast uses that same view.
       prior =
-        if result == :envelope,
+        if result in [:envelope, :with_return_notice],
           do: prior || initial_view || KaoiroServer.DeliveryPolicies.State.view(nil, nil),
           else: prior
 
@@ -618,10 +633,11 @@ defmodule KaoiroServer.AgentStates do
         # arriving between reset acquire and its confirming envelope does
         # not clear the stash (put/2 is called on every state_change).
         pending_boundary_patch: entry_field(existing, :pending_boundary_patch, nil),
-        disconnect_intents: preserve_owner_intents(existing, owner)
+        disconnect_intents: preserve_owner_intents(existing, owner),
+        return_notice: entry_field(existing, :return_notice, nil)
       }
 
-      reply = if result == :envelope, do: {:ok, envelope}, else: :ok
+      {reply, entry} = put_result(result, entry, state.now_ms)
       {:reply, reply, put_agent(state, agent_id, entry)}
     end
   end
@@ -669,7 +685,9 @@ defmodule KaoiroServer.AgentStates do
 
           intent = %{owner: owner, disconnect: disconnect, expires_at: expires_at}
           intents = Map.put(entry.disconnect_intents, origin, intent)
-          {:reply, :ok, put_agent(state, agent_id, %{entry | disconnect_intents: intents})}
+          updated = %{entry | disconnect_intents: intents}
+          updated = if stop_recorded?(updated), do: %{updated | return_notice: nil}, else: updated
+          {:reply, :ok, put_agent(state, agent_id, updated)}
         else
           {:reply, {:error, :invalid_disconnect_intent}, state}
         end
@@ -692,6 +710,8 @@ defmodule KaoiroServer.AgentStates do
           |> Map.put(:envelope, derived)
           |> Map.put(:disconnect_intents, %{})
           |> Map.put(:permission_mode, {:disconnected, support})
+          |> Map.put(:return_notice, nil)
+          |> Map.put(:return_notice_deadline, state.now_ms.() + @return_notice_ms)
 
         updated =
           if ExternalEngine.external?(engine),
@@ -704,6 +724,39 @@ defmodule KaoiroServer.AgentStates do
       _ ->
         {:reply, :noop, state}
     end
+  end
+
+  def handle_call({:stage_return_notice, id, owner, disconnected_at, targets}, _from, state) do
+    case state.agents[id] do
+      %{
+        owner: ^owner,
+        envelope: %{"state" => "disconnected", "ts" => ^disconnected_at},
+        return_notice_deadline: deadline
+      } = entry ->
+        if state.now_ms.() < deadline and not stop_recorded?(entry) do
+          notice = {owner, deadline, Enum.take(targets, @max_return_notice_targets)}
+          {:reply, :ok, put_agent(state, id, %{entry | return_notice: notice})}
+        else
+          {:reply, :noop, state}
+        end
+
+      _ ->
+        {:reply, :noop, state}
+    end
+  end
+
+  def handle_call({:return_notice_allowed?, id, owner, peer}, _from, state) do
+    allowed =
+      case state.agents[id] do
+        %{owner: ^owner, envelope: %{"state" => live_state}} = entry
+        when live_state in @wrapper_live_states ->
+          not stop_recorded?(entry) and Map.has_key?(state.agents, peer)
+
+        _ ->
+          false
+      end
+
+    {:reply, allowed, state}
   end
 
   def handle_call({:overlay_delivery_policy, agent_id, view}, _from, state) do
@@ -1348,6 +1401,27 @@ defmodule KaoiroServer.AgentStates do
 
   defp preserve_owner_intents(%{owner: owner, disconnect_intents: intents}, owner), do: intents
   defp preserve_owner_intents(_existing, _owner), do: %{}
+
+  defp stop_recorded?(%{disconnect_intents: intents}),
+    do: Map.has_key?(intents, "operator") or Map.has_key?(intents, "runner")
+
+  defp put_result(
+         :with_return_notice,
+         %{
+           envelope: %{"type" => "state_change", "state" => state} = envelope,
+           owner: owner,
+           return_notice: {old_owner, deadline, targets}
+         } = entry,
+         clock
+       )
+       when is_pid(owner) and owner != old_owner and state in @wrapper_live_states do
+    notice = if clock.() < deadline, do: {DateTime.to_iso8601(DateTime.utc_now()), targets}
+    {{:ok, envelope, notice}, %{entry | return_notice: nil}}
+  end
+
+  defp put_result(:with_return_notice, entry, _clock), do: {{:ok, entry.envelope, nil}, entry}
+  defp put_result(:envelope, entry, _now), do: {{:ok, entry.envelope}, entry}
+  defp put_result(:ok, entry, _now), do: {:ok, entry}
 
   defp permission_mode_support(%{"type" => "state_change"} = envelope, _existing, _owner),
     do: PermissionModes.support(envelope["ext"])

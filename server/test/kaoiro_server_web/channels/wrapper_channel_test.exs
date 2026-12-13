@@ -4241,6 +4241,359 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       assert [{^stamp, ^delivered}] = projection[to_id]
     end
 
+    @tag :peer_return
+    test "a first live state follows an unexpected disconnect once, even across a flap" do
+      subject = "test.return-subject"
+      first_peer = "test.return-first"
+      other_peer = "test.return-other"
+      cid = "return-existing"
+      fresh = "return-fresh"
+      first = seed_known(first_peer)
+      other = seed_known(other_peer)
+      old = seed_known(subject)
+      sender = inter_envelope(first_peer, subject, cid: cid)
+      assert_reply push(first, "envelope", sender), :ok
+      assert_push "envelope", %{"payload" => %{"conversation_id" => ^cid}, "delivery_seq" => seq}
+      assert_reply push(old, "delivery_ack", %{"delivery_seq" => seq}), :ok
+
+      assert_reply push(
+                     first,
+                     "envelope",
+                     inter_envelope(first_peer, subject, cid: cid, turn: 2)
+                   ),
+                   :ok
+
+      assert_push "envelope", %{
+        "payload" => %{"conversation_id" => ^cid, "turn_number" => 2},
+        "delivery_seq" => pending
+      }
+
+      assert pending == seq + 1
+      Process.unlink(old.channel_pid)
+      :ok = close(old)
+      assert_return_terminal(first_peer, cid)
+
+      assert_reply push(other, "envelope", inter_envelope(other_peer, subject, cid: fresh)),
+                   :error,
+                   %{reason: "disconnected"}
+
+      assert ConversationStates.get(fresh) == nil
+
+      {reply, successor} =
+        join_wrapper_with_reply(subject, "default", %{
+          "delivery_generation" => "return-new-generation"
+        })
+
+      assert %{"delivery" => %{issued_seq: ^pending, acked_seq: ^pending}} = reply
+      refute_push "envelope", %{"payload" => %{"conversation_id" => ^cid, "turn_number" => 2}}
+
+      refute_receive %Phoenix.Socket.Broadcast{
+                       topic: "wrapper:" <> ^first_peer,
+                       event: "envelope",
+                       payload: %{"payload" => %{"body" => "The server observed " <> _}}
+                     },
+                     30
+
+      assert_reply push(successor, "envelope", envelope(subject, "idle")), :ok
+      assert_peer_return(first_peer, cid, subject)
+      assert_reply push(successor, "envelope", envelope(subject, "thinking")), :ok
+
+      assert_reply push(
+                     first,
+                     "envelope",
+                     inter_envelope(first_peer, subject, cid: cid, turn: 3)
+                   ),
+                   :ok
+
+      assert %{issued_seq: sent} = DeliveryStates.get(subject)
+      assert sent == pending + 1
+      Process.unlink(successor.channel_pid)
+      :ok = close(successor)
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^first_peer,
+        event: "envelope",
+        payload: %{"agent_id" => "server", "payload" => %{"error" => %{"code" => "disconnected"}}}
+      }
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^first_peer,
+        event: "envelope",
+        payload: %{"payload" => %{"body" => "The server observed " <> _}}
+      }
+
+      refute_received %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^other_peer,
+        event: "envelope"
+      }
+    end
+
+    @tag :peer_return
+    test "the old channel blocks a successor join until the terminal notice has been sent" do
+      subject = "test.return-ordered"
+      old = seed_known(subject)
+      [{peer, cid}] = return_targets(subject, 1)
+      Process.unlink(old.channel_pid)
+
+      with_held_return_ledger(fn ->
+        closing = Task.async(fn -> close(old) end)
+        assert wait_for_work_call(DeliveryStates, &match?({:issue_synthetic, ^peer, _}, &1))
+
+        params = Map.put(delivery_join_params("return-successor"), "persona_id", "default")
+
+        assert {:error, %{reason: "already_connected"}} =
+                 KaoiroServerWeb.WrapperSocket
+                 |> socket(nil, %{})
+                 |> subscribe_and_join(WrapperChannel, "wrapper:" <> subject, params)
+
+        :ok = :sys.resume(DeliveryStates)
+        assert :ok = Task.await(closing, TestTimeouts.durable_reply())
+      end)
+
+      assert_return_terminal(peer, cid)
+      seed_known(subject)
+      assert_peer_return(peer, cid, subject)
+    end
+
+    @tag :peer_return
+    test "return fan-out lets a different stop and a queued push proceed" do
+      subject = "test.return-isolation"
+      old = seed_known(subject)
+      targets = return_targets(subject, 2)
+      Process.unlink(old.channel_pid)
+      :ok = close(old)
+      for {peer, cid} <- targets, do: assert_return_terminal(peer, cid)
+      successor = join_wrapper(subject)
+
+      host = "return-stop-host"
+      other = host <> ".peer"
+      seed_known(other)
+      :ok = HostRegistry.register(host, %{policy: :accept_all, cwd_allowlist: []}, self())
+      fingerprint = Auth.socket_id("tok-operator")
+      Application.put_env(:kaoiro_server, :client_tokens, "tok-operator:operator")
+      on_exit(fn -> Application.delete_env(:kaoiro_server, :client_tokens) end)
+      @endpoint.subscribe("runner:" <> host)
+
+      {:ok, _, operator} =
+        KaoiroServerWeb.ClientSocket
+        |> socket(nil, %{
+          role: :operator,
+          credential: {:token_fingerprint, fingerprint},
+          socket_id: fingerprint
+        })
+        |> subscribe_and_join(KaoiroServerWeb.AgentsChannel, "agents:lobby")
+
+      with_held_return_ledger(fn ->
+        assert_reply push(successor, "envelope", envelope(subject, "idle")), :ok
+        assert_held_return(subject)
+        active = Task.async(fn -> PlannedDisconnects.active?(other) end)
+        assert {:ok, false} = Task.yield(active, TestTimeouts.store_step())
+        assert_reply push(operator, "stop", %{"host_id" => host, "agent_id" => other}), :ok
+        assert_broadcast "stop", %{"agent_id" => ^other}
+
+        ref =
+          push(successor, "status_line_set", %{
+            "version" => "0",
+            "text" => "queued behind first target"
+          })
+
+        :ok = :sys.resume(DeliveryStates)
+
+        first = next_peer_return(subject)
+
+        receive do
+          %Phoenix.Socket.Reply{ref: ^ref, status: :ok} ->
+            :ok
+
+          %Phoenix.Socket.Broadcast{
+            topic: "wrapper:" <> _,
+            event: "envelope",
+            payload: %{
+              "agent_id" => "server",
+              "payload" => %{"body" => "The server observed " <> _}
+            }
+          } ->
+            flunk("second target overtook the already queued push")
+        after
+          TestTimeouts.out_of_band() -> flunk("expected the queued push reply")
+        end
+
+        second = next_peer_return(subject)
+        assert Enum.sort([first, second]) == Enum.sort(targets)
+      end)
+    end
+
+    @tag :peer_return
+    test "a recreated conversation cannot receive the original conversation's return" do
+      subject = "test.return-recreated"
+      old = seed_known(subject)
+      [kept = {peer, cid}, {replaced, replaced_cid}] = return_targets(subject, 2)
+      Process.unlink(old.channel_pid)
+      :ok = close(old)
+      assert_return_terminal(peer, cid)
+      assert_return_terminal(replaced, replaced_cid)
+      assert %{entry_ref: prior} = ConversationStates.get(replaced_cid)
+      assert {:ok, _} = ConversationStates.close_by_operator(replaced_cid)
+
+      :sys.replace_state(ConversationStates, fn state ->
+        expired = state.clock.() - state.limits.tombstone_ttl_ms - 1
+        put_in(state, [:conversations, replaced_cid, :closed_at], expired)
+      end)
+
+      send(Process.whereis(ConversationStates), :gc)
+      assert ConversationStates.get(replaced_cid) == nil
+
+      assert :ok =
+               ConversationStates.record_message(
+                 replaced_cid,
+                 subject,
+                 replaced,
+                 "new",
+                 1,
+                 false,
+                 true
+               )
+
+      assert %{entry_ref: next} = ConversationStates.get(replaced_cid)
+      refute prior == next
+      seed_known(subject)
+      assert next_peer_return(subject) == kept
+
+      refute_receive %Phoenix.Socket.Broadcast{
+                       topic: "wrapper:" <> ^replaced,
+                       event: "envelope",
+                       payload: %{
+                         "agent_id" => "server",
+                         "payload" => %{"body" => "The server observed " <> _}
+                       }
+                     },
+                     TestTimeouts.out_of_band()
+    end
+
+    for reason <- [:stop, :revoke] do
+      @tag :peer_return
+      test "a #{reason} after taking the batch suppresses its remaining return target" do
+        reason = unquote(reason)
+        subject = "test.return-#{reason}"
+        old = seed_known(subject)
+        targets = return_targets(subject, 2)
+        Process.unlink(old.channel_pid)
+        :ok = close(old)
+        for {peer, cid} <- targets, do: assert_return_terminal(peer, cid)
+        successor = join_wrapper(subject)
+        on_exit(fn -> TokenDenylist.restore(subject) end)
+
+        with_held_return_ledger(fn ->
+          assert_reply push(successor, "envelope", envelope(subject, "idle")), :ok
+          assert_held_return(subject)
+          assert :ok = stop_or_revoke_return(subject, reason)
+
+          :ok = :sys.resume(DeliveryStates)
+          assert next_peer_return(subject) in targets
+
+          refute_receive %Phoenix.Socket.Broadcast{
+                           event: "envelope",
+                           payload: %{
+                             "agent_id" => "server",
+                             "payload" => %{"body" => "The server observed " <> _}
+                           }
+                         },
+                         TestTimeouts.out_of_band()
+        end)
+      end
+    end
+
+    defp return_targets(subject, count) do
+      for index <- 1..count do
+        peer = "#{subject}-peer-#{index}"
+        cid = "#{subject}-cid-#{index}"
+        seed_known(peer)
+
+        assert :ok =
+                 ConversationStates.record_message(cid, subject, peer, "hello", 1, false, true)
+
+        {peer, cid}
+      end
+    end
+
+    defp stop_or_revoke_return(subject, :stop),
+      do: AgentStates.record_disconnect_intent(subject, "operator", "stop")
+
+    defp stop_or_revoke_return(subject, :revoke), do: TokenDenylist.revoke(subject)
+
+    defp assert_held_return(subject) do
+      assert wait_for_work_call(
+               DeliveryStates,
+               &match?({:issue_synthetic, _, %{kind: "reconnected", subject: ^subject}}, &1)
+             )
+    end
+
+    defp with_held_return_ledger(fun) do
+      :ok = :sys.suspend(DeliveryStates)
+
+      try do
+        fun.()
+      after
+        :sys.resume(DeliveryStates)
+      end
+    end
+
+    defp assert_return_terminal(peer, cid) do
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: "wrapper:" <> ^peer,
+                       event: "envelope",
+                       payload: %{
+                         "agent_id" => "server",
+                         "payload" => %{
+                           "conversation_id" => ^cid,
+                           "error" => %{"code" => "disconnected"}
+                         }
+                       }
+                     },
+                     TestTimeouts.out_of_band()
+    end
+
+    defp assert_peer_return(peer, cid, subject) do
+      prefix = "The server observed peer #{subject} return at "
+
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: "wrapper:" <> ^peer,
+                       event: "envelope",
+                       payload: %{
+                         "agent_id" => "server",
+                         "ts" => ts,
+                         "payload" =>
+                           %{
+                             "conversation_id" => ^cid,
+                             "kind" => "inform",
+                             "body" => body
+                           } = payload
+                       }
+                     },
+                     TestTimeouts.out_of_band()
+
+      assert String.starts_with?(body, prefix <> ts)
+      refute Map.has_key?(payload, "error")
+    end
+
+    defp next_peer_return(subject) do
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: "wrapper:" <> peer,
+                       event: "envelope",
+                       payload: %{
+                         "agent_id" => "server",
+                         "payload" => %{
+                           "conversation_id" => cid,
+                           "body" => "The server observed " <> _ = body
+                         }
+                       }
+                     },
+                     TestTimeouts.out_of_band()
+
+      assert String.starts_with?(body, "The server observed peer #{subject} return at ")
+      {peer, cid}
+    end
+
     test "planned 切断はreconnecting、matching join はreconnected、次の予告なし切断はdisconnected" do
       agent_id = "test.planned-cycle"
       peer_id = "test.planned-cycle-peer"
@@ -5421,51 +5774,85 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       on_exit(fn -> DeliveryStates.delete(to_id) end)
     end
 
-    test "lost reachability notices are regenerated from current state and closure from tombstones" do
+    @tag :peer_return
+    test "lost reachability notices are generic while closure uses the tombstone" do
       to_id = "test.regenerated-recipient"
       subject = "test.regenerated-subject"
-
-      recipient =
-        join_wrapper(to_id, "default", %{
-          "inter_agent_delivery_ack" => "dispatch-v1",
-          "delivery_generation" => "regenerate",
-          "delivery_resync" => "skip-v1"
-        })
-
+      recipient = join_wrapper(to_id, "default", %{"delivery_generation" => "regenerate"})
       assert_reply push(recipient, "envelope", envelope(to_id, "idle")), :ok
-      subject_socket = seed_known(subject)
+      seed_known(subject)
+      assert :ok = PlannedDisconnects.begin(subject, "loss-planned", :restart)
       topic = "wrapper:" <> to_id
       @endpoint.subscribe(topic)
       cid = "regenerate-#{System.unique_integer([:positive])}"
       assert :ok = ConversationStates.record_message(cid, subject, to_id, "hello", 1, false, true)
 
-      Process.unlink(subject_socket.channel_pid)
-      :ok = close(subject_socket)
-      assert %{issued_seq: 1} = DeliveryStates.get(to_id)
-      seed_known(subject)
+      request = %{"version" => "0", "generation" => "regenerate"}
 
-      request = %{
-        "version" => "0",
-        "generation" => "regenerate",
-        "request_id" => "regenerate-1",
-        "cutoff" => 1,
-        "missing_ranges" => [[1, 1]]
-      }
+      retire = fn kind, attempt ->
+        seq = DeliveryStates.get(to_id).issued_seq
 
-      assert_reply push(recipient, "delivery_resync", request), :ok
-      KaoiroServerWeb.DeliveryLossDispatcher.flush()
+        resync =
+          Map.merge(request, %{
+            "request_id" => "loss-#{kind}-#{attempt}",
+            "cutoff" => seq,
+            "missing_ranges" => [[seq, seq]]
+          })
 
-      assert_receive %Phoenix.Socket.Broadcast{
-        topic: ^topic,
-        event: "envelope",
-        payload: %{
-          "payload" => %{"conversation_id" => ^cid, "body" => body, "loss_id" => _} = payload
+        assert_reply push(recipient, "delivery_resync", resync), :ok
+        KaoiroServerWeb.DeliveryLossDispatcher.flush()
+
+        assert_receive %Phoenix.Socket.Broadcast{
+                         topic: ^topic,
+                         event: "envelope",
+                         payload: %{
+                           "payload" => %{
+                             "conversation_id" => ^cid,
+                             "to" => ^to_id,
+                             "loss_id" => loss_id,
+                             "error" => %{
+                               "code" => "delivery_lost",
+                               "synthetic" => true,
+                               "kind" => ^kind
+                             }
+                           }
+                         }
+                       },
+                       TestTimeouts.out_of_band()
+
+        loss_id
+      end
+
+      for kind <- ~w(reconnecting reconnected disconnected) do
+        payload = %{
+          "to" => to_id,
+          "conversation_id" => cid,
+          "turn_number" => 0,
+          "kind" => "inform",
+          "body" => kind,
+          "meta" => %{"done" => false, "propose_next" => ""},
+          "owner" => %{"kind" => "user", "id" => "system"}
         }
-      }
 
-      assert body =~ "reconnected"
-      refute Map.has_key?(payload, "error")
-      assert_reply push(recipient, "delivery_ack", %{"delivery_seq" => 2}), :ok
+        wire = KaoiroServerWeb.SynthEnvelope.build(payload, "2026-12-13T00:00:00Z")
+
+        :ok =
+          KaoiroServerWeb.SynthEnvelope.deliver(to_id, wire, %{
+            synthetic: true,
+            kind: kind,
+            subject: subject,
+            conversation_id: cid
+          })
+
+        loss_id = retire.(kind, 1)
+        if kind == "reconnected", do: assert(retire.(kind, 2) == loss_id)
+
+        assert_reply push(recipient, "delivery_ack", %{
+                       "delivery_seq" => DeliveryStates.get(to_id).issued_seq
+                     }),
+                     :ok
+      end
+
       {:ok, participants} = ConversationStates.close_by_operator(cid)
 
       KaoiroServerWeb.SynthEnvelope.deliver_conversation_closed(
@@ -5476,12 +5863,12 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       seq = DeliveryStates.get(to_id).issued_seq
 
-      request = %{
-        request
-        | "request_id" => "regenerate-closed",
+      request =
+        Map.merge(request, %{
+          "request_id" => "regenerate-closed",
           "cutoff" => seq,
           "missing_ranges" => [[seq, seq]]
-      }
+        })
 
       assert_reply push(recipient, "delivery_resync", request), :ok
       KaoiroServerWeb.DeliveryLossDispatcher.flush()

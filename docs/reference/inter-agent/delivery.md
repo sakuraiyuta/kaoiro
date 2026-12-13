@@ -143,11 +143,12 @@ deduplicate against the latest 10,000 distinct loss IDs in FIFO order within
 one wrapper process. Duplicate arrivals do not refresh that order. An older,
 evicted loss ID is treated as a new notification if it arrives again.
 
-Synthetic losses are never reported back to a sender. Reachability notices are
-regenerated from current connection/planned-restart state, and conversation
-closure notices from current tombstones. When that state is unavailable or the
-notice cannot be regenerated, the recipient receives a `delivery_lost` error
-with `synthetic: true`, its original kind and loss ID. Recovery notices retain
+Synthetic losses are never reported back to a sender. A lost reachability
+notice (`reconnecting`, `reconnected` or `disconnected`) produces a generic
+`delivery_lost` for its original recipient, who should confirm current peer
+or conversation state. Conversation closure notices can be regenerated from
+current tombstones. The fallback carries `synthetic: true`, its original
+kind and loss ID. Recovery notices retain
 their original loss ID if lost again; they do not create notification loops.
 Server-generated notices, including `delivery_lost` and `work_notice`, bypass
 intent admission, carry no `delivery_authority`, and consume no early quota.
@@ -186,9 +187,8 @@ The server's notice for a retired ordinary peer delivery goes to that
 delivery's sender: one `inform` with turn number 0 and error code
 `interrupted` per newly retired delivery that still has a retained descriptor,
 sent by a one-second flush while the sender is connected. It makes no promise
-of immediate arrival. A retired synthetic server notice (a reconnect or
-conversation-closed notice) is regenerated for its own recipient instead and
-does not notify a sender.
+of immediate arrival. A retired synthetic server notice produces a recovery
+notice for its own recipient under the rules above.
 
 A terminal intentional disconnect (`operator`, `runner`, or `agent_self`) also
 retires every unresolved sequence of the channel's exact owner and generation.

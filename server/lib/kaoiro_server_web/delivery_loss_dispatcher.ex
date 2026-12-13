@@ -7,8 +7,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
     AgentStates,
     ConversationStates,
     DeliveryStates,
-    IngressOrder,
-    PlannedDisconnects
+    IngressOrder
   }
 
   alias KaoiroServerWeb.SynthEnvelope
@@ -20,7 +19,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   # restarted; such a tick is skipped and retried a second later instead.
   # Anything else (a timeout, a name outside this list, a non-call exit, an
   # exception) still terminates the dispatcher.
-  @stores [AgentStates, ConversationStates, DeliveryStates, IngressOrder, PlannedDisconnects]
+  @stores [AgentStates, ConversationStates, DeliveryStates, IngressOrder]
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -70,29 +69,6 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
         DeliveryStates.complete_loss(loss.id, loss.revision)
       end
     end)
-  end
-
-  defp regenerate(
-         %{descriptor: %{synthetic: true, kind: kind, subject: subject}} = loss,
-         recipient
-       )
-       when kind in ["reconnecting", "reconnected", "disconnected"] do
-    current =
-      cond do
-        PlannedDisconnects.get(subject) != nil -> "reconnecting"
-        AgentStates.connected?(subject) -> "reconnected"
-        true -> "disconnected"
-      end
-
-    message = "peer #{subject} is #{current} (delivery recovery)"
-    payload = base(recipient, loss, message)
-
-    payload =
-      if current == "reconnected",
-        do: payload,
-        else: Map.put(payload, "error", %{"code" => current, "message" => message})
-
-    {payload, %{loss.descriptor | kind: current}}
   end
 
   defp regenerate(

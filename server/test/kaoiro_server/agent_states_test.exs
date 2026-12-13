@@ -2,7 +2,139 @@ defmodule KaoiroServer.AgentStatesTest do
   use ExUnit.Case, async: true
 
   alias KaoiroServer.AgentStates
+  alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.TransportLimits
+
+  describe "unexpected disconnect return notices" do
+    @describetag :peer_return
+    setup do
+      clock = start_supervised!({Agent, fn -> 0 end})
+
+      store =
+        start_supervised!(
+          {AgentStates, name: :return_notice_test_store, now_ms: fn -> Agent.get(clock, & &1) end}
+        )
+
+      %{store: store, clock: clock}
+    end
+
+    test "only eligible terminal attributions qualify" do
+      for {origin, reason, expected} <- [
+            {"agent_self", "stop", true},
+            {"agent_self", "crash", true},
+            {"unplanned", "socket_lost", true},
+            {"operator", "stop", false},
+            {"runner", "stop", false},
+            {"agent_self", "quota_exhausted", false},
+            {"unplanned", "crash", false}
+          ] do
+        assert DisconnectAttribution.return_notice?(%{"origin" => origin, "reason" => reason}) ==
+                 expected
+      end
+
+      refute DisconnectAttribution.return_notice?(nil)
+    end
+
+    test "takes at most 50 targets once on the successor's live state before cutoff", ctx do
+      targets = for n <- 1..51, do: {"cid-#{n}", make_ref(), "a.peer"}
+      assert :ok = stage_return(ctx.store, "a.on-time", targets)
+      assert :ok = stage_return(ctx.store, "a.expired", targets)
+
+      assert {:ok, _, nil} = live_return(ctx.store, "a.on-time", self())
+
+      other = start_supervised!({Agent, fn -> :successor end}, id: :return_successor)
+      assert {:ok, _, nil} = live_return(ctx.store, "a.on-time", other, "disconnected")
+      assert {:ok, _, nil} = live_return(ctx.store, "a.on-time", other, "idle", "event")
+      Agent.update(ctx.clock, fn _ -> 59_999 end)
+
+      assert {:ok, _, {observed_at, taken}} = live_return(ctx.store, "a.on-time", other)
+      assert {:ok, _, 0} = DateTime.from_iso8601(observed_at)
+      assert taken == Enum.take(targets, 50)
+      assert {:ok, _, nil} = live_return(ctx.store, "a.on-time", other)
+
+      Agent.update(ctx.clock, fn _ -> 60_000 end)
+      assert {:ok, _, nil} = live_return(ctx.store, "a.expired", other)
+      assert {:ok, _, nil} = live_return(ctx.store, "a.expired", other)
+    end
+
+    test "stop intent and purge veto or discard a return notice", %{store: store} do
+      targets = [{"cid", make_ref(), "a.peer"}]
+      successor = start_supervised!({Agent, fn -> :successor end}, id: :fence_successor)
+
+      for {id, action, expected} <- [
+            {"a.control", :none, targets},
+            {"a.stop-before", :stop_before, []},
+            {"a.stop-after", :stop_after, []},
+            {"a.purge-before", :purge_before, []},
+            {"a.purge-after", :purge_after, []}
+          ] do
+        ts = adopt_return_disconnect(store, id)
+
+        if action == :stop_before,
+          do:
+            assert(
+              :ok = AgentStates.record_disconnect_intent(id, "operator", "stop", server: store)
+            )
+
+        if action == :purge_before, do: assert(:ok = AgentStates.delete(id, server: store))
+
+        stage = AgentStates.stage_return_notice(id, self(), ts, targets, store)
+        assert stage == if(action in [:stop_before, :purge_before], do: :noop, else: :ok)
+
+        if action == :stop_after,
+          do:
+            assert(
+              :ok = AgentStates.record_disconnect_intent(id, "runner", "stop", server: store)
+            )
+
+        if action == :purge_after, do: assert(:ok = AgentStates.delete(id, server: store))
+        assert {:ok, _, notice} = live_return(store, id, successor)
+        assert if(notice, do: elem(notice, 1), else: []) == expected
+      end
+    end
+
+    test "return dispatch needs the current live owner and a retained recipient", %{store: store} do
+      owner = self()
+      assert :ok = AgentStates.put(envelope("a.subject"), server: store, owner: owner)
+      refute AgentStates.return_notice_allowed?("a.subject", owner, "a.peer", store)
+
+      adopt_return_disconnect(store, "a.peer")
+      assert AgentStates.return_notice_allowed?("a.subject", owner, "a.peer", store)
+
+      other = start_supervised!({Agent, fn -> :other end}, id: :other_return_owner)
+      refute AgentStates.return_notice_allowed?("a.subject", other, "a.peer", store)
+
+      adopt_return_disconnect(store, "a.subject")
+      refute AgentStates.return_notice_allowed?("a.subject", owner, "a.peer", store)
+    end
+  end
+
+  defp adopt_return_disconnect(store, id) do
+    ts = "2026-12-13T00:00:00Z"
+    :ok = AgentStates.put(envelope(id), server: store, owner: self())
+    {:ok, _} = AgentStates.disconnect(id, self(), ts, server: store)
+    ts
+  end
+
+  defp stage_return(store, id, targets),
+    do:
+      AgentStates.stage_return_notice(
+        id,
+        self(),
+        adopt_return_disconnect(store, id),
+        targets,
+        store
+      )
+
+  defp live_return(store, id, owner, state \\ "idle", type \\ "state_change") do
+    AgentStates.put_with_delivery_policy(
+      envelope(id, %{"type" => type, "state" => state}),
+      nil,
+      server: store,
+      owner: owner,
+      take_return_notice: true
+    )
+  end
 
   test "policy-aware store uses the initial seed and ignores wrapper policy" do
     store = start_supervised!({AgentStates, name: :agent_states_policy_seed_test})

@@ -334,6 +334,16 @@ defmodule KaoiroServerWeb.WrapperChannel do
     {:noreply, socket}
   end
 
+  def handle_info({:peer_return_notices, {ts, [target | rest]}}, socket) do
+    if PeerConnectivity.deliver_return_notice(socket.assigns.agent_id, ts, target) == :ok and
+         rest != [] do
+      # Give pushes already in this channel's mailbox a turn between recipients.
+      send(self(), {:peer_return_notices, {ts, rest}})
+    end
+
+    {:noreply, socket}
+  end
+
   defp push_delivery_policy(socket) do
     id = socket.assigns.agent_id
     state = KaoiroServer.DeliveryPolicyAdmission.refresh(id)
@@ -1666,12 +1676,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp store_and_broadcast(envelope, agent_id, received_at, socket) do
     stored =
       case store(envelope, socket) do
-        :ok -> {:ok, envelope}
+        :ok -> {:ok, envelope, nil}
         result -> result
       end
 
     case stored do
-      {:ok, envelope} ->
+      {:ok, envelope, return_notice} ->
         # G1: record only after validate / preflight / store have all
         # accepted the envelope. In particular an orphan reply must not
         # consume an AgentActivity entry merely because it reached the
@@ -1684,6 +1694,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
         # subscriber MUST apply the same role gate (#27,
         # docs/reference/security/enforcement-boundaries.md).
         KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "envelope", envelope)
+
+        if return_notice do
+          send(self(), {:peer_return_notices, return_notice})
+        end
+
         {:reply, :ok, socket}
 
       :noop ->
@@ -1916,7 +1931,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # pending, delivery policy) as the next join snapshot (issue 503).
   defp store(envelope, socket) do
     AgentStates.put_with_delivery_policy(envelope, socket.assigns[:delivery_policy_view],
-      owner: self()
+      owner: self(),
+      take_return_notice: true
     )
   end
 

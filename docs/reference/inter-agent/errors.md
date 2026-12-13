@@ -74,7 +74,7 @@ the guidance line.
 | source | trigger | path |
 |---|---|---|
 | peer wrapper | A turn with unanswered ordinary peer input fails or is discarded before execution | Send through ServerLink to the conversation origin as a normal `inter_agent_message`, without invoking the model or broker. |
-| server | wrapper channel terminated | Synthesize `code=reconnecting` for a planned cycle or `code=disconnected` otherwise. A terminal notice repeats the validated `origin` / `reason`, then pushes to every other participant in each conversation of that wrapper. |
+| server | wrapper channel terminated | Synthesize `code=reconnecting` for a planned cycle or `code=disconnected` otherwise. A terminal notice repeats the validated `origin` / `reason` when available and goes to the bounded set described below. |
 | server (preflight) | `envelope` send addressed to a `to` that is known but unexpectedly disconnected, with no active planned intent | Reject the `envelope` push itself with `reason=disconnected` and optional `disconnect {origin, reason}` before `ConversationStates.record_message` (issue #257) — without this, the disconnect that would ever trigger the notice above already fired (or never will while `to` stays down), so no notice follows and the send would silently drop. The sending wrapper maps the synchronous reject to the same structured `peer_error.code=disconnected` as the async notice. |
 | receiver wrapper | AC9 discarded a stale/duplicate turn (issue #212 defect 3) | Send directly through ServerLink to the discarded envelope's sender, except when that envelope is itself an error notice or the conversation is already closed (next section). |
 
@@ -195,11 +195,35 @@ The wrapper normalizes the tool result to
 escalates until `reconnected`. Momentary delivery gaps outside the planned
 window are issue #257.
 
-Every state-machine exit (matching join, failure, timeout, operator stop,
+Every planned state-machine exit (matching join, failure, timeout, operator stop,
 disconnected-agent purge, or setup failure before runner relay) passes the same
 target union to either `reconnected` or terminal `disconnected`. The existing
 ordinary-claim rule—do not notify the same conversation again until it speaks—
 remains; delivery gaps outside the planned window are out of scope.
+
+### Return after an ordinary terminal disconnect
+
+For an owner-checked terminal disconnect attributed to `agent_self/stop`,
+`agent_self/crash`, or `unplanned/socket_lost`, the server can follow up with
+one error-free `inform` per eligible recipient. It considers only the first
+50 conversation/peer pairs that it notified with `disconnected` for that
+outage, and checks that the original conversation is still open with both
+participants. The terminal notice still carries the existing escalation
+guidance. A send rejected while the peer is down adds no follow-up target.
+
+A replacement wrapper must report its first accepted live state less than
+60 seconds after the server adopted the disconnect. The server sends the
+time it observed that state in the follow-up. Treat this as a past event
+and check current peer state before retrying a send known to be rejected.
+The existing planned join path still matches the lifecycle token. An
+ordinary return needs no transition token.
+
+Follow-ups are best effort. A server restart clears pending follow-ups.
+Stops, deletion, or revocation before the relevant check can suppress them.
+Delivery can race a later stop or conversation close. The ordinary
+disconnect mark remains until the returning peer speaks in that
+conversation. If it drops again before speaking, its return can be the last
+notice the sender sees.
 
 ### Receiver handling
 
