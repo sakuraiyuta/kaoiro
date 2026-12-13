@@ -164,15 +164,17 @@ cgroup. Under systemd's default (`stop`), one kernel OOM kill of any of them
 would stop the whole unit and every agent on the host.
 
 What the operator sees when the kernel OOM killer kills one process inside
-the unit. The systemd reaction in each row was measured with stand-in
-processes ([evidence](../evidence/deployment/runner-oom-policy.md)). What a
-wrapper or an engine does after the kill follows the runner code and was not
-measured with real engines.
+the unit. The systemd reaction was measured with stand-in processes for
+three victims: a tool command, a wrapper, and the runner
+([evidence](../evidence/deployment/runner-oom-policy.md)). The engine CLI row
+is inferred from those measurements, not measured. What a wrapper or an
+engine does after the kill follows the runner code and was not measured with
+real engines.
 
 | Process killed | Result |
 |---|---|
 | An agent tool command | Only that process ends. The runner and every other agent keep running. The unit journal shows `A process of this unit has been killed by the OOM killer.` and no unit failure. How each engine reports the failed command was not measured. |
-| An engine CLI | systemd keeps the unit and every other agent running. What that agent's wrapper does next was not analysed. The CLI's tool descendants can remain (see the known limit). |
+| An engine CLI | Inferred, not measured: systemd keeps the unit and every other agent running, as it did for the measured tool and wrapper kills. What that agent's wrapper does next was not analysed. The CLI's tool descendants can remain (see the known limit). |
 | A wrapper | Every other agent keeps running. The runner relaunches the killed wrapper only when three conditions hold: recovery is allowed, the restart budget is not used up, and the launch succeeds. Otherwise that agent stays down ([wrapper-exit session recovery](../reference/protocol/runner-control.md#wrapper-exit-session-recovery)). |
 | The runner's own process | Unchanged: the unit fails, every wrapper stops, and `Restart=on-failure` restarts the runner. The agents stay down until they are restored. |
 

@@ -56,29 +56,38 @@ were changed.
 
 | Probe | `Finished with result` | Lines |
 |---|---|---|
-| guard check (expects 100 MiB) | `exit-code` | `limit check failed: memory.max=201326592 memory.swap.max=0 (expected 104857600 and 0); not allocating`; no OOM killer line |
 | `continue` (read from the shipped template), tool | `success` | `tool exited 137`, `sibling exit 0` |
 | `continue`, wrapper | `success` | `wrapper exited 137`, `orphan exit 0`, `sibling exit 0` |
 | `continue`, runner | `signal` | no `sibling exit 0` |
 | `stop`, tool | `oom-kill` | no `tool exited`, no `sibling exit 0` |
 
-Every probe except the guard check logged the unit's
+Every probe logged the unit's
 `A process of this unit has been killed by the OOM killer.` line. No probe
-printed `eat: not killed`.
+printed `limit check failed` or `eat: not killed`.
 
-Stops before any unit is created (negative controls, the same block):
+## Implementation checks of the procedure (2026-12-14)
 
-- With `TMPDIR` pointing at a missing directory, `mktemp` failed and the
-  block exited 1.
-- With the headroom threshold raised in a copy, the block printed
-  `less than 2 GiB of memory available; not running` and exited 1.
-- Outside a checkout, `sed` reported the missing template, and the block
-  printed `no OOMPolicy line in the template` and exited 1.
+These checks are not part of the published block. They used the same block
+and its `body.sh`. Unless noted, they also used the same unit limits
+(`MemoryMax=192M`, `MemorySwapMax=0`, `RuntimeMaxSec=60`).
 
-Bound of one allocation: the procedure's `eat` loop, with the 192 MiB
-expectation, was run in a unit capped at `MemoryMax=1G` and `MemorySwapMax=0`.
-It was not killed and stopped by itself at a 256 MiB string. The process peak
-was `VmHWM: 658952 kB`.
+- **Limit check refuses before allocating.** `body.sh` was run alone in a
+  unit with an expected limit of 100 MiB. It printed
+  `limit check failed: memory.max=201326592 memory.swap.max=0 (expected 104857600 and 0); not allocating`,
+  and the unit finished with `exit-code` (status 2) after 5 ms. The unit
+  logged no OOM killer line.
+- **The block stops before any unit is created**, with exit 1, in each of
+  three cases:
+  - With `TMPDIR` pointing at a missing directory, `mktemp` failed.
+  - With the headroom threshold raised in a copy, the block printed
+    `less than 2 GiB of memory available; not running`.
+  - Outside a checkout, `sed` reported the missing template, and the block
+    printed `no OOMPolicy line in the template`.
+- **Bound of one allocation.** This is the one exception to the limits
+  above. The procedure's `eat` loop, with the 192 MiB expectation, was run
+  in a unit capped at `MemoryMax=1G` and `MemorySwapMax=0`. It was not killed
+  and stopped by itself at a 256 MiB string. The process peak was
+  `VmHWM: 658952 kB`.
 
 ## Limits
 
