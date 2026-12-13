@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-13
 related: [deployment]
 ---
 
@@ -154,6 +154,47 @@ sudo loginctl enable-linger "$USER"   # Enable boot start without login
   connections are not evidence of the `Restart=on-failure` /
   `RestartPreventExitStatus=78` policy firing. Observation and its limits:
   [runner user-systemd instance without linger](../evidence/deployment/runner-user-systemd-linger.md).
+
+#### Out-of-memory kills
+
+The unit sets `OOMPolicy=continue` (systemd 243 or later;
+[issue #1571](https://github.com/sakuraiyuta/kaoiro/issues/1571)). Every
+wrapper, engine CLI and agent tool command runs inside the runner unit's
+cgroup. Under systemd's default (`stop`), one kernel OOM kill of any of them
+would stop the whole unit and every agent on the host.
+
+What the operator sees when the kernel OOM killer acts inside the unit:
+
+| Process killed | Result |
+|---|---|
+| An agent tool command, or another descendant of a wrapper | Only that process ends. The agent sees its command fail; the runner and every other agent keep running. The unit journal shows `A process of this unit has been killed by the OOM killer.` and no unit failure. |
+| A wrapper | That wrapper exits and the runner relaunches it under the crash-restart rules ([wrapper-exit session recovery](../reference/protocol/runner-control.md#wrapper-exit-session-recovery)). Every other agent keeps running. |
+| The runner's own process | Unchanged: the unit fails, every wrapper stops, and `Restart=on-failure` restarts the runner. The agents stay down until they are restored. |
+
+**Known limit: a killed wrapper's descendants are not stopped.** When the
+kernel kills a wrapper, its engine CLI and the tools that engine is running
+are not terminated, while the runner relaunches the agent at once, possibly
+on the same session. The old processes can then overlap the new wrapper: they
+can keep using memory and keep writing to the same working tree, and the
+relaunch can refuse recovery and leave that agent down. Whether the same
+session can run twice was not measured. Under `stop` the unit stop removed
+these processes along with every agent. The same can happen when the engine
+CLI itself is killed: its tool descendants can remain.
+
+`OOMPolicy` does not limit memory. A runaway process still drives the host
+into memory pressure before the kernel kills it; host-level memory
+protection is tracked in
+[issue #1574](https://github.com/sakuraiyuta/kaoiro/issues/1574).
+
+A runner update does not rewrite an installed unit, so a host installed from
+an older template keeps `stop` until its unit is replaced. Applying unit
+template changes on existing hosts is tracked in
+[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573). To see what
+a host runs: `systemctl --user show -p OOMPolicy --value kaoiro-runner`.
+
+Measurements: [runner OOM policy](../evidence/deployment/runner-oom-policy.md).
+Re-check procedure:
+[OOM policy](runner-service-verification.md#oom-policy).
 
 ### macOS (launchd LaunchAgent)
 

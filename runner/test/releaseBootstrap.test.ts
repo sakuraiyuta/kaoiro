@@ -348,6 +348,9 @@ await import("./cli.js");
       const content = readFileSync(unitPath, "utf8");
       expect(content).toContain(`ExecStart="${root}/current/deploy/kaoiro-runner-launch.sh"`);
       expect(content).not.toContain("@@DEPLOY_DIR@@");
+      // issue #1571: one OOM kill in the unit must not stop every wrapper.
+      const service = content.split(/^(?=\[)/m).find((s) => s.startsWith("[Service]"));
+      expect(service).toMatch(/^OOMPolicy=continue$/m);
     });
   });
 
