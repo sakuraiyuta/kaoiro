@@ -163,34 +163,44 @@ wrapper, engine CLI and agent tool command runs inside the runner unit's
 cgroup. Under systemd's default (`stop`), one kernel OOM kill of any of them
 would stop the whole unit and every agent on the host.
 
-What the operator sees when the kernel OOM killer acts inside the unit:
+What the operator sees when the kernel OOM killer kills one process inside
+the unit. The systemd reaction in each row was measured with stand-in
+processes ([evidence](../evidence/deployment/runner-oom-policy.md)). What a
+wrapper or an engine does after the kill follows the runner code and was not
+measured with real engines.
 
 | Process killed | Result |
 |---|---|
-| An agent tool command, or another descendant of a wrapper | Only that process ends. The agent sees its command fail; the runner and every other agent keep running. The unit journal shows `A process of this unit has been killed by the OOM killer.` and no unit failure. |
-| A wrapper | That wrapper exits and the runner relaunches it under the crash-restart rules ([wrapper-exit session recovery](../reference/protocol/runner-control.md#wrapper-exit-session-recovery)). Every other agent keeps running. |
+| An agent tool command | Only that process ends. The runner and every other agent keep running. The unit journal shows `A process of this unit has been killed by the OOM killer.` and no unit failure. How each engine reports the failed command was not measured. |
+| An engine CLI | systemd keeps the unit and every other agent running. What that agent's wrapper does next was not analysed. The CLI's tool descendants can remain (see the known limit). |
+| A wrapper | Every other agent keeps running. The runner relaunches the killed wrapper only when three conditions hold: recovery is allowed, the restart budget is not used up, and the launch succeeds. Otherwise that agent stays down ([wrapper-exit session recovery](../reference/protocol/runner-control.md#wrapper-exit-session-recovery)). |
 | The runner's own process | Unchanged: the unit fails, every wrapper stops, and `Restart=on-failure` restarts the runner. The agents stay down until they are restored. |
 
 **Known limit: a killed wrapper's descendants are not stopped.** When the
 kernel kills a wrapper, its engine CLI and the tools that engine is running
-are not terminated, while the runner relaunches the agent at once, possibly
-on the same session. The old processes can then overlap the new wrapper: they
-can keep using memory and keep writing to the same working tree, and the
-relaunch can refuse recovery and leave that agent down. Whether the same
-session can run twice was not measured. Under `stop` the unit stop removed
-these processes along with every agent. The same can happen when the engine
-CLI itself is killed: its tool descendants can remain.
+are not terminated. If the runner relaunches the agent, it does so at once,
+possibly on the same session, so the old processes can overlap the new
+wrapper:
+
+- they can keep using memory;
+- they can keep writing to the same working tree;
+- the relaunch can refuse recovery and leave that agent down.
+
+Whether the same session can run twice was not measured. Under `stop`, the
+unit stop removed these processes along with every agent. When the engine CLI
+itself is killed, its tool descendants can remain in the same way.
 
 `OOMPolicy` does not limit memory. A runaway process still drives the host
-into memory pressure before the kernel kills it; host-level memory
+into memory pressure before the kernel kills it. Host-level memory
 protection is tracked in
 [issue #1574](https://github.com/sakuraiyuta/kaoiro/issues/1574).
 
-A runner update does not rewrite an installed unit, so a host installed from
-an older template keeps `stop` until its unit is replaced. Applying unit
+A runner update does not rewrite an installed unit. What a host applies
+depends on three things: its installed unit, any drop-ins, and the manager's
+`DefaultOOMPolicy`. Check it with
+`systemctl --user show -p OOMPolicy --value kaoiro-runner`. Applying unit
 template changes on existing hosts is tracked in
-[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573). To see what
-a host runs: `systemctl --user show -p OOMPolicy --value kaoiro-runner`.
+[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573).
 
 Measurements: [runner OOM policy](../evidence/deployment/runner-oom-policy.md).
 Re-check procedure:
