@@ -20,18 +20,23 @@ Re-measure when the host or the systemd major version changes.
 - **Disposable units only.** Each probe wrote its own unit file into
   `~/.config/systemd/user/` under a random `sakura1573-*` name, and removed it
   afterwards. The runner's own unit and its drop-ins were not touched.
-- **Pending reloads.** Before the run, a check by hand found no loaded unit
-  with `NeedDaemonReload=yes`, so the probe's reloads changed no other unit's
-  configuration. The check was not repeated before each reload inside the
-  run. The command:
+- **Pending reloads.** A reload loads every unit whose file changed on disk,
+  so a probe should start only when no loaded unit has
+  `NeedDaemonReload=yes`. The check made by hand before this run did not
+  work: without `--`, `systemctl` parsed the unit `-.mount` as an option and
+  failed, and its empty output was misread as "none pending". Whether
+  another unit had pending changes before the run is therefore unknown. The
+  runner's own unit, read alone, had `NeedDaemonReload=no` before and after.
+  A working check passes `--` and must read every listed unit:
 
   ```sh
   systemctl --user list-units --all --no-legend --plain | awk '{print $1}' |
-    xargs systemctl --user show -p Id -p NeedDaemonReload |
+    xargs systemctl --user show -p Id -p NeedDaemonReload -- |
     grep -B1 '^NeedDaemonReload=yes'
   ```
 
-  It must print nothing.
+  It must print nothing, and the same command without the `grep` must print
+  one `Id=` line per listed unit.
 - **Stand-in service.** `ExecStart=/bin/sh <probe>/body.sh` with
   `MemoryMax=64M`, `MemorySwapMax=0` and `RuntimeMaxSec=90`. On a trigger
   file, the body starts `python3` allocating 512 MiB, so the OOM kill stays
@@ -57,6 +62,27 @@ Re-measure when the host or the systemd major version changes.
 A read-only `systemctl --user show -p ExecStart` on a running service prints
 run-time fields (`start_time`, `stop_time`, `pid`, `code`, `status`) after
 `path`, `argv[]` and `ignore_errors`.
+
+## Live check of the tool
+
+The real `kaoiro-runner-unit.sh` ran against a disposable service with a
+temporary install root. It held three releases: A, the shipped template with
+`OOMPolicy=stop`; B, the shipped template; C, the shipped template without
+`ExecStart=`. A stand-in launch script ran `exec sleep 120`.
+
+| Step | Observed |
+|---|---|
+| A's render installed, reloaded and started | `OOMPolicy=stop`, running |
+| B's tool while the service runs | exit 0; stdout is the backup path; the unit equals B's render; `OOMPolicy=continue`, `LoadState=loaded`, `NeedDaemonReload=no`; same MainPID |
+| C's tool (no `ExecStart=`) | exit 70 with "the new unit did not load (LoadState=bad-setting)" and "the previous unit is restored and loaded"; the unit is byte-identical to B's render; loaded again; same MainPID |
+| A line appended to the unit, reloaded, then A's tool | exit 78 ("may carry local edits"); the unit's SHA-256 unchanged |
+
+The recorded `ExecStart` stopped at `ignore_errors=no`, without the
+run-time fields. The runner's own unit read `LoadState=loaded`,
+`NeedDaemonReload=no` and the same `OOMPolicy` and MainPID before and after.
+The pending-reload check before each step had the defect described under
+Setup, so it did not check anything. A working check run afterwards read
+all listed units and found none pending.
 
 ## What the tool takes from this
 
