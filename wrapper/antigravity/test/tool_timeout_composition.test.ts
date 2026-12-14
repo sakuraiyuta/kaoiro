@@ -108,6 +108,7 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
         createServerLink: (_url, _agentId, createdOptions) => {
           options = createdOptions as unknown as Record<string, any>;
           queueMicrotask(() => {
+            options.onReplyBasisMode("legacy");
             options.onPersonaPrompt("persona");
             options.onInterAgentDeliveryStatus({ acked_seq: 0 });
           });
@@ -116,6 +117,10 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
             setSessionId: () => {},
             acknowledgeInterAgentDelivery: (sequence: number) => { acknowledgements.push(sequence); },
             send: (envelope: Envelope) => { sent.push(envelope); },
+            sendInterAgent: async (envelope: Envelope) => {
+              sent.push(envelope);
+              return { kind: "accepted", stamp: null };
+            },
           } as never;
         },
     });

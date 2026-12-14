@@ -61,6 +61,10 @@ async function harness(retire: (items: Envelope[]) => boolean, initial: { identi
   const link = {
     close: () => {},
     send: (envelope: Envelope) => { if (envelope.type === "inter_agent_message") notices.push(envelope); },
+    sendInterAgent: async (envelope: Envelope) => {
+      notices.push(envelope);
+      return { kind: "accepted", stamp: null };
+    },
     noticeAttributionMode: () => "v1",
     deliveryIncarnation: () => identity?.incarnation ?? null,
     deliveryGeneration: () => "g",
@@ -88,6 +92,7 @@ async function harness(retire: (items: Envelope[]) => boolean, initial: { identi
     createServerLink: (_url, _id, options) => {
       linkOptions = options as unknown as Record<string, any>;
       queueMicrotask(() => {
+        options.onReplyBasisMode?.("legacy");
         options.onPersonaPrompt?.("persona");
         options.onInterAgentDeliveryStatus?.({ issued_seq: 0, acked_seq: 0 });
       });
