@@ -2,7 +2,7 @@
 title: Runner update and rollback
 description: The runner-side steps interleaved with a server update, migrating a checkout-direct host to the release profile, and subsequent release-profile updates and rollback.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -202,11 +202,9 @@ install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
 # 4. Create current symlink. Unit still points to old path so no disruption
 ./runner/deploy/kaoiro-runner-switch.sh <release-id>
 
-# 5. Retarget unit's ExecStart to point via current
-sed "s|@@DEPLOY_DIR@@|$install_root/current/deploy|" \
-  runner/deploy/kaoiro-runner.service \
-  > ~/.config/systemd/user/kaoiro-runner.service
-systemctl --user daemon-reload
+# 5. Retarget the unit's ExecStart through current: run every step of
+#    4.6.4 (Re-render the unit by hand) with its default template. It ends
+#    with daemon-reload and does not restart the runner.
 
 # 6. First stop happens here. All subordinate agents disconnect
 systemctl --user restart kaoiro-runner
@@ -389,6 +387,130 @@ one is the exception in [Codex native changes](#codex-native-changes). Never
 retry with an older script through `previous`. The production manual keeps the
 same command as a cheat-sheet entry
 ([rollback](production.md#5-rollback)).
+
+### 4.6.4 Re-render the unit by hand
+
+A runner update does not rewrite the installed systemd user unit. Use this
+procedure to make the unit match a template:
+
+- in step 5 of the migration (4.6.1);
+- when a release changes `runner/deploy/kaoiro-runner.service`, for example
+  `OOMPolicy=continue`
+  ([issue #1571](https://github.com/sakuraiyuta/kaoiro/issues/1571)).
+
+The new unit takes effect at the runner's next start. So re-render it
+before that start: before step 6 of the migration, or before the update,
+whose own start then applies it. Automating this is
+[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573).
+
+**Never redirect a render into the installed unit.** If the template cannot
+be read, the shell has already emptied the unit. These steps render to a
+separate file, check it, keep a backup, and only then rename it into place.
+Every failure before the rename leaves the installed unit as it was.
+Drop-ins under `kaoiro-runner.service.d/` are not touched.
+
+The steps share shell variables, so run them in one shell.
+
+**Before you start.**
+`systemctl --user show -p NeedDaemonReload --value kaoiro-runner` must print
+`no`. The reload in step 4 loads the pending changes of every unit, not only
+this one. Reload or revert other pending unit edits first.
+
+**1. Set the paths.**
+
+```sh
+install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
+unit_dir="$HOME/.config/systemd/user"
+unit="$unit_dir/kaoiro-runner.service"
+new="$unit_dir/.kaoiro-runner.service.new"
+restore="$unit_dir/.kaoiro-runner.service.restore"
+template="$install_root/current/deploy/kaoiro-runner.service"
+printf '%s\n' "$install_root"
+```
+
+`template` is the template the unit should match:
+
+- **migration:** the default above, after step 4 has switched `current`;
+- **template change before an update:**
+  `template=<repo-path>/runner/deploy/kaoiro-runner.service`, after
+  `merge --ff-only <target-sha>` in 4.6.2.
+
+The printed install root must contain none of `&`, `|` and `\`, because
+`sed` reads them in its replacement. If it contains one, stop.
+
+**2. Render and check.**
+
+```sh
+sed "s|@@DEPLOY_DIR@@|$install_root/current/deploy|" "$template" \
+  > "$new" && test -s "$new" && echo "render ok"
+grep -c '@@' "$new"
+diff -u "$unit" "$new"
+```
+
+Go on only if all three hold:
+
+- `render ok` is printed;
+- `grep -c` prints `0`. Any other number means a placeholder is left. An
+  error message means the file could not be read;
+- `diff` prints text lines, and only the change you intend. For the
+  migration those are the lines that carry the deploy path: `ExecStart` and
+  one comment line. For a template change it is that change. Any other
+  difference is a local edit: move it into a drop-in first.
+
+Otherwise run `rm -f "$new"` and stop. The unit has not changed. If `diff`
+prints nothing, the unit is already up to date: remove `$new` and stop.
+
+**3. Back up the unit.**
+
+```sh
+backup_dir=$(mktemp -d "$install_root/unit-backup.XXXXXXXXXX") &&
+  backup="$backup_dir/kaoiro-runner.service" &&
+  cp -p "$unit" "$backup" && cmp "$unit" "$backup" &&
+  echo "backup: $backup"
+```
+
+Go on only if `backup: <path>` is printed. The backup directory has mode
+700 (`ls -ld "$backup_dir"` shows `drwx------`), because the unit can hold
+local settings. Backups are never removed automatically. If nothing is
+printed, run `rm -f "$new"` and stop. The unit has not changed.
+
+**4. Replace and reload.**
+
+```sh
+mv -f "$new" "$unit" && systemctl --user daemon-reload &&
+  echo "reload ok"
+systemctl --user show kaoiro-runner \
+  -p LoadState -p NeedDaemonReload -p FragmentPath -p OOMPolicy
+systemctl --user show -p ExecStart --value kaoiro-runner
+```
+
+This is done when `reload ok` is printed and:
+
+- `LoadState=loaded` and `NeedDaemonReload=no`;
+- `FragmentPath` is `$unit`;
+- `ExecStart` begins with
+  `{ path=<install-root>/current/deploy/kaoiro-runner-launch.sh`;
+- `OOMPolicy` is the template's value.
+
+`daemon-reload` does not restart the runner. Otherwise go to step 5.
+
+**5. Restore, if step 4 is not done.** Do not restart the runner and do not
+run the update.
+
+```sh
+cp -p "$backup" "$restore" && mv -f "$restore" "$unit" &&
+  cmp "$backup" "$unit" && echo "file restored"
+systemctl --user daemon-reload && echo "reload ok"
+systemctl --user show kaoiro-runner -p LoadState -p NeedDaemonReload
+```
+
+The restore is done when both `file restored` and `reload ok` are printed
+and the unit shows `LoadState=loaded` and `NeedDaemonReload=no`. This
+confirms the file and its loading, not every earlier setting. If anything
+is missing, stop and report; the backup stays in `$backup_dir`.
+
+To roll the unit back later, restore a backup the same way. A release
+rollback (4.6.3) does not touch the unit.
 
 ## Codex native changes
 

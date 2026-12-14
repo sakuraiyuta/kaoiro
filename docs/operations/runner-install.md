@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -133,7 +133,10 @@ is canonical for migration, update procedures, and rollback.
 
 **The following is an installation example for the release profile (production)**. Only
 when manually launching during development with checkout-direct, replace
-`$install_root/current/deploy` with `$PWD/runner/deploy`.
+`$install_root/current/deploy` with `$PWD/runner/deploy`. It is for a first
+install, when no unit exists yet. To change an existing unit, use
+[Re-render the unit by hand](runner-update-and-rollback.md#464-re-render-the-unit-by-hand),
+which never writes into the installed unit directly.
 
 ```sh
 install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
@@ -200,9 +203,10 @@ protection is tracked in
 A runner update does not rewrite an installed unit. What a host applies
 depends on three things: its installed unit, any drop-ins, and the manager's
 `DefaultOOMPolicy`. Check it with
-`systemctl --user show -p OOMPolicy --value kaoiro-runner`. Applying unit
-template changes on existing hosts is tracked in
-[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573).
+`systemctl --user show -p OOMPolicy --value kaoiro-runner`. To apply a
+template change on an existing host, use
+[Re-render the unit by hand](runner-update-and-rollback.md#464-re-render-the-unit-by-hand)
+before the update.
 
 Measurements: [runner OOM policy](../evidence/deployment/runner-oom-policy.md).
 Re-check procedure:
