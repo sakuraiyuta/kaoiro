@@ -134,23 +134,17 @@ is canonical for migration, update procedures, and rollback.
 **The following is an installation example for the release profile (production)**. Only
 when manually launching during development with checkout-direct, replace
 `$install_root/current/deploy` with `$PWD/runner/deploy`. It is for a first
-install, when no unit exists yet: the chain stops if a unit is already there
-or if the render fails, before anything is enabled. A stopped chain can
-leave a `.kaoiro-runner.service.*` file in the unit directory; remove it.
-To change an existing unit, use
+install, when no unit exists yet. To change an existing unit, use
 [Re-render the unit by hand](runner-update-and-rollback.md#464-re-render-the-unit-by-hand),
 which never writes into the installed unit directly.
 
 ```sh
 install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
-unit="$HOME/.config/systemd/user/kaoiro-runner.service"
-test ! -e "$unit" && test ! -L "$unit" && mkdir -p "${unit%/*}" &&
-  new=$(mktemp "${unit%/*}/.kaoiro-runner.service.XXXXXXXXXX") &&
-  sed "s|@@DEPLOY_DIR@@|$install_root/current/deploy|" \
-    runner/deploy/kaoiro-runner.service > "$new" &&
-  test -s "$new" && chmod 644 "$new" && mv "$new" "$unit" &&
-  systemctl --user daemon-reload &&
-  systemctl --user enable --now kaoiro-runner
+sed "s|@@DEPLOY_DIR@@|$install_root/current/deploy|" \
+  runner/deploy/kaoiro-runner.service \
+  > ~/.config/systemd/user/kaoiro-runner.service
+systemctl --user daemon-reload
+systemctl --user enable --now kaoiro-runner
 sudo loginctl enable-linger "$USER"   # Enable boot start without login
 ```
 

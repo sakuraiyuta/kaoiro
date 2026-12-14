@@ -205,8 +205,9 @@ install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
 
 **5. Retarget the unit's `ExecStart` through `current`.** Run
 [4.6.4](#464-re-render-the-unit-by-hand) with its default template. Go on to
-step 6 only when its step 4 is done. If 4.6.4 stops or restores, do not
-restart the runner: it keeps running the old path.
+step 6 only when its step 4 is done, or its step 2 finds the unit already
+matching. If 4.6.4 stops or restores, do not restart the runner: it keeps
+running the old path.
 
 ```sh
 # 6. First stop happens here. All subordinate agents disconnect
@@ -241,8 +242,10 @@ cmp <repo-path>/runner/deploy/kaoiro-runner.service \
 If `template unchanged` is not printed, the unit template may have changed.
 Run [4.6.4](#464-re-render-the-unit-by-hand) first, with
 `template=<repo-path>/runner/deploy/kaoiro-runner.service`, and run the
-update only when its step 4 is done or its step 2 finds the unit up to
-date.
+update only when its step 4 is done or its step 2 finds the unit already
+matching. `template unchanged` compares the two release templates only, not
+the installed unit. When a release note asks for a unit change, such as
+the `OOMPolicy` rollout, run 4.6.4 even if it is printed.
 
 ```sh
 "$install_root/current/deploy/kaoiro-runner-update.sh" \
@@ -424,16 +427,18 @@ Automating this is
 [issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573).
 
 **Never redirect a render into the installed unit.** If the template cannot
-be read, the shell has already emptied the unit. These steps render into a
-new file next to the unit, check it, keep a backup, and only then rename it
-into place. Every failure before the rename leaves the installed unit as it
-was. Drop-ins under `kaoiro-runner.service.d/` are not touched.
+be read, the shell has already emptied the unit. With this procedure, a
+failure before the rename in step 4 leaves the unit unchanged and reloads
+nothing. After a failed step 4, the restore reloads only when the restored
+file equals the backup. When the unit already matches, nothing changes.
 
-The steps use the unit `kaoiro-runner` and the default install root. On a
-host with other values, change them in step 1 and in the `show` commands.
-Run steps 1–4 in one shell; they share variables. The `diff` and `show`
-output can contain local settings and the command line, so do not paste it
-into shared logs.
+It assumes, without checking, that the unit is the default `kaoiro-runner`
+under the default install root, that both paths contain only `A-Z`, `a-z`,
+`0-9`, `/`, `.`, `_` and `-`, and that the unit and its drop-ins are not
+written to mislead the output below. The `ExecStart` check confirms the
+expected launcher of such a unit. Drop-ins are not touched. Run steps 1–4
+in one shell; they share variables. Do not paste the `diff` or `show`
+output into shared logs: it can contain local settings.
 
 **Before you start.**
 
@@ -454,20 +459,16 @@ install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
 unit_dir="$HOME/.config/systemd/user"
 unit="$unit_dir/kaoiro-runner.service"
 template="$install_root/current/deploy/kaoiro-runner.service"
-printf '%s\n' "$install_root"
 test -f "$unit" && test ! -L "$unit" && echo "unit ok"
 ```
 
-`template` is the template the unit should match:
+Go on only if `unit ok` is printed: the unit is a regular file and not a
+symlink. `template` is the template the unit should match:
 
 - **migration:** the default above, after step 4 has switched `current`;
 - **template change:** the target release's template, in a repository
   checkout at the target commit or tag:
   `template=<repo-path>/runner/deploy/kaoiro-runner.service`.
-
-Go on only if `unit ok` is printed: the unit is a regular file and not a
-symlink. The printed install root must contain none of `&`, `|` and `\`,
-because `sed` reads them in its replacement. If it contains one, stop.
 
 **2. Render and check.**
 
@@ -481,21 +482,21 @@ diff -u "$unit" "$new"; echo "diff exit: $?"
 ```
 
 `mktemp` creates a new file, so nothing written here can reach the unit.
-The new unit keeps the mode of the installed one. Go on only if all three
-hold:
+The new unit keeps the mode of the installed one. If `render ok: <path>` is
+not printed, stop: run `rm -f "$new"`. Read the rest only after
+`render ok`:
 
-- `render ok: <path>` is printed;
-- `grep -c` prints `0` and nothing else. A larger number means a
-  placeholder is left;
-- `diff` prints text lines and then `diff exit: 1`, and the lines are only
-  the change you intend. For the migration those are the lines that carry
-  the deploy path: `ExecStart` and one comment line. For a template change
-  it is that change. Any other difference is a local edit: move it into a
-  drop-in first.
+- `grep -c` must print `0`. Anything else means stop.
+- `diff exit: 0`: the unit already matches the template. Nothing changes:
+  run `rm -f "$new"` and finish here.
+- `diff exit: 1`: go on only if the lines shown are the change you intend.
+  For the migration those are the lines that carry the deploy path:
+  `ExecStart` and one comment line. For a template change it is that
+  change. Any other difference is a local edit: move it into a drop-in
+  first.
+- Any other exit, or `Binary files … differ`: stop.
 
-`diff exit: 0` means the unit is already up to date. Any other exit, or
-`Binary files … differ`, means stop. In every case where you do not go on,
-run `rm -f "$new"` and stop. The unit has not changed.
+Wherever you stop, run `rm -f "$new"`. The unit has not changed.
 
 **3. Back up the unit.**
 
@@ -507,10 +508,10 @@ backup_dir=$(mktemp -d "$install_root/unit-backup.XXXXXXXXXX") &&
 ```
 
 Go on only if `backup: <path>` is printed, and **write that path down
-outside the shell**: step 5 needs it. The backup directory has mode 700
-(`ls -ld "$backup_dir"` shows `drwx------`), because the unit can hold
-local settings. Backups are never removed automatically. If nothing is
-printed, run `rm -f "$new"` and stop. The unit has not changed.
+outside the shell**: step 5 needs it. The backup directory has mode 700,
+because the unit can hold local settings. Backups are never removed
+automatically. If nothing is printed, run `rm -f "$new"` and stop. The unit
+has not changed.
 
 **4. Replace and reload.**
 
@@ -521,21 +522,28 @@ systemctl --user show kaoiro-runner -p LoadState -p NeedDaemonReload \
   -p FragmentPath -p ExecStart -p OOMPolicy && echo "show ok"
 ```
 
-- No `replaced`: the unit has not changed. Run `rm -f "$new"` and stop.
-- `replaced` but no `reload ok`: go to step 5.
-- Otherwise this is done when `show ok` is printed and:
-  - `LoadState=loaded` and `NeedDaemonReload=no`;
-  - `FragmentPath` is `$unit`;
-  - there is exactly one `ExecStart=` line, and its `path=` field is
-    exactly `<install-root>/current/deploy/kaoiro-runner-launch.sh`,
-    followed by a space and `;`;
-  - `OOMPolicy` is the template's value.
+This is done when `replaced`, `reload ok` and `show ok` are all printed,
+and:
 
-  If any of these does not hold, go to step 5.
+- `LoadState=loaded` and `NeedDaemonReload=no`;
+- `FragmentPath` is `$unit`;
+- there is exactly one `ExecStart=` line, and its `path=` field is
+  `<install-root>/current/deploy/kaoiro-runner-launch.sh`;
+- `OOMPolicy` is the template's value.
+
+Otherwise go to step 5, whichever marker is missing. Restoring is safe even
+if the rename did not happen.
 
 **5. Restore.** Do not restart the runner and do not run the update. In a
-new shell, first set `unit="$HOME/.config/systemd/user/kaoiro-runner.service"`
-and `backup=<the path step 3 printed>`.
+new shell, first set the default unit path and the backup path that step 3
+printed:
+
+```sh
+unit="$HOME/.config/systemd/user/kaoiro-runner.service"
+backup='<path printed by step 3>'
+```
+
+Then:
 
 ```sh
 restore=$(mktemp "${unit%/*}/.kaoiro-runner.service.XXXXXXXXXX") &&
@@ -554,12 +562,9 @@ equal to `$unit`. This confirms the file and its loading, not every earlier
 setting. Otherwise stop and report, naming the backup path:
 
 - no `file restored`: the unit can still hold the new render, and no
-  reload ran;
+  reload ran. Remove the exact `$restore` path if it was created;
 - `file restored` but no `reload ok`: the file is back, and its loading is
   not confirmed.
-
-A leftover `.kaoiro-runner.service.*` file in the unit directory can be
-removed afterwards.
 
 To roll the unit back later, restore a backup the same way. A release
 rollback (4.6.3) does not touch the unit.
