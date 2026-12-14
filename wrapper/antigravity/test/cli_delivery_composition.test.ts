@@ -46,11 +46,7 @@ describe("Antigravity CLI delivery composition", () => {
     const started = new Promise<void>(resolve => { ready = resolve; });
     const link = { close: () => {}, send: (notice: Envelope) => { if (notice.type === "inter_agent_message") notices.push(notice); },
       noticeAttributionMode: () => "v1", acknowledgeInterAgentDelivery: () => {},
-      sendInterAgent: async (envelope: Envelope) => {
-        if (envelope.payload.error) notices.push(envelope);
-        else sends.push(envelope);
-        return { kind: "accepted", stamp: null };
-      } };
+      sendInterAgent: async (envelope: Envelope) => { sends.push(envelope); return { kind: "accepted", stamp: null }; } };
     const host = { state: "thinking", statusExtSnapshot: () => ({}), activeInterAgentTurnToken: () => token,
       run: async () => { ready(); await finished; },
       send: async (_text: string, _attachments: unknown, conversationIds: readonly string[], turnToken: string) => {
