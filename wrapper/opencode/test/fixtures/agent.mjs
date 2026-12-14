@@ -314,6 +314,17 @@ for await (const line of createInterface({ input: process.stdin })) {
       finish(id, result?.content?.[0]?.text ?? "missing tool result");
       continue;
     }
+    if (text === "failed tool then max tokens") {
+      output({
+        method: "session/update",
+        params: { sessionId: sid, update: {
+          sessionUpdate: "tool_call_update", toolCallId: "failed-execute",
+          status: "failed",
+        } },
+      });
+      reply(id, { stopReason: "max_tokens" });
+      continue;
+    }
     if (text === "empty") {
       empty = true;
       output({ id, error: { code: -32602, message: "fixture prompt error" } });

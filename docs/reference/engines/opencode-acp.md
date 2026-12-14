@@ -1,7 +1,7 @@
 ---
 title: OpenCode external ACP engine
 status: accepted
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 ---
 
 # OpenCode external ACP engine
@@ -87,10 +87,17 @@ the tool result is a
 rather than a stale call. A native tool's final status and the receiver's
 acceptance are separate.
 
-A failed tool call or a denied permission marks the whole turn as an
-error, even when OpenCode then finishes the prompt normally. A message
-sent later in that turn may already have been accepted. The dashboard
-shows how many messages such a turn sent and withholds Resend
+The prompt exchange alone decides the turn result, as for the other
+engines. A failed tool call (including one projected from a child session)
+or a denied permission request does not mark the turn as an error: when
+OpenCode ends the prompt with `end_turn`, the turn is complete. A turn is
+an error when the prompt request fails (`opencode_prompt_failed`), the
+connection is lost (`opencode_disconnected`), or the stop reason is neither
+`end_turn` nor `cancelled` (`opencode_incomplete`); a `cancelled` stop is an
+interrupt. The wrapper writes no tool rows to the log, so a failed tool is
+visible only in the model's reply, and a failed send only as the absence of
+its message row. When an error turn did send messages, the dashboard shows
+how many and withholds Resend
 ([Turn error row](../ui/design.md#turn-error-row)).
 
 The first turn uses the initial native session. Each later turn uses a

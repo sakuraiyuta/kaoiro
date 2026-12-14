@@ -158,8 +158,15 @@ it("joins, hydrates and admits the real ToolHost call only on allow", async () =
     )).toHaveLength(i + 1));
     expect(events().filter(frame => frame.type === "inter_agent_message"))
       .toHaveLength(i);
-    expect(events().filter(frame => frame.type === "result")[i]?.payload.is_error)
-      .toBe(!allow);
+    const result = events().filter(frame => frame.type === "result")[i]?.payload;
+    expect(result).toMatchObject({ is_error: false });
+    expect(result).not.toHaveProperty("error_code");
+    // Checked before turn 1: its fork would confirm the checkpoint anyway.
+    if (i === 0) {
+      expect(JSON.parse(readFileSync(checkpoint, "utf8"))).toMatchObject({
+        state: "live", session_id: expect.any(String),
+      });
+    }
   }
   const nativeEvents = () => readFileSync(join(root, "events"), "utf8").trim()
     .split("\n");
@@ -260,7 +267,7 @@ it("reports an ACP rejection after partial output as an error", async () => {
     .toBe(false);
 });
 
-it("rejects invalid ToolHost arguments before a peer send", async () => {
+it("rejects invalid ToolHost arguments before a peer send and completes the turn", async () => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
   const { server, events, ready } = await start();
   await ready();
@@ -269,14 +276,16 @@ it("rejects invalid ToolHost arguments before a peer send", async () => {
   });
   await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
     ?.payload).toMatchObject({
-    is_error: true, error_code: "opencode_tool_failed",
+    is_error: false,
     text: expect.stringContaining("send_to_agent failed: invalid input"),
   }));
+  expect(events().find(frame => frame.type === "result")?.payload)
+    .not.toHaveProperty("error_code");
   expect(events().some(frame => frame.type === "inter_agent_message"))
     .toBe(false);
 });
 
-it("reports a turn error after a failed tool although a later send was accepted", async () => {
+it("completes the turn after a failed tool when a later send was accepted", async () => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
   const { server, events, ready } = await start();
   await ready();
@@ -290,11 +299,25 @@ it("reports a turn error after a failed tool although a later send was accepted"
   });
   await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
     ?.payload).toMatchObject({
-    is_error: true, error_code: "opencode_tool_failed",
-    text: "native turn ended",
+    is_error: false, text: "native turn ended",
   }));
+  expect(events().find(frame => frame.type === "result")?.payload)
+    .not.toHaveProperty("error_code");
   expect(events().filter(frame => frame.type === "inter_agent_message"))
     .toHaveLength(1);
+});
+
+it("still reports an incomplete stop reason although a tool failed first", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { server, events, ready } = await start();
+  await ready();
+  server.push("instruction", {
+    version: "0", text: "failed tool then max tokens",
+  });
+  await vi.waitFor(() => expect(events().find(frame => frame.type === "result")
+    ?.payload).toMatchObject({
+    is_error: true, error_code: "opencode_incomplete",
+  }));
 });
 
 it("fails an active prompt locally when the server link drops", async () => {
@@ -585,9 +608,7 @@ it("preserves standard parent projection through the matching response", async (
   expect(standard.states).toContain("tool_running");
   expect(await observe("extension", 2)).toEqual(standard);
   const failed = await observe("failed", 3);
-  expect(failed.result).toMatchObject({
-    text: "child;grandchild;parent", error_code: "opencode_tool_failed",
-  });
+  expect(failed.result).toEqual(standard.result);
   const errored = await observe("error", 4);
   expect(errored.updates).toHaveLength(5);
   expect(errored.result).toMatchObject({
@@ -706,8 +727,8 @@ it("preserves the parent permission and native outcome after child progress", as
       version: "0", request_id: payload.request_id, allow,
     });
     await vi.waitFor(() => expect(results(run)).toHaveLength(i + 1));
-    expect(results(run)[i]?.payload).toMatchObject({
-      text: "child before permissionnative turn ended", is_error: !allow,
+    expect(results(run)[i]?.payload).toEqual({
+      text: "child before permissionnative turn ended", is_error: false,
     });
     expect(permissions()).toHaveLength(i + 1);
     expect(run.events().filter(f => f.type === "inter_agent_message"))
