@@ -81,6 +81,7 @@ it("hands a queued input back on stale rejection with a usable ticket", async ()
     release();
     const result = JSON.parse((await pending).body).result;
     const recovery = JSON.parse(result.content[0].text);
+    expect(recovery.recovery).toHaveLength(1);
     expect(recovery.recovery[0].payload.turn_number).toBe(3);
     expect(recovery.reply_authorization.in_reply_to).toBe(3);
     await agy.callTool("send_to_agent", {
