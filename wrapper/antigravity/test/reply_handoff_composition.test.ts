@@ -16,6 +16,7 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   let authorization: { in_reply_to: number; reply_ticket: string } | undefined;
+  let handedAuthorization: { in_reply_to: number; reply_ticket: string } | undefined;
   let firstResult = true;
   const run = runAntigravityCli({
     parseCliArgs: () => ({ configPath: "fixture" }),
@@ -33,6 +34,8 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
                 firstResult = false;
                 authorization = JSON.parse(result.content[0]!.text).reply_authorization;
                 await held;
+              } else if (result.content[0]!.text.includes("reply_authorization")) {
+                handedAuthorization = JSON.parse(result.content[0]!.text).reply_authorization;
               }
               return result;
             },
@@ -94,6 +97,19 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
     expect((await next).body).toContain("reply_authorization");
     await vi.waitFor(() => expect(wire.received.some(x => x.event === "delivery_ack" &&
       x.payload.delivery_seq === 2)).toBe(true));
+    expect(handedAuthorization?.in_reply_to).toBe(5);
+    await second.callTool("send_to_agent", {
+      to: "peer", conversation_id: "cid", kind: "response", body: "authorized",
+      ...handedAuthorization,
+    });
+    await vi.waitFor(() => expect(sent()).toHaveLength(3));
+    expect((sent()[2]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(5);
+    const spent = await second.callTool("send_to_agent", {
+      to: "peer", conversation_id: "cid", kind: "response", body: "duplicate",
+      ...handedAuthorization,
+    });
+    expect(spent.body).toContain("spent_reply_ticket");
+    expect(sent()).toHaveLength(3);
   } finally {
     release();
     for (const agy of test?.agys ?? []) agy.exit(0);
