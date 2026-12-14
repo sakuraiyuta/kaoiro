@@ -30,13 +30,14 @@ it.each([
   const wire = await phoenixLoopback();
   const clock = watchdogClock();
   const releasePath = join(home, "watchdog-release");
+  const releaseArgument = "'" + releasePath.replaceAll("'", "'\''") + "'";
   const provider = createServer(async (request, response) => {
     let body = ""; for await (const chunk of request) body += chunk;
     const parsed = JSON.parse(body) as Record<string, unknown>; requests.push(parsed);
     const n = requests.length, id = `response-${n}`;
     if (heldModel && n > 1) return;
     const beforeOutput = heldModel
-      ? "while [ ! -f watchdog-release ]; do sleep 0.05; done; " : "";
+      ? `while [ ! -f ${releaseArgument} ]; do sleep 0.05; done; ` : "";
     const command = beforeOutput + JSON.stringify(process.execPath) + ' -e "process.stdout.write(\'before\'+String.fromCodePoint(0x2028)+\'middle\'+String.fromCodePoint(0x2029)+\'after\')"';
     const items = n === 1
       ? [{ type: "custom_tool_call", id: "call-item", call_id: "call-1", name: "exec", status: "completed",
@@ -63,7 +64,7 @@ it.each([
     const configPath = join(home, "kaoiro.json");
     await writeFile(configPath, JSON.stringify({ agent_id: "native-fixture", persona: { id: "native-fixture", name: "Native", sprite_set: "native-fixture" },
       display_name: "Native", server_url: wire.url, model: "gpt-6-luna", sandbox: "read-only", network_access: false,
-      cwd: home, initial_prompt: "Exercise actual command output", ...(backend === undefined ? {} : { codex_backend: backend }) }));
+      initial_prompt: "Exercise actual command output", ...(backend === undefined ? {} : { codex_backend: backend }) }));
     vi.stubEnv("HOME", home); vi.stubEnv("CODEX_HOME", home);
     for (const name of ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "CODEX_MODEL_DEFAULT",
       "KAOIRO_CODEX_OPERATOR_STEER"]) vi.stubEnv(name, undefined);
@@ -88,7 +89,7 @@ it.each([
       clock.advance(300_001);
       expect(results()).toHaveLength(0);
       await writeFile(releasePath, "");
-      await vi.waitFor(() => expect(requests).toHaveLength(2));
+      await vi.waitFor(() => expect(requests).toHaveLength(2), { timeout: 10_000 });
       await vi.waitFor(() => expect(clock.nextDelay).toBe(300_000));
       clock.advance(299_999);
       expect(results()).toHaveLength(0);

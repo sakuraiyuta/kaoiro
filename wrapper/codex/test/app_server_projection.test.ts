@@ -126,9 +126,14 @@ describe("app-server result and progress projection", () => {
     const compact = item("contextCompaction", "compact");
     const extra = legacy ? [event("thread/compacted")] : [];
     const turn = project([started(compact), started(compact), ...extra, completed(compact), completed(compact), ...extra, terminal()]);
-    expect((await turn.events.next()).value).toEqual({ kind: "compaction", phase: "started", itemId: "compact" });
+    expect((await turn.events.next()).value)
+      .toEqual({ kind: "protected_work", active: true });
+    expect((await turn.events.next()).value)
+      .toEqual({ kind: "compaction", phase: "started", itemId: "compact" });
     const rest = await collect(turn.events);
-    expect(rest.filter(e => e.kind === "compaction")).toEqual([{ kind: "compaction", phase: "completed", itemId: "compact" }]);
+    expect(rest[0]).toEqual({ kind: "protected_work", active: false });
+    expect(rest.filter(e => e.kind === "compaction"))
+      .toEqual([{ kind: "compaction", phase: "completed", itemId: "compact" }]);
     expect(results(rest)).toHaveLength(1);
   });
 
