@@ -34,10 +34,19 @@ permission; `ci.yml` runs on each pull request with the read-only token.
   rehearsal on 2026-12-14, so the file does not set `labels`.
 - Dependabot runs from the file on `develop`. Changing the file changes what it
   opens; keep the options above in step with this page.
-- A run can fail on a transient registry error (`socket hang up`) and open
-  nothing, and it can close a pull request it could not refresh
-  (`update_no_longer_possible`). The next daily run tries again, so a missing
-  or closed bump pull request is not by itself a reason to bump by hand.
+- Retry and closure are separate. A run that fails on a transient registry
+  error (`socket hang up`; two of eight update jobs in the 2026-12-14
+  rehearsal) opens nothing. The schedule checks again on the next weekday run
+  (GitHub's schedule reference; the rehearsal did not wait for one).
+  In one run, a job that could not refresh an open pull request closed it
+  (`update_no_longer_possible`).
+- Dependabot may not recreate a closed pull request for the same version. In
+  that same rehearsal repository it reported that a pull request already
+  existed for a closed one and opened no new one. The final rehearsal used a
+  fresh repository, so it did not exercise this. Nor did any run exercise
+  `@dependabot recreate`, GitHub's documented command for recreating a pull
+  request, so whether it works on a closed one is unmeasured. After a closure,
+  try that comment or bump by hand; do not wait for the schedule.
 
 ## Landing a bump pull request
 
@@ -65,18 +74,24 @@ bot's branch. Close the bot's pull request unmerged after landing.
 
 Dependabot does not run until the file is on `develop`. A rehearsal on a
 disposable repository (2026-12-14) used a minimal workflow instead of `ci.yml`
-and a copy of the manifests and lockfile. After the first run on the real
-repository, the director checks what the rehearsal could not and records the
-result on the issue; then delete this section.
+and a copy of the manifests and lockfile, so two checks wait for the first run
+on the real repository. Land no bump pull request before both pass; if either
+fails, revert `.github/dependabot.yml` to disable Dependabot first.
 
-1. `ci.yml` runs on each pull request under Dependabot's read-only token. This
-   includes the `wrapper` job's user-namespace setup.
-2. The versions are the newest published ones, even when younger than three
-   days: the Codex pair on the same version, the Claude Agent SDK on the
-   newest `0.3.x`, and no `0.4.0` or later (none exists yet).
-3. A newer release while a pull request is open leaves at most one open pull
-   request per engine.
-4. In the first Claude pull request, count the `pnpm-lock.yaml` lines outside
-   [ADR-0074](../adr/0074-standing-design-for-engine-pin-bumps.md) Decision 3
-   (the rehearsal saw 29 of 103) and restore them as in step 2 of the
-   [Agent SDK bump checklist](agent-sdk-bump.md).
+1. A Codex bump pull request runs the real `ci.yml` under Dependabot's
+   read-only token, including the `wrapper` job's user-namespace setup, and
+   stops at the Codex capture check in
+   `wrapper/codex/test/app_server_rpc_server_request.test.ts` (the capture
+   differs from the installed pin). Codex `0.177.4` is already published, so
+   the first daily run after landing should open this pull request.
+2. A newer version published while an older bump pull request is still open
+   leaves at most one open pull request per engine.
+
+The director also records, on the issue, whether the versions are the newest
+published ones even when younger than three days (the Codex pair on the same
+version, the Claude Agent SDK on the newest `0.3.x`, no `0.4.0` or later; none
+exists yet), and the count of `pnpm-lock.yaml` lines outside
+[ADR-0074](../adr/0074-standing-design-for-engine-pin-bumps.md) Decision 3 in
+the first Claude pull request (the rehearsal saw 29 of 103), restored as in
+step 2 of the [Agent SDK bump checklist](agent-sdk-bump.md). Then delete this
+section.
