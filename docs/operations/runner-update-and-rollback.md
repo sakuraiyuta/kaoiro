@@ -2,7 +2,7 @@
 title: Runner update and rollback
 description: The runner-side steps interleaved with a server update, migrating a checkout-direct host to the release profile, and subsequent release-profile updates and rollback.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -202,11 +202,9 @@ install_root="${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
 # 4. Create current symlink. Unit still points to old path so no disruption
 ./runner/deploy/kaoiro-runner-switch.sh <release-id>
 
-# 5. Retarget unit's ExecStart to point via current
-sed "s|@@DEPLOY_DIR@@|$install_root/current/deploy|" \
-  runner/deploy/kaoiro-runner.service \
-  > ~/.config/systemd/user/kaoiro-runner.service
-systemctl --user daemon-reload
+# 5. Retarget the unit's ExecStart through current. The tool backs up the
+#    checkout-direct unit, replaces it and reloads; it does not restart
+"$install_root/current/deploy/kaoiro-runner-unit.sh" --replace-modified
 
 # 6. First stop happens here. All subordinate agents disconnect
 systemctl --user restart kaoiro-runner
@@ -237,9 +235,10 @@ git -C <repo-path> status --porcelain   # Must be empty
   --from-repo <repo-path> --detach
 ```
 
-It performs build → install → acquire → stop → switch → start → identity check → prune in
-order. **Stopping happens only immediately before switching**; build and expansion
-never touch the active release. If build or expansion fails, it **never reaches
+It performs build → install → acquire → [unit refresh](#unit-refresh) → stop →
+switch → start → identity check → prune in order. **Stopping happens only
+immediately before switching**; build and expansion never touch the active
+release. If build, expansion or the unit refresh fails, it **never reaches
 stop** and the old runner keeps running.
 
 The updater prunes after activation under the link lock. It keeps `current`,
@@ -314,6 +313,67 @@ Never delete the release referenced by `current` / `previous`, regardless of
 `--keep`. Every wrapper spawn starts `dist/kaoiro.mjs` from the release the runner
 started from, so the active release continues to be read after startup;
 deleting it breaks a later spawn.
+
+#### Unit refresh
+
+Before the stop, the updater runs the candidate's
+`deploy/kaoiro-runner-unit.sh`. It renders the candidate's unit template for
+the install root and replaces `~/.config/systemd/user/<service>.service` only
+when the content differs. The update's own stop and start then apply the new
+unit. When the tool refuses or fails, the update ends before the stop, and
+the runner keeps running the release it started on.
+
+- **Backup.** The replaced unit is copied to
+  `<install-root>/unit-backups/<service>.service.<UTC time>.<pid>`. The
+  directory has mode 700. Backups are never pruned automatically.
+- **Read-back.** After `daemon-reload`, the tool checks four things:
+  `LoadState=loaded`, `NeedDaemonReload=no`, the unit's path, and an
+  `ExecStart` that goes through `current`. If one fails, it puts the backup
+  back, reloads, and exits 70. Its message says how far the restore got.
+  A reload's exit status alone does not show that the unit loaded
+  ([measurement](../evidence/deployment/runner-unit-reload.md)).
+- **Drop-ins.** The tool never touches drop-ins. Put host-local settings in
+  a drop-in under `~/.config/systemd/user/<service>.service.d/`, not in the
+  unit file.
+- **Refusals (exit 78, nothing changed).** The tool refuses a unit that:
+  - is not loaded, or has changes that are not loaded yet
+    (`NeedDaemonReload=yes`);
+  - is not the regular file `~/.config/systemd/user/<service>.service`;
+  - differs from the render of every release installed under
+    `<install-root>/releases/`, so it may carry local edits. The tool does not
+    print the file.
+
+  For the last case, move the local settings into a drop-in and compare the
+  unit with the candidate's template. Then replace the unit with the
+  candidate's tool and run the update again:
+
+  ```sh
+  "$install_root/releases/<release-id>/deploy/kaoiro-runner-unit.sh" \
+    --replace-modified
+  ```
+
+- **Later failures.** When the switch or the start fails after a refresh, the
+  updater's messages name the backup. The restarted or rolled-back release
+  keeps the new unit ([rollback](#463-rollback)).
+
+The tool exits 0 when it replaced the unit or found it up to date. Other
+exits: 64 for bad arguments, 70 when a step failed, 75 when `.lock.unit` is
+held, 78 when it refused, and 128+n after a signal. A signal after the
+replace puts the backup file back.
+
+**First rollout of the tool.** An updater older than this tool does not
+refresh the unit. After an update to the first release that ships the tool,
+run that release's tool once:
+
+```sh
+"$install_root/current/deploy/kaoiro-runner-unit.sh"
+systemctl --user show kaoiro-runner -p OOMPolicy -p NeedDaemonReload
+```
+
+Its `daemon-reload` applies `OOMPolicy` to the running runner without a
+restart ([measurement](../evidence/deployment/runner-unit-reload.md)), so the
+second command reports `OOMPolicy=continue` and `NeedDaemonReload=no`.
+Settings that systemd reads only at start take effect at the next restart.
 
 #### Update from a published release
 
@@ -390,6 +450,26 @@ retry with an older script through `previous`. The production manual keeps the
 same command as a cheat-sheet entry
 ([rollback](production.md#5-rollback)).
 
+**The unit stays.** A rollback leaves the systemd unit as it is. Every
+directive in the unit template must therefore also work with the releases a
+host can roll back to
+([unit template contract](../reference/deployment/runner-artifacts.md#unit-template-contract)).
+A release that cannot meet this says so in its release note. Its rollback
+then also restores the unit, after the switch and before the start, in one
+of two ways:
+
+- run the rollback target's own `deploy/kaoiro-runner-unit.sh`;
+- for a target that predates that tool, put a backup back by hand:
+
+```sh
+backup="$install_root/unit-backups/<file>"
+unit_dir="$HOME/.config/systemd/user"
+cp -p "$backup" "$unit_dir/.kaoiro-runner.service.restore" &&
+  mv "$unit_dir/.kaoiro-runner.service.restore" \
+    "$unit_dir/kaoiro-runner.service" &&
+  systemctl --user daemon-reload
+```
+
 ## Codex native changes
 
 The updater and the switch compare the Codex native of the current release
@@ -443,10 +523,11 @@ them is the operator's decision.
 
 Operations acquire `.lock.update` (update), `.lock.install` (install, which
 update and bootstrap also run) or `.lock.bootstrap` (bootstrap), then
-`.lock.links` for link changes.
+`.lock.links` for link changes. The unit tool, which update also runs, takes
+`.lock.unit`.
 A held lock is never stolen. After worker death or boot, inspect the exact
 worker/unit and paths before removing only its stale locks. Confirm that no
-update/install/switch you started remains alive and that the detached
+update/install/switch/unit tool you started remains alive and that the detached
 `<service>-update.service` is not running. A build-directory cleanup failure
 can deliberately retain `.lock.update`; inspect and preserve that directory
 before clearing the lock. PID reuse or absence is not a state transition.
@@ -456,6 +537,7 @@ rmdir "$install_root/.lock.update"
 rmdir "$install_root/.lock.install"
 rmdir "$install_root/.lock.bootstrap"
 rmdir "$install_root/.lock.links"
+rmdir "$install_root/.lock.unit"
 ```
 
 ## See Also

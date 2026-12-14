@@ -30,19 +30,14 @@
 # `current`: after a rollback, or after an update whose switch failed, the
 # unit is the render of a release that is not `current`.
 #
-# ORDER. Render into a temp file in the unit's own directory and check it;
-# back up the installed unit and record its effective values; rename the
-# temp file into place; daemon-reload; read the result back. Measured on
-# systemd 255 (docs/evidence/deployment/runner-unit-reload.md):
+# WHAT SYSTEMD DOES HERE, measured on systemd 255
+# (docs/evidence/deployment/runner-unit-reload.md):
 #   * daemon-reload exits 0 even when the new file does not load
-#     (LoadState=bad-setting), so its exit status proves nothing alone;
+#     (LoadState=bad-setting), so the unit is read back after it;
 #   * a restart without a reload keeps the OLD settings, so the reload has to
 #     come before the update's start;
 #   * a backup copied back with `cp -p` keeps its mtime, and systemd then
 #     treats the file as unchanged even without a reload.
-# When the reload or the read-back fails, the backup is restored in stages,
-# each with its own message, and the script exits 70. A signal after the
-# rename puts the backup file back (no reload) before exiting.
 #
 # stdout carries the verified backup path when the unit was replaced, and
 # nothing otherwise; kaoiro-runner-update.sh names it in its own failure
@@ -271,7 +266,6 @@ if cmp -s -- "$new_tmp" "$unit"; then
   exit 0
 fi
 
-# --- local edits.
 if [ "$replace_modified" = no ]; then
   ref_tmp=$unit_dir/.$unit_name.ref.$$
   matched=
@@ -306,7 +300,6 @@ if [ "$replace_modified" = no ]; then
   note "$unit is the render of release $matched"
 fi
 
-# --- record and back up.
 s0=$(snapshot) ||
   kaoiro_die "cannot read the current values of $unit_name; $unit is unchanged" 70
 print_snapshot before "$s0"
@@ -336,7 +329,6 @@ mv -f -- "$new_tmp" "$unit" ||
   kaoiro_die "cannot replace $unit; it is unchanged, backup at $backup" 70
 new_tmp=
 
-# --- reload and read back.
 failure=
 if ! "$systemctl_bin" --user daemon-reload; then
   failure="daemon-reload failed"

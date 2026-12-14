@@ -2,7 +2,7 @@
 title: Runner artifacts
 description: The release-profile install-root layout and the activation contract governing what may become `current`.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -15,6 +15,7 @@ related: [deployment]
   releases/<revision>[-dirty]/   # tarball expansion; immutable thereafter
   current  -> releases/<revision>   # unit ExecStart goes through this
   previous -> releases/<revision>   # rollback target
+  unit-backups/                     # units replaced by a unit refresh
 ```
 
 The default `<install-root>` is Linux `${XDG_DATA_HOME:-~/.local/share}/kaoiro`
@@ -57,6 +58,21 @@ from a dirty tree produces a `-dirty` ID and is rejected **before stopping the
 runner** (the release-identity contract in [ADR-0018](../../adr/0018-runner-distribution.md)).
 `--allow-dirty` is for development hosts; in production it makes `current` a name
 whose contents are not fixed.
+
+## Unit template contract
+
+The bootstrap installs `deploy/kaoiro-runner.service` as the host's systemd
+user unit, and every update replaces it with the candidate's render
+([unit refresh](../../operations/runner-update-and-rollback.md#unit-refresh)).
+A rollback switches `current` but keeps the unit. Every directive in the
+template must therefore also work with the releases a host can roll back to. A
+release that cannot meet this states it in its release note and restores the
+unit as part of its rollback. Host-local settings belong in drop-ins, which
+neither the bootstrap nor the update touches.
+
+`unit-backups/` holds each unit that a refresh replaced. It has mode 700,
+because a hand-edited unit may hold secrets, and it is never pruned
+automatically.
 
 ## Restart policy and exit codes
 

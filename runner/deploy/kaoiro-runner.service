@@ -5,6 +5,12 @@
 # and spawns wrapper processes inside that
 # user's own repositories (ADR-0023).
 #
+# Every runner update replaces the installed copy of this file
+# (deploy/kaoiro-runner-unit.sh), but a rollback keeps it, so each directive
+# here must also work with the releases a host can roll back to. Host-local
+# settings go in a drop-in (kaoiro-runner.service.d/), never in this file:
+# docs/reference/deployment/runner-artifacts.md#unit-template-contract.
+#
 # Install (replace @@DEPLOY_DIR@@ first — see runner/README.md「常駐化」):
 #   install -Dm644 kaoiro-runner.service \
 #     ~/.config/systemd/user/kaoiro-runner.service

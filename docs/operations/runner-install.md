@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -63,8 +63,9 @@ are out of scope; `kaoiro-runner-bootstrap.sh` is for initial installation only)
 | [`deploy/runner.env.example`](../../runner/deploy/runner.env.example) | Template env file for `KAOIRO_RUNNER_TOKEN`, etc. |
 | [`deploy/kaoiro-runner-install.sh`](../../runner/deploy/kaoiro-runner-install.sh) | Installs tarball to `releases/<rev>/` (does not touch running releases) |
 | [`deploy/kaoiro-runner-switch.sh`](../../runner/deploy/kaoiro-runner-switch.sh) | Atomically switches `current` / `--rollback` |
-| [`deploy/kaoiro-runner-update.sh`](../../runner/deploy/kaoiro-runner-update.sh) | Performs build or download → install → engine acquisition → stop → switch → start → verify → prune in one go. Avoids self-termination with `--detach` |
-| [`deploy/kaoiro-runner-common.sh`](../../runner/deploy/kaoiro-runner-common.sh) | Common logic sourced by the deploy scripts (install root resolution, lock, symlink swap) |
+| [`deploy/kaoiro-runner-update.sh`](../../runner/deploy/kaoiro-runner-update.sh) | Performs build or download → install → engine acquisition → unit refresh → stop → switch → start → verify → prune in one go. Avoids self-termination with `--detach` |
+| [`deploy/kaoiro-runner-unit.sh`](../../runner/deploy/kaoiro-runner-unit.sh) | Replaces the installed systemd user unit with the render of its own release's template, with a backup and a read-back. The updater runs the candidate's copy before the stop ([unit refresh](runner-update-and-rollback.md#unit-refresh)) |
+| [`deploy/kaoiro-runner-common.sh`](../../runner/deploy/kaoiro-runner-common.sh) | Common logic sourced by the deploy scripts (install root resolution, lock, symlink swap, unit render) |
 
 **Run as a user service** (not as a root system service). This is because the runner reads the
 host user's `~/.claude` credentials and Codex home (`~/.codex`, or the
@@ -145,6 +146,12 @@ systemctl --user enable --now kaoiro-runner
 sudo loginctl enable-linger "$USER"   # Enable boot start without login
 ```
 
+The redirect above is for a first install, when no unit exists yet. On a host
+that already has a unit, use `kaoiro-runner-unit.sh`, which never truncates
+the installed unit ([unit refresh](runner-update-and-rollback.md#unit-refresh)).
+Every runner update replaces the unit file, so host-local settings belong in a
+drop-in under `~/.config/systemd/user/kaoiro-runner.service.d/`.
+
 - Status: `systemctl --user status kaoiro-runner`
 - Logs: `journalctl --user -u kaoiro-runner -f`
 - Forgetting `enable-linger` prevents starting at boot (starts only on login).
@@ -197,12 +204,12 @@ into memory pressure before the kernel kills it. Host-level memory
 protection is tracked in
 [issue #1574](https://github.com/sakuraiyuta/kaoiro/issues/1574).
 
-A runner update does not rewrite an installed unit. What a host applies
-depends on three things: its installed unit, any drop-ins, and the manager's
-`DefaultOOMPolicy`. Check it with
-`systemctl --user show -p OOMPolicy --value kaoiro-runner`. Applying unit
-template changes on existing hosts is tracked in
-[issue #1573](https://github.com/sakuraiyuta/kaoiro/issues/1573).
+A runner update installs each release's unit template
+([unit refresh](runner-update-and-rollback.md#unit-refresh)). A host whose
+updater predates that refresh needs the tool run once by hand after the
+update; see the first rollout under unit refresh. What a host applies also
+depends on drop-ins and the manager's `DefaultOOMPolicy`. Check it with
+`systemctl --user show -p OOMPolicy --value kaoiro-runner`.
 
 Measurements: [runner OOM policy](../evidence/deployment/runner-oom-policy.md).
 Re-check procedure:

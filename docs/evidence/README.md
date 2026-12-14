@@ -56,6 +56,7 @@ Runner/server deployment measurements.
 - [runner-user-systemd-linger.md](deployment/runner-user-systemd-linger.md) — user-systemd instance restart behavior without `loginctl enable-linger`
 - [high-risk-change-start-gate.md](deployment/high-risk-change-start-gate.md) — production-shape start gate for the runner: strict env grammar controls, release-shim runs and limits
 - [runner-oom-policy.md](deployment/runner-oom-policy.md) — systemd's reaction to one OOM kill inside the runner unit under `OOMPolicy=stop` and `continue`, with stand-in processes
+- [runner-unit-reload.md](deployment/runner-unit-reload.md) — systemd 255 behaviour when a user unit is replaced and reloaded, which the runner's unit refresh relies on
 
 ## issue-407/
 
