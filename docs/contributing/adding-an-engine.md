@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-15
 related: [extensions, protocol, deployment]
 ---
 
@@ -32,14 +32,100 @@ kaoiro supports two ways to add a new AI engine:
 | Repository changes required | None (config-only on the runner host) | Protocol, runner, server, dashboard, build, release, and docs |
 | Spawn with static model / effort catalog | Yes (up to 32 models declared by `describe`) | Yes (static or live-probed) |
 | Fresh restore under the same `agent_id` | Yes (reapplies model / effort snapshot) | Yes |
-| Native session resume / `enumerate_sessions` / `refresh_engine_catalog` | Not currently supported (`operations` requires those flags absent or `false`) | Yes |
-| Engine-neutral permission axes (`sandbox` / `approval` / `network_access`) or `permission_mode` | No (stripped by `KaoiroServer.ExternalEngine.project_envelope/2` and rejected on spawn) | Yes (per-tool approval dialogs work in both paths) |
+| Native session resume / `enumerate_sessions` / `refresh_engine_catalog` | Not currently supported (`operations` requires those flags absent or `false`) | Possible; each engine implements a subset ([current engines](#current-engines)) |
+| Engine-neutral permission axes (`sandbox` / `approval` / `network_access`) or `permission_mode` | No (stripped by `KaoiroServer.ExternalEngine.project_envelope/2` and rejected on spawn) | Possible; each engine implements a subset (per-tool approval dialogs work in both paths) |
 | In-flight delivery (`fold` / `steer` / `yield`) | No (normal delivery only) | Optional (`wrapper/agent-common/src/delivery_modes.ts`) |
 | Shipped inside the runner release tarball | No (host manages the executable) | Yes |
 
-Start with an **external engine** unless you specifically need native resume,
-live catalog refresh, engine-neutral permission axes, in-flight delivery, or
-first-party release packaging.
+## Engine baseline
+
+The operator decided the baseline for new engines on 2026-12-15
+([issue #1600](https://github.com/sakuraiyuta/kaoiro/issues/1600)):
+
+- **Start external.** Consider bundling only for a concrete need that the
+  external path cannot meet, such as native resume, live catalog refresh,
+  engine-neutral permission axes, in-flight delivery, or first-party
+  release packaging. Name that need in the proposal.
+- **Require only the basic contract.** Every new adapter provides launch,
+  stop, normal dialogue, and state reporting. For every other capability,
+  state whether it is supported, unsupported, or unknown.
+- **Offer engine-specific features only where they work.** Show
+  availability per capability. A feature that depends on an
+  engine-specific capability is offered only on the engines that can
+  support it.
+
+Where engines differ, use each engine's supported native behaviour instead
+of emulating another engine. Existing guarantees of the current engines
+stay unless a separate change approves their removal.
+
+Do not add a runtime registry or a generated matrix for these choices.
+`ext.session_capabilities`, the launch declaration, and the engine
+reference pages remain the sources.
+
+### Basic contract
+
+| Part | Contract |
+|---|---|
+| Launch | External: `describe` and `run` ([Configured commands](../reference/protocol/launch-contract.md#configured-commands)). Bundled: a runner `run` verb ([Path 2](#path-2-adding-a-bundled-in-repo-engine)) |
+| Stop | `SIGTERM` calls `close()` and never reports an interrupt ([SIGTERM handling](../reference/engines/adapter-contract.md#sigterm-handling-and-process-termination-timing)) |
+| Dialogue | Take each input as a turn and report its outcome ([Engine adapter contract](../reference/engines/adapter-contract.md#engineadapter-interface), [State machine](../reference/protocol/state-machine.md)) |
+| State | `state_change`, `ext.session_capabilities` from the first `state_change`, and the [startup reporting](../reference/engines/adapter-contract.md#startup-reporting) the engine can read without a model turn |
+
+### Optional capabilities
+
+"Decided by" names the layer that admits or hides a capability. "When
+unavailable" is what the operator and peers get instead. An absent field
+does not mean the same for every capability: an absent
+`supports_context_usage` hides the context row while `false` shows it as
+unsupported, and an absent `attachment_types` means no type restriction.
+Follow each field's contract.
+
+| Capability | Decided by | When unavailable | Contract |
+|---|---|---|---|
+| Session controls: attachments, operator questions, model and effort switch, session reset, context meter | The wrapper's `ext.session_capabilities` stamp; the dashboard and server read only that | The control is hidden or disabled and the command is rejected | [Capabilities and graceful degradation](#capabilities-and-graceful-degradation) |
+| Peer tools (`send_to_agent`, `list_agents`, `whoami`, status line, work and session tools) | The wrapper, which chooses the tools it serves; the server still admits each call | The engine is not offered the tool | [Inter-agent tool authorization](../reference/security/inter-agent-tool-authorization.md) |
+| In-flight delivery (`early`, `yield`) | The wrapper's advertised delivery modes within the runner's launch ceiling; server admission | The server downgrades the request (`yield` to `early` or `normal`, `early` to `normal`) and reports why | [Delivery intent](../reference/inter-agent/delivery.md#delivery-intent-and-staged-delivery-adr-0063) |
+| Native resume, session enumeration, live catalog refresh | Bundled: the runner's session readers and catalog probes. External: the `describe` operations, which must be `false` today, and server admission | Only fresh restore under the same agent ID; resume and refresh requests are refused, not ignored | [Session resume and restoration](../reference/protocol/session-lifecycle.md#session-resume-and-restoration) |
+| Engine-neutral permission axes and runtime permission switches | The runner's `launch_permission_axes` and the wrapper's switch flags; for an external engine the server refuses the fields at spawn and strips permission state | A switch is answered `unsupported_permission_switch`; per-tool approval dialogs still work | [Permission state](../reference/protocol/permission-state.md) |
+| Usage: `ext.rate_limits` and `ext.context` | The wrapper | The field is absent, never zero or a guess | [Startup reporting](../reference/engines/adapter-contract.md#startup-reporting) |
+| Subagent detail (`task` envelopes) | The wrapper | No child task is shown for the agent | [Child task envelopes](../reference/protocol/tasks.md); a per-engine breakdown is on hold ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |
+
+### Current engines
+
+Checked on 2026-12-15 against `fa5a9f0d`. Each engine page is the source
+for details and conditions; session controls per engine are in
+[Current advertised values](../reference/protocol/capabilities.md). All
+bundled engines serve `send_to_agent`, `list_agents`, `whoami`, and the
+status-line tools, but the rest of the peer tool set differs by engine
+(for example, Claude Code does not expose the work tools yet,
+[issue #831](https://github.com/sakuraiyuta/kaoiro/issues/831)); see
+[Inter-agent tool authorization](../reference/security/inter-agent-tool-authorization.md)
+and the engine page.
+
+| Engine | Path | Optional capabilities it implements | Not available | Unmeasured or open |
+|---|---|---|---|---|
+| [Claude Code](../reference/engines/claude-events.md) | Bundled | Peer tools; `early` and `yield`; native resume, enumeration, and live catalog refresh; the legacy six-value permission mode; rate limits and context; subagent tasks | Runtime engine-neutral `set_permission` | Workflow children on the current SDK ([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805)) |
+| [Codex](../reference/engines/codex-app-server.md) | Bundled | Peer tools; `early`; native resume and enumeration; live catalog refresh with ChatGPT sign-in; launch sandbox and network, runtime approval switch; rate limits and context; subagent tasks | Receiving `yield`; the legacy permission mode | Whether `spawn_agent` arguments reach the wrapper ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |
+| [Antigravity](../reference/engines/antigravity-tools-permissions.md) | Bundled | Peer tools; native resume and enumeration; `agy`'s own permission modes chosen from the sandbox and approval axes (advisory), with a runtime switch after negotiation; rate limits under the conditions on its page | In-flight delivery; context usage; subagent tasks; live catalog refresh | Permission asks from nested sub-agents and `swarm` |
+| [Grok Build](../reference/engines/grok-acp.md) | Bundled | Peer tools; cold resume and session picker; launch sandbox, runtime switch on Linux; weekly allowance; context when Grok lists its options; subagent tasks | Receiving `early` or `yield`; live catalog refresh | Subagent failure status; workflow and scheduler children |
+| [Muse](../reference/engines/muse-acp.md) | Bundled | Peer tools; cold resume when advertised, and enumeration; weekly allowance; context | In-flight delivery; engine-neutral permission axes and switches (fixed native approval mode); subagent tasks; live catalog refresh | Real-provider tool calls under workspace trust; approval enforcement during tool execution; MCP after cold resume |
+| [OpenCode](../reference/engines/opencode-acp.md) | External | `send_to_agent`, `list_agents`, and `whoami` only; native per-tool approval through the permission dialog; subagent tasks | What an external engine cannot declare (resume, enumeration, catalog refresh, permission axes, in-flight delivery); rate limits and context | Child titles and grandchildren ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |
+
+### Proposing an engine or an optional capability
+
+- **New engine.** State the path. For a bundled engine, name the unmet need
+  from the first bullet of [Engine baseline](#engine-baseline). On the
+  engine's reference page, state each optional capability as supported,
+  unsupported, or unknown, with the native source of each supported one.
+  Measure the premises first
+  ([Verification](#1-measure-engine-premises-first)).
+- **New optional capability** (for example native controls,
+  [issue #1462](https://github.com/sakuraiyuta/kaoiro/issues/1462)). Define
+  its contract once on a reference page, including what an absent field
+  means, and add a row above. Implement it for the engines that support it
+  natively; the others report it unavailable as that contract defines.
+  Keep any existing behaviour that a current engine relies on until a
+  separate change approves its removal.
 
 ## What `wrapper/core` and `wrapper/agent-common` already provide
 
