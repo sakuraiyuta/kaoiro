@@ -243,9 +243,10 @@ applies while no protected item, synchronous hook, or operator dialog is
 open. Its five-minute default also applies when the general inactivity limit
 was explicitly set higher. Set `codex.turn_watchdog_model_wait_ms` to allow
 a longer model wait, up to the general limit. A healthy turn can reach this
-limit if it produces no accepted progress. The effective value and its
-source appear on the Codex startup settings line. Other engines use their
-general inactivity limit throughout the active turn.
+limit if it produces no accepted progress. The Codex startup settings line
+shows the capped model-wait value. Its source identifies whether the
+model-wait field was set explicitly (`config`) or omitted (`default`).
+Other engines use their general inactivity limit throughout the active turn.
 
 The same values also bound other waits of the same engine: the inactivity value
 bounds the Claude wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's

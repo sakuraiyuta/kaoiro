@@ -115,6 +115,7 @@ describe("registry", () => {
       ["claude-code", "claude_code", "turn_watchdog_inactivity_ms"],
       ["claude-code", "claude_code", "turn_watchdog_abort_grace_ms"],
       ["codex", "codex", "turn_watchdog_inactivity_ms"],
+      ["codex", "codex", "turn_watchdog_model_wait_ms"],
       ["codex", "codex", "turn_watchdog_abort_grace_ms"],
       ["antigravity", "antigravity", "turn_watchdog_inactivity_ms"],
       ["antigravity", "antigravity", "turn_watchdog_abort_grace_ms"],

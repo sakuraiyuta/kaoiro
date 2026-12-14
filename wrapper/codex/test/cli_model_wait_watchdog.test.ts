@@ -80,6 +80,21 @@ it.each([
   } finally { await f.close(); }
 });
 
+it("logs a capped model-wait default as default", async () => {
+  const stderr = vi.spyOn(process.stderr, "write");
+  let f: Fixture | undefined;
+  try {
+    f = await fixture({ inactivityMs: 90_000 });
+    const lines = stderr.mock.calls.map(([line]) => String(line));
+    const settings = lines.find(line => line.includes(" codex behaviour: "));
+    expect(settings).toContain("turn_watchdog_inactivity_ms=90000(config)");
+    expect(settings).toContain("turn_watchdog_model_wait_ms=90000(default)");
+  } finally {
+    stderr.mockRestore();
+    await f?.close();
+  }
+});
+
 it("completes a command after five minutes with no progress frames", async () => {
   const f = await fixture();
   try {

@@ -53,7 +53,10 @@ export function resolveTurnWatchdogSettings(
   }
   const modelWait = resolveConfigMs(config?.turn_watchdog_model_wait_ms, 300_000);
   return {
-    modelWait: modelWait.value > inactivity.value ? inactivity : modelWait,
+    modelWait: {
+      value: Math.min(modelWait.value, inactivity.value),
+      source: modelWait.source,
+    },
     settings: {
       inactivityMs: inactivity.value,
       abortGraceMs: abortGrace.value,
