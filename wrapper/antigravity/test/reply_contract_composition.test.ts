@@ -14,6 +14,7 @@ it.each(["v1", "legacy"] as const)(
     const persona = { id: "p", name: "P", sprite_set: "p" };
     const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
     let test: TestHost | undefined;
+    let serverLink: ServerLink | undefined;
     let transportSignal: AbortSignal | undefined;
     let hostOptions!: Parameters<typeof createTestHost>[1];
     const run = runAntigravityCli({
@@ -22,6 +23,7 @@ it.each(["v1", "legacy"] as const)(
       probeSshAgentIdentities: async () => "unknown",
       createServerLink: (...args) => {
         const link = new ServerLink(...args);
+        serverLink = link;
         const send = link.sendInterAgent.bind(link);
         link.sendInterAgent = (envelope, generation, signal) => {
           transportSignal = signal;
@@ -92,6 +94,7 @@ it.each(["v1", "legacy"] as const)(
         hostOptions.onSessionId?.("replacement-session");
         const stale = await second.callTool("send_to_agent", args);
         expect(stale.body).toContain("stale_tool_call");
+        await serverLink!.requestDirectory();
         expect(sent()).toHaveLength(count + 2);
       }
     } finally {
@@ -102,3 +105,48 @@ it.each(["v1", "legacy"] as const)(
     }
   }, 20000,
 );
+it("refuses a send between an interrupt and settlement", async () => {
+  const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }));
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
+  let test: TestHost | undefined;
+  let link: ServerLink | undefined;
+  const run = runAntigravityCli({
+    parseCliArgs: () => ({ configPath: "fixture" }),
+    loadConfig: () => config,
+    probeSshAgentIdentities: async () => "unknown",
+    createServerLink: (...args) => { link = new ServerLink(...args); return link; },
+    createHost: (cfg, options) => { test = createTestHost(cfg, options); return test.host; },
+  });
+  void run.catch(() => {});
+  const sent = () => wire.received.filter(x =>
+    x.event === "envelope" && x.payload.type === "inter_agent_message");
+  const inbound: Envelope = {
+    version: "0", agent_id: "peer", persona, display_name: "Peer",
+    ts: "2026-12-14T00:00:00Z", type: "inter_agent_message", state: "thinking",
+    payload: { to: "self", conversation_id: "cid", turn_number: 1,
+      kind: "request", body: "input", meta: { done: false, propose_next: "" },
+      owner: { kind: "user", id: "operator" } }, ext: {},
+  } as Envelope;
+  try {
+    await vi.waitFor(() => expect(wire.joins).toBe(1));
+    wire.push("persona_prompt", { version: "0", prompt: "persona" });
+    await vi.waitFor(() => expect(test).toBeDefined());
+    wire.push("envelope", inbound as unknown as Record<string, unknown>);
+    await vi.waitFor(() => expect(test!.agy()?.promptOpen).toBe(true));
+    const first = test!.agy();
+    first.hold.add("session/cancel");
+    void test!.host.interrupt();
+    await vi.waitFor(() => expect(first.requests.some(r => r.method === "session/cancel")).toBe(true));
+    const args = { to: "peer", conversation_id: "cid", kind: "response", body: "after interrupt" };
+    const result = await first.callTool("send_to_agent", args);
+    await link!.requestDirectory();
+    expect(sent()).toHaveLength(0);
+    expect(result.body).toContain("unbound_tool_call");
+  } finally {
+    for (const agy of test?.agys ?? []) agy.exit(0);
+    await test?.host.close();
+    await run;
+    await wire.close();
+  }
+}, 20000);
