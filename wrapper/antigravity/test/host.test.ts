@@ -86,6 +86,24 @@ async function prompted(r: Recorded, count = r.test.agys.length || 1): Promise<F
 }
 
 describe("AntigravityHost over ACP: start", () => {
+  it("does not bind a tool origin before the prompt write is confirmed", async () => {
+    let options: Parameters<typeof ToolHost.listen>[1];
+    const r = setup({}, {
+      toolHostListen: async (...args: Parameters<typeof ToolHost.listen>) => {
+        options = args[1];
+        return ToolHost.listen(...args);
+      },
+    });
+    r.test.onSpawn = agy => { agy.holdPromptWrite = true; };
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r);
+    await waitFor(() => agy.writeHeld);
+    expect(await options?.resolveOrigin?.(undefined)).toBeUndefined();
+    agy.releasePromptWrite();
+    await waitFor(() => r.acks.includes("t1"));
+    expect((await options?.resolveOrigin?.(undefined))?.token).toBe("t1");
+  });
+
   it("binds the tool origin to the confirmed input and retires it", async () => {
     const origins: NonNullable<Parameters<typeof ToolHost.listen>[1]>[] = [];
     const r = setup({}, {

@@ -68,6 +68,64 @@ it("binds two confirmed inputs to their own reply basis over ToolHost", async ()
   }
 }, 20000);
 
+it("rejects a call before prompt delivery is confirmed", async () => {
+  const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }));
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
+  let test: TestHost | undefined;
+  let link: ServerLink | undefined;
+  let confirm!: () => void;
+  const confirmed = new Promise<void>(resolve => { confirm = resolve; });
+  const run = runAntigravityCli({
+    parseCliArgs: () => ({ configPath: "fixture" }),
+    loadConfig: () => config,
+    probeSshAgentIdentities: async () => "unknown",
+    createServerLink: (...args) => { link = new ServerLink(...args); return link; },
+    createHost: (cfg, options) => {
+      test = createTestHost(cfg, { ...options, onTurnStart: info => {
+        options.onTurnStart?.(info);
+        confirm();
+      } });
+      test.onSpawn = agy => { agy.holdPromptWrite = true; };
+      return test.host;
+    },
+  });
+  void run.catch(() => {});
+  const sent = () => wire.received.filter(x =>
+    x.event === "envelope" && x.payload.type === "inter_agent_message");
+  const inbound: Envelope = {
+    version: "0", agent_id: "peer", persona, display_name: "Peer",
+    ts: "2026-12-14T00:00:00Z", type: "inter_agent_message", state: "thinking",
+    payload: { to: "self", conversation_id: "cid", turn_number: 1,
+      kind: "request", body: "input",
+      meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" } },
+    ext: {},
+  } as Envelope;
+  try {
+    await vi.waitFor(() => expect(wire.joins).toBe(1));
+    wire.push("persona_prompt", { version: "0", prompt: "persona" });
+    await vi.waitFor(() => expect(test).toBeDefined());
+    wire.push("envelope", inbound as unknown as Record<string, unknown>);
+    await vi.waitFor(() => expect(test!.agy()?.writeHeld).toBe(true));
+    const agy = test!.agy();
+    const args = { to: "peer", conversation_id: "cid", kind: "response", body: "reply" };
+    const rejected = await agy.callTool("send_to_agent", args);
+    expect(rejected.body).toContain("unbound_tool_call");
+    await link!.requestDirectory();
+    expect(sent()).toHaveLength(0);
+    agy.releasePromptWrite();
+    await confirmed;
+    await agy.callTool("send_to_agent", args);
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    expect((sent()[0]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(1);
+  } finally {
+    for (const agy of test?.agys ?? []) { agy.releasePromptWrite(); agy.exit(0); }
+    await test?.host.close();
+    await run;
+    await wire.close();
+  }
+}, 20000);
+
 it("does not push a retired input waiting for rejoin negotiation", async () => {
   let rejoin!: (value: Record<string, unknown>) => void;
   const heldJoin = new Promise<Record<string, unknown>>(resolve => { rejoin = resolve; });
