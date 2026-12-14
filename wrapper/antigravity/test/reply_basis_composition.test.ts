@@ -147,3 +147,60 @@ it.each(["origin", "handler"] as const)(
     }
   }, 20000,
 );
+
+it("does not retry an accepted push when its input retires before the ack", async () => {
+  let release!: (value: Record<string, unknown>) => void;
+  const ack = new Promise<Record<string, unknown>>(resolve => { release = resolve; });
+  const wire = await phoenixLoopback(
+    () => ({ inter_agent_reply_basis: "v1" }),
+    (event, payload) => event === "envelope" && payload.type === "inter_agent_message"
+      ? ack : {},
+  );
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
+  let test: TestHost | undefined;
+  let link: ServerLink | undefined;
+  const run = runAntigravityCli({
+    parseCliArgs: () => ({ configPath: "fixture" }),
+    loadConfig: () => config,
+    probeSshAgentIdentities: async () => "unknown",
+    createServerLink: (...args) => { link = new ServerLink(...args); return link; },
+    createHost: (cfg, options) => { test = createTestHost(cfg, options); return test.host; },
+  });
+  void run.catch(() => {});
+  const sent = () => wire.received.filter(x =>
+    x.event === "envelope" && x.payload.type === "inter_agent_message");
+  const inbound: Envelope = {
+    version: "0", agent_id: "peer", persona, display_name: "Peer",
+    ts: "2026-12-14T00:00:00Z", type: "inter_agent_message", state: "thinking",
+    payload: { to: "self", conversation_id: "cid", turn_number: 1,
+      kind: "request", body: "input",
+      meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" } },
+    ext: {},
+  } as Envelope;
+  try {
+    await vi.waitFor(() => expect(wire.joins).toBe(1));
+    wire.push("persona_prompt", { version: "0", prompt: "persona" });
+    await vi.waitFor(() => expect(test).toBeDefined());
+    wire.push("envelope", inbound as unknown as Record<string, unknown>);
+    await vi.waitFor(() => expect(test!.agy()?.promptOpen).toBe(true));
+    const first = test!.agy();
+    const pending = first.callTool("send_to_agent", {
+      to: "peer", conversation_id: "cid", kind: "response", body: "first",
+    }).catch(() => undefined);
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    expect((sent()[0]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(1);
+    first.respond("end_turn");
+    await vi.waitFor(() => expect(first.exitCode !== null || first.signalCode !== null).toBe(true));
+    release({ ingress_stamp: [1, 0] });
+    await pending;
+    await link!.requestDirectory();
+    expect(sent()).toHaveLength(1);
+  } finally {
+    release({});
+    for (const agy of test?.agys ?? []) agy.exit(0);
+    await test?.host.close();
+    await run;
+    await wire.close();
+  }
+}, 20000);
