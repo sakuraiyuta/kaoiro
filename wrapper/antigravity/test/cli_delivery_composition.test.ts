@@ -75,10 +75,10 @@ describe("Antigravity CLI delivery composition", () => {
       await started;
       await linkOptions.onInterAgentMessage(inbound(1, 1));
       await vi.waitFor(() => expect(token).not.toBeNull());
-      await vi.waitFor(() => expect(reply ? sends : notices).toHaveLength(1));
-      expect(notices).toHaveLength(reply ? 0 : 1);
-      if (!reply) expect((notices[0]!.payload as any).error).toMatchObject({ code: "api_error" });
-      if (!reply) expect((notices[0]!.payload as any).error.affected_deliveries).toBeUndefined();
+      await vi.waitFor(() => expect(sends).toHaveLength(1));
+      expect(notices).toHaveLength(0);
+      if (!reply) expect((sends[0]!.payload as any).error).toMatchObject({ code: "api_error" });
+      if (!reply) expect((sends[0]!.payload as any).error.affected_deliveries).toBeUndefined();
     } finally {
       finish(); await running;
       for (const listener of process.listeners("SIGINT")) if (!signals.includes(listener)) process.removeListener("SIGINT", listener);

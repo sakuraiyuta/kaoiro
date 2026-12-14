@@ -50,6 +50,10 @@ async function harness(retire: (items: Envelope[]) => boolean, initial: { identi
   let hostOptions!: Record<string, any>;
   let identity: Identity = initial.identity;
   let ledgerReady = true;
+  let connected = true;
+  let mode: "pending" | "v1" = "pending";
+  let generation = 0;
+  let releaseMode: ((mode: "v1" | "pending" | "closed") => void) | undefined;
   const sent: { turnToken: string; conversationIds: readonly string[] }[] = [];
   const notices: Envelope[] = [];
   const acks: number[] = [];
@@ -62,6 +66,17 @@ async function harness(retire: (items: Envelope[]) => boolean, initial: { identi
     close: () => {},
     send: (envelope: Envelope) => { if (envelope.type === "inter_agent_message") notices.push(envelope); },
     noticeAttributionMode: () => "v1",
+    replyBasisGeneration: () => generation,
+    waitForReplyBasisMode: () => new Promise<"v1" | "pending" | "closed">(resolve => {
+      releaseMode = resolve;
+    }),
+    sendInterAgent: async (envelope: Envelope, current: number) => {
+      if (!connected || mode !== "v1" || current !== generation) {
+        return { kind: "rejected", reason: "reply_basis_connection_changed" };
+      }
+      notices.push(envelope);
+      return { kind: "accepted", stamp: null };
+    },
     deliveryIncarnation: () => identity?.incarnation ?? null,
     deliveryGeneration: () => "g",
     deliveryRetirementReady: () => ledgerReady,
@@ -101,12 +116,30 @@ async function harness(retire: (items: Envelope[]) => boolean, initial: { identi
   await started;
   return {
     sent, notices, acks, retirements,
+    negotiate: () => {
+      mode = "v1";
+      generation++;
+      linkOptions.onReplyBasisMode("v1");
+      releaseMode?.("v1");
+      releaseMode = undefined;
+    },
+    endNegotiation: (result: "pending" | "closed") => {
+      releaseMode?.(result);
+      releaseMode = undefined;
+    },
     /** The link joins under `next` (a rejoin when the identity changes). */
     join: (next: Identity) => {
       identity = next;
+      connected = true;
       linkOptions.onInterAgentDeliveryStatus({ issued_seq: 0, acked_seq: 0 });
     },
-    disconnect: () => { identity = null; },
+    disconnect: () => {
+      identity = null;
+      connected = false;
+      mode = "pending";
+      generation++;
+      linkOptions.onReplyBasisMode("pending");
+    },
     confirmSkip: (status: { issued_seq: number; acked_seq: number; skipped_ranges: [number, number][] }) => {
       linkOptions.onInterAgentDeliveryStatus(status);
     },
@@ -152,7 +185,9 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
       expect(h.retirements).toEqual([]);
       // The old input's sender is told by the wrapper, once.
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
       h.start(1);
       expect(h.acks).toEqual([1]);
       expect(h.retirements).toEqual([]);
@@ -170,7 +205,10 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
       h.disconnect();
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.join(SECOND);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
     } finally {
       await h.close();
     }
@@ -196,9 +234,11 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
       h.disconnect();
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
       // A rejoin under the same identity and one that reports no incarnation.
       h.join(FIRST);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
       h.join(null);
       await Promise.resolve();
       expect(h.retirements).toEqual([]);
@@ -214,7 +254,9 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
       await h.deliver(inbound("peer.a", 1), 1);
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
       h.join(FIRST);
       await Promise.resolve();
       expect(h.retirements).toEqual([]);
@@ -231,7 +273,9 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
       h.setReady(false);
       h.endUndispatched(0, { detail: "antigravity_auth_required" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
     } finally {
       await h.close();
     }
@@ -239,6 +283,26 @@ describe("Antigravity CLI: retirement is bound to the identity that admitted the
 });
 
 describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)", () => {
+  it.each(["pending", "closed"] as const)(
+    "does not retry a notice when negotiation ends %s",
+    async result => {
+      const h = await harness(() => false);
+      try {
+        await h.deliver(inbound("peer.a", 1), 1);
+        h.endUndispatched(0, { detail: "antigravity_auth_required" });
+        expect(h.notices).toEqual([]);
+        h.endNegotiation(result);
+        await Promise.resolve();
+        h.negotiate();
+        await Promise.resolve();
+        expect(h.notices).toEqual([]);
+        expect(h.retirements).toEqual([[1]]);
+      } finally {
+        await h.close();
+      }
+    },
+  );
+
   it("a retirement taken by the recovery ledger sends no wrapper notice and lets the peer's next batch run", async () => {
     const h = await harness(() => true);
     try {
@@ -266,7 +330,9 @@ describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)
       await h.deliver(inbound("peer.a", 2), 1);
       h.endUndispatched(0, { detail }, label.startsWith("one of the four"));
       expect(h.retirements).toEqual([[1]]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
       expect((h.notices[0]!.payload as unknown as { conversation_id: string }).conversation_id).toBe("c-peer.a-1");
       expect((h.notices[0]!.payload as unknown as { error: { code: string } }).error.code).toBe("api_error");
       await vi.waitFor(() => expect(h.sent).toHaveLength(2));
@@ -297,7 +363,9 @@ describe("Antigravity CLI: one owner settles an undispatched input (issue #1469)
       h.start(0);
       h.end(0, { detail: "agy_exit_without_result" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
       expect(h.acks).toEqual([1]);
     } finally {
       await h.close();
@@ -332,7 +400,9 @@ describe("Antigravity CLI: the 1461 refusals keep their earlier retirement (issu
       await h.deliver(inbound("peer.a", 1), 1);
       h.endUndispatched(0, { detail: "antigravity_mode_unavailable" });
       expect(h.retirements).toEqual([]);
-      expect(h.notices.map(noticeTo)).toEqual(["peer.a"]);
+      expect(h.notices).toEqual([]);
+      h.negotiate();
+      await vi.waitFor(() => expect(h.notices.map(noticeTo)).toEqual(["peer.a"]));
     } finally {
       await h.close();
     }

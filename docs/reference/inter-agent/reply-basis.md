@@ -20,6 +20,10 @@ and channel are joined. Protected inter-agent sends never enter Phoenix's
 reconnect buffer. An already-written push may still have an unknown outcome;
 it is not automatically retried.
 
+Across Claude, Codex and Antigravity, an internal turn-failure notice waits
+for pending negotiation. If the link closes terminally or negotiation remains
+pending for 10 seconds, the notice is not sent and is not retried.
+
 Channel `phx_close`, normal socket close (code 1000), and `ServerLink.close()`
 are terminal: pending and future sends return local `reply_basis_closed` with
 `send_not_attempted: true`; no retry ticket is issued. Recoverable channel/socket

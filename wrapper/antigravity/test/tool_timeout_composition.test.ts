@@ -80,7 +80,7 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
     configPath: string,
     trigger: "inbound" | "instruction",
     body: string,
-  ): Promise<{ sent: Envelope[]; stderr: string[]; acknowledgements: number[]; finish: () => Promise<void> }> {
+  ): Promise<{ sent: Envelope[]; stderr: string[]; acknowledgements: number[]; negotiate: () => void; finish: () => Promise<void> }> {
     const stderr: string[] = [];
     vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
       stderr.push(String(chunk));
@@ -89,6 +89,8 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
     const sent: Envelope[] = [];
     const acknowledgements: number[] = [];
     let options!: Record<string, any>;
+    let generation = 0;
+    let releaseMode: ((mode: "v1") => void) | undefined;
     let host: { close(): void } | undefined;
     const run = runAntigravityCli({
         parseCliArgs: () => ({ configPath }),
@@ -116,6 +118,17 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
             setSessionId: () => {},
             acknowledgeInterAgentDelivery: (sequence: number) => { acknowledgements.push(sequence); },
             send: (envelope: Envelope) => { sent.push(envelope); },
+            replyBasisGeneration: () => generation,
+            waitForReplyBasisMode: () => new Promise<"v1">(resolve => {
+              releaseMode = resolve;
+            }),
+            sendInterAgent: async (envelope: Envelope, current: number) => {
+              if (generation === 0 || current !== generation) {
+                return { kind: "rejected", reason: "reply_basis_connection_changed" };
+              }
+              sent.push(envelope);
+              return { kind: "accepted", stamp: null };
+            },
           } as never;
         },
     });
@@ -123,6 +136,12 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
       sent,
       stderr,
       acknowledgements,
+      negotiate: () => {
+        generation++;
+        options.onReplyBasisMode("v1");
+        releaseMode?.("v1");
+        releaseMode = undefined;
+      },
       finish: async () => {
         host?.close();
         await run;
@@ -148,6 +167,8 @@ describe("Antigravity tool deadline through the production default CLI (issue #3
       expect(elapsedMs).toBeLessThan(6_000);
       const states = sent.filter((envelope) => envelope.type === "state_change").map((envelope) => envelope.state);
       expect(states.slice(-2)).toEqual(["error", "waiting_input"]);
+      expect(sent.filter((envelope) => envelope.type === "inter_agent_message")).toEqual([]);
+      launched.negotiate();
       await waitFor(
         () => sent.some((envelope) => envelope.type === "inter_agent_message"),
         () => ({ sent: sent.map((e) => e.type) }),
