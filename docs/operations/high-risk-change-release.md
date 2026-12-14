@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 related: [deployment]
 ---
 
@@ -143,6 +143,7 @@ change and discard it afterwards. The operator does the work.
 | B5 | For a change confined to one engine: a standby agent of another engine, alive under a different runner, is named and idle. Otherwise write "plain shell only". |
 | B6 | Decide in advance how the operator will respond to a failed update, runner start, identity or connectivity check, and prepare the rollback procedure. |
 | B7 | The runner unit stops every process it started on restart: `systemctl --user show -p KillMode --value kaoiro-runner` prints `control-group`. If it prints anything else, an old wrapper could survive the restart; stop and do not proceed. |
+| B8 | Whether the unit template changes: run `git diff --quiet <previous tag> <release tag> -- runner/deploy/kaoiro-runner.service; echo "template diff exit: $?"`. `0`: unchanged. `1`: changed; the updater does not rewrite an installed unit, so plan [4.6.4](runner-update-and-rollback.md#464-re-render-the-unit-by-hand) with the release's template before the switch, and switch only after its step 5 (read back) is done. Anything else: stop and resolve the tags first. |
 
 The break-glass order is: (1) the operator's plain shell, which is always
 enough and is the only means when the runner cannot start; (2) a standby agent

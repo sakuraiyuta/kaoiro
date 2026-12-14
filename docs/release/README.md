@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 ---
 
 # Release notes
@@ -50,6 +50,10 @@ documents the operator-approved placement of that release's note.
 4. List the operator steps the upgrade needs (configuration changes, new
    runner capabilities, the release class from
    [High-risk change release](../operations/high-risk-change-release.md)).
+   If `runner/deploy/kaoiro-runner.service` changed in the range, list
+   re-rendering the unit on existing hosts with
+   [4.6.4](../operations/runner-update-and-rollback.md#464-re-render-the-unit-by-hand)
+   as a step: the runner update does not rewrite an installed unit.
 5. Add a line to the index below, newest first.
 6. Land the note on develop, then plan the tag again on that commit and create
    it there. The note names the tag and the previous release; it does not
