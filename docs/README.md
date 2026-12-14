@@ -10,7 +10,7 @@ kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) 
 | [evidence/](evidence/) | Dated measurements and their limits — [index](evidence/README.md) |
 | [operations/](operations/) | Operator runbooks |
 | [release/](release/README.md) | One note per production release: changes since the previous release, upgrade steps, known issues |
-| [contributing/](contributing/) | How to change the project, including [where a doc page goes](contributing/documentation.md), [adding an engine](contributing/adding-an-engine.md), the [pre-gate](contributing/pre-gate.md) that runs before a full suite, and the [Agent SDK bump checklist](contributing/agent-sdk-bump.md) |
+| [contributing/](contributing/) | How to change the project, including [where a doc page goes](contributing/documentation.md), [adding an engine](contributing/adding-an-engine.md), the [pre-gate](contributing/pre-gate.md) that runs before a full suite, the [Agent SDK bump checklist](contributing/agent-sdk-bump.md), and the [pull requests Dependabot opens for engine pins](contributing/engine-pin-bump-prs.md) |
 | [plans/](plans/) | Phase-based implementation plans and status |
 | [open-questions/](open-questions/) | Unresolved issues |
 | [adr/](adr/) | Architecture decision records |

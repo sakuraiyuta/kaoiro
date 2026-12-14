@@ -1,7 +1,7 @@
 ---
 title: Agent SDK bump checklist
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-14
 description: The steps for raising @anthropic-ai/claude-agent-sdk in wrapper/claude-code under the standing design, the short evidence form, and the version strings that stay on purpose.
 ---
 
@@ -18,18 +18,30 @@ A bump that meets an exit condition goes back to a full design.
 
 ## Steps
 
+A Dependabot pull request can supply the starting commit for steps 1 and 2
+([Engine pin bump pull requests](engine-pin-bump-prs.md)).
+
 1. **Choose the version.** The default is the latest published version
    (`npm view @anthropic-ai/claude-agent-sdk dist-tags --json`). Record the
    version, its publication time, the `dist-tags.latest` value at the time you
    chose, and every skipped version with its reason (for example, never
-   published).
+   published). For a version a pull request proposes, check `dist-tags.latest`
+   when you accept it; if a newer `0.3.x` has been published since, comment
+   `@dependabot recreate` or choose that version.
 2. **Change the pin.** First, on the base commit, build the wrapper and the
    runner and save the catalog probe's output
    (`node runner/dist/kaoiro.js wrapper claude-code probe`) for step 5. Then
    edit the range in `wrapper/claude-code/package.json` and run
-   `pnpm install`. Compare the dependency shape of the old and new
-   package: `peerDependencies`, `exports`, `engines.node` and the set of
-   platform packages. Commit the pin and the lockfile.
+   `pnpm install`, or start from the pull request's commit. Compare the
+   dependency shape of the old and new package: `peerDependencies`, `exports`,
+   `engines.node` and the set of platform packages. Audit
+   `git diff pnpm-lock.yaml` against Decision 3 of the ADR, for a bot's commit
+   and for a local `pnpm` run alike, since either can also refresh
+   transitive packages or add `libc:` lines. Restore each hunk outside the
+   allowed set from the base lockfile and confirm
+   `pnpm install --offline --frozen-lockfile` accepts the result; if it refuses,
+   or a hunk cannot be attributed, the bump meets X2. Commit the pin and the
+   lockfile.
 3. **Read the changelogs in full.** The SDK changelog between the old and the
    new version, and the bundled CLI changelog
    ([anthropics/claude-code `CHANGELOG.md`](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md))
