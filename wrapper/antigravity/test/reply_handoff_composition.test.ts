@@ -7,7 +7,8 @@ import { runAntigravityCli } from "../src/cli.js";
 import { createTestHost, type TestHost } from "./acp_fake.js";
 
 it("returns an unhanded reply and discards its ticket when the input ends", async () => {
-  const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }),
+  const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1",
+    inter_agent_delivery_incarnation: "fixture", delivery: { issued_seq: 0, acked_seq: 0 } }),
     () => ({ ingress_stamp: [1, 0] }));
   const persona = { id: "p", name: "P", sprite_set: "p" };
   const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
@@ -47,9 +48,9 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
     version: "0", agent_id: "peer", persona, display_name: "Peer",
     ts: "2026-12-14T00:00:00Z", type: "inter_agent_message", state: "thinking",
     payload: { to: "self", conversation_id: "cid", turn_number: turn, kind,
-      body: `input ${turn}`, ...(turn === 3 ? { in_reply_to: 2 } : {}),
+      body: `input ${turn}`, ...(turn > 1 ? { in_reply_to: turn - 1 } : {}),
       meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" } },
-    ext: {},
+    ext: {}, ...(turn > 1 ? { delivery_seq: (turn - 1) / 2 } : {}),
   } as Envelope);
   try {
     await vi.waitFor(() => expect(wire.joins).toBe(1));
@@ -65,6 +66,7 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     wire.push("envelope", inbound(3, "response") as unknown as Record<string, unknown>);
     await vi.waitFor(() => expect(authorization).toBeDefined());
+    expect(wire.received.filter(x => x.event === "delivery_ack")).toHaveLength(0);
     const provisional = await first.callTool("send_to_agent", {
       to: "peer", conversation_id: "cid", kind: "response", body: "premature",
       ...authorization,
@@ -72,6 +74,8 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
     expect(provisional.body).toContain("invalid_reply_ticket");
     first.respond("end_turn");
     await vi.waitFor(() => expect(test!.agys[1]?.promptOpen).toBe(true));
+    await vi.waitFor(() => expect(wire.received.some(x => x.event === "delivery_ack" &&
+      x.payload.delivery_seq === 1)).toBe(true));
     release();
     await pending;
     const second = test!.agy();
@@ -80,11 +84,16 @@ it("returns an unhanded reply and discards its ticket when the input ends", asyn
       ...authorization,
     });
     expect(stale.body).toContain("invalid_reply_ticket");
-    await second.callTool("send_to_agent", {
+    const next = second.callTool("send_to_agent", {
       to: "peer", conversation_id: "cid", kind: "response", body: "reply",
+      wait_for_response: true, timeout_ms: 30000,
     });
     await vi.waitFor(() => expect(sent()).toHaveLength(2));
     expect((sent()[1]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(3);
+    wire.push("envelope", inbound(5, "response") as unknown as Record<string, unknown>);
+    expect((await next).body).toContain("reply_authorization");
+    await vi.waitFor(() => expect(wire.received.some(x => x.event === "delivery_ack" &&
+      x.payload.delivery_seq === 2)).toBe(true));
   } finally {
     release();
     for (const agy of test?.agys ?? []) agy.exit(0);
