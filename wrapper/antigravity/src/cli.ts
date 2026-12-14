@@ -241,6 +241,10 @@ export async function runAntigravityCli(
     replyBasisMode: () => replyBasisMode,
     replyBasisGeneration: () => link?.replyBasisGeneration?.(),
     waitReplyBasisMode: signal => link?.waitForReplyBasisMode?.(signal) ?? Promise.resolve(replyBasisMode),
+    returnInput: (envelope, mode) => interAgentTurns.receive(envelope, mode),
+    onInputHandoff: envelopes => {
+      for (const envelope of envelopes) deliveryAcknowledgementRuntime.acknowledgeDelivery(envelope);
+    },
     noticeAttributionMode: () => link?.noticeAttributionMode?.() ?? "pending",
     config,
     getState: () => host?.state ?? "idle",
