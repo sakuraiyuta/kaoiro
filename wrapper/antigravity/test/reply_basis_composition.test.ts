@@ -68,6 +68,46 @@ it("binds two confirmed inputs to their own reply basis over ToolHost", async ()
   }
 }, 20000);
 
+it("sends a turn failure notice over the negotiated v1 link", async () => {
+  const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }));
+  const persona = { id: "p", name: "P", sprite_set: "p" };
+  const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
+  let test: TestHost | undefined;
+  const run = runAntigravityCli({
+    parseCliArgs: () => ({ configPath: "fixture" }),
+    loadConfig: () => config,
+    probeSshAgentIdentities: async () => "unknown",
+    createHost: (cfg, options) => { test = createTestHost(cfg, options); return test.host; },
+  });
+  void run.catch(() => {});
+  const inbound: Envelope = {
+    version: "0", agent_id: "peer", persona, display_name: "Peer",
+    ts: "2026-12-14T00:00:00Z", type: "inter_agent_message", state: "thinking",
+    payload: { to: "self", conversation_id: "cid", turn_number: 1,
+      kind: "request", body: "input", meta: { done: false, propose_next: "" },
+      owner: { kind: "user", id: "operator" } }, ext: {},
+  } as Envelope;
+  try {
+    await vi.waitFor(() => expect(wire.joins).toBe(1));
+    wire.push("persona_prompt", { version: "0", prompt: "persona" });
+    await vi.waitFor(() => expect(test).toBeDefined());
+    wire.push("envelope", inbound as unknown as Record<string, unknown>);
+    await vi.waitFor(() => expect(test!.agy()?.promptOpen).toBe(true));
+    test!.agy().fail(-32001, "fixture failure");
+    await vi.waitFor(() => {
+      const notices = wire.received.filter(x => x.event === "envelope" &&
+        x.payload.type === "inter_agent_message" &&
+        (x.payload.payload as Record<string, unknown>).notice_type === "turn_failure");
+      expect(notices).toHaveLength(1);
+    });
+  } finally {
+    for (const agy of test?.agys ?? []) agy.exit(0);
+    await test?.host.close();
+    await run;
+    await wire.close();
+  }
+}, 20000);
+
 it("rejects a call before prompt delivery is confirmed", async () => {
   const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }));
   const persona = { id: "p", name: "P", sprite_set: "p" };

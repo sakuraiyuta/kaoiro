@@ -318,7 +318,7 @@ export async function runAntigravityCli(
             batch.conversationIds,
             classified,
           )) {
-            link?.send(notice);
+            interAgent.sendInternalNotice(notice);
           }
           const settled = interAgentTurns.settle(batch.turnToken);
           if (settled !== undefined && !watchdogFailStopped) {
@@ -506,7 +506,7 @@ export async function runAntigravityCli(
       return handleAntigravityInterAgentMessage(
         deliveryAcknowledgementRuntime.withInboundContext({
           interAgent,
-          send: (notice) => link?.send(notice),
+          send: (notice) => interAgent.sendInternalNotice(notice),
           inject: (inbound, mode) => interAgentTurns.receive(inbound, mode),
           log: (line) => process.stdout.write(line),
         }),
@@ -565,7 +565,7 @@ export async function runAntigravityCli(
         return undefined;
       }
       for (const notice of interAgent.resolveTurnEnd(turnToken, prepared.removedConversationIds)) {
-        link?.send(notice);
+        interAgent.sendInternalNotice(notice);
       }
       if (prepared.batch !== null) {
         interAgent.prepareReplyInput(turnToken, prepared.batch.items.map(item => item.envelope));
@@ -652,7 +652,7 @@ export async function runAntigravityCli(
           conversationIds,
           error === undefined ? undefined : classifyInterAgentError(error),
         )) {
-          link?.send(notice);
+          interAgent.sendInternalNotice(notice);
         }
         interAgentTurns.settle(turnToken);
         return;
@@ -662,7 +662,7 @@ export async function runAntigravityCli(
         conversationIds,
         error === undefined ? undefined : classifyInterAgentError(error),
       )) {
-        link?.send(notice);
+        interAgent.sendInternalNotice(notice);
       }
       const settled = interAgentTurns.settle(turnToken);
       if (settled !== undefined && !watchdogFailStopped) {
