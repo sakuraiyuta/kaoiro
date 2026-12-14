@@ -34,7 +34,6 @@ interface Turn {
   nativeId: string;
   controller: AbortController;
   text: string;
-  toolFailed: boolean;
 }
 
 export class OpenCodeHost implements EngineAdapter {
@@ -287,8 +286,7 @@ export class OpenCodeHost implements EngineAdapter {
     const id = session?.sessionId;
     if (this.closed || !session || !id) throw new Error("OpenCode unavailable");
     const turn: Turn = {
-      token, nativeId: id, controller: new AbortController(),
-      text: "", toolFailed: false,
+      token, nativeId: id, controller: new AbortController(), text: "",
     };
     this.#preparing = turn.controller;
     this.publish("thinking");
@@ -345,7 +343,6 @@ export class OpenCodeHost implements EngineAdapter {
     if (this.closed) return "opencode_disconnected";
     if (stopReason === "cancelled") turn.controller.abort();
     if (turn.controller.signal.aborted) return;
-    if (turn.toolFailed) return "opencode_tool_failed";
     if (stopReason !== "end_turn") return "opencode_incomplete";
     if (!this.#confirmed && !recovery.confirm(turn.nativeId)) {
       throw recovery.failure ?? new Error("OpenCode checkpoint refused");
@@ -370,7 +367,6 @@ export class OpenCodeHost implements EngineAdapter {
     } else if (update.sessionUpdate === "tool_call") {
       if (!this.#pending) this.publish("tool_running");
     } else if (update.sessionUpdate === "tool_call_update") {
-      if (update.status === "failed") turn.toolFailed = true;
       if (["completed", "failed"].includes(update.status ?? "") &&
           !this.#pending) this.publish("thinking");
     }
@@ -386,10 +382,7 @@ export class OpenCodeHost implements EngineAdapter {
     if (alive.aborted) return cancelled;
     const allow = request.options.find(option => option.kind === "allow_once");
     const deny = request.options.find(option => option.kind === "reject_once");
-    if (!allow || !deny) {
-      turn.toolFailed = true;
-      return cancelled;
-    }
+    if (!allow || !deny) return cancelled;
     const input = request.toolCall.rawInput;
     const details = typeof input === "object" && input !== null &&
       !Array.isArray(input) ? Object.fromEntries(Object.entries(input)) : {};
@@ -397,7 +390,6 @@ export class OpenCodeHost implements EngineAdapter {
       request.toolCall.title ?? "OpenCode tool", details, alive,
     );
     if (alive.aborted) return cancelled;
-    if (!decision.allow) turn.toolFailed = true;
     return {
       outcome: { outcome: "selected", optionId: (decision.allow ? allow : deny).optionId },
     };

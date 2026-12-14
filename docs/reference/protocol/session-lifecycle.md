@@ -26,10 +26,11 @@ pairs are recorded with their count and targets in a warning. In either phase, o
 join whose non-empty `transition_id` exactly matches closes the intent and sends an error-free
 `reconnected` inform to the same target union. The text says only that the peer is reachable,
 not that a physical reconnection occurred; a mismatched token is never a return.
-On intent timeout or terminal failure, if `AgentStates` is still `disconnected`, send
-`error.code=disconnected` to the entire target union regardless of prior ordinary marks.
-If an old or rollback wrapper is live, close the planned window with `reconnected` to the
-same union instead of silently leaving bounced senders. `spawn_failed` means the rollback
+On intent timeout or terminal failure, if `AgentStates` is still `disconnected`, or has no
+row because the agent was removed, send `error.code=disconnected` to the entire target union
+regardless of prior ordinary marks. Only when an old or rollback wrapper is live, close the
+planned window with `reconnected` to the same union instead of silently leaving bounced
+senders. A purge that then finds no intent sends nothing more for it. `spawn_failed` means the rollback
 wrapper started successfully, so keep the intent until a matching rollback join or timeout,
 separate from issue #248 failure notification and connectivity; `rollback_failed` closes it
 terminally.

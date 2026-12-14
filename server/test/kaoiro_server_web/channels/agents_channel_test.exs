@@ -2955,6 +2955,139 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       refute PlannedDisconnects.active?(agent_id)
     end
 
+    test "a planned timer that runs inside a purge closes its targets terminally once" do
+      agent_id = "test.del-planned-timer-race"
+      peer_id = "test.del-planned-timer-race-peer"
+      cid = "cnv-del-planned-timer-race"
+      transition_id = "transition-delete-timer-race"
+      put_state(peer_id, "idle")
+      put_state(agent_id, "idle")
+      on_exit(fn -> TokenDenylist.restore(agent_id) end)
+
+      assert :ok =
+               ConversationStates.record_message(cid, agent_id, peer_id, "open", 1, false, true)
+
+      assert :ok = PlannedDisconnects.begin(agent_id, transition_id, :restart)
+      @endpoint.subscribe("wrapper:" <> peer_id)
+      # What the owner-checked terminate does: the row goes disconnected and
+      # the open conversation's peer is told to wait.
+      put_disconnected(agent_id)
+      assert :planned = PeerConnectivity.disconnect(agent_id, "2026-12-14T00:00:00Z")
+      assert_planned_notice(peer_id, agent_id, cid, "reconnecting")
+      socket = join_as(:operator)
+
+      pd = Process.whereis(PlannedDisconnects)
+      on_exit(fn -> resume_quietly(pd) end)
+      :ok = :sys.suspend(pd)
+      send(pd, {:timeout, agent_id, transition_id})
+      ref = push(socket, "delete_agent", %{"agent_id" => agent_id})
+
+      assert :ok = wait_until(fn -> queued_cancel_index(pd, agent_id) != nil end, 1_000)
+      {:messages, messages} = Process.info(pd, :messages)
+
+      timeout_index =
+        Enum.find_index(messages, &match?({:timeout, ^agent_id, ^transition_id}, &1))
+
+      # The timer runs before the purge's cancel...
+      assert timeout_index < queued_cancel_index(pd, agent_id)
+      # ...and after the purge removed the row: a purge that cancelled first
+      # would still be blocked before its delete.
+      refute AgentStates.known?(agent_id)
+
+      :ok = :sys.resume(pd)
+      assert_reply ref, :ok, %{}, @purge_reply_timeout
+
+      assert_planned_notice(peer_id, agent_id, cid, "disconnected")
+      refute PlannedDisconnects.active?(agent_id)
+
+      # Every pane write of both the timer and the purge returned before the
+      # delete reply, so this read sees them all.
+      assert planned_outcomes(peer_id, agent_id, cid) ==
+               %{"reconnecting" => 1, "disconnected" => 1}
+    end
+
+    for {label, row, expected} <- [
+          {"live", "idle", "reconnected"},
+          {"disconnected", "disconnected", "disconnected"},
+          {"missing", nil, "disconnected"}
+        ] do
+      test "a planned timer with a #{label} row closes with #{expected}" do
+        agent_id = "test.planned-timer-#{unquote(label)}"
+        peer_id = "test.planned-timer-#{unquote(label)}-peer"
+        cid = "cnv-planned-timer-#{unquote(label)}"
+        transition_id = "transition-timer-#{unquote(label)}"
+        put_state(peer_id, "idle")
+        maybe_put_state(agent_id, unquote(row))
+
+        assert :ok = PlannedDisconnects.begin(agent_id, transition_id, :restart)
+        assert {:tracked, _} = PlannedDisconnects.track_bounce(agent_id, cid, peer_id)
+        @endpoint.subscribe("wrapper:" <> peer_id)
+
+        pd = Process.whereis(PlannedDisconnects)
+        send(pd, {:timeout, agent_id, transition_id})
+        # Replies only after the timeout message and its pane writes.
+        _ = :sys.get_state(pd)
+
+        assert_planned_notice(peer_id, agent_id, cid, unquote(expected))
+        refute PlannedDisconnects.active?(agent_id)
+        assert planned_outcomes(peer_id, agent_id, cid) == %{unquote(expected) => 1}
+      end
+    end
+
+    defp put_state(agent_id, state) do
+      :ok =
+        AgentStates.put(%{
+          "version" => "0",
+          "agent_id" => agent_id,
+          "ts" => "2026-12-14T00:00:00Z",
+          "type" => "state_change",
+          "state" => state
+        })
+    end
+
+    defp maybe_put_state(_agent_id, nil), do: :ok
+    defp maybe_put_state(agent_id, state), do: put_state(agent_id, state)
+
+    defp resume_quietly(pid) do
+      :sys.resume(pid)
+    catch
+      :exit, _ -> :ok
+    end
+
+    defp queued_cancel_index(pid, agent_id) do
+      {:messages, messages} = Process.info(pid, :messages)
+      Enum.find_index(messages, &match?({:"$gen_call", _, {:cancel, ^agent_id}}, &1))
+    end
+
+    # Topic layer: the waiting peer's wrapper topic got this outcome.
+    defp assert_planned_notice(peer_id, agent_id, cid, outcome) do
+      assert_receive %Phoenix.Socket.Broadcast{
+        topic: "wrapper:" <> ^peer_id,
+        event: "envelope",
+        payload: %{"payload" => %{"conversation_id" => ^cid} = payload}
+      }
+
+      assert payload["body"] =~ "peer #{agent_id} "
+      assert planned_outcome(payload) == outcome
+    end
+
+    # Pane layer: every planned notice about the agent for this target,
+    # counted by outcome. Duplicates are separate stamped entries.
+    defp planned_outcomes(peer_id, agent_id, cid) do
+      for {_stamp, %{"payload" => %{"conversation_id" => ^cid} = payload}} <-
+            AgentStates.ia_projection()[peer_id] || [],
+          String.contains?(payload["body"], "peer #{agent_id} ") do
+        planned_outcome(payload)
+      end
+      |> Enum.frequencies()
+    end
+
+    defp planned_outcome(%{"error" => %{"code" => code}}), do: code
+
+    defp planned_outcome(%{"body" => body}) do
+      if body =~ " is reachable", do: "reconnected", else: "unknown"
+    end
+
     test "delete_agent は planned bounce と ordinary conversation を各一度 terminal 通知する" do
       agent_id = "test.del-planned-union"
       bounce_peer_id = "test.del-planned-union-bounce"
