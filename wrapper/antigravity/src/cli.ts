@@ -235,12 +235,14 @@ export async function runAntigravityCli(
       ? link.requestDeliveryStatus(input.conversation_id === undefined || input.turn_number === undefined ? {} : { conversation_id: input.conversation_id, turn_number: input.turn_number })
       : Promise.reject(new Error("work_control_unavailable")),
   };
-  const interAgent = new InterAgentTool({
+  const interAgent: InterAgentTool = new InterAgentTool({
     workTools,
     requireLiveToolSignal: true,
     replyBasisMode: () => replyBasisMode,
     replyBasisGeneration: () => link?.replyBasisGeneration?.(),
     waitReplyBasisMode: signal => link?.waitForReplyBasisMode?.(signal) ?? Promise.resolve(replyBasisMode),
+    unreadCount: () => interAgentTurns.unreadCount(host?.activeInterAgentTurnToken() ?? null),
+    claimRecovery: (cid, peer, fit) => interAgentTurns.claimRecovery(cid, peer, host?.activeInterAgentTurnToken() ?? null, fit),
     returnInput: (envelope, mode) => interAgentTurns.receive(envelope, mode),
     onInputHandoff: envelopes => {
       for (const envelope of envelopes) deliveryAcknowledgementRuntime.acknowledgeDelivery(envelope);
@@ -287,7 +289,7 @@ export async function runAntigravityCli(
       },
     }) as WhoamiSnapshot,
   });
-  const interAgentTurns = new AntigravityInterAgentTurnCoordinator({
+  const interAgentTurns: AntigravityInterAgentTurnCoordinator = new AntigravityInterAgentTurnCoordinator({
     reclassifyQueued: (item) => interAgent.queuedInboundMode(item.envelope, item.mode),
     onTerminalQueued: (item) => {
       const payload = item.envelope.payload;
