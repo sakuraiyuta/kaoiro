@@ -141,9 +141,9 @@ An item without a closing event keeps the general inactivity limit in
 effect for the rest of the turn. The wrapper accepts owned token-usage
 projections as progress. Unscoped account notifications do not reset the
 timer. In the measured quiet-command turn, token usage continued to reset
-the watchdog during execution. [Issue #1555][model-wait-issue]
+the watchdog during execution. [Measurement record][model-wait-evidence]
 
-[model-wait-issue]: https://github.com/sakuraiyuta/kaoiro/issues/1555
+[model-wait-evidence]: https://github.com/sakuraiyuta/kaoiro/issues/1555#issuecomment-7687805466
 
 ## State publication
 

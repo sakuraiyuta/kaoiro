@@ -164,7 +164,8 @@ export function projectAppServerTurn(turn: AppServerTurn): AppServerProjectedTur
 async function* project(turn: AppServerTurn, state: { usage: AppServerUsage | null }): AsyncGenerator<AppServerProjection> {
   const started = new Set<string>(), completed = new Set<string>();
   const compactions = new Set<string>(), compacted = new Set<string>();
-  const openItems = new Set<string>(), openHooks = new Set<string>();
+  const openItems = new Set<string>();
+  const openHooks = new Set<string>(), closedHooks = new Set<string>();
   const protectedProgress = (): AppServerProjection => ({
     kind: "protected_work", active: openItems.size + openHooks.size > 0,
   });
@@ -221,11 +222,15 @@ async function* project(turn: AppServerTurn, state: { usage: AppServerUsage | nu
       case "hook/started":
       case "hook/completed": {
         const run = p.run;
-        if (!rpcObject(run) || typeof run.id !== "string" || !run.id) break;
+        if (!rpcObject(run) || typeof run.id !== "string" || !run.id ||
+            run.executionMode !== "sync") break;
         if (notification.method === "hook/started") {
-          if (run.executionMode !== "sync" || openHooks.has(run.id)) break;
+          if (openHooks.has(run.id) || closedHooks.has(run.id)) break;
           openHooks.add(run.id);
-        } else if (!openHooks.delete(run.id)) break;
+        } else {
+          closedHooks.add(run.id);
+          if (!openHooks.delete(run.id)) break;
+        }
         yield protectedProgress();
         break;
       }

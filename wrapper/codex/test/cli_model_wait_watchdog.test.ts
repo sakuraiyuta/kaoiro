@@ -142,6 +142,11 @@ it("protects overlapping unknown, compaction, and owned hook lifetimes", async (
     await delay(f, SHORT);
 
     f.clock.advance(20);
+    hook("started", "hook");
+    hook("started", "other");
+    await setImmediate();
+    expect(f.clock.nextDelay).toBe(SHORT - 20);
+
     item(f, "started", "compact2", "contextCompaction");
     await delay(f, LONG);
     item(f, "completed", "compact2", "contextCompaction");
