@@ -318,8 +318,13 @@ it.each(["accepted", "rejected", "unknown"] as const)("does not retry a %s push 
     await pending;
     const result = await internalResult;
     expect(result).toContain(outcome === "unknown" ? "delivery unknown" :
-      outcome === "rejected" ? "stale" : "sent");
-    expect(result).not.toContain("send_not_attempted");
+      outcome === "rejected" ? "delivery_backlog" : "sent");
+    if (outcome === "rejected") {
+      const parsed = JSON.parse(result) as { content: { text: string }[] };
+      expect(JSON.parse(parsed.content[0]!.text)).toMatchObject({
+        error: "delivery_backlog", send_not_attempted: false,
+      });
+    }
     if (outcome === "unknown") {
       await vi.waitFor(() => expect(wire.joins).toBe(2), { timeout: 10000 });
       await link!.waitForReplyBasisMode();
