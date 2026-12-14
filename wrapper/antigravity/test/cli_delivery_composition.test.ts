@@ -50,10 +50,12 @@ describe("Antigravity CLI delivery composition", () => {
     const host = { state: "thinking", statusExtSnapshot: () => ({}), activeInterAgentTurnToken: () => token,
       run: async () => { ready(); await finished; },
       send: async (_text: string, _attachments: unknown, conversationIds: readonly string[], turnToken: string) => {
+        hostOptions.prepareInput(turnToken);
         token = turnToken; hostOptions.onTurnStart({ turnToken, conversationIds });
         if (reply) {
           const descriptor = hostOptions.toolDescriptors.find((tool: { name: string }) => tool.name === "send_to_agent");
-          const result = await descriptor.handler({ to: "peer.agent", conversation_id: conversationIds[0], kind: "response", body: "ANSWER" });
+          const signal = new AbortController().signal;
+          const result = await descriptor.handler({ to: "peer.agent", conversation_id: conversationIds[0], kind: "response", body: "ANSWER" }, { signal, origin: { token: turnToken, signal } });
           expect(result.isError).toBeFalsy();
         }
         hostOptions.onTurnEnd({ turnToken, conversationIds, error: { reason: "api_error" } });
@@ -65,6 +67,7 @@ describe("Antigravity CLI delivery composition", () => {
       parseCliArgs: () => ({ configPath: "test" }), loadConfig: () => ({ ...config }),
       createServerLink: (_url, _id, options) => {
         linkOptions = options as unknown as Record<string, any>;
+        options.onReplyBasisMode?.("legacy");
         queueMicrotask(() => options.onPersonaPrompt?.("PERSONA")); return link as never;
       }, createHost: (_config, options) => { hostOptions = options as unknown as Record<string, any>; return host as never; },
     });

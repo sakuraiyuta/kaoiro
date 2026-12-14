@@ -80,7 +80,7 @@ call. Unknown notification shapes and reused retired prompt IDs remain unbound.
 | --- | --- |
 | Claude | A confirmed root `UserPromptSubmit.prompt_id` owns its `PreToolUse.tool_use_id`; a validated background-task notification (explicit or timeout-promoted background Bash, background Agent, or Workflow; see [Claude events](../engines/claude-events.md)) either folds into that live owner or starts an independent token from confirmed completed input. The SDK MCP callback resolves `_meta["claudecode/toolUseId"]` and combines native cancellation with turn retirement. |
 | Codex app-server | Bridge-preserved `x-codex-turn-metadata` thread/turn IDs matched to the authoritative start result and wrapper token; absent/mismatched metadata is rejected |
-| Antigravity | Native engine boundary remains a measurement gate; no full-engine protection claim or v1 activation follows from ToolHost-only measurements |
+| Antigravity | Each input owns its ToolHost and bearer. The confirmed input's token and window signal bind admitted calls; retiring the input closes its listener and aborts the window. |
 
 ## Native continuation snapshots
 
@@ -235,7 +235,7 @@ unconditionally resend the body this result already records as accepted.
 It becomes usable only at the actual result handoff and gets the normal
 300,000 ms lifetime and single-use binding. Issuing it acknowledges no new
 peer input, credits no fold, and changes no native continuation snapshot or
-lease. Antigravity and Grok remain legacy; this does not activate v1 there.
+lease. Grok remains legacy.
 
 Unknown outcomes, rejections and fire-and-forget fallback acceptance issue no
 success follow-up ticket. A new ordinary waiter input's authorization takes
@@ -455,8 +455,9 @@ Record server switch, last old-wrapper retirement, each v1 join, and first
 successful ordinary exchange. Roll back a failing wrapper to the prepared prior
 artifact; rolling the server back requires rejoin and visible legacy mode.
 
-Deployment scope for Antigravity remains subject to native measurement and the
-operator's decision. Neither installation nor a directory mode label establishes
-the native-engine guarantee. See the approved
+The operator approved Antigravity v1 on the input-owned ToolHost guard in
+[issue 416](https://github.com/sakuraiyuta/kaoiro/issues/416#issuecomment-7688265873).
+This guard does not establish how `agy` schedules or replays native calls.
+Production deployment still requires the normal release decision. See the
 [implementation and operational measurement plan](../../plans/issue-407-message-crossing.md)
 and [decision record](../../adr/0062-input-bound-inter-agent-replies.md).

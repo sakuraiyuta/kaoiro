@@ -2,10 +2,17 @@
 title: Snapshot-bound replies with inline recovery for inter-agent crossings
 description: Approved design for origin-bound replies, one-use reply tickets, bounded inline recovery, and explicit transient-rejection retries.
 status: approved
-last_updated: 2026-09-26
+last_updated: 2026-12-14
 ---
 
 # Snapshot-bound replies with inline recovery
+
+The Antigravity rollout decision in
+[issue 416](https://github.com/sakuraiyuta/kaoiro/issues/416#issuecomment-7688265873)
+supersedes this plan's native-measurement activation condition. The current
+origin boundary and its limitations are in the
+[reply-basis reference](../reference/inter-agent/reply-basis.md#rollout-boundary).
+The earlier measurement requirements below describe this plan's baseline.
 
 ## Authority, baseline, and scope
 

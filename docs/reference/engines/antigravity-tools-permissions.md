@@ -410,6 +410,12 @@ turn.
   the attach response. It also sends two unauthenticated discovery `GET`s;
   when they are refused with 401 it continues (measured with a stub that
   applies the same checks).
+- **Reply origin.** A confirmed input owns its listener and bearer. Calls
+  admitted through it carry that input's token and window signal; the shared
+  reply-basis guard checks both before sending. A retired input cannot borrow
+  the next input's basis. Code with access to the live bearer can act as that
+  input, including an `agy` child. Native replay behavior is unmeasured; a
+  call arriving through the next input's listener has that input's origin.
 - **Readiness.** The start waits up to 15 s for an authenticated
   `tools/list`, else it fails with `kaoiro MCP server did not connect`.
 - **Asks.** `agy` 1.5.25 shows the tools as `mcp_kaoiro_<name>` and asks
