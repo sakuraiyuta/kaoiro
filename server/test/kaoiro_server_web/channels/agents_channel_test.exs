@@ -3062,11 +3062,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     # Topic layer: the waiting peer's wrapper topic got this outcome.
     defp assert_planned_notice(peer_id, agent_id, cid, outcome) do
       assert_receive %Phoenix.Socket.Broadcast{
-                       topic: "wrapper:" <> ^peer_id,
-                       event: "envelope",
-                       payload: %{"payload" => %{"conversation_id" => ^cid} = payload}
-                     },
-                     1_000
+        topic: "wrapper:" <> ^peer_id,
+        event: "envelope",
+        payload: %{"payload" => %{"conversation_id" => ^cid} = payload}
+      }
 
       assert payload["body"] =~ "peer #{agent_id} "
       assert planned_outcome(payload) == outcome
