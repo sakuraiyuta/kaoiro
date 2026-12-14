@@ -104,17 +104,20 @@ defmodule KaoiroServerWeb.PeerConnectivity do
 
   defp close_for_authoritative_state(agent_id, intent) do
     case AgentStates.snapshot()[agent_id] do
-      %{"state" => "disconnected"} ->
-        deliver_disconnected(agent_id, now(), intent.targets)
-        :disconnected
-
-      _ ->
+      %{"state" => state} when state != "disconnected" ->
         # The incumbent/rollback wrapper is still live. A bounce may already
         # have told a sender to wait, so clearing silently would strand it.
         # `reconnected` is the protocol's reachability-restored outcome even
         # when no physical reconnect was needed.
         deliver_reconnected(agent_id, intent, now())
         :connected
+
+      _ ->
+        # A `disconnected` row, or no row at all: a purge removed the agent
+        # (possibly mid-purge, before it cancels this intent). Nothing is
+        # live, so only the terminal outcome is true.
+        deliver_disconnected(agent_id, now(), intent.targets)
+        :disconnected
     end
   end
 
