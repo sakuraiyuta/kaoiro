@@ -43,13 +43,13 @@ it("binds two confirmed inputs to their own reply basis over ToolHost", async ()
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(1);
     first.respond("end_turn");
-    wire.push("envelope", inbound(2) as unknown as Record<string, unknown>);
+    wire.push("envelope", inbound(3) as unknown as Record<string, unknown>);
     await vi.waitFor(() => expect(test!.agys[1]?.promptOpen).toBe(true));
     await expect(first.callTool("send_to_agent", args, { mcp: endpoint })).rejects.toThrow();
     const second = test!.agy();
     expect((await second.callTool("send_to_agent", { ...args, body: "second" })).body).not.toContain("isError");
     await vi.waitFor(() => expect(sent()).toHaveLength(2));
-    expect((sent()[1]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(2);
+    expect((sent()[1]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(3);
   } finally {
     for (const agy of test?.agys ?? []) agy.exit(0);
     await test?.host.close();
