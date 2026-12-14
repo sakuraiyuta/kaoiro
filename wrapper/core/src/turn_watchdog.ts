@@ -48,6 +48,7 @@ export interface TurnWatchdogOptions {
 interface WatchedTurn {
   turnToken: string;
   lastProgressAtMs: number;
+  inactivityMs: number;
   phase: "monitoring" | "interrupting" | "failed";
 }
 
@@ -106,6 +107,7 @@ export class TurnWatchdog {
       turnToken,
       lastProgressAtMs: this.#nowMs(),
       phase: "monitoring",
+      inactivityMs: this.#settings.inactivityMs,
     };
     this.#arm(this.#settings.inactivityMs);
   }
@@ -113,7 +115,7 @@ export class TurnWatchdog {
   /** One received SDK output frame is meaningful liveness evidence. Server
    * instructions and local timers never call this method. If output resumes
    * after an interrupt request, return to ordinary inactivity monitoring. */
-  progress(turnToken: string): void {
+  progress(turnToken: string, inactivityMs?: number): void {
     const watched = this.#watched;
     if (watched === null || watched.turnToken !== turnToken) return;
     // A late SDK frame is still consumed by AgentHost for exact terminal
@@ -121,7 +123,24 @@ export class TurnWatchdog {
     if (watched.phase === "failed") return;
     watched.lastProgressAtMs = this.#nowMs();
     watched.phase = "monitoring";
-    this.#arm(this.#settings.inactivityMs);
+    watched.inactivityMs = inactivityMs ?? watched.inactivityMs;
+    this.#arm(watched.inactivityMs);
+  }
+
+  /** Change the budget without treating a local state change as SDK output. */
+  setInactivityLimit(
+    turnToken: string,
+    inactivityMs: number,
+    restart: boolean,
+  ): void {
+    const watched = this.#watched;
+    if (watched?.turnToken !== turnToken || watched.phase !== "monitoring" ||
+        watched.inactivityMs === inactivityMs) return;
+    if (restart) watched.lastProgressAtMs = this.#nowMs();
+    watched.inactivityMs = inactivityMs;
+    this.#arm(Math.max(
+      0, inactivityMs - (this.#nowMs() - watched.lastProgressAtMs),
+    ));
   }
 
   /** A ResultMessage or token-scoped abort has made the exact outcome known. */
@@ -153,8 +172,8 @@ export class TurnWatchdog {
     if (watched === null || watched.phase === "failed") return;
     if (watched.phase === "monitoring") {
       const idleMs = this.#nowMs() - watched.lastProgressAtMs;
-      if (idleMs < this.#settings.inactivityMs) {
-        this.#arm(this.#settings.inactivityMs - idleMs);
+      if (idleMs < watched.inactivityMs) {
+        this.#arm(watched.inactivityMs - idleMs);
         return;
       }
       watched.phase = "interrupting";
@@ -162,7 +181,7 @@ export class TurnWatchdog {
         kind: "inactivity_timeout",
         turnToken: watched.turnToken,
         idleMs,
-        inactivityMs: this.#settings.inactivityMs,
+        inactivityMs: watched.inactivityMs,
       });
       if (!this.#requestInterrupt(watched.turnToken)) {
         this.#onWarning({
