@@ -6,9 +6,15 @@ updates:
     # Only the root finds the lockfile and both wrapper manifests.
     directory: "/"
     target-branch: "develop"
-    # No cooldown: ADR-0074 X6 wants the newest dist-tags.latest.
     schedule:
       interval: "daily"
+    # Opts these packages out of GitHub's default 3-day cooldown, because
+    # ADR-0074 X6 wants the newest dist-tags.latest.
+    cooldown:
+      exclude:
+        - "@openai/codex"
+        - "@openai/codex-sdk"
+        - "@anthropic-ai/claude-agent-sdk"
     allow:
       - dependency-name: "@openai/codex"
       - dependency-name: "@openai/codex-sdk"

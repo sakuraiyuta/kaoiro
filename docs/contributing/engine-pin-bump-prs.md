@@ -21,8 +21,10 @@ permission; `ci.yml` runs on each pull request with the read-only token.
 | Claude Agent SDK | `@anthropic-ai/claude-agent-sdk` in `wrapper/claude-code` | One pull request. `>=0.4.0` is ignored, so the pin stays on `0.3.x` ([ADR-0074](../adr/0074-standing-design-for-engine-pin-bumps.md) X6) |
 | Codex CLI | `@openai/codex` and `@openai/codex-sdk` in `wrapper/codex` | One grouped pull request |
 
-- It checks on weekdays (`interval: "daily"`) and proposes the newest version,
-  with no cooldown, because X6 wants the `dist-tags.latest` version.
+- It checks on weekdays (`interval: "daily"`) and proposes the newest version.
+  `cooldown.exclude` opts the three packages out of GitHub's default three-day
+  cooldown, because X6 wants the `dist-tags.latest` version and the default
+  skips a release younger than three days.
 - `directory: "/"` is required: the lockfile is at the repository root. A
   manifest directory alone updates `package.json` but not `pnpm-lock.yaml`.
 - Only the three packages above are allowed. Pull requests carry no labels
