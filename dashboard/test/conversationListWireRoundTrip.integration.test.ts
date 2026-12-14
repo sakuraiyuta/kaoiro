@@ -7,63 +7,17 @@ import "./isolation.setup";
 // name/version or a pre-formatted ConversationSummary[] stub, not the
 // server-reply -> parser -> ConversationSummary[] path itself. This pins
 // that real path via a REAL connectKaoiro() + fake WebSocket round trip,
-// mirroring launchDefaults.integration.test.ts's RespondingWebSocket
+// using a responding WebSocket
 // pattern (getLaunchDefaults' own module-private parser was pinned the
 // same way, for the same reason).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectKaoiro } from "../src/lib/protocol";
+import { respondingWebSocket } from "./respondingWebSocket";
 
-class RespondingWebSocket {
-  static instances: RespondingWebSocket[] = [];
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
-
-  static nextResponse: unknown = {};
-
-  readyState: number = RespondingWebSocket.CONNECTING;
-  onopen: ((event: unknown) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-  onmessage: ((event: unknown) => void) | null = null;
-  onerror: ((event: unknown) => void) | null = null;
-
-  constructor(public url: string) {
-    RespondingWebSocket.instances.push(this);
-    setTimeout(() => {
-      if (this.readyState === RespondingWebSocket.CLOSED) return;
-      this.readyState = RespondingWebSocket.OPEN;
-      this.onopen?.({});
-    }, 0);
-  }
-
-  send(data: string): void {
-    const [joinRef, ref, topic, event] = JSON.parse(data) as [
-      string | null,
-      string | null,
-      string,
-      string,
-      unknown,
-    ];
-    const response =
-      event === "list_conversations" ? RespondingWebSocket.nextResponse : {};
-    setTimeout(() => {
-      if (this.readyState !== RespondingWebSocket.OPEN) return;
-      const reply = [
-        joinRef,
-        ref,
-        topic,
-        "phx_reply",
-        { status: "ok", response },
-      ];
-      this.onmessage?.({ data: JSON.stringify(reply) });
-    }, 0);
-  }
-
-  close(): void {
-    this.readyState = RespondingWebSocket.CLOSED;
-  }
-}
+let nextResponse: unknown = {};
+const RespondingWebSocket = respondingWebSocket((event) =>
+  event === "list_conversations" ? nextResponse : {},
+);
 
 async function settleSocket(): Promise<void> {
   for (let i = 0; i < 5; i++) {
@@ -73,7 +27,6 @@ async function settleSocket(): Promise<void> {
 
 describe("listConversations の wire round trip (issue #276 review follow-up)", () => {
   beforeEach(() => {
-    RespondingWebSocket.instances.length = 0;
     vi.useFakeTimers();
   });
 
@@ -88,7 +41,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   // しまう(こはく review follow-up, ふじ round2 B1)。started_at: null の
   // ケースは malformed な entry として落ちることを下の別テストで pin する。
   it("server の snake_case reply を open/closed(started_at は closed でも保持)・nullable な tokens ごと変換する", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       conversations: [
         {
           conversation_id: "c1",
@@ -149,7 +102,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   });
 
   it("conversations_incomplete を receiver-observable marker として渡す", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       conversations: [],
       conversations_incomplete: true,
     };
@@ -175,7 +128,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   // started_at is required like the other fields: null, a missing key, or
   // a non-string drops the entry instead of showing it without a time.
   it("drops an entry whose started_at is not a string and keeps the valid one", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       conversations: [
         {
           conversation_id: "c1",
@@ -240,7 +193,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   });
 
   it("malformed entry だけ落とし、valid entry は活かす", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       conversations: [
         {
           conversation_id: "ok",
@@ -320,7 +273,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   });
 
   it("drops the rally fields an older server still sends and keeps the rest", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       conversations: [
         {
           conversation_id: "loop",
@@ -384,7 +337,7 @@ describe("listConversations の wire round trip (issue #276 review follow-up)", 
   });
 
   it("conversations が配列でない reply は空配列を返す(fail-closed)", async () => {
-    RespondingWebSocket.nextResponse = { conversations: "not-an-array" };
+    nextResponse = { conversations: "not-an-array" };
 
     const conn = connectKaoiro(
       "ws://test/client",

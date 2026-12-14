@@ -6,64 +6,16 @@ import "./isolation.setup";
 // never actually exercises it -- those tests confirm the wire EVENT
 // name/version or a pre-formatted UserSummary[] stub, not the server-reply
 // -> parser -> UserSummary[] path itself. This pins that real path via a
-// REAL connectKaoiro() + fake WebSocket round trip, mirroring
-// conversationListWireRoundTrip.integration.test.ts's RespondingWebSocket
-// pattern (parseConversationList was pinned the same way, for the same
+// REAL connectKaoiro() + fake WebSocket round trip, using a responding WebSocket (parseConversationList was pinned the same way, for the same
 // reason).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectKaoiro } from "../src/lib/protocol";
+import { respondingWebSocket } from "./respondingWebSocket";
 
-class RespondingWebSocket {
-  static instances: RespondingWebSocket[] = [];
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
-
-  static nextResponse: unknown = {};
-
-  readyState: number = RespondingWebSocket.CONNECTING;
-  onopen: ((event: unknown) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-  onmessage: ((event: unknown) => void) | null = null;
-  onerror: ((event: unknown) => void) | null = null;
-
-  constructor(public url: string) {
-    RespondingWebSocket.instances.push(this);
-    setTimeout(() => {
-      if (this.readyState === RespondingWebSocket.CLOSED) return;
-      this.readyState = RespondingWebSocket.OPEN;
-      this.onopen?.({});
-    }, 0);
-  }
-
-  send(data: string): void {
-    const [joinRef, ref, topic, event] = JSON.parse(data) as [
-      string | null,
-      string | null,
-      string,
-      string,
-      unknown,
-    ];
-    const response =
-      event === "list_users" ? RespondingWebSocket.nextResponse : {};
-    setTimeout(() => {
-      if (this.readyState !== RespondingWebSocket.OPEN) return;
-      const reply = [
-        joinRef,
-        ref,
-        topic,
-        "phx_reply",
-        { status: "ok", response },
-      ];
-      this.onmessage?.({ data: JSON.stringify(reply) });
-    }, 0);
-  }
-
-  close(): void {
-    this.readyState = RespondingWebSocket.CLOSED;
-  }
-}
+let nextResponse: unknown = {};
+const RespondingWebSocket = respondingWebSocket((event) =>
+  event === "list_users" ? nextResponse : {},
+);
 
 async function settleSocket(): Promise<void> {
   for (let i = 0; i < 5; i++) {
@@ -86,7 +38,6 @@ function connect() {
 
 describe("listUsers の wire round trip (issue #207 code-review-assessment must-fix 2)", () => {
   beforeEach(() => {
-    RespondingWebSocket.instances.length = 0;
     vi.useFakeTimers();
   });
 
@@ -95,7 +46,7 @@ describe("listUsers の wire round trip (issue #207 code-review-assessment must-
   });
 
   it("server の snake_case reply を id/kind/displayName/role へ変換する", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       users: [
         { id: "u1", kind: "user", display_name: "あお", role: "operator" },
         { id: "u2", kind: "user", display_name: "ふじ", role: "viewer" },
@@ -127,7 +78,7 @@ describe("listUsers の wire round trip (issue #207 code-review-assessment must-
   // されていることを、型チェックの型検査だけでなく wire round trip で
   // pin する -- 各 malformed variant が個別に落ちることを確認する。
   it("malformed entry だけ落とし、valid entry は活かす (id charset / kind literal / role 語彙)", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       users: [
         { id: "ok", kind: "user", display_name: "OK", role: "operator" },
         // id が number
@@ -176,7 +127,7 @@ describe("listUsers の wire round trip (issue #207 code-review-assessment must-
   // の positive case が無かった -- どちらか一方にでも empty-reject /
   // 長さ上限を足せばこのテストが red になる形で pin する)。
   it("display_name は空文字・極端に長い文字列・制御文字を含む文字列も区別なく通す (director 判断: narrow しない)", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       users: [
         { id: "u1", kind: "user", display_name: "", role: "operator" },
         {
@@ -214,7 +165,7 @@ describe("listUsers の wire round trip (issue #207 code-review-assessment must-
   // (例: source) が wire に乗ってきても、返り値の UserSummary には
   // 一切残らない (許可した 4 key 以外は読まれもしない)。
   it("reply に extra field (例: source) が含まれても返り値には一切残らない", async () => {
-    RespondingWebSocket.nextResponse = {
+    nextResponse = {
       users: [
         {
           id: "u1",
@@ -245,7 +196,7 @@ describe("listUsers の wire round trip (issue #207 code-review-assessment must-
   });
 
   it("users が配列でない reply は空配列を返す(fail-closed)", async () => {
-    RespondingWebSocket.nextResponse = { users: "not-an-array" };
+    nextResponse = { users: "not-an-array" };
 
     const conn = connect();
     await settleSocket();

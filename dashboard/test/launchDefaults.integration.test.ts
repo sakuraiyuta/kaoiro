@@ -19,6 +19,7 @@ declare const process: {
 import LaunchDialog from "../src/lib/LaunchDialog.svelte";
 import { makeReactiveLaunchDialogProps } from "./reactiveProps.svelte";
 import { connectKaoiro } from "../src/lib/protocol";
+import { respondingWebSocket } from "./respondingWebSocket";
 import type { HostInfo, KaoiroConnection } from "../src/lib/protocol";
 
 // jsdom does not implement HTMLDialogElement.showModal/close (measured
@@ -367,65 +368,19 @@ describe("LaunchDialog 前回 effort default (issue #88)", () => {
 // isolation, since the parser itself is module-private (mirrors how
 // EngineCatalogResult / parseCatalogResult are covered in protocol.test.ts).
 describe("getLaunchDefaults の fail-closed parse (issue #88)", () => {
-  class RespondingWebSocket {
-    static instances: RespondingWebSocket[] = [];
-    static CONNECTING = 0;
-    static OPEN = 1;
-    static CLOSING = 2;
-    static CLOSED = 3;
-
-    readyState: number = RespondingWebSocket.CONNECTING;
-    onopen: ((event: unknown) => void) | null = null;
-    onclose: ((event: unknown) => void) | null = null;
-    onmessage: ((event: unknown) => void) | null = null;
-    onerror: ((event: unknown) => void) | null = null;
-
-    constructor(public url: string) {
-      RespondingWebSocket.instances.push(this);
-      setTimeout(() => {
-        if (this.readyState === RespondingWebSocket.CLOSED) return;
-        this.readyState = RespondingWebSocket.OPEN;
-        this.onopen?.({});
-      }, 0);
-    }
-
-    send(data: string): void {
-      const [joinRef, ref, topic, event] = JSON.parse(data) as [
-        string | null,
-        string | null,
-        string,
-        string,
-        unknown,
-      ];
-      const response =
-        event === "launch_defaults"
-          ? {
-              defaults: {
-                fuji: "high",
-                "": "low",
-                ao: "",
-                gen: 42,
-                mira: "medium",
-              },
-            }
-          : {};
-      setTimeout(() => {
-        if (this.readyState !== RespondingWebSocket.OPEN) return;
-        const reply = [
-          joinRef,
-          ref,
-          topic,
-          "phx_reply",
-          { status: "ok", response },
-        ];
-        this.onmessage?.({ data: JSON.stringify(reply) });
-      }, 0);
-    }
-
-    close(): void {
-      this.readyState = RespondingWebSocket.CLOSED;
-    }
-  }
+  const RespondingWebSocket = respondingWebSocket((event) =>
+    event === "launch_defaults"
+      ? {
+          defaults: {
+            fuji: "high",
+            "": "low",
+            ao: "",
+            gen: 42,
+            mira: "medium",
+          },
+        }
+      : {},
+  );
 
   async function settleSocket(): Promise<void> {
     for (let i = 0; i < 5; i++) {
@@ -434,7 +389,6 @@ describe("getLaunchDefaults の fail-closed parse (issue #88)", () => {
   }
 
   beforeEach(() => {
-    RespondingWebSocket.instances.length = 0;
     vi.useFakeTimers();
   });
 
