@@ -2,14 +2,17 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 ---
 
 # CI before landing on develop
 
 Use a draft pull request (PR) to run the repository's `CI` workflow against a
 candidate before it is landed. The director lands the reviewed commits directly
-on `develop`; the PR is a CI entry and evidence record, not a merge path.
+on `develop`; the PR is a CI entry and evidence record, not a merge path. The
+same holds for a pull request Dependabot opens for an engine pin bump: never
+merge it on GitHub. Start an `issue-NNN-*` branch at its head commit and use
+this procedure on that branch ([Engine pin bump pull requests](engine-pin-bump-prs.md)).
 
 This procedure assumes the operator has approved branch pushes and draft PR
 creation and that the active operator policy authorizes candidate CI as the

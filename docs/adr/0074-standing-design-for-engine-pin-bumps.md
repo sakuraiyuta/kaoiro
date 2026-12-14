@@ -76,6 +76,18 @@ loss of product stability for maintainability.
    or real-model turns. Tests do not hard-code engine versions or the native
    binary hash; the lockfile and `package.json` are the pin.
 
+   Addendum (2026-12-14, operator decisions on
+   [issue #1561](https://github.com/sakuraiyuta/kaoiro/issues/1561):
+   [Q267](https://github.com/sakuraiyuta/kaoiro/issues/1561#issuecomment-7685545228)
+   and [Q280 to Q282](https://github.com/sakuraiyuta/kaoiro/issues/1561#issuecomment-7687662313)):
+   a dependency bot may open the bump pull request. `.github/dependabot.yml`
+   configures GitHub's service and adds no script, workflow, secret or
+   permission to the repository, so it is not a mechanism barred above. It sets
+   no cooldown, so X6 is unchanged. Each such pull request is judged against
+   Decisions 1 to 4 and X1 to X7 like any other bump, and Codex still goes to a
+   full design (X7). See
+   [Engine pin bump pull requests](../contributing/engine-pin-bump-prs.md).
+
 ## Alternatives considered
 
 - **A full design for every bump** (the previous practice). Rejected by the
