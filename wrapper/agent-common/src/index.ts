@@ -213,6 +213,7 @@ export type { ReplyOrigin, ReplyAttempt, ReplyAuthorization, DetachedReplyBasis,
 
 export { ToolOrigins } from "./tool_origins.js";
 export { workToolDescriptors } from "./work_tools.js";
+export { linkActionMarkers, linkWorkTools } from "./link_tools.js";
 export { DELIVERY_ENGINE_SETTINGS, resolveDelivery } from "./delivery_modes.js";
 export type { DeliveryInputs } from "./delivery_modes.js";
 export { deliveryPersonaList } from "./persona_opt_in.js";

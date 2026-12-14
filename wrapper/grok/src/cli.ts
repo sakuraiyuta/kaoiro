@@ -4,6 +4,8 @@ import { retirePermissionSyncInput } from "@kaoiro/agent-common";
 import type { PermissionSelection, PermissionSyncMessage, WrapperPermissionLifecycleMessage } from "@kaoiro/protocol";
 import { fileURLToPath } from "node:url";
 import {
+  linkActionMarkers,
+  linkWorkTools,
   askUserQuestionDescriptor,
   classifyInterAgentError,
   createDeliveryAcknowledgementRuntime,
@@ -173,34 +175,8 @@ export async function runGrokCli(
       return incarnation && generation ? { incarnation, generation } : null;
     },
   );
-  const workTools = {
-    workControlSupported: () =>
-      typeof link?.workControlSupported === "function" &&
-      link.workControlSupported(),
-    deliveryModesSupported: () =>
-      typeof link?.deliveryModes === "function" && link.deliveryModes() !== null,
-    deliveryModes: () => typeof link?.deliveryModesState === "function"
-      ? link.deliveryModesState() : "pending" as const,
-    workStatus: ({ work_id }: { work_id?: string | undefined }) => link
-      ? link.requestWorkStatus(work_id === undefined ? {} : { work_id })
-      : Promise.reject(new Error("work_control_unavailable")),
-    workOpResult: (input: { operation_id: string }) => link
-      ? link.requestWorkOpResult(input)
-      : Promise.reject(new Error("work_control_unavailable")),
-    deliveryStatus: (input: {
-      conversation_id?: string | undefined;
-      turn_number?: number | undefined;
-    }) => link
-      ? link.requestDeliveryStatus(
-        input.conversation_id === undefined || input.turn_number === undefined
-          ? {}
-          : { conversation_id: input.conversation_id,
-            turn_number: input.turn_number },
-      )
-      : Promise.reject(new Error("work_control_unavailable")),
-  };
   const interAgent = new InterAgentTool({
-    workTools,
+    workTools: linkWorkTools(() => link),
     config,
     send,
     getState: () => host?.state ?? "idle",
@@ -212,12 +188,7 @@ export async function runGrokCli(
       Promise.resolve({ kind: "unknown", reason: "not_connected" }),
     requestDirectory: () =>
       link?.requestDirectory() ?? Promise.resolve({ agents: [], users: [] }),
-    raiseActionNeeded: (reason) =>
-      link?.raiseActionNeeded(reason) ??
-      Promise.resolve({ kind: "error", reason: "not_connected" }),
-    withdrawActionNeeded: (id) =>
-      link?.withdrawActionNeeded(id) ??
-      Promise.resolve({ kind: "error", reason: "not_connected" }),
+    ...linkActionMarkers(() => link),
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error", reason: "not_connected" }),

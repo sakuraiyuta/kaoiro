@@ -7,6 +7,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // InterAgentTool.
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
+import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
 
@@ -18,7 +19,7 @@ const config: WrapperConfig = {
 };
 
 async function compose(
-  exercise?: (tools: ToolDescriptor[]) => Promise<void>,
+  exercise?: (tools: ToolDescriptor[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -33,7 +34,9 @@ async function compose(
     status_line: { text: "peer text", bytes: 9, updated_at: "t" },
   }));
   let hostOptions!: Record<string, unknown>;
+  const linkTools = linkToolStubs();
   const link = {
+    ...linkTools,
     close: () => {},
     send: (envelope: Envelope) => {
       if (envelope.type === "permission_request") onPermission?.(envelope);
@@ -49,7 +52,7 @@ async function compose(
     statusExtSnapshot: () => ({ engine: "antigravity" }),
     statusSnapshot: () => ({ agent_id: config.agent_id, persona: config.persona, state: "idle" as const }),
     run: async () => {
-      await exercise?.(hostOptions.toolDescriptors as ToolDescriptor[]);
+      await exercise?.(hostOptions.toolDescriptors as ToolDescriptor[], linkTools);
     },
     setPendingPermission: () => {},
     setPendingQuestion: () => {},
@@ -105,4 +108,13 @@ it("routes conversation close through the operator broker", async () => {
   });
   expect(fixture.requestedApproval).toHaveBeenCalledWith("mcp__kaoiro__close_conversation");
   expect(fixture.requestConversationClose).not.toHaveBeenCalled();
+});
+
+it("binds work tools and action markers to the live link (issue 1597)", async () => {
+  let outcome: unknown = "not run";
+  await compose(async (tools, linkTools) => {
+    outcome = await expectLinkToolsReachLink(linkTools, tools, tools.map((d) => d.name), true)
+      .then(() => "ok", (error: unknown) => error);
+  });
+  expect(outcome).toBe("ok");
 });

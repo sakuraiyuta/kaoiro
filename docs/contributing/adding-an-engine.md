@@ -72,7 +72,8 @@ packages instead of reimplementing transport or state logic:
     `makePermissionRequest`, `makeQuestionRequest`, `makeTask`, etc.).
   - Interactive brokers (`PermissionBroker`, `QuestionBroker`,
     `PendingRegistry`, `operatorApprovalGated`) and inter-agent tools
-    (`InterAgentTool`, `workToolDescriptors`, `formatInboundMessage`,
+    (`InterAgentTool`, `workToolDescriptors`, `linkWorkTools`,
+    `linkActionMarkers`, `formatInboundMessage`,
     `classifyInterAgentError`, `DeliveryAcknowledgement`,
     `DeliveryStageReporter`, `ReplyBasis`, `ToolOrigins`).
   - Session lifecycle helpers (`SessionResetCoordinator`, `HistoryReplayer`,

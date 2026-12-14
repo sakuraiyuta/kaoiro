@@ -23,6 +23,8 @@ import type {
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
 import {
+  linkActionMarkers,
+  linkWorkTools,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
   IaSidecar,
@@ -577,22 +579,8 @@ export async function runCodexCli(
     log: (text) => writeRedactedStderr(`${text}\n`),
   });
   let replySessionId: string | undefined;
-  const workTools = {
-    workControlSupported: () => typeof link?.workControlSupported === "function" && link.workControlSupported(),
-    deliveryModesSupported: () => typeof link?.deliveryModes === "function" && link.deliveryModes() !== null,
-    deliveryModes: () => typeof link?.deliveryModesState === "function" ? link.deliveryModesState() : "pending",
-    workStatus: (input: { work_id?: string | undefined }) => link
-      ? link.requestWorkStatus(input.work_id === undefined ? {} : { work_id: input.work_id })
-      : Promise.reject(new Error("work_control_unavailable")),
-    workOpResult: (input: { operation_id: string }) => link
-      ? link.requestWorkOpResult(input)
-      : Promise.reject(new Error("work_control_unavailable")),
-    deliveryStatus: (input: { conversation_id?: string | undefined; turn_number?: number | undefined }) => link
-      ? link.requestDeliveryStatus(input.conversation_id === undefined || input.turn_number === undefined ? {} : { conversation_id: input.conversation_id, turn_number: input.turn_number })
-      : Promise.reject(new Error("work_control_unavailable")),
-  };
   interAgent = new InterAgentTool({
-    workTools,
+    workTools: linkWorkTools(() => link),
     noticeAttributionMode: () => link?.noticeAttributionMode?.() ?? "pending",
     replyBasisMode: () => replyBasisMode,
     replyBasisGeneration: () => link?.replyBasisGeneration?.(),
@@ -629,12 +617,7 @@ export async function runCodexCli(
       link?.requestDirectory() ?? Promise.resolve({ agents: [], users: [] }),
     // Issue 482. No link means nothing was stored or read; the tools report
     // that rather than queueing for later.
-    raiseActionNeeded: (reason) =>
-      link?.raiseActionNeeded(reason) ??
-      Promise.resolve({ kind: "error", reason: "not_connected" }),
-    withdrawActionNeeded: (id) =>
-      link?.withdrawActionNeeded(id) ??
-      Promise.resolve({ kind: "error", reason: "not_connected" }),
+    ...linkActionMarkers(() => link),
     setStatusLine: (text) =>
       link?.setStatusLine(text) ??
       Promise.resolve({ kind: "error" as const, reason: "not_connected" }),

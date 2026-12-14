@@ -5,6 +5,7 @@ import type { Envelope, ToolDescriptor } from "@kaoiro/agent-common";
 import { expect, it, vi } from "vitest";
 import { runGrokCli } from "../src/cli.js";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
+import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 
 const config = {
   agent_id: "test.grok", display_name: "Grok",
@@ -27,6 +28,7 @@ async function fixture(
     requests: unknown[];
   }) => Promise<void>,
   earlyNotice = false,
+  linkExtras: object = {},
 ) {
   const outbound: Envelope[] = [], envelopes: Envelope[] = [];
   const requests: unknown[] = [];
@@ -68,6 +70,7 @@ async function fixture(
             return { kind: "rejected", reason: "work_not_authorized" };
           return { kind: "accepted", stamp: null };
         },
+        ...linkExtras,
       } as unknown as ServerLink;
     },
     createHost: o => {
@@ -129,6 +132,12 @@ it("wires work tools and surfaces server operation results", async () => {
       }
     }
   });
+});
+
+it("binds work tools and action markers to the live link (issue 1597)", async () => {
+  const linkTools = linkToolStubs();
+  await fixture(true, ({ descriptors }) => expectLinkToolsReachLink(linkTools,
+    descriptors, descriptors.map((d) => d.name), true), false, linkTools);
 });
 
 it("rejects work locally with an old server but keeps normal messages", async () => {

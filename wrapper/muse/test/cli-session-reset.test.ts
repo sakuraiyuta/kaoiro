@@ -8,6 +8,7 @@ import type { ServerLink, ServerLinkOptions } from "@kaoiro/wrapper-core";
 import type { Envelope, ToolDescriptor } from "@kaoiro/agent-common";
 import { runMuseCli } from "../src/cli.js";
 import { MuseHost } from "../src/host.js";
+import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 
 it.each([
   ["new", "allow", "end", 1],
@@ -25,6 +26,7 @@ it.each([
   const timeline: string[] = [];
   let host!: MuseHost;
   let tools: ToolDescriptor[] = [];
+  const linkTools = linkToolStubs();
   const work = runMuseCli({
     parseCliArgs: () => ({ configPath: "unused" }),
     loadConfig: () => ({ agent_id: "muse-test", server_url: "ws://localhost",
@@ -35,6 +37,7 @@ it.each([
     createServerLink: (_url, _id, options: ServerLinkOptions) => {
       queueMicrotask(() => options.onPersonaPrompt?.("persona"));
       return {
+        ...linkTools,
         send: (e: Envelope) => {
           envelopes.push(e);
           timeline.push(e.type);
@@ -73,6 +76,10 @@ it.each([
     expect(host.statusExtSnapshot().session_capabilities).toMatchObject({
       supports_session_reset: true, session_reset_modes: ["new", "clear"],
     });
+    // Issue 1597: one row checks the link bindings on the live CLI.
+    if (mode === "clear") {
+      await expectLinkToolsReachLink(linkTools, tools, tools.map(d => d.name), true);
+    }
     const checkClose = mode === "new" && answer === "deny";
     if (checkClose) {
       expect(tools.filter(d => d.name === "list_conversations")).toHaveLength(1);
