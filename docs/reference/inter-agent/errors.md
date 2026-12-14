@@ -156,10 +156,11 @@ the template also guarantees the required secret masking.
   conversation_id without asserting physical reconnection. Mismatched, empty,
   or missing tokens do not close the intent.
 - On planned-intent timeout or terminal failure, if authoritative `AgentStates`
-  is still `disconnected`, send terminal `disconnected` to the target union
-  regardless of ordinary `notified_unreachable` marks. If an old or rollback
-  wrapper is live, send `reconnected` to the same union rather than leaving
-  bounced senders waiting, then close the window. For reset,
+  is still `disconnected`, or has no row because the agent was removed, send
+  terminal `disconnected` to the target union regardless of ordinary
+  `notified_unreachable` marks. Only when an old or rollback wrapper is live,
+  send `reconnected` to the same union rather than leaving bounced senders
+  waiting, then close the window. For reset,
   `spawn_failed` means rollback startup succeeded, so retain the intent until a
   matching join or timeout; `rollback_failed` closes it as terminal failure
   (issue #248).
