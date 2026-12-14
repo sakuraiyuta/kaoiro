@@ -5587,6 +5587,8 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       agent_id = "test.planned-setup-abort"
       peer_id = "test.planned-setup-abort-peer"
       cid = "cnv-planned-setup-abort"
+      # The incumbent wrapper is live: that is what makes the close reachable.
+      _agent_socket = seed_known(agent_id)
       @endpoint.subscribe("wrapper:" <> peer_id)
       assert :ok = PlannedDisconnects.begin(agent_id, "transition-setup-abort", :switch_session)
       assert {:tracked, _} = PlannedDisconnects.track_bounce(agent_id, cid, peer_id)
