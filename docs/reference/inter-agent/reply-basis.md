@@ -23,6 +23,13 @@ it is not automatically retried.
 Across Claude, Codex and Antigravity, an internal turn-failure notice waits
 for pending negotiation. If the link closes terminally or negotiation remains
 pending for 10 seconds, the notice is not sent and is not retried.
+Improving that behavior is tracked in
+[issue #1589](https://github.com/sakuraiyuta/kaoiro/issues/1589).
+
+Across the same three engines, if a turn fails while a reply's acceptance is
+pending, its peer can receive both the accepted reply and a turn-failure
+notice. Coordination is tracked in
+[issue #1588](https://github.com/sakuraiyuta/kaoiro/issues/1588).
 
 Channel `phx_close`, normal socket close (code 1000), and `ServerLink.close()`
 are terminal: pending and future sends return local `reply_basis_closed` with

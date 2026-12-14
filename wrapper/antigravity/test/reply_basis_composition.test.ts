@@ -329,7 +329,12 @@ it.each(["origin", "handler"] as const)(
   }, 20000,
 );
 
-it.each(["accepted", "rejected", "unknown"] as const)("does not retry a %s push after retirement", async outcome => {
+for (const outcome of ["accepted", "rejected", "unknown", "accepted_failure"] as const) {
+  const check = outcome === "accepted_failure" ? it.fails : it;
+  const name = outcome === "accepted_failure"
+    ? "does not send a failure notice while acceptance is pending"
+    : `does not retry a ${outcome} push after retirement`;
+  check(name, async () => {
   let release!: (value: Record<string, unknown>) => void;
   const ack = new Promise<Record<string, unknown>>(resolve => { release = resolve; });
   const wire = await phoenixLoopback(
@@ -408,7 +413,8 @@ it.each(["accepted", "rejected", "unknown"] as const)("does not retry a %s push 
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(1);
     if (outcome === "rejected") await vi.waitFor(() => expect(releaseRejection).toBeDefined());
-    first.respond("end_turn");
+    if (outcome === "accepted_failure") first.fail(-32001, "fixture failure");
+    else first.respond("end_turn");
     await vi.waitFor(() => expect(first.exitCode !== null || first.signalCode !== null).toBe(true));
     if (outcome === "unknown") wire.drop();
     release({ ingress_stamp: [1, 0] });
@@ -437,4 +443,5 @@ it.each(["accepted", "rejected", "unknown"] as const)("does not retry a %s push 
     await run;
     await wire.close();
   }
-}, 30000);
+  }, 30000);
+}

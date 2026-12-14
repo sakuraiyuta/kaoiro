@@ -79,7 +79,12 @@ it.each(["v1", "legacy"] as const)(
         await vi.waitFor(() => expect(sent()).toHaveLength(2));
         expect(sent()[1]!.payload.payload).toMatchObject({ new_conversation: true });
       }
-      first.respond("end_turn");
+      if (mode === "v1") {
+        first.fail(-32001, "fixture failure after accepted reply");
+        await vi.waitFor(() => expect(first.exitCode !== null || first.signalCode !== null).toBe(true));
+        await serverLink!.requestDirectory();
+        expect(sent()).toHaveLength(2);
+      } else first.respond("end_turn");
       wire.push("instruction", { text: "operator input" });
       await vi.waitFor(() => expect(test!.agys[1]?.promptOpen).toBe(true));
       const second = test!.agy();
