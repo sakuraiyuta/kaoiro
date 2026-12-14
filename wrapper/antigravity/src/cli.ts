@@ -164,6 +164,8 @@ export async function runAntigravityCli(
   let pendingDisplayNameSync: { displayName: string; revision: number } | undefined;
   const pendingWorkNotices: string[] = [];
   let link: ServerLink | undefined;
+  let replyBasisMode: "v1" | "legacy" | "pending" = "pending";
+  let replySessionId = resumeSessionId;
   const recovery = new RecoveryReporter(config, resumeSessionId, failure => {
     void shutdownForRecovery(failure, () => host?.close(),
       () => link?.reportDisconnectIntent?.("crash"), () => { link?.close(); }).catch(() => {});
@@ -235,13 +237,17 @@ export async function runAntigravityCli(
   };
   const interAgent = new InterAgentTool({
     workTools,
+    requireLiveToolSignal: true,
+    replyBasisMode: () => replyBasisMode,
+    replyBasisGeneration: () => link?.replyBasisGeneration?.(),
+    waitReplyBasisMode: signal => link?.waitForReplyBasisMode?.(signal) ?? Promise.resolve(replyBasisMode),
     noticeAttributionMode: () => link?.noticeAttributionMode?.() ?? "pending",
     config,
     getState: () => host?.state ?? "idle",
     getActiveInterAgentTurnToken: () =>
       host?.activeInterAgentTurnToken() ?? null,
     send,
-    sendInterAgent: (envelope) => link?.sendInterAgent(envelope) ?? Promise.resolve({ kind: "unknown", reason: "not_connected" }),
+    sendInterAgent: (envelope, generation, signal) => link?.sendInterAgent(envelope, generation, signal) ?? Promise.resolve({ kind: "unknown", reason: "not_connected" }),
     requestDirectory: () => link?.requestDirectory() ?? Promise.resolve({ agents: [], users: [] }),
     // Issue 482. No link means nothing was stored or read; the tools report
     // that rather than queueing for later.
@@ -427,6 +433,8 @@ export async function runAntigravityCli(
   };
   const buildInfo = loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
   link = createServerLink(config.server_url, config.agent_id, deliveryAcknowledgementRuntime.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
+    interAgentReplyBasis: "v1",
+    onReplyBasisMode: mode => { replyBasisMode = mode; },
     noticeAttribution: "v1",
     personaId: config.persona.id,
     ...(config.server_token === undefined ? {} : { token: config.server_token }),
@@ -552,19 +560,29 @@ export async function runAntigravityCli(
     onLog: send,
     prepareInput: (turnToken) => {
       const prepared = interAgentTurns.prepareInput(turnToken);
-      if (prepared === undefined) return undefined;
+      if (prepared === undefined) {
+        interAgent.prepareReplyInput(turnToken, []);
+        return undefined;
+      }
       for (const notice of interAgent.resolveTurnEnd(turnToken, prepared.removedConversationIds)) {
         link?.send(notice);
       }
-      if (prepared.batch !== null) return {
-        text: prepared.batch.text,
-        conversationIds: prepared.batch.conversationIds,
-      };
+      if (prepared.batch !== null) {
+        interAgent.prepareReplyInput(turnToken, prepared.batch.items.map(item => item.envelope));
+        return {
+          text: prepared.batch.text,
+          conversationIds: prepared.batch.conversationIds,
+        };
+      }
       const settled = interAgentTurns.settle(turnToken);
       if (settled !== undefined && !watchdogFailStopped) interAgentTurns.dispatchNextForPeer(settled.peer);
       return null;
     },
     onSessionId: (sessionId) => {
+      if (replySessionId !== undefined && replySessionId !== sessionId) {
+        interAgent.resetReplyInput();
+      }
+      replySessionId = sessionId;
       link?.setSessionId(sessionId);
       // issue #352: the runner inherits this process's stdout into its own
       // (systemd) journal, so one line here is the operator's only way to
@@ -578,6 +596,7 @@ export async function runAntigravityCli(
     },
     onPermissionLifecycle: (event) => link?.reportPermissionLifecycle(event),
     onTurnBoundary: ({ turnToken }) => {
+      interAgent.endReplyInput(turnToken);
       turnWatchdog.end(turnToken);
     },
     onTurnProgress: ({ turnToken }) => {
@@ -590,6 +609,7 @@ export async function runAntigravityCli(
       turnWatchdog.toolEnd(turnToken, stepIndex);
     },
     onTurnEnd: ({ turnToken, conversationIds, error, cancellation, terminal, undispatched, preDispatchRefusal }) => {
+      interAgent.endReplyInput(turnToken);
       // issue #396 (ADR-0043 D3): the state_change this turn's own outcome
       // produced (#publishTerminalResult/#terminalError, called earlier in
       // the SAME host.ts finally block, before onTurnBoundary/onTurnEnd)
@@ -785,6 +805,7 @@ export async function runAntigravityCli(
       });
     },
   }, (turnToken) => {
+    interAgent.beginReplyInput(turnToken);
     writeAntigravityLifecycle({ event: "turn_start", turnToken });
     turnWatchdog.start(turnToken);
   }));

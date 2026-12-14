@@ -86,6 +86,31 @@ async function prompted(r: Recorded, count = r.test.agys.length || 1): Promise<F
 }
 
 describe("AntigravityHost over ACP: start", () => {
+  it("binds the tool origin to the confirmed input and retires it", async () => {
+    const origins: NonNullable<Parameters<typeof ToolHost.listen>[1]>[] = [];
+    const r = setup({}, {
+      toolHostListen: async (...args: Parameters<typeof ToolHost.listen>) => {
+        origins.push(args[1]!);
+        expect(await args[1]!.resolveOrigin?.(undefined)).toBeUndefined();
+        return ToolHost.listen(...args);
+      },
+    });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const first = await prompted(r, 1);
+    await waitFor(() => r.acks.includes("t1"));
+    const origin = await origins[0]!.resolveOrigin?.(undefined);
+    expect(origin?.token).toBe("t1");
+    expect(origin?.signal?.aborted).toBe(false);
+    first.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(origin?.signal?.aborted).toBe(true);
+    await r.test.host.send("two", undefined, undefined, "t2");
+    await prompted(r, 2);
+    await waitFor(() => r.acks.includes("t2"));
+    expect(await origins[0]!.resolveOrigin?.(undefined)).toBeUndefined();
+    expect((await origins[1]!.resolveOrigin?.(undefined))?.token).toBe("t2");
+  });
+
   it("launches agy acp with its own tree and the mapped flags, and sets the mode before the prompt", async () => {
     const r = setup();
     await r.test.host.send("hi", undefined, undefined, "t1");

@@ -38,7 +38,7 @@ import {
   type WrapperConfig,
 } from "@kaoiro/agent-common";
 import type { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
-import { MCP_NOT_CONNECTED, ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
+import { MCP_NOT_CONNECTED, ToolHost, type ToolHostOptions } from "@kaoiro/agent-common/dist/toolhost.js";
 import { PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
 import type {
   EngineModelInfo,
@@ -301,7 +301,7 @@ export interface AntigravityHostOptions {
   spawn?: (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => SpawnedAgy;
   /** Test-only seam. Production uses the checked PID/process-group signal gate. */
   signalTarget?: SignalTargetOperation;
-  toolHostListen?: (descriptors: ToolDescriptor[], options: { turnSignal: () => AbortSignal | null }) => Promise<ToolHost>;
+  toolHostListen?: (descriptors: ToolDescriptor[], options: ToolHostOptions) => Promise<ToolHost>;
   gateServerListen?: (options: HookGateServerOptions) => Promise<HookGateServer>;
   probeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
   modelsProbeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
@@ -934,7 +934,18 @@ export class AntigravityHost implements EngineAdapter {
       customization = this.#createTree(active);
       return (this.#options.toolHostListen ?? ((descriptors, options) => ToolHost.listen(descriptors, options)))(
         this.#options.toolDescriptors ?? [],
-        { turnSignal: () => active.window?.signal ?? null },
+        {
+          turnSignal: () => active.window?.signal ?? null,
+          resolveOrigin: () => {
+            const window = active.window;
+            if (this.#active !== active || active.toolHost === null ||
+                !this.#owns(active) || active.resolved || window === null ||
+                window.signal.aborted || active.delivery !== "confirmed") {
+              return undefined;
+            }
+            return { token: active.token, signal: window.signal };
+          },
+        },
       );
     }, { publish: (host) => { active.toolHost = host; }, release: (late) => late.close() });
     const gateServer = await this.#step(active, () => (this.#options.gateServerListen ?? HookGateServer.listen)({
