@@ -525,12 +525,14 @@ If both `replaced` and `reload ok` are printed, go to step 5. If either is
 missing, compare the unit with the backup:
 
 ```sh
-cmp "$unit" "$backup" && echo "unit unchanged"
+cmp "$unit" "$backup"; echo "cmp exit: $?"
 ```
 
-- `unit unchanged`: the rename did not happen, and no reload ran. Run
+- `cmp exit: 0`: the rename did not happen, and no reload ran. Run
   `rm -f "$new"` and stop. Nothing changed.
-- Anything else: go to step 6.
+- `cmp exit: 1`: the unit was replaced. Go to step 6.
+- Any other exit: the comparison failed. Do not reload; stop and report,
+  naming the backup path.
 
 **5. Read the loaded unit back.**
 
