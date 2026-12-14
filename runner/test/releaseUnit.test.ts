@@ -398,7 +398,9 @@ describe("kaoiro-runner-unit.sh (issue #1573)", () => {
     ["the unit is not loaded", 78, () =>
       writeFileSync(join(state, "override"),
         `LoadState=bad-setting\nNeedDaemonReload=no\nFragmentPath=${unitPath}\nExecStart=\n`)],
-    ["a reload is pending", 78, () => writeFileSync(join(state, "loaded"), "[Unit]\n")],
+    // Still loadable, so only the NeedDaemonReload check can refuse.
+    ["a reload is pending", 78, () =>
+      writeFileSync(join(state, "loaded"), readFileSync(unitPath, "utf8") + "# pending\n")],
     ["the unit is loaded from elsewhere", 78, () =>
       writeFileSync(join(state, "fragment"), `/etc/systemd/user/${SERVICE}.service`)],
     ["the unit file is a symlink", 78, () => {
