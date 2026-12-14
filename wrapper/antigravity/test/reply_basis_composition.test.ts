@@ -1,4 +1,5 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 import type { Envelope } from "@kaoiro/agent-common";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
@@ -6,6 +7,13 @@ import { ServerLink } from "@kaoiro/wrapper-core";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
 import { runAntigravityCli } from "../src/cli.js";
 import { createTestHost, type TestHost } from "./acp_fake.js";
+
+type PhoenixSocket = ReturnType<NonNullable<ConstructorParameters<typeof ServerLink>[3]>>;
+type Decoded = { event: string; payload: { status?: string; response?: { reason?: string } } };
+type DecodingSocket = PhoenixSocket & { defaultDecoder: (raw: unknown, cb: (msg: Decoded) => void) => void };
+const { Socket } = createRequire(new URL("../../core/package.json", import.meta.url))("phoenix") as {
+  Socket: new (url: string, options: unknown) => DecodingSocket;
+};
 
 it("binds two confirmed inputs to their own reply basis over ToolHost", async () => {
   const wire = await phoenixLoopback(() => ({ inter_agent_reply_basis: "v1" }));
@@ -223,13 +231,15 @@ it.each(["origin", "handler"] as const)(
   }, 20000,
 );
 
-it.each(["accepted", "unknown"] as const)("does not retry a %s push after retirement", async outcome => {
+it.each(["accepted", "rejected", "unknown"] as const)("does not retry a %s push after retirement", async outcome => {
   let release!: (value: Record<string, unknown>) => void;
   const ack = new Promise<Record<string, unknown>>(resolve => { release = resolve; });
   const wire = await phoenixLoopback(
     () => ({ inter_agent_reply_basis: "v1" }),
     (event, payload) => event === "envelope" && payload.type === "inter_agent_message"
       ? ack : {},
+    (event, payload) => outcome === "rejected" && event === "envelope" &&
+      payload.type === "inter_agent_message" ? { reason: "delivery_backlog" } : undefined,
   );
   const persona = { id: "p", name: "P", sprite_set: "p" };
   const config = { agent_id: "self", persona, display_name: "P", server_url: wire.url };
@@ -237,11 +247,29 @@ it.each(["accepted", "unknown"] as const)("does not retry a %s push after retire
   let link: ServerLink | undefined;
   let report!: (result: string) => void;
   const internalResult = new Promise<string>(resolve => { report = resolve; });
+  let releaseRejection: (() => void) | undefined;
   const run = runAntigravityCli({
     parseCliArgs: () => ({ configPath: "fixture" }),
     loadConfig: () => config,
     probeSshAgentIdentities: async () => "unknown",
-    createServerLink: (...args) => { link = new ServerLink(...args); return link; },
+    createServerLink: (url, id, options) => {
+      let socket: DecodingSocket;
+      link = new ServerLink(url, id, options, (target, socketOptions) => {
+        socket = new Socket(target, {
+          ...socketOptions,
+          decode: (raw: unknown, callback: (msg: Decoded) => void) => {
+            socket.defaultDecoder(raw, msg => {
+              if (msg.event === "phx_reply" && msg.payload.status === "error" &&
+                  msg.payload.response?.reason === "delivery_backlog") {
+                releaseRejection = () => callback(msg);
+              } else callback(msg);
+            });
+          },
+        });
+        return socket;
+      });
+      return link;
+    },
     createHost: (cfg, options) => {
       test = createTestHost(cfg, {
         ...options,
@@ -281,13 +309,16 @@ it.each(["accepted", "unknown"] as const)("does not retry a %s push after retire
     }).catch(() => undefined);
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0]!.payload.payload as Record<string, unknown>).in_reply_to).toBe(1);
+    if (outcome === "rejected") await vi.waitFor(() => expect(releaseRejection).toBeDefined());
     first.respond("end_turn");
     await vi.waitFor(() => expect(first.exitCode !== null || first.signalCode !== null).toBe(true));
     if (outcome === "unknown") wire.drop();
     release({ ingress_stamp: [1, 0] });
+    releaseRejection?.();
     await pending;
     const result = await internalResult;
-    expect(result).toContain(outcome === "unknown" ? "delivery unknown" : "sent");
+    expect(result).toContain(outcome === "unknown" ? "delivery unknown" :
+      outcome === "rejected" ? "stale" : "sent");
     expect(result).not.toContain("send_not_attempted");
     if (outcome === "unknown") {
       await vi.waitFor(() => expect(wire.joins).toBe(2), { timeout: 10000 });
@@ -297,6 +328,7 @@ it.each(["accepted", "unknown"] as const)("does not retry a %s push after retire
     expect(sent()).toHaveLength(1);
   } finally {
     release({});
+    releaseRejection?.();
     for (const agy of test?.agys ?? []) agy.exit(0);
     await test?.host.close();
     await run;
