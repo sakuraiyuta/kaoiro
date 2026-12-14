@@ -27,8 +27,6 @@ updates:
       # wrapper/codex/test/catalog.test.ts needs both at the same version.
       codex:
         patterns: ["@openai/codex", "@openai/codex-sdk"]
-    # An empty list also drops Dependabot's default labels.
-    labels: []
     commit-message:
       prefix: "chore(deps)"
     open-pull-requests-limit: 4

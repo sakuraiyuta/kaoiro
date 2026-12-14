@@ -27,9 +27,11 @@ permission; `ci.yml` runs on each pull request with the read-only token.
   skips a release younger than three days.
 - `directory: "/"` is required: the lockfile is at the repository root. A
   manifest directory alone updates `package.json` but not `pnpm-lock.yaml`.
-- Only the three packages above are allowed. Pull requests carry no labels
-  (`labels: []`), the commit prefix is `chore(deps)`, and at most four stay
-  open.
+- Only the three packages above are allowed. The commit prefix is
+  `chore(deps)` and at most four pull requests stay open. The pull requests
+  carry Dependabot's default labels `dependencies` and `javascript`:
+  `labels: []`, which GitHub documents as dropping them, did not in a
+  rehearsal on 2026-12-14, so the file does not set `labels`.
 - Dependabot runs from the file on `develop`. Changing the file changes what it
   opens; keep the options above in step with this page.
 
@@ -57,20 +59,20 @@ bot's branch. Close the bot's pull request unmerged after landing.
 
 ## First run after enabling
 
-Dependabot does not run until the file is on `develop`. After its first run,
-the director checks the points below on the real repository and records the
+Dependabot does not run until the file is on `develop`. A rehearsal on a
+disposable repository (2026-12-14) used a minimal workflow instead of `ci.yml`
+and a copy of the manifests and lockfile. After the first run on the real
+repository, the director checks what the rehearsal could not and records the
 result on the issue; then delete this section.
 
-1. The pull requests target `develop`, carry no labels, and `ci.yml` runs on
-   each with the read-only token. This also checks the `wrapper` job's
-   user-namespace setup under a Dependabot token, which is unmeasured.
-2. Only the allowed packages appear. No Claude SDK `0.4.0` or later is
-   proposed, and the version is the newest `0.3.x`.
-3. The Codex pull request changes both Codex packages and the lockfile
-   together.
-4. A newer release while a pull request is open leaves at most one open pull
-   request per engine (unmeasured).
-5. In the Claude pull request, count the `pnpm-lock.yaml` lines outside
-   [ADR-0074](../adr/0074-standing-design-for-engine-pin-bumps.md) Decision 3,
-   restore them from the base lockfile, and run
-   `pnpm install --offline --frozen-lockfile`.
+1. `ci.yml` runs on each pull request under Dependabot's read-only token. This
+   includes the `wrapper` job's user-namespace setup.
+2. The versions are the newest published ones, even when younger than three
+   days: the Codex pair on the same version, the Claude Agent SDK on the
+   newest `0.3.x`, and no `0.4.0` or later (none exists yet).
+3. A newer release while a pull request is open leaves at most one open pull
+   request per engine.
+4. In the first Claude pull request, count the `pnpm-lock.yaml` lines outside
+   [ADR-0074](../adr/0074-standing-design-for-engine-pin-bumps.md) Decision 3
+   (the rehearsal saw 29 of 103) and restore them as in step 2 of the
+   [Agent SDK bump checklist](agent-sdk-bump.md).
