@@ -15,6 +15,7 @@ export type AppServerProjection =
   | { kind: "adapter"; event: AdapterEvent }
   | { kind: "log"; payload: LogPayload }
   | { kind: "progress" }
+  | { kind: "protected_work"; active: boolean }
   | { kind: "input_item"; itemId: string; clientId: string; phase: "started" | "completed"; text?: string }
   | { kind: "result"; status: "completed" | "failed" | "interrupted"; payload: ResultPayload };
 
@@ -146,6 +147,12 @@ function validPlan(value: unknown): boolean {
   return true;
 }
 
+// Protect new native item types until their lifecycle is qualified.
+const NON_EXECUTING_ITEMS = new Set([
+  "userMessage", "hookPrompt", "agentMessage", "functionCallOutput",
+  "plan", "reasoning", "subAgentActivity", "enteredReviewMode", "exitedReviewMode",
+]);
+
 /** One generator owns the raw stream and all per-turn display state. A terminal
  * summary is deliberately never used to replace completed-item history. */
 export function projectAppServerTurn(turn: AppServerTurn): AppServerProjectedTurn {
@@ -157,6 +164,10 @@ export function projectAppServerTurn(turn: AppServerTurn): AppServerProjectedTur
 async function* project(turn: AppServerTurn, state: { usage: AppServerUsage | null }): AsyncGenerator<AppServerProjection> {
   const started = new Set<string>(), completed = new Set<string>();
   const compactions = new Set<string>(), compacted = new Set<string>();
+  const openItems = new Set<string>(), openHooks = new Set<string>();
+  const protectedProgress = (): AppServerProjection => ({
+    kind: "protected_work", active: openItems.size + openHooks.size > 0,
+  });
   const toolNames = new Map<string, string>();
   let turnStarted = false;
   let finalText: string | undefined, fallbackText: string | undefined;
@@ -207,6 +218,17 @@ async function* project(turn: AppServerTurn, state: { usage: AppServerUsage | nu
         }
         break;
       }
+      case "hook/started":
+      case "hook/completed": {
+        const run = p.run;
+        if (!rpcObject(run) || typeof run.id !== "string" || !run.id) break;
+        if (notification.method === "hook/started") {
+          if (run.executionMode !== "sync" || openHooks.has(run.id)) break;
+          openHooks.add(run.id);
+        } else if (!openHooks.delete(run.id)) break;
+        yield protectedProgress();
+        break;
+      }
       case "item/started":
       case "item/completed": {
         if (!rpcObject(p.item) || typeof p.item.id !== "string") break;
@@ -214,6 +236,13 @@ async function* project(turn: AppServerTurn, state: { usage: AppServerUsage | nu
         const isComplete = notification.method === "item/completed";
         if (completed.has(item.id) || (!isComplete && started.has(item.id))) break;
         (isComplete ? completed : started).add(item.id);
+        if (isComplete) {
+          if (openItems.delete(item.id)) yield protectedProgress();
+        } else if (item.id && typeof item.type === "string" && item.type &&
+            !NON_EXECUTING_ITEMS.has(item.type)) {
+          openItems.add(item.id);
+          yield protectedProgress();
+        }
         if (item.type === "userMessage" && typeof item.clientId === "string") {
           const content = item.content;
           const text = isComplete && Array.isArray(content) && content.every(part => rpcObject(part) && part.type === "text" && typeof part.text === "string")

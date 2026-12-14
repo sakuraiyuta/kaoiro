@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 ---
 
 # Runner configuration
@@ -211,6 +211,7 @@ runner invocation.
 | `claude_code.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Claude wrapper (`resolveTurnWatchdogSettings`) |
 | `claude_code.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Claude wrapper (`resolveTurnWatchdogSettings`) |
 | `codex.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
+| `codex.turn_watchdog_model_wait_ms` | integer | 60000..2147483647 | 300000 | Codex wrapper, capped by its general inactivity limit |
 | `codex.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
@@ -237,6 +238,15 @@ The turn watchdog interrupts a turn whose SDK stream has been silent for
 `turn_watchdog_inactivity_ms`, then stops the wrapper if the interrupt has not
 ended the turn within `turn_watchdog_abort_grace_ms`. Codex labels a settled
 watchdog interruption `watchdog_interrupted` in the peer notice and result.
+For Codex, the model-wait limit starts after the turn is acknowledged and
+applies while no protected item, synchronous hook, or operator dialog is
+open. Its five-minute default also applies when the general inactivity limit
+was explicitly set higher. Set `codex.turn_watchdog_model_wait_ms` to allow
+a longer model wait, up to the general limit. A healthy turn can reach this
+limit if it produces no accepted progress. The effective value and its
+source appear on the Codex startup settings line. Other engines use their
+general inactivity limit throughout the active turn.
+
 The same values also bound other waits of the same engine: the inactivity value
 bounds the Claude wait for a resume receipt, an unconfirmed Antigravity delivery and Grok's
 idle session, and is shown in the Codex approval dialog; the abort grace bounds

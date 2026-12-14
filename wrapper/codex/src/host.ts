@@ -276,8 +276,10 @@ export interface CodexHostOptions {
    * stream path. Unlike stream_eof, this also covers timeout cleanup, stream
    * rejection, and queued fail-stop cancellation. */
   onTurnFinalized?: (info: { turnToken: string }) => void;
-  /** Invoked for every SDK frame while the exact turn is active. */
-  onTurnProgress?: (info: { turnToken: string }) => void;
+  /** Accepted projection while the exact SDK turn is active. */
+  onTurnProgress?: (info: { turnToken: string; modelWaiting: boolean }) => void;
+  /** Acknowledgement or broker transition without a progress projection. */
+  onTurnWaitMode?: (info: { turnToken: string; modelWaiting: boolean }) => void;
   /** Called when watchdog grace expires. The active token is deliberately not
    * settled: its outcome remains owned by supervisor recovery. */
   onWatchdogFailStop?: (info: {
@@ -436,6 +438,7 @@ export class CodexHost implements EngineAdapter {
   readonly #catalog: CodexCatalog;
   #pendingPermission: PendingPermissionExt | null = null;
   #pendingQuestion: PendingQuestionExt | null = null;
+  #appServerWaitChanged: (() => void) | undefined;
   /** Queued SDK input. A local_image temp directory belongs to exactly one
    * turn and is deleted from #runAppServerTurn's finally path. `conversationIds`
    * (issue #127 must-fix 1; extended issue #211 段階3 direction 2 for
@@ -1186,11 +1189,13 @@ export class CodexHost implements EngineAdapter {
       // never stamped onto a resting agent.
       if (this.#activeTurnToken === null) return;
       this.#pendingPermission = pending;
+      this.#appServerWaitChanged?.();
       this.#apply({ kind: "permission_request" });
       return;
     }
     if (this.#pendingPermission === null) return;
     this.#pendingPermission = null;
+    this.#appServerWaitChanged?.();
     if (this.#machine.state === "waiting_permission") {
       this.#apply({ kind: "permission_resolved" });
     } else {
@@ -1204,6 +1209,7 @@ export class CodexHost implements EngineAdapter {
    *  is the only signal that a question dialog opened/closed. */
   setPendingQuestion(pending: PendingQuestionExt | null): void {
     this.#pendingQuestion = pending;
+    this.#appServerWaitChanged?.();
     this.#apply({
       kind: pending !== null ? "question_request" : "question_resolved",
     });
@@ -1369,9 +1375,17 @@ export class CodexHost implements EngineAdapter {
     let attempted: AttemptedTurnSettings | null = null;
     let pending = { model: this.#modelPending, effort: this.#effortPending, effortReset: this.#effortResetPending };
     this.#appTurnToken = turnToken;
+    let acknowledged = false, protectedWork = false;
+    const modelWaiting = () => acknowledged && !protectedWork &&
+      this.#pendingPermission === null && this.#pendingQuestion === null;
+    this.#appServerWaitChanged = () => {
+      this.#options.onTurnWaitMode?.({ turnToken, modelWaiting: modelWaiting() });
+    };
     const endBoundary = () => {
       if (boundary) return;
-      boundary = true;this.#appTurnToken = null;this.#endTurnScope();
+      boundary = true;
+      this.#appServerWaitChanged = undefined;
+      this.#appTurnToken = null;this.#endTurnScope();
       if (started && !this.#watchdogFailStopped) this.#options.onTurnBoundary?.({ turnToken });
     };
     const settle = (payload: ResultPayload, info: Parameters<NonNullable<CodexHostOptions["onTurnEnd"]>>[0]) => {
@@ -1424,6 +1438,8 @@ export class CodexHost implements EngineAdapter {
         // unexpected error.
         onHandoff: identity => {
           this.#contextMeter.handoff(identity);
+          acknowledged = true;
+          this.#appServerWaitChanged?.();
           try { this.#options.onInputHandedOff?.({ turnToken, handoff: "turn_start_accepted" }); }
           catch (error) { writeRedactedStderr(`codex input handoff report failed: ${String(error)}\n`); }
         },
@@ -1434,7 +1450,10 @@ export class CodexHost implements EngineAdapter {
         },
         onProjection: event => {
           if (this.#watchdogFailStopped) return;
-          this.#options.onTurnProgress?.({ turnToken });
+          if (event.kind === "protected_work") protectedWork = event.active;
+          this.#options.onTurnProgress?.({
+            turnToken, modelWaiting: modelWaiting(),
+          });
           if (event.kind === "adapter") this.#apply(event.event);
           if (event.kind === "log") this.#options.onLog?.(makeLog(this.#config, this.#machine.state, this.#now(), event.payload));
         },

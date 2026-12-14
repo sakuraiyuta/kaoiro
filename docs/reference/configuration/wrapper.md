@@ -2,7 +2,7 @@
 title: Wrapper configuration
 description: Runner-relayed WrapperConfig fields and engine-local delivery controls.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 related: [protocol]
 ---
 
@@ -100,6 +100,10 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   is not an accepted current configuration value. It is not accepted from `spawn` or a
   resume snapshot and is not a wire capability. Wrapper launches use the
   backend from the runner's startup configuration.
+
+- `turn_watchdog_model_wait_ms?: number` is relayed from the Codex runner
+  block only. The Codex wrapper also accepts it in a direct launch file.
+  See the [runner settings](runner.md) for the default and effective cap.
 
 - `codex_extra_models` / `antigravity_extra_models` (`EngineModelInfo[]`)
   — the operator's `codex.extra_models` / `antigravity.extra_models`

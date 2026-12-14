@@ -60,6 +60,7 @@ export interface AntigravityBehaviourConfig extends WatchdogConfig {
 
 /** Codex global opt-ins next to its watchdog keys. */
 export interface CodexBehaviourConfig extends WatchdogConfig {
+  turn_watchdog_model_wait_ms?: number;
   approval_axis?: boolean;
 }
 
@@ -113,6 +114,10 @@ const WATCHDOG_RANGES = {
     TURN_WATCHDOG_MIN_INACTIVITY_MS,
     TURN_WATCHDOG_MAX_DELAY_MS,
   ],
+  turn_watchdog_model_wait_ms: [
+    TURN_WATCHDOG_MIN_INACTIVITY_MS,
+    TURN_WATCHDOG_MAX_DELAY_MS,
+  ],
   turn_watchdog_abort_grace_ms: [
     TURN_WATCHDOG_MIN_ABORT_GRACE_MS,
     TURN_WATCHDOG_MAX_DELAY_MS,
@@ -142,8 +147,9 @@ function integerInRange(
 }
 
 const WATCHDOG_ROWS: readonly BehaviourRow[] = WATCHDOG_ENGINES.flatMap(
-  (spec) =>
-    (Object.keys(WATCHDOG_RANGES) as WatchdogKey[]).map((key): BehaviourRow => {
+  (spec) => (Object.keys(WATCHDOG_RANGES) as WatchdogKey[])
+    .filter(key => key !== "turn_watchdog_model_wait_ms" || spec.engine === "codex")
+    .map((key): BehaviourRow => {
       const [min, max] = WATCHDOG_RANGES[key];
       return {
         block: spec.block,

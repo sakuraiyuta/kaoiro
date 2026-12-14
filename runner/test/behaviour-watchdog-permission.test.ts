@@ -82,3 +82,20 @@ describe("permission_timeout_ms (top level, every engine)", () => {
     });
   });
 });
+
+it("validates and relays the model-wait timeout only for Codex", () => {
+  const input = { ...base, codex: { turn_watchdog_model_wait_ms: 60_000 } };
+  expect(computeBehaviourRelay(parseRunnerConfig(input))).toEqual({
+    codex: { turn_watchdog_model_wait_ms: 60_000 },
+  });
+  for (const bad of [59_999, 2_147_483_648, 1.5, "90000", null]) {
+    expect(() => parseRunnerConfig({
+      ...base, codex: { turn_watchdog_model_wait_ms: bad },
+    })).toThrow("codex.turn_watchdog_model_wait_ms must be an integer");
+  }
+  const grok = parseRunnerConfig({
+    ...base, grok: { turn_watchdog_model_wait_ms: 60_000 },
+  });
+  expect(computeBehaviourRelay(grok).grok?.turn_watchdog_model_wait_ms)
+    .toBeUndefined();
+});

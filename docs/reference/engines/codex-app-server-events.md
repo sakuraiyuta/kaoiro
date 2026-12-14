@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server events and telemetry"
 status: implemented
-last_updated: 2026-12-07
+last_updated: 2026-12-14
 ---
 
 # Codex app-server events and telemetry
@@ -123,6 +123,27 @@ Every `state_change`, from the first idle announcement on, carries
 `ext.session_capabilities` built from the catalog and the permission state at
 that moment; the Host does not wait for a thread before advertising them
 ([ADR-0034](../../adr/0034-session-capabilities-advertisement.md)).
+
+## Watchdog progress and protected work
+
+After the owned `turn/start` acknowledgement, model waits use the
+[Codex model-wait limit](../configuration/runner.md). An open protected item,
+an owned synchronous hook, or a pending operator dialog keeps the general
+inactivity limit in effect. When the last protected wait ends, a full
+model-wait interval starts.
+
+Native items are matched by thread, turn, and item ID. The watchdog
+protects unknown types along with executing items. User and agent messages,
+reasoning, plans, hook prompts, function call output, child activity
+telemetry, and review-mode markers consume the model-wait budget.
+Context compaction is protected through its raw item completion.
+An item without a closing event keeps the general inactivity limit in
+effect for the rest of the turn. The wrapper accepts owned token-usage
+projections as progress. Unscoped account notifications do not reset the
+timer. In the measured quiet-command turn, token usage continued to reset
+the watchdog during execution. [Issue #1555][model-wait-issue]
+
+[model-wait-issue]: https://github.com/sakuraiyuta/kaoiro/issues/1555
 
 ## State publication
 

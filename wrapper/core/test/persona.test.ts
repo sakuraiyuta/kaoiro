@@ -44,6 +44,7 @@ const ROUND_TRIP_CASES: {
   server_token: { value: "tok-1" },
   permission_timeout_ms: { value: 5000 },
   turn_watchdog_inactivity_ms: { value: 90_000 },
+  turn_watchdog_model_wait_ms: { value: 80_000 },
   turn_watchdog_abort_grace_ms: { value: 45_000 },
   antigravity_tool_timeout_ms: { value: 120_000 },
   antigravity_epoch_idle_ms: { value: 900_000 },

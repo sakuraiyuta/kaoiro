@@ -459,7 +459,10 @@ describe("default composition (issue #469)", () => {
               chatgpt_plan: "pro",
               backend: "app-server",
               approval_axis: true,
-              ...(retired ? {} : { turn_watchdog_inactivity_ms: 90_000 }),
+              ...(retired ? {} : {
+                turn_watchdog_inactivity_ms: 90_000,
+                turn_watchdog_model_wait_ms: 80_000,
+              }),
               turn_watchdog_abort_grace_ms: 3000,
             },
             antigravity: {
@@ -567,7 +570,9 @@ describe("default composition (issue #469)", () => {
           (retired
             ? "turn_watchdog_inactivity_ms=1800000(default) "
             : "turn_watchdog_inactivity_ms=90000(config) ") +
-            "turn_watchdog_abort_grace_ms=3000(config) permission_timeout_ms=7000",
+            "turn_watchdog_abort_grace_ms=3000(config) permission_timeout_ms=7000 " +
+            (retired ? "turn_watchdog_model_wait_ms=300000(default)"
+              : "turn_watchdog_model_wait_ms=80000(config)"),
         );
         expect(antigravityBehaviour[1]).toBe(
           "turn_watchdog_inactivity_ms=80000(config) turn_watchdog_abort_grace_ms=5000(config) " +

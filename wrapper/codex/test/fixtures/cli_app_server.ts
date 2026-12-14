@@ -22,6 +22,10 @@ export function watchdogClock() {
     setTimer(callback: () => void, delay: number) { const id = ++next;timers.set(id, { at: now + delay, callback });return id; },
     clearTimer(id: unknown) { timers.delete(id as number); },
     get size() { return timers.size; },
+    get nextDelay() {
+      return timers.size === 0 ? undefined :
+        Math.min(...[...timers.values()].map(timer => timer.at)) - now;
+    },
     advance(ms: number) {
       const end = now + ms;
       for (;;) {
@@ -45,7 +49,9 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
     omitDispatchedApproval?: boolean;
     permissionTimeoutMs?: number;
     stages?: boolean;
-    turnStart?: () => "reply" | "exit" | "reject";
+    turnStart?: () => "reply" | "exit" | "reject" | "hold";
+    inactivityMs?: number;
+    modelWaitMs?: number;
     rateLimitRead?: unknown;
     holdRateLimitRead?: boolean;
     holdChildExitOnClose?: boolean;
@@ -60,6 +66,14 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
   const send = (value: unknown) => stdout.write(JSON.stringify(value) + "\n");
   const reply = (request: RpcObject, result: unknown) => send({ id: request.id, result });
   const terminal = (status = "completed", id = `turn-${turn}`) => send({ method: "turn/completed", params: { threadId: "thread", turn: { id, status } } });
+  let heldStart: RpcObject | undefined;
+  const acknowledge = (request: RpcObject) => {
+    turn += 1;
+    reply(request, { turn: { id: `turn-${turn}` } });
+    send({ method: "turn/started", params: {
+      threadId: "thread", turn: { id: `turn-${turn}` },
+    } });
+  };
   const stdin = new Writable({ write(chunk, _encoding, cb) {
     const request = JSON.parse(String(chunk)) as RpcObject;sent.push(request);
     if (request.method === "initialize") reply(request, { userAgent: "fixture/0.153.4" });
@@ -77,10 +91,9 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
     const turnStart = request.method === "turn/start" ? (fixtureOptions.turnStart?.() ?? "reply") : "reply";
     if (request.method === "turn/start" && turnStart === "exit") exit();
     else if (request.method === "turn/start" && turnStart === "reject") send({ id: request.id, error: { code: -32600, message: "rejected" } });
-    else if (request.method === "turn/start") {
-      turn += 1;reply(request, { turn: { id: `turn-${turn}` } });
-      send({ method: "turn/started", params: { threadId: "thread", turn: { id: `turn-${turn}` } } });
-    }
+    else if (request.method === "turn/start" && turnStart === "hold") {
+      heldStart = request;
+    } else if (request.method === "turn/start") acknowledge(request);
     // Receipt is deliberately separate from terminal: an ACK is not completion.
     if (request.method === "turn/interrupt") reply(request, {});
     cb();
@@ -107,7 +120,10 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
   let callbacks!: CodexHostOptions;
   const running = runCodexCli({ watchdogClock: clock,
     parseCliArgs: () => ({ configPath: "fixture" }),
-    loadConfig: () => ({ ...(fixtureOptions.resume === undefined ? {} : { resume_session_id: fixtureOptions.resume }), agent_id: agentId, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: wire.url, turn_watchdog_inactivity_ms: 60_000, turn_watchdog_abort_grace_ms: 1_000, ...(fixtureOptions.recoveryCheckpoint ? { recovery_checkpoint_path: join(home, "recovery") } : {}), model: "gpt-5.6-sol", approval_axis: fixtureOptions.approvalAxis ?? false, ...(fixtureOptions.permissionTimeoutMs === undefined ? {} : { permission_timeout_ms: fixtureOptions.permissionTimeoutMs }) }),
+    loadConfig: () => ({ ...(fixtureOptions.resume === undefined ? {} : { resume_session_id: fixtureOptions.resume }), agent_id: agentId, persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: wire.url, turn_watchdog_inactivity_ms: fixtureOptions.inactivityMs ?? 60_000,
+      ...(fixtureOptions.modelWaitMs === undefined ? {} :
+        { turn_watchdog_model_wait_ms: fixtureOptions.modelWaitMs }),
+      turn_watchdog_abort_grace_ms: 1_000, ...(fixtureOptions.recoveryCheckpoint ? { recovery_checkpoint_path: join(home, "recovery") } : {}), model: "gpt-5.6-sol", approval_axis: fixtureOptions.approvalAxis ?? false, ...(fixtureOptions.permissionTimeoutMs === undefined ? {} : { permission_timeout_ms: fixtureOptions.permissionTimeoutMs }) }),
     createServerLink: (url, id, options) => {
       permissionDecision = options.onPermissionDecision;
       return (link = new ServerLink(url, id, { ...options,
@@ -155,6 +171,11 @@ export async function cliAppFixture(permissionSync = false, backend: "app-server
     permissionDecision: (id: string, allow: boolean) => permissionDecision?.({ request_id: id, allow }),
     rejectNextSend: (error: Record<string, unknown>) => { rejection = error; },
     clock, wire, host, callbacks, sent, send, terminal, exit, releaseChildClose: exit, running, envelopes,  finalized, queued,
+    acknowledgeStart() {
+      if (!heldStart) throw new Error("No turn/start held");
+      acknowledge(heldStart);
+      heldStart = undefined;
+    },
     get spawned() { return spawned; }, get permissionWaits() { return permissionWaits; }, get rateLimits() { return session?.rateLimits; },
     get rateLimitReadPending() { return pendingRateLimitRead !== undefined; },
     completeRateLimitRead(value: unknown) {

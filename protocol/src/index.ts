@@ -203,6 +203,8 @@ export interface WrapperConfig {
    *  Relayed from runner.config.json (issue #469); omitted = 30 minutes
    *  (Muse first reads its own environment variable). */
   turn_watchdog_inactivity_ms?: number;
+  /** Codex model-wait inactivity limit, capped by the general limit. */
+  turn_watchdog_model_wait_ms?: number;
   /** Turn watchdog: wait for the interrupt before the fail-stop. Omitted =
    *  the engine's default (60 seconds; Grok and Muse 3 seconds, Muse first
    *  reading its own environment variable). */

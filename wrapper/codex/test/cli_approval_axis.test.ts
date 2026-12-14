@@ -78,8 +78,10 @@ describe("approval axis opt-in composition", () => {
 // and watchdog; only the app-server child, the Phoenix peer and time are
 // simulated.
 describe("approval axis through the default CLI composition", () => {
-  async function approvalTurn() {
-    const f = await cliAppFixture(true, "app-server", "legacy", { approvalAxis: true });
+  async function approvalTurn(inactivityMs = 60_000) {
+    const f = await cliAppFixture(true, "app-server", "legacy", {
+      approvalAxis: true, inactivityMs,
+    });
     const requested = { sandbox: "workspace-write", network_access: false, approval: "on-request" };
     f.wire.push("permission_sync", { version: "0", next: { revision: 1, requested },
       control: { revision: 1, requested, status: "pending", constraints: { approval: "never", enforcement: "os" } } });
@@ -118,6 +120,22 @@ describe("approval axis through the default CLI composition", () => {
       f.wire.push("permission_decision", { request_id: request.request_id, allow: false, message: "not sent to codex" });
       await vi.waitFor(() => expect(replies(f)).toEqual([{ id: 41, result: { decision: "decline" } }]));
       f.terminal();
+    } finally { await f.close(); }
+  });
+
+  it("keeps the general budget before a native approval's item starts", async () => {
+    const { f, request } = await approvalTurn(600_000);
+    try {
+      f.clock.advance(300_001);
+      expect(f.interrupts()).toHaveLength(0);
+      expect(lastExt(f)?.pending_permission).toBeDefined();
+      f.wire.push("permission_decision", {
+        request_id: request.request_id, allow: false,
+      });
+      await vi.waitFor(() => expect(replies(f)).toHaveLength(1));
+      await vi.waitFor(() => expect(f.clock.nextDelay).toBe(300_000));
+      f.clock.advance(300_000);
+      await vi.waitFor(() => expect(f.interrupts()).toHaveLength(1));
     } finally { await f.close(); }
   });
 

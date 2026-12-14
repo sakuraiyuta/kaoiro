@@ -20,11 +20,13 @@ export const MAX_TURN_WATCHDOG_DELAY_MS = 2_147_483_647;
 /** The runner-relayed values (WrapperConfig fields), when present. */
 export interface TurnWatchdogConfigValues {
   turn_watchdog_inactivity_ms?: number;
+  turn_watchdog_model_wait_ms?: number;
   turn_watchdog_abort_grace_ms?: number;
 }
 
 export interface ResolvedTurnWatchdog {
   settings: TurnWatchdogSettings;
+  modelWait: { value: number; source: SettingSource };
   sources: { inactivityMs: SettingSource; abortGraceMs: SettingSource };
 }
 
@@ -49,7 +51,9 @@ export function resolveTurnWatchdogSettings(
         `the 30-minute default; choose the shorter inactivity value deliberately.\n`,
     );
   }
+  const modelWait = resolveConfigMs(config?.turn_watchdog_model_wait_ms, 300_000);
   return {
+    modelWait: modelWait.value > inactivity.value ? inactivity : modelWait,
     settings: {
       inactivityMs: inactivity.value,
       abortGraceMs: abortGrace.value,

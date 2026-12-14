@@ -209,12 +209,16 @@ export async function runCodexCli(
     config,
   );
   const turnWatchdogSettings = resolvedWatchdog.settings;
+  const inactivityLimit = (modelWaiting: boolean) => modelWaiting
+    ? resolvedWatchdog.modelWait.value
+    : turnWatchdogSettings.inactivityMs;
   writeRedactedStderr(
     formatTurnWatchdogLine(
       "codex",
       process.pid,
       resolvedWatchdog,
       config.permission_timeout_ms,
+      [["turn_watchdog_model_wait_ms", resolvedWatchdog.modelWait]],
     ),
   );
 
@@ -1146,8 +1150,13 @@ export async function runCodexCli(
       interAgent?.endReplyInput(turnToken);
       lifecycleRanges.delete(turnToken);
     },
-    onTurnProgress: ({ turnToken }) => {
-      turnWatchdog.progress(turnToken);
+    onTurnProgress: ({ turnToken, modelWaiting }) => {
+      turnWatchdog.progress(turnToken, inactivityLimit(modelWaiting));
+    },
+    onTurnWaitMode: ({ turnToken, modelWaiting }) => {
+      turnWatchdog.setInactivityLimit(
+        turnToken, inactivityLimit(modelWaiting), modelWaiting,
+      );
     },
     onInputHandedOff: ({ turnToken, handoff }) => {
       deliveryStages.submitted(turnToken, handoff);

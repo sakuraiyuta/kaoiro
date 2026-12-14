@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 ---
 
 # Codex app-server transport
@@ -294,7 +294,8 @@ that is not in the generated schema and omits `decline`; `decline` was
 measured to be honoured, and that capture is pinned in a test with the Codex
 pin. There is no deadline unless `permission_timeout_ms` is configured. The
 turn watchdog stays active, so an unanswered request ends with its turn at the
-configured inactivity limit; the dialog states that limit.
+configured general inactivity limit. The dialog states that limit.
+See [watchdog progress and protected work](codex-app-server-events.md#watchdog-progress-and-protected-work).
 
 Not offered: `acceptForSession`, policy amendments, `cancel`,
 `item/permissions/requestApproval` (always `-32601`), and elicitations. The
