@@ -1136,6 +1136,23 @@ await import("./cli.js");
       expect(backups()).toEqual([]);
     });
 
+    it("names the backup in the rollback hint when the refreshed release fails to start", () => {
+      const archive = makeReleaseTarball(work, B, {
+        extraFiles: changedTemplate("changed in B"),
+        cliVersionOverride: revisionOf("something-else"),
+        cliBuildInfoOverride: { revision: revisionOf("something-else") },
+      });
+
+      const result = runUpdate(["--tarball", archive], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(result.status, result.stderr).toBe(70);
+      expect(result.stderr).toContain("did NOT reach a good state");
+      expect(result.stderr).toContain("the unit was refreshed before the stop and the rollback keeps it");
+      expect(result.stderr).toContain(join(root, "unit-backups", backups()[0] ?? "missing"));
+    });
+
     it("refuses a candidate without the unit tool before the stop", () => {
       const missing = "deploy/kaoiro-runner-unit.sh";
       const archive = makeReleaseTarball(work, B, {

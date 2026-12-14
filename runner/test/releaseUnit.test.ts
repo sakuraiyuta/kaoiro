@@ -305,6 +305,7 @@ describe("kaoiro-runner-unit.sh (issue #1573)", () => {
 
   it.each([
     ["its own template is missing", () => rmSync(template(B))],
+    ["its own template is empty", () => writeFileSync(template(B), "")],
     ["the render keeps a placeholder", () =>
       writeFileSync(template(B), baseTemplate() + "Environment=X=@@UNKNOWN_PLACEHOLDER@@\n")],
   ])("fails with the unit untouched when %s", (_label, damage) => {
@@ -393,9 +394,10 @@ describe("kaoiro-runner-unit.sh (issue #1573)", () => {
   });
 
   it.each([
+    // Every other field passes, so only the LoadState check can refuse.
     ["the unit is not loaded", 78, () =>
       writeFileSync(join(state, "override"),
-        "LoadState=not-found\nNeedDaemonReload=no\nFragmentPath=\nExecStart=\n")],
+        `LoadState=bad-setting\nNeedDaemonReload=no\nFragmentPath=${unitPath}\nExecStart=\n`)],
     ["a reload is pending", 78, () => writeFileSync(join(state, "loaded"), "[Unit]\n")],
     ["the unit is loaded from elsewhere", 78, () =>
       writeFileSync(join(state, "fragment"), `/etc/systemd/user/${SERVICE}.service`)],
