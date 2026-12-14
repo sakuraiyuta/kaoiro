@@ -15,12 +15,19 @@ operator decision. [Issue #1555 and Q265][q265]
 
 Part A already exposes `watchdog_interrupted` for a settled watchdog
 interruption. The incident that prompted Part B had two waits of 30 minutes
-after the model began a function call but before a tool ran. On this
-baseline, the Codex wrapper uses one inactivity limit across the entire
-active turn. It arms at dispatch, resets on accepted projections of the
-owned turn, and disarms at the terminal boundary. Account updates, unrelated
-frames, and nonprojected notifications do not reset it. The interrupt grace
-and attribution are independent of the inactivity limit. [Issue #1309][part-a]
+after the model began a function call but before a tool ran. Whether the
+app-server emitted a protected `item/started` before either stall is
+unknown from the issue record. This change shortens pre-item stalls after
+the turn acknowledgement, and later waits with no protected item open.
+A stall after a protected item starts keeps the existing limit until
+that protection ends. [Issue #1309][part-a]
+
+On this baseline, the Codex wrapper arms one inactivity limit at dispatch,
+resets it on accepted projections of the owned turn, and disarms at the
+terminal boundary. An owned, valid `thread/tokenUsage/updated` yields a
+usage projection and resets the watchdog. Account updates, unrelated
+frames, and nonprojected notifications do not reset it. The interrupt
+grace and attribution are independent of the inactivity limit.
 
 ### Observed
 
@@ -30,7 +37,8 @@ Node was 24.22.2. The credential-free run opened a thread and discovered
 the MCP bridge's marker tool. The authenticated run used the default
 `runCodexCli` factories, a loopback Phoenix peer, and the real ChatGPT
 provider. The authenticated run was local because it required an external
-model API and an isolated signed-in home. The observer forwarded native bytes and watchdog calls unchanged.
+model API and an isolated signed-in home. The observer forwarded native
+bytes and watchdog calls unchanged.
 It timestamped and saved every decoded stdout frame as metadata, including
 messages without a thread or turn ID. It did not retain raw payloads in the
 trace. The native turn contexts of this run confirmed the requested model
@@ -53,9 +61,11 @@ The frame gap uses notifications for the named turn with the acknowledgement
 and terminal as boundary marks. The watchdog gap uses its actual progress
 calls with its start and end as boundary marks. Total time from submit to
 native terminal ranged from 1.349 to 11.325 seconds. These are observed
-sample ranges, with four observations per effort. Long-context, resumed,
-compacting, throttled or network-impaired turns, other models and pin
-versions, and rare healthy tail delays were outside the sample.
+sample ranges, with four observations per effort. The sample did not
+cover long-context `xhigh` turns or difficult `xhigh` turns with a late
+first token, resumed or compacting turns, provider stream retry,
+reconnect or backoff, throttling or network impairment, other models or
+pins, or rare healthy tail delays.
 
 **Command.** One medium-effort turn launched `sleep 330`. The same
 `commandExecution` item was open for 329.888 seconds from the received
@@ -64,28 +74,35 @@ The interval contained 16 app-server frames, all notifications. Six were
 `thread/tokenUsage/updated`, six were `account/rateLimits/updated`, and
 four were `item/commandExecution/terminalInteraction` for the same item.
 There was no `item/commandExecution/outputDelta` for the item and the
-completion carried no aggregate output. The longest gap between frames
-within the item lifetime was 62.270 seconds. This sampled command exceeded
-the proposed five-minute limit in elapsed time, while its app-server
-notification gaps stayed shorter. The command and turn both completed.
+completion carried no aggregate output. Within the item lifetime, the
+longest gap between native frames was 62.270 seconds and the longest gap
+between watchdog progress marks, including the item boundaries, was
+62.281 seconds. The owned token-usage notifications reset the watchdog
+through the usage projection. The command and turn both completed.
 
 The all-frame observer counted an injected unscoped notification when the
 recorded interval was evaluated as a positive control. Removing the recorded
 completion made the interval check fail. The credentialed driver exited 0.
 The main native child closed via the wrapper's two-second shutdown fallback
 after the completed turn. Only the shell-command lifetime was sampled.
-MCP tools, hooks, approvals and a tool that sends no notifications after its
-start are covered by the proposed fixtures, outside the live sample.
+MCP tools, hooks, approvals and a tool that sends no progress after its
+start are outside the live sample.
 
 ### Inference
 
-Output silence can coexist with a running command and with traffic on the
-native connection. Use the owned item lifecycle to tell when the wrapper is
-waiting on a tool, and continue to use accepted turn progress for the clock.
-Unscoped traffic cannot justify extending the model-wait budget. Silence
-without observed protected work is a useful reason to interrupt after a
-configured limit. The measurements do not identify its cause or bound the
-healthy production tail. The proposed default is an operator choice.
+Even without item protection, a five-minute watchdog would have allowed
+the measured quiet command to complete because token usage kept resetting it.
+The live run supplies the command's lifecycle shape. Verification that a
+tool survives five minutes without accepted progress relies on the fixture.
+Use owned item lifetimes for protection and accepted turn progress for
+the clock. Unscoped traffic does not extend the budget.
+
+Without observed protected work, the limit is a recovery decision based
+on silence. Five minutes is a judgment under uncertainty. A healthy
+turn that exceeds the limit can be interrupted and reported as
+`watchdog_interrupted`. The measurements do not bound the healthy
+production tail. The model-wait setting lets an operator allow longer
+silence for workloads that need it.
 
 ## Proposed behavior
 
@@ -102,26 +119,27 @@ grace bounds subsequent recovery if the native turn never settles.
 | State | Inactivity limit and transition |
 | --- | --- |
 | Validated acknowledgement, with protected work absent | Start the model-wait interval at the acknowledgement. Including pre-acknowledgement input and transport work would make its diagnostic ambiguous. |
-| One or more executing items owned by the turn | Use the existing `turn_watchdog_inactivity_ms` while at least one qualifying item is open. An accepted start or completion is progress. After the last close, grant a full model-wait interval from that boundary. |
+| One or more protected items owned by the turn | Use the existing `turn_watchdog_inactivity_ms` while at least one qualifying item is open. An accepted start or completion is progress. After the last close, grant a full model-wait interval from that boundary. |
 | Foreground hook or context compaction owned by the turn | Keep the existing limit while the corresponding operation is open. Pair an owned synchronous `hook/started` with `hook/completed` by run ID, and pair compaction by its native item ID at raw item completion. Compaction's later success publication has a separate purpose. |
 | An admitted permission or question dialog | Keep the existing limit while a dialog is pending for the active token, including an approval request received before an execution item appears. Opening a dialog widens the budget from the last progress anchor. Closing the last dialog starts a fresh model-wait interval if no other protected work remains. |
 | Completed, interrupted, failed, disconnected, or reset | Retire the state with the active token. The existing grace, exact-token interrupt and fail-stop paths handle an interruption already in flight. A mode transition alone cannot start or revive monitoring after interruption. |
 
-Count native execution lifetimes by item ID after exact thread and turn
-matching and existing item deduplication. The supported execution set on
-0.177.3 is `commandExecution`, `fileChange`, `mcpToolCall`, `dynamicToolCall`,
-`collabAgentToolCall`, `webSearch`, `imageView`, `imageGeneration` and
-`sleep`. Open only on validated starts, with the running status where the
-schema defines it. Reasoning, agent messages, plans, user input, tool
-output records and child-task telemetry are distinct native item types.
-A model wrapping up a function-call request therefore receives the short
-limit until native execution is observed. The pinned schema is the shape
-reference. Qualification of another pin should check changes to this list
-and to observed lifetime boundaries.
+Count native item lifetimes by ID after exact thread and turn matching and
+existing item deduplication. Every validated `item/started` opens protection
+until the matching `item/completed`, except for the known non-executing
+types on 0.177.3. Those are `userMessage`, `hookPrompt`, `agentMessage`,
+`functionCallOutput`, `plan`, `reasoning`, `subAgentActivity`,
+`enteredReviewMode`, and `exitedReviewMode`. Track `contextCompaction`
+through the owned compaction pair described above. Unknown item types
+receive protection by default when their start has a valid item ID and
+type. If a protected item's completion is missing, the existing longer
+inactivity limit bounds its silence until the turn ends. Qualification of
+a new pin checks changes to the non-executing list and item boundaries.
 
 Use the already scoped projection iterator for item and hook boundaries
-before any outward adaptation of the same event. Report the presence of
-protected native work as the set goes from empty to nonempty or back.
+before any outward adaptation of the same event. Count accepted boundaries
+as progress and report a change in protection when the set goes from empty
+to nonempty or back.
 The host combines it with its existing pending dialog state, and the CLI
 supplies the current limit to the shared watchdog. Use the effective
 per-token limit to check elapsed time and to schedule the next timer.
@@ -141,9 +159,11 @@ integer range of 60,000 through 2,147,483,647 ms, and use the smaller of the
 resolved model-wait value and existing inactivity limit. This preserves
 an explicit shorter inactivity limit and gives an operator a simple way
 to use the same value for both. Omission follows the operator's default
-decision. Log the resolved effective value and its source alongside the
-existing settings. The launch JSON is local to runner and wrapper. No
-server or peer wire field is needed.
+decision. Under choice A, an operator who explicitly set a longer
+`turn_watchdog_inactivity_ms`, such as two hours, still gets five minutes
+of model-wait silence unless they set `turn_watchdog_model_wait_ms`. Add
+the effective model-wait value and source to the existing Codex startup
+settings line. The launch JSON is local to runner and wrapper.
 
 ### Other options
 
@@ -163,13 +183,13 @@ server or peer wire field is needed.
 
 ## Scope and estimate
 
-Classification **L** because the default changes the time at which the
-operator sees a settled interruption. In the six-area check, local launch
-configuration schema and the shared Codex package test fixture are in
-scope. Server and peer wire protocol, permissions and authentication,
-release/deploy paths, and dependency lock are outside the change. This is
-a high-risk turn-lifecycle change because a misattributed deadline can stop
-a healthy turn on default wiring.
+Classification **L**. The default changes when an operator sees a settled
+interruption. Two areas in the six-area check also require L independently.
+They are the local launch configuration schema and the shared Codex
+package test fixture. Server and peer wire protocol, permissions and
+authentication, release/deploy paths, and dependency lock are outside
+the change. This is a high-risk turn-lifecycle change because a
+misattributed deadline can stop a healthy turn on default wiring.
 Existing approval handling is a compatibility obligation. The timing of
 native events and timer ownership are the external and concurrent premises.
 
@@ -200,8 +220,9 @@ notice emitted through the CLI, Host, AppServerSession, and RPC path.
    the inactivity selection to the old wider value. The same assertion at the
    short deadline must fail. Keep the existing operator-interrupt and
    no-terminal/grace tests as controls for attribution and fail-stop.
-2. **Silent tool.** Use the measured command lifecycle, advance past the
-   short deadline and complete the command before the long inactivity
+2. **Silent tool.** Use the measured command lifecycle. Withhold all
+   intervening progress, including token usage, advance past the short
+   deadline and complete the command before the long inactivity
    bound. Assert no interrupt in the open window and a completed normal
    turn with a timely model reply. In a separate case, withhold model
    output after the final owned close. Assert its new short deadline is
@@ -215,11 +236,28 @@ notice emitted through the CLI, Host, AppServerSession, and RPC path.
    another item's protection and that unrelated frames neither widen the
    short limit nor postpone it. Cover matched hook and compaction
    boundaries, and both dialog kinds, including the native approval before
-   item start and dialog close while another tool remains open. Perturb
-   the relevant new guard/fixture wiring one at a time and observe the
-   corresponding assertion fail. Keep foreign-turn detection itself on
-   its existing policy (the test may use late frames of a previously
-   owned turn to reach the watchdog path).
+   item start and dialog close while another tool remains open. Include
+   an unknown item type with no progress between its start and completion,
+   and a protected item with a missing completion. Keep foreign-turn
+   detection itself on its existing policy. Use a late frame of a previous
+   owned turn where a foreign frame would stop the transport before the
+   watchdog path. Apply these mutations individually and require the
+   corresponding assertion to fail.
+
+   - Require an execution allowlist and observe the unknown item lose
+     its protection.
+   - Ignore hook run identity and observe the wrong hook completion
+     release protection.
+   - Delay closing the compaction item until the turn terminal and
+     observe the short timer fail to arm after its item completion.
+   - Disregard the remaining open tool when a dialog closes and observe
+     the short timer arm too early.
+   - Ignore the last dialog close with no other protected work and observe
+     the short timer fail to arm.
+   - Bypass duplicate-start suppression and observe a repeated start
+     move the deadline without new work.
+   - Bypass the item's turn-ownership check and observe an unrelated
+     start widen the active turn's limit.
 4. **Default composition.** Verify omitted configuration at the real
    runner-to-wrapper launch path and verify an explicit override, invalid
    boundary inputs, per-engine relay, and the inactivity cap. Use the
@@ -228,6 +266,20 @@ notice emitted through the CLI, Host, AppServerSession, and RPC path.
    deadline with the existing fake clock seam. Assert the exact pin and
    actual lifecycle shape before asserting outcomes. Include a
    default-clock turn that completes through production composition.
+   Run two named negative controls.
+
+   - Arm the model-wait limit at dispatch. Observe the incorrect
+     pre-acknowledgement arm in the fake clock's recorded timeout. Keep
+     the separate existing RPC timeout assertion, since it can fire
+     before a valid short inactivity limit.
+   - Remove the cap against the general inactivity limit. Set the general
+     limit below the model-wait value and observe the short-limit
+     assertion fail at the configured general limit.
+5. **Shared watchdog control.** With no override, assert the core timer
+   arms at the existing inactivity duration, re-arms after progress,
+   requests the interrupt at the deadline, and preserves grace and
+   terminal behavior. Run the existing Claude Code and Antigravity
+   watchdog suites unchanged. The OpenCode caller also omits the override.
 
 Implementation verification is tier (b). Typecheck the affected packages,
 run the relevant Codex suite in the sandboxed test lane, and verify runner
@@ -236,14 +288,20 @@ procedure. Independent implementation review follows the separate design
 review and operator decision. The high-risk release procedure remains a
 later step.
 
-Update [runner configuration](../reference/configuration/runner.md) for the
-resolved limits and startup output, [wrapper configuration](../reference/configuration/wrapper.md)
-for the Codex-only local field, and the [Codex wire event reference](../reference/engines/codex-app-server-events.md)
-for the ownership and timing rules. The
+Update [runner configuration](../reference/configuration/runner.md) for
+the resolved limits and startup settings. Document that choice A applies
+five minutes to model wait even when an operator explicitly set a longer
+general limit, unless they set the new field. Document the existing
+defaults for other engines. Update
+[wrapper configuration](../reference/configuration/wrapper.md) for the
+Codex-only local field, and the
+[Codex wire event reference](../reference/engines/codex-app-server-events.md)
+for ownership and timing. The
 [Codex app-server reference](../reference/engines/codex-app-server.md) can
 link to the timing contract from its approval/watchdog explanation. Search for
 `turn_watchdog_inactivity_ms`, `onTurnProgress`,
-`watchdog_interrupted`, and `inactivity limit`.
+`watchdog_interrupted`, and `inactivity limit`. Remove this temporary
+plan when the change lands after preserving the evidence summary in the issue.
 
 ## Operator decision for design approval
 
@@ -258,20 +316,25 @@ when `codex.turn_watchdog_model_wait_ms` is omitted?
 | B. 10 minutes | Default to 600,000 ms, capped by the configured general inactivity limit. |
 | C. Opt-in | Inherit the configured general inactivity limit until a shorter model-wait value is supplied. |
 
-The current default is 30 minutes. In the historical incident
-the longest normal gap in that thread was reported as under 90 seconds.
-The new bounded sample is listed above and does not characterize the
-production tail. A gives a substantially earlier recovery with headroom
-above both observations. B allows more time for unmeasured slow healthy
-turns. C allows an explicit rollout without changing omitted-key behavior.
-The existing longer limit continues to apply while qualified work or an
-operator dialog keeps the turn occupied.
+The current default is 30 minutes. The live command kept resetting the
+watchdog through token-usage notifications, so the fixture will verify
+survival through a tool wait with no progress. Twelve sampled model turns
+do not characterize the production tail, particularly for long-context
+`xhigh` or provider retry and backoff. A healthy turn beyond the selected
+limit can be interrupted with `watchdog_interrupted`.
 
-Choosing B or C changes the default resolution, its documentation, and
-default-composition expectations. The event handling,
-explicit config range, fixed-duration acceptance tests and proof of
-watchdog attribution use the same design. Before implementation this requires one short update to the design and
-verification parameters.
+Choice A is a judgment favoring earlier recovery. It applies five minutes
+even if an operator explicitly set the general inactivity limit to two
+hours. That longer value continues to protect qualified work and operator
+dialogs. Operators can set the new field to a longer duration for model
+wait, up to the general limit. B gives slow healthy turns more time and
+delays detection of a stall relative to A. C lets operators opt in by
+setting the new field and preserves existing behavior on omission.
+
+Choosing B or C requires one short update before implementation to the
+default-resolution rule, its documentation, and the default-composition
+expectations. The same event handling and explicit-configuration tests
+cover either choice.
 
 [q265]: https://github.com/sakuraiyuta/kaoiro/issues/1555#issuecomment-7685544783
 [part-a]: https://github.com/sakuraiyuta/kaoiro/issues/1309
