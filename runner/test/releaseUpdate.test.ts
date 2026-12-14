@@ -70,6 +70,9 @@ import {
 const updateScript = fileURLToPath(
   new URL("../deploy/kaoiro-runner-update.sh", import.meta.url),
 );
+const commonScript = fileURLToPath(
+  new URL("../deploy/kaoiro-runner-common.sh", import.meta.url),
+);
 
 const SERVICE = "kaoiro-runner";
 const UPDATE_UNIT = "kaoiro-runner-update";
@@ -83,14 +86,34 @@ interface SystemctlStubOptions {
   onStart?: string;
 }
 
+// HOME IS AN OWNED TEMP DIR FOR EVERY UPDATER RUN (issue #1573): the
+// candidate's kaoiro-runner-unit.sh replaces
+// $HOME/.config/systemd/user/<service>.service before the stop. The stub
+// reports that unit's FragmentPath as a FIXED temp path rather than from its
+// own $HOME, so a run that missed the HOME override is refused by the tool
+// (the path differs) instead of writing into the real home.
+
 describe("kaoiro-runner-update.sh (issue #219)", () => {
   let dir: string;
   let root: string;
   let work: string;
   let bin: string;
   let calls: string;
+  let home: string;
+  let unitPath: string;
   const A = revisionOf("update-a");
   const B = revisionOf("update-b");
+
+  /** The shipped render (kaoiro_render_systemd_unit) of `template` for this
+   *  install root: what the bootstrap writes and the unit tool compares. */
+  const renderUnit = (template: string): string => {
+    const result = runScript("sh", ["-c", '. "$1"; kaoiro_render_systemd_unit "$2" "$3"',
+      "sh", commonScript, root, template], {}, "render");
+    if (result.status !== 0) throw new Error(result.stderr);
+    return result.stdout;
+  };
+  const releaseTemplate = (id: string): string =>
+    join(root, "releases", id, "deploy", "kaoiro-runner.service");
 
   const readCalls = (): string[] =>
     existsSync(calls)
@@ -116,6 +139,25 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
         `case "$*" in`,
         `  *"show -p ExecStart"*)`,
         `    printf '{ path=%s ; argv[]=%s ; ignore_errors=no }\\n' ${JSON.stringify(options.execStart)} ${JSON.stringify(options.execStart)}`,
+        `    ;;`,
+        // kaoiro-runner-unit.sh reads `show <unit> -p KEY...` as KEY=VALUE
+        // lines: a loaded unit, no pending reload, at the owned path.
+        `  "--user show ${SERVICE}.service "*)`,
+        `    shift 3`,
+        `    while [ $# -gt 0 ]; do`,
+        `      if [ "$1" = -p ]; then`,
+        `        case $2 in`,
+        `          LoadState) echo LoadState=loaded ;;`,
+        `          NeedDaemonReload) echo NeedDaemonReload=no ;;`,
+        `          FragmentPath) printf 'FragmentPath=%s\\n' ${JSON.stringify(unitPath)} ;;`,
+        `          ExecStart) printf 'ExecStart={ path=%s ; argv[]=%s ; ignore_errors=no ; start_time=[n/a] ; pid=0 }\\n' ${JSON.stringify(options.execStart)} ${JSON.stringify(options.execStart)} ;;`,
+        `          *) printf '%s=stub\\n' "$2" ;;`,
+        `        esac`,
+        `        shift 2`,
+        `      else`,
+        `        shift`,
+        `      fi`,
+        `    done`,
         `    ;;`,
         `  *" stop "*)`,
         `    ${options.onStop ?? ":"}`,
@@ -146,7 +188,8 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
   const runUpdate = (
     args: string[],
     env: Record<string, string | undefined>,
-  ) => runScript(updateScript, ["--install-dir", root, "--service", SERVICE, ...args], env);
+  ) => runScript(updateScript, ["--install-dir", root, "--service", SERVICE, ...args],
+    { HOME: home, ...env });
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "kaoiro-release-update-"));
@@ -154,11 +197,16 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
     work = join(dir, "work");
     bin = join(dir, "bin");
     calls = join(dir, "systemctl-calls");
+    home = join(dir, "home");
+    unitPath = join(home, ".config", "systemd", "user", `${SERVICE}.service`);
     mkdirSync(join(root, "releases"), { recursive: true });
     mkdirSync(work, { recursive: true });
     mkdirSync(bin, { recursive: true });
     seedRelease(A);
     symlinkSync(`releases/${A}`, join(root, "current"));
+    // The unit a bootstrap of release A would have written.
+    mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+    writeFileSync(unitPath, renderUnit(releaseTemplate(A)));
   });
 
   afterEach(() => {
@@ -336,7 +384,7 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
             server_url: "ws://127.0.0.1:" + address.port + "/runner",
           }));
           const env = {
-            ...process.env, ...releaseEnv(), KAOIRO_RUNNER_CONFIG: config,
+            ...process.env, ...releaseEnv(), HOME: home, KAOIRO_RUNNER_CONFIG: config,
             KAOIRO_RUNNER_SERVER_URL: "", CODEX_HOME: join(dir, "codex-home"),
             KAOIRO_RUNNER_ENV: join(dir, "absent.env"),
           };
@@ -500,7 +548,7 @@ await import("./cli.js");
       const archive = makeReleaseTarball(work, B, { buildVersion: "2026.10.09.2", buildBranch: "develop" });
       const result = await new Promise<{ status: number | null; stderr: string }>((resolve) => {
         const child = spawn(updateScript, ["--install-dir", root, "--service", SERVICE, "--tarball", archive], {
-          env: { ...process.env, KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+          env: { ...process.env, HOME: home, KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
             KAOIRO_RUNNER_CONFIG: config, KAOIRO_RUNNER_SERVER_URL: "", KAOIRO_RUNNER_ENV: join(dir, "absent.env") },
           stdio: ["ignore", "ignore", "pipe"],
         });
@@ -745,6 +793,7 @@ await import("./cli.js");
       stdio: "ignore",
       env: {
         ...process.env,
+        HOME: home,
         CODEX_HOME: undefined,
         KAOIRO_RUNNER_ENV: join(dir, "absent.env"),
         KAOIRO_SYSTEMCTL: systemctl,
@@ -1024,6 +1073,116 @@ await import("./cli.js");
     expect(seen.some((c) => c.includes(" stop "))).toBe(true);
     expect(seen.some((c) => c.includes(" start "))).toBe(true);
     expect(seen.find((c) => c.includes(" start "))).toContain(`:: releases/${A}`);
+  });
+
+  describe("systemd unit refresh (issue #1573)", () => {
+    const changedTemplate = (marker: string): Record<string, string> => ({
+      "deploy/kaoiro-runner.service":
+        readFileSync(releaseTemplate(A), "utf8") + `# ${marker}\n`,
+    });
+    const backups = (): string[] =>
+      existsSync(join(root, "unit-backups")) ? readdirSync(join(root, "unit-backups")) : [];
+
+    it("installs the candidate's unit and reloads before the stop", () => {
+      const before = readFileSync(unitPath, "utf8");
+      const archive = makeReleaseTarball(work, B, { extraFiles: changedTemplate("changed in B") });
+
+      const result = runUpdate(["--tarball", archive], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(unitPath, "utf8")).toBe(renderUnit(releaseTemplate(B)));
+      expect(readFileSync(unitPath, "utf8")).not.toBe(before);
+      const seen = readCalls();
+      const reload = seen.findIndex((c) => c.startsWith("--user daemon-reload"));
+      const stop = seen.findIndex((c) => c.includes(" stop "));
+      expect(reload).toBeGreaterThanOrEqual(0);
+      expect(stop).toBeGreaterThan(reload);
+      // Reloaded while `current` still named the running release.
+      expect(seen[reload]).toContain(`:: releases/${A}`);
+      const saved = backups();
+      expect(saved).toHaveLength(1);
+      expect(readFileSync(join(root, "unit-backups", saved[0] ?? ""), "utf8")).toBe(before);
+    });
+
+    it("leaves an unchanged template without a reload or a backup", () => {
+      const archive = makeReleaseTarball(work, B);
+
+      const result = runUpdate(["--tarball", archive], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(readCalls().some((c) => c.startsWith("--user daemon-reload"))).toBe(false);
+      expect(backups()).toEqual([]);
+    });
+
+    it("refuses a hand-edited unit before the stop", () => {
+      const edited = readFileSync(unitPath, "utf8") + "Environment=LOCAL=1\n";
+      writeFileSync(unitPath, edited);
+      const archive = makeReleaseTarball(work, B, { extraFiles: changedTemplate("changed in B") });
+
+      const result = runUpdate(["--tarball", archive], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(result.status, result.stderr).toBe(78);
+      expect(result.stderr).toContain("may carry local edits");
+      expect(result.stderr).toContain("before " + SERVICE + " was stopped");
+      expect(readCalls().filter((c) => / (stop|start) /.test(c))).toEqual([]);
+      expect(readlinkSync(join(root, "current"))).toBe(`releases/${A}`);
+      expect(readFileSync(unitPath, "utf8")).toBe(edited);
+      expect(backups()).toEqual([]);
+    });
+
+    it("refuses a candidate without the unit tool before the stop", () => {
+      const missing = "deploy/kaoiro-runner-unit.sh";
+      const archive = makeReleaseTarball(work, B, {
+        omit: [missing], dropManifestEntries: [missing],
+      });
+
+      const result = runUpdate(["--tarball", archive], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(result.status, result.stderr).toBe(78);
+      expect(result.stderr).toContain("candidate unit tool missing");
+      expect(readCalls().some((c) => c.includes(" stop "))).toBe(false);
+      expect(readlinkSync(join(root, "current"))).toBe(`releases/${A}`);
+    });
+
+    it("names the backup when the switch fails after a refresh, and a later update accepts that unit", () => {
+      mkdirSync(join(root, "previous"));
+      const archiveB = makeReleaseTarball(mkdtempSync(join(work, "b-")), B,
+        { extraFiles: changedTemplate("changed in B") });
+
+      const failed = runUpdate(["--tarball", archiveB], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(failed.status, failed.stderr).toBe(70);
+      const saved = backups();
+      expect(saved).toHaveLength(1);
+      expect(failed.stderr).toContain("the unit was already refreshed before the stop");
+      expect(failed.stderr).toContain(join(root, "unit-backups", saved[0] ?? ""));
+      expect(readlinkSync(join(root, "current"))).toBe(`releases/${A}`);
+      // The unit is B's render while `current` and `previous` name neither
+      // B nor a release with B's template.
+      expect(readFileSync(unitPath, "utf8")).toBe(renderUnit(releaseTemplate(B)));
+
+      rmSync(join(root, "previous"), { recursive: true });
+      const C = revisionOf("update-c");
+      const archiveC = makeReleaseTarball(mkdtempSync(join(work, "c-")), C,
+        { extraFiles: changedTemplate("changed in C") });
+      const later = runUpdate(["--tarball", archiveC], {
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+
+      expect(later.status, later.stderr).toBe(0);
+      expect(later.stderr).toContain(`is the render of release ${B}`);
+      expect(readFileSync(unitPath, "utf8")).toBe(renderUnit(releaseTemplate(C)));
+    });
   });
 
   it("起動後の identity が食い違えば rollback 手順を出して失敗する", () => {

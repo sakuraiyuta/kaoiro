@@ -1,7 +1,8 @@
 #!/bin/sh
 # Shared helpers for the release-based deployment scripts (issue #219):
-# kaoiro-runner-install.sh, kaoiro-runner-switch.sh, kaoiro-runner-update.sh
-# and kaoiro-runner-launch.sh source this file. Never executed directly.
+# kaoiro-runner-install.sh, kaoiro-runner-switch.sh, kaoiro-runner-update.sh,
+# kaoiro-runner-bootstrap.sh, kaoiro-runner-unit.sh and
+# kaoiro-runner-launch.sh source this file. Never executed directly.
 #
 # kaoiro-runner-launch.sh sources it too (issue #316), unlike the other
 # callers, on every service start — so a missing common.sh must not turn
@@ -113,6 +114,31 @@ kaoiro_reject_option_like() {
   case "$2" in
     -*) kaoiro_die "$1 must not begin with '-': $2" 64 ;;
   esac
+}
+
+# sed's REPLACEMENT text treats a literal `&` as "the whole match" and `\`
+# as an escape leader, so a path carrying either would splice the
+# placeholder itself back into the rendered file. `|` is the renders' own
+# delimiter. Escaping all three keeps the path literal.
+kaoiro_sed_escape_replacement() {
+  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+}
+
+# Renders the systemd user unit template $2 for install root $1 on stdout.
+# The bootstrap and kaoiro-runner-unit.sh share this one implementation
+# because the unit tool recognises a unit it may replace by comparing it
+# byte for byte with renders; two copies could drift and make every
+# installed unit look hand-edited. A newline in the root cannot be escaped
+# for sed (its replacement text is line-based), so it returns 1 instead.
+kaoiro_render_systemd_unit() {
+  case $1 in
+    *'
+'*)
+      printf '%s: install root must not contain a newline: %s\n' "$prog" "$1" >&2
+      return 1
+      ;;
+  esac
+  sed "s|@@DEPLOY_DIR@@|$(kaoiro_sed_escape_replacement "$1/current/deploy")|" "$2"
 }
 
 # A release id is used as a PATH COMPONENT, so it is validated before it ever

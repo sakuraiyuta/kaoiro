@@ -78,21 +78,11 @@ systemctl_bin="${KAOIRO_SYSTEMCTL:-systemctl}"
 launchctl_bin="${KAOIRO_LAUNCHCTL:-launchctl}"
 
 # --------------------------------------------------------- service files --
-# Local to this script: no other script under deploy/ touches a
-# service-manager file, and both branches close over `deploy_dir` (this
-# script's own directory, where the templates live).
-
-# sed's REPLACEMENT text treats a literal `&` as "the whole match" and `\`
-# as an escape leader, so an install root or $HOME carrying either would
-# silently splice @@DEPLOY_DIR@@ itself back into the rendered unit/plist
-# instead of the intended path — the placeholder text survives into the
-# file, and the service reads it on every future start. `|` (this script's
-# own sed delimiter, chosen so a `/`-heavy path needs no escaping) fails
-# LOUDLY instead ("unterminated `s' command"), the safer of the two but
-# still worth closing with the same substitution.
-sed_escape_replacement() {
-  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
-}
+# Both branches close over `deploy_dir` (this script's own directory, where
+# the templates live). The systemd render itself is
+# kaoiro_render_systemd_unit in kaoiro-runner-common.sh, shared with
+# kaoiro-runner-unit.sh, which replaces an installed unit during an update
+# and recognises the units this script wrote by rendering them again.
 
 # A newline in the value cannot be escaped this way (sed's own replacement
 # text is line-based), so it is rejected before rendering rather than risking
@@ -155,23 +145,21 @@ render_systemd_unit() {
   # that for every caller of this function. Kept in case a future caller
   # reaches render_* directly and bypasses that check; NOT independently
   # pinned by a test — the CLI's own call graph has no route to this
-  # returning 1 as of round-3 review.
-  reject_newline "install root" "$1" || return 1
-  sed "s|@@DEPLOY_DIR@@|$(sed_escape_replacement "$1/current/deploy")|" \
-    "$deploy_dir/kaoiro-runner.service"
+  # returning 1 as of round-3 review. The check lives in the shared render.
+  kaoiro_render_systemd_unit "$1" "$deploy_dir/kaoiro-runner.service"
 }
 
 render_launchd_plist() {
   # $1 = install root
   # Same defense-in-depth / unreachable-via-the-CLI status as
-  # render_systemd_unit's own reject_newline above: $root is validated by
+  # render_systemd_unit's newline check above: $root is validated by
   # reject_tar_unsafe_root and $HOME by the post-OS-branch reject_newline
   # call, both before plan_launchd/apply_launchd ever call this. Neither
   # call below is independently pinned.
   reject_newline "install root" "$1" || return 1
   reject_newline HOME "$HOME" || return 1
-  sed -e "s|@@DEPLOY_DIR@@|$(sed_escape_replacement "$1/current/deploy")|" \
-    -e "s|@@HOME@@|$(sed_escape_replacement "$HOME")|" \
+  sed -e "s|@@DEPLOY_DIR@@|$(kaoiro_sed_escape_replacement "$1/current/deploy")|" \
+    -e "s|@@HOME@@|$(kaoiro_sed_escape_replacement "$HOME")|" \
     "$deploy_dir/com.kaoiro.runner.plist"
 }
 

@@ -25,6 +25,7 @@
     "test/releaseCleanup.test.ts",
     "test/releaseInstall.test.ts",
     "test/releaseSwitch.test.ts",
+    "test/releaseUnit.test.ts",
     "test/releaseUpdate.test.ts",
     "test/repoDirectWorkspace.test.ts",
     "test/setup.test.ts",

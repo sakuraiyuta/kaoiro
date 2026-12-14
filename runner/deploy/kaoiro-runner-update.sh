@@ -49,7 +49,11 @@
 # ORDER OF OPERATIONS. Everything that can fail on its own — building,
 # extracting, verifying — happens BEFORE the service is stopped, and writes
 # only into releases/<new-id>/. A failure there leaves the running runner
-# untouched, still serving from the release it started on.
+# untouched, still serving from the release it started on. The one write
+# outside releases/<new-id>/ is the systemd unit: the CANDIDATE's
+# kaoiro-runner-unit.sh replaces it, also before the stop, and puts the
+# previous unit back itself when the new one does not load (issue #1573).
+# The stop and start below then apply the new unit.
 #
 # TEST SEAMS. KAOIRO_SYSTEMD_RUN and KAOIRO_SYSTEMCTL override the two
 # service-manager binaries. They exist so the deterministic tests can pin
@@ -406,6 +410,23 @@ kaoiro_codex_state guard "$root" "$id" "$native_accept" ||
   kaoiro_die "Codex native check refused $id before stopping the runner; pass --codex-native-change to cross a native change; see docs/operations/runner-update-and-rollback.md#codex-native-changes" 78
 kaoiro_preflight_build_format "$root/releases/$id" "$allow_dirty" ||
   kaoiro_die "Target build format refused before stopping the runner" 78
+
+# The candidate's unit tool, so the template and the code that renders it
+# come from one release. Last before the stop: every refusal and failure
+# above has already happened, and any exit of the tool still leaves the
+# runner running. Its stdout is the backup path when it replaced the unit.
+unit_tool="$root/releases/$id/deploy/kaoiro-runner-unit.sh"
+[ -x "$unit_tool" ] ||
+  kaoiro_die "candidate unit tool missing: $unit_tool; $service was not stopped" 78
+unit_status=0
+unit_backup=$("$unit_tool" --install-dir "$root" --service "$service") ||
+  unit_status=$?
+[ "$unit_status" -eq 0 ] ||
+  kaoiro_die "the unit refresh stopped the update before $service was stopped; it still runs the release it started on (see the messages above)" "$unit_status"
+unit_note=
+[ -z "$unit_backup" ] ||
+  unit_note="; the unit was already refreshed before the stop, and the previous unit is at $unit_backup"
+
 printf '%s: stopping %s\n' "$prog" "$service" >&2
 "$systemctl_bin" --user stop "$service"
 set -- "$id" --install-dir "$root"
@@ -414,7 +435,7 @@ set -- "$id" --install-dir "$root"
 if ! "$deploy_dir/kaoiro-runner-switch.sh" "$@" >/dev/null; then
   printf '%s: switch failed; restarting the previous release\n' "$prog" >&2
   "$systemctl_bin" --user start "$service" || true
-  kaoiro_die "switch to $id failed; $service was restarted on the release it was already using" 70
+  kaoiro_die "switch to $id failed; $service was restarted on the release it was already using$unit_note" 70
 fi
 printf '%s: starting %s\n' "$prog" "$service" >&2
 start_failed=no
@@ -425,6 +446,9 @@ if [ "$start_failed" = yes ] || ! kaoiro_identity_attests_revision "$running" "$
   printf '  %s --user stop %s\n' "$systemctl_bin" "$service" >&2
   printf '  %s --rollback%s --install-dir %s\n' "$deploy_dir/kaoiro-runner-switch.sh" "$native_flag" "$root" >&2
   printf '  %s --user start %s\n' "$systemctl_bin" "$service" >&2
+  [ -z "$unit_backup" ] ||
+    printf '%s: the unit was refreshed before the stop and the rollback keeps it; the previous unit is at %s\n' \
+      "$prog" "$unit_backup" >&2
   exit 70
 fi
 
