@@ -11,6 +11,10 @@ export default defineConfig({
       "@kaoiro/wrapper-core": fileURLToPath(
         new URL("../core/src/index.ts", import.meta.url),
       ),
+      // Before the package root entry, which would otherwise take the subpath.
+      "@kaoiro/agent-common/dist/upload.js": fileURLToPath(
+        new URL("../agent-common/src/upload.ts", import.meta.url),
+      ),
       "@kaoiro/agent-common": fileURLToPath(
         new URL("../agent-common/src/index.ts", import.meta.url),
       ),

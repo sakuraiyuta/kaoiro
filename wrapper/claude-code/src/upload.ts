@@ -1,8 +1,8 @@
-// Wrapper file-upload module — pending_uploads bookkeeping, chunk header
-// parsing, MIME / size validation, and SDK content-block assembly +
-// fit-to-SDK. Pure functions and a tiny state container — no I/O, no
-// transport coupling, so host.ts can drive it deterministically and tests
-// can hit each piece.
+// Wrapper file-upload module — MIME / size validation and SDK content-block
+// assembly + fit-to-SDK. Chunk header parsing, the attach_close check, the
+// protocol limits and the upload types come from agent-common. Pure
+// functions — no I/O, no transport coupling, so host.ts can drive it
+// deterministically and tests can hit each piece.
 //
 // Spec: docs/specs/file-upload.md. Decision record:
 // docs/adr/0025-file-upload-wire-and-wrapper-rendering.md. Handles image
@@ -20,6 +20,29 @@ import {
   clipUtf8Head,
   utf8HeadEnd,
 } from "@kaoiro/wrapper-core";
+import {
+  isTextMime,
+  PROTOCOL_FILE_SIZE_LIMIT_BYTES,
+  type PendingUpload,
+  type UploadMeta,
+  type ValidationResult,
+} from "@kaoiro/agent-common/dist/upload.js";
+
+export {
+  isTextMime,
+  MAX_ATTACHMENTS_PER_INSTRUCTION,
+  MAX_INFLIGHT_UPLOADS,
+  parseChunkPayload,
+  PENDING_UPLOAD_GC_INTERVAL_MS,
+  PENDING_UPLOAD_TTL_MS,
+  PROTOCOL_FILE_SIZE_LIMIT_BYTES,
+  TEXT_MIME_ALLOW,
+  validateClose,
+  type ChunkPayload,
+  type PendingUpload,
+  type UploadMeta,
+  type ValidationResult,
+} from "@kaoiro/agent-common/dist/upload.js";
 
 /** Allowed image MIMEs (file-upload spec). Render path: image content
  *  block (renderImageBlock). */
@@ -29,28 +52,6 @@ export const IMAGE_MIME_ALLOW: ReadonlySet<string> = new Set([
   "image/webp",
   "image/gif",
 ]);
-
-/** Allowed non-`text/*` MIMEs treated as UTF-8 text by the wrapper
- *  (file-upload spec): JSON / XML / YAML / common source-code MIMEs that
- *  browsers do NOT report under `text/*`. `text/*` itself is matched by
- *  prefix in isTextMime so e.g. `text/x-python` is accepted without an
- *  exhaustive enumeration. */
-export const TEXT_MIME_ALLOW: ReadonlySet<string> = new Set([
-  "application/json",
-  "application/xml",
-  "application/yaml",
-  "application/x-yaml",
-  "application/javascript",
-  "application/typescript",
-  "application/sql",
-]);
-
-/** True for any MIME the wrapper renders to a text content block
- *  (file-upload spec). `text/*` is matched by prefix; the remaining
- *  application/* entries are listed in TEXT_MIME_ALLOW. */
-export function isTextMime(mime: string): boolean {
-  return mime.startsWith("text/") || TEXT_MIME_ALLOW.has(mime);
-}
 
 /** Raw-bytes cap for the SDK image content block (Stage A IN2): 10 MB
  *  base64 → ~7.5 MB raw. fit-to-SDK downsizes oversize images below this. */
@@ -107,108 +108,10 @@ export const PDF_SDK_RAW_LIMIT_BYTES = 22 * 1024 * 1024;
  *  model fleet without per-model branching. */
 export const PDF_SDK_PAGE_LIMIT = 100;
 
-/** Per-file protocol upper limit (file-upload spec / ADR-0025 F4): 128 MB.
- *  Wrapper-side fit-to-SDK reduces oversize uploads to the SDK content
- *  block caps (~7.5 MB raw image, 22 MB raw PDF). */
-export const PROTOCOL_FILE_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
-
-/** Cap on attachment references in one instruction (file-upload spec /
- *  ADR-0025 F6). The wrapper rejects the whole turn with reason="count_over"
- *  past this without consuming any of the staged uploads. */
-export const MAX_ATTACHMENTS_PER_INSTRUCTION = 10;
-
-/** Cap on concurrently open uploads in a wrapper (file-upload spec / ADR-0025
- *  F6). attachOpen rejects with reason="count_over" once #pendingUploads
- *  reaches this, so a misbehaving client cannot exhaust pending_uploads via
- *  a fan-out of attach_opens without ever sending matching instructions. */
-export const MAX_INFLIGHT_UPLOADS = 20;
-
-/** TTL for a pending upload (file-upload spec F13): a wrapper-side
- *  fail-safe that drops entries whose attach_open never settled into an
- *  instruction (client crash, missing chunks, half-filled tray that the
- *  operator walked away from). Stamped at attach_open time and not reset —
- *  the operator has 5 min total from picker to send. The GC sweep fires
- *  attach_rejected{reason="timeout"} so the dashboard chip surfaces the
- *  drop rather than silently disappearing. */
-export const PENDING_UPLOAD_TTL_MS = 5 * 60 * 1000;
-
-/** Sweep interval for the TTL GC. 60 s keeps the wake-up cost negligible
- *  while bounding worst-case reaction time to TTL + 60 s. */
-export const PENDING_UPLOAD_GC_INTERVAL_MS = 60 * 1000;
-
-/** Metadata of an open upload (set by attach_open). */
-export interface UploadMeta {
-  upload_id: string;
-  filename: string;
-  mime: string;
-  size: number;
-  chunks: number;
-}
-
-/** Wrapper's pending_uploads entry — accumulating chunks for an open upload.
- *  `sealed` is set by attachClose on success and blocks further mutation
- *  (post-close chunks could silently replace already-validated bytes);
- *  `accumulatedBytes` is the running sum of stored chunk sizes so attachChunk
- *  can enforce the per-upload cap incrementally rather than at attach_close
- *  time (security: prevents unbounded buffering under a misbehaving client). */
-export interface PendingUpload {
-  meta: UploadMeta;
-  /** chunk_index -> chunk bytes; sparse until all chunks land. */
-  chunks: Map<number, Uint8Array>;
-  sealed: boolean;
-  accumulatedBytes: number;
-  /** Epoch ms the entry was registered by attach_open. The TTL GC sweep
-   *  compares this against the wall clock to drop stalled uploads. */
-  addedAt: number;
-}
-
-/** Parsed `attach_chunk` binary payload (V2 frame's payload internal
- *  layout, file-upload spec). */
-export interface ChunkPayload {
-  upload_id: string;
-  chunk_index: number;
-  bytes: Uint8Array;
-}
-
-/** Coerces a wire binary payload (ArrayBuffer in browser, Buffer/Uint8Array
- *  in Node ws) to a Uint8Array view over its bytes. */
-function asUint8Array(payload: ArrayBuffer | ArrayBufferView): Uint8Array {
-  if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
-  return new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
-}
-
-/** Parses an `attach_chunk` binary payload into upload_id / chunk_index /
- *  bytes. Format (file-upload spec):
- *  `<u32 upload_id_len BE><upload_id utf8><u32 chunk_index BE><chunk_bytes>`
- *  Throws on a malformed / truncated header so the caller can drop. */
-export function parseChunkPayload(
-  payload: ArrayBuffer | ArrayBufferView,
-): ChunkPayload {
-  const buf = asUint8Array(payload);
-  if (buf.byteLength < 8) {
-    throw new Error("attach_chunk: header too short");
-  }
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const idLen = view.getUint32(0, false);
-  if (buf.byteLength < 4 + idLen + 4) {
-    throw new Error("attach_chunk: header truncated");
-  }
-  const idBytes = buf.subarray(4, 4 + idLen);
-  const upload_id = new TextDecoder("utf-8").decode(idBytes);
-  const chunk_index = view.getUint32(4 + idLen, false);
-  const bytes = buf.subarray(4 + idLen + 4);
-  return { upload_id, chunk_index, bytes };
-}
-
-/** Outcome of a validation step. The discriminated union forces a reason
- *  whenever ok is false at compile time, so callers do not need to cast
- *  reason from an optional field. */
-export type ValidationResult =
-  | { ok: true }
-  | { ok: false; reason: FileUploadRejectReason; detail?: string };
-
 /** attach_open validation: MIME allow-list (image / text/code / PDF /
- *  OOXML Office) + advertised size cap. */
+ *  OOXML Office) + advertised size cap. Kept apart from the shared check,
+ *  which also rejects negative sizes and non-positive chunk counts and runs
+ *  that check before the MIME one. */
 export function validateOpen(meta: UploadMeta): ValidationResult {
   if (
     !IMAGE_MIME_ALLOW.has(meta.mime) &&
@@ -228,34 +131,9 @@ export function validateOpen(meta: UploadMeta): ValidationResult {
   return { ok: true };
 }
 
-/** Phase-0 attach_close validation: every advertised chunk_index is present
- *  and the assembled total matches the advertised size. */
-export function validateClose(upload: PendingUpload): ValidationResult {
-  const expected = upload.meta.chunks;
-  let total = 0;
-  for (let i = 0; i < expected; i++) {
-    const chunk = upload.chunks.get(i);
-    if (chunk === undefined) {
-      return {
-        ok: false,
-        reason: "timeout",
-        detail: `missing chunk ${i}/${expected}`,
-      };
-    }
-    total += chunk.byteLength;
-  }
-  if (total !== upload.meta.size) {
-    return {
-      ok: false,
-      reason: "size_over",
-      detail: `assembled=${total} declared=${upload.meta.size}`,
-    };
-  }
-  return { ok: true };
-}
-
 /** Concatenates chunks 0..N-1 in order into one contiguous buffer. Caller
- *  must have run validateClose first; missing chunks throw here. */
+ *  must have run validateClose first; missing chunks throw here. Unlike the
+ *  shared version it sizes the buffer from the chunks, not the declaration. */
 export function assembleBytes(upload: PendingUpload): Uint8Array {
   const total = upload.meta.chunks;
   let totalLen = 0;

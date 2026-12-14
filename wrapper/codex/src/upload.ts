@@ -6,29 +6,28 @@ import { createHash } from "node:crypto";
 import { chmod, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
-import type { FileUploadRejectReason } from "@kaoiro/agent-common";
+import {
+  assembleBytes,
+  validateOpen as validateSharedOpen,
+  type PendingUpload,
+  type UploadMeta,
+  type ValidationResult,
+} from "@kaoiro/agent-common/dist/upload.js";
 
-export const PROTOCOL_FILE_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
-export const MAX_ATTACHMENTS_PER_INSTRUCTION = 10;
-export const MAX_INFLIGHT_UPLOADS = 20;
-export const PENDING_UPLOAD_TTL_MS = 5 * 60 * 1000;
-export const PENDING_UPLOAD_GC_INTERVAL_MS = 60 * 1000;
-
-export interface UploadMeta {
-  upload_id: string;
-  filename: string;
-  mime: string;
-  size: number;
-  chunks: number;
-}
-
-export interface PendingUpload {
-  meta: UploadMeta;
-  chunks: Map<number, Uint8Array>;
-  sealed: boolean;
-  accumulatedBytes: number;
-  addedAt: number;
-}
+export {
+  assembleBytes,
+  MAX_ATTACHMENTS_PER_INSTRUCTION,
+  MAX_INFLIGHT_UPLOADS,
+  parseChunkPayload,
+  PENDING_UPLOAD_GC_INTERVAL_MS,
+  PENDING_UPLOAD_TTL_MS,
+  PROTOCOL_FILE_SIZE_LIMIT_BYTES,
+  validateClose,
+  type ChunkPayload,
+  type PendingUpload,
+  type UploadMeta,
+  type ValidationResult,
+} from "@kaoiro/agent-common/dist/upload.js";
 
 /** Hooks bind an in-flight materialization to the host lifecycle before the
  * first await after mkdtemp. This prevents interrupt/close/sweep races. */
@@ -38,93 +37,10 @@ export interface MaterializeLifecycle {
   onDirectoryDisposed: (dir: string) => void;
 }
 
-export interface ChunkPayload {
-  upload_id: string;
-  chunk_index: number;
-  bytes: Uint8Array;
-}
-
-export type ValidationResult =
-  | { ok: true }
-  | { ok: false; reason: FileUploadRejectReason; detail?: string };
-
-function asUint8Array(payload: ArrayBuffer | ArrayBufferView): Uint8Array {
-  if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
-  return new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
-}
-
-export function parseChunkPayload(
-  payload: ArrayBuffer | ArrayBufferView,
-): ChunkPayload {
-  const buf = asUint8Array(payload);
-  if (buf.byteLength < 8) throw new Error("attach_chunk: header too short");
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const idLen = view.getUint32(0, false);
-  if (buf.byteLength < 4 + idLen + 4) {
-    throw new Error("attach_chunk: header truncated");
-  }
-  return {
-    upload_id: new TextDecoder().decode(buf.subarray(4, 4 + idLen)),
-    chunk_index: view.getUint32(4 + idLen, false),
-    bytes: buf.subarray(4 + idLen + 4),
-  };
-}
-
 /** Codex supports the protocol's image capability only. Format validation is
  * deliberately delegated to the SDK: it owns the concrete local_image set. */
 export function validateOpen(meta: UploadMeta): ValidationResult {
-  if (
-    !Number.isFinite(meta.size) ||
-    !Number.isInteger(meta.size) ||
-    meta.size < 0 ||
-    !Number.isFinite(meta.chunks) ||
-    !Number.isInteger(meta.chunks) ||
-    meta.chunks <= 0
-  ) {
-    return {
-      ok: false,
-      reason: "size_over",
-      detail: `invalid metadata size=${meta.size} chunks=${meta.chunks}`,
-    };
-  }
-  if (!meta.mime.startsWith("image/")) {
-    return { ok: false, reason: "mime_denied", detail: `mime=${meta.mime}` };
-  }
-  if (meta.size > PROTOCOL_FILE_SIZE_LIMIT_BYTES) {
-    return {
-      ok: false,
-      reason: "size_over",
-      detail: `size=${meta.size} limit=${PROTOCOL_FILE_SIZE_LIMIT_BYTES}`,
-    };
-  }
-  return { ok: true };
-}
-
-export function validateClose(upload: PendingUpload): ValidationResult {
-  let total = 0;
-  for (let index = 0; index < upload.meta.chunks; index += 1) {
-    const chunk = upload.chunks.get(index);
-    if (chunk === undefined) {
-      return { ok: false, reason: "timeout", detail: `missing chunk ${index}/${upload.meta.chunks}` };
-    }
-    total += chunk.byteLength;
-  }
-  if (total !== upload.meta.size) {
-    return { ok: false, reason: "size_over", detail: `assembled=${total} declared=${upload.meta.size}` };
-  }
-  return { ok: true };
-}
-
-export function assembleBytes(upload: PendingUpload): Uint8Array {
-  const out = new Uint8Array(upload.meta.size);
-  let offset = 0;
-  for (let index = 0; index < upload.meta.chunks; index += 1) {
-    const chunk = upload.chunks.get(index);
-    if (chunk === undefined) throw new Error(`missing chunk ${index}`);
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
+  return validateSharedOpen(meta, (mime) => mime.startsWith("image/"));
 }
 
 const TEMP_PREFIX = "kaoiro-codex-local-image-";

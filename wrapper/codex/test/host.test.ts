@@ -350,6 +350,25 @@ describe("CodexHost", () => {
     expect(rejected[0]?.payload).toMatchObject({ upload_id: "not-image", reason: "mime_denied" });
   });
 
+  it("rejects an incomplete upload at close and forgets it", async () => {
+    const rejected: Envelope[] = [];
+    const host = new CodexHost(CONFIG, {
+      onState: () => {}, appendSystemPrompt: "p", now: () => "T",
+      onAttachRejected: (e) => rejected.push(e), onInstructionRejected: (e) => rejected.push(e),
+    });
+    host.attachOpen({ upload_id: "u", filename: "i.png", mime: "image/png", size: 2, chunks: 2 });
+    host.attachChunk(Buffer.from([0, 0, 0, 1, 0x75, 0, 0, 0, 0, 7]));
+    host.attachClose("u");
+    await host.send("x", ["u"]);
+    expect(rejected.map((e) => e.payload)).toEqual([
+      { upload_id: "u", reason: "timeout", detail: "missing chunk 1/2" },
+      { attachment_ids: ["u"], reason: "timeout", detail: "unknown upload_id u" },
+    ]);
+    expect(host.state).toBe("idle");
+    await host.send("x");
+    expect(host.state).not.toBe("idle");
+  });
+
   it("setPendingQuestion が waiting_question / 復帰を駆動する", () => {
     const states: Envelope[] = [];
     const host = new CodexHost(CONFIG, {

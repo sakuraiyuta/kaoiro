@@ -43,7 +43,9 @@ The **Muse adapter** advertises negotiated image and text categories in
 blocks, with measured fit limits in the
 [Muse engine reference](muse-acp.md#prompt-attachments).
 Grok and Muse share the in-memory intake in
-`wrapper/agent-common/src/upload.ts`.
+`wrapper/agent-common/src/upload.ts`. Codex and Claude Code keep their own
+intake but take its chunk parsing, close check, limits and types; Claude Code
+keeps its own open check and byte assembly.
 The **Antigravity adapter** advertises no attachments and refuses an
 instruction that carries any with `attachments_unsupported`.
 Protocol limits (128 MB / 20 in flight / five-minute TTL) are common to every
