@@ -34,6 +34,10 @@ permission; `ci.yml` runs on each pull request with the read-only token.
   rehearsal on 2026-12-14, so the file does not set `labels`.
 - Dependabot runs from the file on `develop`. Changing the file changes what it
   opens; keep the options above in step with this page.
+- A run can fail on a transient registry error (`socket hang up`) and open
+  nothing, and it can close a pull request it could not refresh
+  (`update_no_longer_possible`). The next daily run tries again, so a missing
+  or closed bump pull request is not by itself a reason to bump by hand.
 
 ## Landing a bump pull request
 
