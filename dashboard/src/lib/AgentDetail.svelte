@@ -1559,6 +1559,22 @@
     const value = (raw as Record<string, unknown>).effort;
     return typeof value === "string" ? value : null;
   });
+  // issue #649: a wrapper that cannot apply the requested effort (Grok's
+  // restore hold) keeps it in ext.effective and stamps what runs as the
+  // top-level ext.effort. The row keeps showing the setting, so selection
+  // and switching are untouched; only a hint names the running value. A
+  // missing, blank or non-string side is not a difference.
+  const heldEffortRunning = $derived.by(() => {
+    const nonBlank = (value: unknown) =>
+      typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+    const running = nonBlank(envelope.ext?.effort);
+    const raw = envelope.ext?.effective;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    const setting = nonBlank((raw as Record<string, unknown>).effort);
+    return running !== null && setting !== null && running !== setting
+      ? running
+      : null;
+  });
   let pendingEffort = $state<string | null>(null);
   let switchNotice = $state<{ tone: "info" | "error"; text: string } | null>(null);
   let lastEffectiveEffort = untrack(() => effectiveEffort);
@@ -3813,6 +3829,9 @@
                 </div>
                 {#if connection && effortCatalogUnavailable}
                   <span class="axes-hint">{msg().agentDetail.effortCatalogHint}</span>
+                {/if}
+                {#if heldEffortRunning !== null}
+                  <span class="axes-hint">{msg().agentDetail.heldEffortHint({ running: heldEffortRunning })}</span>
                 {/if}
               </dd>
             </div>

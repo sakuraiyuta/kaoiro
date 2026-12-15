@@ -112,7 +112,9 @@ export const agentDetail = {
   modelsRefreshTitle: "Reload the model list",
   modelMenuAria: "Model choices",
   fallbackModelHint:
-    "Fell back by the safeguard (the setting is kept and comes back on restart)",
+    "Running a different model from the setting (the setting is kept and retried on the next start)",
+  heldEffortHint: ({ running }) =>
+    `Actually running ${running} (the setting is kept and retried on the next start)`,
   effortDefault: "default",
   effortSwitchTitle: "Switch the effort",
   effortMenuAria: "Effort choices",

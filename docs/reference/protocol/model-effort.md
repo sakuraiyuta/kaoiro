@@ -1,7 +1,7 @@
 ---
 title: Model and effort state contract
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-15
 description: The model/effort provenance, resume-drift snapshot, and pending-switch envelope fields.
 ---
 
@@ -88,6 +88,12 @@ confirmation**.
   fallback-divergence display — `#applyModelFallback` never touches
   `#effort`/`#effortSource`, and `effort_source` stays typed `ModelSource`,
   not `DisplayedModelSource`.
+  Grok's restore hold is the one bundled case where the top-level `effort`
+  differs from `effective.effort` (see
+  [Grok Build ACP engine](../engines/grok-acp.md#start-selection-and-restore-hold)).
+  The dashboard keeps showing `effective.effort` and adds a hint naming the
+  top-level value when both are non-blank strings and differ
+  ([issue #649](https://github.com/sakuraiyuta/kaoiro/issues/649)).
 
 #### `ext.resume_snapshot` / `ext.effective` / `ext.resume_drift` (2026-07-11, [ADR-0032](../../adr/0032-codex-adapter.md) F4bc + [ADR-0033](../../adr/0033-permission-model-dual-axis.md) F4 addendum, phase 15)
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentDetail from "../src/lib/AgentDetail.svelte";
 import LaunchDialog from "../src/lib/LaunchDialog.svelte";
 import { makeReactiveAgentDetailProps } from "./reactiveProps.svelte";
+import { setLocale } from "../src/lib/i18n/index.svelte";
 import type {
   Envelope,
   HostInfo,
@@ -141,6 +142,12 @@ async function renderDetail(ext: Record<string, unknown>, conn = connection()) {
   mounted.push(component);
   await tick();
   return { target, conn };
+}
+
+function rowFor(target: Element, name: string): Element | undefined {
+  return [...target.querySelectorAll(".cc-row")].find(
+    (row) => row.querySelector("dt")?.textContent?.trim() === name,
+  );
 }
 
 const terra: ModelOption = {
@@ -974,7 +981,7 @@ describe("phase-16 dashboard model switch integration", () => {
     expect(target.textContent).toContain("設定 claude-opus-5[1m] は保持され再起動で復帰します");
     expect(target.textContent).not.toContain("モデル切替に失敗");
     expect(target.querySelector(".switch-notice")?.classList.contains("error")).toBe(false);
-    expect(target.textContent).toContain("安全機構による退避 (設定は保持、再起動で復帰)");
+    expect(target.textContent).toContain("設定とは別の model で動作中 (設定は保持し、次回の起動で再試行)");
     // issue #444: the fallback hint must sit directly under <dd> outside
     // .cc-switchbox so it doesn't crush .cc-model into single-character wrapping.
     const modelRow = [...target.querySelectorAll(".cc-row")].find(
@@ -984,7 +991,7 @@ describe("phase-16 dashboard model switch integration", () => {
     const switchbox = modelRow?.querySelector(".cc-switchbox");
     expect(switchbox?.querySelector(".axes-hint")).toBeNull();
     const hint = modelRow?.querySelector("dd > .axes-hint");
-    expect(hint?.textContent).toContain("安全機構による退避 (設定は保持、再起動で復帰)");
+    expect(hint?.textContent).toContain("設定とは別の model で動作中 (設定は保持し、次回の起動で再試行)");
   });
 
   it("model_source=config の通常表示には退避注記が出ない (issue #363 negative control)", async () => {
@@ -1001,6 +1008,153 @@ describe("phase-16 dashboard model switch integration", () => {
       },
     });
     expect(target.textContent).not.toContain("安全機構による退避");
+    // issue #649: the negative control must check the current wording and
+    // the hint slot itself, or an always-on hint would pass unnoticed.
+    expect(target.textContent).not.toContain("設定とは別の model で動作中");
+    expect(rowFor(target, "model")?.querySelector("dd > .axes-hint")).toBeNull();
+  });
+
+  describe("issue #649: engine-neutral fallback hint and an effort hold hint", () => {
+    // The ext shapes below copy what the Grok wrapper's restore hold stamps,
+    // pinned in wrapper/grok/test/resume.test.ts ("restore hold"): the
+    // running value at top level, the requested pair in ext.effective.
+    const grokCatalog: ModelOption[] = [
+      { value: "grok-4.7", display_name: "Grok 4.7", effort_levels: ["low", "medium", "high"] },
+      { value: "grok-4.6", display_name: "Grok 4.6", effort_levels: ["low", "medium", "high"] },
+    ];
+    const switchable = {
+      supports_attachments: true,
+      supports_user_input_dialog: true,
+      supports_model_switch: true,
+      supports_effort_switch: true,
+    };
+    const effortHold = {
+      engine: "grok",
+      model: "grok-4.7",
+      model_source: "config",
+      effort: "high",
+      effort_source: "default",
+      effective: { model: "grok-4.7", model_source: "config", effort: "low", effort_source: "launch" },
+      models: grokCatalog,
+      session_capabilities: switchable,
+    };
+    const effortValue = (target: Element) =>
+      rowFor(target, "effort")?.querySelector(".cc-model")?.textContent?.trim();
+    const effortHint = (target: Element) =>
+      rowFor(target, "effort")?.querySelector("dd > .axes-hint") ?? null;
+
+    it("shows the neutral model hint for Grok's held model, with no safeguard wording", async () => {
+      const { target } = await renderDetail({
+        engine: "grok",
+        model: "grok-4.7",
+        model_source: "fallback",
+        effort: "high",
+        effort_source: "default",
+        effective: { model: "grok-4.6", model_source: "env", effort: "low", effort_source: "launch" },
+        models: grokCatalog,
+        session_capabilities: switchable,
+      });
+      const hint = rowFor(target, "model")?.querySelector("dd > .axes-hint");
+      expect(hint?.textContent).toBe("設定とは別の model で動作中 (設定は保持し、次回の起動で再試行)");
+      expect(target.textContent).not.toContain("安全機構");
+      expect(target.textContent).not.toContain("再起動で復帰");
+    });
+
+    it("keeps the setting on the effort row and names the running effort in a hint", async () => {
+      const { target } = await renderDetail(effortHold);
+      expect(effortValue(target)).toBe("low");
+      expect(effortHint(target)?.textContent)
+        .toBe("実際は high で動作中 (設定は保持し、次回の起動で再試行)");
+      // The model is not held here, so the model row has no hint.
+      expect(rowFor(target, "model")?.querySelector("dd > .axes-hint")).toBeNull();
+    });
+
+    it("renders the effort hint in English", async () => {
+      setLocale("en");
+      try {
+        const { target } = await renderDetail(effortHold);
+        expect(effortHint(target)?.textContent)
+          .toBe("Actually running high (the setting is kept and retried on the next start)");
+      } finally {
+        setLocale("ja");
+      }
+    });
+
+    it("drops the hint once the running effort matches the setting", async () => {
+      const props = makeReactiveAgentDetailProps({
+        envelope: switchEnvelope(effortHold),
+        connection: connection(),
+        onClose: vi.fn(),
+      });
+      const target = document.createElement("div");
+      document.body.append(target);
+      mounted.push(mount(AgentDetail, { target, props }));
+      await tick();
+      expect(effortHint(target)).not.toBeNull();
+      props.envelope = switchEnvelope({
+        ...effortHold,
+        effort: "low",
+        effort_source: "launch",
+      });
+      await tick();
+      expect(effortHint(target)).toBeNull();
+      expect(effortValue(target)).toBe("low");
+    });
+
+    it.each([
+      ["Claude Code with equal values", {
+        engine: "claude-code", model: "claude-fable-5[1m]", model_source: "config",
+        effort: "high", effort_source: "config",
+        effective: { model: "claude-fable-5[1m]", model_source: "config", effort: "high", effort_source: "config" },
+        models: claudeBootstrap, session_capabilities: switchable,
+      }, "high"],
+      ["Codex with equal values", {
+        engine: "codex", model: "gpt-terra", model_source: "config",
+        effort: "medium", effort_source: "config",
+        effective: { model: "gpt-terra", model_source: "config", effort: "medium", effort_source: "config" },
+        models: [terra], session_capabilities: switchable,
+      }, "medium"],
+      ["an older wrapper with a top-level effort and no effective", {
+        ...effortHold, effective: undefined,
+      }, "既定"],
+      ["Grok with no top-level effort (running effort unknown)", {
+        ...effortHold, effort: undefined, effort_source: undefined,
+      }, "low"],
+      ["a blank top-level effort", { ...effortHold, effort: "   " }, "low"],
+      ["a blank effective effort", {
+        ...effortHold, effective: { ...effortHold.effective, effort: "\t" },
+      }, "\t"],
+      ["a non-string top-level effort", { ...effortHold, effort: 3 }, "low"],
+      ["an array effective", { ...effortHold, effective: ["low"] }, "既定"],
+    ])("shows no effort hint for %s", async (_name, ext, shown) => {
+      const { target } = await renderDetail(ext as Record<string, unknown>);
+      expect(effortHint(target)).toBeNull();
+      expect(target.textContent).not.toContain("で動作中 (設定は保持し、次回の起動で再試行)");
+      expect(rowFor(target, "effort")?.querySelector(".cc-model")?.textContent?.trim())
+        .toBe(shown.trim() === "" ? "" : shown);
+    });
+
+    it("leaves the effort switch as it was during a hold", async () => {
+      const conn = connection();
+      const { target } = await renderDetail(effortHold, conn);
+      const pick = async (level: string) => {
+        (target.querySelector('[title="effort を切替"]') as HTMLButtonElement).click();
+        await tick();
+        const option = [...target.querySelectorAll('[aria-label="effort 候補"] [role="option"]')]
+          .find((button) => button.textContent === level) as HTMLButtonElement;
+        expect(option).toBeDefined();
+        return option;
+      };
+      // The row value stays the setting, so picking it is still a no-op
+      // (the guard compares with effective.effort, as before).
+      (await pick("low")).click();
+      await tick();
+      expect(conn.setEffort).not.toHaveBeenCalled();
+      (await pick("medium")).click();
+      await tick();
+      expect(conn.setEffort).toHaveBeenCalledTimes(1);
+      expect(conn.setEffort).toHaveBeenCalledWith("host-a.fuji", "medium");
+    });
   });
 
   it("codex engine には models_error 通知も class も届かない (cross-engine, phase-18-10)", async () => {

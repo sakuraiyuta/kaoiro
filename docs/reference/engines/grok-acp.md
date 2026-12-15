@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-10
+last_updated: 2026-12-15
 ---
 
 # Grok Build ACP engine
@@ -500,10 +500,18 @@ successful switch of that axis, or a load that finds the requested value,
 releases the hold. A crash restart relays the original start pair from the
 runner's last spawn, as for every engine.
 
-Limits: while an effort is held the dashboard's effort row shows the requested
-effort (it reads `effective.effort`), so the dashboard does not reveal an
-effort hold; whoami and the top-level `effort_source` do. The dashboard's text
-for a `fallback` model is worded for Claude's safety mechanism (issue #649).
+The dashboard shows both holds without changing selection or switching
+([issue #649](https://github.com/sakuraiyuta/kaoiro/issues/649)). A
+`fallback` model gets an engine-neutral hint: the model differs from the
+setting, which is kept and retried on the next start. A held effort keeps the
+requested effort on the effort row (it reads `effective.effort`) and adds a
+hint naming the effort Grok runs, the top-level `effort`.
+
+Limits: the agent card's meta line still shows the requested effort. Picking
+the kept effort from the effort menu does nothing, because it equals
+`effective.effort`; pick another level first or restart to retry it. When
+Grok offers no selection, the running effort is unknown (the top-level
+`effort` and whoami omit it), so no effort hint appears.
 
 ## Permission projection
 

@@ -110,7 +110,9 @@ export const agentDetail = {
   modelsRefreshFailingTitle: "モデル一覧の取得に失敗中。クリックで再取得",
   modelsRefreshTitle: "モデル一覧を再取得",
   modelMenuAria: "モデル候補",
-  fallbackModelHint: "安全機構による退避 (設定は保持、再起動で復帰)",
+  fallbackModelHint: "設定とは別の model で動作中 (設定は保持し、次回の起動で再試行)",
+  heldEffortHint: (p: { running: string }) =>
+    `実際は ${p.running} で動作中 (設定は保持し、次回の起動で再試行)`,
   effortDefault: "既定",
   effortSwitchTitle: "effort を切替",
   effortMenuAria: "effort 候補",
