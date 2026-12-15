@@ -39,29 +39,28 @@ and `--offline --frozen-lockfile` accept it and leave the tree clean.
 
 ## Changelogs
 
-SDK 0.3.328 to 0.3.347 and CLI 2.1.328 to 2.1.347 read in full. CLI 2.1.338
-and 2.1.342 to 2.1.344 have no published section and are unread.
+SDK 0.3.328 to 0.3.347 and CLI 2.1.328 to 2.1.347 read in full. CLI 2.1.338 and
+2.1.342 to 2.1.344 have no published section and are unread.
 
 Listed: every entry in the four categories (folded and queued input,
-permissions, hooks, model switching) and every change visible through a
-kaoiro peer, for kaoiro's composition: an Agent SDK session on Linux x64
-with a direct Anthropic API connection, started by the wrapper. Not listed:
-entries only for other surfaces (VS Code, the web, Remote Control, Claude
-Tag, Code Review, self-hosted runners, gateways, mods, Code Mode), other
+permissions, hooks, model switching) and every change visible through a kaoiro
+peer, for kaoiro's composition: an Agent SDK session on Linux x64 with a direct
+Anthropic API connection, started by the wrapper. Not listed: entries only for
+other surfaces (VS Code, the web, Remote Control, Claude Tag, Code Review,
+self-hosted runners, gateways, mods, Code Mode, the browser SDK), other
 providers (Bedrock, Vertex, Foundry, Agent Platform, Mantle), other operating
 systems, the interactive terminal's interface, and features kaoiro does not
 drive (plugins and marketplaces, artifacts, scheduled tasks and `/loop`,
-worktrees, computer use, notebooks, LSP, agent teams). Text is verbatim;
-the note after an entry names its kaoiro path when the group's path needs
-narrowing, or why it does not reach kaoiro.
+worktrees, computer use, notebooks, LSP, agent teams). Text is verbatim; the
+note after an entry names its kaoiro path when the group's path needs narrowing,
+or why it does not reach kaoiro.
 
 ### Permission broker and permission modes
 
 Path: `host.ts` `canUseTool`, which sends a `permission_request` that the
 operator answers; `setPermissionMode` for a mode change. kaoiro relays the
 vendor decision and adds no rule. Measured: a Bash write reached the broker on
-both pins (loopback); the vendor
-changes themselves are not measured.
+both pins (loopback); the vendor changes themselves are not measured.
 
 - SDK 0.3.347: "Changed (breaking) read-only or `acceptEdits` Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters to go to `canUseTool`; `dontAsk` or no callback denies them"
 - CLI 2.1.347: "Changed (breaking) Agent SDK apps and Claude Code GitHub Actions: read-only Bash commands with shell syntax, such as `$` or brackets, now need the app's permission or a `Bash` allow rule"
@@ -79,12 +78,18 @@ changes themselves are not measured.
 - SDK 0.3.331: "Fixed the Edit and Write tool results not reporting that `canUseTool` changed the text through `updatedInput`" (no effect: kaoiro allows with the input unchanged, except AskUserQuestion answers)
 - SDK 0.3.333: "Fixed hosts not being told when some permission rules in their answer could not be saved to their settings file" (not used: kaoiro returns no rules)
 - SDK 0.3.336: "Added `config` to `PermissionDecisionClassification`, so a host can report a permission answer that it made without asking anyone" (not used)
+- SDK 0.3.332: "Changed `Query.setPermissionMode()` to resolve with `{ mode }`, the mode now in effect, or `undefined`; code that holds its promise as `Promise<void>` no longer compiles" (awaited by `host.ts` `setPermissionMode`; the resolved value is not read)
+- SDK 0.3.329: "Added `permissions.workingDirectoriesExclude` to the `Settings` type: paths, read only from `--settings` and settings the host sends, that the working-directory read and write blocks treat as outside" (not used: kaoiro sends no settings)
+- SDK 0.3.345: "Added `permissions.webFetchAllowRulesSkipAsk` and `sandbox.allowManagedExcludedCommandsOnly` to the `Settings` type" (not used)
+- SDK 0.3.330: "Changed the TypeScript SDK's `query()` to fail with an error when `settings` is a JSON string that doesn't parse" (not used)
+- SDK 0.3.330: "Added a `system/informational` warning, tagged `settings_not_in_effect`, when `settings` or a user, project or local settings file fails validation and is not in effect" (settings files can trigger it; kaoiro has no handler for `system/informational`)
 - CLI 2.1.330: "Fixed text and images added when approving a permission prompt being dropped when the approved command or tool then failed" (not used: kaoiro adds nothing to an approval)
 
 ### Sandbox (only when the operator's settings enable it)
 
 Path: none in kaoiro, which passes no `sandbox` option; these reach a peer only
-through the operator's settings. Not measured.
+through settings the session loads, which depends on its configuration. Not
+measured.
 
 - CLI 2.1.346: "Changed the sandbox on macOS and Linux to keep Claude Code's own program read-only; if your project installs Claude Code or the Agent SDK, run `npm ci` or update that package outside the sandbox" (a peer that installs the Agent SDK inside a sandboxed command)
 - CLI 2.1.346: "Linux: Changed (breaking) the sandbox to start your system's `bwrap` and `socat` even if others come first on `PATH`; managed `sandbox.bwrapPath` and `sandbox.socatPath` pick others"
@@ -92,6 +97,11 @@ through the operator's settings. Not measured.
 - CLI 2.1.345: "Changed (breaking, since 2.1.283) managed `sandbox` settings that hold an invalid value: they're no longer ignored, and can restrict commands or stop startup. `claude doctor` lists most such values"
 - CLI 2.1.328: "Changed how a sandbox that can't start is reported, unless `sandbox.failIfUnavailable` is set: the next sandboxed Bash command is refused and says that the sandbox is off for the session"
 - SDK 0.3.341: "Added a warning when the sandbox is turned on but can't start on Linux or WSL: a message in the conversation with `stream-json` output, and a line on stderr otherwise"
+- SDK 0.3.345: "Added `settingsDelivery: 'initialize'`, which sends inline `settings` and `sandbox` to Claude Code once it has started, and not on its command line; needs Claude Code 2.1.327 or newer" (not used: kaoiro passes no inline `settings` or `sandbox`)
+- SDK 0.3.345: "Deprecated leaving `settingsDelivery` unset: a future release defaults to `'initialize'`; apps on an older Claude Code must update or set `'argv'`" (no warning, for the same reason)
+- SDK 0.3.345: "Changed the `sandbox` option: an inline `settings` `allowRead` inside the option's `denyRead` no longer applies; list it in the option's `allowRead` instead" (not used)
+- SDK 0.3.346: "Changed the `sandbox` option: an inline `settings` `filesystem.disabled: true` no longer applies if the option lists any `credentials.files`; set it in the option instead" (not used)
+- SDK 0.3.346: "Added `sandbox.allowNewRepositories` to the `Settings` type: on macOS, it lets sandboxed commands clone or create git repositories in the working directory" (not used)
 
 ### Auto mode review
 
@@ -99,7 +109,7 @@ Path: `permission_mode: auto`; denials reach kaoiro as tool results and
 `permission_denials`, an unchecked action as an error result that kaoiro relays
 to the sender (Measurements). Measured with the CLI's own classifier requests
 (local and gateway fallback) on loopback; the server-side review of a direct API
-connection, which production uses, is not measured.
+connection is not measured.
 
 - CLI 2.1.337: "Changed `claude -p` and SDK runs to end with `is_error: true` and exit 1 when auto mode could not check an action; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out" (measured: error result on 2.1.347 only)
 - SDK 0.3.337: "Changed a run with an action that auto mode could not check to end with `is_error: true` and throw; `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out" (same)
@@ -129,14 +139,16 @@ connection, which production uses, is not measured.
 - SDK 0.3.337: "Changed auto mode to read a message sent with `origin: { kind: 'human' }` together with the question from Claude that it answers; set it only on text that a person typed" (not used: kaoiro sets no `origin`)
 - SDK 0.3.339: "Added the `askWhenAutoModeCannotCheck` option: where auto mode's safety check isn't available, actions go to `canUseTool` instead of being refused. Set it only if a person answers" (not used)
 - CLI 2.1.329: "Improved auto mode's handling of a short reply such as "yes" to Claude's question when telemetry is off, behind a gateway to the Anthropic API, or on Microsoft Foundry" (telemetry off only)
+- CLI 2.1.337: "Improved auto mode on gateways, cloud providers and self-hosted runners: when its safety check is refused or may be blocked, Claude or the session's error says so and who can fix it" (the measured loopback base URL takes this path; the fallback to the CLI's own classifier requests was observed, the error text was not)
 
 ### Hooks
 
 Path: kaoiro registers SDK callbacks for `UserPromptSubmit`, `PreToolUse`,
 `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopFailure`, `PermissionDenied`
-and `CwdChanged` (`host.ts`); the operator's settings hooks also run, since
-kaoiro passes no `settingSources`. Measured: the `PreToolUse` rewrite and
-`UserPromptSubmit` admission on both pins (Measurements); the rest not measured.
+and `CwdChanged` (`host.ts`); hooks from settings files can also run, depending
+on which settings the session loads; that is not measured here. Measured: the
+`PreToolUse` rewrite and `UserPromptSubmit` admission on both pins
+(Measurements); the rest not measured.
 
 - CLI 2.1.346: "Fixed built-in commands such as `/plan` and `/goal` running twice when a new message interrupts a `UserPromptSubmit` hook" (kaoiro's `UserPromptSubmit` with folded input)
 - SDK 0.3.345: "Added optional `model` and `context_window` fields to `BaseHookInput`" (kaoiro does not read them)
@@ -158,6 +170,13 @@ kaoiro passes no `settingSources`. Measured: the `PreToolUse` rewrite and
 - CLI 2.1.332: "Fixed a freeze and context overflow when a hook blocks or fails during a turn, or after `/compact`, with a very large log; text over about 50,000 characters is now shortened"
 - CLI 2.1.333: "Fixed subagents reporting the main conversation's effort level to hooks and shell commands after a model fallback"
 - CLI 2.1.347: "Fixed `SessionStart` hooks that append to `CLAUDE_ENV_FILE` adding the same lines at every resume and compaction, which could make every Bash command fail" (settings hooks only)
+- SDK 0.3.335: "Changed Read's PDF page results: read the images from `tool_result`, or in a `PostToolUse` hook the call waits for, not from `file.outputDir` afterwards" (kaoiro's `PostToolUse` callback does not read PDF images)
+- CLI 2.1.335: "Changed Read's PDF page images: hooks and scripts should read them while the call and the `PostToolUse` hooks it waits for run, not later" (same)
+- SDK 0.3.329: "Added a `system/informational` warning, tagged `managed_hooks_not_loaded`, when hooks in managed settings fail to load" (managed settings only; kaoiro has no handler for `system/informational`)
+- CLI 2.1.329: "Added a warning in the conversation, in Claude Desktop and other non-interactive hosts, when hooks in managed settings fail to load" (same)
+- SDK 0.3.330: "Fixed variables that a `SessionStart` hook writes to `CLAUDE_ENV_FILE` not reaching the Bash tool with the `continue` option" (not registered; kaoiro resumes and does not use `continue`)
+- SDK 0.3.328: "Fixed the `agent` option: an inline definition in `agents` now wins over a user, project, plugin or built-in agent of the same name for model, prompt and hooks" (the session passes no `agents`; the catalog probe passes an empty one)
+- SDK 0.3.328: "Fixed the `agent` option: an agent from an agents directory now keeps its system prompt when `systemPrompt` is not set" (same)
 
 ### Model, effort and context
 
@@ -179,6 +198,9 @@ re-measured.
 - SDK 0.3.340: "Added `lockedEffortLevel` to the `Settings` type: a managed setting for an effort level that people can't change" (managed settings only)
 - CLI 2.1.339: "Improved subagent launches: Claude is now less likely to pick a costlier model than your session's without being asked"
 - CLI 2.1.330: "Changed skills that Claude runs with a `model` setting, other than `context: fork` skills, to leave subagents, forks, compaction and `/recap` on the session's model"
+- SDK 0.3.330: "Fixed the initialize response's `fast_mode_state` describing the default model instead of the model the session runs" (kaoiro reads `fast_mode_state` (`adapter.ts`); not measured)
+- SDK 0.3.329: "Fixed `rewind_conversation` removing history under a message sent right after a model change: the request is now refused with "commands queued", and callers can send it again" (not used)
+- SDK 0.3.329: "Fixed sessions bound with `SpareProcess.claim()` ignoring `autoCompactWindow` from the folder's settings or the claim's `settings`" (not used)
 
 ### Folded input and background tasks
 
@@ -209,6 +231,13 @@ folded-input roles with flags unavailable, background Agent and Monitor runs
 - CLI 2.1.347: "Fixed subagents and tools being unable to open images that you send while Claude is working" (folded attachments)
 - SDK 0.3.340: "Added `CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP`: with it set, an idle headless session stops its background commands when memory runs critically low" (not set)
 - SDK 0.3.347: "Changed a claimed `prewarm()` session to deliver messages from other sessions after its first turn begins, not ahead of its prompt" (not used)
+- SDK 0.3.346: "Fixed `SpareProcess.claim()` failing as busy when another session had sent a message to the `prewarm()` process" (not used)
+- SDK 0.3.328: "Fixed the model saying background agents were still running after an SDK interrupt had stopped them" (kaoiro calls `interrupt`)
+- SDK 0.3.328: "Changed subagents to wait for their own subagents by default when `CLAUDE_CODE_FORK_SUBAGENT=0` is set" (not set)
+- SDK 0.3.347: "Added `task_id` to the `get_task_output` control response, so that clients sharing a session can tell which task a reply is for" (not used)
+- SDK 0.3.347: "Added MCP tasks for subagents, and on Bedrock, Vertex and Foundry or with telemetry off, in sessions with `CLAUDE_AUTO_BACKGROUND_TASKS=1` and streaming input" (`CLAUDE_AUTO_BACKGROUND_TASKS` not set)
+- SDK 0.3.340: "Fixed forked sessions telling Claude that background tasks still running in the original session had stopped" (not used: no `forkSession`)
+- SDK 0.3.337: "Fixed `--replay-user-messages` never echoing a message whose turn was interrupted by a follow-up before any output" (not used)
 
 ### Compaction, resume and account
 
@@ -227,7 +256,7 @@ per run) on both pins; resume across an account change not measured.
 - CLI 2.1.341: "Fixed resumed sessions sometimes missing earlier messages in `claude -p`, and refusing edits to files that hadn't changed"
 - CLI 2.1.340: "Fixed messages sometimes missing from a resumed conversation after Claude Code was killed in the middle of a response"
 - CLI 2.1.336: "Fixed a resumed conversation sometimes missing its last messages after a crash or kill in Anthropic API sessions with no feature flags loaded, such as with telemetry off" (flags unavailable only)
-- SDK 0.3.334: "Added `resume_target_not_found` to `startup_failure_reason`, for the result Claude Code writes when `--resume` finds no conversation to load"
+- SDK 0.3.334: "Added `resume_target_not_found` to `startup_failure_reason`, for the result Claude Code writes when `--resume` finds no conversation to load" (kaoiro has no handler for `startup_failure_reason`)
 
 ### MCP tools, results and other visible output
 
@@ -247,10 +276,16 @@ MCP server on both pins; the rest not measured.
 - CLI 2.1.337: "Changed most warnings, errors and notices in the conversation to start with a ∷ mark, so they are easier to tell apart from Claude's replies" (text the model sees)
 - CLI 2.1.332: "Fixed a usage limit being reported as reached to Remote Control, IDE and SDK clients after it had already reset" (kaoiro's rate-limit display)
 - SDK 0.3.347: "Fixed a firewall's or proxy's 403 starting with "Failed to authenticate"; `error` is still `authentication_failed`"
+- SDK 0.3.339: "Fixed a reply's partly streamed text being lost when the connection broke off and no retry finished it; the text is now kept as an assistant message marked `aborted: true`" (assistant messages reach the adapter; not measured)
+- SDK 0.3.346: "Fixed MCP tools not updating when a server sends `tools/list_changed` without declaring `tools.listChanged`" (kaoiro's in-process server does not change its tools)
+- SDK 0.3.333: "**Breaking:** Changed the `mcpServersDelivery` default to `'initialize'`: apps that start their own Claude Code older than 2.1.326 with stdio, HTTP or SSE `mcpServers` must update it or set `'argv'`" (kaoiro's server is in-process; not affected)
+- SDK 0.3.335: "Added `utilization_precise` to the `get_usage` response's rate-limit windows and `model_scoped` rows: the same percentage to one decimal place, when the server sends it" (kaoiro reads `utilization` only)
+- SDK 0.3.334: "Added `consumer_terms_review_in_terminal` and `consumer_terms_accept_on_web` to `startup_failure_reason`, for a start that ends because the updated Consumer Terms wait for an answer" (kaoiro has no handler for `startup_failure_reason`)
+- SDK 0.3.331: "Added `sideload_flags_disabled` to `startup_failure_reason`, for a start that managed `disableSideloadFlags` refuses over a flag or launch option" (same)
 
 ## Measurements
 
-All runs used the production composition (`runClaudeCli` and the real
+All runs used the product's composition (`runClaudeCli` and the real
 `AgentHost`, the installed SDK and CLI) in an isolated, networkless test
 container with a scripted loopback model, a loopback kaoiro server and no
 account. Where the SDK terminal was observed, a forwarding wrapper around the
@@ -351,7 +386,7 @@ Native `2.1.347 (Claude Code)`, sha256
 
 - No account was used: the server-side auto mode review, how it treats
   rewritten tool calls and folded peer input, the authenticated catalog rows
-  and the production rollout of the 400K window are unmeasured.
+  and the vendor's rollout of the 400K window are unmeasured.
 - The catalog comparison covers the five rows returned without a login.
 - The cause of the compact/resume CI failures is not measured; the fixture
   order is a hypothesis.
