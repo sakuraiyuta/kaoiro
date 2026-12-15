@@ -310,7 +310,7 @@
   /** Rejects on a refusal and when nothing was sent. A missing reply is not
    *  a failure, so it resolves and is recorded in restartUnconfirmed. */
   async function restartAgent(agentId: string): Promise<void> {
-    if (connection === null || restartPending.has(agentId)) return;
+    if (connection === null) return;
     const view = restartView;
     restartPending = withAgent(restartPending, agentId, true);
     try {

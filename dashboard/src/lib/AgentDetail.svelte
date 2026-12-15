@@ -3379,7 +3379,7 @@
   // ends the process and queued instructions are not replayed.
   function restartAgent(): void {
     const restart = onRestart;
-    if (!restart || restartPending) return;
+    if (!restart) return;
     const agentId = envelope.agent_id;
     const target = name;
     const question = msg().agentDetail.restartConfirm({
