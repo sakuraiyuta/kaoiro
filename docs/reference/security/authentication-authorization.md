@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 ---
 
 # Authentication and authorization
@@ -143,6 +143,7 @@ Call `require_operator(socket)` first, both directly and inside
   `preview_room_move` / `preview_room_delete`
 - `work_control` / `work_yield_status`
 - `get_delivery_policy` / `set_delivery_policy`
+- [`get_restore_cwd`](../protocol/channels.md#restore-directory)
 - `launch_defaults`
 - `list_conversations` / `close_conversation` / `list_session_events`
 - `rename_agent` / `list_users` / `rename_user`

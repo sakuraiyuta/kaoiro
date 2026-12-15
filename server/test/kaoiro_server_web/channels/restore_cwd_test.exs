@@ -30,7 +30,7 @@ defmodule KaoiroServerWeb.RestoreCwdTest do
 
     fingerprint = Auth.socket_id("restore-cwd-test")
 
-    {:ok, _, client} =
+    {:ok, %{restore_cwd: "v1"}, client} =
       socket(KaoiroServerWeb.ClientSocket, nil, %{
         role: :operator,
         credential: {:token_fingerprint, fingerprint},
@@ -89,6 +89,9 @@ defmodule KaoiroServerWeb.RestoreCwdTest do
     assert_reply push(wrapper, "envelope", moved_envelope), :ok
     assert %{cwd: ^root, session_id: "latest-session"} = SessionPointers.get(id)
     assert AgentStates.get_envelope(id)["ext"]["cwd"] == moved
+    request = %{"version" => "0", "agent_id" => id}
+    assert_reply push(client, "get_restore_cwd", request), :ok, live
+    assert live == %{"restore_cwd" => root}
 
     assert_reply push(client, "enumerate_sessions", %{
                    "version" => "0",
@@ -111,8 +114,10 @@ defmodule KaoiroServerWeb.RestoreCwdTest do
     assert_broadcast "enumerate_sessions", explicit
     assert explicit["cwd"] == moved
     AgentStates.disconnect(id, wrapper.channel_pid, "2026-10-02T00:01:00Z")
+    assert_reply push(client, "get_restore_cwd", request), :ok, disconnected
     assert_reply push(client, "restore", %{"version" => "0", "agent_id" => id}), :ok
     assert_broadcast "spawn", restored
+    assert disconnected == %{"restore_cwd" => restored["cwd"]}
     assert restored["cwd"] == root
     assert restored["resume_session_id"] == "latest-session"
 
@@ -122,5 +127,13 @@ defmodule KaoiroServerWeb.RestoreCwdTest do
     assert fresh["cwd"] == root
     refute Map.has_key?(fresh, "resume_session_id")
     assert fresh["apply_resume_snapshot"] == true
+
+    :ok = AgentStates.delete(id)
+    refute AgentStates.known?(id)
+    assert_reply push(client, "get_restore_cwd", request), :ok, directory_only
+    assert_reply push(client, "restore", request), :ok
+    assert_broadcast "spawn", after_restart
+    assert directory_only == %{"restore_cwd" => after_restart["cwd"]}
+    assert after_restart["cwd"] == root
   end
 end

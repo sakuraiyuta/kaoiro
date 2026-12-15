@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -68,6 +68,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | client → server | `refresh_models` | `{ agent_id, request_id }` asks the wrapper to retry its supported-model catalog fetch ([ADR-0037](../../adr/0037-claude-model-catalog-live-refresh.md) F6). The server relays `request_id` unchanged, and the wrapper echoes it on `refresh_models_result` ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md) F9 v2). An unknown agent is rejected with `unknown_agent`; when the agent has no connected wrapper, the relay reaches nobody and no `refresh_models_result` arrives. It rejects while `session_reset` is pending. |
 | client → server | `set_permission_mode` | `{ agent_id, mode }` relays and saves a six-value SDK mode for a known agent whose mode axis is established. For an eligible disconnected agent, the saved choice is for the next launch. Unsupported mode axes return `unsupported_permission_switch`. Unknown mode/agent returns `invalid value: mode` / `unknown_agent`. See [mode-axis admission](permission-state.md#claude-mode-switching) ([#1271](https://github.com/sakuraiyuta/kaoiro/issues/1271)). |
 | client → server | `set_permission` | `{ version, agent_id, sandbox?, network_access?, approval? }`; operator-only non-empty patch. `approval` is accepted only when the session advertises it mutable in `permission_switch_axes` (Antigravity, issue #359; opted-in Codex app-server, ADR-0064); each axis is clamped to its launch ceiling and, for approval, to `values` when advertised. Persists requested raw configuration and returns `{revision, status:"pending", requested}`; see [permission changes](permission-requests.md#permission-changes-at-an-execution-boundary). |
+| client → server | [`get_restore_cwd`](#restore-directory) | Operator/admin only. Read the saved launch directory for one agent. |
 | client → server | `status_line_history` | `{ version, agent_id }` returns `{ entries }`, the agent's status line change log, newest first, with the full text of each entry (`null` for a clear). Viewers, operators and admins; a viewer reaches only an agent in its own role-filtered snapshot, and a hidden and a nonexistent id both return `unknown_agent`. A reply over the transport budget is `status_line_history_too_large` ([status line](../inter-agent/status-line.md#wire-forms-for-dashboard-clients)). |
 | client → server | `set_status_line_retention` | `{ version, retention }` sets how many entries of each agent's change log are kept (1 to 100). Operator-only, persisted, and applied to every agent at once; an out-of-range value, a non-integer or an absent key returns `invalid_status_line_retention`. The reply is `{ retention, source, min, max }`. |
 | client → server | `clear_history` | `{ agent_id }` purges prior-session display logs from the server ring buffer and broadcasts `history_cleared`; it never touches wrapper JSONL. Unknown agent/current session returns `unknown_agent` / `no_current_session` (#48). |
@@ -215,6 +216,18 @@ full topic index.
 - [Envelope contract](envelope.md).
 - [Event types and payloads](events.md).
 - [Versioning policy](versioning.md).
+
+## Restore directory
+
+An operator or admin joining `agents:lobby` receives `restore_cwd: "v1"`.
+Clear support on channel loss and require this exact marker on the current
+join before requesting a path. Older servers may not handle the request.
+
+`get_restore_cwd` takes `{version: "0", agent_id}`. It returns only
+`{restore_cwd}`, the nonempty launch path from the session pointer. A
+directly connected wrapper without a directory entry, a missing pointer or
+an absent or empty path yields `{}`. Viewers receive `forbidden` before
+agent lookup. An unknown agent returns `unknown_agent`.
 
 ## Per-agent delivery policy
 

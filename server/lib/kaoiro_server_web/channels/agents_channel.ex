@@ -321,7 +321,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
       capabilities =
         if socket.assigns[:role] in @operator_capable_roles,
-          do: Map.put(capabilities, :action_marker, "v1"),
+          do: Map.merge(capabilities, %{action_marker: "v1", restore_cwd: "v1"}),
           else: capabilities
 
       {:ok, capabilities, socket}
@@ -941,6 +941,21 @@ defmodule KaoiroServerWeb.AgentsChannel do
     else
       {:error, reason} ->
         {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in("get_restore_cwd", payload, socket) do
+    with :ok <- require_operator(socket, payload, "get_restore_cwd"),
+         {:ok, id} <- fetch_restorable_agent_id(payload),
+         # A directly connected wrapper can have a pointer but no restore target.
+         %{} <- AgentDirectory.get(id),
+         {:ok, %{session_id: sid, cwd: cwd}}
+         when (is_binary(sid) or is_nil(sid)) and is_binary(cwd) and cwd != "" <-
+           SessionPointers.fetch(id) do
+      {:reply, {:ok, %{"restore_cwd" => cwd}}, socket}
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+      _ -> {:reply, {:ok, %{}}, socket}
     end
   end
 

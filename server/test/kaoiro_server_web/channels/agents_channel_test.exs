@@ -788,6 +788,44 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
   end
 
+  test "get_restore_cwd is operator-only and omits unavailable restore targets" do
+    operator = join_as(:operator)
+
+    {:ok, capabilities, viewer} =
+      KaoiroServerWeb.ClientSocket
+      |> socket(nil, client_assigns(:viewer))
+      |> subscribe_and_join(AgentsChannel, "agents:lobby")
+
+    refute Map.has_key?(capabilities, :restore_cwd)
+    id = "test.cwd"
+    request = %{"version" => "0", "agent_id" => id}
+
+    assert_reply push(operator, "get_restore_cwd", request), :error, %{reason: "unknown_agent"}
+
+    put_agent(id)
+    :ok = SessionPointers.record(id, "direct", "/direct")
+    assert SessionPointers.get(id).cwd == "/direct"
+    assert_reply push(operator, "get_restore_cwd", request), :ok, direct
+    assert direct == %{}
+
+    :ok = SessionPointers.delete(id)
+    :ok = AgentDirectory.record(id, @ao["id"], @ao["name"])
+    assert_reply push(operator, "get_restore_cwd", request), :ok, missing
+    assert missing == %{}
+
+    for cwd <- [nil, ""] do
+      :ok = SessionPointers.record(id, nil, cwd)
+      assert SessionPointers.get(id).cwd == cwd
+      assert_reply push(operator, "get_restore_cwd", request), :ok, empty
+      assert empty == %{}
+    end
+
+    :ok = SessionPointers.record(id, nil, "/launch")
+    assert SessionPointers.get(id).cwd == "/launch"
+    assert_reply push(viewer, "get_restore_cwd", request), :error, %{reason: "forbidden"}
+    assert_reply push(operator, "get_restore_cwd", request), :ok, %{"restore_cwd" => "/launch"}
+  end
+
   defp join_as(role) do
     {:ok, _reply, socket} =
       KaoiroServerWeb.ClientSocket
