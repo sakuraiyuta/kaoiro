@@ -8004,14 +8004,17 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       self_socket = join_wrapper(self_id)
 
-      ref = push(self_socket, "directory_request", %{})
-      assert_reply ref, :ok, %{"agents" => agents}
+      # issue #1440: 自分の行を要求しても、まだ報告していない self は返らない。
+      for request <- [%{}, %{"include_self" => true}] do
+        ref = push(self_socket, "directory_request", request)
+        assert_reply ref, :ok, %{"agents" => agents}
 
-      refute Enum.any?(agents, &(&1["agent_id"] == self_id))
-      # eligible peer は 33 件、N=32 の cap で 1 件だけ drop されるのが
-      # 正しい挙動。self が cap の枠を先に消費していれば 31 件になる
-      # (MF-1 の defect)。
-      assert length(agents) == 32
+        refute Enum.any?(agents, &(&1["agent_id"] == self_id))
+        # eligible peer は 33 件、N=32 の cap で 1 件だけ drop されるのが
+        # 正しい挙動。self が cap の枠を先に消費していれば 31 件になる
+        # (MF-1 の defect)。
+        assert length(agents) == 32
+      end
     end
 
     # issue #259 T6 (仕様3): last_seen は touch 済みのみ ISO8601 UTC で載り、

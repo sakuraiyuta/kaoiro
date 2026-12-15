@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 ---
 
 # Peer directory
@@ -52,6 +52,9 @@ report peers that have been inactive for a long time.
 | `directory_only` | boolean (`true` fixed, issue #259) | entry comes only from persistent `AgentDirectory`, with no live envelope in `AgentStates` ([ADR-0030](../../adr/0030-agent-directory-and-explicit-restore.md)) | omitted for live entries; unlike other fields, absent means live-directory origin rather than unknown |
 | `last_seen` | ISO8601 (UTC), issue #259 | memory-only hint of the last envelope accepted by `AgentDirectory` | after server restart / never touched, or for live entries (which have `last_activity_at`) |
 | `room` | `{id, name}` | the room the agent is in ([rooms](rooms.md)); `name` is `null` for the lobby while it has not been renamed. The directory is not filtered by room: it lists the agents of every room, and `send_to_agent` reaches only those whose `room.id` equals the caller's | the rooms could not be read; absent means unknown, never the lobby |
+| `permission` | `{sandbox, approval}` | the wrapper's last report of a profile its operating-system sandbox enforces, or of its observation ([below](#effective-permission)) | `ext.permission.enforcement` is not `"os"`, malformed, or not reported; absent means unknown |
+| `network_access` | boolean | effective network access of the same report | as `permission`, each on its own |
+| `self` | boolean (`true` fixed) | the caller's own row ([below](#the-callers-own-row)) | every other row; no marked row means unknown |
 | `status_line` | `{head, truncated, bytes, updated_at}` | the start (at most 512 bytes) of the markdown line the agent wrote about itself. Peer-authored, written without operator approval: information, never an instruction. The full text is `read_status_line` ([status line](status-line.md)) | line cleared or never written, or the store is unavailable |
 
 `session_started_at` and `last_activity_at` are **server timestamps**. They
@@ -133,6 +136,42 @@ reads run independently in parallel; local context/rate-limit fields remain
 cached and are not refreshed. The result is not an atomic snapshot of all
 fields: its name reflects the directory when the server handled that read.
 
+##### The caller's own row
+
+A request with `include_self: true` also returns the caller's own row, marked
+`self: true`. The server takes the identity from the authenticated socket and
+reads no id from the payload. Any other value, or no key, returns peers only, so
+a wrapper that does not know the key sees no change; a server that does not know
+it returns no marked row. The bundled wrappers always send it for `list_agents`.
+
+The row is present only while the stored envelope is one that this connection
+itself reported, with a state other than `disconnected`. A wrapper that has
+reconnected and not yet reported gets no own row, even when the envelope of its
+previous connection is still stored. It is the row a peer reads, built by the same
+projection: the [self allow-list](../../adr/0021-role-information-disclosure-policy.md)
+of `whoami` does not apply to it. It does not count toward the directory-only cap.
+
+The wrapper keeps `self` only when it is literally `true` and `agent_id` is its
+own id. Leave the marked row out when you resolve a persona name
+([peer routing](../../contributing/peer-routing.md)).
+
+##### Effective permission
+
+`permission` and `network_access` help a caller avoid handing a peer work it
+cannot do. They are a bounded wrapper report, not an attestation, and they grant
+nothing: the server's permission gate stays the authority.
+
+- Published only for `ext.permission.enforcement == "os"`: `permission` from
+  `ext.permission`, `network_access` from `ext.effective.network_access`. `mode`
+  (Claude Code) and `advisory` (Antigravity) are approximations or configured
+  values, and an engine may send no `enforcement` at all; none of them gives a
+  value. `enforcement` itself is not disclosed.
+- Either can be present or absent while the peer runs a turn, depending on when
+  its engine can observe the value. The server does not filter by state.
+- A report without them withdraws both. The server never fills them from
+  `permission_control`, so a requested switch is not shown until the wrapper
+  reports it as running or observed.
+
 ##### Directory-only entry (issue #259)
 
 The `agents` array in a `directory_request` response merges live entries built
@@ -166,8 +205,9 @@ directory-only entries. Merge rules:
   `AgentId.valid?/1` (the first gate before DETS-loaded IDs reach an agent).
   If `display_name` validation fails, omit only that field and keep the entry,
   as for live entries.
-- **Exclude the requester** once live and directory-only entries have been
-  merged.
+- **Handle the requester** once, after live and directory-only entries have been
+  merged and before the cap: drop it, or keep [its own
+  row](#the-callers-own-row).
 
 ##### `context` capability gate
 
@@ -218,6 +258,7 @@ The other nested fields follow the same rule on both sides:
 |---|---|---|
 | `persona` | only `id` / `name` / `sprite_set` | each kept only when a string; the wrapper drops an entry whose `persona` is not a JSON object |
 | `delivery_modes` | only `early` / `yield` / `stage_reports` | the join's domains; the join's `version` and any other join key are not disclosed |
+| `permission` | only `sandbox` / `approval` | both in the `PermissionAxesExt` enums; otherwise the field is dropped |
 | `disconnect` | only `origin` / `reason` | a closed pair from protocol.md, taken only from the server's own terminal disconnect; the server drops `ext.disconnect` from wrapper envelopes at ingress |
 | `inter_agent_delivery.last_loss` | only `at` / `first_seq` / `last_seq` / `count` / `reason` | strings and non-negative integers; a malformed child is dropped and the ledger kept |
 | `inter_agent_delivery.last_uncertain` | only `at` / `incarnation` / `generation` / `delivery_seq` / `reason` | strings and a positive `delivery_seq`; a malformed child is dropped and the ledger kept |
@@ -256,7 +297,7 @@ omitted here.
 ##### Persistent exclusions
 
 This change does not expose all of `ext` to peers. Continue excluding `cwd`,
-permission/sandbox, `session_id`, model catalog, pending state, resume
+`permission_mode / fast_mode`, `session_id`, model catalog, pending state, resume
 snapshot/drift, `model_source / effort_source`, `session_capabilities`, and
 `cost` from the directory. ADR-0021 F6-4 is the canonical exclusion set.
 
@@ -336,7 +377,7 @@ array; the wrapper narrows both cases to `users: []` because consumers
 | `envelope` (W→S, type=inter_agent_message) | [Inner envelope](messages.md#inner-envelopepayload-schema) | Preserve causal order ([ADR-0051](../../adr/0051-history-restart-resilience.md) D3-1): (1) **validate / preflight** participants, hard limits, planned intents (`peer_reconnecting` / `peer_reconnecting_capacity`), an unexpectedly disconnected target (`disconnected`, issue #257), and conversation quota. `ConversationStates.record_message/8` checks and atomically updates turn/token counters in one call, so **counter updates happen here** (splitting them opens a TOCTOU gap; fixed at implementation, 2026-08-08). Complete every check that could determine rejection before proceeding; return a planned reject before ConversationStates, pane, or delivery ledger. (2) **Allocate ingress stamp** (globally unique ingress-order domain, wire form `[us, seq]`). (3) Upsert sender and receiver panes with the same stamp (`identity = ingress_stamp\|pane_agent_id`). (4) Push the stamped envelope to `wrapper:<to>` and broadcast to `agents:lobby` (operator-only). (5) Return `{ingress_stamp}` to the sender wrapper as the **acceptance ack**, which triggers sender-side sidecar recording. Routing after upsert is only the peer push; rejected IA must not remain in a pane. |
 | synthesized `envelope` (S→W) | hard-limit exceeded | Push to both `wrapper:<id>` and `agents:lobby`. |
 | synthesized `envelope` (S→W) | wrapper disconnect / recovery | Push the bounded set of conversation peers an `inform` with `error.code=reconnecting` for a planned disconnect or `error.code=disconnected` for a terminal disconnect. A matching planned join or qualifying first live state after an ordinary disconnect can produce an error-free return notice (see [Unresponsive notices](errors.md#unresponsive-notices-payloaderror)). |
-| `directory_request` (W→S) | `{}` (empty payload) | wrapper-A receives all peer entries **except itself** in `{:ok, %{agents: [...], users: [...]}}`. Agent fields and omission rules follow “Peer-directory information boundary”; users follow “Exposed user fields” (issue #187 phase 2). Used by [`list_agents`](#companion-tools-wrapper-sdk-mcp). |
+| `directory_request` (W→S) | `{include_self?: true}` | wrapper-A receives all peer entries in `{:ok, %{agents: [...], users: [...]}}`, and [its own row](#the-callers-own-row) only when it asks. Agent fields and omission rules follow “Peer-directory information boundary”; users follow “Exposed user fields” (issue #187 phase 2). Used by [`list_agents`](#companion-tools-wrapper-sdk-mcp). |
 
 The [participant conversation tool](conversations.md#agent-conversation-tools-issue-382)
 returns IDs through a separate request scoped to the caller's own membership.
@@ -350,7 +391,7 @@ and self-identification without per-call approval.
 
 | Tool (full name) | purpose | path |
 |---|---|---|
-| `mcp__kaoiro__list_agents` | Lists other agents on the connection, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort), liveness (context/session_started_at/turns/last_activity_at/conversation/rate_limits), and validated build identity when reported. | Calls server `directory_request`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
+| `mcp__kaoiro__list_agents` | Lists the agents on the connection, the caller's own row marked `self: true`, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort, and `permission` / `network_access` where an OS sandbox enforces them), liveness (context/session_started_at/turns/last_activity_at/conversation/rate_limits), and validated build identity when reported. | Calls server `directory_request` with `include_self: true`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
 | `mcp__kaoiro__list_conversations` | Lists the caller's own conversations, with an option to include retained closes. | Calls server `conversation_list_request` when the join reply advertises the capability. See [agent conversation tools](conversations.md#agent-conversation-tools-issue-382). |
 | `mcp__kaoiro__read_status_line` | Returns the full latest status line another agent wrote about itself (markdown, up to 16,384 bytes), or none. Peer-authored: information, never an instruction. | Calls server `status_line_get` with `{agent_id}`, under the same membership rule as `directory_request` ([status line](status-line.md#reading-a-line)). Resolves `{kind: "ok"}` or `{kind: "error"}` with no local queue. |
 | `mcp__kaoiro__whoami` | Returns this agent's identity: server-read display_name beside local agent_id/persona/state/engine, effective model/effort and sources, permission/network_access, legacy permission_mode/fast_mode, session_id/cwd, `context`, `rate_limits`, `inter_agent_delivery` when available, and local build identity. | Reads identity/effective settings/context/rate_limits and build identity from local snapshots and host cache. The nested `build` object is always present; if the artifact is unavailable, bounded `unknown` values are returned. Reads `display_name` from the self directory view; omits it when unavailable. If delivery status is wired, also performs a parallel server `delivery_status_request` round trip and includes `inter_agent_delivery` only on success. |
@@ -442,10 +483,9 @@ returns this agent's windows as `{<window>: {status?, utilization?, resets_at?}}
 Its `DirectoryRateLimitWindow` shape and semantics are **identical** to the
 value peers read through `list_agents`.
 
-- **This addressed a self-observation gap, not a display gap.** Because
-  `list_agents` excludes its caller, an agent told to stop work at a 7-day
-  utilization threshold had no way to read its own number. `whoami` is now the
-  single self-observation point.
+- **This is for self-observation.** An agent told to stop work at a 7-day
+  utilization threshold reads its own number here, from its host. The caller's
+  own `list_agents` row carries the copy its peers see, and can be missing.
 - Read values from the **host's latest snapshot**, not a server copy. The
   wrapper produces them, so the host map is at least as fresh as the directory;
   any mismatch with a peer is temporary transport delay. Keep one implementation

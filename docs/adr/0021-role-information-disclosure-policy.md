@@ -1,7 +1,7 @@
 ---
 title: Information disclosure policy for viewer / operator roles — allow-list approach and per-envelope matrix
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 date: 2026-06-22
 opened: 2026-06-22
 supersedes: []
@@ -91,10 +91,12 @@ F1–F5 cover `agents:lobby` delivery for clients (the dashboard). Because [issu
 
 **F6-2 — The peer directory also uses an allow-list.** Only fields explicitly enumerated by `directory_entry/4` are exposed between agents. Do not implement a path that passes through the envelope’s `ext` wholesale (the same fail-closed rule as F2). Apply the allow-list **through nested levels** as well—when carrying a structure from `ext`, construct a new map containing only canonical keys and do not expose unknown nested keys.
 
-**F6-3 — Current allow set**: `agent_id` / `persona{id, name, sprite_set}` / `display_name` / `state` / `engine` / `model` / `effort` / `context` / `session_started_at` / `turns` / `last_activity_at` / `conversation` / `rate_limits` / `build{revision, dirty, version, channel}` / `directory_only` / `last_seen`. `build` is disclosed only for live peers while a validated wrapper report is available; a missing object means unreported, while a present `unknown` value means reported but indeterminate. This is peer operational metadata, not an artifact attestation or authorization input (issue #365).
+**F6-3 — Current allow set**: `agent_id` / `persona{id, name, sprite_set}` / `display_name` / `state` / `engine` / `model` / `effort` / `context` / `session_started_at` / `turns` / `last_activity_at` / `conversation` / `rate_limits` / `build{revision, dirty, version, channel}` / `directory_only` / `last_seen` / `permission{sandbox, approval}` / `network_access` / `self`. `build` is disclosed only for live peers while a validated wrapper report is available; a missing object means unreported, while a present `unknown` value means reported but indeterminate. This is peer operational metadata, not an artifact attestation or authorization input (issue #365).
 The six fields after `persona{...}` (`context`–`rate_limits`) were added in [#150](https://github.com/sakuraiyuta/kaoiro/issues/150) (phase-27). `display_name` (issue #209 D19) is a mutable common name independent of `persona.name`: `persona.name` remains immutable as the canonical name from the pack and is unaffected by renaming; only `display_name` reflects a rename while running. `directory_only` / `last_seen` ([#259](https://github.com/sakuraiyuta/kaoiro/issues/259)) are attached only to entries from `AgentDirectory` that have no live envelope in `AgentStates`; add no disclosure beyond identity + `last_seen` (the F6-4 deny set remains unchanged—`directory_only` entries also lack operator-grade fields such as `cwd`). Test coverage follows F6-7’s extension procedure (both server/wrapper sides, issue #259 T7/W1–W3).
 
-**F6-4 — Explicit deny (continuing exclusions)**: `cwd`, `permission` (`sandbox` / `approval`), `permission_mode` / `fast_mode`, `session_id`, `pending_permission` (especially `input`), `pending_question`, `slash_commands`, `models` catalog, `resume_snapshot` / `resume_drift`, `model_source` / `effort_source`, `session_capabilities`, `cost`. These are either unnecessary for delegation decisions or allow the operator’s specific work to be inferred. Read `session_capabilities` only **inside the server** as the gate input for the `context` projection via `supports_context_usage`; do not expose the value itself to peers ([ADR-0040](0040-context-usage-capability.md) D1, to align the three-state determination with the dashboard).
+`permission` and `network_access` ([#1440](https://github.com/sakuraiyuta/kaoiro/issues/1440), operator decision of 2026-09-29 on [#222](https://github.com/sakuraiyuta/kaoiro/issues/222#issuecomment-5887174640)) are disclosed only when the wrapper reports `enforcement: "os"`, because whether a peer can write or reach the network is the delegation decision itself. They are the wrapper's bounded report, not an attestation or an authorization input; the server's permission gate stays the authority. `enforcement` is not disclosed, and an absent value means unknown. `self: true` marks the caller's own row, which the server adds only on request and only from the report of the requesting connection. That row follows this peer allow set, not the self allow-list of F6-9.
+
+**F6-4 — Explicit deny (continuing exclusions)**: `cwd`, `permission_mode` / `fast_mode`, `session_id`, `pending_permission` (especially `input`), `pending_question`, `slash_commands`, `models` catalog, `resume_snapshot` / `resume_drift`, `model_source` / `effort_source`, `session_capabilities`, `cost`. These are either unnecessary for delegation decisions or allow the operator’s specific work to be inferred. Read `session_capabilities` only **inside the server** as the gate input for the `context` projection via `supports_context_usage`; do not expose the value itself to peers ([ADR-0040](0040-context-usage-capability.md) D1, to align the three-state determination with the dashboard).
 
 **F6-5 — Disclose `conversation` through the other `agent_id`, but do not disclose `conversation_id`.** The decided disclosure scope is “whether an active conversation exists + the list of other agent_ids” (#150 decision 4), and the identifier exceeds that scope. This is a decision not to disclose it because it is outside the scope; it is not a conclusion here about the confidentiality of conversation_id in [#17](https://github.com/sakuraiyuta/kaoiro/issues/17). Re-evaluating the trust boundary itself remains a future item in F6-6.
 
@@ -114,6 +116,8 @@ Leave disclosure of state / activity out of this section. This does not introduc
 
 **Next re-evaluation condition**: introduction of external inbound ([#95](https://github.com/sakuraiyuta/kaoiro/issues/95)) or implementation of ADR-0050 phase B (per-pair permissions, #189).
 
+**Insertion point for per-pair permissions.** Phase B narrows the peer rows in `WrapperChannel.directory_reply`, after the rows are built and before the reply, for each pair of authenticated requester and target. The caller's own row (F6-3) is not narrowed by per-pair grants.
+
 **F6-7 — Extension procedure.** When adding a new field to the peer directory, as with the viewer decision in F5, **explicitly decide whether it should be disclosed to agents**, list it in either F6-3 / F6-4, and then cover the visibility of both principals in tests.
 
 **F6-8 — User disclosure allow set (issue #187 phase 2).** User disclosure to agents is a separate allow-list from F6-3’s allow set for agent entries. The reason is the same as F6-1: user directory (through `wrapper:<id>`) and agent directory (a separate payload on the same path) are managed as different things; relaxing one side’s rule must not relax the other allow-list.
@@ -130,7 +134,7 @@ The procedure for adding a new field is the same as F6-7 (decide whether it shou
 - Provider values: `display_name` and `room` (the server's self read), `inter_agent_delivery` (the server ledger), `inter_agent_reply_basis` and `delivery_modes{early, yield, stage_reports}` (the wrapper's negotiation). Each comes only from its provider; when the provider is missing or fails, the key is omitted, with no fallback to a host value.
 - Not disclosed to self: `slash_commands`, the `models` catalog, `resume_snapshot` / `resume_drift`, `session_capabilities` (each can be added later under F6-7 when a consumer appears), `pending_permission` and `pending_question` (no unconditional pass-through of request bodies), and `cost` (denied for both principals). Any other key is omitted.
 
-A new self field follows F6-7: decide it explicitly, list it here, and cover both principals in tests. The caller's own `list_agents` row is a separate decision ([issue #1440](https://github.com/sakuraiyuta/kaoiro/issues/1440)).
+A new self field follows F6-7: decide it explicitly, list it here, and cover both principals in tests. The caller's own `list_agents` row follows the peer allow set (F6-3), so `whoami` and that row can differ.
 
 ### F7: Role gate for HTTP endpoints (issue #232, addendum 2026-08-28)
 

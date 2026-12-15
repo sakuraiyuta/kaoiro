@@ -342,6 +342,18 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, :snapshot)
   end
 
+  @doc """
+  The envelope map plus whether `owner` itself reported the current entry of
+  `agent_id`, with a state other than `disconnected`.
+
+  An entry outlives its connection, so a replacement channel can find the
+  previous channel's envelope under its own id. Both values come from one
+  call, so the answer always describes the returned envelope.
+  """
+  def directory_snapshot(agent_id, owner, server \\ __MODULE__) do
+    GenServer.call(server, {:directory_snapshot, agent_id, owner})
+  end
+
   @doc "Raw states and their recorded external disconnect IDs for an operator join."
   def operator_snapshot(server \\ __MODULE__), do: GenServer.call(server, :operator_snapshot)
 
@@ -957,7 +969,20 @@ defmodule KaoiroServer.AgentStates do
   end
 
   def handle_call(:snapshot, _from, state) do
-    {:reply, Map.new(state.agents, fn {id, %{envelope: env}} -> {id, env} end), state}
+    {:reply, envelopes(state), state}
+  end
+
+  def handle_call({:directory_snapshot, agent_id, owner}, _from, state) do
+    own_report? =
+      case state.agents do
+        %{^agent_id => %{owner: ^owner, envelope: %{"state" => status}}} ->
+          status != "disconnected"
+
+        _ ->
+          false
+      end
+
+    {:reply, {envelopes(state), own_report?}, state}
   end
 
   def handle_call(:operator_snapshot, _from, state) do
@@ -1280,6 +1305,9 @@ defmodule KaoiroServer.AgentStates do
     |> Enum.take(@max_ia)
     |> Map.new()
   end
+
+  defp envelopes(state),
+    do: Map.new(state.agents, fn {id, %{envelope: env}} -> {id, env} end)
 
   defp marker_entry(state, agent_id, owner \\ :any) do
     case state.agents do

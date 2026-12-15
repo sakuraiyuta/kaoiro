@@ -776,26 +776,28 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # Peer directory request (docs/reference/inter-agent/directory.md).
   # The wrapper's `mcp__kaoiro__list_agents` tool calls this to resolve
   # persona names → agent_ids before send_to_agent. Reply carries every
-  # currently-known agent EXCEPT the requester. Phase-8's name-resolution
-  # minimum was deliberately widened by #99: engine / model / effort are
-  # peer-visible execution traits for delegation. Other operator-grade ext
-  # (cwd / permission / session / context / capabilities / source) stays out.
+  # currently-known agent; the requester's own row only when it asks with
+  # `include_self: true`, marked `self: true` (issue #1440). Phase-8's
+  # name-resolution minimum was deliberately widened by #99: engine / model /
+  # effort are peer-visible execution traits for delegation. Operator-grade
+  # ext (ADR-0021 F6-4) stays out.
   #
   # issue #259: also merges AgentDirectory (DETS-persisted, ADR-0030)
   # entries that have no live AgentStates envelope — the "落ちた peer"
   # case a server restart or AgentStates cleanup (issue #14) leaves behind.
   # Merged in-line (not a separate array) so persona-name resolution stays
   # one flow for send_to_agent. AgentStates wins on a duplicate agent_id
-  # (S9); requester self-exclusion applies once, after the merge.
-  defp handle_wrapper_in("directory_request", _payload, socket) do
+  # (S9); the requester is handled once, after the merge.
+  defp handle_wrapper_in("directory_request", payload, socket) do
     self_id = socket.assigns.agent_id
+    include_self? = match?(%{"include_self" => true}, payload)
 
     case read_directory_stores(fn ->
            %{
              activities: AgentActivity.snapshot(),
              peer_index: ConversationStates.peer_index(),
              deliveries: DeliveryStates.wire_projection(),
-             states: AgentStates.snapshot(),
+             states: AgentStates.directory_snapshot(self_id, self()),
              directory: AgentDirectory.all(),
              build_infos: WrapperBuildInfos.snapshot(),
              reply_modes: KaoiroServer.InterAgentReplyBasis.snapshot(),
@@ -805,7 +807,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
              users: directory_users()
            }
          end) do
-      {:ok, reads} -> directory_reply(socket, self_id, reads)
+      {:ok, reads} -> directory_reply(socket, self_id, include_self?, reads)
       :unavailable -> {:reply, {:error, %{reason: "directory_unavailable"}}, socket}
     end
   end
@@ -1554,12 +1556,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
       :unavailable
   end
 
-  defp directory_reply(socket, self_id, reads) do
+  defp directory_reply(socket, self_id, include_self?, reads) do
     %{
       activities: activities,
       peer_index: peer_index,
       deliveries: {deliveries, _},
-      states: states,
+      states: {states, own_report?},
       directory: directory,
       build_infos: build_infos,
       reply_modes: reply_modes,
@@ -1598,6 +1600,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     # issue #259 仕様5 / S9: requester 除外は合流後にここ 1 箇所だけ
     # (live / directory_only の両方をこの 1 箇所でカバーする)。
+    # issue #1440: 要求され、かつ現在の行がこの channel 自身の報告のとき
+    # だけ、除外せずに `self: true` を付けて残す。
     #
     # ふじ MF-1: この除外を N=32 の cap より前に置く。requester 自身が
     # AgentDirectory にのみ存在する窓 (AgentStates 未登録、例えば spawn
@@ -1608,7 +1612,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
     # 順にすることでこれを閉じる。
     merged =
       (live ++ directory_only)
-      |> Enum.reject(&(&1["agent_id"] == self_id))
+      |> Enum.flat_map(&own_row(&1, self_id, include_self? and own_report?))
       |> Enum.map(&put_status_line(&1, status_lines))
       |> Enum.map(&put_room(&1, rooms))
 
@@ -1624,6 +1628,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
       {:reply, {:error, %{reason: "directory_too_large"}}, socket}
     end
   end
+
+  defp own_row(%{"agent_id" => id} = entry, id, true), do: [Map.put(entry, "self", true)]
+  defp own_row(%{"agent_id" => id}, id, false), do: []
+  defp own_row(entry, _self_id, _keep?), do: [entry]
 
   # issue #305 M6 (ふじ round 1), protocol.md "Permission lifecycle
   # audit": "The server joins observations to its stored request,
@@ -2117,6 +2125,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     entry = maybe_put_context(entry, ext)
     entry = maybe_put_rate_limits(entry, ext, id)
+    entry = maybe_put_effective_permission(entry, ext)
     entry = maybe_put_disconnect(entry, state, ext["disconnect"])
     entry = maybe_put_build_identity(entry, build_info)
 
@@ -2214,6 +2223,38 @@ defmodule KaoiroServerWeb.WrapperChannel do
   end
 
   defp maybe_put_context(entry, _ext), do: entry
+
+  @directory_sandboxes ~w(read-only workspace-write danger-full-access)
+  @directory_approvals ~w(untrusted on-request local on-failure never)
+
+  # Delegation input only: the wrapper's last report of a profile its OS
+  # sandbox enforces, or its observation (ADR-0021 F6-3). `mode` and
+  # `advisory` are approximations and `permission_control` is a request, so
+  # none of them stands in for a missing value.
+  defp maybe_put_effective_permission(
+         entry,
+         %{"permission" => %{"enforcement" => "os"} = permission} = ext
+       ) do
+    entry =
+      case permission do
+        %{"sandbox" => sandbox, "approval" => approval}
+        when sandbox in @directory_sandboxes and approval in @directory_approvals ->
+          Map.put(entry, "permission", %{"sandbox" => sandbox, "approval" => approval})
+
+        _ ->
+          entry
+      end
+
+    case ext do
+      %{"effective" => %{"network_access" => network}} when is_boolean(network) ->
+        Map.put(entry, "network_access", network)
+
+      _ ->
+        entry
+    end
+  end
+
+  defp maybe_put_effective_permission(entry, _ext), do: entry
 
   defp maybe_put_rate_limits(entry, %{"rate_limits" => limits}, agent_id) when is_map(limits) do
     {projected, dropped} = project_rate_limits(limits)

@@ -4462,7 +4462,15 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "ext" => %{
           "cwd" => "/home/user/secret-project",
           "model" => "opus",
-          "context" => %{"used_percentage" => 42}
+          "context" => %{"used_percentage" => 42},
+          # issue #1440 (ADR-0021 F6-7): the sources of the peer directory's
+          # effective permission.
+          "permission" => %{
+            "sandbox" => "workspace-write",
+            "approval" => "never",
+            "enforcement" => "os"
+          },
+          "effective" => %{"network_access" => false}
         }
       }
     end
@@ -4493,7 +4501,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       )
 
       assert_push "envelope", pushed
-      assert pushed["ext"]["cwd"] == "/home/user/secret-project"
+      assert pushed["ext"] == state_with_ext(agent_id)["ext"]
     end
 
     for role <- [:viewer, :operator, :admin] do
