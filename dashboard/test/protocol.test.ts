@@ -17,6 +17,7 @@ import {
   formatAgentLabel,
   hostIdFromAgentId,
   interAgentMessageOf,
+  messageDelivery,
   isReplyEnvelope,
   logOf,
   mergeTranscriptEntries,
@@ -1152,6 +1153,65 @@ describe("interAgentMessageOf (protocol-inter-agent, phase-8)", () => {
     type: "inter_agent_message",
     state: "tool_running",
   };
+
+  const project = (delivery_authority: unknown, payload = {}) =>
+    messageDelivery({ ...base, payload: { delivery_authority, ...payload } });
+
+  it("hides only confirmed normal and separates synthetic notices", () => {
+    const normal = { requested: "normal", granted: "normal" };
+    expect(project(normal)).toBeNull();
+    expect(project(normal, { delivery_intent: "normal" })).toBeNull();
+    expect(messageDelivery({ ...base, type: "log" })).toBeNull();
+    expect(messageDelivery({
+      ...base, agent_id: "server", payload: { turn_number: 0 },
+    })).toBe("notice");
+  });
+
+  it.each([
+    ["early", "early"], ["early", "normal"], ["yield", "yield"],
+    ["yield", "early"], ["yield", "normal"],
+  ])("projects only display fields for %s to %s", (requested, granted) => {
+    const result = project({
+      requested, granted, downgrade: "early_quota", work_id: "work",
+      yield_token: "private", authority_epoch: 100,
+    }, { delivery_intent: "normal", work_id: "other" });
+    expect(result).toStrictEqual({
+      requested, granted,
+      downgrade: requested !== granted ? "early_quota" : undefined,
+      work_id: requested === "yield" ? "work" : undefined,
+    });
+  });
+
+  it("never supplies a missing or impossible grant", () => {
+    const unrecorded = (requested: string | null) =>
+      expect.objectContaining({ requested, granted: null });
+    expect(project(undefined)).toEqual(unrecorded("normal"));
+    expect(project(null, { delivery_intent: "early" }))
+      .toEqual(unrecorded("early"));
+    expect(project({ granted: "normal" })).toEqual(unrecorded("normal"));
+    expect(project({ requested: "future", granted: "normal" }))
+      .toEqual(unrecorded(null));
+    expect(project([], { delivery_intent: 123 })).toEqual(unrecorded(null));
+    expect(project({ requested: "early", granted: "yield" }))
+      .toEqual(unrecorded("early"));
+    expect(project({ requested: "yield", granted: {} }))
+      .toEqual(unrecorded("yield"));
+  });
+
+  it("bounds the two free text fields on both copies", () => {
+    const grant = { requested: "yield", granted: "normal" };
+    const work_id = "w".repeat(128);
+    const downgrade = "d".repeat(64);
+    expect(project({ ...grant, work_id, downgrade }))
+      .toMatchObject({ work_id, downgrade });
+    expect(project({ ...grant, work_id: work_id + "x",
+      downgrade: downgrade + "x" }))
+      .toMatchObject({ work_id: null, downgrade: null });
+    expect(project(grant, { work_id: work_id + "x" }))
+      .toMatchObject({ work_id: null, downgrade: undefined });
+    expect(project({ ...grant, work_id: {}, downgrade: ["reason"] }))
+      .toMatchObject({ work_id: null, downgrade: null });
+  });
 
   it("to/kind/body を備えた inter_agent_message を返す", () => {
     const env: Envelope = {

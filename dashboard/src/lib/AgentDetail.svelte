@@ -17,6 +17,7 @@
   import { StatusQueue } from "./statusDisplay.svelte";
   import { afterLogUpdate } from "./logLayout";
   import AsyncMarkdown from "./AsyncMarkdown.svelte";
+  import DeliveryBadge from "./DeliveryBadge.svelte";
   import PersonaFace from "./PersonaFace.svelte";
   import { personaForAgent } from "./personaName";
   import TaskRing from "./TaskRing.svelte";
@@ -41,6 +42,7 @@
     INSTRUCTION_UNCONFIRMED,
     RESTART_NOT_CONNECTED,
     interAgentMessageOf,
+    messageDelivery,
     logOf,
     lookupTable,
     modelsFrom,
@@ -4594,6 +4596,9 @@
                 <span class="kind">{iam.kind}</span>
                 <span class="cid" title="conversation_id">cid:{iam.conversation_id.slice(0, 8)}</span>
                 <span class="turn">t{iam.turn_number}</span>
+                {#if operator}
+                  <DeliveryBadge delivery={messageDelivery(env)} />
+                {/if}
               </p>
               <AsyncMarkdown text={iam.body} scope={envelope.agent_id}
                 onlayout={scheduleLayoutCorrection} />

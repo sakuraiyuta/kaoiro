@@ -1,9 +1,9 @@
 ---
 title: Dashboard delivery controls
-description: Launch preferences and current-owner delivery controls, including pending acknowledgements and compatibility behavior.
+description: Delivery settings and recorded inter-agent delivery decisions.
 status: accepted
-last_updated: 2026-11-24
-related: [responsive-reachability, channels, runner-control]
+last_updated: 2026-12-16
+related: [responsive-reachability, channels, runner-control, messages, delivery]
 ---
 
 # Dashboard delivery controls
@@ -17,6 +17,31 @@ defines persistence, acknowledgement and admission separately.
 The dashboard keeps its own client mirror of the public delivery types; it
 does not depend on `@kaoiro/protocol`. The decoder and transport tests share
 the contract example in `dashboard/test/fixtures/launchDeliveryContract.ts`.
+
+## Reading a message's delivery badge
+
+Operators and admins can read the requested and granted delivery modes on
+inter-agent messages in the conversation timeline and in either agent's
+transcript. Viewers do not receive these messages. The badge is read-only.
+An unmarked message has a recorded `normal` request and `normal` grant.
+Server-generated notices show that delivery requests do not apply.
+
+A downgrade includes the supplied reason. A `yield` request shows its target
+`work_id` even after a downgrade. Unknown reason codes appear verbatim.
+The display treats invalid or empty strings and values exceeding 64 UTF-16
+code units for a reason or 128 for a work ID as unknown.
+
+Live and retained messages can include the server's decision. Older messages
+and [restored copies](../storage/inter-agent-sidecar.md) can lack it. After a
+restart or resume, the Claude Code or Codex sender's original request can
+replace the retained row, while the recipient's copy can include the grant.
+The timeline shows the first copy it encounters. Check the recipient's
+transcript if the timeline or sender says the grant is unrecorded on that copy.
+An omitted request defaults to `normal`. An absent grant stays unknown.
+
+The [send reply](../inter-agent/messages.md) carries the mechanism advisory
+only for the sender. A recorded grant establishes neither the mechanism used
+nor [actual receipt](../inter-agent/delivery.md).
 
 ## Fresh launch
 

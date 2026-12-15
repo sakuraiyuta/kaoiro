@@ -5,6 +5,7 @@ import { app } from "./app";
 import { bottomSheet } from "./bottomSheet";
 import { common } from "./common";
 import { deliveryPolicy } from "./deliveryPolicy";
+import { deliveryBadge } from "./deliveryBadge";
 import { deviceApproval } from "./deviceApproval";
 import { language } from "./language";
 import { launchDialog } from "./launchDialog";
@@ -29,6 +30,7 @@ export const ja = {
   bottomSheet,
   common,
   deliveryPolicy,
+  deliveryBadge,
   deviceApproval,
   language,
   launchDialog,

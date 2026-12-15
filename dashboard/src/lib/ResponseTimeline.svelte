@@ -18,6 +18,7 @@
     conversationEntryKey,
     type ConversationEntry,
   } from "./conversationTimeline";
+  import DeliveryBadge from "./DeliveryBadge.svelte";
   import PersonaFace from "./PersonaFace.svelte";
   import { msg } from "./i18n/index.svelte";
   import { formatRelative } from "./relativeTime";
@@ -25,6 +26,7 @@
     personaForAgent,
     agentDisplayName as resolveAgentDisplayName,
   } from "./personaName";
+  import { messageDelivery } from "./protocol";
   import type { DirectoryEntry, Envelope, PersonaManifest } from "./protocol";
 
   let {
@@ -204,6 +206,9 @@
                 </span>
                 <span class="when">{formatRelative(entry.envelope.ts, now)}</span>
               </span>
+              {#if entry.kind === "inter_agent"}
+                <DeliveryBadge delivery={messageDelivery(entry.envelope)} />
+              {/if}
               <span class="summary">
                 {entry.text ||
                   (entry.kind === "user" ? msg().responseTimeline.emptyUserMessage : entry.kind === "inter_agent" ? msg().responseTimeline.emptyInterAgentMessage : msg().responseTimeline.emptyResponse)}

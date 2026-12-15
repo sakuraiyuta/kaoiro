@@ -86,6 +86,7 @@ const message: Envelope = {
 async function render(
   selected: Envelope,
   options: {
+    operator?: boolean;
     agents?: Record<string, Envelope>;
     directory?: Record<string, DirectoryEntry>;
     logs?: Envelope[];
@@ -99,6 +100,7 @@ async function render(
     target,
     props: {
       envelope: selected,
+      operator: options.operator ?? false,
       logs: options.logs ?? [message],
       agents: options.agents ?? {
         "agent-a": state("agent-a", "A"),
@@ -115,6 +117,32 @@ async function render(
 }
 
 describe("inter-agent restored history rendering (#102)", () => {
+  it.each(["agent-a", "agent-b"])("safe delivery text for %s", async id => {
+    const target = await render(state(id, id), {
+      operator: true,
+      logs: [{ ...message, payload: {
+        ...message.payload,
+        delivery_authority: {
+          requested: "yield", granted: "normal", downgrade: "constructor",
+          work_id: "<img src=x>", yield_token: "private-token",
+          authority_epoch: 765432,
+        }, delivery: { advisory: { mechanism: "fake-hook" } },
+      } }],
+    });
+    const badge = target.querySelector(".inter-agent-head .delivery-badge")!;
+    expect(badge.textContent).toContain("要求 yield → 許可 normal");
+    expect(badge.textContent).toContain("降格理由 constructor");
+    expect(badge.textContent).toContain("対象 work_id <img src=x>");
+    expect(badge.querySelector("img")).toBeNull();
+    expect(target.innerHTML).not.toMatch(/private-token|765432|fake-hook/);
+  });
+
+  it("hides badges for viewers even with an inter-agent row", async () => {
+    const target = await render(state("agent-a", "A"), { operator: false });
+    expect(target.querySelector(".inter-agent")).not.toBeNull();
+    expect(target.querySelector(".delivery-badge")).toBeNull();
+  });
+
   it("sender detail に outgoing bubble を描画する", async () => {
     const target = await render(state("agent-a", "A"));
     const bubble = target.querySelector(".inter-agent.outgoing");

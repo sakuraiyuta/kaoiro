@@ -18,6 +18,7 @@ import "./isolation.setup";
 
 import { mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../src/lib/i18n/index.svelte";
 import ResponseTimeline from "../src/lib/ResponseTimeline.svelte";
 import {
   conversationEntryKey,
@@ -341,6 +342,66 @@ describe("ResponseTimeline (#25 実機検収 3 仕様変更版)", () => {
     expect(rows.length).toBe(1);
     expect(rows[0]?.querySelector(".summary")?.textContent).toContain("keep");
   });
+
+  it("distinguishes grants, server notices and unrecorded normal", async () => {
+    const logs = ["normal", "early", "yield", "server", "legacy"].map(
+      (intent, i) => {
+        const env = interAgent(intent, "b", secAgo(i));
+        const delivery_authority = i < 3
+          ? { requested: intent, granted: intent, work_id: "job" } : undefined;
+        return { ...env, payload: {
+          ...env.payload, delivery_authority, turn_number: 0,
+        } };
+      },
+    );
+    const target = await renderTimeline({ agents: {}, logs: { b: logs } });
+    const rows = [...target.querySelectorAll(".row")];
+    const text = rows.map(r => r.querySelector(".delivery-badge")?.textContent);
+    expect(text[0]).toBeUndefined();
+    expect(text[1]).toContain("要求 early → 許可 early");
+    expect(text[2]).toContain("要求 yield → 許可 yield");
+    expect(text[2]).toContain("対象 work_id job");
+    expect(text[3]).toContain("配送要求の対象外");
+    expect(text[4]).toContain("要求 normal · この写しには許可の記録なし");
+  });
+
+  it.each([true, false])(
+    "keeps the first replay copy and its click target (sender first %s)",
+    async (senderFirst) => {
+      const env = interAgent("a", "b", secAgo(10));
+      const request = {
+        ...env.payload, delivery_intent: "yield", work_id: "w",
+      };
+      const sender = { ...env, payload: request };
+      const receiver = { ...env, payload: {
+        ...request, delivery_authority: {
+          requested: "yield", granted: "early", downgrade: "yield_interval",
+          work_id: "w", yield_token: "private-token", authority_epoch: 765432,
+        }, delivery: { advisory: { mechanism: "fake-hook" } },
+      } };
+      const logs = senderFirst
+        ? { a: [sender], b: [receiver] } : { b: [receiver], a: [sender] };
+      const onSelectAgent = vi.fn();
+      const target = await renderTimeline({ agents: {}, logs, onSelectAgent });
+      expect(target.querySelectorAll(".row")).toHaveLength(1);
+      const row = target.querySelector<HTMLButtonElement>(".row")!;
+      const badge = row.querySelector(".delivery-badge")!;
+      expect(row.querySelector(".summary")?.textContent).toContain("handoff");
+      expect(badge.textContent).toContain("対象 work_id w");
+      expect(badge.textContent).toContain(senderFirst
+        ? "要求 yield · この写しには許可の記録なし" : "要求 yield → 許可 early");
+      expect(row.outerHTML).not.toMatch(/private-token|765432|fake-hook/);
+      setLocale("en");
+      await tick();
+      expect(badge.textContent).toContain(senderFirst
+        ? "no grant recorded on this copy"
+        : "Yield requests too close together (yield_interval)");
+      row.click();
+      expect(onSelectAgent).toHaveBeenCalledWith(expect.objectContaining({
+        detailAgentId: senderFirst ? "a" : "b",
+      }));
+    },
+  );
 
   it("row クリックで agent と該当 envelope を渡す", async () => {
     const onSelectAgent = vi.fn();

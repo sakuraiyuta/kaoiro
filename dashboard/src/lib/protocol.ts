@@ -1878,6 +1878,42 @@ export function interAgentMessageOf(
   return payload as InterAgentMessagePayload;
 }
 
+function deliveryIntent(value: unknown) {
+  return value === "normal" || value === "early" || value === "yield"
+    ? value : null;
+}
+
+function badgeText(value: unknown, limit: number) {
+  return typeof value === "string" && value.length <= limit && value.trim()
+    ? value : null;
+}
+
+/** Project just the display fields. Replayed sender copies can lack the
+ *  grant, and the full authority on recipient copies can carry a token. */
+export function messageDelivery(env: Envelope) {
+  if (env.type !== "inter_agent_message") return null;
+  const p = env.payload;
+  if (env.agent_id === "server" && p?.turn_number === 0) return "notice";
+  const a = policyObject(p?.delivery_authority) ? p.delivery_authority : null;
+  const recorded = deliveryIntent(a?.requested);
+  const grant = deliveryIntent(a?.granted);
+  const omitted =
+    a?.requested === undefined && p?.delivery_intent === undefined;
+  const requested = recorded ?? (omitted
+    ? "normal" : deliveryIntent(p?.delivery_intent));
+  if (recorded === "normal" && grant === "normal") return null;
+  const granted = recorded === "yield" ||
+    (recorded === "early" && grant !== "yield") ? grant : null;
+  return {
+    requested,
+    granted,
+    downgrade: granted && requested !== granted && a?.downgrade !== undefined
+      ? badgeText(a.downgrade, 64) : undefined,
+    work_id: requested === "yield"
+      ? badgeText(a?.work_id, 128) ?? badgeText(p?.work_id, 128) : undefined,
+  };
+}
+
 /** True for transcript-only envelopes: they go to the per-agent
  *  transcript, NOT the latest-state map (routing them to `agents`
  *  would corrupt the grid face — the boundary marker is a stateless
