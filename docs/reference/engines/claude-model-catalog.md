@@ -235,8 +235,13 @@ the model, including where an alias points: `fable` resolves to
 `claude-fable-5-1` on 0.3.319 and to `claude-fable-5-2` on 0.3.321. Where the
 rows come from has not been measured.
 
-The current pin is SDK 0.3.327; its 2026-11-18 catalog probe returned the same
-14 rows as 0.3.321 ([record](../../evidence/claude/issue-1185/sdk-0.3.327-2026-11-18.md)).
+The current pin is SDK 0.3.347. Its catalog probe ran on 2026-12-15 in an
+isolated home with no login, on the candidate and on 0.3.327: both returned the
+same five rows, values, effort levels and resolved models, and only the
+descriptions of `fable`, `opus` and `sonnet` changed. The rows that a login
+returns were not compared ([record](../../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md)).
+The 0.3.327 probe of 2026-11-18 returned the same 14 rows as 0.3.321
+([record](../../evidence/claude/issue-1185/sdk-0.3.327-2026-11-18.md)).
 The 0.3.321 measurement used SDK **0.3.321 / CLI 2.1.321** on 2026-11-10
 ([issue #1063](https://github.com/sakuraiyuta/kaoiro/issues/1063)). The compiled
 production probe returned `ok: true`, `source: "init"`, and 14 rows. Against
@@ -285,8 +290,15 @@ was removed.
 Haiku 5.5 has a native 1M context window without a `[1m]` suffix. With
 `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`, the CLI reports 200K instead. The wrapper
 projects `getContextUsage().maxTokens` without inferring capacity from the
-model name. Native SDK/CLI regression tests cover both values, alias and
-canonical pins, all five effort controls, and the retained 200K Haiku 4.5 pin.
+model name. From CLI 2.1.334 that value can be an auto-compact window below the
+model's window: CLI 2.1.347 reported 400,000 for a 1M Haiku 5.5 session with a
+custom base URL and nonessential traffic off
+([record](../../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md)). The wrapper shows the
+value the CLI reports. The native test reads the CLI's report through its own
+handle on the session, pins it to the measured value under its loopback
+conditions (400,000 for the 1M sessions, 200,000 for the others) and checks that
+the projection equals it. Native SDK/CLI regression tests cover both values,
+alias and canonical pins, all five effort controls, and the retained 200K Haiku 4.5 pin.
 The loopback API responses in these tests do not establish provider generation,
 usage accounting or pricing. See the
 [0.3.293 measurement record](../../evidence/claude/sdk-0.3.293-haiku55-2026-10-08.md)

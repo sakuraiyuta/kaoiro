@@ -401,6 +401,8 @@ describe("peer opener native row binding", () => {
     if (variant === "two-frames") { fixture.hook += "\n" + fixture.hook; fixture.row.message.content = original.row.message.content.replace(original.hook, fixture.hook); }
     if (variant === "bad-opening") replaceBoth('<agent-message from="task">\n', '<agent-message from="task">');
     if (variant === "bad-ending") replaceBoth("\n</agent-message>", "</agent-message>");
+    // A selector that no longer matches the measured framing must fail here, not pass as a refusal.
+    if (!["golden", "escaped-sender"].includes(variant)) expect(fixture).not.toEqual(original);
     const result = r.proofs.prove({ uuid: "opener", promptId: "return", digest: "test", row: fixture.row }, fixture.hook, r.snapshot);
     if (["golden", "escaped-sender", "encoded-text"].includes(variant)) {
       expect(result).toHaveProperty("proof"); if ("proof" in result) expect(result.proof.commit()).toBe(true);
@@ -516,7 +518,7 @@ describe("a background Bash the CLI stopped at its time limit", () => {
   };
 
   it("pins the captured note independently of the production literal", () => {
-    expect(bashTimeLimit.cli_version).toBe("2.1.327");
+    expect(bashTimeLimit.cli_version).toBe("2.1.347");
     expect(BASH_TIME_LIMIT_NOTE).toBe(capturedTimeLimitNote);
   });
   it("parses the captured block as one time-limit Bash block", () => {
@@ -525,7 +527,7 @@ describe("a background Bash the CLI stopped at its time limit", () => {
       timeLimit: true, agentMetadata: false, workflowMetadata: false })]);
   });
   it.each([
-    ["a changed note", block.replace("was stopped.</note>", "was stopped!</note>")],
+    ["a changed note", block.replace("has no effect.</note>", "has no effect!</note>")],
     ...["completed", "failed", "stopped"].map(status => [`status ${status}`, block.replace("<status>killed</status>", `<status>${status}</status>`)]),
     ["the note before the summary", block.replace(/(<summary>[^<]*<\/summary>)\n(<note>[^<]*<\/note>)/, "$2\n$1")],
     ["two notes", block.replace(note, note + note)],

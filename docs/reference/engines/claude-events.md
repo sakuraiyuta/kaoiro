@@ -852,9 +852,11 @@ native output path and its summary, whole or in the
 implicit-background rule. A background Bash that the CLI stopped at its time
 limit is accepted in one form only. The block holds exactly `task-id`,
 `tool-use-id`, `output-file`, `status` `killed`, `summary` and the CLI's fixed
-`note`, in that order. The note must equal the measured text byte for byte, the
-source must be Bash and the SDK frame must say `stopped`
-([measurement](../../evidence/claude/issue-1258/bash-time-limit-2026-11-30.md)).
+`note`, in that order. The note must equal the text CLI 2.1.347 writes byte for
+byte, the source must be Bash and the SDK frame must say `stopped`
+([measurement](../../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md); the form was
+first measured on 2.1.327, whose note lacked the last sentence
+([record](../../evidence/claude/issue-1258/bash-time-limit-2026-11-30.md)).
 Any other note keeps the Agent grammar, and a stop caused by TaskStop, an
 interrupt or the wrapper is refused as for any Bash. A Monitor completion's registered description is
 checked in the SDK frame's summary, which the block summary was proved

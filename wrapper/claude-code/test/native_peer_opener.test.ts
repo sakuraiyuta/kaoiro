@@ -30,6 +30,8 @@ describe("recorded native peer root and installed native framing", () => {
   });
   // CI runs this on Linux x64; the golden checks also run on other platforms. It shows that the
   // framing text is in the installed binary, not that the binary uses it or is otherwise unchanged.
+  // CLI 2.1.347 stores a string with non-ASCII characters, such as the warning with its dashes, as
+  // UTF-16LE only, so each piece is looked for in UTF-8 and in UTF-16LE.
   it.skipIf(process.platform !== "linux" || process.arch !== "x64")("finds the framing text in the installed native binary", () => {
     const binary = readFileSync(join(dirname(sdkRequire.resolve("@anthropic-ai/claude-agent-sdk-linux-x64/package.json")), "claude"));
     // The binary holds JS source, where a newline, a quote or a non-ASCII character may be written as an escape.
@@ -37,8 +39,10 @@ describe("recorded native peer root and installed native framing", () => {
     for (const piece of pieces) {
       const middle = piece.length >> 1;
       const changed = piece.slice(0, middle) + (piece[middle] === "#" ? "%" : "#") + piece.slice(middle + 1);
-      expect(binary.includes(piece), piece).toBe(true);
-      expect(binary.includes(changed), changed).toBe(false);
+      const has = (text: string) => binary.includes(Buffer.from(text, "utf8")) || binary.includes(Buffer.from(text, "utf16le"));
+      expect(has(piece), piece).toBe(true);
+      expect(binary.includes(Buffer.from(changed, "utf8")), `${changed} (UTF-8)`).toBe(false);
+      expect(binary.includes(Buffer.from(changed, "utf16le")), `${changed} (UTF-16LE)`).toBe(false);
     }
   });
 });

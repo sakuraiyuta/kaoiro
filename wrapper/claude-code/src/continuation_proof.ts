@@ -91,7 +91,7 @@ export class ContinuationProofs {
         if (completed && run.source !== "Agent") {
           if (!terminal || !run.background || run.explicitStop || run.stops.size ||
               !run.callId || block.toolUseId !== run.callId || terminal.tool_use_id !== run.callId ||
-              // The CLI's time-limit block says killed where the SDK frame says stopped (CLI 2.1.327).
+              // The CLI's time-limit block says killed where the SDK frame says stopped (CLI 2.1.327 and 2.1.347).
               (block.timeLimit ? terminal.status !== "stopped" : block.status !== terminal.status) ||
               typeof terminal.output_file !== "string" || !terminal.output_file ||
               block.outputFile !== terminal.output_file ||

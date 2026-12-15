@@ -37,8 +37,10 @@ If the work in progress still needs it, start it again with `run_in_background` 
 ```
 
 The block has no `result`. The block captured in run K1, with only the task,
-call and output file values replaced, is the fixture
-`wrapper/claude-code/test/fixtures/claude-cli-2.1.327-bash-time-limit.json`.
+call and output file values replaced, was the fixture
+`claude-cli-2.1.327-bash-time-limit.json` until the SDK 0.3.347 bump replaced it
+with a 2.1.347 capture, whose note adds one sentence
+([record](../issue-1606/sdk-0.3.347-2026-12-15.md)).
 
 ## The SDK frames
 

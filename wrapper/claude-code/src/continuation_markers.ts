@@ -54,7 +54,9 @@ const ARTIFACT_WARNING = "<artifact-content-authored-by-others/>\n" +
 export const MONITOR_EVENT_ADVICE = "If this event is something the user would act on now, send a PushNotification. Routine or benign output doesn't need one.";
 
 export const BASH_TIME_LIMIT_NOTE = "If the work in progress still needs it, start it again with `run_in_background` and a longer `timeout`. " +
-  "If it already had the longest `timeout` allowed, do not restart it. Either way, report that it was stopped.";
+  "If it already had the longest `timeout` allowed, do not restart it. Either way, report that it was stopped. " +
+  "The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; " +
+  "exporting it in a shell command has no effect.";
 const TIME_LIMIT_FIELDS = ["task-id", "tool-use-id", "output-file", "status", "summary", "note"];
 
 /** Parse structure before comparing scalars; escaped tag-looking text stays inert. */

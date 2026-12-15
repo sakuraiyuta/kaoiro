@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { AgentHost } from "../src/host.js";
 import { runClaudeCli } from "../src/cli.js";
@@ -20,11 +21,14 @@ permitHostAccess({
 });
 
 const levels = ["low", "medium", "high", "xhigh", "max"] as const;
+// `reported` is the limit the pinned CLI reports under this test's conditions (loopback base URL,
+// nonessential traffic off). For the 1M sessions CLI 2.1.347 reports a 400K auto-compact window,
+// measured for the 0.3.347 bump; the wrapper projects whatever the CLI reports.
 const cases = [
-  { model: "haiku", canonical: "claude-haiku-5-5", capacity: 1_000_000, disable1m: false, effort: undefined },
-  { model: "claude-haiku-5-5", canonical: "claude-haiku-5-5", capacity: 1_000_000, disable1m: false, effort: "high" as const },
-  { model: "haiku", canonical: "claude-haiku-5-5", capacity: 200_000, disable1m: true, effort: undefined },
-  { model: "claude-haiku-4-5-20251001", canonical: "claude-haiku-4-5-20251001", capacity: 200_000, disable1m: false, effort: undefined },
+  { model: "haiku", canonical: "claude-haiku-5-5", reported: 400_000, disable1m: false, effort: undefined },
+  { model: "claude-haiku-5-5", canonical: "claude-haiku-5-5", reported: 400_000, disable1m: false, effort: "high" as const },
+  { model: "haiku", canonical: "claude-haiku-5-5", reported: 200_000, disable1m: true, effort: undefined },
+  { model: "claude-haiku-4-5-20251001", canonical: "claude-haiku-4-5-20251001", reported: 200_000, disable1m: false, effort: undefined },
 ];
 interface CapturedRequest {
   model: string;
@@ -34,7 +38,7 @@ interface CapturedRequest {
 }
 
 describe.skipIf(process.env.KAOIRO_LIVE_CLAUDE !== "1")("Haiku via the installed native SDK/CLI", () => {
-  it.each(cases)("retains $model (disable1m=$disable1m, effort=$effort) and projects $capacity", async scenario => {
+  it.each(cases)("retains $model (disable1m=$disable1m, effort=$effort) and projects the CLI-reported $reported", async scenario => {
     const root = mkdtempSync(join(tmpdir(), "niko-haiku55-native-"));
     const requests: CapturedRequest[] = [];
     const sent: Envelope[] = [];
@@ -89,6 +93,7 @@ describe.skipIf(process.env.KAOIRO_LIVE_CLAUDE !== "1")("Haiku via the installed
       ...(scenario.effort === undefined ? {} : { effort: scenario.effort }),
     };
     let host: AgentHost | undefined;
+    let session: ReturnType<typeof query> | undefined;
     let startupError: unknown;
     const running = runClaudeCli({
       parseCliArgs: () => ({ configPath: "test" }),
@@ -108,6 +113,8 @@ describe.skipIf(process.env.KAOIRO_LIVE_CLAUDE !== "1")("Haiku via the installed
       createHost: (cfg, options) => {
         host = new AgentHost(cfg, {
           ...options,
+          // The test keeps its own handle on the session to read the CLI's report independently of the projection.
+          queryFn: (args => (session = query(args))) as typeof query,
           queryOptions: { ...options.queryOptions, cwd: root, env },
         });
         return host;
@@ -127,10 +134,13 @@ describe.skipIf(process.env.KAOIRO_LIVE_CLAUDE !== "1")("Haiku via the installed
       expect(requests[0]).toMatchObject(legacy
         ? { max_tokens: 32_000, thinking: { type: "enabled" } }
         : { max_tokens: 128_000, thinking: { type: "adaptive" }, output_config: { effort: scenario.effort ?? "medium" } });
+      // The CLI's own report, read through the test's handle and not through the projection.
+      const reported = await session!.getContextUsage();
+      expect(reported.maxTokens).toBe(scenario.reported);
       expect(host!.statusExtSnapshot()).toMatchObject({
         model: scenario.model, model_source: "config",
         effective: { model: scenario.model, model_source: "config" },
-        context: { max_tokens: scenario.capacity },
+        context: { max_tokens: reported.maxTokens },
         session_capabilities: { supports_effort_switch: !legacy },
       });
       expect(host!.statusExtSnapshot()).not.toHaveProperty("engine_fallback_model");
