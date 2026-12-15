@@ -1,7 +1,7 @@
 ---
 title: Claude Agent SDK 0.3.347 bump
 status: measured
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 description: The record for raising @anthropic-ai/claude-agent-sdk from 0.3.327 to 0.3.347 in wrapper/claude-code, with the time-limit note, the hand-back framing, the context limit, auto mode, folded input, the compact/resume fixture and the lockfile scope that the bump needed.
 ---
 
@@ -345,6 +345,31 @@ SDK `query` only recorded frames.
   `request_compact` was never emitted and the test failed at its existing
   wait. No CI frequency is compared: the record holds these attempts and
   repetitions only, and the cause of the CI failures is not measured.
+
+### Default background Bash deadline
+
+For [issue #520](https://github.com/sakuraiyuta/kaoiro/issues/520), a Linux
+probe used the real wrapper through `runClaudeCli`, SDK 0.3.347 and bundled
+CLI 2.1.347 at `65a98ecbaa052203abfb7b600857ba9faadf62a4`. It used an
+isolated environment with loopback model and kaoiro fixtures, no account,
+and no timeout overrides. It started an identifiable child with
+`run_in_background: true` and omitted the Bash `timeout`.
+
+The SDK terminal notification arrived 1,800.006 seconds after
+`task_started` (monotonic clock). The child was gone and its natural-exit
+marker was absent. The SDK frame reported `stopped` and the model saw
+`killed` with the time-limit reason. The wrapper sent one reply bound to
+the initiating request and completed the next instruction. The
+natural-completion control left the marker and reported `completed`.
+With an explicit two-second timeout, the child stopped and the model saw
+the same time-limit note as in the default case.
+
+A short foreground comparison returned exit code 124 when the external
+timeout fired first. When the Bash tool's deadline fired first, the child
+continued in the background until the external timeout and a separate
+notification followed. In one overlap trial, the time-limit notification
+folded into the active prompt. A distinct competing prompt and production
+runner settings were outside this probe's scope.
 
 ## E1 to E4
 

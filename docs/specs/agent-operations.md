@@ -2,7 +2,7 @@
 title: Agent operations (multi-agent workflow)
 description: Operating rules for multiple agents working concurrently in the same work tree. Applies to both implementation and dispatch (director) sides, regardless of engine.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-16
 related: [protocol-inter-agent, personas]
 ---
 
@@ -132,6 +132,27 @@ For persona-name resolution and existing-peer routing, follow
   (2026-09-06, issue #305 B round 2). Nothing in production was affected,
   but on this host the same pattern can match a peer's `mix test` or the
   kaoiro runner.
+
+### Long-running work in Claude Code peers
+
+- Run long tests and fuzzing in a managed job or CI run with its own deadline.
+  Record the job or run ID when it starts. Use that ID to retrieve the final
+  status, exit code, and logs. Run a development server under a supervisor
+  with a defined stop procedure.
+- For bounded foreground Bash work, set an external deadline so that the
+  timeout and its termination grace together expire before the Bash tool's
+  effective timeout. Reaching the tool's timeout can move the command into
+  the background.
+- Background Bash has an SDK time limit. A background Bash command or
+  background Agent can produce a notification under a separate prompt while
+  another turn is active, leaving result ownership ambiguous. A recoverable
+  fail-stop can lead to an automatic runner relaunch. Check the managed job
+  by ID before retrying work after a relaunch. See
+  [notification ownership](../reference/engines/claude-events.md#task-subagentworkflow-messages)
+  and [fail-stop recovery](../reference/engines/claude-events.md#recovering-a-fail-stopped-claude-wrapper).
+- Follow the relevant runbook for jobs that use an explicit background Bash
+  `timeout`. See the
+  [default background Bash deadline measurement](../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md#default-background-bash-deadline).
 
 ## Dispatch side (director)
 
