@@ -1024,6 +1024,34 @@ defmodule KaoiroServerWeb.RunnerChannelTest do
       _ = KaoiroServer.SessionResets.delete(agent_id)
     end
 
+    test "runner timeout reaches the surviving wrapper with the reset request ID" do
+      host = "reset-timeout"
+      agent = host <> ".agent"
+      request = acquire_reset_lock(agent, "previous")
+      on_exit(fn -> KaoiroServer.SessionResets.cancel(agent, request) end)
+      topic = "wrapper:" <> agent
+      @endpoint.subscribe(topic)
+      socket = join_runner(host)
+
+      ref =
+        push(socket, "session_reset_result", %{
+          "version" => "0",
+          "agent_id" => agent,
+          "request_id" => request,
+          "mode" => "new",
+          "ok" => false,
+          "reason" => "timeout"
+        })
+
+      assert_reply ref, :ok
+
+      assert_receive %Phoenix.Socket.Broadcast{
+        topic: ^topic,
+        event: "session_reset_failed",
+        payload: %{"version" => "0", "request_id" => ^request, "reason" => "timeout"}
+      }
+    end
+
     test "ok=false + closed vocab reason は failed broadcast" do
       host_id = "lab-pc-reset-fail"
       agent_id = "lab-pc-reset-fail.a"
