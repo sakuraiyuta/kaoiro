@@ -2392,6 +2392,10 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     expect(listDescription).toContain("Your own row, when present, carries `self: true`. Leave it out when you resolve a name");
     expect(listDescription).not.toContain("NOT included");
     expect(listDescription).toContain("Absent means unknown, neither unrestricted nor denied.");
+    expect(listDescription).toContain("has_running_subagents: true");
+    expect(listDescription).toContain("retains a running subagent or workflow report");
+    expect(listDescription).toContain("can leave a stale report");
+    expect(listDescription).toContain("Never infer that the agent is idle");
     expect(whoamiDescription).not.toContain("excludes you");
     expect(
       descriptors.find((d) => d.name === "list_agents")?.description,

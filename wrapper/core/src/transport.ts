@@ -1239,6 +1239,13 @@ function directoryEntryFrom(value: unknown, ownId: string): DirectoryEntry | nul
   const permission = directoryPermissionFrom(v.permission);
   if (permission !== undefined) entry.permission = permission;
   if (typeof v.network_access === "boolean") entry.network_access = v.network_access;
+  if (
+    v.has_running_subagents === true &&
+    entry.state !== "disconnected" &&
+    !entry.directory_only
+  ) {
+    entry.has_running_subagents = true;
+  }
   if (v["self"] === true && v.agent_id === ownId) entry["self"] = true;
   return entry;
 }

@@ -92,6 +92,30 @@ describe("directory replies reach the tools only through the parser", () => {
     }]);
   });
 
+  it("list_agents discloses only a positive child report flag", async () => {
+    const own = { agent_id: config.agent_id, persona, state: "idle", self: true };
+    const peer = { agent_id: "peer.1", persona, state: "waiting_input" };
+    const older = { agent_id: "peer.2", persona, state: "idle" };
+    const flag = { has_running_subagents: true };
+    const details = {
+      task_id: "task-1", task_type: "local_agent", count: 1,
+      prompt: "private", description: "private", usage: { turns: 1 },
+    };
+    replies.set("directory_request", {
+      agents: [
+        { ...own, ...flag },
+        { ...peer, ...flag, ...details, tasks: [details] },
+        older,
+      ],
+      users: [],
+    });
+
+    const result = await wiredTool().listAgents();
+    expect(JSON.parse(result.content[0]!.text).agents).toEqual([
+      { ...own, ...flag }, { ...peer, ...flag }, older,
+    ]);
+  });
+
   // Issue #1440: one peer shares the caller's persona. Leaving out the marked
   // row must leave exactly that peer, with and without a server that knows the
   // request bit.

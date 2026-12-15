@@ -2378,6 +2378,22 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     await expect(pending).resolves.toEqual({ ...ledger, last_loss: lastLoss, last_uncertain: lastUncertain });
   });
 
+  it("accepts only a literal child report flag on a live row", async () => {
+    const flag = { has_running_subagents: true };
+    expect((await narrowOne(flag)).has_running_subagents).toBe(true);
+
+    for (const entry of [
+      {},
+      { ...flag, state: "disconnected" },
+      { ...flag, directory_only: true },
+      ...[false, null, 1, "true", [], {}].map((value) => ({
+        has_running_subagents: value,
+      })),
+    ]) {
+      expect(await narrowOne(entry)).not.toHaveProperty("has_running_subagents");
+    }
+  });
+
   describe("own row and effective permission (issue #1440)", () => {
     it("keeps the self mark only as a literal true on this wrapper's own id", async () => {
       expect((await narrowOne({ agent_id: "a.agent", self: true })).self).toBe(true);

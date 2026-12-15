@@ -1507,6 +1507,9 @@ export interface DirectoryEntry {
   permission?: Pick<PermissionAxesExt, "sandbox" | "approval">;
   /** Effective network access of the same report; absence means unknown. */
   network_access?: boolean;
+  /** A retained running report for a subagent or workflow. It may be
+   * stale. Absence means unknown, including on reporting engines. */
+  has_running_subagents?: true;
   /** Present only on the caller's own row. */
   self?: true;
 }
