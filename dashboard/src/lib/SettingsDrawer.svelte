@@ -690,6 +690,18 @@
     <label class="row">
       <input
         type="checkbox"
+        checked={settings.gridRoomControlsEnabled}
+        onchange={(e) =>
+          updateSettings({
+            gridRoomControlsEnabled: e.currentTarget.checked,
+          })}
+      />
+      {msg().settingsDrawer.roomControlsToggle}
+    </label>
+
+    <label class="row">
+      <input
+        type="checkbox"
         checked={settings.hideNonMessageLogEntries}
         onchange={(e) =>
           updateSettings({

@@ -461,6 +461,10 @@
   // read) the grid stays flat and no room control is offered.
   const rooms = new RoomsStore(() => isOperator);
   let roomRequest = $state<RoomRequest | null>(null);
+  // The grid's room controls follow this display setting (issue 1098); it is
+  // kept out of canManageRooms so that switching it off never closes a room
+  // dialog or a cleanup confirmation that is already open.
+  const showRoomControls = $derived(settings.gridRoomControlsEnabled);
   const canManageRooms = $derived(
     isOperator && connection !== null && status === "connected" && rooms.view.kind === "loaded",
   );
@@ -2541,7 +2545,7 @@
             selected = entry.detailAgentId;
           }}
         >
-          {#if canManageRooms}
+          {#if canManageRooms && showRoomControls}
             <li class="rooms-toolbar">
               <button type="button" onclick={() => (roomRequest = { mode: "create" })}>
                 {msg().rooms.createButton}
@@ -2557,19 +2561,19 @@
                 open={!foldedGridRooms.has(group.key)}
                 lamp={roomLamp(group.items)}
                 onToggle={() => toggleGridRoom(group.key)}
-                reorder={room !== "unknown" && rooms.view.kind === "loaded"
+                reorder={showRoomControls && room !== "unknown" && rooms.view.kind === "loaded"
                   ? {
                       up: rooms.canMoveRoom(room.id, -1) ? () => rooms.moveRoom(room.id, -1) : null,
                       down: rooms.canMoveRoom(room.id, 1) ? () => rooms.moveRoom(room.id, 1) : null,
                     }
                   : undefined}
-                onRename={canManageRooms && room !== "unknown"
+                onRename={canManageRooms && showRoomControls && room !== "unknown"
                   ? () => (roomRequest = { mode: "rename", room })
                   : undefined}
-                onDelete={canManageRooms && room !== "unknown" && room.id !== LOBBY_ID
+                onDelete={canManageRooms && showRoomControls && room !== "unknown" && room.id !== LOBBY_ID
                   ? () => (roomRequest = { mode: "delete", room })
                   : undefined}
-                onCleanup={canManageRooms && room !== "unknown"
+                onCleanup={canManageRooms && showRoomControls && room !== "unknown"
                   ? () => void prepareRoomCleanup(room)
                   : undefined}
                 cleanupDisabled={bulkResetRunning}
@@ -2608,7 +2612,7 @@
                   onDelete={connection
                     ? () => connection!.deleteAgent(envelope.agent_id)
                     : undefined}
-                  onMove={canManageRooms ? () => openRoomMove(envelope.agent_id) : undefined}
+                  onMove={canManageRooms && showRoomControls ? () => openRoomMove(envelope.agent_id) : undefined}
                   statusLine={statusLines.view(envelope.agent_id)}
                   actionMarkers={isOperator ? actionMarkers.get(envelope.agent_id) ?? [] : []}
                   onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
@@ -2683,7 +2687,7 @@
                     onDelete={connection
                       ? () => connection!.deleteAgent(tile.id)
                       : undefined}
-                    onMove={canManageRooms ? () => openRoomMove(tile.id) : undefined}
+                    onMove={canManageRooms && showRoomControls ? () => openRoomMove(tile.id) : undefined}
                     statusLine={statusLines.view(tile.id)}
                     actionMarkers={isOperator ? actionMarkers.get(tile.id) ?? [] : []}
                     onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}

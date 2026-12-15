@@ -394,6 +394,7 @@ on a smartphone.
 - An operator sees "Create room" as the grid's first row, rename and delete on a
   separator (never delete on the lobby), and "Change room" on each tile. A viewer
   has no room-changing controls but can change this browser's display order.
+  The display setting below can hide all of these controls.
 - A move and a delete open one dialog that shows how many conversations the change
   would close, marked as an estimate from the moment it was checked. The confirm
   button waits for that count; cancelling sends nothing.
@@ -442,6 +443,15 @@ on a smartphone.
   absent keys start open and renamed rooms retain their state. Once the room
   list is loaded, keys for deleted rooms are removed; the unconfirmed-group
   preference is retained. The offline section is unaffected.
+- A per-browser display setting, "Show room controls in the grid" in the
+  Display tab of the settings drawer (`settings.gridRoomControlsEnabled`, on by
+  default, for an operator and a viewer), shows or hides every room control of
+  the grid: "Create room", the up and down buttons, rename, delete and cleanup on
+  a separator, and "Change room" on live and offline tiles. It is display only:
+  the separators, their disclosures, the saved display order and the folded
+  groups keep applying while the controls are hidden, permissions are unchanged,
+  and switching it off does not close a room dialog or a cleanup confirmation
+  that is already open.
 - Room names and agent names are shown as the operator typed them. All other text is
   in the i18n area `rooms`.
 

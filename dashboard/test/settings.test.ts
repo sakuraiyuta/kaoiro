@@ -27,6 +27,7 @@ describe("loadSettings", () => {
       gridSort: "recent",
       locale: "en",
       detailTab: "kaoiro",
+      gridRoomControlsEnabled: false,
     });
     expect(loadSettings()).toEqual({
       notificationSoundEnabled: false,
@@ -36,7 +37,26 @@ describe("loadSettings", () => {
       gridSort: "recent",
       locale: "en",
       detailTab: "kaoiro",
+      gridRoomControlsEnabled: false,
     });
+  });
+
+  it("loads a missing or non-boolean gridRoomControlsEnabled as on (issue 1098)", () => {
+    expect(DEFAULT_SETTINGS.gridRoomControlsEnabled).toBe(true);
+    for (const value of ["false", 0, null, "off"]) {
+      localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ gridRoomControlsEnabled: value }),
+      );
+      expect(loadSettings().gridRoomControlsEnabled).toBe(true);
+    }
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ gridSort: "recent" }));
+    expect(loadSettings().gridRoomControlsEnabled).toBe(true);
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ gridRoomControlsEnabled: false }),
+    );
+    expect(loadSettings().gridRoomControlsEnabled).toBe(false);
   });
 
   it("gridSort の不正値は default の name に戻す", () => {
@@ -164,6 +184,7 @@ describe("updateSettings", () => {
       // The shared test setup pins the UI language to ja.
       locale: "ja",
       detailTab: "engine",
+      gridRoomControlsEnabled: true,
     });
   });
 
@@ -212,5 +233,15 @@ describe("updateSettings", () => {
     expect(settings.notificationSoundEnabled).toBe(false);
     expect(settings.notificationSoundVolume).toBe(0.5);
     expect(settings.hideNonMessageLogEntries).toBe(true);
+  });
+
+  it("updates and persists gridRoomControlsEnabled, keeping the rest (issue 1098)", () => {
+    updateSettings({ gridSort: "recent" });
+    updateSettings({ gridRoomControlsEnabled: false });
+    expect(settings.gridRoomControlsEnabled).toBe(false);
+    expect(settings.gridSort).toBe("recent");
+    expect(loadSettings().gridRoomControlsEnabled).toBe(false);
+    updateSettings({ gridRoomControlsEnabled: true });
+    expect(loadSettings().gridRoomControlsEnabled).toBe(true);
   });
 });

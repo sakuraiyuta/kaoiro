@@ -21,6 +21,7 @@ export const settingsDrawer = {
   notificationSound: "Notification sound",
   volume: "Volume",
   statsToggle: "Show engine, model, effort and ctx, 5h, 7day on cards",
+  roomControlsToggle: "Show room controls in the grid",
   hideNonMessage: "Hide tool calls and similar entries in the agent detail log",
   gridSort: "Grid order",
   sortName: "By name",

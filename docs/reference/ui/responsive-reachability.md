@@ -54,6 +54,7 @@ marker, current owner and supported mechanisms additionally gate activation.
 | Settings (`button.settings-toggle`) | Authenticated | Always | Always |
 | Launch (`button.launch`) | Authenticated, operator, and connected | Always | Always |
 | Bulk close + session reset | Authenticated, operator, and connected; within the Operations tab of SettingsDrawer | Always in drawer | Always in drawer |
+| Room controls display setting | Authenticated; within the Display tab of SettingsDrawer; operator or viewer | Always in drawer | Always in drawer |
 | Logout (`button.logout`) | Authenticated | Always | May move into SettingsDrawer (below the tab panels, outside every tab) |
 | Spawn notice (`p.spawn-notice`) | Authenticated and a notice exists | Always | Always |
 | Login screen | Unauthenticated | Always | Always (one vertical column) |
@@ -78,8 +79,8 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Card stats display | At least one usable `ext` value for stats and `settings.agentCardStatsEnabled` | Always | Always |
 | Card stop / restore | Agent state + connection | On card | Same |
 | Card interrupt / delete | Agent state + connection | On card | Same |
-| Room display-order buttons | Rooms snapshot received; confirmed rooms in live grid; operator or viewer | On each confirmed room separator; end buttons disabled | Same |
-| Room cleanup | Connected operator; confirmed room in live grid | Room separator → confirmation dialog | Same |
+| Room display-order buttons | Rooms snapshot received; confirmed rooms in live grid; operator or viewer; `settings.gridRoomControlsEnabled` | On each confirmed room separator; end buttons disabled | Same |
+| Room cleanup | Connected operator; confirmed room in live grid; `settings.gridRoomControlsEnabled` | Room separator → confirmation dialog | Same |
 | Response timeline | Operator | Always (right pane) | handle → sheet |
 | Timeline read operation | Operator and a readable entry exists | Always | Within sheet |
 | Offline list (`details.offline`) | Operator and offline agents exist | Expand disclosure | Same |

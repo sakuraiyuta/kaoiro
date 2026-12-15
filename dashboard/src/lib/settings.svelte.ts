@@ -28,6 +28,11 @@ export interface Settings {
   /** The AgentDetail tab last opened, one value for every agent (issue
    *  1075). Only a click or a key on the tab bar changes it. */
   detailTab: DetailTab;
+  /** Show the room controls in the agent grid (issue 1098): create, rename,
+   *  delete, cleanup, the up/down order buttons and "Change room" on cards.
+   *  Display only: permissions, open dialogs, the saved room order and the
+   *  fold state do not read it. Default on. */
+  gridRoomControlsEnabled: boolean;
 }
 
 export type GridSort = "name" | "recent";
@@ -44,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gridSort: "name",
   locale: "auto",
   detailTab: "engine",
+  gridRoomControlsEnabled: true,
 };
 
 function clampVolume(value: number): number {
@@ -86,6 +92,10 @@ export function loadSettings(): Settings {
       parsed.detailTab === "engine" || parsed.detailTab === "kaoiro"
         ? parsed.detailTab
         : DEFAULT_SETTINGS.detailTab;
+    const gridRoomControlsEnabled =
+      typeof parsed.gridRoomControlsEnabled === "boolean"
+        ? parsed.gridRoomControlsEnabled
+        : DEFAULT_SETTINGS.gridRoomControlsEnabled;
     return {
       notificationSoundEnabled: enabled,
       notificationSoundVolume: volume,
@@ -94,6 +104,7 @@ export function loadSettings(): Settings {
       gridSort,
       locale,
       detailTab,
+      gridRoomControlsEnabled,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -136,6 +147,9 @@ export function updateSettings(patch: Partial<Settings>): void {
   }
   if (patch.detailTab !== undefined) {
     settings.detailTab = patch.detailTab;
+  }
+  if (patch.gridRoomControlsEnabled !== undefined) {
+    settings.gridRoomControlsEnabled = patch.gridRoomControlsEnabled;
   }
   saveSettings(settings);
 }

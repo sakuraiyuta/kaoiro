@@ -13,6 +13,7 @@ import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
 import { ROOM_FOLD_STORAGE_KEY } from "../src/lib/roomFold";
 import { ROOM_ORDER_STORAGE_KEY } from "../src/lib/roomOrder";
 import { parseRoomsSnapshot } from "../src/lib/rooms";
+import { SETTINGS_STORAGE_KEY, settings, updateSettings } from "../src/lib/settings.svelte";
 
 HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
 HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
@@ -44,6 +45,9 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
         moveAgent: () => captured.moveAgent(),
         previewRoomMove: async () => ({ closingCount: 1, memberCount: 1 }),
         previewRoomDelete: async () => ({ closingCount: 0, memberCount: 0 }),
+        // Enough to open a room cleanup confirmation: a complete list with no
+        // open conversation. Confirming a cleanup is covered elsewhere.
+        listConversations: async () => Object.assign([], { incomplete: false }),
       };
     },
     fetchPersonaManifest: async () => ({ kind: "unavailable" }),
@@ -123,6 +127,9 @@ afterEach(async () => {
   document.body.innerHTML = "";
   localStorage.removeItem(ROOM_ORDER_STORAGE_KEY);
   localStorage.removeItem(ROOM_FOLD_STORAGE_KEY);
+  // `settings` is loaded once per module, so reset the field itself.
+  updateSettings({ gridRoomControlsEnabled: true });
+  localStorage.removeItem(SETTINGS_STORAGE_KEY);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -584,5 +591,145 @@ describe("language", () => {
     expect(document.querySelector("button[aria-label='Rename room Review']")).not.toBeNull();
     expect(document.querySelectorAll("button[aria-label^='Move '][aria-label$=' to another room']")).toHaveLength(2);
     expect(text()).toContain("No agents in this room");
+  });
+});
+
+describe("the room controls display setting (issue 1098)", () => {
+  const all = (selector: string) => document.querySelectorAll(selector).length;
+  // Every room control of the grid, live and offline, by kind.
+  const controls = () => ({
+    create: button("部屋を作成") === undefined ? 0 : 1,
+    reorder: all(".room-header button.reorder"),
+    rename: all("button[aria-label^='部屋'][aria-label$='を改名']"),
+    delete: all("button[aria-label^='部屋'][aria-label$='を削除']"),
+    cleanup: all("button[aria-label^='部屋'][aria-label$='を後片付け']"),
+    liveMove: all(".live-dashboard button[aria-label$='を別の部屋へ移動']"),
+    offlineMove: all(".offline button[aria-label$='を別の部屋へ移動']"),
+  });
+  const none = { create: 0, reorder: 0, rename: 0, delete: 0, cleanup: 0, liveMove: 0, offlineMove: 0 };
+
+  async function withOffline(h: KaoiroHandlers): Promise<void> {
+    h.onDirectory?.({
+      "h.off": { persona: { id: "p", name: "Off", sprite_set: "p" }, display_name: "Off", last_seen: null },
+    });
+    h.onRoomsSnapshot?.(snapshot({ ...RAW, memberships: { ...RAW.memberships, "h.off": "r2" } }));
+    await tick();
+  }
+
+  async function setControls(enabled: boolean): Promise<void> {
+    updateSettings({ gridRoomControlsEnabled: enabled });
+    await tick();
+  }
+
+  it("is on by default: an operator sees every room control, live and offline", async () => {
+    expect(settings.gridRoomControlsEnabled).toBe(true);
+    await withOffline(await mountApp("operator"));
+
+    expect(controls()).toEqual({
+      create: 1, reorder: 6, rename: 3, delete: 2, cleanup: 3, liveMove: 2, offlineMove: 1,
+    });
+  });
+
+  it("off: an operator sees no room control, but the rooms, counts and disclosures stay", async () => {
+    await withOffline(await mountApp("operator"));
+    await setControls(false);
+
+    expect(controls()).toEqual(none);
+    expect(kinds()).toEqual(["header:lobby", "card:h.a", "header:r1", "card:h.b", "header:r2"]);
+    expect([...document.querySelectorAll(".live-dashboard .room-header h3")].map((h) => h.textContent))
+      .toEqual(["ロビー", "Review", "Docs"]);
+    expect(all(".live-dashboard .room-header .count")).toBe(3);
+    expect(all(".live-dashboard .grid-room-toggle")).toBe(3);
+    expect(document.querySelector(".offline .room-header h3")?.textContent).toBe("Docs");
+  });
+
+  it("a viewer sees only the order buttons when on, and nothing when off", async () => {
+    await mountApp("viewer");
+    expect(controls()).toEqual({ ...none, reorder: 6 });
+
+    await setControls(false);
+
+    expect(controls()).toEqual(none);
+    expect(all(".live-dashboard .grid-room-toggle")).toBe(3);
+  });
+
+  it("switching back on restores the controls without a reload", async () => {
+    await mountApp("operator");
+    await setControls(false);
+    await setControls(true);
+
+    expect(controls()).toEqual({ ...none, create: 1, reorder: 6, rename: 3, delete: 2, cleanup: 3, liveMove: 2 });
+  });
+
+  it("keeps applying the saved order and the folded rooms while the controls are hidden", async () => {
+    localStorage.setItem(ROOM_ORDER_STORAGE_KEY, JSON.stringify(["r2", "r1"]));
+    localStorage.setItem(ROOM_FOLD_STORAGE_KEY, JSON.stringify(["room:r1"]));
+    await mountApp("operator");
+    await setControls(false);
+
+    expect(kinds()).toEqual(["header:r2", "header:r1", "card:h.b", "header:lobby", "card:h.a"]);
+    const bravo = rows().find((li) => li.querySelector("article")?.textContent?.includes("Bravo")) as HTMLElement;
+    expect(bravo.hidden).toBe(true);
+    expect(JSON.parse(localStorage.getItem(ROOM_ORDER_STORAGE_KEY)!)).toEqual(["r2", "r1"]);
+    expect(JSON.parse(localStorage.getItem(ROOM_FOLD_STORAGE_KEY)!)).toEqual(["room:r1"]);
+  });
+
+  it("does not close a move dialog that is already open, and the move still goes out", async () => {
+    const move = vi.fn(async () => ({ closedCount: 0, movedCount: 1 }));
+    captured.moveAgent = move;
+    await mountApp("operator");
+    document.querySelector<HTMLButtonElement>("button[aria-label='Alpha を別の部屋へ移動']")!.click();
+    await vi.waitFor(() => expect(button("移動する")?.disabled).toBe(false));
+
+    await setControls(false);
+
+    expect(controls().liveMove).toBe(0);
+    expect(document.querySelector("dialog")?.getAttribute("aria-label")).toBe("Alpha を別の部屋へ移動");
+    button("移動する")!.click();
+    await vi.waitFor(() => expect(move).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not close a room cleanup confirmation that is already open", async () => {
+    await mountApp("operator");
+    document.querySelector<HTMLButtonElement>("button[aria-label='部屋 Review を後片付け']")!.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector("dialog")?.getAttribute("aria-label")).toBe("部屋 Review の後片付け"));
+
+    await setControls(false);
+
+    expect(controls().cleanup).toBe(0);
+    expect(document.querySelector("dialog")?.getAttribute("aria-label")).toBe("部屋 Review の後片付け");
+    button("キャンセル")!.click();
+    await tick();
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("does not change what an empty grid shows: rooms for an operator, the hint for a viewer", async () => {
+    for (const role of ["operator", "viewer"] as const) {
+      const shown: string[] = [];
+      for (const enabled of [true, false]) {
+        await setControls(enabled);
+        component = mount(App, { target: document.body });
+        await vi.waitFor(() => {
+          if (captured.handlers === null) throw new Error("not connected yet");
+        });
+        const h = captured.handlers!;
+        h.onStatus("connected");
+        if (role === "operator") h.onHosts?.([], false);
+        h.onSnapshot({});
+        h.onRoomsSnapshot?.(snapshot({ ...RAW, memberships: {} }));
+        await tick();
+        const hint = text().includes("no agents yet");
+        const headers = all(".live-dashboard .room-header");
+        const empty = all(".live-dashboard .room-header .empty");
+        shown.push(`${role}:${hint}:${headers}:${empty}`);
+        await unmount(component);
+        component = null;
+        document.body.innerHTML = "";
+        captured.handlers = null;
+      }
+      expect(shown[1], role).toBe(shown[0]);
+      expect(shown[0]).toBe(role === "operator" ? "operator:false:3:3" : "viewer:true:0:0");
+    }
   });
 });

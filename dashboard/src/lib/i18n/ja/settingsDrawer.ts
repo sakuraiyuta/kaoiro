@@ -23,6 +23,7 @@ export const settingsDrawer = {
   notificationSound: "通知音",
   volume: "音量",
   statsToggle: "カードに engine・model・effort と ctx・5h・7day を表示",
+  roomControlsToggle: "グリッドに部屋の操作を表示",
   hideNonMessage: "エージェント詳細のログでツール呼び出しなどを非表示",
   gridSort: "グリッドの並び順",
   sortName: "名前順",

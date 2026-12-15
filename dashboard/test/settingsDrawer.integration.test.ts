@@ -166,6 +166,26 @@ describe("SettingsDrawer", () => {
     expect(stored.hideNonMessageLogEntries).toBe(true);
   });
 
+  it("starts the room controls switch checked and persists unchecking it (issue 1098)", async () => {
+    const { target } = await renderDrawer();
+    const checkbox = checkboxByLabel(target, "グリッドに部屋の操作を表示");
+    expect(checkbox.checked).toBe(true);
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+
+    expect(settings.gridRoomControlsEnabled).toBe(false);
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!);
+    expect(stored.gridRoomControlsEnabled).toBe(false);
+  });
+
+  it("renders the room controls switch unchecked when the setting is off (issue 1098)", async () => {
+    updateSettings({ gridRoomControlsEnabled: false });
+    const { target } = await renderDrawer();
+
+    expect(checkboxByLabel(target, "グリッドに部屋の操作を表示").checked).toBe(false);
+  });
+
   it("閉じるボタンで onClose を呼ぶ", async () => {
     const onClose = vi.fn();
     const { target } = await renderDrawer(onClose);

@@ -126,11 +126,12 @@ type Item = {
   find: (root: HTMLElement) => Element[];
 };
 
-// The 11 items of the drawer, each located by something an operator reads or
+// The 12 items of the drawer, each located by something an operator reads or
 // a stable class. Logout is a global action and is checked separately.
 const ITEMS: Item[] = [
   { name: "language", tab: "display", find: (r) => Array.from(r.querySelectorAll(".language")) },
   { name: "stats", tab: "display", find: (r) => labelsWith(r, t.statsToggle) },
+  { name: "roomControls", tab: "display", find: (r) => labelsWith(r, t.roomControlsToggle) },
   { name: "hideNonMessage", tab: "display", find: (r) => labelsWith(r, t.hideNonMessage) },
   { name: "gridSort", tab: "display", find: (r) => Array.from(r.querySelectorAll("label.grid-sort")) },
   { name: "notificationSound", tab: "notifications", find: (r) => labelsWith(r, t.notificationSound) },
@@ -148,9 +149,9 @@ const OPERATOR_ONLY = [
 ];
 
 describe("SettingsDrawer tabs: membership (issue 1076)", () => {
-  it("membership: each of the 11 items is in exactly one panel, the expected one", async () => {
+  it("membership: each of the 12 items is in exactly one panel, the expected one", async () => {
     const { target } = await render(operatorProps());
-    expect(ITEMS).toHaveLength(11);
+    expect(ITEMS).toHaveLength(12);
     for (const item of ITEMS) {
       const found = item.find(target);
       expect(found, `${item.name} appears once`).toHaveLength(1);
@@ -180,6 +181,13 @@ describe("SettingsDrawer tabs: membership (issue 1076)", () => {
 });
 
 describe("SettingsDrawer tabs: operator gates (issue 1076)", () => {
+  it("viewer: the room controls switch is in Display, once (issue 1098)", async () => {
+    const { target } = await render();
+    const found = byName("roomControls").find(target);
+    expect(found).toHaveLength(1);
+    expect(found[0].closest('[role="tabpanel"]')?.id).toBe("settings-panel-display");
+  });
+
   it("viewer: only Display and Notifications; no operator-only item is in the DOM", async () => {
     const { target } = await render();
     expect(tabNames(target)).toEqual([t.tabDisplay, t.tabNotifications]);
