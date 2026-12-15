@@ -246,6 +246,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
        |> assign(:work_control, params["work_control"] == "v1")
+       |> assign(:work_done_waits, params["work_done_waits"] == "v1")
        |> assign(
          :delivery_modes,
          if(valid_delivery_modes?(params["inter_agent_delivery_modes"]),
@@ -675,7 +676,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
              agent_id,
              socket.assigns[:inter_agent_reply_basis],
              socket.assigns[:work_control],
-             socket.assigns[:delivery_modes]
+             socket.assigns[:delivery_modes],
+             socket.assigns[:work_done_waits]
            ) do
       # ふじ 検収 2 fix-round M2 (2026-07-23): advance boundary BEFORE
       # any ingress stamp is allocated. Pre-M2 this ran after store, so
@@ -3291,7 +3293,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
          from,
          protected?,
          work_enabled?,
-         sender_modes
+         sender_modes,
+         work_done_waits?
        ) do
     to = payload["to"]
     cid = payload["conversation_id"]
@@ -3427,7 +3430,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
                          turn_number,
                          done?,
                          new_conversation?,
-                         admission
+                         admission,
+                         ConversationStates,
+                         work_evidence(work_result, context, work_done_waits?)
                        ) do
                   case record_result do
                     # Within limits. `:both_done` means every participating agent
@@ -3499,8 +3504,20 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
-  defp preflight_inter_agent(_envelope, _from, _protected?, _work_enabled?, _sender_modes),
+  defp preflight_inter_agent(_envelope, _from, _protected?, _work_enabled?, _modes, _waits),
     do: {:ok, :not_inter_agent}
+
+  # Only after work admission. Yield need not have established a link.
+  defp work_evidence(result, context, waits?) do
+    id =
+      cond do
+        result -> result.work.work_id
+        context.delivery_intent != "yield" -> context.work_id
+        true -> nil
+      end
+
+    %{id: id, complete?: match?(%{op: "complete"}, result), waits?: waits?}
+  end
 
   defp room_error(from, to) do
     case Rooms.same_room(from, to) do

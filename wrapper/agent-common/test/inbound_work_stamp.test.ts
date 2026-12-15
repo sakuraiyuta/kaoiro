@@ -69,6 +69,19 @@ describe("formatInboundMessage work stamp (issue #690)", () => {
     expect(lines).toHaveLength(7);
   });
 
+  it("explains the scope of a completion proposal before mutual done", () => {
+    const proposal = envelope({
+      ...stamp({ state: "completed" }),
+      work_control_result: { op: "complete" },
+      meta: { done: true },
+    });
+    expect(SEND_TO_AGENT_INPUT_SHAPE.done.description).toContain("done=false");
+    expect(formatInboundMessage(proposal, { mode: "close-proposal" }))
+      .toContain("ends waits on earlier conversations");
+    expect(formatInboundMessage(proposal, { mode: "terminal" }))
+      .not.toContain("ends waits");
+  });
+
   it("renders a linked-conversation stamp without op or guidance", () => {
     const text = formatInboundMessage(envelope(stamp({ state: "active", revision: 3, authority_epoch: 2 })));
     expect(text.split("\n").at(-1)).toBe(

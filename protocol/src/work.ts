@@ -24,6 +24,7 @@ export interface WorkJoinRequest {
   notice_attribution?: "v1";
   operator_input_modes?: OperatorInputModesJoinRequest;
   work_control?: "v1";
+  work_done_waits?: "v1";
 }
 
 export interface WorkJoinReply {

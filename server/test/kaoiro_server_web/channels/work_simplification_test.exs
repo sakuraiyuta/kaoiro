@@ -1,6 +1,6 @@
 defmodule KaoiroServerWeb.WorkSimplificationTest do
   use KaoiroServerWeb.ChannelCase, async: false
-  alias KaoiroServer.{ConversationStates, WorkStore}
+  alias KaoiroServer.{ConversationStates, DeliveryStates, TestTimeouts, WorkStore}
   alias KaoiroServerWeb.{AgentsChannel, WrapperChannel}
 
   @legacy ~w(holds verdicts accepted_verdicts transfers subject requires_verdict reviews checks)a
@@ -26,23 +26,30 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
       "ext" => %{}
     }
 
-  defp peer(id) do
+  defp peer(id, opts \\ %{}) do
     {:ok, _, socket} =
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
-      |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, %{
-        "persona_id" => "default",
-        "work_control" => "v1",
-        "inter_agent_delivery_ack" => "dispatch-v1",
-        "delivery_generation" => id,
-        "delivery_resync" => "skip-v1",
-        "inter_agent_delivery_modes" => %{
-          "version" => "v1",
-          "early" => "fold",
-          "yield" => "tool_boundary",
-          "stage_reports" => true
-        }
-      })
+      |> subscribe_and_join(
+        WrapperChannel,
+        "wrapper:" <> id,
+        Map.merge(
+          %{
+            "persona_id" => "default",
+            "work_control" => "v1",
+            "inter_agent_delivery_ack" => "dispatch-v1",
+            "delivery_generation" => id,
+            "delivery_resync" => "skip-v1",
+            "inter_agent_delivery_modes" => %{
+              "version" => "v1",
+              "early" => "fold",
+              "yield" => "tool_boundary",
+              "stage_reports" => true
+            }
+          },
+          opts
+        )
+      )
 
     assert_reply push(socket, "envelope", frame(id, "state_change", %{})), :ok
     socket
@@ -123,6 +130,221 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
 
     {push(socket, "envelope", frame(from, "inter_agent_message", payload)),
      payload["conversation_id"]}
+  end
+
+  @aware %{"inter_agent_reply_basis" => "v1", "work_done_waits" => "v1"}
+  @done %{"done" => true, "propose_next" => ""}
+
+  defp send_work(socket, to, work, extra \\ %{}) do
+    {ref, cid} =
+      message(socket, socket.assigns.agent_id, to, work, Map.put_new(extra, "in_reply_to", 0))
+
+    assert_reply ref, :ok
+    cid
+  end
+
+  defp complete_work(x, work, done \\ true) do
+    send_work(x, "assignee", work, %{
+      "meta" => %{@done | "done" => done},
+      "work_control" => %{"op" => "complete", "operation_id" => opid(), "work_id" => work.work_id}
+    })
+  end
+
+  defp confirm_work(y, final) do
+    send_work(y, "director", nil, %{
+      "conversation_id" => final,
+      "meta" => @done,
+      "turn_number" => 2,
+      "in_reply_to" => 1
+    })
+  end
+
+  test "bulk restore recovers the live wait alone after mutual work completion" do
+    a = "director"
+    b = "assignee"
+    x = peer(a, @aware)
+    y = peer(b, @aware)
+    work = grant()
+    quiet = send_work(x, b, work)
+    live = send_work(x, b, nil, %{"kind" => "request"})
+    final = complete_work(x, work)
+    confirm_work(y, final)
+    assert %{status: :closed, reason: :both_done} = ConversationStates.get(final)
+    assert %{status: :open} = ConversationStates.get(quiet)
+
+    for {socket, id} <- [{x, a}, {y, b}] do
+      assert_reply push(socket, "delivery_ack", %{
+                     "version" => "0",
+                     "delivery_seq" => DeliveryStates.get(id).issued_seq
+                   }),
+                   :ok
+    end
+
+    topic = "wrapper:" <> a
+    @endpoint.subscribe(topic)
+    before = DeliveryStates.get(a).issued_seq
+
+    for s <- [y, x] do
+      Process.unlink(s.channel_pid)
+      :ok = close(s)
+    end
+
+    assert_receive %Phoenix.Socket.Broadcast{
+                     topic: ^topic,
+                     event: "envelope",
+                     payload: %{
+                       "payload" => %{
+                         "conversation_id" => ^live,
+                         "error" => %{"code" => "disconnected"}
+                       }
+                     }
+                   },
+                   TestTimeouts.out_of_band()
+
+    assert DeliveryStates.get(a).issued_seq == before + 1
+
+    sup = KaoiroServer.Supervisor
+    :ok = Supervisor.terminate_child(sup, ConversationStates)
+    {:ok, _} = Supervisor.restart_child(sup, ConversationStates)
+    assert is_nil(ConversationStates.get(live))
+
+    for id <- [a, b], do: peer(id, %{"delivery_generation" => "next-" <> id})
+    KaoiroServerWeb.DeliveryLossDispatcher.flush()
+
+    assert_receive %Phoenix.Socket.Broadcast{
+                     topic: ^topic,
+                     event: "envelope",
+                     payload: %{
+                       "payload" => %{
+                         "conversation_id" => ^live,
+                         "to" => ^a,
+                         "error" => %{
+                           "synthetic" => true,
+                           "kind" => "disconnected",
+                           "code" => "delivery_lost"
+                         }
+                       }
+                     }
+                   },
+                   TestTimeouts.out_of_band()
+
+    assert DeliveryStates.get(a).issued_seq == before + 2
+  end
+
+  test "only unchanged older links leave ordinary claims, never planned targets" do
+    x = peer("director", @aware)
+    y = peer("assignee", @aware)
+    work = grant()
+    quiet = send_work(x, "assignee", work)
+    active = send_work(x, "assignee", work)
+    final = complete_work(x, work)
+    send_work(x, "assignee", nil, %{"conversation_id" => active, "turn_number" => 2})
+    confirm_work(y, final)
+    {planned, 0} = ConversationStates.unreachable_targets("director", 50)
+    assert Enum.sort(planned) == Enum.sort([{quiet, ["assignee"]}, {active, ["assignee"]}])
+
+    assert {[{^active, ["assignee"]}], 0} =
+             ConversationStates.claim_unreachable_targets("director", 1)
+
+    assert {[{^active, ["director"]}], 0} =
+             ConversationStates.claim_unreachable_targets("assignee", 1)
+
+    send_work(x, "assignee", nil, %{"conversation_id" => quiet, "turn_number" => 2})
+
+    assert {[{^quiet, ["director"]}], 0} =
+             ConversationStates.claim_unreachable_targets("assignee", 1)
+  end
+
+  test "a follow-up breaks consent even though a previous done can still close the thread" do
+    x = peer("director", @aware)
+    y = peer("assignee", @aware)
+    work = grant()
+    old = send_work(x, "assignee", work)
+    final = complete_work(x, work)
+
+    send_work(y, "director", nil, %{
+      "conversation_id" => final,
+      "turn_number" => 2,
+      "in_reply_to" => 1
+    })
+
+    send_work(y, "director", nil, %{
+      "conversation_id" => final,
+      "turn_number" => 3,
+      "in_reply_to" => 1,
+      "meta" => @done
+    })
+
+    assert %{reason: :both_done} = ConversationStates.get(final)
+    assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+  end
+
+  test "an assignee's done before completion does not confirm the proposal" do
+    x = peer("director", @aware)
+    y = peer("assignee", @aware)
+    work = grant()
+    old = send_work(x, "assignee", work)
+    final = send_work(y, "director", work, %{"meta" => @done})
+
+    send_work(x, "assignee", work, %{
+      "conversation_id" => final,
+      "turn_number" => 2,
+      "in_reply_to" => 1,
+      "meta" => @done,
+      "work_control" => %{"op" => "complete", "operation_id" => opid(), "work_id" => work.work_id}
+    })
+
+    assert %{reason: :both_done} = ConversationStates.get(final)
+    assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+  end
+
+  test "a non-mutual close cannot settle older work links" do
+    x = peer("director", @aware)
+    peer("assignee", @aware)
+    work = grant()
+    old = send_work(x, "assignee", work)
+    final = complete_work(x, work)
+    assert {:ok, _} = ConversationStates.close_by_operator(final)
+    assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+  end
+
+  test "the ordinary cap counts live waits and legacy speech restores eligibility" do
+    x = peer("director", @aware)
+    y = peer("assignee", @aware)
+    work = grant()
+    quiet = send_work(x, "assignee", work)
+    other = send_work(x, "assignee", grant())
+    confirm_work(y, complete_work(x, work))
+
+    for _ <- 1..49 do
+      :ok = ConversationStates.record_message(cid(), "director", "assignee", "?", 1, false, true)
+    end
+
+    {targets, 0} = ConversationStates.claim_unreachable_targets_with_refs("director", 50)
+    assert length(targets) == 50
+    assert Enum.any?(targets, fn {id, _, _} -> id == other end)
+    refute Enum.any?(targets, fn {id, _, _} -> id == quiet end)
+    :ok = ConversationStates.record_message(quiet, "director", "assignee", "?", 2, false, false)
+    assert {[{^quiet, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+  end
+
+  for {name, director, assignee, done} <- [
+        {"old director", Map.delete(@aware, "work_done_waits"), @aware, true},
+        {"unprotected director", Map.delete(@aware, "inter_agent_reply_basis"), @aware, true},
+        {"old assignee", @aware, Map.delete(@aware, "work_done_waits"), true},
+        {"unprotected basis", @aware, Map.delete(@aware, "inter_agent_reply_basis"), true},
+        {"completion without done", @aware, @aware, false}
+      ] do
+    test "keep old waits for #{name}" do
+      x = peer("director", unquote(Macro.escape(director)))
+      y = peer("assignee", unquote(Macro.escape(assignee)))
+      work = grant()
+      old = send_work(x, "assignee", work)
+      final = complete_work(x, work, unquote(done))
+      confirm_work(y, final)
+      {targets, 0} = ConversationStates.claim_unreachable_targets("director", 50)
+      assert {old, ["assignee"]} in targets
+    end
   end
 
   defp legacy(work, extra \\ %{}) do

@@ -1,7 +1,7 @@
 ---
 title: Inter-agent conversation contract
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 description: Inter-agent conversation contract and its boundaries.
 ---
 
@@ -118,7 +118,9 @@ stateDiagram-v2
 - **half-closed (one-sided done)**: One owner side sent `meta.done=true` and the
   other has not. Inject a dedicated “close proposal” rather than a normal reply
   directive: reply once with `done=true` to close, or use a normal response to
-  continue (wrapper behavior below).
+  continue (wrapper behavior below). When the proposal also completes work,
+  [check earlier waits](work.md#ending-waits-on-earlier-conversations)
+  before agreeing.
 - **closed (terminal)**: Mutual done, an authorized close, a room change that
   splits the conversation, a hard limit, or GC can close the entry. The server transitions
   the entry to a tombstone (`status: closed`, `reason`, `closed_at`, participating

@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -161,6 +161,11 @@ changes inter-agent early admission. Delivery modes are echoed as
 `delivery_resync: "skip-v1"`, `inter_agent_reply_basis: "v1"`, and stage
 reports enabled when an early or yield mechanism is declared. Work control
 has no delivery-mode prerequisite and is echoed as `work_control: "v1"`.
+Wrappers supporting work control and protected replies (Claude Code, Codex
+and Antigravity) also declare `work_done_waits: "v1"` for
+[ending waits on earlier conversations](../inter-agent/work.md#ending-waits-on-earlier-conversations).
+This is a one-way declaration with no echo. A missing declaration on either
+side keeps ordinary notifications.
 The server echoes `notice_attribution: "v1"` independently when the wrapper
 declares it; Codex IA steering requires this echo in addition to delivery
 modes and the server-granted early intent. Older receivers retain conservative

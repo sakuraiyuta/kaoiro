@@ -253,12 +253,13 @@ defmodule KaoiroServer.ConversationStates do
         done?,
         new?,
         admission,
-        server \\ __MODULE__
+        server \\ __MODULE__,
+        work \\ nil
       )
       when is_boolean(new?) and
              (admission in [:legacy, :notice] or
                 (is_integer(admission) and admission in 0..9_007_199_254_740_991)) do
-    GenServer.call(server, {:record, cid, from, to, body, turn, done?, new?, admission})
+    GenServer.call(server, {:record, cid, from, to, body, turn, done?, new?, {admission, work}})
   end
 
   def attach_delivery(cid, entry_ref, slot, identity, server \\ __MODULE__),
@@ -287,7 +288,7 @@ defmodule KaoiroServer.ConversationStates do
       when is_boolean(new?) and
              (admission in [:legacy, :notice] or
                 (is_integer(admission) and admission in 0..9_007_199_254_740_991)) do
-    GenServer.call(server, {:preview, cid, from, to, body, turn, done?, new?, admission})
+    GenServer.call(server, {:preview, cid, from, to, body, turn, done?, new?, {admission, nil}})
   end
 
   @doc "Returns the current entry for inspection (test helper)."
@@ -391,7 +392,7 @@ defmodule KaoiroServer.ConversationStates do
   end
 
   @doc """
-  Claims at most `limit` still-open conversations in which `agent_id` takes
+  Excluding ended work waits, claims at most `limit` still-open conversations in which `agent_id` takes
   part and whose peers have not been told yet that this agent is
   unreachable, marks them as notified, and returns
   `{[{conversation_id, other_participant_ids}], unclaimed_count}`. The
@@ -484,7 +485,7 @@ defmodule KaoiroServer.ConversationStates do
 
   @impl true
   def handle_call(
-        {action, cid, from, to, body, turn_number, done?, new_conversation?, admission},
+        {action, cid, from, to, body, turn_number, done?, new_conversation?, {admission, work}},
         _from,
         state
       )
@@ -513,7 +514,22 @@ defmodule KaoiroServer.ConversationStates do
             result
           end
 
-        {:reply, reply, if(action == :preview, do: state, else: next)}
+        committed =
+          case {action, result} do
+            {:preview, _} ->
+              state
+
+            {:record, :ok} ->
+              record_work(next, cid, admission, work)
+
+            {:record, :both_done} ->
+              confirm_work(next, state.conversations[cid], from, to, done?, admission, work)
+
+            _ ->
+              next
+          end
+
+        {:reply, reply, committed}
 
       {:error, _reason} = rejected ->
         {:reply, rejected, state}
@@ -934,6 +950,64 @@ defmodule KaoiroServer.ConversationStates do
     end
   end
 
+  # Durable links can outlive a conversation or precede a failed send.
+  # Keep evidence only for links admitted in this incarnation.
+  defp record_work(state, cid, admission, work) do
+    entry = state.conversations[cid]
+    id = work[:id] || entry[:work_id]
+
+    if id do
+      proposal? =
+        is_integer(admission) and entry.last_ordinary_done and
+          work[:waits?] == true and work[:complete?] == true
+
+      updated =
+        Map.merge(entry, %{
+          work_id: id,
+          work_order: System.unique_integer([:monotonic]),
+          end_waits_proposed: proposal?,
+          waits_ended: false
+        })
+
+      put_in(state.conversations[cid], updated)
+    else
+      state
+    end
+  end
+
+  # Called only on mutual closure. The integer basis was checked against
+  # the destination's latest ordinary turn in this same GenServer call.
+  defp confirm_work(
+         state,
+         %{
+           end_waits_proposed: true,
+           last_turn_from: director,
+           work_id: id,
+           work_order: order,
+           agents: pair
+         },
+         assignee,
+         director,
+         true,
+         basis,
+         %{waits?: true}
+       )
+       when is_integer(basis) and director != assignee do
+    conversations =
+      Enum.reduce(state.conversations, state.conversations, fn
+        {cid, %{status: :open, work_id: ^id, agents: ^pair, work_order: earlier} = entry}, acc
+        when earlier < order ->
+          Map.put(acc, cid, %{entry | waits_ended: true})
+
+        _, acc ->
+          acc
+      end)
+
+    %{state | conversations: conversations}
+  end
+
+  defp confirm_work(state, _, _, _, _, _, _), do: state
+
   defp evaluate(state, cid, next, limits, now) do
     cond do
       MapSet.size(next.agents) > limits.max_concurrent_agents ->
@@ -1063,7 +1137,9 @@ defmodule KaoiroServer.ConversationStates do
         # short-circuit protects them.
         entry.status == :open,
         MapSet.member?(entry.agents, agent_id),
-        include_notified? or not MapSet.member?(entry.notified_unreachable, agent_id) do
+        include_notified? or
+          (entry[:waits_ended] != true and
+             not MapSet.member?(entry.notified_unreachable, agent_id)) do
       {cid, entry.agents |> MapSet.delete(agent_id) |> MapSet.to_list()}
     end
   end

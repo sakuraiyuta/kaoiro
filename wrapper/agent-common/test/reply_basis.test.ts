@@ -785,6 +785,36 @@ it("an oversized result without a known source falls back to generic empty-recov
   expect(parsed.guidance).not.toContain("folded input was retained");
 });
 
+it.each(["wait", "recovery"])("explains completion in raw %s results", async path => {
+  const proposal = inbound(3);
+  Object.assign(proposal.payload, {
+    meta: { done: true }, work: { state: "completed" },
+    work_control_result: { op: "complete" },
+  });
+  let tool!: InterAgentTool;
+  tool = new InterAgentTool({
+    config, getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1",
+    claimRecovery: (_cid, _peer, fit) => {
+      expect(fit([proposal])).toBe(true);
+      return { envelopes: [proposal], commit: vi.fn(), rollback: vi.fn() };
+    },
+    sendInterAgent: async () => {
+      if (path === "recovery") return { kind: "rejected", reason: "stale_reply_basis" };
+      queueMicrotask(() => { void tool.receiveInbound(proposal); });
+      return { kind: "accepted", stamp: null };
+    },
+  });
+  tool.beginReplyInput("T");
+  const result = await tool.invoke({
+    to: "peer", conversation_id: "c", kind: "query", body: "question",
+    wait_for_response: path === "wait",
+  }, { origin: { token: "T" } });
+  const parsed = JSON.parse(result.content[0]!.text);
+  expect(parsed.reply_authorization.in_reply_to).toBe(3);
+  expect(parsed.work_done_guidance).toContain("done=false");
+  expect(handoffToolResult(result, () => {})).toBe(true);
+});
+
 it("a non-empty recovery keeps its handoff authorization and aggregate shape", async () => {
   const recovered = inbound(3);
   const tool = new InterAgentTool({ config, getState: () => "thinking", send: () => {}, replyBasisMode: () => "v1", unreadCount: () => 5,

@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -122,8 +122,14 @@ the template also guarantees the required secret masking.
 - A synthesized envelope uses `agent_id: "server"`, `turn_number: 0`, and
   `owner: {kind: "user", id: "system"}`, matching hard-limit envelopes; set
   `payload.to` per recipient.
-- Candidate destinations are **all other participants** in every conversation
-  of the wrapper. Planned cycles apply the target-pair cap below (Phase 1 has
+- Candidate destinations are the other participants in open conversations.
+  Ordinary disconnects exclude [ended work waits](work.md#ending-waits-on-earlier-conversations)
+  before applying the cap. These conversations generate no corresponding
+  return notice either. Existing losses, previously queued returns, planned
+  targets and bounced senders are unaffected. As with a new conversation,
+  a disconnect claimed between a send's connectivity check and its admission
+  can precede renewed eligibility.
+  Planned cycles apply the target-pair cap below (Phase 1 has
   `max_concurrent_agents = 2`, so this is effectively one recipient per
   conversation).
 - Push to both `wrapper:<recipient>` and `agents:lobby`, the same observation

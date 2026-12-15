@@ -1762,6 +1762,8 @@ export class ServerLink {
         ? { operator_input_modes: options.operatorInputModes }
         : {}),
       ...(options.workControl ? { work_control: options.workControl } : {}),
+      ...(options.workControl && options.interAgentReplyBasis
+        ? { work_done_waits: "v1" } : {}),
       delivery_generation: this.#deliveryGeneration,
       delivery_resync: "skip-v1",
       ...(this.#permissionSync === undefined

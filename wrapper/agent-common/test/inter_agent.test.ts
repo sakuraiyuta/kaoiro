@@ -2775,6 +2775,23 @@ describe("work-control send rejection receipts", () => {
     deliveryStatus: async () => ({ status: "expired" }),
   };
 
+  it.each([
+    [true, undefined, true],
+    [true, false, false],
+    [false, true, false],
+  ] as const)("explains accepted completion=%s with done=%s", async (complete, done, expected) => {
+    const tool = new InterAgentTool({
+      config: configFor("self.agent"), getState: () => "tool_running", send: () => {}, workTools,
+      sendInterAgent: async () => ({ kind: "accepted", stamp: null }),
+    });
+    const result = await tool.invoke({
+      to: "peer.agent", kind: "done", body: "Finish", done,
+      ...(complete ? { work_control: { op: "complete" as const, work_id: "wrk_1" } } : {}),
+    });
+    expect(result.isError).not.toBe(true);
+    expect(result.content[0]!.text.includes("ends waits")).toBe(expected);
+  });
+
   function makeRejectedTool(
     reason: string,
     details?: Record<string, unknown> | ((operationId: string | undefined) => Record<string, unknown>),

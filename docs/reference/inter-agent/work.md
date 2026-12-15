@@ -1,7 +1,7 @@
 ---
 title: Work authority and operations
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-15
 description: Basic work authority, durable receipts, and conversation links.
 ---
 
@@ -84,6 +84,29 @@ reply is `work_outcome_unknown` with `send_not_attempted: true` and
 `details: {work_id, conversation_id}`. Delivery has not started, but the link
 may still commit after the timeout. There is no operation ID or receipt for
 this path; inspect the work's links before retrying.
+
+### Ending waits on earlier conversations
+
+Send `complete` with `done=true` only when no earlier conversation for this
+work still needs a reply. Do not send it concurrently with a new request.
+If the assignee replies immediately with `done=true`, both sides declare that
+those waits have ended. If either side is still waiting, use `done=false`
+explicitly (`kind=done` defaults to true). Completion itself still succeeds
+independently of any reply.
+
+The server applies this rule only when both senders declare
+[`work_done_waits`](../protocol/channels.md), use protected reply bases and
+the assignee's next message answers the director's completion proposal and
+closes that conversation by mutual done. A prior done, an intervening
+record (including an internal notice), a separate completion, or an
+operator close does not qualify.
+
+Only earlier open conversations with the same pair and a link established
+by an admitted work message in the current conversation instance qualify.
+Any record there from the proposal onward keeps or restores ordinary
+disconnect notices. The server keeps the conversations open and omits
+eligible ones from [ordinary disconnect claims](errors.md#server-synthesized-reconnecting--reconnected--disconnected-rules).
+It never infers agreement from durable work status after a restart.
 
 ## Receipts, status and authority
 

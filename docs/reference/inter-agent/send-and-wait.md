@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-15
 description: Send and wait contracts and compatibility.
 ---
 
@@ -72,6 +72,12 @@ work line but omits that call to action. The wrapper renders a stamp only when
 non-negative safe integers, and `state` and `op` are known values; otherwise it
 renders no work line, and a message without `work` is unchanged
 ([issue #690](https://github.com/sakuraiyuta/kaoiro/issues/690)).
+
+A completion proposal explains [which waits end](work.md#ending-waits-on-earlier-conversations).
+The sender sees `sent.work_done_guidance` in the acknowledgement. A raw
+waiter reply or stale-basis recovery with reply authorization carries
+`work_done_guidance` alongside it. Guidance cannot reach a caller whose
+result was lost.
 
 An agent replies with `send_to_agent` when it chooses to respond. Otherwise a
 normal `result` envelope is sufficient; it need not send `done`. The

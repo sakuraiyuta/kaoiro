@@ -454,6 +454,16 @@ describe("ServerLink — join params (phase-27 transition_id, #150)", () => {
     }));
   });
 
+  it("declares work wait semantics only with protected work sends", () => {
+    const options = { personaId: "ao", workControl: "v1" } as const;
+    new ServerLink("ws://x/wrapper", "a.agent", options);
+    expect(mock.lastChannelParams).not.toHaveProperty("work_done_waits");
+    new ServerLink("ws://x/wrapper", "a.agent", {
+      ...options, interAgentReplyBasis: "v1",
+    });
+    expect(mock.lastChannelParams).toHaveProperty("work_done_waits", "v1");
+  });
+
   it("transitionId 未指定なら key ごと省略する", () => {
     new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
 

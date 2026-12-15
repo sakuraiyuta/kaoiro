@@ -558,6 +558,16 @@ export function canAddToCoalescedBatch(
   return true;
 }
 
+const WORK_DONE_GUIDANCE =
+  "Replying done=true to a director's complete + done ends waits on earlier " +
+  "conversations of this work and can stop their disconnect notices. " +
+  "If still waiting, use done=false.";
+
+function proposesWorkCompletion(payload: Partial<InterAgentMessagePayload>): boolean {
+  return payload.meta?.done === true && payload.work?.state === "completed" &&
+    payload.work_control_result?.op === "complete";
+}
+
 /** Zod raw shape of send_to_agent's input — the SSOT the Claude adapter
  *  hands to the SDK's `tool()` helper and from which the JSON Schema for
  *  the codex bridge is derived (z.toJSONSchema). */
@@ -590,7 +600,9 @@ export const SEND_TO_AGENT_INPUT_SHAPE = {
     .boolean()
     .optional()
     .describe(
-      "True when YOU propose ending the conversation. Both sides must set done=true for the conversation to actually end.",
+      "Propose closing this conversation. Both sides must agree. Defaults " +
+      "to true for kind=done. Never send complete + done alongside an " +
+      "unanswered request. " + WORK_DONE_GUIDANCE,
     ),
   propose_next: z
     .string()
@@ -2905,6 +2917,11 @@ export class InterAgentTool {
       conversation_id: conversationId,
       turn_number: sentTurnNumber,
       ...acceptedDeliveryFields(acceptance, workControl?.operation_id),
+      ...(resolvedDone && workControl?.op === "complete" ? {
+        work_done_guidance: WORK_DONE_GUIDANCE +
+          " Check remaining waits before sending anything again. New ordinary " +
+          "traffic on an earlier conversation restores its notifications.",
+      } : {}),
     };
     const withheld = (): InterAgentToolResult => ({ content: [{ type: "text", text: JSON.stringify({ sent: sentAck, reply_withheld: true,
       guidance: "The server accepted this message; do not resend it. This result carries no reply and no reply authorization. If a reply is needed, wait for a later confirmed input." }) }] });
@@ -3128,7 +3145,7 @@ export class InterAgentTool {
     try { ticket = basis > 0 ? this.replyBasis.prepare(origin, cid, peer, basis) : undefined; }
     catch { release(); return accepted?.() ?? this.#localReplyError("reply_authorization_unavailable"); }
     if (basis > 0 && !ticket) { release(); return accepted?.() ?? this.#localReplyError("reply_authorization_unavailable"); }
-    const result = { ...(fields.error ? { isError: true } : {}), content: [{ type: "text" as const, text: JSON.stringify(withReplyAuthorization(fields, ticket?.authorization)) }] };
+    const result = { ...(fields.error ? { isError: true } : {}), content: [{ type: "text" as const, text: JSON.stringify(withReplyAuthorization(fields, ticket?.authorization, envelopes)) }] };
     if (lease) this.#handoffUnreadAdjustment.set(result, envelopes.length);
     const abort = () => { ticket?.discard(); release(); };
     origin.signal?.addEventListener("abort", abort, { once: true });
@@ -3167,7 +3184,7 @@ export class InterAgentTool {
       ...(workGuidance === undefined ? {} : { guidance: workGuidance }) };
     if (acceptance.reason === "stale_reply_basis") {
       const recoveryFields = { ...fields, unread_remaining: Number.MAX_SAFE_INTEGER, more_pending: false };
-      const fit = (envelopes: readonly Envelope[]) => envelopes.length <= 10 && Buffer.byteLength(JSON.stringify(this.#withReplyAdvice({ isError: true, content: [{ type: "text", text: JSON.stringify(withReplyAuthorization({ ...recoveryFields, recovery: envelopes }, { in_reply_to: Number.MAX_SAFE_INTEGER, reply_ticket: "x".repeat(43), expires_in_ms: 300000 })) }] }, true)), "utf8") <= 16384;
+      const fit = (envelopes: readonly Envelope[]) => envelopes.length <= 10 && Buffer.byteLength(JSON.stringify(this.#withReplyAdvice({ isError: true, content: [{ type: "text", text: JSON.stringify(withReplyAuthorization({ ...recoveryFields, recovery: envelopes }, { in_reply_to: Number.MAX_SAFE_INTEGER, reply_ticket: "x".repeat(43), expires_in_ms: 300000 }, envelopes)) }] }, true)), "utf8") <= 16384;
       const lease = this.#options.claimRecovery?.(attempt.cid, attempt.peer, fit, acceptance.details?.expected_peer_turn);
       const unread = Math.max(0, (this.#options.unreadCount?.() ?? 0) - (lease?.envelopes.length ?? 0));
       if (lease?.envelopes.length) return this.#inputResult(attempt.origin, attempt.cid, attempt.peer, { ...fields, unread_remaining: unread, more_pending: unread > 0, recovery: lease.envelopes, ...(lease.foldedEarlier ? { folded_earlier: true } : {}) }, lease.envelopes, lease);
@@ -3427,6 +3444,9 @@ function workStampLines(payload: Partial<InterAgentMessagePayload>, mode: Inboun
   const lines = [
     `(work: work_id=${workId}, state=${state}, revision=${revision}, authority_epoch=${epoch}${op === undefined ? "" : `, op=${op}`})`,
   ];
+  if (mode !== "terminal" && proposesWorkCompletion(payload)) {
+    lines.push(WORK_DONE_GUIDANCE);
+  }
   if (op === "assign" && state === "nominated" && mode !== "terminal") {
     lines.push(
       "This message assigns that work to you. To take it, call send_to_agent with " +
@@ -3551,8 +3571,20 @@ function replyTicketGuidanceText(guidance: ReplyTicketGuidance, basis: number): 
 
 /** The only place a tool result gains `reply_authorization`; the usage sentence
  *  travels with it and never appears without it. */
-function withReplyAuthorization(fields: Record<string, unknown>, authorization: ReplyAuthorization | undefined): Record<string, unknown> {
-  return authorization === undefined ? fields : { ...fields, reply_authorization: authorization, reply_authorization_guidance: REPLY_AUTHORIZATION_USAGE_GUIDANCE };
+function withReplyAuthorization(
+  fields: Record<string, unknown>,
+  authorization: ReplyAuthorization | undefined,
+  envelopes: readonly Envelope[] = [],
+): Record<string, unknown> {
+  if (authorization === undefined) return fields;
+  const completion = envelopes.some(e =>
+    proposesWorkCompletion(e.payload as Partial<InterAgentMessagePayload>));
+  return {
+    ...fields,
+    reply_authorization: authorization,
+    reply_authorization_guidance: REPLY_AUTHORIZATION_USAGE_GUIDANCE,
+    ...(completion ? { work_done_guidance: WORK_DONE_GUIDANCE } : {}),
+  };
 }
 
 function localReplyError(code: string, guidance?: string): InterAgentToolResult {
