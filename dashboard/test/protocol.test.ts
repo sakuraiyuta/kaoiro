@@ -1165,6 +1165,9 @@ describe("interAgentMessageOf (protocol-inter-agent, phase-8)", () => {
     expect(messageDelivery({
       ...base, agent_id: "server", payload: { turn_number: 0 },
     })).toBe("notice");
+    expect(messageDelivery({
+      ...base, agent_id: "server", payload: { turn_number: 1 },
+    })).toMatchObject({ requested: "normal", granted: null });
   });
 
   it.each([
@@ -1192,6 +1195,12 @@ describe("interAgentMessageOf (protocol-inter-agent, phase-8)", () => {
     expect(project({ requested: "future", granted: "normal" }))
       .toEqual(unrecorded(null));
     expect(project([], { delivery_intent: 123 })).toEqual(unrecorded(null));
+    expect(project({ requested: "future", granted: "normal" },
+      { delivery_intent: "early" })).toEqual(unrecorded("early"));
+    expect(project({ requested: "normal", granted: "early" }))
+      .toEqual(unrecorded("normal"));
+    expect(project({ requested: "normal", granted: "yield" }))
+      .toEqual(unrecorded("normal"));
     expect(project({ requested: "early", granted: "yield" }))
       .toEqual(unrecorded("early"));
     expect(project({ requested: "yield", granted: {} }))

@@ -17,7 +17,7 @@ export const deliveryBadge = {
     yield_not_authorized: "Yield not authorized",
     yield_interval: "Yield requests too close together",
     yield_capacity: "Pending yield limit reached",
-    yield_token_unavailable: "Yield token unavailable",
+    yield_token_unavailable: "Requested delivery mode unavailable",
     early_quota: "Pending early limit reached",
     recipient_legacy: "Legacy recipient",
   },
