@@ -36,7 +36,7 @@ it("whoami carries the own window and list_agents renders a peer's window", asyn
   try {
     const work = runGrokCli({
       parseCliArgs: () => ({ configPath: "fixture" }),
-      loadConfig: () => ({ ...config }),
+      loadConfig: () => ({ ...config, initial_prompt: "whoami" }),
       loadWrapperBuildInfo: () => buildInfo,
       createHost: (options) => new GrokHost({ ...options, executable,
         env: { ...(options.env ?? process.env), KAOIRO_TEST_GROK_BILLING: "valid" } }),
@@ -66,15 +66,15 @@ it("whoami carries the own window and list_agents renders a peer's window", asyn
       cwd,
       onHostCreated: (host) => {
         probe = (async () => {
-          await vi.waitFor(() => expect(host.state).toBe("waiting_input"), { timeout: 5_000 });
-          await vi.waitFor(() => expect(host.statusSnapshot()).toHaveProperty("rate_limits.seven_day"));
+          await vi.waitFor(() => expect(envelopes.some(e => e.type === "result"))
+            .toBe(true), { timeout: 5_000 });
           const own = host.statusSnapshot().rate_limits;
-          expect(envelopes.filter((envelope) => envelope.type === "state_change" &&
-            envelope.ext?.rate_limits).at(-1)?.ext.rate_limits).toEqual(own);
+          expect(own).toHaveProperty("seven_day");
+          expect(envelopes.find(e => e.type === "state_change" &&
+            e.state === "waiting_input")?.ext.rate_limits).toEqual(own);
 
-          await host.send("whoami");
           const whoami = JSON.parse(toolText(
-            String(envelopes.filter((envelope) => envelope.type === "result").at(-1)?.payload.text ?? "{}"),
+            String(envelopes.find(e => e.type === "result")?.payload.text ?? "{}"),
           )) as Record<string, unknown>;
           expect(whoami.agent_id).toBe(config.agent_id);
           expect(whoami.rate_limits).toEqual(own);

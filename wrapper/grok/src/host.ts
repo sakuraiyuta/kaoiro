@@ -528,15 +528,20 @@ export class GrokHost implements EngineAdapter {
       this.#starting = true;
       sandboxProfile(config, this.#options.cwd, this.#options.env ?? process.env, this.#platform);
       await this.#inLane(() => this.#replace(this.#ceiling));
-      this.#starting = false;
+      // Shutdown needs the lane to retire the reader while we wait.
+      const generation = this.#current;
+      if (generation) await this.#refreshRateLimits(generation);
       if (!this.#closing) {
-        this.#started = true;
+        if (!generation || generation !== this.#current)
+          throw new Error("grok generation lost during startup");
         this.#state("waiting_input");
-        const generation = this.#current;
-        if (prompt === undefined && generation) void this.#refreshRateLimits(generation);
-        if (prompt !== undefined) void this.send(prompt).catch(() => {});
+        // Input may already be queued. The launch prompt owns the first turn.
+        if (prompt !== undefined)
+          void this.#sendText(prompt, randomUUID(), [], true).catch(() => {});
+        this.#started = true;
         void this.#drain();
       }
+      this.#starting = false;
       await this.closed;
       if (this.#failure) throw this.#failure;
     } catch (error) {
@@ -727,8 +732,9 @@ export class GrokHost implements EngineAdapter {
     if (reading.kind === "reading") {
       const previous = this.#rateLimits?.seven_day;
       this.#rateLimits = reading.value;
-      if (previous?.utilization !== reading.value.seven_day.utilization ||
-          previous?.resets_at !== reading.value.seven_day.resets_at)
+      if (this.#started &&
+          (previous?.utilization !== reading.value.seven_day.utilization ||
+           previous?.resets_at !== reading.value.seven_day.resets_at))
         this.#state(this.state);
     } else if ((reading.kind === "invalid_shape" || reading.kind === "unsupported") && this.#rateLimits) {
       this.#rateLimits = undefined;
@@ -750,6 +756,9 @@ export class GrokHost implements EngineAdapter {
       return Promise.reject(new Error("grok attachments must be staged by the upload intake"));
     const record = Array.isArray(attachments) ? undefined : attachments as StagedRecord | undefined;
     if (record) return this.#sendStaged(text, record, conversations, token);
+    return this.#sendText(text, token, conversations, false);
+  }
+  #sendText(text: string, token: string, conversations: string[], initial: boolean) {
     if (this.#closing) return Promise.reject(new Error("grok host is closed"));
     const size = this.#promptBytes(text, []);
     if (size > PROMPT_BYTE_LIMIT) {
@@ -758,7 +767,7 @@ export class GrokHost implements EngineAdapter {
         { reason: "total_request_over", detail: `bytes=${size} limit=${PROMPT_BYTE_LIMIT}` }));
       return Promise.reject(new Error("grok instruction is over the size limit"));
     }
-    return this.#enqueue({ text, token, conversations });
+    return this.#enqueue({ text, token, conversations }, initial);
   }
   async #sendStaged(text: string, record: StagedRecord, conversations: string[], token: string) {
     let built: BuildResult;
@@ -780,10 +789,11 @@ export class GrokHost implements EngineAdapter {
     }
     return this.#enqueue({ text, token, conversations, parts: built.parts, record });
   }
-  #enqueue(fields: Omit<Turn, "resolve" | "reject">): Promise<void> {
+  #enqueue(fields: Omit<Turn, "resolve" | "reject">, initial = false): Promise<void> {
     const promise = new Promise<void>((resolve, reject) => {
       const turn: Turn = { ...fields, resolve, reject };
-      this.#queue.push(turn);
+      if (initial) this.#queue.unshift(turn);
+      else this.#queue.push(turn);
       // Only #drain removes the turn from the queue; a drop settles it here.
       if (turn.record) turn.record.onDrop = () => {
         resolve();

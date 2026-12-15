@@ -738,9 +738,17 @@ products can consume the same weekly pool. A value of `1.0` means the included
 allowance is used; extra or on-demand credits may still allow execution, so
 the omitted `status` remains unknown.
 
-After the initial state publication, a fresh or restored session reads once
-when it has no initial prompt. A supplied initial prompt skips that read and
-uses turn finalization instead. Every successful, failed or cancelled turn
+Each wrapper launch, including a reset or resume, attempts one account read
+after session setup and before the first `waiting_input`. The read uses no
+model turn. It can add up to 20 seconds after the separate 30-second session
+setup deadline and can delay the first opportunity to send an instruction.
+Permission synchronization and history replay can publish earlier states.
+The first `waiting_input` carries the weekly window if available. A failed
+or timed-out read lets startup continue without it.
+
+The launch prompt runs before input queued during startup. Its first turn
+can read the same window through `whoami` if the generation is unchanged.
+Every successful, failed or cancelled turn
 requests a refresh without delaying turn dispatch. A permission replacement
 retires the old reading while a turn is queued; that turn's finalization
 supplies the replacement generation's first refresh. There is no idle polling.

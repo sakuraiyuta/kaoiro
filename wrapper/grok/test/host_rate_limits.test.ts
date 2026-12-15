@@ -28,21 +28,31 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function start(prompt?: string, mode = "valid", configOverride: Partial<WrapperConfig> = {}) {
+function launch(prompt?: string, mode = "valid",
+  configOverride: Partial<WrapperConfig> = {}, resume = false) {
   const dir = mkdtempSync(join(tmpdir(), "kaoiro-momo660-grok-rates-"));
   scratch.push(dir);
   const events = join(dir, "events.jsonl");
   const envelopes: Envelope[] = [];
+  const onTurnEnd = vi.fn();
   const host = new GrokHost({
     config: { ...config, ...configOverride }, cwd: dir, personaPrompt: "fixture", send: (envelope) => envelopes.push(envelope),
     decidePermission: async () => ({ allow: false }), executable,
+    onTurnEnd, ...(resume ? { resumeSessionId: "fixture-session" } : {}),
     env: { ...process.env, KAOIRO_TEST_GROK_EVENTS: events, KAOIRO_TEST_GROK_BILLING: mode },
   });
   hosts.push(host);
   const run = host.run(prompt);
   void run.catch(() => {});
-  await vi.waitFor(() => expect(host.state).toBe("waiting_input"), { timeout: 5_000 });
-  return { host, envelopes, events };
+  return { host, envelopes, events, run, onTurnEnd };
+}
+
+async function start(prompt?: string, mode = "valid",
+  configOverride: Partial<WrapperConfig> = {}, resume = false) {
+  const fixture = launch(prompt, mode, configOverride, resume);
+  await vi.waitFor(() => expect(fixture.host.state).toBe("waiting_input"),
+    { timeout: 5_000 });
+  return fixture;
 }
 
 function eventRows(path: string): { event: string }[] {
@@ -60,44 +70,101 @@ function observeReadResults(): Promise<GrokRateLimitRead>[] {
   return results;
 }
 
-it("publishes one allowlisted snapshot on idle startup and shares it with whoami", async () => {
-  const { host, envelopes, events } = await start();
-  await vi.waitFor(() => expect(host.statusSnapshot()).toHaveProperty("rate_limits.seven_day"));
+it.each([false, true])("publishes one idle snapshot (resume=%s)", async resume => {
+  const { host, envelopes, events } = await start(undefined, "valid", {}, resume);
   const reading = host.statusSnapshot().rate_limits;
-  const state = envelopes.filter((envelope) => envelope.type === "state_change" &&
-    envelope.ext?.rate_limits).at(-1);
-  expect(state?.ext.rate_limits).toEqual(reading);
+  const states = envelopes.filter(e => e.type === "state_change");
+  expect(states.map(e => e.state)).toEqual(["waiting_input"]);
+  expect(states[0]?.ext.rate_limits).toEqual(reading);
   expect(reading).toEqual({ seven_day: { utilization: 0.125, resets_at: 4_102_358_400 } });
   expect(JSON.stringify(envelopes)).not.toContain("PRIVATE_BILLING_FIELD");
   expect(JSON.stringify(envelopes)).not.toContain("amount");
-  expect(eventRows(events).filter(({ event }) => event === "_x.ai/billing")).toHaveLength(1);
+  expect(startupEvents(events)).toEqual([
+    resume ? "session/resume" : "session/new", "_x.ai/billing",
+  ]);
 
   await host.send("chunks");
   expect(eventRows(events).filter(({ event }) => event === "_x.ai/billing")).toHaveLength(1);
   expect(host.statusSnapshot().rate_limits).toEqual(reading);
 });
 
-it("skips the startup request for an initial prompt and reads after turn finalization", async () => {
-  const { host, events } = await start("chunks");
-  await vi.waitFor(() => expect(eventRows(events).some(({ event }) => event === "_x.ai/billing")).toBe(true));
-  const rows = eventRows(events).map(({ event }) => event);
-  expect(rows.filter((event) => event === "_x.ai/billing")).toHaveLength(1);
-  expect(rows.indexOf("session/prompt")).toBeLessThan(rows.indexOf("_x.ai/billing"));
-  await vi.waitFor(() => expect(host.statusSnapshot()).toHaveProperty("rate_limits.seven_day"));
+function startupEvents(path: string) {
+  return eventRows(path).map(row => row.event).filter(name => [
+    "session/new", "session/resume", "_x.ai/billing", "session/prompt",
+  ].includes(name));
+}
+
+it.each([false, true])("reads before the first prompt (resume=%s)", async resume => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const read = GrokRateLimitReader.prototype.read;
+  vi.spyOn(GrokRateLimitReader.prototype, "read")
+    .mockImplementationOnce(async function (this: GrokRateLimitReader) {
+      const response = await read.call(this);
+      await held;
+      return response;
+    });
+  const { host, envelopes, events } = launch("chunks", "valid", {}, resume);
+  const setup = resume ? "session/resume" : "session/new";
+  await vi.waitFor(() => expect(startupEvents(events))
+    .toEqual([setup, "_x.ai/billing"]), { timeout: 5_000 });
+  const queued = Promise.all([host.send("second"), host.send("third")]);
+  void queued.catch(() => {});
+  expect(envelopes.some(e => e.type === "state_change")).toBe(false);
+  release();
+  await queued;
+  expect(startupEvents(events)).toEqual([
+    setup, "_x.ai/billing", "session/prompt", "session/prompt", "session/prompt",
+  ]);
+  const first = envelopes.find(e => e.type === "state_change");
+  expect(first?.state).toBe("waiting_input");
+  expect(first?.ext.rate_limits).toHaveProperty("seven_day");
+  expect(envelopes.filter(e => e.type === "log" && e.payload.kind === "user")
+    .map(e => e.payload.text)).toEqual(["chunks", "second", "third"]);
 });
 
-it("omits unsupported and malformed readings without affecting host readiness", async () => {
-  const unsupported = await start(undefined, "unsupported");
-  expect(unsupported.host.state).toBe("waiting_input");
-  await vi.waitFor(() => expect(eventRows(unsupported.events)
-    .some(({ event }) => event === "_x.ai/billing")).toBe(true));
-  expect(unsupported.host.statusExtSnapshot()).not.toHaveProperty("rate_limits");
+it.each(["unsupported", "malformed", "auth", "transport"])(
+  "starts without a snapshot after %s", async mode => {
+    const { host, events, envelopes } = await start(undefined, mode);
+    expect(startupEvents(events)).toEqual(["session/new", "_x.ai/billing"]);
+    expect(host.statusExtSnapshot()).not.toHaveProperty("rate_limits");
+    const states = envelopes.filter(e => e.type === "state_change");
+    expect(states.map(e => e.state)).toEqual(["waiting_input"]);
+    expect(states[0]?.ext).not.toHaveProperty("rate_limits");
+  },
+);
 
-  const malformed = await start(undefined, "malformed");
-  expect(malformed.host.state).toBe("waiting_input");
-  await vi.waitFor(() => expect(eventRows(malformed.events)
-    .some(({ event }) => event === "_x.ai/billing")).toBe(true));
-  expect(malformed.host.statusExtSnapshot()).not.toHaveProperty("rate_limits");
+it("dispatches after the default billing deadline", async () => {
+  const reads = observeReadResults();
+  const { host, events, envelopes } = launch("chunks", "hang");
+  await vi.waitFor(() => expect(envelopes.some(e => e.type === "result"))
+    .toBe(true), { timeout: 30_000 });
+  await expect(reads[0]).resolves.toEqual({ kind: "timeout" });
+  expect(startupEvents(events)).toEqual([
+    "session/new", "_x.ai/billing", "session/prompt",
+  ]);
+  expect(host.state).toBe("waiting_input");
+  expect(host.statusExtSnapshot()).not.toHaveProperty("rate_limits");
+}, 35_000);
+
+it.each(["close", "exit"])("stops during the read on %s", async stop => {
+  const { host, run, events, envelopes, onTurnEnd } = launch("chunks", "hang");
+  await vi.waitFor(() => expect(startupEvents(events))
+    .toEqual(["session/new", "_x.ai/billing"]), { timeout: 5_000 });
+  const queued = expect(host.send("queued")).rejects.toThrow("host is closed");
+  if (stop === "close") {
+    host.close();
+    await run;
+  } else {
+    const pid = host.processId;
+    expect(pid).toBeGreaterThan(1);
+    process.kill(pid!, "SIGTERM");
+    await expect(run).rejects.toThrow(/unexpectedly/);
+  }
+  await queued;
+  expect(onTurnEnd).toHaveBeenCalledTimes(1);
+  expect(startupEvents(events)).not.toContain("session/prompt");
+  expect(envelopes.some(e => e.state === "waiting_input")).toBe(false);
 });
 
 it.each([
@@ -167,11 +234,13 @@ it("does not let a retired generation overwrite its successor's snapshot", async
   } };
   vi.spyOn(GrokRateLimitReader.prototype, "read").mockImplementation(() => {
     reads += 1;
-    if (reads === 1) return new Promise((resolve) => { resolveOld = resolve; });
+    if (reads === 1) return Promise.resolve({ kind: "transport_error" });
+    if (reads === 2) return new Promise((resolve) => { resolveOld = resolve; });
     return Promise.resolve(current);
   });
   const { host } = await start(undefined, "valid", { sandbox: "danger-full-access", network_access: true });
-  await vi.waitFor(() => expect(reads).toBe(1));
+  await host.send("chunks");
+  await vi.waitFor(() => expect(reads).toBe(2));
   host.setPermissionSyncSupported(true);
   await host.setPermission({ revision: 1, requested: { sandbox: "workspace-write", network_access: true } });
   await host.send("chunks");

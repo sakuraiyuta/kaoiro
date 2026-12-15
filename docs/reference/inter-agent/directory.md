@@ -473,6 +473,9 @@ value peers read through `list_agents`.
   check `resets_at`. These windows count toward the cap of eight, after the
   canonical windows. See
   [rate-limit windows](../engines/claude-events.md#rate-limit-windows-and-per-model-weekly-meters).
+- Grok attempts one [weekly account read](../engines/grok-acp.md#account-rate-limits)
+  before the first `waiting_input`, even with a launch prompt. A failed read
+  leaves the window absent.
 - Muse reports the subscription's weekly allowance from the official no-turn
   CLI read. See [Muse weekly allowance](../engines/muse-acp.md#weekly-allowance).
 - Antigravity reports an observed individual quota exhaustion in the canonical
