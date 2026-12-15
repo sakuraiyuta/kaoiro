@@ -96,6 +96,7 @@
     noteIfNewestError,
     applyProjectionEpoch,
     recomputeLatestError,
+    RESTART_UNCONFIRMED,
     applyTaskEnvelope,
     purgeTasksForAgent,
     computeActiveTaskCountByAgent,
@@ -280,6 +281,56 @@
   let nowTimer: ReturnType<typeof setInterval> | undefined;
   // agent_id of the agent shown full-screen, or null for the grid.
   let selected = $state<string | null>(null);
+
+  // Restart requests of the open detail view (issue #176), by agent: those
+  // awaiting a reply, and those whose reply never came. Kept here because a
+  // rejoin empties `agents` and remounts AgentDetail. Closing the view ends
+  // both, and `restartView` drops the results that arrive after that.
+  let restartPending = $state<ReadonlySet<string>>(new Set());
+  let restartUnconfirmed = $state<ReadonlySet<string>>(new Set());
+  let restartView = 0;
+  $effect(() => {
+    if (selected !== null) return;
+    restartView += 1;
+    restartPending = new Set();
+    restartUnconfirmed = new Set();
+  });
+
+  function withAgent(
+    ids: ReadonlySet<string>,
+    agentId: string,
+    present: boolean,
+  ): ReadonlySet<string> {
+    const next = new Set(ids);
+    if (present) next.add(agentId);
+    else next.delete(agentId);
+    return next;
+  }
+
+  /** Rejects on a refusal and when nothing was sent. A missing reply is not
+   *  a failure, so it resolves and is recorded in restartUnconfirmed. */
+  async function restartAgent(agentId: string): Promise<void> {
+    if (connection === null || restartPending.has(agentId)) return;
+    const view = restartView;
+    restartPending = withAgent(restartPending, agentId, true);
+    try {
+      await connection.restart(agentId);
+      if (view === restartView) {
+        restartUnconfirmed = withAgent(restartUnconfirmed, agentId, false);
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== RESTART_UNCONFIRMED) {
+        throw error;
+      }
+      if (view === restartView) {
+        restartUnconfirmed = withAgent(restartUnconfirmed, agentId, true);
+      }
+    } finally {
+      if (view === restartView) {
+        restartPending = withAgent(restartPending, agentId, false);
+      }
+    }
+  }
   // issue #287: opening an agent's detail is the ack for its sticky error
   // badge (unackedErrorKey above) — every `selected` write path (there are
   // several; see the assignments below) funnels through this one effect
@@ -2473,6 +2524,9 @@
             }
           }}
           onRename={isOperator && connection ? connection.renameAgent : undefined}
+          onRestart={isOperator && status === "connected" ? restartAgent : undefined}
+          restartPending={restartPending.has(selectedEnvelope.agent_id)}
+          restartUnconfirmed={restartUnconfirmed.has(selectedEnvelope.agent_id)}
           onOpenSessionLifecycle={isOperator && connection ? (id) => (sessionLifecycleAgentId = id) : undefined}
           onOpenPersonaDetail={isOperator ? (id) => (personaDetailId = id) : undefined}
           onSetPermission={isOperator && connection

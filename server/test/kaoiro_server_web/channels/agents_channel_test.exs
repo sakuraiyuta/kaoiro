@@ -6467,6 +6467,33 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       end
     end
 
+    # issue #176: the dashboard hides the control, the server decides.
+    test "restart of a live agent is relayed for operator and admin, never for a viewer" do
+      for {role, n} <- Enum.with_index([:viewer, :operator, :admin]) do
+        host_id = "lab-pc-restart-role-#{n}"
+        agent_id = host_id <> ".a"
+        register_host(host_id)
+        put_agent(agent_id)
+        @endpoint.subscribe("runner:" <> host_id)
+
+        ref =
+          push(join_as(role), "restart", %{
+            "version" => "0",
+            "host_id" => host_id,
+            "agent_id" => agent_id
+          })
+
+        if role == :viewer do
+          assert_reply ref, :error, %{reason: "forbidden"}
+          refute_broadcast "restart", %{"agent_id" => ^agent_id}
+          refute PlannedDisconnects.active?(agent_id)
+        else
+          assert_reply ref, :ok
+          assert_broadcast "restart", %{"agent_id" => ^agent_id}
+        end
+      end
+    end
+
     test "host_id 欠落は missing_host_id" do
       socket = join_as(:operator)
 

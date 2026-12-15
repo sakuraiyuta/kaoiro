@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-15
 related: [protocol, architecture]
 ---
 
@@ -174,9 +174,7 @@ Dashboard pushes also all carry `version` through the single `pushVersioned` fun
 (issue #208 onward). Runners warn on mismatch, including omission, and accept
 best-effort (ADR-0015).
 
-`restart` still lacks a dashboard push producer, but implementation will use the funnel above
-and therefore stamp `version` automatically. See
-"[Version inventory](versioning.md#version-inventory-issue-208)" for coverage.
+See "[Version inventory](versioning.md#version-inventory-issue-208)" for coverage.
 
 **Safety** (spawn is effectively remote code execution): accepting spawn / resume /
 resume_session / stop / restart is **operator-only**. Runner T3 verifies that the resume
@@ -201,6 +199,36 @@ rejects a spawn race with `spawn_result.reason = already_running`. A wrapper joi
 `agent_id` that already has a live owner is also explicitly rejected, making accidental
 double starts visible instead of silently applying last-write-wins ([ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md) D5).
 
+### Operator restart of one agent
+
+The dashboard sends `restart` from an agent's detail view, after a confirmation
+([#176](https://github.com/sakuraiyuta/kaoiro/issues/176)). It cycles that
+agent's wrapper, not the runner. Unlike a session reset it is accepted while the
+agent is busy. The relaunch uses the runner's stored launch settings, so a model
+or effort changed during the session can return to its earlier value.
+
+The server reserves the planned downtime and broadcasts to the runner **before**
+it replies:
+
+| Result at the client | Meaning |
+|---|---|
+| `ok` | Relayed. Not proof of a restart: the agent going offline and coming back shows that |
+| Error reason | Refused; nothing was relayed |
+| No reply | Unknown. The request may have been relayed, so a client must not report a refusal or resend by itself |
+
+A client must also not push while its channel is not joined: Phoenix buffers
+the push and sends it after the rejoin.
+
+The route does not recover every agent:
+
+- When the runner is offline, or does not supervise the agent, nothing restarts
+  although the reply is `ok`. Peer messages to a live agent are refused with
+  `peer_reconnecting` until the planned window ends, at most 60 seconds.
+- A wrapper that does not exit on SIGTERM stays up, because restart
+  [does not escalate](launch-contract.md).
+- A runner that refuses the restart keeps the running wrapper and reports
+  `spawn_result` with a reason.
+
 ### Client → server launch control (#22, [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md))
 
 Launch-UI requests from the dashboard operator are relayed by the server to
@@ -216,7 +244,7 @@ version inventory below is normative for all routes.
 |---|---|---|
 | client → server | `spawn` | `{ host_id, persona, cwd, name?, initial_prompt?, resume_session_id?, engine?, model?, effort?, permission_mode?, sandbox?, network_access?, approval?, room_id? }`. **Operator-only**. LaunchDialog values are passed through to runner after validation. `permission_mode` applies to Claude launches, including the omitted-engine default. The server drops invalid Claude mode values and refuses a mode key for other bundled engines with `unsupported_permission_switch` before persisting or broadcasting the spawn. External launches use their own field validator. `persona` is an ID resolved against the host declaration. `room_id` is the exception: it is consumed by the server and **never reaches the runner** ([ADR-0073](../../adr/0073-initial-room-at-launch.md)). An absent `room_id`, or one naming the lobby, touches no room store; a present but unusable value is `invalid_payload`; an unknown room is `unknown_room`, checked before anything is recorded. The membership is saved before the runner is told, so the wrapper's first registration never reads the lobby. The ok reply therefore carries `{ agent_id, room_id }`, `room_id` being a plain string (`"lobby"` when none was named) rather than the `{ id, name }` wire room — a name would mean reading the store on a lobby launch. A server without this support answers no `room_id`, which is how a client detects that its choice was dropped; the bundled dashboard does not compare it, since it always runs its server's version. The server allocates `agent_id` and issues the per-agent token (plan A, D3/D4; [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md)); runner supplies `server_url` from config. Optional `name` overrides the per-instance display name (agent_id/persona.id unchanged, at most 64 grapheme clusters and 256 UTF-8 bytes, with no control characters). `resume_session_id` selects resume and seeds cwd in SessionPointers. For an Antigravity fresh spawn, an entirely absent `approval` key is forwarded absent and resolves to the runner/wrapper `on-request` launch default; an explicit `null` or an invalid value is rejected as `invalid_approval` before broadcast. `engine` must be advertised by the host ([ADR-0032](../../adr/0032-codex-adapter.md) F1, [ADR-0032](../../adr/0032-codex-adapter.md) F1, [phase-14-codex-adapter](../../plans/phase-14-codex-adapter.md)). |
 | client → server | `launch_defaults` | `{ version }`. **Operator-only** request for LaunchDialog's per-persona previous effort ([issue #88](https://github.com/sakuraiyuta/kaoiro/issues/88)); it is computed synchronously by the server and never relayed to runner. ADR-0015 still requires the version stamp, with mismatch/absence warned and accepted best-effort. Reply status is Phoenix `ok`, body `{ defaults: { "<persona_id>": "<effort>" } }`. The server joins AgentDirectory and SessionPointers at read time; for each persona choose the highest `effort_revision`, the sole candidate, or one common value, and omit conflicting preferences. Invalid entries are dropped fail-closed; LaunchDialog falls back silently to `default_effort`. |
-| client → server | `stop` / `restart` | `{ version, host_id, agent_id }`. **Operator-only**. Verify exact host binding and reject mismatches as `agent_not_owned`; stop comes from the dashboard end button and derives host_id from agent_id. A future restart producer will use `pushVersioned` and receive the stamp automatically (issue #208). |
+| client → server | `stop` / `restart` | `{ version, host_id, agent_id }`. **Operator-only**. Verify exact host binding and reject mismatches as `agent_not_owned`; both come from the dashboard, which derives host_id from agent_id. See [Operator restart of one agent](#operator-restart-of-one-agent) for what the `restart` reply means. |
 | client → server | `restore` | `{ agent_id }`. **Operator-only**. Re-spawn a disconnected agent with the same ID and resume pointer (ADR-0014). Missing pointer/cwd returns `no_session`; a live agent returns `not_disconnected`. |
 | client → server | `resume_session` | `{ agent_id, session_id }`. **Operator-only**. Select a resume target while retaining agent_id/cwd (ADR-0014 resume-swap). Live agents use runner `switch_session` (kill → relaunch); disconnected agents use `spawn`. Session IDs match `[A-Za-z0-9-]{1,128}`; missing/invalid values return `missing_session_id` / `invalid_session_id`, and missing cwd returns `no_session`. |
 | client → server | `enumerate_sessions` | `{ version, host_id, cwd }` or `{ version, host_id, agent_id }`. **Operator-only** request for resume candidates. The server fills cwd from SessionPointers when omitted; neither field returns `invalid_cwd`, and a pointer without cwd returns `no_session`. |

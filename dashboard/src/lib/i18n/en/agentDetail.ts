@@ -176,6 +176,21 @@ export const agentDetail = {
   resumeSwap: "Resume from another session…",
   resumeMenuAria: "Session choices",
   resumeNoCandidates: "No session in this cwd can be resumed.",
+  restartTitle: "End the agent (wrapper) and start it again",
+  restarting: "Requesting restart…",
+  restart: "Restart agent",
+  restartConfirm: ({ name, state }) =>
+    `Restart "${name}" (currently ${state})?\n` +
+    `Work in progress and queued instructions are lost. The session is resumed if it can be. ` +
+    `Model and effort may return to their earlier values.`,
+  restartRepeatWarning:
+    "An earlier restart request got no reply and may have run. Continuing can restart the agent a second time.",
+  restartUnconfirmed:
+    "No reply from the server. The restart may already have been requested. Check the agent's state before trying again; another restart can interrupt it again",
+  restartNotConnected: ({ name }) =>
+    `Restart of "${name}" was not requested: the dashboard is not connected to the server. Try again after it reconnects`,
+  restartRefused: ({ name, reason }) =>
+    `Restart of "${name}" was refused (${reason})`,
   terminateTitle: "Terminate the agent (wrapper)",
   terminating: "Terminating…",
   terminate: "Terminate agent",

@@ -39,6 +39,7 @@
     hostIdFromAgentId,
     INSTRUCTION_NOT_CONNECTED,
     INSTRUCTION_UNCONFIRMED,
+    RESTART_NOT_CONNECTED,
     interAgentMessageOf,
     logOf,
     lookupTable,
@@ -107,6 +108,9 @@
     onClose,
     onSelectAgent,
     onRename,
+    onRestart,
+    restartPending = false,
+    restartUnconfirmed = false,
     onOpenPersonaDetail,
     onSetPermission,
   }: {
@@ -183,6 +187,15 @@
      *  That structurally removes the stale-closure class of bug a test
      *  could only catch after the fact. */
     onRename?: ((agentId: string, name: string) => Promise<void>) | undefined;
+    /** Restarts this agent's wrapper (issue #176). Undefined hides the
+     *  button: App.svelte passes it to a connected operator only. Rejects on
+     *  a refusal and when nothing was sent; a missing reply arrives as
+     *  `restartUnconfirmed` instead. */
+    onRestart?: ((agentId: string) => Promise<void>) | undefined;
+    /** A restart request for this agent awaits its reply. */
+    restartPending?: boolean;
+    /** An earlier restart request got no reply and may have run. */
+    restartUnconfirmed?: boolean;
     onOpenSessionLifecycle?: ((agentId: string) => void) | undefined;
     /** Opens the persona pack detail modal (issue #232) for this agent's
      *  persona; pass undefined to disable the portrait's click affordance
@@ -3362,6 +3375,38 @@
     });
   }
 
+  // Restart the wrapper (issue #176). Always confirmed, also when idle: it
+  // ends the process and queued instructions are not replayed.
+  function restartAgent(): void {
+    const restart = onRestart;
+    if (!restart || restartPending) return;
+    const agentId = envelope.agent_id;
+    const target = name;
+    const question = msg().agentDetail.restartConfirm({
+      name: target,
+      state: expressionFor(envelope.state).label,
+    });
+    const ok = window.confirm(
+      restartUnconfirmed
+        ? `${msg().agentDetail.restartRepeatWarning}\n\n${question}`
+        : question,
+    );
+    if (!ok) return;
+    void run(async () => {
+      try {
+        await restart(agentId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "error";
+        // Named after the agent: the operator may have switched meanwhile.
+        throw new Error(
+          reason === RESTART_NOT_CONNECTED
+            ? msg().agentDetail.restartNotConnected({ name: target })
+            : msg().agentDetail.restartRefused({ name: target, reason }),
+        );
+      }
+    });
+  }
+
   // Restore a disconnected agent (#22, ADR-0014「復帰」): re-spawn the same
   // agent_id with resume from the server's session pointer. Non-destructive,
   // so no confirm.
@@ -4251,6 +4296,22 @@
         </div>
       {/if}
 
+      {#if onRestart && canStop}
+        <button
+          type="button"
+          class="restart"
+          disabled={restartPending}
+          title={msg().agentDetail.restartTitle}
+          onclick={restartAgent}
+        >
+          {restartPending ? msg().agentDetail.restarting : msg().agentDetail.restart}
+        </button>
+      {/if}
+      {#if restartUnconfirmed}
+        <!-- Not in the composer notice: that line is cleared by the state
+             change a restart causes. Shown without the button as well. -->
+        <p class="restart-unconfirmed" role="status">{msg().agentDetail.restartUnconfirmed}</p>
+      {/if}
       {#if connection && canStop}
         <!-- Terminate the wrapper (#22): left-pane bottom. Warns first when
              the agent is mid-work (stopAgent). -->
@@ -5161,6 +5222,37 @@
     color: var(--fg-dim);
     cursor: not-allowed;
     opacity: 0.7;
+  }
+
+  /* Restart the wrapper (issue #176): above terminate, in the warning tone —
+     it loses work in progress but the agent comes back. */
+  .restart {
+    margin-top: 0.5rem;
+    width: 100%;
+    padding: 0.45rem 0.5rem;
+    border: 1px solid var(--c-waiting_permission);
+    border-radius: 0.35rem;
+    background: color-mix(in srgb, var(--c-waiting_permission) 14%, var(--bg-card));
+    color: var(--c-waiting_permission);
+    font: inherit;
+    font-size: var(--fs-body-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .restart:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-waiting_permission) 24%, var(--bg-card));
+  }
+
+  .restart:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .restart-unconfirmed {
+    margin: 0.35rem 0 0;
+    color: var(--c-waiting_permission);
+    font-size: var(--fs-body-sm);
   }
 
   /* Terminate the wrapper (#22): full-width danger button at the pane bottom,

@@ -3066,6 +3066,14 @@ export interface KaoiroConnection {
    * derived from the agent_id (hostIdFromAgentId). A no-op for an agent no
    * runner owns. Rejects like sendInstruction (forbidden / timeout). */
   stop: (agentId: string) => Promise<void>;
+  /** Restarts the running wrapper (issue #176): the runner that owns the
+   * agent ends its process and launches it again, resuming the session when
+   * it can. Resolves when the server has relayed the request, which does not
+   * prove a restart. Rejects with RESTART_NOT_CONNECTED when nothing was
+   * pushed, with RESTART_UNCONFIRMED when the pushed request got no reply in
+   * time (it may have been relayed), and otherwise with the reason of the
+   * server's refusal (forbidden / agent_busy / agent_not_owned). */
+  restart: (agentId: string) => Promise<void>;
   /** Restores a disconnected agent (#22, ADR-0014「復帰」): the server
    * re-spawns the SAME agent_id with resume from its recorded session
    * pointer, so the agent comes back with its face / mood / conversation.
@@ -4361,6 +4369,13 @@ export const INSTRUCTION_NOT_CONNECTED = "not_connected";
 /** `sendInstruction` rejects with this when the instruction was pushed but no
  *  reply arrived in time: the server may still have relayed it. */
 export const INSTRUCTION_UNCONFIRMED = "instruction_unconfirmed";
+/** `restart` rejects with this when the channel is not joined: the request
+ *  was not pushed at all. */
+export const RESTART_NOT_CONNECTED = "restart_not_connected";
+/** `restart` rejects with this when the request was pushed but no reply
+ *  arrived in time: the server relays before it replies, so the restart may
+ *  already be under way. */
+export const RESTART_UNCONFIRMED = "restart_unconfirmed";
 
 /** Resolves with the server's ok payload for requests that read a reply body.
  *  Callers that need only an acknowledgement use {@link pushAsync}. */
@@ -5467,6 +5482,19 @@ export function connectKaoiro(
         host_id: hostIdFromAgentId(agentId),
         agent_id: agentId,
       }),
+    restart: (agentId) => {
+      // Phoenix would buffer the push and send it after a rejoin: a restart
+      // the operator was told did not happen must not run later.
+      if (!socket.isConnected() || channel.state !== "joined") {
+        return Promise.reject(new Error(RESTART_NOT_CONNECTED));
+      }
+      return pushAsync(
+        channel,
+        "restart",
+        { host_id: hostIdFromAgentId(agentId), agent_id: agentId },
+        RESTART_UNCONFIRMED,
+      );
+    },
     restore: (agentId) =>
       pushAsync(channel, "restore", { agent_id: agentId }),
     resumeSession: (agentId, sessionId) =>

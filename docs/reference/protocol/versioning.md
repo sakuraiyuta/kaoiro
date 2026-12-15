@@ -1,7 +1,7 @@
 ---
 title: Protocol versioning policy
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 description: The flat outer-version stamping policy and the staged completion inventory for every wrapper/server/client/runner route.
 ---
 
@@ -41,10 +41,9 @@ original claim is warned before normalization.
 
 | Status | Message |
 |---|---|
-| Stamped | `instruction` / `permission_decision` / `question_response` / `interrupt` / `set_model` / `set_effort` / `refresh_models` / `refresh_engine_catalog` / `set_permission_mode` / `set_permission` / `status_line_history` / `set_status_line_retention` / `rename_agent` / `clear_history` / `delete_agent` / `stop` / `restore` / `resume_session` / `session_reset` / `spawn` / `launch_defaults` / `enumerate_sessions` / `attach_open` / `attach_close` |
+| Stamped | `instruction` / `permission_decision` / `question_response` / `interrupt` / `set_model` / `set_effort` / `refresh_models` / `refresh_engine_catalog` / `set_permission_mode` / `set_permission` / `status_line_history` / `set_status_line_retention` / `rename_agent` / `clear_history` / `delete_agent` / `stop` / `restart` / `restore` / `resume_session` / `session_reset` / `spawn` / `launch_defaults` / `enumerate_sessions` / `attach_open` / `attach_close` |
 | ADR-0063 phase 1, v0 contract | `work_control` (operator-only) |
 | Permanent carve-out | `attach_chunk` (below) |
-| Producer not implemented | `restart` (no dashboard push call; implementation will use `pushVersioned` and stamp automatically) |
 
 Dashboard stamps through the single `pushVersioned` send point (`dashboard/src/lib/protocol.ts`)
 rather than call-site discipline, eliminating the structural opportunity for the above error.

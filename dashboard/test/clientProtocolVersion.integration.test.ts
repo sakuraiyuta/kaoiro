@@ -283,6 +283,7 @@ const PUSH_CASES: ReadonlyArray<{
     fire: (c) => c.deleteAgent(AGENT_ID),
   },
   { method: "stop", event: "stop", fire: (c) => c.stop(AGENT_ID) },
+  { method: "restart", event: "restart", fire: (c) => c.restart(AGENT_ID) },
   { method: "restore", event: "restore", fire: (c) => c.restore(AGENT_ID) },
   {
     method: "resumeSession",

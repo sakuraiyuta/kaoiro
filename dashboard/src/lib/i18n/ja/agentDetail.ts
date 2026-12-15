@@ -170,6 +170,21 @@ export const agentDetail = {
   resumeSwap: "別のセッションから再開…",
   resumeMenuAria: "セッション候補",
   resumeNoCandidates: "この cwd に再開可能なセッションはありません。",
+  restartTitle: "エージェント(wrapper)を終了して起動し直す",
+  restarting: "再起動を依頼中…",
+  restart: "エージェントを再起動",
+  restartConfirm: (p: { name: string; state: string }) =>
+    `「${p.name}」(現在: ${p.state})を再起動しますか?\n` +
+    `進行中の作業と待機中の指示は失われます。セッションは、できる場合は再開します。` +
+    `モデルと effort は以前の値に戻ることがあります。`,
+  restartRepeatWarning:
+    "前の再起動の依頼には返事がなく、すでに実行された可能性があります。続けると、もう一度再起動することがあります。",
+  restartUnconfirmed:
+    "サーバから返事がありません。再起動はすでに依頼された可能性があります。もう一度試す前に、エージェントの状態を確かめてください。再度の再起動で、作業がまた中断されることがあります",
+  restartNotConnected: (p: { name: string }) =>
+    `サーバにつながっていないため、「${p.name}」の再起動は依頼していません。再接続してからやり直してください`,
+  restartRefused: (p: { name: string; reason: string }) =>
+    `「${p.name}」の再起動は拒否されました (${p.reason})`,
   terminateTitle: "エージェント(wrapper)を終了する",
   terminating: "終了中…",
   terminate: "エージェントを終了",
