@@ -699,7 +699,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
              |> Map.delete("action_marker_ids")
              |> Map.put("delivery_intent", intent)
              |> wrapper_relay_payload(),
-           :ok <- check_relay_size(relayed) do
+           :ok <- check_relay_size(relayed),
+           :ok <- require_instruction_recipient(agent_id) do
         if :ok ==
              KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed) do
           clear_relayed_markers(agent_id, payload, relayed)
@@ -4188,6 +4189,21 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # the one disqualifying value, not an allow-list of the rest.
   defp require_agent_connected(%{"state" => "disconnected"}), do: {:error, :agent_unavailable}
   defp require_agent_connected(_envelope), do: :ok
+
+  # A broadcast succeeds with no subscriber, so an instruction to an agent
+  # that is down, or about to be cycled, would be acknowledged and lost
+  # (issue #1593). The state is read first: a transition that begins after
+  # that read is still caught by the intent check. A missing row means the
+  # agent was deleted after `fetch_agent_id/1`.
+  defp require_instruction_recipient(agent_id) do
+    case AgentStates.get_envelope(agent_id) do
+      %{"state" => state} when state != "disconnected" ->
+        if PlannedDisconnects.active?(agent_id), do: {:error, :agent_unavailable}, else: :ok
+
+      _ ->
+        {:error, :agent_unavailable}
+    end
+  end
 
   # `set_permission`'s "current metadata readiness" + "capability" checks,
   # combined (protocol.md distinguishes them for validation ORDER, not

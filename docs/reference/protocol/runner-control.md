@@ -222,8 +222,9 @@ the push and sends it after the rejoin.
 The route does not recover every agent:
 
 - When the runner is offline, or does not supervise the agent, nothing restarts
-  although the reply is `ok`. Peer messages to a live agent are refused with
-  `peer_reconnecting` until the planned window ends, at most 60 seconds.
+  although the reply is `ok`. Until the planned window ends, at most 60 seconds,
+  the server refuses messages to the live agent: from peers with
+  `peer_reconnecting`, from the operator with `agent_unavailable`.
 - A wrapper that does not exit on SIGTERM stays up, because restart
   [does not escalate](launch-contract.md).
 - When the runner refuses before it stops the wrapper (recovery prohibited or

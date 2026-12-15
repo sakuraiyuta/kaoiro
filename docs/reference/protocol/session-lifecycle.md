@@ -1,7 +1,7 @@
 ---
 title: Session lifecycle contract
 status: accepted
-last_updated: 2026-09-27
+last_updated: 2026-12-16
 description: Planned wrapper disconnect/reconnect cycles, session visibility semantics, resume/restore, and identity fields.
 ---
 
@@ -45,6 +45,11 @@ the message was not accepted, no close notice will arrive for this attempt, and 
 resent later with the same `conversation_id`. The common wrapper layer maps only admitted
 `peer_reconnecting` to structured `peer_error.code=reconnecting` and waits for `reconnected`
 without escalating; delivery gaps outside the planned window are issue #257.
+
+An operator `instruction` to an active planned target is refused with
+`agent_unavailable` in either phase; a pending session reset answers
+`session_reset_pending` instead. It registers no target and gets no close notice
+([recipient check](channels.md#instruction-recipient)).
 
 Planned terminals mark and deliver only the bounded target union and never claim ordinary
 targets later. Ordinary claims for unexpected disconnect retain the 50-conversation cap;

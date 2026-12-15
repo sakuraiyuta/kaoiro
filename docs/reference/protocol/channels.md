@@ -59,7 +59,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | client → server | `attach_open` | `{ agent_id, upload_id, filename, mime, size, chunks }` announces an attachment. Operator-only; upload IDs are client-assigned and relayed to the wrapper, with unknown agents rejected. See the file-upload wire section. |
 | client → server | `attach_chunk` | Binary V2 frame `<u32 upload_id_len><upload_id utf8><u32 chunk_index><chunk_bytes>`, relayed opaquely to the wrapper. This is the permanent `version` carve-out because no JSON object exists. |
 | client → server | `attach_close` | `{ agent_id, upload_id }` completes one upload (optional chunk-complete acknowledgement). Operator-only; wrapper validates MIME, size, count, and TTL. |
-| client → server | `instruction` | `{ agent_id, text, attachment_ids? }` is relayed without interpretation. The wrapper renders completed uploads as SDK content blocks and rejects unknown agents or invalid attachments ([attachment wire contract](attachments.md), [ADR-0025](../../adr/0025-file-upload-wire-and-wrapper-rendering.md)). |
+| client → server | `instruction` | `{ agent_id, text, attachment_ids? }` is relayed without interpretation to a live agent; a known agent that is disconnected or in a planned wrapper cycle is refused with `agent_unavailable` ([reply contract](#instruction-recipient)). The wrapper renders completed uploads as SDK content blocks and rejects unknown agents or invalid attachments ([attachment wire contract](attachments.md), [ADR-0025](../../adr/0025-file-upload-wire-and-wrapper-rendering.md)). |
 | client → server | `permission_decision` | `{ agent_id, request_id, allow, message? }`, operator-only relay matched to the pending permission. |
 | client → server | `question_response` | `{ agent_id, request_id, answers, cancelled? }`, operator-only relay matched to AskUserQuestion; `cancelled` denies and answers use option labels ([ADR-0027](../../adr/0027-askuserquestion-envelope.md)). |
 | client → server | `interrupt` | `{ agent_id }` requests an operator-only turn interrupt. Relay is fire-and-forget; SDK returns an error result and the wrapper drops pending upload bytes, emitting `attach_rejected{reason="interrupted"}` ([ADR-0025](../../adr/0025-file-upload-wire-and-wrapper-rendering.md)). |
@@ -334,9 +334,27 @@ reset requirements and intent syntax are checked first, followed by server
 role, agent existence and text fields. The server resolves the intent, strips
 client downgrade metadata and adds the version before checking the final
 relayed payload's size. Error precedence can therefore differ from checking
-the original payload first. C2 must use policy-write replies and authoritative
+the original payload first. The recipient check below comes last.
+C2 must use policy-write replies and authoritative
 policy events/snapshots for policy state; an instruction reply neither applies
 nor acknowledges a delivery-policy revision.
+
+<a id="instruction-recipient"></a>
+The server refuses an `instruction` it cannot hand to a lasting wrapper
+([issue #1593](https://github.com/sakuraiyuta/kaoiro/issues/1593)). Nothing is
+relayed or queued and no action marker is cleared, so the client may send it
+again once the agent reports a live state:
+
+| Recipient | Reply |
+|---|---|
+| Unknown ID, including a new agent before its first envelope | `unknown_agent` |
+| Session reset pending | `session_reset_pending`, also when a row below applies |
+| Known, with a [planned wrapper cycle](session-lifecycle.md#planned-wrapper-cycle-issue-256) in progress | `agent_unavailable` |
+| Known and `disconnected`, until the joined wrapper sends its first state | `agent_unavailable` |
+
+`ok` means relayed, not executed: a disconnect right after the check, or one the
+server has not observed, can still lose the instruction. A refused instruction
+starts the same two-second reset cooldown as an accepted one.
 
 Fresh spawn optionally accepts `delivery_policy: "on" | "off"`, consumed by
 the server before runner broadcast. The seed precedence is explicit choice,

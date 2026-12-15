@@ -216,12 +216,20 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     assert rows(id) == []
   end
 
-  test "a disconnected peer keeps its marker even if its chat relay replies ok" do
+  test "a disconnected peer refuses chat and keeps its marker" do
     {id, a} = wrapper()
     operator = client(:operator)
     assert_reply raise_marker(a, "restore me"), :ok, %{"id" => mark}
     disconnect(a)
-    assert_reply say(operator, id, %{"action_marker_ids" => [mark]}), :ok
+
+    assert_reply say(operator, id, %{"action_marker_ids" => [mark]}), :error, %{
+      reason: "agent_unavailable"
+    }
+
+    assert [%{"id" => ^mark}] = rows(id)
+    # The refusal stops before the store, whose own guard still covers a
+    # disconnect that lands between the relay and the clear.
+    assert :ok = AgentStates.clear_action_markers(id, [mark])
     assert [%{"id" => ^mark}] = rows(id)
     assert_reply push(operator, "delete_agent", %{"version" => "0", "agent_id" => id}), :ok
     assert rows(id) == []
