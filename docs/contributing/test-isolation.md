@@ -2,7 +2,7 @@
 title: Test isolation
 description: What a test may not reach on the host, how the shared isolation guard enforces it, and how to add a suite or an opt-in native probe.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-16
 related: [runner-development]
 ---
 
@@ -140,7 +140,10 @@ That runner also executes the deploy tests in lane `rest`; there is no separate
 `server-deploy` job. The lanes do not wait for the checker, so their results
 arrive even when the observation fails, and each lane fails on its own setup.
 
-The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. The lanes are declared in `check.mjs`: lane `recovery-property` runs `server/deploy/test/recovery-property.test.mjs`, lane `recovery-property-2` runs `server/deploy/test/recovery-property-2.test.mjs`, lane `pre-gate-real` runs `scripts/test/pre-gate-real.test.mjs`, and lane `rest` runs every other canonical entry, so a new entry runs there with no edit. `checkRepository` requires every canonical entry to run in exactly one lane. The exception table is validated against all canonical entries before a lane is selected; each lane applies only its own exceptions. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions. The real pre-gate entry must report all six cases as real passing tests; retaining its obsolete exception fails with `stale exception`, and losing activation fails with `no real test ran`.
+The Node runner uses the canonical entries, runs them serially from the repository root and requires each file to report a real, non-skipped, non-todo test. The lanes are declared in `check.mjs`: lane `recovery-property` runs `server/deploy/test/recovery-property.test.mjs`, lane `recovery-property-2` runs `server/deploy/test/recovery-property-2.test.mjs`, lane `pre-gate-real` runs `scripts/test/pre-gate-real.test.mjs`, and lane `rest` runs every other canonical entry, so a new entry runs there with no edit. `checkRepository` requires every canonical entry to run in exactly one lane. The exception table is validated against all canonical entries before a lane is selected; each lane applies only its own exceptions. It sets `KAOIRO_PREGATE_REAL=1` in the child environment, even when the caller omits it or sets `0` and does not add or change `NODE_OPTIONS`. Exceptions are exact entries with an issue and reason in `scripts/test-isolation/node-ci-exceptions.mjs`; their failures and missing events still fail the job, and a real test makes an exception stale. CI checks the issue number's shape, not whether it is open or relevant; reviewers must check that. There are currently no exceptions.
+The real pre-gate entry must report six gate cases and one cleanup case
+as real passing tests. Retaining its obsolete exception fails with
+`stale exception`, and losing activation fails with `no real test ran`.
 
 The separate `python-tests` job installs the runner's unpinned
 `python3-pil` package on `ubuntu-24.04`, then runs every

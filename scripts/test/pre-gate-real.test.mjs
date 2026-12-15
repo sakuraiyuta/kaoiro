@@ -6,6 +6,7 @@ import "./fixtures/test-isolation.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,27 +16,79 @@ import { fileURLToPath } from "node:url";
 const sourceRoot = fileURLToPath(new URL("../..", import.meta.url));
 const skip = process.env.KAOIRO_PREGATE_REAL === "1" ? false : "set KAOIRO_PREGATE_REAL=1 (slow; run in the remote test slot)";
 const work = mkdtempSync(join(tmpdir(), "kaoiro-pregate-real-"));
+let active, stopping = false;
+const cleanup = installCleanup(work, process, () => {
+  stopping = true;
+  return active;
+});
 after(cleanup);
 
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8" }).trim();
 const digest = (text) => createHash("sha256").update(text).digest("hex");
-let active, stopping = false, cleanupPromise;
-function cleanup() {
-  return cleanupPromise ??= (async () => {
-    stopping = true;
-    if (active) {
-      const child = active;
-      assert.ok(Number.isSafeInteger(child.pid) && child.pid > 1);
-      try { process.kill(-child.pid, "SIGKILL"); }
-      catch (error) { if (error.code !== "ESRCH") throw error; }
-      await child.closed;
-    }
-    rmSync(work, { recursive: true, force: true });
-  })();
+function installCleanup(dir, runtime, stop) {
+  let pending;
+  function cleanup() {
+    return pending ??= (async () => {
+      const child = stop();
+      // Failed spawn has no group to signal or wait for.
+      if (child && child.pid !== undefined) {
+        assert.ok(Number.isSafeInteger(child.pid) && child.pid > 1);
+        try { runtime.kill(-child.pid, "SIGKILL"); }
+        catch (error) { if (error.code !== "ESRCH") throw error; }
+        await child.closed;
+      }
+      rmSync(dir, { recursive: true, force: true });
+    })();
+  }
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    runtime.once(signal, () => cleanup().then(() => runtime.exit(code), err => {
+      console.error(err);
+      runtime.exit(1);
+    }));
+  }
+  return cleanup;
 }
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-  process.once(signal, () => { cleanup().then(() => process.exit(code), error => { console.error(error); process.exit(1); }); });
-}
+
+test("single signal during failed spawn", { skip }, async () => {
+  function fixture(pid) {
+    const dir = mkdtempSync(join(work, "signal-"));
+    const sent = [];
+    const runtime = new EventEmitter();
+    runtime.kill = (...args) => sent.push(args);
+    const close = Promise.withResolvers();
+    const exit = Promise.withResolvers();
+    runtime.exit = exit.resolve;
+    const child = { pid, closed: close.promise };
+    const clean = installCleanup(dir, runtime, () => child);
+    return { dir, sent, runtime, close, exit, clean };
+  }
+
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    const { dir, sent, runtime, exit } = fixture(undefined);
+    const timer = setTimeout(() => exit.reject(Error("cleanup hung")), 2000);
+    try {
+      runtime.emit(signal);
+      assert.equal(await exit.promise, code);
+      assert.deepEqual(sent, []);
+      assert.equal(existsSync(dir), false);
+      assert.ok(existsSync(work));
+    } finally { clearTimeout(timer); }
+  }
+  for (const pid of [0, 1, -2, 2.5, NaN]) {
+    const { clean, sent, close } = fixture(pid);
+    close.resolve();
+    await assert.rejects(clean(), assert.AssertionError);
+    assert.deepEqual(sent, []);
+  }
+  const { clean, sent, dir, close } = fixture(42);
+  const pending = clean();
+  assert.equal(clean(), pending);
+  assert.deepEqual(sent, [[-42, "SIGKILL"]]);
+  assert.ok(existsSync(dir));
+  close.resolve();
+  await pending;
+  assert.equal(existsSync(dir), false);
+});
 
 const root = join(work, "base");
 const bin = join(work, "bin");

@@ -2,7 +2,7 @@
 title: CI before landing on develop
 description: Run and record CI on the exact candidate before a director lands it on develop.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-16
 ---
 
 # CI before landing on develop
@@ -77,7 +77,8 @@ skipped in `wrapper (rest)`. The union of the two lanes equals the local set
 only under the conditions in
 [adding an engine](adding-an-engine.md#workspace-build-and-release).
 
-The real pre-gate entry has no exception and must run six cases. Its shared
+The real pre-gate entry has no exception and must run six gate cases
+and one cleanup case. Its shared
 runtime copies Node because a symlink resolves outside the owned bin, and its
 single-signal teardown removes the owned clones and gate scratch (see
 [fixture lifecycle](pre-gate.md#real-suite-fixture-lifecycle)). For changes to

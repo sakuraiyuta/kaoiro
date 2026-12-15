@@ -2,7 +2,7 @@
 title: Pre-gate — a fast environment check before a full suite
 description: What scripts/pre-gate checks (pinned toolchain, offline frozen install, clean builds, a CI-like pnpm layout), how to run a suite through it, and how to read the run record.
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-16
 related: [runner-development]
 ---
 
@@ -116,11 +116,13 @@ code is never changed by recording.
   checks in turn and requires the matching scenario to go red.
 - `KAOIRO_PREGATE_REAL=1 node --test scripts/test/pre-gate-real.test.mjs`
   commits a defect into a scratch clone of the real repository and runs that
-  clone's gate on the new SHA. The canonical Node runner (CI job `test-isolation-node`, lane `pre-gate-real`) enables all six cases under the isolation guard. Direct developer invocation remains opt-in.
+  clone's gate on the new SHA. The canonical Node runner (CI job
+  `test-isolation-node`, lane `pre-gate-real`) enables six gate cases and one
+  cleanup case under the isolation guard. Direct invocation remains opt-in.
 
 ## Real-suite fixture lifecycle
 
-All six cases use the same owned runtime: a byte-identical copy of the current
+The six gate cases share an owned runtime: a byte-identical copy of the current
 Node executable and a launcher forwarding to the real pinned pnpm. Node must be
 copied: `process.execPath` resolves a symlink back to the original directory,
 so the fixed child PATH would miss the owned bin. P reaches the suite with this
@@ -130,7 +132,9 @@ after successful builds. The fixture does not fabricate install/build results.
 The test owns a base clone, mutation clones and gate TMPDIR beneath one temporary
 root, including Git worktree metadata. It asynchronously spawns each gate in
 its own process group. Normal teardown and a single SIGINT/SIGTERM stop any
-active owned gate group, await its close, then remove the root. Signals target
+active owned gate group, await its close, then remove the root. When spawn
+fails without a PID, cleanup removes the root without signalling or waiting.
+The cleanup case injects signals through a fake process. Signals target
 only the group captured from a successful spawn; no host process discovery is
 used. Signal acceptance observes the real N1 CI-build and checks paths/processes
 from an external probe after cancellation, including cancellation of `node --test`.
