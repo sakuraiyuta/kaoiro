@@ -1,9 +1,17 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { checkMcpConfig, MCP_CONFIG_PATH, readMcpConfig } from "../src/mcp_config_check.js";
 import { createTestHost, type TestHost } from "./acp_fake.js";
@@ -34,6 +42,29 @@ function home(text?: string): string {
 
 const check = (text: string) => checkMcpConfig({ text }, "kaoiro");
 const unreadable = { kind: "unreadable", reason: expect.any(String) };
+
+function assertFifoReadReturns(homeDir: string): void {
+  const source = readFileSync(new URL("../src/mcp_config_check.ts", import.meta.url), "utf8");
+  const module = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const output = execFileSync(process.execPath, ["--input-type=module", "-", homeDir], {
+    encoding: "utf8",
+    input: [
+      module,
+      'const result = readMcpConfig(process.argv[2], "kaoiro");',
+      "process.stdout.write(JSON.stringify(result));",
+    ].join("\n"),
+    killSignal: "SIGKILL",
+    timeout: 3_000,
+  });
+  expect(output).toBe(
+    '{"kind":"unreadable","reason":"not a regular file"}',
+  );
+}
 
 describe("checkMcpConfig (stage 2, 2.4)", () => {
   it.each([
@@ -100,6 +131,7 @@ describe("readMcpConfig", () => {
     const dir = home();
     mkdirSync(dirname(join(dir, MCP_CONFIG_PATH)), { recursive: true });
     execFileSync("mkfifo", [join(dir, MCP_CONFIG_PATH)]);
+    assertFifoReadReturns(dir);
     expect(readMcpConfig(dir, "kaoiro")).toEqual({ kind: "unreadable", reason: "not a regular file" });
   });
 
@@ -179,6 +211,7 @@ describe("the start check through the host", () => {
     const dir = home();
     mkdirSync(dirname(join(dir, MCP_CONFIG_PATH)), { recursive: true });
     execFileSync("mkfifo", [join(dir, MCP_CONFIG_PATH)]);
+    assertFifoReadReturns(dir);
     const r = setup(dir);
     await r.input("t1");
     expect(r.test.agys).toHaveLength(1);
