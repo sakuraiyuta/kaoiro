@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 ---
 
 # Release notes
@@ -73,6 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.15.1](v2026.12.15.1.md) | 2026-12-15 | v2026.12.13.1 | Codex 0.177.4 (native change), Claude Code 2.1.347, a manual runner unit update for memory pressure, input-bound Antigravity replies, peer return notices and optional room controls. |
 | [v2026.12.13.1](v2026.12.13.1.md) | 2026-12-13 | v2026.12.11.1 | Codex CLI and SDK 0.177.3 with GPT-6.3-Astra, a Codex native change that migrates the Codex home forward only; the Codex launch catalog comes from the account's `model/list`; agents list and close their own conversations and take held input into the current turn; the runner waits for its wrappers when it stops; Claude per-model weekly meters in the dashboard. |
 | [v2026.12.11.1](v2026.12.11.1.md) | 2026-12-11 | v2026.12.09.2 | Codex, Grok and OpenCode peers show their running direct child subagents in the task ring; Phoenix 1.8.18 security update; the server deploy CLI no longer reads v1 environment observations saved by older deploy tools. |
 | [v2026.12.09.2](v2026.12.09.2.md) | 2026-12-10 | v2026.12.09.1 | The runner and the wrappers take behaviour settings only from `runner.config.json` or a launch file and ignore the 18 retired variables, including `KAOIRO_RUNNER_SERVER_URL`; the server refuses a wrapper join without delivery negotiation; the dashboard merges history per pane as sent. |
