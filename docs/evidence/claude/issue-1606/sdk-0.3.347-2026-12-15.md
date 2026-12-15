@@ -105,9 +105,10 @@ SDK `query` only recorded frames.
   classifier, peer text is a user line on both versions. kaoiro does not
   change its input attributes in this bump.
 - Compact/resume fixture: CI on 0.3.347 failed with
-  `compact before Monitor barrier` in three runs (`native text` and
-  `legacy two` in one, `legacy root` in both attempts of another); an isolated
-  container passed 45 of 45 cases on each pin three times. The fixture asked
+  `compact before Monitor barrier` in two runs and three attempts (`native
+  text` and `legacy two` in one run, `legacy root` in both attempts of the
+  other); an isolated container ran the 15 cases in each of three repetitions
+  per pin and all passed (45 per pin). The fixture asked
   for compaction before the Monitor command had connected; compaction during a
   Monitor still starting was never a measured case. `3401fcca` waits for the
   real `/task` connection before the fixture emits `request_compact`; deadlines
@@ -119,9 +120,17 @@ SDK `query` only recorded frames.
 ## E1 to E4
 
 Run on `91905c14` in an isolated, networkless container with a read-only
-checkout (Node v22.23.3, uid 1001). Harness hashes unchanged: `probe.mjs`
-`a7ca9892…`, `seam.mjs` `bbf78270…`, `checker.mjs` `da799010…`, `judge.mjs`
-`919e0ef3…`. Native `2.1.347 (Claude Code)`, sha256 `4e4eea99…94fb9`.
+checkout (Node v22.23.3, uid 1001). Harness hashes, unchanged (SHA-256):
+
+| File | SHA-256 |
+|---|---|
+| `probe.mjs` | `a7ca9892470987e44c49c69680f9d518fd13594cfa33fb5fde2ee9ed983e6969` |
+| `seam.mjs` | `bbf7827080ff04116423b8789b374a719d353ff309a75dcffb6fd671ce4d7c54` |
+| `checker.mjs` | `da79901013d581bcd85c2d56140684467835e21f321ff4aadf09a7ff589de1d8` |
+| `judge.mjs` | `919e0ef3d863b0179d60cce22c9b0592ab709458147bf71335a33d386ee42807` |
+
+Native `2.1.347 (Claude Code)`, sha256
+`4e4eea994ca6eb684ac161b897e1871aa286d900b57cd7a0a813c96cdc394fb9`.
 `PASS 55, FAIL 0`; `ALL NEGATIVE CONTROLS BIT`.
 
 ## Checks
