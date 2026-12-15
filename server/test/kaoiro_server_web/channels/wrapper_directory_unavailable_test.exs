@@ -1,11 +1,12 @@
 defmodule KaoiroServerWeb.WrapperDirectoryUnavailableTest do
   use KaoiroServerWeb.ChannelCase, async: false
 
-  alias KaoiroServer.{AgentActivity, AgentDirectory}
+  alias KaoiroServer.{AgentActivity, AgentDirectory, TaskStates}
 
   for {label, store, payload} <- [
         {"self", AgentDirectory, %{"scope" => "self"}},
-        {"ordinary", AgentActivity, %{}}
+        {"ordinary", AgentActivity, %{}},
+        {"task", TaskStates, %{}}
       ] do
     @store store
     @payload payload
