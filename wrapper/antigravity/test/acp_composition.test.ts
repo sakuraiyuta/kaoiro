@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
-import { KAOIRO_TOOL_NAMES_LINE, runAntigravityCli } from "../src/cli.js";
+import { KAOIRO_TOOL_NAMES_LINE, runAntigravityCli, toolDeadlineLine } from "../src/cli.js";
 import { AntigravityHost } from "../src/host.js";
 import { writeFakeAgy } from "./fake_agy_executable.js";
 
@@ -232,15 +232,23 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.results()[0]?.is_error).not.toBe(true);
   });
 
-  it("appends the line naming kaoiro's tools to the persona prompt of a new session", async () => {
+  // The deadline comes from the resolved setting the watchdog is given:
+  // the default when the config has none, else the configured value.
+  it.each([
+    ["the default", {}, 600_000],
+    ["a configured", { antigravity_tool_timeout_ms: 4_321 }, 4_321],
+  ] as const)("appends kaoiro's tool names and %s tool deadline to the persona prompt of a new session", async (_label, overrides, toolTimeoutMs) => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-meta-"));
     const log = join(root, "new.jsonl");
     try {
-      const item = await start({}, { FAKE_AGY_NEW_LOG: log });
+      const item = await start(overrides, { FAKE_AGY_NEW_LOG: log });
       item.options.onInstruction("ECHO hi");
       await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
       const meta = JSON.parse(readFileSync(log, "utf8").trim()) as { antigravity: { systemPrompt: { append: string } } };
-      expect(meta.antigravity.systemPrompt.append).toBe(`persona\n\n${KAOIRO_TOOL_NAMES_LINE}`);
+      expect(meta.antigravity.systemPrompt.append).toBe(
+        `persona\n\n${KAOIRO_TOOL_NAMES_LINE}\n\n${toolDeadlineLine(toolTimeoutMs)}`,
+      );
+      expect(meta.antigravity.systemPrompt.append).toContain(` ${toolTimeoutMs} ms,`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

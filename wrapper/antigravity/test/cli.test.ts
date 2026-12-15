@@ -422,3 +422,13 @@ describe("the persona prompt line for kaoiro's tool names", () => {
     expect(withKaoiroToolNames("")).toBe(KAOIRO_TOOL_NAMES_LINE);
   });
 });
+
+describe("the persona prompt line for the per-tool deadline (issue #1595)", () => {
+  it.each([1_000, 600_000, 2_147_483_647])("states %i ms as plain digits", async (toolTimeoutMs) => {
+    const { toolDeadlineLine } = await import("../src/cli.js");
+    const line = toolDeadlineLine(toolTimeoutMs);
+    expect(line).toContain(`limits each tool call to ${toolTimeoutMs} ms,`);
+    expect(line).toContain("`tool_timeout`");
+    expect(line).not.toMatch(/\n/);
+  });
+});

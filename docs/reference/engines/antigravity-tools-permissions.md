@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 related: [protocol, antigravity-adapter]
 ---
 
@@ -387,7 +387,10 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   `tool_timeout` lifecycle record (step index in order of first sight and
   tool name only), then stops the input through the `watchdog` route. The
   turn ends with `error_detail: tool_timeout`, and an inter-agent sender
-  gets `peer_error.code = "timeout"`.
+  gets `peer_error.code = "timeout"`. A new session is told this deadline
+  in its appended instructions
+  ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection));
+  the watchdog remains the enforcement.
 - **Inactivity.** With no progress (activity or control updates in the
   window) for the inactivity timeout (default 30 min), the
   watchdog stops the input the same way. After the watchdog's cancel,

@@ -109,6 +109,21 @@ export function withKaoiroToolNames(personaPrompt: string): string {
   return personaPrompt === "" ? KAOIRO_TOOL_NAMES_LINE : `${personaPrompt}\n\n${KAOIRO_TOOL_NAMES_LINE}`;
 }
 
+/** The model is otherwise never told the per-tool deadline and starts waits
+ *  that reach it (issue #1595). Guidance only: the turn watchdog enforces it.
+ *  It is sent with `session/new` only, so a resumed session keeps the value
+ *  it was created with. */
+export function toolDeadlineLine(toolTimeoutMs: number): string {
+  return (
+    `kaoiro limits each tool call to ${toolTimeoutMs} ms, counted from the call's start until it completes. ` +
+    "Output does not extend the limit, and a command moved to the background can keep its call open while it runs. " +
+    "When a call reaches the limit, kaoiro cancels the turn with the error `tool_timeout`. " +
+    "Do not start a command or a wait that can run that long, such as watching a CI run, waiting for a free slot, " +
+    "or a polling loop. Check the state once; if the work is not finished, report its identifier and who should " +
+    "resume it, then end your turn."
+  );
+}
+
 export async function runAntigravityCli(
   dependencies: AntigravityCliDependencies = {},
   argv: string[] = process.argv.slice(2),
@@ -506,7 +521,8 @@ export async function runAntigravityCli(
   const timer = setTimeout(() => rejectPersona(new Error("timed out waiting for persona_prompt")), PERSONA_PROMPT_TIMEOUT_MS);
   let appendSystemPrompt: string;
   try {
-    appendSystemPrompt = withKaoiroToolNames(await personaPrompt);
+    appendSystemPrompt =
+      `${withKaoiroToolNames(await personaPrompt)}\n\n${toolDeadlineLine(turnWatchdogSettings.toolTimeoutMs)}`;
   } finally {
     clearTimeout(timer);
   }

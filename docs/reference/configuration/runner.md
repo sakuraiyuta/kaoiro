@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 ---
 
 # Runner configuration
@@ -263,7 +263,12 @@ to the operator also wait without a deadline until answered, cancelled or
 closed.
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
-step. `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key
+step. A new Antigravity session is told the value when it is created. After a
+change and a runner restart the watchdog uses the new value at once, but a
+resumed session still states the value it was created with until the agent
+starts a new session, for example a new agent or a session reset with mode
+`new` ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection)).
+`antigravity.epoch_idle_ms` is obsolete: the runner still checks the key
 (1000..2147483647) and relays it, but the Antigravity wrapper ignores it, because no `agy` process outlives its prompt
 ([ADR-0078](../../adr/0078-antigravity-over-acp.md)). `server_url` and `log_phoenix_heartbeats` are acted on
 by the runner itself and are never relayed to a wrapper.

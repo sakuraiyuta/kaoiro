@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-15
 related: [protocol, antigravity-adapter]
 ---
 
@@ -59,7 +59,9 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
   3. check `agy`'s hook list and refuse the start on a mismatch
      ([hook list](antigravity-tools-permissions.md#hooks-and-the-hook-list));
   4. spawn; `initialize`; then `session/new` with the cwd, the kaoiro MCP
-     server and the persona as `_meta.antigravity.systemPrompt.append`, or
+     server and the persona prompt with the wrapper's own lines
+     ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection))
+     as `_meta.antigravity.systemPrompt.append`, or
      `session/resume` with the session ID, the cwd and the MCP server;
   5. apply the model and level ([models](#models-effort-usage-rate-limits)),
      then the cell's mode with `session/set_mode` (none for

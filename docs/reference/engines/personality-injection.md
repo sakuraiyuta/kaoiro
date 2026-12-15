@@ -2,7 +2,7 @@
 title: Personality-prompt injection by engine
 description: How the wrapper passes the server-delivered personality prompt into each engine (Claude Code SDK options / Codex app-server thread parameters / Antigravity and Grok ACP `session/new` metadata), unmodified.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-15
 related: [protocol]
 ---
 
@@ -34,7 +34,10 @@ thread start/resume parameters. Codex has no concept equivalent to a preset.
 See the [app-server session contract](codex-app-server-session.md).
 
 **Antigravity**: Pass the same string as `_meta.antigravity.systemPrompt.append`
-on the ACP `session/new` request (`wrapper/antigravity/src/generation.ts`).
+on the ACP `session/new` request (`wrapper/antigravity/src/generation.ts`),
+followed by the wrapper's own lines: how to call kaoiro's tools and the
+per-tool deadline
+([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection)).
 `session/resume` does not resend it; a resumed session keeps the prompt it was
 created with. The per-agent customization directory carries only the hook
 registration, not persona text.
@@ -57,8 +60,8 @@ file in OpenCode's native `instructions` configuration. See the
   not discard `preset` and replace it with a hand-built string. Codex uses
   `developerInstructions`.
 - MUST: Antigravity and Grok receive the prompt unmodified in the
-  `session/new` metadata, and no file in the Antigravity customization
-  directory carries persona text.
+  `session/new` metadata (Antigravity's wrapper lines follow it), and no file
+  in the Antigravity customization directory carries persona text.
 
 ## See Also
 

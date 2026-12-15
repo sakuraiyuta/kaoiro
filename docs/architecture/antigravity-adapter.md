@@ -2,7 +2,7 @@
 title: Antigravity adapter
 description: Why kaoiro drives the Antigravity CLI over ACP and how the adapter owns its process and persona boundary.
 status: provisional
-last_updated: 2026-12-08
+last_updated: 2026-12-15
 related: [protocol, plugin-model, claude-events, codex-app-server-events]
 ---
 
@@ -78,8 +78,17 @@ not rewrite the persona prompt. Persona packs stay engine-independent
 (ADR-0032 F3). One line saying how to call kaoiro's tools is appended to
 it: through `call_mcp_tool` with ServerName `kaoiro`, or as
 `mcp_kaoiro_<name>` where that tool is absent, since `agy` 1.5.26 shows only
-the first form and 1.5.25 only the second. Each generation's customization
-tree holds only the Stop hook registration.
+the first form and 1.5.25 only the second. A second line states the
+per-tool deadline, the resolved `antigravity.tool_timeout_ms` in
+milliseconds, and asks the model to check a long-running state once and hand
+off unfinished work instead of waiting until the deadline
+([issue #1595](https://github.com/sakuraiyuta/kaoiro/issues/1595)). It is
+guidance; the turn watchdog enforces the deadline
+([absolute tool deadline](../reference/engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)).
+Like the persona prompt, both lines are sent with `session/new` only: a
+resumed session keeps the value it was created with, and a changed value
+reaches the next new session. Each generation's customization tree holds only
+the Stop hook registration.
 
 ## See Also
 
