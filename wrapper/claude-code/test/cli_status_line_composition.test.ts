@@ -60,6 +60,8 @@ async function compose(
   let allowed: string[] | undefined;
   let sdk!: ReturnType<typeof buildKaoiroMcpServer>;
 
+  // Each simulated CLI runs in this test process and adds a SIGINT handler.
+  const signals = process.listeners("SIGINT");
   await runClaudeCli({
     parseCliArgs: () => ({ configPath: "test" }),
     loadConfig: () => ({
@@ -82,6 +84,10 @@ async function compose(
       sdk = buildKaoiroMcpServer(actualInterAgent, claudeOnly, resolveOrigin);
       return sdk;
     },
+  }).finally(() => {
+    for (const listener of process.listeners("SIGINT")) {
+      if (!signals.includes(listener)) process.off("SIGINT", listener);
+    }
   });
   return {
     descriptors, setStatusLine, readStatusLine, wired, exposed, extras,
