@@ -1239,7 +1239,7 @@ function directoryEntryFrom(value: unknown, ownId: string): DirectoryEntry | nul
   const permission = directoryPermissionFrom(v.permission);
   if (permission !== undefined) entry.permission = permission;
   if (typeof v.network_access === "boolean") entry.network_access = v.network_access;
-  if (v.self === true && v.agent_id === ownId) entry.self = true;
+  if (v["self"] === true && v.agent_id === ownId) entry["self"] = true;
   return entry;
 }
 
