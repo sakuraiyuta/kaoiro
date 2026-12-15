@@ -1,0 +1,18 @@
+{
+  "version": "0.177.4",
+  "native_version": "codex-cli 0.177.4",
+  "native_sha256": "3a06dba71debee8e224a2456767df20081b94478eae5341af05a8ba5f132885f",
+  "fixture_sha256": "3e73e31ca6ac234a921e2029c4d940383d36ec4b83968c1a5a8641047fd30d45",
+  "initialize": {
+    "userAgent": "codex_pin_capture/0.177.4 (Linux Mint 22.3.0; x86_64) unknown (codex_pin_capture; 1)",
+    "codexHome": "<scratch>/home",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "capture_command": "node <approval-capture-script>",
+  "captured_at": "2026-12-15T04:48:22.426Z",
+  "auth_method": "local provider; no credentials",
+  "experimental_api": true,
+  "outside_file_absent": true,
+  "provider_requests": 2
+}
