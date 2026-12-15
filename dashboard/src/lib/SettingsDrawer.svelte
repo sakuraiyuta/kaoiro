@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Client-side settings drawer (#85): notification sound on/off + volume.
-  // Slides in from the right; every change writes straight to localStorage
-  // via updateSettings() (no separate save step, the value set is small).
-  import { settings, updateSettings } from "./settings.svelte";
+  import {
+    agentTurnEnds, setAgentTurnEnds, settings, updateSettings,
+  } from "./settings.svelte";
+  import { formatAgentLabel } from "./protocol";
   import {
     isConversationAlreadyClosedError,
     visibleConversationSummaries,
@@ -65,6 +65,11 @@
      *  here without the drawer holding its own copy. */
     statusLineSettings?: StatusLineSettings | null;
   } = $props();
+
+  const alertDirectory = $derived(connection ? directory : undefined);
+  const alertAgents = $derived([...new Set([
+    ...Object.keys(agents), ...Object.keys(alertDirectory ?? {}),
+  ])].sort());
 
   type TabId = "display" | "notifications" | "operations" | "administration";
   const TAB_ORDER: readonly TabId[] = [
@@ -773,6 +778,26 @@
         >{Math.round(settings.notificationSoundVolume * 100)}%</span
       >
     </label>
+
+    <fieldset class="agent-alerts">
+      <legend>{msg().settingsDrawer.agentTurnEnds}</legend>
+      <p>
+        {msg().settingsDrawer.agentTurnEndsHint}
+        {msg().settingsDrawer.agentRequestsHint}
+      </p>
+      {#each alertAgents as id (id)}
+        {@const names = alertDirectory && Object.hasOwn(alertDirectory, id)
+          ? alertDirectory : undefined}
+        <label class="row">
+          <input
+            type="checkbox"
+            checked={agentTurnEnds(id)}
+            onchange={(e) => setAgentTurnEnds(id, e.currentTarget.checked)}
+          />
+          <span>{formatAgentLabel(agents, id, names)}</span>
+        </label>
+      {/each}
+    </fieldset>
   </div>
 
   {#if tabVisible.operations}
@@ -1261,6 +1286,18 @@
   }
 
   .grid-sort select { width: 100%; min-width: 0; }
+
+  .agent-alerts {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    font-size: var(--fs-body-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .agent-alerts p { margin: 0 0 0.5rem; color: var(--fg-dim); }
+  .agent-alerts label { padding-block: 0.3rem; }
+  .agent-alerts input { flex: none; }
 
   label.row {
     flex-direction: row;

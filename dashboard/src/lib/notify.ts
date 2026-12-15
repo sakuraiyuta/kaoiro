@@ -6,7 +6,7 @@
 import { msg } from "./i18n/index.svelte";
 import { expressionFor } from "./expression";
 import type { Envelope } from "./protocol";
-import { settings } from "./settings.svelte";
+import { agentTurnEnds, settings } from "./settings.svelte";
 import inputSound from "./sounds/input.wav";
 import permissionSound from "./sounds/permission.wav";
 
@@ -156,7 +156,8 @@ export function notifyWait(
   current: () => boolean = () => true,
 ): void {
   const enabled = () =>
-    envelope.state !== "waiting_input" || settings.notifyTurnEnds;
+    envelope.state !== "waiting_input" ||
+    (settings.notifyTurnEnds && agentTurnEnds(envelope.agent_id));
   if (!enabled()) return;
   const { title, body } = waitNotificationContent(envelope);
   showNotification(title, { body, tag: `kaoiro:${envelope.agent_id}` },

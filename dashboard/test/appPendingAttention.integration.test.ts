@@ -26,7 +26,8 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
 });
 
 const App = (await import("../src/App.svelte")).default;
-const { settings } = await import("../src/lib/settings.svelte");
+const { settings, setAgentTurnEnds } =
+  await import("../src/lib/settings.svelte");
 let component: object | null = null;
 
 function agent(agentId: string, name: string, state = "tool_running", pending: boolean | "question" = false): Envelope {
@@ -51,6 +52,7 @@ async function mountApp(): Promise<KaoiroHandlers> {
 beforeEach(() => {
   captured.handlers = null;
   settings.notifyTurnEnds = true;
+  settings.notificationSoundEnabled = true;
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
     const url = String(input);
     if (url.includes("/session/ticket")) return { ok: true, status: 200, json: async () => ({ ticket: "t-1" }) };
@@ -90,6 +92,46 @@ function notificationSpy(worker = false) {
 }
 
 describe("live notification kinds", () => {
+  it.each([true, false])("mutes one ID until deletion (%s)", async sound => {
+    const { page, play } = notificationSpy();
+    const h = await mountApp();
+    h.onHosts?.([]);
+    settings.notificationSoundEnabled = sound;
+    const x = agent("x", "X");
+    const y = { ...x, agent_id: "y", display_name: "Y" };
+    h.onSnapshot({ x, y });
+    setAgentTurnEnds("x", false);
+    h.onEnvelope({ ...x, state: "disconnected" });
+    h.onSnapshot({});
+    h.onSnapshot({ x, y });
+    for (const state of ["waiting_permission", "waiting_question"] as const) {
+      h.onEnvelope(x);
+      h.onEnvelope({ ...x, state: "waiting_input" });
+      expect(page).not.toHaveBeenCalled();
+      expect(play).not.toHaveBeenCalled();
+      h.onEnvelope({ ...x, state });
+      h.onEnvelope(escalation("x", state === "waiting_question" ? 2 : 1));
+      h.onEnvelope(y);
+      h.onEnvelope({ ...y, state: "waiting_input" });
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(page).toHaveBeenLastCalledWith(
+        "ターン終了 - Y", expect.anything(),
+      );
+      expect(play).toHaveBeenCalledTimes(sound ? 3 : 0);
+      page.mockClear();
+      play.mockClear();
+    }
+    h.onSnapshot({});
+    localStorage.setItem("kaoiro:turn-end-muted:v1:other", "1");
+    expect(localStorage.getItem("kaoiro:turn-end-muted:v1:x")).toBe("1");
+    h.onAgentDeleted?.("x");
+    expect(localStorage.getItem("kaoiro:turn-end-muted:v1:x")).toBeNull();
+    expect(localStorage.getItem("kaoiro:turn-end-muted:v1:other")).toBe("1");
+    h.onEnvelope({ ...x, state: "waiting_input" });
+    expect(page).toHaveBeenCalledOnce();
+    expect(play).toHaveBeenCalledTimes(sound ? 1 : 0);
+  });
+
   it.each([true, false])("alerts even after a muted wait (%s)", async enabled => {
     const { page, play } = notificationSpy();
     const h = await mountApp();

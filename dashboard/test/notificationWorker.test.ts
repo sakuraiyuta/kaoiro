@@ -34,10 +34,14 @@ describe("hand-wait notification worker", () => {
     vi.stubGlobal("Audio", vi.fn(function () { return { volume: 0, play }; }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mod = await import("../src/lib/notify");
-    const { settings } = await import("../src/lib/settings.svelte");
+    const { settings, setAgentTurnEnds } =
+      await import("../src/lib/settings.svelte");
     settings.locale = "en";
     mod.registerNotificationWorker();
-    return { settings, mod, worker, reg, register, create, show, play, warn };
+    return {
+      settings, setAgentTurnEnds, mod, worker, reg, register,
+      create, show, play, warn,
+    };
   }
 
   it("mutes only turn ends, leaving requests and action markers audible", async () => {
@@ -58,6 +62,22 @@ describe("hand-wait notification worker", () => {
     }
     expect(s.create).toHaveBeenLastCalledWith("Peer", expect.anything());
     expect(s.play).toHaveBeenCalledTimes(3);
+  });
+
+  it("checks the agent on activation and still delivers markers", async () => {
+    const s = await setup();
+    s.mod.notifyWait(envelope);
+    await flush();
+    s.setAgentTurnEnds("a1", false);
+    s.mod.notifyWait(envelope);
+    expect(s.create).toHaveBeenCalledOnce();
+    expect(s.play).toHaveBeenCalledOnce();
+    s.mod.notifyActionMarker("a1", "marker", "Peer", "Action", () => true);
+    expect(s.play).toHaveBeenCalledTimes(2);
+    s.reg.active = s.worker;
+    s.worker.setState("activated");
+    await flush();
+    expect(s.show).toHaveBeenCalledExactlyOnceWith("Peer", expect.anything());
   });
 
   it("rechecks a muted turn end before worker delivery", async () => {

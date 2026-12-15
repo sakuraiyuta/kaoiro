@@ -1,6 +1,6 @@
 import "./isolation.setup";
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
@@ -11,7 +11,55 @@ import {
 } from "../src/lib/settings.svelte";
 
 beforeEach(() => localStorage.clear());
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe("per-agent turn ends", () => {
+  const key = "kaoiro:turn-end-muted:v1:constructor";
+
+  it("reloads exact ID choices and preserves global settings", async () => {
+    const saved =
+      '{"notificationSoundEnabled":false,"notificationSoundVolume":0.2}';
+    localStorage.setItem(SETTINGS_STORAGE_KEY, saved);
+    const first = await import("../src/lib/settings.svelte");
+    first.setAgentTurnEnds("constructor", false);
+    vi.resetModules();
+    const next = await import("../src/lib/settings.svelte");
+    expect(next.settings.notificationSoundEnabled).toBe(false);
+    expect(next.settings.notificationSoundVolume).toBe(0.2);
+    expect(next.agentTurnEnds("constructor")).toBe(false);
+    expect(next.agentTurnEnds("Constructor")).toBe(true);
+    localStorage.setItem(key, "true");
+    expect(next.agentTurnEnds("constructor")).toBe(true);
+    next.setAgentTurnEnds("constructor", true);
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, "1");
+    expect(next.agentTurnEnds("constructor")).toBe(true);
+    next.setAgentTurnEnds("constructor", undefined);
+    localStorage.setItem(key, "1");
+    expect(next.agentTurnEnds("constructor")).toBe(false);
+    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBe(saved);
+  });
+
+  it("keeps tab choices after failed writes and removals", async () => {
+    const s = await import("../src/lib/settings.svelte");
+    const fail = () => { throw new Error("storage blocked"); };
+    localStorage.setItem(key, "1");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(fail);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(fail);
+    s.setAgentTurnEnds("other", false);
+    expect(s.agentTurnEnds("other")).toBe(false);
+    s.setAgentTurnEnds("constructor", true);
+    expect(s.agentTurnEnds("constructor")).toBe(true);
+    s.setAgentTurnEnds("constructor", false);
+    s.setAgentTurnEnds("constructor", undefined);
+    expect(s.agentTurnEnds("constructor")).toBe(true);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(fail);
+    expect(s.agentTurnEnds("unknown")).toBe(true);
+  });
+});
 
 describe("loadSettings", () => {
   it("未設定なら default を返す", () => {

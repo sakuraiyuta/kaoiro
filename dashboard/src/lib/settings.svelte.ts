@@ -1,7 +1,4 @@
-// Client-side settings (#85): notification sound on/off + volume, persisted
-// to localStorage under a single namespaced key. `settings` is the shared
-// reactive source read by SettingsDrawer (writer) and notify.ts (reader).
-
+import { SvelteMap } from "svelte/reactivity";
 import type { LocaleSetting } from "./i18n/index.svelte";
 
 export interface Settings {
@@ -41,6 +38,36 @@ export type GridSort = "name" | "recent";
 export type DetailTab = "engine" | "kaoiro";
 
 export const SETTINGS_STORAGE_KEY = "kaoiro:settings:v1";
+
+// Per-ID keys let a stale tab change one agent without rewriting others.
+// Only choices made in this tab override storage, including a failed removal.
+const turnEndChoices = new SvelteMap<string, boolean>();
+const muteKey = (id: string) => `kaoiro:turn-end-muted:v1:${id}`;
+
+export function agentTurnEnds(id: string): boolean {
+  const choice = turnEndChoices.get(id);
+  if (choice !== undefined) return choice;
+  try {
+    return localStorage.getItem(muteKey(id)) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+/** Pass undefined on confirmed agent deletion to forget the local choice. */
+export function setAgentTurnEnds(id: string, enabled: boolean | undefined) {
+  try {
+    if (enabled === false) localStorage.setItem(muteKey(id), "1");
+    else localStorage.removeItem(muteKey(id));
+    if (enabled === undefined) {
+      turnEndChoices.delete(id);
+      return;
+    }
+  } catch {
+    // Keep this tab usable even if persistence failed.
+  }
+  turnEndChoices.set(id, enabled ?? true);
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   notifyTurnEnds: true,

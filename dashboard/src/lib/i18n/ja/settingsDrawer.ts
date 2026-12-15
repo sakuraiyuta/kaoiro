@@ -21,6 +21,10 @@ export const settingsDrawer = {
   }) =>
     `一括操作: 会話を ${p.closed} 件 close (skip ${p.closeSkipped})、セッションを ${p.accepted} 件 reset 受付 (skip ${p.resetSkipped}、結果不明 ${p.resetUnknown})`,
   notifyTurnEnds: "ターン終了を通知する",
+  agentTurnEnds: "エージェント別のターン終了通知",
+  agentTurnEndsHint:
+    "全体のターン終了通知がオンのときに有効です。",
+  agentRequestsHint: "操作依頼の通知は残ります。",
   notificationSound: "通知音",
   volume: "音量",
   statsToggle: "カードに engine・model・effort と ctx・5h・7day を表示",

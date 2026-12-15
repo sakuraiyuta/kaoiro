@@ -19,6 +19,10 @@ export const settingsDrawer = {
   bulkSummary: ({ closed, closeSkipped, accepted, resetSkipped, resetUnknown }) =>
     `Bulk operation: closed ${plural(closed, "conversation", "conversations")} (skipped ${closeSkipped}), accepted reset for ${plural(accepted, "session", "sessions")} (skipped ${resetSkipped}, unknown ${resetUnknown})`,
   notifyTurnEnds: "Notify when a turn ends",
+  agentTurnEnds: "Turn-end alerts by agent",
+  agentTurnEndsHint:
+    "These choices apply when turn-end alerts are on.",
+  agentRequestsHint: "Requests for action still alert you.",
   notificationSound: "Notification sound",
   volume: "Volume",
   statsToggle: "Show engine, model, effort and ctx, 5h, 7day on cards",

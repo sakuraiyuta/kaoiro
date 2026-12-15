@@ -8,7 +8,9 @@ import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsDrawer from "../src/lib/SettingsDrawer.svelte";
 import { DEFAULT_SETTINGS, updateSettings } from "../src/lib/settings.svelte";
-import type { Envelope, KaoiroConnection } from "../src/lib/protocol";
+import type {
+  DirectoryEntry, Envelope, KaoiroConnection,
+} from "../src/lib/protocol";
 import { en } from "../src/lib/i18n/en";
 import { ja } from "../src/lib/i18n/ja";
 import { setLocale } from "../src/lib/i18n/index.svelte";
@@ -69,6 +71,7 @@ type Props = {
   onLogout?: () => void;
   agentSnapshotComplete: boolean;
   agents: Record<string, Envelope>;
+  directory?: Record<string, DirectoryEntry>;
   tryBeginBulkReset: () => number | null;
 };
 
@@ -126,7 +129,7 @@ type Item = {
   find: (root: HTMLElement) => Element[];
 };
 
-// The 13 items of the drawer, each located by something an operator reads or
+// The 14 items of the drawer, each located by something an operator reads or
 // a stable class. Logout is a global action and is checked separately.
 const ITEMS: Item[] = [
   { name: "language", tab: "display", find: (r) => Array.from(r.querySelectorAll(".language")) },
@@ -136,6 +139,10 @@ const ITEMS: Item[] = [
   { name: "gridSort", tab: "display", find: (r) => Array.from(r.querySelectorAll("label.grid-sort")) },
   { name: "notificationSound", tab: "notifications", find: (r) => labelsWith(r, t.notificationSound) },
   { name: "notifyTurnEnds", tab: "notifications", find: (r) => labelsWith(r, t.notifyTurnEnds) },
+  {
+    name: "agentTurnEnds", tab: "notifications",
+    find: (r) => Array.from(r.querySelectorAll(".agent-alerts")),
+  },
   { name: "volume", tab: "notifications", find: (r) => labelsWith(r, t.volume) },
   { name: "sessionHistory", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.session-lifecycle")) },
   { name: "retention", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.status-retention")) },
@@ -150,9 +157,9 @@ const OPERATOR_ONLY = [
 ];
 
 describe("SettingsDrawer tabs: membership (issue 1076)", () => {
-  it("membership: each of the 13 items is in exactly one panel, the expected one", async () => {
+  it("places each of the 14 items only in the expected panel", async () => {
     const { target } = await render(operatorProps());
-    expect(ITEMS).toHaveLength(13);
+    expect(ITEMS).toHaveLength(14);
     for (const item of ITEMS) {
       const found = item.find(target);
       expect(found, `${item.name} appears once`).toHaveLength(1);
@@ -182,6 +189,40 @@ describe("SettingsDrawer tabs: membership (issue 1076)", () => {
 });
 
 describe("SettingsDrawer tabs: operator gates (issue 1076)", () => {
+  it("drops directory IDs and names on role loss", async () => {
+    localStorage.setItem("kaoiro:turn-end-muted:v1:absent", "1");
+    const entry = { persona: { id: "p" }, last_seen: null };
+    const { target, props } = await render({
+      ...operatorProps(),
+      agents: {
+        live: { display_name: "Live", state: "idle" } as Envelope,
+        constructor: { state: "idle" } as Envelope,
+      },
+      directory: {
+        live: { ...entry, display_name: "Cached" },
+        offline: { ...entry, display_name: "Other" },
+      },
+    });
+    await select(target, t.tabNotifications);
+    const rows = () => Array.from(
+      target.querySelectorAll(".agent-alerts label"),
+      l => l.textContent?.trim(),
+    );
+    expect(rows()).toEqual(["constructor", "Cached(live)", "Other(offline)"]);
+    const checkbox = () =>
+      target.querySelectorAll<HTMLInputElement>(".agent-alerts input")[1];
+    expect(checkbox().checked).toBe(true);
+    checkbox().click();
+    props.connection = undefined;
+    await tick();
+    expect(rows()).toEqual(["constructor", "Live(live)"]);
+    expect(checkbox().checked).toBe(false);
+    expect(localStorage.getItem("kaoiro:turn-end-muted:v1:live")).toBe("1");
+    checkbox().click();
+    await tick();
+    expect(localStorage.getItem("kaoiro:turn-end-muted:v1:live")).toBeNull();
+  });
+
   it("viewer: the room controls switch is in Display, once (issue 1098)", async () => {
     const { target } = await render();
     const found = byName("roomControls").find(target);

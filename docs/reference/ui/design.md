@@ -570,11 +570,24 @@ on entry into a wait, including a first live wait. A direct change from
 an input wait to a permission or question wait also alerts. Other changes
 between waits stay quiet. Snapshots and history do not alert.
 
-In Settings, turn off **Notify when a turn ends** to silence both the
-desktop notification and the cue for input waits on this device. It
-defaults to on. Requests and action markers keep their alerts. The sound
-switch and volume control affect audio only. The worker fallback checks
-the setting again before showing a delayed notification.
+In **Settings > Notifications**, turn off **Notify when a turn ends**
+to silence desktop notifications and cues for all input waits. With it
+on, use **Turn-end alerts by agent** to mute individual
+agents. Both switches default to on. The worker checks both again before
+delayed delivery. Requests and action markers keep their alerts. The
+sound switch and volume affect audio only.
+
+The list shows current agents, including disconnected entries. Connected
+operators also see agents in the directory. The browser stores a mute as
+`1` under `kaoiro:turn-end-muted:v1:<agent_id>` in localStorage.
+Different IDs for the same persona have separate choices. Turning alerts
+back on removes the key. Each tab uses its own changes first, even when
+saving fails. For other IDs it reads storage, treating missing, invalid
+or unreadable values as on. Open tabs do not synchronize their controls.
+
+Receiving `agent_deleted` clears that ID's choice. Disconnection and
+absence from the list preserve it. If the dashboard misses the deletion
+while closed, a saved mute applies again when that exact ID returns.
 
 A live peer `escalate-to-user` alerts the operator separately with the
 permission cue and a fixed description. It omits the message body. Server

@@ -54,6 +54,7 @@ marker, current owner and supported mechanisms additionally gate activation.
 | Settings (`button.settings-toggle`) | Authenticated | Always | Always |
 | Launch (`button.launch`) | Authenticated, operator, and connected | Always | Always |
 | Bulk close + session reset | Authenticated, operator, and connected; within the Operations tab of SettingsDrawer | Always in drawer | Always in drawer |
+| Per-agent turn-end alerts | Authenticated operator or viewer in SettingsDrawer, Notifications tab. Directory-only agents require a connected operator | Always in drawer | Always in drawer |
 | Room controls display setting | Authenticated; within the Display tab of SettingsDrawer; operator or viewer | Always in drawer | Always in drawer |
 | Logout (`button.logout`) | Authenticated | Always | May move into SettingsDrawer (below the tab panels, outside every tab) |
 | Spawn notice (`p.spawn-notice`) | Authenticated and a notice exists | Always | Always |

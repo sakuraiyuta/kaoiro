@@ -116,7 +116,7 @@
   import { RELATIVE_TIME_TICK_MS } from "./lib/relativeTime";
   import { sortAgents } from "./lib/gridSort";
   import { currentLocale, msg } from "./lib/i18n/index.svelte";
-  import { settings } from "./lib/settings.svelte";
+  import { settings, setAgentTurnEnds } from "./lib/settings.svelte";
   import {
     clientBuildIdentity,
     formatBuildIdentity,
@@ -1600,6 +1600,7 @@
           );
         },
         onAgentDeleted: (agentId) => {
+          setAgentTurnEnds(agentId, undefined);
           policyStore.remove(agentId);
           statusLines.remove(agentId);
           rooms.removeAgent(agentId);
