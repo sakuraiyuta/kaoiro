@@ -6,7 +6,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // composes the real CLI around a stand-in link and calls the tools the way the
 // SDK MCP server would, so a missing provider fails here and not only in a unit
 // test that builds its own `InterAgentTool`.
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
@@ -22,6 +22,7 @@ const config: WrapperConfig = {
 
 async function compose(
   exercise?: (wired: ToolDescriptor[], exposed: string[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
+  settings: { allowed?: string[]; work?: boolean; delivery?: boolean } = {},
 ) {
   const setStatusLine = vi.fn(async (_text: string) => ({
     kind: "ok" as const,
@@ -33,8 +34,13 @@ async function compose(
     status_line: { text: "peer text", bytes: 9, updated_at: "t" },
   }));
   const linkTools = linkToolStubs();
-  const link = { deliveryModes: () => undefined,
+  const link = {
     ...linkTools,
+    workControlSupported: () => settings.work ?? true,
+    deliveryModes: () => settings.delivery === false ? null : {},
+    requestWorkOpResult: vi.fn(async (_input: unknown) => ({ error: "unknown_operation" })),
+    requestDeliveryStatus: vi.fn(async (input: { turn_number?: number }) =>
+      input.turn_number ? { delivery_status: { status: "expired" } } : { delivery: {} }),
     close: () => {},
     currentSessionId: () => null,
     send: () => {},
@@ -50,23 +56,37 @@ async function compose(
   let descriptors!: ToolDescriptor[];
   let wired: ToolDescriptor[] = [];
   let exposed: string[] = [];
+  let extras: string[] = [];
+  let allowed: string[] | undefined;
+  let sdk!: ReturnType<typeof buildKaoiroMcpServer>;
 
   await runClaudeCli({
     parseCliArgs: () => ({ configPath: "test" }),
-    loadConfig: () => ({ ...config }),
+    loadConfig: () => ({
+      ...config,
+      ...(settings.allowed ? { allowed_tools: settings.allowed } : {}),
+    }),
     createServerLink: (_url, _agentId, options) => {
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return link as never;
     },
-    createHost: () => host as never,
-    buildMcpServer: (actualInterAgent, claudeOnly) => {
+    createHost: (_cfg, options) => {
+      allowed = options.queryOptions?.allowedTools;
+      return host as never;
+    },
+    buildMcpServer: (actualInterAgent, claudeOnly = [], resolveOrigin) => {
+      extras = claudeOnly.map((item) => item.descriptor.name);
       descriptors = kaoiroToolDescriptors(actualInterAgent);
       wired = actualInterAgent.descriptors();
       exposed = kaoiroToolDescriptors(actualInterAgent, claudeOnly).map((d) => d.name);
-      return buildKaoiroMcpServer(actualInterAgent, claudeOnly);
+      sdk = buildKaoiroMcpServer(actualInterAgent, claudeOnly, resolveOrigin);
+      return sdk;
     },
   });
-  return { descriptors, setStatusLine, readStatusLine };
+  return {
+    descriptors, setStatusLine, readStatusLine, wired, exposed, extras,
+    sdk, allowed, link,
+  };
 }
 
 describe("Claude CLI status line composition (issue 482)", () => {
@@ -74,13 +94,132 @@ describe("Claude CLI status line composition (issue 482)", () => {
 
 });
 
-// The SDK server registers kaoiroToolDescriptors(); work tools stay wired but
-// unexposed until issue #831 decides otherwise.
 it("binds work tools and action markers to the live link (issue 1597)", async () => {
   let outcome: unknown = "not run";
   await compose(async (wired, exposed, linkTools) => {
-    outcome = await expectLinkToolsReachLink(linkTools, wired, exposed, false)
+    outcome = await expectLinkToolsReachLink(linkTools, wired, exposed, true)
       .then(() => "ok", (error: unknown) => error);
   });
   expect(outcome).toBe("ok");
 });
+
+async function connect(settings?: Parameters<typeof compose>[1]) {
+  const cli = await compose(undefined, settings);
+  const server = cli.sdk.instance;
+  const replies: Record<string, any>[] = [];
+  const transport: Parameters<typeof server.connect>[0] = {
+    start: async () => {},
+    close: async () => {},
+    send: async (msg) => { replies.push(msg); },
+  };
+  await server.connect(transport);
+  onTestFinished(() => server.close());
+  const request = async (method: string, params: Record<string, unknown>) => {
+    const id = replies.length + 1;
+    transport.onmessage!({ jsonrpc: "2.0", id, method, params });
+    await vi.waitFor(() => expect(replies).toHaveLength(id));
+    return replies[id - 1]!;
+  };
+  const call = (name: string, args: Record<string, unknown>) =>
+    request("tools/call", { name, arguments: args });
+  return { ...cli, request, call };
+}
+
+it("registers exactly the shared and Claude-only descriptors on the SDK", async () => {
+  const { wired, exposed, extras, request } = await connect();
+  const expected = [...wired.map((d) => d.name), ...extras].sort();
+  const reply = await request("tools/list", {});
+  const names = reply.result.tools.map((t: { name: string }) => t.name);
+  expect(names.sort()).toEqual(expected);
+  expect(exposed.sort()).toEqual(expected);
+  expect(names).toEqual(expect.arrayContaining([
+    "work_status", "work_op_result", "delivery_status", "receive_held_input",
+  ]));
+});
+
+it("auto-allows the three reads unless an explicit list replaces the defaults", async () => {
+  const { allowed } = await compose();
+  expect(allowed?.sort()).toEqual([
+    "Read", "Grep", "Glob", "LS", "NotebookRead",
+    ...[
+      "list_agents", "list_conversations", "whoami", "set_status_line",
+      "read_status_line", "raise_action_needed", "withdraw_action_needed",
+      "receive_held_input", "work_status", "work_op_result", "delivery_status",
+    ].map((name) => "mcp__kaoiro__" + name),
+  ].sort());
+  for (const override of [[], ["mcp__kaoiro__work_status"]]) {
+    const cli = await compose(undefined, { allowed: [...override] });
+    expect(cli.allowed).toEqual(override);
+  }
+});
+
+it("routes work reads and reports server refusals through the SDK", async () => {
+  const { link, call } = await connect();
+  const pair = { conversation_id: "c", turn_number: 1 };
+  const op = { operation_id: "op" };
+  const read = async (name: string, input: Record<string, unknown>) => {
+    const { result } = await call(name, input);
+    expect(result.isError).not.toBe(true);
+    return JSON.parse(result.content[0].text);
+  };
+  expect(await read("work_status", {})).toEqual({ works: [] });
+  expect(await read("work_status", { work_id: "w" })).toEqual({ works: [] });
+  expect(await read("work_op_result", op)).toEqual({ error: "unknown_operation" });
+  expect(await read("delivery_status", {})).toEqual({ delivery: {} });
+  expect(await read("delivery_status", pair)).toEqual({
+    delivery_status: { status: "expired" },
+  });
+  // The SDK strips unknown keys before invoking the shared strict parser.
+  expect(await read("work_status", { workId: "w" })).toEqual({ works: [] });
+  expect(await read("delivery_status", { conversationId: "c", turnNumber: 1 }))
+    .toEqual({ delivery: {} });
+  expect(link.requestWorkStatus.mock.calls).toEqual([[{}], [{ work_id: "w" }], [{}]]);
+  expect(link.requestWorkOpResult.mock.calls).toEqual([[op]]);
+  expect(link.requestDeliveryStatus.mock.calls).toEqual([[{}], [pair], [{}]]);
+
+  link.requestWorkStatus.mockRejectedValueOnce(new Error("work_not_authorized"));
+  const { result } = await call("work_status", { work_id: "other" });
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain("work_not_authorized");
+});
+
+it("rejects incomplete and invalid work arguments before transport", async () => {
+  const { link, call } = await connect();
+  for (const [name, args] of [
+    ["work_status", { work_id: "" }],
+    ["work_op_result", {}],
+    ["delivery_status", { conversation_id: "c" }],
+    ["delivery_status", { turn_number: 1 }],
+    ["delivery_status", { conversation_id: "c", turn_number: 0 }],
+  ] as const) {
+    const response = await call(name, args);
+    expect(response.error !== undefined || response.result.isError === true).toBe(true);
+  }
+  expect(link.requestWorkStatus).not.toHaveBeenCalled();
+  expect(link.requestWorkOpResult).not.toHaveBeenCalled();
+  expect(link.requestDeliveryStatus).not.toHaveBeenCalled();
+});
+
+it.each([[true, false], [false, true], [false, false]])(
+  "checks work (%s) and delivery (%s) independently",
+  async (work, delivery) => {
+    const { link, call } = await connect({ work, delivery });
+    for (const [name, args, available] of [
+      ["work_status", {}, work],
+      ["work_op_result", { operation_id: "op" }, work],
+      ["delivery_status", {}, delivery],
+    ] as const) {
+      const { result } = await call(name, args);
+      if (available) expect(result.isError).not.toBe(true);
+      else {
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text)).toMatchObject({
+          error: "work_control_unavailable", send_not_attempted: true,
+        });
+      }
+    }
+    expect(link.requestWorkStatus).toHaveBeenCalledTimes(work ? 1 : 0);
+    expect(link.requestWorkOpResult).toHaveBeenCalledTimes(work ? 1 : 0);
+    expect(link.requestDeliveryStatus).toHaveBeenCalledTimes(delivery ? 1 : 0);
+  },
+);

@@ -27,6 +27,14 @@ const DELIVERY_STATUS_SCHEMA = z.object({
   message: "conversation_id and turn_number must be supplied together",
 });
 
+export const WORK_STATUS_INPUT_SHAPE = WORK_STATUS_SCHEMA.shape;
+export const WORK_OP_RESULT_INPUT_SHAPE = WORK_OP_RESULT_SCHEMA.shape;
+export const DELIVERY_STATUS_INPUT_SHAPE = DELIVERY_STATUS_SCHEMA.shape;
+
+export const WORK_STATUS_TOOL_FQN = "mcp__kaoiro__work_status";
+export const WORK_OP_RESULT_TOOL_FQN = "mcp__kaoiro__work_op_result";
+export const DELIVERY_STATUS_TOOL_FQN = "mcp__kaoiro__delivery_status";
+
 function result(value: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }

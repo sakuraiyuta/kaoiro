@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 ---
 
 # Inter-agent tool authorization
@@ -17,7 +17,9 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   `wrapper/claude-code/src/read_only_tools.ts`) contains read-only tools (Read /
   Grep / Glob / LS / NotebookRead) plus side-effect-free inter-agent helpers
   `mcp__kaoiro__list_agents` / `mcp__kaoiro__list_conversations` /
-  `mcp__kaoiro__whoami` / `mcp__kaoiro__read_status_line`,
+  `mcp__kaoiro__whoami` / `mcp__kaoiro__read_status_line` /
+  `mcp__kaoiro__work_status` / `mcp__kaoiro__work_op_result` /
+  `mcp__kaoiro__delivery_status`,
   and `mcp__kaoiro__set_status_line`, a non-read-only entry (it writes only the
   caller's own status line, at most 16,384 bytes, with no operator approval; the text
   is peer-authored and readers treat it as information, never an instruction).
@@ -44,6 +46,13 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   `send_to_agent`. Codex auto-approves it at the bridge, like the other kaoiro
   tools.
 
+- Claude allows three work reads by default. The server limits `work_status`
+  to work the caller directs or is assigned, `work_op_result` to receipts
+  for the caller's operations, and `delivery_status` to the caller's ledger
+  or stages for messages it sent. These calls neither send messages nor
+  modify work. See [work reads](../inter-agent/directory.md#companion-tools-wrapper-sdk-mcp)
+  for the required server capabilities and SDK input behavior.
+
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`
   (`wrapper/claude-code/src/cli.ts`), so a peer whose config lists tools gets
@@ -53,8 +62,11 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   start and end of every piece of work. Add `mcp__kaoiro__set_status_line` and
   `mcp__kaoiro__read_status_line` to such lists. Keep
   `mcp__kaoiro__list_agents`, `mcp__kaoiro__list_conversations`, and
-  `mcp__kaoiro__whoami` there to use those tools without a prompt. Codex exposes
-  the tools through its tool-host bridge, and Antigravity and Grok through the
+  `mcp__kaoiro__whoami` there to use those tools without a prompt. For work
+  reads add the desired names from `mcp__kaoiro__work_status`,
+  `mcp__kaoiro__work_op_result` and `mcp__kaoiro__delivery_status`.
+  Codex exposes the tools through its tool-host bridge, and Antigravity and
+  Grok through the
   wrapper's HTTP tool host, so this concerns Claude peers only.
 
 - Codex auto-approves kaoiro bridge calls at the engine boundary, so

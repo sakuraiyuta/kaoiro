@@ -212,7 +212,15 @@ export { ReplyBasis, REPLY_AUTHORIZATION_USAGE_GUIDANCE, FOLLOWUP_AUTHORIZATION_
 export type { ReplyOrigin, ReplyAttempt, ReplyAuthorization, DetachedReplyBasis, ReplyProofValidator } from "./reply_basis.js";
 
 export { ToolOrigins } from "./tool_origins.js";
-export { workToolDescriptors } from "./work_tools.js";
+export {
+  workToolDescriptors,
+  WORK_STATUS_INPUT_SHAPE,
+  WORK_STATUS_TOOL_FQN,
+  WORK_OP_RESULT_INPUT_SHAPE,
+  WORK_OP_RESULT_TOOL_FQN,
+  DELIVERY_STATUS_INPUT_SHAPE,
+  DELIVERY_STATUS_TOOL_FQN,
+} from "./work_tools.js";
 export { linkActionMarkers, linkWorkTools } from "./link_tools.js";
 export { DELIVERY_ENGINE_SETTINGS, resolveDelivery } from "./delivery_modes.js";
 export type { DeliveryInputs } from "./delivery_modes.js";

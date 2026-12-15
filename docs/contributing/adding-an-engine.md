@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 related: [extensions, protocol, deployment]
 ---
 
@@ -96,9 +96,8 @@ Checked on 2026-12-15 against `fa5a9f0d`. Each engine page is the source
 for details and conditions; session controls per engine are in
 [Current advertised values](../reference/protocol/capabilities.md). All
 bundled engines serve `send_to_agent`, `list_agents`, `whoami`, and the
-status-line tools, but the rest of the peer tool set differs by engine
-(for example, Claude Code does not expose the work tools yet,
-[issue #831](https://github.com/sakuraiyuta/kaoiro/issues/831)); see
+status-line tools. Other peer tools and their approval rules differ by
+engine. For Claude Code's default work reads see
 [Inter-agent tool authorization](../reference/security/inter-agent-tool-authorization.md)
 and the engine page.
 

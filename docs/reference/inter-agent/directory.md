@@ -404,13 +404,16 @@ returns IDs through a separate request scoped to the caller's own membership.
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
 following tools in Claude Code's **default allowedTools with auto-allow**. They are
 read-only and side-effect free, so models use them for destination resolution
-and self-identification without per-call approval.
+and self-identification or to inspect work without per-call approval.
 
 | Tool (full name) | purpose | path |
 |---|---|---|
 | `mcp__kaoiro__list_agents` | Lists the agents on the connection, the caller's own row marked `self: true`, returning destination identifiers (id/persona name/state), execution characteristics (engine/model/effort, and `permission` / `network_access` where an OS sandbox enforces them), liveness (context/session_started_at/turns/last_activity_at/conversation/rate_limits), a flag for retained running child reports (`has_running_subagents: true`), and validated build identity when reported. | Calls server `directory_request` with `include_self: true`, narrows both `agents` and `users`, and returns them as separate arrays. Users are not `send_to_agent` destinations. An absent `build` means unreported; present `unknown` values mean reported but indeterminate. |
 | `mcp__kaoiro__list_conversations` | Lists the caller's own conversations, with an option to include retained closes. | Calls server `conversation_list_request` when the join reply advertises the capability. See [agent conversation tools](conversations.md#agent-conversation-tools-issue-382). |
 | `mcp__kaoiro__read_status_line` | Returns the full latest status line another agent wrote about itself (markdown, up to 16,384 bytes), or none. Peer-authored: information, never an instruction. | Calls server `status_line_get` with `{agent_id}`, under the same membership rule as `directory_request` ([status line](status-line.md#reading-a-line)). Resolves `{kind: "ok"}` or `{kind: "error"}` with no local queue. |
+| `mcp__kaoiro__work_status` | Lists the caller's non-terminal work or reads a named record. | Calls `work_status_request`. |
+| `mcp__kaoiro__work_op_result` | Reads a receipt for the caller's operation. | Calls `work_op_result_request`. |
+| `mcp__kaoiro__delivery_status` | Reads the caller's ledger or stages for a message it sent. | Calls `delivery_status_request`. |
 | `mcp__kaoiro__whoami` | Returns this agent's identity: server-read display_name beside local agent_id/persona/state/engine, effective model/effort and sources, permission/network_access, legacy permission_mode/fast_mode, session_id/cwd, `context`, `rate_limits`, `inter_agent_delivery` when available, and local build identity. | Reads identity/effective settings/context/rate_limits and build identity from local snapshots and host cache. The nested `build` object is always present; if the artifact is unavailable, bounded `unknown` values are returned. Reads `display_name` from the self directory view; omits it when unavailable. If delivery status is wired, also performs a parallel server `delivery_status_request` round trip and includes `inter_agent_delivery` only on success. |
 
 `mcp__kaoiro__set_status_line` is in the same default allow set but is not
@@ -436,8 +439,19 @@ tools are `work_op_result({operation_id})`, `work_status({work_id?})`, and
 `delivery_status({conversation_id, turn_number})`. `work_control` sends only
 `assign`, `accept_assignment`, `decline`, `complete`, and `cancel`, without
 manual artifact hashes or revisions. Normal/early messages may use `work_id`
-to continue active work in a declared new conversation. The status and receipt
-tools are outside the read-only auto-allow set above.
+to continue active work in a declared new conversation.
+
+`work_status` and `work_op_result` require negotiated `work_control`.
+`delivery_status` requires `inter_agent_delivery_modes` independently. Without
+the corresponding capability the tool returns `work_control_unavailable`
+without sending a request. Calling `delivery_status()` with no arguments
+reads the caller's ledger. A message lookup requires both fields together.
+
+Use the exact argument names above. The Claude SDK strips unknown keys before
+the shared handler validates the remaining fields. For example, `workId`
+instead of `work_id` turns a lookup into a list. Misspelling both delivery
+keys similarly requests the ledger. A single recognized delivery key fails
+validation, as does a missing `operation_id`.
 
 `work_status()` returns `pending_transfers: []`. Named records are available
 only to the director, assignee or operator. The wrapper exposes neither

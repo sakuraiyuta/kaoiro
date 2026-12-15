@@ -9,6 +9,7 @@
 // assert the membership directly (phase-28 BR S1).
 
 import {
+  DELIVERY_STATUS_TOOL_FQN,
   LIST_AGENTS_TOOL_FQN,
   LIST_CONVERSATIONS_TOOL_FQN,
   RAISE_ACTION_NEEDED_TOOL_FQN,
@@ -17,6 +18,8 @@ import {
   SET_STATUS_LINE_TOOL_FQN,
   WITHDRAW_ACTION_NEEDED_TOOL_FQN,
   WHOAMI_TOOL_FQN,
+  WORK_OP_RESULT_TOOL_FQN,
+  WORK_STATUS_TOOL_FQN,
 } from "@kaoiro/agent-common";
 
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
@@ -34,6 +37,11 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   LIST_AGENTS_TOOL_FQN,
   LIST_CONVERSATIONS_TOOL_FQN,
   WHOAMI_TOOL_FQN,
+  // The server scopes work to its director or assignee, receipts to the
+  // caller, and delivery stages to the sender. None changes work or sends.
+  WORK_STATUS_TOOL_FQN,
+  WORK_OP_RESULT_TOOL_FQN,
+  DELIVERY_STATUS_TOOL_FQN,
   // Status line tools (issue 482). `read_status_line` is a server-round-trip
   // read like list_agents. `set_status_line` is NOT read-only: it writes this
   // agent's own display line, which every peer's list_agents then shows. The

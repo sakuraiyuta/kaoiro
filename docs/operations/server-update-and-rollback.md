@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 related: [deployment]
 ---
 
@@ -1087,6 +1087,11 @@ Antigravity peers need no change
 For action-needed markers, add `mcp__kaoiro__raise_action_needed` and
 `mcp__kaoiro__withdraw_action_needed` to an explicit Claude `allowed_tools`
 list if that peer should use them without a permission prompt.
+
+For work reads, the Claude defaults include `mcp__kaoiro__work_status`,
+`mcp__kaoiro__work_op_result` and `mcp__kaoiro__delivery_status`. With an
+explicit list, add only the names that peer should use without a prompt.
+An empty list also replaces the defaults. Server access checks still apply.
 
 ### 4.8 Agent conversation tools
 

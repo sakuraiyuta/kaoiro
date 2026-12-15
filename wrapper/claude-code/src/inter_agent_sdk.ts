@@ -11,6 +11,9 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   CLOSE_CONVERSATION_INPUT_SHAPE,
+  DELIVERY_STATUS_INPUT_SHAPE,
+  WORK_OP_RESULT_INPUT_SHAPE,
+  WORK_STATUS_INPUT_SHAPE,
   LIST_CONVERSATIONS_INPUT_SHAPE,
   RAISE_ACTION_NEEDED_INPUT_SHAPE,
   READ_STATUS_LINE_INPUT_SHAPE,
@@ -35,6 +38,12 @@ export interface ClaudeOnlyTool {
   descriptor: ToolDescriptor;
   inputShape: ZodRawShape;
 }
+
+const workReads: Record<string, ZodRawShape> = {
+  work_status: WORK_STATUS_INPUT_SHAPE,
+  work_op_result: WORK_OP_RESULT_INPUT_SHAPE,
+  delivery_status: DELIVERY_STATUS_INPUT_SHAPE,
+};
 
 /** The exact tool set the kaoiro MCP server exposes, in registration order.
  *  Split out from `buildKaoiroMcpServer` so the composition — in particular
@@ -73,14 +82,17 @@ export function kaoiroToolDescriptors(
     withdraw,
     listConversations,
     closeConversation,
+    ...["receive_held_input", ...Object.keys(workReads)].flatMap(
+      (name) => byName.get(name) ?? [],
+    ),
     ...claudeOnly.map((t) => t.descriptor),
   ];
 }
 
 /** Builds the SDK MCP server config to pass via Options.mcpServers.
- *  Registers `send_to_agent` (broker-gated via canUseTool), `list_agents`
- *  and `whoami` (auto-allow, read-only), plus whatever Claude-only tools the
- *  caller supplies (`request_compact`, `request_session_reset`).
+ *  Registers shared tools, including optional held input and work reads,
+ *  then the supplied Claude-only tools. Permission defaults live in
+ *  read_only_tools.ts.
  *  ask_user_question is NOT registered here — Claude keeps its native tool
  *  (ADR-0032 F6). */
 export function buildKaoiroMcpServer(
@@ -89,8 +101,8 @@ export function buildKaoiroMcpServer(
   resolveOrigin?: (id: unknown) => Promise<ReplyOrigin | undefined>,
 ): McpSdkServerConfigWithInstance {
   const [send, list, whoami, setStatusLine, readStatusLine, raise, withdraw,
-    listConversations, closeConversation] = kaoiroToolDescriptors(interAgent);
-  const receive = interAgent.descriptors().find((d) => d.name === "receive_held_input");
+    listConversations, closeConversation, ...optional] = kaoiroToolDescriptors(interAgent);
+  const receive = optional.find((d) => d.name === "receive_held_input");
   // Both tools take reply authority from the owning turn: resolve the call's
   // origin, then commit the result only at the SDK write boundary.
   const handOff = async (descriptor: ToolDescriptor, args: Record<string, unknown>, extra: unknown) => {
@@ -109,8 +121,8 @@ export function buildKaoiroMcpServer(
   return createSdkMcpServer({
     name: "kaoiro",
     tools: [
-      // The Zod shape is the schema SSOT; the descriptor handler re-validates
-      // with the same schema, so both engines enforce identical inputs.
+      // The SDK drops unknown keys. Handlers check the remaining fields,
+      // including the requirement to supply both delivery keys together.
       tool(send.name, send.description, SEND_TO_AGENT_INPUT_SHAPE, async (args, extra) => handOff(send, args, extra)),
       tool(list.name, list.description, {}, () => list.handler({})),
       tool(whoami.name, whoami.description, {}, () => whoami.handler({})),
@@ -150,6 +162,12 @@ export function buildKaoiroMcpServer(
       ...(receive === undefined ? [] : [
         tool(receive.name, receive.description, {}, async (args, extra) => handOff(receive, args, extra)),
       ]),
+      ...Object.entries(workReads).flatMap(([name, shape]) => {
+        const read = optional.find((d) => d.name === name);
+        return read === undefined ? [] : [
+          tool(name, read.description, shape, (args) => read.handler(args)),
+        ];
+      }),
       ...claudeOnly.map((t) =>
         tool(
           t.descriptor.name,
