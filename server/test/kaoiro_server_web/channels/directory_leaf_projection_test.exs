@@ -455,6 +455,12 @@ defmodule KaoiroServerWeb.DirectoryLeafProjectionTest do
     publish(ctx.socket, ctx.id, state, ext)
     row = entry(ctx.observer, ctx.id)
     assert row["state"] == state
+
+    # A nil in the result stands for an omitted key, never for a JSON null.
+    for key <- ["permission", "network_access"] do
+      refute Map.get(row, key, :omitted) == nil, "#{key} is an explicit null"
+    end
+
     {row["permission"], row["network_access"]}
   end
 

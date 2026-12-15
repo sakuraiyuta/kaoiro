@@ -8004,15 +8004,15 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
 
       self_socket = join_wrapper(self_id)
 
-      # issue #1440: 自分の行を要求しても、まだ報告していない self は返らない。
+      # issue #1440: asking for the own row does not return a caller that has
+      # not reported yet.
       for request <- [%{}, %{"include_self" => true}] do
         ref = push(self_socket, "directory_request", request)
         assert_reply ref, :ok, %{"agents" => agents}
 
         refute Enum.any?(agents, &(&1["agent_id"] == self_id))
-        # eligible peer は 33 件、N=32 の cap で 1 件だけ drop されるのが
-        # 正しい挙動。self が cap の枠を先に消費していれば 31 件になる
-        # (MF-1 の defect)。
+        # Of the 33 eligible peers the cap of 32 drops exactly one. A caller
+        # that used a slot of the cap first would leave 31 (the MF-1 defect).
         assert length(agents) == 32
       end
     end

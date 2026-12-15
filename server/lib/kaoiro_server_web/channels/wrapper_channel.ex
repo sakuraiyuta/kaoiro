@@ -1600,8 +1600,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     # issue #259 仕様5 / S9: requester 除外は合流後にここ 1 箇所だけ
     # (live / directory_only の両方をこの 1 箇所でカバーする)。
-    # issue #1440: 要求され、かつ現在の行がこの channel 自身の報告のとき
-    # だけ、除外せずに `self: true` を付けて残す。
+    # issue #1440: the requester's row is kept, marked `self: true`, only when
+    # it was asked for and this channel itself reported the current entry.
     #
     # ふじ MF-1: この除外を N=32 の cap より前に置く。requester 自身が
     # AgentDirectory にのみ存在する窓 (AgentStates 未登録、例えば spawn
