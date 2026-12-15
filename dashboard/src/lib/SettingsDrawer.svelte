@@ -736,6 +736,16 @@
     <label class="row">
       <input
         type="checkbox"
+        checked={settings.notifyTurnEnds}
+        onchange={(e) =>
+          updateSettings({ notifyTurnEnds: e.currentTarget.checked })}
+      />
+      {msg().settingsDrawer.notifyTurnEnds}
+    </label>
+
+    <label class="row">
+      <input
+        type="checkbox"
         checked={settings.notificationSoundEnabled}
         onchange={(e) =>
           updateSettings({
@@ -743,15 +753,6 @@
           })}
       />
       {msg().settingsDrawer.notificationSound}
-    </label>
-
-    <label class="row">
-      <input
-        type="checkbox"
-        checked={settings.notifyTurnEnds}
-        onchange={(e) => updateSettings({ notifyTurnEnds: e.currentTarget.checked })}
-      />
-      {msg().settingsDrawer.notifyTurnEnds}
     </label>
 
     <label>

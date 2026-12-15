@@ -120,11 +120,17 @@ describe("live notification kinds", () => {
     h.onHistoryReset?.("a", "replay");
     h.onHistoryReplayEnvelope?.("a", escalation("a", 3));
     h.onEnvelope(escalation("server", 4));
+    const ordinary = escalation("a", 5);
+    h.onEnvelope({
+      ...ordinary,
+      payload: { ...ordinary.payload, kind: "inform" },
+    });
+    expect(play).not.toHaveBeenCalled();
     expect(page).not.toHaveBeenCalled();
-    const first = escalation("a", 5);
+    const first = escalation("a", 6);
     h.onEnvelope(first);
     h.onEnvelope(first);
-    h.onEnvelope(escalation("a", 6));
+    h.onEnvelope(escalation("a", 7));
     expect(page).toHaveBeenCalledTimes(2);
     expect(page).toHaveBeenCalledWith("操作依頼 - A", {
       body: "エージェントが判断を求めています",

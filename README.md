@@ -110,7 +110,8 @@ screenshots show the Japanese interface.
   ([security boundaries](docs/architecture/security-boundaries.md)).
 - **Notifications and responsive layout** — the dashboard distinguishes
   [requests for action from turn ends](docs/reference/ui/design.md#notification-kinds).
-  You can mute turn ends on this device. The layout adapts to phones
+  Alerts include a cue sound. You can mute turn ends on this device.
+  The layout adapts to phones
   ([responsive-layout.md](docs/reference/ui/responsive-layout.md)).
 
 ## Install & Quick start
