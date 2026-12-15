@@ -85,10 +85,13 @@ actual entitlement remains account-dependent. See the
 
 ## Bundled 0.177.3 baseline
 
-The CLI and SDK are pinned together at 0.177.3. GPT-6.3-Astra comes from the
-signed-in remote catalog and is listed first. kaoiro advertises low through
-ultra effort, with medium as the default, as upstream declares. Upstream also
-lists a `persistent` effort ("Keep working on long-running tasks"); kaoiro
+The CLI and SDK are pinned together at 0.177.4, whose bundled catalog is the
+same as 0.177.3's
+([0.177.4 evidence](../../evidence/codex-app-server/pin-0.177.4-adoption-gates-2026-12-15.md)).
+GPT-6.3-Astra comes from the signed-in remote catalog and is listed first.
+kaoiro advertises low through ultra effort, with medium as the default, as
+upstream declares. Upstream also lists a `persistent` effort ("Keep working on
+long-running tasks"); kaoiro
 withholds it because its turn lifetime, quota use and interaction with the
 active-turn watchdog are unmeasured, and the dashboard's effort switch does not
 order it. The remote declared no minimum client version; 0.177.3 is the
