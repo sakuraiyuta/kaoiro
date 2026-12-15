@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -273,6 +273,31 @@ with a [receipt](send-and-wait.md#a-send-accepted-before-its-turn-ended)
 instead. Retrying that same call, changing its conversation ID, or
 adding a ticket cannot repair an unbound origin. A Claude notification with
 unknown task metadata is rejected rather than assigned the latest turn.
+
+### Scheduled patrols in Claude Code
+
+A Claude Code `/loop` wakeup on its own cannot authorize `send_to_agent`.
+The scheduler injects a prompt inside the CLI. The wrapper receives no
+confirmed input or validated task notification for it. Registering the
+schedule in this session or repeating its exact text does not change that.
+
+For a periodic check that needs to contact a peer:
+
+1. Start from a confirmed operator instruction or incoming peer message.
+2. In that turn, start a bounded Monitor that checks at the desired interval
+   and emits an event when it finds something to report. For a single
+   delayed check, a background Bash task can report on completion.
+3. Send the finding only in an admitted turn. A validated Monitor event can
+   start a new `inform` conversation. If the event joins a running turn,
+   follow that turn's reply rules. A notification does not transfer the
+   original conversation's reply rights to a different live turn.
+
+This pattern relies on [native continuation ownership](../engines/claude-events.md#native-continuation-ownership).
+It does not guarantee delivery on a timer. A task can time out or disappear
+when its process exits. If ownership is ambiguous, the wrapper can
+[stop](../engines/claude-events.md#recovering-a-fail-stopped-claude-wrapper).
+After a refusal, wait for fresh confirmed input before reporting. Check
+whether the task is still running before starting another patrol.
 
 ## Conversation tool errors
 

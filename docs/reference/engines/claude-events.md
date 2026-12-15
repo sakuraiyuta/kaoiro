@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -800,6 +800,9 @@ legacy background-notification matcher above cannot grant a parallel origin.
 The mode is captured at startup, and `KAOIRO_CLAUDE_NATIVE_CONTINUATIONS=0`
 selects the legacy matcher instead ([values](../configuration/wrapper.md#claude-native-continuation-ownership)).
 The design and prerequisite measurements are [recorded separately](../../plans/issue-426-stage2-native-continuations.md).
+
+For recurring checks, see [scheduled patrols in Claude Code](../inter-agent/errors.md#scheduled-patrols-in-claude-code).
+A scheduler prompt alone cannot establish notification ownership.
 
 A launch capability binds the confirmed root, detached reply snapshot, tool call,
 actual accepted input, native task/run, and wrapper generation. Agent prompts and
