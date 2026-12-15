@@ -380,7 +380,7 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   instruction one the host creates. Each ACP tool call in the window is
   tracked from its first update to its `completed` or `failed` update; the
   oldest open call is bounded by `antigravity.tool_timeout_ms` in the runner
-  configuration (default 600000 ms, minimum 1000), and progress never
+  configuration (default 1800000 ms, minimum 1000), and progress never
   extends that bound.
   On expiry the wrapper logs `[kaoiro] antigravity turn watchdog tool
   timeout: … step=<n> tool=<name> elapsed=<ms> threshold=<ms>` and a
@@ -397,6 +397,10 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   progress does not resume monitoring; if the input has not settled when the
   abort grace ends, the watchdog fail-stops the host
   ([stop routes](antigravity-events.md#stopping-an-input)).
+  Inactivity can stop a silent tool call before its absolute deadline,
+  including when both settings are 30 minutes. In that case the result follows
+  the cancellation path, not `tool_timeout`; a waiting peer may see `api_error`.
+  If both deadlines have elapsed when checked, the tool deadline takes priority.
 
 The deadline is the last safety net, not a scheduler: a background command
 keeps its call open, so healthy work past the deadline is also cut with the

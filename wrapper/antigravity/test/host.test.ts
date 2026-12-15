@@ -1373,6 +1373,21 @@ function tamper(agy: FakeAgy): void {
 }
 
 describe("AntigravityHost over ACP: outcome precedence (L2 rows)", () => {
+  it("reports an inactivity cancellation without a tool timeout", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    agy.hold.add("session/cancel");
+    agy.message("x");
+    await waitFor(() => r.acks.length === 1);
+    expect(r.test.host.requestInterruptForTurn("t1", {
+      kind: "inactivity", idleMs: 1_800_000,
+    })).toBe(true);
+    agy.respond("cancelled");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]!.error).toEqual({ detail: "antigravity_stop_reason:cancelled" });
+  });
+
   it("(1) over (2): close outranks tampering; no result is fabricated", async () => {
     const r = setup();
     await r.test.host.send("one", undefined, undefined, "t1");

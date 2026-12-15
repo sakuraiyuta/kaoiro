@@ -30,6 +30,15 @@ class FakeTimers {
     this.#timers.delete(timer as number);
   };
 
+  delayNext(ms: number): void {
+    this.now += ms;
+    const due = [...this.#timers.entries()]
+      .sort((left, right) => left[1].at - right[1].at)[0];
+    if (due === undefined || due[1].at > this.now) throw new Error("no due timer");
+    this.#timers.delete(due[0]);
+    due[1].callback();
+  }
+
   advance(ms: number): void {
     const target = this.now + ms;
     while (true) {
@@ -143,7 +152,7 @@ describe("Antigravity TurnWatchdog", () => {
       toolTimeoutMs: 1_000,
     });
     expect(warnings).toHaveLength(1);
-    expect(DEFAULT_TOOL_TIMEOUT_MS).toBe(600_000);
+    expect(DEFAULT_TOOL_TIMEOUT_MS).toBe(1_800_000);
   });
 
   function toolHarness(settings = { inactivityMs: 1_000, abortGraceMs: 60, toolTimeoutMs: 10_000 }) {
@@ -197,6 +206,49 @@ describe("Antigravity TurnWatchdog", () => {
     timers.advance(30);
     expect(failStops).toEqual(["turn-a"]);
     expect(interrupts).toHaveLength(1);
+  });
+
+  it.each([undefined, 600_000])("uses the resolved deadline %s", (override) => {
+    const settings = resolveTurnWatchdogSettings(() => {}, override === undefined
+      ? undefined : { antigravity_tool_timeout_ms: override }).settings;
+    const deadline = override ?? 1_800_000;
+    const { timers, interrupts, watchdog } = toolHarness(settings);
+    watchdog.start("turn-a");
+    watchdog.toolStart("turn-a", 1, "run_command");
+    timers.advance(deadline - 1);
+    watchdog.progress("turn-a");
+    expect(interrupts).toEqual([]);
+    timers.advance(1);
+    expect(interrupts).toEqual([{ token: "turn-a", cause: {
+      kind: "tool_timeout", stepIndex: 1, toolName: "run_command",
+      elapsedMs: deadline, toolTimeoutMs: deadline,
+    } }]);
+  });
+
+  it("selects inactivity when progress precedes a silent tool start", () => {
+    const settings = resolveTurnWatchdogSettings(() => {}).settings;
+    const { timers, interrupts, watchdog } = toolHarness(settings);
+    watchdog.start("turn-a");
+    watchdog.progress("turn-a");
+    timers.advance(1);
+    watchdog.toolStart("turn-a", 1, "run_command");
+    timers.advance(1_799_998);
+    expect(interrupts).toEqual([]);
+    timers.advance(1);
+    expect(interrupts).toEqual([{ token: "turn-a", cause: {
+      kind: "inactivity", idleMs: 1_800_000,
+    } }]);
+  });
+
+  it("selects the tool deadline when both deadlines have elapsed", () => {
+    const settings = resolveTurnWatchdogSettings(() => {}).settings;
+    const { timers, interrupts, watchdog } = toolHarness(settings);
+    watchdog.start("turn-a");
+    watchdog.progress("turn-a");
+    timers.advance(1);
+    watchdog.toolStart("turn-a", 1, "run_command");
+    timers.delayNext(1_800_000);
+    expect(interrupts[0]?.cause.kind).toBe("tool_timeout");
   });
 
   it("releases a tool on DONE before its deadline and keeps the inactivity bound", () => {
@@ -278,7 +330,7 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
         settings: {
           inactivityMs: 1_800_000,
           abortGraceMs: 60_000,
-          toolTimeoutMs: 600_000,
+          toolTimeoutMs: 1_800_000,
         },
         sources: { inactivityMs: "default", abortGraceMs: "default", toolTimeoutMs: "default" },
       });

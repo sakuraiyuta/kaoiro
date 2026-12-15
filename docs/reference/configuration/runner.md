@@ -215,7 +215,7 @@ runner invocation.
 | `codex.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
-| `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 600000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored |
 | `permission_timeout_ms` | integer | 1..2147483647 | consumer-specific (see below) | every wrapper (`parseConfig`) |
 | `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper |

@@ -235,8 +235,8 @@ describe("Antigravity over ACP through the production CLI", () => {
   // The deadline comes from the resolved setting the watchdog is given:
   // the default when the config has none, else the configured value.
   it.each([
-    ["the default", {}, 600_000],
-    ["a configured", { antigravity_tool_timeout_ms: 4_321 }, 4_321],
+    ["the default", {}, 1_800_000],
+    ["a configured", { antigravity_tool_timeout_ms: 600_000 }, 600_000],
   ] as const)("appends kaoiro's tool names and %s tool deadline to the persona prompt of a new session", async (_label, overrides, toolTimeoutMs) => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-meta-"));
     const log = join(root, "new.jsonl");

@@ -6,9 +6,7 @@ import {
 
 export const DEFAULT_TURN_WATCHDOG_INACTIVITY_MS = 30 * 60 * 1_000;
 export const DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS = 60 * 1_000;
-// Matches the Bash tool ceiling of the Claude Code engine, so the same git
-// command is bounded alike on every engine (issue #350).
-export const DEFAULT_TOOL_TIMEOUT_MS = 10 * 60 * 1_000;
+export const DEFAULT_TOOL_TIMEOUT_MS = 30 * 60 * 1_000;
 export const MIN_TURN_WATCHDOG_INACTIVITY_MS = 60 * 1_000;
 export const MIN_TOOL_TIMEOUT_MS = 1_000;
 export const MAX_TURN_WATCHDOG_DELAY_MS = 2_147_483_647;

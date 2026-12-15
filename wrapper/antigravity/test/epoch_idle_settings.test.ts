@@ -61,7 +61,7 @@ describe("tool timeout setting (issue #469, #1483)", () => {
     const previous = process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS;
     try {
       process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS = "2000";
-      expect(sourceOf().settings.toolTimeoutMs).toBe(600_000);
+      expect(sourceOf().settings.toolTimeoutMs).toBe(1_800_000);
       expect(sourceOf().sources.toolTimeoutMs).toBe("default");
       expect(sourceOf(3000).settings.toolTimeoutMs).toBe(3000);
       expect(sourceOf(3000).sources.toolTimeoutMs).toBe("config");
