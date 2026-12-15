@@ -57,10 +57,18 @@ or why it does not reach kaoiro.
 
 ### Permission broker and permission modes
 
-Path: `host.ts` `canUseTool`, which sends a `permission_request` that the
-operator answers; `setPermissionMode` for a mode change. kaoiro relays the
-vendor decision and adds no rule. Measured: a Bash write reached the broker on
-both pins (loopback); the vendor changes themselves are not measured.
+Path: the SDK and CLI choose which calls reach `host.ts` `canUseTool`; the SDK
+0.3.347 entry below sends more Bash commands there. Once called, kaoiro
+decides. It denies a `send_to_agent` or `receive_held_input` call without a
+live origin, and an MCP call that a director yield retired. Some calls take
+their own path, such as the AskUserQuestion dialog or an allow for a
+`send_to_agent` to the same conversation and recipient as an earlier approved
+send. Otherwise it sends a `permission_request` and returns the broker's
+decision, normally the operator's answer; it denies when no decider is wired,
+when the wait is abandoned or when the decider's promise rejects.
+`setPermissionMode` carries a mode change. The bump adds no permission rule.
+Measured: a Bash write reached the broker on both pins (loopback); the vendor
+changes themselves are not measured.
 
 - SDK 0.3.347: "Changed (breaking) read-only or `acceptEdits` Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters to go to `canUseTool`; `dontAsk` or no callback denies them"
 - CLI 2.1.347: "Changed (breaking) Agent SDK apps and Claude Code GitHub Actions: read-only Bash commands with shell syntax, such as `$` or brackets, now need the app's permission or a `Bash` allow rule"
@@ -105,11 +113,13 @@ measured.
 
 ### Auto mode review
 
-Path: `permission_mode: auto`; denials reach kaoiro as tool results and
-`permission_denials`, an unchecked action as an error result that kaoiro relays
-to the sender (Measurements). Measured with the CLI's own classifier requests
-(local and gateway fallback) on loopback; the server-side review of a direct API
-connection is not measured.
+Path: `permission_mode: auto`. Its denial path is measured only for an action
+auto mode could not check: both pins denied a Bash call when the classifier
+failed, and on 2.1.347 the turn ended with `is_error: true` and
+`auto_mode_unchecked: "no_verdict"`, which kaoiro returned to the sender as an
+error through its existing path (Measurements). The classifier requests were
+the CLI's own (local and gateway fallback) on loopback; other denials and the
+server-side review of a direct API connection are not measured.
 
 - CLI 2.1.337: "Changed `claude -p` and SDK runs to end with `is_error: true` and exit 1 when auto mode could not check an action; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out" (measured: error result on 2.1.347 only)
 - SDK 0.3.337: "Changed a run with an action that auto mode could not check to end with `is_error: true` and throw; `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out" (same)
