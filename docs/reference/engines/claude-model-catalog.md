@@ -298,7 +298,8 @@ value the CLI reports. The native test reads the CLI's report through its own
 handle on the session, pins it to the measured value under its loopback
 conditions (400,000 for the 1M sessions, 200,000 for the others) and checks that
 the projection equals it. Native SDK/CLI regression tests cover both values,
-alias and canonical pins, all five effort controls, and the retained 200K Haiku 4.5 pin.
+alias and canonical pins, all five effort controls, and the retained 200K
+Haiku 4.5 pin.
 The loopback API responses in these tests do not establish provider generation,
 usage accounting or pricing. See the
 [0.3.293 measurement record](../../evidence/claude/sdk-0.3.293-haiku55-2026-10-08.md)
