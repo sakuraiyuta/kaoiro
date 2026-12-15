@@ -2,7 +2,7 @@
 title: Child task envelopes
 description: Child task lifecycle envelopes, operator-only delivery, and legacy checklist compatibility.
 status: accepted
-last_updated: 2026-12-10
+last_updated: 2026-12-16
 related: [protocol]
 ---
 
@@ -95,6 +95,9 @@ Live delivery of the `task` envelope and the `tasks` key in snapshots (stage 2)
 are **operator-only** and are not delivered to viewers
 ([ADR-0048](../../adr/0048-task-aggregation-delivery.md) addendum,
 [ADR-0021](../../adr/0021-role-information-disclosure-policy.md)).
+
+Agents can read a [presence indicator](../inter-agent/directory.md#child-task-reports)
+in the peer directory under [ADR-0084](../../adr/0084-directory-child-presence.md).
 
 ### Concurrency and lifecycle
 

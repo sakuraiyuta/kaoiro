@@ -192,6 +192,10 @@ defmodule KaoiroServer.TaskStates do
   @doc "Returns the agent_id => %{task_id => envelope} map (ADR-0048 F3, join snapshot)."
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
 
+  @doc "Returns only parent IDs with a retained running report (ADR-0084)."
+  def running_subagent_parents(server \\ __MODULE__),
+    do: GenServer.call(server, :running_subagent_parents)
+
   @doc "The task snapshot's JSON-map budget inside its dedicated transport frame."
   def snapshot_byte_budget, do: @max_task_snapshot_bytes
 
@@ -248,6 +252,20 @@ defmodule KaoiroServer.TaskStates do
   end
 
   def handle_call(:snapshot, _from, state), do: {:reply, unwrap_tasks(state.tasks), state}
+
+  def handle_call(:running_subagent_parents, _from, state) do
+    parents =
+      for {id, tasks} <- state.tasks,
+          Enum.any?(tasks, &running_subagent?/1),
+          into: MapSet.new(),
+          do: id
+
+    {:reply, parents, state}
+  end
+
+  defp running_subagent?({_id, {_size, %{"payload" => payload}}}) do
+    payload["status"] == "running" and payload["task_type"] in ["local_agent", "local_workflow"]
+  end
 
   defp unwrap_tasks(tasks) do
     Map.new(tasks, fn {agent_id, agent_tasks} ->

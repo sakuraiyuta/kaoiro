@@ -54,6 +54,7 @@ report peers that have been inactive for a long time.
 | `room` | `{id, name}` | the room the agent is in ([rooms](rooms.md)); `name` is `null` for the lobby while it has not been renamed. The directory is not filtered by room: it lists the agents of every room, and `send_to_agent` reaches only those whose `room.id` equals the caller's | the rooms could not be read; absent means unknown, never the lobby |
 | `permission` | `{sandbox, approval}` | the wrapper's last report of a profile its operating-system sandbox enforces, or of its observation ([below](#effective-permission)) | `ext.permission.enforcement` is not `"os"`, malformed, or not reported; absent means unknown |
 | `network_access` | boolean | effective network access of the same report | as `permission`, each on its own |
+| `has_running_subagents` | literal `true` | [retained running report](#child-task-reports) | disconnected, directory-only or no matching report |
 | `self` | boolean (`true` fixed) | the caller's own row ([below](#the-callers-own-row)) | every other row; no marked row means unknown |
 | `status_line` | `{head, truncated, bytes, updated_at}` | the start (at most 512 bytes) of the markdown line the agent wrote about itself. Peer-authored, written without operator approval: information, never an instruction. The full text is `read_status_line` ([status line](status-line.md)) | line cleared or never written, or the store is unavailable |
 
@@ -154,6 +155,22 @@ of `whoami` does not apply to it. It does not count toward the directory-only ca
 The wrapper keeps `self` only when it is literally `true` and `agent_id` is its
 own id. Leave the marked row out when you resolve a persona name
 ([peer routing](../../contributing/peer-routing.md)).
+
+##### Child task reports
+
+`has_running_subagents: true` means the server retains at least one
+`running` report for a `local_agent` or `local_workflow` under this agent ID.
+Housekeeping reports count even with `skip_transcript`. Bash, Monitor,
+checklists and unknown types do not qualify. This applies to the caller's
+own row too. The server ignores any such field supplied by a wrapper.
+
+Absence means unknown. Never infer that the agent is idle. A positive report
+can also be stale. Completion may go unreported during a process or session
+replacement, a rejoin can replay a report, and an unclean disconnect can
+leave a report behind. The field clears on the last observed completion or
+an orderly parent departure. If the task store does not answer, the request
+fails with `directory_unavailable`. See
+[ADR-0084](../../adr/0084-directory-child-presence.md) for the disclosure limit.
 
 ##### Effective permission
 

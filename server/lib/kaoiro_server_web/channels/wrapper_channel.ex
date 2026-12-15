@@ -798,6 +798,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
              peer_index: ConversationStates.peer_index(),
              deliveries: DeliveryStates.wire_projection(),
              states: AgentStates.directory_snapshot(self_id, self()),
+             parents: TaskStates.running_subagent_parents(),
              directory: AgentDirectory.all(),
              build_infos: WrapperBuildInfos.snapshot(),
              reply_modes: KaoiroServer.InterAgentReplyBasis.snapshot(),
@@ -1562,6 +1563,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       peer_index: peer_index,
       deliveries: {deliveries, _},
       states: {states, own_report?},
+      parents: parents,
       directory: directory,
       build_infos: build_infos,
       reply_modes: reply_modes,
@@ -1581,6 +1583,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
           Map.get(peer_index, id, []),
           Map.get(deliveries, id),
           Map.get(build_infos, id)
+        )
+        |> maybe_put_optional_field(
+          "has_running_subagents",
+          if(env["state"] != "disconnected" and MapSet.member?(parents, id), do: true)
         )
         |> maybe_put_optional_field("inter_agent_reply_basis", Map.get(reply_modes, id))
         |> maybe_put_optional_field(

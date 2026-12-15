@@ -7,6 +7,7 @@ defmodule KaoiroServerWeb.DirectoryLeafProjectionTest do
   use KaoiroServerWeb.ChannelCase, async: false
 
   alias KaoiroServer.{AgentActivity, AgentDirectory, AgentStates, AgentStatusLines, TestTimeouts}
+  alias KaoiroServer.TaskStates
   alias KaoiroServerWeb.{WrapperChannel, WrapperSocket}
 
   @persona %{"id" => "default", "name" => "Default", "sprite_set" => "default"}
@@ -203,6 +204,96 @@ defmodule KaoiroServerWeb.DirectoryLeafProjectionTest do
 
       assert entry(ctx.observer, id)["last_seen"] =~ @timestamp_pattern
     end
+  end
+
+  describe "retained subagent and workflow reports" do
+    setup do
+      id = "child887.parent"
+      on_exit(fn -> TaskStates.discard_for_agent(id) end)
+      socket = join_wrapper(id, generation())
+      publish(socket, id, "waiting_input", %{"has_running_subagents" => true})
+      %{parent: socket, id: id}
+    end
+
+    test "only the presence flag reaches peers and the caller", ctx do
+      # Any envelope may advance the existing activity timestamp.
+      read = fn -> Map.delete(entry(ctx.observer, ctx.id), "last_activity_at") end
+      before = read.()
+      refute Map.has_key?(before, "has_running_subagents")
+
+      task(ctx, "worker", "local_agent", "started")
+      expected = Map.put(before, "has_running_subagents", true)
+      assert read.() == expected
+      own = Enum.find(rows(ctx.parent, @with_self), &(&1["self"] == true))
+      assert Map.delete(own, "last_activity_at") == Map.put(expected, "self", true)
+      refute Map.has_key?(entry(ctx.parent, "leaf1439.observer"), "has_running_subagents")
+
+      task(ctx, "flow", "local_workflow", "updated")
+      assert read.() == expected
+      task(ctx, "worker", "local_agent", "completed")
+      assert read.() == expected
+      task(ctx, "flow", "local_workflow", "completed")
+      assert read.() == before
+    end
+
+    test "Bash, Monitor and unknown types never qualify", ctx do
+      for type <- ~w(local_bash monitor_ws future_type) do
+        task(ctx, type, type, "started")
+        refute Map.has_key?(entry(ctx.observer, ctx.id), "has_running_subagents")
+      end
+
+      assert map_size(TaskStates.snapshot()[ctx.id]) == 3
+    end
+
+    test "a disconnected state hides a retained report", ctx do
+      task(ctx, "flow", "local_workflow", "started")
+      publish(ctx.parent, ctx.id, "disconnected", %{})
+      assert MapSet.member?(TaskStates.running_subagent_parents(), ctx.id)
+      assert %{"state" => "disconnected"} = row = entry(ctx.observer, ctx.id)
+      refute Map.has_key?(row, "has_running_subagents")
+    end
+
+    test "directory-only entries never inherit a retained report", ctx do
+      task(ctx, "worker", "local_agent", "started")
+      on_exit(fn -> AgentDirectory.delete(ctx.id) end)
+      AgentDirectory.record(ctx.id, "default", "Parent")
+      publish(ctx.parent, ctx.id, "disconnected", %{})
+      :ok = AgentStates.delete(ctx.id)
+      assert MapSet.member?(TaskStates.running_subagent_parents(), ctx.id)
+      assert %{"directory_only" => true} = row = entry(ctx.observer, ctx.id)
+      refute Map.has_key?(row, "has_running_subagents")
+    end
+
+    test "an unclean loss can leave a report until orderly departure", ctx do
+      task(ctx, "worker", "local_agent", "started")
+      stop_and_wait(ctx.parent, &Process.exit(&1, :kill))
+      replacement = join_wrapper(ctx.id, generation())
+      publish(replacement, ctx.id, "idle", %{})
+      assert entry(ctx.observer, ctx.id)["has_running_subagents"] == true
+
+      close_and_wait(replacement)
+      refute MapSet.member?(TaskStates.running_subagent_parents(), ctx.id)
+      refute Map.has_key?(entry(ctx.observer, ctx.id), "has_running_subagents")
+    end
+  end
+
+  defp task(ctx, task_id, type, kind) do
+    payload = %{
+      "agent_id" => ctx.id,
+      "task_id" => task_id,
+      "task_type" => type,
+      "kind" => kind,
+      "status" => if(kind == "completed", do: "completed", else: "running"),
+      "description" => "private",
+      "summary" => "private",
+      "skip_transcript" => true,
+      "usage" => %{"total_tokens" => 123}
+    }
+
+    publish(ctx.parent, ctx.id, "waiting_input", %{}, @persona, %{
+      "type" => "task",
+      "payload" => payload
+    })
   end
 
   describe "the caller's own row (issue #1440)" do

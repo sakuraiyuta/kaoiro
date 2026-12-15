@@ -70,6 +70,22 @@ defmodule KaoiroServer.TaskStatesTest do
 
   defp agent_outer_wire_size(agent_id), do: byte_size(Jason.encode!(agent_id)) + 4
 
+  test "the directory read returns just the matching parent IDs", %{store: store} do
+    for {id, type, status} <- [
+          {"a", "local_agent", "running"},
+          {"b", "local_workflow", "running"},
+          {"c", "local_agent", "failed"},
+          {"d", "tasklist", "running"},
+          {"e", "future_type", "running"}
+        ] do
+      extra = %{"task_type" => type, "status" => status, "summary" => "private"}
+      :ok = TaskStates.put(task_envelope("shared", "updated", id, extra), server: store)
+    end
+
+    assert TaskStates.running_subagent_parents(store) == MapSet.new(["a", "b"])
+    assert map_size(TaskStates.snapshot(store)) == 5
+  end
+
   test "started は snapshot に agent_id => %{task_id => envelope} で現れる", %{store: store} do
     assert :ok = TaskStates.put(task_envelope("t1", "started"), server: store)
     assert %{"agent-a" => %{"t1" => envelope}} = TaskStates.snapshot(store)
