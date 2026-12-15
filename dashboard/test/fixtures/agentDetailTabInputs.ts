@@ -1,7 +1,7 @@
 import "../isolation.setup";
 // Inputs for the AgentDetail engine / kaoiro tab tests (issue 1075). Each
 // connected input is built so that, together, they render every one of the
-// 19 `dl.cc` row kinds; the rows are engine-exclusive, so no single input can.
+// 20 `dl.cc` row kinds; the rows are engine-exclusive, so no single input can.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { vi } from "vitest";
 import AgentDetail from "../../src/lib/AgentDetail.svelte";
@@ -138,6 +138,8 @@ function policyStore(): DeliveryPolicyStore {
 /** Everything a kaoiro panel can show, for the inputs that turn rows on. */
 function kaoiroExtras(): Record<string, unknown> {
   return {
+    operator: true,
+    restoreCwd: "/w/launch",
     policyStore: policyStore(),
     policyConnected: true,
     onOpenSessionLifecycle: vi.fn(),

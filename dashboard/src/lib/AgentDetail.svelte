@@ -82,6 +82,8 @@
 
   let {
     envelope,
+    operator = false,
+    restoreCwd = null,
     policyStore,
     onDeliveryPolicyChange,
     onDeliveryPolicyRefresh,
@@ -115,6 +117,8 @@
     onSetPermission,
   }: {
     envelope: Envelope;
+    operator?: boolean;
+    restoreCwd?: string | null;
     policyStore?: DeliveryPolicyStore;
     policyConnected?: boolean;
     onDeliveryPolicyChange?: ((id: string, policy: DeliveryPolicy) => void) | undefined;
@@ -549,8 +553,9 @@
     typeof envelope.ext?.model === "string" ? envelope.ext.model : null,
   );
   const ccCwd = $derived(
-    typeof envelope.ext?.cwd === "string" ? envelope.ext.cwd : null,
+    operator && typeof envelope.ext?.cwd === "string" ? envelope.ext.cwd : null,
   );
+  const shownRestoreCwd = $derived(operator ? restoreCwd : null);
   // Claude Code permission mode + fast mode (#57). Show the raw enum values
   // (default / plan / bypassPermissions / etc.; off / cooldown / on) — the
   // panel is operator-only (ext is stripped for viewers), so a terse label
@@ -784,6 +789,7 @@
   const hasCcStatus = $derived(
     ccModel !== null ||
       ccCwd !== null ||
+      shownRestoreCwd !== null ||
       ccPermissionMode !== null ||
       ccFastMode !== null ||
       ctxPct !== null ||
@@ -3889,8 +3895,14 @@
           {/if}
           {#if ccCwd}
             <div class="cc-row">
-              <dt>cwd</dt>
+              <dt>{msg().agentDetail.executionCwd}</dt>
               <dd class="cc-cwd" title={ccCwd}>{ccCwd}</dd>
+            </div>
+          {/if}
+          {#if shownRestoreCwd}
+            <div class="cc-row">
+              <dt>{msg().agentDetail.restoreCwd}</dt>
+              <dd class="cc-cwd" title={shownRestoreCwd}>{shownRestoreCwd}</dd>
             </div>
           {/if}
           {#if agentEngine}

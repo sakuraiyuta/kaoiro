@@ -2,7 +2,7 @@
 title: Session pointer cwd recovery
 description: Audit launch directories and explicitly repair a confirmed session pointer without replacing its session or settings.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-16
 related: [ADR-0014, issue-480]
 ---
 
@@ -11,9 +11,14 @@ related: [ADR-0014, issue-480]
 Restore uses the launch cwd stored in `SessionPointers`. Envelope reports update
 the latest session ID and engine while retaining that cwd; a first reported cwd
 fills an unseeded pointer. Explicit spawn seeds and maintenance writes can replace
-the cwd. Dashboard `cwd` displays the latest reported `ext.cwd`, which may instead
-be a worktree. Restore, disconnected resume, and implicit session enumeration use
-the pointer's launch cwd. Runner allowlist membership is an exact match.
+the cwd. Restore, disconnected resume, and implicit session enumeration use the
+pointer's launch cwd. Runner allowlist membership is an exact match.
+
+Operators and admins can compare two paths in the Engine tab of agent details.
+**Execution cwd** follows the latest `ext.cwd` report, which may be a worktree.
+**Restore cwd** shows the saved launch path as of opening the detail. The row
+is omitted for direct wrappers and when the path is unavailable, including
+on [older servers](../reference/protocol/channels.md#restore-directory).
 
 Existing pointers retain their DETS format and contents. A pointer already
 containing an execution cwd needs operator confirmation and explicit repair;
@@ -127,8 +132,9 @@ IO.inspect(after_repair, limit: :infinity)'
 The synchronous readback follows the cast and checks that only cwd changed;
 session ID, engine, snapshot, and effort revision remain intact. A failed
 readback may indicate a concurrent update: inspect the latest row and re-audit
-instead of retrying blindly or overwriting the other fields. Run the audit again,
-then restore the disconnected agent. Normal runner T1/T3 checks remain active.
+instead of retrying blindly or overwriting the other fields. Repeat the audit.
+If the detail is open, reopen it to refresh the restore cwd. Then restore the
+disconnected agent. Normal runner T1/T3 checks remain active.
 Do not delete the row as a repair shortcut. A delayed envelope after deletion
 can bootstrap a new pointer from its reported cwd; deletion fencing is outside
 this procedure.

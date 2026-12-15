@@ -30,6 +30,7 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
         disconnect: () => {},
         reconnect: () => {},
         notifyOnline: () => {},
+        getRestoreCwd: async () => null,
         restart: (agentId: string) =>
           new Promise<void>((resolve, reject) => {
             captured.restarts.push({ agentId, resolve, reject });

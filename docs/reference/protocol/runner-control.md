@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 related: [protocol, architecture]
 ---
 
@@ -307,10 +307,13 @@ and `enumerate_sessions` without an explicit cwd use this launch directory.
 An explicit enumeration cwd takes precedence. Runner authorization still uses
 exact `cwd_allowlist` membership and engine-specific session-existence checks.
 
-The dashboard cwd comes from the latest reported `ext.cwd` and can differ after
-an agent enters a worktree. It does not select the restore directory. Existing
-contaminated pointers require [operator audit and explicit repair](../../operations/session-pointer-recovery.md).
-The pointer format and wire fields are unchanged.
+In agent details, operators and admins see **execution cwd** from the latest
+`ext.cwd` report and **restore cwd** from the
+[saved launch directory](channels.md#restore-directory), when available.
+Entering a worktree changes the reported path. The runner still receives
+the saved launch directory on restore. Existing contaminated pointers require
+[audit and explicit repair](../../operations/session-pointer-recovery.md).
+The pointer format and runner wire fields are unchanged.
 
 ## Related protocol topics
 

@@ -2930,6 +2930,7 @@ export interface SessionResetFailedPayload {
 export interface KaoiroConnection {
   setDeliveryPolicy: (agentId: string, policy: DeliveryPolicy, expectedRevision: number) => Promise<DeliveryPolicyAccepted>;
   getDeliveryPolicy: (agentId: string) => Promise<DeliveryPolicyView>;
+  getRestoreCwd: (agentId: string) => Promise<string | null>;
   disconnect: () => void;
   /** Force-cycles the Phoenix socket: disconnect then reconnect (issue
    *  #119). Use when the tab or network reappears in a state where
@@ -4552,7 +4553,10 @@ export function connectKaoiro(
   let policyGeneration = 0;
   const policyPending = new Set<(error: DeliveryPolicyError) => void>();
   let actionMarkerSupported = false;
+  let restoreCwdSupported = false;
   function clearPolicyChannel(): void {
+    // A new transport may open against an older server before the next join.
+    restoreCwdSupported = false;
     actionMarkerSupported = false;
     handlers.onActionMarkerUnavailable?.();
     policyReady = false;
@@ -4983,6 +4987,7 @@ export function connectKaoiro(
     // to forget what the previous connection buffered.
     ch.join().receive("ok", (reply: unknown) => {
       clearPolicyChannel();
+      restoreCwdSupported = policyObject(reply) && reply.restore_cwd === "v1";
       handlers.onJoined?.();
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
       handlers.onActionMarkerJoin?.(actionMarkerSupported);
@@ -5433,6 +5438,14 @@ export function connectKaoiro(
         );
       }
       return promise;
+    },
+    getRestoreCwd: async (agentId) => {
+      if (!restoreCwdSupported) return null;
+      const reply = await pushAsyncReply(channel, "get_restore_cwd", {
+        agent_id: agentId,
+      });
+      const cwd = policyObject(reply) ? reply.restore_cwd : null;
+      return typeof cwd === "string" && cwd !== "" ? cwd : null;
     },
     getDeliveryPolicy: async (agentId) => {
       const value = await policyRequest("get_delivery_policy", { agent_id: agentId });

@@ -35,6 +35,8 @@ type WireFrame = {
 class AckingWebSocket {
   static instances: AckingWebSocket[] = [];
   static actionMarker = false;
+  static restoreCwd = true;
+  static restoreReply: unknown = {};
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -75,12 +77,20 @@ class AckingWebSocket {
       unknown,
     ];
     this.sent.push({ joinRef, ref, topic, event, payload });
-    // Generic ok-ack for every push (join, heartbeat, operator control
-    // pushes alike) — this fixture only asserts outgoing payload shape,
-    // never real server behaviour.
+    // Exercise negotiation and reply parsing through Phoenix by supplying
+    // the advertised capabilities and a configurable path response.
     setTimeout(() => {
       if (this.readyState !== AckingWebSocket.OPEN) return;
-      const reply = [joinRef, ref, topic, "phx_reply", { status: "ok", response: { delivery_policy_control: "v1", ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}) } }];
+      const capabilities = {
+        delivery_policy_control: "v1",
+        ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}),
+        ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
+      };
+      const response = event === "get_restore_cwd"
+        ? AckingWebSocket.restoreReply : capabilities;
+      const reply = [
+        joinRef, ref, topic, "phx_reply", { status: "ok", response },
+      ];
       this.onmessage?.({ data: JSON.stringify(reply) });
     }, 0);
   }
@@ -204,6 +214,10 @@ const PUSH_CASES: ReadonlyArray<{
   event: string | null;
   fire: (conn: KaoiroConnection) => unknown;
 }> = [
+  {
+    method: "getRestoreCwd", event: "get_restore_cwd",
+    fire: c => c.getRestoreCwd(AGENT_ID),
+  },
   { method: "listSessionEvents", event: "list_session_events", fire: c => void c.listSessionEvents(AGENT_ID).catch(() => {}) },
   { method: "getDeliveryPolicy", event: "get_delivery_policy", fire: c => void c.getDeliveryPolicy(AGENT_ID).catch(() => {}) },
   { method: "setDeliveryPolicy", event: "set_delivery_policy", fire: c => void c.setDeliveryPolicy(AGENT_ID, "off", 1).catch(() => {}) },
@@ -392,12 +406,47 @@ const NON_PUSH_METHODS = new Set<string>([
 
 beforeEach(() => {
   AckingWebSocket.instances.length = 0;
+  AckingWebSocket.restoreCwd = true;
+  AckingWebSocket.restoreReply = {};
   vi.useFakeTimers();
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("only reads restore cwd after negotiation on each join", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  const read = async () => {
+    const result = conn.getRestoreCwd(AGENT_ID);
+    await settleSocket();
+    return result;
+  };
+  for (const reply of [{}, { restore_cwd: "" }, { restore_cwd: 7 }, null]) {
+    AckingWebSocket.restoreReply = reply;
+    expect(await read()).toBeNull();
+  }
+  expect(appFrames(ws)).toHaveLength(4);
+  AckingWebSocket.restoreReply = { restore_cwd: "/launch" };
+  AckingWebSocket.restoreCwd = false;
+  let opening: Promise<string | null> | undefined;
+  h.onStatus.mockImplementation((status) => {
+    if (status === "connected") opening = conn.getRestoreCwd(AGENT_ID);
+  });
+  conn.reconnect();
+  await settleSocket();
+  expect(await opening).toBeNull();
+  expect(await read()).toBeNull();
+  expect(appFrames(AckingWebSocket.instances[1]!)).toEqual([]);
+  AckingWebSocket.restoreCwd = true;
+  conn.reconnect();
+  await settleSocket();
+  expect(await read()).toBe("/launch");
+  expect(appFrames(AckingWebSocket.instances[2]!).map(f => f.payload))
+    .toEqual([{ version: "0", agent_id: AGENT_ID }]);
+  conn.disconnect();
 });
 
 it("preserves missing hosts diagnostics as unknown and forwards warnings", async () => {

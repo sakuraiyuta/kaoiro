@@ -83,6 +83,8 @@ export const agentDetail = {
   clearHistoryConfirm:
     "This erases the reply logs of every session except the current one. This cannot be undone. Continue?",
   backToGrid: "Back to the grid",
+  executionCwd: "execution cwd",
+  restoreCwd: "restore cwd",
   attentionTitle: "Go back to the list and handle them",
   attentionOthers: ({ count }) =>
     `${plural(count, "other agent needs", "other agents need")} attention (click for the list)`,

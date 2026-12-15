@@ -1,7 +1,7 @@
 ---
 title: Preserve the launch cwd for session restore
 status: approved
-last_updated: 2026-10-02
+last_updated: 2026-12-16
 related: [ADR-0014, issue-480]
 ---
 
@@ -271,7 +271,7 @@ Verdict: approved, must 0 / should 1 / nit 2.
 | --- | --- |
 | S1 | Adopted: the recovery runbook identifies explicit-cwd runner enumeration and the actual built, engine-specific `sessionExists` query on the owning host. It distinguishes candidate listing from the T3 existence check. |
 | N1 | Adopted: the runbook audit reports `no_cwd` separately from exact allowlist mismatches. |
-| N2 | Adopted as a follow-up: the director will track dashboard display of reported cwd and restore cwd; this branch documents the distinction. |
+| N2 | The dashboard shows execution and restore cwd separately in agent details ([issue #491](https://github.com/sakuraiyuta/kaoiro/issues/491)). |
 
 The raw native `/clear` fail-stop is not a separate production defect: the
 server rejects that instruction, and supported reset cycles the wrapper.

@@ -83,6 +83,8 @@ export const agentDetail = {
   clearHistoryConfirm:
     "現在のセッション以外の返答ログを消去します。元に戻せません。よろしいですか?",
   backToGrid: "グリッドへ戻る",
+  executionCwd: "実行 cwd",
+  restoreCwd: "復元 cwd",
   attentionTitle: "一覧へ戻って対応する",
   attentionOthers: (p: { count: number }) =>
     `他に ${p.count} 体が要対応(クリックで一覧へ)`,

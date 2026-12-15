@@ -1050,6 +1050,32 @@
     // own wrapper re-emitting state_change.
     return projectDirectoryName(live, directory[selected]);
   });
+  // State changes (including worktree moves) update the execution cwd only.
+  let detailRestoreCwd = $state<string | null>(null);
+  const selectedVisible = $derived(selectedEnvelope !== null);
+  const restoreCwdKey = $derived(
+    isOperator && status === "connected" && connection !== null &&
+      selectedVisible && selected !== null
+      ? `${connectionGeneration}:${selected}`
+      : null,
+  );
+  $effect(() => {
+    const key = restoreCwdKey;
+    const id = selected;
+    const api = connection;
+    detailRestoreCwd = null;
+    if (key === null || id === null || api === null) return;
+    let current = true;
+    void api.getRestoreCwd(id).then(
+      (cwd) => {
+        if (current && restoreCwdKey === key && connection === api) {
+          detailRestoreCwd = cwd;
+        }
+      },
+      () => { /* Omit the optional path if the read failed. */ },
+    );
+    return () => { current = false; };
+  });
   $effect(() => {
     const envelope = selectedEnvelope;
     if (envelope) untrack(() => policyStore.seed(envelope));
@@ -1835,6 +1861,7 @@
     hiddenAt = null;
     connection?.disconnect();
     connection = null;
+    detailRestoreCwd = null;
     resetMarkerConnection();
     markerAlerts.resetSession();
     // Hide the launch UI until the next connection re-announces hosts; a
@@ -2483,6 +2510,8 @@
             if (isOperator && status === "connected") void policyStore.refresh(id);
           } : undefined}
           envelope={selectedEnvelope}
+          operator={isOperator}
+          restoreCwd={detailRestoreCwd}
           logs={logs[selectedEnvelope.agent_id] ?? []}
           {agents}
           {directory}

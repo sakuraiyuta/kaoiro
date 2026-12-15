@@ -81,9 +81,33 @@ function items(root: Element): string[] {
   return [...dts, ...markers].sort();
 }
 
-// Expected placement per input. The union of the inputs holds all 19 row
-// kinds of the status panel (measured at the base before the split).
-const ENGINE_CLAUDE = ["model", "effort", "switch", "cwd", "engine", "resume", "作業意図", "fast"];
+it("shows a restore path alone while offline", async () => {
+  const props = {
+    ...inputProps("I0"),
+    connection: null, operator: true, restoreCwd: "/launch",
+  };
+  mounted.push(mount(AgentDetail, {
+    target: document.body, props: props as never,
+  }));
+  await tick();
+  expect(document.querySelector(".cc-cwd")?.textContent).toBe("/launch");
+});
+
+it("hides both cwd values even if a viewer receives both paths", async () => {
+  const props = { ...inputProps("I1c"), operator: false };
+  mounted.push(mount(AgentDetail, {
+    target: document.body, props: props as never,
+  }));
+  await tick();
+  expect(document.querySelector(".cc-cwd")).toBeNull();
+  expect(document.body.innerHTML).not.toContain("/w/");
+});
+
+// The union of the inputs holds all 20 row kinds of the status panel.
+const ENGINE_CLAUDE = [
+  "model", "effort", "switch", "実行 cwd", "復元 cwd", "engine", "resume",
+  "作業意図", "fast",
+];
 const KAOIRO_FULL = ["wrapper", "IA 配送", ".session-lifecycle-open", ".delivery-policy"];
 const EXPECTED: Record<
   Exclude<InputName, "I1r" | "I3d">,

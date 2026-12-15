@@ -19,6 +19,7 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
         disconnect: () => {},
         reconnect: () => {},
         notifyOnline: () => {},
+        getRestoreCwd: async () => null,
         sendInstruction: () => {},
         sendInterrupt: () => {},
         stop: async () => {},
