@@ -3431,7 +3431,6 @@ defmodule KaoiroServerWeb.WrapperChannel do
                          done?,
                          new_conversation?,
                          admission,
-                         ConversationStates,
                          work_evidence(work_result, context, work_done_waits?)
                        ) do
                   case record_result do

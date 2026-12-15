@@ -255,28 +255,73 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
              ConversationStates.claim_unreachable_targets("assignee", 1)
   end
 
-  test "a follow-up breaks consent even though a previous done can still close the thread" do
+  for speaker <- [:director, :assignee] do
+    test "an intervening message by the #{speaker} breaks consent despite mutual done" do
+      x = peer("director", @aware)
+      y = peer("assignee", @aware)
+      work = grant()
+      old = send_work(x, "assignee", work)
+      final = complete_work(x, work)
+
+      {socket, to, basis, reply_basis} =
+        case unquote(speaker) do
+          :director -> {x, "assignee", 0, 2}
+          :assignee -> {y, "director", 1, 1}
+        end
+
+      send_work(socket, to, nil, %{
+        "conversation_id" => final,
+        "turn_number" => 2,
+        "in_reply_to" => basis
+      })
+
+      send_work(y, "director", nil, %{
+        "conversation_id" => final,
+        "turn_number" => 3,
+        "in_reply_to" => reply_basis,
+        "meta" => @done
+      })
+
+      assert %{reason: :both_done} = ConversationStates.get(final)
+      assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+    end
+  end
+
+  test "an internal notice breaks a proposal or restores an ended wait" do
     x = peer("director", @aware)
     y = peer("assignee", @aware)
-    work = grant()
-    old = send_work(x, "assignee", work)
-    final = complete_work(x, work)
 
-    send_work(y, "director", nil, %{
-      "conversation_id" => final,
-      "turn_number" => 2,
-      "in_reply_to" => 1
-    })
+    for intervening? <- [true, false] do
+      work = grant()
+      old = send_work(x, "assignee", work)
+      final = complete_work(x, work)
+      unless intervening?, do: confirm_work(y, final)
+      cid = if intervening?, do: final, else: old
 
-    send_work(y, "director", nil, %{
-      "conversation_id" => final,
-      "turn_number" => 3,
-      "in_reply_to" => 1,
-      "meta" => @done
-    })
+      assert :ok =
+               ConversationStates.record_bound_message(
+                 cid,
+                 "assignee",
+                 "director",
+                 "failure",
+                 2,
+                 false,
+                 false,
+                 :notice
+               )
 
-    assert %{reason: :both_done} = ConversationStates.get(final)
-    assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+      if intervening? do
+        send_work(y, "director", nil, %{
+          "conversation_id" => final,
+          "turn_number" => 3,
+          "in_reply_to" => 1,
+          "meta" => @done
+        })
+      end
+
+      assert %{reason: :both_done} = ConversationStates.get(final)
+      assert {[{^old, _}], 0} = ConversationStates.claim_unreachable_targets("director", 50)
+    end
   end
 
   test "an assignee's done before completion does not confirm the proposal" do

@@ -965,6 +965,7 @@ defmodule KaoiroServer.ConversationStatesTest do
                true,
                true,
                :legacy,
+               nil,
                name
              )
 
@@ -986,6 +987,7 @@ defmodule KaoiroServer.ConversationStatesTest do
                true,
                true,
                :legacy,
+               nil,
                name
              )
 
@@ -1035,6 +1037,7 @@ defmodule KaoiroServer.ConversationStatesTest do
                false,
                true,
                :legacy,
+               nil,
                name
              )
 
@@ -1048,6 +1051,7 @@ defmodule KaoiroServer.ConversationStatesTest do
                true,
                false,
                :legacy,
+               nil,
                name
              )
 

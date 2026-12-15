@@ -238,7 +238,7 @@ defmodule KaoiroServer.ConversationStates do
         admission,
         server \\ __MODULE__
       ) do
-    case record_bound_delivery(cid, from, to, body, turn, done?, new?, admission, server) do
+    case record_bound_delivery(cid, from, to, body, turn, done?, new?, admission, nil, server) do
       {:ok, _entry_ref} -> :ok
       result -> result
     end
@@ -253,8 +253,8 @@ defmodule KaoiroServer.ConversationStates do
         done?,
         new?,
         admission,
-        server \\ __MODULE__,
-        work \\ nil
+        work,
+        server \\ __MODULE__
       )
       when is_boolean(new?) and
              (admission in [:legacy, :notice] or
@@ -392,9 +392,9 @@ defmodule KaoiroServer.ConversationStates do
   end
 
   @doc """
-  Excluding ended work waits, claims at most `limit` still-open conversations in which `agent_id` takes
-  part and whose peers have not been told yet that this agent is
-  unreachable, marks them as notified, and returns
+  Skips ended work waits. Claims at most `limit` open conversations in
+  which `agent_id` takes part and whose peers have not been told yet that
+  this agent is unreachable, marks them as notified, and returns
   `{[{conversation_id, other_participant_ids}], unclaimed_count}`. The
   wrapper channel calls it on disconnect (protocol-inter-agent
   「応答不能エラーの通知」, issue #127).

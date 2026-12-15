@@ -82,6 +82,16 @@ describe("formatInboundMessage work stamp (issue #690)", () => {
       .not.toContain("ends waits");
   });
 
+  it("omits wait guidance unless the same message completes work and proposes done", () => {
+    for (const extra of [
+      { work_control_result: { op: "complete" }, meta: { done: false } },
+      { meta: { done: true } },
+    ]) {
+      const message = envelope({ ...stamp({ state: "completed" }), ...extra });
+      expect(formatInboundMessage(message)).not.toContain("ends waits");
+    }
+  });
+
   it("renders a linked-conversation stamp without op or guidance", () => {
     const text = formatInboundMessage(envelope(stamp({ state: "active", revision: 3, authority_epoch: 2 })));
     expect(text.split("\n").at(-1)).toBe(
