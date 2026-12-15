@@ -226,8 +226,15 @@ The route does not recover every agent:
   `peer_reconnecting` until the planned window ends, at most 60 seconds.
 - A wrapper that does not exit on SIGTERM stays up, because restart
   [does not escalate](launch-contract.md).
-- A runner that refuses the restart keeps the running wrapper and reports
-  `spawn_result` with a reason.
+- When the runner refuses before it stops the wrapper (recovery prohibited or
+  unreadable, or the launch refused), the running wrapper stays up.
+- When recovery or the launch is refused after the old wrapper has exited, or
+  starting the new one fails at once, the agent stays down. Use restore.
+
+In the last two cases the runner reports `spawn_result` with `ok: false` and a
+reason, which closes the planned window. See
+[Wrapper-exit session recovery](#wrapper-exit-session-recovery) for when
+recovery is refused.
 
 ### Client → server launch control (#22, [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md))
 
