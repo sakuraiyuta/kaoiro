@@ -1610,8 +1610,8 @@ export class AgentHost implements EngineAdapter {
     // directory projection (core's projectRateLimits, which drops malformed
     // windows and trims to a cap), so peer-visible values can still differ.
     // An empty map omits the key, keeping absent = unknown rather than "no
-    // limit". list_agents excludes the caller, so this is the only place an
-    // agent can read its own utilisation.
+    // limit". An agent reads its own utilisation here; its own list_agents
+    // row carries the copy peers see and can be missing.
     if (this.#rateLimits.size > 0) {
       out.rate_limits = Object.fromEntries(this.#rateLimits);
     }

@@ -1,7 +1,7 @@
 ---
 title: Peer routing
 status: accepted
-last_updated: 2026-12-07
+last_updated: 2026-12-16
 ---
 
 # Peer routing
@@ -12,7 +12,9 @@ last_updated: 2026-12-07
 operator names a persona such as `@あお`, the model must resolve it with
 `list_agents` before calling `send_to_agent`:
 
-1. Collect entries with `persona.name == "あお"` from `list_agents`.
+1. Collect entries with `persona.name == "あお"` from `list_agents`, leaving out
+   the row marked `self: true`: it is the caller's own
+   ([directory](../reference/inter-agent/directory.md#the-callers-own-row)).
 2. One entry → use its agent_id as `send_to_agent.to`.
 3. Multiple → ask the operator which matching persona should receive this
    (include the candidate IDs) and wait for a choice before sending.

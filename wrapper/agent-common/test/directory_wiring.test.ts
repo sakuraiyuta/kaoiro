@@ -92,6 +92,33 @@ describe("directory replies reach the tools only through the parser", () => {
     }]);
   });
 
+  // Issue #1440: one peer shares the caller's persona. Leaving out the marked
+  // row must leave exactly that peer, with and without a server that knows the
+  // request bit.
+  it("list_agents marks the caller's own row beside a peer of the same persona", async () => {
+    const axes = { sandbox: "workspace-write", approval: "never" };
+    const own = { agent_id: config.agent_id, persona, state: "idle", self: true };
+    const peer = { agent_id: "peer.1", persona, state: "tool_running", permission: axes, network_access: false };
+    const list = async (agents: unknown[]) => {
+      replies.set("directory_request", { agents, users: [] });
+      const result = await wiredTool().listAgents();
+      return (JSON.parse(result.content[0]!.text) as { agents: Record<string, unknown>[] }).agents;
+    };
+    const candidates = (rows: Record<string, unknown>[]) =>
+      rows.filter((row) => row.self !== true).map((row) => row.agent_id);
+
+    const marked = await list([
+      { ...own, cwd: "/work" },
+      { ...peer, permission: { ...axes, enforcement: "os" }, permission_control: { status: "applied" } },
+    ]);
+    expect(marked).toEqual([own, peer]);
+    expect(candidates(marked)).toEqual(["peer.1"]);
+
+    const fromOlderServer = await list([peer]);
+    expect(fromOlderServer).toEqual([peer]);
+    expect(candidates(fromOlderServer)).toEqual(["peer.1"]);
+  });
+
   // Issue #222 AC5: the self and peer allow-lists are independent; the same
   // self-only values reach whoami and never a list_agents row.
   it("keeps self-only values in whoami and out of list_agents", async () => {

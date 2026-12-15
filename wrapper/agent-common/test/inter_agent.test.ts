@@ -2386,6 +2386,13 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
     expect(whoamiDescription).toContain("before your first turn");
     expect(whoamiDescription).toContain("`resets_at`");
     expect(whoamiDescription).toContain("ABSENT `rate_limits` means unknown");
+    // Issue #1440: the caller's own row is in the list, marked, and is never a
+    // candidate. The footer and docs/contributing/peer-routing.md say the same.
+    const listDescription = descriptors.find((d) => d.name === "list_agents")?.description;
+    expect(listDescription).toContain("Your own row, when present, carries `self: true`. Leave it out when you resolve a name");
+    expect(listDescription).not.toContain("NOT included");
+    expect(listDescription).toContain("Absent means unknown, neither unrestricted nor denied.");
+    expect(whoamiDescription).not.toContain("excludes you");
     expect(
       descriptors.find((d) => d.name === "list_agents")?.description,
     ).toContain("never spawn a same-named internal sub-agent");

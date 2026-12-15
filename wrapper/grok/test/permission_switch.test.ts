@@ -194,6 +194,42 @@ describe("permission switch at the queued head boundary", () => {
     expect(host.statusExtSnapshot().permission_control).toMatchObject({ status: "applying" });
     await host.interrupt(); await turn;
   });
+  // Issue #1440: what the server's peer directory reads from this host. The
+  // literals are shared verbatim with server/test/kaoiro_server_web/channels/
+  // directory_leaf_projection_test.exs (@grok_profile, @grok_unknown).
+  it("reports the directory's permission sources while pending and applying and withdraws them when unknown", async () => {
+    const profile = {
+      permission: { sandbox: "workspace-write", approval: "on-request", enforcement: "os" },
+      effective: { sandbox: "workspace-write", network_access: true },
+    };
+    const unknown = {
+      permission_control: {
+        revision: 0,
+        requested: { sandbox: "workspace-write", network_access: true },
+        constraints: { approval: "on-request", enforcement: "os" },
+        status: "unknown",
+        reason: "observation_unavailable",
+      },
+    };
+    const { host } = await started();
+    const status = () => (host.statusExtSnapshot().permission_control as { status: string }).status;
+    const sources = () => {
+      const { permission, effective } = host.statusExtSnapshot() as {
+        permission?: unknown; effective?: { sandbox?: unknown; network_access?: unknown };
+      };
+      return { permission, effective: { sandbox: effective?.sandbox, network_access: effective?.network_access } };
+    };
+    expect(status()).toBe("pending");
+    expect(sources()).toEqual(profile);
+    const turn = host.send("sleep"); void turn.catch(() => {});
+    await vi.waitFor(() => expect(host.state).toBe("tool_running"), { timeout: 5000 });
+    expect(status()).toBe("applying");
+    expect(sources()).toEqual(profile);
+    await host.interrupt(); await turn;
+    await host.send("no-prompt-id");
+    expect(host.statusExtSnapshot()).toMatchObject(unknown);
+    expect(sources()).toEqual({ permission: undefined, effective: { sandbox: undefined, network_access: undefined } });
+  });
   it("projects the current generation when the first prompt changes profile", async () => {
     const { host } = await started();
     await host.setPermission(choose(1));

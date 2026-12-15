@@ -400,6 +400,18 @@ describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
       expect(applied).toEqual({ ...p1, status: "applied",
         submitted: observation(executionId), effective: observation(executionId) });
       expect(cli.controls().filter(Boolean).every(control => control.requested.network_access === false)).toBe(true);
+
+      // issue #1440: what the server's peer directory reads. Shared verbatim with
+      // server/test/kaoiro_server_web/channels/directory_leaf_projection_test.exs
+      // (@codex_applied); the effective network differs from the requested one.
+      const ext = transport.pushes.filter(push => push.event === "envelope" &&
+        push.payload.ext?.permission_control?.status === "applied").at(-1)!.payload.ext;
+      expect({ permission: ext.permission,
+        effective: { sandbox: ext.effective.sandbox, network_access: ext.effective.network_access } }).toEqual({
+        permission: { sandbox: "danger-full-access", approval: "never", enforcement: "os" },
+        effective: { sandbox: "danger-full-access", network_access: true },
+      });
+      expect(ext).not.toHaveProperty("network_access");
     } finally {
       closeCli(cli.host, cli.running);
       await rm(root, { recursive: true, force: true });

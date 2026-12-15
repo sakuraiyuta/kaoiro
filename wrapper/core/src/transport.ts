@@ -1130,6 +1130,17 @@ function projectConversation(
   return { active: value.active, peers: value.peers };
 }
 
+/** The peer's effective permission axes. The server decides eligibility; this
+ *  rebuilds the two documented leaves and drops the field on any other value. */
+function directoryPermissionFrom(value: unknown): DirectoryEntry["permission"] {
+  if (!isPlainObject(value)) return undefined;
+  const sandbox = value.sandbox as PermissionAxesExt["sandbox"];
+  const approval = value.approval as PermissionAxesExt["approval"];
+  return PERMISSION_SANDBOXES.has(sandbox) && PERMISSION_APPROVALS.has(approval)
+    ? { sandbox, approval }
+    : undefined;
+}
+
 function disconnectFrom(value: unknown): DisconnectExt | undefined {
   if (!isPlainObject(value)) return undefined;
   const origin = value.origin;
@@ -1150,8 +1161,11 @@ function disconnectFrom(value: unknown): DisconnectExt | undefined {
  *
  *  The optional fields are projected one at a time: a malformed one is
  *  dropped on its own and its valid siblings still reach the model, matching
- *  the "omit what we cannot vouch for" rule the whole feature is built on. */
-function directoryEntryFrom(value: unknown): DirectoryEntry | null {
+ *  the "omit what we cannot vouch for" rule the whole feature is built on.
+ *
+ *  `ownId` is this wrapper's own agent id: a `self` mark on any other row is
+ *  dropped, so a wrong mark cannot hide a peer from name resolution. */
+function directoryEntryFrom(value: unknown, ownId: string): DirectoryEntry | null {
   if (!isObject(value)) return null;
   const v = value as Record<string, unknown>;
   if (
@@ -1222,6 +1236,10 @@ function directoryEntryFrom(value: unknown): DirectoryEntry | null {
   if (statusLine !== undefined) entry.status_line = statusLine;
   const room = roomFrom(v.room);
   if (room !== undefined) entry.room = room;
+  const permission = directoryPermissionFrom(v.permission);
+  if (permission !== undefined) entry.permission = permission;
+  if (typeof v.network_access === "boolean") entry.network_access = v.network_access;
+  if (v.self === true && v.agent_id === ownId) entry.self = true;
   return entry;
 }
 
@@ -2824,9 +2842,10 @@ export class ServerLink {
 
   /** Fetches the peer directory (docs/reference/inter-agent/directory.md). The
    *  server replies with `{agents: [...], users: [...]}` — `agents` is
-   *  every currently-known agent except this wrapper, used by the
-   *  `mcp__kaoiro__list_agents` tool to resolve persona names → agent_ids
-   *  before send_to_agent. `users` is the issue #187 段階2 addition
+   *  every currently-known agent, this wrapper's own row marked `self: true`,
+   *  used by the `mcp__kaoiro__list_agents` tool to resolve persona names →
+   *  agent_ids before send_to_agent. An older server ignores `include_self`
+   *  and leaves this wrapper out. `users` is the issue #187 段階2 addition
    *  (ADR-0021 F6-8); only a server that PREDATES it omits the `users`
    *  key entirely — a 段階2+ server that opted the projection OUT still
    *  returns the key, just with an empty array (ふじ M4 レビュー指摘: an
@@ -2837,7 +2856,7 @@ export class ServerLink {
    *  tool surfaces the failure to the model rather than hanging. */
   requestDirectory(): Promise<DirectoryResult> {
     return new Promise((resolve, reject) => {
-      this.#pushVersioned("directory_request", {})
+      this.#pushVersioned("directory_request", { include_self: true })
         .receive("ok", (payload: unknown) => {
           if (!isObject(payload)) {
             resolve({ agents: [], users: [] });
@@ -2846,7 +2865,7 @@ export class ServerLink {
           const raw = payload as { agents?: unknown; users?: unknown };
           const agents = Array.isArray(raw.agents)
             ? raw.agents
-                .map(directoryEntryFrom)
+                .map((entry) => directoryEntryFrom(entry, this.#agentId))
                 .filter((entry): entry is DirectoryEntry => entry !== null)
             : [];
           const users = Array.isArray(raw.users)

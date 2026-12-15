@@ -1834,7 +1834,8 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     const pending = link.requestDirectory();
 
     expect(mock.lastPush?.event).toBe("directory_request");
-    expect(mock.lastPush?.payload).toEqual({ version: "0" });
+    // Shared verbatim with directory_leaf_projection_test.exs (issue #1440).
+    expect(mock.lastPush?.payload).toEqual({ version: "0", include_self: true });
 
     mock.lastPush!.receivers.get("ok")!({
       agents: [
@@ -2375,6 +2376,56 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
       delivery: { ...ledger, last_loss: { ...lastLoss, extra: "x" }, last_uncertain: { ...lastUncertain, extra: "x" } },
     });
     await expect(pending).resolves.toEqual({ ...ledger, last_loss: lastLoss, last_uncertain: lastUncertain });
+  });
+
+  describe("own row and effective permission (issue #1440)", () => {
+    it("keeps the self mark only as a literal true on this wrapper's own id", async () => {
+      expect((await narrowOne({ agent_id: "a.agent", self: true })).self).toBe(true);
+
+      for (const entry of [
+        { self: true },
+        { agent_id: "a.agent", self: false },
+        { agent_id: "a.agent", self: "true" },
+        { agent_id: "a.agent", self: 1 },
+      ]) {
+        const narrowed = await narrowOne(entry);
+        expect(narrowed).not.toHaveProperty("self");
+        expect(narrowed.agent_id).toBe(entry.agent_id ?? "peer.1");
+      }
+    });
+
+    it("keeps every value of both permission axes", async () => {
+      for (const sandbox of ["read-only", "workspace-write", "danger-full-access"]) {
+        for (const approval of ["untrusted", "on-request", "local", "on-failure", "never"]) {
+          const permission = { sandbox, approval };
+          expect((await narrowOne({ permission })).permission).toEqual(permission);
+        }
+      }
+      expect((await narrowOne({ network_access: true })).network_access).toBe(true);
+      expect((await narrowOne({ network_access: false })).network_access).toBe(false);
+    });
+
+    it("rebuilds permission without an unknown member", async () => {
+      const permission = { sandbox: "workspace-write", approval: "never" };
+      expect((await narrowOne({ permission: { ...permission, enforcement: "os", extra: "x" } })).permission)
+        .toEqual(permission);
+    });
+
+    it.each([
+      { sandbox: "bogus", approval: "never" }, { sandbox: "read-only", approval: "bogus" },
+      { sandbox: "read-only" }, { approval: "never" }, {}, [], null, "workspace-write",
+    ])("drops a malformed permission and keeps its sibling: %j", async permission => {
+      const narrowed = await narrowOne({ permission, network_access: true });
+      expect(narrowed).not.toHaveProperty("permission");
+      expect(narrowed.network_access).toBe(true);
+    });
+
+    it.each(["true", 1, null, {}])("drops a malformed network_access and keeps its sibling: %j", async network_access => {
+      const permission = { sandbox: "workspace-write", approval: "never" };
+      const narrowed = await narrowOne({ permission, network_access });
+      expect(narrowed).not.toHaveProperty("network_access");
+      expect(narrowed.permission).toEqual(permission);
+    });
   });
 
   describe("directory timestamps", () => {

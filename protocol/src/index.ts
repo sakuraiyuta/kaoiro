@@ -1501,6 +1501,14 @@ export interface DirectoryEntry {
   /** Absent when the server predates rooms or could not read them: absence
    * means unknown, never the lobby. */
   room?: DirectoryRoom;
+  /** The wrapper's last report of a profile its operating-system sandbox
+   * enforces, or of its observation. Delegation input, not an attestation.
+   * Absence means unknown, neither unrestricted nor denied. */
+  permission?: Pick<PermissionAxesExt, "sandbox" | "approval">;
+  /** Effective network access of the same report; absence means unknown. */
+  network_access?: boolean;
+  /** Present only on the caller's own row. */
+  self?: true;
 }
 
 /** The head of a peer's status line as `list_agents` carries it. The text is

@@ -38,6 +38,8 @@ defmodule KaoiroServer.FooterAssetsTest do
   test "built-in default carries the peer-routing contract (ADR-0038)" do
     footer = FooterAssets.built_in_system_footer()
     assert footer =~ "list_agents"
+    # issue #1440: the caller's own row is never a candidate.
+    assert footer =~ "Resolve it with list_agents first, leaving out your own row (`self: true`)."
     assert footer =~ "kaoiro peer"
     assert footer =~ "do not create an internal sub-agent with the same name"
     assert footer =~ "role name"

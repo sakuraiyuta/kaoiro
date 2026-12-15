@@ -200,9 +200,9 @@ For persona-name resolution and existing-peer routing, follow
   review.
 - Read the current session's rate-limit utilization from `whoami`'s
   `rate_limits` ([#244](https://github.com/sakuraiyuta/kaoiro/issues/244)).
-  Since `list_agents` excludes its caller, this is the only self-observation
-  surface. A peer's value can stand in only when a shared quota pool is
-  confirmed; matching engine names do not prove sharing. The source of truth
+  It comes from the host itself; the own row of `list_agents` is the copy peers
+  see, and can be missing. A peer's value can stand in only when a shared quota
+  pool is confirmed; matching engine names do not prove sharing. The source of truth
   for interpreting fields (absent means unknown, a snapshot is from the last
   turn, and a value is stale after `resets_at` passes) is the `list_agents` tool
   description, and `whoami` follows the same rules.
