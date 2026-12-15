@@ -38,6 +38,8 @@ it.each([... ["native", "legacy"].flatMap(ownership =>
     const resumeNote = "RESUME-991: resume work: reply to the original request, send a new work request, and write WORK-RESUMED to a file.\nUnicode: \u65e5\u672c\u8a9e \u00e9\nTrailing spaces:  \n";
     let postSent = false; let foldToolIssued = false; let action=0; const issued:any[]=[]; let taskIssued = false, compactIssued = false, compactSeen = false, searched = false, calls = 0;
     let taskBarrier: ServerResponse | undefined;
+    let markTaskReady!: () => void;
+    const taskReady = new Promise<void>(resolve => { markTaskReady = resolve; });
     let secondBarrier: ServerResponse | undefined, held=false;
     const queueRows=async()=>{
       const rows:any[]=[];
@@ -49,7 +51,7 @@ it.each([... ["native", "legacy"].flatMap(ownership =>
     const toolResults: unknown[] = [], requests: unknown[] = [];
     const provider = createServer(async (request, response) => {
       if(request.url==="/task2"){secondBarrier=response;return;}
-      if (request.url === "/task") { taskBarrier = response; return; }
+      if (request.url === "/task") { taskBarrier = response; markTaskReady(); return; }
       const raw = await readRequestBody(request); if (raw === undefined) return;
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
         response.writeHead(200, { "content-type": "application/json" });
@@ -84,6 +86,8 @@ it.each([... ["native", "legacy"].flatMap(ownership =>
         use = { name: source, input: { command: command("task", true), description: "fixture monitor",
           persistent, timeout_ms: 60000 } };
       } else if (taskIssued && !compactIssued && offered("mcp__kaoiro__request_compact")) {
+        // Issuing Monitor does not prove its command connected; compaction must start with it waiting at /task.
+        await taskReady;
         compactIssued = true;
         use = { name: "mcp__kaoiro__request_compact", input: { reason:"probe", resume_prompt:resumeNote } };
       }
