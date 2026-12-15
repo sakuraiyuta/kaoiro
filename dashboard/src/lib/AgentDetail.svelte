@@ -1569,7 +1569,7 @@
       typeof value === "string" && value.trim() !== "" ? value.trim() : null;
     const running = nonBlank(envelope.ext?.effort);
     const raw = envelope.ext?.effective;
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    if (typeof raw !== "object" || raw === null) return null;
     const setting = nonBlank((raw as Record<string, unknown>).effort);
     return running !== null && setting !== null && running !== setting
       ? running
