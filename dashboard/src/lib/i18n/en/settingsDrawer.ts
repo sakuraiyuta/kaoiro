@@ -18,6 +18,7 @@ export const settingsDrawer = {
   conversationsRefreshFailed: "Could not refresh the conversation list",
   bulkSummary: ({ closed, closeSkipped, accepted, resetSkipped, resetUnknown }) =>
     `Bulk operation: closed ${plural(closed, "conversation", "conversations")} (skipped ${closeSkipped}), accepted reset for ${plural(accepted, "session", "sessions")} (skipped ${resetSkipped}, unknown ${resetUnknown})`,
+  notifyTurnEnds: "Notify when a turn ends",
   notificationSound: "Notification sound",
   volume: "Volume",
   statsToggle: "Show engine, model, effort and ctx, 5h, 7day on cards",

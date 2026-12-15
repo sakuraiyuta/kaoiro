@@ -142,6 +142,18 @@ describe("SettingsDrawer", () => {
     expect(stored.notificationSoundEnabled).toBe(false);
   });
 
+  it("saves turn-end alerts independently of the sound preference", async () => {
+    const { target } = await renderDrawer();
+    const box = checkboxByLabel(target, "ターン終了を通知する");
+    expect(box.checked).toBe(true);
+    box.click();
+    await tick();
+    expect(settings.notifyTurnEnds).toBe(false);
+    expect(settings.notificationSoundEnabled).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!))
+      .toMatchObject({ notifyTurnEnds: false });
+  });
+
   it("音量スライダーを動かすと即座に永続化する", async () => {
     const { target } = await renderDrawer();
     const range = target.querySelector<HTMLInputElement>('input[type="range"]')!;

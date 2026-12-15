@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -561,6 +561,28 @@ Marker alerts are limited to one per peer per dashboard tab in ten seconds.
 Snapshots restore silently. On a rare join overlap, a live creation already
 withdrawn before the snapshot can produce one extra cue. Permission alerts
 use their own tag and are independent of marker alert throttling.
+
+### Notification kinds
+
+The dashboard labels desktop notifications as **Turn ended** for input
+waits and **Action requested** for permission or question waits. It alerts
+on entry into a wait, including a first live wait. A direct change from
+an input wait to a permission or question wait also alerts. Other changes
+between waits stay quiet. Snapshots and history do not alert.
+
+In Settings, turn off **Notify when a turn ends** to silence both the
+desktop notification and the cue for input waits on this device. It
+defaults to on. Requests and action markers keep their alerts. The sound
+switch and volume control affect audio only. The worker fallback checks
+the setting again before showing a delayed notification.
+
+A live peer `escalate-to-user` alerts the operator separately with the
+permission cue and a fixed description. It omits the message body. Server
+notices of automatic termination stay silent. Only a new transcript entry
+alerts, so duplicates and entries hidden from both panes by a history
+clear do not. Open tabs can each alert. A pending worker alert is dropped
+on logout, and a peer request also needs a confirmed operator role at
+display time. Browser permissions and audio policies still apply.
 
 ### Buttons
 

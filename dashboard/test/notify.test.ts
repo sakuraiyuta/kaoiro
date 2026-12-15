@@ -28,9 +28,12 @@ describe("isWaitTransition", () => {
     expect(isWaitTransition(undefined, "waiting_permission")).toBe(true);
   });
 
-  it("待ち状態の継続・待ち間の移動では false(再アラートしない)", () => {
+  it("alerts on a new request after a turn end but not repeated waits", () => {
     expect(isWaitTransition("waiting_input", "waiting_input")).toBe(false);
-    expect(isWaitTransition("waiting_input", "waiting_permission")).toBe(false);
+    expect(isWaitTransition("waiting_input", "waiting_permission")).toBe(true);
+    expect(isWaitTransition("waiting_input", "waiting_question")).toBe(true);
+    expect(isWaitTransition("waiting_permission", "waiting_question")).toBe(false);
+    expect(isWaitTransition("waiting_question", "waiting_input")).toBe(false);
   });
 
   it("待ち状態以外への遷移では false", () => {
@@ -48,12 +51,12 @@ describe("waitNotificationContent", () => {
         display_name: "蒼",
       }),
     );
-    expect(content.title).toBe("蒼");
+    expect(content.title).toBe("操作依頼 - 蒼");
     expect(content.body).toBe("permission?");
   });
 
   it("ペルソナ未設定なら agent_id にフォールバック", () => {
-    expect(waitNotificationContent(envelope()).title).toBe("a1");
+    expect(waitNotificationContent(envelope()).title).toBe("ターン終了 - a1");
   });
 });
 

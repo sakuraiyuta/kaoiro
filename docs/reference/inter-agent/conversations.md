@@ -1,7 +1,7 @@
 ---
 title: Inter-agent conversation contract
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 description: Inter-agent conversation contract and its boundaries.
 ---
 
@@ -32,7 +32,9 @@ work in [phase-8](../../plans/phase-8-inter-agent-messaging.md#future--stage-d--
   `escalate-to-user` would reuse AskUserQuestion's `question_request` /
   `waiting_question` ([ADR-0027](../../adr/0027-askuserquestion-envelope.md)).
   Today inter-agent messages, including this kind, are displayed as transcript
-  entries; the kind does not itself create that dialog.
+  entries. A live peer escalation also triggers an
+  [operator alert](../ui/design.md#notification-kinds). The kind does not
+  itself create that dialog.
 - Routing `escalate-to-owner` to an agent owner was a Phase 3 proposal. It is not
   a supported `kind` in the current nine-value enum.
 - An owner-authorized whole-conversation `cancel` event was proposed for Phase 2

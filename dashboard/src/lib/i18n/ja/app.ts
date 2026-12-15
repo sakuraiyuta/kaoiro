@@ -8,6 +8,9 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  turnEnd: "ターン終了",
+  operatorRequest: "操作依頼",
+  peerEscalation: "エージェントが判断を求めています",
   actionNeeded: "要対応",
   actionMarkerCount: ({ count }: { count: number }) => `要対応 (${count}件)`,
   actionMarkerAuthor: "このエージェントが記入。",

@@ -126,7 +126,7 @@ type Item = {
   find: (root: HTMLElement) => Element[];
 };
 
-// The 12 items of the drawer, each located by something an operator reads or
+// The 13 items of the drawer, each located by something an operator reads or
 // a stable class. Logout is a global action and is checked separately.
 const ITEMS: Item[] = [
   { name: "language", tab: "display", find: (r) => Array.from(r.querySelectorAll(".language")) },
@@ -135,6 +135,7 @@ const ITEMS: Item[] = [
   { name: "hideNonMessage", tab: "display", find: (r) => labelsWith(r, t.hideNonMessage) },
   { name: "gridSort", tab: "display", find: (r) => Array.from(r.querySelectorAll("label.grid-sort")) },
   { name: "notificationSound", tab: "notifications", find: (r) => labelsWith(r, t.notificationSound) },
+  { name: "notifyTurnEnds", tab: "notifications", find: (r) => labelsWith(r, t.notifyTurnEnds) },
   { name: "volume", tab: "notifications", find: (r) => labelsWith(r, t.volume) },
   { name: "sessionHistory", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.session-lifecycle")) },
   { name: "retention", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.status-retention")) },
@@ -149,9 +150,9 @@ const OPERATOR_ONLY = [
 ];
 
 describe("SettingsDrawer tabs: membership (issue 1076)", () => {
-  it("membership: each of the 12 items is in exactly one panel, the expected one", async () => {
+  it("membership: each of the 13 items is in exactly one panel, the expected one", async () => {
     const { target } = await render(operatorProps());
-    expect(ITEMS).toHaveLength(12);
+    expect(ITEMS).toHaveLength(13);
     for (const item of ITEMS) {
       const found = item.find(target);
       expect(found, `${item.name} appears once`).toHaveLength(1);

@@ -26,6 +26,7 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
 });
 
 const App = (await import("../src/App.svelte")).default;
+const { settings } = await import("../src/lib/settings.svelte");
 let component: object | null = null;
 
 function agent(agentId: string, name: string, state = "tool_running", pending: boolean | "question" = false): Envelope {
@@ -49,6 +50,7 @@ async function mountApp(): Promise<KaoiroHandlers> {
 
 beforeEach(() => {
   captured.handlers = null;
+  settings.notifyTurnEnds = true;
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
     const url = String(input);
     if (url.includes("/session/ticket")) return { ok: true, status: 200, json: async () => ({ ticket: "t-1" }) };
@@ -63,6 +65,106 @@ afterEach(async () => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+function escalation(sender: string, seq: number): Envelope {
+  return {
+    ...agent(sender, "Sender"),
+    type: "inter_agent_message",
+    seq,
+    payload: {
+      kind: "escalate-to-user", to: "b", conversation_id: `case-${seq}`,
+      turn_number: sender === "server" ? 0 : 1, body: "private decision",
+    },
+  } as Envelope;
+}
+
+function notificationSpy(worker = false) {
+  const page = vi.fn(function () {
+    if (worker) throw new TypeError("worker only");
+  });
+  vi.stubGlobal("Notification", Object.assign(page, { permission: "granted" }));
+  const play = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("Audio", vi.fn(function () { return { play }; }));
+  return { page, play };
+}
+
+describe("live notification kinds", () => {
+  it.each([true, false])("alerts even after a muted wait (%s)", async enabled => {
+    const { page, play } = notificationSpy();
+    const h = await mountApp();
+    settings.notifyTurnEnds = enabled;
+    h.onSnapshot({ a: agent("a", "A", "waiting_question") });
+    expect(page).not.toHaveBeenCalled();
+    for (const state of ["waiting_permission", "waiting_question"]) {
+      h.onEnvelope(agent("a", "A"));
+      h.onEnvelope(agent("a", "A", "waiting_input"));
+      expect(page).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      h.onEnvelope(agent("a", "A", state));
+      h.onEnvelope(agent("a", "A", state));
+      expect(page).toHaveBeenCalledTimes(enabled ? 2 : 1);
+      expect(page).toHaveBeenLastCalledWith("操作依頼 - A", expect.anything());
+      expect(play).toHaveBeenCalledTimes(enabled ? 2 : 1);
+      page.mockClear();
+      play.mockClear();
+    }
+  });
+
+  it("alerts once per live request, separately from the wait", async () => {
+    const { page, play } = notificationSpy();
+    const h = await mountApp();
+    h.onEnvelope(escalation("a", 1));
+    h.onHosts?.([]);
+    h.onSnapshot({ a: agent("a", "A"), b: agent("b", "B") });
+    h.onHistory?.({ a: [escalation("a", 2)] }, {});
+    h.onHistoryReset?.("a", "replay");
+    h.onHistoryReplayEnvelope?.("a", escalation("a", 3));
+    h.onEnvelope(escalation("server", 4));
+    expect(page).not.toHaveBeenCalled();
+    const first = escalation("a", 5);
+    h.onEnvelope(first);
+    h.onEnvelope(first);
+    h.onEnvelope(escalation("a", 6));
+    expect(page).toHaveBeenCalledTimes(2);
+    expect(page).toHaveBeenCalledWith("操作依頼 - A", {
+      body: "エージェントが判断を求めています",
+    });
+    h.onEnvelope(agent("a", "A", "waiting_input"));
+    expect(page).toHaveBeenLastCalledWith("ターン終了 - A", expect.anything());
+    expect(play).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["keep", "downgrade", "logout"])(
+    "checks the session before worker display (%s)", async change => {
+      const { page } = notificationSpy(true);
+      const show = vi.fn().mockResolvedValue(undefined);
+      let activate!: () => void;
+      const ready = new Promise(resolve => {
+        const active = Object.assign(new EventTarget(), { state: "activated" });
+        activate = () => resolve({ active, showNotification: show });
+      });
+      vi.stubGlobal("navigator", {
+        ...navigator, serviceWorker: { register: () => ready },
+      });
+      const h = await mountApp();
+      h.onHosts?.([]);
+      h.onEnvelope(escalation("a", 1));
+      h.onEnvelope(agent("a", "A", "waiting_input"));
+      expect(page).toHaveBeenCalledTimes(2);
+      if (change === "downgrade") h.onJoined?.();
+      if (change === "logout") {
+        vi.stubGlobal("confirm", () => true);
+        document.querySelector<HTMLButtonElement>("button.logout")!.click();
+        await tick();
+      }
+      activate();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(show.mock.calls.map(call => call[0])).toEqual(
+        change === "keep" ? ["操作依頼 - Sender", "ターン終了 - A"]
+          : change === "downgrade" ? ["ターン終了 - A"] : [],
+      );
+    },
+  );
 });
 
 describe("default App pending attention wiring (issue #421)", () => {

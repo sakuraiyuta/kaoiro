@@ -108,9 +108,9 @@ screenshots show the Japanese interface.
   reply logs, controls and persona internals need the operator or admin role
   and fail closed
   ([security boundaries](docs/architecture/security-boundaries.md)).
-- **Notifications, and a layout that folds** — a desktop notification and a
-  per-state sound when an agent hands control back, and a dashboard that
-  collapses down to a phone
+- **Notifications and responsive layout** — the dashboard distinguishes
+  [requests for action from turn ends](docs/reference/ui/design.md#notification-kinds).
+  You can mute turn ends on this device. The layout adapts to phones
   ([responsive-layout.md](docs/reference/ui/responsive-layout.md)).
 
 ## Install & Quick start

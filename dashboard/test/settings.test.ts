@@ -21,6 +21,7 @@ describe("loadSettings", () => {
   it("保存済み値を round-trip で復元する", () => {
     saveSettings({
       notificationSoundEnabled: false,
+      notifyTurnEnds: false,
       notificationSoundVolume: 0.3,
       agentCardStatsEnabled: false,
       hideNonMessageLogEntries: true,
@@ -31,6 +32,7 @@ describe("loadSettings", () => {
     });
     expect(loadSettings()).toEqual({
       notificationSoundEnabled: false,
+      notifyTurnEnds: false,
       notificationSoundVolume: 0.3,
       agentCardStatsEnabled: false,
       hideNonMessageLogEntries: true,
@@ -39,6 +41,13 @@ describe("loadSettings", () => {
       detailTab: "kaoiro",
       gridRoomControlsEnabled: false,
     });
+  });
+
+  it("keeps turn ends enabled for legacy or malformed settings", () => {
+    for (const notifyTurnEnds of [undefined, "false", null, 0]) {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ notifyTurnEnds }));
+      expect(loadSettings().notifyTurnEnds).toBe(true);
+    }
   });
 
   it("loads a missing or non-boolean gridRoomControlsEnabled as on (issue 1098)", () => {
@@ -184,6 +193,7 @@ describe("updateSettings", () => {
       // The shared test setup pins the UI language to ja.
       locale: "ja",
       detailTab: "engine",
+      notifyTurnEnds: true,
       gridRoomControlsEnabled: true,
     });
   });

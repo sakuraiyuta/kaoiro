@@ -11,6 +11,9 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  turnEnd: "Turn ended",
+  operatorRequest: "Action requested",
+  peerEscalation: "A peer needs a decision",
   actionNeeded: "Action needed",
   actionMarkerCount: ({ count }) => `Action needed (${count})`,
   actionMarkerAuthor: "Written by this peer.",

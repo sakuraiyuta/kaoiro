@@ -91,6 +91,7 @@
     filterAfterHistoryCleared,
     filterInterAgentTargetsByWatermark,
     formatAgentLabel,
+    interAgentMessageOf,
     isReplyEnvelope,
     mergeTranscriptEntries,
     noteIfNewestError,
@@ -108,6 +109,7 @@
     isWaitTransition,
     registerNotificationWorker,
     notifyWait,
+    notifyEscalation,
     notifyActionMarker,
     requestNotificationPermission,
   } from "./lib/notify";
@@ -1356,6 +1358,19 @@
               index.source = logs[id];
               transcriptIdentityIndexes.set(id, index);
             }
+            // Replayed peer messages arrive via onHistoryReplayEnvelope.
+            // An unrelated timeline replay can overlap this live request.
+            if (addedToTranscript && isOperator &&
+                envelope.agent_id !== "server" &&
+                interAgentMessageOf(envelope)?.kind === "escalate-to-user") {
+              const id = envelope.agent_id;
+              const name = agentDisplayName(id);
+              const session = connection;
+              notifyEscalation(
+                name === id ? envelope.display_name || id : name,
+                () => connection === session && isOperator,
+              );
+            }
             // JSONL resume replay deliberately reuses ordinary `envelope`
             // events. Its explicit reset/complete boundary, rather than an
             // arrival-count heuristic, is what distinguishes it from a live
@@ -1431,7 +1446,8 @@
             }
             // Alert the operator the moment an agent needs them (#7).
             if (isWaitTransition(prevState, envelope.state)) {
-              notifyWait(envelope);
+              const session = connection;
+              notifyWait(envelope, () => connection === session);
             }
           }
         },

@@ -5,6 +5,7 @@
 import type { LocaleSetting } from "./i18n/index.svelte";
 
 export interface Settings {
+  notifyTurnEnds: boolean;
   notificationSoundEnabled: boolean;
   notificationSoundVolume: number;
   /** AgentCard の engine・model・effort / ctx・5h・7day 追加表示 (issue #183)。
@@ -42,6 +43,7 @@ export type DetailTab = "engine" | "kaoiro";
 export const SETTINGS_STORAGE_KEY = "kaoiro:settings:v1";
 
 export const DEFAULT_SETTINGS: Settings = {
+  notifyTurnEnds: true,
   notificationSoundEnabled: true,
   notificationSoundVolume: 0.7,
   agentCardStatsEnabled: true,
@@ -97,6 +99,7 @@ export function loadSettings(): Settings {
         ? parsed.gridRoomControlsEnabled
         : DEFAULT_SETTINGS.gridRoomControlsEnabled;
     return {
+      notifyTurnEnds: parsed.notifyTurnEnds !== false,
       notificationSoundEnabled: enabled,
       notificationSoundVolume: volume,
       agentCardStatsEnabled,
@@ -127,6 +130,9 @@ export const settings = $state<Settings>(loadSettings());
 
 /** Applies a partial update (clamping volume), then persists the result. */
 export function updateSettings(patch: Partial<Settings>): void {
+  if (patch.notifyTurnEnds !== undefined) {
+    settings.notifyTurnEnds = patch.notifyTurnEnds;
+  }
   if (patch.notificationSoundEnabled !== undefined) {
     settings.notificationSoundEnabled = patch.notificationSoundEnabled;
   }

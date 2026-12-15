@@ -34,9 +34,42 @@ describe("hand-wait notification worker", () => {
     vi.stubGlobal("Audio", vi.fn(function () { return { volume: 0, play }; }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mod = await import("../src/lib/notify");
+    const { settings } = await import("../src/lib/settings.svelte");
+    settings.locale = "en";
     mod.registerNotificationWorker();
-    return { mod, worker, reg, register, create, show, play, warn };
+    return { settings, mod, worker, reg, register, create, show, play, warn };
   }
+
+  it("mutes only turn ends, leaving requests and action markers audible", async () => {
+    const s = await setup({ constructorThrows: false });
+    s.settings.notifyTurnEnds = false;
+    s.mod.notifyWait(envelope);
+    expect(s.create).not.toHaveBeenCalled();
+    expect(s.play).not.toHaveBeenCalled();
+    for (const state of ["waiting_permission", "waiting_question"] as const) {
+      s.mod.notifyWait({ ...envelope, state });
+    }
+    s.mod.notifyActionMarker("a1", "marker", "Peer", "Action", () => true);
+    expect(s.create).toHaveBeenCalledTimes(3);
+    for (const index of [1, 2]) {
+      expect(s.create).toHaveBeenNthCalledWith(
+        index, "Action requested - Agent", expect.anything(),
+      );
+    }
+    expect(s.create).toHaveBeenLastCalledWith("Peer", expect.anything());
+    expect(s.play).toHaveBeenCalledTimes(3);
+  });
+
+  it("rechecks a muted turn end before worker delivery", async () => {
+    const s = await setup();
+    s.mod.notifyWait(envelope);
+    await flush();
+    s.settings.notifyTurnEnds = false;
+    s.reg.active = s.worker;
+    s.worker.setState("activated");
+    await flush();
+    expect(s.show).not.toHaveBeenCalled();
+  });
 
   it("keeps the page constructor when it succeeds", async () => {
     const s = await setup({ constructorThrows: false });
@@ -44,7 +77,7 @@ describe("hand-wait notification worker", () => {
     await flush();
     expect(s.register).toHaveBeenCalledWith("/notification-worker/sw.js");
     expect(s.create).toHaveBeenCalledOnce();
-    expect(s.create).toHaveBeenCalledWith("Agent", { body: "your turn", tag: "kaoiro:a1" });
+    expect(s.create).toHaveBeenCalledWith("Turn ended - Agent", { body: "your turn", tag: "kaoiro:a1" });
     expect(s.show).not.toHaveBeenCalled();
     expect(s.play).toHaveBeenCalledOnce();
   });
@@ -58,7 +91,7 @@ describe("hand-wait notification worker", () => {
     s.reg.active = s.worker;
     s.worker.setState("activated");
     await flush();
-    expect(s.show).toHaveBeenCalledExactlyOnceWith("Agent", { body: "your turn", tag: "kaoiro:a1" });
+    expect(s.show).toHaveBeenCalledExactlyOnceWith("Turn ended - Agent", { body: "your turn", tag: "kaoiro:a1" });
     expect(s.warn).not.toHaveBeenCalled();
   });
 

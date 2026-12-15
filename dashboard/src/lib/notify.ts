@@ -1,9 +1,9 @@
 // Hand-wait notifications (#7): alert the operator the moment an agent hands
-// control back — waiting_input ("your turn") or waiting_permission ("approve
-// this tool?") — so a backgrounded tab still surfaces the hand-off. Fires a
+// control back or asks for a decision. A backgrounded tab can send a
 // notification plus a short, per-state cue sound. Mobile browsers can use
 // the registered service worker when the page constructor is unavailable.
 
+import { msg } from "./i18n/index.svelte";
 import { expressionFor } from "./expression";
 import type { Envelope } from "./protocol";
 import { settings } from "./settings.svelte";
@@ -78,7 +78,8 @@ async function showWorkerNotification(
 /**
  * True only when an agent crosses from a non-wait state into a wait state, so
  * the operator is alerted once per hand-off rather than on every envelope
- * while waiting (and never when moving between the two wait states). A
+ * while waiting. A request directly after a turn end also needs an
+ * alert, especially when the turn-end cue is disabled. A
  * first-seen agent (prev undefined) that arrives already waiting counts as a
  * transition.
  */
@@ -86,7 +87,10 @@ export function isWaitTransition(
   prev: string | undefined,
   next: string,
 ): boolean {
-  return WAIT_STATES.has(next) && !WAIT_STATES.has(prev ?? "");
+  return WAIT_STATES.has(next) && (
+    !WAIT_STATES.has(prev ?? "") ||
+    (prev === "waiting_input" && next !== prev)
+  );
 }
 
 export interface NotificationContent {
@@ -94,13 +98,14 @@ export interface NotificationContent {
   body: string;
 }
 
-/** Notification copy for a wait-state envelope: display_name (or agent id)
- *  as the title, the state's human label as the body. */
+/** Keep the state label separate from the localized notification kind. */
 export function waitNotificationContent(
   envelope: Envelope,
 ): NotificationContent {
+  const kind = envelope.state === "waiting_input"
+    ? msg().app.turnEnd : msg().app.operatorRequest;
   return {
-    title: envelope.display_name ?? envelope.agent_id,
+    title: `${kind} - ${envelope.display_name ?? envelope.agent_id}`,
     body: expressionFor(envelope.state).label,
   };
 }
@@ -146,10 +151,25 @@ function playWaitSound(state: string): void {
 /** Fire the hand-wait alert for a wait-state envelope: a notification
  *  (when granted) tagged by agent so repeats replace rather than stack, plus a
  *  beep. Safe to call where the APIs are missing. */
-export function notifyWait(envelope: Envelope): void {
+export function notifyWait(
+  envelope: Envelope,
+  current: () => boolean = () => true,
+): void {
+  const enabled = () =>
+    envelope.state !== "waiting_input" || settings.notifyTurnEnds;
+  if (!enabled()) return;
   const { title, body } = waitNotificationContent(envelope);
-  showNotification(title, { body, tag: `kaoiro:${envelope.agent_id}` });
+  showNotification(title, { body, tag: `kaoiro:${envelope.agent_id}` },
+    () => current() && enabled());
   playWaitSound(envelope.state);
+}
+
+export function notifyEscalation(sender: string, current: () => boolean): void {
+  const copy = msg().app;
+  // Omit the tag so a second decision cannot replace the first.
+  showNotification(`${copy.operatorRequest} - ${sender}`,
+    { body: copy.peerEscalation }, current);
+  playWaitSound("waiting_permission");
 }
 
 export function notifyActionMarker(
