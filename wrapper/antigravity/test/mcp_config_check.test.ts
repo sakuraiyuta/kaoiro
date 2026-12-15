@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ts from "typescript";
+import * as ts from "typescript";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { checkMcpConfig, MCP_CONFIG_PATH, readMcpConfig } from "../src/mcp_config_check.js";
 import { createTestHost, type TestHost } from "./acp_fake.js";
