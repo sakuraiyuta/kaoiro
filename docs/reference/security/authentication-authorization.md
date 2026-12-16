@@ -99,8 +99,9 @@ MUST items in [threat-model](enforcement-boundaries.md#constraints) for threat-b
 
 Only operator/admin dashboards receive marker snapshots or live updates. Their
 request rows name the kind of a pending request, never its tool, input or
-question. A permission recovery row adds the engine, the advertised launch
-limits and the reason of the block, and no server rule reads it.
+question. A permission recovery row adds the engine and, if the agent advertised
+them, its launch limits. For Grok it also adds the gate's reason, revision and
+optional step; a Codex row gives no reason. No server rule reads the row.
 `clear_action_marker` is operator/admin only and resolves the role live. It
 removes one named marker and cannot answer or cancel a pending request.
 Relaying an instruction clears nothing. Wrapper

@@ -312,7 +312,9 @@ choose again. Such a report is a `state_change` whose own `ext` has:
   `supports_permission_switch: true`;
 - for Codex, a well-formed `permission_control` without `rolled_back_to` that is
   `unknown`, or `failed` with reason `observation_unavailable`,
-  `policy_mismatch` or `approval_policy_mismatch`;
+  `policy_mismatch` or `approval_policy_mismatch`. The server must also store
+  that control: if it keeps a newer one instead, the report starts no listing,
+  even if the newer one describes a block;
 - for Grok, a well-formed `permission_gate`. Its control does not decide: a
   refused later choice does not block, and a pending one does not end the block.
 
@@ -328,9 +330,10 @@ It ends with the next `state_change` (which can start a new one), a disconnect, 
 changed or lost `session_id`, or any other stored envelope that names `engine`,
 `session_capabilities`, `permission_gate` or `permission_control`, also with
 null. The server looks for these names in the wrapper's input before it
-normalizes it. For Codex it also ends when the server stores a newer request,
-which replaces the reported control. An envelope that names none of them, such
-as a rejected instruction, keeps it.
+normalizes it. For Codex it also ends when the server shows an accepted request
+as `pending` in the stored envelope, which replaces the reported control. That
+happens shortly after the request is saved, not together with it. An envelope
+that names none of those keys, such as a rejected instruction, keeps the listing.
 
 ## Related protocol topics
 

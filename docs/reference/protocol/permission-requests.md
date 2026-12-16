@@ -67,8 +67,10 @@ follow — a pending reset rejects even a disconnected or capability-less agent
 the same way), current connection, current metadata readiness, capability, the
 launch-ceiling clamp (`exceeds_launch_ceiling`), and raw baseline
 availability. Before the current connection has
-reported its first capability metadata, return `permission_not_ready` (one case
-differs, [below](#after-a-rejection-without-metadata)). Once that
+reported its first capability metadata, return `permission_not_ready`. A later
+rejection can take the metadata away again, and then the same answer applies,
+except for an agent whose connection had already
+[reported a block](#after-a-rejection-without-metadata). Once that
 metadata is present, a missing/false supports_permission_switch means
 `unsupported_permission_switch`, not a transient wait. Busy states are accepted.
 No new request is accepted against an offline or unsupported wrapper. Existing accepted requests survive reconnect.
@@ -127,7 +129,9 @@ with `permission_not_ready`, and nothing is saved, relayed or audited, if
   part;
 - the server could not confirm it within one second, or within the rest of the
   five seconds if that is shorter;
-- five seconds or more have passed since its first checks.
+- five seconds or more have passed since the server read that report for the
+  request. It does so after the role, the payload, the agent and the reset
+  exclusion are checked, and before the remaining checks and the waits.
 
 The five seconds limit the admission only. They do not promise an answer in that
 time: if an enclosing call times out first, the reply is `persistence_failed`,
@@ -136,8 +140,12 @@ disconnect after the admission does not undo the request, and the next join
 synchronizes it. The wrapper still checks its own launch limit. The request
 never continues as an ordinary one; repeat it after a `permission_not_ready`.
 
-After an accepted request, Codex needs its next `state_change` before another
-one is accepted in this state. Grok accepts another one while its gate stands.
+For Codex, the report also stops standing when the server shows an accepted
+request as `pending` in the agent's latest envelope. That step follows the save,
+so another request whose final check falls between the two is still accepted,
+with the next revision. After it, Codex needs its next `state_change` before
+another request is accepted in this state. For Grok that step ends nothing:
+another request is accepted while the report of its gate stands.
 
 ## Related protocol topics
 
