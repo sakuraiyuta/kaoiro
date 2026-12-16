@@ -1,6 +1,6 @@
 # docs
 
-kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) have a README index; architecture/ and reference/ are indexed from this page.
+kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) have a README index. architecture/, reference/ and operations/ are indexed from this page.
 
 | Folder | Content |
 |--------|------|
@@ -17,9 +17,18 @@ kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) 
 
 ## What to read first
 
-1. [architecture/overview.md](architecture/overview.md) — What kaoiro is
-2. [plans/README.md](plans/README.md) — Current phases and remaining work
-3. [open-questions/README.md](open-questions/README.md) — Items requiring decisions
+1. [architecture/overview.md](architecture/overview.md) — what kaoiro is
+2. [operations/production.md](operations/production.md) — operator cheat-sheet. The runbooks it links are the procedures
+3. [architecture/system-overview.md](architecture/system-overview.md) — how it is built
+4. [contributing/documentation.md](contributing/documentation.md) — where a documentation change goes
+
+These pages describe this checkout. For a running installation, read the
+release note for the version that installation reports
+([release notes](release/README.md)). A release note records that version.
+It is not evidence of which version is running.
+
+[plans/](plans/) and [open-questions/](open-questions/) record phase history
+and unresolved questions. They are not the current map.
 
 ## ADR Index
 
@@ -115,7 +124,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 - Behaviour or contract change → edit the owning `architecture/` / `reference/` / `operations/` page and update its `status` / `last_updated`; the old `specs/<slug>.md` path is a stub (kept pages: personas, agent-operations, protocol-external-human). Placement rules: [contributing/documentation.md](contributing/documentation.md)
 - Specification ambiguity → add `open-questions/<slug>.md`
-- Important decision → create `adr/NNNN-<slug>.md` and update the referenced spec
+- Important decision → create `adr/NNNN-<slug>.md` and update the owning `architecture/`, `reference/` or `operations/` page. Do not add the current contract under `specs/`
 - Phase progress → update the table in `plans/phase-N-<slug>.md`
 
 ## Protocol documentation
@@ -129,7 +138,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 - Adapter implementation: [app-server events](reference/engines/codex-app-server-events.md), [app-server transport](reference/engines/codex-app-server.md), and [catalog contract](reference/engines/codex-model-catalog.md).
 - Operator model changes: [model settings](operations/codex-model-settings.md).
-- Permission recovery: [app-server approval requests](reference/engines/codex-app-server.md#approval-requests-adr-0064) and the [permission requests contract](reference/protocol/permission-requests.md).
+- Permission recovery: a Codex or Grok settings block ([permission state](reference/protocol/permission-state.md#a-block-the-operator-can-end), [Action needed](reference/ui/design.md#action-needed)); an in-flight Codex approval ([app-server approval requests](reference/engines/codex-app-server.md#approval-requests-adr-0064), [permission requests](reference/protocol/permission-requests.md)).
 - Operational updates: [production runbook](operations/production.md).
 - Dated evidence: [exec verification](evidence/codex/exec-contract.md) (historical: the retired exec backend) and [catalog observations](evidence/codex/model-catalog.md).
 
@@ -181,6 +190,8 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 ## UI documentation
 
 - Visual design tokens and principles: [kaoiro design principles](reference/ui/design.md).
+- Action needed list: [Action needed](reference/ui/design.md#action-needed) ([issue #1657](https://github.com/sakuraiyuta/kaoiro/issues/1657)).
+- Delivery settings and recorded decisions: [Dashboard delivery controls](reference/ui/delivery-controls.md).
 - Breakpoints, layout switching, and sheet mechanism: [Responsive layout specification](reference/ui/responsive-layout.md).
 - Per-size reachability paths and scroll owners: [Responsive reachability](reference/ui/responsive-reachability.md).
 - UI language, its resolution and what is translated: [Dashboard i18n](reference/ui/i18n.md); how to add text: [Dashboard strings](contributing/dashboard-strings.md).

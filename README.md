@@ -86,15 +86,10 @@ screenshots show the Japanese interface.
 - **One merged timeline** — every agent's replies and their messages to each
   other in a single time-ordered pane, with unread marks and click-through to
   the full transcript.
-- **Tuning mid-session** — model switches are supported on Claude Code, on Codex
-  when its model catalog is available, and on Grok Build when it reports a
-  switchable selection. The Antigravity ACP wrapper omits
-  its session capabilities, so its model picker is expected to be unavailable
-  ([known issue](docs/release/v2026.11.25.1.md#known-issues)).
-  Claude Code, Codex and Grok Build offer effort switches when advertised.
-  Permission-mode switching and file uploads follow each engine's declared
-  capabilities (`ext.session_capabilities`); prompts and interrupts share one
-  control channel across engines.
+- **Tuning mid-session** — model and effort switches, permission changes and
+  file uploads follow the session capabilities the engine advertises
+  ([session capabilities](docs/reference/protocol/capabilities.md)).
+  Prompts and interrupts share one control channel across engines.
 - **Multi-host** — one runner per machine registers that host, declares which
   engines it can spawn, and supervises the wrapper processes living there
   ([deployment architecture](docs/architecture/deployment.md)).
@@ -108,8 +103,12 @@ screenshots show the Japanese interface.
   reply logs, controls and persona internals need the operator or admin role
   and fail closed
   ([security boundaries](docs/architecture/security-boundaries.md)).
-- **Notifications and responsive layout** — the dashboard distinguishes
-  [requests for action from turn ends](docs/reference/ui/design.md#notification-kinds).
+- **Notifications and responsive layout** — pending requests and manual
+  markers share one
+  [Action needed](docs/reference/ui/design.md#action-needed) list
+  ([issue #1657](https://github.com/sakuraiyuta/kaoiro/issues/1657)).
+  The dashboard distinguishes
+  [those requests from turn ends](docs/reference/ui/design.md#notification-kinds).
   Alerts include a cue sound. You can mute turn ends for one agent or
   all agents on this device.
   The layout adapts to phones
@@ -148,13 +147,17 @@ settings or starting each component separately, see "Local development" in
 
 ## Production deployment
 
-Start at [docs/operations/production.md](docs/operations/production.md) —
-a copy-paste manual (install, verify, update, rollback, troubleshooting)
-covering the server, one or more runner hosts, and the deploy CLI.
-[docs/architecture/deployment.md](docs/architecture/deployment.md) is the
-normative reference the manual is built against; the per-topic runbooks it
-links (server install, network and login, server and runner update / rollback,
-troubleshooting) hold the full procedures.
+Start at the [production cheat-sheet](docs/operations/production.md).
+The runbooks it links hold each procedure. Exact settings are under
+[configuration](docs/reference/configuration/) and
+[deployment contracts](docs/reference/deployment/).
+[Deployment architecture](docs/architecture/deployment.md) explains why the
+deployment has this shape. It is not the procedure.
+
+These pages describe this checkout. For a running installation, read the
+release note for the version that installation reports
+([release notes](docs/release/README.md)). A release note records that
+version. It is not evidence of which version is running.
 
 ## Architecture
 
