@@ -483,7 +483,6 @@
     actionMarkers = new Map();
     showMarkerDrawer = false;
     markerSnapshotReady = false;
-    markerClearSupported = false;
   }
 
   function refreshActionMarkers(

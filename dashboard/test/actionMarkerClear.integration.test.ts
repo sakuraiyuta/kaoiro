@@ -74,8 +74,8 @@ const items = () => [...document.querySelectorAll(".marker-drawer li")];
 const reasons = () => items().map((li) => li.querySelector("p")!.textContent);
 const clearButtons = () => items().flatMap((li) =>
   [...li.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "解除"));
-const alertText = () =>
-  document.querySelector(".marker-drawer [role=alert]")?.textContent?.trim();
+const alerts = () => items().map((li) =>
+  li.querySelector("[role=alert]")?.textContent?.trim());
 
 beforeEach(() => {
   captured.handlers = null;
@@ -156,10 +156,10 @@ it.each([
   vi.stubGlobal("confirm", vi.fn(() => true));
   captured.clear = vi.fn<Clear>(async () => { throw new Error(reason); });
   await open();
-  clearButtons()[0]!.click();
+  clearButtons()[1]!.click();
   await vi.waitFor(() => expect(captured.clear).toHaveBeenCalledOnce());
   await vi.waitFor(() => expect(clearButtons().every((b) => !b.disabled)).toBe(true));
-  expect(alertText()).toBe(shown);
+  expect(alerts()).toEqual([undefined, shown]);
   expect(items()).toHaveLength(2);
 });
 

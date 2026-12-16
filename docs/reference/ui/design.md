@@ -553,7 +553,7 @@ full reasons as peer-authored plain text. Sending chat never clears a
 marker: the peer withdraws its own. For one the peer left behind, the list
 offers **Clear**, which asks for confirmation with the peer's name and the
 reason. The row leaves when the server reports the change. A failure other
-than an already closed marker shows in the list. The button is absent when
+than an already closed marker shows under that row. The button is absent when
 the server does not advertise `action_marker_clear: "v1"`. See
 [channels](../protocol/channels.md#action-needed-markers).
 

@@ -24,7 +24,7 @@
   );
 
   let clearing = $state<ReadonlySet<string>>(new Set());
-  let clearFailure = $state<string | null>(null);
+  let clearFailure = $state<{ id: string; reason: string } | null>(null);
 
   // The row leaves with the server's change event, so every operator's list
   // shows the same thing and a refused clear never looks done.
@@ -41,7 +41,9 @@
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       // It already ended, which is what the operator asked for.
-      if (reason !== "unknown_action_marker") clearFailure = reason;
+      if (reason !== "unknown_action_marker") {
+        clearFailure = { id: mark.id, reason };
+      }
     } finally {
       const next = new Set(clearing);
       next.delete(mark.id);
@@ -55,11 +57,6 @@
     <h2>{msg().app.actionNeeded}</h2>
     <button type="button" onclick={onClose}>{msg().app.actionMarkerClose}</button>
   </header>
-  {#if clearFailure !== null}
-    <p role="alert">
-      {msg().app.actionMarkerClearFailed({ reason: clearFailure })}
-    </p>
-  {/if}
   {#if entries.length === 0}
     <p>{msg().app.noActionMarkers}</p>
   {:else}
@@ -88,6 +85,11 @@
             >
               {msg().app.actionMarkerClear}
             </button>
+            {#if clearFailure?.id === mark.id}
+              <p role="alert">
+                {msg().app.actionMarkerClearFailed({ reason: clearFailure.reason })}
+              </p>
+            {/if}
           {/if}
         </li>
       {/each}
