@@ -67,7 +67,30 @@ Require a join and a result envelope with matching text and no error.
 Comparing against a different marker failed despite a successful result.
 The next container with the correct comparison passed.
 
+## Codex device sign-in
+
+The slim image lacked `/etc/ssl/certs/ca-certificates.crt`.
+`codex login --device-auth` failed to send the initial user-code
+request before showing sign-in instructions. A GET to that endpoint
+from macOS and Node in the container reached HTTP 405. Neither probe
+exercised the CLI's trust store.
+
+Compare two runs of the same installed CLI with fresh empty homes.
+The original failed at the same request. For the second, join Node's
+`node:tls` rootCertificates with newlines into a temporary PEM file
+and point both `SSL_CERT_FILE` and `CODEX_CA_CERTIFICATE` at it.
+The sign-in instructions appeared. Stop the probe without completing
+sign-in. This comparison does not distinguish the two variables.
+Keep certificate verification enabled. Check the trust store in
+the [runner image](https://github.com/sakuraiyuta/kaoiro/issues/1630).
+
+After the operator completed device sign-in using this configuration,
+`codex login status` reported a ChatGPT login offline. Repeat the
+wrapper test with `codex`, the app-server backend, the same CA setup
+and an empty permission sync. Two newly created containers each
+joined once and returned their own distinct expected marker without
+a reported error or another sign-in.
+
 This tests a private bind mount across container recreation. It does
 not exercise a Compose volume, server authentication, agent exchange,
-an API key, or a downloaded launcher. The Codex CLI reported no login
-at this checkpoint. Its authenticated turn remains open.
+an API key, a shell command or a downloaded launcher.
