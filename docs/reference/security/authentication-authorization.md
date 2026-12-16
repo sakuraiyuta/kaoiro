@@ -97,7 +97,9 @@ MUST items in [threat-model](enforcement-boundaries.md#constraints) for threat-b
 
 ### Action-needed markers
 
-Only operator/admin dashboards receive marker snapshots or live updates.
+Only operator/admin dashboards receive marker snapshots or live updates. Their
+request rows name only the kind of a pending request, never its tool, input or
+question.
 `clear_action_marker` is operator/admin only and resolves the role live. It
 removes one named marker and cannot answer or cancel a pending request.
 Relaying an instruction clears nothing. Wrapper

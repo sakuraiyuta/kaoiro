@@ -89,6 +89,7 @@ defmodule KaoiroServer.FooterAssetsTest do
     assert footer =~ "Keep the returned ID"
     assert footer =~ "an operator reply never clears it"
     refute footer =~ "reply may clear it"
+    assert footer =~ "Do not raise a marker for a permission prompt or a question dialog"
     assert footer =~ "At most 3 markers can be open per agent"
   end
 

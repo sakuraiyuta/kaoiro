@@ -400,15 +400,28 @@ operation, including after rollback or reconnect.
 | Wrapper to server | `action_marker_raise` | `{version, reason}` raises for the authenticated wrapper only. Success is `{id, updated_at, markers}`. |
 | Wrapper to server | `action_marker_withdraw` | `{version, id}` withdraws one of the caller's rows. Success is `{id, markers}`. |
 | Operator/admin to server | `clear_action_marker` | `{version, agent_id, id}` clears that agent's row with that ID, also while the agent is disconnected. Success has no body. |
-| Server to operator/admin | `action_marker_snapshot` | `{version, agents: {agent_id: markers}}` replaces the open state. Sent on join and cleared on in-process state owner restart. |
-| Server to operator/admin | `action_marker_changed` | `{version, agent_id, markers, raised_id?}` replaces one peer's bucket. `raised_id` identifies a newly created row. |
+| Server to operator/admin | `action_marker_snapshot` | `{version, agents: {agent_id: markers}, requests: {agent_id: requests}}` replaces the open state. Sent on join and cleared on in-process state owner restart. |
+| Server to operator/admin | `action_marker_changed` | `{version, agent_id, markers, requests, raised_id?}` replaces one peer's markers and requests. `raised_id` identifies a newly created marker. |
 
-A row is `{id, reason, updated_at}`. The ID is opaque. There are at most
+A marker row is `{id, reason, updated_at}`. The ID is opaque. There are at most
 three open rows per agent. The reason is a nonempty single line of plain
 text up to 512 UTF-8 bytes after normalization. Repeating an open reason
 returns its original ID. `marker_limit_reached` and `marker_not_found`
 include the authenticated caller's open `markers` array. A foreign ID
 looks the same as an unknown ID.
+
+A request row is `{kind}`, with `kind` `"permission"` or `"question"`, at most
+one of each per agent and in that order. The server derives it from the stored
+`ext.pending_permission` / `ext.pending_question` whenever that envelope
+changes, so no client or wrapper can raise, withdraw or clear one, and it does
+not count toward the marker limit. A row exists when the operator can answer
+the request on the agent's screen: the record is well formed and, for a
+question, the wrapper advertised `supports_user_input_dialog: true`. That
+support lasts as long as the server keeps the question for an envelope that
+does not name `session_capabilities` (see
+[Permission flow](session-lifecycle.md)). A wait state without a record,
+`waiting_input` included, adds no row. A disconnect drops the agent's requests
+and keeps its markers.
 
 | Source | Reason | Meaning |
 | --- | --- | --- |

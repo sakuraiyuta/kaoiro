@@ -96,9 +96,8 @@ defmodule KaoiroServer.AgentStates do
   @disconnect_intent_ttl_ms 30_000
   @disconnect_precedence ~w(operator runner agent_self)
 
-  # Only these types speak about pending interactions (ADR-0022 / ADR-0027);
-  # any other stored type keeps the pending the agent is still blocked on.
-  @pending_authoritative_types ~w(state_change permission_request question_request)
+  # Pending interactions (ADR-0022 / ADR-0027). Only a `state_change` ends one
+  # by omission; any other stored type keeps what the agent is blocked on.
   @pending_keys ~w(pending_permission pending_question)
 
   @wire_projection_bytes TransportLimits.snapshot_payload_budget(
@@ -140,9 +139,9 @@ defmodule KaoiroServer.AgentStates do
   `opts[:server]` overrides the GenServer (tests). Returns
   `{:error, :too_many_agents}` when a new agent_id would exceed the cap;
   updates to known agent_ids always succeed. An envelope whose type is not
-  `state_change`, `permission_request` or `question_request` keeps the
-  stored `ext.pending_permission` / `ext.pending_question` it does not
-  carry itself.
+  `state_change` keeps the stored `ext.pending_permission` /
+  `ext.pending_question` it does not carry itself, while the same owner
+  continues the same session.
   """
   def put(%{"agent_id" => agent_id} = envelope, opts \\ []) do
     server = Keyword.get(opts, :server, __MODULE__)
@@ -150,13 +149,22 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, {:put, agent_id, envelope, owner})
   end
 
+  # `:capabilities_named` is whether the wrapper's own envelope had a
+  # `session_capabilities` key, which the external engine projection can drop.
   @doc false
   def put_with_delivery_policy(%{"agent_id" => agent_id} = envelope, initial_view, opts \\ []) do
     server = Keyword.get(opts, :server, __MODULE__)
     owner = Keyword.get(opts, :owner)
     result = if opts[:take_return_notice], do: :with_return_notice, else: :envelope
-    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, result})
+    named? = Keyword.get_lazy(opts, :capabilities_named, fn -> capabilities_named?(envelope) end)
+    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, result, named?})
   end
+
+  @doc "Whether the envelope's `ext` has a `session_capabilities` key, whatever its value."
+  def capabilities_named?(%{"ext" => ext}) when is_map(ext),
+    do: Map.has_key?(ext, "session_capabilities")
+
+  def capabilities_named?(_envelope), do: false
 
   @doc false
   def stage_return_notice(agent_id, owner, disconnected_at, targets, server \\ __MODULE__) do
@@ -556,7 +564,10 @@ defmodule KaoiroServer.AgentStates do
   def clear_action_marker(agent_id, id),
     do: marker_call({:clear_marker, agent_id, id})
 
-  @doc "Operator-only projection, separate from the generic agent snapshot."
+  @doc """
+  Operator-only projection, separate from the generic agent snapshot: the
+  open markers (`agents`) and the pending requests (`requests`) per agent.
+  """
   def action_marker_snapshot, do: marker_call(:action_marker_snapshot)
 
   defp marker_call(message) do
@@ -576,7 +587,10 @@ defmodule KaoiroServer.AgentStates do
     marker_broadcast = arg[:marker_broadcast]
 
     if Process.whereis(KaoiroServerWeb.Endpoint) do
-      publish_marker_event(marker_broadcast, "action_marker_snapshot", %{"agents" => %{}})
+      publish_marker_event(marker_broadcast, "action_marker_snapshot", %{
+        "agents" => %{},
+        "requests" => %{}
+      })
     end
 
     {:ok,
@@ -593,10 +607,15 @@ defmodule KaoiroServer.AgentStates do
 
   @impl true
   def handle_call({:put, agent_id, envelope, owner}, from, state) do
-    handle_call({:put, agent_id, envelope, owner, nil, :ok}, from, state)
+    named? = capabilities_named?(envelope)
+    handle_call({:put, agent_id, envelope, owner, nil, :ok, named?}, from, state)
   end
 
-  def handle_call({:put, agent_id, envelope, owner, initial_view, result}, _from, state) do
+  def handle_call(
+        {:put, agent_id, envelope, owner, initial_view, result, named?},
+        _from,
+        state
+      ) do
     agents = state.agents
 
     if map_size(agents) >= @max_agents and not Map.has_key?(agents, agent_id) do
@@ -605,10 +624,13 @@ defmodule KaoiroServer.AgentStates do
       existing = Map.get(agents, agent_id)
       mode_support = permission_mode_support(envelope, existing, owner)
 
+      carried = carried_pending(existing, envelope, owner)
+      question_dialog = question_dialog?(envelope, named?, carried, existing)
+
       envelope =
         existing
         |> preserve_newer_permission_control(envelope)
-        |> retain_pending(existing)
+        |> retain_pending(carried)
 
       prior = if existing, do: get_in(existing.envelope, ["ext", "delivery_policy"])
 
@@ -641,6 +663,7 @@ defmodule KaoiroServer.AgentStates do
         envelope: envelope,
         owner: owner,
         permission_mode: {:live, mode_support},
+        question_dialog: question_dialog,
         # Preserve any accumulated projection; put only refreshes latest state.
         history: entry_field(existing, :history, []),
         ia: entry_field(existing, :ia, %{}),
@@ -969,7 +992,13 @@ defmodule KaoiroServer.AgentStates do
     agents =
       for {id, %{action_markers: [_ | _] = rows}} <- state.agents, into: %{}, do: {id, rows}
 
-    {:reply, {:ok, %{"agents" => agents}}, state}
+    requests =
+      for {id, entry} <- state.agents,
+          [_ | _] = rows <- [request_rows(entry)],
+          into: %{},
+          do: {id, rows}
+
+    {:reply, {:ok, %{"agents" => agents, "requests" => requests}}, state}
   end
 
   def handle_call(:snapshot, _from, state) do
@@ -1175,38 +1204,94 @@ defmodule KaoiroServer.AgentStates do
     end
   end
 
-  # issue 503: an `instruction_rejected` / `attach_rejected` (ext-less) that
-  # follows a pending permission or question must not erase it, or the next
-  # join snapshot hides a dialog the blocked agent will never re-announce.
+  # issue 503: an ext-less envelope that follows a pending permission or
+  # question must not erase it, or the next join snapshot hides a dialog the
+  # blocked agent will never re-announce. That includes the initial
+  # `permission_request` / `question_request` of the other kind (issue 1657).
   # A key the incoming ext carries, even as an explicit null, wins.
-  defp retain_pending(envelope, nil), do: envelope
+  defp carried_pending(_existing, %{"type" => "state_change"}, _owner), do: %{}
 
-  defp retain_pending(%{"type" => type} = envelope, _existing)
-       when type in @pending_authoritative_types,
-       do: envelope
+  defp carried_pending(existing, envelope, owner) do
+    if continues?(existing, envelope, owner) do
+      named = ext_map(envelope)
 
-  defp retain_pending(envelope, %{envelope: existing_envelope}) do
-    carried =
-      case Map.get(existing_envelope, "ext") do
-        ext when is_map(ext) ->
-          for key <- @pending_keys, is_map(ext[key]), into: %{}, do: {key, ext[key]}
-
-        _ ->
-          %{}
-      end
-
-    if carried == %{} do
-      envelope
+      for {key, value} <- Map.take(ext_map(existing.envelope), @pending_keys),
+          is_map(value) and not Map.has_key?(named, key),
+          into: %{},
+          do: {key, value}
     else
-      ext =
-        case Map.get(envelope, "ext") do
-          ext when is_map(ext) -> ext
-          _ -> %{}
-        end
-
-      Map.put(envelope, "ext", Map.merge(carried, ext))
+      %{}
     end
   end
+
+  defp retain_pending(envelope, carried) when carried == %{}, do: envelope
+
+  defp retain_pending(envelope, carried),
+    do: Map.put(envelope, "ext", Map.merge(ext_map(envelope), carried))
+
+  # A pending request belongs to one connection and one session. The first ID
+  # assignment continues a session; a changed or lost ID does not.
+  defp continues?(%{owner: owner, envelope: stored}, envelope, owner) do
+    case {session_id(stored), session_id(envelope)} do
+      {nil, _} -> true
+      {same, same} -> true
+      _ -> false
+    end
+  end
+
+  defp continues?(_existing, _envelope, _owner), do: false
+
+  defp session_id(%{"session_id" => id}) when is_binary(id) and id != "", do: id
+  defp session_id(_envelope), do: nil
+
+  defp ext_map(%{"ext" => ext}) when is_map(ext), do: ext
+  defp ext_map(_envelope), do: %{}
+
+  # Whether the dashboard can answer the stored question. Kept beside the
+  # envelope: putting capabilities back into it would also change what
+  # `set_permission`, session reset and attachments answer.
+  defp question_dialog?(envelope, true, _carried, _existing) do
+    match?(
+      %{"supports_attachments" => attachments, "supports_user_input_dialog" => true}
+      when is_boolean(attachments),
+      ext_map(envelope)["session_capabilities"]
+    )
+  end
+
+  defp question_dialog?(_envelope, false, %{"pending_question" => _}, existing),
+    do: entry_field(existing, :question_dialog, false)
+
+  defp question_dialog?(_envelope, false, _carried, _existing), do: false
+
+  # One closed row per request the dashboard shows a dialog for, with the same
+  # conditions as its `pendingPermissionFrom` / `pendingQuestionFrom`. Wrapper
+  # input of any shape must not raise here: a crash loses every marker.
+  defp request_rows(%{envelope: envelope} = entry) do
+    ext = ext_map(envelope)
+
+    permission =
+      case ext["pending_permission"] do
+        %{"request_id" => id, "tool_name" => tool} when is_binary(id) and is_binary(tool) ->
+          [%{"kind" => "permission"}]
+
+        _ ->
+          []
+      end
+
+    question =
+      case ext["pending_question"] do
+        %{"request_id" => id, "questions" => questions}
+        when is_binary(id) and is_list(questions) ->
+          if entry_field(entry, :question_dialog, false), do: [%{"kind" => "question"}], else: []
+
+        _ ->
+          []
+      end
+
+    permission ++ question
+  end
+
+  defp request_rows(_entry), do: []
 
   # The comma is charged for every member, including the final one, so the
   # ledger never underestimates the JSON object that the final serializer sees.
@@ -1234,10 +1319,16 @@ defmodule KaoiroServer.AgentStates do
   # to "visible to viewers" is detected here and no writer can miss it
   # (issue 482 design r3b A1). The callbacks run only when the envelope itself
   # changed: history-only writers (a log line, a boundary) leave it as it was.
+  # A pending request that starts or ends is published here for the same reason.
   defp put_agent(state, agent_id, entry) do
     previous = Map.get(state.agents, agent_id)
     announce_if_turned_visible(state, agent_id, previous, entry)
-    %{state | agents: Map.put(state.agents, agent_id, entry)}
+    state = %{state | agents: Map.put(state.agents, agent_id, entry)}
+
+    if request_rows(previous) != request_rows(entry),
+      do: publish_marker_bucket(state, agent_id, entry.action_markers)
+
+    state
   end
 
   defp announce_if_turned_visible(_state, _agent_id, %{envelope: same}, %{envelope: same}),
@@ -1349,7 +1440,8 @@ defmodule KaoiroServer.AgentStates do
     do: put_in(state.agents[agent_id].action_markers, markers)
 
   defp publish_marker_bucket(state, agent_id, markers, raised_id \\ nil) do
-    payload = %{"agent_id" => agent_id, "markers" => markers}
+    requests = request_rows(state.agents[agent_id])
+    payload = %{"agent_id" => agent_id, "markers" => markers, "requests" => requests}
     payload = if raised_id, do: Map.put(payload, "raised_id", raised_id), else: payload
     publish_marker_event(state.marker_broadcast, "action_marker_changed", payload)
   end
