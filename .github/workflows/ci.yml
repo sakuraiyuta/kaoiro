@@ -131,6 +131,56 @@ jobs:
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
       - run: pnpm -C runner test
+      - name: Measure trial volumes
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version --format '{{.Server.Version}}'
+          out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
+          scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          docker build --build-context deploy=runner/deploy \
+            --build-context bundle="$out" -t trial:local -f - "$out" <<'FILE'
+          FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              ca-certificates git && rm -rf /var/lib/apt/lists/*
+
+          RUN --mount=from=deploy,target=/deploy \
+              --mount=from=bundle,target=/bundle \
+              set -eu; \
+              id=$(/deploy/kaoiro-runner-install.sh /bundle/*.tar.gz \
+                --install-dir /opt/kaoiro); \
+              /deploy/kaoiro-runner-switch.sh "$id" --allow-dirty --install-dir /opt/kaoiro; \
+              mkdir -m 1777 /state /opt/kaoiro/engines
+          USER node
+          FILE
+          test "$(docker run --rm trial:local id -u)" != 17312
+          state=$(docker volume create)
+          engines=$(docker volume create)
+          trap 'docker volume rm "$state" "$engines" >/dev/null' EXIT
+          run=(docker run --rm --user 17312:17312 -v "$state:/state"
+            -v "$engines:/opt/kaoiro/engines" -e HOME=/state/home)
+          "${run[@]}" trial:local sh -eu -c '
+            if getent passwd 17312; then exit 1; fi
+            for dir in /state /opt/kaoiro/engines; do
+              stat -c "%n %a %u" "$dir"
+              test "$(stat -c %a "$dir")" = 1777
+            done
+            mkdir -m 700 "$HOME"
+            test ! -w /opt/kaoiro/current
+            /opt/kaoiro/current/deploy/kaoiro-runner-launch.sh --version
+          '
+          "${run[@]}" -i trial:local sh -c 'cat > "/state/runner.config.json"' <<'CONF'
+          {"host_id":"trial","server_url":"ws://server:4000/runner","cwd_allowlist":["/workspace"],"capabilities":["codex"]}
+          CONF
+          "${run[@]}" -e KAOIRO_RUNNER_DIR=/state trial:local \
+            /opt/kaoiro/current/deploy/kaoiro-runner-engines.sh install \
+            --install-dir /opt/kaoiro
+          "${run[@]}" --network none trial:local sh -eu -c '
+            test -f "/state/runner.config.json"
+            test -d /opt/kaoiro/engines/codex-linux-x64@*
+            test -z "$(find /opt/kaoiro/engines -name ".staging-*")"
+            echo "trial volume probe succeeded"
+          '
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
   # every test entry loads the isolation guard, and the guard refuses host
