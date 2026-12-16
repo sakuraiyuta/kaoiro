@@ -73,7 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
-| [v2026.12.16.1](v2026.12.16.1.md) | 2026-12-16 | v2026.12.15.2 | Turn-end alerts by agent, separate execution and restore paths, delivery decisions, and more information for peer selection. |
+| [v2026.12.16.1](v2026.12.16.1.md) | 2026-12-16 | v2026.12.15.2 | Server security updates, per-agent alerts, execution and restore paths, delivery decisions and peer selection. |
 | [v2026.12.15.2](v2026.12.15.2.md) | 2026-12-15 | v2026.12.15.1 | Fewer disconnect notices after mutual work completion and a dashboard restart action for one agent. |
 | [v2026.12.15.1](v2026.12.15.1.md) | 2026-12-15 | v2026.12.13.1 | Codex 0.177.4 (native change), Claude Code 2.1.347, a manual runner unit update for OOM kills, input-bound Antigravity replies, peer return notices and optional room controls. |
 | [v2026.12.13.1](v2026.12.13.1.md) | 2026-12-13 | v2026.12.11.1 | Codex CLI and SDK 0.177.3 with GPT-6.3-Astra, a Codex native change that migrates the Codex home forward only; the Codex launch catalog comes from the account's `model/list`; agents list and close their own conversations and take held input into the current turn; the runner waits for its wrappers when it stops; Claude per-model weekly meters in the dashboard. |
