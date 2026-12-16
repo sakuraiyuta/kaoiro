@@ -230,9 +230,14 @@ test("stop before acquisition on invalid or unavailable selections", t => {
   const { run, calls, home, config } = fixture(t);
   run(["provision", "codex"], pair);
   assert.match(run(["engines"], "", 78), /Codex is unavailable/);
-  for (const raw of ["{}", "{", '{"capabilities":[]}', '{"capabilities":1}']) {
+  for (const [raw, reason] of [
+    ["{}", /set capabilities/],
+    ["{", /cannot read runner.config.json/],
+    ['{"capabilities":[]}', /no available engine/],
+    ['{"capabilities":1}', /set capabilities/],
+  ]) {
     writeFileSync(config, raw);
-    run(["run"], "", 78);
+    assert.match(run(["engines"], "", 78), reason);
   }
   writeFileSync(config, '{"capabilities":["claude-code"]}');
   mkdirSync(join(home, "runner.effective.json"));
