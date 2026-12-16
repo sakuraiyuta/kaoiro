@@ -263,7 +263,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
                    session_lifecycle_unavailable
                    missing_room_id unknown_room lobby_protected invalid_room_name
                    rooms_unavailable room_change_unconfirmed
-                   cleanup_targets_unavailable)a
+                   cleanup_targets_unavailable
+                   unknown_action_marker action_marker_unavailable)a
 
   # session_id charset — mirrors runner/src/sessions.ts SESSION_ID_PATTERN
   # (Claude Code's UUID-shaped JSONL filenames). Validated at this boundary so
@@ -321,7 +322,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
       capabilities =
         if socket.assigns[:role] in @operator_capable_roles,
-          do: Map.merge(capabilities, %{action_marker: "v1", restore_cwd: "v1"}),
+          do:
+            Map.merge(capabilities, %{
+              action_marker: "v1",
+              action_marker_clear: "v1",
+              restore_cwd: "v1"
+            }),
           else: capabilities
 
       {:ok, capabilities, socket}
@@ -693,6 +699,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
                agent_id,
                payload["delivery_intent"]
              ),
+           # Older clients still send `action_marker_ids`. A send never clears a
+           # marker, and the field must not reach the wrapper.
            relayed =
              payload
              |> Map.delete("downgrade_reason")
@@ -701,10 +709,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
              |> wrapper_relay_payload(),
            :ok <- check_relay_size(relayed),
            :ok <- require_instruction_recipient(agent_id) do
-        if :ok ==
-             KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed) do
-          clear_relayed_markers(agent_id, payload, relayed)
-        end
+        KaoiroServerWeb.Endpoint.broadcast("wrapper:#{agent_id}", "instruction", relayed)
 
         reply = %{"delivery_intent" => intent}
         reply = if reason, do: Map.put(reply, "downgrade_reason", reason), else: reply
@@ -713,6 +718,23 @@ defmodule KaoiroServerWeb.AgentsChannel do
         {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
       end
     else
+      {:error, reason} ->
+        {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  # Clears one manual marker the peer did not withdraw. The store is asked
+  # once, without a known-agent lookup first: that call would exit this
+  # channel while the store is down, where the marker call answers.
+  def handle_in("clear_action_marker", payload, socket) do
+    with :ok <- require_operator(socket, payload, "clear_action_marker"),
+         {:ok, agent_id, id} <- fetch_marker_target(payload),
+         :ok <- AgentStates.clear_action_marker(agent_id, id) do
+      {:reply, :ok, socket}
+    else
+      {:error, %{"reason" => "action_marker_unavailable"}} ->
+        {:reply, {:error, %{reason: safe_reason(:action_marker_unavailable)}}, socket}
+
       {:error, reason} ->
         {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end
@@ -4003,25 +4025,17 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end)
   end
 
-  defp clear_relayed_markers(agent_id, payload, relayed) do
-    selection = marker_selection(Map.fetch(payload, "action_marker_ids"))
-    attachments = relayed["attachment_ids"]
+  defp fetch_marker_target(%{"agent_id" => agent_id} = payload) when is_binary(agent_id) do
+    id = payload["id"]
 
-    if selection != [] and
-         (String.trim(relayed["text"]) != "" or
-            (is_list(attachments) and Enum.any?(attachments, &(is_binary(&1) and &1 != "")))) do
-      _ = AgentStates.clear_action_markers(agent_id, selection)
+    cond do
+      not AgentId.valid?(agent_id) -> {:error, :invalid_agent_id}
+      not (is_binary(id) and id =~ ~r/\A[A-Za-z0-9_-]{22}\z/) -> {:error, :invalid_payload}
+      true -> {:ok, agent_id, id}
     end
   end
 
-  defp marker_selection(:error), do: :all
-
-  defp marker_selection({:ok, ids}) when is_list(ids) and length(ids) <= 3 do
-    valid = Enum.all?(ids, &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z0-9_-]{22}\z/, &1)))
-    if valid and Enum.uniq(ids) == ids, do: ids, else: []
-  end
-
-  defp marker_selection(_), do: []
+  defp fetch_marker_target(_payload), do: {:error, :missing_agent_id}
 
   defp valid_instruction_text?(text) do
     is_binary(text) and byte_size(text) <= @max_instruction_bytes

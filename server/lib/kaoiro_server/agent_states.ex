@@ -548,9 +548,13 @@ defmodule KaoiroServer.AgentStates do
   def withdraw_action_marker(agent_id, id),
     do: marker_call({:withdraw_marker, agent_id, id})
 
-  @doc "Clear the selected markers after an authorized instruction relay."
-  def clear_action_markers(agent_id, selection),
-    do: marker_call({:clear_markers, agent_id, selection})
+  @doc """
+  Removes one marker of one agent for an operator, also while the agent is
+  disconnected. The caller owns the role check. An id that is not open for
+  this agent is `{:error, :unknown_action_marker}`.
+  """
+  def clear_action_marker(agent_id, id),
+    do: marker_call({:clear_marker, agent_id, id})
 
   @doc "Operator-only projection, separate from the generic agent snapshot."
   def action_marker_snapshot, do: marker_call(:action_marker_snapshot)
@@ -950,14 +954,14 @@ defmodule KaoiroServer.AgentStates do
     end
   end
 
-  def handle_call({:clear_markers, agent_id, selection}, _from, state) do
-    with {:ok, entry} <- marker_entry(state, agent_id),
-         markers = Enum.reject(entry.action_markers, &selected_marker?(&1, selection)),
-         true <- markers != entry.action_markers do
+  # Not marker_entry/3: the peer that cannot withdraw is often disconnected.
+  def handle_call({:clear_marker, agent_id, id}, _from, state) do
+    with %{^agent_id => entry} <- state.agents,
+         {[_cleared], markers} <- Enum.split_with(entry.action_markers, &(&1["id"] == id)) do
       publish_marker_bucket(state, agent_id, markers)
       {:reply, :ok, put_marker_bucket(state, agent_id, markers)}
     else
-      _ -> {:reply, :ok, state}
+      _ -> {:reply, {:error, :unknown_action_marker}, state}
     end
   end
 
@@ -1309,11 +1313,11 @@ defmodule KaoiroServer.AgentStates do
   defp envelopes(state),
     do: Map.new(state.agents, fn {id, %{envelope: env}} -> {id, env} end)
 
-  defp marker_entry(state, agent_id, owner \\ :any) do
+  defp marker_entry(state, agent_id, owner) do
     case state.agents do
-      %{^agent_id => %{owner: pid, envelope: %{"state" => status}} = entry}
-      when status != "disconnected" and is_pid(pid) and (owner == :any or owner == pid) ->
-        if Process.alive?(pid), do: {:ok, entry}, else: marker_error("marker_unavailable")
+      %{^agent_id => %{owner: ^owner, envelope: %{"state" => status}} = entry}
+      when status != "disconnected" ->
+        if Process.alive?(owner), do: {:ok, entry}, else: marker_error("marker_unavailable")
 
       _ ->
         marker_error("marker_unavailable")
@@ -1340,9 +1344,6 @@ defmodule KaoiroServer.AgentStates do
 
   defp marker_raised(row, markers),
     do: {:ok, row |> Map.take(["id", "updated_at"]) |> Map.put("markers", markers)}
-
-  defp selected_marker?(_row, :all), do: true
-  defp selected_marker?(row, ids), do: row["id"] in ids
 
   defp put_marker_bucket(state, agent_id, markers),
     do: put_in(state.agents[agent_id].action_markers, markers)

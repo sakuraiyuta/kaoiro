@@ -181,7 +181,7 @@ defmodule KaoiroServerWeb.InstructionRecipientTest do
     assert_refused(operator, id, "no wrapper joined", "session_reset_pending")
   end
 
-  test "a refusal during a switch keeps the action marker", context do
+  test "neither a refusal during a switch nor a later delivery clears the marker", context do
     %{id: id, operator: operator, wrapper: wrapper} = context
 
     assert_reply push(wrapper, "action_marker_raise", %{"version" => "0", "reason" => "answer"}),
@@ -193,7 +193,6 @@ defmodule KaoiroServerWeb.InstructionRecipientTest do
 
     PeerConnectivity.fail(id, request_id, "session_not_found")
     assert_delivered(operator, id, "after")
-    assert {:ok, %{"agents" => agents}} = AgentStates.action_marker_snapshot()
-    refute Map.has_key?(agents, id)
+    assert {:ok, %{"agents" => %{^id => [_]}}} = AgentStates.action_marker_snapshot()
   end
 end

@@ -54,8 +54,10 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
 
     if role == :viewer do
       refute Map.has_key?(capabilities, :action_marker)
+      refute Map.has_key?(capabilities, :action_marker_clear)
     else
       assert capabilities[:action_marker] == "v1"
+      assert capabilities[:action_marker_clear] == "v1"
     end
 
     channel
@@ -66,6 +68,17 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
 
   defp withdraw(channel, id),
     do: push(channel, "action_marker_withdraw", %{"version" => "0", "id" => id})
+
+  defp clear(channel, agent_id, id) do
+    push(channel, "clear_action_marker", %{
+      "version" => "0",
+      "agent_id" => agent_id,
+      "id" => id
+    })
+  end
+
+  defp assert_push_raised(id),
+    do: assert_push("action_marker_changed", %{"raised_id" => ^id})
 
   defp say(channel, agent_id, attributes) do
     push(
@@ -162,7 +175,7 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     assert_push "action_marker_snapshot", %{"agents" => %{^id => [%{"id" => ^mark}]}}
   end
 
-  test "viewers neither see nor clear markers; peer directory omits them" do
+  test "viewers do not see markers; peer directory omits them" do
     {id, a} = wrapper()
     {_other, b} = wrapper()
     viewer = client(:viewer)
@@ -185,52 +198,142 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
     refute_push "envelope", %{"type" => "log", "agent_id" => ^id}
   end
 
-  test "clears only displayed IDs on a live relay and strips the metadata" do
+  test "a relayed instruction never clears markers and strips the legacy field" do
+    {id, a} = wrapper()
+    operator = client(:operator)
+    assert_reply raise_marker(a, "first"), :ok, %{"id" => first}
+    assert_reply raise_marker(a, "second"), :ok, %{"id" => second}
+
+    selections = [
+      %{"action_marker_ids" => [first, second]},
+      %{"action_marker_ids" => []},
+      %{},
+      %{"action_marker_ids" => ["bad"]},
+      %{"action_marker_ids" => nil}
+    ]
+
+    contents = [
+      %{"text" => "answer"},
+      %{"text" => "", "attachment_ids" => ["uploaded"]}
+    ]
+
+    for selection <- selections, content <- contents do
+      assert_reply say(operator, id, Map.merge(selection, content)), :ok
+      assert_push "instruction", wire
+      assert Map.take(wire, Map.keys(content)) == content
+      refute Map.has_key?(wire, "action_marker_ids")
+      assert [%{"id" => ^second}, %{"id" => ^first}] = rows(id)
+    end
+  end
+
+  for role <- [:operator, :admin] do
+    test "#{role} clears exactly the named marker" do
+      {id, a} = wrapper()
+      {other_id, b} = wrapper()
+      privileged = client(unquote(role))
+      assert_reply raise_marker(a, "first"), :ok, %{"id" => first}
+      assert_reply raise_marker(a, "second"), :ok, %{"id" => second}
+      assert_reply raise_marker(b, "foreign"), :ok, %{"id" => foreign}
+      for mark <- [first, second, foreign], do: assert_push_raised(mark)
+
+      assert_reply clear(privileged, id, first), :ok
+
+      assert_push "action_marker_changed", change
+      assert %{"agent_id" => ^id, "markers" => [%{"id" => ^second}]} = change
+      refute Map.has_key?(change, "raised_id")
+      refute_push "action_marker_changed", _
+      assert [%{"id" => ^second}] = rows(id)
+      assert [%{"id" => ^foreign}] = rows(other_id)
+
+      # The peer learns it from its own withdrawal, which names what is left.
+      assert_reply withdraw(a, first), :error, %{
+        "reason" => "marker_not_found",
+        "markers" => [%{"id" => ^second}]
+      }
+    end
+  end
+
+  test "a viewer and an operator demoted on the open socket cannot clear" do
+    {id, a} = wrapper()
+    assert_reply raise_marker(a, "keep"), :ok, %{"id" => mark}
+
+    assert_reply clear(client(:viewer), id, mark), :error, %{reason: "forbidden"}
+
+    operator = client(:operator)
+    Application.put_env(:kaoiro_server, :client_tokens, "marker-operator:viewer")
+    assert_reply clear(operator, id, mark), :error, %{reason: "forbidden"}
+    assert [%{"id" => ^mark}] = rows(id)
+  end
+
+  test "a stale or foreign ID clears nothing" do
     {id, a} = wrapper()
     {other_id, b} = wrapper()
     operator = client(:operator)
-    assert_reply raise_marker(a, "displayed"), :ok, %{"id" => first}
-    assert_reply raise_marker(a, "new"), :ok, %{"id" => second}
-    assert_reply raise_marker(b, "foreign"), :ok, %{"id" => foreign}
+    assert_reply raise_marker(a, "same text"), :ok, %{"id" => stale}
+    assert_reply withdraw(a, stale), :ok
+    assert_reply raise_marker(a, "same text"), :ok, %{"id" => current}
+    assert_reply raise_marker(b, "same text"), :ok, %{"id" => foreign}
 
-    for selection <- [[], nil, [second, second], ["bad"], [first, first, first, second]] do
-      assert_reply say(operator, id, %{"action_marker_ids" => selection}), :ok
-      assert [%{"id" => ^second}, %{"id" => ^first}] = rows(id)
+    for {agent_id, mark} <- [{id, stale}, {id, foreign}, {"markers-never-seen", current}] do
+      assert_reply clear(operator, agent_id, mark), :error, %{reason: "unknown_action_marker"}
     end
 
-    assert_reply say(operator, id, %{
-                   "action_marker_ids" => [first, foreign],
-                   "text" => "",
-                   "attachment_ids" => ["uploaded"]
-                 }),
-                 :ok
-
-    assert_push "instruction", %{"attachment_ids" => ["uploaded"]} = wire
-    refute Map.has_key?(wire, "action_marker_ids")
-    assert [%{"id" => ^second}] = rows(id)
+    assert [%{"id" => ^current}] = rows(id)
     assert [%{"id" => ^foreign}] = rows(other_id)
 
-    assert_reply say(operator, id, %{"text" => " ", "action_marker_ids" => [second]}), :ok
-    assert [%{"id" => ^second}] = rows(id)
-    assert_reply say(operator, id, %{}), :ok
-    assert rows(id) == []
+    assert_reply clear(operator, id, current), :ok
+    assert_reply clear(operator, id, current), :error, %{reason: "unknown_action_marker"}
   end
 
-  test "a disconnected peer refuses chat and keeps its marker" do
+  test "a malformed target is refused and the channel stays alive" do
     {id, a} = wrapper()
     operator = client(:operator)
-    assert_reply raise_marker(a, "restore me"), :ok, %{"id" => mark}
+    assert_reply raise_marker(a, "keep"), :ok, %{"id" => mark}
+
+    for {payload, reason} <- [
+          {%{"agent_id" => id}, "invalid_payload"},
+          {%{"agent_id" => id, "id" => ""}, "invalid_payload"},
+          {%{"agent_id" => id, "id" => 7}, "invalid_payload"},
+          {%{"agent_id" => id, "id" => [mark]}, "invalid_payload"},
+          {%{"agent_id" => id, "id" => mark <> "\n"}, "invalid_payload"},
+          {%{"id" => mark}, "missing_agent_id"},
+          {%{"agent_id" => 7, "id" => mark}, "missing_agent_id"},
+          {%{"agent_id" => "a/b", "id" => mark}, "invalid_agent_id"}
+        ] do
+      payload = Map.put(payload, "version", "0")
+      assert_reply push(operator, "clear_action_marker", payload), :error, %{reason: ^reason}
+    end
+
+    assert [%{"id" => ^mark}] = rows(id)
+    assert_reply clear(operator, id, mark), :ok
+  end
+
+  test "a clear answers while the state owner is down" do
+    {id, a} = wrapper()
+    operator = client(:operator)
+    assert_reply raise_marker(a, "lost with the owner"), :ok, %{"id" => mark}
+    assert :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, AgentStates)
+
+    try do
+      assert_reply clear(operator, id, mark), :error, %{reason: "action_marker_unavailable"}
+    after
+      assert {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, AgentStates)
+    end
+
+    assert_reply clear(operator, id, mark), :error, %{reason: "unknown_action_marker"}
+  end
+
+  test "an operator can clear a disconnected peer's marker" do
+    {id, a} = wrapper()
+    operator = client(:operator)
+    assert_reply raise_marker(a, "clear me"), :ok, %{"id" => first}
+    assert_reply raise_marker(a, "keep me"), :ok, %{"id" => second}
     disconnect(a)
 
-    assert_reply say(operator, id, %{"action_marker_ids" => [mark]}), :error, %{
-      reason: "agent_unavailable"
-    }
-
-    assert [%{"id" => ^mark}] = rows(id)
-    # The refusal stops before the store, whose own guard still covers a
-    # disconnect that lands between the relay and the clear.
-    assert :ok = AgentStates.clear_action_markers(id, [mark])
-    assert [%{"id" => ^mark}] = rows(id)
+    assert_reply say(operator, id, %{}), :error, %{reason: "agent_unavailable"}
+    assert [%{"id" => ^second}, %{"id" => ^first}] = rows(id)
+    assert_reply clear(operator, id, first), :ok
+    assert [%{"id" => ^second}] = rows(id)
     assert_reply push(operator, "delete_agent", %{"version" => "0", "agent_id" => id}), :ok
     assert rows(id) == []
   end
@@ -260,7 +363,7 @@ defmodule KaoiroServerWeb.ActionMarkerChannelTest do
       :ok = :sys.resume(pid)
     end
 
-    assert rows(id) == []
+    assert [%{"id" => ^mark}] = rows(id)
   end
 
   test "non-chat inputs preserve markers through state updates and owner restart clears them" do

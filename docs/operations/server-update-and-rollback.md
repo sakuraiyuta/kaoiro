@@ -1110,7 +1110,9 @@ See [agent conversation tools](../reference/inter-agent/conversations.md#agent-c
 
 A server rollback without the `action_marker: "v1"` join capability hides
 the dashboard's marker UI and disables the marker tools without emitting
-an unsupported wrapper event.
+an unsupported wrapper event. A server without `action_marker_clear: "v1"`
+cannot clear one marker. It clears markers when it relays an instruction,
+all of the peer's when the client omits `action_marker_ids`.
 
 A server rollback without the `status_line: "v1"` join capability makes
 `set_status_line` and `read_status_line` return `status_line_unsupported`

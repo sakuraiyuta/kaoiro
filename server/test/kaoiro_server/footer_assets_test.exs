@@ -87,6 +87,8 @@ defmodule KaoiroServer.FooterAssetsTest do
     assert footer =~ "`withdraw_action_needed`"
     assert footer =~ "within 512 UTF-8 bytes"
     assert footer =~ "Keep the returned ID"
+    assert footer =~ "an operator reply never clears it"
+    refute footer =~ "reply may clear it"
     assert footer =~ "At most 3 markers can be open per agent"
   end
 

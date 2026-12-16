@@ -61,6 +61,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | client → server | `attach_close` | `{ agent_id, upload_id }` completes one upload (optional chunk-complete acknowledgement). Operator-only; wrapper validates MIME, size, count, and TTL. |
 | client → server | `instruction` | `{ agent_id, text, attachment_ids? }` is relayed without interpretation to a live agent; a known agent that is disconnected or in a planned wrapper cycle is refused with `agent_unavailable` ([reply contract](#instruction-recipient)). The wrapper renders completed uploads as SDK content blocks and rejects unknown agents or invalid attachments ([attachment wire contract](attachments.md), [ADR-0025](../../adr/0025-file-upload-wire-and-wrapper-rendering.md)). |
 | client → server | `permission_decision` | `{ agent_id, request_id, allow, message? }`, operator-only relay matched to the pending permission. |
+| client → server | [`clear_action_marker`](#action-needed-markers) | `{ version, agent_id, id }` clears one manual marker. Operator/admin only. |
 | client → server | `question_response` | `{ agent_id, request_id, answers, cancelled? }`, operator-only relay matched to AskUserQuestion; `cancelled` denies and answers use option labels ([ADR-0027](../../adr/0027-askuserquestion-envelope.md)). |
 | client → server | `interrupt` | `{ agent_id }` requests an operator-only turn interrupt. Relay is fire-and-forget; SDK returns an error result and the wrapper drops pending upload bytes, emitting `attach_rejected{reason="interrupted"}` ([ADR-0025](../../adr/0025-file-upload-wire-and-wrapper-rendering.md)). |
 | client → server | `set_model` | `{ agent_id, model }` selects an `ext.models[].value` alias and is relayed fire-and-forget; unknown agents are rejected (#54, [ADR-0020](../../adr/0020-dashboard-battery-included-client.md)). |
@@ -389,7 +390,8 @@ and unknown future details remain refusals. See [capacity vocabulary](../inter-a
 ## Action-needed markers
 
 A wrapper join declares `action_marker: "v1"` when the two marker operations
-are supported. An operator/admin dashboard join declares the same capability.
+are supported. An operator/admin dashboard join declares the same capability,
+and `action_marker_clear: "v1"` when the operator can clear a marker.
 The wrapper must have a current supporting join before it sends either marker
 operation, including after rollback or reconnect.
 
@@ -397,6 +399,7 @@ operation, including after rollback or reconnect.
 | --- | --- | --- |
 | Wrapper to server | `action_marker_raise` | `{version, reason}` raises for the authenticated wrapper only. Success is `{id, updated_at, markers}`. |
 | Wrapper to server | `action_marker_withdraw` | `{version, id}` withdraws one of the caller's rows. Success is `{id, markers}`. |
+| Operator/admin to server | `clear_action_marker` | `{version, agent_id, id}` clears that agent's row with that ID, also while the agent is disconnected. Success has no body. |
 | Server to operator/admin | `action_marker_snapshot` | `{version, agents: {agent_id: markers}}` replaces the open state. Sent on join and cleared on in-process state owner restart. |
 | Server to operator/admin | `action_marker_changed` | `{version, agent_id, markers, raised_id?}` replaces one peer's bucket. `raised_id` identifies a newly created row. |
 
@@ -420,12 +423,23 @@ looks the same as an unknown ID.
 | Wrapper | `timeout` | The wrapper waited for a reply and received none before its deadline. |
 | Wrapper | `invalid_action_marker_reply` | The server's success reply did not match the expected shape. |
 
-A supporting dashboard sends `action_marker_ids` on `instruction`. At
-most three valid unique IDs select rows to clear from the addressed peer.
-An empty or invalid array leaves the rows open. An omitted field from an
-older/external client clears all current rows for that peer. The server
-strips the field before relaying. It clears only after relaying qualifying
-chat to a peer whose wrapper channel is still alive. This is a server-side
-boundary. A later engine rejection is possible. Question and permission
-responses do not clear markers. Markers survive peer reset/disconnect and
-expire on successful peer deletion or server restart.
+`clear_action_marker` resolves the caller's role live and answers with one of
+these reasons besides `forbidden`:
+
+| Reason | Meaning |
+| --- | --- |
+| `missing_agent_id`, `invalid_agent_id`, `invalid_payload` | The agent ID or the marker ID is missing or malformed. |
+| `unknown_action_marker` | That agent has no open marker under that ID. The reply does not say why, and an unknown agent looks the same. |
+| `action_marker_unavailable` | The state owner did not answer, so the result is unknown. The next change or snapshot shows it. |
+
+A marker raised again after it ended has a new ID, so a late clear cannot
+remove it. The peer is not notified of a clear. Its next withdrawal of that ID
+answers `marker_not_found`.
+
+Relaying an `instruction` never clears a marker, with or without attachments.
+Older clients may still send `action_marker_ids` on it. The server ignores the
+field and strips it before relaying. Older servers clear the listed rows, or
+all rows of the peer when the field is omitted, so a client that may meet one
+sends an empty array. Question and permission responses do not clear markers
+either. Markers survive peer reset/disconnect. Apart from a withdrawal or a
+clear, they expire on successful peer deletion or server restart.

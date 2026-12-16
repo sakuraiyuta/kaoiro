@@ -428,7 +428,9 @@ plain text up to 512 UTF-8 bytes and returns the marker ID and the caller's
 open rows. Omit commands, links, step-by-step instructions and secrets.
 `mcp__kaoiro__withdraw_action_needed` takes an ID and returns it with the
 caller's remaining rows. A `marker_not_found` reply includes the caller's open
-rows. An `invalid_marker_id` reply has no rows.
+rows and means that no marker is open under that ID, for example after the
+operator cleared it. An `invalid_marker_id` reply has no rows. An operator
+reply never clears a marker, so the agent withdraws its own when it is resolved.
 See the [wire contract](../protocol/channels.md#action-needed-markers).
 
 ADR-0063 phase 1 extends `send_to_agent` with optional

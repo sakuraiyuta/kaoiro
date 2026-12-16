@@ -98,7 +98,9 @@ MUST items in [threat-model](enforcement-boundaries.md#constraints) for threat-b
 ### Action-needed markers
 
 Only operator/admin dashboards receive marker snapshots or live updates.
-The existing instruction role check governs automatic clearing. Wrapper
+`clear_action_marker` is operator/admin only and resolves the role live. It
+removes one named marker and cannot answer or cancel a pending request.
+Relaying an instruction clears nothing. Wrapper
 raise and withdrawal bind identity to the owning channel. Wrapper replies
 can disclose only the caller's own rows. Generic envelopes, agent directory
 and viewer logs carry no marker projection. A tool invocation can appear
@@ -131,6 +133,7 @@ Call `require_operator(socket)` first, both directly and inside
 `relay_to_wrapper_guarded/3` / `relay_to_runner_guarded/3`:
 
 - `instruction` / `permission_decision` / `question_response` / `interrupt`
+- `clear_action_marker`
 - `set_model` / `set_effort` / `set_permission_mode` / `set_permission` / `refresh_models`
 - `refresh_engine_catalog`
 - `spawn` / `stop` / `restart` / `enumerate_sessions` / `restore` /
