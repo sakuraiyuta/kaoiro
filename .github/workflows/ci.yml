@@ -190,7 +190,7 @@ jobs:
           "${run[@]}" --entrypoint sh trial:local -ec '
             test "$(find /opt/kaoiro/engines -type f -name claude | wc -l)" = 1
             test "$(find /opt/kaoiro/engines -type f -name codex | wc -l)" = 1
-            /opt/kaoiro/engines/codex-*/vendor/*/bin/codex --version
+            HOME=/state/home /opt/kaoiro/engines/codex-*/vendor/*/bin/codex --version
           '
           auth_probe() {
             "${run[@]}" "$@" --entrypoint sh trial:local -ec '
@@ -200,8 +200,7 @@ jobs:
                 node -e "let out=\"\"; process.stdin.on(\"data\",c=>out+=c); process.stdin.on(\"end\",()=>console.log(out.includes(\"https://auth.openai.com/codex/device\")?\"prompt\":out.includes(\"error sending request\")?\"failed\":\"other\"))"
             '
           }
-          touch "$RUNNER_TEMP/no-ca"
-          off=$(auth_probe -v "$RUNNER_TEMP/no-ca:/etc/ssl/certs/ca-certificates.crt:ro")
+          off=$(auth_probe --tmpfs /etc/ssl/certs:ro)
           on=$(auth_probe)
           echo "CHECK system CA hidden=$off present=$on"
           test "$off" = failed
