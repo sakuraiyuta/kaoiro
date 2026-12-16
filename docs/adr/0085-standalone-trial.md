@@ -101,17 +101,66 @@ state written by a newer one.
    still requires the existing server-signed agent token minted on spawn.
    A runner token cannot authorize an operator action. Keep permission
    defaults and tool ceilings unchanged.
-4. After verifying the expected service owns the published port and is
-   ready, the launcher alone reads the admin token privately and opens
-   `http://127.0.0.1:4000/?token=…`. Never pass the URL to the wizard.
-   [RootRedirect](../../server/lib/kaoiro_server_web/root_redirect.ex)
-   validates it, sets the session and redirects to `/index.html`. Retain
-   cookie and ticket authentication. The token remains reusable after the
-   redirect. Trust the local opener and browser with it, including possible
-   local history and process visibility. Always open the numeric loopback
-   address so the browser uses the same cookie host.
-   Check actual logs for leakage.
-   Stop on a port conflict before handing any credential to the browser.
+4. Verify readiness and ownership of the published port before opening
+   the dashboard. Stop on conflict or uncertainty. Use a fresh single-use
+   URL for each launch, including a launch against a running server.
+   Never give the launcher the reusable admin token.
+
+### Single-use dashboard entry
+
+[Q342 B](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7772247158)
+keeps automatic sign-in. In the
+[Linux browser test](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7771679197),
+a redirect removed the query from the address bar, but the same URL
+worked in a fresh browser context and survived in history. A short
+expiry alone would still permit replay during its validity window.
+
+The launcher invokes a private command inside the verified server
+container. Only this command can ask the running trial server for an
+entry code. Use a Unix socket in a server-only directory outside all
+shared mounts. Expose no issuance route on the network. Return only the
+code to the launcher on a private, non-logging stream. The wizard and
+runner receive neither the code nor the URL.
+
+Keep at most one pending code in server memory. Issue 32 cryptographically
+random bytes encoded as unpadded base64url. Keep only its digest and a
+monotonic deadline. Issuing a new code invalidates the previous one.
+Discard pending state on restart. Expire it after 60 seconds.
+
+Open `http://127.0.0.1:4000/?launch=…` in the trusted browser. Only the
+trial server handles this parameter. At
+[RootRedirect](../../server/lib/kaoiro_server_web/root_redirect.ex),
+accept only a GET with exactly one well-formed code and no other
+parameters. Check the raw query for duplicates. Reject HEAD before
+`Plug.Head` turns it into GET. Disable the reusable query-token
+exchange in this edition. Never fall back to it on error.
+Serialize issuance and redemption. In one operation, check the digest
+and deadline and remove a match before
+issuing any cookie. A wrong guess cannot consume a valid code. On a
+lost response or expiry, run the launcher again.
+
+Use the existing encrypted session cookie and WebSocket ticket flow.
+Resolve and validate the configured admin credential only inside the
+server. Consume a valid code even when a session exists. Preserve an
+existing OAuth identity. Redirect to `/index.html` without the query
+and prevent caching of the exchange. Rejection grants no session and
+does not clear an existing one. A consumed URL cannot sign in again.
+An existing cookie can still authenticate a reload. Keep regular
+deployments and engine sign-in unchanged.
+
+The browser or OS may retain the URL. Anyone who obtains a live code
+could use it first. Keep codes and credentials out of logs. Check
+actual logs and browser history with disposable values. Test two
+concurrent fresh clients with one URL. Exactly one must obtain an
+authenticated session. Check the ticket and lobby rather than the
+redirect alone. Test reuse after logout, replacement, expiry, restart,
+invalid, duplicate, mixed and HEAD requests, and repeat launch with a
+live session. Confirm the first session has the intended admin role.
+Verify that the runner cannot issue a code and that a code cannot
+authenticate as a client token. Disable consumption as a negative
+control and require the replay test to fail.
+
+### Network settings
 
 Build and run the server with `KAOIRO_PLAIN_HTTP=true`, `PHX_HOST=localhost`
 and `PORT=4000`. Listen on the container interface. Publish only
