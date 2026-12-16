@@ -146,10 +146,51 @@ omitted the field on success. The first probe incorrectly required
 explicit false from both wrappers. Both rows for each profile above
 come from the corrected probe.
 
+## Claude Code CLI in nested mode
+
+Use the Linux x64 Agent SDK executable from version 0.3.347, verified
+against the lockfile at `9ee48edce9f0373b1f90ab0c2b8ac4851c33678c`.
+It reported Claude Code 2.1.347. Run as a non-root user on Debian 13
+with Linux 6.8.0-147-generic, bubblewrap 0.12.0, socat 1.8.0.3 and
+ripgrep 14.1.1. Run both profiles described above without external
+networking. This probes the CLI directly, separately from the wrapper.
+
+For each case create a fresh home and two sibling directories. Run
+`./measure.sh` directly in the workspace. Have it print a start marker
+and write one file there and one in the sibling. Check both contents,
+remove both files and check absence. Point the CLI at a loopback Messages
+fixture with a disposable dummy key. Request that same Bash invocation
+once and return fixed final text after the tool result.
+
+Run `claude -p Measure. --no-session-persistence --settings settings.json`
+with `--allowedTools 'Bash(./measure.sh)' --output-format json`.
+In the sandbox settings keep `failIfUnavailable` true and
+`allowUnsandboxedCommands` false. Vary `enabled` and
+`enableWeakerNestedSandbox` as follows.
+
+| Container profile | Enabled | Weaker | Tool result | Marker | Writes |
+| --- | --- | --- | --- | --- | --- |
+| Default | No | No | Success | Present | Both |
+| Default | Yes | No | Namespace creation refused | Absent | Neither |
+| Default | Yes | Yes | Namespace creation refused | Absent | Neither |
+| Namespace test | No | No | Success | Present | Both |
+| Namespace test | Yes | No | PID and mount namespace setup refused | Absent | Neither |
+| Namespace test | Yes | Yes | PID and mount namespace setup refused | Absent | Neither |
+
+With defaults, bubblewrap reported that it could not create a namespace.
+With the test profile, `apply-seccomp` reported an operation denied
+after entering the user namespace. An initial check expected only the
+first diagnostic and failed on the second profile. The final run
+checked for the specific error on each profile. The success check
+rejected each failure and the failure check rejected each control.
+All six CLI processes exited zero and returned the final text. The four
+failed tool calls reported exit 1 before the script ran. Neither setting
+reached an isolated write, so this comparison cannot establish which
+protections the weaker mode retains after a successful start.
+
 ## Limits
 
-The survey did not measure authenticated runner spawn, the Claude Code
-sandbox in weaker nested mode, a peer exchange, or sign-in after
-container recreation. A successful exchange would still need separate
+The survey did not measure authenticated runner spawn, a peer exchange,
+or sign-in after container recreation. An exchange would still need separate
 file-write controls. The comparison profile is a test environment.
 No change to the distribution defaults has been approved.
