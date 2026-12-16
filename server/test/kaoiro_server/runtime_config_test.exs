@@ -44,15 +44,24 @@ defmodule KaoiroServer.RuntimeConfigTest do
   test "全 canonical store が compose / dev launcher / .env.example / server config reference に配線されている" do
     repo_root = Path.expand("../../..", __DIR__)
     compose = File.read!(Path.join(repo_root, "server/docker-compose.yaml"))
+    trial = File.read!(Path.join(repo_root, "standalone/compose.yaml"))
+    trial_lines = String.split(trial, "\n")
     dev_launcher = File.read!(Path.join(repo_root, "scripts/dev.sh"))
     env_example = File.read!(Path.join(repo_root, "server/.env.example"))
     server_config = File.read!(Path.join(repo_root, "docs/reference/configuration/server.md"))
+
+    assert ~s(    ports: ["127.0.0.1:4000:4000"]) in trial_lines
+    refute trial =~ "KAOIRO_PUBLISH_IP"
+    refute trial =~ "KAOIRO_BIND_IP"
 
     for store <- PersistencePaths.stores() do
       volume_path = PersistencePaths.volume_path(store)
 
       assert compose =~ "#{store.env}: #{volume_path}",
              "docker-compose.yaml does not declare #{store.env}"
+
+      assert "      #{store.env}: #{volume_path}" in trial_lines,
+             "standalone/compose.yaml does not declare #{store.env}"
 
       assert dev_launcher =~
                "#{store.env}=\"${#{store.env}:-$data_dir/#{store.default_file}}\"",
