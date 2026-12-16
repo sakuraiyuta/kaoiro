@@ -19,8 +19,8 @@ Host-native tools and regular deployments remain outside this edition.
 
 This proposal awaits the remaining survey results, the decision on any
 distribution exception (OQ2), consent to shared state and network reach
-(OQ3), and review of the changes. No distribution exception or image
-publication is approved.
+(OQ3), resolution of the sign-in terms and review of the changes.
+No distribution exception or image publication is approved.
 
 ## Proposed decision
 
@@ -62,8 +62,8 @@ settings from that folder. Treat its contents as agent-writable on the host.
 Use separate volumes for server state, runner configuration and credentials,
 and disposable engine binaries. Treat full engine homes, including
 conversation history, as private persistent state. Persist the full server
-store path mapping
-from the regular Compose deployment. Keep server state out of every runner
+store path mapping from the regular Compose deployment.
+Keep server state out of every runner
 and wizard mount. Recreating containers or deleting the engine cache must
 preserve credentials and stores. Confirm removal by resource name and retain
 the workspace and unrelated resources. Replacing the image does not
@@ -73,8 +73,8 @@ state written by a newer one.
 ## Credentials and startup
 
 1. The launcher serializes setup, replacement and removal. The server
-   entry point generates a
-   fresh signing key, random admin client token, host ID and distinct random
+   entry point generates a fresh signing key, random admin client token,
+   host ID and distinct random
    runner token on first use. Write a private complete set atomically in
    server-only storage. Reuse it across starts. Refuse partial state or
    mismatches. Resume an interrupted initial transfer from the intact
@@ -91,8 +91,8 @@ state written by a newer one.
    as data. Write the ID in configuration and the token in a private
    `runner.env` (0600). The launch shim sources this file, so only generated
    assignments belong there. Treat runner output as untrusted data. Use no
-   shared server mount, image secret,
-   Compose secret value, printed URL or agent-visible admin credential.
+   shared server mount, image secret, Compose secret value, printed URL
+   or agent-visible admin credential.
 3. Production [Auth](../../server/lib/kaoiro_server/auth.ex) rejects
    unregistered runners. Keep `KAOIRO_WRAPPER_TOKENS` unset. Production
    still requires the existing server-signed agent token minted on spawn.
@@ -106,8 +106,8 @@ state written by a newer one.
    cookie and ticket authentication. The token remains reusable after the
    redirect. Trust the local opener and browser with it, including possible
    local history and process visibility. Always open the numeric loopback
-   address so the browser uses the same cookie host. Check actual logs for
-   leakage.
+   address so the browser uses the same cookie host.
+   Check actual logs for leakage.
    Stop on a port conflict before handing any credential to the browser.
 
 Build and run the server with `KAOIRO_PLAIN_HTTP=true`, `PHX_HOST=localhost`
@@ -129,10 +129,11 @@ read conversations or alter configuration, shell input and cached engines.
 A user can change one key without losing other settings. Credentials
 added later are exposed to changes left behind by earlier agents. Warn
 before reusing state. For a clean start, set up a fresh installation with
-an empty workspace. Agents may reach
-the internet, the LAN and host services, even with a loopback publication.
+an empty workspace. Agents may reach the internet, the LAN and host
+services, even with a loopback publication.
 Explain the full shared-state and network risks in the guide and obtain
-the user's consent in the wizard before sign-in or reuse of stored state.
+the user's consent before the first sign-in and when running setup again
+over existing state. Ordinary starts do not repeat the wizard.
 If any risk is rejected, estimate separate identities and volumes or
 egress restrictions and revisit the design before approval.
 
@@ -155,12 +156,14 @@ publication and resolve any required vendor approval before offering it.
 
 ## Sandbox limits
 
-Codex is optional in the first trial. Where Docker confinement and the
-Codex sandbox cannot both be maintained, keep Codex unavailable and tell
-the user why. Do not silently disable a protection, offer an unsandboxed
-fallback or display a restriction that is not enforced. The
+Under the
 [operator decision](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7767316565)
-allows two offline comparisons only. Neither changes the trial defaults.
+(Q338), the first trial can ship without Codex. Keep it disabled with
+an explanation wherever the two protections cannot coexist. With no
+approved distribution exception this leaves only Claude Code in scope
+on both measured systems. Q336 and Q337 authorized offline comparisons
+on Apple silicon only. Do not silently disable a protection, offer an
+unsandboxed fallback or display a restriction that is not enforced.
 
 The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
 found Codex 0.177.4 failed under defaults. Allowing seven more calls for
@@ -170,17 +173,22 @@ host. This conflicts with
 Keep the sandbox work separate. Do not disable an entire profile.
 Consider only measured, individually justified exceptions for OQ2.
 
-With the real wrappers and offline provider responses, the defaults
-prevented the Codex shell from starting on both
-[Linux](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7766980702)
-and [Docker Desktop on Apple silicon](https://github.com/sakuraiyuta/kaoiro/blob/aeffcf8aca78cc5705d8ad4070d50481a1595d82/docs/evidence/deployment/standalone-macos-2026-12-16.md#codex-with-a-narrower-container-policy).
-The Desktop comparison retained the workspace write boundary with
-five extra calls allowed. Removing any one stopped the script. Without
+The [Linux wrapper](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7766980702)
+could not start the Codex shell under the standard test profile.
+The separate namespace test profile let the script write the workspace
+file but not its sibling. That profile also changed procfs visibility,
+so the test does not identify sufficient changes to Docker defaults.
+
+On [Docker Desktop on Apple silicon](https://github.com/sakuraiyuta/kaoiro/blob/aeffcf8aca78cc5705d8ad4070d50481a1595d82/docs/evidence/deployment/standalone-macos-2026-12-16.md#codex-with-a-narrower-container-policy),
+the wrapper could not start the shell under Docker defaults. With five
+extra calls allowed the script wrote one file in the workspace and
+could not write one sibling file. Removing any one of the five stopped
+the script before it printed its start marker. Without
 the inner sandbox, the script wrote both inside and outside the workspace
 in container memory. These results do not establish a portable policy
 or justify changing the shared runner's confinement. Check the command
-and the writes directly. A successful final response alone did not
-distinguish a blocked shell.
+and the writes directly. Both the applied settings and the successful
+final response were observed even when the shell could not start.
 
 Claude Code's wrapper ignores the Codex sandbox field and reports
 permission mode. It promises no independent OS sandbox. A relaxation for
