@@ -229,6 +229,8 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 ## Deployment documentation
 
+- [Standalone trial stack](reference/deployment/standalone-trial.md) and
+  [two-service measurements](evidence/deployment/standalone-stack-2026-12-17.md).
 - Architecture and design intent: [multi-host deployment architecture](architecture/deployment.md).
 - Operator runbooks: [server install](operations/server-install.md), [network and login](operations/network-and-login.md), [server update and rollback](operations/server-update-and-rollback.md), [runner install and distribution](operations/runner-install.md), [runner update and rollback](operations/runner-update-and-rollback.md), [runner service verification](operations/runner-service-verification.md), [high-risk change release](operations/high-risk-change-release.md), [deployment troubleshooting](operations/deployment-troubleshooting.md), [session pointer cwd recovery](operations/session-pointer-recovery.md), and [production deployment manual](operations/production.md).
 - Attended experiments: [Colab OpenCode baseline](operations/colab-opencode.md).
