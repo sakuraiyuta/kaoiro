@@ -73,7 +73,8 @@ the latest envelope, the server keeps the stored `ext.pending_permission` /
 ([issue #503](https://github.com/sakuraiyuta/kaoiro/issues/503),
 [issue #1657](https://github.com/sakuraiyuta/kaoiro/issues/1657)). It does so only on the same
 wrapper connection and in a continuing `session_id`: the same ID, none on both sides, or the
-first ID after none. A changed or lost ID ends them, and so does a disconnect. `pending_*` never reaches viewers, and these two types are dropped for viewers whole.
+first ID after none. A changed or lost ID ends them, and so does a disconnect. `pending_*`
+never reaches viewers, and the two rejection types are dropped for viewers whole.
 No response means **wait indefinitely** by default, matching the SDK (no timeout; finite
 timeouts are wrapper opt-in, with configuration in issue #60). A deny still keeps the
 session alive. The server only relays instruction and approval **without interpreting their
