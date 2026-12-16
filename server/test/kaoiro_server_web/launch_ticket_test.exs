@@ -125,7 +125,11 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
   test "existing identities survive success and rejection", %{tmp_dir: dir} do
     start(dir)
 
-    for {key, value} <- [{"client_token", "fixture"}, {"oauth_identity", %{uid: "a"}}] do
+    for {key, value} <- [
+          {"client_token", "fixture"},
+          {"client_token", "stale"},
+          {"oauth_identity", %{uid: "a"}}
+        ] do
       code = issue(dir)
 
       for input <- [code, "wrong"] do
@@ -144,7 +148,7 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
   test "no issuer for a missing or ambiguous admin", %{tmp_dir: dir} do
     Application.put_env(:kaoiro_server, :standalone, true)
 
-    for tokens <- ["", "a:viewer", "a:admin,b:admin"] do
+    for tokens <- ["", "a:viewer", "a:admin,b:admin", "a:admin,b:viewer"] do
       Application.put_env(:kaoiro_server, :client_tokens, tokens)
       assert {:error, _} = start_supervised({LaunchTicket, directory: dir})
     end
@@ -168,7 +172,12 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     assert Phoenix.Logger.filter_values(%{"launch_ticket" => code}) ==
              %{"launch_ticket" => "[FILTERED]"}
 
+    level = Logger.level()
+    Logger.configure(level: :info)
+    on_exit(fn -> Logger.configure(level: level) end)
+
     log = capture_log(fn -> redeem(code) end)
+    assert log =~ "GET /"
     refute log =~ code
   end
 end

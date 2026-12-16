@@ -30,6 +30,8 @@ with both unset no one can enter. The dashboard selects its login screen using
 the unauthenticated `GET /session/auth-methods`
 (`{"token": bool, "oauth": [provider, ...], "device": bool}`; `device` is
 the [device authorization grant](#device-authorization-grant)'s availability).
+The [standalone edition](#standalone-dashboard-entry) also returns
+`standalone: true` and hides manual token entry.
 
 The wrapper/runner dev fallback does not operate in `:prod` (the runtime reads
 `env: config_env()` from `config.exs` via `Application.get_env(:kaoiro_server, :env)`).
@@ -242,14 +244,16 @@ neither shared-token validation nor the role of an existing session.
   tokens are never retained).
 - A session always holds exactly one credential. Token login (`POST /session/new`)
   clears `oauth_identity` when writing; OAuth login clears `client_token`.
-- Login CSRF mitigation (ADR-0042) blocks the two credential-writing paths
-  separately. `POST /session/new` **requires JSON content-type** (otherwise 415):
+- Login CSRF protections depend on the entry path (ADR-0042).
+  `POST /session/new` **requires JSON content-type** (otherwise 415):
   SameSite=Lax only prevents cookies on a cross-site POST, while the response's
   first-party `Set-Cookie` is still stored, allowing a shared-token holder to
   replace a logged-in operator's session with an auto-submit form. Cross-site HTML
   forms cannot send JSON content-type and cross-origin `fetch` stops at preflight.
   `GET /?token=` is a plain navigation that sends cookies, so it instead checks
   the session and ignores the token when `oauth_identity` is present.
+  A standalone `GET /?launch_ticket=` requires a locally issued single-use
+  code and preserves either credential if already present in the session.
 - `GET /session/ticket` and `GET /session/refresh` also accept a device access
   token. A request with an `Authorization` header is judged on it alone and
   **never falls back to the cookie**; a bearer failure leaves the session and

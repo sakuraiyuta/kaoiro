@@ -1,8 +1,8 @@
 defmodule KaoiroServerWeb.RootRedirect do
   @moduledoc """
-  Handles `/`: exchanges a `?token=…` for the httpOnly session cookie
-  (ADR-0013) and redirects to the dashboard entry, or 404s when the
-  dashboard's static serving is turned off (`:serve_dashboard`, ADR-0007).
+  Handles `/`: exchanges a shared token (ADR-0013) or a standalone
+  launch ticket (ADR-0085) for the httpOnly session cookie and redirects
+  to the dashboard. Returns 404 when static serving is off (ADR-0007).
   """
 
   @behaviour Plug
@@ -26,13 +26,8 @@ defmodule KaoiroServerWeb.RootRedirect do
     end
   end
 
-  # Exchange `?token=…` for the encrypted session cookie (ADR-0013):
-  # validate the token, stash it in the session, and redirect to a clean
-  # `/index.html` so the token never reaches the SPA or the address bar.
-  # An invalid token is ignored — the SPA then connects unauthenticated
-  # and is rejected fail-closed (issue #28). Dev serves the SPA off the
-  # Vite dev server, which never hits this plug, so the legacy `?token=`
-  # query path stays available there (D5).
+  # The redirect strips both credentials before serving the SPA. The
+  # Vite dev server bypasses this plug and keeps its legacy token path.
   defp maybe_store_token(conn) do
     conn = Plug.Conn.fetch_query_params(conn)
 

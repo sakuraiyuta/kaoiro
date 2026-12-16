@@ -29,6 +29,9 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
     KaoiroServer.AgentAcceptance.Registry,
     KaoiroServer.AgentAcceptance.Supervisor,
     KaoiroServerWeb.Endpoint,
+    # Ignored on ordinary test startup. Standalone tests start their own
+    # supervised issuer, whose ETS table dies with the test process tree.
+    KaoiroServer.LaunchTicket,
     # Stateless poller; TestStores.reset!/0 stops and restarts it around resets.
     KaoiroServerWeb.DeliveryLossDispatcher,
     # Asset caches / warm rebuild lock: FooterAssets keeps its :persistent_term
