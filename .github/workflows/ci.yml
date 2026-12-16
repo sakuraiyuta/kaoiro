@@ -616,6 +616,8 @@ jobs:
           docker volume create "$vol" >/dev/null
 
           start_and_check() {
+            set -euo pipefail
+            local digest_file="$1"
             docker run -d --name "$cname" \
               -p 127.0.0.1:4000:4000 \
               -v "$vol:/var/lib/kaoiro" \
@@ -685,13 +687,15 @@ jobs:
               if (!/^trial-[0-9a-f]{16}\n[0-9a-f]{64}\n$/.test(raw)) {
                 throw new Error("unexpected runner-identity format");
               }
-              console.log(crypto.createHash("sha256").update(raw).digest("hex"));
-            '
+              fs.writeFileSync(process.argv[1], crypto.createHash("sha256").update(raw).digest("hex"), "utf8");
+            ' "$digest_file"
           }
 
-          digest1="$(start_and_check)"
+          start_and_check "$RUNNER_TEMP/d4-digest1"
+          digest1="$(<"$RUNNER_TEMP/d4-digest1")"
           docker rm -f "$cname" >/dev/null
-          digest2="$(start_and_check)"
+          start_and_check "$RUNNER_TEMP/d4-digest2"
+          digest2="$(<"$RUNNER_TEMP/d4-digest2")"
           if [ -z "$digest1" ] || [ "$digest1" != "$digest2" ]; then
             echo "standalone identity digest changed across restart: ${digest1} != ${digest2}" >&2
             exit 1

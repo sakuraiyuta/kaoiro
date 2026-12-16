@@ -156,14 +156,12 @@ test("independent installations generate distinct identities", () => {
   });
 });
 
-test("leftover temporary files from an interrupted first start are recovered", () => {
+test("leftover temporary files from an interrupted first start are recovered without deleting prior files", () => {
   withFixture(({ stateDir, serverBin, serverRan }) => {
     const standaloneDir = join(stateDir, "standalone");
     mkdirSync(standaloneDir, { mode: 0o700 });
-    const tmpOne = join(standaloneDir, "identity.tmp");
-    const tmpTwo = join(standaloneDir, "identity.tmp.stale99");
-    writeFileSync(tmpOne, "SECRET_KEY_BASE=partial\n", { mode: 0o600 });
-    writeFileSync(tmpTwo, "partial\n", { mode: 0o600 });
+    const leftoverTmp = join(standaloneDir, "identity.tmp.A1b2C3d4E5f6");
+    writeFileSync(leftoverTmp, "SECRET_KEY_BASE=partial\n", { mode: 0o600 });
 
     const beforeRead = runScript(stateDir, serverBin, ["runner-identity"]);
     assert.notEqual(beforeRead.status, 0);
@@ -173,9 +171,13 @@ test("leftover temporary files from an interrupted first start are recovered", (
     const start = runScript(stateDir, serverBin);
     assert.equal(start.status, 0, start.stderr);
     assert.equal(existsSync(serverRan), true);
-    assert.equal(existsSync(tmpOne), false);
-    assert.equal(existsSync(tmpTwo), false);
+    assert.equal(readFileSync(leftoverTmp, "utf8"), "SECRET_KEY_BASE=partial\n");
     assert.equal(statSync(join(standaloneDir, "identity")).mode & 0o777, 0o600);
+
+    rmSync(serverRan);
+    const restart = runScript(stateDir, serverBin);
+    assert.equal(restart.status, 0, restart.stderr);
+    assert.equal(existsSync(serverRan), true);
   });
 });
 
@@ -237,19 +239,21 @@ test("missing identity alongside existing store data or unexpected entries stops
     assert.equal(readFileSync(storeFile, "utf8"), "store-data");
   });
 
-  withFixture(({ stateDir, serverBin, serverRan }) => {
-    const standaloneDir = join(stateDir, "standalone");
-    mkdirSync(standaloneDir, { mode: 0o700 });
-    const unexpected = join(standaloneDir, "launch.sock");
-    writeFileSync(unexpected, "marker");
+  for (const preservedName of ["launch.sock", "identity.tmp.backup", "identity.tmp"]) {
+    withFixture(({ stateDir, serverBin, serverRan }) => {
+      const standaloneDir = join(stateDir, "standalone");
+      mkdirSync(standaloneDir, { mode: 0o700 });
+      const unexpected = join(standaloneDir, preservedName);
+      writeFileSync(unexpected, "marker");
 
-    const result = runScript(stateDir, serverBin);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Recovery choices \(ADR-0085\)/);
-    assert.equal(existsSync(serverRan), false);
-    assert.equal(existsSync(join(standaloneDir, "identity")), false);
-    assert.equal(readFileSync(unexpected, "utf8"), "marker");
-  });
+      const result = runScript(stateDir, serverBin);
+      assert.notEqual(result.status, 0, `expected failure when ${preservedName} is present`);
+      assert.match(result.stderr, /Recovery choices \(ADR-0085\)/);
+      assert.equal(existsSync(serverRan), false);
+      assert.equal(existsSync(join(standaloneDir, "identity")), false);
+      assert.equal(readFileSync(unexpected, "utf8"), "marker");
+    });
+  }
 });
 
 test("malformed, partial, duplicate, non-0600, symlinked, or injectable identity files stop before exec", () => {

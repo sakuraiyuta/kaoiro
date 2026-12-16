@@ -12,6 +12,7 @@ STANDALONE_DIR="${STATE_DIR}/standalone"
 IDENTITY_FILE="${STANDALONE_DIR}/identity"
 
 HEX_LOWER="[0123456789abcdef]"
+ALNUM="[0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]"
 KEY_CHARS="[ABCDEFGHIJKLMNOPQRSTUVWXYZ_]"
 VAL_CHARS="[0123456789abcdefghijklmnopqrstuvwxyz-]"
 
@@ -53,7 +54,7 @@ check_state_dir() {
 
 is_leftover_tmp_name() {
   local name="$1"
-  [[ "$name" == "identity.tmp" || "$name" == identity.tmp.* ]]
+  [[ "$name" =~ ^identity\.tmp\.${ALNUM}{12}$ ]]
 }
 
 check_no_conflicting_entries() {
@@ -129,7 +130,7 @@ create_identity() {
   [[ "$runner_token" =~ ^${HEX_LOWER}{64}$ ]] || die "generated RUNNER_TOKEN has unexpected shape"
   [[ "$admin_client_token" != "$runner_token" ]] || die "generated tokens must be distinct"
 
-  tmp_file="$(umask 077 && mktemp "${STANDALONE_DIR}/identity.tmp.XXXXXX")"
+  tmp_file="$(umask 077 && mktemp "${STANDALONE_DIR}/identity.tmp.XXXXXXXXXXXX")"
   chmod 0600 -- "$tmp_file"
   printf 'SECRET_KEY_BASE=%s\nADMIN_CLIENT_TOKEN=%s\nRUNNER_HOST_ID=%s\nRUNNER_TOKEN=%s\n' \
     "$secret_key_base" "$admin_client_token" "$runner_host_id" "$runner_token" > "$tmp_file"
@@ -140,18 +141,6 @@ create_identity() {
 
   rm -f -- "$tmp_file"
   tmp_file=""
-
-  local entry old_nullglob old_dotglob
-  old_nullglob="$(shopt -p nullglob || true)"
-  old_dotglob="$(shopt -p dotglob || true)"
-  shopt -s nullglob dotglob
-  for entry in "$STANDALONE_DIR"/identity.tmp "$STANDALONE_DIR"/identity.tmp.*; do
-    if [[ -f "$entry" && ! -L "$entry" ]]; then
-      rm -f -- "$entry"
-    fi
-  done
-  eval "$old_nullglob"
-  eval "$old_dotglob"
 }
 
 SECRET_KEY_BASE_VAL=""
