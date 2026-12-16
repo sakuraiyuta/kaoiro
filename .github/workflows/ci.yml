@@ -130,6 +130,151 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
+      - name: Compare trial registration under Docker defaults
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+          out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
+          sha256sum standalone/compose.yaml
+          test "$(git rev-parse HEAD:standalone/server)" = 7b851470b2622665785c27ad14bed6e13e5f0c0d
+          git fetch --unshallow --tags origin develop
+          test "$(git rev-parse 'v2026.12.16.2^{commit}')" = ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9
+          source_tree=$(mktemp -d "$RUNNER_TEMP/tagged.XXXXXXXX")
+          git worktree add --detach "$source_tree" v2026.12.16.2
+          (
+            cd "$source_tree"
+            pnpm install --frozen-lockfile
+            scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          )
+          sha256sum "$out"/*.tar.gz
+          test "$(git rev-parse HEAD:standalone/runner)" = 4b4251dedaee1ee5b2bfcbafa6957cabc26619a7
+          old=$(mktemp -d "$RUNNER_TEMP/previous.XXXXXXXX")
+          git archive 31c3299b6a4a03d814ae49267dd1e7abe52bbf5f standalone/runner | tar -xf - -C "$old"
+          for x in "$old" "$PWD"; do
+           name=src
+           if test "$x" = "$old"; then name=old; fi
+           docker build --build-context deploy=runner/deploy --build-context bundle="$out" -t "trial:$name" "$x/standalone/runner"
+          done
+          docker build -f server/Dockerfile --build-arg KAOIRO_PLAIN_HTTP=true -t trial:base .
+          docker build --build-arg BASE=trial:base -t trial:server standalone/server
+          export KAOIRO_SERVER_IMAGE=trial:server
+          export STACK_FILE="$PWD/standalone/compose.yaml"
+          export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g)
+          export KAOIRO_WORKSPACE=$(mktemp -d "$RUNNER_TEMP/share.XXXXXXXX")
+          for MODE in src old; do
+           export MODE KAOIRO_RUNNER_IMAGE="trial:$MODE"
+           export COMPOSE_PROJECT_NAME="trialcheck$(openssl rand -hex 6)"
+           node --input-type=module <<'TEST'
+          import {spawnSync} from 'node:child_process';
+          import fs from 'node:fs';
+          import os from 'node:os';
+          import http from 'node:http';
+          import crypto from 'node:crypto';
+          import net from 'node:net';
+          import {setTimeout as delay} from 'node:timers/promises';
+          const log=x=>console.log("CHECK "+x);
+          function check(ok,tag){if(!ok)throw new Error(tag)}
+          const env=process.env;
+          const project=env.COMPOSE_PROJECT_NAME;
+          check(/^trialcheck[a-f0-9]{12}$/.test(project),'project');
+          const file=env.STACK_FILE;
+          const dc=['compose','-f',file,'-p',project];
+          function run(argv,input='',allow=false,extra={}){
+           const r=spawnSync("docker",argv,{env:{...env,...extra},input,encoding:"utf8",timeout:150000,maxBuffer:8*1024*1024});
+           if(allow)return r;
+           if(r.status!==0) {
+             let cats=(r.stderr||'').match(/permission denied|port is already allocated|no such file|invalid reference format|no configuration|not found|not running|unhealthy|unknown flag|access denied|refused|timeout|no space left/ig);
+             throw new Error('docker '+(argv[0]==='compose'?argv[5]:argv[0])+' '+r.status+' '+JSON.stringify(cats));
+           }
+           return r.stdout
+          }
+          const c=(...args)=>run([...dc,...args]);
+          const ex=(s,...a)=>c('exec','-T',s,...a);
+          const dr=(...a)=>run(a);
+          const id=s=>c('ps','-q',s).trim();
+          const inspect=s=>JSON.parse(dr('inspect',id(s)))[0];
+          const adminFile='/var/lib/kaoiro/standalone/identity';
+          function identity(){
+           const bytes=ex("server","cat",adminFile);
+           const data=Object.fromEntries(bytes.trim().split("\n").map(l=>l.split("=")));
+           check(Object.keys(data).length===4&&Object.values(data).every(x=>x.length>=20),'identity');
+           return {bytes,...data}
+          }
+          async function wait(f,label){
+           for(let i=0;i<75;i++){if(await f())return;await delay(1000)}
+           throw new Error('timeout '+label)
+          }
+          const base="http://127.0.0.1:4000"
+          async function health(){
+           await wait(async()=>{try{return (await (await fetch(base+"/api/health",{signal:AbortSignal.timeout(2000)})).json()).status==="ok"}catch{return false}},"health")
+          }
+          function reg(host){return c('logs','--no-color','runner').includes('runner: registered host='+host)}
+          async function login(token,status){
+           const r=await fetch(base+"/session/new",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token})});
+           check(r.status===status,"login "+r.status);
+           return r.headers.get("set-cookie")?.split(";")[0]
+          }
+
+          async function main(){
+           const old=env.MODE==='old';
+           c("up","-d","--pull","never","server");await health();
+           const i=identity(),pair=ex('server','/app/bin/standalone-server','runner-identity');
+           check(pair===i.RUNNER_HOST_ID+'\n'+i.RUNNER_TOKEN+'\n','pair');
+           run([...dc,'run','--rm','--no-deps','-T','runner','provision','claude-code','codex'],pair);
+           c("up","-d","--pull","never");
+           await wait(()=>reg(i.RUNNER_HOST_ID),"registration");
+           const cache=ex("runner","ls","-1","/opt/kaoiro/engines").trim().split('\n');
+           const count=name=>cache.filter(x=>x.startsWith(name)).length;
+           check(count('codex-')===(old?1:0)&&count('claude-')===1,'cache');
+           const wished=JSON.parse(ex('runner','cat','/state/'+'home/runner.config.json')).capabilities;
+           check(wished.join()==='claude-code,codex','selection');
+           const logs=c('logs','--no-color','runner');
+           check(logs.includes('Codex is unavailable')===!old,'reason');
+           log(env.MODE+' cache and selection and reason');
+           const cookie=await login(i.ADMIN_CLIENT_TOKEN,204);
+           const t=await fetch(base+'/session/ticket',{headers:{cookie}});
+           check(t.status===200,'ticket');
+           const sock=new WebSocket('ws://127.0.0.1:4000/client/websocket?vsn=2.0.0&ticket='+encodeURIComponent((await t.json()).ticket));
+           const call=(ref,event,payload)=>sock.send(JSON.stringify(["1",ref,"agents:lobby",event,payload]));
+           await new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>reject(Error("no reply")),9000);
+            sock.onopen=()=>call('1','phx_join',{});
+            sock.onerror=()=>reject(Error('socket'));
+            sock.onmessage=({data})=>{
+             try{
+              const [,ref,,event,p]=JSON.parse(data);
+              if(event==='hosts'&&p.hosts[i.RUNNER_HOST_ID]){
+               const host=p.hosts[i.RUNNER_HOST_ID];
+               check([...host.capabilities].sort().join()===(old?'claude-code,codex':'claude-code'),'capabilities');
+               log(env.MODE+' host '+host.capabilities.join());
+               check(host.personas?.[0]?.id,'persona');
+               call('2','spawn',{host_id:i.RUNNER_HOST_ID,engine:'codex',persona:host.personas[0].id,cwd:'/workspace',...(old?{permission_mode:'default'}:{})});
+              }
+              if(event==='phx_reply'&&ref==='2'){
+               const reason=p.response?.reason;
+               check(p.status==='error'&&reason===(old?'unsupported_permission_switch':'engine_not_supported'),'spawn check');
+               log(env.MODE+' spawn '+reason);clearTimeout(timer);resolve();
+              }
+             }catch(e){reject(e)}
+            }
+           }).finally(()=>sock.close());
+          }
+          const occupied=dr('ps','-aq','--filter','label=com.docker.compose.project='+project).trim()||dr('volume','ls','-q','--filter','label=com.docker.compose.project='+project).trim();
+          check(!occupied,'scratch project not empty');
+          const hold=setInterval(()=>{},20000);try{await main()}catch(e){log("failed "+(e.message.match(/^[a-z0-9 ()_-]+$/i)?e.message:'unexpected')+' at '+e.stack.split('\n')[1]?.match(/:\d+:\d+/)?.[0]);process.exitCode=1}
+          finally{
+           clearInterval(hold);
+           for(const v of ['server-state','runner-state','engine-cache']){
+            const n=project+'_'+v;
+            if(dr('volume','ls','-q').split('\n').includes(n))log("scratch volume "+n)
+           }
+           c("down","--volumes")
+          }
+
+          TEST
+          done
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
