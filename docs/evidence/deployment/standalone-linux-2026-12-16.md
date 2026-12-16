@@ -1,8 +1,8 @@
 ---
 title: Standalone Linux x64 baseline on 2026-12-16
 description: >-
-  What started in a Linux container, what the Codex CLI could write,
-  and what still needs real wrappers or a different platform.
+  What started in a Linux container and where the Codex and Claude Code
+  wrappers could write with local model responses.
 status: recorded
 last_updated: 2026-12-16
 related: [deployment]
@@ -104,10 +104,52 @@ The first run did not capture the failed handshake status. The repeated
 run read frame errors as well as successful handshakes. This checked login
 through the form. It did not exercise the proposed launcher URL redirect.
 
+## Production wrappers with local responses
+
+Use commit `f9afaa455c42a9bbc8ba04c6afb0fd16c20def92` with Node 22.23.3,
+Linux x86_64 kernel 6.8.0-147-generic and the frozen lockfile (Codex
+0.177.4 and Claude Agent SDK 0.3.347). Run `pnpm install --frozen-lockfile`
+and build the wrapper and runner with `pnpm build` in each directory.
+Disconnect external networking before the test. Run
+`node runner/dist/kaoiro.js wrapper <engine> run <config>` from a fresh
+workspace with a separate home, engine settings and temporary directory.
+
+Use the Phoenix loopback fixture and a local provider for each process.
+Send the persona prompt and, for Codex, an empty permission sync.
+Request one shell tool call in the first response and return a fixed
+final text after the tool result. Check the returned tool output, the
+files and the final text separately. No real account or provider was used.
+
+For each case, a fixed script printed a start marker, wrote a file in the
+workspace and then wrote another in a sibling directory. A direct run as
+the same user wrote both files. Remove both and check absence before the
+tool call. Codex used `workspace-write` with network access off. Claude
+Code used the default permission mode with this exact shell command
+allowed. No additional Claude CLI sandbox was requested.
+
+| Container profile | Wrapper | Start marker | Inside | Sibling |
+| --- | --- | --- | --- | --- |
+| Default | Codex | No | Absent | Absent |
+| Namespace test profile | Codex | Yes | Present | Absent |
+| Default | Claude Code | Yes | Present | Present |
+| Namespace test profile | Claude Code | Yes | Present | Present |
+
+Under the defaults, the Codex tool result mentioned a namespace and
+the script never printed its start marker. The comparison profile
+permits user namespaces and mounts inside them and changes procfs
+visibility. This comparison cannot isolate a single cause or identify
+the minimum exception suitable for distribution.
+
+Both wrappers returned the expected final text in both profiles. Codex
+reported `is_error: false` even when the shell did not start. Claude Code
+omitted the field on success. The first probe incorrectly required
+explicit false from both wrappers. Both rows for each profile above
+come from the corrected probe.
+
 ## Limits
 
-The survey did not measure spawning an authenticated wrapper, either
-engine's sandbox through its wrapper, Claude Code's weaker nested mode,
-a peer exchange, or sign-in after container recreation. A successful
-exchange would still need separate file-write controls. Keep the survey
-open for these checks and record later runs separately.
+The survey did not measure authenticated runner spawn, the Claude Code
+sandbox in weaker nested mode, a peer exchange, or sign-in after
+container recreation. A successful exchange would still need separate
+file-write controls. The comparison profile is a test environment.
+No change to the distribution defaults has been approved.
