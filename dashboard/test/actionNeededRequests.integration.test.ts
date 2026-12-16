@@ -462,6 +462,17 @@ describe("the permission settings row", () => {
     await tick();
     expect(await screen()).toEqual(kept);
 
+    // Only the advertised axes, each up to its limit.
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf({
+      ...row, switch_axes: { sandbox: { max: "workspace-write" }, network_access: { max: false } },
+    }));
+    await tick();
+    const limited = await screen();
+    expect(limited.sandbox.slice(1).map(([, disabled]) => disabled))
+      .toEqual([false, false, true]);
+    expect(limited.network[0]).toEqual([[expect.any(String), true]]);
+    expect(limited.approval).toEqual([]);
+
     // An engine that this build cannot recover is still listed.
     h.onActionMarkerChange?.("a", [], undefined, rowsOf({ ...row, engine: "later" }));
     await tick();
