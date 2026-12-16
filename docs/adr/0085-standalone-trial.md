@@ -21,7 +21,8 @@ The operator chose the scope of the optional Mac policy (OQ2) and
 accepted the shared-state and network risks (OQ3) for this design.
 The proposal still awaits the remaining survey results, resolution of
 the sign-in terms and review. No specific policy is cleared for
-distribution. Image publication requires separate approval.
+distribution. Real-account tests and image publication require separate
+approval.
 
 ## Proposed decision
 
@@ -171,18 +172,43 @@ unsandboxed fallback or display a restriction that is not enforced.
 [Q339 option B](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7768450518)
 includes an explicit opt-in for verified Docker Desktop versions on
 Apple silicon in the first trial design. Explain before consent that
-the extra system calls become available to every process in the shared
-runner, including Claude Code. Leave server and host policy unchanged.
-Keep engine protections and approval prompts. If declined, unsupported
-or unverified, retain Docker defaults and explain why Codex is disabled.
+the exception lets processes create user namespaces. This exposes more
+of the [Docker Desktop Linux VM](https://docs.docker.com/desktop/setup/install/mac-permission-requirements/)
+kernel to every process in the shared runner, including Claude Code.
+It does not grant administrator rights on macOS.
 
-Before offering the option, justify each exception and obtain independent
-permission review under [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
-Pin the policy and tested versions. Verify that the command actually
-runs, a workspace write succeeds, a writable sibling stays protected
-and an unrelated operation denied by Docker remains denied. Maintain
-the profile against upstream changes and revalidate before enabling it
-on a changed version. The experiment below is evidence for review only.
+Limit the exception to the runner's [seccomp filter](https://docs.docker.com/engine/security/seccomp/).
+The five allowances in the Mac measurement below are the upper bound.
+Their intended roles in sandbox setup are as follows.
+
+- `clone` and `unshare` create separate namespaces for the sandbox.
+- `mount` builds its filesystem view, `pivot_root` switches to the new
+  root and `umount2` detaches mounts no longer needed.
+
+Preserve all other rules, including the handling of `clone3` and
+`setns`. Leave capabilities, AppArmor, procfs masking and the
+`no-new-privileges` setting unchanged. Keep server and host policy intact.
+[Issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631) may
+narrow these allowances, including by argument. Widening them requires
+revising this ADR and renewed operator approval.
+
+Pin the reviewed profile and tested versions. Check them before every
+runner start, including reuse after a Desktop update. Do not configure
+automatic restarts that bypass this check. If declined, unsupported or
+unverified, use Docker defaults and explain why Codex is disabled.
+Recreate a runner that would retain the exception before starting it
+under defaults. Revalidate changes against upstream before reuse.
+
+Before offering the option, obtain independent permission review.
+Verify through the wrapper that the command starts, a workspace write
+succeeds and a write to a directly writable sibling is refused. Choose
+an unrelated harmless operation denied under both default and candidate
+profiles. In an isolated control, it must succeed when only its seccomp
+restriction is lifted. A failure due to missing privileges proves nothing
+about that rule. The experiment below is evidence for review only.
+
+Keep existing engine settings and approval behavior. The opt-in never
+selects `danger-full-access` or changes the operator's permission ceiling.
 
 The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
 found Codex 0.177.4 failed under defaults. Allowing seven more calls for
@@ -203,8 +229,8 @@ extra calls allowed the script wrote one file in the workspace and
 could not write one sibling file. Removing any one of the five stopped
 the script before it printed its start marker. Without
 the inner sandbox, the script wrote both inside and outside the workspace
-in container memory. These results do not establish a portable policy
-or justify changing the shared runner's confinement. Check the command
+in container memory. These results alone cannot establish a portable
+policy or justify changing runner confinement. Check the command
 and the writes directly. Both the applied settings and the successful
 final response were observed even when the shell could not start.
 
@@ -219,8 +245,14 @@ engines based on a Codex result.
 One container would put server secrets in the agents' trust domain and
 need process supervision. A Docker socket would grant host control.
 Disabling either entire confinement profile fails the required boundary.
-Docker defaults alone avoid granting the runner additional system calls.
-They allow writes to other writable runner state, as the sibling control
-illustrates, and cannot request approval for individual agent actions.
+Relying on Docker alone remains under discussion and is outside the
+proposed trial. It avoids exposing more kernel operations to the runner,
+but permits writes to other writable state, as the sibling control shows.
+The Codex app-server [approval policy](../reference/configuration/wrapper.md#codex-approval-axis-controls)
+defaults to `never`, so removing the sandbox does not prompt the operator.
+With `danger-full-access`, the [command network setting](../../wrapper/codex/src/network_access.ts)
+is effectively on even if the workspace network toggle is off.
+External effects can outlive the container.
+
 Separate engine users and volumes could narrow credential sharing at the
 cost of provisioning and coordinating several identities.
