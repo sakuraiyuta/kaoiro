@@ -2,7 +2,7 @@
 title: A standalone trial with a separate server and one shared workspace
 status: proposed
 date: 2026-12-16
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 related_adrs: [11, 13, 18, 23, 24, 75]
 ---
 
@@ -19,10 +19,13 @@ Host-native tools and regular deployments remain outside this edition.
 
 The operator chose the scope of the optional Mac policy (OQ2) and
 accepted the shared-state and network risks (OQ3) for this design.
-The proposal still awaits the remaining survey results, resolution of
-the sign-in terms and review. No specific policy is cleared for
-distribution. Real-account tests and image publication require separate
-approval.
+The operator [authorized implementation](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7779656405)
+with direct CLI sign-in and testing on existing subscriptions. Use the
+[Linux](https://github.com/sakuraiyuta/kaoiro/issues/1626) and
+[Apple silicon](https://github.com/sakuraiyuta/kaoiro/issues/1627)
+surveys to decide the boundary. The surveys can record unmeasured cases.
+Require real turns and sign-in after recreation before claiming support.
+Publication and any specific policy exception require separate approval.
 
 ## Proposed decision
 
@@ -191,16 +194,21 @@ each only to its selected engine and probes. That routing cannot isolate
 same-user processes. File layout and key handling belong to
 [issue #1633](https://github.com/sakuraiyuta/kaoiro/issues/1633).
 
-For Claude Code the operator proposed user sign-in directly in the official
+For Claude Code use direct sign-in by the user in the official
 unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
 credentials or collect a setup token. Keep the API key alternative.
 [Anthropic's legal guidance](https://code.claude.com/docs/en/legal-and-compliance)
 distinguishes an end user's own CLI login from third-party login offerings.
 [The SDK guidance](https://code.claude.com/docs/en/agent-sdk/overview)
-requires prior approval for offering Claude.ai login. Read on 2026-12-16.
-Applicability to this SDK-driven path remains open. Recheck before first
-publication and resolve any required vendor approval before offering it.
+requires prior approval for offering Claude.ai login or plan limits in
+a third-party product. Individual [SDK billing](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+does not settle distribution rights. The implementation assumes the
+user can run the local CLI through the SDK after direct sign-in, including
+model discovery. Preserve the CLI's built-in authentication choices.
+Before publishing, recheck the terms for the bundled SDK and separately
+installed CLI, confirm the applicable commercial terms and obtain any
+required approval. The implementation decision is not vendor approval.
 
 ## Sandbox limits
 
