@@ -77,7 +77,7 @@ function validIdentityLines(overrides = {}) {
 
 test("first start creates private directory and 0600 identity, preserves locale, and exports runtime vars", () => {
   withFixture(({ stateDir, serverBin, serverRan, serverEnvFile }) => {
-    const result = runScript(stateDir, serverBin, [], { LC_ALL: "en_US.UTF-8" });
+    const result = runScript(stateDir, serverBin, [], { LC_ALL: "C.UTF-8" });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
@@ -92,7 +92,7 @@ test("first start creates private directory and 0600 identity, preserves locale,
     assert.match(env.SECRET_KEY_BASE, /^[0-9a-f]{128}$/);
     assert.match(env.KAOIRO_CLIENT_TOKENS, /^[0-9a-f]{64}:admin$/);
     assert.match(env.KAOIRO_RUNNER_TOKENS, /^trial-[0-9a-f]{16}:[0-9a-f]{64}$/);
-    assert.equal(env.LC_ALL, "en_US.UTF-8");
+    assert.equal(env.LC_ALL, "C.UTF-8");
 
     const adminToken = env.KAOIRO_CLIENT_TOKENS.split(":")[0];
     const [hostId, runnerToken] = env.KAOIRO_RUNNER_TOKENS.split(":");

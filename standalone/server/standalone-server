@@ -11,9 +11,9 @@ SERVER_BIN="${KAOIRO_STANDALONE_SERVER_BIN:-/app/bin/server}"
 STANDALONE_DIR="${STATE_DIR}/standalone"
 IDENTITY_FILE="${STANDALONE_DIR}/identity"
 
-orig_lc_all_set="${LC_ALL+set}"
-orig_lc_all="${LC_ALL-}"
-export LC_ALL=C
+HEX_LOWER="[0123456789abcdef]"
+KEY_CHARS="[ABCDEFGHIJKLMNOPQRSTUVWXYZ_]"
+VAL_CHARS="[0123456789abcdefghijklmnopqrstuvwxyz-]"
 
 tmp_file=""
 cleanup_tmp() {
@@ -43,14 +43,6 @@ EOF
 usage() {
   printf 'usage: standalone-server [runner-identity]\n' >&2
   exit 2
-}
-
-restore_locale() {
-  if [[ "$orig_lc_all_set" == "set" ]]; then
-    export LC_ALL="$orig_lc_all"
-  else
-    unset LC_ALL
-  fi
 }
 
 check_state_dir() {
@@ -131,10 +123,10 @@ create_identity() {
   runner_host_id="trial-$(generate_hex 8)"
   runner_token="$(generate_hex 32)"
 
-  [[ "$secret_key_base" =~ ^[0-9a-f]{128}$ ]] || die "generated SECRET_KEY_BASE has unexpected shape"
-  [[ "$admin_client_token" =~ ^[0-9a-f]{64}$ ]] || die "generated ADMIN_CLIENT_TOKEN has unexpected shape"
-  [[ "$runner_host_id" =~ ^trial-[0-9a-f]{16}$ ]] || die "generated RUNNER_HOST_ID has unexpected shape"
-  [[ "$runner_token" =~ ^[0-9a-f]{64}$ ]] || die "generated RUNNER_TOKEN has unexpected shape"
+  [[ "$secret_key_base" =~ ^${HEX_LOWER}{128}$ ]] || die "generated SECRET_KEY_BASE has unexpected shape"
+  [[ "$admin_client_token" =~ ^${HEX_LOWER}{64}$ ]] || die "generated ADMIN_CLIENT_TOKEN has unexpected shape"
+  [[ "$runner_host_id" =~ ^trial-${HEX_LOWER}{16}$ ]] || die "generated RUNNER_HOST_ID has unexpected shape"
+  [[ "$runner_token" =~ ^${HEX_LOWER}{64}$ ]] || die "generated RUNNER_TOKEN has unexpected shape"
   [[ "$admin_client_token" != "$runner_token" ]] || die "generated tokens must be distinct"
 
   tmp_file="$(umask 077 && mktemp "${STANDALONE_DIR}/identity.tmp.XXXXXX")"
@@ -202,7 +194,7 @@ parse_identity() {
     if [[ "$line" == *$'\r'* ]]; then
       die "invalid carriage return in identity file"
     fi
-    if [[ ! "$line" =~ ^([A-Z_]+)=([a-z0-9-]+)$ ]]; then
+    if [[ ! "$line" =~ ^(${KEY_CHARS}+)=(${VAL_CHARS}+)$ ]]; then
       die "malformed line in identity file"
     fi
     key="${BASH_REMATCH[1]}"
@@ -210,25 +202,25 @@ parse_identity() {
     case "$key" in
       SECRET_KEY_BASE)
         [[ "$seen_secret" -eq 0 ]] || die "duplicate key in identity file: SECRET_KEY_BASE"
-        [[ "$val" =~ ^[0-9a-f]{128}$ ]] || die "invalid SECRET_KEY_BASE in identity file"
+        [[ "$val" =~ ^${HEX_LOWER}{128}$ ]] || die "invalid SECRET_KEY_BASE in identity file"
         SECRET_KEY_BASE_VAL="$val"
         seen_secret=1
         ;;
       ADMIN_CLIENT_TOKEN)
         [[ "$seen_admin" -eq 0 ]] || die "duplicate key in identity file: ADMIN_CLIENT_TOKEN"
-        [[ "$val" =~ ^[0-9a-f]{64}$ ]] || die "invalid ADMIN_CLIENT_TOKEN in identity file"
+        [[ "$val" =~ ^${HEX_LOWER}{64}$ ]] || die "invalid ADMIN_CLIENT_TOKEN in identity file"
         ADMIN_CLIENT_TOKEN_VAL="$val"
         seen_admin=1
         ;;
       RUNNER_HOST_ID)
         [[ "$seen_host" -eq 0 ]] || die "duplicate key in identity file: RUNNER_HOST_ID"
-        [[ "$val" =~ ^trial-[0-9a-f]{16}$ ]] || die "invalid RUNNER_HOST_ID in identity file"
+        [[ "$val" =~ ^trial-${HEX_LOWER}{16}$ ]] || die "invalid RUNNER_HOST_ID in identity file"
         RUNNER_HOST_ID_VAL="$val"
         seen_host=1
         ;;
       RUNNER_TOKEN)
         [[ "$seen_runner" -eq 0 ]] || die "duplicate key in identity file: RUNNER_TOKEN"
-        [[ "$val" =~ ^[0-9a-f]{64}$ ]] || die "invalid RUNNER_TOKEN in identity file"
+        [[ "$val" =~ ^${HEX_LOWER}{64}$ ]] || die "invalid RUNNER_TOKEN in identity file"
         RUNNER_TOKEN_VAL="$val"
         seen_runner=1
         ;;
@@ -283,5 +275,4 @@ export SECRET_KEY_BASE="$SECRET_KEY_BASE_VAL"
 export KAOIRO_CLIENT_TOKENS="${ADMIN_CLIENT_TOKEN_VAL}:admin"
 export KAOIRO_RUNNER_TOKENS="${RUNNER_HOST_ID_VAL}:${RUNNER_TOKEN_VAL}"
 
-restore_locale
 exec "$SERVER_BIN"
