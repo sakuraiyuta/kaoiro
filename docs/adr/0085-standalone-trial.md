@@ -116,49 +116,44 @@ worked in a fresh browser context and survived in history. A short
 expiry alone would still permit replay during its validity window.
 
 The launcher invokes a private command inside the verified server
-container. Only this command can ask the running trial server for an
-entry code. Use a Unix socket in a server-only directory outside all
-shared mounts. Expose no issuance route on the network. Return only the
-code to the launcher on a private, non-logging stream. The wizard and
-runner receive neither the code nor the URL.
+container. Only that container can issue a code. Expose no issuance
+route on the network. Return only the code on a private, non-logging
+stream. The runner and wizard receive neither the code nor the URL.
+Enable the exchange only for the single-server trial, off by default.
 
-Keep at most one pending code in server memory. Issue 32 cryptographically
-random bytes encoded as unpadded base64url. Keep only its digest and a
-monotonic deadline. Issuing a new code invalidates the previous one.
-Discard pending state on restart. Expire it after 60 seconds.
+Generate a fresh unpredictable code from 32 random bytes. Keep at most
+one pending code, storing only its digest and expiry. It expires after
+60 seconds or upon replacement or server restart, whichever comes first.
+Leave the storage and coordination mechanism to the server design.
 
-Open `http://127.0.0.1:4000/?launch=…` in the trusted browser. Only the
-trial server handles this parameter. At
-[RootRedirect](../../server/lib/kaoiro_server_web/root_redirect.ex),
-accept only a GET with exactly one well-formed code and no other
-parameters. Check the raw query for duplicates. Reject HEAD before
-`Plug.Head` turns it into GET. Disable the reusable query-token
-exchange in this edition. Never fall back to it on error.
-Serialize issuance and redemption. In one operation, check the digest
-and deadline and remove a match before
-issuing any cookie. A wrong guess cannot consume a valid code. On a
-lost response or expiry, run the launcher again.
+Open `http://127.0.0.1:4000/?launch_ticket=…` in the trusted browser.
+The name matches the existing [log filter](../../server/config/config.exs).
+At [RootRedirect](../../server/lib/kaoiro_server_web/root_redirect.ex),
+validate and consume the code atomically before issuing any session,
+even for a browser with a valid cookie. A wrong guess must not consume
+the pending code. Never fall back to token login on a failed exchange.
+Keep unrelated login paths unchanged.
 
-Use the existing encrypted session cookie and WebSocket ticket flow.
-Resolve and validate the configured admin credential only inside the
-server. Consume a valid code even when a session exists. Preserve an
-existing OAuth identity. Redirect to `/index.html` without the query
-and prevent caching of the exchange. Rejection grants no session and
-does not clear an existing one. A consumed URL cannot sign in again.
-An existing cookie can still authenticate a reload. Keep regular
-deployments and engine sign-in unchanged.
+Resolve the admin credential only inside the server. Keep the existing
+encrypted cookie, identity protections and WebSocket ticket flow.
+Redirect to `/index.html` without the query and prevent caching of the
+exchange. Rejection grants no session and preserves an existing one.
+If signed out, tell the trial user on screen to run the launcher again.
+Do not ask for a token the user never received.
 
 The browser or OS may retain the URL. Anyone who obtains a live code
-could use it first. Keep codes and credentials out of logs. Check
-actual logs and browser history with disposable values. Test two
-concurrent fresh clients with one URL. Exactly one must obtain an
-authenticated session. Check the ticket and lobby rather than the
-redirect alone. Test reuse after logout, replacement, expiry, restart,
-invalid, duplicate, mixed and HEAD requests, and repeat launch with a
-live session. Confirm the first session has the intended admin role.
-Verify that the runner cannot issue a code and that a code cannot
-authenticate as a client token. Disable consumption as a negative
-control and require the replay test to fail.
+could use it first. Keep codes and credentials out of logs. The server
+unit covers the exchange, sign-in guidance and authentication reference.
+Test simultaneous redemption by two fresh clients. Only one may obtain
+an admin session. Check replay, expiry, replacement, restart, invalid
+inputs, a live session and the default deployment with the feature off.
+Verify that the runner cannot issue codes and that codes cannot serve
+as client tokens. Removing consumption must fail the replay test.
+
+At acceptance on Linux and macOS, check actual logs, sign-in, reload
+and replay in a fresh browser context after logout. Check the ticket
+and lobby after the redirect. Keep the history scan as a one-time
+observation.
 
 ### Network settings
 
