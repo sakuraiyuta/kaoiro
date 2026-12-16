@@ -17,7 +17,11 @@ export const app = {
   actionNeeded: "Action needed",
   actionMarkerCount: ({ count }) => `Action needed (${count})`,
   actionMarkerAuthor: "Written by this peer.",
-  actionMarkerClear: "Sending clears the requests shown here.",
+  actionMarkerClear: "Clear",
+  actionMarkerClearConfirm: ({ name, reason }) =>
+    `Clear this request from ${name}? This cannot be undone.\n\n${reason}`,
+  actionMarkerClearFailed: ({ reason }) =>
+    `Could not confirm that the request was cleared: ${reason}`,
   noActionMarkers: "No open requests.",
   actionMarkerClose: "Close",
   actionMarkerOffline: "Offline",

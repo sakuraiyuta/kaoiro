@@ -9,6 +9,7 @@ test.use({ locale: "en-US" });
 
 async function openDashboard(page: Page, operator: boolean, state = "idle") {
   const sent: unknown[] = [];
+  const cleared: unknown[] = [];
   let send: (event: string, payload: object) => void = () => {};
   const first = marker("a",
     "<img src=https://invalid.test/pixel>".padEnd(512, "x"));
@@ -23,9 +24,10 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     ws.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw));
       ws.send(JSON.stringify([join, ref, topic, "phx_reply", {
-        status: "ok", response: { action_marker: "v1" },
+        status: "ok", response: { action_marker: "v1", action_marker_clear: "v1" },
       }]));
       if (event === "instruction") sent.push(payload);
+      if (event === "clear_action_marker") cleared.push(payload);
       if (event !== "phx_join") return;
       send("snapshot", { agents: {
         [agentId]: {
@@ -39,14 +41,14 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     });
   });
   await page.goto("/");
-  return { sent, first, send: (event: string, data: object) => send(event, data) };
+  return { sent, cleared, first, send: (event: string, data: object) => send(event, data) };
 }
 
 for (const width of [420, 1440]) {
-  test(`operator sees and sends the rendered marker IDs at ${width}px`,
+  test(`a send keeps the markers and the operator clears one at ${width}px`,
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
-      const { sent, first, send } = await openDashboard(
+      const { sent, cleared, first, send } = await openDashboard(
         page, true, "waiting_permission",
       );
       await expect(page.getByRole("button", { name: "Action needed (1)" }))
@@ -76,8 +78,33 @@ for (const width of [420, 1440]) {
       await composer.fill("answer");
       await composer.press("Control+Enter");
       await expect.poll(() => sent).toMatchObject([{
-        action_marker_ids: rows.map(row => row.id), text: "answer",
+        action_marker_ids: [], text: "answer",
       }]);
+      await expect(page.locator(".composer-markers li")).toHaveCount(3);
+      await expect(badge).toBeVisible();
+
+      await badge.click();
+      const target = drawer.getByRole("listitem").filter({ hasText: rows[1]!.reason });
+      const clear = target.getByRole("button", { name: "Clear" });
+      let asked = "";
+      page.once("dialog", dialog => { asked = dialog.message(); void dialog.dismiss(); });
+      await clear.click();
+      expect(asked).toContain("Marker peer");
+      expect(asked).toContain(rows[1]!.reason);
+      expect(cleared).toEqual([]);
+
+      page.once("dialog", dialog => void dialog.accept());
+      await clear.click();
+      await expect.poll(() => cleared).toEqual([
+        { version: "0", agent_id: agentId, id: rows[1]!.id },
+      ]);
+      await page.screenshot({ path: info.outputPath(`marker-clear-${width}.png`) });
+      await expect(drawer.getByRole("listitem")).toHaveCount(3);
+      await expect(page.locator(".marker-toggle")).toHaveText("Action needed (3)");
+      send("action_marker_changed", { agent_id: agentId, markers: [rows[0], rows[2]] });
+      await expect(drawer.getByRole("listitem")).toHaveCount(2);
+      await expect(target).toHaveCount(0);
+      await expect(page.locator(".marker-toggle")).toHaveText("Action needed (2)");
     });
 }
 
@@ -90,11 +117,16 @@ test("viewer does not show marker data injected on its socket", async ({ page })
   await expect(page.getByText(first.reason)).toHaveCount(0);
 });
 
-test("an offline marker retains its peer detail link", async ({ page }) => {
-  await openDashboard(page, true, "disconnected");
+test("an offline marker can be cleared and retains its peer detail link", async ({ page }) => {
+  const { cleared, first } = await openDashboard(page, true, "disconnected");
   await page.getByRole("button", { name: "Action needed (1)" }).click();
   const drawer = page.getByRole("dialog", { name: "Action needed" });
   await expect(drawer.getByText("Offline", { exact: true })).toBeVisible();
+  page.once("dialog", dialog => void dialog.accept());
+  await drawer.getByRole("button", { name: "Clear" }).click();
+  await expect.poll(() => cleared).toEqual([
+    { version: "0", agent_id: agentId, id: first.id },
+  ]);
   await drawer.getByRole("button", { name: "Marker peer" }).click();
   await expect(drawer).toHaveCount(0);
   await expect(page.locator("section.detail")).toBeVisible();

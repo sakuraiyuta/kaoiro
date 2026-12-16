@@ -14,7 +14,11 @@ export const app = {
   actionNeeded: "要対応",
   actionMarkerCount: ({ count }: { count: number }) => `要対応 (${count}件)`,
   actionMarkerAuthor: "このエージェントが記入。",
-  actionMarkerClear: "送信すると、ここに表示中の依頼が消えます。",
+  actionMarkerClear: "解除",
+  actionMarkerClearConfirm: ({ name, reason }: { name: string; reason: string }) =>
+    `${name} のこの依頼を解除しますか? 元に戻せません。\n\n${reason}`,
+  actionMarkerClearFailed: ({ reason }: { reason: string }) =>
+    `依頼の解除を確認できませんでした: ${reason}`,
   noActionMarkers: "未対応の依頼はありません。",
   actionMarkerClose: "閉じる",
   actionMarkerOffline: "オフライン",

@@ -3,12 +3,14 @@
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
 
-  let { rows, agentName, canSelect, isOffline, onSelect, onClose }: {
+  let { rows, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
     rows: Map<string, ActionMarker[]>;
     agentName: (id: string) => string;
     canSelect: (id: string) => boolean;
     isOffline: (id: string) => boolean;
     onSelect: (id: string) => void;
+    /** Absent when the server cannot clear one marker. */
+    onClear: ((agentId: string, id: string) => Promise<void>) | undefined;
     onClose: () => void;
   } = $props();
 
@@ -20,6 +22,32 @@
       a.agentId.localeCompare(b.agentId) || a.mark.id.localeCompare(b.mark.id),
     ),
   );
+
+  let clearing = $state<ReadonlySet<string>>(new Set());
+  let clearFailure = $state<string | null>(null);
+
+  // The row leaves with the server's change event, so every operator's list
+  // shows the same thing and a refused clear never looks done.
+  async function clear(agentId: string, mark: ActionMarker): Promise<void> {
+    if (!onClear || clearing.has(mark.id)) return;
+    const name = agentName(agentId);
+    if (!window.confirm(
+      msg().app.actionMarkerClearConfirm({ name, reason: mark.reason }),
+    )) return;
+    clearing = new Set([...clearing, mark.id]);
+    clearFailure = null;
+    try {
+      await onClear(agentId, mark.id);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      // It already ended, which is what the operator asked for.
+      if (reason !== "unknown_action_marker") clearFailure = reason;
+    } finally {
+      const next = new Set(clearing);
+      next.delete(mark.id);
+      clearing = next;
+    }
+  }
 </script>
 
 <Modal ariaLabel={msg().app.actionNeeded} {onClose} contentClass="marker-drawer">
@@ -27,6 +55,11 @@
     <h2>{msg().app.actionNeeded}</h2>
     <button type="button" onclick={onClose}>{msg().app.actionMarkerClose}</button>
   </header>
+  {#if clearFailure !== null}
+    <p role="alert">
+      {msg().app.actionMarkerClearFailed({ reason: clearFailure })}
+    </p>
+  {/if}
   {#if entries.length === 0}
     <p>{msg().app.noActionMarkers}</p>
   {:else}
@@ -43,7 +76,19 @@
           {#if isOffline(agentId)}
             <small>{msg().app.actionMarkerOffline}</small>
           {/if}
-          <p>{msg().app.actionMarkerAuthor} {mark.reason}</p>
+          <p id="marker-reason-{mark.id}">
+            {msg().app.actionMarkerAuthor} {mark.reason}
+          </p>
+          {#if onClear}
+            <button
+              type="button"
+              aria-describedby="marker-reason-{mark.id}"
+              disabled={clearing.has(mark.id)}
+              onclick={() => void clear(agentId, mark)}
+            >
+              {msg().app.actionMarkerClear}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

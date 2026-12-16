@@ -470,6 +470,7 @@
   const markerAlerts = new ActionMarkerAlerts();
   let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
   let markerSnapshotReady = $state(false);
+  let markerClearSupported = $state(false);
   let showMarkerDrawer = $state(false);
   let markerGeneration = $state(0);
   const actionMarkerCount = $derived(
@@ -482,6 +483,7 @@
     actionMarkers = new Map();
     showMarkerDrawer = false;
     markerSnapshotReady = false;
+    markerClearSupported = false;
   }
 
   function refreshActionMarkers(
@@ -1233,7 +1235,8 @@
         onStatusLineSnapshot: (rows, incomplete) => statusLines.applySnapshot(rows, incomplete),
         onStatusLine: (agentId, row) => statusLines.applyLive(agentId, row),
         onActionMarkerUnavailable: resetMarkerConnection,
-        onActionMarkerJoin: (supported) => {
+        onActionMarkerJoin: (supported, clear) => {
+          markerClearSupported = supported && clear;
           if (!supported) markerAlerts.resetSession();
         },
         onActionMarkerSnapshot: (rows) => {
@@ -2406,6 +2409,7 @@
       showMarkerDrawer = false;
       selectAdjacentAgent(id);
     }}
+    onClear={markerClearSupported ? connection?.clearActionMarker : undefined}
     onClose={() => (showMarkerDrawer = false)}
   />
 {/if}
@@ -2552,7 +2556,6 @@
           statusLine={statusLines.view(selectedEnvelope.agent_id)}
           actionMarkers={isOperator
             ? actionMarkers.get(selectedEnvelope.agent_id) ?? [] : []}
-          actionMarkerGeneration={markerGeneration}
           onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
           onClose={() => {
             timelineScrollTarget = null;

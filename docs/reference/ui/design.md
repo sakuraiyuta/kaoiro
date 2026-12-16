@@ -549,8 +549,12 @@ Headings (`h1`–`h6`), `strong` and `b` default to weight 600.
 The operator/admin header counts open markers, including those for offline
 agents. Open the header button to see each reason and its peer. Cards
 preview up to three single-line reasons. The list and chat composer show
-full reasons as peer-authored plain text. Eligible chat clears the markers
-the composer was displaying when the operator submitted it. See
+full reasons as peer-authored plain text. Sending chat never clears a
+marker: the peer withdraws its own. For one the peer left behind, the list
+offers **Clear**, which asks for confirmation with the peer's name and the
+reason. The row leaves when the server reports the change. A failure other
+than an already closed marker shows in the list. The button is absent when
+the server does not advertise `action_marker_clear: "v1"`. See
 [channels](../protocol/channels.md#action-needed-markers).
 
 New live markers can raise a system notification under the existing browser

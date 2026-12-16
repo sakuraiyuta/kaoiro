@@ -2787,7 +2787,9 @@ export interface KaoiroHandlers {
     agentId: string, rows: ActionMarker[], raisedId: string | undefined,
   ) => void;
   onActionMarkerUnavailable?: () => void;
-  onActionMarkerJoin?: (supported: boolean) => void;
+  /** The marker capabilities of each lobby join. `clear` is false for a server
+   *  that cannot clear one marker on request. */
+  onActionMarkerJoin?: (supported: boolean, clear: boolean) => void;
   /** The rooms and who is in them, pushed after the join and after every
    *  room change (issue #537). Not pushed at join while the server cannot read
    *  its rooms, nor by an older server: no call then means unknown. */
@@ -2994,8 +2996,11 @@ export interface KaoiroConnection {
     agentId: string,
     text: string,
     attachmentIds?: string[],
-    actionMarkerIds?: string[],
   ) => Promise<void>;
+  /** Clears one manual action marker. Resolves on server accept; the list
+   *  changes through `action_marker_changed`. Rejects with
+   *  `unknown_action_marker` when it is no longer open under that id. */
+  clearActionMarker: (agentId: string, id: string) => Promise<void>;
   /** Answers a pending permission_request; rejects like sendInstruction. */
   sendPermissionDecision: (
     agentId: string,
@@ -5026,7 +5031,10 @@ export function connectKaoiro(
       restoreCwdSupported = policyObject(reply) && reply.restore_cwd === "v1";
       handlers.onJoined?.();
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
-      handlers.onActionMarkerJoin?.(actionMarkerSupported);
+      handlers.onActionMarkerJoin?.(
+        actionMarkerSupported,
+        policyObject(reply) && reply.action_marker_clear === "v1",
+      );
       policyReady = policyObject(reply) && reply.delivery_policy_control === "v1";
       handlers.onDeliveryPolicyControl?.(policyReady);
     });
@@ -5390,7 +5398,7 @@ export function connectKaoiro(
         socketWithConnect.connect();
       }
     },
-    sendInstruction: (agentId, text, attachmentIds, actionMarkerIds) => {
+    sendInstruction: (agentId, text, attachmentIds) => {
       // Phoenix buffers a push made before the join and drops it unsent when
       // it times out, so a timeout would not mean "maybe delivered". Refuse
       // instead, which keeps INSTRUCTION_UNCONFIRMED true to its word.
@@ -5404,8 +5412,10 @@ export function connectKaoiro(
           agent_id: agentId,
           text,
           ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
-          ...(actionMarkerSupported
-            ? { action_marker_ids: actionMarkerIds ?? [] } : {}),
+          // A server from before `clear_action_marker` clears every marker of
+          // the peer when this field is missing. This tab can outlive a
+          // rollback to one.
+          ...(actionMarkerSupported ? { action_marker_ids: [] } : {}),
         },
         INSTRUCTION_UNCONFIRMED,
       );
@@ -5603,6 +5613,8 @@ export function connectKaoiro(
           )
           .receive("timeout", () => reject(new Error("timeout")));
       }),
+    clearActionMarker: (agentId, id) =>
+      pushAsync(channel, "clear_action_marker", { agent_id: agentId, id }),
     closeConversation: (conversationId) =>
       pushAsync(channel, "close_conversation", {
         conversation_id: conversationId,

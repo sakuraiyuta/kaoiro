@@ -37,6 +37,7 @@ class AckingWebSocket {
   static actionMarker = false;
   static restoreCwd = true;
   static restoreReply: unknown = {};
+  static markerReply: Record<string, string> = {};
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -84,6 +85,7 @@ class AckingWebSocket {
       const capabilities = {
         delivery_policy_control: "v1",
         ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}),
+        ...AckingWebSocket.markerReply,
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
@@ -225,6 +227,11 @@ const PUSH_CASES: ReadonlyArray<{
     method: "sendInstruction",
     event: "instruction",
     fire: (c) => c.sendInstruction(AGENT_ID, "hello"),
+  },
+  {
+    method: "clearActionMarker",
+    event: "clear_action_marker",
+    fire: (c) => c.clearActionMarker(AGENT_ID, "a".repeat(22)),
   },
   {
     method: "sendPermissionDecision",
@@ -408,6 +415,7 @@ beforeEach(() => {
   AckingWebSocket.instances.length = 0;
   AckingWebSocket.restoreCwd = true;
   AckingWebSocket.restoreReply = {};
+  AckingWebSocket.markerReply = {};
   vi.useFakeTimers();
 });
 
@@ -631,35 +639,47 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   });
 });
 
-it("sends the displayed IDs or an empty set only to a marker-capable server", async () => {
+it("sends an empty marker set only to a marker-capable server", async () => {
   vi.useFakeTimers();
   try {
-    AckingWebSocket.instances = [];
-    AckingWebSocket.actionMarker = true;
-    const { conn, ws } = await connectAndJoin();
-    const id = "abcdefghijklmnopqrstuv";
-    const sends = [conn.sendInstruction(AGENT_ID, "one", undefined, [id]),
-      conn.sendInstruction(AGENT_ID, "two")];
-    await settleSocket();
-    await Promise.all(sends);
-    expect(appFrames(ws).map((frame) => frame.payload)).toEqual([
-      { version: "0", agent_id: AGENT_ID, text: "one", action_marker_ids: [id] },
-      { version: "0", agent_id: AGENT_ID, text: "two", action_marker_ids: [] },
-    ]);
-    conn.disconnect();
-
-    AckingWebSocket.instances = [];
-    AckingWebSocket.actionMarker = false;
-    const legacy = await connectAndJoin();
-    const sent = legacy.conn.sendInstruction(AGENT_ID, "legacy", undefined, [id]);
-    await settleSocket();
-    await sent;
-    expect(appFrames(legacy.ws)[0]?.payload).toEqual({
-      version: "0", agent_id: AGENT_ID, text: "legacy",
-    });
-    legacy.conn.disconnect();
+    for (const [supported, marker] of [
+      [true, { action_marker_ids: [] }], [false, {}],
+    ] as const) {
+      AckingWebSocket.instances = [];
+      AckingWebSocket.actionMarker = supported;
+      const { conn, ws } = await connectAndJoin();
+      const sends = [
+        conn.sendInstruction(AGENT_ID, "text"),
+        conn.sendInstruction(AGENT_ID, "", ["up-1"]),
+      ];
+      await settleSocket();
+      await Promise.all(sends);
+      const base = { version: "0", agent_id: AGENT_ID };
+      expect(appFrames(ws).map((frame) => frame.payload)).toEqual([
+        { ...base, text: "text", ...marker },
+        { ...base, text: "", attachment_ids: ["up-1"], ...marker },
+      ]);
+      conn.disconnect();
+    }
   } finally {
     AckingWebSocket.actionMarker = false;
     vi.useRealTimers();
   }
+});
+
+it.each([
+  [{}, false, false],
+  [{ action_marker: "v1" }, true, false],
+  [{ action_marker: "v1", action_marker_clear: "v1" }, true, true],
+  [{ action_marker: "v1", action_marker_clear: "v2" }, true, false],
+])("reports the marker capabilities of a join with %j", async (
+  reply, supported, clear,
+) => {
+  AckingWebSocket.markerReply = reply;
+  const onActionMarkerJoin = vi.fn();
+  const { conn } = await connectAndJoin(
+    { ...makeHandlers(), onActionMarkerJoin } as ReturnType<typeof makeHandlers>,
+  );
+  expect(onActionMarkerJoin.mock.calls).toEqual([[supported, clear]]);
+  conn.disconnect();
 });
