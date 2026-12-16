@@ -11,6 +11,8 @@ RUN --mount=from=deploy,target=/deploy \
     mkdir -m 1777 /state /opt/kaoiro/engines
 
 COPY state.mjs standalone-runner /opt/kaoiro/bin/
+# A private build umask can leave the root-owned code at 0600/0700.
+RUN chmod -R u=rwX,go=rX /opt/kaoiro/releases /opt/kaoiro/bin
 USER node
 ENTRYPOINT ["/opt/kaoiro/bin/standalone-runner"]
 CMD ["run"]

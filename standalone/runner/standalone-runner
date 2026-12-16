@@ -12,6 +12,8 @@ root=${KAOIRO_TRIAL_ROOT:-/opt/kaoiro}
 deploy=$root/current/deploy
 HOME=${KAOIRO_TRIAL_STATE:-/state}/home
 export HOME KAOIRO_RUNNER_DIR="$HOME"
+# Both deploy scripts must use the files checked by state.mjs.
+unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
 
 if [ "$#" -eq 0 ]; then set -- run; fi
 case "$1" in
@@ -22,8 +24,10 @@ esac
 
 node "$(dirname "$0")/state.mjs" "$1"
 if [ "$1" = run ]; then
-  if [ ! -d /workspace ] || [ ! -w /workspace ] ||
-    ! awk '$5 == "/workspace" { ok=1 } END { exit !ok }' /proc/self/mountinfo
+  workspace=${KAOIRO_TRIAL_WORKSPACE:-/workspace}
+  if [ ! -d "$workspace" ] || [ ! -w "$workspace" ] ||
+    ! dir="$workspace" awk '$5 == ENVIRON["dir"] { ok=1 } END { exit !ok }' \
+      /proc/self/mountinfo
   then
     die "mount a writable folder at /workspace"
   fi
