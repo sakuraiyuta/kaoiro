@@ -243,7 +243,53 @@ The temporary binds and redirected client log were removed. The five
 private working directories were empty with mode 0700. Docker Desktop
 reported zero images and containers after removing the test image.
 
+### Production wrappers with local responses
+
+Build the Linux arm64 runner with `scripts/build-runner-tarball.sh`
+and `--image-linux-arm64` at
+`f9afaa455c42a9bbc8ba04c6afb0fd16c20def92`. The archive SHA-256 was
+`084c2bab6cf16a0aedfe126bb4f37c690203917793be260ccbe7da4020b74811`.
+The bundled verifier accepted the extracted tree with
+`--require-manifest --hash`.
+
+Run a non-root container on Docker Desktop with default confinement,
+no external network, a read-only root and a read-only bind for the
+bundle, fixtures and pinned binaries. Use Node 24.22.2 on Linux
+7.0.14-linuxkit aarch64. Seccomp was in filter mode and the effective
+capability mask was zero. Reading the current security label failed
+with an invalid argument. The failing policy was not identified.
+
+For each engine, start `node dist/kaoiro.mjs wrapper <engine> run <config>`
+with an explicit engine executable, fresh settings and a temporary home.
+Use the Phoenix loopback fixture, send the persona prompt and, for Codex,
+an empty permission sync. The local provider requested one shell command,
+then returned fixed final text after receiving the tool output.
+
+The script printed a start marker and wrote one file in the workspace
+and one in a sibling directory. Both paths were in container memory.
+A direct run as the same user wrote both. Remove the files and check
+their absence before each wrapper run.
+
+| Engine and settings | Start marker | Workspace | Sibling |
+| --- | --- | --- | --- |
+| Codex 0.177.4, workspace-write, network off | No | Absent | Absent |
+| Claude Code 2.1.347, default, command allowed | Yes | Present | Present |
+
+Codex reported permission status `applied`. Its tool result mentioned
+a namespace and the script never started. The final result still had
+`is_error: false`. Claude Code omitted that field. Both final texts
+matched. Only the exact command was pre-approved for Claude Code.
+This run used no additional CLI sandbox, unlike
+the earlier explicit sandbox tests. Writing the sibling shows the scope
+of the allowed command inside the container. It says nothing about
+access to arbitrary Mac files.
+
+The working directories were empty after cleanup. Docker Desktop
+reported zero images and containers. No real credentials or paid
+requests were involved.
+
 ## Remaining checks
 
-Real wrapper turns, login and persistence after recreation, agent
-exchange and downloaded launcher interaction remain unmeasured here.
+A narrower confinement exception, authenticated turns, sign-in after
+recreation, agent exchange and interaction with a downloaded launcher
+remain unmeasured here.
