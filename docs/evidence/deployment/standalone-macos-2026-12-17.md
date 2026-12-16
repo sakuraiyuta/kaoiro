@@ -1,0 +1,73 @@
+---
+title: Live engine acquisition and sign-in on Apple silicon
+description: >-
+  Reproduce a Linux arm64 runner download and compare CLI and wrapper
+  responses across disposable Docker Desktop containers.
+status: recorded
+last_updated: 2026-12-17
+related: [deployment]
+---
+
+# Live engine acquisition and sign-in on Apple silicon
+
+Use this baseline for [runner builds](https://github.com/sakuraiyuta/kaoiro/issues/1629)
+and [container sign-in](https://github.com/sakuraiyuta/kaoiro/issues/1633)
+when the pins change. See the [offline controls](standalone-macos-2026-12-16.md)
+for file writes and sandbox behavior. A text reply cannot test either.
+
+## Build and installation
+
+Source `ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9`. After
+`pnpm install --frozen-lockfile`, run
+`scripts/build-runner-tarball.sh --image-linux-arm64 --out OUT`.
+The private archive matched SHA-256
+`f128643dc2488e701d69732d29cf1b43f1dbb7df2188ca7dbe47efed0edf543e`
+before and after transfer. No release assets were published.
+
+Use macOS 26.5.2 arm64 with Docker Desktop 4.103.0, Engine 29.10.2,
+Compose 5.8.1 and Linux arm64 Node 24.22.2. The Node image reference was
+`node@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9`.
+In the extracted archive, run
+`node deploy/verify-release.mjs . --require-manifest --hash`.
+It reported the expected revision. Set `KAOIRO_RUNNER_CONFIG` to a
+configuration selecting both engines. Run
+`sh deploy/kaoiro-runner-engines.sh install --install-dir /trial/engine`.
+The live downloads into a new store succeeded. Check each executable
+with `--version` and hash its bytes.
+
+- Claude Code 2.1.347 from Claude Agent SDK 0.3.347:
+  `de4bc35db98b4fe09ebfb22ef405aa2f713b6fb51789540b82af90d765c34874`.
+- Codex 0.177.4:
+  `8258eb0e4ebc1e36afd199f9f043b3b7c81fd3bbd164f497838d5a3c0566c8a5`.
+
+## Sign-in and real turns
+
+Start a new non-root container with `docker run --rm` for each command.
+Use default confinement, a read-only root and engine bind, writable
+temporary storage and an empty work folder. Bind a separate private
+directory at `/state` as `HOME` and use its `.claude` and `.codex`
+subdirectories for `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. Keep all
+existing installations separate. Use a terminal for direct CLI login.
+Check status offline. Substituting an empty memory mount for the state
+directory gave a signed-out result for both engines.
+
+With `claude auth login --claudeai` completed by the operator,
+`claude auth status --json` reported Claude.ai subscription sign-in.
+Run `claude -p --tools "" --no-session-persistence --output-format json`
+twice, asking for different literal markers. Both containers returned
+successful results with the exact requested text without another login.
+
+For the wrapper, bind the extracted archive read-only. Run
+`node dist/kaoiro.mjs wrapper claude-code run CONFIG` with
+`engine_executable` set to the installed binary. Use the
+[Phoenix loopback fixture](../../../wrapper/claude-code/test/fixtures/phoenix_loopback.ts)
+as the server and send a persona prompt after join. Set `initial_prompt`
+to request a literal marker without tools. The model service was real.
+Require a join and a result envelope with matching text and no error.
+Comparing against a different marker failed despite a successful result.
+The next container with the correct comparison passed.
+
+This tests a private bind mount across container recreation. It does
+not exercise a Compose volume, server authentication, agent exchange,
+an API key, or a downloaded launcher. The Codex CLI reported no login
+at this checkpoint. Its authenticated turn remains open.
