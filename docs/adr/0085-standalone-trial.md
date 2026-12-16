@@ -1,0 +1,168 @@
+---
+title: A standalone trial with a separate server and one shared workspace
+status: proposed
+date: 2026-12-16
+last_updated: 2026-12-16
+related_adrs: [11, 13, 18, 23, 24, 75]
+---
+
+# ADR-0085 — A standalone trial with one shared workspace
+
+## Context and status
+
+[ADR-0018](0018-runner-distribution.md) rejected containers for a runner
+that needed the host's credentials, processes and working directories.
+[issue #1628](https://github.com/sakuraiyuta/kaoiro/issues/1628) proposed a narrower purpose. One person would try kaoiro
+on macOS arm64 or Linux x64 using a fresh installation and one folder.
+Host-native tools and regular deployments remain outside this edition.
+
+This proposal awaits both platform surveys, OQ2, OQ3 and independent review.
+It records no permission to relax confinement or publish an image.
+
+## Proposed decision
+
+Use two Compose services on a project bridge. Require Docker Engine
+28.0.0 or later. The launcher checks the server version before setup
+and refuses older or unknown versions. Earlier versions can expose a
+[loopback publication to network neighbors](https://docs.docker.com/engine/network/port-publishing/).
+The server runs the production release and owns its signing material, client
+authentication and stores.
+The runner contains the wrappers and runs the wizard interactively before
+normal startup. Only the HTTP service on TCP 4000 may listen on the
+server bridge interface. Disable automatic Erlang distribution in the
+trial server with [`RELEASE_DISTRIBUTION=none`](https://hexdocs.pm/mix/Mix.Tasks.Release.html).
+An image-baked cookie cannot protect the server's private state.
+Recovery procedures using release RPC do not apply to this edition.
+
+Both run as non-root with no added capabilities, Docker socket, privileged
+mode, host networking or host PID namespace. Start with Docker's normal
+seccomp and AppArmor restrictions. No relaxation is approved. Operator
+access permits commands in the runner container and writes to shared files.
+The host user, Docker administrator, local launcher and browser are trusted.
+Do not use this edition on an untrusted shared host.
+
+The launcher alone chooses a new empty folder by default. Resolve symlinks
+and reject root, home, its ancestors and any overlap with installation
+files. Exclude paths exposing control sockets and the user's Docker and
+SSH settings. Folder selection cannot detect arbitrary secrets. Confirm a
+nonempty folder with a warning about host access. Mount only that folder
+read-write from the host into the runner. Restrict `cwd_allowlist` to it.
+Support host user IDs different from the image default. Verify actual
+ownership. Require files created there to belong to the host user and
+both sides to be able to modify them. Refuse setup on a mismatch without
+recursively changing ownership. Never execute launcher code or load Compose
+settings from that folder. Treat its contents as agent-writable on the host.
+
+Use separate volumes for server state, runner configuration and credentials,
+and disposable engine binaries. Treat full engine homes, including
+conversation history, as private persistent state. Persist the full server
+store path mapping
+from the regular Compose deployment. Keep server state out of every runner
+and wizard mount. Recreating containers or deleting the engine cache must
+preserve credentials and stores. Confirm removal by resource name and retain
+the workspace and unrelated resources.
+
+## Credentials and startup
+
+1. The launcher serializes setup, replacement and removal. The server
+   entry point generates a
+   fresh signing key, random admin client token, host ID and distinct random
+   runner token on first use. Write a private complete set atomically in
+   server-only storage. Reuse it across starts. Refuse partial state or
+   mismatches. Resume an interrupted initial transfer from the intact
+   server set. For conflicting existing state, stop and require recovery
+   of the matching set from a backup or explicit setup in a separate
+   empty installation. Never silently rotate keys. Feed the server process
+   `SECRET_KEY_BASE`, `KAOIRO_CLIENT_TOKENS` (admin) and
+   `KAOIRO_RUNNER_TOKENS` (host ID pair) from that storage at runtime.
+2. The launcher transfers only host ID and runner token from the server to
+   runner setup over private non-logging standard streams. Validate values
+   as data. Write the ID in configuration and the token in a private
+   `runner.env` (0600). The launch shim sources this file, so only generated
+   assignments belong there. Treat runner output as untrusted data. Use no
+   shared server mount, image secret,
+   Compose secret value, printed URL or agent-visible admin credential.
+3. Production [Auth](../../server/lib/kaoiro_server/auth.ex) rejects
+   unregistered runners. Keep `KAOIRO_WRAPPER_TOKENS` unset. Production
+   still requires the existing server-signed agent token minted on spawn.
+   A runner token cannot authorize an operator action. Keep permission
+   defaults and tool ceilings unchanged.
+4. After verifying the expected service owns the published port and is
+   ready, the launcher alone reads the admin token privately and opens
+   `http://127.0.0.1:4000/?token=…`. Never pass the URL to the wizard.
+   [RootRedirect](../../server/lib/kaoiro_server_web/root_redirect.ex)
+   validates it, sets the session and redirects to `/index.html`. Retain
+   cookie and ticket authentication. The token remains reusable after the
+   redirect. Trust the local opener and browser with it, including possible
+   local history and process visibility. Always open the numeric loopback
+   address so the browser uses the same cookie host. Check actual logs for
+   leakage.
+   Stop on a port conflict before handing any credential to the browser.
+
+Build and run the server with `KAOIRO_PLAIN_HTTP=true`, `PHX_HOST=localhost`
+and `PORT=4000`. Listen on the container interface. Publish only
+`127.0.0.1:4000:4000`, with no widening option. Plain HTTP removes forced
+TLS and the Secure cookie flag. Cookies are not isolated by port. Preserve
+[the origin list](../../server/config/runtime.exs) for exactly
+`http://localhost:4000` and `http://127.0.0.1:4000`. Use
+`ws://server:4000/runner` internally. The runner derives `/wrapper`.
+These clients omit Origin and still need credentials. Do not add the service
+name to browser origins or disable checks. The bridge carries plaintext.
+
+## Consequences and open decisions
+
+OQ3 proposal A needs operator consent. All engines run as one user and may
+read or alter each other's credential files and runner state, including
+the runner token. A peer may impersonate the runner or another wrapper,
+read conversations or alter configuration, shell input and cached engines.
+A user can change one key without losing other settings. Credentials
+added later are exposed to changes left behind by earlier agents. Warn
+before reusing state. For a clean start, set up a fresh installation with
+an empty workspace. Agents may reach
+the internet, the LAN and host services, even with a loopback publication.
+Disclose these risks before sign-in in the wizard and in the guide.
+If any risk is rejected, estimate separate identities and volumes or
+egress restrictions and revisit the design before approval.
+
+Use the existing installer, launch shim and engine acquisition without
+systemd. Ship no engine binaries. Keep API keys private (0600) and pass
+each only to its selected engine and probes. That routing cannot isolate
+same-user processes. File layout and key handling belong to
+[issue #1633](https://github.com/sakuraiyuta/kaoiro/issues/1633).
+
+For Claude Code the operator proposed user sign-in directly in the official
+unmodified CLI. The wizard may start it with the user's terminal and check
+success. It must never ask for, capture, copy, relay or display subscription
+credentials or collect a setup token. Keep the API key alternative.
+[Anthropic's legal guidance](https://code.claude.com/docs/en/legal-and-compliance)
+distinguishes an end user's own CLI login from third-party login offerings.
+[The SDK guidance](https://code.claude.com/docs/en/agent-sdk/overview)
+requires prior approval for offering Claude.ai login. Read on 2026-12-16.
+Applicability to this SDK-driven path remains open. Recheck before first
+publication and resolve any required vendor approval before offering it.
+
+## Sandbox limits
+
+The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
+found Codex 0.177.4 failed under defaults. Allowing seven more calls for
+namespace and mount setup worked only with AppArmor unconfined on that
+host. This conflicts with [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631). Keep it separate. No whole-profile
+disablement or automatic fallback. OQ2 must choose after real wrapper tests
+on both platforms. Consider only measured, individually justified exceptions
+or a narrow host profile requiring administrator setup. With defaults kept,
+an unsupported engine stays unavailable with a reason unless the user
+explicitly selects an approved alternative. Report actual enforcement.
+Claude Code's wrapper ignores the Codex sandbox field and reports
+permission mode. It promises no independent OS sandbox. A relaxation for
+Codex would affect Claude Code too. Test any separate Claude CLI sandbox
+as a probe only. Measure Muse separately. Promise no protection for other
+engines based on a Codex result.
+
+## Alternatives
+
+One container would put server secrets in the agents' trust domain and
+need process supervision. A Docker socket would grant host control.
+Disabling either entire confinement profile fails the required boundary.
+Separate engine users and volumes could narrow credential sharing at the
+cost of provisioning and coordinating several identities. Revisit that
+alternative if the operator declines the shared-user risk.
