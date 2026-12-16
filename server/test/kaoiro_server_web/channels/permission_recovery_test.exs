@@ -134,7 +134,7 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
   defp running("grok"), do: Map.delete(blocked("grok"), "permission_gate")
 
   defp send_ok(channel, envelope),
-    do: assert_reply(push(channel, "envelope", envelope), :ok, _, 1_000)
+    do: assert_reply(push(channel, "envelope", envelope), :ok)
 
   defp report(channel, id, ext, session \\ "s-1"),
     do: send_ok(channel, envelope(id, "state_change", ext, session))
