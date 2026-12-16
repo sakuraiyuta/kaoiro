@@ -67,6 +67,7 @@ export const app = {
   authErrorInvalidState:
     "認証セッションの有効期限が切れました。もう一度お試しください。",
   authErrorDefault: "ログインに失敗しました。もう一度お試しください。",
+  loginRelaunch: "ログインするには、kaoiro のランチャーをもう一度実行してください。",
   loginEnterToken: "アクセストークンを入力してください。",
   loginChooseMethod: "ログイン方法を選択してください。",
   loginNoMethod:

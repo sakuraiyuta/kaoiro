@@ -2197,7 +2197,9 @@
     <form class="login-card" onsubmit={login}>
       <h1>kaoiro</h1>
       <LanguageSelect />
-      {#if authMethods.token}
+      {#if authMethods.standalone}
+        <p class="login-note">{msg().app.loginRelaunch}</p>
+      {:else if authMethods.token}
         <p class="login-note">{msg().app.loginEnterToken}</p>
       {:else if authMethods.oauth.length > 0}
         <p class="login-note">{msg().app.loginChooseMethod}</p>

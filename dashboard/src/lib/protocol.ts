@@ -2432,6 +2432,8 @@ export async function fetchPersonaPackDetail(
 
 /** Which login paths the login screen should offer (issue #65 / ADR-0042). */
 export interface AuthMethods {
+  /** The standalone launcher handles dashboard sign-in. */
+  standalone?: boolean;
   token: boolean;
   oauth: string[];
   /** Whether this server offers device approval (issue 801). Absent on a
@@ -2458,6 +2460,8 @@ export async function fetchAuthMethods(
       typeof (body as AuthMethods).token !== "boolean" ||
       !Array.isArray((body as AuthMethods).oauth) ||
       !(body as AuthMethods).oauth.every((p) => typeof p === "string") ||
+      ((body as AuthMethods).standalone !== undefined &&
+        typeof (body as AuthMethods).standalone !== "boolean") ||
       ((body as AuthMethods).device !== undefined &&
         typeof (body as AuthMethods).device !== "boolean")
     ) {

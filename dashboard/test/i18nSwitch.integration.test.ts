@@ -75,6 +75,20 @@ describe("functions and tables", () => {
 });
 
 describe("screens repaint on setLocale", () => {
+  it("standalone sign-in points to the launcher in both languages", async () => {
+    installDeviceFetch(createDeviceFake({
+      loggedIn: false,
+      authMethods: { token: false, oauth: [], standalone: true },
+    }));
+    mounted.push(mount(App, { target: document.body }));
+    const note = () => document.querySelector(".login-note")?.textContent?.trim();
+    await vi.waitFor(() => expect(note()).toBe(ja.app.loginRelaunch));
+    expect(document.querySelector('.login-card input[type="password"]')).toBeNull();
+    setLocale("en");
+    await tick();
+    expect(note()).toBe(en.app.loginRelaunch);
+  });
+
   it("login screen: heading note, placeholder and aria-label, submit", async () => {
     mounted.push(mount(App, { target: document.body }));
     await vi.waitFor(() => expect(document.querySelector(".login-card")).not.toBeNull());

@@ -61,6 +61,7 @@ export const app = {
   authErrorInvalidState:
     "The authentication session has expired. Please try again.",
   authErrorDefault: "Login failed. Please try again.",
+  loginRelaunch: "Run the kaoiro launcher again to sign in.",
   loginEnterToken: "Enter the access token.",
   loginChooseMethod: "Choose a login method.",
   loginNoMethod:

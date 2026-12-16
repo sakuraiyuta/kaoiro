@@ -244,6 +244,15 @@ describe("fetchAuthMethods (issue #65 / ADR-0042)", () => {
     expect(fetch).toHaveBeenCalledWith("/session/auth-methods");
   });
 
+  it("standalone が真偽値でなければ null", async () => {
+    const methods = { token: false, oauth: [], standalone: "false" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => methods })),
+    );
+    expect(await fetchAuthMethods()).toBeNull();
+  });
+
   it("404 は null(#65 以前の server へのフォールバック用)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })));
     expect(await fetchAuthMethods()).toBeNull();
