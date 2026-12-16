@@ -76,6 +76,32 @@ defmodule KaoiroServer.PermissionSettings do
   end
 
   @doc """
+  `submit_request/6` for a request that is admitted only if `admitted?` (a
+  0-arity function) returns `true` here, after the request's wait in this
+  store's queue and directly before it is merged. Otherwise, also when the
+  function exits or raises, the answer is `{:error, :permission_not_ready}`
+  and nothing is allocated or written. Admission and the write that follows
+  are separate steps. The function holds this store for every agent, so it
+  must bound its own wait.
+  """
+  def submit_admitted_request(
+        agent_id,
+        engine,
+        patch,
+        actor,
+        at,
+        admitted?,
+        server \\ __MODULE__
+      )
+      when is_binary(agent_id) and is_binary(engine) and is_map(patch) and
+             is_map(actor) and is_binary(at) and is_function(admitted?, 0) do
+    GenServer.call(
+      server,
+      {:submit_admitted_request, agent_id, engine, patch, actor, at, admitted?}
+    )
+  end
+
+  @doc """
   Field-level, revision-checked ingestion of a wrapper-reported
   `ext.permission_control` map (string-keyed, as received off the wire).
   The observation is processed synchronously. A successful call returns one of:
@@ -202,20 +228,17 @@ defmodule KaoiroServer.PermissionSettings do
   end
 
   @impl true
-  def handle_call({:submit_request, agent_id, engine, patch, actor, at}, _from, state) do
-    entry = Map.get(state.settings, agent_id)
-    counter = Map.get(state.counters, agent_id, 0)
+  def handle_call({:submit_request, agent_id, engine, patch, actor, at}, _from, state),
+    do: submit(agent_id, engine, patch, actor, at, state)
 
-    case State.submit(entry, counter, engine, patch, actor, at) do
-      {:ok, new_revision, new_entry} ->
-        persist_submit(agent_id, new_revision, new_entry, state)
-
-      {:error, :permission_not_ready} ->
-        {:reply, {:error, :permission_not_ready}, state}
-
-      {:error, :revision_exhausted} ->
-        {:reply, {:error, :revision_exhausted}, state}
-    end
+  def handle_call(
+        {:submit_admitted_request, agent_id, engine, patch, actor, at, admitted?},
+        _from,
+        state
+      ) do
+    if confirmed?(admitted?),
+      do: submit(agent_id, engine, patch, actor, at, state),
+      else: {:reply, {:error, :permission_not_ready}, state}
   end
 
   def handle_call({:get, agent_id}, _from, state) do
@@ -254,6 +277,28 @@ defmodule KaoiroServer.PermissionSettings do
   end
 
   # ---- submit_request ------------------------------------------------
+
+  defp confirmed?(check) do
+    check.() == true
+  catch
+    _kind, _reason -> false
+  end
+
+  defp submit(agent_id, engine, patch, actor, at, state) do
+    entry = Map.get(state.settings, agent_id)
+    counter = Map.get(state.counters, agent_id, 0)
+
+    case State.submit(entry, counter, engine, patch, actor, at) do
+      {:ok, new_revision, new_entry} ->
+        persist_submit(agent_id, new_revision, new_entry, state)
+
+      {:error, :permission_not_ready} ->
+        {:reply, {:error, :permission_not_ready}, state}
+
+      {:error, :revision_exhausted} ->
+        {:reply, {:error, :revision_exhausted}, state}
+    end
+  end
 
   # Counter write first, settings write second (moduledoc): a raise on
   # the settings write after the counter already landed durably burns a

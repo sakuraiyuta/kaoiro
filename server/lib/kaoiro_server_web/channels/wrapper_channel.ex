@@ -667,7 +667,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
       Logger.warning("directory model dropped for #{agent_id}: exceeds 256 bytes")
     end
 
-    capabilities_named? = AgentStates.capabilities_named?(envelope)
+    named = AgentStates.named_keys(envelope)
 
     with :ok <- validate(envelope, agent_id),
          {:ok, envelope} <- normalize_launch_control(envelope, socket),
@@ -726,7 +726,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           {:reply, :ok, socket}
 
         {:not_inter_agent, _} ->
-          store_and_broadcast(envelope, capabilities_named?, agent_id, received_at, socket)
+          store_and_broadcast(envelope, named, agent_id, received_at, socket)
       end
     else
       {:error, %{reason: _} = details} ->
@@ -1691,9 +1691,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # Non-IA envelopes: retain, then fan out. Unchanged from pre-ADR-0051
   # except that `inter_agent_message` no longer reaches it (see
   # `accept_inter_agent/6`).
-  defp store_and_broadcast(envelope, capabilities_named?, agent_id, received_at, socket) do
+  defp store_and_broadcast(envelope, named, agent_id, received_at, socket) do
     stored =
-      case store(envelope, capabilities_named?, socket) do
+      case store(envelope, named, socket) do
         :ok -> {:ok, envelope, nil}
         result -> result
       end
@@ -1927,7 +1927,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   # log / result are reply transcript lines kept as history (ADR-0012);
   # every other stored type refreshes the latest state (last clause).
-  defp store(%{"type" => type} = envelope, _named?, _socket) when type in ["log", "result"] do
+  defp store(%{"type" => type} = envelope, _named, _socket) when type in ["log", "result"] do
     AgentStates.append_log(envelope)
   end
 
@@ -1937,21 +1937,21 @@ defmodule KaoiroServerWeb.WrapperChannel do
   # state — so overwriting the latest AgentStates entry with it would erase
   # the rich models the immediately-preceding state_change just delivered.
   # Broadcast only; do NOT store.
-  defp store(%{"type" => "refresh_models_result"}, _named?, _socket), do: :ok
+  defp store(%{"type" => "refresh_models_result"}, _named, _socket), do: :ok
 
   # Subagent/workflow task lifecycle (issue #170, ADR-0019/0047/0048). A
   # dedicated flat table, not the per-agent_id AgentStates slot — see
   # TaskStates' moduledoc. Broadcast (below, unchanged for every type)
   # still fans this out to agents:lobby same as any other envelope.
-  defp store(%{"type" => "task"} = envelope, _named?, _socket), do: TaskStates.put(envelope)
+  defp store(%{"type" => "task"} = envelope, _named, _socket), do: TaskStates.put(envelope)
 
   # Broadcast what was stored, so a live client sees the same ext (retained
   # pending, delivery policy) as the next join snapshot (issue 503).
-  defp store(envelope, capabilities_named?, socket) do
+  defp store(envelope, named, socket) do
     AgentStates.put_with_delivery_policy(envelope, socket.assigns[:delivery_policy_view],
       owner: self(),
       take_return_notice: true,
-      capabilities_named: capabilities_named?
+      named: named
     )
   end
 

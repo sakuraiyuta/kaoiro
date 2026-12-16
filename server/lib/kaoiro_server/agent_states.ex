@@ -68,6 +68,7 @@ defmodule KaoiroServer.AgentStates do
   alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.ExternalEngine
   alias KaoiroServer.PermissionModes
+  alias KaoiroServer.PermissionRecovery
   alias KaoiroServer.MarkdownText
 
   @max_markers 3
@@ -149,22 +150,39 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, {:put, agent_id, envelope, owner})
   end
 
-  # `:capabilities_named` is whether the wrapper's own envelope had a
-  # `session_capabilities` key, which the external engine projection can drop.
+  # `:named` is `named_keys/1` of the wrapper's own envelope. Normalization and
+  # the external engine projection can drop a key before it arrives here.
   @doc false
   def put_with_delivery_policy(%{"agent_id" => agent_id} = envelope, initial_view, opts \\ []) do
     server = Keyword.get(opts, :server, __MODULE__)
     owner = Keyword.get(opts, :owner)
     result = if opts[:take_return_notice], do: :with_return_notice, else: :envelope
-    named? = Keyword.get_lazy(opts, :capabilities_named, fn -> capabilities_named?(envelope) end)
-    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, result, named?})
+    named = Keyword.get_lazy(opts, :named, fn -> named_keys(envelope) end)
+    GenServer.call(server, {:put, agent_id, envelope, owner, initial_view, result, named})
   end
 
-  @doc "Whether the envelope's `ext` has a `session_capabilities` key, whatever its value."
-  def capabilities_named?(%{"ext" => ext}) when is_map(ext),
-    do: Map.has_key?(ext, "session_capabilities")
+  @doc """
+  What the envelope's `ext` speaks about by having the key, whatever its value:
+  the `capabilities` and a permission `recovery`.
+  """
+  def named_keys(envelope) do
+    %{
+      capabilities: Map.has_key?(ext_map(envelope), "session_capabilities"),
+      recovery: PermissionRecovery.named?(envelope)
+    }
+  end
 
-  def capabilities_named?(_envelope), do: false
+  @doc """
+  The latest envelope for the checks of `set_permission`, with the `ref` of the
+  agent's permission block if those checks had to rely on its record: the
+  envelope names neither the engine nor the capabilities then. `nil` for an
+  unknown agent.
+  """
+  def permission_view(agent_id), do: GenServer.call(__MODULE__, {:permission_view, agent_id})
+
+  @doc "Whether `ref` still stands for the block that the agent's live connection reported."
+  def recovery_current?(agent_id, ref, timeout),
+    do: GenServer.call(__MODULE__, {:recovery_current?, agent_id, ref}, timeout)
 
   @doc false
   def stage_return_notice(agent_id, owner, disconnected_at, targets, server \\ __MODULE__) do
@@ -607,12 +625,12 @@ defmodule KaoiroServer.AgentStates do
 
   @impl true
   def handle_call({:put, agent_id, envelope, owner}, from, state) do
-    named? = capabilities_named?(envelope)
-    handle_call({:put, agent_id, envelope, owner, nil, :ok, named?}, from, state)
+    named = named_keys(envelope)
+    handle_call({:put, agent_id, envelope, owner, nil, :ok, named}, from, state)
   end
 
   def handle_call(
-        {:put, agent_id, envelope, owner, initial_view, result, named?},
+        {:put, agent_id, report, owner, initial_view, result, named},
         _from,
         state
       ) do
@@ -622,14 +640,14 @@ defmodule KaoiroServer.AgentStates do
       {:reply, {:error, :too_many_agents}, state}
     else
       existing = Map.get(agents, agent_id)
-      mode_support = permission_mode_support(envelope, existing, owner)
+      mode_support = permission_mode_support(report, existing, owner)
 
-      carried = carried_pending(existing, envelope, owner)
-      question_dialog = question_dialog?(envelope, named?, carried, existing)
+      carried = carried_pending(existing, report, owner)
+      question_dialog = question_dialog?(report, named.capabilities, carried, existing)
 
       envelope =
         existing
-        |> preserve_newer_permission_control(envelope)
+        |> preserve_newer_permission_control(report)
         |> retain_pending(carried)
 
       prior = if existing, do: get_in(existing.envelope, ["ext", "delivery_policy"])
@@ -664,6 +682,7 @@ defmodule KaoiroServer.AgentStates do
         owner: owner,
         permission_mode: {:live, mode_support},
         question_dialog: question_dialog,
+        recovery: recovery_record(report, envelope, existing, owner, named.recovery),
         # Preserve any accumulated projection; put only refreshes latest state.
         history: entry_field(existing, :history, []),
         ia: entry_field(existing, :ia, %{}),
@@ -1124,6 +1143,38 @@ defmodule KaoiroServer.AgentStates do
     {:reply, envelope, state}
   end
 
+  def handle_call({:permission_view, agent_id}, _from, state) do
+    view =
+      case state.agents do
+        %{^agent_id => %{envelope: envelope} = entry} ->
+          ext = ext_map(envelope)
+          record = entry_field(entry, :recovery, nil)
+
+          if record && not Map.has_key?(ext, "engine") &&
+               not Map.has_key?(ext, "session_capabilities"),
+             do: {PermissionRecovery.fill(envelope, record), record.ref},
+             else: {envelope, nil}
+
+        _ ->
+          nil
+      end
+
+    {:reply, view, state}
+  end
+
+  def handle_call({:recovery_current?, agent_id, ref}, _from, state) do
+    current? =
+      case state.agents do
+        %{^agent_id => %{recovery: %{ref: ^ref}, owner: owner}} ->
+          is_pid(owner) and Process.alive?(owner)
+
+        _ ->
+          false
+      end
+
+    {:reply, current?, state}
+  end
+
   def handle_call({:permission_mode_support, agent_id}, _from, state) do
     result =
       case state.agents do
@@ -1263,6 +1314,34 @@ defmodule KaoiroServer.AgentStates do
 
   defp question_dialog?(_envelope, false, _carried, _existing), do: false
 
+  # A record comes from the report itself. The stored envelope can show an older
+  # control that the report withdrew, and a newer one that the report predates.
+  defp recovery_record(%{"type" => "state_change"} = report, stored, _existing, _owner, _named?) do
+    record = PermissionRecovery.from_report(ext_map(report))
+    if record && (record.engine != "codex" or control(report) == control(stored)), do: record
+  end
+
+  defp recovery_record(report, _stored, existing, owner, named?) do
+    if not named? and continues?(existing, report, owner),
+      do: entry_field(existing, :recovery, nil)
+  end
+
+  # Grok's gate is its own statement, so only a report ends it. Codex reports
+  # the block in the control, which the server replaces with a new request.
+  defp end_recovery(%{envelope: %{"state" => "disconnected"}} = entry, _previous),
+    do: Map.put(entry, :recovery, nil)
+
+  defp end_recovery(
+         %{recovery: %{engine: "codex", ref: ref}, envelope: envelope} = entry,
+         %{recovery: %{ref: ref}, envelope: previous}
+       ) do
+    if control(envelope) == control(previous), do: entry, else: %{entry | recovery: nil}
+  end
+
+  defp end_recovery(entry, _previous), do: entry
+
+  defp control(envelope), do: ext_map(envelope)["permission_control"]
+
   # One closed row per request the dashboard shows a dialog for, with the same
   # conditions as its `pendingPermissionFrom` / `pendingQuestionFrom`. Wrapper
   # input of any shape must not raise here: a crash loses every marker.
@@ -1288,7 +1367,13 @@ defmodule KaoiroServer.AgentStates do
           []
       end
 
-    permission ++ question
+    recovery =
+      case entry_field(entry, :recovery, nil) do
+        nil -> []
+        record -> [PermissionRecovery.row(record)]
+      end
+
+    permission ++ question ++ recovery
   end
 
   defp request_rows(_entry), do: []
@@ -1319,9 +1404,11 @@ defmodule KaoiroServer.AgentStates do
   # to "visible to viewers" is detected here and no writer can miss it
   # (issue 482 design r3b A1). The callbacks run only when the envelope itself
   # changed: history-only writers (a log line, a boundary) leave it as it was.
-  # A pending request that starts or ends is published here for the same reason.
+  # A request row that starts or ends is published here for the same reason, and
+  # a permission block that is over loses its record here.
   defp put_agent(state, agent_id, entry) do
     previous = Map.get(state.agents, agent_id)
+    entry = end_recovery(entry, previous)
     announce_if_turned_visible(state, agent_id, previous, entry)
     state = %{state | agents: Map.put(state.agents, agent_id, entry)}
 

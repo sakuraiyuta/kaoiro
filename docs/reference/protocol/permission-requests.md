@@ -67,7 +67,8 @@ follow — a pending reset rejects even a disconnected or capability-less agent
 the same way), current connection, current metadata readiness, capability, the
 launch-ceiling clamp (`exceeds_launch_ceiling`), and raw baseline
 availability. Before the current connection has
-reported its first capability metadata, return `permission_not_ready`. Once that
+reported its first capability metadata, return `permission_not_ready` (one case
+differs, [below](#after-a-rejection-without-metadata)). Once that
 metadata is present, a missing/false supports_permission_switch means
 `unsupported_permission_switch`, not a transient wait. Busy states are accepted.
 No new request is accepted against an offline or unsupported wrapper. Existing accepted requests survive reconnect.
@@ -103,6 +104,38 @@ fsync. Relay is retried by authoritative synchronization after a reconnect, not
 by assuming that the initial broadcast reached the wrapper. A persistence failure
 must not relay or acknowledge acceptance. Permission and reset acceptance must
 serialize their exclusion: neither can pass a check and commit across the other.
+
+## After a rejection without metadata
+
+An `instruction_rejected` or `attach_rejected` becomes the latest envelope and
+names neither engine nor capabilities until the next `state_change`. Every
+command that needs them is refused in that time. `set_permission` is the one
+exception, so that an agent stopped by a
+[block the operator can end](permission-state.md#a-block-the-operator-can-end)
+stays recoverable: its checks then use the engine, the switch capability and the
+launch limits of the report that described the block. The order and the results
+of the checks do not change. A malformed or null `permission_switch_axes` stays
+what it was and is refused.
+
+Such a request is admitted at one point: in the settings store, after its waits
+and directly before the revision is allocated, the server confirms that the
+same report still stands on the same live connection. The request is refused
+with `permission_not_ready`, and nothing is saved, relayed or audited, if
+
+- the listing ended in the meantime for any reason, also if an identical report
+  followed;
+- the server could not confirm it within one second;
+- more than five seconds passed since its first checks.
+
+The five seconds limit the admission only. They do not promise an answer in that
+time: if an enclosing call times out first, the reply is `persistence_failed`,
+as for any request. Admission and the write that follows are separate steps. A
+disconnect after the admission does not undo the request, and the next join
+synchronizes it. The wrapper still checks its own launch limit. The request
+never continues as an ordinary one; repeat it after a `permission_not_ready`.
+
+After an accepted request, Codex needs its next `state_change` before another
+one is accepted in this state. Grok accepts another one while its gate stands.
 
 ## Related protocol topics
 

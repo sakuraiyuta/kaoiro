@@ -410,11 +410,14 @@ returns its original ID. `marker_limit_reached` and `marker_not_found`
 include the authenticated caller's open `markers` array. A foreign ID
 looks the same as an unknown ID.
 
-A request row is `{kind}`, with `kind` `"permission"` or `"question"`, at most
-one of each per agent and in that order. The server derives it from the stored
-`ext.pending_permission` / `ext.pending_question` whenever that envelope
-changes, so no client or wrapper can raise, withdraw or clear one, and it does
-not count toward the marker limit. A row exists when the operator can answer
+A request row has a `kind`, at most one of each per agent and in this order:
+`"permission"`, `"question"`, `"permission_recovery"`. No client or wrapper can
+raise, withdraw or clear one, and it does not count toward the marker limit. A
+client drops rows of a kind it does not know and keeps the others.
+
+A `permission` or `question` row is `{kind}`. The server derives it from the
+stored `ext.pending_permission` / `ext.pending_question` whenever that envelope
+changes. A row exists when the operator can answer
 the request on the agent's screen: the record is well formed and, for a
 question, the wrapper advertised `supports_user_input_dialog: true`. That
 support lasts as long as the server keeps the question for an envelope that
@@ -422,6 +425,16 @@ does not name `session_capabilities` (see
 [Permission flow](session-lifecycle.md)). A wait state without a record,
 `waiting_input` included, adds no row. A disconnect drops the agent's requests
 and keeps its markers.
+
+A `permission_recovery` row is `{kind, engine, switch_axes?, gate?}`: a Codex or
+Grok agent cannot run its next instruction until the operator applies the
+permission settings again. [Permission state](permission-state.md#a-block-the-operator-can-end)
+says when it starts and ends. The row carries what the agent's own report said,
+closed to known values, because the latest envelope may no longer show it.
+`switch_axes` is the advertised launch limits: absent if none were advertised,
+null if the value was not a map, otherwise only the well-formed axes. `gate` is
+Grok's `{reason, revision, step?}`. The row is a display aid. It neither grants
+nor limits [`set_permission`](permission-requests.md#after-a-rejection-without-metadata).
 
 | Source | Reason | Meaning |
 | --- | --- | --- |

@@ -96,6 +96,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServer.ExternalEngine
   alias KaoiroServer.HostRegistry
   alias KaoiroServer.PermissionModes
+  alias KaoiroServer.PermissionRecovery
   alias KaoiroServer.PermissionSettings
   alias KaoiroServer.PersonaAssets
   alias KaoiroServer.PlannedDisconnects
@@ -1065,7 +1066,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
          {:ok, patch} <- fetch_permission_patch(payload),
          {:ok, agent_id} <- fetch_agent_id(payload),
          :ok <- guard_against_reset_pending(role, payload),
-         {:ok, envelope} <- fetch_agent_envelope(agent_id),
+         {:ok, envelope, recovery} <- fetch_permission_view(agent_id),
          :ok <- require_agent_connected(envelope),
          :ok <- permit_bundled_permission(agent_id),
          :ok <- require_permission_switch_capability(envelope),
@@ -1101,7 +1102,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
                   at = DateTime.utc_now() |> DateTime.to_iso8601(),
                   previous = permission_previous_observation(agent_id),
                   {:ok, revision, requested} <-
-                    PermissionSettings.submit_request(agent_id, engine, patch, actor, at) do
+                    submit_permission(agent_id, engine, patch, actor, at, recovery) do
                {:ok, revision, requested, actor, at, previous}
              end
            end) do
@@ -4166,6 +4167,29 @@ defmodule KaoiroServerWeb.AgentsChannel do
       envelope when is_map(envelope) -> {:ok, envelope}
       _ -> {:error, :unknown_agent}
     end
+  end
+
+  # The envelope the checks of `set_permission` read. While the latest envelope
+  # says nothing about the engine, they read what the agent's live permission
+  # block reported (issue #1657). Such a request stays on that path: it is
+  # admitted at its final check, or refused.
+  defp fetch_permission_view(agent_id) do
+    case AgentStates.permission_view(agent_id) do
+      {envelope, nil} -> {:ok, envelope, nil}
+      {envelope, ref} -> {:ok, envelope, {ref, PermissionRecovery.deadline()}}
+      nil -> {:error, :unknown_agent}
+    end
+  end
+
+  defp submit_permission(agent_id, engine, patch, actor, at, nil),
+    do: PermissionSettings.submit_request(agent_id, engine, patch, actor, at)
+
+  defp submit_permission(agent_id, engine, patch, actor, at, {ref, deadline}) do
+    current? = &AgentStates.recovery_current?(agent_id, ref, &1)
+
+    PermissionSettings.submit_admitted_request(agent_id, engine, patch, actor, at, fn ->
+      PermissionRecovery.admitted?(deadline, current?)
+    end)
   end
 
   defp fetch_kaoiro_state(%{"state" => state}) when is_binary(state),

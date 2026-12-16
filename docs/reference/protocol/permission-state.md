@@ -1,7 +1,7 @@
 ---
 title: Permission state contract
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-16
 description: The ext.permission two-axis model and the requested/submitted/effective state machine for a permission change.
 ---
 
@@ -299,6 +299,38 @@ so.
 `restart_failed` is a control reason, not a gate reason: starting the child
 process again to apply a permission switch failed (Grok, issue #591). The
 wrapper itself stays alive and waits for the operator's next selection.
+
+## A block the operator can end
+
+The server lists a Codex or Grok agent as `permission_recovery`
+([action-needed markers](channels.md#action-needed-markers)) while the agent's
+connection stands by a report that it is blocked and that the operator can
+choose again. Such a report is a `state_change` whose own `ext` has:
+
+- `engine` `codex` or `grok`, and `session_capabilities` with boolean
+  `supports_attachments` and `supports_user_input_dialog` and
+  `supports_permission_switch: true`;
+- for Codex, a well-formed `permission_control` without `rolled_back_to` that is
+  `unknown`, or `failed` with reason `observation_unavailable`,
+  `policy_mismatch` or `approval_policy_mismatch`;
+- for Grok, a well-formed `permission_gate`. Its control does not decide: a
+  refused later choice does not block, and a pending one does not end the block.
+
+Both engines publish these fields conditionally. A Codex process puts the
+control only on envelopes it builds after its first sync, and Grok publishes the
+gate only while it is blocked and the control only when it has one. A
+`state_change` without its own control or gate therefore ends the listing, even
+though the server carries an older control forward in the stored envelope. The
+listing never follows from `waiting_permission`: an agent returns to
+`waiting_input` after 30 seconds while the block stays.
+
+It ends with the next `state_change` (which can start a new one), a disconnect, a
+changed or lost `session_id`, or any other stored envelope that names `engine`,
+`session_capabilities`, `permission_gate` or `permission_control`, also with
+null. The server looks for these names in the wrapper's input before it
+normalizes it. For Codex it also ends when the server stores a newer request,
+which replaces the reported control. An envelope that names none of them, such
+as a rejected instruction, keeps it.
 
 ## Related protocol topics
 
