@@ -600,3 +600,105 @@ jobs:
       - name: remove the G56 containers
         if: always()
         run: docker rm -f kaoiro-g56 kaoiro-g56-env || true
+      - name: standalone server image probe (D4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          vol="kaoiro-standalone-d4-state"
+          cname="kaoiro-standalone-d4"
+          cleanup() {
+            docker rm -f "$cname" >/dev/null 2>&1 || true
+            docker volume rm "$vol" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build --build-arg BASE=kaoiro-server:ci -t kaoiro-standalone-server:ci standalone/server
+          docker volume create "$vol" >/dev/null
+
+          start_and_check() {
+            docker run -d --name "$cname" \
+              -p 127.0.0.1:4000:4000 \
+              -v "$vol:/var/lib/kaoiro" \
+              -e PHX_HOST=localhost \
+              -e PORT=4000 \
+              -e RELEASE_DISTRIBUTION=none \
+              -e KAOIRO_STANDALONE=true \
+              kaoiro-standalone-server:ci >/dev/null
+
+            local started=$SECONDS
+            until [ "$(curl -s -o "$RUNNER_TEMP/d4-health.json" -w '%{http_code}' "http://127.0.0.1:4000/api/health")" = 200 ]; do
+              if [ "$(docker inspect -f '{{.State.Running}}' "$cname" 2>/dev/null || echo false)" != "true" ]; then
+                echo "standalone server container exited before /api/health became ready" >&2
+                docker logs "$cname" >&2 || true
+                exit 1
+              fi
+              if (( SECONDS - started > 60 )); then
+                echo "standalone server did not answer /api/health with 200 within 60 s" >&2
+                docker logs "$cname" >&2 || true
+                exit 1
+              fi
+              sleep 1
+            done
+            jq -e '.status == "ok"' "$RUNNER_TEMP/d4-health.json" >/dev/null
+
+            local uid
+            uid="$(docker exec "$cname" id -u)"
+            if [ "$uid" = "0" ]; then
+              echo "standalone server unexpectedly ran as uid 0" >&2
+              exit 1
+            fi
+
+            local tcp4 tcp6
+            tcp4="$(docker exec "$cname" cat /proc/net/tcp)"
+            tcp6="$(docker exec "$cname" cat /proc/net/tcp6)"
+            node -e '
+              const parseTable = (family, raw) => {
+                const listeners = [];
+                for (const line of raw.trim().split("\n").slice(1)) {
+                  const cols = line.trim().split(/\s+/);
+                  if (cols.length < 4) continue;
+                  if (cols[3] !== "0A") continue;
+                  const [ipHex, portHex] = cols[1].split(":");
+                  const port = Number.parseInt(portHex, 16);
+                  listeners.push({ family, localAddress: `${ipHex}:${portHex}`, port });
+                }
+                return listeners;
+              };
+              const listeners = [
+                ...parseTable("tcp", process.argv[1]),
+                ...parseTable("tcp6", process.argv[2]),
+              ];
+              if (listeners.length === 0) {
+                throw new Error("no TCP_LISTEN sockets found in /proc/net/tcp or /proc/net/tcp6");
+              }
+              const unexpected = listeners.filter((entry) => entry.port !== 4000);
+              if (unexpected.length > 0) {
+                throw new Error("unexpected listeners outside port 4000: " + JSON.stringify(unexpected));
+              }
+              console.error("standalone D4 listeners OK:", JSON.stringify(listeners));
+            ' "$tcp4" "$tcp6"
+
+            docker exec -i "$cname" /app/bin/standalone-server runner-identity | node -e '
+              const crypto = require("node:crypto");
+              const fs = require("node:fs");
+              const raw = fs.readFileSync(0, "utf8");
+              if (!/^trial-[0-9a-f]{16}\n[0-9a-f]{64}\n$/.test(raw)) {
+                throw new Error("unexpected runner-identity format");
+              }
+              console.log(crypto.createHash("sha256").update(raw).digest("hex"));
+            '
+          }
+
+          digest1="$(start_and_check)"
+          docker rm -f "$cname" >/dev/null
+          digest2="$(start_and_check)"
+          if [ -z "$digest1" ] || [ "$digest1" != "$digest2" ]; then
+            echo "standalone identity digest changed across restart: ${digest1} != ${digest2}" >&2
+            exit 1
+          fi
+          echo "standalone D4 identity digest preserved: ${digest1}"
+          {
+            echo "## Standalone server image probe (D4)"
+            echo "- Release distribution: \`none\` (listeners checked across \`/proc/net/tcp\` and \`/proc/net/tcp6\`, port \`4000\` only)"
+            echo "- Identity digest preserved across container recreation: \`${digest1}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

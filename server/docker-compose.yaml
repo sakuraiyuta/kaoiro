@@ -42,16 +42,23 @@ services:
         KAOIRO_BUILD_BRANCH: ${KAOIRO_BUILD_BRANCH:-unknown}
         KAOIRO_BUILD_IDENTITY_JSON: ${KAOIRO_BUILD_IDENTITY_JSON:-}
     image: kaoiro-server:latest
-    # Loopback-only by default. Auth (issue #28): KAOIRO_CLIENT_TOKENS
-    # unset REJECTS all dashboard connections (fail-closed) — set it even
-    # for local use, then open the dashboard with ?token=<token>.
-    # KAOIRO_WRAPPER_TOKENS unset leaves wrapper auth open (dev mode), and
-    # an operator can drive tool execution on agent hosts
-    # (specs/threat-model.md) — never publish beyond 127.0.0.1 without it.
-    # Behind the central nginx proxy, widen the bind (or drop ports for a
-    # shared network) only together with mandatory tokens. Direct VPN
-    # deployments (no proxy) set KAOIRO_PUBLISH_IP in .env to the host's
-    # VPN-side interface IP — never a public one.
+    # Loopback-only by default. Auth (issue #28, issue #133): this release
+    # image runs in :prod, where unset token lists are fail-closed on
+    # every socket (dev mode applies only to :dev/:test). Unset
+    # KAOIRO_CLIENT_TOKENS (when OAuth is also unconfigured) rejects all
+    # dashboard connections — set it even for local use, then open the
+    # dashboard with ?token=<token>. Unset KAOIRO_RUNNER_TOKENS rejects
+    # every runner join (ADR-0023). Unset KAOIRO_WRAPPER_TOKENS disables
+    # pre-registered pair auth so only server-minted signed tokens (the
+    # runner spawn path, ADR-0024) authenticate and anything unsigned is
+    # rejected; set it only to pre-register manually started wrappers. An
+    # authenticated operator can drive tool execution on agent hosts
+    # (docs/architecture/security-threat-model.md). Behind the central
+    # nginx proxy, widen the bind (or drop ports for a shared network)
+    # only together with client/runner auth (and KAOIRO_WRAPPER_TOKENS
+    # when using fixed wrappers). Direct VPN deployments (no proxy) set
+    # KAOIRO_PUBLISH_IP in .env to the host's VPN-side interface IP —
+    # never a public one.
     ports:
       - "${KAOIRO_PUBLISH_IP:-127.0.0.1}:4000:4000"
     env_file:

@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Standalone trial server entrypoint (ADR-0085, issue #1670).
+# Manages the private server-only identity under $STATE_DIR/standalone and
+# exports SECRET_KEY_BASE, KAOIRO_CLIENT_TOKENS, and KAOIRO_RUNNER_TOKENS
+# before exec'ing the release server binary.
+
+STATE_DIR="${KAOIRO_STANDALONE_STATE_DIR:-/var/lib/kaoiro}"
+SERVER_BIN="${KAOIRO_STANDALONE_SERVER_BIN:-/app/bin/server}"
+STANDALONE_DIR="${STATE_DIR}/standalone"
+IDENTITY_FILE="${STANDALONE_DIR}/identity"
+
+orig_lc_all_set="${LC_ALL+set}"
+orig_lc_all="${LC_ALL-}"
+export LC_ALL=C
+
+tmp_file=""
+cleanup_tmp() {
+  if [[ -n "$tmp_file" ]]; then
+    rm -f -- "$tmp_file"
+  fi
+}
+trap cleanup_tmp EXIT
+
+die() {
+  printf 'standalone-server: error: %s\n' "$1" >&2
+  exit 1
+}
+
+die_recovery() {
+  local reason="$1"
+  cat >&2 <<EOF
+standalone-server: error: ${reason}
+Refusing to generate or rotate credentials when existing state is present without a valid standalone identity.
+Recovery choices (ADR-0085):
+  1. Restore the matching standalone identity (or full state volume) from your own backup.
+  2. If no backup exists, preserve the existing state offline (move it aside) and start fresh with empty storage (this does not recover previous data).
+EOF
+  exit 1
+}
+
+usage() {
+  printf 'usage: standalone-server [runner-identity]\n' >&2
+  exit 2
+}
+
+restore_locale() {
+  if [[ "$orig_lc_all_set" == "set" ]]; then
+    export LC_ALL="$orig_lc_all"
+  else
+    unset LC_ALL
+  fi
+}
+
+check_state_dir() {
+  if [[ -L "$STATE_DIR" || ! -d "$STATE_DIR" ]]; then
+    die "state directory is missing or not a directory: $STATE_DIR"
+  fi
+}
+
+is_leftover_tmp_name() {
+  local name="$1"
+  [[ "$name" == "identity.tmp" || "$name" == identity.tmp.* ]]
+}
+
+check_no_conflicting_entries() {
+  local entry base
+  local old_nullglob old_dotglob
+  old_nullglob="$(shopt -p nullglob || true)"
+  old_dotglob="$(shopt -p dotglob || true)"
+  shopt -s nullglob dotglob
+
+  for entry in "$STATE_DIR"/*; do
+    base="${entry##*/}"
+    if [[ "$base" != "standalone" ]]; then
+      eval "$old_nullglob"
+      eval "$old_dotglob"
+      die_recovery "existing state entry found in ${STATE_DIR} (${base}) while standalone identity is absent"
+    fi
+  done
+
+  if [[ -e "$STANDALONE_DIR" ]]; then
+    for entry in "$STANDALONE_DIR"/*; do
+      base="${entry##*/}"
+      if ! is_leftover_tmp_name "$base" || [[ -L "$entry" || ! -f "$entry" ]]; then
+        eval "$old_nullglob"
+        eval "$old_dotglob"
+        die_recovery "unexpected entry found in ${STANDALONE_DIR} (${base}) while standalone identity is absent"
+      fi
+    done
+  fi
+
+  eval "$old_nullglob"
+  eval "$old_dotglob"
+}
+
+ensure_standalone_dir() {
+  if [[ -L "$STANDALONE_DIR" ]]; then
+    die "standalone directory must not be a symlink: $STANDALONE_DIR"
+  fi
+  if [[ ! -e "$STANDALONE_DIR" ]]; then
+    check_no_conflicting_entries
+    (umask 077 && mkdir -m 0700 -- "$STANDALONE_DIR")
+  elif [[ ! -d "$STANDALONE_DIR" ]]; then
+    die "standalone path exists and is not a directory: $STANDALONE_DIR"
+  fi
+
+  local owner mode
+  owner="$(stat -c '%u' -- "$STANDALONE_DIR")"
+  if [[ "$owner" -ne "$(id -u)" ]]; then
+    die "standalone directory is owned by uid ${owner}, expected $(id -u): $STANDALONE_DIR"
+  fi
+  mode="$(stat -c '%a' -- "$STANDALONE_DIR")"
+  if [[ "$mode" != "700" ]]; then
+    chmod 0700 -- "$STANDALONE_DIR"
+  fi
+}
+
+generate_hex() {
+  local bytes="$1"
+  openssl rand -hex "$bytes"
+}
+
+create_identity() {
+  check_no_conflicting_entries
+
+  local secret_key_base admin_client_token runner_host_id runner_token
+  secret_key_base="$(generate_hex 64)"
+  admin_client_token="$(generate_hex 32)"
+  runner_host_id="trial-$(generate_hex 8)"
+  runner_token="$(generate_hex 32)"
+
+  [[ "$secret_key_base" =~ ^[0-9a-f]{128}$ ]] || die "generated SECRET_KEY_BASE has unexpected shape"
+  [[ "$admin_client_token" =~ ^[0-9a-f]{64}$ ]] || die "generated ADMIN_CLIENT_TOKEN has unexpected shape"
+  [[ "$runner_host_id" =~ ^trial-[0-9a-f]{16}$ ]] || die "generated RUNNER_HOST_ID has unexpected shape"
+  [[ "$runner_token" =~ ^[0-9a-f]{64}$ ]] || die "generated RUNNER_TOKEN has unexpected shape"
+  [[ "$admin_client_token" != "$runner_token" ]] || die "generated tokens must be distinct"
+
+  tmp_file="$(umask 077 && mktemp "${STANDALONE_DIR}/identity.tmp.XXXXXX")"
+  chmod 0600 -- "$tmp_file"
+  printf 'SECRET_KEY_BASE=%s\nADMIN_CLIENT_TOKEN=%s\nRUNNER_HOST_ID=%s\nRUNNER_TOKEN=%s\n' \
+    "$secret_key_base" "$admin_client_token" "$runner_host_id" "$runner_token" > "$tmp_file"
+
+  if ! ln -- "$tmp_file" "$IDENTITY_FILE"; then
+    die "refusing to overwrite existing identity file: $IDENTITY_FILE"
+  fi
+
+  rm -f -- "$tmp_file"
+  tmp_file=""
+
+  local entry old_nullglob old_dotglob
+  old_nullglob="$(shopt -p nullglob || true)"
+  old_dotglob="$(shopt -p dotglob || true)"
+  shopt -s nullglob dotglob
+  for entry in "$STANDALONE_DIR"/identity.tmp "$STANDALONE_DIR"/identity.tmp.*; do
+    if [[ -f "$entry" && ! -L "$entry" ]]; then
+      rm -f -- "$entry"
+    fi
+  done
+  eval "$old_nullglob"
+  eval "$old_dotglob"
+}
+
+SECRET_KEY_BASE_VAL=""
+ADMIN_CLIENT_TOKEN_VAL=""
+RUNNER_HOST_ID_VAL=""
+RUNNER_TOKEN_VAL=""
+
+parse_identity() {
+  if [[ -L "$IDENTITY_FILE" ]]; then
+    die "identity file must not be a symlink: $IDENTITY_FILE"
+  fi
+  if [[ ! -e "$IDENTITY_FILE" ]]; then
+    die "identity file is missing: $IDENTITY_FILE"
+  fi
+  if [[ ! -f "$IDENTITY_FILE" ]]; then
+    die "identity path is not a regular file: $IDENTITY_FILE"
+  fi
+
+  local owner mode
+  owner="$(stat -c '%u' -- "$IDENTITY_FILE")"
+  if [[ "$owner" -ne "$(id -u)" ]]; then
+    die "identity file is owned by uid ${owner}, expected $(id -u): $IDENTITY_FILE"
+  fi
+  mode="$(stat -c '%a' -- "$IDENTITY_FILE")"
+  if [[ "$mode" != "600" ]]; then
+    die "identity file must have mode 0600, got ${mode}: $IDENTITY_FILE"
+  fi
+
+  local line="" line_count=0 expected_bytes=0
+  local seen_secret=0 seen_admin=0 seen_host=0 seen_runner=0
+  local key val
+  SECRET_KEY_BASE_VAL=""
+  ADMIN_CLIENT_TOKEN_VAL=""
+  RUNNER_HOST_ID_VAL=""
+  RUNNER_TOKEN_VAL=""
+
+  while IFS= read -r line; do
+    line_count=$((line_count + 1))
+    expected_bytes=$((expected_bytes + ${#line} + 1))
+    if [[ "$line" == *$'\r'* ]]; then
+      die "invalid carriage return in identity file"
+    fi
+    if [[ ! "$line" =~ ^([A-Z_]+)=([a-z0-9-]+)$ ]]; then
+      die "malformed line in identity file"
+    fi
+    key="${BASH_REMATCH[1]}"
+    val="${BASH_REMATCH[2]}"
+    case "$key" in
+      SECRET_KEY_BASE)
+        [[ "$seen_secret" -eq 0 ]] || die "duplicate key in identity file: SECRET_KEY_BASE"
+        [[ "$val" =~ ^[0-9a-f]{128}$ ]] || die "invalid SECRET_KEY_BASE in identity file"
+        SECRET_KEY_BASE_VAL="$val"
+        seen_secret=1
+        ;;
+      ADMIN_CLIENT_TOKEN)
+        [[ "$seen_admin" -eq 0 ]] || die "duplicate key in identity file: ADMIN_CLIENT_TOKEN"
+        [[ "$val" =~ ^[0-9a-f]{64}$ ]] || die "invalid ADMIN_CLIENT_TOKEN in identity file"
+        ADMIN_CLIENT_TOKEN_VAL="$val"
+        seen_admin=1
+        ;;
+      RUNNER_HOST_ID)
+        [[ "$seen_host" -eq 0 ]] || die "duplicate key in identity file: RUNNER_HOST_ID"
+        [[ "$val" =~ ^trial-[0-9a-f]{16}$ ]] || die "invalid RUNNER_HOST_ID in identity file"
+        RUNNER_HOST_ID_VAL="$val"
+        seen_host=1
+        ;;
+      RUNNER_TOKEN)
+        [[ "$seen_runner" -eq 0 ]] || die "duplicate key in identity file: RUNNER_TOKEN"
+        [[ "$val" =~ ^[0-9a-f]{64}$ ]] || die "invalid RUNNER_TOKEN in identity file"
+        RUNNER_TOKEN_VAL="$val"
+        seen_runner=1
+        ;;
+      *)
+        die "unexpected key in identity file: $key"
+        ;;
+    esac
+  done < "$IDENTITY_FILE"
+
+  if [[ -n "$line" ]]; then
+    die "unterminated trailing data in identity file"
+  fi
+  local actual_bytes
+  actual_bytes="$(wc -c < "$IDENTITY_FILE")"
+  if [[ "$actual_bytes" -ne "$expected_bytes" ]]; then
+    die "unexpected byte count or NUL byte in identity file"
+  fi
+  if [[ "$line_count" -ne 4 || "$seen_secret" -ne 1 || "$seen_admin" -ne 1 || "$seen_host" -ne 1 || "$seen_runner" -ne 1 ]]; then
+    die "identity file must contain exactly the four required keys"
+  fi
+  if [[ "$ADMIN_CLIENT_TOKEN_VAL" == "$RUNNER_TOKEN_VAL" ]]; then
+    die "admin client token and runner token must be distinct"
+  fi
+}
+
+if [[ "$#" -eq 1 && "$1" == "runner-identity" ]]; then
+  check_state_dir
+  if [[ -L "$STANDALONE_DIR" || ! -d "$STANDALONE_DIR" ]]; then
+    die "standalone directory is missing or not a directory: $STANDALONE_DIR"
+  fi
+  parse_identity
+  printf '%s\n%s\n' "$RUNNER_HOST_ID_VAL" "$RUNNER_TOKEN_VAL"
+  exit 0
+elif [[ "$#" -ne 0 ]]; then
+  usage
+fi
+
+check_state_dir
+ensure_standalone_dir
+
+if [[ -L "$IDENTITY_FILE" ]]; then
+  die "identity file must not be a symlink: $IDENTITY_FILE"
+elif [[ ! -e "$IDENTITY_FILE" ]]; then
+  create_identity
+elif [[ ! -f "$IDENTITY_FILE" ]]; then
+  die "identity path is not a regular file: $IDENTITY_FILE"
+fi
+
+parse_identity
+
+export SECRET_KEY_BASE="$SECRET_KEY_BASE_VAL"
+export KAOIRO_CLIENT_TOKENS="${ADMIN_CLIENT_TOKEN_VAL}:admin"
+export KAOIRO_RUNNER_TOKENS="${RUNNER_HOST_ID_VAL}:${RUNNER_TOKEN_VAL}"
+
+restore_locale
+exec "$SERVER_BIN"
