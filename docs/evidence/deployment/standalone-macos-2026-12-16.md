@@ -180,6 +180,69 @@ This cannot identify which policy blocked namespace creation or show
 what isolation the weaker mode would retain. The CLI probe does not
 establish the behavior of the kaoiro wrapper.
 
+### Image-only Linux arm64 runner
+
+For [issue #1629](https://github.com/sakuraiyuta/kaoiro/issues/1629), build
+`f2b1764089f3e96485fd16ee67235d61b3e14428` with a frozen pnpm 10.20.0
+install on Linux x64 and `scripts/build-runner-tarball.sh --image-linux-arm64`.
+The private archive used on the Mac had SHA-256
+`118029a4619fb901eab0c336bbe3ebba3139110fae30b312577b471c9f196846`
+on both ends of the transfer. The tests below ran in the same offline
+Docker Desktop image with glibc 2.36. Use a second, writable test bind
+for extraction and the temporary install root. No release was published.
+
+- Extract the archive. The bundled verifier accepted the tree with
+  `--require-manifest --hash`. The generated Codex record named
+  `vendor/aarch64-unknown-linux-musl/bin/codex` and matched the arm64
+  executable above.
+- Run `kaoiro-runner-engines.sh install --install-dir <empty-root>`
+  with a test configuration. Set `KAOIRO_NODE` to a Node launcher
+  preloading a fetch fixture. Only the two exact pinned npm package URLs
+  returned local archives. Integrity checks, extraction and executable
+  checks ran in the shipped code. Online acquisition was not tested.
+- In a separate copy with only Codex enabled, pair the correct package
+  with the 0.177.4 Linux x64 identity (executable SHA-256
+  `3a06dba71debee8e224a2456767df20081b94478eae5341af05a8ba5f132885f`).
+  The command exited 1 with `Codex native identity mismatch` and left
+  the store empty. With the original records and another empty store,
+  both engines installed. Both binary digests matched and both printed
+  the versions recorded above.
+- Omit each of the glibc and musl sharp 0.35.2 addons and their
+  respective libvips-cpp.so.8.18.3 libraries separately. Also remove
+  the matching manifest entry. Each of the four repacked trees failed
+  installation (70) before activation, leaving the releases directory
+  empty. Launching each unpacked tree with a valid configuration failed
+  verification (78). Both paths identified the expected native entry.
+  After restoration the original passed strict verification again.
+- Install the original archive and switch to it in the temporary root
+  using `--allow-dirty` for this development build. The current link
+  and the launcher's `--version --json` identified the expected revision.
+  The launch shim logged one connection attempt line with that revision
+  against a closed loopback port before the five-second timeout (124).
+  This checks startup only. In a new offline container with the same
+  test bind, strict verification and cached engine installation passed
+  without the fetch fixture. Both executable hashes and versions matched.
+
+### Image conversion in the shipped bundle
+
+Use a temporary Node load hook to append `init_upload2()` and export
+`renderAttachmentBlock` and its sharp binding from the in-memory
+`dist/kaoiro.mjs` module on the `--version` path. The bundle on disk
+passed strict verification afterward. No helper was rebuilt. This
+exercises the attachment renderer directly, outside a conversation.
+
+| Opaque RGB PNG | Input bytes | Decoded output | Output bytes |
+| --- | ---: | --- | ---: |
+| 8000 by 2 | 318 | Byte-identical PNG | 318 |
+| 8001 by 2 | 320 | JPEG, 8000 by 2 | 1019 |
+
+The declared MIME types matched the decoded outputs. Invalid bytes
+labeled as PNG were rejected with `unfittable_image`.
+
+The temporary binds and redirected client log were removed. The five
+private working directories were empty with mode 0700. Docker Desktop
+reported zero images and containers after removing the test image.
+
 ## Remaining checks
 
 Real wrapper turns, login and persistence after recreation, agent
