@@ -19,6 +19,7 @@ export const app = {
     `${name} のこの依頼を解除しますか? 元に戻せません。\n\n${reason}`,
   actionMarkerClearFailed: ({ reason }: { reason: string }) =>
     `依頼の解除を確認できませんでした: ${reason}`,
+  actionRequestKind: { permission: "許可待ち", question: "回答待ち" },
   noActionMarkers: "未対応の依頼はありません。",
   actionMarkerClose: "閉じる",
   actionMarkerOffline: "オフライン",

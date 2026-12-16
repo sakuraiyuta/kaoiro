@@ -50,6 +50,7 @@
     modelSwitchStateFrom,
     pendingPermissionFrom,
     pendingQuestionFrom,
+    isListedQuestion,
     permissionControlFrom,
     permissionFrom,
     permissionGateFrom,
@@ -106,6 +107,7 @@
     wrapperBuildInfo = null,
     statusLine = { kind: "none" },
     actionMarkers = [],
+    questionListed = false,
     onOpenStatusLineHistory,
     onOpenSessionLifecycle,
     onClose,
@@ -167,6 +169,9 @@
      *  holds it. `none` draws nothing. */
     statusLine?: StatusLineView;
     actionMarkers?: ActionMarker[];
+    /** The current connection's list of open requests names a question for
+     *  this agent. */
+    questionListed?: boolean;
     /** Opens the agent's status line change log. Undefined hides the buttons. */
     onOpenStatusLineHistory?: ((agentId: string) => void) | undefined;
     onClose: () => void;
@@ -1521,7 +1526,9 @@
       ? labels.attachImagesAndTextTitle : labels.attachTextTitle;
   });
   const dialogAvailability = $derived(
-    userInputDialogAvailability(sessionCaps, displayPermLabel),
+    isListedQuestion(envelope, questionListed)
+      ? "on"
+      : userInputDialogAvailability(sessionCaps, displayPermLabel),
   );
   // Optimistic model selection shown the instant the operator switches:
   // ext.model (which may be the authoritative resolved id) only catches up
@@ -4858,7 +4865,8 @@
                permission dock, so it pushes the log up instead of overlaying
                it; scrolls internally when the choices are tall, and collapses
                to a one-line bar to reclaim log height when needed.
-               Guarded by session_capabilities.supports_user_input_dialog
+               Guarded by session_capabilities.supports_user_input_dialog,
+               or by the server's list while that key is absent
                (ADR-0034 F1/F3, phase-15 15-16): defensive — the adapter
                should not have stamped a pending_question if dialog is
                unsupported, but we drop the dock rather than render an

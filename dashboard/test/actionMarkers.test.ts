@@ -72,9 +72,47 @@ describe("marker alerts", () => {
 describe("marker frames", () => {
   it("accepts an empty delete bucket and ignores unknown raise IDs", () => {
     expect(parseActionMarkerChange({ agent_id: "a", markers: [], raised_id: "x" }))
-      .toEqual({ agentId: "a", markers: [], raisedId: undefined });
-    expect(parseActionMarkerSnapshot({ agents: { a: [row("b")] } })?.get("a"))
+      .toEqual({ agentId: "a", markers: [], raisedId: undefined, requests: [] });
+    expect(parseActionMarkerSnapshot({ agents: { a: [row("b")] } })?.markers.get("a"))
       .toEqual([row("b")]);
     expect(parseActionMarkerSnapshot({ agents: { a: [{ id: "ab" }] } })).toBeNull();
+  });
+
+  const permission = { kind: "permission" };
+  const question = { kind: "question" };
+  it.each([
+    ["no requests field", undefined, []],
+    ["both kinds in the display order", [question, permission], ["permission", "question"]],
+    ["unknown kinds before the known ones", [
+      ...Array.from({ length: 50 }, (_, i) => ({ kind: `later-${i}`, gate: {} })),
+      permission, question,
+    ], ["permission", "question"]],
+    ["only an unknown kind", [{ kind: "later" }], []],
+    ["a repeated kind", [question, question, question], ["question"]],
+    ["rows of another shape", [null, "permission", ["permission"], { kind: 1 }, question],
+      ["question"]],
+    ["a list that is not one", { kind: "permission" }, []],
+  ])("keeps three markers and the known requests with %s", (_name, requests, kinds) => {
+    const markers = [row("a"), row("b"), row("c")];
+    expect(parseActionMarkerChange({
+      agent_id: "peer", markers, raised_id: row("c").id, requests,
+    })).toEqual({ agentId: "peer", markers, raisedId: row("c").id, requests: kinds });
+    const snapshot = parseActionMarkerSnapshot({
+      agents: { peer: markers }, requests: { peer: requests },
+    });
+    expect(snapshot?.markers).toEqual(new Map([["peer", markers]]));
+    expect(snapshot?.requests).toEqual(new Map(kinds.length ? [["peer", kinds]] : []));
+  });
+
+  it("limits the agents of a snapshot after dropping unknown kinds", () => {
+    const frame = (count: number, kind: string) => ({
+      agents: { peer: [row("a")] },
+      requests: Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`host.${i}`, [{ kind }]]),
+      ),
+    });
+    expect(parseActionMarkerSnapshot(frame(1_000, "question"))?.requests.size).toBe(1_000);
+    expect(parseActionMarkerSnapshot(frame(1_001, "question"))).toBeNull();
+    expect(parseActionMarkerSnapshot(frame(1_001, "later"))?.markers.size).toBe(1);
   });
 });

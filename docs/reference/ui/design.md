@@ -546,9 +546,21 @@ Headings (`h1`–`h6`), `strong` and `b` default to weight 600.
 
 ### Action needed
 
-The operator/admin header counts open markers, including those for offline
-agents. Open the header button to see each reason and its peer. Cards
-preview up to three single-line reasons. The list and chat composer show
+The operator/admin header counts the rows of one list: open markers,
+including those for offline agents, and pending requests. Open the header
+button to see them.
+
+Pending requests come first, ordered by agent ID. Each shows the peer and its
+kind, **Waiting for permission** or **Waiting for an answer**. Select the peer
+to answer in its existing dialog; the row leaves when the request ends and
+has no **Clear**. An agent shows at most one row per kind, like its dialogs.
+A peer that only waits for input is not listed. The ordinary join snapshot
+can omit a peer over its size limit: its requests are still counted, but its
+name may not open a live view until its next state. A server that sends no
+requests leaves only the markers, and a kind this dashboard does not know is
+not shown.
+
+Markers follow, newest first, each with its reason. Cards preview up to three single-line reasons. The list and chat composer show
 full reasons as peer-authored plain text. Sending chat never clears a
 marker: the peer withdraws its own. For one the peer left behind, the list
 offers **Clear**, which asks for confirmation with the peer's name and the
@@ -557,6 +569,7 @@ than an already closed marker shows under that row. The button is absent when
 the server does not advertise `action_marker_clear: "v1"`. See
 [channels](../protocol/channels.md#action-needed-markers).
 
+A request row raises no alert; the wait itself alerts as described below.
 New live markers can raise a system notification under the existing browser
 permission and play the input-wait sound under the existing sound and
 volume settings. The system title uses the peer's name when known and

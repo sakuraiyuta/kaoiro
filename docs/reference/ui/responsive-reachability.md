@@ -217,6 +217,8 @@ Open the header count by click or keyboard. The list is a right-side drawer
 on desktop and a bottom sheet on narrow screens. Escape closes it and
 returns focus to the header button. Select a peer with a detail view to open
 it. Offline peers remain identified in the list until restored or deleted.
+A pending permission or question is listed above the markers and opens the
+peer's dialog the same way, without a Clear button.
 Each marker has its own Clear button next to its reason, also for an offline
 peer. It opens the browser's confirmation.
 

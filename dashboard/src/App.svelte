@@ -4,7 +4,7 @@
   import { disposeMarkdownWorker } from "./lib/markdownWorker";
   import AgentCard from "./lib/AgentCard.svelte";
   import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
-  import { ActionMarkerAlerts } from "./lib/actionMarkers";
+  import { ActionMarkerAlerts, type ActionRequestKind } from "./lib/actionMarkers";
   import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
   import AgentDetail from "./lib/AgentDetail.svelte";
@@ -469,26 +469,34 @@
   const statusLines = new StatusLines();
   const markerAlerts = new ActionMarkerAlerts();
   let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
+  let actionRequests = $state.raw(new Map<string, ActionRequestKind[]>());
   let markerSnapshotReady = $state(false);
   let markerClearSupported = $state(false);
   let showMarkerDrawer = $state(false);
   let markerGeneration = $state(0);
-  const actionMarkerCount = $derived(
-    [...actionMarkers.values()].reduce((count, rows) => count + rows.length, 0),
+  const actionNeededCount = $derived(
+    [...actionMarkers.values(), ...actionRequests.values()]
+      .reduce((count, rows) => count + rows.length, 0),
   );
 
   function resetMarkerConnection(): void {
     markerGeneration++;
     markerAlerts.resetConnection();
     actionMarkers = new Map();
+    actionRequests = new Map();
     showMarkerDrawer = false;
     markerSnapshotReady = false;
   }
 
   function refreshActionMarkers(
     agentId: string, rows: ActionMarker[], raisedId: string | undefined,
+    requests: ActionRequestKind[],
   ): void {
     if (!isOperator) return;
+    const nextRequests = new Map(actionRequests);
+    if (requests.length > 0) nextRequests.set(agentId, requests);
+    else nextRequests.delete(agentId);
+    actionRequests = nextRequests;
     const previous = actionMarkers.get(agentId) ?? [];
     const next = new Map(actionMarkers);
     if (rows.length > 0) next.set(agentId, rows);
@@ -1238,10 +1246,11 @@
           markerClearSupported = supported && clear;
           if (!supported) markerAlerts.resetSession();
         },
-        onActionMarkerSnapshot: (rows) => {
+        onActionMarkerSnapshot: (rows, requests) => {
           if (!isOperator) return;
           markerAlerts.seed(rows.values());
           actionMarkers = rows;
+          actionRequests = requests;
           markerSnapshotReady = true;
         },
         onActionMarkerChange: refreshActionMarkers,
@@ -2319,10 +2328,10 @@
       <button
         type="button"
         class="marker-toggle"
-        class:has-markers={actionMarkerCount > 0}
+        class:has-markers={actionNeededCount > 0}
         onclick={() => (showMarkerDrawer = true)}
       >
-        {msg().app.actionMarkerCount({ count: actionMarkerCount })}
+        {msg().app.actionMarkerCount({ count: actionNeededCount })}
       </button>
     {/if}
     <button
@@ -2401,6 +2410,7 @@
 {#if showMarkerDrawer && isOperator && markerSnapshotReady}
   <ActionMarkerDrawer
     rows={actionMarkers}
+    requests={actionRequests}
     agentName={agentDisplayName}
     canSelect={(id) => !!(agents[id] || directory[id])}
     isOffline={(id) => !agents[id] || agents[id]?.state === "disconnected"}
@@ -2555,6 +2565,8 @@
           statusLine={statusLines.view(selectedEnvelope.agent_id)}
           actionMarkers={isOperator
             ? actionMarkers.get(selectedEnvelope.agent_id) ?? [] : []}
+          questionListed={isOperator && (actionRequests
+            .get(selectedEnvelope.agent_id)?.includes("question") ?? false)}
           onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
           onClose={() => {
             timelineScrollTarget = null;

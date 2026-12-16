@@ -191,8 +191,8 @@ const SERVER_EVENT_PAYLOADS: Record<keyof typeof CLIENT_EVENT_VERSION_POLICY, Re
       },
     },
   },
-  action_marker_snapshot: { agents: {} },
-  action_marker_changed: { agent_id: "a", markers: [] },
+  action_marker_snapshot: { agents: {}, requests: {} },
+  action_marker_changed: { agent_id: "a", markers: [], requests: [] },
   status_line_snapshot: {
     agents: { a: { seq: 1, head: "h", truncated: false, bytes: 1, updated_at: "t" } },
   },
@@ -681,5 +681,26 @@ it.each([
     { ...makeHandlers(), onActionMarkerJoin } as ReturnType<typeof makeHandlers>,
   );
   expect(onActionMarkerJoin.mock.calls).toEqual([[supported, clear]]);
+  conn.disconnect();
+});
+
+it("hands the requests of both marker events to the app", async () => {
+  AckingWebSocket.markerReply = { action_marker: "v1" };
+  const onActionMarkerSnapshot = vi.fn();
+  const onActionMarkerChange = vi.fn();
+  const { conn, ws } = await connectAndJoin({
+    ...makeHandlers(), onActionMarkerSnapshot, onActionMarkerChange,
+  } as ReturnType<typeof makeHandlers>);
+  const rows = [{ kind: "permission" }, { kind: "question" }];
+  injectServerPush(ws, "action_marker_snapshot", {
+    version: "0", agents: {}, requests: { a: rows },
+  });
+  injectServerPush(ws, "action_marker_changed", {
+    version: "0", agent_id: "a", markers: [], requests: rows.slice(1),
+  });
+  expect(onActionMarkerSnapshot.mock.calls).toEqual([
+    [new Map(), new Map([["a", ["permission", "question"]]])],
+  ]);
+  expect(onActionMarkerChange.mock.calls).toEqual([["a", [], undefined, ["question"]]]);
   conn.disconnect();
 });

@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { ActionMarker } from "@kaoiro/protocol";
+  import type { ActionRequestKind } from "./actionMarkers";
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
 
-  let { rows, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
+  let { rows, requests, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
     rows: Map<string, ActionMarker[]>;
+    /** Requests that end with their own dialog; nothing here can end one. */
+    requests: Map<string, ActionRequestKind[]>;
     agentName: (id: string) => string;
     canSelect: (id: string) => boolean;
     isOffline: (id: string) => boolean;
@@ -21,6 +24,12 @@
       b.mark.updated_at.localeCompare(a.mark.updated_at) ||
       a.agentId.localeCompare(b.agentId) || a.mark.id.localeCompare(b.mark.id),
     ),
+  );
+
+  const requestEntries = $derived(
+    [...requests]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([agentId, kinds]) => kinds.map((kind) => ({ agentId, kind }))),
   );
 
   let clearing = $state<ReadonlySet<string>>(new Set());
@@ -52,27 +61,37 @@
   }
 </script>
 
+{#snippet peer(agentId: string)}
+  {#if canSelect(agentId)}
+    <button type="button" onclick={() => onSelect(agentId)}>
+      {agentName(agentId)}
+    </button>
+  {:else}
+    <strong>{agentName(agentId)}</strong>
+  {/if}
+  {#if isOffline(agentId)}
+    <small>{msg().app.actionMarkerOffline}</small>
+  {/if}
+{/snippet}
+
 <Modal ariaLabel={msg().app.actionNeeded} {onClose} contentClass="marker-drawer">
   <header>
     <h2>{msg().app.actionNeeded}</h2>
     <button type="button" onclick={onClose}>{msg().app.actionMarkerClose}</button>
   </header>
-  {#if entries.length === 0}
+  {#if entries.length === 0 && requestEntries.length === 0}
     <p>{msg().app.noActionMarkers}</p>
   {:else}
     <ul>
+      {#each requestEntries as { agentId, kind } (`${kind}:${agentId}`)}
+        <li>
+          {@render peer(agentId)}
+          <p>{msg().app.actionRequestKind[kind]}</p>
+        </li>
+      {/each}
       {#each entries as { agentId, mark } (mark.id)}
         <li>
-          {#if canSelect(agentId)}
-            <button type="button" onclick={() => onSelect(agentId)}>
-              {agentName(agentId)}
-            </button>
-          {:else}
-            <strong>{agentName(agentId)}</strong>
-          {/if}
-          {#if isOffline(agentId)}
-            <small>{msg().app.actionMarkerOffline}</small>
-          {/if}
+          {@render peer(agentId)}
           <p id="marker-reason-{mark.id}">
             {msg().app.actionMarkerAuthor} {mark.reason}
           </p>

@@ -22,6 +22,9 @@ export const app = {
     `Clear this request from ${name}? This cannot be undone.\n\n${reason}`,
   actionMarkerClearFailed: ({ reason }) =>
     `Could not confirm that the request was cleared: ${reason}`,
+  actionRequestKind: {
+    permission: "Waiting for permission", question: "Waiting for an answer",
+  },
   noActionMarkers: "No open requests.",
   actionMarkerClose: "Close",
   actionMarkerOffline: "Offline",

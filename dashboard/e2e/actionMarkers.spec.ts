@@ -131,3 +131,150 @@ test("an offline marker can be cleared and retains its peer detail link", async 
   await expect(drawer).toHaveCount(0);
   await expect(page.locator("section.detail")).toBeVisible();
 });
+
+const capabilities = {
+  supports_attachments: true, supports_user_input_dialog: true,
+};
+const permission = { pending_permission: { request_id: "p-1", tool_name: "Bash" } };
+const question = {
+  pending_question: {
+    request_id: "q-1",
+    questions: [{
+      question: "Which one?", header: "Pick", multiSelect: false,
+      options: [{ label: "First", description: "" }, { label: "Second", description: "" }],
+    }],
+  },
+};
+const envelope = (id: string, name: string, ext: object, type = "state_change") => ({
+  version: "0", agent_id: id, type, state: "waiting_question",
+  ts: "2026-12-16T00:00:00Z", display_name: name, payload: {}, ext,
+  persona: { id: "mio", name: "Mio", sprite_set: "mio" },
+});
+
+// `state` is what the server holds; every join gets the current one.
+async function openRequests(page: Page, state: {
+  agents: Record<string, object>; requests: object; markers: object;
+}) {
+  const sent: { event: string; payload: unknown }[] = [];
+  let live: { close: () => Promise<void>; send: (data: string) => void } | null = null;
+  const send = (event: string, payload: object) => live!.send(JSON.stringify([
+    null, null, "agents:lobby", event, { version: "0", ...payload },
+  ]));
+  await page.route("**/session/**", route => route.fulfill({
+    json: { ticket: "test", token: true, oauth: [] },
+  }));
+  await page.route("**/api/**", route => route.fulfill({ json: {} }));
+  await page.routeWebSocket("**/client/websocket**", ws => {
+    live = ws;
+    ws.onMessage(raw => {
+      const [join, ref, topic, event, payload] = JSON.parse(String(raw));
+      ws.send(JSON.stringify([join, ref, topic, "phx_reply", {
+        status: "ok", response: { action_marker: "v1", action_marker_clear: "v1" },
+      }]));
+      if (event !== "phx_join") {
+        if (event !== "heartbeat") sent.push({ event, payload });
+        return;
+      }
+      send("snapshot", { agents: state.agents });
+      send("hosts", { hosts: {} });
+      send("action_marker_snapshot", { agents: state.markers, requests: state.requests });
+    });
+  });
+  await page.goto("/");
+  return { sent, send, drop: () => live!.close() };
+}
+
+for (const width of [420, 1440]) {
+  test(`a listed request opens its dialog at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const both = "host.both";
+    const other = "host.other";
+    const state = {
+      agents: {
+        [both]: envelope(both, "Both peer",
+          { ...question, session_capabilities: capabilities }),
+        [other]: envelope(other, "Other peer", permission),
+      } as Record<string, object>,
+      requests: {
+        [both]: [{ kind: "question" }],
+        [other]: [{ kind: "later" }, { kind: "permission" }],
+      } as Record<string, object>,
+      markers: { [both]: [marker("a", "a manual reason")] },
+    };
+    const { sent, send, drop } = await openRequests(page, state);
+    const badge = page.locator(".marker-toggle");
+    const drawer = page.getByRole("dialog", { name: "Action needed" });
+    const questionDock = page.locator(".question-dock");
+    const permissionDock = page.locator(".permission-dock");
+    const open = async (name: string, label: string) => {
+      await badge.click();
+      await drawer.getByRole("listitem").filter({ hasText: label })
+        .getByRole("button", { name }).click();
+      await expect(drawer).toHaveCount(0);
+    };
+
+    await expect(badge).toHaveText("Action needed (3)");
+    await badge.click();
+    await expect(drawer.getByRole("listitem")).toHaveText([
+      /^\s*Both peer\s+Waiting for an answer\s*$/,
+      /^\s*Other peer\s+Waiting for permission\s*$/,
+      /a manual reason/,
+    ]);
+    await expect(drawer.getByRole("button", { name: "Clear" })).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath(`requests-drawer-${width}.png`) });
+    await page.keyboard.press("Escape");
+
+    await open("Other peer", "Waiting for permission");
+    await expect(permissionDock).toBeVisible();
+    await expect(questionDock).toHaveCount(0);
+    await open("Both peer", "Waiting for an answer");
+    await expect(questionDock).toBeVisible();
+    await expect(permissionDock).toHaveCount(0);
+
+    // A rejected instruction: the stored envelope loses its capabilities.
+    state.agents[both] = envelope(both, "Both peer", question, "instruction_rejected");
+    send("envelope", state.agents[both]!);
+    await expect(page.locator("label.attach")).toHaveClass(/attach-disabled/);
+    await expect(questionDock).toBeVisible();
+
+    // A new connection starts from the server's current list.
+    await drop();
+    await expect(badge).toHaveCount(0);
+    await expect(badge).toHaveText("Action needed (3)", { timeout: 20_000 });
+    await open("Both peer", "Waiting for an answer");
+    await expect(questionDock).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`requests-question-${width}.png`) });
+    await questionDock.getByRole("radio").first().check();
+    await questionDock.locator("button:not(.dock-min)").first().click();
+    await expect.poll(() => sent).toMatchObject([{
+      event: "question_response",
+      payload: { agent_id: both, request_id: "q-1", answers: { "Which one?": "First" } },
+    }]);
+
+    // Answered: the row leaves with the server's events, the marker stays.
+    send("action_marker_changed", {
+      agent_id: both, markers: state.markers[both], requests: [],
+    });
+    send("envelope", envelope(both, "Both peer", { session_capabilities: capabilities }));
+    await expect(questionDock).toHaveCount(0);
+    await expect(badge).toHaveText("Action needed (2)");
+  });
+}
+
+test("a question without dialog support has neither a row nor a dialog", async ({ page }) => {
+  const id = "host.unsupported";
+  await openRequests(page, {
+    agents: { [id]: envelope(id, "Plain peer", {
+      ...question,
+      session_capabilities: { ...capabilities, supports_user_input_dialog: false },
+    }) },
+    requests: {}, markers: { [id]: [marker("a", "a manual reason")] },
+  });
+  await expect(page.locator(".marker-toggle")).toHaveText("Action needed (1)");
+  await page.locator(".marker-toggle").click();
+  const drawer = page.getByRole("dialog", { name: "Action needed" });
+  await expect(drawer.getByRole("listitem")).toHaveCount(1);
+  await drawer.getByRole("button", { name: "Plain peer" }).click();
+  await expect(page.locator("form.instruct")).toBeVisible();
+  await expect(page.locator(".question-dock")).toHaveCount(0);
+});

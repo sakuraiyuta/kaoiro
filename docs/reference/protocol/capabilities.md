@@ -23,7 +23,7 @@ cannot represent.
   - `supports_user_input_dialog: boolean` — availability of `ask_user_question`.
   - `user_input_modes?: string[]` — conditions when dialog firing is limited to a mode or sandbox (empty/absent = unconditional).
 - **Stamp timing**: from the first `state_change` immediately after spawn (do not wait for a session-init event; Codex `thread.started` may not occur before the first turn, so waiting would show a false fail-closed default).
-- Unstamped means conservatively “feature unavailable” (fail-closed); UI decisions use only this field.
+- Unstamped means conservatively “feature unavailable” (fail-closed); UI decisions use only this field, with one exception: while an envelope has no `session_capabilities` key, a question that the server lists in `requests` for this agent on the current connection stays answerable ([channels](channels.md#action-needed-markers)). A key with any value, null included, decides alone, and no other feature reads the list.
 - `supports_model_switch: boolean` — whether mid-session `set_model` is accepted (phase 16, [ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F4).
 - `supports_effort_switch: boolean` — whether mid-session `set_effort` is accepted. UI shows/hides model and effort selectors from each boolean, never from engine name (ADR-0034 F3).
 - `supports_permission_switch?: boolean` — accepts the engine-neutral `set_permission` control and implements its synchronization/observation contract below. Absent or false means unsupported. Codex advertises true when the contract is implemented end to end; Claude does not implement runtime `set_permission`. This is independent of Claude's six-mode selector.
@@ -43,7 +43,8 @@ cannot represent.
 - **UI decision principle**: The UI must not determine capability from the
   engine name (`ext.engine`) (review prohibition,
   [ADR-0034](../../adr/0034-session-capabilities-advertisement.md) F3). Look only
-  at boolean / conditional arrays in `ext.session_capabilities`.
+  at boolean / conditional arrays in `ext.session_capabilities`, apart from the
+  listed question described above.
 - **Current advertised values**:
   - `wrapper/claude-code`: `supports_attachments: true` /
     `supports_user_input_dialog: true` (unconditional; omit

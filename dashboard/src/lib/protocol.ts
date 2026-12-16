@@ -27,7 +27,9 @@ import { DeliveryPolicyError, parseDeliveryPolicy, parseLaunchDeliveryPolicy, po
   type DeliveryPolicy, type DeliveryPolicyView, type DeliveryPolicyAccepted, type LaunchDeliveryPolicy } from "./deliveryPolicy";
 
 import { randomUUID } from "./uuid";
-import { parseActionMarkerChange, parseActionMarkerSnapshot } from "./actionMarkers";
+import {
+  parseActionMarkerChange, parseActionMarkerSnapshot, type ActionRequestKind,
+} from "./actionMarkers";
 import { msg } from "./i18n/index.svelte";
 import {
   parseRoomChange,
@@ -1286,6 +1288,16 @@ export function userInputDialogAvailability(
   if (!modes || modes.length === 0) return "on";
   if (currentMode !== null && modes.includes(currentMode)) return "on";
   return "conditional-off";
+}
+
+/** Whether the question on this envelope can be answered although the envelope
+ *  does not say so. A rejected instruction replaces the envelope without
+ *  `session_capabilities`; the server then keeps naming the question in its
+ *  list only while the support it last read still applies. An envelope that
+ *  has the key, even as null, decides alone. */
+export function isListedQuestion(envelope: Envelope, listed: boolean): boolean {
+  return listed &&
+    !Object.hasOwn(envelope.ext ?? {}, "session_capabilities");
 }
 
 /** One drifted field in a resume launch, comparing prev (the snapshot's
@@ -2782,9 +2794,13 @@ export interface KaoiroHandlers {
   ) => void;
   /** One agent's line changed (or was cleared, as a stamped row). */
   onStatusLine?: (agentId: string, row: StatusLineRow) => void;
-  onActionMarkerSnapshot?: (rows: Map<string, ActionMarker[]>) => void;
+  onActionMarkerSnapshot?: (
+    rows: Map<string, ActionMarker[]>,
+    requests: Map<string, ActionRequestKind[]>,
+  ) => void;
   onActionMarkerChange?: (
     agentId: string, rows: ActionMarker[], raisedId: string | undefined,
+    requests: ActionRequestKind[],
   ) => void;
   onActionMarkerUnavailable?: () => void;
   /** The marker capabilities of each lobby join. `clear` is false for a server
@@ -4787,15 +4803,17 @@ export function connectKaoiro(
     });
     bindServerEvent(c, "action_marker_snapshot", (payload: unknown) => {
       if (!actionMarkerSupported || c !== channel) return;
-      const rows = parseActionMarkerSnapshot(payload);
-      if (rows !== null) handlers.onActionMarkerSnapshot?.(rows);
+      const items = parseActionMarkerSnapshot(payload);
+      if (items !== null) {
+        handlers.onActionMarkerSnapshot?.(items.markers, items.requests);
+      }
     });
     bindServerEvent(c, "action_marker_changed", (payload: unknown) => {
       if (!actionMarkerSupported || c !== channel) return;
       const change = parseActionMarkerChange(payload);
       if (change) {
         handlers.onActionMarkerChange?.(
-          change.agentId, change.markers, change.raisedId,
+          change.agentId, change.markers, change.raisedId, change.requests,
         );
       }
     });

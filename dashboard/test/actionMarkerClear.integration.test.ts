@@ -62,7 +62,7 @@ function join(h: KaoiroHandlers, clearSupported: boolean): void {
   h.onActionMarkerJoin?.(true, clearSupported);
   h.onHosts?.([]);
   h.onSnapshot({ peer: peer() });
-  h.onActionMarkerSnapshot?.(new Map([["peer", [FIRST, SECOND]]]));
+  h.onActionMarkerSnapshot?.(new Map([["peer", [FIRST, SECOND]]]), new Map());
 }
 
 async function showList(): Promise<void> {
@@ -133,7 +133,7 @@ it("clears the confirmed marker and keeps the row until the server's change", as
   expect(items()).toHaveLength(2);
   expect(document.querySelector(".marker-toggle")!.textContent).toContain("2");
 
-  h.onActionMarkerChange?.("peer", [FIRST], undefined);
+  h.onActionMarkerChange?.("peer", [FIRST], undefined, []);
   await tick();
   expect(reasons()).toEqual([expect.stringContaining(FIRST.reason)]);
   expect(document.querySelector(".marker-toggle")!.textContent).toContain("1");
