@@ -130,6 +130,289 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
+      - name: Measure trial stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+          out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
+          sha256sum standalone/compose.yaml
+          test "$(git rev-parse HEAD:standalone/server)" = 7b851470b2622665785c27ad14bed6e13e5f0c0d
+          git fetch --unshallow --tags origin develop
+          test "$(git rev-parse 'v2026.12.16.2^{commit}')" = ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9
+          source_tree=$(mktemp -d "$RUNNER_TEMP/tagged.XXXXXXXX")
+          git worktree add --detach "$source_tree" v2026.12.16.2
+          (
+            cd "$source_tree"
+            pnpm install --frozen-lockfile
+            scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          )
+          sha256sum "$out"/*.tar.gz
+          test "$(git rev-parse HEAD:standalone/runner)" = a09bcb0dbdd6a4713a51fa4a0dbad70e35bab6be
+          docker build --build-context deploy=runner/deploy \
+            --build-context bundle="$out" -t trial:local standalone/runner
+
+          docker build -f server/Dockerfile --build-arg KAOIRO_PLAIN_HTTP=true -t trial:base .
+          docker build --build-arg BASE=trial:base -t trial:server standalone/server
+          for img in trial:server trial:local;do
+           cid=$(docker create "$img")
+           docker export "$cid" |tar -tf - > "$RUNNER_TEMP/image"
+           docker rm "$cid" >/dev/null
+           grep -Eq '/(kaoiro.mjs|standalone-server)$' "$RUNNER_TEMP/image"
+           if grep -Eq '/(codex|claude|runner.env|auth.json|.credentials.json|standalone/identity)$' "$RUNNER_TEMP/image";then exit 1;fi
+           echo "CHECK $img known file names absent"
+          done
+          export KAOIRO_SERVER_IMAGE=trial:server KAOIRO_RUNNER_IMAGE=trial:local
+          export STACK_FILE="$PWD/standalone/compose.yaml"
+          test -f "$STACK_FILE"
+          export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g)
+          export KAOIRO_WORKSPACE=$(mktemp -d "$RUNNER_TEMP/share.XXXXXXXX")/workspace
+          mkdir "$KAOIRO_WORKSPACE"
+          export KAOIRO_PUBLISH_IP=0.0.0.0 KAOIRO_BIND_IP=0.0.0.0
+          export COMPOSE_PROJECT_NAME="trialcheck$(openssl rand -hex 6)"
+          node --input-type=module <<'TRIAL'
+          import {spawnSync} from 'node:child_process';
+          import fs from 'node:fs';
+          import os from 'node:os';
+          import http from 'node:http';
+          import crypto from 'node:crypto';
+          import net from 'node:net';
+          import {setTimeout as delay} from 'node:timers/promises';
+          const log=x=>console.log("CHECK "+x);
+          function check(ok,tag){if(!ok)throw new Error(tag)}
+          const env=process.env;
+          const project=env.COMPOSE_PROJECT_NAME;
+          check(/^trialcheck[a-f0-9]{12}$/.test(project),'project');
+          const file=env.STACK_FILE;
+          const dc=['compose','-f',file,'-p',project];
+          function run(argv,input='',allow=false,extra={}){
+           const r=spawnSync("docker",argv,{env:{...env,...extra},input,encoding:"utf8",timeout:150000,maxBuffer:8*1024*1024});
+           if(allow)return r;
+           if(r.status!==0) {
+             let cats=(r.stderr||'').match(/permission denied|port is already allocated|no such file|invalid reference format|no configuration|not found|not running|unhealthy|unknown flag|access denied|refused|timeout|no space left/ig);
+             throw new Error('docker '+(argv[0]==='compose'?argv[5]:argv[0])+' '+r.status+' '+JSON.stringify(cats));
+           }
+           return r.stdout
+          }
+          const c=(...args)=>run([...dc,...args]);
+          const ex=(s,...a)=>c('exec','-T',s,...a);
+          const dr=(...a)=>run(a);
+          const id=s=>c('ps','-q',s).trim();
+          const inspect=s=>JSON.parse(dr('inspect',id(s)))[0];
+          const adminFile='/var/lib/kaoiro/standalone/identity';
+          function identity(){
+           const bytes=ex("server","cat",adminFile);
+           const data=Object.fromEntries(bytes.trim().split("\n").map(l=>l.split("=")));
+           check(Object.keys(data).length===4&&Object.values(data).every(x=>x.length>=20),'identity');
+           return {bytes,...data}
+          }
+          async function wait(f,label){
+           for(let i=0;i<75;i++){if(await f())return;await delay(1000)}
+           throw new Error('timeout '+label)
+          }
+          const base="http://127.0.0.1:4000"
+          async function health(){
+           await wait(async()=>{try{return (await (await fetch(base+"/api/health",{signal:AbortSignal.timeout(2000)})).json()).status==="ok"}catch{return false}},"health")
+          }
+          function reg(host){return c('logs','--no-color','runner').includes('runner: registered host='+host)}
+          async function login(token,status){
+           const r=await fetch(base+"/session/new",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token})});
+           check(r.status===status,"login "+r.status);
+           return r.headers.get("set-cookie")?.split(";")[0]
+          }
+          async function websocket(role,params,origin,code,topic){
+           const url=base+'/'+role+'/websocket?'+new URLSearchParams({vsn:"2.0.0",...params});
+           await new Promise((resolve,reject)=>{
+           const timer=setTimeout(()=>reject(Error('ws timer '+role)),7000);
+           const headers={Connection:"Upgrade",Upgrade:"websocket","Sec-WebSocket-Key":crypto.randomBytes(16).toString("base64"),"Sec-WebSocket-Version":"13"};
+           if(origin)headers.Origin=origin;
+           const req=http.get(url,{headers});
+           function end(ok,info){clearTimeout(timer);req.destroy();if(ok)resolve();else reject(Error('ws '+role+' '+info))}
+           req.on("error",()=>end(false,'io'));
+           req.on("response",res=>{res.resume();end(res.statusCode===code,res.statusCode)});
+           req.on("upgrade",(res,s)=>{
+           if(!topic||code!==101){s.destroy();end(code===101,101);return}
+           const mask=crypto.randomBytes(4);
+           const b=Buffer.from(JSON.stringify(["1","1",role+":"+topic,"phx_join",{}]));
+           for(let i=0;i<b.length;i++)b[i]^=mask[i%4];
+           s.write(Buffer.concat([Buffer.from([129,128+b.length]),mask,b]));
+           let data=Buffer.alloc(0);
+           s.on('data',chunk=>{
+            data=Buffer.concat([data,chunk]); if(data.length<4)return;
+            let n=data[1]&127,p=2;
+            if(n===126){n=data.readUInt16BE(2);p=4}
+            if(data.length<n+p)return;
+            s.destroy();
+            try{const a=JSON.parse(data.subarray(p,p+n));end(a[3]==="phx_reply"&&a[4].status==="error"&&a[4].response.reason==="unauthorized","join")}catch{end(false,"payload")}
+           });
+           })
+           })
+          }
+          async function reachable(host){
+           return new Promise(resolve=>{
+           let s=net.connect(4000,host);const done=x=>{s.destroy();resolve(x)}
+           s.setTimeout(1400,()=>done(false));s.on("connect",()=>done(true));s.on("error",()=>done(false))
+           })
+          }
+
+          function checkListeners(svc){
+           const lines=ex(svc,'cat','/proc/net/tcp','/proc/net/tcp6').split('\n').map(x=>x.trim().split(/\s+/));
+           const ips=lines.filter(x=>x[3]==='0A').map(x=>x[1]);
+           const ports=ips.filter(x=>!x.startsWith('0B00007F:')).map(x=>parseInt(x.split(':')[1],16));
+           log(svc+" tcp listeners excluding embedded DNS "+JSON.stringify(ports));
+           if(svc==="server")check(ports.length>0&&ports.every(x=>x===4000),"server listeners");
+          }
+          function childsearch(i){
+           const program=`
+          const fs=require('fs');
+          const crypto=require('crypto');
+          const needles=JSON.parse(fs.readFileSync(0,'utf8'));
+          const hits=needles.map(()=>0);
+          function scan(p){
+           let fd;
+           try{
+            fd=fs.openSync(p,'r');const buf=Buffer.allocUnsafe(256*1024);
+            let prefix='';
+            while(true){
+              const n=fs.readSync(fd,buf,0,buf.length,null);
+              if(!n)break;
+              const data=prefix+buf.toString('latin1',0,n);
+              for(const m of data.matchAll(/[a-f0-9]{64,}/g)){
+                const x=m[0];
+                for(const len of [64,128])for(let a=0;a+len<=x.length;a++){
+                 const j=needles.indexOf(crypto.createHash('sha256').update(x.slice(a,a+len)).digest('hex'));
+                 if(j>=0)hits[j]++
+                }
+              }
+              prefix=data.slice(-127)
+            }
+           }catch{}finally{if(fd!==undefined)fs.closeSync(fd)}
+          }
+          function visit(d){
+           let ls;try{ls=fs.readdirSync(d,{withFileTypes:true})}catch{return}
+           for(const dir of ls){const p=(d==='/'?'':d)+'/'+dir.name;
+           if(dir.isFile())scan(p);else if(dir.isDirectory()&&!['/dev','/sys','/proc'].includes(p))visit(p)}
+          }
+          visit('/');
+          for(const pid of fs.readdirSync('/proc').filter(x=>/^\\d+$/.test(x)))scan('/proc/'+pid+'/environ');
+          scan('/proc/self/mountinfo');
+          process.stdout.write(JSON.stringify(hits))`;
+           // Compare in memory without writing matching lines.
+           const hit=JSON.parse(run([...dc,'exec','-T','runner','node','-e',program],JSON.stringify([i.RUNNER_TOKEN,i.ADMIN_CLIENT_TOKEN,i.SECRET_KEY_BASE].map(x=>crypto.createHash('sha256').update(x).digest('hex')))));
+           log("runner-visible matches (runner, admin, signing key) "+JSON.stringify(hit));
+           check(hit[0]>0&&hit[1]===0&&hit[2]===0,'boundary')
+          }
+
+          async function main(){
+           const q=JSON.parse(c('config','--format','json'));
+           const ports=q.services.server.ports;
+           check(ports.length===1&&ports[0].host_ip==='127.0.0.1'&&String(ports[0].published)==='4000','bind');
+           check(!await reachable("127.0.0.1"),'port in use');
+           for(const k of ['KAOIRO_UID','KAOIRO_GID','KAOIRO_SERVER_IMAGE','KAOIRO_RUNNER_IMAGE','KAOIRO_WORKSPACE']){
+           const r=run([...dc,"up","-d"],'',true,{[k]:''});check(r.status!==0&&r.stderr.includes(k),'missing '+k);
+           check(!c('ps','-aq').trim(),"unexpected container")
+           }
+           log("missing variables refused and port fixed");
+           c("up","-d","--pull","never","server");await health();
+           const i=identity(),pair=ex('server','/app/bin/standalone-server','runner-identity');
+           check(pair===i.RUNNER_HOST_ID+'\n'+i.RUNNER_TOKEN+'\n','pair');
+           const provision=[...dc,'run','--rm','--no-deps','-T','runner','provision','claude-code'];
+           run(provision,pair);
+           const alt=crypto.randomBytes(32).toString('hex');
+           check(run(provision,pair.replace(i.RUNNER_TOKEN,alt),true).status===78,"mismatch");
+           c("up","-d","--pull","never"); await wait(()=>reg(i.RUNNER_HOST_ID),"registration");
+           log('runner registered and conflicting setup refused');
+           const r=inspect('runner'),s=inspect('server');
+           check(inspect('server').NetworkSettings.Ports['4000/tcp'][0].HostIp==='127.0.0.1','live port');
+           for(const [a,svc] of [[s,"server"],[r,"runner"]]){
+            check(+ex(svc,'id','-u')>0,'root');
+            check(a.HostConfig.Privileged===false&&a.HostConfig.NetworkMode===project+'_default','network');
+            check(a.Mounts.every(m=>m.Type==='volume'||(m.Type==='bind'&&m.Destination==='/workspace')),'unwanted mount');
+            check(!a.Mounts.some(m=>m.Destination.endsWith('docker.sock')),'socket');
+            checkListeners(svc);
+           }
+           check(s.Mounts.length===1&&r.Mounts.length===3,'mount count');
+           const ws=env.KAOIRO_WORKSPACE;
+           const marker=crypto.randomBytes(12).toString('hex');
+           fs.writeFileSync(ws+'/inside',marker);fs.writeFileSync(ws+'/../outside',marker);
+           check(ex('runner','cat','/workspace/inside')===marker,'inside');
+           ex('runner','sh','-ec','test ! -e /outside; test ! -e /var/run/docker.sock; touch /workspace/new /state/retained');
+           check(fs.statSync(ws+'/new').uid===process.getuid(),'ownership');
+           check(await reachable('127.0.0.1'),'host loopback');
+           const mac=process.platform==='darwin';
+           const listeners=mac?spawnSync('lsof',['-nP','-iTCP:4000','-sTCP:LISTEN','-Fn'],{encoding:'utf8'}):spawnSync('ss',['-H','-lnt','sport = :4000'],{encoding:'utf8'});
+           const addrs=listeners.stdout.trim().split('\n').filter(l=>l&&(mac?l.startsWith("n"):true)).map(l=>mac?l.slice(1):l.trim().split(/\s+/)[3]);
+           log('host 4000 visible listeners '+addrs.length+' loopback '+addrs.filter(a=>a==="127.0.0.1:4000").length);
+           check(addrs.every(a=>a==='127.0.0.1:4000'),'wide listener');
+           const counts={IPv4:0,IPv6:0};
+           await Promise.all(Object.values(os.networkInterfaces()).flat().filter(x=>!x.internal).map(async row=>{
+            const a=row.address; check(!await reachable(a),'nonloopback '+row.family);counts[row.family]++;
+           }));
+           log('mounts and ownership ok, closed nonloopback addresses '+JSON.stringify(counts));
+           ex('runner','node','-e',`const net=require('net');const a=net.connect(4369,"server",()=>process.exit(1));a.on("error",e=>{if(e.code!=="ECONNREFUSED")process.exit(1)});fetch("http://server:4000/api/health").then(r=>{if(!r.ok)process.exit(1)})`);
+           for(const v of [alt,i.RUNNER_TOKEN])await login(v,401);
+           const cookie=await login(i.ADMIN_CLIENT_TOKEN,204);
+           const t=await fetch(base+'/session/ticket',{headers:{cookie}});
+           check(t.status===200,'ticket');
+           const {ticket}=await t.json();
+           for(const o of [base,"http://localhost:4000"])await websocket("client",{ticket},o,101);
+           for(const o of ["http://localhost:4001","https://example.invalid"])await websocket("client",{ticket},o,403);
+           await websocket("client",{},base,403);
+           for(const role of ["wrapper","runner"])for(const params of [{},{token:alt}])await websocket(role,params,base,101,i.RUNNER_HOST_ID);
+           log('dashboard, runner, wrapper refusals and valid origins ok');
+           childsearch(i);
+           for(const svc of ['runner','server']){
+            const l=run([...dc,'logs','--no-color',svc],'',true);
+            check(l.status===0,'logs');
+            const both=l.stdout+l.stderr;
+            check(both.includes(svc==='runner'?'runner: registered':'token login:'),'log control '+svc);
+            for(const v of [i.RUNNER_TOKEN,i.ADMIN_CLIENT_TOKEN,i.SECRET_KEY_BASE])check(!both.includes(v),'log value '+svc);
+           }
+           log("known values absent from service logs");
+
+           const remove=(vol)=>{
+            const name=project+"_"+vol;
+            const v=JSON.parse(dr("volume","inspect",name))[0];
+            check(v.Name===name&&v.Labels["com.docker.compose.project"]===project,'volume identity');
+            log("removing measured "+vol+" "+name);
+            dr('volume','rm',name)
+           };
+           const stop=()=>{
+            const runner=id("runner");c("stop","runner");
+            check(dr("inspect","--format","{{.State.ExitCode}}",runner).trim()==="0","runner stop");
+            c("down")
+           };
+           for(const reset of [false,true]){
+            stop();if(reset)remove('engine-cache');
+            c("up","-d","--pull","never");await health();
+            await wait(()=>reg(i.RUNNER_HOST_ID),'reregister');
+            check(identity().bytes===i.bytes,'recreation');
+            ex('runner','test','-f','/state/retained');
+            log("recreation ok, cache removed="+reset)
+           }
+           stop();remove('server-state');
+           c("up","-d","--pull","never");await health();
+           const newer=identity();
+           for(const k of ['ADMIN_CLIENT_TOKEN','RUNNER_TOKEN','SECRET_KEY_BASE','RUNNER_HOST_ID'])check(newer[k]!==i[k],'fresh identity');
+           await wait(()=>c('logs','--no-color','runner').includes('unauthorized'),'stale runner');
+           check(!reg(i.RUNNER_HOST_ID),'stale registered');
+           log("fresh server refused old runner");
+           log("stack complete")
+          }
+          const occupied=dr('ps','-aq','--filter','label=com.docker.compose.project='+project).trim()||dr('volume','ls','-q','--filter','label=com.docker.compose.project='+project).trim();
+          check(!occupied,'scratch project not empty');
+          const hold=setInterval(()=>{},20000);try{await main()}catch(e){log("failed "+(e.message.match(/^[a-z0-9 ()_-]+$/i)?e.message:'unexpected')+' at '+e.stack.split('\n')[1]?.match(/:\d+:\d+/)?.[0]);process.exitCode=1}
+          finally{
+           clearInterval(hold);
+           for(const v of ['server-state','runner-state','engine-cache']){
+            const n=project+'_'+v;
+            if(dr('volume','ls','-q').split('\n').includes(n))log("scratch volume "+n)
+           }
+           c("down","--volumes")
+          }
+
+          TRIAL
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
