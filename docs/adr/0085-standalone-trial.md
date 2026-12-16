@@ -1,6 +1,6 @@
 ---
 title: A standalone trial with a separate server and one shared workspace
-status: proposed
+status: accepted
 date: 2026-12-16
 last_updated: 2026-12-17
 related_adrs: [11, 13, 18, 23, 24, 75]
@@ -20,14 +20,16 @@ Host-native tools and regular deployments remain outside this edition.
 The operator chose the scope of the optional Mac policy (OQ2) and
 accepted the shared-state and network risks (OQ3) for this design.
 The operator [authorized implementation](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7779656405)
-with direct CLI sign-in and testing on existing subscriptions. Use the
+with fresh CLI sign-ins on existing subscriptions. The
 [Linux](https://github.com/sakuraiyuta/kaoiro/issues/1626) and
 [Apple silicon](https://github.com/sakuraiyuta/kaoiro/issues/1627)
-surveys to decide the boundary. The surveys can record unmeasured cases.
-Require real turns and sign-in after recreation before claiming support.
+surveys informed the boundary. On the first working Compose stack, test
+peer exchange across the two services, real turns and sign-in after
+recreation. Claim support only for tested combinations of engine,
+sign-in method and operating system.
 Publication and any specific policy exception require separate approval.
 
-## Proposed decision
+## Decision
 
 Use two Compose services on a project bridge. Require Docker Engine
 28.0.0 or later. The launcher checks the server version before setup
@@ -146,7 +148,8 @@ Do not ask for a token the user never received.
 
 The browser or OS may retain the URL. Anyone who obtains a live code
 could use it first. Keep codes and credentials out of logs. The server
-unit covers the exchange, sign-in guidance and authentication reference.
+[unit](https://github.com/sakuraiyuta/kaoiro/issues/1666) covers the
+exchange, sign-in guidance and authentication reference.
 Test simultaneous redemption by two fresh clients. Only one may obtain
 an admin session. Check replay, expiry, replacement, restart, invalid
 inputs, a live session and the default deployment with the feature off.
@@ -199,16 +202,19 @@ unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
 credentials or collect a setup token. Keep the API key alternative.
 [Anthropic's legal guidance](https://code.claude.com/docs/en/legal-and-compliance)
-distinguishes an end user's own CLI login from third-party login offerings.
+(read 2026-12-17) distinguishes personal CLI sign-in from a third party
+offering login or routing requests with users' plan credentials on
+their behalf. It prohibits both third-party practices.
 [The SDK guidance](https://code.claude.com/docs/en/agent-sdk/overview)
 requires prior approval for offering Claude.ai login or plan limits in
 a third-party product. Individual [SDK billing](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 does not settle distribution rights. The implementation assumes the
 user can run the local CLI through the SDK after direct sign-in, including
 model discovery. Preserve the CLI's built-in authentication choices.
-Before publishing, recheck the terms for the bundled SDK and separately
-installed CLI, confirm the applicable commercial terms and obtain any
-required approval. The implementation decision is not vendor approval.
+[Before publication](https://github.com/sakuraiyuta/kaoiro/issues/1636),
+recheck the SDK and CLI terms, confirm the applicable commercial terms
+and obtain any required approval. Hold publication if unresolved.
+The implementation decision is not vendor approval.
 
 ## Sandbox limits
 
