@@ -188,6 +188,43 @@ failed tool calls reported exit 1 before the script ran. Neither setting
 reached an isolated write, so this comparison cannot establish which
 protections the weaker mode retains after a successful start.
 
+## Entry through the proposed launcher URL
+
+At `9ee48edce9f0373b1f90ab0c2b8ac4851c33678c`, repeat the dashboard
+build above. Run `mix release` in the production configuration and start
+`_build/prod/rel/kaoiro_server/bin/server` with
+`RELEASE_DISTRIBUTION=none` and the default bind setting. Use generated
+test credentials and no wrapper token pair. Run the release and full
+Chrome for Testing 151.0.7922.34 in headless mode in one Linux x64
+container with only loopback networking. This tests the proposed URL
+with the release, without a launcher or Compose publication.
+
+Open the root path on numeric loopback with a valid test token, an
+unrelated random value and no value, each in a fresh browser context.
+Use the same valid URL again in another context. The two runs agreed.
+
+| Entry | Redirect | Cookie on redirect | Ticket | WebSocket | Lobby |
+| --- | --- | --- | --- | --- | --- |
+| Valid | 302 | Yes | 200 | 101 | Snapshot received |
+| Invalid | 302 | No | 401 | No attempt | Login form |
+| Missing | 302 | No | 401 | No attempt | Login form |
+| Valid again | 302 | Yes | 200 | 101 | Snapshot received |
+
+Every redirect pointed to `/index.html` without a query. A redirect
+alone does not establish authentication. The numeric host's session did
+not carry over to `localhost` on the same port (ticket 401). Opening
+a valid entry directly on that host worked. A lobby join does not
+establish the privileges of the session.
+
+In a separate persistent test profile, close Chrome after a valid entry.
+The probe searched 184 files smaller than 64 MiB. Six contained the
+reusable test value, including browser history. The final URL was also
+found in six files as a positive control. The production server log
+contained the path control marker but neither the query control marker
+nor the generated entry values. These observations do not cover other
+browsers, history sync, the operating system's URL opener or the lifetime
+of a saved entry. The disposable profiles and test values were removed.
+
 ## Limits
 
 The survey did not measure authenticated runner spawn, a peer exchange,
