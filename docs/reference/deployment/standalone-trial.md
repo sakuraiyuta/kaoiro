@@ -53,12 +53,24 @@ state. Follow [identity recovery](../../adr/0085-standalone-trial.md#credentials
 if the server detects incomplete or conflicting storage.
 
 The runner starts with `run`. It checks its private files and the writable
-mount, installs the configured engines and starts the launch shim.
+mount, installs the selected available engines and starts the launch shim.
 A failed download can be retried with the runner's `engines` command.
 Compose orders the containers. Confirm registration separately.
-The runner uses `ws://server:4000/runner`. A selected binary alone does not
-establish that its sandbox works. The default stack makes no exception to
-Docker confinement. Keep unsupported engines disabled.
+The runner uses `ws://server:4000/runner`.
+
+## Engine selection
+
+`provision` saves the requested engines in `runner.config.json`. On every
+`engines` or `run`, the trial reads that file and excludes Codex before
+installation and registration. Its command sandbox could not start under
+Docker's default restrictions. The trial keeps those restrictions and prints
+the reason on stderr when it excludes Codex. The command exits with code 78
+if it cannot parse the JSON, if `capabilities` is missing or not an array,
+or if no entries remain. Include `claude-code` to run the trial.
+
+Both deploy scripts use the resulting `runner.effective.json` in the same
+private directory. The trial replaces that file on each invocation. Edit
+only the requested selection. Restart the runner for changes to take effect.
 
 ## Network and storage
 

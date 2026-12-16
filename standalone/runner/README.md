@@ -26,9 +26,15 @@ Never share the state and cache volumes with another installation.
   pipe without a TTY. Never log either stream. The default is Claude Code.
   Setup creates missing files under `/state/home` and preserves existing
   settings. A conflicting identity requires recovery of the matching set.
-- `engines` installs the configured engines. Retry after a download failure.
+- `engines` installs the available engines you selected. Retry after a
+  download failure.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines and starts the existing runner launch script.
+
+`provision` records the requested selection. Both `engines` and `run` exclude
+Codex and explain why. Its command sandbox could not start under Docker's
+default restrictions. Include `claude-code` to run the trial.
+See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
 
 This is the provisional provisioning interface for the trial stack.
 It does not sign in to a provider or configure a sandbox.

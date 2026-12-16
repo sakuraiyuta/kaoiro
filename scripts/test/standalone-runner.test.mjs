@@ -2,7 +2,8 @@ import "./fixtures/test-isolation.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync,
+  mkdtempSync, readFileSync, readdirSync,
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,8 @@ function fixture(t) {
   const install = join(deploy, "kaoiro-runner-engines.sh");
   const calls = join(root, "calls");
   writeFileSync(install, `#!/bin/sh
-test -z "$KAOIRO_RUNNER_ENV$KAOIRO_RUNNER_CONFIG$KAOIRO_NODE" || exit 2
+test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE" || exit 2
+test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
 `, { mode: 0o755 });
@@ -155,4 +157,87 @@ test("run requires a writable mount and installs before launch", {
   run([], "", 0, mount);
   const install = "install --install-dir " + root + "\n";
   assert.equal(read(calls), install + install + "launch\n");
+});
+
+test("both deploy scripts receive only available engines", {
+  skip: process.platform !== "linux",
+}, t => {
+  const { root, config, run } = fixture(t);
+  run(["provision", "claude-code", "codex"], pair);
+  const original = read(config);
+  const requested = statSync(config).ino;
+  const expected = { ...JSON.parse(original), capabilities: ["claude-code"] };
+  const deploy = join(root, "current", "deploy");
+  const dist = join(root, "current", "dist");
+  mkdirSync(dist);
+  writeFileSync(join(dist, "kaoiro.mjs"), "");
+  for (const name of [
+    "kaoiro-runner-common.sh", "kaoiro-runner-engines.sh",
+    "kaoiro-runner-launch.sh", "verify-release.mjs",
+  ]) {
+    const source = new URL("../../runner/deploy/" + name, import.meta.url);
+    copyFileSync(source, join(deploy, name));
+  }
+  // Exercise both real deploy scripts up to their Node command boundaries.
+  writeFileSync(join(root, "node"), `#!/bin/sh
+case "$1" in
+  */state.mjs) exec "$REAL_NODE" "$@" ;;
+  */verify-release.mjs) exit 0 ;;
+esac
+case "$2" in
+  engines) cat "$KAOIRO_RUNNER_CONFIG" > "$0.install" ;;
+  runner) cat "$3" > "$0.launch" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  for (const command of ["engines", "run"]) {
+    const err = run([command], "", 0, {
+      PATH: root + ":" + process.env.PATH, REAL_NODE: process.execPath,
+      KAOIRO_TRIAL_WORKSPACE: "/dev/shm", KAOIRO_RUNNER_CONFIG: config,
+      KAOIRO_TRIAL_CODEX_KERNEL: "ignored",
+    });
+    assert.equal(err.match(/Codex is unavailable/g)?.length, 1);
+    const record = join(root, "node.install");
+    assert.deepEqual(JSON.parse(read(record)), expected);
+    unlinkSync(record);
+    assert.equal(read(config), original);
+    assert.equal(statSync(config).ino, requested);
+  }
+  assert.deepEqual(JSON.parse(read(join(root, "node.launch"))), expected);
+});
+
+test("replace stale state without writing through links", t => {
+  const { run, home, config } = fixture(t);
+  run(["provision"], pair);
+  const original = read(config);
+  const file = join(home, "runner.effective.json");
+  for (const create of [symlinkSync, linkSync, () => {
+    writeFileSync(file, '{"capabilities":["codex"]}');
+    chmodSync(file, 0o644);
+  }]) {
+    create(config, file);
+    assert.equal(run(["engines"]), "");
+    assert.equal(read(config), original);
+    assert.ok(lstatSync(file).isFile());
+    assert.equal(statSync(file).nlink, 1);
+    assert.equal(mode(file), 0o600);
+    assert.deepEqual(JSON.parse(read(file)), JSON.parse(original));
+    unlinkSync(file);
+  }
+});
+
+test("stop before acquisition on invalid or unavailable selections", t => {
+  const { run, calls, home, config } = fixture(t);
+  run(["provision", "codex"], pair);
+  assert.match(run(["engines"], "", 78), /Codex is unavailable/);
+  for (const raw of ["{}", "{", '{"capabilities":[]}', '{"capabilities":1}']) {
+    writeFileSync(config, raw);
+    run(["run"], "", 78);
+  }
+  writeFileSync(config, '{"capabilities":["claude-code"]}');
+  mkdirSync(join(home, "runner.effective.json"));
+  const before = readdirSync(home);
+  run(["engines"], "", 1);
+  assert.deepEqual(readdirSync(home), before);
+  assert.ok(!existsSync(calls));
 });

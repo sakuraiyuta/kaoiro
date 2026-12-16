@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  linkSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync,
+  linkSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
@@ -36,6 +37,44 @@ function create(path, data) {
   }
 }
 
+function readConfig() {
+  try {
+    return JSON.parse(readFileSync(configPath, "utf8"));
+  } catch {
+    refuse("cannot read runner.config.json");
+  }
+}
+
+function prepareEngines() {
+  const config = readConfig();
+  if (!Array.isArray(config?.capabilities)) {
+    refuse("set capabilities in runner.config.json");
+  }
+  const active = config.capabilities.filter(engine => engine !== "codex");
+  if (active.length !== config.capabilities.length) {
+    console.error("standalone-runner: Codex is unavailable in this trial. " +
+      "Docker's default restrictions prevent its command sandbox from " +
+      "starting. Your engine selection was kept.");
+  }
+  if (!active.length) {
+    refuse("no available engine is selected. Add claude-code to " +
+      "capabilities in runner.config.json.");
+  }
+
+  // Never write through a stale link to the requested configuration.
+  const path = join(home, "runner.effective.json");
+  const temp = path + "." + randomUUID();
+  config.capabilities = active;
+  const data = JSON.stringify(config) + "\n";
+  writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
+  try {
+    renameSync(temp, path);
+  } catch (error) {
+    unlinkSync(temp);
+    throw error;
+  }
+}
+
 if (!owned(home, true)) mkdirSync(home, { mode: 0o700 });
 const env = owned(envPath) ? readFileSync(envPath, "utf8") : undefined;
 const configured = owned(configPath);
@@ -52,15 +91,7 @@ if (command === "provision") {
   const [, host, token] = pair;
   const assignment = "KAOIRO_RUNNER_TOKEN=" + token + "\n";
   if (env !== undefined && env !== assignment) refuse("runner token mismatch");
-  if (configured) {
-    let config;
-    try {
-      config = JSON.parse(readFileSync(configPath, "utf8"));
-    } catch {
-      refuse("cannot read runner.config.json");
-    }
-    if (config?.host_id !== host) refuse("host ID mismatch");
-  }
+  if (configured && readConfig()?.host_id !== host) refuse("host ID mismatch");
 
   const capabilities = engines.length ? engines : ["claude-code"];
   if (!capabilities.every(e => e === "claude-code" || e === "codex")) {
@@ -78,4 +109,6 @@ if (command === "provision") {
   }
 } else if (!configured || env === undefined) {
   refuse("configuration missing, run provision first");
+} else {
+  prepareEngines();
 }

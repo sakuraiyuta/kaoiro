@@ -23,6 +23,7 @@ case "$1" in
 esac
 
 node "$(dirname "$0")/state.mjs" "$1"
+export KAOIRO_RUNNER_CONFIG="$HOME/runner.effective.json"
 if [ "$1" = run ]; then
   workspace=${KAOIRO_TRIAL_WORKSPACE:-/workspace}
   if [ ! -d "$workspace" ] || [ ! -w "$workspace" ] ||
