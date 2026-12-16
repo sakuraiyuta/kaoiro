@@ -1,8 +1,8 @@
 ---
 title: Apple silicon trial environment on 2026-12-16
 description: >-
-  Measure non-root sharing and offline arm64 CLI startup on OrbStack.
-  Docker Desktop remains the target for the first Mac release.
+  Measure non-root sharing and offline arm64 CLI behavior on Docker
+  Desktop and compare with an earlier OrbStack run.
 status: recorded
 last_updated: 2026-12-16
 related: [deployment]
@@ -12,10 +12,10 @@ related: [deployment]
 
 [Issue #1627](https://github.com/sakuraiyuta/kaoiro/issues/1627)
 informs the [standalone design](https://github.com/sakuraiyuta/kaoiro/issues/1628).
-The active Docker endpoint belongs to OrbStack. Results from this
-endpoint do not establish Docker Desktop compatibility.
+Docker Desktop is the first Mac target. The two runtimes have different
+Unix sockets and were measured separately.
 
-## Runtime identification
+## Initial runtime identification
 
 | Probe | Observed |
 | --- | --- |
@@ -104,8 +104,83 @@ or identify the exact policy responsible. No confinement was relaxed.
 All test containers and staged files were removed. No engine credentials,
 model calls, existing container changes or application installs were used.
 
+## Docker Desktop on Apple silicon
+
+The Mac ran macOS 26.5.2 arm64 with Docker Desktop 4.103.0 (249122).
+The default socket still belonged to OrbStack. Each run selected the
+Desktop Unix socket explicitly and checked the server's operating
+system and architecture before use. The Docker client and Engine both
+reported 29.10.2, API 1.57. The Linux VM reported
+`7.0.14-linuxkit`, aarch64.
+
+Use `node:24.22.2-bookworm-slim` for linux/arm64, image digest
+`sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9`.
+Node reported v24.22.2. Run as the host's non-root UID and GID with
+a read-only root, one CPU and no network. Bind only test material from
+a private directory. The CLI tests used a read-only bind and fresh
+temporary filesystems for the workspace and home. The container
+received no engine credentials, host settings or Docker socket.
+No host or Docker security setting was changed.
+
+### Shared directory
+
+Repeat the Linux payload above with the same restrictions as the
+OrbStack sharing test. The input and output were both 0600 with the
+expected UID and GID on each side. The Mac read the exact output.
+Mounting the directory read-only produced a read-only filesystem error
+(exit 2). With a writable mount and wrong input it exited 19.
+Neither negative control left an output.
+
+### Codex
+
+Verify both arm64 packages against the lockfile at
+`f2b1764089f3e96485fd16ee67235d61b3e14428`.
+Codex reported 0.177.4 with the same executable digest as above and
+its own bubblewrap helper. Claude Code reported 2.1.347 from the
+glibc SDK 0.3.347 package, executable SHA-256
+`de4bc35db98b4fe09ebfb22ef405aa2f713b6fb51789540b82af90d765c34874`.
+
+Repeat the Codex workspace-write check above. Both the default
+security profiles and the additional drop-all/no-new-privileges
+case allowed direct writes to both directories. Both sandbox runs
+failed with a namespace permission error before shell entry (exit 1).
+Neither wrote the test files. Seccomp mode was 2 and effective
+capabilities were zero. The no-new-privileges bit was 0 and 1
+respectively. Running the payload directly as a negative control
+reached the shell and triggered the outside-write check (exit 42).
+
+### Claude Code CLI
+
+With `sandbox.enabled` and `sandbox.failIfUnavailable` true, the base
+image lacked bubblewrap and socat. The CLI refused startup (exit 1).
+Supply Debian bookworm arm64 bubblewrap 0.8.0-2+deb12u1, socat
+1.7.4.4-2, ripgrep 13.0.0-4+b2 and required libraries on the read-only
+test mount. Verify package hashes against the signed Debian index.
+Running helpers from the temporary filesystem failed with permission
+denied. The read-only bind supported execution. The noninteractive
+`/sandbox` command then returned 0 but reported itself unavailable.
+
+Use the unmodified CLI in print mode with a local loopback Messages
+fixture in the same offline container. The fixture returned one Bash
+tool request, observed its result and ended the turn. No external model
+was contacted. A compound command required interactive approval, so
+the measured runs allowed the exact invocation of one fixed shell
+script. It emitted a start marker, then wrote inside the workspace and
+to a writable sibling. Direct writes succeeded in each fresh container.
+
+| CLI sandbox | Weaker nested mode | Tool result | Marker | Writes |
+| --- | --- | --- | --- | --- |
+| Required | Off | Namespace creation refused, exit 1 | Absent | Neither |
+| Required | On | Namespace creation refused, exit 1 | Absent | Neither |
+| Off, control | Off | Success | Present | Both |
+
+The CLI exited 0 in all three cases. The tool result and the files
+distinguished the failures. Neither engine reached an isolated write.
+This cannot identify which policy blocked namespace creation or show
+what isolation the weaker mode would retain. The CLI probe does not
+establish the behavior of the kaoiro wrapper.
+
 ## Remaining checks
 
-Docker Desktop still needs its own run. The Claude Code version probe
-does not test its sandbox. Both wrappers, login persistence, agent
+Real wrapper turns, login and persistence after recreation, agent
 exchange and downloaded launcher interaction remain unmeasured here.
