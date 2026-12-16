@@ -17,10 +17,11 @@ proposed a narrower purpose. One person would try kaoiro
 on macOS arm64 or Linux x64 using a fresh installation and one folder.
 Host-native tools and regular deployments remain outside this edition.
 
-This proposal awaits the remaining survey results, the decision on any
-distribution exception (OQ2), consent to shared state and network reach
-(OQ3), resolution of the sign-in terms and review of the changes.
-No distribution exception or image publication is approved.
+The operator chose the scope of the optional Mac policy (OQ2) and
+accepted the shared-state and network risks (OQ3) for this design.
+The proposal still awaits the remaining survey results, resolution of
+the sign-in terms and review. No specific policy is cleared for
+distribution. Image publication requires separate approval.
 
 ## Proposed decision
 
@@ -42,7 +43,8 @@ as the Compose publication.
 
 Both run as non-root with no added capabilities, Docker socket, privileged
 mode, host networking or host PID namespace. Start with Docker's normal
-seccomp and AppArmor restrictions. No relaxation is approved. Operator
+seccomp and AppArmor restrictions. The only proposed exception is the
+optional runner policy under [Sandbox limits](#sandbox-limits). Operator
 access permits commands in the runner container and writes to shared files.
 The host user, Docker administrator, local launcher and browser are trusted.
 Do not use this edition on an untrusted shared host.
@@ -122,7 +124,9 @@ name to browser origins or disable checks. The bridge carries plaintext.
 
 ## Consequences and open decisions
 
-OQ3 proposal A needs operator consent. All engines run as one user and may
+The [operator accepted OQ3a and OQ3b](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7768300935)
+(Q340 and Q341) for a trusted single-user trial.
+All engines run as one user and may
 read or alter each other's credential files and runner state, including
 the runner token. A peer may impersonate the runner or another wrapper,
 read conversations or alter configuration, shell input and cached engines.
@@ -134,8 +138,7 @@ services, even with a loopback publication.
 Explain the full shared-state and network risks in the guide and obtain
 the user's consent before the first sign-in and when running setup again
 over existing state. Ordinary starts do not repeat the wizard.
-If any risk is rejected, estimate separate identities and volumes or
-egress restrictions and revisit the design before approval.
+Stop setup if the user declines either risk.
 
 Use the existing installer, launch shim and engine acquisition without
 systemd. Ship no engine binaries. Keep API keys private (0600) and pass
@@ -159,19 +162,34 @@ publication and resolve any required vendor approval before offering it.
 Under the
 [operator decision](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7767316565)
 (Q338), the first trial can ship without Codex. Keep it disabled with
-an explanation wherever the two protections cannot coexist. With no
-approved distribution exception this leaves only Claude Code in scope
-on both measured systems. Q336 and Q337 authorized offline comparisons
+an explanation wherever the two protections cannot coexist. With Docker
+defaults this leaves only Claude Code in scope on both measured systems.
+Q336 and Q337 authorized offline comparisons
 on Apple silicon only. Do not silently disable a protection, offer an
 unsandboxed fallback or display a restriction that is not enforced.
+
+[Q339 option B](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7768450518)
+includes an explicit opt-in for verified Docker Desktop versions on
+Apple silicon in the first trial design. Explain before consent that
+the extra system calls become available to every process in the shared
+runner, including Claude Code. Leave server and host policy unchanged.
+Keep engine protections and approval prompts. If declined, unsupported
+or unverified, retain Docker defaults and explain why Codex is disabled.
+
+Before offering the option, justify each exception and obtain independent
+permission review under [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
+Pin the policy and tested versions. Verify that the command actually
+runs, a workspace write succeeds, a writable sibling stays protected
+and an unrelated operation denied by Docker remains denied. Maintain
+the profile against upstream changes and revalidate before enabling it
+on a changed version. The experiment below is evidence for review only.
 
 The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
 found Codex 0.177.4 failed under defaults. Allowing seven more calls for
 namespace and mount setup worked only with AppArmor unconfined on that
 host. This conflicts with
 [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
-Keep the sandbox work separate. Do not disable an entire profile.
-Consider only measured, individually justified exceptions for OQ2.
+Keep Linux on the default policy. Do not disable an entire profile.
 
 The [Linux wrapper](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7766980702)
 could not start the Codex shell under the standard test profile.
@@ -201,6 +219,8 @@ engines based on a Codex result.
 One container would put server secrets in the agents' trust domain and
 need process supervision. A Docker socket would grant host control.
 Disabling either entire confinement profile fails the required boundary.
+Docker defaults alone avoid granting the runner additional system calls.
+They allow writes to other writable runner state, as the sibling control
+illustrates, and cannot request approval for individual agent actions.
 Separate engine users and volumes could narrow credential sharing at the
-cost of provisioning and coordinating several identities. Revisit that
-alternative if the operator declines the shared-user risk.
+cost of provisioning and coordinating several identities.
