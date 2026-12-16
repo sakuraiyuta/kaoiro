@@ -1286,7 +1286,9 @@ export async function runCodexCli(
     },
     toolDescriptors: [
       ...interAgent.descriptors(),
-      askUserQuestionDescriptor((questions) => questionBroker!.decide(questions)),
+      askUserQuestionDescriptor((questions, signal) =>
+        questionBroker!.decide(questions, signal),
+      ),
       // The reservation carries its owner turn so it cannot ride a later
       // turn's end. See ADR-0043 for engine-specific approval policy.
       operatorApprovalGated(

@@ -384,6 +384,55 @@ it.each(["app-server"] as const)("%s ToolHost guidance preserves ticket basis an
   } finally { await f.close(); }
 });
 
+it("retires an interrupted question before the next turn", async () => {
+  const f = await cliAppFixture();
+  const ask = () => f.tool("ask_user_question", { questions: [{
+    question: "Choose", header: "Choice", multiSelect: false,
+    options: [{ label: "A", description: "A" },
+      { label: "B", description: "B" }],
+  }] });
+  const pending = () => (f.envelopes("state_change").at(-1)?.ext as
+    { pending_question?: { request_id: string } })?.pending_question;
+  const answer = (id: string, choice: string) =>
+    f.wire.push("question_response", {
+      request_id: id, answers: { Choose: choice },
+    });
+  try {
+    await f.inbound(1, "first");
+    await vi.waitFor(() => expect(f.turns()).toHaveLength(1));
+    const first = ask();
+    void first.catch(() => {});
+    await vi.waitFor(() => expect(pending()?.request_id).toBeTruthy());
+    const oldId = pending()!.request_id;
+    f.wire.push("interrupt", {});
+    await vi.waitFor(() => expect(f.interrupts()).toHaveLength(1));
+    f.terminal("interrupted");
+    await vi.waitFor(() => expect(f.envelopes("state_change").at(-1))
+      .toMatchObject({ state: "waiting_input" }));
+    expect(pending()).toBeUndefined();
+
+    await f.inbound(2, "second");
+    await vi.waitFor(() => expect(f.turns()).toHaveLength(2));
+    const second = ask();
+    void second.catch(() => {});
+    await vi.waitFor(() => expect(pending()?.request_id).toBeTruthy());
+    const newId = pending()!.request_id;
+    expect(newId).not.toBe(oldId);
+    answer(oldId, "A");
+    await f.drain();
+    expect(pending()?.request_id).toBe(newId);
+    answer(newId, "B");
+    expect(JSON.parse((await second).result.content[0].text)).toEqual({
+      cancelled: false, answers: { Choose: "B" },
+    });
+    f.terminal();
+    await vi.waitFor(() => expect(f.envelopes("result")).toHaveLength(2));
+    await f.drain();
+    expect(pending()).toBeUndefined();
+    expect(f.turns()).toHaveLength(2);
+  } finally { await f.close(); }
+});
+
 describe("delivery stages when turn/start may or may not have been delivered", () => {
   const stages = (reports: Array<Record<string, unknown>>) => reports.map(report => report.stage).filter(stage => stage !== "queued");
   const peerErrorCodes = (f: Awaited<ReturnType<typeof cliAppFixture>>) =>
