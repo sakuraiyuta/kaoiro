@@ -827,11 +827,17 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
         refute_received {:asked, _}
       end
 
+      # Each call takes its own message, so none is left for the next check.
+      admitted? = fn value, times ->
+        result = PermissionRecovery.admitted?(1_000, answer.(value), clock.(times))
+        assert_received {:asked, timeout}
+        {result, timeout}
+      end
+
       for {now, timeout} <- [{900, 100}, {0, 1_000}, {-1, 1_000}, {-4_000, 1_000}] do
-        assert PermissionRecovery.admitted?(1_000, answer.(true), clock.([now, 999]))
-        assert_received {:asked, ^timeout}
-        refute PermissionRecovery.admitted?(1_000, answer.(true), clock.([now, 1_000]))
-        refute PermissionRecovery.admitted?(1_000, answer.(false), clock.([now, now]))
+        assert admitted?.(true, [now, 999]) == {true, timeout}
+        assert admitted?.(true, [now, 1_000]) == {false, timeout}
+        assert admitted?.(false, [now, now]) == {false, timeout}
       end
 
       assert PermissionRecovery.deadline(fn -> 7 end) == 5_007
