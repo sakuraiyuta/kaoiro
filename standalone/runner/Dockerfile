@@ -1,0 +1,16 @@
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates git && rm -rf /var/lib/apt/lists/*
+
+RUN --mount=from=deploy,target=/deploy \
+    --mount=from=bundle,target=/bundle \
+    set -eu; \
+    id=$(TAR_OPTIONS=--no-same-owner /deploy/kaoiro-runner-install.sh \
+      /bundle/*.tar.gz --install-dir /opt/kaoiro); \
+    /deploy/kaoiro-runner-switch.sh "$id" --install-dir /opt/kaoiro; \
+    mkdir -m 1777 /state /opt/kaoiro/engines
+
+COPY state.mjs standalone-runner /opt/kaoiro/bin/
+USER node
+ENTRYPOINT ["/opt/kaoiro/bin/standalone-runner"]
+CMD ["run"]
