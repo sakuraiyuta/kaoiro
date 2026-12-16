@@ -122,10 +122,12 @@ and directly before the revision is allocated, the server confirms that the
 same report still stands on the same live connection. The request is refused
 with `permission_not_ready`, and nothing is saved, relayed or audited, if
 
-- the listing ended in the meantime for any reason, also if an identical report
-  followed;
-- the server could not confirm it within one second;
-- more than five seconds passed since its first checks.
+- the report stopped standing in the meantime for any of the reasons given there,
+  also if an identical report followed. What the operator's list shows plays no
+  part;
+- the server could not confirm it within one second, or within the rest of the
+  five seconds if that is shorter;
+- five seconds or more have passed since its first checks.
 
 The five seconds limit the admission only. They do not promise an answer in that
 time: if an enclosing call times out first, the reply is `persistence_failed`,

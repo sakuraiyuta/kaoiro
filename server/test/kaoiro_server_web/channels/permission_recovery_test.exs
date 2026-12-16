@@ -218,6 +218,18 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
     {worker, ref}
   end
 
+  # The refusal leaves no trace in any store, on the wire or in the audit.
+  defp assert_refused_at_release(id, worker, ref) do
+    @endpoint.subscribe("wrapper:" <> id)
+    before = {saved(id), AgentStates.get_envelope(id)}
+    send(worker, :release)
+    assert_reply ref, :error, %{reason: "permission_not_ready"}
+    assert {saved(id), AgentStates.get_envelope(id)} == before
+    assert {_, 0} = elem(before, 0)
+    refute_receive %{event: "set_permission"}, 20
+    assert audited(id) == []
+  end
+
   defp overlay_pending(id) do
     pending =
       "codex"
@@ -358,8 +370,18 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
       requests = [
         %{"kind" => "permission"},
         %{"kind" => "question"},
-        @cases |> Enum.map(& &1["row"]) |> Enum.max_by(&byte_size(Jason.encode!(&1)))
+        for(
+          %{"ext" => ext} <- @cases,
+          record = PermissionRecovery.from_report(ext),
+          do: PermissionRecovery.row(record)
+        )
+        |> Enum.max_by(&byte_size(Jason.encode!(&1)))
       ]
+
+      assert %{
+               "switch_axes" => %{"sandbox" => _, "network_access" => _, "approval" => _},
+               "gate" => %{"reason" => _, "revision" => _, "step" => _}
+             } = List.last(requests)
 
       agents = for i <- 1..1000, do: String.pad_leading(Integer.to_string(i), 256, "x")
 
@@ -431,11 +453,11 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
               {"sandbox", "workspace-write", sandbox},
               {"network_access", true, network}
             ],
-            gap? <- [false, true] do
-          agent = "#{id}-#{name}-#{axis}-#{gap?}"
+            rejection <- [nil | @rejections] do
+          agent = "#{id}-#{name}-#{axis}-#{rejection}"
           channel = wrapper(agent, unquote(engine))
           report(channel, agent, blocked(unquote(engine), axes))
-          if gap?, do: reject(channel, agent)
+          if rejection, do: send_ok(channel, envelope(agent, rejection, %{}))
           ref = request(operator, agent, %{axis => value})
 
           if expected == :ok,
@@ -521,22 +543,29 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
           report(channel, agent, blocked(unquote(engine)))
           unless position == :first, do: reject(channel, agent)
 
-          ref =
-            if position == :waiting do
-              {worker, ref} = waiting_request(agent, operator)
-              reject(channel, agent, ext)
+          # Refused early without a record, or at the end of the wait.
+          {worker, ref} =
+            if position == :waiting,
+              do: waiting_request(agent, operator),
+              else: {nil, nil}
+
+          reject(channel, agent, ext)
+
+          cond do
+            worker && allowed? ->
               send(worker, :release)
-              ref
-            else
-              reject(channel, agent, ext)
-              request(operator, agent)
-            end
+              assert_reply ref, :ok, %{"revision" => 1}
 
-          if allowed?,
-            do: assert_reply(ref, :ok, %{"revision" => 1}),
-            else: assert_reply(ref, :error, %{reason: "permission_not_ready"})
+            worker ->
+              assert_refused_at_release(agent, worker, ref)
 
-          unless allowed?, do: assert({_, 0} = saved(agent))
+            allowed? ->
+              assert_reply request(operator, agent), :ok, %{"revision" => 1}
+
+            true ->
+              assert_reply request(operator, agent), :error, %{reason: "permission_not_ready"}
+              assert {_, 0} = saved(agent)
+          end
 
           refute Map.has_key?(
                    AgentStates.get_envelope(agent)["ext"],
@@ -620,14 +649,7 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
           step(step, channel, id, unquote(engine))
         end)
 
-        @endpoint.subscribe("wrapper:" <> id)
-        before = {saved(id), AgentStates.get_envelope(id)}
-        send(worker, :release)
-        assert_reply ref, :error, %{reason: "permission_not_ready"}
-        assert {saved(id), AgentStates.get_envelope(id)} == before
-        assert {_, 0} = elem(before, 0)
-        refute_receive %{event: "set_permission"}, 20
-        assert audited(id) == []
+        assert_refused_at_release(id, worker, ref)
       end
     end
 
@@ -805,7 +827,7 @@ defmodule KaoiroServerWeb.PermissionRecoveryTest do
         refute_received {:asked, _}
       end
 
-      for {now, timeout} <- [{900, 100}, {0, 1_000}] do
+      for {now, timeout} <- [{900, 100}, {0, 1_000}, {-1, 1_000}, {-4_000, 1_000}] do
         assert PermissionRecovery.admitted?(1_000, answer.(true), clock.([now, 999]))
         assert_received {:asked, ^timeout}
         refute PermissionRecovery.admitted?(1_000, answer.(true), clock.([now, 1_000]))
