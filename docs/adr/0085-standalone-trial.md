@@ -12,12 +12,15 @@ related_adrs: [11, 13, 18, 23, 24, 75]
 
 [ADR-0018](0018-runner-distribution.md) rejected containers for a runner
 that needed the host's credentials, processes and working directories.
-[issue #1628](https://github.com/sakuraiyuta/kaoiro/issues/1628) proposed a narrower purpose. One person would try kaoiro
+[Issue #1628](https://github.com/sakuraiyuta/kaoiro/issues/1628)
+proposed a narrower purpose. One person would try kaoiro
 on macOS arm64 or Linux x64 using a fresh installation and one folder.
 Host-native tools and regular deployments remain outside this edition.
 
-This proposal awaits both platform surveys, OQ2, OQ3 and independent review.
-It records no permission to relax confinement or publish an image.
+This proposal awaits the remaining survey results, the decision on any
+distribution exception (OQ2), consent to shared state and network reach
+(OQ3), and review of the changes. No distribution exception or image
+publication is approved.
 
 ## Proposed decision
 
@@ -33,6 +36,9 @@ server bridge interface. Disable automatic Erlang distribution in the
 trial server with [`RELEASE_DISTRIBUTION=none`](https://hexdocs.pm/mix/Mix.Tasks.Release.html).
 An image-baked cookie cannot protect the server's private state.
 Recovery procedures using release RPC do not apply to this edition.
+Before distribution, verify the bound addresses and ports in both
+containers and on the host. Check the actual listening sockets as well
+as the Compose publication.
 
 Both run as non-root with no added capabilities, Docker socket, privileged
 mode, host networking or host PID namespace. Start with Docker's normal
@@ -60,7 +66,9 @@ store path mapping
 from the regular Compose deployment. Keep server state out of every runner
 and wizard mount. Recreating containers or deleting the engine cache must
 preserve credentials and stores. Confirm removal by resource name and retain
-the workspace and unrelated resources.
+the workspace and unrelated resources. Replacing the image does not
+reverse a data migration. Do not promise that an older image can open
+state written by a newer one.
 
 ## Credentials and startup
 
@@ -71,8 +79,11 @@ the workspace and unrelated resources.
    server-only storage. Reuse it across starts. Refuse partial state or
    mismatches. Resume an interrupted initial transfer from the intact
    server set. For conflicting existing state, stop and require recovery
-   of the matching set from a backup or explicit setup in a separate
-   empty installation. Never silently rotate keys. Feed the server process
+   of the matching set from the user's own backup. If none exists, the
+   user can preserve the old state offline and start fresh with empty
+   storage. This does not recover the previous data. The trial provides
+   neither automatic backups nor concurrent installations. Never silently
+   rotate keys. Feed the server process
    `SECRET_KEY_BASE`, `KAOIRO_CLIENT_TOKENS` (admin) and
    `KAOIRO_RUNNER_TOKENS` (host ID pair) from that storage at runtime.
 2. The launcher transfers only host ID and runner token from the server to
@@ -120,7 +131,8 @@ added later are exposed to changes left behind by earlier agents. Warn
 before reusing state. For a clean start, set up a fresh installation with
 an empty workspace. Agents may reach
 the internet, the LAN and host services, even with a loopback publication.
-Disclose these risks before sign-in in the wizard and in the guide.
+Explain the full shared-state and network risks in the guide and obtain
+the user's consent in the wizard before sign-in or reuse of stored state.
 If any risk is rejected, estimate separate identities and volumes or
 egress restrictions and revisit the design before approval.
 
@@ -143,15 +155,33 @@ publication and resolve any required vendor approval before offering it.
 
 ## Sandbox limits
 
+Codex is optional in the first trial. Where Docker confinement and the
+Codex sandbox cannot both be maintained, keep Codex unavailable and tell
+the user why. Do not silently disable a protection, offer an unsandboxed
+fallback or display a restriction that is not enforced. The
+[operator decision](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7767316565)
+allows two offline comparisons only. Neither changes the trial defaults.
+
 The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
 found Codex 0.177.4 failed under defaults. Allowing seven more calls for
 namespace and mount setup worked only with AppArmor unconfined on that
-host. This conflicts with [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631). Keep it separate. No whole-profile
-disablement or automatic fallback. OQ2 must choose after real wrapper tests
-on both platforms. Consider only measured, individually justified exceptions
-or a narrow host profile requiring administrator setup. With defaults kept,
-an unsupported engine stays unavailable with a reason unless the user
-explicitly selects an approved alternative. Report actual enforcement.
+host. This conflicts with
+[issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
+Keep the sandbox work separate. Do not disable an entire profile.
+Consider only measured, individually justified exceptions for OQ2.
+
+With the real wrappers and offline provider responses, the defaults
+prevented the Codex shell from starting on both
+[Linux](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7766980702)
+and [Docker Desktop on Apple silicon](https://github.com/sakuraiyuta/kaoiro/blob/aeffcf8aca78cc5705d8ad4070d50481a1595d82/docs/evidence/deployment/standalone-macos-2026-12-16.md#codex-with-a-narrower-container-policy).
+The Desktop comparison retained the workspace write boundary with
+five extra calls allowed. Removing any one stopped the script. Without
+the inner sandbox, the script wrote both inside and outside the workspace
+in container memory. These results do not establish a portable policy
+or justify changing the shared runner's confinement. Check the command
+and the writes directly. A successful final response alone did not
+distinguish a blocked shell.
+
 Claude Code's wrapper ignores the Codex sandbox field and reports
 permission mode. It promises no independent OS sandbox. A relaxation for
 Codex would affect Claude Code too. Test any separate Claude CLI sandbox
