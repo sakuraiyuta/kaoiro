@@ -274,12 +274,43 @@ describe("release tag real entry", () => {
     }
     return planned;
   }
-  function tarball(source: string) {
+  function tarball(
+    source: string, args: string[], cpu = "aarch64",
+  ) {
     const bin = join(dir, "fake-bin"); mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
-    return spawnSync("bash", [join(source, "scripts/build-runner-tarball.sh"), "--require-tagged"],
+    writeFileSync(join(bin, "uname"), `#!/bin/sh
+case "$1" in
+  -s) echo Linux ;;
+  -m) echo ${cpu} ;;
+  *) exit 64 ;;
+esac
+`, { mode: 0o755 });
+    const script = join(source, "scripts/build-runner-tarball.sh");
+    return spawnSync("bash", [script, ...args],
       { cwd: source, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir } });
   }
+  it.each([
+    [],
+    ["--target", "linux-arm64"],
+    ["--target", "linux-riscv64"],
+    ["--image-linux-arm64", "--target", "linux-x64"],
+    ["--target", "darwin-arm64", "--image-linux-arm64"],
+  ])("rejects unsupported or conflicting Linux arm64 options %#", (...args) => {
+    const result = tarball(project(), args);
+    expect(result.status, result.stderr).toBe(64);
+    expect(result.stdout).not.toContain("building TypeScript");
+  });
+  it.each<[string, string[], string]>([
+    ["x86_64", [], "linux-x64"],
+    ["aarch64", ["--target", "darwin-arm64"], "darwin-arm64"],
+    ["x86_64", ["--image-linux-arm64"], "linux-arm64"],
+    ["aarch64", ["--image-linux-arm64"], "linux-arm64"],
+  ])("selects the build target on %s with %j", (cpu, args, target) => {
+    const result = tarball(project(), args, cpu);
+    expect(result.status, result.stderr).toBe(97);
+    expect(result.stdout).toContain(`build-runner-tarball: target=${target}\n`);
+  });
   const build = (source: string) => spawnSync(process.execPath, [join(source, "scripts/with-build-identity.mjs"), "--require-tagged", "--",
     process.execPath, "-e", "process.stdout.write(process.env.KAOIRO_BUILD_IDENTITY_JSON)"], { cwd: source, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir } });
 
@@ -305,19 +336,24 @@ describe("release tag real entry", () => {
     expect(result.status).toBe(78);
     expect(result.stderr).toContain("production identity refused: version tag must be annotated");
   });
-  it("the tarball builder passes its tagged gate for a release tag", () => {
+  const tagged = [
+    ["--target", "linux-x64", "--require-tagged"],
+    ["--image-linux-arm64", "--require-tagged"],
+  ];
+  it.each(tagged)("accepts a release tag for %s", (...args) => {
     const source = project();
     releaseWithHelper(source);
-    const result = tarball(source);
+    const result = tarball(source, args);
     expect(result.stdout).toContain("build-runner-tarball: building TypeScript");
     expect(result.status).toBe(97);
   });
-  it("the tarball builder refuses a lightweight calver tag before building", () => {
+  it.each(tagged)("refuses a lightweight tag for %s", (...args) => {
     const source = project();
     git(["tag", "v2026.10.22.1"], source);
     git(["push", "-q", "origin", "--tags"], source);
-    const result = tarball(source);
+    const result = tarball(source, args);
     expect(result.status).toBe(78);
+    expect(result.stderr).toContain("version tag must be annotated");
     expect(result.stdout).not.toContain("building TypeScript");
   });
 });

@@ -5,7 +5,7 @@ import { engineBinaryPath } from "../runner/dist/engines.js";
 
 const [input, target, root = input] = process.argv.slice(2);
 const [platform, arch] = (target ?? "").split("-");
-if (!root || !["linux-x64", "darwin-arm64"].includes(target)) {
+if (!root || !["linux-x64", "linux-arm64", "darwin-arm64"].includes(target)) {
   throw new Error("unsupported Codex target");
 }
 const artifacts = await import(

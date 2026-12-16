@@ -48,6 +48,7 @@ const OLD_CODEX_ENTRY = "node_modules/@kaoiro/codex/dist/cli.js";
 
 const imageVariants = {
   "linux-x64": ["linux-x64", "linuxmusl-x64"],
+  "linux-arm64": ["linux-arm64", "linuxmusl-arm64"],
   "darwin-arm64": ["darwin-arm64"],
 };
 

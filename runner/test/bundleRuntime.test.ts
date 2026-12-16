@@ -76,8 +76,8 @@ try {
 
 it("renders the same image, PDF and Office fixtures in the bundle", async () => {
   const target = `${process.platform}-${process.arch}`;
-  const variant = target === "linux-x64" && hostLibc() === "musl"
-    ? "linuxmusl-x64" : target;
+  const variant = process.platform === "linux" && hostLibc() === "musl"
+    ? `linuxmusl-${process.arch}` : target;
   const modules = fileURLToPath(
     new URL("../../node_modules/.pnpm", import.meta.url),
   );

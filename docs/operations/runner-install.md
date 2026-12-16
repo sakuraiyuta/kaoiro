@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-16
 related: [deployment]
 ---
 
@@ -504,9 +504,18 @@ Bootstrap and switch silently ignore any legacy `release-authority.json`
 descriptor. Ordinary artifact, identity and native-state
 checks still apply; see [legacy descriptor handling](build-identity-and-release-tags.md#deployment-completion-and-legacy-descriptors).
 
-Targets are `darwin-arm64` / `linux-x64` (the 2 architectures with actual
-demand). On other hosts (Intel mac, arm64 Linux), omitting an explicit
-`--target` produces an error. The output destination defaults to
+Distribution builds accept `--target darwin-arm64` or `--target linux-x64`.
+The default selects the host only on those two platforms.
+
+For a Linux arm64 container image, run
+`./scripts/build-runner-tarball.sh --image-linux-arm64` even on arm64 Linux.
+The option also accepts `--require-tagged` and `--out`. Combining it with
+`--target`, using `--target linux-arm64`, or relying on the default on
+arm64 Linux exits 64. Use a fresh install root with
+[matching tools](../reference/deployment/runner-artifacts.md#bundle-targets).
+This archive is for image builds only. Releases still publish two targets.
+
+The output destination defaults to
 `dist-tarball/kaoiro-runner-<rev>-<os>-<arch>.tar.gz` (gitignored). When a
 relative path is passed to `--out`, it is resolved **relative to the repository
 root**.
@@ -515,12 +524,12 @@ Cross-generation is performed by injecting pnpm's `supportedArchitectures` into
 `pnpm-workspace.yaml` only during the build, restoring it on exit (including on
 interruption). Because this injection modifies tracked files, **two builds
 cannot run concurrently**. Exclusive lock is enforced via `.tarball-build.lock`,
-exiting with 75 if it cannot be acquired, so **run the 2 architectures
-sequentially** (if a lock remains after abnormal termination, delete the
+exiting with 75 if it cannot be acquired, so **run builds sequentially**
+(if a lock remains after abnormal termination, delete the
 directory).
 
-The Linux archive includes both glibc and musl image libraries. Linux
-musl and macOS arm64 are built but runtime unverified.
+Linux archives include both glibc and musl image libraries. Native runtime
+verification remains open for Linux arm64, Linux musl and macOS arm64.
 
 ### Installation on the target host
 

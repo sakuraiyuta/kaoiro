@@ -78,9 +78,37 @@ it("installs the bundled archive and rolls back to an unchanged legacy tree", ()
 });
 
 const variants = process.platform === "darwin"
-  ? ["darwin-arm64"] : ["linux-x64", "linuxmusl-x64"];
+  ? ["darwin-arm64"] : [`linux-${process.arch}`, `linuxmusl-${process.arch}`];
 const libvips = process.platform === "darwin"
   ? "libvips-cpp.8.18.3.dylib" : "libvips-cpp.so.8.18.3";
+
+it("requires both Linux arm64 variants even when cross-building", async () => {
+  const target = "linux-arm64";
+  const candidate = writeBundleTree(join(root, "image"), bundled, target);
+  const verifier = new URL("../deploy/verify-release.mjs", import.meta.url);
+  const { verifyRelease, nativeImagePackages } = await import(verifier.href);
+  const packages = [
+    "sharp-linux-arm64", "sharp-libvips-linux-arm64",
+    "sharp-linuxmusl-arm64", "sharp-libvips-linuxmusl-arm64",
+  ];
+  expect(nativeImagePackages(target)).toEqual(packages);
+  const verify = () => verifyRelease(candidate, {
+    requireManifest: true, hash: true, target,
+  });
+  for (const name of packages) {
+    const dir = `node_modules/@img/${name}/lib/`;
+    const path = join(candidate, dir, name.startsWith("sharp-libvips")
+      ? "libvips-cpp.so.8.18.3" : `${name}-0.35.2.node`);
+    const bytes = readFileSync(path);
+    expect(verify().layout).toBe("bundle");
+    rmSync(path);
+    writeBundleManifest(candidate);
+    expect(verify).toThrow(`native entry in MANIFEST.json under ${dir}`);
+    writeFileSync(path, bytes);
+    writeBundleManifest(candidate);
+  }
+});
+
 const omissions: Array<[string, string, boolean]> = [
   ["entry omitted from the tree", "dist/kaoiro.mjs", false],
   ["entry and its record omitted", "dist/kaoiro.mjs", true],

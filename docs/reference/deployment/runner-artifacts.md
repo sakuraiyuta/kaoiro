@@ -2,7 +2,7 @@
 title: Runner artifacts
 description: The release-profile install-root layout and the activation contract governing what may become `current`.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-16
 related: [deployment]
 ---
 
@@ -42,6 +42,22 @@ lock. Install and update have separate locks, and update calls install; a glob
 spanning both once let a **nested install delete an update's in-use build
 directory** (`--from-repo` failed entirely; issue #219 review round 2). Lock
 directories use the `.lock.*` prefix and match neither glob.
+
+## Bundle targets
+
+The [builder](../../operations/runner-install.md#creating-distribution-tarballs)
+passes the selected target to the verifier. For Linux x64 and Linux arm64
+the manifest must include a `sharp` addon and a libvips library for each
+of glibc and musl. Darwin arm64 requires one pair. The builder records
+the version and SHA-256 of the target Codex executable in
+`dist/codex-native.json`. Acquisition checks them on a fresh install
+into the engine store.
+
+Install, switch and launch use their own adjacent verifier, which selects
+the platform and architecture of the Node process. For a Linux arm64 image,
+use the matching tools in a fresh root. An updater whose verifier lacks that
+target cannot install the bundle. It uses its own installer, Codex guard and
+switch even though acquisition runs the candidate's engines script.
 
 ## Activation contract (what may become `current`)
 

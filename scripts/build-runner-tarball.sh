@@ -5,9 +5,13 @@
 # engine CLIs into the engine store. The archive contains the JS bundle,
 # native image libraries, release metadata and deploy tools.
 #
-#   scripts/build-runner-tarball.sh [--target <os>-<arch>] [--out <dir>]
+#   scripts/build-runner-tarball.sh [--target <os>-<arch> | --image-linux-arm64]
+#                                   [--require-tagged] [--out <dir>]
 #
 #   --target  darwin-arm64 | linux-x64   (default: this host)
+#   --image-linux-arm64  Build only for a Linux arm64 container image.
+#                        Never selected by default or via --target.
+#   --require-tagged     Require an exact landing or release tag.
 #   --out     output directory (default: <repo>/dist-tarball). A RELATIVE path
 #             is resolved against the repository root, not the caller's cwd,
 #             because the script cds to the root first.
@@ -20,7 +24,7 @@
 # NOT SAFE TO RUN CONCURRENTLY. That injection mutates a tracked file in the
 # working tree, so two builds would race on it (and on the staging dir), and a
 # lost revert would leave the tree dirty. A lock dir enforces one build at a
-# time — build the two targets sequentially.
+# time — build targets sequentially.
 #
 # Three pnpm quirks are handled here so callers never see them:
 #   1. `pnpm deploy` needs `--legacy` unless the workspace sets
@@ -40,7 +44,8 @@ case "$(uname -m)" in
   *) host_cpu=$(uname -m) ;;
 esac
 
-target="$host_os-$host_cpu"
+target=
+image_linux_arm64=false
 out="$root/dist-tarball"
 require_tagged=false
 
@@ -53,6 +58,10 @@ while [[ $# -gt 0 ]]; do
     --target)
       target="${2:?--target needs a value}"
       shift 2
+      ;;
+    --image-linux-arm64)
+      image_linux_arm64=true
+      shift
       ;;
     --out)
       out="${2:?--out needs a value}"
@@ -71,17 +80,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Only the two officially distributed targets (ADR-0018 改訂). A host outside
-# them (Intel mac, arm64 Linux) must pass --target explicitly; widen this list
-# together with that decision, not ahead of it.
-case "$target" in
-  darwin-arm64 | linux-x64) ;;
-  *)
-    echo "build-runner-tarball: unsupported target: $target" >&2
-    echo "  expected darwin-arm64 | linux-x64" >&2
+# The image build is opt-in even on Linux arm64 (ADR-0018).
+if $image_linux_arm64; then
+  if [[ -n "$target" ]]; then
+    echo "build-runner-tarball: --image-linux-arm64 excludes --target" >&2
     exit 64
-    ;;
-esac
+  fi
+  target=linux-arm64
+else
+  target=${target:-$host_os-$host_cpu}
+  case "$target" in
+    darwin-arm64 | linux-x64) ;;
+    *)
+      echo "build-runner-tarball: unsupported target: $target" >&2
+      echo "  expected darwin-arm64 | linux-x64" >&2
+      exit 64
+      ;;
+  esac
+fi
 target_os=${target%-*}
 target_cpu=${target##*-}
 

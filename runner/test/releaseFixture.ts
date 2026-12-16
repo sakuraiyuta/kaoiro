@@ -554,7 +554,11 @@ export function treeDigest(root: string): string {
   return hash.digest("hex");
 }
 
-export function writeBundleTree(tree: string, revision: string): string {
+export function writeBundleTree(
+  tree: string,
+  revision: string,
+  target = `${process.platform}-${process.arch}`,
+): string {
   writeReleaseTree(tree, revision, { manifest: false });
   for (const rel of [
     "node_modules", "package.json", "dist/cli.js", "dist/stub_dep.js",
@@ -582,9 +586,8 @@ if (process.argv[2] === "--version") {
     version: "0.153.4",
     sha256: createHash("sha256").update("#!/bin/sh\nexit 0\n").digest("hex"),
   }));
-  const target = `${process.platform}-${process.arch}`;
-  for (const variant of target === "linux-x64"
-    ? ["linux-x64", "linuxmusl-x64"] : [target]) {
+  for (const variant of target.startsWith("linux-")
+    ? [target, target.replace("linux-", "linuxmusl-")] : [target]) {
     put(`node_modules/@img/sharp-${variant}/lib/sharp-${variant}-0.35.2.node`, "native");
     const library = target === "darwin-arm64"
       ? "libvips-cpp.8.18.3.dylib" : "libvips-cpp.so.8.18.3";

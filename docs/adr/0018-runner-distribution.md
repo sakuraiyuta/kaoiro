@@ -2,6 +2,7 @@
 title: Distribution of wrapper/runner (OS-specific single binary, CLI only, Gitea release)
 status: accepted
 date: 2026-06-16
+last_updated: 2026-12-16
 opened: 2026-06-16
 supersedes: []
 superseded_by: null
@@ -215,6 +216,16 @@ source. Keep the source pin and native SHA-256 for that update.
 Managed engines live in the shared store. Acquisition verifies the
 Codex native binary once; the bundled release's state guard uses its
 recorded identity. Old-layout guards still resolve the in-tree binary.
+
+### Linux arm64 image builds (2026-12-16)
+
+We added an explicit
+[image build](../operations/runner-install.md#creating-distribution-tarballs)
+for Linux containers on Apple silicon
+([issue #1629](https://github.com/sakuraiyuta/kaoiro/issues/1629)).
+Making Linux arm64 a regular target would also have enabled implicit builds
+on arm64 Linux. We kept the two distribution targets and the published
+release assets unchanged.
 
 ## Consequences
 
