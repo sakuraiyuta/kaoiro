@@ -54,6 +54,7 @@
     permissionControlFrom,
     permissionFrom,
     permissionGateFrom,
+    permissionRecoverySource,
     PERMISSION_MODE_AXES,
     resultOf,
     resumeDriftFrom,
@@ -108,6 +109,7 @@
     statusLine = { kind: "none" },
     actionMarkers = [],
     questionListed = false,
+    permissionRecovery = null,
     onOpenStatusLineHistory,
     onOpenSessionLifecycle,
     onClose,
@@ -172,6 +174,9 @@
     /** The current connection's list of open requests names a question for
      *  this agent. */
     questionListed?: boolean;
+    /** The same list's row for an agent that needs its permission settings
+     *  applied again. Read only through `permissionRecoverySource`. */
+    permissionRecovery?: Record<string, unknown> | null;
     /** Opens the agent's status line change log. Undefined hides the buttons. */
     onOpenStatusLineHistory?: ((agentId: string) => void) | undefined;
     onClose: () => void;
@@ -601,9 +606,17 @@
   const permControl = $derived(permissionControlFrom(envelope));
   // issue #612: ext.permission_gate, published by an engine whose dispatch is
   // blocked by a permission gate (grok, issue #591). Absent for other engines.
-  const permissionGate = $derived(permissionGateFrom(envelope));
+  const permissionSource = $derived(
+    permissionRecoverySource(envelope, permissionRecovery),
+  );
+  const permissionGate = $derived(permissionGateFrom(permissionSource));
   const permissionSwitchSupported = $derived(
     !external && sessionCaps?.supports_permission_switch === true,
+  );
+  // The limits behind the recovery docks and the permission choices only.
+  const permissionCaps = $derived(sessionCapabilitiesFrom(permissionSource));
+  const permissionChoiceSupported = $derived(
+    !external && permissionCaps?.supports_permission_switch === true,
   );
   // Whether the wrapper reports a runtime-switchable Claude-style
   // permission_mode axis (enforcement stamped "mode", ADR-0033 F4 追補)
@@ -2029,20 +2042,20 @@
     return best;
   });
   const permissionPickerVisible = $derived(
-    permissionSwitchSupported && onSetPermission !== undefined,
+    permissionChoiceSupported && onSetPermission !== undefined,
   );
   const permissionAxesAdvertised = $derived(
-    sessionCaps?.permission_switch_axes !== undefined,
+    permissionCaps?.permission_switch_axes !== undefined,
   );
   const sandboxCeiling = $derived(
-    sessionCaps?.permission_switch_axes?.sandbox?.max ?? null,
+    permissionCaps?.permission_switch_axes?.sandbox?.max ?? null,
   );
   const sandboxPickerVisible = $derived(
     permissionPickerVisible &&
       (!permissionAxesAdvertised || sandboxCeiling !== null),
   );
   const networkCeiling = $derived(
-    sessionCaps?.permission_switch_axes?.network_access?.max ?? null,
+    permissionCaps?.permission_switch_axes?.network_access?.max ?? null,
   );
   const networkPickerVisible = $derived(
     permissionPickerVisible &&
@@ -2055,7 +2068,7 @@
   // UI never offers a control the server would reject. Value-driven, NOT an
   // engine-name allowlist (round 2 MF-R2-6: ext.engine is display-only).
   const approvalCeiling = $derived(
-    sessionCaps?.permission_switch_axes?.approval?.max ?? null,
+    permissionCaps?.permission_switch_axes?.approval?.max ?? null,
   );
   const approvalPickerVisible = $derived(
     permissionPickerVisible && approvalCeiling !== null,
@@ -2090,7 +2103,7 @@
   // ADR-0064: an advertised `values` closes the offered set (Codex offers
   // untrusted / on-request / never); absent keeps every value.
   const approvalChoices = $derived(
-    sessionCaps?.permission_switch_axes?.approval?.values ??
+    permissionCaps?.permission_switch_axes?.approval?.values ??
       SELECTABLE_APPROVAL_VALUES,
   );
   // Codex approval is host-fixed unless its app-server axis is advertised.
@@ -2146,8 +2159,8 @@
   }
   const codexPermissionGateRecovery = $derived.by(() =>
     permission !== null ||
-    !isCodexAgent ||
-    !permissionSwitchSupported ||
+    engineFrom(permissionSource) !== "codex" ||
+    !permissionChoiceSupported ||
     onSetPermission === undefined ||
     permRequestView === null ||
     !needsPermissionGateRecovery(permRequestView)
@@ -2165,7 +2178,7 @@
     permission !== null || permissionGate === null ? null : permissionGate,
   );
   const permissionGateCanReselect = $derived(
-    permissionSwitchSupported && onSetPermission !== undefined,
+    permissionChoiceSupported && onSetPermission !== undefined,
   );
   // The guidance text per reason and step. `next_over_ceiling` is a separate
   // text: the same pair cannot be selected again there (issue #612 design).

@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { ActionMarker } from "@kaoiro/protocol";
-  import type { ActionRequestKind } from "./actionMarkers";
+  import type { ActionRequest } from "./actionMarkers";
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
 
   let { rows, requests, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
     rows: Map<string, ActionMarker[]>;
-    /** Requests that end with their own dialog; nothing here can end one. */
-    requests: Map<string, ActionRequestKind[]>;
+    /** These end in the agent's own view; nothing here can end one. */
+    requests: Map<string, ActionRequest[]>;
     agentName: (id: string) => string;
     canSelect: (id: string) => boolean;
     isOffline: (id: string) => boolean;
@@ -29,7 +29,7 @@
   const requestEntries = $derived(
     [...requests]
       .sort(([a], [b]) => a.localeCompare(b))
-      .flatMap(([agentId, kinds]) => kinds.map((kind) => ({ agentId, kind }))),
+      .flatMap(([agentId, rows]) => rows.map(({ kind }) => ({ agentId, kind }))),
   );
 
   let clearing = $state<ReadonlySet<string>>(new Set());

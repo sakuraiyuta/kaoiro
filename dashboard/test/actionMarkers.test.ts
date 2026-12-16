@@ -80,28 +80,30 @@ describe("marker frames", () => {
 
   const permission = { kind: "permission" };
   const question = { kind: "question" };
+  const recovery = { kind: "permission_recovery", engine: "grok", gate: { revision: 3 } };
   it.each([
     ["no requests field", undefined, []],
-    ["both kinds in the display order", [question, permission], ["permission", "question"]],
+    ["every kind in the display order", [recovery, question, permission],
+      [permission, question, recovery]],
     ["unknown kinds before the known ones", [
       ...Array.from({ length: 50 }, (_, i) => ({ kind: `later-${i}`, gate: {} })),
       permission, question,
-    ], ["permission", "question"]],
+    ], [permission, question]],
     ["only an unknown kind", [{ kind: "later" }], []],
-    ["a repeated kind", [question, question, question], ["question"]],
+    ["a repeated kind", [question, question, question], [question]],
     ["rows of another shape", [null, "permission", ["permission"], { kind: 1 }, question],
-      ["question"]],
+      [question]],
     ["a list that is not one", { kind: "permission" }, []],
-  ])("keeps three markers and the known requests with %s", (_name, requests, kinds) => {
+  ])("keeps three markers and the known requests with %s", (_name, requests, kept) => {
     const markers = [row("a"), row("b"), row("c")];
     expect(parseActionMarkerChange({
       agent_id: "peer", markers, raised_id: row("c").id, requests,
-    })).toEqual({ agentId: "peer", markers, raisedId: row("c").id, requests: kinds });
+    })).toEqual({ agentId: "peer", markers, raisedId: row("c").id, requests: kept });
     const snapshot = parseActionMarkerSnapshot({
       agents: { peer: markers }, requests: { peer: requests },
     });
     expect(snapshot?.markers).toEqual(new Map([["peer", markers]]));
-    expect(snapshot?.requests).toEqual(new Map(kinds.length ? [["peer", kinds]] : []));
+    expect(snapshot?.requests).toEqual(new Map(kept.length ? [["peer", kept]] : []));
   });
 
   it("limits the agents of a snapshot after dropping unknown kinds", () => {

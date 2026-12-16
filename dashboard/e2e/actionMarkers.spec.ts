@@ -261,6 +261,104 @@ for (const width of [420, 1440]) {
   });
 }
 
+for (const width of [420, 1440]) {
+  test(`a listed recovery stays usable after a rejection at ${width}px`,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      const codex = "host.codex";
+      const grok = "host.grok";
+      const pair = { sandbox: "workspace-write", network_access: false };
+      const control = {
+        permission_control: {
+          revision: 3, requested: pair, status: "unknown",
+          constraints: { approval: "never", enforcement: "os" },
+          reason: "observation_unavailable",
+          submitted: { revision: 3, requested: pair, execution_id: "e-3" },
+        },
+      };
+      const gate = { reason: "awaiting_server_next", revision: 3, step: "spawn" };
+      const axes = { sandbox: { max: "workspace-write" }, network_access: { max: false } };
+      const switchable = {
+        ...capabilities, supports_permission_switch: true, permission_switch_axes: axes,
+      };
+      const row = { kind: "permission_recovery", switch_axes: axes };
+      const state = {
+        agents: {
+          [codex]: envelope(codex, "Codex peer",
+            { engine: "codex", session_capabilities: switchable, ...control }),
+          [grok]: envelope(grok, "Grok peer", {
+            engine: "grok", session_capabilities: switchable,
+            permission_gate: { ...gate, status: "blocked", since: "2026-12-16T00:00:00Z" },
+          }),
+        } as Record<string, object>,
+        requests: {
+          [codex]: [{ ...row, engine: "codex" }],
+          [grok]: [{ ...row, engine: "grok", gate }],
+        } as Record<string, object>,
+        markers: {},
+      };
+      const { sent, send, drop } = await openRequests(page, state);
+      const badge = page.locator(".marker-toggle");
+      const drawer = page.getByRole("dialog", { name: "Action needed" });
+      const dock = page.locator(".permission-dock");
+      const open = async (name: string) => {
+        await badge.click();
+        await drawer.getByRole("button", { name }).click();
+        await expect(drawer).toHaveCount(0);
+      };
+
+      await expect(badge).toHaveText("Action needed (2)");
+      await badge.click();
+      await expect(drawer.getByRole("listitem")).toHaveText([
+        /^\s*Codex peer\s+Permission settings\s*$/,
+        /^\s*Grok peer\s+Permission settings\s*$/,
+      ]);
+      await expect(drawer.getByRole("button", { name: "Clear" })).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath(`recovery-drawer-${width}.png`) });
+      await page.keyboard.press("Escape");
+
+      // A rejected instruction: only the carried control is left of the report.
+      state.agents[codex] = envelope(codex, "Codex peer", control, "instruction_rejected");
+      state.agents[grok] = envelope(grok, "Grok peer", {}, "instruction_rejected");
+      await open("Codex peer");
+      send("envelope", state.agents[codex]!);
+      send("envelope", state.agents[grok]!);
+      await expect(page.locator("label.attach")).toHaveClass(/attach-disabled/);
+      await expect(dock).toBeVisible();
+
+      // A new connection starts from the server's current list.
+      await drop();
+      await expect(badge).toHaveCount(0);
+      await expect(dock).toHaveCount(0);
+      await expect(badge).toHaveText("Action needed (2)", { timeout: 20_000 });
+      await page.screenshot({ path: info.outputPath(`recovery-codex-${width}.png`) });
+      await dock.locator(".allow").click();
+      await expect.poll(() => sent).toMatchObject([
+        { event: "set_permission", payload: { agent_id: codex, ...pair } },
+      ]);
+
+      await open("Grok peer");
+      await expect(dock).toContainText("rev 3: awaiting_server_next (spawn)");
+      if (width === 420) await page.locator(".sheet .handle .toggle").click();
+      await page.locator(".cc-perm-switch").click();
+      const options = page.locator(".cc-perm-switchbox [role=option]");
+      await expect(options).toHaveCount(3);
+      await expect(options.filter({ hasText: "danger-full-access" })).toBeDisabled();
+      await page.screenshot({ path: info.outputPath(`recovery-grok-${width}.png`) });
+      await options.filter({ hasText: "read-only" }).click();
+      await expect.poll(() => sent.slice(1)).toMatchObject([
+        { event: "set_permission", payload: { agent_id: grok, sandbox: "read-only" } },
+      ]);
+
+      // Applied: the rows leave with the server's events.
+      send("action_marker_changed", { agent_id: codex, markers: [], requests: [] });
+      send("action_marker_changed", { agent_id: grok, markers: [], requests: [] });
+      await expect(badge).toHaveText("Action needed (0)");
+      await expect(dock).toHaveCount(0);
+      await expect(page.locator(".cc-perm-switch")).toHaveCount(0);
+    });
+}
+
 test("a question without dialog support has neither a row nor a dialog", async ({ page }) => {
   const id = "host.unsupported";
   await openRequests(page, {

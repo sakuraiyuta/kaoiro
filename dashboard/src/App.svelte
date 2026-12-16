@@ -4,7 +4,7 @@
   import { disposeMarkdownWorker } from "./lib/markdownWorker";
   import AgentCard from "./lib/AgentCard.svelte";
   import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
-  import { ActionMarkerAlerts, type ActionRequestKind } from "./lib/actionMarkers";
+  import { ActionMarkerAlerts, type ActionRequest } from "./lib/actionMarkers";
   import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
   import AgentDetail from "./lib/AgentDetail.svelte";
@@ -469,7 +469,7 @@
   const statusLines = new StatusLines();
   const markerAlerts = new ActionMarkerAlerts();
   let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
-  let actionRequests = $state.raw(new Map<string, ActionRequestKind[]>());
+  let actionRequests = $state.raw(new Map<string, ActionRequest[]>());
   let markerSnapshotReady = $state(false);
   let markerClearSupported = $state(false);
   let showMarkerDrawer = $state(false);
@@ -490,7 +490,7 @@
 
   function refreshActionMarkers(
     agentId: string, rows: ActionMarker[], raisedId: string | undefined,
-    requests: ActionRequestKind[],
+    requests: ActionRequest[],
   ): void {
     if (!isOperator) return;
     const nextRequests = new Map(actionRequests);
@@ -2566,7 +2566,12 @@
           actionMarkers={isOperator
             ? actionMarkers.get(selectedEnvelope.agent_id) ?? [] : []}
           questionListed={isOperator && (actionRequests
-            .get(selectedEnvelope.agent_id)?.includes("question") ?? false)}
+            .get(selectedEnvelope.agent_id)
+            ?.some((row) => row.kind === "question") ?? false)}
+          permissionRecovery={isOperator
+            ? actionRequests.get(selectedEnvelope.agent_id)
+              ?.find((row) => row.kind === "permission_recovery") ?? null
+            : null}
           onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}
           onClose={() => {
             timelineScrollTarget = null;

@@ -218,7 +218,9 @@ on desktop and a bottom sheet on narrow screens. Escape closes it and
 returns focus to the header button. Select a peer with a detail view to open
 it. Offline peers remain identified in the list until restored or deleted.
 A pending permission or question is listed above the markers and opens the
-peer's dialog the same way, without a Clear button.
+peer's dialog the same way, without a Clear button. So is a peer whose
+permission settings must be applied again: it opens the peer's view with the
+recovery prompt, and on narrow screens the settings are in the status sheet.
 Each marker has its own Clear button next to its reason, also for an offline
 peer. It opens the browser's confirmation.
 

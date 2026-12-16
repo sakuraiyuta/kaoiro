@@ -24,6 +24,7 @@ export const app = {
     `Could not confirm that the request was cleared: ${reason}`,
   actionRequestKind: {
     permission: "Waiting for permission", question: "Waiting for an answer",
+    permission_recovery: "Permission settings",
   },
   noActionMarkers: "No open requests.",
   actionMarkerClose: "Close",

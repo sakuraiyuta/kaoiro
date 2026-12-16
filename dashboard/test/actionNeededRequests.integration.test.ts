@@ -1,14 +1,20 @@
 import "./isolation.setup";
 // @vitest-environment jsdom
-// Issue #1657: pending permissions and questions in the Action needed list,
-// through the default App -> ActionMarkerDrawer / AgentDetail wiring.
+// Issue #1657: the server-listed rows of the Action needed list, through the
+// default App -> ActionMarkerDrawer / AgentDetail wiring.
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import cases from "../../protocol/fixtures/action-needed-requests.json" with { type: "json" };
-import type { ActionRequestKind } from "../src/lib/actionMarkers";
+import recoveryCases from "../../protocol/fixtures/permission-recovery.json" with { type: "json" };
+import type { ActionRequest, ActionRequestKind } from "../src/lib/actionMarkers";
 import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
 
-const captured = vi.hoisted(() => ({ handlers: null as KaoiroHandlers | null }));
+const captured = vi.hoisted(() => ({
+  handlers: null as KaoiroHandlers | null,
+  setPermission: vi.fn(async (_id: string, _patch: object) => null),
+  sendInstruction: vi.fn(),
+  sendSessionReset: vi.fn(async () => {}),
+}));
 
 vi.mock("../src/lib/protocol", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/protocol")>();
@@ -18,7 +24,10 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
       captured.handlers = handlers;
       return {
         disconnect: () => {}, reconnect: () => {}, notifyOnline: () => {},
-        clearActionMarker: async () => {},
+        clearActionMarker: async () => {}, getRestoreCwd: async () => null,
+        setPermission: captured.setPermission,
+        sendInstruction: captured.sendInstruction,
+        sendSessionReset: captured.sendSessionReset,
       };
     },
     fetchPersonaManifest: async () => ({ kind: "unavailable" }),
@@ -58,7 +67,9 @@ function peer(
   } as unknown as Envelope;
 }
 
-type Requests = Record<string, ActionRequestKind[]>;
+type Requests = Record<string, (ActionRequestKind | ActionRequest)[]>;
+const rowsOf = (...rows: Requests[string]): ActionRequest[] =>
+  rows.map((row) => typeof row === "string" ? { kind: row } : row);
 
 function join(
   h: KaoiroHandlers, peers: Envelope[], requests: Requests,
@@ -69,7 +80,8 @@ function join(
   h.onHosts?.([]);
   h.onSnapshot(Object.fromEntries(peers.map((p) => [p.agent_id, p])));
   h.onActionMarkerSnapshot?.(
-    new Map(Object.entries(markers)), new Map(Object.entries(requests)),
+    new Map(Object.entries(markers)),
+    new Map(Object.entries(requests).map(([id, rows]) => [id, rowsOf(...rows)])),
   );
 }
 
@@ -99,6 +111,7 @@ async function select(id: string, label: string): Promise<void> {
 
 beforeEach(() => {
   captured.handlers = null;
+  vi.clearAllMocks();
   // jsdom does not implement showModal/close.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -144,7 +157,7 @@ describe("the Action needed list", () => {
       [...li.querySelectorAll("button")].some((b) => b.textContent?.trim() === "解除"),
     )).toEqual([false, false, false, true, true, true]);
 
-    h.onActionMarkerChange?.("b", [marker("x")], undefined, ["question"]);
+    h.onActionMarkerChange?.("b", [marker("x")], undefined, rowsOf("question"));
     await tick();
     expect(texts().slice(0, 2)).toEqual(["A 許可待ち", "B 回答待ち"]);
     expect(toggle().textContent).toContain("3");
@@ -175,14 +188,14 @@ describe("the Action needed list", () => {
     vi.stubGlobal("Audio", vi.fn(function () { return { play }; }));
     const h = await mountApp();
     join(h, [peer("a")], {});
-    h.onActionMarkerChange?.("a", [], undefined, ["permission"]);
-    h.onActionMarkerChange?.("a", [], undefined, ["permission", "question"]);
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("permission"));
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("permission", "question"));
     expect(page).not.toHaveBeenCalled();
     expect(play).not.toHaveBeenCalled();
 
     h.onEnvelope(peer("a", PERMISSION, "waiting_permission"));
     expect(page).toHaveBeenCalledOnce();
-    h.onActionMarkerChange?.("a", [], undefined, ["question"]);
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("question"));
     h.onEnvelope(peer("a", QUESTION, "waiting_question"));
     expect(page).toHaveBeenCalledOnce();
     expect(play).toHaveBeenCalledOnce();
@@ -224,10 +237,10 @@ describe("the dialogs behind a row", () => {
     expect(attachable()).toBe(false);
 
     // The list of the current connection decides, not what was shown before.
-    h.onActionMarkerChange?.("a", [], undefined, ["permission"]);
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("permission"));
     await tick();
     expect(docks()).toEqual([]);
-    h.onActionMarkerChange?.("a", [], undefined, ["question"]);
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("question"));
     await tick();
     expect(docks()).toEqual(["question"]);
     h.onActionMarkerUnavailable?.();
@@ -252,5 +265,236 @@ describe("the dialogs behind a row", () => {
     h.onEnvelope(peer("a", { ...QUESTION, session_capabilities: capabilities }));
     await tick();
     expect(docks()).toEqual([]);
+  });
+});
+
+describe("the permission settings row", () => {
+  type Ext = Record<string, unknown>;
+  const recoveryCase = (name: string) => {
+    const found = recoveryCases.find((item) => item.name === name)!;
+    return { ext: found.ext as Ext, row: found.row as unknown as ActionRequest };
+  };
+  /** What the server stores after a rejected instruction: it carries the last
+   *  control forward and nothing else of the report. */
+  const gap = (id: string, ext: Ext, more: Ext = {}) => peer(id, {
+    ...(ext.permission_control === undefined
+      ? {} : { permission_control: ext.permission_control }),
+    ...more,
+  }, "thinking", "instruction_rejected");
+
+  const text = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+  const setting = (label: string) =>
+    [...document.querySelectorAll(".cc-row")].find((row) =>
+      text(row.querySelector("dt")) === label)?.querySelector("dd") ?? null;
+  /** Every option of a setting and whether it can be chosen. */
+  async function choices(label: string) {
+    const menu = setting(label)?.querySelector<HTMLButtonElement>(".cc-perm-switch");
+    if (menu?.getAttribute("aria-expanded") === "false") {
+      menu.click();
+      await tick();
+    }
+    return [...setting(label)?.querySelectorAll<HTMLButtonElement>("button") ?? []]
+      .map((button) => [text(button), button.disabled]);
+  }
+  const screen = async () => ({
+    dock: text(document.querySelector(".permission-dock")),
+    sandbox: await choices("sandbox 変更"),
+    network: [await choices("network 変更"), text(setting("network 変更"))],
+    approval: await choices("承認 変更"),
+    request: text(setting("権限要求")),
+  });
+  const NOTHING = {
+    dock: null, sandbox: [], network: [[], null], approval: [], request: null,
+  };
+  const choose = async (label: string, value: string) => {
+    await choices(label);
+    [...setting(label)!.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find((option) => text(option)!.startsWith(value))!.click();
+    await tick();
+  };
+  const reapply = () =>
+    document.querySelector<HTMLButtonElement>(".permission-dock .allow");
+
+  async function open(h: KaoiroHandlers, ext: Ext, row: ActionRequest | null) {
+    h.onStatus("connected");
+    join(h, [peer("a", ext)], row ? { a: [row] } : {}, { a: [marker("x")] });
+    await tick();
+    await select("a", "reason x");
+  }
+
+  // Both directions of one claim: a row exists exactly for a report whose
+  // screen offers the recovery, and the row alone rebuilds that screen.
+  it("agrees with the screen of each shared report", async () => {
+    const h = await mountApp();
+    h.onStatus("connected");
+    expect(recoveryCases.length).toBe(96);
+    const listed: unknown[] = [];
+    const kept: unknown[] = [];
+    const reported: unknown[] = [];
+    const unlisted: unknown[] = [];
+    for (const [i, { name, row, ...report }] of recoveryCases.entries()) {
+      // One peer each: the screen remembers a peer's newest revision.
+      const id = `p${i}`;
+      const ext = report.ext as Ext;
+      join(h, [peer(id, ext)], {}, { [id]: [marker("x")] });
+      await tick();
+      await select(id, "reason x");
+      const full = await screen();
+      const gate = document.querySelector(".permission-gate-dock") !== null;
+      listed.push([name, gate
+        ? ext.engine === "grok" && full.sandbox.length > 0
+        : reapply() !== null]);
+      h.onEnvelope(gap(id, ext));
+      await tick();
+      unlisted.push([name, await screen()]);
+      if (row === null) continue;
+      h.onActionMarkerChange?.(id, [marker("x")], undefined, rowsOf(row as never));
+      await tick();
+      reported.push([name, full]);
+      kept.push([name, await screen()]);
+    }
+    expect(listed).toEqual(recoveryCases.map(({ name, row }) => [name, row !== null]));
+    expect(kept).toEqual(reported);
+    expect(unlisted).toEqual(recoveryCases.map(({ name }) => [name, NOTHING]));
+  }, 60_000);
+
+  it.each([
+    ["codex, unconfirmed", async () => reapply()!.click(),
+      { sandbox: "workspace-write", network_access: false }],
+    ["grok, unconfirmed", () => choose("sandbox 変更", "read-only"),
+      { sandbox: "read-only" }],
+  ])("sends the choice of %s, also after a rejected instruction", async (name, act, patch) => {
+    const h = await mountApp();
+    const { ext, row } = recoveryCase(name);
+    await open(h, ext, row);
+    expect(toggle().textContent).toContain("2");
+    toggle().click();
+    await tick();
+    expect(texts()[0]).toBe("A 権限の再設定");
+    expect(items()[0]!.querySelectorAll("button")).toHaveLength(1);
+    items()[0]!.querySelector("button")!.click();
+    await tick();
+    await act();
+    h.onEnvelope(gap("a", ext));
+    await tick();
+    await act();
+    expect(captured.setPermission.mock.calls).toEqual([["a", patch], ["a", patch]]);
+
+    captured.setPermission.mockRejectedValueOnce(new Error("permission_not_ready"));
+    await act();
+    await vi.waitFor(() =>
+      expect(text(setting("権限要求エラー"))).toBe("権限情報の準備待ちです"));
+  });
+
+  it.each([
+    ["codex", "axes, complete"], ["grok", "grok, unconfirmed"],
+  ])("leaves the dialog of an open prompt alone for %s", async (_engine, name) => {
+    const h = await mountApp();
+    const { ext, row } = recoveryCase(name);
+    await open(h, { ...ext, ...PERMISSION }, row);
+    const prompt = () => text(document.querySelector(".permission-dock"));
+    expect(prompt()).toContain("Bash");
+    h.onEnvelope(gap("a", ext, PERMISSION));
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("permission", row));
+    await tick();
+    expect(document.querySelectorAll(".permission-dock")).toHaveLength(1);
+    expect(prompt()).toContain("Bash");
+    await choose("sandbox 変更", "read-only");
+    expect(captured.setPermission.mock.calls).toEqual([["a", { sandbox: "read-only" }]]);
+
+    h.onEnvelope(gap("a", ext));
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf(row));
+    await tick();
+    expect(prompt()).toContain("止まっています");
+  });
+
+  it("turns on nothing but the recovery", async () => {
+    const h = await mountApp();
+    const { ext, row } = recoveryCase("axes, complete");
+    const models = { models: [{ value: "m", display_name: "M" }], model: "m" };
+    const attachable = () =>
+      !document.querySelector<HTMLInputElement>("input[type=file]")!.disabled;
+    const modelSwitch = () => setting("model")!.querySelector(".cc-switch");
+    const send = async () => {
+      const box = document.querySelector<HTMLTextAreaElement>("form.instruct textarea")!;
+      box.value = "/new";
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+      box.form!.requestSubmit();
+      await tick();
+    };
+    await open(h, {
+      ...ext, ...models,
+      session_capabilities: { ...ext.session_capabilities as Ext, ...CAPABILITIES },
+    }, row);
+    expect(attachable()).toBe(true);
+    expect(modelSwitch()).not.toBeNull();
+    expect(setting("network_access")).not.toBeNull();
+
+    h.onEnvelope(gap("a", ext, { ...models, ...QUESTION }));
+    await tick();
+    expect(reapply()).not.toBeNull();
+    expect(attachable()).toBe(false);
+    expect(modelSwitch()).toBeNull();
+    expect(setting("network_access")).toBeNull();
+    expect(docks()).toEqual(["permission"]);
+    await send();
+    expect(captured.sendSessionReset).not.toHaveBeenCalled();
+    expect(captured.sendInstruction).not.toHaveBeenCalled();
+  });
+
+  it("is read from the current list and only without the key", async () => {
+    const h = await mountApp();
+    const { ext, row } = recoveryCase("axes, complete");
+    await open(h, ext, row);
+    h.onEnvelope(gap("a", ext));
+    await tick();
+    const kept = await screen();
+    expect(kept.dock).not.toBeNull();
+
+    for (const session_capabilities of [null, false, CAPABILITIES]) {
+      h.onEnvelope(gap("a", ext, { engine: "codex", session_capabilities }));
+      await tick();
+      expect(await screen()).toEqual(NOTHING);
+    }
+    h.onEnvelope(gap("a", ext));
+    await tick();
+    expect(await screen()).toEqual(kept);
+
+    // An engine that this build cannot recover is still listed.
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf({ ...row, engine: "later" }));
+    await tick();
+    expect(toggle().textContent).toContain("1");
+    expect(await screen()).toEqual(NOTHING);
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf("permission", "question"));
+    await tick();
+    expect(await screen()).toEqual(NOTHING);
+
+    h.onActionMarkerChange?.("a", [], undefined, rowsOf(row));
+    await tick();
+    expect(await screen()).toEqual(kept);
+    h.onActionMarkerUnavailable?.();
+    await tick();
+    expect(await screen()).toEqual(NOTHING);
+    join(h, [gap("a", ext)], { a: [row] });
+    await tick();
+    expect(await screen()).toEqual(kept);
+  });
+
+  it("raises no alert", async () => {
+    const page = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(page, { permission: "granted" }));
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("Audio", vi.fn(function () { return { play }; }));
+    const h = await mountApp();
+    join(h, [peer("a")], {});
+    h.onActionMarkerChange?.(
+      "a", [], undefined, rowsOf(recoveryCase("grok, unconfirmed").row),
+    );
+    await tick();
+    expect(toggle().textContent).toContain("1");
+    expect(page).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
   });
 });

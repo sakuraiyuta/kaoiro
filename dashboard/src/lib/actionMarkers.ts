@@ -4,9 +4,11 @@ const MARKER_LIMIT = 3;
 const AGENT_LIMIT = 1_000;
 const ALERT_INTERVAL_MS = 10_000;
 
-/** A pending request the server lists next to the markers, in display order. */
-const REQUEST_KINDS = ["permission", "question"] as const;
+/** What the server lists next to the markers, in display order. */
+const REQUEST_KINDS = ["permission", "question", "permission_recovery"] as const;
 export type ActionRequestKind = (typeof REQUEST_KINDS)[number];
+/** The server's row. Only `kind` is checked here; its reader checks the rest. */
+export type ActionRequest = { kind: ActionRequestKind } & Record<string, unknown>;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,15 +30,17 @@ function markerRows(value: unknown): ActionMarker[] | null {
 
 /** Keeps the kinds this build knows, once each. A row of any other kind comes
  *  from a newer server and must not cost the operator the rest of the frame. */
-function requestKinds(value: unknown): ActionRequestKind[] {
+function requestRows(value: unknown): ActionRequest[] {
   if (!Array.isArray(value)) return [];
-  return REQUEST_KINDS.filter((kind) =>
-    value.some((row) => record(row) && row.kind === kind));
+  return REQUEST_KINDS.flatMap((kind) => {
+    const row = value.find((row) => record(row) && row.kind === kind);
+    return row === undefined ? [] : [row as ActionRequest];
+  });
 }
 
 export function parseActionMarkerSnapshot(value: unknown): {
   markers: Map<string, ActionMarker[]>;
-  requests: Map<string, ActionRequestKind[]>;
+  requests: Map<string, ActionRequest[]>;
 } | null {
   if (!record(value) || !record(value.agents)) return null;
   const entries = Object.entries(value.agents);
@@ -47,11 +51,11 @@ export function parseActionMarkerSnapshot(value: unknown): {
     if (markers === null) return null;
     if (markers.length > 0) rows.set(id, markers);
   }
-  const requests = new Map<string, ActionRequestKind[]>();
+  const requests = new Map<string, ActionRequest[]>();
   // Absent on a server that lists markers only.
   for (const [id, raw] of record(value.requests) ? Object.entries(value.requests) : []) {
-    const kinds = requestKinds(raw);
-    if (kinds.length > 0) requests.set(id, kinds);
+    const rows = requestRows(raw);
+    if (rows.length > 0) requests.set(id, rows);
   }
   if (requests.size > AGENT_LIMIT) return null;
   return { markers: rows, requests };
@@ -61,7 +65,7 @@ export function parseActionMarkerChange(value: unknown): {
   agentId: string;
   markers: ActionMarker[];
   raisedId: string | undefined;
-  requests: ActionRequestKind[];
+  requests: ActionRequest[];
 } | null {
   if (!record(value) || typeof value.agent_id !== "string") return null;
   const markers = markerRows(value.markers);
@@ -71,7 +75,7 @@ export function parseActionMarkerChange(value: unknown): {
     ? value.raised_id : undefined;
   return {
     agentId: value.agent_id, markers, raisedId,
-    requests: requestKinds(value.requests),
+    requests: requestRows(value.requests),
   };
 }
 

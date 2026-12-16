@@ -28,7 +28,7 @@ import { DeliveryPolicyError, parseDeliveryPolicy, parseLaunchDeliveryPolicy, po
 
 import { randomUUID } from "./uuid";
 import {
-  parseActionMarkerChange, parseActionMarkerSnapshot, type ActionRequestKind,
+  parseActionMarkerChange, parseActionMarkerSnapshot, type ActionRequest,
 } from "./actionMarkers";
 import { msg } from "./i18n/index.svelte";
 import {
@@ -1298,6 +1298,45 @@ export function userInputDialogAvailability(
 export function isListedQuestion(envelope: Envelope, listed: boolean): boolean {
   return listed &&
     !Object.hasOwn(envelope.ext ?? {}, "session_capabilities");
+}
+
+/** What the two permission recovery docks and the sandbox, network and approval
+ *  choices read. Normally the envelope itself. While it has no
+ *  `session_capabilities` key, a `permission_recovery` row of the current
+ *  connection's list stands in with the engine, the launch limits and the gate
+ *  of the report it was made from; the server admits a new choice on the same
+ *  terms. Nothing else may read the copy: it claims no other capability. */
+export function permissionRecoverySource(
+  envelope: Envelope,
+  row: Record<string, unknown> | null,
+): Envelope {
+  const ext = envelope.ext ?? {};
+  if (
+    row === null ||
+    (row.engine !== "codex" && row.engine !== "grok") ||
+    Object.hasOwn(ext, "session_capabilities")
+  ) {
+    return envelope;
+  }
+  return {
+    ...envelope,
+    ext: {
+      ...ext,
+      engine: row.engine,
+      session_capabilities: {
+        supports_attachments: false,
+        supports_user_input_dialog: false,
+        supports_permission_switch: true,
+        ...(Object.hasOwn(row, "switch_axes")
+          ? { permission_switch_axes: row.switch_axes }
+          : {}),
+      },
+      // The row has the gate without its constant status and unused time.
+      ...(typeof row.gate === "object" && row.gate !== null
+        ? { permission_gate: { ...row.gate, status: "blocked", since: "" } }
+        : {}),
+    },
+  };
 }
 
 /** One drifted field in a resume launch, comparing prev (the snapshot's
@@ -2796,11 +2835,11 @@ export interface KaoiroHandlers {
   onStatusLine?: (agentId: string, row: StatusLineRow) => void;
   onActionMarkerSnapshot?: (
     rows: Map<string, ActionMarker[]>,
-    requests: Map<string, ActionRequestKind[]>,
+    requests: Map<string, ActionRequest[]>,
   ) => void;
   onActionMarkerChange?: (
     agentId: string, rows: ActionMarker[], raisedId: string | undefined,
-    requests: ActionRequestKind[],
+    requests: ActionRequest[],
   ) => void;
   onActionMarkerUnavailable?: () => void;
   /** The marker capabilities of each lobby join. `clear` is false for a server

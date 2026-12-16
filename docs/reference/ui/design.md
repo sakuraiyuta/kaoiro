@@ -551,9 +551,20 @@ including those for offline agents, and pending requests. Open the header
 button to see them.
 
 Pending requests come first, ordered by agent ID. Each shows the peer and its
-kind, **Waiting for permission** or **Waiting for an answer**. Select the peer
-to answer in its existing dialog; the row leaves when the request ends and
-has no **Clear**. An agent shows at most one row per kind, like its dialogs.
+kind: **Waiting for permission**, **Waiting for an answer** or **Permission
+settings**. Select the peer to act on it in its existing view; the row leaves
+when the request ends and has no **Clear**. An agent shows at most one row per
+kind.
+
+**Permission settings** means that a Codex or Grok peer cannot run its next
+instruction until you apply its permission settings again. Codex offers to
+reapply the same values. For Grok, choose again in the settings. Both stay
+available after a rejected instruction, for as long as the row is listed. An
+open permission prompt is shown first; the recovery prompt follows when it ends,
+and the settings choices work meanwhile. After you apply new values the row can
+return, if the next run stops again
+([permission state](../protocol/permission-state.md#a-block-the-operator-can-end)).
+
 A peer that only waits for input is not listed. The ordinary join snapshot
 can omit a peer over its size limit: its requests are still counted, but its
 name may not open a live view until its next state. A server that sends no

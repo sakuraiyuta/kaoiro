@@ -691,7 +691,10 @@ it("hands the requests of both marker events to the app", async () => {
   const { conn, ws } = await connectAndJoin({
     ...makeHandlers(), onActionMarkerSnapshot, onActionMarkerChange,
   } as ReturnType<typeof makeHandlers>);
-  const rows = [{ kind: "permission" }, { kind: "question" }];
+  const rows = [
+    { kind: "permission" },
+    { kind: "permission_recovery", engine: "codex", switch_axes: null },
+  ];
   injectServerPush(ws, "action_marker_snapshot", {
     version: "0", agents: {}, requests: { a: rows },
   });
@@ -699,8 +702,8 @@ it("hands the requests of both marker events to the app", async () => {
     version: "0", agent_id: "a", markers: [], requests: rows.slice(1),
   });
   expect(onActionMarkerSnapshot.mock.calls).toEqual([
-    [new Map(), new Map([["a", ["permission", "question"]]])],
+    [new Map(), new Map([["a", rows]])],
   ]);
-  expect(onActionMarkerChange.mock.calls).toEqual([["a", [], undefined, ["question"]]]);
+  expect(onActionMarkerChange.mock.calls).toEqual([["a", [], undefined, rows.slice(1)]]);
   conn.disconnect();
 });
