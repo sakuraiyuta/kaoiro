@@ -130,57 +130,84 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
-      - run: pnpm -C runner test
       - name: Measure trial volumes
         shell: bash
         run: |
           set -euo pipefail
           docker version --format '{{.Server.Version}}'
           out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
-          scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          git fetch --unshallow --tags origin develop
+          test "$(git rev-parse 'v2026.12.16.2^{commit}')" = ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9
+          source_tree=$(mktemp -d "$RUNNER_TEMP/tagged.XXXXXXXX")
+          git worktree add --detach "$source_tree" v2026.12.16.2
+          (
+            cd "$source_tree"
+            pnpm install --frozen-lockfile
+            scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          )
+          sha256sum "$out"/*.tar.gz
+          test "$(git rev-parse HEAD:standalone/runner)" = 26cb115788cbd968da4261467e1b4960cac2cdb7
           docker build --build-context deploy=runner/deploy \
-            --build-context bundle="$out" -t trial:local -f - "$out" <<'FILE'
-          FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
-          RUN apt-get update && apt-get install -y --no-install-recommends \
-              ca-certificates git && rm -rf /var/lib/apt/lists/*
-
-          RUN --mount=from=deploy,target=/deploy \
-              --mount=from=bundle,target=/bundle \
-              set -eu; \
-              id=$(/deploy/kaoiro-runner-install.sh /bundle/*.tar.gz \
-                --install-dir /opt/kaoiro); \
-              /deploy/kaoiro-runner-switch.sh "$id" --allow-dirty --install-dir /opt/kaoiro; \
-              mkdir -m 1777 /state /opt/kaoiro/engines
-          USER node
-          FILE
-          test "$(docker run --rm trial:local id -u)" != 17312
+            --build-context bundle="$out" -t trial:local standalone/runner
           state=$(docker volume create)
           engines=$(docker volume create)
           trap 'docker volume rm "$state" "$engines" >/dev/null' EXIT
           run=(docker run --rm --user 17312:17312 -v "$state:/state"
-            -v "$engines:/opt/kaoiro/engines" -e HOME=/state/home)
-          "${run[@]}" trial:local sh -eu -c '
-            if getent passwd 17312; then exit 1; fi
-            for dir in /state /opt/kaoiro/engines; do
-              stat -c "%n %a %u" "$dir"
-              test "$(stat -c %a "$dir")" = 1777
-            done
-            mkdir -m 700 "$HOME"
+            -v "$engines:/opt/kaoiro/engines")
+          refuse() {
+            if "$@" > /dev/null 2>&1; then exit 1; else test "$?" = 78; fi
+          }
+          inspect='
+            test -z "$(find /opt/kaoiro/releases ! -uid 0 -print -quit)"
             test ! -w /opt/kaoiro/current
-            /opt/kaoiro/current/deploy/kaoiro-runner-launch.sh --version
+            test -f /etc/ssl/certs/ca-certificates.crt
+            test -z "$(find /opt/kaoiro -type f \( -name codex -o -name claude -o -name runner.env \) -print -quit)"
           '
-          "${run[@]}" -i trial:local sh -c 'cat > "/state/runner.config.json"' <<'CONF'
-          {"host_id":"trial","server_url":"ws://server:4000/runner","cwd_allowlist":["/workspace"],"capabilities":["codex"]}
-          CONF
-          "${run[@]}" -e KAOIRO_RUNNER_DIR=/state trial:local \
-            /opt/kaoiro/current/deploy/kaoiro-runner-engines.sh install \
-            --install-dir /opt/kaoiro
-          "${run[@]}" --network none trial:local sh -eu -c '
-            test -f "/state/runner.config.json"
-            test -d /opt/kaoiro/engines/codex-linux-x64@*
-            test -z "$(find /opt/kaoiro/engines -name ".staging-*")"
-            echo "trial volume probe succeeded"
+          docker run --rm --entrypoint sh trial:local -eu -c "$inspect"
+          image=$(docker create trial:local)
+          docker export "$image" | tar -tf - > "$RUNNER_TEMP/contents"
+          docker rm "$image" >/dev/null
+          grep -q '/kaoiro.mjs$' "$RUNNER_TEMP/contents"
+          if grep -Eq '/(codex|claude|runner.env|auth.json|.credentials.json)$' "$RUNNER_TEMP/contents"; then exit 1; fi
+          echo "CHECK runner bundle present, engine executables and state absent"
+          refuse docker run --rm -u 0 trial:local engines
+          refuse "${run[@]}" trial:local engines
+          { printf 'trial-%s\n' "$(openssl rand -hex 8)"; openssl rand -hex 32; } |
+            "${run[@]}" -i trial:local provision claude-code codex
+          refuse docker run --rm --user 17313:17313 -v "$state:/state" trial:local engines
+          refuse "${run[@]}" trial:local run
+          echo "CHECK root, foreign owner, missing config and workspace refused"
+          if "${run[@]}" --network none trial:local engines 2>&1 |
+            grep -F "retry engines" >/dev/null; then exit 1
+          else
+            rc=("${PIPESTATUS[@]}")
+            test "${rc[0]}" -ne 0 && test "${rc[1]}" = 0 || exit 1
+          fi
+          "${run[@]}" --entrypoint sh trial:local -ec 'test -z "$(ls -A /opt/kaoiro/engines)"'
+          "${run[@]}" trial:local engines
+          "${run[@]}" --network none trial:local engines
+          echo "CHECK failed download left no package, retry and offline reuse passed"
+          "${run[@]}" --entrypoint sh trial:local -ec '
+            test "$(find /opt/kaoiro/engines -type f -name claude | wc -l)" = 1
+            test "$(find /opt/kaoiro/engines -type f -name codex | wc -l)" = 1
+            /opt/kaoiro/engines/codex-*/vendor/*/bin/codex --version
           '
+          auth_probe() {
+            "${run[@]}" "$@" --entrypoint sh trial:local -ec '
+              export HOME=/tmp/probe
+              mkdir -m 700 "$HOME"
+              timeout 13 /opt/kaoiro/engines/codex-*/vendor/*/bin/codex login --device-auth 2>&1 |
+                node -e "let out=\"\"; process.stdin.on(\"data\",c=>out+=c); process.stdin.on(\"end\",()=>console.log(out.includes(\"https://auth.openai.com/codex/device\")?\"prompt\":out.includes(\"error sending request\")?\"failed\":\"other\"))"
+            '
+          }
+          touch "$RUNNER_TEMP/no-ca"
+          off=$(auth_probe -v "$RUNNER_TEMP/no-ca:/etc/ssl/certs/ca-certificates.crt:ro")
+          on=$(auth_probe)
+          echo "CHECK system CA hidden=$off present=$on"
+          test "$off" = failed
+          test "$on" = prompt
+          echo "CHECK trial runner complete"
+      - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
   # every test entry loads the isolation guard, and the guard refuses host
