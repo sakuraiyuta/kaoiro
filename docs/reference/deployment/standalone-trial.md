@@ -42,8 +42,10 @@ print, persist or log the stream.
 
 | Service | Compose arguments after selection of the project and file |
 | --- | --- |
+| Start server | `up -d server` |
 | Server | `exec -T server /app/bin/standalone-server runner-identity` |
 | Runner | `run --rm --no-deps -T runner provision claude-code` |
+| Start both after provisioning | `up -d` |
 
 Only the host ID and runner token cross this pipe. The runner can resume
 after either provisional file was lost. A conflict requires the matching

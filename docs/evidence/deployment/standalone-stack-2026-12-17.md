@@ -26,7 +26,9 @@ docker build --build-arg BASE=trial:base -t trial:server standalone/server
 
 Follow the [runner build](../../../standalone/runner/README.md) with
 `v2026.12.16.2` (`ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9`).
-The deploy trees matched. Build natively for each architecture.
+The deploy trees matched. The Linux probe checked the exact tag commit
+before building and used the normal switch check. It omitted the README's
+`--require-tagged` build flag. Build natively for each architecture.
 Use a fresh project, empty named volumes, a temporary workspace and a
 non-root uid. Do not supply account credentials.
 
@@ -84,7 +86,9 @@ non-root uid. Do not supply account credentials.
 
 The Linux image exports contained the expected entry points. The inventory
 did not find the checked CLI names, credential filenames or the generated
-identity. This file list alone cannot rule out arbitrary embedded values.
+identity. The [runner probe](https://github.com/sakuraiyuta/kaoiro/actions/runs/49874726126/job/153694132653)
+found both executables in the populated cache. This file list alone cannot
+rule out arbitrary embedded values.
 
 The [engine acquisition check](https://github.com/sakuraiyuta/kaoiro/issues/1671#issuecomment-7782014873)
 also ran on both architectures. A blocked initial download left an empty
@@ -103,6 +107,7 @@ the startup marker and no copy of the code.
 
 These tests used generated trial identities and placeholder state.
 They did not exercise a browser history, a provider account on the named
-volume, a live agent restart or a working Codex sandbox. See
+volume, a successful wrapper join on this stack, a live agent restart
+or a working Codex sandbox. See
 [authentication follow-up](https://github.com/sakuraiyuta/kaoiro/issues/1633)
 and [release acceptance](https://github.com/sakuraiyuta/kaoiro/issues/1637).

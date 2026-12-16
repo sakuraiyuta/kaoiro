@@ -269,8 +269,8 @@ jobs:
           node --test scripts/test/extract-peer-session-reset-reply-vocabulary.test.mjs
           KAOIRO_PEER_SESSION_RESET_REPLY_REASONS="$(node scripts/extract-peer-session-reset-reply-vocabulary.mjs)"
           export KAOIRO_PEER_SESSION_RESET_REPLY_REASONS
-          # RuntimeConfigTest also reads the repository's scripts/dev.sh and
-          # docs/reference/configuration/server.md (the canonical DETS store
+          # RuntimeConfigTest also reads standalone/compose.yaml, scripts/dev.sh
+          # and docs/reference/configuration/server.md (the canonical DETS store
           # list, issue #307), and SessionPointerRecoveryTest reads
           # docs/operations/session-pointer-recovery.md (issue #515);
           # anything a server test reads from outside
@@ -284,7 +284,7 @@ jobs:
           # command (no CI var set) leaves it unset inside the container
           # too, matching the local default.
           tar --no-xattrs -cf - server scripts docs/reference/configuration/server.md \
-            docs/operations/session-pointer-recovery.md \
+            docs/operations/session-pointer-recovery.md standalone/compose.yaml \
             protocol/fixtures runner/test/fixtures | docker run --rm -i -w /w \
             -e CI \
             -e KAOIRO_SESSION_RESET_REQUEST_REPLY_REASONS \
