@@ -1,0 +1,113 @@
+---
+title: Standalone Linux x64 baseline on 2026-12-16
+description: >-
+  What started in a Linux container, what the Codex CLI could write,
+  and what still needs real wrappers or a different platform.
+status: recorded
+last_updated: 2026-12-16
+related: [deployment]
+---
+
+# Standalone Linux x64 baseline on 2026-12-16
+
+[Issue #1626](https://github.com/sakuraiyuta/kaoiro/issues/1626)
+informs the [standalone design](https://github.com/sakuraiyuta/kaoiro/issues/1628).
+This record distinguishes the CLI from a running wrapper. Docker Desktop
+on macOS needs [its own measurements](https://github.com/sakuraiyuta/kaoiro/issues/1627).
+
+## First survey on the released runner
+
+Source: [the original observations](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375).
+These results come from that survey. They were not rerun for this section.
+It used [v2026.12.15.2](../../release/v2026.12.15.2.md)
+(`65a98ecbaa052203abfb7b600857ba9faadf62a4`), Linux x64 kernel 7.0,
+Docker 29.9.3 and a non-root user in a Node 24.22.2 slim image. The host
+allowed unprivileged user namespaces. The survey reported cleanup of its
+containers, images and files. No engine credentials or model turns were used.
+
+### Codex CLI 0.177.4
+
+The probe used `codex sandbox -c 'sandbox_mode="workspace-write"' --`
+with a shell writing inside and outside the workspace. The outside
+directory was writable without the sandbox in the confinement checks.
+The CLI ignored the mode in the configuration file for this subcommand.
+
+| seccomp | AppArmor | Start | Inside write | Outside write |
+| --- | --- | --- | --- | --- |
+| Host control | Host | Yes | Allowed | Refused |
+| Default | Default | Namespace refused | Unmeasured | Unmeasured |
+| Default | Off | Namespace refused | Unmeasured | Unmeasured |
+| Off | Default | Mount refused | Unmeasured | Unmeasured |
+| Extended | Default | Mount refused | Unmeasured | Unmeasured |
+| Extended | Off | Yes | Allowed | Refused |
+| Off | Off | Yes | Unmeasured | Refused |
+
+The extended profile added seven calls to the Docker default. The source
+lists them. No control established that an unrelated denial still held.
+No narrow AppArmor profile was tested. The successful container cases
+disabled at least one entire profile, outside the acceptance criteria of
+[issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
+
+### Startup without systemd
+
+- The release installer accepted the Linux x64 archive. The engines script
+  installed Claude Code 2.1.347 and Codex 0.177.4. Both printed versions.
+  Without configuration the script exited successfully without downloading.
+  The launch shim started the runner.
+- With a plain HTTP server and loopback publication, the runner registered
+  using the Compose service name. A wrong runner token failed. The browser
+  page loaded. Login returned 204 with a valid token and 401 with a wrong
+  one. A connection to the non-loopback address failed.
+- A bare WebSocket upgrade without a ticket returned 403. This does not
+  distinguish origin enforcement from authentication failure. The survey
+  did not preserve a full command transcript.
+
+## Browser WebSocket on Linux x64
+
+[Issue #1626](https://github.com/sakuraiyuta/kaoiro/issues/1626), commit
+`216b9419a3385e35bec34a5d6c5e181c35e262f5`. Phoenix 1.8.18, Elixir
+1.20.1, Node 22.23.3, Playwright 1.62.1 and Chromium 151.0.7922.34.
+
+Use one disposable Linux x64 container with loopback networking. Build and
+run with `MIX_ENV=prod`, `KAOIRO_PLAIN_HTTP=true`, `PHX_HOST=localhost` and
+`PORT=4000`. Bind Phoenix to IPv4 loopback. In the server package run
+`mix deps.get --only prod` and `mix compile`. In the dashboard package run
+`pnpm install --frozen-lockfile`, `pnpm exec playwright install chromium`
+and `pnpm build`. Use a fresh secret key base and independent random wrapper,
+runner and operator tokens. Start `mix phx.server --no-compile`. Open the
+built dashboard on the configured HTTP origin in headless Chromium.
+
+The signed-out ticket request and an incorrect login both returned 401.
+Submitting the correct token in the dashboard returned 204. The subsequent
+ticket request returned 200. Chromium observed a 101 upgrade on the client
+socket with a ticket and without a raw token parameter. The dashboard joined
+`agents:lobby` with an operator capability and received the initial snapshot.
+
+Use a new cookie-free browser context for each direct WebSocket attempt to
+`/client/websocket` with Phoenix protocol 2.0.0. Mint two distinct fresh
+tickets from the signed-in page. Change only the page's origin port for
+the third attempt. Read upgrade status from Chromium's handshake response
+or frame error.
+
+| Page | Ticket | Result |
+|---|---|---|
+| Dashboard origin | None | 403 |
+| Dashboard origin | First, fresh | 101 |
+| Same host, other port | Second, fresh | 403 |
+| Dashboard origin | Same second ticket immediately after refusal | 101 |
+
+The matching ticket succeeded after the origin refusal. This checks the
+browser and Phoenix in a single container. Host port forwarding, a reverse
+proxy, TLS, Docker Desktop and other browsers were outside the measurement.
+
+The first run did not capture the failed handshake status. The repeated
+run read frame errors as well as successful handshakes. This checked login
+through the form. It did not exercise the proposed launcher URL redirect.
+
+## Limits
+
+The survey did not measure spawning an authenticated wrapper, either
+engine's sandbox through its wrapper, Claude Code's weaker nested mode,
+a peer exchange, or sign-in after container recreation. A successful
+exchange would still need separate file-write controls. Keep the survey
+open for these checks and record later runs separately.
