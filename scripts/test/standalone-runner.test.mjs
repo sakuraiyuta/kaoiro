@@ -28,8 +28,12 @@ function fixture(t) {
   const install = join(deploy, "kaoiro-runner-engines.sh");
   const calls = join(root, "calls");
   writeFileSync(install, `#!/bin/sh
+test -z "$KAOIRO_RUNNER_ENV$KAOIRO_RUNNER_CONFIG$KAOIRO_NODE" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
+`, { mode: 0o755 });
+  writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
+echo launch >> "$KAOIRO_TRIAL_ROOT/calls"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
@@ -79,7 +83,10 @@ test("resume either interrupted write, reject conflicts before repair", t => {
   assert.deepEqual(JSON.parse(read(config)).capabilities, provision.slice(1));
   const otherToken = pair.replace(token, "2".repeat(64));
   const otherHost = pair.replace(host, "trial-" + "b".repeat(16));
-  for (const input of [otherToken, otherHost]) run(provision, input, 78);
+  const error = run(provision, otherToken, 78);
+  assert.match(error, /token/);
+  assert.ok(!error.includes("2".repeat(64)));
+  assert.match(run(provision, otherHost, 78), /host ID/);
   assert.deepEqual([read(env), read(config)], original);
   for (const [missing, conflict] of [[config, otherToken], [env, otherHost]]) {
     unlinkSync(missing);
@@ -124,6 +131,28 @@ test("no install without configuration, retry after a failed download", t => {
   assert.ok(!existsSync(calls));
   run(["provision"], pair);
   assert.match(run(["engines"], "", 1, { RESULT: "1" }), /retry engines/);
-  run(["engines"]);
+  run(["engines"], "", 0, {
+    KAOIRO_RUNNER_ENV: "other.env",
+    KAOIRO_RUNNER_CONFIG: "other.json",
+    KAOIRO_NODE: "other-node",
+  });
   assert.equal(read(calls), ("install --install-dir " + root + "\n").repeat(2));
+});
+
+test("run requires a writable mount and installs before launch", {
+  skip: process.platform !== "linux",
+}, t => {
+  const { run, root, calls } = fixture(t);
+  assert.match(run([], "", 78), /provision/);
+  run(["provision"], pair);
+  const mount = { KAOIRO_TRIAL_WORKSPACE: "/dev/shm" };
+  for (const path of [join(root, "missing"), root, "/sys"]) {
+    const err = run(["run"], "", 78, { KAOIRO_TRIAL_WORKSPACE: path });
+    assert.match(err, /mount a writable folder/);
+  }
+  assert.ok(!existsSync(calls));
+  run(["run"], "", 1, { ...mount, RESULT: "1" });
+  run([], "", 0, mount);
+  const install = "install --install-dir " + root + "\n";
+  assert.equal(read(calls), install + install + "launch\n");
 });
