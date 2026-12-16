@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+die() {
+  echo "standalone-runner: $1" >&2
+  exit 78
+}
+
+[ "$(id -u)" != 0 ] || die "run as the workspace owner, never as root"
+umask 077
+root=${KAOIRO_TRIAL_ROOT:-/opt/kaoiro}
+deploy=$root/current/deploy
+HOME=${KAOIRO_TRIAL_STATE:-/state}/home
+export HOME KAOIRO_RUNNER_DIR="$HOME"
+
+if [ "$#" -eq 0 ]; then set -- run; fi
+case "$1" in
+  provision) exec node "$(dirname "$0")/state.mjs" "$@" ;;
+  run|engines) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
+  *) die "expected provision, engines or run" ;;
+esac
+
+node "$(dirname "$0")/state.mjs" "$1"
+if [ "$1" = run ]; then
+  if [ ! -d /workspace ] || [ ! -w /workspace ] ||
+    ! awk '$5 == "/workspace" { ok=1 } END { exit !ok }' /proc/self/mountinfo
+  then
+    die "mount a writable folder at /workspace"
+  fi
+fi
+
+if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
+  echo "standalone-runner: check the download and retry engines" >&2
+  exit 1
+fi
+if [ "$1" = run ]; then
+  exec "$deploy/kaoiro-runner-launch.sh"
+fi
