@@ -182,6 +182,7 @@ defmodule KaoiroServer.Application do
       # Pending device authorizations (issue 801). In-memory only and
       # started bare, without the clock / node_list test seams.
       KaoiroServer.DeviceAuth,
+      KaoiroServer.LaunchTicket,
       # Start to serve requests, typically the last entry
       KaoiroServerWeb.Endpoint,
       KaoiroServerWeb.DeliveryLossDispatcher

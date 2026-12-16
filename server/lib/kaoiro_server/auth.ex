@@ -164,6 +164,16 @@ defmodule KaoiroServer.Auth do
     end
   end
 
+  @doc "Resolve the single admin for standalone dashboard entry."
+  def standalone_admin do
+    tokens = parse_client_pairs(Application.get_env(:kaoiro_server, :client_tokens))
+
+    case Map.to_list(tokens) do
+      [{token, %{role: "admin"}}] when token != "" -> token
+      _ -> nil
+    end
+  end
+
   @doc """
   The configured display name for a shared token (a `token:role:name`
   entry — issue #187 マスター決裁 2026-08-09 #1), or nil when the entry

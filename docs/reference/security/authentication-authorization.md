@@ -199,6 +199,38 @@ credential is a bearer.
 |---|---|
 | `GET /api/personas/:id` | Returns all manifest.json metadata and the full personality.md. A custom pack's personality.md is a system prompt and may contain proprietary operating instructions, so ADR-0021 F7's fail-closed default applies (new output surfaces are operator-only; viewer disclosure requires an explicit decision). |
 
+## Standalone dashboard entry
+
+[ADR-0085](../../adr/0085-standalone-trial.md) applies to one isolated
+server. Only `KAOIRO_STANDALONE=true` enables the exchange. Configure one
+admin token and give the server user a private directory
+`/var/lib/kaoiro/standalone` with mode 0700. Never mount it in the runner.
+The server listens on `launch.sock` there. Access to this socket grants
+admin sign-in. No network route issues codes.
+
+The launcher runs the following inside the verified server container
+with distribution disabled and a private stdout pipe, without a terminal.
+
+```sh
+bin/kaoiro_server eval 'KaoiroServer.LaunchTicket.print!()'
+```
+
+Expect a successful exit and one line containing 43 base64url characters.
+Discard the output on failure. Never log it. Open
+`http://127.0.0.1:4000/?launch_ticket=CODE` once. The browser may keep
+the URL. Someone who learns an unused code can redeem it first.
+
+Issuance replaces the previous digest in memory. The code expires after
+60 seconds or on server restart. The root redirect consumes a matching
+code once, including when the browser already has a session. A failed
+exchange cannot fall back to a token in that URL. The redirect uses
+`Cache-Control: no-store` and drops the query. The resulting session
+uses the regular encrypted cookie and WebSocket ticket below.
+
+In this mode `GET /session/auth-methods` includes `standalone: true` and
+reports `token: false` to hide manual token entry. This hint changes
+neither shared-token validation nor the role of an existing session.
+
 ## Cookie / ticket sessions ([ADR-0013](../../adr/0013-user-token-cookie-persistence.md))
 
 - Initial authentication exchanges `?token=...` in a **POST body** (avoiding URL

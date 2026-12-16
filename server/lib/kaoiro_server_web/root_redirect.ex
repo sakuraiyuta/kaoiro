@@ -7,7 +7,7 @@ defmodule KaoiroServerWeb.RootRedirect do
 
   @behaviour Plug
 
-  alias KaoiroServer.Auth
+  alias KaoiroServer.{Auth, LaunchTicket}
 
   @impl true
   def init(opts), do: opts
@@ -36,6 +36,24 @@ defmodule KaoiroServerWeb.RootRedirect do
   defp maybe_store_token(conn) do
     conn = Plug.Conn.fetch_query_params(conn)
 
+    if LaunchTicket.enabled?() and Map.has_key?(conn.query_params, "launch_ticket") do
+      conn = Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
+
+      # Redeem even when the current browser already has an identity.
+      # A failed exchange never falls through to shared-token login.
+      if LaunchTicket.consume(conn.query_params["launch_ticket"]) and
+           is_nil(Plug.Conn.get_session(conn, "oauth_identity")) and
+           is_nil(Plug.Conn.get_session(conn, "client_token")) do
+        store_token(conn, Auth.standalone_admin())
+      else
+        conn
+      end
+    else
+      maybe_store_shared_token(conn)
+    end
+  end
+
+  defp maybe_store_shared_token(conn) do
     # An established OAuth identity is never displaced here (ADR-0042).
     # This is a plain top-level navigation, so any site can trigger it and
     # SameSite=Lax still sends the victim's cookie — honouring the token

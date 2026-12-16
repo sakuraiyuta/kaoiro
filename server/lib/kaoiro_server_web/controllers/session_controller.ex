@@ -223,11 +223,17 @@ defmodule KaoiroServerWeb.SessionController do
   # `device` says whether the device authorization grant (issue 801) can
   # be served to this request (KaoiroServerWeb.DeviceAvailability).
   def auth_methods(conn, _params) do
-    json(conn, %{
+    methods = %{
       token: Auth.token_auth_enabled?(),
       oauth: OAuth.enabled_providers(),
       device: KaoiroServerWeb.DeviceAvailability.check(conn) == :ok
-    })
+    }
+
+    if KaoiroServer.LaunchTicket.enabled?() do
+      json(conn, %{methods | token: false} |> Map.put(:standalone, true))
+    else
+      json(conn, methods)
+    end
   end
 
   # Takes the cookie credential SessionCredential re-validated and returns

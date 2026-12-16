@@ -1,0 +1,174 @@
+defmodule KaoiroServerWeb.LaunchTicketTest do
+  use KaoiroServerWeb.ConnCase, async: false
+
+  import ExUnit.CaptureIO
+  import ExUnit.CaptureLog
+
+  alias KaoiroServer.{Auth, LaunchTicket}
+  alias KaoiroServerWeb.ClientSocket
+
+  setup do
+    # ExUnit includes the test name in tmp_dir, too long for a Unix socket.
+    id = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    dir = Path.join(System.tmp_dir!(), "launch-" <> id)
+    File.mkdir!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    File.chmod!(dir, 0o700)
+
+    for key <- [:client_tokens, :standalone] do
+      old = Application.fetch_env(:kaoiro_server, key)
+
+      on_exit(fn ->
+        case old do
+          {:ok, value} -> Application.put_env(:kaoiro_server, key, value)
+          :error -> Application.delete_env(:kaoiro_server, key)
+        end
+      end)
+    end
+
+    Application.put_env(:kaoiro_server, :client_tokens, "fixture:admin")
+    {:ok, tmp_dir: dir}
+  end
+
+  defp start(dir) do
+    Application.put_env(:kaoiro_server, :standalone, true)
+    start_supervised!({LaunchTicket, directory: dir})
+  end
+
+  defp issue(dir) do
+    line = capture_io(fn -> LaunchTicket.print!(dir) end)
+    assert <<code::binary-size(43), "\n">> = line
+    assert {:ok, <<_::256>>} = Base.url_decode64(code, padding: false)
+    code
+  end
+
+  defp redeem(code), do: get(build_conn(), "/?launch_ticket=" <> code)
+
+  defp refused(conn) do
+    assert redirected_to(conn) == "/index.html"
+    assert get_session(conn, "client_token") == nil
+    assert get_resp_header(conn, "set-cookie") == []
+  end
+
+  test "regular deployments keep token login and do not issue codes", %{tmp_dir: dir} do
+    refute LaunchTicket.enabled?()
+    assert LaunchTicket in KaoiroServer.Application.children()
+    assert :ignore = LaunchTicket.start_link(directory: dir)
+    assert_raise RuntimeError, fn -> LaunchTicket.print!(dir) end
+    methods = get(build_conn(), "/session/auth-methods") |> json_response(200)
+    assert methods["token"]
+    refute Map.has_key?(methods, "standalone")
+    refused(redeem("missing"))
+    assert get_session(get(build_conn(), "/?token=fixture"), "client_token") == "fixture"
+  end
+
+  test "one fresh browser obtains the admin session", %{tmp_dir: dir} do
+    start(dir)
+    methods = get(build_conn(), "/session/auth-methods") |> json_response(200)
+    assert %{"standalone" => true, "token" => false} = methods
+    code = issue(dir)
+    assert {:error, :unauthorized} = Auth.client_role(code)
+
+    clients = for _ <- 1..2, do: Task.async(fn -> receive do: (:go -> redeem(code)) end)
+    for client <- clients, do: send(client.pid, :go)
+
+    assert {[winner], [loser]} =
+             clients
+             |> Task.await_many()
+             |> Enum.split_with(&get_session(&1, "client_token"))
+
+    refused(loser)
+    refused(redeem(code))
+    assert redirected_to(winner) == "/index.html"
+    assert get_resp_header(winner, "cache-control") == ["no-store"]
+    response = winner |> recycle() |> get("/session/ticket") |> json_response(200)
+    assert {:ok, token} = Phoenix.Token.decrypt(winner, "client_ws", response["ticket"])
+    assert :admin = ClientSocket.role_for({:token, token})
+  end
+
+  test "bad guesses do not consume a code or use token login", %{tmp_dir: dir} do
+    start(dir)
+    code = issue(dir)
+
+    for bad <- ["", String.duplicate("a", 43), "wrong&token=fixture"] do
+      refused(redeem(bad))
+    end
+
+    refused(get(build_conn(), "/?launch_ticket[]=x&token=fixture"))
+    assert get_session(redeem(code), "client_token") == "fixture"
+  end
+
+  test "reissue replaces the digest and expiry rejects it", %{tmp_dir: dir} do
+    start(dir)
+    before = System.monotonic_time(:millisecond)
+    old = issue(dir)
+    code = issue(dir)
+    refused(redeem(old))
+    assert [{:pending, digest, deadline}] = :ets.tab2list(LaunchTicket)
+    assert digest == :crypto.hash(:sha256, code)
+    assert deadline >= before + 60_000
+    assert deadline <= System.monotonic_time(:millisecond) + 60_000
+    :ets.update_element(LaunchTicket, :pending, {3, before})
+    refused(redeem(code))
+  end
+
+  test "owner loss and restart invalidate all pending tickets", %{tmp_dir: dir} do
+    start(dir)
+    code = issue(dir)
+    stop_supervised!(LaunchTicket)
+    refused(redeem(code))
+    start(dir)
+    refused(redeem(code))
+    assert get_session(redeem(issue(dir)), "client_token") == "fixture"
+  end
+
+  test "existing identities survive success and rejection", %{tmp_dir: dir} do
+    start(dir)
+
+    for {key, value} <- [{"client_token", "fixture"}, {"oauth_identity", %{uid: "a"}}] do
+      code = issue(dir)
+
+      for input <- [code, "wrong"] do
+        conn =
+          build_conn()
+          |> init_test_session(%{key => value})
+          |> get("/?launch_ticket=" <> input)
+
+        assert get_session(conn) == %{key => value}
+      end
+
+      refused(redeem(code))
+    end
+  end
+
+  test "no issuer for a missing or ambiguous admin", %{tmp_dir: dir} do
+    Application.put_env(:kaoiro_server, :standalone, true)
+
+    for tokens <- ["", "a:viewer", "a:admin,b:admin"] do
+      Application.put_env(:kaoiro_server, :client_tokens, tokens)
+      assert {:error, _} = start_supervised({LaunchTicket, directory: dir})
+    end
+  end
+
+  test "refuse a public directory or an unrelated file", %{tmp_dir: dir} do
+    Application.put_env(:kaoiro_server, :standalone, true)
+    File.chmod!(dir, 0o755)
+    assert {:error, _} = start_supervised({LaunchTicket, directory: dir})
+    File.chmod!(dir, 0o700)
+    path = Path.join(dir, "launch.sock")
+    File.write!(path, "keep")
+    assert {:error, _} = start_supervised({LaunchTicket, directory: dir})
+    assert File.read!(path) == "keep"
+  end
+
+  test "log filtering covers the launch parameter", %{tmp_dir: dir} do
+    start(dir)
+    code = issue(dir)
+
+    assert Phoenix.Logger.filter_values(%{"launch_ticket" => code}) ==
+             %{"launch_ticket" => "[FILTERED]"}
+
+    log = capture_log(fn -> redeem(code) end)
+    refute log =~ code
+  end
+end
