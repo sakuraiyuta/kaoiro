@@ -146,7 +146,7 @@ jobs:
             scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
           )
           sha256sum "$out"/*.tar.gz
-          test "$(git rev-parse HEAD:standalone/runner)" = 26cb115788cbd968da4261467e1b4960cac2cdb7
+          test "$(git rev-parse HEAD:standalone/runner)" = a09bcb0dbdd6a4713a51fa4a0dbad70e35bab6be
           docker build --build-context deploy=runner/deploy \
             --build-context bundle="$out" -t trial:local standalone/runner
           state=$(docker volume create)
@@ -176,6 +176,7 @@ jobs:
             "${run[@]}" -i trial:local provision claude-code codex
           refuse docker run --rm --user 17313:17313 -v "$state:/state" trial:local engines
           refuse "${run[@]}" trial:local run
+          refuse "${run[@]}" -v "$out:/workspace:ro" trial:local
           echo "CHECK root, foreign owner, missing config and workspace refused"
           if "${run[@]}" --network none trial:local engines 2>&1 |
             grep -F "retry engines" >/dev/null; then exit 1
@@ -184,7 +185,7 @@ jobs:
             test "${rc[0]}" -ne 0 && test "${rc[1]}" = 0 || exit 1
           fi
           "${run[@]}" --entrypoint sh trial:local -ec 'test -z "$(ls -A /opt/kaoiro/engines)"'
-          "${run[@]}" trial:local engines
+          "${run[@]}" -e KAOIRO_NODE=/missing -e KAOIRO_RUNNER_CONFIG=/missing trial:local engines
           "${run[@]}" --network none trial:local engines
           echo "CHECK failed download left no package, retry and offline reuse passed"
           "${run[@]}" --entrypoint sh trial:local -ec '
