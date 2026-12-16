@@ -73,6 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.16.2](v2026.12.16.2.md) | 2026-12-16 | v2026.12.16.1 | Action needed lists pending requests and peer markers. Sending an instruction preserves markers. Operators can clear one marker. |
 | [v2026.12.16.1](v2026.12.16.1.md) | 2026-12-16 | v2026.12.15.2 | Server security updates, per-agent alerts, execution and restore paths, delivery decisions and peer selection. |
 | [v2026.12.15.2](v2026.12.15.2.md) | 2026-12-15 | v2026.12.15.1 | Fewer disconnect notices after mutual work completion and a dashboard restart action for one agent. |
 | [v2026.12.15.1](v2026.12.15.1.md) | 2026-12-15 | v2026.12.13.1 | Codex 0.177.4 (native change), Claude Code 2.1.347, a manual runner unit update for OOM kills, input-bound Antigravity replies, peer return notices and optional room controls. |
