@@ -152,12 +152,10 @@ The runbooks it links hold each procedure. Exact settings are under
 [configuration](docs/reference/configuration/) and
 [deployment contracts](docs/reference/deployment/).
 [Deployment architecture](docs/architecture/deployment.md) explains why the
-deployment has this shape. It is not the procedure.
+deployment has this shape.
 
-These pages describe this checkout. For a running installation, read the
-release note for the version that installation reports
-([release notes](docs/release/README.md)). A release note records that
-version. It is not evidence of which version is running.
+For a running installation, check its version and open the matching
+[release notes](docs/release/README.md).
 
 ## Architecture
 

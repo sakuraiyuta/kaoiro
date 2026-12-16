@@ -22,13 +22,11 @@ kaoiro documentation. The pre-taxonomy folders (specs / plans / open-questions) 
 3. [architecture/system-overview.md](architecture/system-overview.md) — how it is built
 4. [contributing/documentation.md](contributing/documentation.md) — where a documentation change goes
 
-These pages describe this checkout. For a running installation, read the
-release note for the version that installation reports
-([release notes](release/README.md)). A release note records that version.
-It is not evidence of which version is running.
+For a running installation, check its version and open the matching
+[release notes](release/README.md).
 
 [plans/](plans/) and [open-questions/](open-questions/) record phase history
-and unresolved questions. They are not the current map.
+and unresolved questions.
 
 ## ADR Index
 
@@ -138,7 +136,8 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 - Adapter implementation: [app-server events](reference/engines/codex-app-server-events.md), [app-server transport](reference/engines/codex-app-server.md), and [catalog contract](reference/engines/codex-model-catalog.md).
 - Operator model changes: [model settings](operations/codex-model-settings.md).
-- Permission recovery: a Codex or Grok settings block ([permission state](reference/protocol/permission-state.md#a-block-the-operator-can-end), [Action needed](reference/ui/design.md#action-needed)); an in-flight Codex approval ([app-server approval requests](reference/engines/codex-app-server.md#approval-requests-adr-0064), [permission requests](reference/protocol/permission-requests.md)).
+- Permission recovery: a Codex or Grok settings block ([permission state](reference/protocol/permission-state.md#a-block-the-operator-can-end), [Action needed](reference/ui/design.md#action-needed)).
+- Permission recovery: an in-flight Codex approval ([app-server approval requests](reference/engines/codex-app-server.md#approval-requests-adr-0064), [permission requests](reference/protocol/permission-requests.md)).
 - Operational updates: [production runbook](operations/production.md).
 - Dated evidence: [exec verification](evidence/codex/exec-contract.md) (historical: the retired exec backend) and [catalog observations](evidence/codex/model-catalog.md).
 
