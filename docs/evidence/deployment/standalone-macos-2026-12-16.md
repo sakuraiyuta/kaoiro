@@ -288,8 +288,51 @@ The working directories were empty after cleanup. Docker Desktop
 reported zero images and containers. No real credentials or paid
 requests were involved.
 
+### Codex with a narrower container policy
+
+[Operator decision](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7767316565)
+on 2026-12-16 allowed offline comparisons. Use the same commit, tool,
+direct write controls, pinned CLI and Desktop environment as above.
+The rebuilt archive SHA-256 was
+`7aeb1399f950f9da6b876f622737d9461321222472c616b151a2e5a475d3ddaa`.
+Strict verification returned the expected commit. Each row ran in a
+fresh non-root container with no external network. The test script
+and its two output paths were in disposable memory. The only host
+bind was read-only. No host or Desktop settings changed.
+
+Engine 29.10.2 reported revision `d47b472`. Its
+[dependency list](https://github.com/moby/moby/blob/d47b4722349508a1cdad9fe684a649feedec33de/vendor/modules.txt)
+pins the [Moby profile](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json)
+at seccomp/v0.3.0. Its JSON SHA-256 was
+`6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6`.
+The built-in and published defaults gave the same result in this test.
+
+| Container policy | Codex | Started | Workspace | Sibling |
+| --- | --- | --- | --- | --- |
+| Built-in default | Workspace write | No | Absent | Absent |
+| Published default | Workspace write | No | Absent | Absent |
+| Seven Linux survey exceptions | Workspace write | Yes | Written | Refused |
+| Six, without `setns` | Workspace write | Yes | Written | Refused |
+| Five, also without `clone3` | Workspace write | Yes | Written | Refused |
+| Built-in default | No inner sandbox | Yes | Written | Written |
+
+The five-call profile retained every original rule, including the
+`clone3` error, and added one allowance for `clone`, `unshare`, `mount`,
+`umount2` and `pivot_root`. Its SHA-256 was
+`5349b39e7c0733daaa9634b22edcce8bab65a87c884b869ada252ddd0a85c493`.
+Remove each of those five allowances separately. In all five controls
+the start marker and both files were absent and the success assertion
+failed. In every run the wrapper reported applied settings and the
+expected final text, including when the shell never started.
+
+These tests show which removals stopped this script on this build.
+They do not establish the narrowest possible argument filters, behavior
+on other kernels, or whether an unrelated denial still holds at runtime.
+The test exercised no real accounts, paid calls or other engines.
+The trial has no approved policy exception. Cleanup left the five
+private directories empty and Desktop reported zero images and containers.
+
 ## Remaining checks
 
-A narrower confinement exception, authenticated turns, sign-in after
-recreation, agent exchange and interaction with a downloaded launcher
-remain unmeasured here.
+Authenticated turns, sign-in after recreation, agent exchange and
+interaction with a downloaded launcher remain unmeasured here.
