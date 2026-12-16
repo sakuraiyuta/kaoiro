@@ -616,6 +616,8 @@ jobs:
           docker volume create "$vol" >/dev/null
 
           start_and_check() {
+            set -euo pipefail
+            local digest_file="$1"
             docker run -d --name "$cname" \
               --network none \
               -v "$vol:/var/lib/kaoiro" \
@@ -674,8 +676,32 @@ jobs:
               if (unexpected.length > 0) {
                 throw new Error("unexpected listeners outside port 4000: " + JSON.stringify(unexpected));
               }
+              console.error("standalone D4 listeners OK:", JSON.stringify(listeners));
             ' "$tcp4" "$tcp6"
-            exit 1
+
+            docker exec -i "$cname" /app/bin/standalone-server runner-identity | node -e '
+              const crypto = require("node:crypto");
+              const fs = require("node:fs");
+              const raw = fs.readFileSync(0, "utf8");
+              if (!/^trial-[0-9a-f]{16}\n[0-9a-f]{64}\n$/.test(raw)) {
+                throw new Error("unexpected runner-identity format");
+              }
+              fs.writeFileSync(process.argv[1], crypto.createHash("sha256").update(raw).digest("hex"), "utf8");
+            ' "$digest_file"
           }
 
-          start_and_check
+          start_and_check "$RUNNER_TEMP/d4-digest1"
+          digest1="$(<"$RUNNER_TEMP/d4-digest1")"
+          docker rm -f "$cname" >/dev/null
+          start_and_check "$RUNNER_TEMP/d4-digest2"
+          digest2="$(<"$RUNNER_TEMP/d4-digest2")"
+          if [ -z "$digest1" ] || [ "$digest1" != "$digest2" ]; then
+            echo "standalone identity digest changed across restart: ${digest1} != ${digest2}" >&2
+            exit 1
+          fi
+          echo "standalone D4 identity digest preserved: ${digest1}"
+          {
+            echo "## Standalone server image probe (D4 control)"
+            echo "- Release distribution: enabled (listeners checked across \`/proc/net/tcp\` and \`/proc/net/tcp6\`, port \`4000\` only)"
+            echo "- Identity digest preserved across container recreation: \`${digest1}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
