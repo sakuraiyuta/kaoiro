@@ -101,7 +101,7 @@ it.each([undefined, false, true])("uses exec-equivalent bridge settings and expl
   const params = fixture.sent.find(r => r.method === "thread/resume")!.params;
   expect(params).toMatchObject({ developerInstructions: "persona", sandbox: "read-only", cwd: "/tmp", approvalPolicy: "never", approvalsReviewer: "user" });
   const config = params.config as { features: unknown; mcp_servers: { kaoiro: { command: string; args: string[]; env: Record<string, string>; tool_timeout_sec: number; default_tools_approval_mode: string } } };
-  expect(config.features).toEqual({ multi_agent: internalSubagents ?? true });
+  expect(config.features).toEqual({ multi_agent: internalSubagents ?? true, goals: false });
   const bridge = config.mcp_servers.kaoiro;
   const [command, ...args] = [
     ...selfCommand(), "wrapper", "codex", "bridge",
@@ -135,7 +135,7 @@ it("omits MCP for no descriptors and fences concurrent setup and premature turns
   await expect(first).resolves.toBe("thread");
   expect(listen).not.toHaveBeenCalled();
   expect(fixture.sent.find(r => r.method === "thread/start")!.params.config).toEqual({
-    features: { multi_agent: true },
+    features: { multi_agent: true, goals: false },
     shell_environment_policy: { set: { KAOIRO_AGENT: "1" } },
   });
 });
