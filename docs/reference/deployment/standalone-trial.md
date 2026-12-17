@@ -13,6 +13,8 @@ the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
 `compose.yaml` and uses prebuilt images. The terminal wizard in the matching
 runner image guides the first setup. This version supports Claude Code
 under your own management. Read the [risks](#risks) before running any agent.
+The [publication procedure](../../operations/trial-publication.md) describes
+how the release pins its images.
 
 ## Risks
 
