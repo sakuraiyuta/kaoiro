@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 ---
 
 # Release notes
@@ -73,6 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.18.1](v2026.12.18.1.md) | 2026-12-18 | v2026.12.17.1 | Fewer connection notices after restore, Codex analytics and sub-agent settings, Grok compatibility variables and interruption notices, Claude Code permission descriptions and a standalone trial guide. |
 | [v2026.12.17.1](v2026.12.17.1.md) | 2026-12-17 | v2026.12.16.2 | Codex goals disabled, Codex sub-agent setting fixed, optional Gemini API key for Antigravity and third-party notices. |
 | [v2026.12.16.2](v2026.12.16.2.md) | 2026-12-16 | v2026.12.16.1 | Action needed lists pending requests and peer markers. Sending an instruction preserves markers. Operators can clear one marker. |
 | [v2026.12.16.1](v2026.12.16.1.md) | 2026-12-16 | v2026.12.15.2 | Server security updates, per-agent alerts, execution and restore paths, delivery decisions and peer selection. |
