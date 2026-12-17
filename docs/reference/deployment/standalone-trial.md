@@ -76,7 +76,7 @@ The runner uses `ws://server:4000/runner`.
 shared folder's Claude settings can override the sign-in you just made.
 Review them before accepting manual management. The trial checks neither
 the account nor where requests go. Agents share one user and can read
-each other's files. Observe the [consent requirements](../../adr/0085-standalone-trial.md#credentials-and-startup)
+each other's files. Observe the [consent requirements](../../adr/0085-standalone-trial.md#consequences-and-open-decisions)
 before first sign-in and repeat setup.
 
 Use the setup service with the runner stopped. Complete sign-in directly
@@ -89,14 +89,19 @@ the CLI or signing out later keeps this choice.
 
 The CLI opens in an empty temporary directory. It can update its own files
 in the existing private home. If setup reports a damaged or ambiguous
-cache, stop the stack and replace only the project's `engine-cache`
-volume. Keep both state volumes. Retry the CLI step to download again.
+cache, run `docker compose down` for this project **without** `-v` or
+`--volumes`. Check which containers still reference the project's
+`engine-cache` volume. A stopped one-off setup container can still hold
+it. Remove that container only after verifying its project and that setup
+has ended. If any other references remain, stop and investigate.
+Confirm the exact volume name and remove only the engine cache. Keep
+both state volumes. Retry the CLI step to download again.
 
 ## Engine selection
 
-`provision` saves the requested engines in `runner.config.json`. On every
-`engines` or `run`, the trial reads that file and excludes Codex before
-installation and registration. Its command sandbox could not start under
+`provision` saves the requested engines in `runner.config.json`. Each of
+`engines`, `cli`, `manual` and `run` reads that file and excludes Codex.
+Its command sandbox could not start under
 Docker's default restrictions. The trial keeps those restrictions and prints
 the reason on stderr when it excludes Codex. The command exits with code 78
 if it cannot parse the JSON, if `capabilities` is missing or not an array,
@@ -109,9 +114,9 @@ An existing sign-in alone does not count. If the record is missing or
 invalid, startup exits with code 78. Repeat manual setup to recover.
 The acquisition and CLI steps can run before confirmation.
 
-Both deploy scripts use the resulting `runner.effective.json` in the same
-private directory. The trial replaces that file on each invocation. Edit
-only the requested selection. Restart the runner for changes to take effect.
+Before acquisition, `engines`, `cli` and `run` replace `runner.effective.json`
+in the same private directory. Both deploy scripts use that file. Edit only
+the requested selection. Restart the runner for changes to take effect.
 
 ## Network and storage
 

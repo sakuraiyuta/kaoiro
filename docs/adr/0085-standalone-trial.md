@@ -49,8 +49,9 @@ Before distribution, verify the bound addresses and ports in both
 containers and on the host. Check the actual listening sockets as well
 as the Compose publication.
 
-Both run as non-root with no added capabilities, Docker socket, privileged
-mode, host networking or host PID namespace. Start with Docker's normal
+The server, runner and one-off setup service run as non-root with no added
+capabilities, Docker socket, privileged mode, host networking or host PID
+namespace. Start with Docker's normal
 seccomp and AppArmor restrictions. The only proposed exception is the
 optional runner policy under [Sandbox limits](#sandbox-limits). Operator
 access permits commands in the runner container and writes to shared files.

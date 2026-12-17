@@ -46,7 +46,7 @@ collect its output, but the caller still receives it.
   installs missing engines, checks the selection and starts the existing
   runner launch script only after explicit confirmation.
 
-`provision` records the requested selection. Both `engines` and `run` exclude
+`provision` records the requested selection. The other commands exclude
 Codex and explain why. Its command sandbox could not start under Docker's
 default restrictions. Include `claude-code` to run the trial.
 See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
