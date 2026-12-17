@@ -462,7 +462,7 @@ jobs:
           export KAOIRO_SERVER_IMAGE KAOIRO_RUNNER_IMAGE
           export KAOIRO_UID KAOIRO_GID KAOIRO_WORKSPACE
           docker compose -f "$CANDIDATE_DIR/compose.yaml" up -d --wait server
-      - name: Summarize the accepted candidate
+      - name: Summarize the candidate
         shell: bash
         env:
           TAG: ${{ inputs.tag }}

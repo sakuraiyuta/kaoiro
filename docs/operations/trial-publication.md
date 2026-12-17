@@ -33,7 +33,9 @@ artifact IDs using
 
 The local-registry launcher copy differs only in its two image references.
 Extract `registry.tar` from the candidate artifact into an empty `registry`
-directory and serve it on `127.0.0.1:5000`:
+directory and serve it on `127.0.0.1:5000`. If port 5000 is in use on macOS
+12 or later, disabling AirPlay Receiver may free it before starting the
+registry:
 
 ```sh
 mkdir -p registry
@@ -50,8 +52,10 @@ GHCR repository
 and **version tag**, for example `docker tag <local-reference>@<digest>
 ghcr.io/<owner>/kaoiro-trial-server:<version>`. The GHCR digest reference in
 the unchanged launcher then resolves locally. Use the local-registry copy for
-version-change pulls; on another image store, use it throughout. Confirm the
-actual store and the copy before acceptance. Docker Desktop on macOS must be
+version-change pulls; on another image store, use it throughout. Start the
+downloaded `local/kaoiro-trial` copy with `sh` or make it executable first.
+When acceptance ends, remove the tags added above and the local registry
+container. Confirm the actual store and the copy before acceptance. Docker Desktop on macOS must be
 checked as part of that acceptance.
 
 Before publication, re-read the engine vendors' sign-in terms and record the
@@ -76,6 +80,11 @@ not an atomic
 registry transaction. A `contents: write` actor can replace both an asset and
 its checksum, and other workflows with package write access are outside the
 environment's protection.
+
+After publication, download the archive and its checksum from the release on a
+machine that has not held these images, without signing in to GHCR, and complete
+one start. The acceptance machine can resolve the GHCR digest references from
+its local tags, so it does not establish that the public images can be pulled.
 
 If a draft exists, stop: do not reuse or delete it automatically. The operator
 inspects it and decides whether to delete the draft before rerunning. If an
