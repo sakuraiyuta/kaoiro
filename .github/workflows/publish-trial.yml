@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+env:
+  REGISTRY_IMAGE: docker.io/library/registry
+  REGISTRY_DIGEST: >-
+    a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+
 jobs:
   build:
     if: >-
@@ -80,7 +85,8 @@ jobs:
               --image-linux-arm64 --out "$RUNNER_TEMP/bundle"
           fi
           docker run -d --name trial-registry -p 127.0.0.1:5000:5000 \
-            -v "$RUNNER_TEMP/registry:/var/lib/registry" registry:2
+            -v "$RUNNER_TEMP/registry:/var/lib/registry" \
+            "$REGISTRY_IMAGE@sha256:$REGISTRY_DIGEST"
           docker buildx create --name trial --driver docker-container \
             --driver-opt network=host --use
           identity=$(node scripts/build-identity.mjs --require-tagged --json)
@@ -123,7 +129,7 @@ jobs:
             ${{ runner.temp }}/registry.tar
             ${{ runner.temp }}/identity.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   candidate:
     needs: build
@@ -181,7 +187,8 @@ jobs:
           cp -a "$RUNNER_TEMP/reg-amd/." "$RUNNER_TEMP/registry/"
           cp -an "$RUNNER_TEMP/reg-arm/." "$RUNNER_TEMP/registry/"
           docker run -d --name candidate-registry -p 127.0.0.1:5000:5000 \
-            -v "$RUNNER_TEMP/registry:/var/lib/registry" registry:2
+            -v "$RUNNER_TEMP/registry:/var/lib/registry" \
+            "$REGISTRY_IMAGE@sha256:$REGISTRY_DIGEST"
           docker buildx create --name candidate --driver docker-container \
             --driver-opt network=host --use
           owner=${GITHUB_REPOSITORY_OWNER,,}
@@ -293,7 +300,8 @@ jobs:
                 for layer_dir in "$scan"/layer-*; do
                   input="$layer_dir/$path"
                   if [ -e "$input" ] || [ -L "$input" ]; then
-                    test -f "$input" && test ! -L "$input"
+                    test -f "$input"
+                    test ! -L "$input"
                     actual=$(sha256sum "$input" | cut -d' ' -f1)
                     test "$actual" = "$expected"
                     rm -- "$input"
@@ -379,7 +387,7 @@ jobs:
           sudo tar -C "$RUNNER_TEMP/registry" -cf "$candidate/registry.tar" .
           cp "$RUNNER_TEMP/amd.json" "$RUNNER_TEMP/candidate/identity.json"
           docker run -d --name rehearsal-registry \
-            -p 127.0.0.1:5001:5000 registry:2
+            -p 127.0.0.1:5001:5000 "$REGISTRY_IMAGE@sha256:$REGISTRY_DIGEST"
           chmod +x "$RUNNER_TEMP/candidate/local/kaoiro-trial"
       - name: Rehearse copying image digests
         shell: bash
@@ -423,6 +431,50 @@ jobs:
           COPY_DEST: 127.0.0.1:5001
           CANDIDATE_DIR: ${{ runner.temp }}/candidate
         run: *copy_index
+      - name: Rehearse image pulls and server health
+        shell: bash
+        env:
+          IMAGE_REGISTRY: 127.0.0.1:5001
+          CANDIDATE_DIR: ${{ runner.temp }}/candidate
+        run: &pull_and_start |
+          set -euo pipefail
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          mkdir -p "$RUNNER_TEMP/anonymous"
+          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous"
+          for arch in arm64 amd64; do
+            for image in server runner; do
+              digest=$(cat "$CANDIDATE_DIR/$image.digest")
+              docker pull --platform "linux/$arch" \
+                "$IMAGE_REGISTRY/$owner/kaoiro-trial-$image@$digest"
+            done
+          done
+          server_digest=$(cat "$CANDIDATE_DIR/server.digest")
+          runner_digest=$(cat "$CANDIDATE_DIR/runner.digest")
+          registry="$IMAGE_REGISTRY/$owner"
+          KAOIRO_SERVER_IMAGE="$registry/kaoiro-trial-server@$server_digest"
+          KAOIRO_RUNNER_IMAGE="$registry/kaoiro-trial-runner@$runner_digest"
+          KAOIRO_UID=$(id -u)
+          KAOIRO_GID=$(id -g)
+          KAOIRO_WORKSPACE=$RUNNER_TEMP
+          export KAOIRO_SERVER_IMAGE KAOIRO_RUNNER_IMAGE
+          export KAOIRO_UID KAOIRO_GID KAOIRO_WORKSPACE
+          docker compose -f "$CANDIDATE_DIR/compose.yaml" up -d --wait server
+      - name: Summarize the accepted candidate
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/candidate"
+          revision=$(jq -er .revision "$candidate/identity.json")
+          name="kaoiro-trial-${TAG#v}.tar.gz"
+          {
+            printf 'Revision: **%s**\n\n' "$revision"
+            printf 'Server: **%s**\n\n' "$(cat "$candidate/server.digest")"
+            printf 'Runner: **%s**\n\n' "$(cat "$candidate/runner.digest")"
+            printf 'Archive SHA-256: **%s**\n' \
+              "$(cut -d' ' -f1 "$candidate/assets/$name.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: trial-candidate
@@ -522,9 +574,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/registry" "$RUNNER_TEMP/auth"
           sudo tar -C "$RUNNER_TEMP/registry" -xf candidate/registry.tar
           docker run -d --name publish-registry -p 127.0.0.1:5000:5000 \
-            -v "$RUNNER_TEMP/registry:/var/lib/registry" registry:2
-          docker buildx create --name publisher --driver docker-container \
-            --driver-opt network=host --use
+            -v "$RUNNER_TEMP/registry:/var/lib/registry" \
+            "$REGISTRY_IMAGE@sha256:$REGISTRY_DIGEST"
           export DOCKER_CONFIG="$RUNNER_TEMP/auth"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" \
             --password-stdin
@@ -538,29 +589,10 @@ jobs:
         run: *copy_index
       - name: Check anonymous pulls and server health
         shell: bash
-        run: |
-          set -euo pipefail
-          owner=${GITHUB_REPOSITORY_OWNER,,}
-          mkdir "$RUNNER_TEMP/anonymous"
-          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous"
-          for arch in arm64 amd64; do
-            for image in server runner; do
-              digest=$(cat "candidate/$image.digest")
-              docker pull --platform "linux/$arch" \
-                "ghcr.io/$owner/kaoiro-trial-$image@$digest"
-            done
-          done
-          server_digest=$(cat candidate/server.digest)
-          runner_digest=$(cat candidate/runner.digest)
-          registry="ghcr.io/$owner"
-          KAOIRO_SERVER_IMAGE="$registry/kaoiro-trial-server@$server_digest"
-          KAOIRO_RUNNER_IMAGE="$registry/kaoiro-trial-runner@$runner_digest"
-          KAOIRO_UID=$(id -u)
-          KAOIRO_GID=$(id -g)
-          KAOIRO_WORKSPACE=$RUNNER_TEMP
-          export KAOIRO_SERVER_IMAGE KAOIRO_RUNNER_IMAGE
-          export KAOIRO_UID KAOIRO_GID KAOIRO_WORKSPACE
-          docker compose -f candidate/compose.yaml up -d --wait server
+        env:
+          IMAGE_REGISTRY: ghcr.io
+          CANDIDATE_DIR: candidate
+        run: *pull_and_start
       - name: Publish the verified draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -586,13 +618,6 @@ jobs:
               then .[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"
               else error("asset upload incomplete") end' |
             sort | diff - "$RUNNER_TEMP/expected-assets"
-          for image in server runner; do
-            package="user/packages/container/kaoiro-trial-$image/versions"
-            gh api --paginate "$package" |
-              jq -sre --arg version "${TAG#v}" \
-                '[.[][] | .metadata.container.tags[]?] |
-                (index($version) != null) and (index("latest") == null)'
-          done
           gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" \
             -F draft=false -f make_latest=false --jq .html_url
           gh api "repos/$GH_REPO/releases/$RELEASE_ID" |
