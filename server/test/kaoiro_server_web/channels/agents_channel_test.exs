@@ -6080,6 +6080,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert launch.(%{"engine" => "claude-code", "sandbox" => "read-only"}) |> elem(0) == :ok
 
       Application.put_env(:kaoiro_server, :standalone, false)
+
       assert Enum.map(conflicts, fn {named, _key} -> launch.(named) end) ==
                List.duplicate(accepted, length(conflicts))
     end
