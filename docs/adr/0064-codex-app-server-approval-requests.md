@@ -23,6 +23,10 @@ the current contract is in the
 [transport reference](../reference/engines/codex-app-server.md#approval-requests-adr-0064).
 Enabling the opt-in for a production persona is a separate rollout step.
 
+Extended on 2026-12-17 with D6, the fixed form for the
+[standalone trial](0085-standalone-trial.md)
+([issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631)).
+
 This ADR supersedes [ADR-0033](0033-permission-model-dual-axis.md) F3's
 "approval fixed to `never`" **for the app-server backend only**. F3 stays in
 force for the exec backend, and the rest of ADR-0033 stands. It closes the
@@ -52,8 +56,8 @@ records.
 
 - Values `untrusted`, `on-request` and `never`, permissive in that order.
   `local`, `on-failure` and granular policies are not offered. The launch
-  value and ceiling stay `never`, so nothing changes until an operator selects
-  another value.
+  value stays `never`, except in the trial of D6, and the ceiling stays
+  `never`, so nothing changes until an operator selects another value.
 - The axis exists only for a persona opted in with
   `KAOIRO_CODEX_APPROVAL_AXIS=1` or `KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS`
   (the shared `personaOptInSource` parser). Without it the backend keeps
@@ -118,8 +122,32 @@ captured shape is pinned in a test together with the Codex pin.
 
 `acceptForSession`, exec-policy and network-policy amendments, `cancel`
 (the operator's interrupt covers it), `item/permissions/requestApproval`
-(answered `-32601`), elicitations, a launch-time Codex approval and a runner
-ceiling for it, and suspending the watchdog while an approval waits.
+(answered `-32601`), elicitations, a launch-time Codex approval (D6 fixes one
+launch value and is not a selector) and a runner ceiling for it, and
+suspending the watchdog while an approval waits.
+
+### D6 — The standalone trial (2026-12-17)
+
+The standalone trial runs Codex without its command sandbox. Its start stage
+sets `KAOIRO_STANDALONE=true` for the runner after the user has accepted this.
+There is no runner or wrapper setting for it. The trial does not offer Codex
+yet, so nothing sets the variable for its runner today.
+
+- The sandbox is `danger-full-access` with network access. The runner writes
+  both into the launch file after it has applied a session record, so a
+  record or its fallback does not change them.
+- The server refuses a launch request that names another sandbox or network
+  value before it allocates an agent. Nothing is left to restore.
+- `thread/start` and `thread/resume` still carry `never`. A turn runs under
+  the value in its own `turn/start`, and for a new agent here that value is
+  `untrusted` until the operator selects another. With D1's `never`, the
+  first turn ran without a request and without a sandbox. A choice made in
+  the dashboard is kept by the server and applies again after a restore.
+- The advertised axis is approval alone, with the values of D2. Sandbox and
+  network are omitted and therefore fixed. The dashboard reopens a closed
+  permission gate by reapplying the approval alone. For every other Codex
+  agent it still reapplies the sandbox and network.
+- The launch dialog offers no permission axis for Codex.
 
 ## Consequences
 

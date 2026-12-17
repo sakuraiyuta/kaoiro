@@ -207,6 +207,13 @@ on the turn's reservation and is the only policy the gate reads, so a
 selection changed mid-turn cannot open it. A non-opted-in persona writes
 `never`.
 
+In the standalone trial (`KAOIRO_STANDALONE=true` in the wrapper's
+environment) the axis is on without the opt-in, starts at `untrusted` and is
+the only one advertised. The start line then reads
+`approval=untrusted(initial,switchable)`, the value that turns start with.
+Opening a thread carries `never` there too. See
+[ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17).
+
 The separate bridge-tool gate for `request_session_reset` reads the same
 normalized dispatched policy, bound to the host turn token, plus the latest
 operator selection. Both must be `never` and permission state must be unblocked
