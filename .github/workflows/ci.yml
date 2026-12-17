@@ -130,6 +130,59 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
+      - name: Check explicit manual selection with the tagged trial runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+          out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
+          sha256sum standalone/compose.yaml
+          test "$(git rev-parse HEAD:standalone/server)" = 7b851470b2622665785c27ad14bed6e13e5f0c0d
+          git fetch --unshallow --tags origin develop
+          test "$(git rev-parse 'v2026.12.16.2^{commit}')" = ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9
+          source_tree=$(mktemp -d "$RUNNER_TEMP/tagged.XXXXXXXX")
+          git worktree add --detach "$source_tree" v2026.12.16.2
+          (
+            cd "$source_tree"
+            pnpm install --frozen-lockfile
+            scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          )
+          sha256sum "$out"/*.tar.gz
+          docker build --build-context deploy="$source_tree/runner/deploy" --build-context bundle="$out" -t trial:setup standalone/runner
+          export KAOIRO_SERVER_IMAGE=trial:unused KAOIRO_RUNNER_IMAGE=trial:setup
+          export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g)
+          export KAOIRO_WORKSPACE=$(mktemp -d "$RUNNER_TEMP/share.XXXXXXXX")
+          export COMPOSE_PROJECT_NAME="trialcheck$(openssl rand -hex 6)"
+          dc=(docker compose -f standalone/compose.yaml)
+          trap '"${dc[@]}" --profile setup down -v' EXIT
+          trial_run() {
+            "${dc[@]}" run --rm --no-deps -T "$@"
+          }
+          { printf 'trial-%016d\n' 1; printf '%064d\n' 2; } |
+            trial_run setup provision claude-code codex
+          trial_run setup cli claude-code --version | grep -Fx '2.1.347 (Claude Code)'
+          echo 'CHECK CLI version'
+          rc=0
+          trial_run setup cli claude-code auth status --json >"$out/status" || rc=$?
+          test "$rc" = 1
+          grep -Eq '"authMethod":[[:space:]]*"none"' "$out/status"
+          echo 'CHECK CLI signed out'
+          trial_run --entrypoint sh setup -ec '
+            set -- /opt/kaoiro/engines/claude-agent-sdk-*@*/claude
+            test "$#" = 1 && test -x "$1" || exit 1
+            test ! -e /state/home/claude-choice'
+          rc=0
+          trial_run runner run 2>"$out/no-choice" || rc=$?
+          test "$rc" = 78
+          grep -q 'manual claude-code' "$out/no-choice"
+          echo 'CHECK CLI is not consent'
+          trial_run setup manual claude-code
+          trial_run --entrypoint sh runner -ec '
+            test "$(stat -c %a /state/home/claude-choice)" = 600
+            test "$(cat /state/home/claude-choice)" = manual
+            grep -q codex /state/home/runner.config.json'
+          echo 'CHECK explicit choice retained'
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
