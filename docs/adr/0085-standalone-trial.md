@@ -3,7 +3,7 @@ title: A standalone trial with a separate server and one shared workspace
 status: accepted
 date: 2026-12-16
 last_updated: 2026-12-17
-related_adrs: [11, 13, 18, 23, 24, 75]
+related_adrs: [11, 13, 18, 23, 24, 64, 75, 86]
 ---
 
 # ADR-0085 — A standalone trial with one shared workspace
@@ -17,8 +17,8 @@ proposed a narrower purpose. One person would try kaoiro
 on macOS arm64 or Linux x64 using a fresh installation and one folder.
 Host-native tools and regular deployments remain outside this edition.
 
-The operator chose the scope of the optional Mac policy (OQ2) and
-accepted the shared-state and network risks (OQ3) for this design.
+The operator accepted the shared-state and network risks (OQ3) for this
+design.
 The operator [authorized implementation](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7779656405)
 with fresh CLI sign-ins on existing subscriptions. The
 [Linux](https://github.com/sakuraiyuta/kaoiro/issues/1626) and
@@ -27,7 +27,7 @@ surveys informed the boundary. On the first working Compose stack, test
 peer exchange across the two services, real turns and sign-in after
 recreation. Claim support only for tested combinations of engine,
 sign-in method and operating system.
-Publication and any specific policy exception require separate approval.
+Publication requires separate approval.
 
 ## Decision
 
@@ -52,8 +52,7 @@ as the Compose publication.
 The server, runner and one-off setup service run as non-root with no added
 capabilities, Docker socket, privileged mode, host networking or host PID
 namespace. Start with Docker's normal
-seccomp and AppArmor restrictions. The only proposed exception is the
-optional runner policy under [Sandbox limits](#sandbox-limits). Operator
+seccomp and AppArmor restrictions. There is no exception to them. Operator
 access permits commands in the runner container and writes to shared files.
 The host user, Docker administrator, local launcher and browser are trusted.
 Do not use this edition on an untrusted shared host.
@@ -204,6 +203,8 @@ For Claude Code use direct sign-in by the user in the official
 unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
 credentials or collect a setup token. Keep the API key alternative.
+For Codex the wizard opens the device code sign-in of its official CLI in the
+same way.
 
 The [manual setup stage](../reference/deployment/standalone-trial.md#setup-wizard)
 uses the existing trial home. Only explicit confirmation authorizes manual
@@ -227,101 +228,55 @@ recheck the SDK and CLI terms, confirm the applicable commercial terms
 and obtain any required approval. Hold publication if unresolved.
 The implementation decision is not vendor approval.
 
-## Sandbox limits
+## Codex without its command sandbox
 
-Under the
-[operator decision](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7767316565)
-(Q338), the first trial can ship without Codex. Keep it disabled with
-an explanation wherever the two protections cannot coexist. With Docker
-defaults this leaves only Claude Code in scope on both measured systems.
-Q336 and Q337 authorized offline comparisons
-on Apple silicon only. Do not silently disable a protection, offer an
-unsandboxed fallback or display a restriction that is not enforced.
+Codex 0.177.4 runs commands in a bubblewrap sandbox, which did not start
+under Docker's default restrictions on
+[Linux x64](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
+or [Apple silicon](../evidence/deployment/standalone-macos-sandbox-2026-12-17.md).
+Its deprecated Landlock mode refuses file restrictions.
+[Q355 A](https://github.com/sakuraiyuta/kaoiro/issues/1631#issuecomment-7798287118)
+keeps those restrictions on both platforms and drops the seccomp exception.
+The trial therefore runs Codex without that sandbox. This is kaoiro's choice
+of packaging, not a defect in Codex. The first published version still
+excludes Codex.
 
-[Q339 option B](https://github.com/sakuraiyuta/kaoiro/issues/1628#issuecomment-7768450518)
-includes an explicit opt-in for verified Docker Desktop versions on
-Apple silicon in the first trial design. Explain before consent that
-the exception lets processes create user namespaces. This exposes more
-of the [Docker Desktop Linux VM](https://docs.docker.com/desktop/setup/install/mac-permission-requirements/)
-kernel to every process in the shared runner, including Claude Code.
-It does not grant administrator rights on macOS.
+The sandbox is `danger-full-access` with network access, and a new agent
+starts with approval `untrusted`, as described in
+[ADR-0064 D6](0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17).
+Codex decides when to ask. kaoiro can show approval requests for the agent's
+current turn. Declining a request shown by kaoiro stops only that request.
+The operator can select another approval in the dashboard. The trial applies
+this by itself after the user accepts it in the wizard. Regular runners have
+no such setting.
 
-Limit the exception to the runner's [seccomp filter](https://docs.docker.com/engine/security/seccomp/).
-The five allowances in the Mac measurement below are the upper bound.
-Their intended roles in sandbox setup are as follows.
+Under [ADR-0086](0086-engine-responsibility-boundary.md) the trial adds no
+Codex restriction to those of the standard wrapper. Codex uses its normal
+home, settings, rules, MCP servers and sign-in methods. When
+`codex.internal_subagents` is not set, the user's Codex configuration also
+decides on sub-agents. In testing, some actions ran without a request. The
+wizard says so before the user selects Codex, and the
+[guide](../operations/standalone-trial.md#codex) gives examples.
 
-- `clone` and `unshare` create separate namespaces for the sandbox.
-- `mount` builds its filesystem view, `pivot_root` switches to the new
-  root and `umount2` detaches mounts no longer needed.
-
-Preserve all other rules, including the handling of `clone3` and
-`setns`. Leave capabilities, AppArmor, procfs masking and the
-`no-new-privileges` setting unchanged. Keep server and host policy intact.
-[Issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631) may
-narrow these allowances, including by argument. Widening them requires
-revising this ADR and renewed operator approval.
-
-Pin the reviewed profile and tested versions. Check them before every
-runner start, including reuse after a Desktop update. Do not configure
-automatic restarts that bypass this check. If declined, unsupported or
-unverified, use Docker defaults and explain why Codex is disabled.
-Recreate a runner that would retain the exception before starting it
-under defaults. Revalidate changes against upstream before reuse.
-
-Before offering the option, obtain independent permission review.
-Verify through the wrapper that the command starts, a workspace write
-succeeds and a write to a directly writable sibling is refused. Choose
-an unrelated harmless operation denied under both default and candidate
-profiles. In an isolated control, it must succeed when only its seccomp
-restriction is lifted. A failure due to missing privileges proves nothing
-about that rule. The experiment below is evidence for review only.
-
-Keep existing engine settings and approval behavior. The opt-in never
-selects `danger-full-access` or changes the operator's permission ceiling.
-
-The [Linux CLI probe](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7741171375)
-found Codex 0.177.4 failed under defaults. Allowing seven more calls for
-namespace and mount setup worked only with AppArmor unconfined on that
-host. This conflicts with
-[issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
-Keep Linux on the default policy. Do not disable an entire profile.
-
-The [Linux wrapper](https://github.com/sakuraiyuta/kaoiro/issues/1626#issuecomment-7766980702)
-could not start the Codex shell under the standard test profile.
-The separate namespace test profile let the script write the workspace
-file but not its sibling. That profile also changed procfs visibility,
-so the test does not identify sufficient changes to Docker defaults.
-
-On [Docker Desktop on Apple silicon](https://github.com/sakuraiyuta/kaoiro/blob/aeffcf8aca78cc5705d8ad4070d50481a1595d82/docs/evidence/deployment/standalone-macos-2026-12-16.md#codex-with-a-narrower-container-policy),
-the wrapper could not start the shell under Docker defaults. With five
-extra calls allowed the script wrote one file in the workspace and
-could not write one sibling file. Removing any one of the five stopped
-the script before it printed its start marker. Without
-the inner sandbox, the script wrote both inside and outside the workspace
-in container memory. These results alone cannot establish a portable
-policy or justify changing runner confinement. Check the command
-and the writes directly. Both the applied settings and the successful
-final response were observed even when the shell could not start.
-
-Claude Code's wrapper ignores the Codex sandbox field and reports
-permission mode. It promises no independent OS sandbox. A relaxation for
-Codex would affect Claude Code too. Test any separate Claude CLI sandbox
-as a probe only. Measure Muse separately. Promise no protection for other
-engines based on a Codex result.
+A native test runs the pinned CLI in CI and requires that reading a file
+raises a request and that the refused command does not run. If it fails for
+a new version, exclude Codex from the trial again and continue the update.
+Offer Codex only after one sign-in and one full run on the platforms the
+trial is published for.
 
 ## Alternatives
 
 One container would put server secrets in the agents' trust domain and
 need process supervision. A Docker socket would grant host control.
 Disabling either entire confinement profile fails the required boundary.
-Relying on Docker alone remains under discussion and is outside the
-proposed trial. It avoids exposing more kernel operations to the runner,
-but permits writes to other writable state, as the sibling control shows.
-The Codex app-server [approval policy](../reference/configuration/wrapper.md#codex-approval-axis-controls)
-defaults to `never`, so removing the sandbox does not prompt the operator.
-With `danger-full-access`, the [command network setting](../../wrapper/codex/src/network_access.ts)
-is effectively on even if the workspace network toggle is off.
-External effects can outlive the container.
+
+A seccomp exception would keep the Codex sandbox but expose more of the
+kernel to every process in the runner, and worked on Apple silicon only.
+Locking the Codex settings and home against agents was designed and dropped.
+It restricted Codex for safety alone, and an approved command could still
+change the runner's other files. A general runner setting for this mode was
+also dropped. Switching it on and off for existing agents raised cases that
+the trial does not have.
 
 Separate engine users and volumes could narrow credential sharing at the
 cost of provisioning and coordinating several identities.

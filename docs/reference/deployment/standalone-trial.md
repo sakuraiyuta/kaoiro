@@ -15,8 +15,9 @@ the trial is built.
 The [Compose file](../../../standalone/compose.yaml) is the interface for
 the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
 `compose.yaml` and uses prebuilt images. The terminal wizard in the matching
-runner image guides the first setup. This version supports Claude Code
-under your own management. The launcher recovers abandoned setup containers.
+runner image guides the first setup. This version supports Claude Code and
+Codex under your own management. The launcher recovers abandoned setup
+containers.
 The [publication procedure](../../operations/trial-publication.md) describes
 how the release pins its images.
 
@@ -85,8 +86,13 @@ The runner uses `ws://server:4000/runner`.
 ## Setup wizard
 
 Run it after `provision` with the runner stopped. It asks for consent to
-both risks, lets you choose engines, downloads them and opens the official
+both risks, lets you choose engines, downloads them and opens each official
 CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
+
+After `Use Codex?` it shows the terms of running Codex without its command
+sandbox ([ADR-0085](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox))
+and asks again, with no as the default. Declining leaves only Codex out.
+Codex signs in with a device code because the container has no browser.
 
 The user controls
 [billing and the destination](../../operations/standalone-trial.md#risks).
@@ -117,9 +123,36 @@ When running Compose directly, remove any setup container left by a
 killed launcher or closed terminal before starting another setup.
 
 The CLI opens in an empty temporary directory. It can update its own files
-in the existing private home. To open it outside the wizard, for example
-to sign out, use `run --rm --no-deps setup cli claude-code auth logout`
-with the runner stopped. This does not change the completion record.
+in the existing private home.
+
+### Sign-in outside the wizard
+
+Stop the runner, then use the one-off setup service. These commands do not
+change the completion record.
+
+| To | Compose arguments |
+| --- | --- |
+| Sign out of Claude Code | `run --rm --no-deps setup cli claude-code auth logout` |
+| Sign out of Codex | `run --rm --no-deps setup cli codex logout` |
+| See which Codex sign-in is saved | `run --rm --no-deps setup cli codex login status` |
+| Save an API key for Codex | `run --rm --no-deps setup cli codex login --with-api-key` |
+
+A trial started with `kaoiro-trial` has the same command in its running
+container. End the agents of that engine first. For example, to sign out of
+Codex:
+
+```sh
+docker exec -it kaoiro-trial-runner-1 \
+  /opt/kaoiro/bin/standalone-runner cli codex logout
+```
+
+For the API key, paste the key, press Enter and Ctrl-D, set
+`codex.auth_mode` to `apikey` in `runner.config.json` and repeat setup.
+`auth_mode` tells kaoiro which models to list. It does not choose the sign-in
+or who is billed. If the model list is empty, launching with the default
+model may still work.
+
+### Damaged engine cache
 
 If setup reports a damaged or ambiguous
 cache, run `docker compose down` for this project **without** `-v` or
@@ -134,21 +167,28 @@ both state volumes. Repeat setup to download again.
 
 `provision` saves a first selection in `runner.config.json`. The wizard
 replaces its choice of the offered engines and keeps every other setting.
-Only `claude-code` (legacy alias `claude`) is offered in this version.
+This version offers `claude-code` (legacy alias `claude`) and `codex`.
 `engines`, `cli` and `run` exclude all other bundled and external engines
-and print the reason on stderr. Codex also needs a command sandbox that
-could not start under Docker's default restrictions. The trial keeps those
-restrictions. These commands exit with code 78 if they cannot parse the
-JSON, if `capabilities` is missing or not an array, or if no entries remain.
+and print the reason on stderr. These commands exit with code 78 if they
+cannot parse the JSON, if `capabilities` is missing or not an array, or if no
+entries remain.
 
 On every start, including upgrades from an earlier trial, the runner
 requires the private record in `/state/home/claude-choice` that the wizard
-writes. An existing sign-in alone does not count. If the record is missing
-or invalid, startup exits with code 78. Repeat setup to recover.
+writes. It holds one line for each engine that the user accepted, `manual`
+for Claude Code and `codex` for Codex. An existing sign-in alone does not
+count. If the record is missing, invalid or lacks a selected engine, startup
+exits with code 78. Repeat setup to recover.
+
+After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
+selects the trial's fixed form of Codex
+([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)).
 
 Before acquisition, `engines`, `cli` and `run` replace `runner.effective.json`
-in the same private directory. Both deploy scripts use that file. Edit only
-the requested selection. Restart the runner for changes to take effect.
+in the same private directory. Both deploy scripts use that file. With Codex
+selected, it declares `codex.auth_mode` as `chatgpt` unless your
+configuration sets another value. Edit only the requested configuration.
+Restart the runner for changes to take effect.
 
 ## Network and storage
 

@@ -34,20 +34,23 @@ collect its output, but the caller still receives it.
 - `engines` installs the available engines you selected. Retry after a
   download failure.
 - `wizard` guides consent, engine selection, download and sign-in on the
-  terminal. Only this command records setup completion.
+  terminal. Only this command records setup completion, with one answer for
+  each accepted engine.
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
-- `cli claude-code [arguments]` fetches the selected CLI and runs it in a
-  temporary directory with the persistent trial home. For example, pass
-  `auth logout` to sign out. Never put credentials in the arguments. Use
+- `cli claude-code [arguments]` and `cli codex [arguments]` fetch the
+  selected CLIs and run the named one in a temporary directory with the
+  persistent trial home. For example, pass `auth logout` to Claude Code or
+  `logout` to Codex to sign out. Never put credentials in the arguments. Use
   only the one-off setup service. The CLI controls its own output and files.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
-  runner launch script only after completed setup.
+  runner launch script only after completed setup. It then sets
+  `KAOIRO_STANDALONE=true`, which fixes how Codex runs.
 
 [`engines.mjs`](engines.mjs) lists which engines this version offers. The
-wizard and the runtime filter both use it. Include `claude-code` to run the
-trial. See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
+wizard and the runtime filter both use it. Select at least one of them to run
+the trial. See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
 
 See the [setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)
 for its exit codes and recovery. The scripts here ship with the image, not

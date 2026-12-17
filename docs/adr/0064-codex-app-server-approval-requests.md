@@ -129,9 +129,9 @@ suspending the watchdog while an approval waits.
 ### D6 — The standalone trial (2026-12-17)
 
 The standalone trial runs Codex without its command sandbox. Its start stage
-sets `KAOIRO_STANDALONE=true` for the runner after the user has accepted this.
-There is no runner or wrapper setting for it. The trial does not offer Codex
-yet, so nothing sets the variable for its runner today.
+sets `KAOIRO_STANDALONE=true` for the runner after the user has accepted this
+([ADR-0085](0085-standalone-trial.md#codex-without-its-command-sandbox)).
+There is no runner or wrapper setting for it.
 
 - The sandbox is `danger-full-access` with network access. The runner writes
   both into the launch file after it has applied a session record, so a
