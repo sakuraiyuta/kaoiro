@@ -27,6 +27,7 @@ function recordingLink(
   options: ServerLinkOptions,
   envelopes: Envelope[],
   outbound: Envelope[],
+  rejectReplies = false,
 ): ServerLink {
   queueMicrotask(() => {
     options.onPersonaPrompt?.("COMPOSED_PERSONA_AND_FOOTER");
@@ -50,7 +51,11 @@ function recordingLink(
     }),
     sendInterAgent: async (envelope: Envelope) => {
       outbound.push(envelope);
-      return { kind: "accepted", stamp: null };
+      // An accepted reply drops the pending injection, so a later
+      // failure notice has nothing left to address.
+      return rejectReplies
+        ? { kind: "rejected", reason: "probe" }
+        : { kind: "accepted", stamp: null };
     },
     setStatusLine: async () => ({ kind: "ok" }),
     readStatusLine: async () => ({ kind: "error", reason: "not_found" }),
@@ -91,6 +96,7 @@ async function runPeerTurn(
   conversationId: string,
   env: NodeJS.ProcessEnv,
   check: (host: GrokHost, envelopes: Envelope[], outbound: Envelope[]) => Promise<void>,
+  rejectReplies = false,
 ): Promise<void> {
   const envelopes: Envelope[] = [];
   const outbound: Envelope[] = [];
@@ -104,7 +110,7 @@ async function runPeerTurn(
       new GrokHost({ ...options, executable, env }),
     createServerLink: (_url, _id, options) => {
       callbacks = options;
-      return recordingLink(options, envelopes, outbound);
+      return recordingLink(options, envelopes, outbound, rejectReplies);
     },
     onHostCreated: (host) => {
       probe = (async () => {
@@ -148,17 +154,21 @@ describe("runGrokCli interrupted peer notice (issue 1733)", () => {
     );
   }, 15_000);
 
-  it("sends no failure notice when a peer turn succeeds", async () => {
+  it("sends no failure notice when a successful turn leaves the reply unaccepted", async () => {
     await runPeerTurn(
       "ok-peer",
       { ...process.env },
-      async (host, envelopes, outbound) => {
-        await vi.waitFor(() => expect(outbound).toHaveLength(1), {
-          timeout: 5_000,
-        });
-        await vi.waitFor(() => expect(host.state).toBe("waiting_input"), {
-          timeout: 5_000,
-        });
+      async (_host, envelopes, outbound) => {
+        await vi.waitFor(
+          () => expect(envelopes.some((envelope) => envelope.type === "result")).toBe(true),
+          { timeout: 5_000 },
+        );
+        const result = envelopes.find((envelope) => envelope.type === "result");
+        expect(result?.payload).toMatchObject({ is_error: false });
+        expect(result?.payload).toEqual(expect.objectContaining({
+          text: expect.stringContaining("server rejected the message"),
+        }));
+        expect(outbound).toHaveLength(1);
         expect(outbound[0]?.payload).toMatchObject({
           to: "peer",
           conversation_id: "ok-peer",
@@ -166,6 +176,7 @@ describe("runGrokCli interrupted peer notice (issue 1733)", () => {
         });
         expect(failureNotices(envelopes)).toEqual([]);
       },
+      true,
     );
   }, 15_000);
 });
