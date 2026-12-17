@@ -19,14 +19,18 @@ send usage events to OpenAI. ChatGPT sign-in allows all eligible events.
 API-key authentication allows only eligible plugin-related events. Setting
 `enabled = true` also enables the built-in metrics, even without a sign-in.
 It needs no `[otel]` setting because the built-in exporter is the default.
-Set `enabled = false` under `[analytics]` to turn off usage events and
-built-in metrics. Custom OTLP collectors follow their own settings. See
+To turn off usage events and built-in metrics, set `enabled = false` under
+`[analytics]` in `config.toml` in the
+[Codex home used by the runner](../operations/codex-home.md).
+Custom OTLP collectors follow their own settings. These behaviors were
+determined by reading the Codex 0.177.4 source without measuring network
+transmission. See
 [Usage statistics](../reference/engines/codex-app-server.md#usage-statistics).
 
 An omitted `codex.internal_subagents` now leaves the decision to Codex.
 If your `runner.config.json` has `"internal_subagents": true`, the setting
-continues to override Codex's legacy `[features] multi_agent` value. Remove
-the line to defer to Codex on the next launch with the updated configuration.
+continues to override Codex's legacy `[features] multi_agent` value. To defer to
+Codex on subsequent wrapper launches, remove the line and restart the runner.
 An explicit `false` in the runner still disables sub-agents. In Codex
 0.177.4, `[agents] enabled = false` disabled every measured model when the
 v2 feature was not explicitly enabled. Legacy `[features] multi_agent = false`

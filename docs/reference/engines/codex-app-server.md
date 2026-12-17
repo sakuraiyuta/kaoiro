@@ -62,7 +62,8 @@ to Codex. For the pinned Codex 0.177.4:
 - Setting `[analytics] enabled = false` disables both usage events and
   built-in metrics. Custom OTLP collectors follow their own configuration.
 
-These behaviors come from the pinned
+These behaviors were determined by reading the Codex 0.177.4 source without
+measuring network transmission. See the pinned
 [event client](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/analytics/src/client.rs#L1135-L1146)
 and [metrics selection](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/otel_init.rs#L164-L175).
 
