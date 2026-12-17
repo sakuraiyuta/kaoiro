@@ -114,6 +114,7 @@ and unresolved questions.
 | [0079](adr/0079-retire-agent-checklist-projection.md) | Retire the per-agent checklist projection | accepted |
 | [0080](adr/0080-antigravity-native-permissions.md) | Run agy's own permission controls and relay its asks | accepted |
 | [0081](adr/0081-antigravity-usage-read.md) | Read Antigravity usage from agy usage for personal sign-in launches | accepted |
+| [0086](adr/0086-engine-responsibility-boundary.md) | Document and warn about problems that belong to an engine; restrict it only when a required kaoiro operation is blocked | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.
