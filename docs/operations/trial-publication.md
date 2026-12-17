@@ -20,7 +20,8 @@ Do not rebuild between acceptance and publication.
 The image scan stops on any unregistered finding. Its only exceptions are
 public Phoenix 1.8.18 authentication templates, each matched by image path
 and file hash in `standalone/trial-scan-allow.sha256`. A changed registered file
-stops the run; review its source and the finding before changing an exception. The scan covers
+stops the run; review its source and the finding before changing an exception.
+The scan covers
 `/opt/kaoiro`, `/app`, image configuration and history across layers. The
 scanner's defaults skip `node_modules/`, lock files and SVG files.
 
@@ -44,7 +45,8 @@ docker run -d -p 127.0.0.1:5000:5000 \
 ```
 
 Pull each local image by the digest recorded in the candidate summary. On a
-host with a containerd image store, tag each local image under its matching GHCR repository
+host with a containerd image store, tag each local image under its matching
+GHCR repository
 and **version tag**, for example `docker tag <local-reference>@<digest>
 ghcr.io/<owner>/kaoiro-trial-server:<version>`. The GHCR digest reference in
 the unchanged launcher then resolves locally. Use the local-registry copy for
@@ -69,7 +71,8 @@ server health, then publishes the draft without changing the latest release.
 It does not create a `latest` image tag; after publication, inspect the package
 tag list in the registry UI. The `trial-v*` tag cannot be deleted or moved
 under the tag ruleset, so its version number cannot be reused. A public image
-may already be visible if a later step fails: the draft is a completion marker, not an atomic
+may already be visible if a later step fails: the draft is a completion marker,
+not an atomic
 registry transaction. A `contents: write` actor can replace both an asset and
 its checksum, and other workflows with package write access are outside the
 environment's protection.
