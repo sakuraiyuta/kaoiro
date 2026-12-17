@@ -76,7 +76,13 @@ receive the CLI's 30-second startup outcome. Other RPCs retain 25 seconds;
 an explicit transport timeout still takes precedence. The session does not
 send a turn before thread opening succeeds.
 
-`features.multi_agent` is always explicit and defaults to true, matching `CodexHost`; false disables internal subagents. No descriptors
+`features.multi_agent` is always explicit and defaults to true, matching
+`CodexHost`; false disables internal subagents. When it is false, the session
+also sends `features.multi_agent_v2 = false` and `agents.enabled = false`,
+because the model catalog and the Codex config can otherwise still pick a
+sub-agent version. A resumed thread keeps the earlier tool declaration in its
+history; Codex withdraws those tools with a notice and refuses the calls
+([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700)). No descriptors
 means the session adds no kaoiro MCP server configuration. Socket creation uses
 `ToolHost.listen` unchanged, inside its fresh private directory. Session shutdown
 and failed initial setup close the tool host and remove only that directory.
@@ -89,9 +95,10 @@ covered by the CLI tests below.
 continue a goal that a session already holds; the stored goal stays `active`.
 Otherwise Codex starts turns on its own that the wrapper neither shows nor
 stops ([issue #1692](https://github.com/sakuraiyuta/kaoiro/issues/1692)).
-`app_server_goals.integration.test.ts` checks a new and a resumed thread on the
-real CLI with goals enabled in the home and in a trusted project, so run it when
-the Codex pin changes. Showing and stopping goal turns is
+`app_server_thread_overrides.integration.test.ts` checks new and resumed
+threads on the real CLI, for goals and for disabled sub-agents, with a Codex
+config that asks for both, so run it when the Codex pin changes. Showing and
+stopping goal turns is
 [issue #1694](https://github.com/sakuraiyuta/kaoiro/issues/1694).
 
 ## Input-bound inter-agent replies

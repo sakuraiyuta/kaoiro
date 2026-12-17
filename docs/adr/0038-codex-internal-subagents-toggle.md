@@ -6,7 +6,7 @@ opened: 2026-07-15
 supersedes: []
 superseded_by: null
 related_specs: [protocol-inter-agent, plugin-model]
-related_adrs: [32, 33]
+related_adrs: [32, 33, 86]
 ---
 
 # ADR-0038 — Runner toggle for Codex internal sub-agents and the named-peer routing contract
@@ -84,6 +84,17 @@ WrapperConfig `codex_internal_subagents` (wire, flat) → per-run `config` in
 `features.multi_agent`. `internal_subagents` is a positive boolean: `true` is an
 explicit enable (force-enable), `false` disables, and unspecified explicitly
 injects the effective default `true`.
+
+**When disabled** ([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700),
+2026-12-17): `features.multi_agent = false` alone does not turn sub-agents
+off, because the model catalog and the Codex config can still pick a sub-agent
+version. For `false` the wrapper therefore also sends
+`features.multi_agent_v2 = false` and `agents.enabled = false` on thread start
+and resume; for `true` it sends neither. This passes the operator's choice
+through to the engine
+([ADR-0086](0086-engine-responsibility-boundary.md) F4). On a resumed thread
+the earlier tool declaration stays in the history, which the wrapper cannot
+change; Codex withdraws those tools with a notice and refuses the calls.
 
 **Precedence**: Make the runner option the SoT and give it precedence over
 user-global Codex config such as `[features] multi_agent` in
