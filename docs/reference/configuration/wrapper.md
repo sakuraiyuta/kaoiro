@@ -2,7 +2,7 @@
 title: Wrapper configuration
 description: Runner-relayed WrapperConfig fields and engine-local delivery controls.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-17
 related: [protocol]
 ---
 
@@ -141,11 +141,13 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   `antigravity.api_key_file` when `antigravity.auth` is `gemini-api-key`.
   Never accepted from a server `spawn` payload or resume snapshot. When present,
   the wrapper reads the `0600` regular file descriptor per turn (failing closed
-  as `antigravity_auth_required` without logging file contents), omits
-  `GEMINI_API_KEY` from `agy acp`'s child environment, passes the key only in
+  as `antigravity_auth_required` without logging file contents), starts `agy acp`
+  without `GEMINI_API_KEY`, hands the key to `agy` only in
   ACP `authenticate("gemini-api-key", { _meta: { apiKey } })`, and passes
   `--settings '{"modelProvider":"gemini"}'` with fixed non-secret
   `GEMINI_API_KEY="kaoiro-probe-dummy"` to `models` and `-p /hooks` probes.
+  `agy` itself then exports the key to the commands, hooks and MCP servers it
+  starts ([warning](../../operations/runner-install.md#antigravity-authentication)).
 
 - `antigravity_usage_read` — set to `true` by the runner only for an
   Antigravity launch whose `antigravity.auth` is `personal-sign-in`

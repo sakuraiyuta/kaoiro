@@ -58,7 +58,8 @@ and the [setup procedure](../operations/runner-install.md#antigravity-authentica
 ## Amendment, 2026-12-17: gemini-api-key
 
 The operator approved explicit `gemini-api-key` support ([issue #1333][issue-1333])
-for Google AI Studio and Cloud Gemini Platform API keys:
+for Gemini API keys such as those from Google AI Studio. Keys for Google Cloud
+Express Mode or Agent Platform are not covered:
 
 - **Single `0600` file source, env rejected across all methods**: declare
   `"auth": "gemini-api-key"` together with an absolute path `antigravity.api_key_file`
@@ -78,7 +79,7 @@ for Google AI Studio and Cloud Gemini Platform API keys:
   `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` and checks `fstatSync(fd)` (`isFile()`,
   owner UID, `(mode & 0o077) === 0`, `0 < size <= 4096`) before reading,
   omitting file contents from any error output.
-- **ACP `_meta.apiKey` per turn and dummy probe isolation**: at each turn's
+- **ACP `_meta.apiKey` per turn and placeholder probes**: at each turn's
   `Host.#start`, the wrapper re-reads `antigravity_api_key_file` (failing
   closed as `antigravity_auth_required` without exposing contents), omits
   `GEMINI_API_KEY` from `agy acp`'s child environment, and authenticates after
@@ -89,14 +90,24 @@ for Google AI Studio and Cloud Gemini Platform API keys:
   global MCP servers started during probes never inherit the real key. On `agy
   1.5.32`, `_meta.apiKey` overrides existing keyring/ADC state and does not
   persist `cache/acp-auth-state.json`.
+- **`agy` passes the key on during a conversation**: after `authenticate`, `agy`
+  1.5.32 exports the key as `GEMINI_API_KEY` to the commands, hooks and MCP
+  servers it starts, with or without kaoiro. The operator decided that an
+  exposure caused by the CLI gets a warning to users
+  ([setup](../operations/runner-install.md#antigravity-authentication),
+  [security boundaries](../architecture/security-boundaries.md)) and one caused
+  by kaoiro gets fixed. kaoiro therefore masks the key in error text from `agy`
+  before reporting it.
 - **Terms and operational limits**: `agy usage --json` is unsupported with an
   API key (`antigravity_usage_read` stays limited to `personal-sign-in`), and only
   Gemini models are available. Under the Gemini API Additional Terms, clients
   made available to users in the EEA, Switzerland, or the UK and workloads
   containing sensitive, confidential, or personal information require Paid
   Services (`Unpaid Services` allow product improvement and human review).
-  Antigravity Section 6 and the FAQ explicitly permit running the unmodified
-  harness over ACP with a Gemini API key. When switching an agent across auth
+  Antigravity Section 6 and the FAQ permit running the unmodified harness over
+  ACP. A different FAQ paragraph names a Gemini API key as a way for third-party
+  apps to connect directly to Gemini models; neither source mentions the key
+  together with ACP. When switching an agent across auth
   methods, run `session_reset` (`new`) or switch to a compatible Gemini model, as
   non-Gemini models are rejected (`-32602`). Approval enforcement remains governed
   by `agy`'s native mode, and invalid API keys fail during conversation turns

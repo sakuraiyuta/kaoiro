@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 related: [deployment]
 ---
 
@@ -361,13 +361,22 @@ disable the engine, and restart the runner. Older runners reject the new value.
 
 For Gemini API key authentication ([issue #1333](https://github.com/sakuraiyuta/kaoiro/issues/1333)):
 
+**Warning: `agy` passes the key on.** `agy` exports the key to the commands,
+hooks and MCP servers it starts, as it does when you set `GEMINI_API_KEY`
+yourself. An agent that prints its environment puts the key into the
+conversation, which kaoiro sends to the server and shows like any other tool
+output. Use a separate key for this runner, limit its usage, and do not combine
+it with an MCP server you would not give the key to.
+
 1. Provision a single-line raw API key file readable only by the runner user
    (`0600`, regular file, not a symlink, owned by the runner OS user, 1–4096 bytes),
-   for example under a `0700` directory:
+   for example under a `0700` directory. Do not type the key into a command, which
+   would leave it in the shell history. After the second line below, paste the
+   key, press Enter, then Ctrl-D:
 
    ```sh
    install -d -m 0700 ~/.config/kaoiro
-   printf '%s\n' '<API_KEY>' > ~/.config/kaoiro/antigravity-gemini-api-key
+   (umask 077 && cat > ~/.config/kaoiro/antigravity-gemini-api-key)
    chmod 0600 ~/.config/kaoiro/antigravity-gemini-api-key
    ```
 
@@ -376,10 +385,10 @@ For Gemini API key authentication ([issue #1333](https://github.com/sakuraiyuta/
    environment (and do not write the key into `runner.env`). Set
    `"auth": "gemini-api-key"` and `"api_key_file": "/path/to/antigravity-gemini-api-key"`
    in `runner.config.json`'s `antigravity` block, then restart the runner.
-3. Verify the catalog using `agy --settings '{"modelProvider":"gemini"}' models`
-   with a disposable shell variable if needed (never leave `GEMINI_API_KEY` set in
-   the runner service). Note that `agy usage --json` is unsupported with Gemini
-   API keys, so rate-limit usage indicators are omitted in this mode.
+3. Verify the catalog. The list needs no real key:
+   `GEMINI_API_KEY=placeholder agy --settings '{"modelProvider":"gemini"}' models`.
+   Note that `agy usage --json` is unsupported with Gemini API keys, so rate-limit
+   usage indicators are omitted in this mode.
 4. **Key rotation and failure**: the wrapper reads `api_key_file` once per turn
    before spawning `agy acp`, so replacing the `0600` file takes effect on the
    next turn without restarting the runner. Removing the file, broadening its
@@ -402,10 +411,11 @@ For Gemini API key authentication ([issue #1333](https://github.com/sakuraiyuta/
    - **EEA / Switzerland / United Kingdom**: API clients made available to users
      in the European Economic Area, Switzerland, or the United Kingdom may use
      **Paid Services only**.
-   - **Permitted harness / approvals**: Antigravity allows unmodified harness
-     execution over ACP with a Gemini API key; permission prompts remain governed
-     by `agy`'s native mode (`kaoiro` does not override native confirmation
-     behavior, see [Antigravity tools and permissions](../reference/engines/antigravity-tools-permissions.md)).
+   - **Permitted harness / approvals**: Antigravity's terms allow running the
+     unmodified harness over ACP, without mentioning API keys
+     ([excerpts](../evidence/antigravity/gemini-api-key.md#terms-and-faq-excerpts)).
+     Permission prompts remain governed by `agy`'s native mode (`kaoiro` does not
+     override native confirmation behavior, see [Antigravity tools and permissions](../reference/engines/antigravity-tools-permissions.md)).
 
 ### Antigravity presence check and version reporting
 

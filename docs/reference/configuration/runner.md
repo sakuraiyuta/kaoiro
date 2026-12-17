@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-15
+last_updated: 2026-12-17
 ---
 
 # Runner configuration
@@ -412,9 +412,14 @@ settings (phase-34 Stage B6, issue #292).
   profile and refuses `AGY_ADC_AUTH=true` or a nonempty
   `GOOGLE_APPLICATION_CREDENTIALS`. Gemini API key launches require
   `antigravity.api_key_file`, refuse `AGY_ADC_AUTH=true` and nonempty
-  `GOOGLE_APPLICATION_CREDENTIALS`, and never pass `GEMINI_API_KEY` via wrapper
-  env or probe subcommands (probes use `--settings '{"modelProvider":"gemini"}'`
-  and fixed dummy `kaoiro-probe-dummy`). The other three auth methods refuse a
+  `GOOGLE_APPLICATION_CREDENTIALS`. kaoiro never puts the key in the wrapper's
+  or a probe's environment (probes use `--settings '{"modelProvider":"gemini"}'`
+  and fixed dummy `kaoiro-probe-dummy`), but during a conversation `agy` exports
+  it to the commands, hooks and MCP servers it starts
+  ([warning](../../operations/runner-install.md#antigravity-authentication)).
+  If `GOOGLE_GEMINI_BASE_URL` is set in the runner environment, `agy` sends the
+  key to that address, even over plain HTTP. The runner does not check this
+  variable, so leave it unset. The other three auth methods refuse a
   configured `api_key_file`. A personal sign-in launch also starts the wrapper's
   usage read ([ADR-0081](../../adr/0081-antigravity-usage-read.md)); no other
   declaration starts it.

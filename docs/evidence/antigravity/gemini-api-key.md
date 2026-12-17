@@ -14,8 +14,9 @@ CLI reads the credential only from `GEMINI_API_KEY` in the environment, and does
 not load `.env` files"* and *"/logout has no effect because there is no stored
 session to clear"*). Consequently, kaoiro reads the operator-provisioned `0600`
 key file per turn and supplies the key to `agy acp` over ACP `authenticate`
-`_meta.apiKey` without storing or propagating `GEMINI_API_KEY` in `agy acp` or
-tool child environments.
+`_meta.apiKey`, so it neither stores the key elsewhere nor sets `GEMINI_API_KEY`
+for `agy acp`. `agy` itself sets that variable for the processes it starts; see
+[Exposure to the processes `agy` starts](#exposure-to-the-processes-agy-starts).
 
 Key excerpts checked on `2026-12-17` (UTC):
 
@@ -34,7 +35,7 @@ Key excerpts checked on `2026-12-17` (UTC):
 2. **Google Antigravity Additional Terms of Service & FAQ**:
    - **Section 6 (Permitted unmodified harness over ACP)**:
      > "However, running the unmodified Antigravity harness through its supported interfaces—such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, using the Antigravity CLI in headless mode, or configuring it through supported customization and extension mechanisms (such as custom agents, MCP servers, skills, rules, hooks, plugins, or supported prompt extensions)—is permitted."
-   - **FAQ (Gemini API key + ACP)**:
+   - **FAQ, "Can I use third-party software ... with my Antigravity account?"** (third-party apps reaching Gemini models directly; this paragraph does not mention ACP, and the one that permits the unmodified harness over ACP does not mention an API key):
      > "If you don’t have a Google AI Ultra plan, you can subscribe on Google One, or connect directly to Gemini models using a Gemini API key from Google AI Studio or the Gemini Platform API."
 
 | Source | Retrieved (UTC) | SHA-256 of raw response |
@@ -66,6 +67,27 @@ key or paid billing was used.
 | Loopback mock returning HTTP `401 UNAUTHENTICATED` on `session/prompt` | None | Absent (`_meta.apiKey`) | `DBUS` blocked | `agy acp` emits `agent_message_chunk` (`⚠ agent executor error: ... Error 401 ...`) and finishes `session/prompt` with `stopReason: "end_turn"` |
 | Built `AntigravityHost` (`dist/host.js`) + `agy 1.5.32` (`danger-full-access`, `never`), turn 1 `session/new` + turn 2 `session/resume` | None (`0600` `api_key_file`) | Absent in `agy acp` | `DBUS` blocked | Both turns complete (`terminal: true`), 3 loopback HTTP calls carry matching `x-goog-api-key`, zero `cache/acp-auth-state.json` created, zero key bytes in host logs |
 
+## Exposure to the processes `agy` starts
+
+Measured on `2026-12-17` with `agy 1.5.32` (Linux x64, SHA-256
+`810cd92324540c2299b72c291ff4fb10c2f688aa7cfbd4291be5ec030aec41a0`), a fake key
+and the same offline setup. Each process recorded its own `GEMINI_API_KEY`.
+
+| Process started by `agy acp` | After `authenticate` with `_meta.apiKey` |
+|---|---|
+| A command the agent runs (`run_command`) | Holds the key |
+| A stdio MCP server given in `session/new` | Holds the key |
+| An MCP server from the user's `mcp_config.json` | Started twice: without the key before `authenticate`, with it after |
+| kaoiro's Stop hook (built wrapper) | Holds the key |
+| Control: the user's MCP server when no key is given | No key |
+
+- The first three rows and the control were measured on `agy` alone, without
+  kaoiro. `agy acp` with the key in its environment, and `agy -p`, expose it to
+  commands and MCP servers in the same way.
+- `/proc/<pid>/environ` of `agy acp` does not show the key, because it holds only
+  the environment the process started with. It is no evidence about the
+  children.
+
 ## Unmeasured premises
 
 - End-to-end prompt execution, `session/resume`, and Cloud billing attribution
@@ -74,7 +96,5 @@ key or paid billing was used.
 - Cross-method `session/resume` compatibility of real SQLite conversation DBs
   between personal/Cloud OAuth and Gemini API key sessions (beyond `-32602` for
   non-Gemini model slugs).
-- Real tool subprocess execution env inside `agy acp` (verified via absence of
-  `GEMINI_API_KEY` from `agy acp`'s own `/proc/<pid>/environ`).
 - macOS Keychain coexistence order for `--settings '{"modelProvider":"gemini"}'`
   and ACP `authenticate("gemini-api-key")`.

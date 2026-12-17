@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-17
 related: [protocol, antigravity-adapter]
 ---
 
@@ -58,7 +58,7 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
      gate socket;
   3. check `agy`'s hook list and refuse the start on a mismatch
      ([hook list](antigravity-tools-permissions.md#hooks-and-the-hook-list));
-  4. spawn (never passing `GEMINI_API_KEY` in `agy acp`'s child environment);
+  4. spawn `agy acp` without `GEMINI_API_KEY` in its environment;
      `initialize`; when `antigravity_api_key_file` is configured, read the `0600`
      key file descriptor (or fail closed as `antigravity_auth_required` before
      probe/spawn without exposing file contents) and call `authenticate` with
@@ -503,8 +503,14 @@ This engine applies a switch by starting the next generation with it:
 - For `antigravity.auth: "gemini-api-key"`, the runner passes `--settings '{"modelProvider":"gemini"}'`
   and fixed placeholder `GEMINI_API_KEY="kaoiro-probe-dummy"` to `agy models`,
   and the wrapper passes the same inline settings and placeholder to both
-  `agy models` and `agy -p /hooks` so probes and global MCP servers never
-  receive the real API key.
+  `agy models` and `agy -p /hooks`, so a probe and the MCP servers it starts
+  never receive the real API key. This covers the probes only: after
+  `authenticate`, `agy` exports the key to the commands, hooks and MCP servers it
+  starts
+  ([warning](../../operations/runner-install.md#antigravity-authentication)).
+- With that method, the wrapper replaces the key with `<REDACTED>` in error text
+  from `agy` before it publishes it as `error_detail` or
+  `ext.switch_error.reason`. Conversation text and tool output are not masked.
 - A start or prompt answered with the captured `-32000` "Authentication
   required" error fails as `antigravity_auth_required`; only that exact form
   is classified so (also raised fail-closed if `antigravity_api_key_file` cannot

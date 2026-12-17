@@ -306,7 +306,8 @@ export interface WrapperConfig {
   antigravity_cli_path?: string;
   /** Runner-local 0600 Gemini API key file path for `gemini-api-key` auth.
    * Never supplied by the server or dashboard; the wrapper reads it per
-   * turn and passes the key only through ACP `authenticate` `_meta.apiKey`. */
+   * turn and gives `agy` the key only in ACP `authenticate` `_meta.apiKey`.
+   * `agy` then exports it to the processes it starts. */
   antigravity_api_key_file?: string;
   /** Timeout for Antigravity readiness probes only, in milliseconds. */
   antigravity_probe_timeout_ms?: number;
