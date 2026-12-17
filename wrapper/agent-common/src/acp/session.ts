@@ -21,6 +21,13 @@ export class AcpSession {
     return this.initializeResponse;
   }
 
+  async authenticate(methodId: string, meta?: Record<string, unknown>) {
+    return this.connection.agent.request(acp.methods.agent.authenticate, {
+      methodId,
+      ...(meta ? { _meta: meta } : {}),
+    });
+  }
+
   async newSession(
     cwd: string,
     mcpServers: acp.McpServer[],

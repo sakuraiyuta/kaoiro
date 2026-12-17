@@ -174,4 +174,100 @@ describe("Antigravity credential markers", () => {
     expect(Object.hasOwn(absentSaved, "GOOGLE_APPLICATION_CREDENTIALS")).toBe(false);
     expect(absentEnv).toEqual({ HOME: home });
   });
+
+  it("validates gemini-api-key via 0600 regular file metadata and rejects conflicting envs or other methods with apiKeyFile", async () => {
+    const fs = await import("node:fs");
+    const openSpy = vi.spyOn(fs, "openSync");
+    const readSpy = vi.spyOn(fs, "readFileSync");
+    const auth = parseAntigravityAuth("gemini-api-key");
+    expect(auth).toBe("gemini-api-key");
+
+    const keyDir = mkdtempSync(join(tmpdir(), "kaoiro-auth-key-"));
+    try {
+      const keyFile = join(keyDir, "api.key");
+      writeFileSync(keyFile, "dummy-secret-marker\n");
+      fs.chmodSync(keyFile, 0o600);
+
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, keyFile)).toBeNull();
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(readSpy).not.toHaveBeenCalled();
+
+      expect(antigravityAuthProblem(auth, home, { HOME: home })).toBe(
+        "set antigravity.api_key_file",
+      );
+      for (const badPath of ["", "relative/key", "/tmp/bad\0key"]) {
+        expect(antigravityAuthProblem(auth, home, { HOME: home }, badPath)).toContain(
+          "non-empty absolute path",
+        );
+      }
+
+      const envErr = antigravityAuthProblem(
+        auth,
+        home,
+        { HOME: home, GEMINI_API_KEY: "dummy-env-secret" },
+        keyFile,
+      );
+      expect(envErr).toBe("unset GEMINI_API_KEY (use antigravity.api_key_file instead)");
+      expect(envErr).not.toContain("dummy-env-secret");
+      expect(
+        antigravityAuthProblem(auth, home, { HOME: home, AGY_ADC_AUTH: "true" }, keyFile),
+      ).toBe("unset AGY_ADC_AUTH");
+      expect(
+        antigravityAuthProblem(
+          auth,
+          home,
+          { HOME: home, GOOGLE_APPLICATION_CREDENTIALS: file },
+          keyFile,
+        ),
+      ).toBe("unset GOOGLE_APPLICATION_CREDENTIALS");
+      expect(antigravityAuthProblem(auth, home, {}, keyFile)).toBe("HOME is missing");
+
+      fs.chmodSync(keyFile, 0o644);
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, keyFile)).toContain(
+        "0600",
+      );
+      fs.chmodSync(keyFile, 0o640);
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, keyFile)).toContain(
+        "0600",
+      );
+      fs.chmodSync(keyFile, 0o600);
+
+      const link = join(keyDir, "link.key");
+      fs.symlinkSync(keyFile, link);
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, link)).toContain(
+        "regular file",
+      );
+
+      const sub = join(keyDir, "dir");
+      fs.mkdirSync(sub, { mode: 0o700 });
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, sub)).toContain(
+        "regular file",
+      );
+
+      writeFileSync(keyFile, "");
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, keyFile)).toContain(
+        "non-empty",
+      );
+      writeFileSync(keyFile, "x".repeat(4097));
+      expect(antigravityAuthProblem(auth, home, { HOME: home }, keyFile)).toContain(
+        "4096",
+      );
+
+      writeFileSync(keyFile, "valid-size\n");
+      fs.chmodSync(keyFile, 0o600);
+      for (const other of [
+        "personal-sign-in",
+        "google-cloud-sign-in",
+        "google-cloud-adc",
+      ] as const) {
+        expect(antigravityAuthProblem(other, home, env, keyFile)).toBe(
+          "unset antigravity.api_key_file",
+        );
+      }
+    } finally {
+      openSpy.mockRestore();
+      readSpy.mockRestore();
+      rmSync(keyDir, { recursive: true, force: true });
+    }
+  });
 });

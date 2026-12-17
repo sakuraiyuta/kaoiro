@@ -703,4 +703,101 @@ fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(entry) + "\\n");
     }
   });
 
+  it("uses dummy probe env for agy models, relays only api_key_file path to antigravity wrapper, and isolates bad metadata to antigravity", async () => {
+    root = mkdtempSync(join(tmpdir(), "runner-gemini-key-wiring-"));
+    const executable = join(root, "agy");
+    const keyFile = join(root, "gemini.key");
+    const secretValue = "fixture-secret-key-do-not-leak-to-models";
+    writeFileSync(keyFile, `${secretValue}\n`);
+    chmodSync(keyFile, 0o600);
+    const probeLog = join(root, "probe-calls.log");
+    writeFileSync(probeLog, "");
+    writeFileSync(executable, `#!/bin/sh
+if [ "$1" = "--version" ]; then
+  echo "agy-cli 1.5.32"
+  exit 0
+fi
+printf 'ARGS=%s|KEY=%s\\n' "$*" "\${GEMINI_API_KEY:-}" >> "${probeLog}"
+printf 'gemini-3.6-flash-high\\tGemini 3.6 Flash High\\n'
+`);
+    chmodSync(executable, 0o700);
+    vi.stubEnv("PATH", root);
+    vi.stubEnv("HOME", root);
+    vi.stubEnv("AGY_ADC_AUTH", "");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", "");
+    vi.stubEnv("GEMINI_API_KEY", "");
+
+    const configPath = join(root, "runner.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      host_id: "gemini-key-fixture",
+      server_url: "ws://runner.invalid/runner",
+      cwd_allowlist: [root],
+      capabilities: ["antigravity", "claude-code"],
+      antigravity: {
+        auth: "gemini-api-key",
+        api_key_file: keyFile,
+        cli_path: executable,
+      },
+    }));
+
+    const configs: WrapperConfig[] = [];
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    let link!: FakeRunnerLink;
+    const runtime = await runRunnerCli({
+      makeLauncher: () => (_id, cfg) => {
+        configs.push(cfg);
+        return new FakeChild();
+      },
+      createRunnerLink: (_u, _h, options) => (link = new FakeRunnerLink(options)),
+      installSignalHandlers: false,
+    }, [configPath]);
+
+    try {
+      const recordedProbe = readFileSync(probeLog, "utf8");
+      expect(recordedProbe).toContain(
+        'ARGS=--settings {"modelProvider":"gemini"} models|KEY=kaoiro-probe-dummy',
+      );
+      expect(recordedProbe).not.toContain(secretValue);
+
+      link.spawn({ ...spawnPayload("gk.agy"), cwd: root, engine: "antigravity" });
+      expect(configs).toHaveLength(1);
+      expect(configs[0]!.antigravity_api_key_file).toBe(keyFile);
+      expect(configs[0]).not.toHaveProperty("antigravity_usage_read");
+      expect(JSON.stringify(configs[0])).not.toContain(secretValue);
+      expect(stderr.mock.calls.flat().join("")).not.toContain(secretValue);
+    } finally {
+      runtime?.close();
+      stderr.mockRestore();
+      vi.unstubAllEnvs();
+    }
+
+    // Bad api_key_file permissions at startup: skip agy models, refuse antigravity, keep other engines running.
+    chmodSync(keyFile, 0o644);
+    writeFileSync(probeLog, "");
+    const stderr2 = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const launch2 = vi.fn(() => new FakeChild());
+    let link2!: FakeRunnerLink;
+    vi.stubEnv("PATH", root);
+    vi.stubEnv("HOME", root);
+    const runtime2 = await runRunnerCli({
+      makeLauncher: () => launch2,
+      createRunnerLink: (_u, _h, options) => (link2 = new FakeRunnerLink(options)),
+      installSignalHandlers: false,
+    }, [configPath]);
+    try {
+      expect(readFileSync(probeLog, "utf8")).toBe("");
+      expect(stderr2.mock.calls.flat().join("")).toContain("skipping agy models");
+      link2.spawn({ ...spawnPayload("gk.bad-agy"), cwd: root, engine: "antigravity" });
+      expect(link2.sendSpawnResult).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: false, reason: "engine_auth_unsupported" }),
+      );
+      link2.spawn({ ...spawnPayload("gk.claude"), cwd: root, engine: "claude-code" });
+      expect(launch2).toHaveBeenCalledTimes(1);
+    } finally {
+      runtime2?.close();
+      stderr2.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
 });

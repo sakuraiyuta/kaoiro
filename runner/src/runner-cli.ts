@@ -202,8 +202,22 @@ async function startRunner(
   let antigravityEnv: NodeJS.ProcessEnv = {};
   const agyEnv = () => ({ ...process.env, ...antigravityEnv });
   function resolveCatalog(config: RunnerConfig, executable: AgyExecutableResolution, timeout: number) {
-    const problem = antigravityAuthProblem(config.antigravity?.auth, process.cwd(), agyEnv());
-    if (problem === null) return probeCatalog(executable, timeout, undefined, agyEnv());
+    const auth = config.antigravity?.auth;
+    const problem = antigravityAuthProblem(
+      auth,
+      process.cwd(),
+      agyEnv(),
+      config.antigravity?.api_key_file,
+    );
+    if (problem === null) {
+      return probeCatalog(
+        executable,
+        timeout,
+        undefined,
+        agyEnv(),
+        auth === "gemini-api-key",
+      );
+    }
     process.stderr.write(`runner: skipping agy models: ${problem}\n`);
     return antigravityCatalogSnapshot();
   }
@@ -299,6 +313,7 @@ async function startRunner(
       : { codexInternalSubagents: config.codex.internal_subagents }),
     ...extraModelsOptions(config),
     antigravityAuth: config.antigravity?.auth,
+    antigravityApiKeyFile: config.antigravity?.api_key_file,
     antigravityEnv,
     antigravityExecutable,
     antigravityProbeTimeoutMs,

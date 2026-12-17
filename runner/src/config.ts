@@ -126,6 +126,7 @@ export interface CodexConfig extends CodexBehaviourConfig {
 
 export interface AntigravityConfig extends AntigravityBehaviourConfig {
   auth?: AntigravityAuth;
+  api_key_file?: string;
   cli_path?: string;
   probe_timeout_ms?: number;
   /** Operator-declared models to add to the resolved catalog, on top of
@@ -504,6 +505,20 @@ export function parseRunnerConfig(raw: unknown): RunnerConfig {
     const antigravity: AntigravityConfig = {};
     if (raw.antigravity.auth !== undefined) {
       antigravity.auth = parseAntigravityAuth(raw.antigravity.auth);
+    }
+    if (raw.antigravity.api_key_file !== undefined) {
+      const path = raw.antigravity.api_key_file;
+      if (
+        typeof path !== "string" ||
+        path.trim() === "" ||
+        path.includes("\0") ||
+        !isAbsolute(path)
+      ) {
+        throw new ConfigError(
+          "antigravity.api_key_file must be a non-empty absolute path without NUL",
+        );
+      }
+      antigravity.api_key_file = path;
     }
     if (raw.antigravity.cli_path !== undefined) {
       const path = raw.antigravity.cli_path;

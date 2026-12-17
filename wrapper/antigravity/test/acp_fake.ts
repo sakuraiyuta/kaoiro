@@ -173,6 +173,9 @@ export class FakeAgy extends EventEmitter {
       case "initialize":
         this.#send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] } });
         return;
+      case "authenticate":
+        this.#send({ id, result: {} });
+        return;
       case "session/new":
       case "session/resume": {
         if (method === "session/resume" && this.rejectResume) {

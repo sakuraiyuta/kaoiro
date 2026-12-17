@@ -1,7 +1,7 @@
 ---
 title: Security boundaries
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-17
 ---
 
 # Security boundaries
@@ -78,6 +78,7 @@ for the field contract and per-engine stamping.
 | **Sandbox enforcement (antigravity)** | The sandbox axis is advisory: `agy`'s own mode and `--sandbox` decide each call, and they are not a boundary against the model (`auto` approved a sandbox bypass by itself in 2 of 3 measured attempts) | `ext.permission.enforcement = "advisory"` plus a permanent dashboard badge; cells with no native counterpart are refused | [ADR-0080](../adr/0080-antigravity-native-permissions.md) |
 | **Planted hooks (antigravity)** | In `auto` and `accept-edits` the model can write hook files without asks, and a planted `PreToolUse` hook runs outside the sandbox | Only a change to kaoiro's own Stop-only customization tree is detected, when the input settles; a planted Stop hook refuses the next start | [ADR-0080](../adr/0080-antigravity-native-permissions.md) |
 | **Antigravity individual entitlement** | No per-user ownership check for personal sign-in | Section 6(c) requires single-person use. Restrict the deployment and every route to this profile to its subscriber | [Authentication setup](../operations/runner-install.md#antigravity-authentication) |
+| **Antigravity Gemini API key boundary** | kaoiro keeps the key out of the environment of the runner, the wrapper, `agy acp` itself, the probes and the other engines. **`agy` then exports it as `GEMINI_API_KEY` to the commands, hooks and MCP servers it starts**, as it does when you set the variable yourself, so the model, tool output and each of those MCP servers can see it. Code running as the runner's OS user can also read `api_key_file`. Google may review and train on content sent to `Unpaid Services`, and clients for users in the EEA, Switzerland or the UK must use `Paid Services`. `GEMINI_API_KEY` set in the runner env stops Antigravity launches but is inherited by the other engines | Use a separate key with a usage limit and no MCP server you would not give it to. Run code you do not trust under another OS user. Use a billing-linked `Paid Services` key for confidential data or EEA/Switzerland/UK users, and unset `GEMINI_API_KEY` in the runner service environment | [Setup](../operations/runner-install.md#antigravity-authentication), [evidence](../evidence/antigravity/gemini-api-key.md) |
 | **Multi-tenant isolation** | Every operator can control every agent (OAuth identifies people but has no agent-owner boundary) | None — single-tenant assumption | [ADR-0042](../adr/0042-oauth-allowlist-login.md), out of scope |
 | **Dev fallback leakage risk** | **Resolved (2026-07-25, [#133](https://github.com/sakuraiyuta/kaoiro/issues/133))**: `:dev`/`:test` still allow all wrappers and runners when unset (client tokens fail closed in every environment); `:prod` fails closed when unset (2026-08-02 revision: wrapper accepts only server-minted signed tokens, whose signature derives from `secret_key_base`) | Startup WARN log (environment-specific wording) | Implemented |
 | **Audit logging** | No durable record of who sent what to which agent and when | None | Future |

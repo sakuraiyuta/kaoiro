@@ -35,9 +35,9 @@ for the reasons. The wizard asks you to accept two risks.
 - A change made today can affect a sign-in or key you add later. For a clean
   start, remove the trial and set up a new one with an empty folder.
 
-Keep any folder referenced by links inside private directories such as
-`~/.ssh` outside the shared folder because the launcher checks the private
-directories' own paths only.
+Do not share a folder that holds anything a link inside a private directory
+such as `~/.ssh` points to, for example a dotfiles folder with your SSH
+configuration. The launcher checks only the private directories' own paths.
 
 **Agents can use your network.** They can reach the internet, other
 devices on your local network and services on this computer. Publishing the
@@ -92,9 +92,10 @@ defaults to `kaoiro-trial`. Supply all five variables to Compose.
 | `KAOIRO_UID`, `KAOIRO_GID` | Numeric uid and gid of the non-root workspace owner |
 | `KAOIRO_WORKSPACE` | Absolute path of an existing, dedicated, writable directory |
 
-The launcher checks the Docker version and folder ownership before starting
-the server, then verifies the published address. A missing variable fails
-interpolation. A missing host directory must not be created by Docker.
+The launcher checks the Docker version before starting the server and the
+folder's owner when you choose it, then verifies the published address. A
+missing variable fails interpolation. A missing host directory must not be
+created by Docker.
 Do not mount a home directory, the Docker socket or a folder containing
 credentials. All agents share the workspace and runner account.
 

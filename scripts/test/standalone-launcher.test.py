@@ -270,7 +270,7 @@ class LauncherTests(unittest.TestCase):
         status, output = self.terminal_launcher("receiver")
         self.assertEqual(status, 69, output)
         self.assertIn(b"Cannot pair the trial runner.", output)
-        self.assertIn(b"Run sh ./kaoiro-trial to retry.", output)
+        self.assertIn(b"Run the same command to retry.", output)
         self.assertNotIn(b"private provision diagnostic", output)
         self.assertNotIn(b"private pairing fixture", output)
         calls = self.calls()

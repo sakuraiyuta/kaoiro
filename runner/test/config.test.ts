@@ -563,6 +563,31 @@ describe("parseRunnerConfig", () => {
       },
     );
 
+    it("accepts gemini-api-key auth with an absolute api_key_file", () => {
+      expect(parseRunnerConfig({
+        ...valid,
+        antigravity: {
+          auth: "gemini-api-key",
+          api_key_file: "/state/home/antigravity-gemini-api-key",
+        },
+      }).antigravity).toEqual({
+        auth: "gemini-api-key",
+        api_key_file: "/state/home/antigravity-gemini-api-key",
+      });
+    });
+
+    it.each(["", "key.txt", "./key.txt", "~/key.txt", "/opt/key\0file"])(
+      "rejects an invalid api_key_file: %j",
+      (apiKeyFile) => {
+        expect(() => parseRunnerConfig({
+          ...valid,
+          antigravity: { auth: "gemini-api-key", api_key_file: apiKeyFile },
+        })).toThrowError(
+          "antigravity.api_key_file must be a non-empty absolute path without NUL",
+        );
+      },
+    );
+
     it.each([999, 120_001, 1.5, "30000"])(
       "rejects an invalid probe timeout: %j",
       (probeTimeoutMs) => {

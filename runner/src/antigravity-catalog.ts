@@ -5,6 +5,8 @@
 import { execFile } from "node:child_process";
 import type { EngineModelInfo } from "@kaoiro/protocol";
 import {
+  ANTIGRAVITY_API_KEY_PROBE_DUMMY,
+  ANTIGRAVITY_API_KEY_PROBE_SETTINGS,
   DEFAULT_AGY_PROBE_TIMEOUT_MS,
   agyFailureDetail,
   antigravityCatalogSnapshot,
@@ -20,17 +22,19 @@ export type RunAgyModels = (
   path: string,
   timeoutMs: number,
   env?: NodeJS.ProcessEnv,
+  args?: string[],
 ) => Promise<AgyModelsResult>;
 
 function runAgyModels(
   path: string,
   timeoutMs: number,
   env: NodeJS.ProcessEnv = process.env,
+  args: string[] = ["models"],
 ): Promise<AgyModelsResult> {
   return new Promise((resolve, reject) => {
     execFile(
       path,
-      ["models"],
+      args,
       {
         env,
         encoding: "utf8",
@@ -60,6 +64,7 @@ export async function resolveAntigravityCatalog(
   probeTimeoutMs: number = DEFAULT_AGY_PROBE_TIMEOUT_MS,
   runModels: RunAgyModels = runAgyModels,
   env?: NodeJS.ProcessEnv,
+  useGeminiApiKey: boolean = false,
 ): Promise<EngineModelInfo[]> {
   if (!executable.ok) {
     process.stderr.write(
@@ -70,9 +75,22 @@ export async function resolveAntigravityCatalog(
   }
   let stdout: string;
   try {
-    ({ stdout } = env === undefined
-      ? await runModels(executable.path, probeTimeoutMs)
-      : await runModels(executable.path, probeTimeoutMs, env));
+    if (useGeminiApiKey) {
+      const probeEnv: NodeJS.ProcessEnv = {
+        ...(env ?? process.env),
+        GEMINI_API_KEY: ANTIGRAVITY_API_KEY_PROBE_DUMMY,
+      };
+      ({ stdout } = await runModels(
+        executable.path,
+        probeTimeoutMs,
+        probeEnv,
+        ["--settings", ANTIGRAVITY_API_KEY_PROBE_SETTINGS, "models"],
+      ));
+    } else {
+      ({ stdout } = env === undefined
+        ? await runModels(executable.path, probeTimeoutMs)
+        : await runModels(executable.path, probeTimeoutMs, env));
+    }
   } catch {
     process.stderr.write(
       "runner: warn — antigravity `agy models` probe failed; " +

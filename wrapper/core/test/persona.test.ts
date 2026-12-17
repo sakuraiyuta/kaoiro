@@ -78,6 +78,7 @@ const ROUND_TRIP_CASES: {
     value: [{ value: "gemini-3.7-flash", display_name: "Gemini 3.7 Flash" }],
   },
   antigravity_cli_path: { value: "/opt/agy tools/agy" },
+  antigravity_api_key_file: { value: "/state/home/api.key" },
   antigravity_probe_timeout_ms: { value: 30_000 },
   antigravity_usage_read: { value: true },
   codex_internal_subagents: { value: true },
@@ -170,6 +171,12 @@ describe("parseConfig", () => {
     for (const cliPath of ["", "agy", "./agy", "/opt/agy\0shim"]) {
       expect(() => parseConfig({ ...valid, antigravity_cli_path: cliPath })).toThrow(ConfigError);
     }
+    for (const apiKeyFile of ["", "   ", "relative/key.txt", "./key.txt", "/opt/key\0file", 42]) {
+      expect(() => parseConfig({ ...valid, antigravity_api_key_file: apiKeyFile })).toThrow(ConfigError);
+    }
+    expect(
+      parseConfig({ ...valid, antigravity_api_key_file: "/state/home/api.key" }).antigravity_api_key_file,
+    ).toBe("/state/home/api.key");
     for (const timeout of [999, 120_001, 1.5, "30000"]) {
       expect(() => parseConfig({ ...valid, antigravity_probe_timeout_ms: timeout })).toThrow(ConfigError);
     }

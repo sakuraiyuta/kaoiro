@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { requireBuiltRunner } from "../../../scripts/test/fixtures/built-runner.mjs";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -280,5 +280,51 @@ describe("Antigravity over ACP through the production CLI", () => {
     await waitFor(() => item.results().length === 2, () => item.sent.map((e) => e.type));
     expect(item.results()[1]).toMatchObject({ text: "after" });
     expect(item.argv().filter((args) => args[0] === "acp")).toHaveLength(2);
+  });
+
+  it("reads antigravity_api_key_file per turn, starts agy acp without GEMINI_API_KEY, gives probes a placeholder, and authenticates via _meta.apiKey", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-agy-comp-gk-"));
+    const keyFile = join(dir, "gemini.key");
+    const secret = "fixture-comp-secret-1333";
+    writeFileSync(keyFile, `${secret}\n`);
+    chmodSync(keyFile, 0o600);
+    const authLog = join(dir, "auth.jsonl");
+    const subcmdLog = join(dir, "subcmd.jsonl");
+    try {
+      const item = await start(
+        { antigravity_api_key_file: keyFile },
+        { FAKE_AGY_AUTH_LOG: authLog, FAKE_AGY_SUBCMD_LOG: subcmdLog },
+      );
+      item.options.onInstruction("ECHO hello");
+      await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
+      expect(item.results()[0]).toMatchObject({ text: "hello" });
+
+      const authEntries = readFileSync(authLog, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(authEntries).toEqual([
+        { methodId: "gemini-api-key", _meta: { apiKey: secret } },
+      ]);
+
+      const subcmds = readFileSync(subcmdLog, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { args: string[]; hasGeminiKey: boolean; geminiKey: string | null });
+      const modelsCalls = subcmds.filter((entry) => entry.args.includes("models"));
+      const hooksCalls = subcmds.filter((entry) => entry.args.includes("/hooks"));
+      const acpCalls = subcmds.filter((entry) => entry.args[0] === "acp");
+      expect(modelsCalls.length).toBeGreaterThanOrEqual(1);
+      expect(hooksCalls).toHaveLength(1);
+      expect(acpCalls).toHaveLength(1);
+      for (const probe of [...modelsCalls, ...hooksCalls]) {
+        expect(probe.args.slice(0, 2)).toEqual(["--settings", '{"modelProvider":"gemini"}']);
+        expect(probe.geminiKey).toBe("kaoiro-probe-dummy");
+      }
+      expect(acpCalls[0]!.hasGeminiKey).toBe(false);
+      expect(JSON.stringify(item.sent)).not.toContain(secret);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

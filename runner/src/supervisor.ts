@@ -36,6 +36,7 @@ import { isEngine } from "./engines.js";
 import {
   agyFailureDetail,
   effectiveNetworkAccess,
+  readAntigravityApiKey,
   resolveAgyExecutable,
   type AgyExecutableResolution,
 } from "@kaoiro/antigravity";
@@ -208,6 +209,7 @@ export interface SupervisorOptions {
    *  already applied to the register's launch catalog. */
   antigravityExtraModels?: EngineModelInfo[];
   antigravityAuth?: AntigravityAuth | undefined;
+  antigravityApiKeyFile?: string | undefined;
   antigravityEnv?: NodeJS.ProcessEnv | undefined;
   antigravityExecutable?: AgyExecutableResolution | undefined;
   antigravityProbeTimeoutMs?: number | undefined;
@@ -498,6 +500,9 @@ export function resolveWrapperConfig(
   antigravityUsageRead?: boolean,
   // issue #1560: the cached live Codex catalog, before any merge.
   codexEngineCatalog?: WrapperConfig["codex_engine_catalog"] | null,
+  // issue #1333: runner-local 0600 Gemini API key file path for
+  // `gemini-api-key` launches, never supplied by the server or dashboard.
+  antigravityApiKeyFile?: string,
 ): WrapperConfig {
   const config: WrapperConfig = {
     ...behaviourRelay,
@@ -562,6 +567,9 @@ export function resolveWrapperConfig(
       config.antigravity_probe_timeout_ms = antigravityProbeTimeoutMs;
     }
     if (antigravityUsageRead === true) config.antigravity_usage_read = true;
+    if (antigravityApiKeyFile !== undefined) {
+      config.antigravity_api_key_file = antigravityApiKeyFile;
+    }
     // ADR-0057 F4c Stage B0 (issue #359): relay the caller-resolved ceiling
     // verbatim. It was resolved once at the initial launch and is held
     // immutable on the ChildEntry, so a relaunch (crash restart / switch /
@@ -698,6 +706,7 @@ export class Supervisor {
   readonly #codexExtraModels: EngineModelInfo[] | undefined;
   readonly #antigravityExtraModels: EngineModelInfo[] | undefined;
   readonly #antigravityAuth: AntigravityAuth | undefined;
+  readonly #antigravityApiKeyFile: string | undefined;
   readonly #antigravityEnv: NodeJS.ProcessEnv;
   readonly #antigravityExecutable: AgyExecutableResolution | undefined;
   readonly #antigravityProbeTimeoutMs: number | undefined;
@@ -757,6 +766,7 @@ export class Supervisor {
     this.#codexExtraModels = options.codexExtraModels;
     this.#antigravityExtraModels = options.antigravityExtraModels;
     this.#antigravityAuth = options.antigravityAuth;
+    this.#antigravityApiKeyFile = options.antigravityApiKeyFile;
     this.#antigravityEnv = options.antigravityEnv ?? {};
     this.#antigravityExecutable = options.antigravityExecutable;
     this.#antigravityProbeTimeoutMs = options.antigravityProbeTimeoutMs;
@@ -1562,12 +1572,24 @@ export class Supervisor {
     }
     if (parsed.engine !== "antigravity") return null;
     const problem = antigravityAuthProblem(
-      this.#antigravityAuth, parsed.cwd, { ...process.env, ...this.#antigravityEnv },
+      this.#antigravityAuth,
+      parsed.cwd,
+      { ...process.env, ...this.#antigravityEnv },
+      this.#antigravityApiKeyFile,
     );
     if (problem !== null) {
       process.stderr.write(`runner: antigravity launch refused for ${agentId}: ${problem}\n`);
       return this.#antigravityAuth === "invalid"
         ? "engine_auth_invalid" : "engine_auth_unsupported";
+    }
+    if (this.#antigravityAuth === "gemini-api-key") {
+      const read = readAntigravityApiKey(this.#antigravityApiKeyFile ?? "");
+      if (!read.ok) {
+        process.stderr.write(
+          `runner: antigravity launch refused for ${agentId}: ${read.reason}\n`,
+        );
+        return "engine_auth_unsupported";
+      }
     }
     const executable = this.#antigravityExecutable;
     if (executable === undefined) return null;
@@ -1620,6 +1642,9 @@ export class Supervisor {
       this.#behaviourRelay?.[parsed.engine],
       this.#antigravityAuth === "personal-sign-in",
       parsed.engine === "codex" ? this.#getCodexEngineCatalog?.() ?? null : null,
+      this.#antigravityAuth === "gemini-api-key"
+        ? this.#antigravityApiKeyFile
+        : undefined,
     );
   }
 
