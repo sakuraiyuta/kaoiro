@@ -96,8 +96,9 @@ Express Mode or Agent Platform are not covered:
   exposure caused by the CLI gets a warning to users
   ([setup](../operations/runner-install.md#antigravity-authentication),
   [security boundaries](../architecture/security-boundaries.md)) and one caused
-  by kaoiro gets fixed. kaoiro therefore masks the key in error text from `agy`
-  before reporting it.
+  by kaoiro gets fixed. kaoiro therefore masks the key in the `agy` error text
+  it reports as `error_detail` or `switch_error.reason`. Conversation text, which
+  includes the model endpoint errors `agy` writes as a message, is not masked.
 - **Terms and operational limits**: `agy usage --json` is unsupported with an
   API key (`antigravity_usage_read` stays limited to `personal-sign-in`), and only
   Gemini models are available. Under the Gemini API Additional Terms, clients
@@ -111,7 +112,8 @@ Express Mode or Agent Platform are not covered:
   methods, run `session_reset` (`new`) or switch to a compatible Gemini model, as
   non-Gemini models are rejected (`-32602`). Approval enforcement remains governed
   by `agy`'s native mode, and invalid API keys fail during conversation turns
-  with an upstream 401 message chunk (`stopReason: "end_turn"`). See the
+  with a message chunk that carries the upstream HTTP error, such as 400 or 401
+  (`stopReason: "end_turn"`). See the
   [Gemini API key evidence note][gemini-evidence].
 
 [opt-in]: https://github.com/sakuraiyuta/kaoiro/issues/1335#issuecomment-7314027623

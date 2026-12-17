@@ -1,5 +1,5 @@
 ---
-title: Gemini API key terms and offline ACP evidence
+title: Gemini API key terms and ACP evidence
 status: measured
 last_updated: 2026-12-17
 ---
@@ -67,6 +67,31 @@ key or paid billing was used.
 | Loopback mock returning HTTP `401 UNAUTHENTICATED` on `session/prompt` | None | Absent (`_meta.apiKey`) | `DBUS` blocked | `agy acp` emits `agent_message_chunk` (`⚠ agent executor error: ... Error 401 ...`) and finishes `session/prompt` with `stopReason: "end_turn"` |
 | Built `AntigravityHost` (`dist/host.js`) + `agy 1.5.32` (`danger-full-access`, `never`), turn 1 `session/new` + turn 2 `session/resume` | None (`0600` `api_key_file`) | Absent in `agy acp` | `DBUS` blocked | Both turns complete (`terminal: true`), 3 loopback HTTP calls carry matching `x-goog-api-key`, zero `cache/acp-auth-state.json` created, zero key bytes in host logs |
 
+## Live endpoint (`agy 1.5.32`, Linux x64)
+
+Measured once on `2026-12-17` (09:30 UTC) with the built wrapper at
+`bfe5227904ca20738be139d5718cbe8d4bd2f828`, a real key supplied by the operator,
+the model `gemini-3.6-flash-low`, a disposable `HOME`, no MCP server besides
+kaoiro's own and no `GOOGLE_GEMINI_BASE_URL`. Each turn ran in a new wrapper
+process and asked for a one-word reply.
+
+| Turn | Outcome | `stopReason` | Input tokens (uncached) | From cache | Output tokens |
+|---|---|---|---|---|---|
+| 1, `session/new` | Replied as asked | `end_turn` | 10,822 | 0 | 1 |
+| 2, `session/resume` of the same session | Replied as asked | `end_turn` | 2,288 | 8,780 | 1 |
+| 3, `session/new` with a made-up key | Message chunk with HTTP `400`, no reply | `end_turn` | Not reported | Not reported | Not reported |
+
+- No RPC error and no tool call occurred. In each turn, the key it used
+  appeared 0 times in the envelopes for the server and in the process output. The
+  real key appeared 0 times in the files left in the disposable directory. A
+  rehearsal with a fake key repeated in the reply
+  showed that the count finds one.
+- For a new session `agy` also sends one short request to
+  `gemini-3.1-flash-lite`. This was seen in the offline rehearsal, and its tokens
+  are not reported.
+- The two turns cost about USD 0.01 at the published prices. The cost of the
+  `gemini-3.1-flash-lite` request is unknown, and the bill was not checked.
+
 ## Exposure to the processes `agy` starts
 
 Measured on `2026-12-17` with `agy 1.5.32` (Linux x64, SHA-256
@@ -90,11 +115,10 @@ and the same offline setup. Each process recorded its own `GEMINI_API_KEY`.
 
 ## Unmeasured premises
 
-- End-to-end prompt execution, `session/resume`, and Cloud billing attribution
-  against Google's live Gemini API endpoint with a real Paid-tier key (deferred
-  to single-shot post-review acceptance test).
+- Cloud billing attribution of a real key, and the HTTP status for a revoked or
+  expired one.
 - Cross-method `session/resume` compatibility of real SQLite conversation DBs
   between personal/Cloud OAuth and Gemini API key sessions (beyond `-32602` for
   non-Gemini model slugs).
-- macOS Keychain coexistence order for `--settings '{"modelProvider":"gemini"}'`
-  and ACP `authenticate("gemini-api-key")`.
+- Any of this on macOS, including the Keychain coexistence order for
+  `--settings '{"modelProvider":"gemini"}'` and ACP `authenticate("gemini-api-key")`.

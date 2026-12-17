@@ -371,12 +371,18 @@ it with an MCP server you would not give the key to.
 1. Provision a single-line raw API key file readable only by the runner user
    (`0600`, regular file, not a symlink, owned by the runner OS user, 1–4096 bytes),
    for example under a `0700` directory. Do not type the key into a command, which
-   would leave it in the shell history. After the second line below, paste the
-   key, press Enter, then Ctrl-D:
+   would leave it in the shell history. Run the first block, then paste the key,
+   press Enter, then Ctrl-D:
 
    ```sh
    install -d -m 0700 ~/.config/kaoiro
    (umask 077 && cat > ~/.config/kaoiro/antigravity-gemini-api-key)
+   ```
+
+   Run this only after the prompt is back. Pasted together with the lines above,
+   it could end up in the key file:
+
+   ```sh
    chmod 0600 ~/.config/kaoiro/antigravity-gemini-api-key
    ```
 
@@ -395,8 +401,8 @@ it with an MCP server you would not give the key to.
    permissions, or writing invalid content refuses `spawn`/`restart`/`switch`/`reset`
    without stopping the existing wrapper and fails subsequent turns as
    `antigravity_auth_required`. Note that an invalid key accepted syntactically
-   at startup reports an HTTP 401 message chunk during conversation turns while
-   completing with `end_turn`.
+   at startup reports the upstream HTTP error, such as 400 or 401, in a message
+   chunk during conversation turns while completing with `end_turn`.
 5. **Switching auth methods**: because `gemini-api-key` only offers Gemini
    models (unlike Cloud / personal modes), run `session_reset` (`new`) or
    select a compatible Gemini model / `account default` before resuming agents
