@@ -1,8 +1,25 @@
 name: kaoiro-trial
+x-trial-labels: &trial-labels
+  org.kaoiro.standalone: "true"
 services:
   server:
+    labels: *trial-labels
     image: "${KAOIRO_SERVER_IMAGE:?Set KAOIRO_SERVER_IMAGE}"
     ports: ["127.0.0.1:4000:4000"]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >
+          exec 3<>/dev/tcp/127.0.0.1/4000;
+          printf '%s\r\n' 'GET /api/health HTTP/1.1' 'Host: localhost'
+          'Connection: close' '' >&3;
+          IFS= read -r status <&3;
+          [[ "$$status" == 'HTTP/1.1 200 '* ]]
+      interval: 1s
+      timeout: 3s
+      retries: 35
     environment:
       KAOIRO_PLAIN_HTTP: "true"
       KAOIRO_STANDALONE: "true"
@@ -29,6 +46,7 @@ services:
       - server-state:/var/lib/kaoiro
 
   setup:
+    labels: *trial-labels
     profiles: [setup]
     image: "${KAOIRO_RUNNER_IMAGE:?Set KAOIRO_RUNNER_IMAGE}"
     user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"
@@ -41,6 +59,7 @@ services:
       - engine-cache:/opt/kaoiro/engines
 
   runner:
+    labels: *trial-labels
     image: "${KAOIRO_RUNNER_IMAGE:?Set KAOIRO_RUNNER_IMAGE}"
     user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"
     init: true
@@ -56,5 +75,11 @@ services:
 
 volumes:
   server-state:
+    labels: *trial-labels
   runner-state:
+    labels: *trial-labels
   engine-cache:
+    labels: *trial-labels
+networks:
+  default:
+    labels: *trial-labels

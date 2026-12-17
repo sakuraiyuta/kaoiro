@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+import errno
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[2] / "standalone/kaoiro-trial"
+SERVER_IMAGE = "trial.example/server"
+RUNNER_IMAGE = "trial.example/runner"
+OLD_DIGEST = "sha256:" + "0" * 64
+CODE = "A" * 43
+
+
+def fake_docker():
+    args = sys.argv[1:]
+    operation = args[0]
+    fixture = Path(os.environ["TRIAL_TEST_ROOT"])
+    scenario = os.environ.get("TRIAL_TEST_CASE", "")
+    with (fixture / "calls").open("a") as log:
+        log.write(json.dumps(args) + "\n")
+    if operation == "context":
+        if scenario == "remote":
+            print("ssh://remote")
+        else:
+            print("unix:///unavailable-for-tests.sock")
+    elif operation == "version":
+        if scenario == "offline":
+            return 1
+        print({"old": "27.9.9", "version": "unknown"}.get(scenario, "28.0.0"))
+    elif operation == "image":
+        if (scenario in {"retained", "old-image"} and
+                args[1] == "ls" and args[-1] == SERVER_IMAGE and
+                not (fixture / "removed").exists()):
+            print(f"{SERVER_IMAGE} <none> {OLD_DIGEST}")
+        if args[1] == "rm" and scenario == "old-image":
+            (fixture / "removed").touch()
+    elif operation == "volume":
+        if args[1] == "inspect":
+            print("true:kaoiro-trial")
+        elif args[1] == "rm":
+            (fixture / "cache").touch()
+        elif scenario == "update" and args[-1].endswith("_engine-cache$"):
+            print("kaoiro-trial_engine-cache")
+    elif operation == "network":
+        return 0
+    elif operation == "container":
+        if args[1] == "inspect":
+            owned = "false" if scenario == "foreign" else "true"
+            print(f"{owned}:kaoiro-trial")
+        elif scenario == "foreign":
+            print("foreign")
+        elif (
+            (scenario == "orphan" or (fixture / "wizard-pid").exists())
+            and not (fixture / "cleaned").exists()
+            and args[-1].endswith("=setup")
+        ):
+            print("setup-id")
+    elif operation == "logs":
+        print("runner: registered host=trial-" + "a" * 16)
+    elif operation == "compose":
+        if args[1] == "version":
+            return 0
+        if args[1] == "up" and "--help" in args:
+            print("      --wait   Wait")
+            return 0
+        args = args[9:]
+        if args[:2] == ["--profile", "setup"]:
+            args = args[2:]
+        if args[0] == "pull":
+            return 1 if scenario == "pull-error" else 0
+        if args[0] == "down":
+            (fixture / "cleaned").touch()
+        if args[0] == "port" and scenario != "port":
+            print("127.0.0.1:4000")
+        if args[0] == "run" and args[-1] == "check":
+            incomplete = scenario in {"first", "sender", "hang", "decline"}
+            return 78 if incomplete else 0
+        if args[0] == "run" and "-ec" in args:
+            probe = Path(os.environ["KAOIRO_WORKSPACE"]) / args[-1]
+            with (probe / "host").open("a") as shared:
+                shared.write("container\n")
+            (probe / "runner").write_text("runner\n")
+        if args[0] == "run" and args[-1] == "provision":
+            assert sys.stdin.read() == "private pairing fixture\n"
+        if args[0] == "run" and args[-1] == "engines":
+            (fixture / "engines").touch()
+        if args[0] == "run" and args[-1] == "wizard":
+            assert sys.stdin.isatty()
+            if scenario == "hang":
+                signal.signal(signal.SIGHUP, signal.SIG_IGN)
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                (fixture / "wizard-pid").write_text(str(os.getpid()))
+                print("wizard-ready", flush=True)
+                while True:
+                    signal.pause()
+            return 78 if scenario == "decline" else 0
+        if args[0] == "ps":
+            if "--status" not in args or scenario != "new-runner":
+                print("runner")
+        if args[-1] == "runner-identity":
+            print("private pairing fixture")
+            return 1 if scenario == "sender" else 0
+        if args[0] == "exec" and args[-2] == "eval":
+            print("bad" if scenario == "bad-ticket" else CODE)
+    return 0
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = TemporaryDirectory(prefix="trial-launcher-")
+        self.addCleanup(self.scratch.cleanup)
+        self.root = Path(self.scratch.name).resolve()
+        self.state = self.root / ".kaoiro-trial"
+        self.state.mkdir()
+        self.workspace = self.root / "workspace"
+        self.workspace.mkdir()
+        (self.state / "workspace").write_text(str(self.workspace) + "\n")
+        launcher = Path(os.environ.get("TRIAL_TEST_SOURCE", SOURCE)).read_text()
+        self.entry = self.root / "kaoiro-trial"
+        for placeholder, value in {
+            "@TRIAL_VERSION@": "v2",
+            "@TRIAL_SERVER_IMAGE@": SERVER_IMAGE + "@sha256:" + "a" * 64,
+            "@TRIAL_RUNNER_IMAGE@": RUNNER_IMAGE + "@sha256:" + "b" * 64,
+        }.items():
+            launcher = launcher.replace(placeholder, value)
+        self.entry.write_text(launcher)
+        compose = SOURCE.parent / "compose.yaml"
+        shutil.copyfile(compose, self.root / compose.name)
+        docker = self.root / "docker"
+        shutil.copyfile(__file__, docker)
+        docker.chmod(0o755)
+        opener = self.root / "xdg-open"
+        opener.write_text("#!/bin/sh\nprintf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"\n")
+        opener.chmod(0o755)
+        self.env = {
+            "PATH": f"{self.root}:{os.environ['PATH']}",
+            "HOME": str(self.root),
+            "TRIAL_TEST_ROOT": str(self.root),
+        }
+
+    def calls(self):
+        return [
+            json.loads(row)
+            for row in (self.root / "calls").read_text().splitlines()
+        ]
+
+    def run_launcher(self, scenario="", *args, shell=("/bin/sh",)):
+        return subprocess.run([*shell, str(self.entry), *args], env=self.env | {
+            "TRIAL_TEST_CASE": scenario}, text=True, capture_output=True,
+            timeout=12, cwd=self.root)
+
+    def terminal_launcher(self, scenario, *args, answers=b"", disconnect=False):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(self.root)
+            os.execve("/bin/sh", ["sh", str(self.entry), *args], self.env | {
+                "TRIAL_TEST_CASE": scenario})
+        deadline = time.monotonic() + 12
+        output = bytearray()
+        finished = False
+        try:
+            if answers:
+                os.write(fd, answers)
+            while time.monotonic() < deadline:
+                result, status = os.waitpid(pid, os.WNOHANG)
+                if result:
+                    finished = True
+                    return os.waitstatus_to_exitcode(status), bytes(output)
+                if fd is None or not select.select([fd], [], [], 0.05)[0]:
+                    time.sleep(0.01)
+                    continue
+                try:
+                    output.extend(os.read(fd, 4096))
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                if disconnect and b"wizard-ready" in output:
+                    os.close(fd)
+                    fd = None
+            self.fail(f"launcher timed out: {bytes(output)!r}")
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if not finished:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            fake = self.root / "wizard-pid"
+            if fake.exists():
+                try:
+                    os.kill(int(fake.read_text()), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    def test_first_start_and_repeat(self):
+        (self.state / "workspace").unlink()
+        status, output = self.terminal_launcher("first", answers=b"\n")
+        self.assertEqual(status, 0, output)
+        self.assertEqual((self.state / "workspace").read_text().strip(),
+                         str(self.root / "kaoiro-workspace"))
+        self.assertNotIn(b"private pairing fixture", output)
+        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
+
+    def test_sender_failure(self):
+        status, output = self.terminal_launcher("sender")
+        self.assertEqual(status, 69, output)
+        self.assertFalse(any(row[-1] == "wizard" for row in self.calls()))
+
+    def test_alias(self):
+        alias = "//" + str(self.root).lstrip("/")
+        (self.state / "workspace").write_text(alias + "\n")
+        run = self.run_launcher(shell=("bash", "--posix"))
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("dedicated folder", run.stderr)
+
+    def test_bad_ticket(self):
+        run = self.run_launcher("bad-ticket")
+        self.assertEqual(run.returncode, 69, run)
+        self.assertFalse((self.root / "opener").exists())
+
+    def test_port_and_daemon_failures(self):
+        for scenario, diagnostic in [
+            ("port", "port"), ("offline", "Start Docker"), ("old", "28.0.0"),
+            ("version", "version"), ("remote", "Docker on this computer"),
+        ]:
+            run = self.run_launcher(scenario)
+            self.assertEqual(run.returncode, 69, run)
+            self.assertIn(diagnostic, run.stderr)
+        self.assertFalse(any("eval" in row for row in self.calls()))
+
+    def test_terminal_close_then_recovery(self):
+        status, output = self.terminal_launcher("hang", disconnect=True)
+        self.assertEqual(status, 130, output)
+        self.assertFalse((self.state / "lock").is_symlink())
+        (self.root / "cleaned").unlink(missing_ok=True)
+        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertTrue((self.root / "cleaned").exists())
+
+    def test_stale_lock_is_reread(self):
+        lock = self.state / "lock"
+        lock.symlink_to("99999999")
+        live = subprocess.Popen(["sh", "-c", "read hold", "kaoiro-trial"],
+                                stdin=subprocess.PIPE)
+        try:
+            mkdir = self.root / "mkdir"
+            mkdir.write_text(
+                "#!/bin/sh\n/bin/mkdir \"$@\" || exit $?\n"
+                "case \"$*\" in *lock.reclaim) \n"
+                f"  unlink '{lock}' && ln -s {live.pid} '{lock}' ;;\nesac\n"
+            )
+            mkdir.chmod(0o755)
+            run = self.run_launcher()
+            self.assertEqual(run.returncode, 75, run)
+            self.assertEqual(os.readlink(lock), str(live.pid))
+        finally:
+            live.communicate(timeout=3)
+
+    def test_orphan_cleanup(self):
+        self.assertEqual(self.run_launcher("orphan").returncode, 0)
+        self.assertTrue((self.root / "cleaned").exists())
+
+    def test_version_change(self):
+        (self.state / "release").write_text("v1\n")
+        declined, _ = self.terminal_launcher("update", answers=b"n\n")
+        self.assertEqual(declined, 78)
+        self.assertFalse((self.root / "cache").exists())
+        status, output = self.terminal_launcher("update", answers=b"y\n")
+        self.assertEqual(status, 0, output)
+        self.assertTrue((self.root / "cache").exists())
+        self.assertEqual((self.state / "release").read_text(), "v2\n")
+
+    def test_engine_before_registration(self):
+        self.assertEqual(self.run_launcher("new-runner").returncode, 0)
+        calls = self.calls()
+        self.assertTrue(any(row[-1] == "engines" for row in calls))
+        engines = next(i for i, row in enumerate(calls) if row[-1] == "engines")
+        registration = next(
+            i for i, row in enumerate(calls) if row[0] == "logs"
+        )
+        self.assertLess(engines, registration)
+
+    def test_delete_confirmation_and_ownership(self):
+        self.assertEqual(self.run_launcher("", "remove").returncode, 78)
+        status, _ = self.terminal_launcher(
+            "foreign", "remove", answers=b"remove\n"
+        )
+        self.assertEqual(status, 69)
+        self.assertFalse(any("down" in row for row in self.calls()))
+        self.assertTrue(self.workspace.exists())
+
+    def test_old_images_and_leftovers(self):
+        status, output = self.terminal_launcher(
+            "retained", "remove", answers=b"remove\n"
+        )
+        self.assertEqual(status, 69, output)
+        self.assertIn(b"Some trial resources remain", output)
+        status, output = self.terminal_launcher(
+            "old-image", "remove", answers=b"remove\n"
+        )
+        self.assertEqual(status, 0, output)
+        self.assertIn(f"{SERVER_IMAGE}@{OLD_DIGEST}".encode(), output)
+        self.assertTrue(self.workspace.exists())
+
+
+if __name__ == "__main__":
+    if Path(sys.argv[0]).name == "docker":
+        raise SystemExit(fake_docker())
+    unittest.main()

@@ -9,12 +9,44 @@ related: [deployment]
 # Standalone trial stack
 
 The [Compose file](../../../standalone/compose.yaml) is the interface for
-the trial launcher. It uses prebuilt images. This stage supports manual
-Claude Code setup. The interactive wizard is still pending.
+the trial launcher. It uses prebuilt images. A downloaded trial bundle contains
+`kaoiro-trial` and `compose.yaml`. The launcher requires the wizard
+commands in the matching runner image.
 See the [trust boundary and consent requirements](../../adr/0085-standalone-trial.md)
 before running any agent.
 
-## Inputs
+## Start from the release bundle
+
+Keep the two files together outside the shared folder. Keep the file name
+`kaoiro-trial` so the launcher can identify another launcher process.
+Run `sh ./kaoiro-trial` in a terminal on the computer running Docker.
+
+The first run asks for a shared folder, defaulting to
+`~/kaoiro-workspace`, and opens the setup wizard. Agents can read and
+change files in a non-empty shared folder. Settings such as `.claude/`
+and `.mcp.json` can run commands without confirmation when an agent
+opens that folder. Review it before confirming. The launcher checks
+the location and write access during initial selection.
+
+| Command | Effect |
+| --- | --- |
+| `sh ./kaoiro-trial` | Start the trial and sign in through a single-use link in the browser. |
+| `sh ./kaoiro-trial setup` | Stop the active runner and repeat the wizard while retaining credentials. |
+| `sh ./kaoiro-trial stop` | Stop the services and retain state. |
+| `sh ./kaoiro-trial remove` | List the trial resources and ask before removing them, including stored credentials. Keep the shared folder. |
+
+Start Docker or free port 4000 if the launcher reports a conflict. After
+interrupting an operation, run the same command again. The launcher
+recovers abandoned setup containers. If the saved folder has moved,
+start again and select its new location.
+
+To change versions, run the same startup command from the new bundle.
+The launcher pulls the images, replaces the engine cache and retains
+both state volumes. An older image may be unable to read data updated
+by a newer release. Restoring an old image alone does not restore data.
+
+## Compose inputs for development
+
 
 Require Docker Engine 28.0.0 or later and Docker Compose. The project name
 defaults to `kaoiro-trial`. Supply all five variables to Compose.
