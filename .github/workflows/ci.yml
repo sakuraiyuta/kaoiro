@@ -130,6 +130,88 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
+      - name: Measure private setup with the tagged trial runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version --format '{{.Server.Version}}'
+          docker compose version
+          out=$(mktemp -d "$RUNNER_TEMP/bundle.XXXXXXXX")
+          sha256sum standalone/compose.yaml
+          test "$(git rev-parse HEAD:standalone/server)" = 7b851470b2622665785c27ad14bed6e13e5f0c0d
+          git fetch --unshallow --tags origin develop
+          test "$(git rev-parse 'v2026.12.16.2^{commit}')" = ef7c9b6aa1c4ed87d8d2911b414c04311ce78eb9
+          source_tree=$(mktemp -d "$RUNNER_TEMP/tagged.XXXXXXXX")
+          git worktree add --detach "$source_tree" v2026.12.16.2
+          (
+            cd "$source_tree"
+            pnpm install --frozen-lockfile
+            scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          )
+          sha256sum "$out"/*.tar.gz
+          export KAOIRO_UID=1001 KAOIRO_GID=1002 KAOIRO_WORKSPACE=/workspace
+          export KAOIRO_SERVER_IMAGE=trial:server KAOIRO_RUNNER_IMAGE=trial:runner
+          mkdir -p "$out/mut/standalone"
+          awk '/- name: Check the trial setup service/{a=1;next} a&&/run: \|/{b=1;next} b&&/^      - run:/{exit} b{sub(/^          /,"");print}' .github/workflows/ci.yml >"$out/mut/check"
+          for mutation in clean profile driver privilege port mount uid image command log; do
+            case "$mutation" in
+              clean) expr='' ;;
+              profile) expr='/profiles: /d' ;;
+              driver) expr='s/driver: none/driver: json-file/' ;;
+              privilege) expr='/^  setup:/a\    privileged: true' ;;
+              port) expr='/^  setup:/a\    ports: ["8080:8080"]' ;;
+              mount) expr='0,/runner-state:\/state/s//server-state:\/state/' ;;
+              uid) expr='0,/user: .*/s//user: "0:0"/' ;;
+              image) expr='0,/image: .*KAOIRO_RUNNER_IMAGE.*/s//image: trial:other/' ;;
+              command) expr='s/\["provision"\]/["run"]/' ;;
+              log) expr='/^  runner:/a\    logging: {driver: none}' ;;
+            esac
+            sed "$expr" standalone/compose.yaml >"$out/mut/standalone/compose.yaml"
+            (cd "$out/mut" && docker compose -f standalone/compose.yaml --profile setup config -q)
+            if (cd "$out/mut" && bash check); then
+              test "$mutation" = clean
+            else
+              test "$mutation" != clean
+            fi
+            echo "CHECK comparison $mutation"
+          done
+          docker build --build-context deploy=runner/deploy --build-context bundle="$out" -t trial:setup standalone/runner
+          export KAOIRO_SERVER_IMAGE=trial:unused KAOIRO_RUNNER_IMAGE=trial:setup
+          export KAOIRO_UID=$(id -u) KAOIRO_GID=$(id -g)
+          export KAOIRO_WORKSPACE=$(mktemp -d "$RUNNER_TEMP/share.XXXXXXXX")
+          export COMPOSE_PROJECT_NAME="trialcheck$(openssl rand -hex 6)"
+          dc=(docker compose -f standalone/compose.yaml)
+          trap '"${dc[@]}" --profile setup down -v' EXIT
+          test "$("${dc[@]}" config --services|sort|xargs)" = "runner server"
+          for service in runner setup; do
+            n="$COMPOSE_PROJECT_NAME-$service-check"
+            marker=trial-marker-$service
+            "${dc[@]}" run --name "$n" --no-deps -T --entrypoint sh "$service" -c 'echo "$1"; echo "$1-stderr" >&2' _ "$marker" >"$out/stdout" 2>"$out/stderr"
+            grep -Fx "$marker" "$out/stdout"
+            grep -Fx "$marker-stderr" "$out/stderr"
+            driver=$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$n")
+            echo "CHECK $service $driver"
+            docker logs "$n" >"$out/log1" 2>"$out/log2" || test "$service" = setup
+            docker inspect "$n" | jq -e '.[0].HostConfig | (.Privileged == false and (.CapAdd|length)==0 and (.SecurityOpt|length)==0 and (.PortBindings|length)==0)'
+            if [ "$service" = runner ]; then
+              grep -Fx "$marker" "$out/log1"
+              grep -Fx "$marker-stderr" "$out/log2"
+            else
+              test "$driver" = none
+              if grep -qF "$marker" "$out/log1" "$out/log2"; then exit 1; fi
+              test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$n"|sort|xargs)" = '/opt/kaoiro/engines /state'
+            fi
+            docker rm "$n"
+          done
+          for i in 1 2; do
+            { printf 'trial-%016d\n' 1; printf '%064d\n' 2; } | "${dc[@]}" run --rm --no-deps -T setup provision claude-code
+          done
+          "${dc[@]}" run --rm --no-deps -T --entrypoint sh runner -c 'set -e; test -s /state/home/runner.env; test "$(stat -c %a /state/home/runner.env)" = 600; grep -q trial-0000000000000001 /state/home/runner.config.json'
+          echo "CHECK provisioning twice and runner state"
+          "${dc[@]}" run --rm --no-deps -T setup engines
+          "${dc[@]}" run --rm --no-deps -T --entrypoint sh runner -c 'set -e; set -- /opt/kaoiro/engines/claude-agent-sdk-linux-x64@*/claude; test "$#" = 1; test -x "$1"'
+          echo "CHECK engine cache"
+          test -z "$(ls -A "$KAOIRO_WORKSPACE")"
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
