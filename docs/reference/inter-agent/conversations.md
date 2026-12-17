@@ -340,10 +340,11 @@ tick, to at most four recipients per tick:
 - Each item carries `kind`, the conversation id of the lost notice, and the peer
   `subject` when the lost notice had one. A missing subject is shown as `unknown`; no
   peer name is filled in from elsewhere.
-- Only a resynced recipient gets a page. Its lost notices and any digest row wait for the
-  resync; they are not sent as generic notices in the meantime.
-- A notice of the same generation, one whose generation is unreadable, or one whose
-  single item exceeds the frame keeps the individual path.
+- Only a resynced recipient gets a page. Its digest rows wait for the resync and are
+  never sent as generic notices in the meantime.
+- A lost notice that is not a page candidate keeps the individual path: one of the same
+  generation, one whose generation is unreadable, or one whose single item exceeds the
+  frame. This holds whether or not the recipient is resynced.
 - Parts of an earlier digest that cannot be read are counted in the new digest's
   `unreadable` count and shown as one line; they are not dropped.
 
