@@ -114,7 +114,11 @@ and unresolved questions.
 | [0079](adr/0079-retire-agent-checklist-projection.md) | Retire the per-agent checklist projection | accepted |
 | [0080](adr/0080-antigravity-native-permissions.md) | Run agy's own permission controls and relay its asks | accepted |
 | [0081](adr/0081-antigravity-usage-read.md) | Read Antigravity usage from agy usage for personal sign-in launches | accepted |
-| [0086](adr/0086-engine-responsibility-boundary.md) | Document and warn about problems that belong to an engine; restrict it only when a required kaoiro operation is blocked | accepted |
+| [0082](adr/0082-receive-held-input.md) | Hand held inter-agent input to the running turn with receive_held_input | accepted |
+| [0083](adr/0083-codex-live-model-catalog.md) | Read the Codex launch catalog from app-server model/list | accepted |
+| [0084](adr/0084-directory-child-presence.md) | Disclose only the presence of retained child reports to agents | accepted |
+| [0085](adr/0085-standalone-trial.md) | A standalone trial with a separate server and one shared workspace | accepted |
+| [0086](adr/0086-engine-responsibility-boundary.md) | Responsibility boundary between kaoiro and the engines | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.
