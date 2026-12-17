@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-17
 related: [deployment]
 ---
 
@@ -97,7 +97,8 @@ git diff --name-only <base>..<head> -- \
   wrapper/grok/src/grok/process.ts \
   wrapper/antigravity/src/generation.ts wrapper/antigravity/src/customization.ts \
   wrapper/antigravity/src/hook_gate.ts wrapper/antigravity/src/permission_relay.ts \
-  wrapper/antigravity/src/cell_mapping.ts wrapper/antigravity/src/stop_answer.ts
+  wrapper/antigravity/src/cell_mapping.ts wrapper/antigravity/src/stop_answer.ts \
+  wrapper/antigravity/src/api_key.ts
 ```
 
 Changes to the central tag-domain definition (`scripts/build-identity.mjs`,

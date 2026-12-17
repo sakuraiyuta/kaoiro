@@ -651,7 +651,8 @@ if (isMainThread) {
   const adc = ${JSON.stringify(ADC_NAMES)}.filter((name) => Object.hasOwn(process.env, name));
   const unrelated = process.env.${UNRELATED_ENV} === "keep-me";
   const file = path.join(process.env.${RECORDS_ENV}, String(process.pid));
-  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present, adc, unrelated }));
+  const gemini = Object.hasOwn(process.env, "GEMINI_API_KEY");
+  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, present, adc, unrelated, gemini }));
   fs.renameSync(file + ".tmp", file + ".json");
   // The runner keeps running; a wrapper or a probe stops before its own code.
   if (!role.startsWith("runner ")) process.exit(0);
@@ -671,7 +672,9 @@ for name in ${ADC_NAMES.join(" ")}; do
 done
 unrelated=false
 [ "\${${UNRELATED_ENV}:-}" = "keep-me" ] && unrelated=true
-printf '{"role":"%s %s","present":[%s],"adc":[%s],"unrelated":%s}' "$(basename "$0")" "$1" "\${present%,}" "\${adc%,}" "$unrelated" > "$dir/$$.tmp"
+gemini=false
+[ -n "\${GEMINI_API_KEY+x}" ] && gemini=true
+printf '{"role":"%s %s","present":[%s],"adc":[%s],"unrelated":%s,"gemini":%s}' "$(basename "$0")" "$1" "\${present%,}" "\${adc%,}" "$unrelated" "$gemini" > "$dir/$$.tmp"
 mv "$dir/$$.tmp" "$dir/$$.json"
 if [ "$(basename "$0")" = external ] && [ "$1" = describe ]; then
   printf '%s\n' '{"version":1,"id":"external","models":[],"operations":{"version":1,"spawn":true}}'
@@ -684,6 +687,7 @@ interface ChildRecord {
   present: string[];
   adc: string[];
   unrelated: boolean;
+  gemini: boolean;
 }
 
 // One child per way the runner builds a child environment.
@@ -939,6 +943,72 @@ describe("runner credential (issue #1169)", () => {
     },
     180_000,
   );
+
+  it("gives no other engine's process GEMINI_API_KEY under gemini-api-key (issue #1333)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "kaoiro-1333-env-"));
+    const records = join(root, "records");
+    const bin = join(root, "bin");
+    const scratchTmp = join(root, "tmp");
+    for (const dir of [records, bin, scratchTmp]) mkdirSync(dir);
+    const preload = join(root, "recorder.cjs");
+    writeFileSync(preload, NODE_RECORDER);
+    for (const name of ["codex", "grok", "muse", "agy", "external"]) {
+      writeFileSync(join(bin, name), SHELL_RECORDER, { mode: 0o755 });
+    }
+    const keyFile = join(root, "gemini-api-key");
+    writeFileSync(keyFile, "fixture-runner-comp-secret-1333\n", { mode: 0o600 });
+    const endpoint = await startEndpoint((send, topic) => {
+      for (const engine of ["claude-code", "antigravity", "external"]) {
+        send([null, null, topic, "spawn", {
+          version: "0", agent_id: `gk.${engine}`,
+          persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", cwd: root, engine,
+        }]);
+      }
+    });
+    const configPath = join(root, "runner.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      host_id: "fixture-gk-host",
+      server_url: `ws://127.0.0.1:${endpoint.port}/runner`,
+      cwd_allowlist: [root],
+      capabilities: ["claude-code", "codex", "grok", "muse", "antigravity", "external"],
+      antigravity: { auth: "gemini-api-key", api_key_file: keyFile, cli_path: join(bin, "agy") },
+      external_engines: [{ id: "external", command: [join(bin, "external")] }],
+    }));
+    const runner = spawn(process.execPath, ["dist/kaoiro.js", "runner", configPath], {
+      cwd: runnerRoot,
+      env: {
+        PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: root, TMPDIR: scratchTmp,
+        NODE_OPTIONS: `--require=${preload}`, [RECORDS_ENV]: records,
+        KAOIRO_RUNNER_TOKEN: PLANTED_TOKEN,
+      },
+      stdio: "ignore",
+      detached: true,
+    });
+    const group = openRunnerGroup(runner.pid);
+    liveGroups.add(group);
+    let runnerClosed = false;
+    const closed = new Promise<void>((resolve) => runner.once("close", () => { runnerClosed = true; resolve(); }));
+    const readRecords = (): ChildRecord[] => readdirSync(records)
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => JSON.parse(readFileSync(join(records, name), "utf8")) as ChildRecord);
+    // `agy --settings` is the model probe: it gets a placeholder, which also
+    // shows that the recorder sees the variable.
+    const started = [
+      "wrapper claude-code run", "wrapper antigravity run", "grok --no-auto-update",
+      "muse serve", "external describe", "external run", "agy --settings",
+    ];
+    const missing = () => started.filter((role) => !readRecords().some((record) => record.role === role));
+    await waitUntil(() => missing().length === 0, 60_000);
+    const notStarted = missing();
+    const holders = readRecords().filter((record) => record.gemini).map((record) => record.role);
+    const failures = await stopRunner(runner, closed, () => runnerClosed);
+    for (const socket of endpoint.sockets) socket.destroy();
+    await new Promise<void>((resolve) => endpoint.server.close(() => resolve()));
+    failures.push(...(await removeFixtureAfterGroup(root, group)).failures);
+    expect(notStarted).toEqual([]);
+    expect([...new Set(holders)]).toEqual(["agy --settings"]);
+    expect(failures).toEqual([]);
+  }, 180_000);
 });
 
 describe("PID signal helpers", () => {

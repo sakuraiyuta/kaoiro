@@ -43,6 +43,7 @@ export interface GenerationHandlers {
  *  the input owns its start; `configOptions` is the session's current value. */
 export interface StartSession extends ModelSession {
   initialize(): Promise<unknown>;
+  authenticate(methodId: string, meta?: Record<string, unknown>): Promise<unknown>;
   newSession(cwd: string, mcpServers: acp.McpServer[], meta?: Record<string, unknown>): Promise<{ sessionId: string }>;
   resume(sessionId: string, cwd: string, mcpServers: acp.McpServer[]): Promise<unknown>;
   setMode(modeId: string): Promise<unknown>;
@@ -53,6 +54,7 @@ export interface AttachOptions {
   mcpServers: acp.McpServer[];
   resumeSessionId?: string | undefined;
   systemPromptAppend: string;
+  geminiApiKey?: string | undefined;
 }
 
 export interface Attached {
@@ -169,6 +171,9 @@ export class Generation {
 
   async attach(options: AttachOptions, session: StartSession): Promise<Attached> {
     await session.initialize();
+    if (options.geminiApiKey !== undefined) {
+      await session.authenticate("gemini-api-key", { apiKey: options.geminiApiKey });
+    }
     if (options.resumeSessionId !== undefined) {
       await session.resume(options.resumeSessionId, options.cwd, options.mcpServers);
       return { sessionId: options.resumeSessionId, observedSessionId: this.#echoedSessionId };

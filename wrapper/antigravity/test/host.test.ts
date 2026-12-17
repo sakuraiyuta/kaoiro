@@ -2364,3 +2364,198 @@ describe("AntigravityHost over ACP: an input that ends before its prompt write b
     expect(r.acks).toEqual([]);
   });
 });
+
+describe("AntigravityHost gemini-api-key authentication (issue #1333)", () => {
+  it("passes fixed dummy env and --settings to probes, starts agy acp without GEMINI_API_KEY, authenticates with _meta.apiKey before session/new and session/resume, and never logs the secret", async () => {
+    const fs = await import("node:fs");
+    const { EventEmitter } = await import("node:events");
+    const { PassThrough } = await import("node:stream");
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-host-gk-"));
+    const keyFile = join(dir, "gemini.key");
+    const secret = "fixture-secret-key-alpha-1";
+    writeFileSync(keyFile, `${secret}\n`);
+    fs.chmodSync(keyFile, 0o600);
+
+    const hookProbeCalls: { args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
+    const modelProbeCalls: { args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
+    const usageSpawn = vi.fn();
+    const stderrSpy = vi.spyOn(process.stderr, "write");
+
+    try {
+      const r = setup(
+        { antigravity_api_key_file: keyFile },
+        {
+          probeModels: undefined,
+          usageSpawn,
+          probeSpawn: (_command: string, args: string[], opts?: { cwd: string; env?: NodeJS.ProcessEnv }) => {
+            hookProbeCalls.push({ args, env: opts?.env });
+            return fakeHookList(hookGroups(args));
+          },
+          modelsProbeSpawn: (_command: string, args: string[], opts?: { cwd: string; env?: NodeJS.ProcessEnv }) => {
+            modelProbeCalls.push({ args, env: opts?.env });
+            const child = Object.assign(new EventEmitter(), {
+              stdout: new PassThrough(),
+              stderr: new PassThrough(),
+            });
+            queueMicrotask(() => {
+              child.stdout.end("gemini-3.6-flash-high\tGemini 3.6 Flash High\n");
+              child.emit("close", 0);
+            });
+            return child;
+          },
+        },
+      );
+
+      await waitFor(() => modelProbeCalls.length === 1);
+      expect(modelProbeCalls[0]!.args).toEqual(["--settings", '{"modelProvider":"gemini"}', "models"]);
+      expect(modelProbeCalls[0]!.env?.GEMINI_API_KEY).toBe("kaoiro-probe-dummy");
+      expect(modelProbeCalls[0]!.env?.GEMINI_API_KEY).not.toBe(secret);
+
+      await r.test.host.send("turn 1", undefined, undefined, "t1");
+      await waitFor(() => r.test.agys.length === 1 && r.test.agy().promptOpen);
+      const agy1 = r.test.agy();
+      expect(hookProbeCalls).toHaveLength(1);
+      expect(hookProbeCalls[0]!.args.slice(0, 3)).toEqual([
+        "--settings",
+        '{"modelProvider":"gemini"}',
+        "-p",
+      ]);
+      expect(hookProbeCalls[0]!.env?.GEMINI_API_KEY).toBe("kaoiro-probe-dummy");
+      expect(hookProbeCalls[0]!.env?.GEMINI_API_KEY).not.toBe(secret);
+      expect(Object.hasOwn(agy1.env, "GEMINI_API_KEY")).toBe(false);
+      expect(agy1.requests.map((req) => req.method).slice(0, 3)).toEqual([
+        "initialize",
+        "authenticate",
+        "session/new",
+      ]);
+      expect(agy1.requests[1]!.params).toEqual({
+        methodId: "gemini-api-key",
+        _meta: { apiKey: secret },
+      });
+      agy1.respond("end_turn");
+      await waitFor(() => r.ends.length === 1);
+
+      // Key rotation between turns takes effect on the next generation/resume.
+      const rotatedSecret = "fixture-secret-key-beta-2";
+      writeFileSync(keyFile, `${rotatedSecret}\n`);
+      fs.chmodSync(keyFile, 0o600);
+      await r.test.host.send("turn 2", undefined, undefined, "t2");
+      await waitFor(() => r.test.agys.length === 2 && r.test.agy().promptOpen);
+      const agy2 = r.test.agy();
+      expect(Object.hasOwn(agy2.env, "GEMINI_API_KEY")).toBe(false);
+      expect(agy2.requests.map((req) => req.method).slice(0, 3)).toEqual([
+        "initialize",
+        "authenticate",
+        "session/resume",
+      ]);
+      expect(agy2.requests[1]!.params).toEqual({
+        methodId: "gemini-api-key",
+        _meta: { apiKey: rotatedSecret },
+      });
+      agy2.respond("end_turn");
+      await waitFor(() => r.ends.length === 2);
+
+      expect(usageSpawn).not.toHaveBeenCalled();
+      for (const capture of [r.logs, r.states, r.outOfTurn, stderrSpy.mock.calls]) {
+        const text = JSON.stringify(capture);
+        expect(text).not.toContain(secret);
+        expect(text).not.toContain(rotatedSecret);
+      }
+
+      // Breaking the key file between turns fails closed before spawning agy acp or leaking contents.
+      const brokenSecret = "fixture-secret-broken-line1";
+      writeFileSync(keyFile, `${brokenSecret}\nsecond-line\n`);
+      await r.test.host.send("turn 3", undefined, undefined, "t3");
+      await waitFor(() => r.ends.length === 3);
+      expect(r.test.agys).toHaveLength(2);
+      expect(r.ends[2]).toMatchObject({
+        turnToken: "t3",
+        error: { detail: "antigravity_auth_required" },
+        terminal: false,
+      });
+      for (const capture of [r.logs, r.states, r.ends, stderrSpy.mock.calls]) {
+        expect(JSON.stringify(capture)).not.toContain(brokenSecret);
+      }
+    } finally {
+      stderrSpy.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("stops before session/new with start_failed when authenticate fails and omits authenticate when antigravity_api_key_file is unset", async () => {
+    const fs = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-host-gk-fail-"));
+    const keyFile = join(dir, "gemini.key");
+    writeFileSync(keyFile, "fixture-key-for-auth-fail\n");
+    fs.chmodSync(keyFile, 0o600);
+
+    try {
+      const rFail = setup({ antigravity_api_key_file: keyFile });
+      rFail.test.onSpawn = (agy: FakeAgy) => {
+        agy.failRequest.set("authenticate", { code: -32602, message: "Invalid params" });
+      };
+      await rFail.test.host.send("turn 1", undefined, undefined, "t-auth-fail");
+      await waitFor(() => rFail.ends.length === 1);
+      expect(rFail.test.agy().count("authenticate")).toBe(1);
+      expect(rFail.test.agy().count("session/new")).toBe(0);
+      expect(rFail.ends[0]).toMatchObject({ turnToken: "t-auth-fail", terminal: false });
+
+      const probeCalls: string[][] = [];
+      const rUnset = setup(
+        {},
+        {
+          probeSpawn: (_command: string, args: string[]) => {
+            probeCalls.push(args);
+            return fakeHookList(hookGroups(args));
+          },
+        },
+      );
+      await rUnset.test.host.send("turn normal", undefined, undefined, "t-normal");
+      await waitFor(() => rUnset.test.agys.length === 1 && rUnset.test.agy().promptOpen);
+      expect(rUnset.test.agy().count("authenticate")).toBe(0);
+      expect(probeCalls[0]).not.toContain("--settings");
+      rUnset.test.agy().respond("end_turn");
+      await waitFor(() => rUnset.ends.length === 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // 10 characters of the key would survive the 16 KiB clip if it were
+  // masked only after that.
+  const clipped = "x".repeat(16_384 - "antigravity_api_error: ".length - 10);
+  it.each<[string, (agy: FakeAgy, text: string) => void, string?, Record<string, unknown>?]>([
+    ["an initialize error", (agy, message) => { agy.failRequest.set("initialize", { code: -32000, message }); }],
+    ["an authenticate error", (agy, message) => { agy.failRequest.set("authenticate", { code: -32602, message }); }],
+    ["an error longer than the clip", (agy, message) => { agy.failRequest.set("authenticate", { code: -32602, message }); }, clipped],
+    ["a session/new error", (agy, message) => { agy.failRequest.set("session/new", { code: -32000, message }); }],
+    ["a session/resume error", (agy, message) => { agy.failRequest.set("session/resume", { code: -32000, message }); }, "", { resumeSessionId: "stored" }],
+    ["a model switch that rolls back", (agy, message) => {
+      agy.configScript.push({ code: -32603, message });
+      agy.once("prompt", () => agy.respond("end_turn"));
+    }],
+    ["a model switch that cannot be restored", (agy, message) => {
+      agy.configScript.push({ code: -32603, message }, { code: -32603, message });
+    }],
+    ["a session/prompt error", (agy, message) => { agy.once("prompt", () => agy.fail(-32000, message)); }],
+    ["a stop reason", (agy, reason) => { agy.once("prompt", () => agy.respond(reason)); }],
+  ])("masks the key that agy repeats in %s", async (_label, repeat, before = "", options = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-host-gk-echo-"));
+    const keyFile = join(dir, "gemini.key");
+    const secret = "AIzaFAKE-1333-repeated-by-agy";
+    // Padded in the file, unpadded in what agy repeats.
+    writeFileSync(keyFile, `${secret} \n`, { mode: 0o600 });
+    try {
+      const r = setup({ antigravity_api_key_file: keyFile }, options);
+      r.test.onSpawn = (agy: FakeAgy) => repeat(agy, `${before}${secret}`);
+      await r.test.host.setModel("gemini-4-neon");
+      await r.test.host.send("one", undefined, undefined, "t1");
+      await waitFor(() => r.ends.length === 1);
+      const published = JSON.stringify([r.states, r.logs, r.ends]);
+      expect(published).toContain("<REDACTED>");
+      expect(published).not.toContain(secret.slice(0, 8));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

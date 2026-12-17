@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-15
+last_updated: 2026-12-17
 ---
 
 # Runner configuration
@@ -396,19 +396,33 @@ precedence regardless of global settings (only `false` actually disables, while
 `runner.config.json`'s `antigravity` block passes Antigravity-engine-specific
 settings (phase-34 Stage B6, issue #292).
 
-- `auth` selects `google-cloud-adc`, `google-cloud-sign-in`, or `personal-sign-in`. An unrecognized value reports
+- `auth` selects `google-cloud-adc`, `google-cloud-sign-in`, `personal-sign-in`,
+  or `gemini-api-key`. An unrecognized value reports
   `engine_auth_invalid`; other engines keep running. Omission
   refuses Antigravity launches and selects the snapshot catalog. Set
   `AGY_ADC_AUTH=true` for ADC. If `GOOGLE_APPLICATION_CREDENTIALS` is set,
   it must name a readable regular file. Otherwise the runner checks
-  `~/.config/gcloud/application_default_credentials.json`. All three methods
-  require HOME and refuse a nonempty `GEMINI_API_KEY`. Configure Cloud
-  project sign-in only after selecting a Cloud project with Pay As You Go.
-  Personal sign-in requires the subscriber's own CLI profile and refuses
-  `AGY_ADC_AUTH=true` or a nonempty `GOOGLE_APPLICATION_CREDENTIALS`.
-  A personal sign-in launch also starts the wrapper's usage read
-  ([ADR-0081](../../adr/0081-antigravity-usage-read.md)); no other setting
-  controls it.
+  `~/.config/gcloud/application_default_credentials.json`. All four methods
+  require HOME and refuse a nonempty `GEMINI_API_KEY` (`"unset GEMINI_API_KEY (use antigravity.api_key_file instead)"`
+  when `auth` is `gemini-api-key`). Note: if `GEMINI_API_KEY` is accidentally
+  set in the runner's startup environment, Antigravity refuses to launch or probe
+  while sibling engines and `ExternalEngines.discover` continue with inherited
+  process env. Configure Cloud project sign-in only after selecting a Cloud
+  project with Pay As You Go. Personal sign-in requires the subscriber's own CLI
+  profile and refuses `AGY_ADC_AUTH=true` or a nonempty
+  `GOOGLE_APPLICATION_CREDENTIALS`. Gemini API key launches require
+  `antigravity.api_key_file`, refuse `AGY_ADC_AUTH=true` and nonempty
+  `GOOGLE_APPLICATION_CREDENTIALS`. kaoiro never puts the key in the wrapper's
+  or a probe's environment (probes use `--settings '{"modelProvider":"gemini"}'`
+  and fixed dummy `kaoiro-probe-dummy`), but during a conversation `agy` exports
+  it to the commands, hooks and MCP servers it starts
+  ([warning](../../operations/runner-install.md#antigravity-authentication)).
+  If `GOOGLE_GEMINI_BASE_URL` is set in the runner environment, `agy` sends the
+  key to that address, even over plain HTTP. The runner does not check this
+  variable, so leave it unset. The other three auth methods refuse a
+  configured `api_key_file`. A personal sign-in launch also starts the wrapper's
+  usage read ([ADR-0081](../../adr/0081-antigravity-usage-read.md)); no other
+  declaration starts it.
   At startup the runner extracts `AGY_ADC_AUTH` and
   `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and injects
   them only into Antigravity processes (the Antigravity wrapper, `agy`, and
@@ -423,6 +437,12 @@ settings (phase-34 Stage B6, issue #292).
   the runner home's user ADC file absent (a recommendation, not an
   access-control guarantee).
   See [authentication setup](../../operations/runner-install.md#antigravity-authentication).
+- `api_key_file` is an optional non-empty absolute path without NUL, required
+  when `auth` is `gemini-api-key` and refused otherwise. It must name a
+  user-owned `0600` regular file (not a symlink, FIFO, or directory; size
+  `1..4096` bytes) containing one single-line API key. The runner validates the
+  descriptor before stopping an existing wrapper on launch/restart/switch/reset
+  and relays only the path to the wrapper via `WrapperConfig.antigravity_api_key_file`.
 - `cli_path` is an optional absolute path to `agy`. It is used unchanged for
   the model probe, hook registration, and every Antigravity turn. When it is
   absent, the runner searches only absolute directories in its own `PATH`.
