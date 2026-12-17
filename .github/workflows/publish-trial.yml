@@ -305,7 +305,8 @@ jobs:
                     actual=$(sha256sum "$input" | cut -d' ' -f1)
                     test "$actual" = "$expected"
                     rm -- "$input"
-                    test ! -e "$input" && test ! -L "$input"
+                    test ! -e "$input"
+                    test ! -L "$input"
                   fi
                 done
               done < "$RUNNER_TEMP/scan-allow.sha256"
