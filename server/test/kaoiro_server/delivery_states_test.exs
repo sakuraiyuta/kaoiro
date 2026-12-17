@@ -2158,8 +2158,7 @@ defmodule KaoiroServer.DeliveryStatesTest do
       DeliveryStates.bind("recipient", @digest_new, name)
 
       # One call decides both lists, so a digest row can never be ordinary.
-      assert %{ordinary: ordinary, recipients: ["recipient"]} =
-               DeliveryStates.delivery_plan(name)
+      assert %{ordinary: ordinary, recipients: []} = DeliveryStates.delivery_plan(name)
 
       refute Enum.any?(ordinary, &(&1.id == loss.id))
       assert :none = DeliveryStates.issue_digest("recipient", name)

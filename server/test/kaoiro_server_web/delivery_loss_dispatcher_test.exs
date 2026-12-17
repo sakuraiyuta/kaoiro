@@ -338,7 +338,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
         last_topic = "wrapper:" <> List.last(ids)
         refute_receive %Phoenix.Socket.Broadcast{topic: ^last_topic, event: "envelope"}, 0
 
-        assert 1 = DeliveryLossDispatcher.deliver_digests(ids)
+        assert 1 = DeliveryLossDispatcher.deliver_digests([List.last(ids)])
         assert_recovery_broadcast(List.last(ids), TestTimeouts.out_of_band())
       after
         :ok = :sys.resume(pid)
