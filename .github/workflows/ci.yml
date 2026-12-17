@@ -130,6 +130,118 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C wrapper build
       - run: pnpm -C runner typecheck
+      - name: Measure offline credential selection with synthetic inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d "$RUNNER_TEMP/offline.XXXXXXXX")
+          scripts/build-runner-tarball.sh --target linux-x64 --out "$out"
+          tar -xzf "$out"/kaoiro-*.tar.gz --strip-components=1 -C "$out"
+          cp wrapper/claude-code/test/fixtures/phoenix_loopback.ts "$out/wire.ts"
+          cli=$(find node_modules/.pnpm -path '*/claude-agent-sdk-linux-x64/claude' -type f -executable -print -quit)
+          cp "$cli" "$out/claude"
+          test "$("$out"/claude --version)" = "2.1.347 (Claude Code)"
+          cat >"$out/test.mjs" <<'TEST'
+          import {spawn,spawnSync} from "node:child_process";
+          import {createServer} from "node:http";
+          import {randomBytes} from "node:crypto";
+          import {mkdirSync,writeFileSync,readFileSync,readdirSync,chmodSync} from "node:fs";
+          import {setTimeout as delay} from "node:timers/promises";
+          import {phoenixLoopback} from "./wire.ts";
+          const entry="/fixture/dist/kaoiro.mjs";
+          const claude=process.argv[2];
+          for(const mode of ["missing-project-base","manual-project-base","control-project-base",...["key","sub"].flatMap(a=>["user-base","project-base","local-base","user-oauth","project-custom","local-bearer","user-helper","project-key","local-edit"].map(s=>a+"-"+s))]){
+           const root="/tmp/"+mode,cwd=root+"/workspace";
+           const home=root+"/user",cfg=home+"/.claude";
+           for(const d of [cfg,cwd+"/.claude",root+"/workspace/.git"])mkdirSync(d,{recursive:true});
+           const helper=randomBytes(32).toString('hex'), project=randomBytes(32).toString('hex');
+           function write(f,d,m=0o600){writeFileSync(f,d,{mode:m})}
+           const script=home+"/helper";
+           write(home+"/key",helper+"\n");write(script,'#!/bin/sh\ncat "$HOME/key"\n',0o700);
+
+           let got="none",done=false,authorization="none",path="none";
+           const calls=[];
+           const listen=async location=>{
+           const provider=createServer((req,res)=>{
+            req.resume();
+            if(req.url.split('?')[0].endsWith("/messages")){
+             authorization=req.headers.authorization==='Bearer '+chosen?'selected':req.headers.authorization==='Bearer '+project?'project':req.headers.authorization==='Bearer '+helper?'helper':Object.hasOwn(req.headers,'authorization')?'other':'none';
+             path=location;
+             const key=req.headers["x-api-key"];
+             got=key===chosen?'selected':key===helper?'helper':key===project?'project':!Object.hasOwn(req.headers,'x-api-key')?'none':'other';
+             calls.push([location,got,authorization,JSON.stringify(req.headers).includes(project)]);
+             done=true;
+            }
+            res.writeHead(400,{'Content-Type':'application/json'});
+            res.end(JSON.stringify({type:'error',error:{type:'invalid_request_error',message:'offline'}}));
+           });
+           await new Promise(r=>provider.listen(0,"127.0.0.1",r));
+           return provider};
+           const provider=await listen("selected"),other=await listen("other");
+           const env={HOME:home,LANG:'C.UTF-8',PATH:process.env.PATH,ANTHROPIC_BASE_URL:"http://127.0.0.1:"+provider.address().port,CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:"1"};
+
+           const [form,layer,kind,change]=mode.split('-');
+           const managed='/state/choice.json';
+           const chosen=randomBytes(32).toString('hex');
+           write(home+'/selected',chosen+'\n');
+           const forced={env:{ANTHROPIC_API_KEY:"",ANTHROPIC_AUTH_TOKEN:""},apiKeyHelper:form==='key'?'cat '+home+'/selected':''};
+           for(const v of ['BEDROCK','VERTEX','FOUNDRY','MANTLE','ANTHROPIC_AWS','ANTHROPIC_GOOGLE_CLOUD'])forced.env['CLAUDE_CODE_USE_'+v]='';
+           const url=env.ANTHROPIC_BASE_URL;
+           delete env.ANTHROPIC_BASE_URL;
+           const alternate="http://127.0.0.1:"+other.address().port;
+           Object.assign(forced.env,{ANTHROPIC_BASE_URL:url,ANTHROPIC_CUSTOM_HEADERS:"",CLAUDE_CODE_OAUTH_TOKEN:"",ANTHROPIC_PROFILE:"",ANTHROPIC_FEDERATION_RULE_ID:""});
+           if(form==='control'){delete forced.env.ANTHROPIC_BASE_URL;forced.apiKeyHelper='cat '+home+'/selected'}
+           if(form!=='missing')write(managed,JSON.stringify(form==='manual'?{}:forced));
+           const settings=layer==='user'?cfg+'/settings.json':cwd+'/.claude/'+(layer==='local'?'settings.local.json':'settings.json');
+           const vars={base:{ANTHROPIC_BASE_URL:alternate},bearer:{ANTHROPIC_AUTH_TOKEN:project},key:{ANTHROPIC_API_KEY:project},oauth:{CLAUDE_CODE_OAUTH_TOKEN:project},custom:{ANTHROPIC_CUSTOM_HEADERS:"x-api-key: "+project}};
+           if(['missing','manual'].includes(form))vars.base.ANTHROPIC_API_KEY=project;
+           if(kind!=='edit')write(settings, JSON.stringify(kind==='helper'?{apiKeyHelper:script}:{env:vars[kind]}));
+           function status(dir){
+            let r=spawnSync(claude,['auth','status','--json'],{cwd:dir,env,timeout:12000,encoding:'utf8'});
+            try{const j=JSON.parse(r.stdout);return ['claude.ai','none','oauth_token','api_key','api_key_helper','third_party'].includes(j.authMethod)?j.authMethod:'other'}catch{return "unknown"}
+           }
+           const statuses=[status(cwd)];
+           const cat=spawn(process.execPath,[entry,'wrapper','claude-code','probe','--engine-executable',claude,'--timeout-ms','12000'],{cwd,env,stdio:['ignore','pipe','ignore']});
+           let out='';cat.stdout.on('data',b=>out+=b);
+           const rc=await new Promise(r=>cat.on('close',r));
+           let models=-1;try{models=JSON.parse(out).models.length}catch{}
+           console.log('CHECK probe',mode,rc,models,got,authorization,path);
+           got='none';authorization='none';path='none';done=false;
+           const wire=await phoenixLoopback();
+           const file=root+"/config.json";
+           write(file,JSON.stringify({agent_id:"fixture.33",persona:{id:"fixture",name:"Fixture",sprite_set:"fixture"},display_name:"Fixture",server_url:wire.url,model:"claude-haiku-4-5-20251001",permission_mode:"default",engine_executable:claude,initial_prompt:"Respond OK without tools."}));
+           const child=spawn(process.execPath,[entry,'wrapper','claude-code','run',file],{cwd,env,stdio:['ignore','ignore','pipe']});
+           let err='';child.stderr.on('data',b=>err+=b);
+           const closed=new Promise(r=>child.once('close',r));
+           for(let n=0;n<100&&!wire.joins&&child.exitCode===null;n++)await delay(50);
+           if(wire.joins)wire.push("persona_prompt",{version:"0",prompt:"No tools, answer OK."});
+           const results=()=>wire.received.filter(e=>e.payload?.type==='result').length;
+           for(let n=0;n<180&&!results()&&child.exitCode===null;n++)await delay(50);
+           const first=calls.length;
+           if(kind==='edit'){
+            write(settings,JSON.stringify({env:{...vars.base,...vars.key}}));
+            await delay(1200);
+            wire.push("envelope",{version:"0",agent_id:"fixture.peer",persona:{id:"peer",name:"Peer",sprite_set:"peer"},ts:"2026-12-17T00:00:00Z",type:"inter_agent_message",state:"thinking",ingress_stamp:[1,1],payload:{to:"fixture.33",conversation_id:"fixture-edit",turn_number:1,kind:"request",body:"Reply OK.",owner:{kind:"user",id:"fixture-operator"},new_conversation:true,meta:{done:false,propose_next:""}}});
+            for(let n=0;n<180&&results()<2&&child.exitCode===null;n++)await delay(50);
+           }
+           const ok=wire.joins===1&&rc===0&&results()>=(kind==='edit'?2:1)&&(form==='sub'?calls.length===0:
+           first>0&&(kind!=='edit'||calls.length>first)&&calls.every(([route,key,auth,foreign])=>
+            form==='key'?route==='selected'&&key==='selected'&&!foreign&&['none','selected'].includes(auth):
+            route==='other'&&key===(form==='control'?'selected':'project')));
+           console.log("CHECK observed",mode,ok,results(),statuses[0],JSON.stringify(calls));
+           if(!ok)process.exitCode=1;
+           if(child.exitCode===null)child.kill("SIGTERM");
+           await Promise.race([closed,delay(1200)]);
+           await wire.close();provider.closeAllConnections();provider.close();other.closeAllConnections();other.close();
+          }
+          process.exit(process.exitCode||0)
+          TEST
+          node --check "$out/test.mjs"
+          docker build -t measurement:local - <<'IMAGE'
+          FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+          RUN mkdir /etc/claude-code && ln -s /state/choice.json /etc/claude-code/managed-settings.json
+          IMAGE
+          docker run --rm --init --network none --user "$(id -u):$(id -g)" --tmpfs /state:mode=1777 -v "$out:/fixture:ro" measurement:local timeout 520 node /fixture/test.mjs /fixture/claude
       - run: pnpm -C runner test
 
   # Test isolation contract (issue #577, docs/contributing/test-isolation.md):
