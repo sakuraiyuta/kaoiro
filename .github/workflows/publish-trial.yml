@@ -445,8 +445,10 @@ jobs:
           for arch in arm64 amd64; do
             for image in server runner; do
               digest=$(cat "$CANDIDATE_DIR/$image.digest")
-              docker pull --platform "linux/$arch" \
-                "$IMAGE_REGISTRY/$owner/kaoiro-trial-$image@$digest"
+              ref="$IMAGE_REGISTRY/$owner/kaoiro-trial-$image@$digest"
+              docker pull --platform "linux/$arch" "$ref"
+              # The classic image store cannot bind one digest to both platforms.
+              if [ "$arch" = arm64 ]; then docker image rm "$ref"; fi
             done
           done
           server_digest=$(cat "$CANDIDATE_DIR/server.digest")
