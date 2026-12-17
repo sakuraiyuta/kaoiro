@@ -87,9 +87,6 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
     :ok
   end
 
-  # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
-  # at most @digest_recipients_per_tick recipients that get a page. A recipient
-  # without a page (not resynced yet) takes no slot and keeps waiting.
   # A synthetic ordinary row that a join has turned into a digest row since the
   # plan was made stays for the next tick (issue 1725, M1). Other rows are
   # delivered as before.
@@ -99,6 +96,8 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
       else: true
   end
 
+  # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
+  # at most @digest_recipients_per_tick calls per tick.
   # Every call takes one of the slots, including a call that finds nothing to
   # send: the first connected recipients are the ones called (issue 1725, M2).
   @doc false
