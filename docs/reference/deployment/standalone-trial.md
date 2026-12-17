@@ -33,6 +33,10 @@ for the reasons. The wizard asks you to accept two risks.
 - A change made today can affect a sign-in or key you add later. For a clean
   start, remove the trial and set up a new one with an empty folder.
 
+Keep any folder referenced by links inside private directories such as
+`~/.ssh` outside the shared folder because the launcher checks the private
+directories' own paths only.
+
 **Agents can use your network.** They can reach the internet, other
 devices on your local network and services on this computer. Publishing the
 dashboard only on this computer limits who can connect to it. It does not
@@ -76,7 +80,6 @@ restore data.
 
 ## Compose inputs for development
 
-
 Require Docker Engine 28.0.0 or later and Docker Compose. The project name
 defaults to `kaoiro-trial`. Supply all five variables to Compose.
 
@@ -87,11 +90,11 @@ defaults to `kaoiro-trial`. Supply all five variables to Compose.
 | `KAOIRO_UID`, `KAOIRO_GID` | Numeric uid and gid of the non-root workspace owner |
 | `KAOIRO_WORKSPACE` | Absolute path of an existing, dedicated, writable directory |
 
-The launcher must check the Docker version, folder ownership and port
-availability first. A missing variable fails interpolation. A missing
-host directory must not be created by Docker. Do not mount a home directory,
-the Docker socket or a folder containing credentials. All agents share
-the workspace and runner account.
+The launcher checks the Docker version and folder ownership before starting
+the server, then verifies the published address. A missing variable fails
+interpolation. A missing host directory must not be created by Docker.
+Do not mount a home directory, the Docker socket or a folder containing
+credentials. All agents share the workspace and runner account.
 
 ## Startup order
 
@@ -109,7 +112,7 @@ Check **both** exit statuses. Do not print, persist or log the stream.
 | Server | `exec -T server /app/bin/standalone-server runner-identity` |
 | Setup | `run --rm --no-deps -T setup provision` |
 | [Wizard](#setup-wizard) on the terminal | `run --rm --no-deps setup wizard` |
-| Start both after setup | `up -d` |
+| Start the runner after setup | `up -d --no-deps runner` |
 
 The `setup` profile keeps setup out of ordinary startup. Target the service
 by name for each command. It runs the runner image without the workspace

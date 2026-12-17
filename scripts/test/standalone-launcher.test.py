@@ -105,7 +105,9 @@ def fake_docker():
             if scenario != "port":
                 print("127.0.0.1:4000")
         if args[0] == "run" and args[-1] == "check":
-            incomplete = scenario in {"first", "sender", "hang", "decline"}
+            incomplete = scenario in {
+                "first", "sender", "receiver", "hang", "decline",
+            }
             return {"bad-check": 1, "docker-check": 125}.get(
                 scenario, 78 if incomplete else 0)
         if args[0] == "run" and "-ec" in args:
@@ -115,7 +117,13 @@ def fake_docker():
             (probe / "runner").write_text("runner\n")
         if args[0] == "run" and args[-1] == "provision":
             assert sys.stdin.read() == "private pairing fixture\n"
+            if scenario == "receiver":
+                print("private provision diagnostic", file=sys.stderr)
+                return 1
         if args[0] == "run" and args[-1] == "engines":
+            if scenario == "engine-error":
+                print("fixture engine error", file=sys.stderr)
+                return 1
             (fixture / "engines").touch()
         if args[0] == "run" and args[-1] == "wizard":
             assert sys.stdin.isatty()
@@ -131,7 +139,8 @@ def fake_docker():
             if scenario == "exited-runner":
                 if "--all" in args:
                     print("runner-id")
-            elif "--status" not in args or scenario != "new-runner":
+            elif ("--status" not in args or
+                  scenario not in {"new-runner", "engine-error"}):
                 print("runner")
         if args[-1] == "runner-identity":
             print("private pairing fixture")
@@ -257,6 +266,18 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(status, 69, output)
         self.assertFalse(any(row[-1] == "wizard" for row in self.calls()))
 
+    def test_receiver_failure(self):
+        status, output = self.terminal_launcher("receiver")
+        self.assertEqual(status, 69, output)
+        self.assertIn(b"Cannot pair the trial runner.", output)
+        self.assertIn(b"Run sh ./kaoiro-trial to retry.", output)
+        self.assertNotIn(b"private provision diagnostic", output)
+        self.assertNotIn(b"private pairing fixture", output)
+        calls = self.calls()
+        self.assertTrue(any(row[-1] == "provision" for row in calls))
+        self.assertFalse(any(row[-1] in {"wizard", "engines", "runner"}
+                             for row in calls))
+
     def test_alias(self):
         alias = "//" + str(self.root).lstrip("/")
         (self.state / "workspace").write_text(alias + "\n")
@@ -314,6 +335,98 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("overlaps a private path", run.stderr)
             self.assertFalse(any("run" in row for row in self.calls()))
 
+    def assert_private_path_rejected(self):
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("overlaps a private path", run.stderr)
+        self.assertFalse(any(row[-1] in {"provision", "runner"}
+                             for row in self.calls()))
+
+    def test_private_directory_path_components(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "config").mkdir()
+        (self.workspace / "hop").symlink_to(outside, target_is_directory=True)
+        (self.workspace / "sub").mkdir()
+        private = self.root / ".ssh"
+        for target in ("workspace/hop", "workspace/hop/config",
+                       "workspace/sub/../../outside", "workspace/missing"):
+            with self.subTest(target=target):
+                private.symlink_to(target)
+                try:
+                    self.assert_private_path_rejected()
+                finally:
+                    private.unlink()
+
+    def test_private_bundle_file_path_components(self):
+        config = self.root / "compose.yaml"
+        outside = config.rename(self.root / "compose-copy.yaml")
+        (self.workspace / "hop").symlink_to(outside)
+        config.symlink_to("workspace/hop")
+        self.assert_private_path_rejected()
+
+    def test_private_socket_path_components(self):
+        with socket.socket(socket.AF_UNIX) as listener:
+            address = self.root / "socket"
+            listener.bind(str(address))
+            (self.workspace / "hop").symlink_to(address)
+            alias = self.root / "socket-link"
+            alias.symlink_to("workspace/hop")
+            self.env["DOCKER_HOST"] = f"unix://{alias}"
+            self.assert_private_path_rejected()
+
+    def test_missing_private_config_inside_workspace(self):
+        self.env["DOCKER_CONFIG"] = str(self.workspace / "config")
+        self.assert_private_path_rejected()
+
+    def test_private_config_link_inside_workspace(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        config = self.workspace / "config"
+        config.symlink_to(outside, target_is_directory=True)
+        self.env["DOCKER_CONFIG"] = str(config)
+        self.assert_private_path_rejected()
+
+    def test_workspace_inside_private_directory(self):
+        private = self.root / ".ssh"
+        private.mkdir()
+        workspace = self.workspace.rename(private / "workspace")
+        (self.state / "workspace").write_text(str(workspace) + "\n")
+        self.assert_private_path_rejected()
+
+    def test_disjoint_private_paths(self):
+        config = self.root / "outside" / "config"
+        self.env["DOCKER_CONFIG"] = str(config)
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                if not missing:
+                    config.mkdir(parents=True)
+                opener = self.root / "opener"
+                opener.unlink(missing_ok=True)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 0, run)
+                self.assertEqual(opener.read_text(), "opened\n")
+
+    def test_unresolvable_private_paths(self):
+        loop = self.root / "loop"
+        loop.symlink_to("loop")
+        regular = self.root / "file"
+        regular.touch()
+        unsearchable = self.root / "unsearchable"
+        unsearchable.mkdir(mode=0o600)
+        self.addCleanup(unsearchable.chmod, 0o700)
+        paths = [loop, regular / "config", self.root / "missing/../config"]
+        if not os.access(unsearchable, os.X_OK):
+            paths.append(unsearchable / "config")
+        for path in paths:
+            with self.subTest(path=path):
+                self.env["DOCKER_CONFIG"] = str(path)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("Cannot resolve a private path", run.stderr)
+                self.assertFalse(any(row[-1] in {"provision", "runner"}
+                                     for row in self.calls()))
+
     def test_relative_docker_config(self):
         config = self.root / "docker-config"
         config.mkdir()
@@ -325,9 +438,9 @@ class LauncherTests(unittest.TestCase):
 
     def test_invalid_image_references(self):
         script = self.entry.read_text()
-        for name in (f"{SERVER_IMAGE}:tag", f"docker.io/{SERVER_IMAGE}",
-                     f"index.docker.io/{SERVER_IMAGE}",
-                     "trial.example/server", "kaoiro/server"):
+        for name in (f"{SERVER_IMAGE}:tag", "docker.io/a/b",
+                     "index.docker.io/a/b", "trial.example/server",
+                     "kaoiro/a/b"):
             with self.subTest(name=name):
                 self.entry.write_text(script.replace(SERVER_IMAGE, name))
                 run = self.run_launcher()
@@ -461,6 +574,17 @@ class LauncherTests(unittest.TestCase):
             i for i, row in enumerate(calls) if row[0] == "logs"
         )
         self.assertLess(engines, registration)
+
+    def test_engine_failure(self):
+        run = self.run_launcher("engine-error")
+        self.assertEqual(run.returncode, 69, run)
+        for line in ("fixture engine error", "Read the error above",
+                     "check the network", "sh ./kaoiro-trial remove",
+                     "Removal deletes saved sign-ins."):
+            self.assertIn(line, run.stderr)
+        self.assertFalse(any(row[0] == "logs" or "eval" in row or
+                             ("up" in row and row[-1] == "runner")
+                             for row in self.calls()))
 
     def test_runner_registration_failure_points_at_the_named_container(self):
         sleep = self.root / "sleep"

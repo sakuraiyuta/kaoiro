@@ -260,42 +260,56 @@ case $action in
     exit 0 ;;
 esac
 
-physical_path() (
-  path=$1
+protected_path() (
+  cur=/
+  pending=${2#/}
   hops=0
-  while [ -L "$path" ]; do
-    [ "$hops" -lt 40 ] || return 1
-    hops=$((hops + 1))
-    # The marker preserves a target whose name ends with a newline.
-    target=$(readlink "$path" && printf '.') || return 1
-    target=${target%??}
-    case $target in
-      /*) path=$target ;;
-      *) path=${path%/*}/$target ;;
+  while [ -n "$pending" ]; do
+    component=${pending%%/*}
+    suffix=${pending#"$component"}
+    pending=${suffix#/}
+    case $component in
+      ''|.) continue ;;
+      ..)
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+        cur=${cur%/*}
+        cur=${cur:-/}
+        continue ;;
     esac
+    path=${cur%/}/$component
+    # shellcheck disable=SC3013
+    [ "$path" -ef "$1" ] && return 0
+    if [ -L "$path" ]; then
+      [ "$hops" -lt 40 ] || return 2
+      hops=$((hops + 1))
+      # The marker preserves a target whose name ends with a newline.
+      target=$(readlink "$path" && printf '.') || return 2
+      target=${target%??}
+      case $target in
+        /*) cur=/; target=${target#/} ;;
+      esac
+      pending=$target$suffix
+    else
+      cur=$path
+      if [ -n "$suffix" ] && [ -e "$cur" ]; then
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+      fi
+    fi
   done
-  if [ -d "$path" ]; then
-    physical "$path"
-  else
-    parent_dir=${path%/*}
-    directory=$(physical "${parent_dir:-/}" && printf '.') || return 1
-    directory=${directory%??}
-    printf '%s/%s\n' "${directory%/}" "${path##*/}"
-  fi
+  [ -d "$cur" ] && contains "$cur" "$1"
 )
-overlaps() {
-  contains "$1" "$2" || { [ -d "$2" ] && contains "$2" "$1"; }
-}
 protected_workspace() {
   contains "$1" "$home" && return 0
   for protected in "$state" "$bundle/kaoiro-trial" "$bundle/compose.yaml" \
       "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket"
   do
-    [ -e "$protected" ] || continue
-    overlaps "$1" "$protected" && return 0
-    resolved=$(physical_path "$protected" && printf '.') ||
-      fail 69 'Cannot resolve a private path for the shared folder check.'
-    overlaps "$1" "${resolved%??}" && return 0
+    result=0
+    protected_path "$1" "$protected" || result=$?
+    case $result in
+      0) return 0 ;;
+      1) ;;
+      *) fail 69 'Cannot resolve a private path for the shared folder check.' ;;
+    esac
   done
   return 1
 }
@@ -437,7 +451,7 @@ if [ "$action" = setup ]; then
   )
   if ! printf '%s\n' "$pairing" | grep -qx 'sender=0' ||
     ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
-    fail 69 'Cannot pair the trial runner. Read any error above and retry setup.'
+    fail 69 'Cannot pair the trial runner. Run sh ./kaoiro-trial to retry.'
   fi
   dc run --rm --no-deps setup wizard <&3 || exit "$?"
 fi
