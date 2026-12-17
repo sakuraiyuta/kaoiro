@@ -445,6 +445,25 @@ jobs:
             console.log(PERSISTENCE_PATHS_BEAM_GLOB);
           ')
           docker run --rm --entrypoint /bin/sh kaoiro-server:ci -c "ls $GLOB"
+      # issue 1691: the notices file ships, and no file_system inotify binary is
+      # left in the image whatever its version. The absence probe globs the
+      # version. Its negative control plants a file in a throwaway container
+      # (--rm, the image is not changed) and must see it. Only exit 3 passes,
+      # meaning the file was planted and the probe refused it. Exit 2 (planting
+      # failed), exit 4 (the probe accepted the file) and any docker error fail.
+      - name: third-party notices and inotify binary probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /bin/sh kaoiro-server:ci -c 'test -s /app/THIRD-PARTY-NOTICES.txt'
+          ABSENT='for f in /app/lib/file_system-*/priv/inotifywait.exe; do [ -e "$f" ] && exit 1; done; exit 0'
+          docker run --rm --entrypoint /bin/sh kaoiro-server:ci -c "$ABSENT"
+          rc=0
+          docker run --rm --user 0 --entrypoint /bin/sh kaoiro-server:ci -c "mkdir -p /app/lib/file_system-9.9.9/priv && touch /app/lib/file_system-9.9.9/priv/inotifywait.exe || exit 2; ( $ABSENT ); [ \$? -eq 1 ] && exit 3; exit 4" || rc=$?
+          if [ "$rc" -ne 3 ]; then
+            echo "negative control failed: exit $rc (expected 3: the planted inotifywait.exe was refused)" >&2
+            exit 1
+          fi
       # old_sha is read from the old image's own build info, so prove the
       # deploy CLI's exported path exists in the image we just built. This CI
       # build has no revision argument and intentionally reports "unknown".

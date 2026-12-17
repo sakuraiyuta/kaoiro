@@ -53,6 +53,11 @@ the version and SHA-256 of the target Codex executable in
 `dist/codex-native.json`. Acquisition checks them on a fresh install
 into the engine store.
 
+The archive root also carries `THIRD-PARTY-NOTICES.txt`. The builder writes it
+with `scripts/collect-notices.mjs` before `MANIFEST.json`, so the manifest
+hashes it like any other file. The build fails when the file is missing or
+empty. See [THIRD-PARTY-LICENSES.md](../../../THIRD-PARTY-LICENSES.md#notices-shipped-with-the-release).
+
 Install, switch and launch use their own adjacent verifier, which selects
 the platform and architecture of the Node process. For a Linux arm64 image,
 use the matching tools in a fresh root. An updater whose verifier lacks that

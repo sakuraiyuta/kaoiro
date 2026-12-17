@@ -475,7 +475,10 @@ The acquisition path is verified on Linux x64 with glibc. Artifacts for macOS
 arm64 and musl are produced but have not been verified.
 
 The archive ships the runner and wrappers as `dist/kaoiro.mjs`, native
-image libraries, metadata and deploy tools. The target host needs Node,
+image libraries, metadata, deploy tools and `THIRD-PARTY-NOTICES.txt`, which
+carries the licence texts of the third-party code (see
+[THIRD-PARTY-LICENSES.md](../../THIRD-PARTY-LICENSES.md#notices-shipped-with-the-release)).
+The target host needs Node,
 and bootstrap or update fetches configured Claude and Codex pins into
 the engine store. Build and package-manager dependencies stay on the
 build host. See [ADR-0018](../adr/0018-runner-distribution.md).

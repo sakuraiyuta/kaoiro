@@ -18,6 +18,8 @@
 !scripts/build-identity.mjs
 !scripts/serialize-build-identity.mjs
 !scripts/child-process-environment.mjs
+!scripts/collect-notices.mjs
+!scripts/notices/
 !runner/
 runner/**
 !runner/deploy/
