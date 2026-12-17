@@ -70,10 +70,12 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
     const bash = mode === "bash-idle" || mode === "bash-long-label" || timeLimit, longLabel = mode === "bash-long-label" || mode === "monitor-long-label";
     const description = longLabel ? "d".repeat(bash ? 956 : 1200) : "fixture monitor";
     expect(description).not.toContain("characters truncated");
-    let taskIssued = false, ownerIssued = false, sendIssued = false, searched = false, calls = 0, sendCallId = "";
+    let taskIssued = false, ownerIssued = false, sendIssued = false, searched = false, calls = 0, sendCallId = "", ownerCallId = "";
     let taskBarrier: ServerResponse | undefined, ownerBarrier: ServerResponse | undefined;
     const toolResults: unknown[] = [], requests: unknown[] = [];
-    const foldedBlocks: string[] = [], rootPromptIds = new Set<string>();
+    // Each fold is recorded where the provider first receives it, with the tool call it answers
+    // and the number of result envelopes the test has seen by then.
+    const folds: Array<{ block: string; carriedBy: unknown; resultsBefore: number }> = [], rootPromptIds = new Set<string>();
     const provider = createServer(async (request, response) => {
       if (request.url === "/task") { taskBarrier = response; return; }
       if (request.url === "/owner") { ownerBarrier = response; return; }
@@ -90,7 +92,9 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
           toolResults.push(part);
           if (mode === "monitor-fold") for (const text of textParts(part.content)) {
             for (const block of text.match(/<task-notification>[\s\S]*?<\/task-notification>/g) ?? []) {
-              if (block.includes("<event>") && !foldedBlocks.includes(block)) foldedBlocks.push(block);
+              if (block.includes("<event>") && !folds.some(fold => fold.block === block)) {
+                folds.push({ block, carriedBy: part.tool_use_id, resultsBefore: results().length });
+              }
             }
           }
         }
@@ -109,7 +113,8 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
         use = { name: source, input: { command: command("task", true), description,
           ...(source === "Monitor" ? { persistent, timeout_ms: 60000 } : { run_in_background: true, ...(timeLimit ? { timeout: 2000 } : {}) }) } };
       } else if (mode === "monitor-fold" && taskIssued && !ownerIssued && offered("Bash") && messages.includes("OWNER-697")) {
-        ownerIssued = true; use = { name: "Bash", input: { command: command("owner", false), description: "fixture live owner", timeout: 20000 } };
+        ownerIssued = true; ownerCallId = `fixture_call_${calls}`;
+        use = { name: "Bash", input: { command: command("owner", false), description: "fixture live owner", timeout: 20000 } };
       } else if (taskIssued && !sendIssued && offered("mcp__kaoiro__send_to_agent") && messages.includes("<task-notification>")) {
         sendIssued = true;
         sendCallId = `fixture_call_${calls}`;
@@ -184,9 +189,14 @@ it.each(["completion-response", "event-inform", "setting-absent", "gate-absent",
       if (!timeLimit) { taskBarrier!.writeHead(200); taskBarrier!.end("release"); taskBarrier = undefined; }
       if (mode === "monitor-fold") {
         // Native folds may be carried in a real tool result, without a new user transcript row.
-        await wait(() => foldedBlocks.length > 0);
-        expect(results()).toHaveLength(1);
-        notifications = foldedBlocks.map(block => ({ row: { version: sdk.claudeCodeVersion }, block }));
+        // The fold is judged where the provider received it, so the poll time does not matter:
+        // the owner turn cannot report its result before the provider answers that request.
+        await wait(() => folds.length > 0);
+        for (const fold of folds) {
+          expect(fold.carriedBy).toBe(ownerCallId);
+          expect(fold.resultsBefore).toBe(1);
+        }
+        notifications = folds.map(fold => ({ row: { version: sdk.claudeCodeVersion }, block: fold.block }));
       } else {
         await wait(readNotifications);
         expect(rootPromptIds.size).toBe(1);
