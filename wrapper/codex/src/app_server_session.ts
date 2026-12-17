@@ -93,7 +93,9 @@ export class AppServerSession {
     this.#threadOptions = {
       ...options.thread,
       config: {
-        features: { multi_agent: options.internalSubagents ?? true },
+        // Codex continues an active goal with turns this wrapper did not start,
+        // which it can neither show nor stop.
+        features: { multi_agent: options.internalSubagents ?? true, goals: false },
         shell_environment_policy: { set: {
           ...AGENT_MARKER_ENV,
           ...(options.toolHome === undefined ? {} : { CODEX_HOME: options.toolHome }),

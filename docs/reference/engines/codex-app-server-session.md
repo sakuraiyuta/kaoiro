@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server session and bridge"
 status: implemented
-last_updated: 2026-11-24
+last_updated: 2026-12-17
 ---
 
 # Codex app-server session and bridge
@@ -84,6 +84,15 @@ Shutdown stops new tool connections and aborts existing handlers synchronously
 before waiting for the child. The Host supplies its active turn scope; interrupt,
 terminal and shutdown abort that signal. Coordinator/lease composition is
 covered by the CLI tests below.
+
+`features.goals` is always false, so Codex offers no goal tools and does not
+continue a goal that a session already holds; the stored goal stays `active`.
+Otherwise Codex starts turns on its own that the wrapper neither shows nor
+stops ([issue #1692](https://github.com/sakuraiyuta/kaoiro/issues/1692)).
+`app_server_goals.integration.test.ts` checks a new and a resumed thread on the
+real CLI with goals enabled in the home and in a trusted project, so run it when
+the Codex pin changes. Showing and stopping goal turns is
+[issue #1694](https://github.com/sakuraiyuta/kaoiro/issues/1694).
 
 ## Input-bound inter-agent replies
 
