@@ -55,6 +55,10 @@ not automatic — the CLI never rolls back on its own — but every mechanical s
 (stop, forensic-archive, verify, wipe, restore, retag, start, health poll) that used
 to be manual SSH commands is now one command.
 
+A server that stores a digest notice ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725))
+in the ledger is not read by an older server: the older dispatcher treats the stored
+digest as a generic lost notice and does not interpret its items.
+
 **In-place build is resolved in the release profile** ([ADR-0018](../adr/0018-runner-distribution.md),
 revised 2026-08-16). Releases expand to `releases/<revision>/` and the live path
 is one `current` symlink, so **build and expansion never touch a running runner**.

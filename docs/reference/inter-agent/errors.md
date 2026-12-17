@@ -43,6 +43,11 @@ of `payload.error` is the discriminator.
 - Never put secrets such as tokens in `error.message`; the emitting wrapper
   masks and truncates it.
 
+Digest notices ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)) are
+`inform` envelopes without `payload.error`; their items are in `body`. See
+[the digest section](conversations.md#digest-of-lost-reachability-notices-issue-1725).
+The `delivery_lost` code below is the individual path only.
+
 ### Error codes (initial set)
 
 `code` is an open string rather than an enum so engine-specific values can be

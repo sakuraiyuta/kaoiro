@@ -147,13 +147,13 @@ stateDiagram-v2
   Receiving wrappers recognize it as a server-originated closed notice via
   `isSynthetic` (below) and update the track to `closed`, but do not inject it into
   the model.
- - **tombstone GC**: Periodic server GC deletes tombstones older than
+- **tombstone GC**: Periodic server GC deletes tombstones older than
   `tombstone_ttl_ms`. This TTL is **memory reclamation for UUID collisions**, not
   an operational pattern for intentionally reusing `conversation_id` (see “CID
   reuse is not a contract”). Periodic GC does not immediately delete an expired
   open entry; it first transitions it to an `open_conversation_ttl` tombstone, so
   a delayed message cannot be accepted as new.
- - **Ingress validation and stale_turn rejection** (issue #167 review M1): live
+- **Ingress validation and stale_turn rejection** (issue #167 review M1): live
   ingress (normal `envelope` push) accepts only positive integer
   `payload.turn_number`. `0` is reserved for server-synthesized notices and a
   wrapper cannot claim it on this path (the server synthesizes no live-ingress
@@ -167,7 +167,7 @@ stateDiagram-v2
 The wrapper (`agent-common`) keeps corresponding local state
 (`localDone` / `remoteDone` / `closed`) per conversation_id:
 
- - After sending `done=true` and receiving peer `done=true`, mark terminal.
+- After sending `done=true` and receiving peer `done=true`, mark terminal.
   **Also** mark terminal immediately on a server-synthesized closed notice
   (`turn_number=0`, `agent_id: "server"`, `meta.done=true`—
   `kind: "escalate-to-user"` for a hard-limit breach or `kind: "done"` when
@@ -324,6 +324,28 @@ Therefore:
   while the wrapper alone guards reuse has no benefit; equal TTLs simplify the
   operational mental model. The effective guard remains the wrapper's
   24-hour TTL.
+
+### Digest of lost reachability notices ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725))
+
+When a recipient's generation changes, the reachability notices it lost (`disconnected`,
+`reconnected`, `reconnecting`, including an operator stop and a planned restart) are not
+re-sent one conversation at a time. The server sends the recipient one digest notice per
+tick, to at most four recipients per tick:
+
+- The digest is a server-synthesized `inform` (`turn_number: 0`, `agent_id: "server"`,
+  `meta.done: false`) on a new conversation id `server-digest-<id>`. It opens no
+  conversation and asks for no reply. Its `loss_id` is `digest-<id>`.
+- A page holds at most 50 lost rows, at most 50 items, and at most 6144 bytes of items
+  encoded as JSON. The oldest rows go first; the rest wait for a later tick.
+- Each item carries `kind`, the conversation id of the lost notice, and the peer
+  `subject` when the lost notice had one. A missing subject is shown as `unknown`; no
+  peer name is filled in from elsewhere.
+- Only a resynced recipient gets a page. Its lost notices and any digest row wait for the
+  resync; they are not sent as generic notices in the meantime.
+- A notice of the same generation, one whose generation is unreadable, or one whose
+  single item exceeds the frame keeps the individual path.
+- Parts of an earlier digest that cannot be read are counted in the new digest's
+  `unreadable` count and shown as one line; they are not dropped.
 
 ## Agent conversation tools (issue #382)
 
