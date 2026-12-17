@@ -1,0 +1,519 @@
+#!/bin/sh
+# The trial publisher substitutes these three fields in the release copy.
+set +x
+set -eu
+release='@TRIAL_VERSION@'
+KAOIRO_SERVER_IMAGE='@TRIAL_SERVER_IMAGE@'
+KAOIRO_RUNNER_IMAGE='@TRIAL_RUNNER_IMAGE@'
+project=kaoiro-trial
+label=org.kaoiro.standalone
+umask 077
+export LC_ALL=C
+
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+retry() {
+  printf '%s\n' 'Another trial operation may be active. Wait and retry.' >&2
+  fail 75 "If it persists after all trial launchers have stopped, remove $lock."
+}
+confirm() {
+  printf '%s ' "$1" >&2
+  IFS= read -r answer <&3 && [ "$answer" = "$2" ]
+}
+physical() (CDPATH=; cd -P "$1" && pwd -P)
+contains() {
+  parent=$2
+  while [ "${parent#/}" != "$parent" ]; do
+    # shellcheck disable=SC3013
+    [ "$1" -ef "$parent" ] && return 0
+    [ "$parent" != / ] || return 1
+    parent=${parent%/*}
+    parent=${parent:-/}
+  done
+  return 1
+}
+valid_image() {
+  case $1 in
+    docker.io/*|docker.io:*|index.docker.io/*|index.docker.io:*) return 1 ;;
+    *[!a-z0-9._:/@-]*) return 1 ;;
+  esac
+  registry='([a-z0-9-]+\.)+[a-z0-9-]+(:[0-9]+)?'
+  component='[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*'
+  printf '%s\n' "$1" | LC_ALL=C grep -Eq \
+    "^${registry}/${component}/${component}@sha256:[a-f0-9]{64}$"
+}
+
+[ "$#" -le 1 ] || fail 64 'Usage: sh kaoiro-trial [setup|stop|remove]'
+case ${1-} in
+  '') action=start ;;
+  setup|stop|remove) action=$1 ;;
+  *) fail 64 'Usage: sh kaoiro-trial [setup|stop|remove]' ;;
+esac
+case $release in
+  ''|*[!a-zA-Z0-9.~-]*) fail 69 'Use a standalone trial release bundle.' ;;
+esac
+if ! valid_image "$KAOIRO_SERVER_IMAGE" ||
+  ! valid_image "$KAOIRO_RUNNER_IMAGE"; then
+  fail 69 'Use a standalone trial release bundle.'
+fi
+server_repo=${KAOIRO_SERVER_IMAGE%@*}
+runner_repo=${KAOIRO_RUNNER_IMAGE%@*}
+[ "$server_repo" != "$runner_repo" ] || fail 69 'Trial image names must differ.'
+export KAOIRO_SERVER_IMAGE KAOIRO_RUNNER_IMAGE
+bundle=$(physical "$(dirname "$0")")
+[ -f "$bundle/compose.yaml" ] ||
+  fail 69 'Keep compose.yaml beside kaoiro-trial.'
+home=$(physical "$HOME")
+state=$home/.kaoiro-trial
+[ ! -L "$state" ] || fail 69 'The trial state directory is a symbolic link.'
+mkdir -p "$state"
+if [ ! -d "$state" ] || [ ! -O "$state" ]; then
+  fail 69 'The trial state directory must belong to your user.'
+fi
+chmod 700 "$state"
+lock=$state/lock
+client=
+probe=
+owns_reclaim=
+exec 3<&0
+cleanup_probe() {
+  if [ -n "$probe" ]; then
+    for file in host runner; do
+      if [ -f "$probe/$file" ]; then unlink "$probe/$file"; fi
+    done
+    rmdir "$probe" 2>/dev/null || :
+    probe=
+  fi
+}
+cleanup() {
+  cleanup_probe
+  if [ "$(readlink "$lock" 2>/dev/null || :)" = "$$" ]; then unlink "$lock"; fi
+  if [ -n "$owns_reclaim" ]; then rmdir "$lock.reclaim"; fi
+}
+interrupted() {
+  if [ -n "$client" ]; then kill -TERM "$client" 2>/dev/null || :; fi
+  printf '%s\n' 'Trial interrupted. Run the same command to retry.' >&2 || :
+  exit 130
+}
+trap cleanup EXIT
+trap interrupted INT TERM HUP
+stale_lock() {
+  owner=$(readlink "$lock" 2>/dev/null) || return 1
+  case $owner in ''|0|*[!0-9]*) return 1 ;; esac
+  if command_line=$(ps -o command= -p "$owner" 2>/dev/null); then
+    case $command_line in ''|*kaoiro-trial*) return 1 ;; esac
+    return 0
+  fi
+  [ -z "$command_line" ] || return 1
+  diagnostic=$(kill -0 "$owner" 2>&1) && return 1
+  case $diagnostic in *"No such process"*) return 0 ;; esac
+  return 1
+}
+if ! ln -s "$$" "$lock" 2>/dev/null; then
+  stale_lock || retry
+  if ! mkdir "$lock.reclaim" 2>/dev/null; then
+    printf '%s\n' 'Check that all trial launchers have stopped.' >&2
+    fail 75 "If recovery was abandoned, remove $lock.reclaim and retry."
+  fi
+  owns_reclaim=yes
+  if stale_lock; then unlink "$lock"; fi
+  rmdir "$lock.reclaim"
+  owns_reclaim=
+  ln -s "$$" "$lock" 2>/dev/null || retry
+fi
+
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES \
+  COMPOSE_DISABLE_ENV_FILE COMPOSE_PATH_SEPARATOR COMPOSE_REMOVE_ORPHANS \
+  COMPOSE_IGNORE_ORPHANS COMPOSE_CONVERT_WINDOWS_PATHS COMPOSE_MENU \
+  COMPOSE_ANSI COMPOSE_STATUS_STDOUT COMPOSE_PROGRESS COMPOSE_BAKE \
+  COMPOSE_PARALLEL_LIMIT COMPOSE_EXPERIMENTAL COMPOSE_PROVIDER COMPOSE_YES
+case ${DOCKER_CONFIG-} in
+  ''|/*) ;;
+  *) fail 69 'Set DOCKER_CONFIG to an absolute directory path.' ;;
+esac
+if [ -z "${DOCKER_CONTEXT-}" ] && [ -n "${DOCKER_HOST-}" ]; then
+  endpoint=$DOCKER_HOST
+else
+  endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') ||
+    fail 69 'Cannot determine the Docker endpoint.'
+fi
+case $endpoint in
+  unix:///*) socket=${endpoint#unix://} ;;
+  *) fail 69 'This trial needs Docker on this computer.' ;;
+esac
+version=$(docker version --format '{{.Server.Version}}') ||
+  fail 69 'Cannot reach Docker. Start Docker and retry.'
+printf '%s\n' "$version" | LC_ALL=C grep -Eq '^[0-9]{1,6}\.[0-9]+\.[0-9]+$' ||
+  fail 69 'Cannot determine a supported Docker Engine version.'
+[ "${version%%.*}" -ge 28 ] ||
+  fail 69 'Docker Engine 28.0.0 or later is required.'
+docker compose version >/dev/null || fail 69 'Docker Compose is required.'
+docker compose up --help | grep -q -- '--wait ' ||
+  fail 69 'Update Docker Compose to a version that supports up --wait.'
+
+KAOIRO_UID=$(id -u)
+KAOIRO_GID=$(id -g)
+[ "$KAOIRO_UID" -ne 0 ] || fail 69 'Run the trial as your own non-root user.'
+KAOIRO_WORKSPACE=$home/kaoiro-workspace
+export KAOIRO_UID KAOIRO_GID KAOIRO_WORKSPACE
+
+dc() {
+  set -- compose -p "$project" --project-directory "$bundle" \
+    --env-file /dev/null -f "$bundle/compose.yaml" "$@"
+  exec 4<&0
+  docker "$@" <&4 4<&- 3<&- &
+  client=$!
+  result=0
+  wait "$client" || result=$?
+  client=
+  exec 4<&-
+  return "$result"
+}
+compose() { dc "$@" </dev/null; }
+down() { compose --profile setup down --remove-orphans "$@"; }
+docker_failed() { fail 69 'Docker operation failed. Check Docker and retry.'; }
+
+owns() {
+  kind=$1
+  identifier=$2
+  fields=.Labels
+  [ "$kind" != container ] || fields=.Config.Labels
+  format="{{index $fields \"$label\"}}"
+  format="$format:{{index $fields \"com.docker.compose.project\"}}"
+  actual=$(docker "$kind" inspect --format "$format" "$identifier") || return 1
+  [ "$actual" = "true:$project" ]
+}
+owned_resources() {
+  for resource in container volume network; do
+    case $resource in
+      container) set -- -aq ;;
+      *) set -- -q ;;
+    esac
+    entries=$(docker "$resource" ls "$@" \
+      --filter "label=com.docker.compose.project=$project") || docker_failed
+    for id in $entries; do
+      owns "$resource" "$id" ||
+        fail 69 'An existing Compose resource is outside this trial.'
+    done
+  done
+  for suffix in server-state runner-state engine-cache; do
+    name=${project}_$suffix
+    actual=$(docker volume ls -q --filter "name=^$name$") || docker_failed
+    if [ -n "$actual" ] && ! owns volume "$actual"; then
+      fail 69 'An existing Compose volume is outside this trial.'
+    fi
+  done
+  network=$(docker network ls -q --filter "name=^${project}_default$") ||
+    docker_failed
+  if [ -n "$network" ] && ! owns network "$network"; then
+    fail 69 'An existing network is outside this trial.'
+  fi
+}
+images() {
+  rows=$(
+    for repository in "$server_repo" "$runner_repo"; do
+      docker image ls --digests \
+        --format '{{.Repository}} {{.Tag}} {{.Digest}}' \
+        "$repository" || exit 1
+    done
+  ) || return 1
+  printf '%s\n' "$rows" | awk -v a="$server_repo" -v b="$runner_repo" '
+    $1 != a && $1 != b { next }
+    $3 ~ /^sha256:[a-f0-9]+$/ { print $1 "@" $3 }
+    $2 != "<none>" { print $1 ":" $2 }
+  ' | LC_ALL=C sort -u
+}
+remaining() {
+  for kind in container volume network; do
+    case $kind in
+      container) docker container ls -a --format '{{.Names}}' \
+        --filter "label=com.docker.compose.project=$project" ;;
+      volume|network) docker "$kind" ls --format '{{.Name}}' \
+        --filter "label=com.docker.compose.project=$project" ;;
+    esac || return 1
+  done
+  images
+}
+record() {
+  temporary=$(mktemp "$state/.record.XXXXXXXX") || docker_failed
+  printf '%s\n' "$2" > "$temporary"
+  mv -f "$temporary" "$state/$1"
+}
+owned_resources
+case $action in
+  stop) compose --profile setup stop || docker_failed; exit 0 ;;
+  remove)
+    remaining || docker_failed
+    [ -t 3 ] || exit 78
+    printf '%s\n' 'Removing these resources also deletes saved sign-ins.' >&2
+    confirm 'Type "remove" to continue:' remove || exit 78
+    down -v --rmi all || docker_failed
+    refs=$(images) || docker_failed
+    for ref in $refs; do docker image rm --no-prune "$ref" </dev/null || :; done
+    leftovers=$(remaining) || docker_failed
+    if [ -n "$leftovers" ]; then
+      printf '%s\n' "$leftovers" >&2
+      fail 69 'Some trial resources remain. Review the list and retry remove.'
+    fi
+    for file in workspace release; do
+      [ ! -f "$state/$file" ] || unlink "$state/$file"
+    done
+    exit 0 ;;
+esac
+
+protected_path() (
+  cur=/
+  pending=${2#/}
+  hops=0
+  while [ -n "$pending" ]; do
+    component=${pending%%/*}
+    suffix=${pending#"$component"}
+    pending=${suffix#/}
+    case $component in
+      ''|.) continue ;;
+      ..)
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+        cur=${cur%/*}
+        cur=${cur:-/}
+        continue ;;
+    esac
+    path=${cur%/}/$component
+    # shellcheck disable=SC3013
+    [ "$path" -ef "$1" ] && return 0
+    if [ -L "$path" ]; then
+      [ "$hops" -lt 40 ] || return 2
+      hops=$((hops + 1))
+      # The marker preserves a target whose name ends with a newline.
+      target=$(readlink "$path" && printf '.') || return 2
+      target=${target%??}
+      case $target in
+        /*) cur=/; target=${target#/} ;;
+      esac
+      pending=$target$suffix
+    else
+      cur=$path
+      if [ -n "$suffix" ] && [ -e "$cur" ]; then
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+      fi
+    fi
+  done
+  [ -d "$cur" ] && contains "$cur" "$1"
+)
+protected_workspace() {
+  contains "$1" "$home" && return 0
+  for protected in "$state" "$bundle/kaoiro-trial" "$bundle/compose.yaml" \
+      "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket"
+  do
+    result=0
+    protected_path "$1" "$protected" || result=$?
+    case $result in
+      0) return 0 ;;
+      1) ;;
+      *) fail 69 'Cannot resolve a private path for the shared folder check.' ;;
+    esac
+  done
+  return 1
+}
+
+workspace_from_state=
+if [ -f "$state/workspace" ]; then
+  IFS= read -r workspace_from_state < "$state/workspace" || :
+fi
+if [ "$action" != setup ] && [ -d "$workspace_from_state" ]; then
+  KAOIRO_WORKSPACE=$(physical "$workspace_from_state") ||
+    fail 69 'Cannot open the saved shared folder. Run setup to choose it again.'
+  [ "$KAOIRO_WORKSPACE" = "$workspace_from_state" ] || fail 69 \
+    'The saved shared folder now points elsewhere. Run setup to choose again.'
+  protected_workspace "$KAOIRO_WORKSPACE" && fail 69 \
+    'The saved folder overlaps a private path. Run setup to choose another.'
+else
+  [ -t 3 ] || fail 69 'Choose the shared folder from a terminal.'
+  default_workspace=$KAOIRO_WORKSPACE
+  if [ -d "$workspace_from_state" ] &&
+    [ "$(physical "$workspace_from_state")" = "$workspace_from_state" ]; then
+    default_workspace=$workspace_from_state
+  fi
+  printf 'Shared folder [%s]: ' "$default_workspace" >&2
+  IFS= read -r folder <&3 || exit 78
+  folder=${folder:-$default_workspace}
+  case $folder in
+    /*) ;;
+    '~') folder=$home ;;
+    \~/*) folder=$home/${folder#??} ;;
+    *) folder=$PWD/$folder ;;
+  esac
+  [ "$folder" = "$(printf '%s' "$folder" | LC_ALL=C tr -d '[:cntrl:]')" ] ||
+    fail 64 'The shared folder name contains a control character.'
+  if [ "$folder" = "$KAOIRO_WORKSPACE" ] && [ ! -e "$folder" ] &&
+    [ ! -L "$folder" ]; then mkdir "$folder"; fi
+  KAOIRO_WORKSPACE=$(physical "$folder") ||
+    fail 69 'Choose an existing shared folder.'
+  protected_workspace "$KAOIRO_WORKSPACE" &&
+    fail 69 'Choose a dedicated folder outside the trial and private settings.'
+  if [ ! -O "$KAOIRO_WORKSPACE" ] || [ ! -w "$KAOIRO_WORKSPACE" ] ||
+    [ ! -r "$KAOIRO_WORKSPACE" ] || [ ! -x "$KAOIRO_WORKSPACE" ]; then
+    fail 69 'Choose a shared folder owned and writable by your user.'
+  fi
+  contents=$(ls -A "$KAOIRO_WORKSPACE") ||
+    fail 69 'Cannot inspect the shared folder.'
+  if [ -n "$contents" ] &&
+    [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
+    printf '%s\n' 'Agents can read and change files in this folder.' >&2
+    printf '%s %s\n' 'Settings in .claude/ or .mcp.json can run commands' \
+      'without confirmation when an agent opens the folder.' >&2
+    confirm 'Use this folder? [y/N]' y || exit 78
+  fi
+fi
+
+last=$(cat "$state/release" 2>/dev/null || :)
+server_state=$(docker volume ls -q --filter "name=^${project}_server-state$") ||
+  docker_failed
+if { [ -n "$last" ] && [ "$last" != "$release" ]; } ||
+  { [ -z "$last" ] && [ -n "$server_state" ]; }; then
+  [ -t 3 ] || fail 78 'Confirm the version change from a terminal.'
+  printf 'Start %s over %s?\n' "$release" "${last:-an unknown version}" >&2
+  printf '%s\n' 'Older versions may not open newer data.' >&2
+  confirm 'Continue? [y/N]' y || exit 78
+  compose --profile setup pull || docker_failed
+  down || docker_failed
+  cache=${project}_engine-cache
+  cache_exists=$(docker volume ls -q --filter "name=^$cache$") || docker_failed
+  if [ -n "$cache_exists" ]; then
+    owns volume "$cache" || fail 69 'The engine cache is outside this trial.'
+    docker volume rm "$cache" || docker_failed
+  fi
+fi
+
+if [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
+  probe=$(mktemp -d "$KAOIRO_WORKSPACE/.kaoiro-check.XXXXXXXX")
+  marker=${probe##*/}
+  printf 'host\n' > "$probe/host"
+  # The marker argument expands in the runner container.
+  # shellcheck disable=SC2016
+  if compose run --rm --no-deps -T --entrypoint sh runner -ec '
+      test "$(cat "/workspace/$1/host")" = host
+      printf "container\n" >> "/workspace/$1/host"
+      printf "runner\n" > "/workspace/$1/runner"
+    ' probe "$marker" &&
+    [ "$(cat "$probe/host")" = "$(printf 'host\ncontainer')" ] &&
+    [ -O "$probe/runner" ] && printf 'host\n' >> "$probe/runner"; then
+    probe_ok=yes
+  else
+    probe_ok=
+  fi
+  cleanup_probe
+  [ -n "$probe_ok" ] ||
+    fail 69 'Choose a folder writable by your user and Docker.'
+  record workspace "$KAOIRO_WORKSPACE"
+fi
+
+orphans=$(docker container ls -aq \
+  --filter "label=com.docker.compose.project=$project" \
+  --filter 'label=com.docker.compose.service=setup') || docker_failed
+if [ -n "$orphans" ]; then down || docker_failed; fi
+setup_status=0
+compose run --rm --no-deps -T setup check || setup_status=$?
+case $setup_status in
+  0) ;;
+  78) action=setup ;;
+  *) fail 69 'Setup state unavailable. Check the setup diagnostic.' ;;
+esac
+if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
+
+start_server() {
+  compose up -d --wait --wait-timeout 45 server ||
+    fail 69 'Server start failed. Free port 4000 if it is in use.'
+}
+published_port() {
+  [ "$(compose port server 4000)" = '127.0.0.1:4000' ]
+}
+record release "$release"
+start_server
+if ! published_port; then
+  down || docker_failed
+  start_server
+  published_port || fail 69 'Cannot verify the trial port. Retry the launch.'
+fi
+
+if [ "$action" = setup ]; then
+  [ -t 3 ] || fail 69 'Run setup from a terminal.'
+  # Pairing waits for clients that ignore HUP; the next launch cleans up.
+  pairing=$(
+    {
+      { sent=0
+        compose exec -T server /app/bin/standalone-server runner-identity \
+          2>/dev/null 5>&- || sent=$?
+        printf 'sender=%s\n' "$sent" >&5; } |
+        { received=0
+          dc run --rm --no-deps -T setup provision >/dev/null 2>&1 5>&- ||
+            received=$?
+          printf 'receiver=%s\n' "$received" >&5; }
+    } 5>&1
+  )
+  if ! printf '%s\n' "$pairing" | grep -qx 'sender=0' ||
+    ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
+    fail 69 'Cannot pair the trial runner. Run sh ./kaoiro-trial to retry.'
+  fi
+  dc run --rm --no-deps setup wizard <&3 || exit "$?"
+fi
+
+runner_unregistered() {
+  printf '%s\n' 'Trial runner did not register.' >&2
+  if [ -n "$1" ]; then
+    name=$(docker container inspect --format '{{.Name}}' "$1" 2>/dev/null) ||
+      name=
+    name=${name#/}
+    case $name in
+      ''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_.-]*) ;;
+      *) printf 'Check the runner log with:\n  docker logs %s\n' "$name" >&2 ;;
+    esac
+  fi
+  fail 69 'Run sh ./kaoiro-trial setup to review the trial settings.'
+}
+
+running=$(compose ps --status running -q runner) || docker_failed
+if [ -z "$running" ]; then
+  compose run --rm --no-deps -T setup engines || fail 69 \
+    'Could not prepare the trial engines. Read the error above.
+If a download failed, check the network and retry.
+If the saved settings are invalid, run sh ./kaoiro-trial remove, then start
+again. Removal deletes saved sign-ins.'
+  compose up -d --no-deps runner || docker_failed
+  runner=$(compose ps --all -q runner) || docker_failed
+  [ -n "$runner" ] || runner_unregistered "$runner"
+  since=$(docker container inspect --format '{{.State.StartedAt}}' "$runner") ||
+    runner_unregistered "$runner"
+  attempts=30
+  until docker logs --since "$since" "$runner" 2>&1 |
+    LC_ALL=C grep -Eq '^runner: (re-)?registered host=trial-[a-f0-9]{16}$'; do
+    [ "$attempts" -gt 0 ] || runner_unregistered "$runner"
+    attempts=$((attempts - 1))
+    sleep 1
+  done
+fi
+
+response=$(compose exec -T server /app/bin/kaoiro_server eval \
+  'KaoiroServer.LaunchTicket.print!()' 2>/dev/null && printf '.') ||
+  fail 69 'Cannot issue a dashboard link. Run the trial again.'
+newline='
+'
+code=${response%"$newline."}
+if [ "${#code}" -ne 43 ] || [ "$response" != "$code$newline." ]; then
+  fail 69 'The server returned an invalid dashboard link.'
+fi
+case $code in
+  *[!A-Za-z0-9_-]*) fail 69 'The server returned an invalid dashboard link.' ;;
+esac
+url="http://127.0.0.1:4000/?launch_ticket=$code"
+case $(uname -s) in Darwin) opener=open ;; *) opener=xdg-open ;; esac
+if command -v "$opener" >/dev/null 2>&1; then
+  (trap '' HUP; exec "$opener" "$url") </dev/null >/dev/null 2>&1 3<&- &
+  browser=$!
+  cleanup
+  sleep 2
+  if kill -0 "$browser" 2>/dev/null || wait "$browser"; then exit 0; fi
+else
+  cleanup
+fi
+[ -t 3 ] || fail 69 'Open the trial from a terminal on this computer.'
+printf '%s\n%s\n' 'Open this link on this computer within 60 seconds:' \
+  "$url" >/dev/tty
