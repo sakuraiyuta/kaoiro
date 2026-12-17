@@ -442,20 +442,32 @@ if [ "$action" = setup ]; then
   dc run --rm --no-deps setup wizard <&3 || exit "$?"
 fi
 
+runner_unregistered() {
+  printf '%s\n' 'Trial runner did not register.' >&2
+  if [ -n "$1" ]; then
+    name=$(docker container inspect --format '{{.Name}}' "$1" 2>/dev/null) ||
+      name=
+    name=${name#/}
+    case $name in
+      ''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_.-]*) ;;
+      *) printf 'Check the runner log with:\n  docker logs %s\n' "$name" >&2 ;;
+    esac
+  fi
+  fail 69 'Run sh ./kaoiro-trial setup to review the trial settings.'
+}
+
 running=$(compose ps --status running -q runner) || docker_failed
 if [ -z "$running" ]; then
   compose run --rm --no-deps -T setup engines || docker_failed
   compose up -d --no-deps runner || docker_failed
-  runner=$(compose ps -q runner) || docker_failed
-  [ -n "$runner" ] ||
-    fail 69 'Trial runner did not start. Check Docker and retry.'
+  runner=$(compose ps --all -q runner) || docker_failed
+  [ -n "$runner" ] || runner_unregistered "$runner"
   since=$(docker container inspect --format '{{.State.StartedAt}}' "$runner") ||
-    docker_failed
+    runner_unregistered "$runner"
   attempts=30
   until docker logs --since "$since" "$runner" 2>&1 |
     LC_ALL=C grep -Eq '^runner: (re-)?registered host=trial-[a-f0-9]{16}$'; do
-    [ "$attempts" -gt 0 ] ||
-      fail 69 'Trial runner did not register. Check Docker and retry.'
+    [ "$attempts" -gt 0 ] || runner_unregistered "$runner"
     attempts=$((attempts - 1))
     sleep 1
   done

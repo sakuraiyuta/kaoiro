@@ -41,6 +41,8 @@ recovers abandoned setup containers. Run `sh ./kaoiro-trial setup` to
 choose another folder if the saved location has moved or points elsewhere.
 If the launcher still reports an active operation after all trial launchers
 have stopped, remove the lock file named in the message and retry.
+If the runner fails to register, use the printed Docker log command to
+check its startup error, then run setup again to review the trial settings.
 
 To change versions, run the same startup command from the new bundle.
 After you confirm in the terminal, the launcher pulls the images, replaces

@@ -65,8 +65,13 @@ def fake_docker():
                 print("kaoiro-trial_default")
     elif operation == "container":
         if args[1] == "inspect":
-            owned = "false" if scenario == "foreign" else "true"
-            print(f"{owned}:kaoiro-trial")
+            if args[3] == "{{.Name}}":
+                print("/actual-trial-runner")
+            elif args[3] == "{{.State.StartedAt}}":
+                print("2026-12-17T00:00:00Z")
+            else:
+                owned = "false" if scenario == "foreign" else "true"
+                print(f"{owned}:kaoiro-trial")
         elif scenario == "foreign":
             print("foreign")
         elif (
@@ -76,7 +81,10 @@ def fake_docker():
         ):
             print("setup-id")
     elif operation == "logs":
-        print("runner: registered host=trial-" + "a" * 16)
+        if scenario == "exited-runner":
+            print("private runner diagnostic")
+        else:
+            print("runner: registered host=trial-" + "a" * 16)
     elif operation == "compose":
         if args[1] == "version":
             return 0
@@ -120,7 +128,10 @@ def fake_docker():
                     signal.pause()
             return 78 if scenario == "decline" else 0
         if args[0] == "ps":
-            if "--status" not in args or scenario != "new-runner":
+            if scenario == "exited-runner":
+                if "--all" in args:
+                    print("runner-id")
+            elif "--status" not in args or scenario != "new-runner":
                 print("runner")
         if args[-1] == "runner-identity":
             print("private pairing fixture")
@@ -450,6 +461,17 @@ class LauncherTests(unittest.TestCase):
             i for i, row in enumerate(calls) if row[0] == "logs"
         )
         self.assertLess(engines, registration)
+
+    def test_runner_registration_failure_points_at_the_named_container(self):
+        sleep = self.root / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+        run = self.run_launcher("exited-runner")
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("docker logs actual-trial-runner\n", run.stderr)
+        self.assertIn("sh ./kaoiro-trial setup", run.stderr)
+        self.assertNotIn("private runner diagnostic", run.stderr + run.stdout)
+        self.assertFalse(any("eval" in row for row in self.calls()))
 
     def test_delete_confirmation_and_ownership(self):
         self.assertEqual(self.run_launcher("", "remove").returncode, 78)
