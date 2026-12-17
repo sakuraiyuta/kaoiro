@@ -58,21 +58,21 @@ describe("permission sources", () => {
       ).toEqual({ ...common, inspect: "unavailable" });
     },
   );
-  it("strips compat overrides and preserves HOME", () => {
+  it.each(["false", "true", ""])("passes compat variables set to %j and HOME unchanged", value => {
+    const compat = {
+      GROK_CLAUDE_HOOKS_ENABLED: value,
+      GROK_CLAUDE_SKILLS_ENABLED: value,
+      GROK_CLAUDE_RULES_ENABLED: value,
+      GROK_CLAUDE_AGENTS_ENABLED: value,
+      GROK_CLAUDE_MCPS_ENABLED: value,
+    };
     const env = childEnvironment(
-      {
-        HOME: "/fixture/home",
-        GROK_CLAUDE_HOOKS_ENABLED: "false",
-        GROK_CLAUDE_SKILLS_ENABLED: "false",
-        GROK_CLAUDE_RULES_ENABLED: "false",
-        GROK_CLAUDE_AGENTS_ENABLED: "false",
-        GROK_CLAUDE_MCPS_ENABLED: "false",
-        GROK_CONFIG: "{}",
-      },
+      { HOME: "/fixture/home", ...compat, GROK_CONFIG: "{}" },
       "workspace",
     );
     expect(env).toEqual({
       HOME: "/fixture/home",
+      ...compat,
       GROK_CONFIG: "{}",
       GROK_SANDBOX: "workspace",
       KAOIRO_AGENT: "1",

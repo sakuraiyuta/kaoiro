@@ -5,7 +5,7 @@ status: in_progress
 phase: 36
 depends_on: [phase-34-antigravity-adapter]
 related: [issue-589, issue-590, issue-591, issue-592, issue-593, issue-594, issue-597, issue-604, issue-628, issue-660]
-last_updated: 2026-10-15
+last_updated: 2026-12-17
 ---
 
 # Phase 36 — Grok Build adapter (fourth engine, resident ACP host)
@@ -58,10 +58,9 @@ Module layout:
 | `cli.ts` | Composition root (config, server connection, persona wait, brokers, ToolHost, shutdown), following the Antigravity package |
 
 Child environment: `GROK_SANDBOX` from the sandbox axis. The inherited
-`GROK_CLAUDE_{SKILLS,RULES,AGENTS,MCPS,HOOKS}_ENABLED` variables are removed
-from the child env, so grok's own `config.toml` alone decides which Claude
-assets grok loads (env would otherwise override it; measured with
-`GROK_CLAUDE_HOOKS_ENABLED=false`). `GROK_CONFIG` may carry model and effort
+`GROK_CLAUDE_{SKILLS,RULES,AGENTS,MCPS,HOOKS}_ENABLED` variables reach the
+child unchanged ([issue #1705](https://github.com/sakuraiyuta/kaoiro/issues/1705)),
+so a hooks value that grok recognizes overrides its `config.toml`. `GROK_CONFIG` may carry model and effort
 defaults. `HOME` is not changed: grok's shell tools inherit it, and git, ssh
 and gh need the real one.
 
@@ -187,9 +186,10 @@ For grok:
      | PermissionPolicyUnknown;
    ```
 
-   The wrapper neither sets nor passes through the `GROK_CLAUDE_*_ENABLED`
-   variables. Which Claude assets grok loads, hooks included, is owned by the
-   operator's grok configuration, and the display reports what grok loaded.
+   The wrapper does not set the `GROK_CLAUDE_*_ENABLED` variables and passes
+   inherited ones through. Which Claude assets grok loads, hooks included, is
+   owned by the operator's grok settings, and the display reports what grok
+   loaded.
    `grok inspect --json` runs in the agent cwd with exactly the env the child
    gets, so the displayed values describe that child.
 3. Dashboard text for grok, next to the permission axes: "Approval decisions
@@ -358,8 +358,8 @@ signal other processes:
    "permission sources unknown" with no source list, managed state or counts;
    a trusted project with its own `.claude/settings.json` shows that layer in
    `sources`; a second live run with `GROK_CLAUDE_HOOKS_ENABLED=false` in the
-   wrapper's own environment still shows `claude_hooks.enabled: true` (the
-   child env strip works); captured inspect outputs with the `claude`/`hooks`
+   wrapper's own environment shows `claude_hooks.enabled: false` with source
+   `env` (the variable reaches grok); captured inspect outputs with the `claude`/`hooks`
    cell set to false, missing, duplicated or mistyped are fed to the parser
    and yield `enabled: false` or `inspect: "unavailable"` respectively
 9. A `session/update` variant unknown to the SDK, injected into the same

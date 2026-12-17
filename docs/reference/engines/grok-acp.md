@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-15
+last_updated: 2026-12-17
 ---
 
 # Grok Build ACP engine
@@ -539,10 +539,31 @@ timed-out or unfamiliar inspect output carries `inspect: unavailable` without
 inventing empty sources, zero rules or disabled hooks. This metadata is
 operator-only and does not participate in permission decisions.
 
-The wrapper strips inherited `GROK_CLAUDE_*_ENABLED` variables and does not
-change HOME or Grok config files. The user's Grok configuration owns Claude
-compatibility, including hooks. Hooks can block tools or turn completion;
-individual hook verification belongs to the settings repository.
+The wrapper passes `GROK_CLAUDE_*_ENABLED` to Grok unchanged, and does not
+change HOME or Grok's configuration files. Grok decides what they do. For
+hooks, Grok 1.0.52 uses the variable if it recognizes the value, then `hooks`
+under `[compat.claude]` in `config.toml`. Hooks are on when neither is set
+([measurements](https://github.com/sakuraiyuta/kaoiro/issues/1705#issuecomment-7802462312)).
+Individual hook verification belongs to the settings repository.
+
+> **Warning:** Grok also runs the Claude Code hooks that it imports through
+> this compatibility feature. A `PreToolUse` hook can block a tool, including a
+> kaoiro tool, and a `Stop` hook can keep a turn from finishing.
+
+To turn the imported hooks off:
+
+1. If `GROK_CLAUDE_HOOKS_ENABLED` is set in the runner's environment, set it to
+   `false`, or remove it and continue with step 2. While the variable turns the
+   hooks on (`true` or `1`), `hooks = false` in `config.toml` has no effect.
+2. If it is not set, put `hooks = false` under `[compat.claude]` in Grok's
+   `config.toml`.
+3. The setting applies when Grok starts again. After a change to the runner's
+   environment, restart the runner as described in
+   [Applying host configuration](../configuration/runner.md#applying-host-configuration).
+
+This also turns off guards that you implemented as such hooks. When the
+inspection at launch succeeds, the agent's permission details show whether the
+hooks are on and where the value comes from.
 
 ## Permission switching
 
