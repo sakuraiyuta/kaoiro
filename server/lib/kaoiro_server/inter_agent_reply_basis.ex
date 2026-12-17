@@ -44,7 +44,7 @@ defmodule KaoiroServer.InterAgentReplyBasis do
     "interrupted" => "the peer's turn was interrupted",
     "watchdog_interrupted" => "the peer's turn was interrupted by its inactivity watchdog",
     "permission_gate_blocked" =>
-      "the peer stopped waiting to start an execution because permission dispatch remained blocked; the operator must reapply the same sandbox/network values to create a new revision before you resend",
+      "the peer stopped waiting to start an execution because permission dispatch remained blocked; the operator must reapply the same permission values to create a new revision before you resend",
     "stale_turn" => "the peer's local turn counter had already advanced past this message"
   }
 

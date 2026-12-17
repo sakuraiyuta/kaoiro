@@ -57,7 +57,7 @@ a received unknown code retains its value and receives generic guidance.
 | `api_error` | engine/API error or classification fallback | One retry is allowed; escalate if it repeats. |
 | `receipt_unknown` | the input was written and the peer may already have read it | Do not send this input again. |
 | `timeout` | peer processing timed out (Antigravity: a tool step past the absolute `antigravity.tool_timeout_ms` deadline ended the turn with `error_detail: tool_timeout`, [antigravity tools and permissions](../engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)) | Wait, then retry. |
-| `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same sandbox/network values (allocating a new revision), then resend. Never retry automatically. |
+| `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same permission values (allocating a new revision), then resend. Never retry automatically. |
 | `interrupted` | peer turn was interrupted or a queued message was retired before dispatch | It may be operator-driven; check state before retrying. |
 | `watchdog_interrupted` | Codex watchdog interrupted the peer turn | Check peer state and investigate before retrying. |
 | `reconnecting` | server announced a wrapper restart | Do not escalate; wait for `reconnected`, then retry the same `conversation_id`. |

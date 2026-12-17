@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { runCodexCli } from "../src/cli.js";
-import { CODEX_APPROVAL_SWITCH_AXES } from "../src/host.js";
+import { CODEX_APPROVAL_SWITCH_AXES, CODEX_TRIAL_SWITCH_AXES } from "../src/host.js";
 import { cliAppFixture } from "./fixtures/cli_app_server.js";
 
 // The approval-axis opt-in (ADR-0064): default off, per persona through the
@@ -151,6 +151,59 @@ describe("approval axis through the default CLI composition", () => {
       f.terminal("interrupted");
       await vi.waitFor(() => expect(f.envelopes("result")).toHaveLength(1));
       expect(replies(f)).toEqual([]);
+    } finally { await f.close(); }
+  });
+});
+
+// ADR-0064 D6: the variable is set by the trial's start stage alone. The launch
+// file has no field for it.
+describe("the standalone trial", () => {
+  it("turns the axis on without the opt-in and says so in the start line", async () => {
+    const written: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(chunk => { written.push(String(chunk)); return true; });
+    const startLine = async (env: Record<string, string>, extra: Partial<WrapperConfig> = {}) => {
+      written.length = 0;
+      const { hostOptions } = await compose("app-server", env, extra);
+      return { hostOptions, approval: /approval=\S+/.exec(written.find(line => line.startsWith("[wrapper resolved]"))!)![0] };
+    };
+    try {
+      const trial = await startLine({ KAOIRO_STANDALONE: "true" });
+      expect(trial.hostOptions).toMatchObject({ standalone: true, appServerApprovals: { deadlineMs: null } });
+      expect(trial.approval).toBe("approval=untrusted(initial,switchable)");
+
+      const optedIn = await startLine({ KAOIRO_STANDALONE: "" }, { approval_axis: true });
+      expect(optedIn.hostOptions).not.toHaveProperty("standalone");
+      expect(optedIn.approval).toBe("approval=never(launch,switchable)");
+
+      const regular = await startLine({ KAOIRO_STANDALONE: "1" });
+      expect(regular.hostOptions).not.toHaveProperty("standalone");
+      expect(regular.hostOptions).not.toHaveProperty("appServerApprovals");
+      expect(regular.approval).toBe("approval=never(host-fixed)");
+    } finally { vi.mocked(process.stderr.write).mockRestore(); }
+  });
+
+  const selection = (approval: string) => {
+    const requested = { sandbox: "danger-full-access", network_access: true, approval };
+    return { next: { revision: 3, requested },
+      control: { revision: 3, requested, status: "pending", constraints: { approval: "never", enforcement: "os" } } };
+  };
+  it.each([
+    ["no stored choice", { next: null, control: null }, 0, "untrusted"],
+    ["a stored choice", selection("never"), 3, "never"],
+  ] as const)("starts the first turn with the right approval: %s", async (_name, sync, revision, approval) => {
+    vi.stubEnv("KAOIRO_STANDALONE", "true");
+    const f = await cliAppFixture(true);
+    const ext = () => f.envelopes("state_change").at(-1)?.ext as Record<string, any> | undefined;
+    try {
+      f.wire.push("permission_sync", { version: "0", ...sync });
+      await vi.waitFor(() => expect(ext()?.permission_control).toMatchObject({ revision, requested: { approval } }));
+      expect(ext()!.session_capabilities.permission_switch_axes).toEqual(CODEX_TRIAL_SWITCH_AXES);
+      expect(Object.keys(CODEX_TRIAL_SWITCH_AXES)).toEqual(["approval"]);
+      await f.inbound(1, "first");
+      await vi.waitFor(() => expect(f.turns()).toHaveLength(1));
+      expect(f.turns()[0]!.params).toMatchObject({ approvalPolicy: approval });
+      expect(f.sent.find(m => m.method === "thread/start")!.params).toMatchObject({ approvalPolicy: "never" });
+      f.terminal();
     } finally { await f.close(); }
   });
 });

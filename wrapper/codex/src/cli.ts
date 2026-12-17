@@ -44,6 +44,7 @@ import {
   mergePendingDisplayNameSync,
   operatorApprovalGated,
   peerSessionResetRootInput,
+  isStandaloneTrial,
   personaOptInSource,
   requestPeerSessionResetDescriptor,
   requestSessionResetDescriptor,
@@ -197,7 +198,8 @@ export async function runCodexCli(
   });
   const operatorSteer = resolvedDelivery.mechanisms.operator_early === "steer";
   writeRedactedStderr(`codex: operator_steer=${operatorSteer ? "on" : "off"}\n`);
-  const approvalAxis = personaOptInSource(
+  const standalone = isStandaloneTrial();
+  const approvalAxis = standalone || personaOptInSource(
     config.persona.id,
     config.approval_axis === true ? "1" : undefined,
     process.env.KAOIRO_CODEX_APPROVAL_AXIS_PERSONAS,
@@ -303,7 +305,11 @@ export async function runCodexCli(
         `model=${resolvedModel}${resolvedModelTag}${effortPart} ` +
         `sandbox=${sandbox}(source=${sandboxSource}) ` +
         `network_access=${networkAccess} ` +
-        (approvalAxis ? `approval=never(launch,switchable)` : `approval=never(host-fixed)`) +
+        (standalone
+          ? `approval=untrusted(initial,switchable)`
+          : approvalAxis
+            ? `approval=never(launch,switchable)`
+            : `approval=never(host-fixed)`) +
         `${permissionModePart}${allowedToolsPart} ` +
         `persona=${config.persona.id}\n`,
     );
@@ -1077,6 +1083,7 @@ export async function runCodexCli(
         inactivityLimitMs: turnWatchdogSettings.inactivityMs,
       },
     } : {}),
+    ...(standalone ? { standalone } : {}),
     ...(operatorSteer ? {
       operatorSteer: { available: () => typeof link?.operatorInputModes === "function" && link.operatorInputModes() !== null },
     } : {}),

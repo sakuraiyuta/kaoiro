@@ -267,7 +267,7 @@ const KIND_VALUES = [
 const ERROR_CODE_GUIDANCE: Readonly<Record<string, string>> = {
   delivery_lost: "the message was not dispatched; confirm the peer state before retrying",
   permission_gate_blocked:
-    "ask the operator to reapply the same sandbox/network values (a new revision), then resend; do not retry automatically",
+    "ask the operator to reapply the same permission values (a new revision), then resend; do not retry automatically",
   rate_limit: "wait before retrying",
   context_overflow:
     "retrying is pointless — summarize the context or escalate to the operator",
@@ -365,7 +365,7 @@ function classifyByDetailKeywords(detail: string): string | null {
 const ERROR_CODE_MESSAGE: Readonly<Record<string, string>> = {
   delivery_lost: "the message was not dispatched by the peer",
   permission_gate_blocked:
-    "the peer stopped waiting to start an execution because permission dispatch remained blocked; the operator must reapply the same sandbox/network values to create a new revision before you resend",
+    "the peer stopped waiting to start an execution because permission dispatch remained blocked; the operator must reapply the same permission values to create a new revision before you resend",
   rate_limit: "the peer hit a rate limit",
   context_overflow: "the peer's context window overflowed",
   api_error: "the peer reported an unspecified error",

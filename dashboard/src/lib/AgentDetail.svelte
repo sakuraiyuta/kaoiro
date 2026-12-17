@@ -2266,10 +2266,18 @@
   function retryPermissionGate(): void {
     const view = codexPermissionGateRecovery;
     if (view === null) return;
-    sendPermission({
-      sandbox: view.requested.sandbox,
-      network_access: view.requested.network_access,
-    });
+    const { sandbox, network_access, approval } = view.requested;
+    // An agent that advertises approval alone has every other axis fixed, and
+    // the server refuses a patch that names one (ADR-0064 D6).
+    if (
+      approvalCeiling === null ||
+      sandboxCeiling !== null ||
+      networkCeiling !== null
+    ) {
+      sendPermission({ sandbox, network_access });
+    } else if (approval !== undefined) {
+      sendPermission({ approval });
+    }
   }
   // tool_use_id under the pointer, so its tool_use and tool_result both
   // highlight while hovered (#40).
