@@ -1,0 +1,6 @@
+badeac1a4917562ded17c91c32cb55c8e54b8777acdbc2f62b5fa8029e1753f3  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/session_controller_test.exs.eex
+e0aa3ada46da3bd2cb7123e40ff509a9e37cc18363f37c47d67ffbe7d7e7f3b5  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/login_live_test.exs.eex
+5fea1436e872a573ceb503a350229110aa2cd29e6c1514e9fbab79b2f9bf7029  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/settings_controller_test.exs.eex
+3c1b8e7e6be6bb203979c9d39d9fdfc7e81c3a79932d582e648c61e8963597f1  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/settings_live_test.exs.eex
+0a818348e1cb25666dcd6859e99a865f2e4b214008e71ddfac248933f223c5cc  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/context_functions.ex.eex
+22683561dca1b80911b144dadcbf64fec023c41ec57085b44b8ddf0b5cd57f20  app/lib/phoenix-1.8.18/priv/templates/phx.gen.auth/test_cases.exs.eex

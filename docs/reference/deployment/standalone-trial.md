@@ -11,7 +11,9 @@ related: [deployment]
 The [Compose file](../../../standalone/compose.yaml) is the interface for
 the trial launcher. It uses prebuilt images. A wizard in the terminal
 guides the first setup. This version supports Claude Code under your own
-management. Read the [risks](#risks) before running any agent.
+management. Read the [risks](#risks) before running any agent. The
+[publication procedure](../../operations/trial-publication.md) describes how
+the release pins its images.
 
 ## Risks
 
