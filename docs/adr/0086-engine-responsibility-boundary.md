@@ -76,6 +76,11 @@ conditions for restoring support in
 
 - Passing through a setting that the operator or user chose. Overriding a
   default to work around an engine problem falls under F2.
+- Declining a launch when conflicting settings prevent kaoiro from honouring the
+  user's explicit choice, with guidance on how to resolve the conflict. An
+  example is an Antigravity launch whose environment contradicts the configured
+  sign-in, because a warning alone could let the billed account change unnoticed
+  (operator decision, 2026-12-17).
 - A limit on kaoiro's own functions, or a function that kaoiro does not support
   for an engine yet.
 
@@ -94,7 +99,8 @@ provides, and does not promise what only the engine can guarantee.
 - Users keep the engine they know, including its risks. Warnings have to be
   easy to find, because kaoiro will not stop the behaviour for them.
 - Existing restrictions stay until each one is checked against F3. This ADR
-  neither changes nor approves them.
+  neither changes nor approves them. The open checks are in
+  [issue #1706](https://github.com/sakuraiyuta/kaoiro/issues/1706).
 - Proposed restrictions are reviewed under this rule before adoption, including
   proposals already in progress.
 
