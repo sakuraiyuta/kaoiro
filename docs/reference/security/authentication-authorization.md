@@ -218,7 +218,8 @@ bin/kaoiro_server eval 'KaoiroServer.LaunchTicket.print!()'
 ```
 
 Expect a successful exit and one line containing 43 base64url characters.
-Discard the output on failure. Never log it. Open
+Discard the output on failure. Never log it. The trial launcher checks
+the server's published loopback port before issuance. Open
 `http://127.0.0.1:4000/?launch_ticket=CODE` once. The browser may keep
 the URL. Someone who learns an unused code can redeem it first.
 

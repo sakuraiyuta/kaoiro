@@ -1,0 +1,631 @@
+#!/usr/bin/env python3
+import errno
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[2] / "standalone/kaoiro-trial"
+SERVER_IMAGE = "trial.example/kaoiro/server"
+RUNNER_IMAGE = "trial.example/kaoiro/runner"
+OLD_DIGEST = "sha256:" + "0" * 64
+OLD_REF = f"{SERVER_IMAGE}@{OLD_DIGEST}"
+CODE = "A" * 43
+
+
+def fake_docker():
+    args = sys.argv[1:]
+    operation = args[0]
+    fixture = Path(os.environ["TRIAL_TEST_ROOT"])
+    scenario = os.environ.get("TRIAL_TEST_CASE", "")
+    with (fixture / "calls").open("a") as log:
+        log.write(json.dumps(args) + "\n")
+    if operation == "context":
+        if scenario == "remote":
+            print("ssh://remote")
+        else:
+            print("unix:///unavailable-for-tests.sock")
+    elif operation == "version":
+        if scenario == "offline":
+            return 1
+        print({"old": "27.9.9", "version": "unknown"}.get(scenario, "28.0.0"))
+    elif operation == "image":
+        if (scenario in {"retained", "old-image"} and
+                args[1] == "ls" and args[-1] == SERVER_IMAGE and
+                not (fixture / "removed").exists()):
+            print(f"{SERVER_IMAGE} <none> {OLD_DIGEST}")
+        if args[1] == "rm" and scenario == "old-image" and args[-1] == OLD_REF:
+            (fixture / "removed").touch()
+    elif operation == "volume":
+        if args[1] == "inspect":
+            owned = "false" if scenario == "foreign-volume" else "true"
+            print(f"{owned}:kaoiro-trial")
+        elif args[1] == "rm":
+            (fixture / "cache").touch()
+        elif scenario == "update" and args[-1].endswith("_engine-cache$"):
+            print("kaoiro-trial_engine-cache")
+        elif (scenario == "foreign-volume" and
+              args[-1].endswith("_runner-state$")):
+            print("kaoiro-trial_runner-state")
+    elif operation == "network":
+        if scenario == "foreign-network":
+            if args[1] == "inspect":
+                print("false:kaoiro-trial")
+            elif args[-1] == "name=^kaoiro-trial_default$":
+                print("kaoiro-trial_default")
+    elif operation == "container":
+        if args[1] == "inspect":
+            if args[3] == "{{.Name}}":
+                print("/actual-trial-runner")
+            elif args[3] == "{{.State.StartedAt}}":
+                print("2026-12-17T00:00:00Z")
+            else:
+                owned = "false" if scenario == "foreign" else "true"
+                print(f"{owned}:kaoiro-trial")
+        elif scenario == "foreign":
+            print("foreign")
+        elif (
+            (scenario == "orphan" or (fixture / "wizard-pid").exists())
+            and not (fixture / "cleaned").exists()
+            and args[-1].endswith("=setup")
+        ):
+            print("setup-id")
+    elif operation == "logs":
+        if scenario == "exited-runner":
+            print("private runner diagnostic")
+        else:
+            print("runner: registered host=trial-" + "a" * 16)
+    elif operation == "compose":
+        if args[1] == "version":
+            return 0
+        if args[1] == "up" and "--help" in args:
+            print("      --wait   Wait")
+            return 0
+        args = args[9:]
+        if args[:2] == ["--profile", "setup"]:
+            args = args[2:]
+        if args[0] == "pull":
+            return 1 if scenario == "pull-error" else 0
+        if args[0] == "down":
+            (fixture / "cleaned").touch()
+        if args[0] == "port":
+            mapping_missing = not (fixture / "cleaned").exists()
+            if scenario == "missing-port" and mapping_missing:
+                return 0
+            if scenario != "port":
+                print("127.0.0.1:4000")
+        if args[0] == "run" and args[-1] == "check":
+            incomplete = scenario in {
+                "first", "sender", "receiver", "hang", "decline",
+            }
+            return {"bad-check": 1, "docker-check": 125}.get(
+                scenario, 78 if incomplete else 0)
+        if args[0] == "run" and "-ec" in args:
+            probe = Path(os.environ["KAOIRO_WORKSPACE"]) / args[-1]
+            with (probe / "host").open("a") as shared:
+                shared.write("container\n")
+            (probe / "runner").write_text("runner\n")
+        if args[0] == "run" and args[-1] == "provision":
+            assert sys.stdin.read() == "private pairing fixture\n"
+            if scenario == "receiver":
+                print("private provision diagnostic", file=sys.stderr)
+                return 1
+        if args[0] == "run" and args[-1] == "engines":
+            if scenario == "engine-error":
+                print("fixture engine error", file=sys.stderr)
+                return 1
+            (fixture / "engines").touch()
+        if args[0] == "run" and args[-1] == "wizard":
+            assert sys.stdin.isatty()
+            if scenario == "hang":
+                signal.signal(signal.SIGHUP, signal.SIG_IGN)
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                (fixture / "wizard-pid").write_text(str(os.getpid()))
+                print("wizard-ready", flush=True)
+                while True:
+                    signal.pause()
+            return 78 if scenario == "decline" else 0
+        if args[0] == "ps":
+            if scenario == "exited-runner":
+                if "--all" in args:
+                    print("runner-id")
+            elif ("--status" not in args or
+                  scenario not in {"new-runner", "engine-error"}):
+                print("runner")
+        if args[-1] == "runner-identity":
+            print("private pairing fixture")
+            return 1 if scenario == "sender" else 0
+        if args[0] == "exec" and args[-2] == "eval":
+            print("bad" if scenario == "bad-ticket" else CODE)
+    return 0
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = TemporaryDirectory(prefix="trial-launcher-")
+        self.addCleanup(self.scratch.cleanup)
+        self.root = Path(self.scratch.name).resolve()
+        self.state = self.root / ".kaoiro-trial"
+        self.state.mkdir()
+        self.workspace = self.root / "workspace"
+        self.workspace.mkdir()
+        (self.state / "workspace").write_text(str(self.workspace) + "\n")
+        launcher = Path(os.environ.get("TRIAL_TEST_SOURCE", SOURCE)).read_text()
+        self.entry = self.root / "kaoiro-trial"
+        for placeholder, value in {
+            "@TRIAL_VERSION@": "v2",
+            "@TRIAL_SERVER_IMAGE@": SERVER_IMAGE + "@sha256:" + "a" * 64,
+            "@TRIAL_RUNNER_IMAGE@": RUNNER_IMAGE + "@sha256:" + "b" * 64,
+        }.items():
+            launcher = launcher.replace(placeholder, value)
+        self.entry.write_text(launcher)
+        compose = SOURCE.parent / "compose.yaml"
+        shutil.copyfile(compose, self.root / compose.name)
+        docker = self.root / "docker"
+        shutil.copyfile(__file__, docker)
+        docker.chmod(0o755)
+        opener = self.root / "xdg-open"
+        opener.write_text(
+            "#!/bin/sh\n"
+            "printf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"\n"
+        )
+        opener.chmod(0o755)
+        self.env = {
+            "PATH": f"{self.root}:{os.environ['PATH']}",
+            "HOME": str(self.root),
+            "TRIAL_TEST_ROOT": str(self.root),
+        }
+
+    def calls(self):
+        return [
+            json.loads(row)
+            for row in (self.root / "calls").read_text().splitlines()
+        ]
+
+    def run_launcher(self, scenario="", *args, shell=("/bin/sh",)):
+        return subprocess.run([*shell, str(self.entry), *args], env=self.env | {
+            "TRIAL_TEST_CASE": scenario}, text=True, capture_output=True,
+            timeout=12, cwd=self.root)
+
+    def terminal_launcher(self, scenario, *args, answers=b"", disconnect=False,
+                          readonly_stdin=False):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(self.root)
+            if readonly_stdin:
+                with open(os.ttyname(0), "rb") as terminal:
+                    os.dup2(terminal.fileno(), 0)
+            os.execve("/bin/sh", ["sh", str(self.entry), *args], self.env | {
+                "TRIAL_TEST_CASE": scenario})
+        deadline = time.monotonic() + 12
+        output = bytearray()
+        exit_status = None
+        try:
+            if answers:
+                os.write(fd, answers)
+            while time.monotonic() < deadline:
+                if exit_status is None:
+                    result, status = os.waitpid(pid, os.WNOHANG)
+                    if result:
+                        exit_status = os.waitstatus_to_exitcode(status)
+                if fd is None and exit_status is not None:
+                    return exit_status, bytes(output)
+                if fd is None or not select.select([fd], [], [], 0.05)[0]:
+                    time.sleep(0.01)
+                    continue
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    chunk = b""
+                if not chunk:
+                    os.close(fd)
+                    fd = None
+                    continue
+                output.extend(chunk)
+                if disconnect and b"wizard-ready" in output:
+                    os.close(fd)
+                    fd = None
+            self.fail(f"launcher timed out: {bytes(output)!r}")
+        finally:
+            if fd is not None:
+                os.close(fd)
+            if exit_status is None:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            fake = self.root / "wizard-pid"
+            if fake.exists():
+                try:
+                    os.kill(int(fake.read_text()), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    def test_first_start_and_repeat(self):
+        (self.state / "workspace").unlink()
+        status, output = self.terminal_launcher("first", answers=b"\n")
+        self.assertEqual(status, 0, output)
+        self.assertEqual((self.state / "workspace").read_text().strip(),
+                         str(self.root / "kaoiro-workspace"))
+        self.assertNotIn(b"private pairing fixture", output)
+        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
+
+    def test_sender_failure(self):
+        status, output = self.terminal_launcher("sender")
+        self.assertEqual(status, 69, output)
+        self.assertFalse(any(row[-1] == "wizard" for row in self.calls()))
+
+    def test_receiver_failure(self):
+        status, output = self.terminal_launcher("receiver")
+        self.assertEqual(status, 69, output)
+        self.assertIn(b"Cannot pair the trial runner.", output)
+        self.assertIn(b"Run sh ./kaoiro-trial to retry.", output)
+        self.assertNotIn(b"private provision diagnostic", output)
+        self.assertNotIn(b"private pairing fixture", output)
+        calls = self.calls()
+        self.assertTrue(any(row[-1] == "provision" for row in calls))
+        self.assertFalse(any(row[-1] in {"wizard", "engines", "runner"}
+                             for row in calls))
+
+    def test_alias(self):
+        alias = "//" + str(self.root).lstrip("/")
+        (self.state / "workspace").write_text(alias + "\n")
+        run = self.run_launcher(shell=("bash", "--posix"))
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("overlaps a private path", run.stderr)
+
+    def test_bad_ticket(self):
+        run = self.run_launcher("bad-ticket")
+        self.assertEqual(run.returncode, 69, run)
+        self.assertFalse((self.root / "opener").exists())
+
+    def test_private_folders(self):
+        for location in (".ssh", ".docker"):
+            with self.subTest(location=location):
+                (self.workspace / location).mkdir()
+                (self.root / location).symlink_to(self.workspace / location)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("overlaps a private path", run.stderr)
+                self.assertFalse(any("run" in row for row in self.calls()))
+                (self.root / location).unlink()
+
+    def test_private_path_without_symlinks(self):
+        self.env["DOCKER_CONFIG"] = str(self.root / "alternate-docker")
+        for name in (".ssh", ".docker"):
+            with self.subTest(name=name):
+                private = self.root / name
+                private.mkdir()
+                (self.state / "workspace").write_text(str(private) + "\n")
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("overlaps a private path", run.stderr)
+
+    def test_bundle_paths(self):
+        for path in (self.root / "compose.yaml", self.entry):
+            with self.subTest(path=path.name):
+                target = path.rename(self.workspace / path.name)
+                path.symlink_to(target)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("overlaps a private path", run.stderr)
+                path.unlink()
+                target.rename(path)
+
+    def test_private_socket(self):
+        with socket.socket(socket.AF_UNIX) as listener:
+            address = self.workspace / "socket"
+            listener.bind(str(address))
+            alias = self.root / "socket-link"
+            alias.symlink_to("workspace/socket")
+            self.env["DOCKER_HOST"] = f"unix://{alias}"
+            run = self.run_launcher()
+            self.assertEqual(run.returncode, 69, run)
+            self.assertIn("overlaps a private path", run.stderr)
+            self.assertFalse(any("run" in row for row in self.calls()))
+
+    def assert_private_path_rejected(self):
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("overlaps a private path", run.stderr)
+        self.assertFalse(any(row[-1] in {"provision", "runner"}
+                             for row in self.calls()))
+
+    def test_private_directory_path_components(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "config").mkdir()
+        (self.workspace / "hop").symlink_to(outside, target_is_directory=True)
+        (self.workspace / "sub").mkdir()
+        private = self.root / ".ssh"
+        for target in ("workspace/hop", "workspace/hop/config",
+                       "workspace/sub/../../outside", "workspace/missing"):
+            with self.subTest(target=target):
+                private.symlink_to(target)
+                try:
+                    self.assert_private_path_rejected()
+                finally:
+                    private.unlink()
+
+    def test_private_bundle_file_path_components(self):
+        config = self.root / "compose.yaml"
+        outside = config.rename(self.root / "compose-copy.yaml")
+        (self.workspace / "hop").symlink_to(outside)
+        config.symlink_to("workspace/hop")
+        self.assert_private_path_rejected()
+
+    def test_private_socket_path_components(self):
+        with socket.socket(socket.AF_UNIX) as listener:
+            address = self.root / "socket"
+            listener.bind(str(address))
+            (self.workspace / "hop").symlink_to(address)
+            alias = self.root / "socket-link"
+            alias.symlink_to("workspace/hop")
+            self.env["DOCKER_HOST"] = f"unix://{alias}"
+            self.assert_private_path_rejected()
+
+    def test_missing_private_config_inside_workspace(self):
+        self.env["DOCKER_CONFIG"] = str(self.workspace / "config")
+        self.assert_private_path_rejected()
+
+    def test_private_config_link_inside_workspace(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        config = self.workspace / "config"
+        config.symlink_to(outside, target_is_directory=True)
+        self.env["DOCKER_CONFIG"] = str(config)
+        self.assert_private_path_rejected()
+
+    def test_workspace_inside_private_directory(self):
+        private = self.root / ".ssh"
+        private.mkdir()
+        workspace = self.workspace.rename(private / "workspace")
+        (self.state / "workspace").write_text(str(workspace) + "\n")
+        self.assert_private_path_rejected()
+
+    def test_disjoint_private_paths(self):
+        config = self.root / "outside" / "config"
+        self.env["DOCKER_CONFIG"] = str(config)
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                if not missing:
+                    config.mkdir(parents=True)
+                opener = self.root / "opener"
+                opener.unlink(missing_ok=True)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 0, run)
+                self.assertEqual(opener.read_text(), "opened\n")
+
+    def test_unresolvable_private_paths(self):
+        loop = self.root / "loop"
+        loop.symlink_to("loop")
+        regular = self.root / "file"
+        regular.touch()
+        unsearchable = self.root / "unsearchable"
+        unsearchable.mkdir(mode=0o600)
+        self.addCleanup(unsearchable.chmod, 0o700)
+        paths = [loop, regular / "config", self.root / "missing/../config"]
+        if not os.access(unsearchable, os.X_OK):
+            paths.append(unsearchable / "config")
+        for path in paths:
+            with self.subTest(path=path):
+                self.env["DOCKER_CONFIG"] = str(path)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("Cannot resolve a private path", run.stderr)
+                self.assertFalse(any(row[-1] in {"provision", "runner"}
+                                     for row in self.calls()))
+
+    def test_relative_docker_config(self):
+        config = self.root / "docker-config"
+        config.mkdir()
+        self.env["DOCKER_CONFIG"] = config.name
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("absolute directory path", run.stderr)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_invalid_image_references(self):
+        script = self.entry.read_text()
+        for name in (f"{SERVER_IMAGE}:tag", "docker.io/a/b",
+                     "index.docker.io/a/b", "trial.example/server",
+                     "kaoiro/a/b"):
+            with self.subTest(name=name):
+                self.entry.write_text(script.replace(SERVER_IMAGE, name))
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69, run)
+                self.assertIn("release bundle", run.stderr)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_declining_nonempty_folder(self):
+        (self.state / "workspace").unlink()
+        (self.workspace / "notes").touch()
+        status, output = self.terminal_launcher(
+            "", answers=b"~/workspace\nn\n", readonly_stdin=True
+        )
+        self.assertEqual(status, 78, output)
+        self.assertIn(b"Use this folder?", output)
+        self.assertFalse((self.state / "workspace").exists())
+        self.assertFalse(any("run" in row for row in self.calls()))
+
+    def test_setup_reselects_shared_folder(self):
+        moved = self.workspace.rename(self.root / "moved")
+        self.workspace.symlink_to(moved, target_is_directory=True)
+        replacement = self.root / "replacement"
+        replacement.mkdir()
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("Run setup to choose again", run.stderr)
+        status, output = self.terminal_launcher(
+            "", "setup", answers=b"~/replacement\n"
+        )
+        self.assertEqual(status, 0, output)
+        self.assertEqual((self.state / "workspace").read_text(),
+                         str(replacement) + "\n")
+        self.assertFalse(any("volume" == row[0] and "rm" == row[1]
+                             for row in self.calls()))
+        self.assertFalse(any("down" in row and "-v" in row
+                             for row in self.calls()))
+
+    def test_port_and_daemon_failures(self):
+        for scenario, diagnostic in [
+            ("port", "port"), ("offline", "Start Docker"), ("old", "28.0.0"),
+            ("version", "version"), ("remote", "Docker on this computer"),
+        ]:
+            run = self.run_launcher(scenario)
+            self.assertEqual(run.returncode, 69, run)
+            self.assertIn(diagnostic, run.stderr)
+        self.assertFalse(any("eval" in row for row in self.calls()))
+
+    def test_recovers_missing_port_mapping(self):
+        run = self.run_launcher("missing-port")
+        self.assertEqual(run.returncode, 0, run)
+        lifecycle = [
+            next(action for action in ("up", "port", "down") if action in row)
+            for row in self.calls()
+            if row[0] == "compose" and "--help" not in row and
+            any(action in row for action in ("up", "port", "down"))
+        ]
+        self.assertEqual(lifecycle, ["up", "port", "down", "up", "port"])
+
+    def test_check_failure_does_not_open_wizard(self):
+        for scenario in ("bad-check", "docker-check"):
+            with self.subTest(scenario=scenario):
+                status, output = self.terminal_launcher(scenario)
+                self.assertEqual(status, 69, output)
+                self.assertIn(b"Setup state unavailable", output)
+        self.assertFalse(any(row[-1] in {"wizard", "engines", "runner"}
+                             for row in self.calls()))
+
+    def test_wizard_decline_does_not_start_runner(self):
+        status, output = self.terminal_launcher("decline")
+        self.assertEqual(status, 78, output)
+        calls = self.calls()
+        down = next((i for i, row in enumerate(calls) if "down" in row), None)
+        wizard = next(i for i, row in enumerate(calls) if row[-1] == "wizard")
+        self.assertIsNotNone(down, calls)
+        self.assertLess(down, wizard)
+        self.assertFalse(any(row[-1] == "runner" and "up" in row
+                             for row in calls))
+        self.assertFalse(any(row[-1] == "engines" for row in calls))
+        self.assertFalse(any("eval" in row for row in calls))
+
+    def test_terminal_close_then_recovery(self):
+        status, output = self.terminal_launcher("hang", disconnect=True)
+        self.assertEqual(status, 130, output)
+        self.assertFalse((self.state / "lock").is_symlink())
+        (self.root / "cleaned").unlink(missing_ok=True)
+        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertTrue((self.root / "cleaned").exists())
+
+    def test_stale_lock_is_reread(self):
+        lock = self.state / "lock"
+        lock.symlink_to("99999999")
+        live = subprocess.Popen(["sh", "-c", "read hold", "kaoiro-trial"],
+                                stdin=subprocess.PIPE)
+        try:
+            mkdir = self.root / "mkdir"
+            mkdir.write_text(
+                "#!/bin/sh\n/bin/mkdir \"$@\" || exit $?\n"
+                "case \"$*\" in *lock.reclaim) \n"
+                f"  unlink '{lock}' && ln -s {live.pid} '{lock}' ;;\nesac\n"
+            )
+            mkdir.chmod(0o755)
+            run = self.run_launcher()
+            self.assertEqual(run.returncode, 75, run)
+            self.assertEqual(os.readlink(lock), str(live.pid))
+        finally:
+            live.communicate(timeout=3)
+
+    def test_orphan_cleanup(self):
+        self.assertEqual(self.run_launcher("orphan").returncode, 0)
+        self.assertTrue((self.root / "cleaned").exists())
+
+    def test_version_change(self):
+        (self.state / "release").write_text("v1\n")
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 78, run)
+        self.assertIn("version change from a terminal", run.stderr)
+        declined, _ = self.terminal_launcher("update", answers=b"n\n")
+        self.assertEqual(declined, 78)
+        self.assertFalse((self.root / "cache").exists())
+        status, output = self.terminal_launcher("update", answers=b"y\n")
+        self.assertEqual(status, 0, output)
+        self.assertTrue((self.root / "cache").exists())
+        self.assertEqual((self.state / "release").read_text(), "v2\n")
+
+    def test_engine_before_registration(self):
+        self.assertEqual(self.run_launcher("new-runner").returncode, 0)
+        calls = self.calls()
+        self.assertTrue(any(row[-1] == "engines" for row in calls))
+        engines = next(i for i, row in enumerate(calls) if row[-1] == "engines")
+        registration = next(
+            i for i, row in enumerate(calls) if row[0] == "logs"
+        )
+        self.assertLess(engines, registration)
+
+    def test_engine_failure(self):
+        run = self.run_launcher("engine-error")
+        self.assertEqual(run.returncode, 69, run)
+        for line in ("fixture engine error", "Read the error above",
+                     "check the network", "sh ./kaoiro-trial remove",
+                     "Removal deletes saved sign-ins."):
+            self.assertIn(line, run.stderr)
+        self.assertFalse(any(row[0] == "logs" or "eval" in row or
+                             ("up" in row and row[-1] == "runner")
+                             for row in self.calls()))
+
+    def test_runner_registration_failure_points_at_the_named_container(self):
+        sleep = self.root / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+        run = self.run_launcher("exited-runner")
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn("docker logs actual-trial-runner\n", run.stderr)
+        self.assertIn("sh ./kaoiro-trial setup", run.stderr)
+        self.assertNotIn("private runner diagnostic", run.stderr + run.stdout)
+        self.assertFalse(any("eval" in row for row in self.calls()))
+
+    def test_delete_confirmation_and_ownership(self):
+        self.assertEqual(self.run_launcher("", "remove").returncode, 78)
+        declined, _ = self.terminal_launcher("", "remove", answers=b"no\n")
+        self.assertEqual(declined, 78)
+        for scenario in ("foreign", "foreign-volume", "foreign-network"):
+            with self.subTest(scenario=scenario):
+                status, output = self.terminal_launcher(
+                    scenario, "remove", answers=b"remove\n"
+                )
+                self.assertEqual(status, 69, output)
+        self.assertFalse(any("down" in row for row in self.calls()))
+        self.assertTrue(self.workspace.exists())
+
+    def test_old_images_and_leftovers(self):
+        status, output = self.terminal_launcher(
+            "retained", "remove", answers=b"remove\n"
+        )
+        self.assertEqual(status, 69, output)
+        self.assertIn(b"Some trial resources remain", output)
+        status, output = self.terminal_launcher(
+            "old-image", "remove", answers=b"remove\n"
+        )
+        self.assertEqual(status, 0, output)
+        self.assertIn(OLD_REF.encode(), output)
+        self.assertIn(["image", "rm", "--no-prune", OLD_REF], self.calls())
+        self.assertTrue(self.workspace.exists())
+
+
+if __name__ == "__main__":
+    if Path(sys.argv[0]).name == "docker":
+        raise SystemExit(fake_docker())
+    unittest.main()

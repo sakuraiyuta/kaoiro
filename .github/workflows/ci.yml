@@ -425,7 +425,7 @@ jobs:
               profiles:["setup"], command:["provision"], entrypoint:null,
               image:$s.runner.image, user:$s.runner.user, init:true,
               logging:{driver:"none"}, networks:{default:null},
-              volumes:$private
+              labels:{"org.kaoiro.standalone":"true"}, volumes:$private
             } and $s.runner.image == "trial:runner" and
             $s.runner.user == "1001:1002"
           '

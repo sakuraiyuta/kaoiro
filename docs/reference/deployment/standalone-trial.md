@@ -9,9 +9,10 @@ related: [deployment]
 # Standalone trial stack
 
 The [Compose file](../../../standalone/compose.yaml) is the interface for
-the trial launcher. It uses prebuilt images. A wizard in the terminal
-guides the first setup. This version supports Claude Code under your own
-management. Read the [risks](#risks) before running any agent.
+the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
+`compose.yaml` and uses prebuilt images. The terminal wizard in the matching
+runner image guides the first setup. This version supports Claude Code
+under your own management. Read the [risks](#risks) before running any agent.
 
 ## Risks
 
@@ -32,12 +33,52 @@ for the reasons. The wizard asks you to accept two risks.
 - A change made today can affect a sign-in or key you add later. For a clean
   start, remove the trial and set up a new one with an empty folder.
 
+Keep any folder referenced by links inside private directories such as
+`~/.ssh` outside the shared folder because the launcher checks the private
+directories' own paths only.
+
 **Agents can use your network.** They can reach the internet, other
 devices on your local network and services on this computer. Publishing the
 dashboard only on this computer limits who can connect to it. It does not
 limit where agents can connect. They could send out anything they can read.
 
-## Inputs
+## Start from the release bundle
+
+Keep the two files together outside the shared folder. Keep the file name
+`kaoiro-trial` so the launcher can identify another launcher process.
+Run `sh ./kaoiro-trial` in a terminal on the computer running Docker.
+
+The first run asks for a shared folder, defaulting to
+`~/kaoiro-workspace`, and opens the setup wizard. The launcher checks
+the location and write access when you choose a folder. Review the
+[risks of a non-empty folder](#risks) before confirming it.
+
+| Command | Effect |
+| --- | --- |
+| `sh ./kaoiro-trial` | Start the trial and sign in through a single-use link in the browser. |
+| `sh ./kaoiro-trial setup` | Choose the shared folder again. Stop the runner and repeat the wizard while retaining credentials. |
+| `sh ./kaoiro-trial stop` | Stop the services and retain state. |
+| `sh ./kaoiro-trial remove` | List the trial resources and ask before removing them, including stored credentials. Keep the shared folder. |
+
+Start Docker or free port 4000 if the launcher reports a conflict. After
+interrupting an operation, run the same command again. The launcher
+recovers abandoned setup containers. Run `sh ./kaoiro-trial setup` to
+choose another folder if the saved location has moved or points elsewhere.
+If the launcher still reports an active operation after all trial launchers
+have stopped, remove the lock file named in the message and retry.
+If the runner fails to register, use the printed Docker log command to
+check its startup error, then run setup again to review the trial settings.
+If engine preparation fails, read its error first. For a failed download,
+check the network and retry. For damaged saved settings, remove the trial
+and start again. Removal deletes saved sign-ins.
+
+To change versions, run the same startup command from the new bundle.
+After you confirm in the terminal, the launcher pulls the images, replaces
+the engine cache and retains both state volumes. An older image may be unable
+to read data updated by a newer release. Restoring an old image alone does not
+restore data.
+
+## Compose inputs for development
 
 Require Docker Engine 28.0.0 or later and Docker Compose. The project name
 defaults to `kaoiro-trial`. Supply all five variables to Compose.
@@ -49,11 +90,11 @@ defaults to `kaoiro-trial`. Supply all five variables to Compose.
 | `KAOIRO_UID`, `KAOIRO_GID` | Numeric uid and gid of the non-root workspace owner |
 | `KAOIRO_WORKSPACE` | Absolute path of an existing, dedicated, writable directory |
 
-The launcher must check the Docker version, folder ownership and port
-availability first. A missing variable fails interpolation. A missing
-host directory must not be created by Docker. Do not mount a home directory,
-the Docker socket or a folder containing credentials. All agents share
-the workspace and runner account.
+The launcher checks the Docker version and folder ownership before starting
+the server, then verifies the published address. A missing variable fails
+interpolation. A missing host directory must not be created by Docker.
+Do not mount a home directory, the Docker socket or a folder containing
+credentials. All agents share the workspace and runner account.
 
 ## Startup order
 
@@ -71,7 +112,7 @@ Check **both** exit statuses. Do not print, persist or log the stream.
 | Server | `exec -T server /app/bin/standalone-server runner-identity` |
 | Setup | `run --rm --no-deps -T setup provision` |
 | [Wizard](#setup-wizard) on the terminal | `run --rm --no-deps setup wizard` |
-| Start both after setup | `up -d` |
+| Start the runner after setup | `up -d --no-deps runner` |
 
 The `setup` profile keeps setup out of ordinary startup. Target the service
 by name for each command. It runs the runner image without the workspace
@@ -126,8 +167,8 @@ covers unexpected types, owners, permissions or contents of the private
 home, `runner.env` and `runner.config.json`. A damaged completion record
 counts as incomplete because the wizard replaces it.
 
-If a killed launcher or closed terminal leaves a setup container
-behind, remove it before starting another setup.
+When running Compose directly, remove any setup container left by a
+killed launcher or closed terminal before starting another setup.
 
 The CLI opens in an empty temporary directory. It can update its own files
 in the existing private home. To open it outside the wizard, for example
