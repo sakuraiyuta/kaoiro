@@ -67,23 +67,23 @@ concern).
 
 ## Decision
 
-### F1 — Runner config `codex.internal_subagents` (boolean, effective default true)
+### F1 — Optional runner config `codex.internal_subagents`
 
-Add `internal_subagents` (boolean) to the `codex` block of `runner.config.json`.
-Unspecified / `true` = enabled (Codex default); `false` = disabled. The effective
-default is true. Validate strictly as boolean and make non-boolean values a loud
-config error (`runner/src/config.ts`, `wrapper/core/src/persona.ts`).
+The `codex` block of `runner.config.json` accepts an optional strict boolean.
+An omitted field delegates sub-agent selection to Codex. An explicit `false`
+disables sub-agents and an explicit `true` overrides Codex's legacy
+`[features] multi_agent` setting. This replaces the forced default under
+[issue #1704](https://github.com/sakuraiyuta/kaoiro/issues/1704) and
+[ADR-0086](0086-engine-responsibility-boundary.md).
 
-### F2 — Always inject effective (= configured ?? true) into `features.multi_agent`
+### F2 — Relay explicit choices to the Codex thread
 
-Reflect runner configuration in Codex per-run config through this path:
-`config.codex.internal_subagents` (file, nested) → runner relay
-(`resolveWrapperConfig`, resolve `configured ?? true` for the Codex engine) →
-WrapperConfig `codex_internal_subagents` (wire, flat) → per-run `config` in
-`wrapper/codex/src/host.ts`. The host **always** injects the effective value into
-`features.multi_agent`. `internal_subagents` is a positive boolean: `true` is an
-explicit enable (force-enable), `false` disables, and unspecified explicitly
-injects the effective default `true`.
+The runner relays `codex.internal_subagents` as the optional wire field
+`codex_internal_subagents`. When absent, the wrapper sends no sub-agent
+settings on thread start or resume. Codex uses its own settings and model
+catalog, and may retain the sub-agent version of a resumed thread. When
+`true`, the wrapper sends only `features.multi_agent = true`. This is the
+legacy override and does not override `[agents] enabled = false`.
 
 **When disabled** ([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700),
 2026-12-17): `features.multi_agent = false` alone does not turn sub-agents
@@ -99,19 +99,14 @@ is so for `gpt-5.6-sol` and `gpt-5.6-luna`, and for `gpt-5.5` after version 1.
 `gpt-5.5` after version 2 gets its tools anew with each request, so there is
 nothing to withdraw and no notice.
 
-**Precedence**: Make the runner option the SoT and give it precedence over
-user-global Codex config such as `[features] multi_agent` in
-`~/.codex/config.toml`. Writing the effective value into per-run config every time
-ensures that runner intent wins regardless of global configuration. The structural
-effect of stopping internal sub-agents occurs only for `false`, but explicitly
-inject `true` to establish precedence as well. Do not adopt a tri-state that
-respects global configuration (unspecified = delegate to global); that would need
-a separate key / contract.
+In Codex 0.177.4, `[agents] enabled = false` disabled all measured models
+when `[features] multi_agent_v2` was not explicitly enabled. If enabled, the
+v2 feature takes precedence. Legacy `[features] multi_agent = false` does
+not disable models with a version in the catalog, and a resumed thread may
+retain its stored version under that legacy setting.
 
-**Live reload**: Apply config changes **only to subsequent spawns**. Keep the value
-at launch time in a running wrapper process; do not change it immediately
-(`Supervisor.updateRuntimeConfig` replaces only runtime config for future spawns
-and does not kill existing children).
+Host configuration activation follows
+[Applying host configuration](../reference/configuration/runner.md#applying-host-configuration).
 
 ### F3 — Soft guard while enabled: named-peer routing contract
 
@@ -157,7 +152,7 @@ existing mechanism is sufficient in this ADR and its tests.
 
 - The operator can disable Codex internal sub-agents with one runner option and
   structurally prevent confusion when it is `false`.
-- Keep the default (enabled) unchanged, so existing behavior does not regress.
+- Preserve explicit runner choices and let Codex decide when omitted.
 - The soft guard (footer / description / spec) applies uniformly to every engine
   and persona and makes named-identity resolution explicit.
 - The kaoiro repo reuses the same path as the existing chatgpt_plan and confines
@@ -176,6 +171,10 @@ existing mechanism is sufficient in this ADR and its tests.
 - Add no new provenance implementation (F5).
 
 ## Alternatives Considered
+
+The default and relay alternatives below record the original decision. The
+current contract is in [F1](#f1--optional-runner-config-codexinternal_subagents)
+and F2.
 
 | Option | Decision |
 |--------|----------|

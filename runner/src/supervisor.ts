@@ -537,10 +537,9 @@ export function resolveWrapperConfig(
     if (codexChatgptPlan !== undefined) {
       config.codex_chatgpt_plan = codexChatgptPlan;
     }
-    // Effective = configured ?? true (ADR-0038 F2): the runner option is
-    // authoritative over user-global Codex config, so relay a concrete
-    // boolean for every codex spawn (default true when unset).
-    config.codex_internal_subagents = codexInternalSubagents ?? true;
+    if (codexInternalSubagents !== undefined) {
+      config.codex_internal_subagents = codexInternalSubagents;
+    }
     config.codex_backend = codexBackend ?? DEFAULT_CODEX_BACKEND;
     // issue #292: relay codex.extra_models verbatim (empty/absent both fall
     // through) so the wrapper applies the same merge to its own catalog

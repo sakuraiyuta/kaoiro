@@ -273,11 +273,9 @@ export interface WrapperConfig {
     | "promax"
     | "business"
     | "enterprise";
-  /** Codex internal sub-agent toggle relayed from the runner config
-   *  (codex.internal_subagents), resolved to effective (= configured ?? true)
-   *  by the runner relay. The host ALWAYS injects features.multi_agent = this
-   *  value, so the runner option outranks any user-global Codex config: true
-   *  force-enables, false disables (ADR-0038 F2). */
+  /** Codex sub-agent override from codex.internal_subagents (ADR-0038 F2).
+   * Omission delegates to Codex. True overrides features.multi_agent, and
+   * false disables agents. */
   codex_internal_subagents?: boolean;
   /** Runner-local launch selection. Omitted = app-server; never sourced from spawn. */
   codex_backend?: "exec" | "app-server";

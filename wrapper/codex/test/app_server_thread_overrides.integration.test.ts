@@ -1,5 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,6 +65,46 @@ async function startModel(reply: (n: number, request: ModelRequest) => object) {
     },
   };
 }
+
+// The config probe enables analytics. Run it only in the networkless test
+// stage, in addition to disabling the exporter and isolating Codex auth.
+const loopbackOnly = process.platform === "linux"
+  && readdirSync("/sys/class/net").every(name => name === "lo");
+
+it.skipIf(!loopbackOnly).each([true, false])(
+  "reads the Codex home's analytics.enabled=%s through the normal spawn",
+  async enabled => {
+    const home = await mkdtemp(join(tmpdir(), "codex-analytics-"));
+    let rpc: AppServerRpc | undefined;
+    try {
+      await writeFile(join(home, "config.toml"), `[analytics]
+enabled = ${enabled}
+[otel]
+metrics_exporter = "none"
+`);
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("CODEX_HOME", home);
+      for (const key of ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL",
+        "OPENAI_ORG_ID", "CODEX_CHATGPT_TOKEN"]) vi.stubEnv(key, undefined);
+
+      rpc = new AppServerRpc();
+      await rpc.request("initialize", {
+        clientInfo: { name: "kaoiro-analytics-config-test", version: "0" },
+        capabilities: { experimentalApi: true },
+      }).result;
+      rpc.notify("initialized");
+      const observed = await rpc.request("config/read", {
+        cwd: home, includeLayers: false,
+      }).result;
+      expect(observed).toMatchObject({ config: { analytics: { enabled } } });
+    } finally {
+      await rpc?.close();
+      vi.unstubAllEnvs();
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);
 
 const message = (n: number) => ({
   type: "message", id: `msg_${n}`, role: "assistant", status: "completed", phase: "final_answer",
@@ -236,15 +277,18 @@ const outputOf = (request: ModelRequest, callId: string): string => {
   return typeof output === "string" ? output : output?.at(-1)?.text ?? "no output";
 };
 
-async function makeSubagentWorkspace(modelUrl: string, asking: boolean) {
+type SubagentHome = "plain" | "asking" | "legacy-off";
+
+async function makeSubagentWorkspace(modelUrl: string, variant: SubagentHome) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "ao1700-subagents-")));
   const home = join(root, "home");
   const cwd = join(root, "work");
   await mkdir(home);
   await mkdir(join(cwd, ".codex"), { recursive: true });
   execFileSync("git", ["init", "--quiet"], { cwd });
-  const feature = asking ? "multi_agent_v2 = true\n" : "";
-  const agents = asking ? "[agents]\nenabled = true\n" : "";
+  const feature = variant === "asking" ? "multi_agent_v2 = true\n" : "";
+  const legacy = variant === "legacy-off" ? "multi_agent = false\n" : "";
+  const agents = variant === "asking" ? "[agents]\nenabled = true\n" : "";
   await writeFile(join(home, "config.toml"), `model = "gpt-5.6-sol"
 model_provider = "local"
 [model_providers.local]
@@ -254,7 +298,7 @@ wire_api = "responses"
 [features]
 shell_snapshot = false
 plugins = false
-${feature}[analytics]
+${feature}${legacy}[analytics]
 enabled = false
 [projects."${cwd}"]
 trust_level = "trusted"
@@ -275,12 +319,15 @@ it.each([
   { home: "asking", name: "gpt-5.6-sol", route: "v2", withdrawn: V2_WITHDRAWN },
   { home: "asking", name: "gpt-5.6-luna", route: "v2", withdrawn: V2_WITHDRAWN },
   { home: "asking", name: "gpt-5.5", route: "v2", withdrawn: null },
-] as const)("leaves $name no sub-agent tool on the $home home when sub-agents are off",
+  ...(loopbackOnly ? [{
+    home: "legacy-off", name: "gpt-5.5", route: "namespace", withdrawn: null,
+  }] as const : []),
+] as const)("checks sub-agent override for $name with $home settings",
   async ({ home, name, route, withdrawn }) => {
     const calls = new Map<string, object[]>();
     const model = await startModel((n, request) =>
       calls.get(request.client_metadata?.thread_id ?? "")?.shift() ?? message(n));
-    const { root, cwd } = await makeSubagentWorkspace(model.url, home === "asking");
+    const { root, cwd } = await makeSubagentWorkspace(model.url, home);
     let session: AppServerSession | undefined;
 
     /** One turn that makes the case's spawn call. */
@@ -295,9 +342,10 @@ it.each([
       const childRequests = () => model.requests.slice(before)
         .filter(request => request.client_metadata?.thread_id !== threadId).length;
       expect(await runTurn(session, threadId, "host")).toEqual(["completed"]);
-      // A child is expected unless sub-agents are off: wait for its request.
-      const deadline = Date.now() + (internalSubagents === false ? CHILD_WAIT_MS : CHILD_DEADLINE_MS);
-      while ((internalSubagents === false || childRequests() === 0) && Date.now() < deadline) {
+      const expectsChild = internalSubagents === true
+        || (internalSubagents === undefined && home !== "legacy-off");
+      const deadline = Date.now() + (expectsChild ? CHILD_DEADLINE_MS : CHILD_WAIT_MS);
+      while ((!expectsChild || childRequests() === 0) && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       await session.close();
@@ -337,7 +385,12 @@ it.each([
       const seed = await probe("seed", true);
       expect(seed.last.text?.verbosity, "premise: the project layer was read").toBe("high");
       expectChild(seed, "true");
-      expectChild(await probe("unset", undefined), "unset");
+      const omitted = await probe("unset", undefined);
+      if (home === "legacy-off") {
+        expectRefused(omitted, "unset");
+        return;
+      }
+      expectChild(omitted, "unset");
 
       // A resumed thread keeps the old declaration in its history. Nothing
       // declares the tools again, and Codex withdraws them after it.

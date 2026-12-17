@@ -14,8 +14,7 @@
   ],
   "codex": {
     "auth_mode": "chatgpt",
-    "chatgpt_plan": "plus",
-    "internal_subagents": true
+    "chatgpt_plan": "plus"
   },
   "antigravity": {
     "auth": "google-cloud-adc",

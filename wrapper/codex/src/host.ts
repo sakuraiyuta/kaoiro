@@ -1319,7 +1319,10 @@ export class CodexHost implements EngineAdapter {
         toolHome,
         thread: { cwd: this.#cwd, sandbox: this.#sandbox, developerInstructions: this.#options.appendSystemPrompt,
           ...(this.#model !== null && this.#modelSource !== "default" ? { model: this.#model } : {}) },
-        tools: this.#options.toolDescriptors ?? [], internalSubagents: this.#config.codex_internal_subagents ?? true,
+        tools: this.#options.toolDescriptors ?? [],
+        ...(this.#config.codex_internal_subagents === undefined ? {} : {
+          internalSubagents: this.#config.codex_internal_subagents,
+        }),
         turnSignal: () => this.#turnScope?.signal ?? null,
         onChildTask: task => this.#options.onTask?.(
           makeTask(this.#config, this.#machine.state, this.#now(), task)),

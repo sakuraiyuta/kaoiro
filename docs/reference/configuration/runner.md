@@ -377,21 +377,13 @@ establish them.
   ]
   ```
 
-- `internal_subagents` (boolean, default `true`) — whether Codex internal
-  subagents may be spawned. A strict boolean (not merely truthy) where `true` is
-  force-enable, `false` disables them, and omission yields the effective default
-  of `true`.
-  The wrapper always injects the effective value as `features.multi_agent` into
-  the per-run config. With `false` it also sends
-  `features.multi_agent_v2 = false` and `agents.enabled = false`, so neither
-  the model catalog nor the Codex config can turn sub-agents back on
-  ([ADR-0038](../../adr/0038-codex-internal-subagents-toggle.md)).
-
-**precedence**: the runner option is SoT and ranks **above** user-global Codex
-config (`~/.codex/config.toml`, etc.). Because the effective value (= configured
-?? true) is always written into the per-run config, the runner's intent takes
-precedence regardless of global settings (only `false` actually disables, while
-`true` / omission is also explicitly injected).
+- `internal_subagents` (optional boolean) — override Codex sub-agent selection
+  on subsequent launches. Omit it to use Codex's configuration and model
+  catalog. `true` overrides `[features] multi_agent`, and
+  `[agents] enabled = false` can still disable sub-agents. `false` disables
+  sub-agents on both new and resumed threads. See
+  [ADR-0038](../../adr/0038-codex-internal-subagents-toggle.md) for version
+  selection and the effect of Codex's own settings.
 
 ## Antigravity configuration
 

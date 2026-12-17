@@ -83,7 +83,7 @@ it("does not start a turn after native resume rejects the policy", async () => {
   expect(fixture.sent.some(r => r.method === "turn/start")).toBe(false);
 });
 
-it.each([undefined, false, true])("uses exec-equivalent bridge settings and explicit multi_agent=%s", async internalSubagents => {
+it.each([undefined, false, true])("sets the bridge with sub-agents=%s", async internalSubagents => {
   const fixture = childFixture();
   const listen = vi.spyOn(ToolHost, "listen");
   const controller = new AbortController();
@@ -100,11 +100,16 @@ it.each([undefined, false, true])("uses exec-equivalent bridge settings and expl
   ] });
   const params = fixture.sent.find(r => r.method === "thread/resume")!.params;
   expect(params).toMatchObject({ developerInstructions: "persona", sandbox: "read-only", cwd: "/tmp", approvalPolicy: "never", approvalsReviewer: "user" });
-  const config = params.config as { features: unknown; agents?: unknown; mcp_servers: { kaoiro: { command: string; args: string[]; env: Record<string, string>; tool_timeout_sec: number; default_tools_approval_mode: string } } };
-  expect(config.features).toEqual(internalSubagents === false
-    ? { multi_agent: false, goals: false, multi_agent_v2: false }
-    : { multi_agent: true, goals: false });
-  expect(config.agents).toEqual(internalSubagents === false ? { enabled: false } : undefined);
+  const config = params.config as { features: unknown; mcp_servers: { kaoiro: { command: string; args: string[]; env: Record<string, string>; tool_timeout_sec: number; default_tools_approval_mode: string } } };
+  expect(config.features).toEqual({
+    goals: false,
+    ...(internalSubagents === undefined ? {} : {
+      multi_agent: internalSubagents,
+    }),
+    ...(internalSubagents === false ? { multi_agent_v2: false } : {}),
+  });
+  if (internalSubagents === false) expect(config).toHaveProperty("agents.enabled", false);
+  else expect(config).not.toHaveProperty("agents");
   const bridge = config.mcp_servers.kaoiro;
   const [command, ...args] = [
     ...selfCommand(), "wrapper", "codex", "bridge",
@@ -138,7 +143,7 @@ it("omits MCP for no descriptors and fences concurrent setup and premature turns
   await expect(first).resolves.toBe("thread");
   expect(listen).not.toHaveBeenCalled();
   expect(fixture.sent.find(r => r.method === "thread/start")!.params.config).toEqual({
-    features: { multi_agent: true, goals: false },
+    features: { goals: false },
     shell_environment_policy: { set: { KAOIRO_AGENT: "1" } },
   });
 });

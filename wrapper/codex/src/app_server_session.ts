@@ -90,7 +90,7 @@ export class AppServerSession {
       "codex",
       "bridge",
     ];
-    const internalSubagents = options.internalSubagents ?? true;
+    const internalSubagents = options.internalSubagents;
     this.#threadOptions = {
       ...options.thread,
       config: {
@@ -99,10 +99,13 @@ export class AppServerSession {
         // When sub-agents are off, multi_agent is not enough: the model catalog
         // and the Codex config can still pick a sub-agent version.
         features: {
-          multi_agent: internalSubagents, goals: false,
-          ...(internalSubagents ? {} : { multi_agent_v2: false }),
+          goals: false,
+          ...(internalSubagents === undefined ? {} : {
+            multi_agent: internalSubagents,
+          }),
+          ...(internalSubagents === false ? { multi_agent_v2: false } : {}),
         },
-        ...(internalSubagents ? {} : { agents: { enabled: false } }),
+        ...(internalSubagents === false ? { agents: { enabled: false } } : {}),
         shell_environment_policy: { set: {
           ...AGENT_MARKER_ENV,
           ...(options.toolHome === undefined ? {} : { CODEX_HOME: options.toolHome }),

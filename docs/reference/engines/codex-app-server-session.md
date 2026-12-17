@@ -76,16 +76,19 @@ receive the CLI's 30-second startup outcome. Other RPCs retain 25 seconds;
 an explicit transport timeout still takes precedence. The session does not
 send a turn before thread opening succeeds.
 
-`features.multi_agent` is always explicit and defaults to true, matching
-`CodexHost`; false disables internal subagents. When it is false, the session
-also sends `features.multi_agent_v2 = false` and `agents.enabled = false`,
-because the model catalog and the Codex config can otherwise still pick a
-sub-agent version. On a resumed thread the calls are refused, and Codex
-withdraws tools that the history still lists with a notice: on 0.177.4 for
-`gpt-5.6-sol`, `gpt-5.6-luna` and a version 1 `gpt-5.5`, not for a version 2
-`gpt-5.5`
-([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700)). No descriptors
-means the session adds no kaoiro MCP server configuration. Socket creation uses
+When the runner's `codex.internal_subagents` is omitted, thread start and
+resume carry no sub-agent override. When it is `true`, they send only
+`features.multi_agent = true`, the legacy override. For `false`, they send
+`features.multi_agent = false`, `features.multi_agent_v2 = false` and
+`agents.enabled = false`. On a resumed thread the calls are refused, and
+Codex withdraws tools that the history still lists with a notice: on 0.177.4
+for `gpt-5.6-sol`, `gpt-5.6-luna` and a version 1 `gpt-5.5`, not for a
+version 2 `gpt-5.5`
+([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700)).
+[ADR-0038](../../adr/0038-codex-internal-subagents-toggle.md) describes
+Codex's setting precedence and retained version on resume.
+
+No descriptors means the session adds no kaoiro MCP server configuration. Socket creation uses
 `ToolHost.listen` unchanged, inside its fresh private directory. Session shutdown
 and failed initial setup close the tool host and remove only that directory.
 Shutdown stops new tool connections and aborts existing handlers synchronously
