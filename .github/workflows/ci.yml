@@ -152,7 +152,7 @@ jobs:
           export KAOIRO_UID=1001 KAOIRO_GID=1002 KAOIRO_WORKSPACE=/workspace
           export KAOIRO_SERVER_IMAGE=trial:server KAOIRO_RUNNER_IMAGE=trial:runner
           mkdir -p "$out/mut/standalone"
-          awk '/- name: Check the trial setup service/{a=1;next} a&&/run: \|/{b=1;next} b&&/^      - run:/{exit} b{sub(/^          /,"");print}' .github/workflows/ci.yml >"$out/mut/check"
+          awk '/^      - name: Check the trial setup service/{a=1;next} a&&/run: \|/{b=1;next} b&&/^      - run:/{exit} b{sub(/^          /,"");print}' .github/workflows/ci.yml >"$out/mut/check"
           for mutation in clean profile driver privilege port mount uid image command log; do
             case "$mutation" in
               clean) expr='' ;;
