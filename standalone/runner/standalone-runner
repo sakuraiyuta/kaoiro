@@ -24,16 +24,27 @@ bad_cache() {
 }
 
 open_cli() {
-  # Acquisition for this same root just ensured the pinned name exists.
+  engine=$1
+  shift
+  case "$engine" in
+    claude-code) package=claude-agent-sdk binary=claude ;;
+    codex)
+      package=codex
+      binary=vendor/$(uname -m)-unknown-linux-musl/bin/codex ;;
+  esac
+  # Acquisition for this same root just ensured the pinned name exists,
+  # unless the engine is not selected.
   # Count even broken entries so an old directory cannot win by default.
   cli_dir=
-  for dir in "$root"/engines/claude-agent-sdk-*@*; do
+  for dir in "$root/engines/$package"-*@*; do
     [ -z "$cli_dir" ] || bad_cache
     cli_dir=$dir
   done
+  [ "$cli_dir" != "$root/engines/$package-*@*" ] ||
+    die "$engine is not downloaded, select it in setup first"
   [ -d "$cli_dir" ] || bad_cache
   [ ! -L "$cli_dir" ] || bad_cache
-  cli=$cli_dir/claude
+  cli=$cli_dir/$binary
   [ -f "$cli" ] || bad_cache
   [ ! -L "$cli" ] || bad_cache
   [ -x "$cli" ] || bad_cache
@@ -48,7 +59,11 @@ case "$1" in
   provision) exec node "$state" "$@" ;;
   check) exec node "$state" check ;;
   wizard) exec node "$bin/wizard.mjs" ;;
-  cli) [ "${2:-}" = claude-code ] || die "expected cli claude-code" ;;
+  cli)
+    case "${2:-}" in
+      claude-code|codex) ;;
+      *) die "expected cli claude-code or cli codex" ;;
+    esac ;;
   run|engines) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
   *) die "expected provision, check, wizard, engines, cli or run" ;;
 esac
@@ -70,9 +85,11 @@ if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
   exit 1
 fi
 case "$1" in
-  cli) shift 2; open_cli "$@" ;;
+  cli) shift; open_cli "$@" ;;
   run)
     # Without a completed setup nothing can start.
     node "$state" check
+    # The trial's fixed Codex form starts only after that check, ADR-0085.
+    export KAOIRO_STANDALONE=true
     exec "$deploy/kaoiro-runner-launch.sh" ;;
 esac

@@ -53,17 +53,25 @@ function readConfig() {
   }
 }
 
-function checkChoice() {
+// One line for each engine that the user accepted in the wizard.
+const records = ids => engines.filter(engine => ids.includes(engine.id))
+  .map(engine => engine.record);
+
+function checkChoice(usable) {
   const stat = lstatSync(choice, { throwIfNoEntry: false });
   if (!stat) {
-    refuse("Claude Code setup is incomplete. Start kaoiro again.");
+    refuse("setup is incomplete. Start kaoiro again.");
   }
   if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 ||
-      (stat.mode & 0o777) !== 0o600 || stat.size !== 7 ||
-      readFileSync(choice, "utf8") !== "manual\n") {
-    refuse("cannot use the Claude Code choice. Repeat setup.");
+      (stat.mode & 0o777) !== 0o600) {
+    refuse("cannot use the setup answers. Repeat setup.");
   }
-  console.error(warning);
+  // An answer for an engine that is no longer selected does no harm.
+  const answers = readFileSync(choice, "utf8").split("\n");
+  if (!records(usable).every(record => answers.includes(record))) {
+    refuse("the setup answers do not cover every engine. Repeat setup.");
+  }
+  if (usable.includes("claude-code")) console.error(warning);
 }
 
 const offered = engines.filter(engine => !engine.unavailable);
@@ -105,6 +113,11 @@ function prepareEngines() {
   }
   requireUsable(usable);
   config.capabilities = usable;
+  if (usable.includes("codex")) {
+    // This only tells the runner which models to list. A saved value wins.
+    config.codex ??= {};
+    config.codex.auth_mode ??= "chatgpt";
+  }
   replace(join(home, "runner.effective.json"), JSON.stringify(config) + "\n");
 }
 
@@ -177,15 +190,17 @@ if (command === "provision") {
 } else if (!configured || env === undefined) {
   refuse("configuration missing, run provision first");
 } else if (command === "check") {
-  requireUsable(readSelection().usable);
-  checkChoice();
+  const { usable } = readSelection();
+  requireUsable(usable);
+  checkChoice(usable);
 } else if (command === "begin") {
   clearChoice();
 } else if (command === "select") {
   selectEngines(args);
 } else if (command === "manual") {
-  requireUsable(readSelection().usable);
-  replace(choice, "manual\n");
+  const { usable } = readSelection();
+  requireUsable(usable);
+  replace(choice, records(usable).map(record => record + "\n").join(""));
 } else {
   prepareEngines();
 }
