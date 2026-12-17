@@ -100,10 +100,12 @@ covered by the CLI tests below.
 continue a goal that a session already holds; the stored goal stays `active`.
 Otherwise Codex starts turns on its own that the wrapper neither shows nor
 stops ([issue #1692](https://github.com/sakuraiyuta/kaoiro/issues/1692)).
-`app_server_thread_overrides.integration.test.ts` checks new and resumed
-threads on the real CLI, for goals and for disabled sub-agents, with a Codex
-config that asks for both, so run it when the Codex pin changes. Showing and
-stopping goal turns is
+When the Codex pin changes, run
+`app_server_thread_overrides.integration.test.ts` on Linux with only the
+loopback interface. It checks goals and sub-agent overrides on new and
+resumed threads using the real CLI. Outside that environment, the two
+`analytics.enabled` cases are skipped.
+Showing and stopping goal turns is
 [issue #1694](https://github.com/sakuraiyuta/kaoiro/issues/1694).
 
 ## Input-bound inter-agent replies

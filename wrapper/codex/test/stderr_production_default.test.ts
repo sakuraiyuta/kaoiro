@@ -19,7 +19,11 @@ describe("CodexHost stderr — production default", () => {
     const root = await mkdtemp(join(tmpdir(), "kaoiro-codex-home-"));
     const codexHome = join(root, `api_key=${SECRET}`);
     await mkdir(join(codexHome, "state_5.sqlite"), { recursive: true });
-    await writeFile(join(codexHome, "config.toml"), "[features]\nplugins = false\n");
+    await writeFile(join(codexHome, "config.toml"), `[features]
+plugins = false
+[analytics]
+enabled = false
+`);
     const childSource = `
       import { CodexHost } from ${JSON.stringify(HOST_MODULE)};
       import { AppServerRpc } from ${JSON.stringify(RPC_MODULE)};

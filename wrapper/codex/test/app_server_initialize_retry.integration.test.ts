@@ -16,7 +16,11 @@ const opened: AppServerTransport[] = [];
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "ao411-init-"));
-  await writeFile(join(home, "config.toml"), "[features]\nplugins = false\n");
+  await writeFile(join(home, "config.toml"), `[features]
+plugins = false
+[analytics]
+enabled = false
+`);
   state = join(home, "state_5.sqlite");
   mkdirSync(state);
   vi.stubEnv("CODEX_HOME", home);

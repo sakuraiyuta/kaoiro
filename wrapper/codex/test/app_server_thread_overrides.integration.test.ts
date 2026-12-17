@@ -319,9 +319,7 @@ it.each([
   { home: "asking", name: "gpt-5.6-sol", route: "v2", withdrawn: V2_WITHDRAWN },
   { home: "asking", name: "gpt-5.6-luna", route: "v2", withdrawn: V2_WITHDRAWN },
   { home: "asking", name: "gpt-5.5", route: "v2", withdrawn: null },
-  ...(loopbackOnly ? [{
-    home: "legacy-off", name: "gpt-5.5", route: "namespace", withdrawn: null,
-  }] as const : []),
+  { home: "legacy-off", name: "gpt-5.5", route: "namespace", withdrawn: null },
 ] as const)("checks sub-agent override for $name with $home settings",
   async ({ home, name, route, withdrawn }) => {
     const calls = new Map<string, object[]>();
