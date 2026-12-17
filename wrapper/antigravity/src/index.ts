@@ -1,3 +1,9 @@
+export {
+  ANTIGRAVITY_API_KEY_PROBE_DUMMY,
+  ANTIGRAVITY_API_KEY_PROBE_SETTINGS,
+  readAntigravityApiKey,
+} from "./api_key.js";
+export type { AntigravityApiKeyReadResult } from "./api_key.js";
 export { ANTIGRAVITY_ENGINE, antigravityCatalogSnapshot, catalogFromAgyModels, parseAgyModelsOutput } from "./catalog.js";
 export { AntigravityHost, initialStatusExt } from "./host.js";
 export {
