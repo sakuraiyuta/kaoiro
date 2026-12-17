@@ -97,6 +97,43 @@ describe("runGrokCli composition", () => {
     await work;
     await probe;
   });
+  it("gives the ACP process the Claude compat variables of its own environment", async () => {
+    const root = mkdtempSync(join(tmpdir(), "kaoiro-grok-compat-"));
+    const eventsPath = join(root, "events.jsonl");
+    const compat = {
+      GROK_CLAUDE_HOOKS_ENABLED: "false",
+      GROK_CLAUDE_SKILLS_ENABLED: "true",
+      GROK_CLAUDE_RULES_ENABLED: "0",
+      GROK_CLAUDE_AGENTS_ENABLED: "1",
+      GROK_CLAUDE_MCPS_ENABLED: "",
+    };
+    for (const [key, value] of Object.entries(compat)) vi.stubEnv(key, value);
+    vi.stubEnv("KAOIRO_TEST_GROK_EVENTS", eventsPath);
+    let probe!: Promise<void>;
+    try {
+      await runGrokCli({
+        parseCliArgs: () => ({ configPath: "fixture" }),
+        loadConfig: () => ({ ...config }),
+        loadWrapperBuildInfo: () => buildInfo,
+        createHost: options => new GrokHost({ ...options,
+          executable: fileURLToPath(new URL("./fixtures/grok.mjs", import.meta.url)) }),
+        createServerLink: (_url, _id, callbacks) => recordingLink(callbacks, [], [], []),
+        onHostCreated: host => {
+          probe = vi.waitFor(() => expect(host.state).toBe("waiting_input"), { timeout: 5000 })
+            .finally(() => host.close());
+          void probe.catch(() => {});
+        },
+      });
+      await probe;
+      // The fixture records "spawn" only as the ACP process, not for inspect.
+      const spawned = readFileSync(eventsPath, "utf8").trim().split("\n")
+        .map(line => JSON.parse(line)).filter(row => row.event === "spawn");
+      expect(spawned.map(row => row.claudeCompat)).toEqual([compat]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("resumes the session named by --resume with the relayed snapshot", async () => {
     let seen: { resumeSessionId?: string; resumeSnapshot?: unknown } | undefined;
     const snapshot = { model: "grok-4.6", model_source: "launch" as const };

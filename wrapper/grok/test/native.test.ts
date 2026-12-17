@@ -57,6 +57,10 @@ it.skipIf(!live)(
       tools: ["list_agents", "send_to_agent"],
     };
     const decisions: PermissionDecisionRecord[] = [];
+    // This case covers hooks enabled by the configuration file, so it must not
+    // depend on compat variables of whoever runs it.
+    const base = Object.fromEntries(Object.entries(process.env)
+      .filter(([key]) => !/^GROK_CLAUDE_.*_ENABLED$/.test(key)));
     let callbacks!: ServerLinkOptions;
     let probe!: Promise<void>;
     let sessionId: string | undefined;
@@ -123,7 +127,7 @@ it.skipIf(!live)(
           new GrokHost({
             ...options,
             executable: liveExecutable,
-            env: liveEnv(rule),
+            env: liveEnv(rule, base),
             toolDescriptors: (options.toolDescriptors ?? []).map((d) => ({
               ...d,
               handler: async (input, context) => {
@@ -144,7 +148,7 @@ it.skipIf(!live)(
                 timeout: 40_000,
               });
               const ext = host.statusExtSnapshot();
-              const env = childEnvironment(process.env, "workspace");
+              const env = childEnvironment(base, "workspace");
               const raw = JSON.parse(
                 execFileSync(
                   "grok",
@@ -167,11 +171,6 @@ it.skipIf(!live)(
                 inspect: "ok",
                 claude_hooks: { enabled: true, source: "config" },
               });
-              expect(
-                Object.keys(env).some((key) =>
-                  /^GROK_CLAUDE_.*_ENABLED$/.test(key),
-                ),
-              ).toBe(false);
               await host.send(
                 "Run exactly printf KAOIRO_HOOK_PROBE with run_terminal_command, once. " +
                   "Then call kaoiro list_agents with empty arguments. " +
@@ -233,7 +232,7 @@ it.skipIf(!live)(
                 );
               } catch (error) {
                 const directory =
-                  sessionId && sessionDirectory(dir, sessionId, liveEnv(rule));
+                  sessionId && sessionDirectory(dir, sessionId, liveEnv(rule, base));
                 let updates: string | undefined;
                 try {
                   updates = directory
@@ -335,7 +334,7 @@ it.skipIf(!live)(
 );
 
 it.skipIf(!live)(
-  "native default constructor strips a conflicting parent hooks env at spawn",
+  "native default constructor passes the parent hooks env to grok",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "kaoiro-grok-native-env-"));
     const previous = process.env.GROK_CLAUDE_HOOKS_ENABLED;
@@ -355,7 +354,7 @@ it.skipIf(!live)(
       });
       expect(host.statusExtSnapshot().permission_policy).toMatchObject({
         inspect: "ok",
-        claude_hooks: { enabled: true, source: "config" },
+        claude_hooks: { enabled: false, source: "env" },
       });
     } finally {
       host.close();

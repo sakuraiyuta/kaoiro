@@ -50,7 +50,8 @@ const record = (event, extra = {}) => {
     appendFileSync(process.env.KAOIRO_TEST_GROK_EVENTS, JSON.stringify({ event, pid: process.pid,
       profile: process.env.GROK_SANDBOX, ...extra }) + "\n");
 };
-record("spawn");
+record("spawn", { claudeCompat: Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => /^GROK_CLAUDE_.*_ENABLED$/.test(key))) });
 if (process.env.KAOIRO_TEST_GROK_IGNORE_TERM === "1") {
   setInterval(() => {}, 1000);
   const child = spawn(process.execPath, [

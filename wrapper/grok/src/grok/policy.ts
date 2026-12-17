@@ -75,11 +75,7 @@ export function childEnvironment(
   inherited: NodeJS.ProcessEnv,
   profile: SandboxProfile,
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...withAgentMarker(inherited), GROK_SANDBOX: profile };
-  for (const key of Object.keys(env)) {
-    if (/^GROK_CLAUDE_.*_ENABLED$/.test(key)) delete env[key];
-  }
-  return env;
+  return { ...withAgentMarker(inherited), GROK_SANDBOX: profile };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
