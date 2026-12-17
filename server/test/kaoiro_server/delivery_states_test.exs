@@ -2156,8 +2156,12 @@ defmodule KaoiroServer.DeliveryStatesTest do
       [loss] = DeliveryStates.pending_losses(name)
 
       DeliveryStates.bind("recipient", @digest_new, name)
-      assert %{excluded: excluded} = DeliveryStates.digest_plan(name)
-      assert MapSet.member?(excluded, loss.id)
+
+      # One call decides both lists, so a digest row can never be ordinary.
+      assert %{ordinary: ordinary, recipients: ["recipient"]} =
+               DeliveryStates.delivery_plan(name)
+
+      refute Enum.any?(ordinary, &(&1.id == loss.id))
       assert :none = DeliveryStates.issue_digest("recipient", name)
       assert [_] = DeliveryStates.pending_losses(name)
 
@@ -2185,8 +2189,8 @@ defmodule KaoiroServer.DeliveryStatesTest do
       oversized = String.duplicate("c", 6200)
       lose_on_old_generation(name, "recipient-big", [notice("disconnected", "peer", oversized)])
 
-      assert %{excluded: excluded, recipients: []} = DeliveryStates.digest_plan(name)
-      assert MapSet.size(excluded) == 0
+      assert %{ordinary: ordinary, recipients: []} = DeliveryStates.delivery_plan(name)
+      assert length(ordinary) == 2
       assert :none = DeliveryStates.issue_digest("recipient-big", name)
       assert length(DeliveryStates.pending_losses(name)) == 2
     end

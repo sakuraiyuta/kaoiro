@@ -110,11 +110,12 @@ defmodule KaoiroServer.DeliveryStates do
     do: GenServer.call(server, {:complete_loss, loss_id, revision})
 
   @doc """
-  The lost rows the digest path owns (`excluded`: their ids, which the
-  ordinary delivery must skip) and the recipients that have them, oldest
-  first (`recipients`). Issue 1725.
+  One read for a dispatcher tick (issue 1725): `ordinary` are the pending
+  losses the ordinary delivery owns, and `recipients` are the recipients that
+  have digest rows, oldest first. Both come from one call, so a loss that
+  arrives between two calls cannot be delivered ordinarily as a digest row.
   """
-  def digest_plan(server \\ __MODULE__), do: GenServer.call(server, :digest_plan)
+  def delivery_plan(server \\ __MODULE__), do: GenServer.call(server, :delivery_plan)
 
   @doc """
   Issues one digest page to a resynced recipient and removes the loss rows it
@@ -740,7 +741,7 @@ defmodule KaoiroServer.DeliveryStates do
     end
   end
 
-  def handle_call(:digest_plan, _from, state), do: {:reply, digest_plan_of(state), state}
+  def handle_call(:delivery_plan, _from, state), do: {:reply, delivery_plan_of(state), state}
 
   def handle_call({:issue_digest, agent_id}, _from, state) do
     case digest_page(state, agent_id) do
@@ -1074,24 +1075,27 @@ defmodule KaoiroServer.DeliveryStates do
   defp uncommitted_loss?(_loss, _entries), do: false
 
   # Digest notices (issue 1725). `digest_candidate?/2` is the one rule for the
-  # lost rows the digest path owns. digest_plan/0 uses it to exclude them from
-  # the ordinary delivery and issue_digest/2 uses it to select them, so the
-  # two cannot drift apart.
+  # lost rows the digest path owns. delivery_plan/1 uses it to split the
+  # ordinary delivery from the digest rows, and issue_digest/2 uses it to select
+  # them, so the two cannot drift apart.
   @digest_frame_bytes 6144
   @digest_max_rows 50
   @digest_max_items 50
   @digest_kinds ~w(disconnected reconnected reconnecting)
 
-  defp digest_plan_of(state) do
-    rows =
+  defp delivery_plan_of(state) do
+    {digest_rows, ordinary} =
       state.losses
       |> Map.values()
-      |> Enum.filter(&digest_candidate?(state.entries[&1.recipient], &1))
-      |> Enum.sort_by(& &1.seq)
+      |> Enum.split_with(&digest_candidate?(state.entries[&1.recipient], &1))
 
     %{
-      excluded: MapSet.new(rows, & &1.id),
-      recipients: rows |> Enum.uniq_by(& &1.recipient) |> Enum.map(& &1.recipient)
+      ordinary: ordinary,
+      recipients:
+        digest_rows
+        |> Enum.sort_by(& &1.seq)
+        |> Enum.uniq_by(& &1.recipient)
+        |> Enum.map(& &1.recipient)
     }
   end
 
@@ -1160,7 +1164,7 @@ defmodule KaoiroServer.DeliveryStates do
     case descriptor[:items] do
       items when is_list(items) ->
         {readable, unreadable} = Enum.split_with(items, &readable_item?/1)
-        {Enum.map(readable, &normalize_item/1), own + length(unreadable)}
+        {readable, own + length(unreadable)}
 
       _ ->
         {[], own + 1}
@@ -1175,14 +1179,6 @@ defmodule KaoiroServer.DeliveryStates do
   defp readable_item?(item) do
     is_map(item) and is_binary(Map.get(item, "kind")) and
       is_binary(Map.get(item, "conversation_id"))
-  end
-
-  defp normalize_item(item) do
-    %{
-      "kind" => item["kind"],
-      "subject" => text_or_nil(item["subject"]),
-      "conversation_id" => item["conversation_id"]
-    }
   end
 
   # No peer name is completed from elsewhere: a missing subject stays nil.

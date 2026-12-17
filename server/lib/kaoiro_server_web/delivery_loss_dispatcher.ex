@@ -56,10 +56,9 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   end
 
   defp deliver_pending do
-    plan = DeliveryStates.digest_plan()
+    plan = DeliveryStates.delivery_plan()
 
-    DeliveryStates.pending_losses()
-    |> Enum.reject(&MapSet.member?(plan.excluded, &1.id))
+    plan.ordinary
     |> Enum.filter(fn loss ->
       recipient = if loss.descriptor[:synthetic], do: loss.recipient, else: loss.descriptor.sender
       AgentStates.connected?(recipient)
