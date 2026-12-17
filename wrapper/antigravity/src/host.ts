@@ -52,6 +52,11 @@ import type {
   SessionCapabilitiesExt,
   WrapperPermissionLifecycleMessage,
 } from "@kaoiro/protocol";
+import {
+  ANTIGRAVITY_API_KEY_PROBE_DUMMY,
+  ANTIGRAVITY_API_KEY_PROBE_SETTINGS,
+  readAntigravityApiKey,
+} from "./api_key.js";
 import { activityProjection, callIdentity, classifyUpdate, toolName, type CallIdentity } from "./acp_events.js";
 import { antigravityCatalogSnapshot, parseAgyModelsOutput } from "./catalog.js";
 import { DEFAULT_AGY_PROBE_TIMEOUT_MS, resolveAgyExecutable, type AgyExecutableResolution } from "./cli-path.js";
@@ -303,8 +308,8 @@ export interface AntigravityHostOptions {
   signalTarget?: SignalTargetOperation;
   toolHostListen?: (descriptors: ToolDescriptor[], options: ToolHostOptions) => Promise<ToolHost>;
   gateServerListen?: (options: HookGateServerOptions) => Promise<HookGateServer>;
-  probeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
-  modelsProbeSpawn?: (command: string, args: string[], options: { cwd: string }) => GateProbe;
+  probeSpawn?: (command: string, args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }) => GateProbe;
+  modelsProbeSpawn?: (command: string, args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }) => GateProbe;
   /** Test-only seam for the `agy usage --json` child. */
   usageSpawn?: UsageSpawn;
   gateProbeTimeoutMs?: number;
@@ -892,6 +897,7 @@ export class AntigravityHost implements EngineAdapter {
         return session.configOptions;
       },
       initialize: () => owned(() => session.initialize()),
+      authenticate: (methodId, meta) => owned(() => session.authenticate(methodId, meta)),
       newSession: (cwd, mcpServers, meta) => owned(() => session.newSession(cwd, mcpServers, meta)),
       resume: (sessionId, cwd, mcpServers) => owned(() => session.resume(sessionId, cwd, mcpServers)),
       setConfigOption: (configId, value) => owned(() => session.setConfigOption(configId, value)),
@@ -927,6 +933,15 @@ export class AntigravityHost implements EngineAdapter {
     });
     if (!this.#agyExecutable.ok) throw new StartFailure(`antigravity_cli_unavailable:${this.#agyExecutable.reason}`);
     const executable = this.#agyExecutable.path;
+    let geminiApiKey: string | undefined;
+    if (this.#config.antigravity_api_key_file !== undefined) {
+      const keyRead = readAntigravityApiKey(this.#config.antigravity_api_key_file);
+      if (!keyRead.ok) {
+        this.#systemLog(`antigravity: failed to read API key file (${keyRead.reason})`);
+        throw new StartFailure(AUTH_REQUIRED);
+      }
+      geminiApiKey = keyRead.apiKey;
+    }
     this.#checkMcpConfig();
     const mapping = active.mapping!;
     let customization!: CustomizationDir;
@@ -964,6 +979,7 @@ export class AntigravityHost implements EngineAdapter {
         mcpServers: [toolHost.mcpServer()],
         resumeSessionId: requested,
         systemPromptAppend: this.#options.appendSystemPrompt,
+        ...(geminiApiKey === undefined ? {} : { geminiApiKey }),
       }, session);
     }, {
       publish: (attached) => {
@@ -1871,7 +1887,11 @@ export class AntigravityHost implements EngineAdapter {
   // --- hook list (design 4.3 item 1) ---------------------------------------
 
   #hookList(active: Active, executable: string, customization: CustomizationDir): Promise<{ ok: true } | { ok: false; reason: string }> {
-    const args = ["-p", "/hooks", "--add-dir", this.#options.cwd, "--add-dir", customization.path, "--output-format", "json"];
+    const baseArgs = ["-p", "/hooks", "--add-dir", this.#options.cwd, "--add-dir", customization.path, "--output-format", "json"];
+    const args = this.#config.antigravity_api_key_file !== undefined
+      ? ["--settings", ANTIGRAVITY_API_KEY_PROBE_SETTINGS, ...baseArgs]
+      : baseArgs;
+    const probeEnv = this.#probeChildEnv();
     return new Promise((resolve) => {
       let settled = false;
       let child: GateProbe | null = null;
@@ -1891,8 +1911,8 @@ export class AntigravityHost implements EngineAdapter {
       }, this.#probeTimeoutMs);
       active.probe = { stop: () => { terminate(); settle({ ok: false, reason: "stopped" }); } };
       try {
-        child = this.#options.probeSpawn?.(executable, args, { cwd: this.#options.cwd })
-          ?? (spawn(executable, args, { cwd: this.#options.cwd, env: this.#safeChildEnv(), stdio: ["ignore", "pipe", "pipe"] }) as unknown as GateProbe);
+        child = this.#options.probeSpawn?.(executable, args, { cwd: this.#options.cwd, env: probeEnv })
+          ?? (spawn(executable, args, { cwd: this.#options.cwd, env: probeEnv, stdio: ["ignore", "pipe", "pipe"] }) as unknown as GateProbe);
       } catch (error) {
         settle({ ok: false, reason: `spawn_failure:${boundErrorDetail(error instanceof Error ? error.message : String(error))}` });
         return;
@@ -1939,12 +1959,16 @@ export class AntigravityHost implements EngineAdapter {
   #defaultProbeModels(): Promise<EngineModelInfo[] | null> {
     if (!this.#agyExecutable.ok) return Promise.resolve(null);
     const executable = this.#agyExecutable.path;
+    const args = this.#config.antigravity_api_key_file !== undefined
+      ? ["--settings", ANTIGRAVITY_API_KEY_PROBE_SETTINGS, "models"]
+      : ["models"];
+    const probeEnv = this.#probeChildEnv();
     return new Promise((resolve) => {
       let output = "";
       let child: GateProbe;
       try {
-        child = this.#options.modelsProbeSpawn?.(executable, ["models"], { cwd: this.#options.cwd })
-          ?? (spawn(executable, ["models"], { cwd: this.#options.cwd, env: this.#safeChildEnv(), stdio: ["ignore", "pipe", "pipe"] }) as unknown as GateProbe);
+        child = this.#options.modelsProbeSpawn?.(executable, args, { cwd: this.#options.cwd, env: probeEnv })
+          ?? (spawn(executable, args, { cwd: this.#options.cwd, env: probeEnv, stdio: ["ignore", "pipe", "pipe"] }) as unknown as GateProbe);
       } catch {
         resolve(null);
         return;
@@ -2097,6 +2121,14 @@ export class AntigravityHost implements EngineAdapter {
   #safeChildEnv(): NodeJS.ProcessEnv {
     const environment = withAgentMarker(process.env);
     delete environment.CODEX_HOME;
+    return environment;
+  }
+
+  #probeChildEnv(): NodeJS.ProcessEnv {
+    const environment = this.#safeChildEnv();
+    if (this.#config.antigravity_api_key_file !== undefined) {
+      environment.GEMINI_API_KEY = ANTIGRAVITY_API_KEY_PROBE_DUMMY;
+    }
     return environment;
   }
 

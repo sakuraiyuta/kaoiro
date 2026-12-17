@@ -514,6 +514,19 @@ export function parseConfig(
     }
     config.antigravity_cli_path = raw.antigravity_cli_path;
   }
+  if (raw.antigravity_api_key_file !== undefined) {
+    if (
+      typeof raw.antigravity_api_key_file !== "string" ||
+      raw.antigravity_api_key_file.trim() === "" ||
+      raw.antigravity_api_key_file.includes("\0") ||
+      !isAbsolute(raw.antigravity_api_key_file)
+    ) {
+      throw new ConfigError(
+        "antigravity_api_key_file must be a non-empty absolute path without NUL",
+      );
+    }
+    config.antigravity_api_key_file = raw.antigravity_api_key_file;
+  }
   if (raw.antigravity_probe_timeout_ms !== undefined) {
     if (
       typeof raw.antigravity_probe_timeout_ms !== "number" ||
