@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 related: [extensions, protocol, deployment]
 ---
 
@@ -109,6 +109,18 @@ and the engine page.
 | [Grok Build](../reference/engines/grok-acp.md) | Bundled | Peer tools; cold resume and session picker; launch sandbox, runtime switch on Linux; weekly allowance; context when Grok lists its options; subagent tasks | Receiving `early` or `yield`; live catalog refresh | Subagent failure status; workflow and scheduler children |
 | [Muse](../reference/engines/muse-acp.md) | Bundled | Peer tools; cold resume when advertised, and enumeration; weekly allowance; context | In-flight delivery; engine-neutral permission axes and switches (fixed native approval mode); subagent tasks; live catalog refresh | Real-provider tool calls under workspace trust; approval enforcement during tool execution; MCP after cold resume |
 | [OpenCode](../reference/engines/opencode-acp.md) | External | `send_to_agent`, `list_agents`, and `whoami` only; native per-tool approval through the permission dialog; subagent tasks | What an external engine cannot declare (resume, enumeration, catalog refresh, permission axes, in-flight delivery); rate limits and context | Child titles and grandchildren ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |
+
+### Problems that belong to the engine
+
+Do not switch off, refuse or override an engine's feature because of a defect
+or a risk that the engine also has without kaoiro. Document it on the engine's
+reference page and warn the user where they set it up.
+[ADR-0086](../adr/0086-engine-responsibility-boundary.md) defines the one
+exception. In the design, state for each problem:
+
+- whether it occurs without kaoiro, and how that was measured;
+- for an exception, the required operation it prevents or impairs, why a
+  warning is not enough, and what would let kaoiro remove the change.
 
 ### Proposing an engine or an optional capability
 

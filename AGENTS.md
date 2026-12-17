@@ -17,7 +17,7 @@ check [docs/operations/high-risk-change-release.md](docs/operations/high-risk-ch
 to determine whether the change is high risk. When preparing a production
 release, write its note under [docs/release/](docs/release/README.md).
 
-Keep these six points in mind even before opening the source of truth.
+Keep these seven points in mind even before opening the source of truth.
 
 1. If you find a discrepancy that changes the task's actual scope, send a
    query to the dispatch source **before implementation**, not together
@@ -34,6 +34,11 @@ Keep these six points in mind even before opening the source of truth.
    and comments, docs, and code comments. Conversations and inter-agent
    messages stay in the session language. See Language in CLAUDE.md for
    details.
+7. Do not force a change of an engine's behaviour or restrict its features to
+   work around a problem the engine already has. Document it and warn the user
+   instead. The only exception is when the problem prevents or impairs an
+   operation that kaoiro as a whole requires
+   ([ADR-0086](docs/adr/0086-engine-responsibility-boundary.md), F3).
 
 For the rule requiring issue numbers in documents to link to their GitHub
 issues, follow [Documentation writing rules](docs/contributing/documentation.md#writing-rules).

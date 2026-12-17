@@ -100,6 +100,15 @@ RUN mkdir config
 COPY server/config/config.exs server/config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
+# issue 1691: the notices stage reads the builder's OTP and Elixir versions
+# (pins in scripts/notices/pins.json). The Windows-only inotify binary of
+# file_system is not used on Linux, so it stays out of the release.
+RUN printf 'otp %s\nelixir %s\n' \
+      "$(cat /usr/local/lib/erlang/releases/*/OTP_VERSION)" \
+      "$(elixir --short-version)" > /app/toolchain-versions.txt \
+  && rm -f deps/file_system/priv/inotifywait.exe \
+           _build/${MIX_ENV}/lib/file_system/priv/inotifywait.exe
+
 # priv carries the bundled persona pack (ADR-0008) and favicon/robots;
 # the dashboard build from the dashboard stage is layered on top (the
 # standard assets.deploy flow is replaced by the node stage above).
@@ -116,6 +125,19 @@ COPY server/config/runtime.exs config/
 
 COPY server/rel rel
 RUN mix release
+
+# Third-party notices of the image (issue 1691). The dashboard stage's installed
+# dependencies and the builder's Hex deps are read; the file is copied into the
+# final image below.
+FROM dashboard AS notices
+COPY scripts/collect-notices.mjs /app/scripts/collect-notices.mjs
+COPY scripts/notices /app/scripts/notices
+COPY --from=builder /app/deps /app/notice-input/deps
+COPY --from=builder /app/toolchain-versions.txt /app/notice-input/toolchain-versions.txt
+RUN mkdir -p /out && node /app/scripts/collect-notices.mjs server \
+      --dashboard /app/dashboard --hex /app/notice-input/deps \
+      --toolchain /app/notice-input/toolchain-versions.txt \
+      --out /out/THIRD-PARTY-NOTICES.txt
 
 # start a new build stage so that the final image will only contain
 # the compiled release and other runtime necessities
@@ -206,6 +228,7 @@ ENV MIX_ENV="prod"
 
 # Only copy the final release from the build stage
 COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/kaoiro_server ./
+COPY --from=notices --chown=root:root /out/THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOTICES.txt
 
 USER nobody
 

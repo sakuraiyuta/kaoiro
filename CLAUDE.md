@@ -4,6 +4,24 @@
 
 kaoiro — a system that visualizes the state of multiple CLI AI agents as characters.
 
+## Responsibility boundary with the engines
+
+In principle, kaoiro provides the foundation and functions that agents on
+different engines need to work together.
+
+- For a problem that an engine (CLI or SDK) already has without kaoiro, the
+  response is limited to documentation and a warning to the user. Do not force
+  a change of the engine's behaviour or restrict its features.
+- The only exception is a problem that prevents or impairs an operation that
+  kaoiro as a whole requires. It needs a measurement and the operator's
+  approval.
+- A problem that kaoiro causes is fixed in kaoiro.
+
+This applies to design, implementation, review and docs.
+[ADR-0086](docs/adr/0086-engine-responsibility-boundary.md) is the source of
+truth: how to tell the two apart, the required operations, and what does not
+count as a restriction.
+
 ## Stack
 
 - Wrapper: TypeScript packages per engine. Claude Code uses the Claude Agent

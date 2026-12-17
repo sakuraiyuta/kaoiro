@@ -209,6 +209,16 @@ cp "$stage/input/README.md" "$stage/input/runner.config.example.json" "$tree/"
 cp "$build_info" "$tree/dist/"
 printf '%s\n' "$version_string" >"$tree/VERSION"
 node scripts/write-codex-native.mjs "$stage/input" "$target" "$tree"
+# Licence texts of the third-party code in this archive (issue 1691). They
+# must exist before build-release-bundle.mjs writes MANIFEST.json, which
+# hashes every file in the tree.
+node scripts/collect-notices.mjs runner --target "$target" \
+  --workspace "$root" --stage "$stage/input" \
+  --out "$tree/THIRD-PARTY-NOTICES.txt"
+[[ -s "$tree/THIRD-PARTY-NOTICES.txt" ]] || {
+  echo "build-runner-tarball: THIRD-PARTY-NOTICES.txt is missing or empty" >&2
+  exit 70 # EX_SOFTWARE
+}
 node runner/scripts/build-release-bundle.mjs "$stage/input" "$tree" "$target"
 
 # The workspace injection is restored before the final source check.

@@ -1,0 +1,486 @@
+{
+  "schema": 1,
+  "sharpLibvips": {
+    "version": "1.3.1",
+    "tag": "v1.3.1",
+    "commit": "2ed6d874c1b26d614a85c832738e5bcb9417bc8c",
+    "variantsSource": "runner/deploy/verify-release.mjs nativeImagePackages"
+  },
+  "toolchain": {
+    "otp": {
+      "version": "29.0.2",
+      "texts": [
+        "erlang-otp-29.0.2-LICENSE"
+      ],
+      "source": "https://raw.githubusercontent.com/erlang/otp/OTP-29.0.2/LICENSE.txt",
+      "note": "builder OTP_VERSION must equal version; upstream erts/vsn.mk at OTP-29.0.2 gives erts 17.0.2 (checked when the pin was made)"
+    },
+    "elixir": {
+      "version": "1.20.1",
+      "texts": [
+        "apache-2.0"
+      ],
+      "source": "https://raw.githubusercontent.com/elixir-lang/elixir/v1.20.1/LICENSE"
+    }
+  },
+  "fallback": {
+    "tr46@0.0.3": {
+      "licence": "MIT",
+      "texts": [
+        "mit-tr46"
+      ],
+      "note": "No text for this exact version is published by the distributor; the text follows the package declared licence (MIT) and author (Sebastian Mayr)."
+    },
+    "nimble_pool@1.1.0": {
+      "licence": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ],
+      "note": "No text for this exact version is published by the distributor; the text follows the package declared licence (Apache-2.0) and owner (dashbit)."
+    },
+    "file_system@1.1.1": {
+      "licence": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ],
+      "note": "The Hex tarball has no licence file; the text is the Apache-2.0 LICENSE at the upstream tag v1.1.1."
+    }
+  },
+  "libraries": [
+    {
+      "name": "aom",
+      "versionKey": "AOM",
+      "version": "3.14.1",
+      "readmeLicence": "BSD 2-Clause + AOM Patent 1.0",
+      "texts": [
+        "libvips-aom-LICENSE"
+      ]
+    },
+    {
+      "name": "cairo",
+      "versionKey": "CAIRO",
+      "version": "1.18.4",
+      "readmeLicence": "Mozilla Public License 2.0 (README); upstream COPYING: LGPL-2.1 or MPL-1.1",
+      "texts": [
+        "libcairo-COPYING-LGPL-2.1",
+        "libcairo-COPYING-MPL-1.1"
+      ]
+    },
+    {
+      "name": "cgif",
+      "versionKey": "CGIF",
+      "version": "0.5.3",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libcgif-LICENSE"
+      ]
+    },
+    {
+      "name": "expat",
+      "versionKey": "EXPAT",
+      "version": "2.8.1",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libexpat-COPYING"
+      ]
+    },
+    {
+      "name": "fontconfig",
+      "versionKey": "FONTCONFIG",
+      "version": "2.18.1",
+      "readmeLicence": "fontconfig License (BSD-like)",
+      "texts": [
+        "libfontconfig-COPYING"
+      ]
+    },
+    {
+      "name": "freetype",
+      "versionKey": "FREETYPE",
+      "version": "2.14.3",
+      "readmeLicence": "freetype License (BSD-like)",
+      "texts": [
+        "libfreetype-FTL.TXT"
+      ]
+    },
+    {
+      "name": "fribidi",
+      "versionKey": "FRIBIDI",
+      "version": "1.0.16",
+      "readmeLicence": "LGPLv3 (README); upstream COPYING: LGPL-2.1",
+      "texts": [
+        "libfribidi-COPYING"
+      ]
+    },
+    {
+      "name": "glib",
+      "versionKey": "GLIB",
+      "version": "2.89.0",
+      "readmeLicence": "LGPLv3 (README); upstream LICENSES/: LGPL-2.1-or-later",
+      "texts": [
+        "libglib-LGPL-2.1-or-later"
+      ]
+    },
+    {
+      "name": "harfbuzz",
+      "versionKey": "HARFBUZZ",
+      "version": "14.2.1",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libharfbuzz-COPYING"
+      ]
+    },
+    {
+      "name": "highway",
+      "versionKey": "HIGHWAY",
+      "version": "1.4.0",
+      "readmeLicence": "BSD 3-Clause (README); upstream LICENSE: Apache-2.0 text",
+      "texts": [
+        "libhighway-LICENSE"
+      ]
+    },
+    {
+      "name": "lcms",
+      "versionKey": "LCMS",
+      "version": "2.19.1",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "liblcms-LICENSE"
+      ]
+    },
+    {
+      "name": "libarchive",
+      "versionKey": "ARCHIVE",
+      "version": "3.8.7",
+      "readmeLicence": "BSD 2-Clause",
+      "texts": [
+        "libarchive-COPYING"
+      ]
+    },
+    {
+      "name": "libexif",
+      "versionKey": "EXIF",
+      "version": "0.6.26",
+      "readmeLicence": "LGPLv3 (README); upstream COPYING: LGPL-2.1",
+      "texts": [
+        "libexif-COPYING"
+      ]
+    },
+    {
+      "name": "libffi",
+      "versionKey": "FFI",
+      "version": "3.5.2",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libffi-LICENSE"
+      ]
+    },
+    {
+      "name": "libheif",
+      "versionKey": "HEIF",
+      "version": "1.23.0",
+      "readmeLicence": "LGPLv3",
+      "texts": [
+        "libheif-COPYING",
+        "gpl-3.0"
+      ]
+    },
+    {
+      "name": "libimagequant",
+      "versionKey": "IMAGEQUANT",
+      "version": "2.4.1",
+      "readmeLicence": "BSD 2-Clause",
+      "texts": [
+        "libimagequant-COPYRIGHT"
+      ]
+    },
+    {
+      "name": "libnsgif",
+      "versionKey": "(no key; vendored in the libvips tree at v8.18.3)",
+      "version": "8.18.3",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libnsgif-COPYING"
+      ]
+    },
+    {
+      "name": "libpng",
+      "versionKey": "PNG",
+      "version": "1.6.58",
+      "readmeLicence": "libpng License",
+      "texts": [
+        "libpng-LICENSE"
+      ]
+    },
+    {
+      "name": "librsvg",
+      "versionKey": "RSVG",
+      "version": "2.62.3",
+      "readmeLicence": "LGPLv3 (README); upstream COPYING.LIB: LGPL-2.1",
+      "texts": [
+        "librsvg-COPYING.LIB"
+      ]
+    },
+    {
+      "name": "libtiff",
+      "versionKey": "TIFF",
+      "version": "627f9f5",
+      "readmeLicence": "libtiff License (BSD-like)",
+      "texts": [
+        "libtiff-LICENSE.md"
+      ]
+    },
+    {
+      "name": "libultrahdr",
+      "versionKey": "UHDR",
+      "version": "1acdbed",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libultrahdr-LICENSE"
+      ]
+    },
+    {
+      "name": "libvips",
+      "versionKey": "VIPS",
+      "version": "8.18.3",
+      "readmeLicence": "LGPLv3 (README); upstream LICENSE: LGPL-2.1",
+      "texts": [
+        "libvips-LICENSE"
+      ]
+    },
+    {
+      "name": "libwebp",
+      "versionKey": "WEBP",
+      "version": "1.6.0",
+      "readmeLicence": "New BSD License",
+      "texts": [
+        "libwebp-COPYING"
+      ]
+    },
+    {
+      "name": "libxml2",
+      "versionKey": "XML2",
+      "version": "2.15.3",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libxml2-Copyright"
+      ]
+    },
+    {
+      "name": "mozjpeg",
+      "versionKey": "MOZJPEG",
+      "version": "0826579",
+      "readmeLicence": "zlib License, IJG License, BSD 3-Clause",
+      "texts": [
+        "libmozjpeg-LICENSE.md"
+      ]
+    },
+    {
+      "name": "pango",
+      "versionKey": "PANGO",
+      "version": "1.57.1",
+      "readmeLicence": "LGPLv3 (README); upstream COPYING: LGPL-2.0",
+      "texts": [
+        "libpango-COPYING"
+      ]
+    },
+    {
+      "name": "pixman",
+      "versionKey": "PIXMAN",
+      "version": "0.46.4",
+      "readmeLicence": "MIT License",
+      "texts": [
+        "libpixman-COPYING"
+      ]
+    },
+    {
+      "name": "proxy-libintl",
+      "versionKey": "PROXY_LIBINTL",
+      "version": "0.5",
+      "readmeLicence": "LGPLv3 (README); upstream COPYING: LGPL-2.0",
+      "texts": [
+        "libproxy-libintl-COPYING"
+      ]
+    },
+    {
+      "name": "zlib-ng",
+      "versionKey": "ZLIB_NG",
+      "version": "2.3.3",
+      "readmeLicence": "zlib License",
+      "texts": [
+        "libzlib-ng-LICENSE.md"
+      ]
+    }
+  ],
+  "texts": {
+    "apache-2.0": {
+      "file": "texts/apache-2.0.txt",
+      "source": "https://raw.githubusercontent.com/elixir-lang/elixir/v1.20.1/LICENSE (identical to file_system v1.1.1 LICENSE and sha256 a6cba85b)",
+      "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+    },
+    "erlang-otp-29.0.2-LICENSE": {
+      "file": "texts/erlang-otp-29.0.2-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/erlang/otp/OTP-29.0.2/LICENSE.txt",
+      "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "mit-tr46": {
+      "file": "texts/mit-tr46.txt",
+      "source": "https://raw.githubusercontent.com/jsdom/tr46/master/LICENSE.md (no licence file exists in the published 0.0.3 tree)",
+      "sha256": "499d6d466d064e0460427967a344e2a32fcb86ea8c6cd1a285ec4f1fa03fba67"
+    },
+    "gpl-3.0": {
+      "file": "texts/gpl-3.0.txt",
+      "source": "https://www.gnu.org/licenses/gpl-3.0.txt",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "libvips-aom-LICENSE": {
+      "file": "texts/libvips-aom-LICENSE.txt",
+      "source": "https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1/LICENSE?format=TEXT (base64, decoded)",
+      "sha256": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2"
+    },
+    "libarchive-COPYING": {
+      "file": "texts/libarchive-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/libarchive/libarchive/v3.8.7/COPYING",
+      "sha256": "30e556b3959e3985d66efefec5eaac51d4995053caa1d3cffe6eb916f146f229"
+    },
+    "libcairo-COPYING-LGPL-2.1": {
+      "file": "texts/libcairo-COPYING-LGPL-2.1.txt",
+      "source": "https://gitlab.freedesktop.org/cairo/cairo/-/raw/1.18.4/COPYING-LGPL-2.1",
+      "sha256": "9e9e8608c4cdda51a78cc3a385f4ec9a2e4c96d5ecad74ac8bca5fca3e563b7d"
+    },
+    "libcairo-COPYING-MPL-1.1": {
+      "file": "texts/libcairo-COPYING-MPL-1.1.txt",
+      "source": "https://gitlab.freedesktop.org/cairo/cairo/-/raw/1.18.4/COPYING-MPL-1.1",
+      "sha256": "53692a2ed6c6a2c6ec9b32dd0b820dfae91e0a1fcdf625ca9ed0bdf8705fcc4f"
+    },
+    "libcgif-LICENSE": {
+      "file": "texts/libcgif-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/dloebl/cgif/v0.5.3/LICENSE",
+      "sha256": "7264dede477abab4ac3fe8236beb8153845c04ccd33b18f281085087e219fc6d"
+    },
+    "libexif-COPYING": {
+      "file": "texts/libexif-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/libexif/libexif/v0.6.26/COPYING",
+      "sha256": "36b6d3fa47916943fd5fec313c584784946047ec1337a78b440e5992cb595f89"
+    },
+    "libexpat-COPYING": {
+      "file": "texts/libexpat-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/libexpat/libexpat/R_2_8_1/expat/COPYING",
+      "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+    },
+    "libffi-LICENSE": {
+      "file": "texts/libffi-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libffi/libffi/v3.5.2/LICENSE",
+      "sha256": "d5699fa516968e3a1550e6c902b7441c78856f2603d61bedd0b0662a26655366"
+    },
+    "libfontconfig-COPYING": {
+      "file": "texts/libfontconfig-COPYING.txt",
+      "source": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/raw/2.18.1/COPYING",
+      "sha256": "51a51aa9823704fd90bccc616cdd17ebabb5b2b3e9cbde886ca02c7002288067"
+    },
+    "libfreetype-FTL.TXT": {
+      "file": "texts/libfreetype-FTL.TXT",
+      "source": "https://gitlab.freedesktop.org/freetype/freetype/-/raw/VER-2-14-3/docs/FTL.TXT",
+      "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f"
+    },
+    "libfribidi-COPYING": {
+      "file": "texts/libfribidi-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/fribidi/fribidi/v1.0.16/COPYING",
+      "sha256": "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b"
+    },
+    "libglib-LGPL-2.1-or-later": {
+      "file": "texts/libglib-LGPL-2.1-or-later.txt",
+      "source": "https://gitlab.gnome.org/GNOME/glib/-/raw/2.89.0/LICENSES/LGPL-2.1-or-later.txt",
+      "sha256": "fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb"
+    },
+    "libharfbuzz-COPYING": {
+      "file": "texts/libharfbuzz-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/14.2.1/COPYING",
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+    },
+    "libheif-COPYING": {
+      "file": "texts/libheif-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/strukturag/libheif/v1.23.0/COPYING",
+      "sha256": "fa81ce652315b013359d6e8e4744335f31a50c7c192907176d3632f78a3b4596"
+    },
+    "libhighway-LICENSE": {
+      "file": "texts/libhighway-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/google/highway/1.4.0/LICENSE",
+      "sha256": "e340270d4f64384569a91d546acb5b094d69ce47f0c015db77abb74dc6f815af"
+    },
+    "libimagequant-COPYRIGHT": {
+      "file": "texts/libimagequant-COPYRIGHT.txt",
+      "source": "https://raw.githubusercontent.com/lovell/libimagequant/v2.4.1/COPYRIGHT",
+      "sha256": "7391bfbcde4404cefb9849553362c3ab436f929f5cc1abb57071ec045590ee99"
+    },
+    "liblcms-LICENSE": {
+      "file": "texts/liblcms-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/mm2/Little-CMS/lcms2.19.1/LICENSE",
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    "libultrahdr-LICENSE": {
+      "file": "texts/libultrahdr-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/google/libultrahdr/1acdbed/LICENSE",
+      "sha256": "c9247b5cb07866938643cc238292434e6f2af8642e1fce10771c0e4cc7909316"
+    },
+    "libnsgif-COPYING": {
+      "file": "texts/libnsgif-COPYING.txt",
+      "source": "libvips v8.18.3 tree: libvips/foreign/libnsgif/COPYING (commit 3664cfc5)",
+      "sha256": "1469b759cf18e43c6e1b4ff892307d3962cbbb337ac497620d6690a219fad10c"
+    },
+    "libpng-LICENSE": {
+      "file": "texts/libpng-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/pnggroup/libpng/v1.6.58/LICENSE",
+      "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+    },
+    "librsvg-COPYING.LIB": {
+      "file": "texts/librsvg-COPYING.LIB.txt",
+      "source": "https://gitlab.gnome.org/GNOME/librsvg/-/raw/2.62.3/COPYING.LIB",
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    "libtiff-LICENSE.md": {
+      "file": "texts/libtiff-LICENSE.txt",
+      "source": "https://gitlab.com/libtiff/libtiff/-/raw/627f9f5/LICENSE.md",
+      "sha256": "0e27c2382d7b8147972bbb746e04059a1152c8d0fda9d03ef1399d1a433c4ade"
+    },
+    "libvips-LICENSE": {
+      "file": "texts/libvips-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libvips/libvips/v8.18.3/LICENSE",
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    "libwebp-COPYING": {
+      "file": "texts/libwebp-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/webmproject/libwebp/v1.6.0/COPYING",
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+    },
+    "libxml2-Copyright": {
+      "file": "texts/libxml2-Copyright.txt",
+      "source": "https://gitlab.gnome.org/GNOME/libxml2/-/raw/v2.15.3/Copyright",
+      "sha256": "5d4873884a890122a4b9b20ad56ac6f7da1d796a5bfcf04a427970ac96217626"
+    },
+    "libmozjpeg-LICENSE.md": {
+      "file": "texts/libmozjpeg-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/mozilla/mozjpeg/0826579/LICENSE.md",
+      "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430"
+    },
+    "libpango-COPYING": {
+      "file": "texts/libpango-COPYING.txt",
+      "source": "https://gitlab.gnome.org/GNOME/pango/-/raw/1.57.1/COPYING",
+      "sha256": "d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5"
+    },
+    "libpixman-COPYING": {
+      "file": "texts/libpixman-COPYING.txt",
+      "source": "https://gitlab.freedesktop.org/pixman/pixman/-/raw/pixman-0.46.4/COPYING",
+      "sha256": "fac9270f0987b96ff4533fca3548c633e02083cbba4a0172a3b149b2e4019793"
+    },
+    "libproxy-libintl-COPYING": {
+      "file": "texts/libproxy-libintl-COPYING.txt",
+      "source": "https://raw.githubusercontent.com/frida/proxy-libintl/0.5/COPYING",
+      "sha256": "d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5"
+    },
+    "libzlib-ng-LICENSE.md": {
+      "file": "texts/libzlib-ng-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/zlib-ng/zlib-ng/2.3.3/LICENSE.md",
+      "sha256": "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee"
+    }
+  }
+}
