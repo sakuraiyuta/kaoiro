@@ -936,6 +936,17 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           break;
         }
         if (text.startsWith("[Inter-agent message")) {
+          if (process.env.KAOIRO_TEST_GROK_HOLD_PEER === "1") {
+            // Stay open until session/cancel so a test can interrupt it.
+            update({
+              sessionUpdate: "tool_call",
+              toolCallId: "hold-peer",
+              title: "hold",
+              status: "in_progress",
+              kind: "execute",
+            });
+            break;
+          }
           if (process.env.KAOIRO_TEST_GROK_FAIL_PEER === "1") process.exit(9);
           const match = /conversation_id="([^"]+)"/.exec(text);
           await connecting;

@@ -150,7 +150,7 @@ export interface GrokHostOptions {
   onTurnEnd?: (turn: {
     turnToken: string;
     conversationIds: string[];
-    error?: { detail: string; reason?: string };
+    error?: { detail?: string; reason?: string };
     /** Present for a turn that was sent to Grok. `authoritative` only when
      *  Grok answered the prompt with a stop reason other than `cancelled`. */
     settled?: { authoritative: boolean; why?: string };
@@ -984,6 +984,7 @@ export class GrokHost implements EngineAdapter {
     this.#options.onTurnStart?.({ turnToken: turn.token });
     this.#progress();
     let error: Error | undefined;
+    let interrupted = false;
     let permissionRejected = false;
     let settled: { authoritative: boolean; why?: string } = {
       authoritative: false,
@@ -1008,7 +1009,7 @@ export class GrokHost implements EngineAdapter {
         cancellationKind(response._meta) === "rejected";
       permissionRejected = rejected;
       if (rejected) throw new Error("grok permission rejected");
-      const interrupted = response.stopReason === "cancelled" && !rejected;
+      interrupted = response.stopReason === "cancelled" && !rejected;
       if (interrupted && this.#interruptRequested) this.#requestKills(promptId);
       this.#flushAssistantLog();
       if (!rejected && !interrupted && this.#sessionId !== undefined) {
@@ -1069,10 +1070,17 @@ export class GrokHost implements EngineAdapter {
       this.#active = undefined;
       this.#ownership.end();
       this.#cancelOnStart = false;
+      // A cancel is the interrupted notice. A thrown failure and a
+      // shutdown keep the errors they already reported.
+      const endError = error !== undefined
+        ? { detail: "grok turn failed" }
+        : interrupted && !this.#closing
+          ? { reason: "interrupted" }
+          : undefined;
       this.#options.onTurnEnd?.({
         turnToken: turn.token,
         conversationIds: turn.conversations,
-        ...(error ? { error: { detail: "grok turn failed" } } : {}),
+        ...(endError === undefined ? {} : { error: endError }),
         settled: this.#closing
           ? { authoritative: false, why: "the wrapper is shutting down" }
           : settled,

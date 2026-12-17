@@ -504,7 +504,7 @@ export async function runGrokCli(
         }: {
           turnToken: string;
           conversationIds: string[];
-          error?: { detail: string; reason?: string };
+          error?: { detail?: string; reason?: string };
           settled?: { authoritative: boolean; why?: string };
         }) => {
           // The ready state_change was published with the turn's result, so
