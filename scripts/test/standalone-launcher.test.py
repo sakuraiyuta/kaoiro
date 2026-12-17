@@ -140,7 +140,10 @@ class LauncherTests(unittest.TestCase):
         shutil.copyfile(__file__, docker)
         docker.chmod(0o755)
         opener = self.root / "xdg-open"
-        opener.write_text("#!/bin/sh\nprintf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"\n")
+        opener.write_text(
+            "#!/bin/sh\n"
+            "printf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"\n"
+        )
         opener.chmod(0o755)
         self.env = {
             "PATH": f"{self.root}:{os.environ['PATH']}",
@@ -291,6 +294,8 @@ class LauncherTests(unittest.TestCase):
 
     def test_delete_confirmation_and_ownership(self):
         self.assertEqual(self.run_launcher("", "remove").returncode, 78)
+        declined, _ = self.terminal_launcher("", "remove", answers=b"no\n")
+        self.assertEqual(declined, 78)
         status, _ = self.terminal_launcher(
             "foreign", "remove", answers=b"remove\n"
         )
