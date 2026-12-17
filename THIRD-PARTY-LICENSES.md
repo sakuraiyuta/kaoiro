@@ -26,8 +26,10 @@ URLs and SHA-256 hashes. They are:
 - the libvips libraries bundled in `sharp-libvips` 1.3.1, one licence file
   per library at the version listed in upstream `versions.properties`;
 - the Erlang/OTP 29.0.2 and Elixir 1.20.1 licence texts (Apache-2.0);
-- exact-version fallbacks for `tr46@0.0.3`, `nimble_pool@1.1.0` and
-  `file_system@1.1.1`, which publish no licence text for that version.
+- exact-version fallbacks for `tr46@0.0.3` and `nimble_pool@1.1.0`, which
+  publish no licence text for that version, and for `file_system@1.1.1`, whose
+  Hex tarball has no licence file (the text is the Apache-2.0 `LICENSE` at the
+  upstream tag `v1.1.1`).
 
 The runner build stops when the selected sharp-libvips version differs from
 the pin. The server build stops when the builder's OTP or Elixir version
@@ -89,8 +91,8 @@ by this repository's MIT license. See
 depends on it to host Claude Code as an agent backend; the dependency
 does not change the license of kaoiro's own source (see also
 [README.md](README.md#license)). The runner archive's notices file carries the
-package's `LICENSE.md` verbatim. Whether the SDK's JavaScript may be
-redistributed is an open question for Anthropic, not decided here.
+package's `LICENSE.md` verbatim. The terms for redistributing the SDK's
+JavaScript have not been confirmed.
 
 ## Everything else
 
@@ -111,7 +113,7 @@ workspace), so they are reported together.
 - `server/`: no `mix licenses` task exists in this Elixir/mix toolchain; dependency list from `mix deps`, then `curl -sS https://hex.pm/api/packages/<pkg>` per package for the `meta.licenses` field
 - Every `Unknown`/missing-license result above was resolved by reading the package's own `LICENSE`/`LICENSE.md` file directly, never inferred from a registry field alone
 
-Audited 2026-08-23 against the `develop` branch. The dependency
+Audited 2026-08-23 against the `develop` branch, using the dependency
 lockfiles (`pnpm-lock.yaml`, `dashboard/pnpm-lock.yaml`, `server/mix.lock`)
-carry no changes between the audited commit and this repository's state
-at release, so the figures above remain current.
+as they were then. The figures describe that audit only; later lockfile
+changes are not reflected here.

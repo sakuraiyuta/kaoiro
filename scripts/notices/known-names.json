@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Names from the issue 1691 inventory. Each name must carry a LICENSE-type text in every installed copy, or an exact fallback in pins.json.",
+  "note": "Names from the issue 1691 inventory. Each npm, Hex and dashboard name must carry a LICENSE-type text in every installed copy, or an exact fallback in pins.json. libraries are the sharp-libvips libraries; pins.json must list exactly these names.",
   "runner": [
     "@agentclientprotocol/sdk",
     "@anthropic-ai/claude-agent-sdk",
@@ -116,5 +116,36 @@
     "thousand_island",
     "websock",
     "websock_adapter"
+  ],
+  "libraries": [
+    "aom",
+    "cairo",
+    "cgif",
+    "expat",
+    "fontconfig",
+    "freetype",
+    "fribidi",
+    "glib",
+    "harfbuzz",
+    "highway",
+    "lcms",
+    "libarchive",
+    "libexif",
+    "libffi",
+    "libheif",
+    "libimagequant",
+    "libnsgif",
+    "libpng",
+    "librsvg",
+    "libtiff",
+    "libultrahdr",
+    "libvips",
+    "libwebp",
+    "libxml2",
+    "mozjpeg",
+    "pango",
+    "pixman",
+    "proxy-libintl",
+    "zlib-ng"
   ]
 }

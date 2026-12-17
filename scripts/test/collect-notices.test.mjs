@@ -55,9 +55,9 @@ function runner(workspace, stage, extra = []) {
   return { result, out: () => readFileSync(out, "utf8") };
 }
 
-function knownFile(dir, names) {
+function knownFile(dir, names, libraries = KNOWN.libraries) {
   const path = join(dir, "known.json");
-  writeFileSync(path, JSON.stringify({ runner: names, dashboard: [], server: [] }));
+  writeFileSync(path, JSON.stringify({ runner: names, dashboard: [], server: [], libraries }));
   return path;
 }
 
@@ -135,6 +135,48 @@ test("an exact fallback fills a known name without any file in the install", () 
     assert.equal(result.status, 0, result.stderr);
     assert.match(out(), /^Package: tr46@0\.0\.3 \(fallback\)/m);
     assert.match(out(), /No text for this exact version is published/);
+  });
+});
+
+test("an empty LICENCE-type file is no licence text, so a known name fails", () => {
+  sandbox((dir) => {
+    const workspace = join(dir, "ws");
+    const stage = join(dir, "stage");
+    install(workspace, { name: "left-pad", version: "1.0.0", files: { "LICENSE": "" } });
+    sharpNatives(stage);
+    const { result } = runner(workspace, stage, ["--known", knownFile(dir, ["left-pad"])]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /left-pad@1\.0\.0 has no LICENCE-type file/);
+  });
+});
+
+test("an exact fallback is printed together with the NOTICE of the install", () => {
+  sandbox((dir) => {
+    const workspace = join(dir, "ws");
+    const stage = join(dir, "stage");
+    install(workspace, { name: "tr46", version: "0.0.3", files: { "NOTICE": NOTICE("tr46") } });
+    sharpNatives(stage);
+    const { result, out } = runner(workspace, stage, ["--known", knownFile(dir, ["tr46"])]);
+    assert.equal(result.status, 0, result.stderr);
+    const mit = readFileSync(join(NOTICES, PINS.texts["mit-tr46"].file), "utf8");
+    assert.ok(out().includes(mit.trim()), "the fallback licence text must be printed");
+    assert.ok(out().includes(NOTICE("tr46").trim()), "the NOTICE must be copied");
+  });
+});
+
+test("a libvips library pinned out of known-names.json fails", () => {
+  sandbox((dir) => {
+    const workspace = join(dir, "ws");
+    const stage = join(dir, "stage");
+    mkdirSync(join(workspace, "node_modules", ".pnpm"), { recursive: true });
+    sharpNatives(stage);
+    const pins = structuredClone(PINS);
+    const dropped = pins.libraries.splice(0, 1)[0].name;
+    const pinsPath = join(dir, "pins.json");
+    writeFileSync(pinsPath, JSON.stringify(pins));
+    const { result } = runner(workspace, stage, ["--known", knownFile(dir, []), "--pins", pinsPath]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(`libvips library ${dropped} is listed in known-names\\.json but not pinned`));
   });
 });
 

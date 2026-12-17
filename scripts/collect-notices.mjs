@@ -12,7 +12,8 @@
 // read from the deploy stage and only for the target's variants. Names in
 // known-names.json must carry a LICENCE-type file in every installed copy, or
 // an exact name@version fallback from pins.json. Other packages without a
-// licence file are listed on stderr and do not stop the build.
+// licence file are listed on stderr and do not stop the build. The libvips
+// library names in known-names.json must equal those in pins.json.
 // Optional --pins and --known override the checked-in data (tests use this).
 
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -83,10 +84,16 @@ function declaredLicence(value) {
   return "(none)";
 }
 
+// Files with text only: an empty licence file is no licence text.
 function licenceFiles(dir) {
   return readdirSync(dir)
     .filter((name) => (LICENCE_RE.test(name) || NOTICE_RE.test(name)) && isFile(join(dir, name)))
+    .filter((name) => readFileSync(join(dir, name), "utf8").trim() !== "")
     .sort();
+}
+
+function idOf(p) {
+  return `${p.name}@${p.version}`;
 }
 
 // Every installed package under <root>/node_modules/.pnpm, with its directory.
@@ -167,17 +174,38 @@ function byId(packages) {
   return map;
 }
 
-// Each installed copy of a known name needs a LICENCE-type file or an exact fallback.
+// The licence text of one installed copy: its LICENCE-type files, else its
+// exact fallback from pins.json. The checks and the output both use this.
+function licenceBody(p, pins) {
+  const files = p.files.filter((file) => LICENCE_RE.test(file));
+  if (files.length > 0) return { files };
+  const fallback = pins.fallback?.[idOf(p)];
+  return fallback ? { fallback } : null;
+}
+
+// Each installed copy of a known name needs a licence text (see licenceBody).
 function checkKnown(names, packages, pins, label) {
   for (const name of names) {
     const copies = [...packages.values()].filter((p) => p.name === name);
     if (copies.length === 0) fail(`${label}: known package ${name} is not installed`);
     for (const copy of copies) {
-      const id = `${copy.name}@${copy.version}`;
-      if (copy.files.some((file) => LICENCE_RE.test(file))) continue;
-      if (pins.fallback?.[id]) continue;
-      fail(`${label}: ${id} has no LICENCE-type file and no exact fallback in pins.json`);
+      if (!licenceBody(copy, pins)) {
+        fail(`${label}: ${idOf(copy)} has no LICENCE-type file with text and no exact fallback in pins.json`);
+      }
     }
+  }
+}
+
+// The libvips names are listed on their own in known-names.json, so a pin that
+// goes missing, or is added without a listing, stops the build.
+function checkLibraries(known, pins) {
+  const listed = new Set(known.libraries ?? []);
+  const pinned = new Set(pins.libraries.map((library) => library.name));
+  for (const name of listed) {
+    if (!pinned.has(name)) fail(`libvips library ${name} is listed in known-names.json but not pinned in pins.json`);
+  }
+  for (const name of pinned) {
+    if (!listed.has(name)) fail(`libvips library ${name} is pinned in pins.json but not listed in known-names.json`);
   }
 }
 
@@ -193,41 +221,56 @@ function withNewline(text) {
   return text.endsWith("\n") ? text : `${text}\n`;
 }
 
+// A file block, without its trailing newline, so sections join with "\n".
 function fileBlock(name, body) {
-  return `${SUB}\nFile: ${name}\n${SUB}\n${withNewline(body)}`;
+  return `${SUB}\nFile: ${name}\n${SUB}\n${withNewline(body)}`.trimEnd();
 }
 
-function packageSection(p) {
-  const lines = [RULE, `Package: ${p.name}@${p.version} (${p.ecosystem})`, `Declared licence: ${p.declared}`];
-  lines.push("Source: installed copy");
-  for (const file of p.files) lines.push(fileBlock(file, readFileSync(join(p.dir, file), "utf8")).trimEnd());
-  return `${lines.join("\n")}\n`;
+// One section: the RULE line, its header lines, then its file blocks.
+function section(header, blocks) {
+  return `${[RULE, ...header, ...blocks].join("\n")}\n`;
 }
 
-function fallbackSection(id, entry, pins) {
-  const [name, version] = [id.slice(0, id.lastIndexOf("@")), id.slice(id.lastIndexOf("@") + 1)];
-  const lines = [RULE, `Package: ${name}@${version} (fallback)`, `Declared licence: ${entry.licence}`];
-  lines.push(`Note: ${entry.note}`);
-  for (const text of entry.texts) lines.push(fileBlock(text, textOf(pins, text)).trimEnd());
-  return `${lines.join("\n")}\n`;
+// An installed copy: its licence text (or its fallback) and its NOTICE files.
+function packageSection(p, pins) {
+  const body = licenceBody(p, pins);
+  const notices = p.files
+    .filter((file) => NOTICE_RE.test(file))
+    .map((file) => fileBlock(file, readFileSync(join(p.dir, file), "utf8")));
+  if (body?.fallback) {
+    const entry = body.fallback;
+    const header = [
+      `Package: ${p.name}@${p.version} (fallback)`,
+      `Declared licence: ${entry.licence}`,
+      `Note: ${entry.note}`,
+    ];
+    return section(header, [...entry.texts.map((text) => fileBlock(text, textOf(pins, text))), ...notices]);
+  }
+  const header = [
+    `Package: ${p.name}@${p.version} (${p.ecosystem})`,
+    `Declared licence: ${p.declared}`,
+    "Source: installed copy",
+  ];
+  const licences = (body?.files ?? []).map((file) => fileBlock(file, readFileSync(join(p.dir, file), "utf8")));
+  return section(header, [...licences, ...notices]);
 }
 
 function libraryLines(library, pins) {
-  const lines = [
-    RULE,
+  const header = [
     `Package: ${library.name} ${library.version} (bundled in the sharp-libvips ${pins.sharpLibvips.version} native library)`,
     `Declared licence (README table): ${library.readmeLicence}`,
     `Source: upstream file at version ${library.version} (${library.versionKey})`,
   ];
-  for (const text of library.texts) lines.push(fileBlock(text, textOf(pins, text)).trimEnd());
-  return `${lines.join("\n")}\n`;
+  return section(header, library.texts.map((text) => fileBlock(text, textOf(pins, text))));
 }
 
 function toolchainSection(label, version, entry, pins) {
-  const lines = [RULE, `Package: ${label} ${version} (builder image)`, `Declared licence: Apache-2.0`];
-  lines.push(`Source: pinned upstream file (${entry.source})`);
-  for (const text of entry.texts) lines.push(fileBlock(basename(pins.texts[text].file), textOf(pins, text)).trimEnd());
-  return `${lines.join("\n")}\n`;
+  const header = [
+    `Package: ${label} ${version} (builder image)`,
+    "Declared licence: Apache-2.0",
+    `Source: pinned upstream file (${entry.source})`,
+  ];
+  return section(header, entry.texts.map((text) => fileBlock(basename(pins.texts[text].file), textOf(pins, text))));
 }
 
 const HEADER = [
@@ -250,23 +293,19 @@ function assemble(sections, out) {
 }
 
 function reportNoText(packages, pins) {
-  const silent = [...packages.values()].filter(
-    (p) => p.files.length === 0 && !pins.fallback?.[`${p.name}@${p.version}`],
-  );
+  const silent = packages.filter((p) => !licenceBody(p, pins));
   if (silent.length > 0) {
-    const names = silent.map((p) => `${p.name}@${p.version}`).sort();
+    const names = [...new Set(silent.map(idOf))].sort();
     process.stderr.write(`collect-notices: ${names.length} installed packages have no licence file (not known to ship): ${names.join(", ")}\n`);
   }
 }
 
+// `packages` is a list with one entry per installed copy. Sorted by id.
 function sortedSections(packages, pins) {
-  const sections = [];
-  for (const id of [...packages.keys()].sort()) {
-    const p = packages.get(id);
-    if (p.files.length > 0) sections.push(packageSection(p));
-    else if (pins.fallback?.[id]) sections.push(fallbackSection(id, pins.fallback[id], pins));
-  }
-  return sections;
+  return packages
+    .filter((p) => p.files.length > 0 || pins.fallback?.[idOf(p)])
+    .sort((a, b) => (idOf(a) < idOf(b) ? -1 : idOf(a) > idOf(b) ? 1 : 0))
+    .map((p) => packageSection(p, pins));
 }
 
 async function runnerMode(options, pins, known) {
@@ -288,9 +327,11 @@ async function runnerMode(options, pins, known) {
   const packages = byId(scanStore(workspace));
   for (const p of stagedNatives) if (!packages.has(`${p.name}@${p.version}`)) packages.set(`${p.name}@${p.version}`, p);
   checkKnown(known.runner, packages, pins, "runner");
-  const sections = sortedSections(packages, pins);
+  checkLibraries(known, pins);
+  const list = [...packages.values()];
+  const sections = sortedSections(list, pins);
   for (const library of pins.libraries) sections.push(libraryLines(library, pins));
-  reportNoText(packages, pins);
+  reportNoText(list, pins);
   assemble(sections, need(options, "out"));
 }
 
@@ -306,10 +347,13 @@ async function serverMode(options, pins, known) {
   const hex = byId(scanHexDeps(need(options, "hex")));
   checkKnown(known.dashboard, dashboard, pins, "dashboard");
   checkKnown(known.server, hex, pins, "server");
-  const sections = sortedSections(new Map([...dashboard, ...hex]), pins);
+  // npm and Hex copies are listed side by side, so a name@version that both
+  // ecosystems ship does not replace one copy with the other.
+  const list = [...dashboard.values(), ...hex.values()];
+  const sections = sortedSections(list, pins);
   sections.push(toolchainSection("Erlang/OTP", toolchain.otp, pins.toolchain.otp, pins));
   sections.push(toolchainSection("Elixir", toolchain.elixir, pins.toolchain.elixir, pins));
-  reportNoText(new Map([...dashboard, ...hex]), pins);
+  reportNoText(list, pins);
   assemble(sections, need(options, "out"));
 }
 
