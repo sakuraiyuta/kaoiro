@@ -26,9 +26,9 @@ async function useFixture(page: Page, engine: "claude-code" | "codex"): Promise<
                       session_capabilities: { supports_attachments: false,
                         supports_user_input_dialog: true, supports_permission_switch: true },
                     } : {
-                      engine: "claude-code", permission_mode: "acceptEdits",
-                      permission: { sandbox: "workspace-write", approval: "on-request", enforcement: "mode" },
-                      effective: { sandbox: "workspace-write", permission_mode: "acceptEdits" },
+                      engine: "claude-code", permission_mode: "bypassPermissions",
+                      permission: { sandbox: "danger-full-access", approval: "never", enforcement: "mode" },
+                      effective: { sandbox: "danger-full-access", permission_mode: "bypassPermissions" },
                       session_capabilities: { supports_attachments: true,
                         supports_user_input_dialog: true,
                         supports_permission_mode_switch: true },
@@ -59,6 +59,14 @@ for (const locale of ["ja-JP", "en-US"]) {
       if (width < 1199) await page.locator(".sheet .handle .toggle").click();
       const button = page.locator(".cc-perm-switch").first();
       await button.scrollIntoViewIfNeeded();
+      const selectedDanger = button.locator(".mode-danger");
+      await expect(selectedDanger).toHaveText(locale === "ja-JP" ? "(危険)" : "(dangerous)");
+      await expect(selectedDanger).toHaveCSS("white-space", "nowrap");
+      expect(await selectedDanger.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      })).toBe(1);
       await button.focus();
       await page.keyboard.press("Enter");
       const menu = page.locator(".mode-menu");
@@ -80,8 +88,15 @@ for (const locale of ["ja-JP", "en-US"]) {
         });
         expect(fits, mode).toBe(true);
       }
-      await expect(menu.getByRole("option").filter({ hasText: "bypassPermissions" }))
-        .toContainText(locale === "ja-JP" ? "(危険)" : "(dangerous)");
+      const menuDanger = menu.getByRole("option")
+        .filter({ hasText: "bypassPermissions" }).locator(".mode-danger");
+      await expect(menuDanger).toHaveText(locale === "ja-JP" ? "(危険)" : "(dangerous)");
+      await expect(menuDanger).toHaveCSS("white-space", "nowrap");
+      expect(await menuDanger.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      })).toBe(1);
       await page.screenshot({ path: testInfo.outputPath(`detail-${width}-${locale}.png`) });
       await button.focus();
       await page.keyboard.press("Enter");

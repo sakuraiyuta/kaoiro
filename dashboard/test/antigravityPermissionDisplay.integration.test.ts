@@ -309,7 +309,10 @@ describe("Claude mode display", () => {
     expect(options).toHaveLength(6);
     options.forEach((option, i) => {
       expect(option.textContent).toContain(descriptions[locale][i]);
-      expect(option.textContent).not.toContain("workspace-write");
+      for (const projected of ["workspace-write", "read-only", "danger-full-access",
+        "承認:", "approval:"]) {
+        expect(option.textContent).not.toContain(projected);
+      }
     });
     setLocale("ja");
   });
@@ -333,6 +336,8 @@ describe("Claude mode display", () => {
     } });
     expect(rowByLabel(unknown, "permission mode(作業意図)")?.textContent).toContain("未確認");
     expect(rowByLabel(unknown, "実効書込範囲")).toBeNull();
+    expect(rowByLabel(unknown, "permission mode(作業意図)")?.textContent)
+      .toContain("許可した操作の書込先を OS で制限する設定ではありません。");
   });
   it("suppresses a mode row without granting a switch", async () => {
     const target = await render({ ...mode, session_capabilities: {
@@ -347,6 +352,10 @@ describe("Claude mode display", () => {
       { field: "sandbox", prev: "workspace-write", now: "read-only" },
     ] });
     expect(rowByLabel(target, "resume")).toBeNull();
+    target.querySelector<HTMLButtonElement>("#agent-detail-tab-kaoiro")!.click();
+    await tick();
+    expect(target.querySelector("#agent-detail-tab-engine .detail-tab-mark"))
+      .toBeNull();
   });
   it("shows Grok OS values and leaves Muse without a scope", async () => {
     const grok = await render({ engine: "grok", permission: {
@@ -355,6 +364,18 @@ describe("Claude mode display", () => {
     expect(rowByLabel(grok, "実効書込範囲")?.textContent).toContain("read-only");
     const muse = await render({ engine: "muse" });
     expect(rowByLabel(muse, "実効書込範囲")).toBeNull();
+  });
+  it("keeps the danger suffix together without a connection", async () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    mounted.push(mount(AgentDetail, { target, props: {
+      envelope: envelope({ ...mode, permission_mode: "bypassPermissions" }),
+      connection: null, onClose: vi.fn(),
+    } }));
+    await tick();
+    const danger = rowByLabel(target, "permission mode(作業意図)")
+      ?.querySelector(".mode-danger");
+    expect(danger?.textContent).toBe("(危険)");
   });
   it("keeps an OS sandbox and its resume drift", async () => {
     const target = await render({ engine: "codex", permission: {

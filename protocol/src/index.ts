@@ -398,12 +398,12 @@ export type EngineKind = "claude-code" | "codex" | "antigravity" | "grok" | "mus
 
 /** ext.permission — the agent's current permission posture as the
  *  engine-neutral two-axis form (ADR-0033 F1). Claude adapters derive it
- *  from permissionMode via a display-approximation table (ADR-0033 F2);
+ *  from permissionMode via a wire projection (ADR-0033 F2);
  *  the codex adapter projects its observed sandbox with approval
  *  pinned to "never" (ADR-0033 F3); the antigravity adapter reports both
- *  axes as operator-selected at spawn (ADR-0057 F4c). Successor of
- *  `ext.permission_mode` (kept in parallel for one release window, then
- *  removed). */
+ *  axes as operator-selected at spawn (ADR-0057 F4c). D-A's planned removal
+ *  of `ext.permission_mode` has not happened. The Claude dashboard reads it;
+ *  change that data source before removing the field (ADR-0033 F4). */
 export interface PermissionAxesExt {
   sandbox: "read-only" | "workspace-write" | "danger-full-access";
   /** `on-failure` is a deprecated upstream alias of `on-request`; kaoiro

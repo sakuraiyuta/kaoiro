@@ -30,8 +30,9 @@ each call and are not a boundary against the model; cells with no native
 counterpart, `local` among them, are refused
 ([ADR-0080](../../adr/0080-antigravity-native-permissions.md)).
 
-Claude reports `ext.permission_mode` alongside `ext.permission`; the dashboard
-uses the mode for its selector and descriptions (ADR-0033 F4).
+D-A's planned removal of `ext.permission_mode` has not happened. Claude reports
+it alongside `ext.permission`, and the dashboard reads it for its selector and
+descriptions. Change that data source before removing the field (ADR-0033 F4).
 
 ## Requested, submitted, and effective state
 

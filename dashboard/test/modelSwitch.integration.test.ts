@@ -330,6 +330,7 @@ describe("phase-16 dashboard model switch integration", () => {
     expect(button).not.toBeNull();
     expect(button?.textContent).toContain("作業ディレクトリ内の編集は確認なし");
     expect(button?.textContent).not.toContain("書込:");
+    expect(button?.textContent).not.toContain("承認:");
   });
 
   it("hides both switch controls unless their capabilities are explicitly stamped", async () => {

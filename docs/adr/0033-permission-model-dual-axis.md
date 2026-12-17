@@ -90,7 +90,8 @@ Enum values (Codex vocabulary as-is, with no mapping layer):
 **Deprecation plan (D-A)**: Emit `ext.permission_mode` alongside
 `ext.permission` for one release window, then remove it in the next release (the
 same convention as the personas legacy field in [ADR-0031](0031-runner-persona-trust-mode.md)).
-The dashboard reads only `ext.permission` starting in this phase.
+Removal has not happened: Claude's dashboard selector and descriptions read
+`ext.permission_mode`. Before removing it, change their data source first.
 
 ### F2 — Keep the Claude six-mode mapping inside wrapper/claude-code
 
@@ -212,10 +213,12 @@ five earlier display decisions: a common two-axis badge, converted axes on
 mode choices, axes on the selected mode, conversion tooltips on launch
 choices, and parallel work-intent/effective-write-scope rows. The dashboard
 also omits derived sandbox resume drift; permission-mode drift remains. The
-mode picker and Codex's host-fixed indicator remain.
+mode picker and Codex's host-fixed indicator remain. The removed row previously
+presented `plan` as `read-only`. D-A's removal has not happened: the dashboard
+reads `ext.permission_mode`, and must change its data source before removal.
 
-
-- **Display** (AgentDetail): use `ext.permission` for non-mode axes. During an unobserved execution,
+- **Display** (AgentDetail): use `ext.permission` for non-mode axes. During an
+  unobserved execution,
   `permission_control.constraints` retains fixed approval/enforcement metadata;
   sandbox/network remain explicitly unknown. Permission absence never authorizes
   the Claude mode picker. Use `supports_permission_mode_switch=true`, advertised
@@ -248,7 +251,8 @@ Plan mode and sandbox were displayed together so work intent and effective write
 scope could not be distinguished. Strengthen the F4 UI contract as follows.
 Implement it in [phase-15-wrapper-ux-parity](../plans/phase-15-wrapper-ux-parity.md) D2.
 
-- **Show effective values in the Claude switcher in AgentDetail**: the F4 Claude
+- **Show effective values in the Claude switcher in AgentDetail**
+  (superseded by the display revision above): the F4 Claude
   mode selector already displays two-axis conversion on candidates through
   `PERMISSION_MODE_AXES` (`AgentDetail.svelte` `.axes-hint`). Also keep an effective
   value badge (`書込: sandbox / 承認: approval`) permanently on the current
@@ -258,13 +262,16 @@ Implement it in [phase-15-wrapper-ux-parity](../plans/phase-15-wrapper-ux-parity
   sandbox/network switching does not enable approval switching. Source the label
   from control constraints while ext.permission is absent. Link the fixed
   approval label to codex-exec-approval-upstream (closed 2026-09-30 by [ADR-0064](0064-codex-app-server-approval-requests.md)).
-- **Add a Claude permission_mode selector to LaunchDialog**: currently only
+- **Add a Claude permission_mode selector to LaunchDialog**: the conversion
+  tooltip is superseded by the display revision above; the selector remains.
+  Originally, only
   Codex shows a sandbox selector and Claude can select a mode only after launch in
   AgentDetail. Add a mode selector (default / plan / acceptEdits / dontAsk / auto /
   bypassPermissions) when engine=claude-code, with a two-axis conversion tooltip
   on each candidate. Pass the desired mode at launch to make “choose permissions
   at launch” symmetric between engines.
-- **Display Plan mode and sandbox in two parallel frames**: current Claude Plan
+- **Display Plan mode and sandbox in two parallel frames** (superseded by the
+  display revision above): Claude Plan
   mode represents work intent (planning only, no tool execution), but its two-axis
   mapping collapses to `sandbox: read-only / approval: on-request`. Display
   AgentDetail permissions in parallel frames for **“work intent (mode)”** and
@@ -295,8 +302,9 @@ supersede ADR-0022.
 - Preserve Codex’s two-axis expressiveness while representing Claude / Codex
   permission concepts in one engine-neutral envelope schema (`ext.permission`).
 - Dashboard permission **display** is unified without engine branches (implement
-  only two-axis badges). Operation UI remains engine-native, but the engine
-  adapter returns the option set, so engine knowledge does not leak into the
+  only two-axis badges; superseded for Claude by the display revision above).
+  Operation UI remains engine-native, but the engine adapter returns the option
+  set, so engine knowledge does not leak into the
   dashboard.
 - Codex’s OS-level sandbox becomes a first-class envelope value, making its safety
   model — “sandbox can constrain actions even without approval” — visible to the
@@ -323,6 +331,8 @@ supersede ADR-0022.
 
 ## Updates
 
+- 2026-12-17: [issue #1723](https://github.com/sakuraiyuta/kaoiro/issues/1723)
+  supersedes the five Claude display decisions in F4 and its addendum.
 - 2026-09-30: [ADR-0064](0064-codex-app-server-approval-requests.md) supersedes F3's "approval fixed to `never`"
   for the Codex app-server backend only, behind a per-persona opt-in: approval
   becomes a third field of the requested / submitted / effective triple, and

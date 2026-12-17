@@ -3952,7 +3952,13 @@
                       {permLabel ?? msg().agentDetail.unconfirmed}
                       {#if permLabel !== null && isPermissionMode(permLabel)}
                         <span class="axes-hint">
-                          {msg().common.permissionModes[permLabel]}
+                          {#if permLabel === "bypassPermissions"}
+                            {msg().common.permissionModes[permLabel].slice(
+                              0, -msg().common.permissionDanger.length,
+                            )}<span class="mode-danger">{msg().common.permissionDanger}</span>
+                          {:else}
+                            {msg().common.permissionModes[permLabel]}
+                          {/if}
                         </span>
                       {/if}
                     </button>
@@ -3990,7 +3996,13 @@
                   {ccPermissionMode}
                   {#if ccPermissionMode !== null && isPermissionMode(ccPermissionMode)}
                     <span class="axes-hint">
-                      {msg().common.permissionModes[ccPermissionMode]}
+                      {#if ccPermissionMode === "bypassPermissions"}
+                            {msg().common.permissionModes[ccPermissionMode].slice(
+                              0, -msg().common.permissionDanger.length,
+                            )}<span class="mode-danger">{msg().common.permissionDanger}</span>
+                          {:else}
+                            {msg().common.permissionModes[ccPermissionMode]}
+                          {/if}
                     </span>
                   {/if}
                 {/if}

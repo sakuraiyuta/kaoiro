@@ -603,7 +603,6 @@ The dashboard uses mode descriptions based on Claude Code's
 [sandboxing](https://code.claude.com/docs/en/sandboxing) documentation,
 reviewed 2026-12-17. Mode is a baseline for approvals, not an OS write limit.
 
-
 #### Notes on switching model / effort (#54 live verification, 2026-06-25, SDK 0.3.187)
 
 The model / effort of a running session can be switched from the same `Query`
