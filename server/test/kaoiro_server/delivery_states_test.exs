@@ -2083,4 +2083,173 @@ defmodule KaoiroServer.DeliveryStatesTest do
                name
              )
   end
+
+  describe "digest notices (issue 1725)" do
+    @digest_old "generation-old"
+    @digest_new "generation-new"
+
+    defp notice(kind, subject, cid),
+      do: %{synthetic: true, kind: kind, subject: subject, conversation_id: cid}
+
+    # Issues the descriptors on the recipient's old generation, then rebinds it
+    # to the new one: the rebind retires them into losses of the old generation.
+    defp lose_on_old_generation(name, recipient, descriptors) do
+      DeliveryStates.bind_resync(recipient, @digest_old, self(), name)
+
+      for descriptor <- descriptors do
+        assert is_integer(DeliveryStates.issue_synthetic(recipient, descriptor, name))
+      end
+
+      {_, _} = DeliveryStates.bind_resync(recipient, @digest_new, self(), name)
+      :ok
+    end
+
+    test "one call folds old-generation notices into one digest and removes them", %{
+      name: name
+    } do
+      lose_on_old_generation(name, "recipient", [
+        notice("disconnected", "peer-1", "cid-1"),
+        notice("reconnected", "peer-2", "cid-2"),
+        notice("reconnecting", "peer-3", "cid-3")
+      ])
+
+      assert 3 = length(DeliveryStates.pending_losses(name))
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+
+      assert page.items == [
+               %{"kind" => "disconnected", "subject" => "peer-1", "conversation_id" => "cid-1"},
+               %{"kind" => "reconnected", "subject" => "peer-2", "conversation_id" => "cid-2"},
+               %{"kind" => "reconnecting", "subject" => "peer-3", "conversation_id" => "cid-3"}
+             ]
+
+      assert page.unreadable == 0
+      assert page.seq == 4
+      assert String.starts_with?(page.conversation_id, "server-digest-")
+      refute page.conversation_id in ["cid-1", "cid-2", "cid-3"]
+      assert DeliveryStates.pending_losses(name) == []
+      assert :none = DeliveryStates.issue_digest("recipient", name)
+    end
+
+    test "a notice without a subject keeps the subject nil, never a guessed name", %{
+      name: name
+    } do
+      lose_on_old_generation(name, "recipient", [
+        %{synthetic: true, kind: "disconnected", conversation_id: "cid-old"}
+      ])
+
+      assert {:ok, %{items: [%{"subject" => nil, "conversation_id" => "cid-old"}]}} =
+               DeliveryStates.issue_digest("recipient", name)
+    end
+
+    test "a digest row waits for a resync, is excluded from the ordinary path, and survives a restart",
+         %{name: name, path: path} do
+      digest = %{
+        synthetic: true,
+        kind: "digest",
+        conversation_id: "server-digest-old",
+        loss_id: "digest-old",
+        items: [%{"kind" => "disconnected", "subject" => "peer-1", "conversation_id" => "cid-1"}],
+        unreadable: 0
+      }
+
+      lose_on_old_generation(name, "recipient", [digest])
+      [loss] = DeliveryStates.pending_losses(name)
+
+      DeliveryStates.bind("recipient", @digest_new, name)
+      assert %{excluded: excluded} = DeliveryStates.digest_plan(name)
+      assert MapSet.member?(excluded, loss.id)
+      assert :none = DeliveryStates.issue_digest("recipient", name)
+      assert [_] = DeliveryStates.pending_losses(name)
+
+      restart_ledger(name, path)
+      assert [_] = DeliveryStates.pending_losses(name)
+
+      {_, _} = DeliveryStates.bind_resync("recipient", @digest_new, self(), name)
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+      assert [%{"subject" => "peer-1", "kind" => "disconnected"}] = page.items
+    end
+
+    test "same-generation and oversized notices stay on the ordinary path", %{name: name} do
+      DeliveryStates.bind_resync("recipient", @digest_old, self(), name)
+
+      assert 1 =
+               DeliveryStates.issue_synthetic(
+                 "recipient",
+                 notice("disconnected", "peer-1", "cid-1"),
+                 name
+               )
+
+      assert {:ok, _} =
+               DeliveryStates.retire("recipient", @digest_old, self(), 1, [[1, 1]], name)
+
+      oversized = String.duplicate("c", 6200)
+      lose_on_old_generation(name, "recipient-big", [notice("disconnected", "peer", oversized)])
+
+      assert %{excluded: excluded, recipients: []} = DeliveryStates.digest_plan(name)
+      assert MapSet.size(excluded) == 0
+      assert :none = DeliveryStates.issue_digest("recipient-big", name)
+      assert length(DeliveryStates.pending_losses(name)) == 2
+    end
+
+    test "a page holds at most 50 notices and the rest waits for the next page", %{name: name} do
+      descriptors = for n <- 1..51, do: notice("disconnected", "peer", "cid-#{n}")
+      lose_on_old_generation(name, "recipient", descriptors)
+
+      assert {:ok, first} = DeliveryStates.issue_digest("recipient", name)
+      assert length(first.items) == 50
+      assert {:ok, second} = DeliveryStates.issue_digest("recipient", name)
+      assert length(second.items) == 1
+      assert :none = DeliveryStates.issue_digest("recipient", name)
+    end
+
+    test "unreadable digest parts are counted and carried, never dropped", %{name: name} do
+      readable = %{"kind" => "disconnected", "subject" => "peer-1", "conversation_id" => "cid-1"}
+
+      lose_on_old_generation(name, "recipient", [
+        %{
+          synthetic: true,
+          kind: "digest",
+          conversation_id: "server-digest-a",
+          loss_id: "digest-a",
+          items: [readable, %{"subject" => "unreadable"}],
+          unreadable: 2
+        },
+        %{
+          synthetic: true,
+          kind: "digest",
+          conversation_id: "server-digest-b",
+          loss_id: "digest-b",
+          items: "not a list",
+          unreadable: 0
+        }
+      ])
+
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+      assert [%{"subject" => "peer-1", "kind" => "disconnected"}] = page.items
+      assert page.unreadable == 2 + 1 + 1
+    end
+
+    test "digest rows with no items take one row each and their counts add up", %{name: name} do
+      descriptors =
+        for n <- 1..51 do
+          %{
+            synthetic: true,
+            kind: "digest",
+            conversation_id: "server-digest-#{n}",
+            loss_id: "digest-#{n}",
+            items: [],
+            unreadable: 1
+          }
+        end
+
+      lose_on_old_generation(name, "recipient", descriptors)
+
+      assert {:ok, first} = DeliveryStates.issue_digest("recipient", name)
+      assert first.items == []
+      assert first.unreadable == 50
+      assert {:ok, second} = DeliveryStates.issue_digest("recipient", name)
+      assert second.unreadable == 1
+      assert first.unreadable + second.unreadable == 51
+    end
+  end
 end

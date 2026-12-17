@@ -21,6 +21,10 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   # exception) still terminates the dispatcher.
   @stores [AgentStates, ConversationStates, DeliveryStates, IngressOrder]
 
+  # Recipients that get a digest page in one tick (issue 1725): a bound on the
+  # ledger writes per tick, not a fairness rule.
+  @digest_recipients_per_tick 4
+
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   def flush, do: GenServer.call(__MODULE__, :flush)
@@ -52,7 +56,10 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   end
 
   defp deliver_pending do
+    plan = DeliveryStates.digest_plan()
+
     DeliveryStates.pending_losses()
+    |> Enum.reject(&MapSet.member?(plan.excluded, &1.id))
     |> Enum.filter(fn loss ->
       recipient = if loss.descriptor[:synthetic], do: loss.recipient, else: loss.descriptor.sender
       AgentStates.connected?(recipient)
@@ -69,7 +76,77 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
         DeliveryStates.complete_loss(loss.id, loss.revision)
       end
     end)
+
+    deliver_digests(plan.recipients)
   end
+
+  # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
+  # at most @digest_recipients_per_tick recipients that get a page. A recipient
+  # without a page (not resynced yet) takes no slot and keeps waiting.
+  defp deliver_digests(recipients) do
+    recipients
+    |> Enum.filter(&AgentStates.connected?/1)
+    |> Enum.reduce_while(0, fn
+      _recipient, @digest_recipients_per_tick ->
+        {:halt, @digest_recipients_per_tick}
+
+      recipient, delivered ->
+        case DeliveryStates.issue_digest(recipient) do
+          {:ok, page} ->
+            deliver_digest_page(recipient, page)
+            {:cont, delivered + 1}
+
+          :none ->
+            {:cont, delivered}
+        end
+    end)
+  end
+
+  defp deliver_digest_page(recipient, page) do
+    payload = %{
+      "to" => recipient,
+      "conversation_id" => page.conversation_id,
+      "turn_number" => 0,
+      "kind" => "inform",
+      "body" => digest_body(page),
+      "meta" => %{"done" => false, "propose_next" => ""},
+      "owner" => %{"kind" => "user", "id" => "system"},
+      "loss_id" => page.loss_id
+    }
+
+    envelope = SynthEnvelope.build(payload, DateTime.to_iso8601(DateTime.utc_now()))
+    SynthEnvelope.deliver_issued(recipient, envelope, page.seq)
+  end
+
+  @doc false
+  def digest_body(page) do
+    lines = Enum.map(page.items, &digest_line/1)
+
+    unreadable =
+      if page.unreadable > 0,
+        do: ["#{page.unreadable} notice(s) could not be read and are not listed."],
+        else: []
+
+    head = [
+      "Notice from the server. Nothing here needs a reply.",
+      "While you were away, connection changes were not delivered in time:"
+    ]
+
+    tail = ["Up to 50 entries are listed per notice; the rest follow in a later notice."]
+
+    Enum.join(head ++ lines ++ unreadable ++ tail, "\n")
+  end
+
+  # A subject that is not known stays "unknown"; nothing is filled in from
+  # elsewhere (issue 1725).
+  defp digest_line(item) do
+    subject = item["subject"] || "unknown"
+    "- peer #{subject}: #{describe_kind(item["kind"])} (conversation #{item["conversation_id"]})"
+  end
+
+  defp describe_kind("reconnected"), do: "reachable again"
+  defp describe_kind("reconnecting"), do: "planned restart in progress"
+  defp describe_kind(kind), do: kind
 
   defp regenerate(
          %{descriptor: %{synthetic: true, kind: "conversation_closed"}} = loss,

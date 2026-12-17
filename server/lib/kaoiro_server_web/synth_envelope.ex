@@ -67,17 +67,28 @@ defmodule KaoiroServerWeb.SynthEnvelope do
           conversation_id: envelope["payload"]["conversation_id"]
         }
 
-    {us, seq} = stamp = IngressOrder.allocate()
+    stamp = IngressOrder.allocate()
+    delivery_seq = DeliveryStates.issue_synthetic(recipient, descriptor)
+    route_and_broadcast(recipient, envelope, stamp, delivery_seq)
+  end
+
+  @doc """
+  Delivers an envelope whose sequence the ledger already issued: the digest
+  path (issue 1725) issues its sequence in `DeliveryStates.issue_digest/2`,
+  so it is not issued again here. Otherwise it matches `deliver/3`.
+  """
+  @spec deliver_issued(String.t(), map(), pos_integer()) :: :ok
+  def deliver_issued(recipient, envelope, delivery_seq) do
+    route_and_broadcast(recipient, envelope, IngressOrder.allocate(), delivery_seq)
+  end
+
+  defp route_and_broadcast(recipient, envelope, {us, seq} = stamp, delivery_seq) do
     stamped = Map.put(envelope, "ingress_stamp", [us, seq])
 
     routed =
-      case DeliveryStates.issue_synthetic(recipient, descriptor) do
-        delivery_seq when is_integer(delivery_seq) ->
-          Map.put(stamped, "delivery_seq", delivery_seq)
-
-        nil ->
-          stamped
-      end
+      if is_integer(delivery_seq),
+        do: Map.put(stamped, "delivery_seq", delivery_seq),
+        else: stamped
 
     _ = AgentStates.upsert_ia(recipient, stamp, routed)
     KaoiroServerWeb.Endpoint.broadcast("wrapper:#{recipient}", "envelope", routed)

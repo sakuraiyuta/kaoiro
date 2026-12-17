@@ -109,6 +109,20 @@ defmodule KaoiroServer.DeliveryStates do
   def complete_loss(loss_id, revision, server \\ __MODULE__),
     do: GenServer.call(server, {:complete_loss, loss_id, revision})
 
+  @doc """
+  The lost rows the digest path owns (`excluded`: their ids, which the
+  ordinary delivery must skip) and the recipients that have them, oldest
+  first (`recipients`). Issue 1725.
+  """
+  def digest_plan(server \\ __MODULE__), do: GenServer.call(server, :digest_plan)
+
+  @doc """
+  Issues one digest page to a resynced recipient and removes the loss rows it
+  covers in the same call. Returns `{:ok, page}` or `:none`. Issue 1725.
+  """
+  def issue_digest(agent_id, server \\ __MODULE__) when is_binary(agent_id),
+    do: GenServer.call(server, {:issue_digest, agent_id})
+
   @doc "Disarms an old wrapper's projection; absence means unknown, not zero."
   def disarm(agent_id, server \\ __MODULE__) when is_binary(agent_id),
     do: GenServer.call(server, {:disarm, agent_id})
@@ -726,6 +740,42 @@ defmodule KaoiroServer.DeliveryStates do
     end
   end
 
+  def handle_call(:digest_plan, _from, state), do: {:reply, digest_plan_of(state), state}
+
+  def handle_call({:issue_digest, agent_id}, _from, state) do
+    case digest_page(state, agent_id) do
+      nil ->
+        {:reply, :none, state}
+
+      {rows, items, unreadable} ->
+        descriptor = %{
+          synthetic: true,
+          kind: "digest",
+          conversation_id: "server-digest-" <> random_token(),
+          loss_id: "digest-" <> random_token(),
+          items: items,
+          unreadable: unreadable
+        }
+
+        # The save (one dets sync) comes before the removal (one more sync), so
+        # a crash between them keeps the covered rows and the saved digest: the
+        # digest is then recorded as a loss on the next join and the items are
+        # carried again, never dropped.
+        {:reply, seq, state} = issue_with_metadata(agent_id, descriptor, state)
+        state = drop_covered_losses(state, rows)
+
+        page = %{
+          seq: seq,
+          conversation_id: descriptor.conversation_id,
+          loss_id: descriptor.loss_id,
+          items: items,
+          unreadable: unreadable
+        }
+
+        {:reply, {:ok, page}, state}
+    end
+  end
+
   def handle_call({:issue, agent_id}, _from, state) do
     case Map.get(state.entries, agent_id) do
       nil ->
@@ -1022,6 +1072,140 @@ defmodule KaoiroServer.DeliveryStates do
   end
 
   defp uncommitted_loss?(_loss, _entries), do: false
+
+  # Digest notices (issue 1725). `digest_candidate?/2` is the one rule for the
+  # lost rows the digest path owns. digest_plan/0 uses it to exclude them from
+  # the ordinary delivery and issue_digest/2 uses it to select them, so the
+  # two cannot drift apart.
+  @digest_frame_bytes 6144
+  @digest_max_rows 50
+  @digest_max_items 50
+  @digest_kinds ~w(disconnected reconnected reconnecting)
+
+  defp digest_plan_of(state) do
+    rows =
+      state.losses
+      |> Map.values()
+      |> Enum.filter(&digest_candidate?(state.entries[&1.recipient], &1))
+      |> Enum.sort_by(& &1.seq)
+
+    %{
+      excluded: MapSet.new(rows, & &1.id),
+      recipients: rows |> Enum.uniq_by(& &1.recipient) |> Enum.map(& &1.recipient)
+    }
+  end
+
+  # A digest row always belongs to the digest path, even while the recipient is
+  # not resynced; it waits there until a resync, never a generic notice.
+  defp digest_candidate?(_entry, %{descriptor: %{kind: "digest"}}), do: true
+
+  defp digest_candidate?(entry, loss) do
+    entry != nil and entry.resync == true and individual_digest_row?(entry, loss)
+  end
+
+  defp individual_digest_row?(entry, loss) do
+    descriptor = loss.descriptor
+
+    descriptor[:synthetic] == true and descriptor[:kind] in @digest_kinds and
+      is_binary(descriptor[:conversation_id]) and
+      Map.get(loss, :generation) != nil and loss.generation != entry.generation and
+      byte_size(Jason.encode!([notice_item(loss)])) <= @digest_frame_bytes
+  end
+
+  # One page: the oldest rows first. The first row is always taken; the next
+  # ones only while the page stays within the row, item, and byte limits.
+  defp digest_page(state, agent_id) do
+    entry = state.entries[agent_id]
+
+    rows =
+      if entry != nil and entry.resync == true do
+        state.losses
+        |> Map.values()
+        |> Enum.filter(&(&1.recipient == agent_id and digest_candidate?(entry, &1)))
+        |> Enum.sort_by(& &1.seq)
+      else
+        []
+      end
+
+    if rows == [], do: nil, else: take_digest_page(rows)
+  end
+
+  defp take_digest_page(rows) do
+    {taken, items, unreadable} =
+      Enum.reduce_while(rows, {[], [], 0}, fn loss, {taken, items, unreadable} ->
+        {row_items, row_unreadable} = row_items(loss)
+        next_items = items ++ row_items
+
+        if taken == [] or fits_digest_page?(length(taken), next_items) do
+          {:cont, {[loss | taken], next_items, unreadable + row_unreadable}}
+        else
+          {:halt, {taken, items, unreadable}}
+        end
+      end)
+
+    {Enum.reverse(taken), items, unreadable}
+  end
+
+  defp fits_digest_page?(taken_rows, items) do
+    taken_rows < @digest_max_rows and length(items) <= @digest_max_items and
+      byte_size(Jason.encode!(items)) <= @digest_frame_bytes
+  end
+
+  # The items one selected row carries and the unreadable count it adds. A
+  # digest keeps its readable items; an unreadable item, or a missing item
+  # list, counts as unreadable notices instead of being dropped or crashing.
+  defp row_items(%{descriptor: %{kind: "digest"} = descriptor}) do
+    own = unreadable_count(descriptor[:unreadable])
+
+    case descriptor[:items] do
+      items when is_list(items) ->
+        {readable, unreadable} = Enum.split_with(items, &readable_item?/1)
+        {Enum.map(readable, &normalize_item/1), own + length(unreadable)}
+
+      _ ->
+        {[], own + 1}
+    end
+  end
+
+  defp row_items(loss), do: {[notice_item(loss)], 0}
+
+  defp unreadable_count(count) when is_integer(count) and count >= 0, do: count
+  defp unreadable_count(_count), do: 0
+
+  defp readable_item?(item) do
+    is_map(item) and is_binary(Map.get(item, "kind")) and
+      is_binary(Map.get(item, "conversation_id"))
+  end
+
+  defp normalize_item(item) do
+    %{
+      "kind" => item["kind"],
+      "subject" => text_or_nil(item["subject"]),
+      "conversation_id" => item["conversation_id"]
+    }
+  end
+
+  # No peer name is completed from elsewhere: a missing subject stays nil.
+  defp notice_item(loss) do
+    %{
+      "kind" => loss.descriptor[:kind],
+      "subject" => text_or_nil(loss.descriptor[:subject]),
+      "conversation_id" => loss.descriptor[:conversation_id]
+    }
+  end
+
+  defp text_or_nil(value) when is_binary(value), do: value
+  defp text_or_nil(_value), do: nil
+
+  # Removes the rows a saved digest covers. The removal is after the save, so
+  # a crash in between can only repeat items, never lose them.
+  defp drop_covered_losses(state, rows) do
+    Enum.each(rows, fn loss -> :ok = :dets.delete(state.table, {:loss, loss.id}) end)
+    :ok = :dets.sync(state.table)
+    %{state | losses: Map.drop(state.losses, Enum.map(rows, & &1.id))}
+  end
+
+  defp random_token, do: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
 
   defp load_losses(table) do
     :dets.foldl(

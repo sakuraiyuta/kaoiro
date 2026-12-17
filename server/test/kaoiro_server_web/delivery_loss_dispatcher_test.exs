@@ -266,4 +266,38 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       assert Process.whereis(DeliveryLossDispatcher) != pid
     end
   end
+
+  describe "digest notice body (issue 1725)" do
+    test "the largest allowed item keeps the body within 8 KiB" do
+      page = %{
+        items: [
+          %{
+            "kind" => "disconnected",
+            "subject" => String.duplicate("s", 100),
+            "conversation_id" => String.duplicate("c", 5900)
+          }
+        ],
+        unreadable: 1
+      }
+
+      body = DeliveryLossDispatcher.digest_body(page)
+
+      assert byte_size(body) <= 8192
+      assert body =~ "1 notice(s) could not be read"
+    end
+
+    test "a notice without a known subject says unknown and keeps its conversation id" do
+      page = %{
+        items: [%{"kind" => "reconnecting", "subject" => nil, "conversation_id" => "cid-x"}],
+        unreadable: 0
+      }
+
+      body = DeliveryLossDispatcher.digest_body(page)
+
+      assert body =~
+               "- peer unknown: planned restart in progress (conversation cid-x)"
+
+      refute body =~ "could not be read"
+    end
+  end
 end
