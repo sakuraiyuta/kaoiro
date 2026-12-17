@@ -382,7 +382,9 @@ establish them.
   force-enable, `false` disables them, and omission yields the effective default
   of `true`.
   The wrapper always injects the effective value as `features.multi_agent` into
-  the per-run config
+  the per-run config. With `false` it also sends
+  `features.multi_agent_v2 = false` and `agents.enabled = false`, so neither
+  the model catalog nor the Codex config can turn sub-agents back on
   ([ADR-0038](../../adr/0038-codex-internal-subagents-toggle.md)).
 
 **precedence**: the runner option is SoT and ranks **above** user-global Codex

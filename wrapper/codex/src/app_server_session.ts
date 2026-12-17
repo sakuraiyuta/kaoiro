@@ -90,12 +90,19 @@ export class AppServerSession {
       "codex",
       "bridge",
     ];
+    const internalSubagents = options.internalSubagents ?? true;
     this.#threadOptions = {
       ...options.thread,
       config: {
         // Codex continues an active goal with turns this wrapper did not start,
         // which it can neither show nor stop.
-        features: { multi_agent: options.internalSubagents ?? true, goals: false },
+        // When sub-agents are off, multi_agent is not enough: the model catalog
+        // and the Codex config can still pick a sub-agent version.
+        features: {
+          multi_agent: internalSubagents, goals: false,
+          ...(internalSubagents ? {} : { multi_agent_v2: false }),
+        },
+        ...(internalSubagents ? {} : { agents: { enabled: false } }),
         shell_environment_policy: { set: {
           ...AGENT_MARKER_ENV,
           ...(options.toolHome === undefined ? {} : { CODEX_HOME: options.toolHome }),
