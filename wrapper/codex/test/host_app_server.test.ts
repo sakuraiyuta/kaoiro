@@ -366,6 +366,32 @@ it("keeps watchdog fail-stop closed without a late active result or settlement",
 });
 
 
+it.each([
+  { action: "start", enabled: undefined }, { action: "resume", enabled: undefined },
+  { action: "start", enabled: true }, { action: "resume", enabled: true },
+  { action: "start", enabled: false }, { action: "resume", enabled: false },
+])("relays sub-agent override $enabled to thread/$action", async ({ action, enabled }) => {
+  const f = fixture(action === "resume" ? { resumeSessionId: "thread" } : {}, {
+    ...config,
+    ...(enabled === undefined ? {} : { codex_internal_subagents: enabled }),
+  });
+  await f.host.send("go");
+  await f.until(1);
+  f.terminal();
+
+  const open = f.sent.find(request => request.method === `thread/${action}`);
+  const settings = (open?.params as { config: Record<string, unknown> }).config;
+  expect(settings.features).toEqual(
+    enabled === undefined ? { goals: false } : {
+      goals: false,
+      multi_agent: enabled,
+      ...(enabled ? {} : { multi_agent_v2: false }),
+    },
+  );
+  if (enabled === false) expect(settings.agents).toEqual({ enabled: false });
+  else expect(settings).not.toHaveProperty("agents");
+});
+
 it("reads resume history before any turn, using one session without lifecycle callbacks", async () => {
   const f = fixture({ resumeSessionId: "thread" }), snapshots: unknown[] = [];
   f.host.scheduleHistoryReplay(async read => { snapshots.push(await read()); });

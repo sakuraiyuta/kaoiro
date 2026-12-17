@@ -3204,10 +3204,11 @@ describe("Supervisor startup settings", () => {
     },
   );
 
-  it("codexInternalSubagents 未指定は effective default=true を codex spawn config に載せる", () => {
+  it("omits the internal-subagent override from an unconfigured launch", () => {
     const h = harness({ cwdAllowlist: ["/cwd"] });
     h.sup.handleSpawn({ ...spawnMsg, cwd: "/cwd", engine: "codex" });
-    expect(h.configs.at(-1)?.codex_internal_subagents).toBe(true);
+    expect(h.configs).toHaveLength(1);
+    expect(h.configs[0]).not.toHaveProperty("codex_internal_subagents");
   });
 
   it.each([false, true])("passes the startup internal-subagent setting %s", enabled => {

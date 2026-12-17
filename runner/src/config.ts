@@ -108,10 +108,8 @@ export interface CodexConfig extends CodexBehaviourConfig {
    *  credentials, and never infers `auth_mode` from `chatgpt_plan`. */
   auth_mode?: "chatgpt" | "apikey";
   chatgpt_plan?: ChatGptPlan;
-  /** Toggle for Codex's internal sub-agent spawning (ADR-0038 F2). Effective
-   *  = configured ?? true; the host ALWAYS injects features.multi_agent = the
-   *  effective value, so this runner option outranks any user-global Codex
-   *  config. true force-enables, false disables, absent = default true. */
+  /** Optional Codex sub-agent override (ADR-0038 F2). Omission delegates to
+   * Codex. True overrides features.multi_agent, and false disables agents. */
   internal_subagents?: boolean;
   /** Operator-declared models to add to the resolved catalog, on top of
    *  whatever `resolveCodexCatalog` already returns for the auth mode / plan

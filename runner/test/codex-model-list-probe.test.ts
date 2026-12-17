@@ -44,8 +44,7 @@ describe("runCodexModelListProbe", () => {
     expect(log.map((entry) => entry.method ?? entry.id)).toEqual([
       "initialize", "srv-1", "initialized", "model/list",
     ]);
-    expect(log[0]!.argv).toEqual(["--config", "analytics.enabled=false",
-      "app-server", "--listen", "stdio://"]);
+    expect(log[0]!.argv).toEqual(["app-server", "--listen", "stdio://"]);
     expect(log[1]).toMatchObject({ id: "srv-1", error: { code: -32601 } });
     expect(log[3]!.params).toEqual({ includeHidden: true, limit: 100 });
   });

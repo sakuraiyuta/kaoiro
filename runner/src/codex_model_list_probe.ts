@@ -68,7 +68,7 @@ async function probe(options: CodexModelListProbeOptions): Promise<ProbeOutcome>
   try {
     cwd = mkdtempSync(join(tmpdir(), "kaoiro-codex-model-list-"));
     child = spawn(options.executable ?? defaultExecutable(), [
-      "--config", "analytics.enabled=false", "app-server", "--listen", "stdio://",
+      "app-server", "--listen", "stdio://",
     ], { cwd, env: options.env ?? process.env, detached: true, stdio: "pipe" });
   } catch (error) {
     if (cwd !== undefined) rmSync(cwd, { recursive: true, force: true });

@@ -179,7 +179,7 @@ describe("parseRunnerConfig", () => {
     ).toBe(false);
   });
 
-  it("codex.internal_subagents 省略は undefined (既定=有効)", () => {
+  it("codex.internal_subagents 省略は undefined", () => {
     expect(
       parseRunnerConfig({ ...valid, codex: {} }).codex?.internal_subagents,
     ).toBeUndefined();

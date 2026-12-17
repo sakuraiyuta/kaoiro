@@ -118,7 +118,7 @@ export class AppServerRpc {
     this.#options = options;
     this.#child = options.spawnChild?.() ?? spawn(resolveAppServerBinary(options.engineExecutable), [
       "--config", 'approvals_reviewer="user"', "--config", 'approval_policy="never"',
-      "--config", "analytics.enabled=false", "app-server", "--listen", "stdio://",
+      "app-server", "--listen", "stdio://",
     ], { stdio: ["pipe", "pipe", "pipe"], env: withAgentMarker(process.env) });
     this.#closed = new Promise((resolve) => {
       this.#child.once("close", () => {

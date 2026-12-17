@@ -33,8 +33,8 @@ Stopping iteration detaches the consumer, not the running turn: admission stays
 closed until its terminal event. The internal Host backend wires token-fenced
 interrupt and immediate shutdown; the CLI composition is exercised below.
 
-The reviewer is pinned to `user`, analytics disabled, and `experimentalApi`
-false. Thread start and resume, and every `turn/start` of a persona without
+The reviewer is pinned to `user` and `experimentalApi` is false.
+Thread start and resume, and every `turn/start` of a persona without
 the approval opt-in, carry approval policy `never`; see
 [Approval requests](#approval-requests-adr-0064). A server request that is
 not routed receives JSON-RPC error `-32601` and an optional diagnostic without
@@ -46,6 +46,25 @@ tool home on both `thread/start` and `thread/resume`. The app-server process
 retains the state home for auth and sessions. Whether the final pinned native
 binary applies the per-thread policy to a resumed thread remains a release
 gate; a successful RPC alone does not establish the tool environment.
+
+## Usage statistics
+
+The wrapper and the runner model catalog probe leave `analytics.enabled`
+to Codex. For the pinned Codex 0.177.4:
+
+- When unset, the usage-event client may send to OpenAI with supported
+  authentication. ChatGPT sign-in allows the full set of eligible events.
+  API-key authentication allows only eligible plugin-related events.
+- Built-in metrics stay off when unset on these app-server invocations.
+- Setting `[analytics] enabled = true` enables built-in metrics as well.
+  Statsig is the default metrics exporter, so this needs no `[otel]`
+  setting and can send without an account signed in.
+- Setting `[analytics] enabled = false` disables both usage events and
+  built-in metrics. Custom OTLP collectors follow their own configuration.
+
+These behaviors come from the pinned
+[event client](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/analytics/src/client.rs#L1135-L1146)
+and [metrics selection](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/otel_init.rs#L164-L175).
 
 ## Operator steering (ADR-0058 Stage 2)
 

@@ -76,8 +76,12 @@ describe("prepareCodexStartup (issue #241)", () => {
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     const expectedCommand = "engine_executable" in settings
       ? settings.engine_executable : resolveAppServerBinary();
-    expect(vi.mocked(spawn).mock.calls.map(([command]) => command))
-      .toEqual([expectedCommand]);
+    expect(vi.mocked(spawn).mock.calls.map(([command, args]) => [command, args]))
+      .toEqual([[expectedCommand, [
+        "--config", 'approvals_reviewer="user"',
+        "--config", 'approval_policy="never"',
+        "app-server", "--listen", "stdio://",
+      ]]]);
     expect(sent[1]?.ext.rate_limits).toEqual(host.statusSnapshot().rate_limits);
     expect(methods).toEqual(["initialize", "initialized", "account/rateLimits/read"]);
     expect(host.statusSnapshot().rate_limits).toEqual({ seven_day: { utilization: 0.23, resets_at: 1790908233 } });
