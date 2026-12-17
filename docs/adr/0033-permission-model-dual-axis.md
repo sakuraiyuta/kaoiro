@@ -314,9 +314,9 @@ supersede ADR-0022.
 
 - During the one-release parallel period for `ext.permission_mode`, the wrapper
   sends both fields.
-- The Claude six-mode → two-axis mapping is a **display approximation**; detailed
-  mode semantics (such as classifier approval in auto) do not fit on two axes.
-  Labels provide the context.
+- The Claude six-mode → two-axis mapping is a wire projection; detailed mode
+  semantics (such as classifier approval in auto) do not fit on two axes.
+  The dashboard shows mode descriptions instead of projected values.
 - Codex’s approval experience does not exist until upstream
   `exec_permission_approvals` becomes stable (tracked in
   open-questions/codex-exec-approval-upstream (closed 2026-09-30 by [ADR-0064](0064-codex-app-server-approval-requests.md))).

@@ -309,8 +309,10 @@ describe("Claude mode display", () => {
     expect(options).toHaveLength(6);
     options.forEach((option, i) => {
       expect(option.textContent).toContain(descriptions[locale][i]);
-      for (const projected of ["workspace-write", "read-only", "danger-full-access",
-        "承認:", "approval:"]) {
+      for (const projected of [
+        "workspace-write", "read-only", "danger-full-access", "untrusted",
+        "on-request", "on-failure", "never", "local", "承認:", "approval:",
+      ]) {
         expect(option.textContent).not.toContain(projected);
       }
     });
