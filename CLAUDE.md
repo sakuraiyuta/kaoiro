@@ -6,14 +6,15 @@ kaoiro — a system that visualizes the state of multiple CLI AI agents as chara
 
 ## Responsibility boundary with the engines
 
-kaoiro is the foundation for agents on different engines to work together, and
-provides the functions that this needs. It does not correct the engines.
+In principle, kaoiro provides the foundation and functions that agents on
+different engines need to work together.
 
-- A problem that an engine (CLI or SDK) already has without kaoiro gets
-  documentation and a warning to the user. Do not force a change of the
-  engine's behaviour or restrict its features.
-- The only exception is a problem that blocks an operation kaoiro as a whole
-  requires. It needs a measurement and the operator's approval.
+- For a problem that an engine (CLI or SDK) already has without kaoiro, the
+  response is limited to documentation and a warning to the user. Do not force
+  a change of the engine's behaviour or restrict its features.
+- The only exception is a problem that prevents or impairs an operation that
+  kaoiro as a whole requires. It needs a measurement and the operator's
+  approval.
 - A problem that kaoiro causes is fixed in kaoiro.
 
 This applies to design, implementation, review and docs.

@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 related: [extensions, protocol, deployment]
 ---
 
@@ -119,8 +119,8 @@ reference page and warn the user where they set it up.
 exception. In the design, state for each problem:
 
 - whether it occurs without kaoiro, and how that was measured;
-- for an exception, the required operation it blocks, why a warning is not
-  enough, and what would let kaoiro remove the change.
+- for an exception, the required operation it prevents or impairs, why a
+  warning is not enough, and what would let kaoiro remove the change.
 
 ### Proposing an engine or an optional capability
 

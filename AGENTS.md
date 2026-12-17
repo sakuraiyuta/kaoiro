@@ -36,8 +36,9 @@ Keep these seven points in mind even before opening the source of truth.
    details.
 7. Do not force a change of an engine's behaviour or restrict its features to
    work around a problem the engine already has. Document it and warn the user
-   instead. The exception and how to judge it are in
-   [ADR-0086](docs/adr/0086-engine-responsibility-boundary.md).
+   instead. The only exception is when the problem prevents or impairs an
+   operation that kaoiro as a whole requires
+   ([ADR-0086](docs/adr/0086-engine-responsibility-boundary.md), F3).
 
 For the rule requiring issue numbers in documents to link to their GitHub
 issues, follow [Documentation writing rules](docs/contributing/documentation.md#writing-rules).

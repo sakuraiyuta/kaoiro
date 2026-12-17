@@ -2,7 +2,7 @@
 title: Non-goals
 description: Areas kaoiro does not address initially: multi-user RBAC/multi-tenancy, animation/3D rendering, modification of agent implementations, advanced sentiment analysis, and turning the bundled dashboard into a conversation-authoring environment or persistent history.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-17
 related: [overview]
 ---
 
@@ -19,10 +19,6 @@ Not done initially; may be considered in the future:
 
 - **Modifying or building agent implementations**. kaoiro remains a wrapper and
   visualization layer.
-- **Correcting or hardening the engines**. This is a standing boundary, not an
-  initial limit. A problem that an engine already has gets documentation and a
-  warning, with one narrow exception
-  ([ADR-0086](../adr/0086-engine-responsibility-boundary.md)).
 - **Advanced sentiment analysis**. Initially, it is minimal flavoring only
   ([plans/phase-6-emotion-filter](../plans/phase-6-emotion-filter.md)).
 - **Multi-user access, fine-grained RBAC, and multi-tenant isolation**. OAuth
@@ -58,6 +54,13 @@ Not done initially; may be considered in the future:
 - **Antivirus scanning of uploaded files**. This is left to the host OS or an
   external AV solution. Neither wrapper, server, nor client runs AV
   ([ADR-0025](../adr/0025-file-upload-wire-and-wrapper-rendering.md)).
+
+### Standing boundary with the engines
+
+For a problem that an engine already has without kaoiro, the response is limited
+to documentation and a warning to the user. This is a permanent rule, not an
+initial limit. [ADR-0086](../adr/0086-engine-responsibility-boundary.md) defines
+it and its one exception.
 
 ## See Also
 

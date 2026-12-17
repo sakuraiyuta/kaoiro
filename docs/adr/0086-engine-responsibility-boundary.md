@@ -1,6 +1,6 @@
 ---
 title: Responsibility boundary between kaoiro and the engines
-description: kaoiro is the foundation for agents on different engines to work together. A problem that an engine already has gets documentation and a warning, not a forced change or a restriction, unless it blocks an operation kaoiro requires.
+description: kaoiro is the foundation for agents on different engines to work together. A problem that an engine already has gets documentation and a warning, not a forced change or a restriction, unless it prevents or impairs an operation kaoiro requires.
 status: accepted
 date: 2026-12-17
 last_updated: 2026-12-17
@@ -26,25 +26,27 @@ made the principle a basic rule of the project (2026-12-17).
 
 ### F1: What kaoiro provides
 
-kaoiro provides the foundation for agents on different engines to work
-together, and the functions that this needs. It does not correct, harden or
-replace the engines.
+In principle, kaoiro provides the foundation and functions that agents on
+different engines need to work together.
 
 ### F2: Problems that belong to an engine
 
-When a problem exists in the engine itself, kaoiro documents it and warns the
-user. kaoiro does not force a change of the engine's behaviour, and does not
-restrict its features.
+For a problem inherent in an engine, kaoiro's response is limited to
+documentation and a warning to the user. kaoiro does not force a change of the
+engine's behaviour, and does not restrict its features. This is a limit, not a
+duty to track every defect of every engine.
 
-A problem belongs to the engine when it also occurs without kaoiro, with the
-same version and equivalent settings. A problem that kaoiro causes is fixed in
-kaoiro. If both contribute, kaoiro fixes its own part and documents the rest.
-Measure this before deciding; do not infer it from the symptom.
+A problem is inherent in the engine when it also occurs without kaoiro. Compare
+the same version and interface (CLI, SDK or protocol) under equivalent user
+settings, and assess the effect of any setting kaoiro forces separately. A
+problem that kaoiro causes is fixed in kaoiro. If both contribute, fix kaoiro's
+part and warn about the rest. Measure this before deciding; do not infer it
+from the symptom.
 
 ### F3: The exception
 
 kaoiro may change or restrict an engine's behaviour only when the problem
-blocks an operation that kaoiro as a whole requires:
+prevents or impairs an operation that kaoiro as a whole requires:
 
 - starting, stopping, resuming and resetting a session;
 - delivering instructions and interrupting a turn;
@@ -52,22 +54,33 @@ blocks an operation that kaoiro as a whole requires:
 - relaying permission requests and questions, and returning the answers;
 - delivering messages between agents.
 
+These operations apply where kaoiro supports them for that engine. The problem
+must actually prevent or impair coordination on that path. This list does not
+require every engine to implement every operation.
+
 "Safer", "cleaner" and "less confusing" are not reasons on their own. An
 exception needs all of the following:
 
-1. The design names the blocked operation and gives a measurement.
+1. The design names the affected operation and gives a measurement.
 2. Documentation and a warning are not enough to keep that operation working.
 3. The change is the narrowest one that works, and the user is told about it.
 4. The operator approves it.
 5. The record says what would let kaoiro remove it.
 
+For Codex goals, see the operator's decision in
+[issue #1692](https://github.com/sakuraiyuta/kaoiro/issues/1692) and the
+conditions for restoring support in
+[issue #1694](https://github.com/sakuraiyuta/kaoiro/issues/1694).
+
 ### F4: What is not a restriction
 
-- Passing on a setting that the operator or the user chose. The default stays
-  the engine's own default.
-- Using the engine's official interfaces for the operations listed in F3, such
-  as a hook that relays a permission request.
-- Limits on kaoiro's own functions.
+- Passing through a setting that the operator or user chose. Overriding a
+  default to work around an engine problem falls under F2.
+- A limit on kaoiro's own functions, or a function that kaoiro does not support
+  for an engine yet.
+
+Using an official interface, such as a hook, or limiting a kaoiro function does
+not exempt a restriction on the engine from F3.
 
 ### F5: Claims
 
@@ -81,7 +94,9 @@ provides, and does not promise what only the engine can guarantee.
 - Users keep the engine they know, including its risks. Warnings have to be
   easy to find, because kaoiro will not stop the behaviour for them.
 - Existing restrictions stay until each one is checked against F3. This ADR
-  does not change any behaviour by itself.
+  neither changes nor approves them.
+- Proposed restrictions are reviewed under this rule before adoption, including
+  proposals already in progress.
 
 ## Alternatives considered
 
