@@ -55,8 +55,15 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
       {:skipped, name}
   end
 
-  defp deliver_pending do
+  defp deliver_pending, do: tick()
+
+  # One tick. `between_plan_and_delivery` runs after the plan is read and before
+  # anything is delivered; a test uses it to join a recipient in that window
+  # (issue 1725, M1).
+  @doc false
+  def tick(between_plan_and_delivery \\ fn -> :ok end) do
     plan = DeliveryStates.delivery_plan()
+    between_plan_and_delivery.()
 
     plan.ordinary
     |> Enum.filter(fn loss ->
@@ -68,7 +75,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
       descriptor = loss.descriptor
       recipient = if descriptor[:synthetic], do: loss.recipient, else: descriptor.sender
 
-      if AgentStates.connected?(recipient) do
+      if AgentStates.connected?(recipient) and still_ordinary?(loss) do
         {payload, next_descriptor} = regenerate(loss, recipient)
         envelope = SynthEnvelope.build(payload, DateTime.to_iso8601(DateTime.utc_now()))
         SynthEnvelope.deliver(recipient, envelope, Map.put(next_descriptor, :loss_id, loss.id))
@@ -83,23 +90,31 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
   # at most @digest_recipients_per_tick recipients that get a page. A recipient
   # without a page (not resynced yet) takes no slot and keeps waiting.
+  # A synthetic ordinary row that a join has turned into a digest row since the
+  # plan was made stays for the next tick (issue 1725, M1). Other rows are
+  # delivered as before.
+  defp still_ordinary?(%{descriptor: descriptor} = loss) do
+    if descriptor[:synthetic] == true,
+      do: DeliveryStates.ordinary_loss?(loss.id, loss.revision),
+      else: true
+  end
+
+  # Every call takes one of the slots, including a call that finds nothing to
+  # send: the first connected recipients are the ones called (issue 1725, M2).
   @doc false
   def deliver_digests(recipients) do
     recipients
     |> Enum.filter(&AgentStates.connected?/1)
-    |> Enum.reduce_while(0, fn
-      _recipient, @digest_recipients_per_tick ->
-        {:halt, @digest_recipients_per_tick}
+    |> Enum.take(@digest_recipients_per_tick)
+    |> Enum.reduce(0, fn recipient, delivered ->
+      case DeliveryStates.issue_digest(recipient) do
+        {:ok, page} ->
+          deliver_digest_page(recipient, page)
+          delivered + 1
 
-      recipient, delivered ->
-        case DeliveryStates.issue_digest(recipient) do
-          {:ok, page} ->
-            deliver_digest_page(recipient, page)
-            {:cont, delivered + 1}
-
-          :none ->
-            {:cont, delivered}
-        end
+        :none ->
+          delivered
+      end
     end)
   end
 

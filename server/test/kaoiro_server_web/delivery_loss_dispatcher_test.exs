@@ -345,4 +345,106 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       end
     end
   end
+
+  # A connected recipient with one loss of an old generation, rebound to a new
+  # one: its digest row waits for the next pass (issue 1725).
+  defp digest_ready(id) do
+    on_exit(fn -> DeliveryStates.delete(id) end)
+    _socket = seed_known(id)
+    {_, _} = DeliveryStates.bind_resync(id, "old", self())
+
+    assert is_integer(
+             DeliveryStates.issue_synthetic(id, %{
+               synthetic: true,
+               kind: "disconnected",
+               subject: "peer-" <> id,
+               conversation_id: "cid-" <> id
+             })
+           )
+
+    {_, _} = DeliveryStates.bind_resync(id, "new", self())
+    @endpoint.subscribe("wrapper:" <> id)
+    id
+  end
+
+  describe "digest slots and ordering (issue 1725)" do
+    test "a call that finds nothing to send still takes one of the four slots" do
+      [r1, r3, r4, r5] =
+        for n <- [1, 3, 4, 5], do: digest_ready("slot-#{n}-#{System.unique_integer([:positive])}")
+
+      none = "slot-none-#{System.unique_integer([:positive])}"
+      on_exit(fn -> DeliveryStates.delete(none) end)
+      _socket = seed_known(none)
+
+      pid = Process.whereis(DeliveryLossDispatcher)
+      :ok = :sys.suspend(pid)
+
+      try do
+        assert 3 = DeliveryLossDispatcher.deliver_digests([r1, none, r3, r4, r5])
+
+        for id <- [r1, r3, r4], do: assert_recovery_broadcast(id, TestTimeouts.out_of_band())
+
+        last_topic = "wrapper:" <> r5
+        refute_receive %Phoenix.Socket.Broadcast{topic: ^last_topic, event: "envelope"}, 0
+
+        assert 1 = DeliveryLossDispatcher.deliver_digests([r5])
+        assert_recovery_broadcast(r5, TestTimeouts.out_of_band())
+      after
+        :ok = :sys.resume(pid)
+      end
+    end
+
+    test "a recipient that joins a new generation after the plan gets no individual notice that tick" do
+      to_id = "m1-#{System.unique_integer([:positive])}"
+      recipient = recipient_with_loss(to_id)
+      topic = "wrapper:" <> to_id
+
+      :ok =
+        DeliveryLossDispatcher.tick(fn ->
+          Process.unlink(recipient.channel_pid)
+          :ok = close(recipient)
+          next = join_wrapper(to_id, %{"delivery_generation" => "generation-2"})
+          assert_reply push(next, "envelope", envelope(to_id, "idle")), :ok
+        end)
+
+      refute_receive %Phoenix.Socket.Broadcast{
+                       topic: ^topic,
+                       event: "envelope",
+                       payload: %{"payload" => %{"error" => %{"code" => "delivery_lost"}}}
+                     },
+                     0
+
+      assert :ok = DeliveryLossDispatcher.flush()
+
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: ^topic,
+                       event: "envelope",
+                       payload: %{"payload" => %{"loss_id" => _, "body" => body}}
+                     },
+                     TestTimeouts.out_of_band()
+
+      assert body =~ "peer #{to_id}-peer: disconnected"
+    end
+
+    test "a digest survives a restart of the ledger on a live channel and is acknowledged after it" do
+      id = digest_ready("m5-#{System.unique_integer([:positive])}")
+      {_, token} = DeliveryStates.bind_resync(id, "new", self())
+      topic = "wrapper:" <> id
+
+      stop_store(DeliveryStates)
+      start_store(DeliveryStates)
+
+      assert :ok = DeliveryLossDispatcher.flush()
+
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: ^topic,
+                       event: "envelope",
+                       payload: %{"delivery_seq" => seq, "payload" => %{"loss_id" => _}}
+                     },
+                     TestTimeouts.out_of_band()
+
+      DeliveryStates.acknowledge(id, "new", {self(), token}, seq)
+      assert %{acked_seq: ^seq} = DeliveryStates.get(id)
+    end
+  end
 end

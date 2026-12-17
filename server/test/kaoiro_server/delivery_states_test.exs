@@ -2255,5 +2255,154 @@ defmodule KaoiroServer.DeliveryStatesTest do
       assert second.unreadable == 1
       assert first.unreadable + second.unreadable == 51
     end
+
+    test "a loss whose generation is not a string stays on the ordinary path", %{name: name} do
+      for {old, recipient} <- [{42, "recipient-int"}, {nil, "recipient-nil"}] do
+        DeliveryStates.bind_resync(recipient, old, self(), name)
+
+        assert is_integer(
+                 DeliveryStates.issue_synthetic(
+                   recipient,
+                   notice("disconnected", "peer", "cid-" <> recipient),
+                   name
+                 )
+               )
+
+        {_, _} = DeliveryStates.bind_resync(recipient, @digest_new, self(), name)
+      end
+
+      assert %{ordinary: ordinary, recipients: []} = DeliveryStates.delivery_plan(name)
+      assert length(ordinary) == 2
+      assert :none = DeliveryStates.issue_digest("recipient-int", name)
+    end
+
+    test "a readable item with a subject that is not a string keeps its kind and conversation id",
+         %{name: name} do
+      lose_on_old_generation(name, "recipient", [
+        %{
+          synthetic: true,
+          kind: "digest",
+          conversation_id: "server-digest-odd",
+          loss_id: "digest-odd",
+          items: [%{"kind" => "reconnected", "subject" => %{}, "conversation_id" => "cid-odd"}],
+          unreadable: 0
+        }
+      ])
+
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+
+      assert page.items == [
+               %{"kind" => "reconnected", "subject" => nil, "conversation_id" => "cid-odd"}
+             ]
+
+      assert page.unreadable == 0
+
+      assert KaoiroServerWeb.DeliveryLossDispatcher.digest_body(page) =~
+               "- peer unknown: reachable again (conversation cid-odd)"
+    end
+
+    test "two items that fit alone but not together go on two pages, each within the limits",
+         %{name: name} do
+      big = String.duplicate("あ", 1400)
+
+      lose_on_old_generation(name, "recipient", [
+        notice("disconnected", "peer-1", big <> "-1"),
+        notice("disconnected", "peer-2", big <> "-2")
+      ])
+
+      assert {:ok, first} = DeliveryStates.issue_digest("recipient", name)
+      assert {:ok, second} = DeliveryStates.issue_digest("recipient", name)
+      assert :none = DeliveryStates.issue_digest("recipient", name)
+      assert [%{"subject" => "peer-1"}] = first.items
+      assert [%{"subject" => "peer-2"}] = second.items
+
+      for page <- [first, second] do
+        assert byte_size(Jason.encode!(page.items)) <= 6144
+        assert byte_size(KaoiroServerWeb.DeliveryLossDispatcher.digest_body(page)) <= 8192
+      end
+    end
+
+    # Receives the next traced dets call of the ledger process.
+    defp receive_trace(pid) do
+      assert_receive {:trace, ^pid, :call, op}
+      op
+    end
+
+    test "the save is written and synced before the covered rows are removed", %{name: name} do
+      lose_on_old_generation(name, "recipient", [notice("disconnected", "peer-1", "cid-1")])
+      [loss] = DeliveryStates.pending_losses(name)
+      loss_id = loss.id
+      pid = Process.whereis(name)
+
+      :erlang.trace_pattern({:dets, :insert, 2}, true, [])
+      :erlang.trace_pattern({:dets, :delete, 2}, true, [])
+      :erlang.trace_pattern({:dets, :sync, 1}, true, [])
+      :erlang.trace(pid, true, [:call, {:tracer, self()}])
+
+      try do
+        assert {:ok, _} = DeliveryStates.issue_digest("recipient", name)
+
+        assert [
+                 {:dets, :insert, [^name, {"recipient", _, _, _, _, _}]},
+                 {:dets, :sync, [^name]},
+                 {:dets, :delete, [^name, {:loss, ^loss_id}]},
+                 {:dets, :sync, [^name]}
+               ] = for(_ <- 1..4, do: receive_trace(pid))
+      after
+        :erlang.trace(pid, false, [:call])
+        :erlang.trace_pattern({:dets, :insert, 2}, false, [])
+        :erlang.trace_pattern({:dets, :delete, 2}, false, [])
+        :erlang.trace_pattern({:dets, :sync, 1}, false, [])
+      end
+    end
+
+    test "a crash between the save and the removal repeats items and never drops them",
+         %{name: name, path: path} do
+      lose_on_old_generation(name, "recipient", [
+        notice("disconnected", "peer-1", "cid-1"),
+        notice("reconnected", "peer-2", "cid-2")
+      ])
+
+      covered_ids = Enum.map(DeliveryStates.pending_losses(name), & &1.id)
+      GenServer.stop(Process.whereis(name))
+
+      rows =
+        raw(name, path, fn table ->
+          Enum.flat_map(covered_ids, &:dets.lookup(table, {:loss, &1}))
+        end)
+
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      assert {:ok, _saved} = DeliveryStates.issue_digest("recipient", name)
+
+      # The crash: the saved digest is on disk and the covered rows are back.
+      GenServer.stop(Process.whereis(name))
+
+      raw(name, path, fn table ->
+        Enum.each(rows, fn row -> :ok = :dets.insert(table, row) end)
+      end)
+
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      {_, _} = DeliveryStates.bind_resync("recipient", "generation-3", self(), name)
+
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+      cids = page.items |> Enum.map(& &1["conversation_id"]) |> Enum.uniq() |> Enum.sort()
+      assert cids == ["cid-1", "cid-2"]
+    end
+
+    test "a digest issued but not acknowledged comes back with the same items after a rebind",
+         %{name: name, path: path} do
+      lose_on_old_generation(name, "recipient", [
+        notice("disconnected", "peer-1", "cid-1"),
+        notice("reconnected", "peer-2", "cid-2")
+      ])
+
+      assert {:ok, first} = DeliveryStates.issue_digest("recipient", name)
+      restart_ledger(name, path)
+      {_, _} = DeliveryStates.bind_resync("recipient", "generation-3", self(), name)
+
+      assert {:ok, again} = DeliveryStates.issue_digest("recipient", name)
+      assert again.items == first.items
+      refute again.conversation_id == first.conversation_id
+    end
   end
 end

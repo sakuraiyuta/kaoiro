@@ -124,6 +124,14 @@ defmodule KaoiroServer.DeliveryStates do
   def issue_digest(agent_id, server \\ __MODULE__) when is_binary(agent_id),
     do: GenServer.call(server, {:issue_digest, agent_id})
 
+  @doc """
+  Read-only: true when the loss row `loss_id` still exists with the same
+  `revision` and is an ordinary row, not a digest row. The dispatcher asks
+  this right before it delivers a synthetic ordinary row (issue 1725, M1).
+  """
+  def ordinary_loss?(loss_id, revision, server \\ __MODULE__),
+    do: GenServer.call(server, {:ordinary_loss?, loss_id, revision})
+
   @doc "Disarms an old wrapper's projection; absence means unknown, not zero."
   def disarm(agent_id, server \\ __MODULE__) when is_binary(agent_id),
     do: GenServer.call(server, {:disarm, agent_id})
@@ -777,6 +785,19 @@ defmodule KaoiroServer.DeliveryStates do
     end
   end
 
+  def handle_call({:ordinary_loss?, id, revision}, _from, state) do
+    ordinary? =
+      case state.losses[id] do
+        %{revision: ^revision} = loss ->
+          not digest_candidate?(state.entries[loss.recipient], loss)
+
+        _ ->
+          false
+      end
+
+    {:reply, ordinary?, state}
+  end
+
   def handle_call({:issue, agent_id}, _from, state) do
     case Map.get(state.entries, agent_id) do
       nil ->
@@ -1093,11 +1114,16 @@ defmodule KaoiroServer.DeliveryStates do
       ordinary: ordinary,
       recipients:
         digest_rows
+        |> Enum.filter(&issuable?(state.entries[&1.recipient]))
         |> Enum.sort_by(& &1.seq)
         |> Enum.uniq_by(& &1.recipient)
         |> Enum.map(& &1.recipient)
     }
   end
+
+  # Only a resynced recipient can receive a digest page now (M2 of issue 1725
+  # review round 1): delivery_plan/1 lists only these recipients.
+  defp issuable?(entry), do: entry != nil and entry.resync == true
 
   # A digest row always belongs to the digest path, even while the recipient is
   # not resynced; it waits there until a resync, never a generic notice.
@@ -1112,7 +1138,7 @@ defmodule KaoiroServer.DeliveryStates do
 
     descriptor[:synthetic] == true and descriptor[:kind] in @digest_kinds and
       is_binary(descriptor[:conversation_id]) and
-      Map.get(loss, :generation) != nil and loss.generation != entry.generation and
+      is_binary(Map.get(loss, :generation)) and loss.generation != entry.generation and
       byte_size(Jason.encode!([notice_item(loss)])) <= @digest_frame_bytes
   end
 
@@ -1164,7 +1190,7 @@ defmodule KaoiroServer.DeliveryStates do
     case descriptor[:items] do
       items when is_list(items) ->
         {readable, unreadable} = Enum.split_with(items, &readable_item?/1)
-        {readable, own + length(unreadable)}
+        {Enum.map(readable, &normalize_item/1), own + length(unreadable)}
 
       _ ->
         {[], own + 1}
@@ -1179,6 +1205,16 @@ defmodule KaoiroServer.DeliveryStates do
   defp readable_item?(item) do
     is_map(item) and is_binary(Map.get(item, "kind")) and
       is_binary(Map.get(item, "conversation_id"))
+  end
+
+  # The three fields the page needs, before its budget is counted and before it
+  # is stored: a subject that is not a string becomes nil (issue 1725, M4).
+  defp normalize_item(item) do
+    %{
+      "kind" => item["kind"],
+      "subject" => text_or_nil(item["subject"]),
+      "conversation_id" => item["conversation_id"]
+    }
   end
 
   # No peer name is completed from elsewhere: a missing subject stays nil.
