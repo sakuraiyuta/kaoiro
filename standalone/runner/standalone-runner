@@ -14,15 +14,48 @@ HOME=${KAOIRO_TRIAL_STATE:-/state}/home
 export HOME KAOIRO_RUNNER_DIR="$HOME"
 # Both deploy scripts must use the files checked by state.mjs.
 unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
+unset CLAUDE_CONFIG_DIR
+
+state=$(dirname "$0")/state.mjs
+
+bad_cache() {
+  die "stop the stack, replace only the engine-cache volume and retry setup"
+}
+
+open_cli() {
+  # Acquisition for this same root just ensured the pinned name exists.
+  # Count even broken entries so an old directory cannot win by default.
+  cli_dir=
+  for dir in "$root"/engines/claude-agent-sdk-*@*; do
+    [ -z "$cli_dir" ] || bad_cache
+    cli_dir=$dir
+  done
+  [ -d "$cli_dir" ] || bad_cache
+  [ ! -L "$cli_dir" ] || bad_cache
+  cli=$cli_dir/claude
+  [ -f "$cli" ] || bad_cache
+  [ ! -L "$cli" ] || bad_cache
+  [ -x "$cli" ] || bad_cache
+  # The disposable setup container has no workspace mount.
+  work=$(mktemp -d)
+  cd "$work"
+  exec "$cli" "$@"
+}
 
 if [ "$#" -eq 0 ]; then set -- run; fi
 case "$1" in
-  provision) exec node "$(dirname "$0")/state.mjs" "$@" ;;
+  provision) exec node "$state" "$@" ;;
+  manual)
+    if [ "$#" -ne 2 ] || [ "$2" != claude-code ]; then
+      die "expected manual claude-code"
+    fi
+    exec node "$state" manual ;;
+  cli) [ "${2:-}" = claude-code ] || die "expected cli claude-code" ;;
   run|engines) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
-  *) die "expected provision, engines or run" ;;
+  *) die "expected provision, engines, cli, manual or run" ;;
 esac
 
-node "$(dirname "$0")/state.mjs" "$1"
+node "$state" "$1"
 export KAOIRO_RUNNER_CONFIG="$HOME/runner.effective.json"
 if [ "$1" = run ]; then
   workspace=${KAOIRO_TRIAL_WORKSPACE:-/workspace}
@@ -38,6 +71,10 @@ if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
   echo "standalone-runner: check the download and retry engines" >&2
   exit 1
 fi
-if [ "$1" = run ]; then
-  exec "$deploy/kaoiro-runner-launch.sh"
-fi
+case "$1" in
+  cli) shift 2; open_cli "$@" ;;
+  run)
+    # Claude is the only eligible engine. Without consent nothing can start.
+    node "$state" check
+    exec "$deploy/kaoiro-runner-launch.sh" ;;
+esac

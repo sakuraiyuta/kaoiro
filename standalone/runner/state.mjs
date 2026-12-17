@@ -9,6 +9,10 @@ const [command, ...engines] = process.argv.slice(2);
 const home = process.env.HOME;
 const envPath = join(home, "runner.env");
 const configPath = join(home, "runner.config.json");
+const choice = join(home, "claude-choice");
+const warning = "standalone-runner: You manage Claude Code yourself. " +
+  "kaoiro does not check sign-in, billing or destination. A key or address " +
+  "in the shared folder's Claude settings can override your sign-in.";
 
 function refuse(reason) {
   console.error("standalone-runner:", reason);
@@ -45,27 +49,58 @@ function readConfig() {
   }
 }
 
+function checkChoice() {
+  const stat = lstatSync(choice, { throwIfNoEntry: false });
+  if (!stat) {
+    refuse("Claude Code setup is incomplete. For manual management, " +
+      "run manual claude-code in setup.");
+  }
+  if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 ||
+      (stat.mode & 0o777) !== 0o600 || stat.size !== 7 ||
+      readFileSync(choice, "utf8") !== "manual\n") {
+    refuse("cannot use the Claude Code choice. Repeat setup.");
+  }
+  console.error(warning);
+}
+
 function prepareEngines() {
   const config = readConfig();
   if (!Array.isArray(config?.capabilities)) {
     refuse("set capabilities in runner.config.json");
   }
-  const active = config.capabilities.filter(engine => engine !== "codex");
-  if (active.length !== config.capabilities.length) {
+  const requested = new Set(config.capabilities);
+  if (requested.delete("codex")) {
     console.error("standalone-runner: Codex is unavailable in this trial. " +
       "Docker's default restrictions prevent its command sandbox from " +
       "starting. Your engine selection was kept.");
   }
-  if (!active.length) {
+  const current = requested.delete("claude-code");
+  const legacy = requested.delete("claude");
+  if (legacy) {
+    console.error('standalone-runner: use "claude-code" for "claude"');
+  }
+  if (requested.size) {
+    console.error("standalone-runner: other engines are unavailable in " +
+      "this trial. Your engine selection was kept.");
+  }
+  if (!current && !legacy) {
     refuse("no available engine is selected. Add claude-code to " +
       "capabilities in runner.config.json.");
   }
 
-  // Never write through a stale link to the requested configuration.
-  const path = join(home, "runner.effective.json");
+  if (command === "manual") {
+    console.error(warning);
+    replace(choice, "manual\n");
+    return;
+  }
+
+  config.capabilities = ["claude-code"];
+  replace(join(home, "runner.effective.json"), JSON.stringify(config) + "\n");
+}
+
+// Never write through a stale link to the requested configuration.
+function replace(path, data) {
   const temp = path + "." + randomUUID();
-  config.capabilities = active;
-  const data = JSON.stringify(config) + "\n";
   writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
   try {
     renameSync(temp, path);
@@ -109,6 +144,8 @@ if (command === "provision") {
   }
 } else if (!configured || env === undefined) {
   refuse("configuration missing, run provision first");
+} else if (command === "check") {
+  checkChoice();
 } else {
   prepareEngines();
 }
