@@ -31,19 +31,22 @@ the location and write access during initial selection.
 | Command | Effect |
 | --- | --- |
 | `sh ./kaoiro-trial` | Start the trial and sign in through a single-use link in the browser. |
-| `sh ./kaoiro-trial setup` | Stop the active runner and repeat the wizard while retaining credentials. |
+| `sh ./kaoiro-trial setup` | Choose the shared folder again. Stop the runner and repeat the wizard while retaining credentials. |
 | `sh ./kaoiro-trial stop` | Stop the services and retain state. |
 | `sh ./kaoiro-trial remove` | List the trial resources and ask before removing them, including stored credentials. Keep the shared folder. |
 
 Start Docker or free port 4000 if the launcher reports a conflict. After
 interrupting an operation, run the same command again. The launcher
-recovers abandoned setup containers. If the saved folder has moved,
-start again and select its new location.
+recovers abandoned setup containers. Run `sh ./kaoiro-trial setup` to
+choose another folder if the saved location has moved or points elsewhere.
+If the launcher still reports an active operation after all trial launchers
+have stopped, remove the lock file named in the message and retry.
 
 To change versions, run the same startup command from the new bundle.
-The launcher pulls the images, replaces the engine cache and retains
-both state volumes. An older image may be unable to read data updated
-by a newer release. Restoring an old image alone does not restore data.
+After you confirm in the terminal, the launcher pulls the images, replaces
+the engine cache and retains both state volumes. An older image may be unable
+to read data updated by a newer release. Restoring an old image alone does not
+restore data.
 
 ## Compose inputs for development
 
