@@ -1,0 +1,220 @@
+---
+title: Try kaoiro with Docker
+description: Get, start, use, update and remove the standalone trial.
+status: implemented
+last_updated: 2026-12-17
+related: [deployment]
+---
+
+# Try kaoiro with Docker
+
+kaoiro runs several AI agents and shows them in a dashboard in your browser.
+The standalone trial runs kaoiro in Docker with one folder that you share
+with the agents. This version supports Claude Code only. Other engines are
+listed as not supported.
+
+## What you need
+
+- A Mac with Apple silicon, or a Linux x64 computer. Other computers,
+  including Windows and WSL, are not covered by this version.
+- Docker on that computer: Docker Desktop on a Mac, or Docker Engine with the
+  Compose plugin on Linux. You need Docker Engine 28.0.0 or later and a
+  Compose version that supports `up --wait`.
+- On a Mac, check the
+  [Docker Desktop licence terms](https://docs.docker.com/subscription/desktop-license/).
+  Larger organizations need a paid subscription.
+- A Claude plan that includes Claude Code. The free plan does not. See
+  [Claude Code's setup page](https://code.claude.com/docs/en/setup). Sign-in
+  with a Claude Console account has not been checked for this trial.
+- A user account that can run `docker` without `sudo`. The trial refuses to
+  run as root.
+- Port 4000 free on your computer, and internet access.
+- Disk space: allow about 1.1 GB. The images are about 210 MB to download and
+  560 MB unpacked, and Docker can keep both. Claude Code takes 310 to 340 MB.
+  Your conversations add to this. The image sizes were measured on Linux x64.
+
+## Risks
+
+Use this trial only on a computer you trust, with a folder you can afford
+to expose. See the [trust boundary](../adr/0085-standalone-trial.md) for the
+reasons. Setup asks you to accept two risks.
+
+**Agents share everything.** They run as one user and can run commands.
+
+- Any agent can read and change the shared folder, the sign-ins, keys,
+  settings and conversations of every agent, the trial's own files including
+  its access token, and the downloaded programs.
+- An agent can pretend to be another agent or the part that runs them.
+- Settings in the shared folder can start commands as soon as an agent
+  opens it, without asking you. Claude Code does this for hooks under
+  `.claude/` and for servers in `.mcp.json`. After one bad change, do not
+  rely on later approval requests to protect you.
+- A change made today can affect a sign-in or key you add later. For a clean
+  start, remove the trial and set up a new one with an empty folder.
+
+Do not share a folder that holds anything a link inside a private directory
+such as `~/.ssh` points to, for example a dotfiles folder with your SSH
+configuration. The trial checks only the private directories' own paths.
+
+**Agents can use your network.** They can reach the internet, other devices
+on your local network and services on your computer. The dashboard is open
+only to your computer, but that does not limit where agents can connect.
+They could send out anything they can read.
+
+**You control billing and the destination.** A key or address in the Claude
+settings inside the shared folder can override your sign-in. Check those
+settings if the folder is not new. The trial checks neither the account nor
+where requests go.
+
+## Get the trial
+
+Open the [releases page](https://github.com/sakuraiyuta/kaoiro/releases) and
+find the newest release whose tag starts with `trial-v`. The `<version>` is
+the tag without `trial-v`.
+
+Make a new folder for the download. Keep it outside the folder you will
+share, and keep it: you need it to stop and remove the trial. Replace
+`<version>` in the first line, then run these commands.
+
+```sh
+version='<version>'
+url=https://github.com/sakuraiyuta/kaoiro/releases/download/trial-v$version
+mkdir kaoiro-trial-$version && cd kaoiro-trial-$version
+curl -fLO $url/kaoiro-trial-$version.tar.gz
+curl -fLO $url/kaoiro-trial-$version.tar.gz.sha256
+```
+
+Check that the download is complete. The answer must end in `OK`.
+
+```sh
+# Linux
+sha256sum -c kaoiro-trial-$version.tar.gz.sha256
+# macOS
+shasum -a 256 -c kaoiro-trial-$version.tar.gz.sha256
+```
+
+Then unpack it. You get two files, `kaoiro-trial` and `compose.yaml`. Keep
+them together and do not rename them.
+
+```sh
+tar -xzf kaoiro-trial-$version.tar.gz
+```
+
+## Start it the first time
+
+Run this in the folder with the two files.
+
+```sh
+sh ./kaoiro-trial
+```
+
+1. `Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
+   created for you, or type a folder that already exists. Agents can read and
+   change everything in it. The trial refuses your home folder, folders that
+   contain it, and folders that overlap the trial's own files, `~/.ssh` or
+   `~/.docker`. If the folder is not empty, it asks `Use this folder? [y/N]`.
+2. Docker downloads the images. This can take a while.
+3. Read the two risks. Type `y` to accept each one.
+4. `Use Claude Code? [Y/n]` Press Enter. Claude Code is downloaded.
+5. `Open the Claude Code sign-in now? [Y/n]` Press Enter. The official Claude
+   Code program runs in your terminal. If no browser opens, open the address
+   it shows. If it gives you a code, paste the code into the terminal.
+6. `Use this sign-in? [Y/n]` Press Enter.
+   `Use Claude Code on these terms? [y/N]` Type `y`.
+7. The dashboard opens in your browser, already signed in. If the terminal
+   shows `Open this link on this computer within 60 seconds:`, open that link
+   and do not share it.
+
+Press Ctrl-C to stop setup. The next start asks the questions again and keeps
+a finished sign-in.
+
+## First exchange between two agents
+
+1. Select **+ Launch** (**+ 起動** in a Japanese browser). Type `One` as the
+   agent name, keep the other values, and select **Launch** (**起動**).
+2. Do the same with the name `Two`.
+3. Open `One` and send it this message:
+
+   ```text
+   Ask Two what it can see in the folder, then tell me.
+   ```
+
+4. When a permission request appears, open it and select **Allow**
+   (**許可**).
+5. `One` should ask `Two` and then tell you the answer. Put a small file in
+   the shared folder if you want them to find something.
+
+## Everyday commands
+
+Run these in the folder with the two files.
+
+| Command | What it does |
+| --- | --- |
+| `sh ./kaoiro-trial` | Start the trial and open the dashboard with a new single-use link. Run it again after you log out or restart the computer. |
+| `sh ./kaoiro-trial stop` | Stop the trial and its agents. Your sign-in and saved data stay. |
+| `sh ./kaoiro-trial setup` | Choose the shared folder again and repeat setup. Running agents stop. Your sign-in stays. |
+| `sh ./kaoiro-trial remove` | Remove the trial. |
+
+The trial does not start by itself after the computer restarts.
+
+## Change to a new version
+
+1. Download the new version into a new folder, as in
+   [Get the trial](#get-the-trial).
+2. In that folder, run `sh ./kaoiro-trial`.
+3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
+
+It downloads the new images, stops the old trial, and downloads Claude Code
+again. Your sign-in and saved data are kept. If it asks the setup questions,
+answer them again. An older version may not open data that a newer one wrote,
+and going back does not restore your data. Old images stay on disk until you
+remove the trial.
+
+## Remove the trial
+
+```sh
+sh ./kaoiro-trial remove
+```
+
+It lists the containers, volumes, network and images of the trial. Type
+`remove` to delete them, including your saved sign-in and conversations. It
+does not sign you out of your Claude account.
+
+These stay behind:
+
+- your shared folder, with everything in it;
+- the folders where you unpacked the trial;
+- an empty folder `~/.kaoiro-trial`, which `rmdir ~/.kaoiro-trial` removes.
+
+## If something goes wrong
+
+| Message | What to do |
+| --- | --- |
+| `Cannot reach Docker.` | Start Docker and run the command again. |
+| `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
+| `Server start failed.` | Stop the program that uses port 4000, then run the command again. |
+| `Trial interrupted.` | Run the same command again. It cleans up what was left. |
+| `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
+| `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
+| `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
+| `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If the saved settings are damaged, remove the trial and start again. |
+
+## Permissions
+
+What an agent asks you before it acts depends on its Claude Code permission
+mode, which you can choose when you launch it. The mode is Claude Code's own
+setting. Inside the trial, no operating-system sandbox limits where an agent
+can write: it can write wherever its user can, including the shared folder and
+the files of the other agents. See [Risks](#risks).
+
+## What this trial is not for
+
+The trial is for trying kaoiro, with one person and one folder.
+
+- Agents run in a small Linux container with Node.js, git and little else.
+  Tools that need macOS, such as Xcode, are not available.
+- For regular use, install the runner on your own computer instead of using
+  this container. See [runner install](runner-install.md).
+
+The [trial stack reference](../reference/deployment/standalone-trial.md)
+describes how the trial is built.

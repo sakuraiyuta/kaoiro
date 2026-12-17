@@ -234,6 +234,8 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 ## Deployment documentation
 
+- [Try kaoiro with Docker](operations/standalone-trial.md), the guide for the
+  standalone trial.
 - [Standalone trial stack](reference/deployment/standalone-trial.md) and
   [two-service measurements](evidence/deployment/standalone-stack-2026-12-17.md).
 - Architecture and design intent: [multi-host deployment architecture](architecture/deployment.md).

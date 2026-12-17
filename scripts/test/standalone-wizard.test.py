@@ -1,3 +1,4 @@
+import codecs
 import errno
 import json
 import os
@@ -106,6 +107,8 @@ class WizardTest(unittest.TestCase):
         if pid == 0:
             os.execve(ENTRY, [str(ENTRY), "wizard"], self.env)
         status = None
+        # A read can end inside a multi-byte character.
+        decoder = codecs.getincrementaldecoder("utf-8")()
         screen, start = "", 0
         pending = list(steps)
         deadline = time.monotonic() + 60
@@ -124,7 +127,8 @@ class WizardTest(unittest.TestCase):
                     data = b""
                 if not data:
                     break
-                text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", data.decode())
+                text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "",
+                              decoder.decode(data))
                 screen += text.replace("\r", "")
                 prompt = PROMPT.search(screen, start)
                 if prompt:
