@@ -1,6 +1,6 @@
 ---
 title: Standalone trial stack
-description: Inputs, startup order and storage for the two trial services.
+description: Provisioning, startup order and storage for the trial stack.
 status: accepted
 last_updated: 2026-12-17
 related: [deployment]
@@ -36,25 +36,33 @@ the workspace and runner account.
 
 Serialize setup and start the server first. It commits the complete
 identity before opening the stores. Wait for the server's health response.
-To provision the runner, pipe the server command's stdout to the runner
-command's stdin without a terminal. Check **both** exit statuses. Do not
-print, persist or log the stream.
+Stop the runner before repeating setup. Pipe the server command's stdout
+directly to the one-off setup command's stdin without a terminal.
+Check **both** exit statuses. Do not print, persist or log the stream.
 
 | Service | Compose arguments after selection of the project and file |
 | --- | --- |
 | Start server | `up -d server` |
 | Server | `exec -T server /app/bin/standalone-server runner-identity` |
-| Runner | `run --rm --no-deps -T runner provision claude-code` |
+| Setup | `run --rm --no-deps -T setup provision claude-code` |
 | Start both after provisioning | `up -d` |
 
-Only the host ID and runner token cross this pipe. The runner can resume
+The `setup` profile keeps setup out of ordinary startup. Target the service
+by name for each command. It runs the runner image without the workspace
+or server volume. Its `none` logging driver disables Docker log collection
+for that container. Output still reaches the caller. Do not record the
+terminal or redirect the pairing stream to a file. The driver does not
+control what a CLI writes to its own files.
+
+Only the host ID and runner token cross this pipe. Setup can resume
 after either provisional file was lost. A conflict requires the matching
 state. Follow [identity recovery](../../adr/0085-standalone-trial.md#credentials-and-startup)
 if the server detects incomplete or conflicting storage.
 
 The runner starts with `run`. It checks its private files and the writable
 mount, installs the selected available engines and starts the launch shim.
-A failed download can be retried with the runner's `engines` command.
+To retry a failed download, stop the runner, use
+`run --rm --no-deps -T setup engines` and start the runner again.
 Compose orders the containers. Confirm registration separately.
 The runner uses `ws://server:4000/runner`.
 
@@ -84,8 +92,8 @@ Neither service has an automatic restart policy.
 | Source | Destination | Lifetime |
 | --- | --- | --- |
 | `server-state` | Server only, `/var/lib/kaoiro` | Private identity, persistent stores and persona cache |
-| `runner-state` | Runner only, `/state` | Private home under `/state/home`, including pairing and engine state |
-| `engine-cache` | Runner only, `/opt/kaoiro/engines` | Downloaded executables, replaceable with the runner stopped |
+| `runner-state` | Runner and setup, `/state` | Private home under `/state/home`, including pairing and engine state |
+| `engine-cache` | Runner and setup, `/opt/kaoiro/engines` | Downloaded executables, replaceable while both are stopped |
 | Selected directory | Runner only, `/workspace` | Host files, retained independently |
 
 Recreating the containers must preserve both state volumes. Deleting them

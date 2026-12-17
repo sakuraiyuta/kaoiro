@@ -397,6 +397,38 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Check the trial setup service
+        env:
+          KAOIRO_SERVER_IMAGE: trial:server
+          KAOIRO_RUNNER_IMAGE: trial:runner
+          KAOIRO_UID: "1001"
+          KAOIRO_GID: "1002"
+          KAOIRO_WORKSPACE: /workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          dc=(docker compose -f standalone/compose.yaml)
+          "${dc[@]}" config --format json |
+            jq -e '.services | keys == ["runner", "server"]'
+          "${dc[@]}" --profile setup config --format json | jq -e '
+            .services as $s |
+            [
+              {type:"volume", source:"runner-state", target:"/state"},
+              {type:"volume", source:"engine-cache",
+               target:"/opt/kaoiro/engines"}
+            ] as $private |
+            def mounts: map(if .volume == {} then del(.volume) else . end);
+            ($s.server.logging == null and $s.runner.logging == null) and
+            ($s.runner.volumes | map(select(.type=="volume")) | mounts)
+              == $private and
+            ($s.setup | .volumes |= mounts | .entrypoint //= null) == {
+              profiles:["setup"], command:["provision"], entrypoint:null,
+              image:$s.runner.image, user:$s.runner.user, init:true,
+              logging:{driver:"none"}, networks:{default:null},
+              volumes:$private
+            } and $s.runner.image == "trial:runner" and
+            $s.runner.user == "1001:1002"
+          '
       - run: docker build -f server/Dockerfile -t kaoiro-server:ci .
       # issue #322 M5 follow-up (must-1): the deploy CLI decides module
       # PRESENCE from this beam-file glob BEFORE ever calling eval — pins

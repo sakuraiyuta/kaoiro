@@ -17,9 +17,14 @@ Engine binaries are downloaded at runtime.
 
 Use the [trial trust boundary](../../docs/adr/0085-standalone-trial.md).
 Run with the workspace owner's non-root uid and gid. Use separate fresh
-volumes for `/state` and `/opt/kaoiro/engines`. Mount the shared folder
-read-write at `/workspace`. Keep the server volume out of this container.
+volumes for `/state` and `/opt/kaoiro/engines`. For `run`, mount the shared
+folder read-write at `/workspace`. Keep the server volume out of this container.
 Never share the state and cache volumes with another installation.
+
+Use the [one-off setup service](../../docs/reference/deployment/standalone-trial.md#startup-order)
+for provisioning and download retries while the runner is stopped.
+It uses this image with just the two private volumes. Docker does not
+collect its output, but the caller still receives it.
 
 - `provision [claude-code] [codex]` takes exactly two LF-terminated lines
   from the server's private output, a host ID and a runner token. Use a

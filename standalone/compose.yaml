@@ -28,6 +28,18 @@ services:
     volumes:
       - server-state:/var/lib/kaoiro
 
+  setup:
+    profiles: [setup]
+    image: "${KAOIRO_RUNNER_IMAGE:?Set KAOIRO_RUNNER_IMAGE}"
+    user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"
+    init: true
+    command: ["provision"]
+    logging:
+      driver: none
+    volumes:
+      - runner-state:/state
+      - engine-cache:/opt/kaoiro/engines
+
   runner:
     image: "${KAOIRO_RUNNER_IMAGE:?Set KAOIRO_RUNNER_IMAGE}"
     user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"

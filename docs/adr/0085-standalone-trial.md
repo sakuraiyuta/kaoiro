@@ -31,14 +31,16 @@ Publication and any specific policy exception require separate approval.
 
 ## Decision
 
-Use two Compose services on a project bridge. Require Docker Engine
+Use two long-running Compose services on a project bridge. Require Docker Engine
 28.0.0 or later. The launcher checks the server version before setup
 and refuses older or unknown versions. Earlier versions can expose a
 [loopback publication to network neighbors](https://docs.docker.com/engine/network/port-publishing/).
 The server runs the production release and owns its signing material, client
 authentication and stores.
-The runner contains the wrappers and runs the wizard interactively before
-normal startup. Only the HTTP service on TCP 4000 may listen on the
+The runner image contains the wrappers. Use that image in a separate
+[one-off setup service](../reference/deployment/standalone-trial.md#startup-order)
+for provisioning and the interactive wizard before normal startup.
+Only the HTTP service on TCP 4000 may listen on the
 server bridge interface. Disable automatic Erlang distribution in the
 trial server with [`RELEASE_DISTRIBUTION=none`](https://hexdocs.pm/mix/Mix.Tasks.Release.html).
 An image-baked cookie cannot protect the server's private state.
