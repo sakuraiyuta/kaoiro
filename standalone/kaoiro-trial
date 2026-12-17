@@ -358,8 +358,8 @@ else
   if [ -n "$contents" ] &&
     [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
     printf '%s\n' 'Agents can read and change files in this folder.' >&2
-    printf '%s %s\n' 'Settings in .claude/ or .mcp.json can run commands' \
-      'without confirmation when an agent opens the folder.' >&2
+    printf '%s %s\n' 'Settings in .claude/, .codex/ or .mcp.json can run' \
+      'commands without confirmation when an agent opens the folder.' >&2
     confirm 'Use this folder? [y/N]' y || exit 78
   fi
 fi

@@ -22,7 +22,10 @@ RETRY = "Try again?"
 OPEN = "Open the Claude Code sign-in now?"
 KEEP = "Use this sign-in?"
 TERMS = "Use Claude Code on these terms?"
-COMPLETE = "Setup is complete. Claude Code is ready."
+CODEX = "Use Codex?"
+CODEX_TERMS = "Use Codex on these terms?"
+CODEX_OPEN = "Open the Codex sign-in now?"
+COMPLETE = "Setup is complete. Ready to use: "
 PROMPT = re.compile(r"([^\n]*\?) \[([yY])/([nN])\] ")
 
 INSTALL = """#!/bin/sh
@@ -59,6 +62,15 @@ case "$2" in
     test -f "$HOME/login" || echo account > "$HOME/login" ;;
 esac
 """
+CODEX_CLI = """#!/bin/sh
+echo "codex $*" >> "$KAOIRO_TRIAL_ROOT/calls"
+test -t 0 || echo "not a terminal" >> "$KAOIRO_TRIAL_ROOT/calls"
+case "$*" in
+  "login status") test -f "$HOME/codex-login" ;;
+  "login --device-auth") echo account > "$HOME/codex-login" ;;
+  *) exit 2 ;;
+esac
+"""
 
 
 class WizardTest(unittest.TestCase):
@@ -72,11 +84,14 @@ class WizardTest(unittest.TestCase):
         self.calls = self.root / "calls"
         self.package = self.root / "engines/claude-agent-sdk-linux-x64@1"
         deploy = self.root / "current/deploy"
-        for directory in (deploy, self.package):
+        codex = (self.root / "engines/codex-linux-x64@1/vendor" /
+                 (os.uname().machine + "-unknown-linux-musl") / "bin")
+        for directory in (deploy, self.package, codex):
             directory.mkdir(parents=True)
         for path, text in (
             (deploy / "kaoiro-runner-engines.sh", INSTALL),
             (self.package / "claude", CLI),
+            (codex / "codex", CODEX_CLI),
         ):
             path.write_text(text)
             path.chmod(0o755)
@@ -150,10 +165,10 @@ class WizardTest(unittest.TestCase):
         (self.root / "login").write_text("5")
         status, screen = self.wizard(
             (ACCEPT, "y\r"), (ACCEPT, "maybe\r"), (ACCEPT, "YES\r"),
-            (ENGINE, "\r"), (OPEN, "\r"), (OPEN, "y\r"), (KEEP, "\r"),
-            (TERMS, "y\r"))
+            (ENGINE, "\r"), (CODEX, "n\r"), (OPEN, "\r"), (OPEN, "y\r"),
+            (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
-        self.assertIn(COMPLETE, screen)
+        self.assertIn(COMPLETE + "Claude Code.", screen)
         self.assertEqual(self.command("check"), 0)
         login = ["auth login"]
         state = ["auth status --text"]
@@ -166,21 +181,21 @@ class WizardTest(unittest.TestCase):
         for path in self.home.rglob("*"):
             if path.is_file():
                 self.assertNotIn("private-terminal", path.read_text())
-        for reason in (
-            "Codex", "Antigravity", "Grok", "Muse",
-        ):
+        for reason in ("Antigravity", "Grok", "Muse"):
             self.assertRegex(screen, reason + " +not supported in this version")
-        self.assertRegex(screen, "Claude Code +available")
+        for name in ("Claude Code", "Codex"):
+            self.assertRegex(screen, name + " +available")
 
     def test_every_stop_leaves_setup_incomplete_and_keeps_the_sign_in(self):
         accept = [(ACCEPT, "y\r")] * 2
-        path = [*accept, (ENGINE, "\r"), (KEEP, "\r"), (TERMS, None)]
+        path = [*accept, (ENGINE, "\r"), (CODEX, "\r"),
+                (CODEX_TERMS, "y\r"), (KEEP, "\r"), (TERMS, None)]
         for index, (question, _) in enumerate(path):
             refusals = {"n\r": 78, "\x03": 130, "\x04": 130}
             if question in (ACCEPT, TERMS):
                 refusals["\r"] = 78
-            if question == KEEP:
-                # Declining here opens another sign-in instead of stopping.
+            if question in (ENGINE, CODEX, CODEX_TERMS, KEEP):
+                # Declining here leaves one engine out or opens a sign-in.
                 del refusals["n\r"]
             for answer, expected in refusals.items():
                 with self.subTest(index=index, answer=answer):
@@ -193,18 +208,22 @@ class WizardTest(unittest.TestCase):
                     self.assertEqual(status, expected, screen)
                     self.assertNotIn(COMPLETE, screen)
                     self.assertFalse(self.choice.exists())
-                    if index < 3:
+                    if index < 5:
                         self.assertEqual(self.called(), [])
                     self.assertEqual(self.command("check"), 78)
                     after = (self.home / "login").stat()
                     self.assertEqual((after.st_ino, after.st_mtime_ns),
                                      (login.st_ino, login.st_mtime_ns))
+                    if index > 4:
+                        settings["capabilities"] = ["claude-code", "codex"]
                     self.assertEqual(
                         json.loads(self.config.read_text()), settings)
+                    settings["capabilities"] = ["claude-code"]
+                    self.config.write_text(json.dumps(settings))
 
     def test_setup_can_replace_the_sign_in_or_refuse_without_one(self):
         self.finished()
-        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r")]
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r"), (CODEX, "n\r")]
         status, screen = self.wizard(
             *begin, (KEEP, "n\r"), (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
@@ -217,7 +236,7 @@ class WizardTest(unittest.TestCase):
 
     def test_download_failure_can_be_retried(self):
         self.finished()
-        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r")]
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r"), (CODEX, "n\r")]
         offline = self.root / "offline"
         offline.touch()
         status, screen = self.wizard(*begin, (RETRY, "n\r"))
@@ -233,13 +252,14 @@ class WizardTest(unittest.TestCase):
         for name in ("offline", "damage"):
             (self.root / name).touch()
         status, screen = self.wizard(
-            (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (RETRY, "\r"))
+            (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (CODEX, "n\r"),
+            (RETRY, "\r"))
         self.assertEqual(status, 1, screen)
         self.assertIn("cannot read runner.config.json", screen)
         self.assertFalse(self.choice.exists())
 
     def test_damage_is_not_a_missing_sign_in(self):
-        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r")]
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r"), (CODEX, "n\r")]
         self.finished()
         (self.package / "claude").chmod(0o600)
         status, screen = self.wizard(*begin)
@@ -248,7 +268,7 @@ class WizardTest(unittest.TestCase):
         self.assertFalse(self.choice.exists())
 
     def test_interrupted_children_stop_with_the_same_status(self):
-        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r")]
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r"), (CODEX, "n\r")]
         (self.root / "login").write_text("130")
         status, screen = self.wizard(*begin, (OPEN, "\r"))
         self.assertEqual(status, 130, screen)
@@ -256,6 +276,59 @@ class WizardTest(unittest.TestCase):
         status, screen = self.wizard(*begin)
         self.assertEqual(status, 130, screen)
         self.assertFalse(self.choice.exists())
+
+    def selected(self):
+        return json.loads(self.config.read_text())["capabilities"]
+
+    def test_codex_needs_its_own_acceptance_and_sign_in(self):
+        self.finished()
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "\r"), (CODEX, "\r")]
+        accept = (CODEX_TERMS, "y\r")
+        claude = [(KEEP, "\r"), (TERMS, "y\r")]
+        status, screen = self.wizard(
+            *begin, accept, *claude, (CODEX_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("Codex is not signed in", screen)
+        self.assertEqual(self.command("check"), 78)
+        status, screen = self.wizard(
+            *begin, accept, *claude, (CODEX_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code, Codex.", screen)
+        self.assertLess(screen.index("without its own command sandbox"),
+                        screen.index(CODEX_TERMS))
+        called = [line for line in self.called() if line != "install"]
+        self.assertEqual(called[-3:], [
+            "codex login status", "codex login --device-auth",
+            "codex login status"])
+        self.assertNotIn("not a terminal", called)
+        # Repeated setup forgets the acceptance unless the user types yes.
+        for answer in ("n\r", "\r"):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.choice.read_text(), "manual\ncodex\n")
+                self.assertEqual(self.selected(), ["claude-code", "codex"])
+                self.assertEqual(self.command("check"), 0)
+                self.calls.unlink()
+                status, screen = self.wizard(
+                    *begin, (CODEX_TERMS, answer), *claude)
+                self.assertEqual(status, 0, screen)
+                self.assertIn(COMPLETE + "Claude Code.", screen)
+                self.assertEqual(self.choice.read_text(), "manual\n")
+                self.assertEqual(self.selected(), ["claude-code"])
+                self.assertNotIn("codex", self.calls.read_text())
+                status, screen = self.wizard(
+                    *begin, accept, *claude, (KEEP, "\r"))
+                self.assertEqual(status, 0, screen)
+
+    def test_codex_alone_or_no_engine(self):
+        begin = [(ACCEPT, "y\r")] * 2 + [(ENGINE, "n\r"), (CODEX, "\r")]
+        status, screen = self.wizard(*begin, (CODEX_TERMS, "\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No engine selected", screen)
+        status, screen = self.wizard(
+            *begin, (CODEX_TERMS, "y\r"), (CODEX_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), "codex\n")
+        self.assertEqual(self.selected(), ["codex"])
 
     def test_setup_without_a_terminal_changes_nothing(self):
         self.finished()

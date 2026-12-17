@@ -35,6 +35,26 @@ An agent could send out anything it can read.`,
   },
 ];
 
+// The operator approved this wording. Change it only with a new approval.
+const codexTerms = `Codex runs without its own command sandbox here
+
+kaoiro keeps Docker's default protection. In our tests, Codex's command
+sandbox did not start under it, so this trial runs Codex without that
+sandbox. Commands that Codex runs can read, change or delete files in your
+shared folder and in the trial's agent storage, including saved sign-ins
+and settings, and can use the network.
+
+kaoiro starts new Codex agents with the approval setting "untrusted". Codex
+decides when to ask, and in our tests some actions ran without a request.
+kaoiro can show you approval requests for the agent's current turn.
+Declining a request shown by kaoiro stops only that request.
+
+If you choose "never" for an agent in the dashboard, kaoiro tells Codex not
+to ask, and there is still no sandbox. Your choice stays with that agent
+when you restore it.
+
+The guide lists examples of what ran without a request.`;
+
 function say(text) {
   process.stdout.write(text + "\n");
 }
@@ -72,29 +92,41 @@ function run(expected, file, ...args) {
 
 const update = (...args) => run([0], process.execPath, state, ...args);
 
-async function manual() {
+async function signIn(id, name, hint, statusArgs, loginArgs) {
   say(`
-Sign in to Claude Code
+Sign in to ${name}
 
-The official Claude Code program handles sign-in in this terminal.
+The official ${name} program handles sign-in in this terminal.
 kaoiro does not read what it shows or what you type into it.
-If no browser opens, open the address it shows. If it gives you a code,
-paste the code here.
+${hint}
 `);
-  const status = () =>
-    run([0, 1], entry, "cli", "claude-code", "auth", "status", "--text") === 0;
+  const status = () => run([0, 1], entry, "cli", id, ...statusArgs) === 0;
   for (;;) {
     if (status()) {
-      if (await confirm("Use this sign-in?", true)) break;
-    } else if (!await confirm("Open the Claude Code sign-in now?", true)) {
-      stop("Claude Code is not signed in, so setup stopped. " +
+      if (await confirm("Use this sign-in?", true)) return;
+    } else if (!await confirm(`Open the ${name} sign-in now?`, true)) {
+      stop(`${name} is not signed in, so setup stopped. ` +
         "Start kaoiro again to continue.");
     }
     // Its own status cannot tell whether a sign-in was saved.
-    const login = spawnSync(entry, ["cli", "claude-code", "auth", "login"],
+    const login = spawnSync(entry, ["cli", id, ...loginArgs],
       { stdio: "inherit" });
     if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
   }
+}
+
+// The container has no browser, so the usual sign-in page cannot open.
+const codex = () => signIn("codex", "Codex",
+  `Open the address it shows in your browser, sign in and enter the code.
+Device code login must first be turned on in your ChatGPT security settings,
+or in the workspace permissions if an administrator manages your account.`,
+  ["login", "status"], ["login", "--device-auth"]);
+
+async function manual() {
+  await signIn("claude-code", "Claude Code",
+    `If no browser opens, open the address it shows. If it gives you a code,
+paste the code here.`,
+    ["auth", "status", "--text"], ["auth", "login"]);
   say(`
 You manage Claude Code yourself
 
@@ -107,7 +139,7 @@ override this sign-in. Check those settings first if the folder is not new.
   }
 }
 
-const methods = { manual };
+const methods = { manual, codex };
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error("standalone-runner: setup needs an interactive terminal");
@@ -135,18 +167,24 @@ for (const { name, unavailable } of engines) {
 say("");
 const chosen = [];
 for (const engine of engines.filter(e => !e.unavailable)) {
-  if (await confirm(`Use ${engine.name}?`, true)) chosen.push(engine);
+  if (!await confirm(`Use ${engine.name}?`, true)) continue;
+  if (engine.id === "codex") {
+    say("\n" + codexTerms + "\n");
+    if (!await confirm("Use Codex on these terms?", false)) continue;
+  }
+  chosen.push(engine);
 }
 if (!chosen.length) {
   stop("No engine selected, so setup stopped. " +
     "Start kaoiro again to choose one.");
 }
 update("select", ...chosen.map(engine => engine.id));
+const names = chosen.map(engine => engine.name).join(", ");
 
 say(`
-Getting ${chosen.map(engine => engine.name).join(", ")} from the npm registry.
-The first download can take several minutes and needs about 300 MB of disk
-space. An existing copy is reused.`);
+Getting ${names} from the npm registry.
+The first download can take several minutes. Each engine needs 300 to 450 MB
+of disk space. An existing copy is reused.`);
 while (run([0, 1], entry, "engines") !== 0) {
   say(`
 The download did not finish. The error above is from the download.
@@ -160,7 +198,7 @@ for (const engine of chosen) await methods[engine.methods[0]]();
 update("manual");
 
 say(`
-Setup is complete. ${chosen.map(engine => engine.name).join(", ")} is ready.
+Setup is complete. Ready to use: ${names}.
 
 Try a first exchange between two agents when the dashboard opens:
   1. Select "+ Launch" ("+ 起動" in Japanese) and start an agent named One.

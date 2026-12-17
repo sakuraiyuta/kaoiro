@@ -7,7 +7,7 @@ import {
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -20,6 +20,7 @@ const state = fileURLToPath(
 const host = "trial-" + "a".repeat(16);
 const token = "1".repeat(64);
 const pair = host + "\n" + token + "\n";
+const launched = "launch standalone=true\n";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "trial-runner-"));
@@ -32,13 +33,13 @@ function fixture(t) {
   const install = join(deploy, "kaoiro-runner-engines.sh");
   const calls = join(root, "calls");
   writeFileSync(install, `#!/bin/sh
-test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE" || exit 2
+test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE$KAOIRO_STANDALONE" || exit 2
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
 `, { mode: 0o755 });
   writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
-echo launch >> "$KAOIRO_TRIAL_ROOT/calls"
+echo "launch standalone=$KAOIRO_STANDALONE" >> "$KAOIRO_TRIAL_ROOT/calls"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
@@ -172,7 +173,7 @@ test("run requires a writable mount and installs before launch", {
   complete();
   assert.match(run([], "", 0, mount), /billing/);
   const install = "install --install-dir " + root + "\n";
-  assert.equal(read(calls), install + install + "launch\n");
+  assert.equal(read(calls), install + install + launched);
 });
 
 test("both deploy scripts receive only available engines", {
@@ -180,10 +181,13 @@ test("both deploy scripts receive only available engines", {
 }, t => {
   const { root, config, run, complete } = fixture(t);
   run(["provision", "claude-code", "codex"], pair);
+  const saved = JSON.parse(read(config));
+  const original = JSON.stringify(
+    { ...saved, capabilities: ["codex", "muse", "claude-code"] });
+  writeFileSync(config, original);
   complete();
-  const original = read(config);
   const requested = statSync(config).ino;
-  const expected = { ...JSON.parse(original), capabilities: ["claude-code"] };
+  const expected = { ...saved, codex: { auth_mode: "chatgpt" } };
   const deploy = join(root, "current", "deploy");
   const dist = join(root, "current", "dist");
   mkdirSync(dist);
@@ -211,9 +215,8 @@ esac
     const err = run([command], "", 0, {
       PATH: root + ":" + process.env.PATH, REAL_NODE: process.execPath,
       KAOIRO_TRIAL_WORKSPACE: "/dev/shm", KAOIRO_RUNNER_CONFIG: config,
-      KAOIRO_TRIAL_CODEX_KERNEL: "ignored",
     });
-    assert.equal(err.match(/Codex is not supported/g)?.length, 1);
+    assert.equal(err.match(/Muse is not supported/g)?.length, 1);
     const record = join(root, "node.install");
     assert.deepEqual(JSON.parse(read(record)), expected);
     unlinkSync(record);
@@ -247,11 +250,12 @@ const cli = ["cli", "claude-code"];
 const mount = { KAOIRO_TRIAL_WORKSPACE: "/dev/shm" };
 const linux = { skip: process.platform !== "linux" };
 
-function cache(root) {
+function cache(root, name = "claude-agent-sdk-linux-x64@0.3.347",
+  path = ["claude"]) {
   const store = join(root, "engines");
-  const pkg = join(store, "claude-agent-sdk-linux-x64@0.3.347");
-  const binary = join(pkg, "claude");
-  mkdirSync(pkg, { recursive: true });
+  const pkg = join(store, name);
+  const binary = join(pkg, ...path);
+  mkdirSync(dirname(binary), { recursive: true });
   writeFileSync(binary, `#!/bin/sh
 test "$HOME" = "$KAOIRO_TRIAL_STATE/home" || exit 7
 test -z "$CLAUDE_CONFIG_DIR" || exit 8
@@ -274,7 +278,7 @@ test("a CLI session never records consent to manual billing", linux, t => {
   assert.equal(step("manual")[0], 78);
   run(["provision"], pair);
   for (const args of [["manual"], ["manual", "claude-code"], ["begin"],
-    ["select", "claude-code"], ["cli"], ["cli", "codex"], ["check"]]) {
+    ["select", "claude-code"], ["cli"], ["cli", "muse"], ["check"]]) {
     run(args, "", 78);
   }
   assert.ok(!existsSync(choice));
@@ -309,7 +313,7 @@ test("a CLI session never records consent to manual billing", linux, t => {
     const start = run([], "", 0, mount);
     assert.match(start, /billing or destination/);
     assert.doesNotMatch(start, /terminal-only/);
-    assert.ok(read(calls).endsWith("launch\n"));
+    assert.ok(read(calls).endsWith(launched));
   }
   run(cli, "", 0);
   assert.equal(read(choice), "manual\n");
@@ -321,7 +325,7 @@ test("reject ambiguous or damaged CLI packages before sign-in", t => {
   const { root, calls, run } = fixture(t);
   run(["provision"], pair);
   const reject = () => assert.match(run(cli, "", 78), /engine-cache/);
-  reject();
+  assert.match(run(cli, "", 78), /claude-code is not downloaded/);
   const { store, pkg, binary } = cache(root);
   const old = join(store, "claude-agent-sdk-linux-x64@0.3.300");
   copyFileSync(binary, join(root, "claude"));
@@ -386,7 +390,7 @@ test("build a closed list even for saved external engines", linux, t => {
   complete();
   cache(root);
   const external_engines = [{ id: "extra", command: ["unused"] }];
-  for (const engine of ["codex", "muse", "extra"]) {
+  for (const engine of ["antigravity", "muse", "extra"]) {
     const request = { capabilities: [engine], external_engines };
     writeFileSync(config, JSON.stringify(request));
     run(cli, "", 78);
@@ -407,9 +411,9 @@ test("build a closed list even for saved external engines", linux, t => {
 
 test("stop before acquisition on invalid or unavailable selections", t => {
   const { run, calls, home, config } = fixture(t);
-  run(["provision", "codex"], pair);
-  assert.match(run(["engines"], "", 78), /Codex is not supported/);
+  run(["provision"], pair);
   for (const [raw, reason] of [
+    ['{"capabilities":["muse"]}', /Muse is not supported/],
     ["{}", /set capabilities/],
     ["{", /cannot read runner.config.json/],
     ['{"capabilities":[]}', /no available engine/],
@@ -449,7 +453,8 @@ test("check separates retryable setup from damage without writing", t => {
   for (const [path, data, status, reason] of [
     [config, "{", 1, /cannot read/],
     [config, '{"capabilities":1}', 1, /set capabilities/],
-    [config, '{"capabilities":["codex"]}', 78, /no available engine/],
+    [config, '{"capabilities":["muse"]}', 78, /no available engine/],
+    [config, '{"capabilities":["codex"]}', 78, /do not cover every engine/],
     [config, null, 78, /provision/],
     [env, secret + "echo extra\n", 1, /invalid runner.env/],
     [env, null, 78, /provision/],
@@ -478,7 +483,7 @@ test("setup steps change only the record and the offered engines", t => {
   run(["provision"], pair);
   const saved = JSON.parse(read(config));
   writeFileSync(config, JSON.stringify(
-    { ...saved, capabilities: ["claude", "codex", "extra"], max_agents: 2 }));
+    { ...saved, capabilities: ["claude", "muse", "extra"], max_agents: 2 }));
   const login = join(home, ".claude.json");
   writeFileSync(login, "{}");
   complete();
@@ -487,16 +492,79 @@ test("setup steps change only the record and the offered engines", t => {
   assert.ok(!existsSync(choice));
   assert.deepEqual(step("begin"), [0, ""]);
   assert.equal(statSync(login).ino, inode);
-  for (const ids of [[], ["codex"], ["claude-code", "unknown"]]) {
+  for (const ids of [[], ["muse"], ["claude-code", "unknown"]]) {
     assert.equal(step("select", ...ids)[0], 78);
   }
   assert.deepEqual(step("select", "claude-code"), [0, ""]);
   assert.deepEqual(JSON.parse(read(config)), { ...saved,
-    capabilities: ["claude-code", "codex", "extra"], max_agents: 2 });
+    capabilities: ["claude-code", "muse", "extra"], max_agents: 2 });
   assert.equal(mode(config), 0o600);
   mkdirSync(choice);
   const [status, reason] = step("begin");
   assert.equal(status, 1);
   assert.match(reason, /found a directory/);
   assert.ok(lstatSync(choice).isDirectory());
+});
+
+test("start only with an answer for every engine in use", linux, t => {
+  const { home, config, run, calls, complete } = fixture(t);
+  const choice = join(home, "claude-choice");
+  const answers = { "claude-code": "manual", codex: "codex" };
+  run(["provision", "claude-code", "codex"], pair);
+  complete();
+  assert.equal(read(choice), "manual\ncodex\n");
+  assert.match(run([], "", 0, mount), /billing/);
+  const { capabilities } = JSON.parse(
+    read(join(home, "runner.effective.json")));
+  assert.deepEqual(capabilities, Object.keys(answers));
+  const launches = () => read(calls).split(launched).length - 1;
+  assert.equal(launches(), 1);
+  for (const missing of capabilities) {
+    // Without Codex this is also the record of an earlier trial version.
+    writeFileSync(choice, capabilities.filter(id => id !== missing)
+      .map(id => answers[id] + "\n").join(""));
+    assert.match(run([], "", 78, mount), /do not cover every engine/);
+    assert.equal(launches(), 1, missing);
+  }
+  // An answer for an engine that is no longer selected does no harm.
+  writeFileSync(choice, "manual\ncodex\n");
+  writeFileSync(config, JSON.stringify(
+    { ...JSON.parse(read(config)), capabilities: ["codex"] }));
+  assert.doesNotMatch(run([], "", 0, mount), /billing/);
+  assert.equal(launches(), 2);
+});
+
+test("declare the ChatGPT model list unless the user chose another", t => {
+  const { home, config, run } = fixture(t);
+  run(["provision", "codex"], pair);
+  const saved = JSON.parse(read(config));
+  const codex = { auth_mode: "apikey", internal_subagents: false };
+  for (const [given, expected] of [
+    [undefined, { auth_mode: "chatgpt" }],
+    [{ chatgpt_plan: "plus" },
+      { chatgpt_plan: "plus", auth_mode: "chatgpt" }],
+    [codex, codex],
+  ]) {
+    const raw = JSON.stringify({ ...saved, codex: given });
+    writeFileSync(config, raw);
+    run(["engines"]);
+    assert.equal(read(config), raw);
+    assert.deepEqual(JSON.parse(read(join(home, "runner.effective.json"))),
+      { ...saved, codex: expected });
+  }
+});
+
+test("open the Codex CLI of the one downloaded package", linux, t => {
+  const { root, calls, run } = fixture(t);
+  run(["provision", "codex"], pair);
+  const codex = ["cli", "codex", "login", "--device-auth"];
+  assert.match(run(codex, "", 78), /codex is not downloaded/);
+  const arch = process.arch === "x64" ? "x86_64" : "aarch64";
+  const path = ["vendor", arch + "-unknown-linux-musl", "bin", "codex"];
+  cache(root);
+  cache(root, "codex-linux-x64@0.177.4", path);
+  assert.match(run(codex, "", 5, { CLI_RESULT: "5" }), /terminal-only/);
+  assert.ok(read(calls).endsWith("cli\nlogin\n--device-auth\n"));
+  cache(root, "codex-linux-x64@0.177.3", path);
+  assert.match(run(codex, "", 78), /engine-cache/);
 });
