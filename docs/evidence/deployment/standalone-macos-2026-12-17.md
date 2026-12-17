@@ -94,3 +94,49 @@ a reported error or another sign-in.
 This tests a private bind mount across container recreation. It does
 not exercise a Compose volume, server authentication, agent exchange,
 an API key, a shell command or a downloaded launcher.
+
+## Claude Code exchange on a named volume
+
+Use the [Compose stack](https://github.com/sakuraiyuta/kaoiro/tree/21e35d448ee0857438d68a9534541848376bac6e/standalone)
+on the same Mac and Docker versions with the same engine pins.
+The runner archive built from `v2026.12.16.2` in this run had SHA-256
+`023c8552360c5be48c4337d02b6d1b6502086a4d468966495d6eb3052b688e0a`.
+Keep Docker's default restrictions and select only Claude Code.
+This experiment supplied the following settings outside the product.
+
+1. In a new project, keep pairing in the default runner directory.
+   Use a fresh private home on the runner volume for the CLI and runner
+   process. Have the operator sign in directly in the official CLI.
+   Status reported `claude.ai` and a personal plan. The operator had
+   confirmed that usage credits were off.
+2. Mount a read-only `/etc/claude-code/managed-settings.json` after login.
+   Set `env.ANTHROPIC_BASE_URL` to `https://api.anthropic.com` and
+   `apiKeyHelper` to an empty string. In `env`, set these to empty strings
+   as well:
+   - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS`,
+     `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_PROFILE`, `ANTHROPIC_FEDERATION_RULE_ID`
+   - `CLAUDE_CODE_USE_` followed by each of `BEDROCK`, `VERTEX`, `FOUNDRY`,
+     `MANTLE`, `ANTHROPIC_AWS` and `ANTHROPIC_GOOGLE_CLOUD`
+3. In a disposable Git repository, set a random dummy key and a loopback
+   URL in the project's `.claude/settings.local.json`. Count requests
+   without recording headers or bodies. An offline container with an
+   empty home and no managed settings contacted the receiver three times.
+   With the managed settings, ask for a marker and then use `--resume` in
+   another container to append a suffix without repeating the marker.
+   Both replies matched. Neither run contacted the receiver. The session
+   file appeared only in the personal home.
+4. Use a clean shared folder. Start the packaged runner launch script
+   with the personal home and the original runner configuration directory.
+   Git initialization and status succeeded. Spawn two Claude Code agents.
+   Ask the first to request a random reply from the second. Approve just
+   the two expected sends. The server delivered turns 1 and 2 in the same
+   conversation, with the expected sender, recipient and body each time.
+   Refusing the first send in a control run yielded a sender result and
+   no inter-agent message before that result.
+5. Repeat with approval. List both sessions, recreate both services and
+   list again. Both IDs survived. Restore the recipient and ask for its
+   previous reply without including it in the prompt. The same session
+   returned the exact text.
+
+These observations do not establish credential renewal, the charge on
+the account, a Codex exchange or release-candidate acceptance.
