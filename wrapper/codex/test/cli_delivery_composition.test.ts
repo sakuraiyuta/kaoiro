@@ -912,7 +912,7 @@ describe("permission gate cancellation notice composition", () => {
       const notices = sent.filter((e) => e.type === "inter_agent_message");
       expect(notices).toHaveLength(1);
       expect(notices[0]).toMatchObject({ payload: { to: "peer.agent", conversation_id: "c-1",
-        error: { code: "permission_gate_blocked", message: expect.stringContaining("reapply the same sandbox/network") } } });
+        error: { code: "permission_gate_blocked", message: expect.stringContaining("reapply the same permission values") } } });
       expect(acknowledgements).toEqual([]); expect(sdkCalls).toBe(0);
       expect(host!.state).toBe("waiting_input");
       const output = stderr.mock.calls.map(([text]) => String(text)).join("");

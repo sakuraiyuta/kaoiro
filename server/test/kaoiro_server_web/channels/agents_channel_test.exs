@@ -6027,6 +6027,63 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       refute_broadcast "spawn", _payload
     end
 
+    # ADR-0064 D6. Each launch is judged as one value: the reply, and how many
+    # entries it added to the directory, the session pointers and the runner's
+    # topic. That the check runs before the id is allocated shows only in the
+    # order of the `with`, because the allocation itself leaves nothing behind.
+    test "a trial Codex launch that names another sandbox or network value leaves nothing behind" do
+      previous = Application.get_env(:kaoiro_server, :standalone)
+      on_exit(fn -> Application.put_env(:kaoiro_server, :standalone, previous) end)
+
+      host_id = "lab-pc-1e-trial"
+      register_host(host_id, capabilities: ["codex", "claude-code"])
+      @endpoint.subscribe("runner:" <> host_id)
+      socket = join_as(:operator)
+      stored = fn -> {map_size(AgentDirectory.all()), map_size(SessionPointers.all())} end
+
+      launch = fn named ->
+        params = %{"host_id" => host_id, "persona" => "ao", "cwd" => "/home/user/proj"}
+        {names, pointers} = stored.()
+        ref = push(socket, "spawn", Map.merge(Map.put(params, "engine", "codex"), named))
+        assert_reply ref, status, reply
+        {names_after, pointers_after} = stored.()
+
+        sent =
+          receive do
+            %Phoenix.Socket.Broadcast{event: "spawn"} -> 1
+          after
+            50 -> 0
+          end
+
+        {status, reply[:reason], names_after - names, pointers_after - pointers, sent}
+      end
+
+      accepted = {:ok, nil, 1, 1, 1}
+      refused = fn key -> {:error, "invalid value: " <> key, 0, 0, 0} end
+      fixed = %{"sandbox" => "danger-full-access", "network_access" => true}
+
+      conflicts = [
+        {%{"sandbox" => "read-only"}, "sandbox"},
+        {%{"sandbox" => "workspace-write"}, "sandbox"},
+        {%{"sandbox" => nil}, "sandbox"},
+        {%{"network_access" => false}, "network_access"},
+        {%{"network_access" => nil}, "network_access"}
+      ]
+
+      Application.put_env(:kaoiro_server, :standalone, true)
+
+      assert Enum.map(conflicts, fn {named, _key} -> launch.(named) end) ==
+               Enum.map(conflicts, fn {_named, key} -> refused.(key) end)
+
+      assert launch.(%{}) == accepted
+      assert launch.(fixed) == accepted
+      assert launch.(%{"engine" => "claude-code", "sandbox" => "read-only"}) |> elem(0) == :ok
+
+      Application.put_env(:kaoiro_server, :standalone, false)
+      assert Enum.map(conflicts, fn {named, _key} -> launch.(named) end) ==
+               List.duplicate(accepted, length(conflicts))
+    end
+
     test "operator の spawn: permission_mode を relay + PermissionModes に永続 (phase-15 15-12)" do
       host_id = "lab-pc-1e-pm"
       register_host(host_id, cwd_allowlist: ["/home/user/proj"])

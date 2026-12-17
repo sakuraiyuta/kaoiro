@@ -245,7 +245,7 @@ export const agentDetail = {
   codexRecoveryMinimizeAria: "Minimize the Codex permission recovery prompt",
   codexGateStopped: "The Codex permission check is stopped",
   codexGateReapplyHint:
-    "Reapplying the same sandbox / network creates a new revision, and the next turn can recover. Send the cancelled instruction again.",
+    "Reapplying the same permission values creates a new revision, and the next turn can recover. Send the cancelled instruction again.",
   reapplySame: "Reapply the same permission values",
   gateStopped: "Stopped at the permission check",
   questionExpandTitle: "Expand the question dialog",

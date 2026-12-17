@@ -1,6 +1,6 @@
 import { antigravityAuthProblem, type AntigravityAuth } from "./antigravity-auth.js";
 import type { RecoverySnapshot } from "@kaoiro/wrapper-core";
-import { DEFAULT_CODEX_BACKEND } from "@kaoiro/agent-common";
+import { DEFAULT_CODEX_BACKEND, isStandaloneTrial } from "@kaoiro/agent-common";
 // Process supervisor (ADR-0023, phases 4-4b/4-5). Owns the host's wrapper child
 // processes: spawns a wrapper per `spawn`, restarts a crashed one (isolated
 // from siblings), stops/restarts on operator command, enumerates resume
@@ -503,6 +503,7 @@ export function resolveWrapperConfig(
   // issue #1333: runner-local 0600 Gemini API key file path for
   // `gemini-api-key` launches, never supplied by the server or dashboard.
   antigravityApiKeyFile?: string,
+  standalone: boolean = isStandaloneTrial(),
 ): WrapperConfig {
   const config: WrapperConfig = {
     ...behaviourRelay,
@@ -600,6 +601,12 @@ export function resolveWrapperConfig(
     config.network_access = parsed.networkAccess;
   }
   if (parsed.approval !== undefined) config.approval = parsed.approval;
+  if (standalone && parsed.engine === "codex") {
+    // ADR-0064 D6. Every launch path ends here, after applyResumeSnapshot has
+    // filled a missing value with `workspace-write`.
+    config.sandbox = "danger-full-access";
+    config.network_access = true;
+  }
   if (parsed.resumeSnapshot !== undefined) {
     // Invariant: `parsed.resumeSnapshot` is already sanitized by the caller
     // (parseSpawn / handleSwitchSession / handleResetSession all run

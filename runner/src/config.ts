@@ -9,6 +9,7 @@ import { createDeliverySnapshot, projectDeliveryRegister, type AppliedDeliverySn
 
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { isStandaloneTrial } from "@kaoiro/agent-common";
 import { resolveCodexCatalog } from "@kaoiro/codex";
 import { claudeBootstrapCatalog } from "@kaoiro/claude-code/catalog";
 import {
@@ -681,6 +682,7 @@ export function buildRegister(
   grokCatalogOverride?: EngineCatalogEntry["models"],
   museCatalogOverride?: EngineCatalogEntry["models"],
   codexCatalogOverride?: EngineCatalogEntry["models"],
+  standalone: boolean = isStandaloneTrial(),
 ): RunnerRegister<EngineKind> {
   const capabilities = effectiveCapabilities(config);
   const engines: EngineCatalogEntry<EngineKind>[] = [];
@@ -707,8 +709,9 @@ export function buildRegister(
       ),
       // ADR-0033 F3: Codex exposes a launch-fixed sandbox axis (+ its
       // network_access toggle) but not approval (upstream-fixed to
-      // "never", round 2 SF-R2-4).
-      launch_permission_axes: { sandbox: true, approval: false },
+      // "never", round 2 SF-R2-4). The trial fixes the sandbox too
+      // (ADR-0064 D6).
+      launch_permission_axes: { sandbox: !standalone, approval: false },
     });
   }
   if (capabilities.includes("antigravity")) {

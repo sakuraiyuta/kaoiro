@@ -45,7 +45,7 @@ After 30 seconds it cancels that never-started instruction, reports
 `permission_gate_blocked` to its sending peer, and returns to `waiting_input`.
 Interrupt and close also cancel a waiting instruction without a start acknowledgement.
 Cancellation, timeout, session reset, and rejoin do not clear the permission block.
-The operator can reapply the same raw sandbox/network values to allocate a newer
+The operator can reapply the same permission values to allocate a newer
 revision; after reconciliation the sender can resend the cancelled instruction.
 No automatic resend occurs.
 

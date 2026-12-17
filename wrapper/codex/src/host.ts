@@ -81,7 +81,7 @@ const DEFAULT_PERMISSION_SYNC_WARNING_MS = 10_000;
 const APP_SERVER_SHUTDOWN_TIMEOUT_MS = 2_000;
 /** Bounds an unstarted turn's hang, rather than budgeting human recovery time. */
 export const DEFAULT_PERMISSION_GATE_TIMEOUT_MS = 30_000;
-const PERMISSION_GATE_RECOVERY = "Permission dispatch is blocked. The operator can reapply the same sandbox/network values to allocate a new revision, then resend the cancelled instruction. No automatic resend occurs.";
+const PERMISSION_GATE_RECOVERY = "Permission dispatch is blocked. The operator can reapply the same permission values to allocate a new revision, then resend the cancelled instruction. No automatic resend occurs.";
 
 type PermissionDispatchWait = {
   generation: number;
@@ -140,11 +140,17 @@ export const CODEX_APPROVAL_SWITCH_AXES = Object.freeze({
   approval: { max: "never", values: [...APPROVAL_POLICIES] },
 });
 
+/** The trial fixes sandbox and network by leaving them out (ADR-0064 D6). */
+export const CODEX_TRIAL_SWITCH_AXES = Object.freeze({
+  approval: CODEX_APPROVAL_SWITCH_AXES.approval,
+});
+
 function initialStatusExtFromCatalog(
   catalog: CodexCatalog,
   model: string | null,
   permissionSyncSupported = false,
   approvalAxis = false,
+  standalone = false,
 ): Record<string, unknown> {
   return {
     engine: "codex",
@@ -166,7 +172,7 @@ function initialStatusExtFromCatalog(
       supports_context_usage: true,
       supports_permission_switch: permissionSyncSupported,
       ...(permissionSyncSupported && approvalAxis
-        ? { permission_switch_axes: CODEX_APPROVAL_SWITCH_AXES }
+        ? { permission_switch_axes: standalone ? CODEX_TRIAL_SWITCH_AXES : CODEX_APPROVAL_SWITCH_AXES }
         : {}),
     },
     ...(catalog.length > 0 ? { models: catalog } : {}),
@@ -301,6 +307,9 @@ export interface CodexHostOptions {
   /** Present only when the app-server approval axis is opted in for this
    * persona (ADR-0064); `decide` is the shared permission broker. */
   appServerApprovals?: AppServerApprovalOptions;
+  /** The standalone trial (ADR-0064 D6): turns start at approval `untrusted`
+   * and approval is the only axis the operator can switch. */
+  standalone?: boolean;
   /** Synchronous: true while a join or rejoin's permission sync is unresolved. */
   permissionSyncPending?: () => boolean;
   /** Synchronous: true while a session reset is reserved, dispatching or accepted. */
@@ -573,6 +582,7 @@ export class CodexHost implements EngineAdapter {
       requested: {
         sandbox: this.#sandbox,
         network_access: this.#networkAccess,
+        ...(options.standalone === true ? { approval: "untrusted" as const } : {}),
       },
     }, options.permissionSyncSupported ?? false);
     this.#permissionSyncWarningMs = Math.max(
@@ -2103,6 +2113,7 @@ export class CodexHost implements EngineAdapter {
         this.#model,
         this.#permissionState.syncSupported,
         this.#approvalAxis,
+        this.#options.standalone,
       ),
       ...effectiveStatusEnvelopeFields(effectiveStatus),
     };

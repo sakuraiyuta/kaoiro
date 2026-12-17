@@ -240,7 +240,7 @@ export const agentDetail = {
   codexRecoveryMinimizeAria: "Codex 権限復旧プロンプトを最小化",
   codexGateStopped: "Codex の権限確認が止まっています",
   codexGateReapplyHint:
-    "同じ sandbox / network を再適用して新しい revision を作ると、次の turn で復旧できます。キャンセルされた指示は再送してください。",
+    "同じ権限値を再適用して新しい revision を作ると、次の turn で復旧できます。キャンセルされた指示は再送してください。",
   reapplySame: "同じ権限値を再適用",
   gateStopped: "権限の確認で止まっています",
   questionExpandTitle: "質問ダイアログを展開",

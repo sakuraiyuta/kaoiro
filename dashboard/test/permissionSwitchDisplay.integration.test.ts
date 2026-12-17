@@ -317,7 +317,7 @@ describe("AgentDetail sandbox / network control (issue #305 D)", () => {
     );
     const dock = target.querySelector(".permission-dock");
     expect(dock?.textContent).toContain("Codex の権限確認が止まっています");
-    expect(dock?.textContent).toContain("同じ sandbox / network を再適用");
+    expect(dock?.textContent).toContain("同じ権限値を再適用して新しい revision");
 
     const retry = Array.from(dock?.querySelectorAll("button") ?? []).find((button) =>
       button.textContent?.includes("同じ権限値を再適用"),
@@ -331,6 +331,39 @@ describe("AgentDetail sandbox / network control (issue #305 D)", () => {
       network_access: false,
     });
     expect(rowByLabel(target, "権限要求")?.textContent).toContain("rev 8");
+  });
+
+  // The trial advertises approval alone, and the server refuses a patch that
+  // names a fixed axis. Every other Codex agent keeps sending the pair: an
+  // absent advertisement would leave nothing to send, and an approval from a
+  // stale view would undo a newer choice.
+  const approval = { max: "never", values: ["untrusted", "on-request", "never"] };
+  const pair = { sandbox: "danger-full-access", network_access: true };
+  it.each<[string, Record<string, unknown> | undefined, Record<string, unknown>, object[]]>([
+    ["approval alone", { approval }, { ...pair, approval: "untrusted" }, [{ approval: "untrusted" }]],
+    ["approval alone, no reported approval", { approval }, pair, []],
+    ["no axes field", undefined, { ...pair, approval: "untrusted" }, [pair]],
+    ["all three axes", {
+      sandbox: { max: "danger-full-access" }, network_access: { max: true }, approval,
+    }, { ...pair, approval: "untrusted" }, [pair]],
+  ])("reapplies the axes that the agent lets the operator change: %s", async (_name, axes, requested, sent) => {
+    const onSetPermission = vi.fn(async () => null);
+    const { target } = await render({
+      engine: "codex",
+      session_capabilities: {
+        ...SWITCH_CAPS, ...(axes === undefined ? {} : { permission_switch_axes: axes }),
+      },
+      permission_control: control({
+        requested, status: "unknown", reason: "observation_unavailable",
+        submitted: { revision: 7, requested, execution_id: "exec-7" },
+      }),
+    }, { state: "waiting_permission", onSetPermission });
+    const retry = Array.from(target.querySelectorAll<HTMLButtonElement>(".permission-dock button"))
+      .find((button) => button.textContent?.includes("同じ権限値を再適用"));
+    expect(retry).toBeDefined();
+    retry!.click();
+    await tick();
+    expect(onSetPermission.mock.calls).toEqual(sent.map((patch) => ["host-a.p", patch]));
   });
 
   it.each(["failed", "unknown"])("explains the host config fix before retrying an approval mismatch (%s)", async (status) => {
@@ -356,7 +389,7 @@ describe("AgentDetail sandbox / network control (issue #305 D)", () => {
       expect(surface?.textContent).toContain("approvals_reviewer と Codex CLI のバージョン");
       expect(surface?.textContent).toContain("原因を直す前に再適用しても");
       expect(surface?.textContent).toContain("修正後に同じ権限値を一度だけ再適用");
-      expect(surface?.textContent).not.toContain("同じ sandbox / network を再適用して");
+      expect(surface?.textContent).not.toContain("同じ権限値を再適用して新しい revision");
       expect(surface?.textContent).not.toContain("同じ権限値を再適用すると新しい revision");
     }
     const retry = Array.from(dock?.querySelectorAll("button") ?? []).find((button) =>
@@ -379,7 +412,7 @@ describe("AgentDetail sandbox / network control (issue #305 D)", () => {
       permission_control: control({ status: "failed", reason: "policy_mismatch" }),
     }, { state: "waiting_permission" });
     expect(rowByLabel(target, "権限要求")?.textContent).toContain("同じ権限値を再適用すると新しい revision");
-    expect(target.querySelector(".permission-dock")?.textContent).toContain("同じ sandbox / network を再適用");
+    expect(target.querySelector(".permission-dock")?.textContent).toContain("同じ権限値を再適用して新しい revision");
     expect(target.textContent).not.toContain("~/.codex/config.toml");
   });
 

@@ -1337,6 +1337,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
          {:ok, engine} <- fetch_allowed_engine(host, payload, :spawn),
          :ok <- validate_launch_permission_mode(engine, payload),
          :ok <- validate_antigravity_approval(engine, payload),
+         :ok <- validate_trial_codex_launch(engine, payload),
          :ok <- validate_launch_policy(payload),
          {:ok, agent_id} <- allocate_agent_id(host_id, engine),
          {:ok, launch_room} <- fetch_launch_room(payload),
@@ -3185,6 +3186,26 @@ defmodule KaoiroServerWeb.AgentsChannel do
   end
 
   defp validate_antigravity_approval(_engine, _payload), do: :ok
+
+  # The standalone trial runs Codex with one fixed sandbox and network value
+  # (ADR-0064 D6). A launch that names another one is refused BEFORE agent_id
+  # allocation, so no agent is left behind for a restore. `Map.fetch/2` for the
+  # reason given above: only an absent key means "no value was named".
+  @trial_codex_launch [{"sandbox", "danger-full-access"}, {"network_access", true}]
+  defp validate_trial_codex_launch("codex", payload) do
+    if Application.get_env(:kaoiro_server, :standalone) == true do
+      Enum.find_value(@trial_codex_launch, :ok, fn {key, fixed} ->
+        case Map.fetch(payload, key) do
+          {:ok, value} when value != fixed -> {:error, {:invalid_value, key}}
+          _ -> nil
+        end
+      end)
+    else
+      :ok
+    end
+  end
+
+  defp validate_trial_codex_launch(_engine, _payload), do: :ok
 
   # ADR-0057 F4c Stage B0 clamp (issue #359): a set_permission patch may only
   # move each axis within the launch ceiling the wrapper advertises in

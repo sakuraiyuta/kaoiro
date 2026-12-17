@@ -226,6 +226,26 @@ describe("LaunchDialog antigravity sandbox/approval/network_access (phase-34 A12
     }
   });
 
+  // The standalone trial fixes every Codex permission axis at launch
+  // (ADR-0064 D6), so neither a choice nor a note about one is shown.
+  it.each([
+    ["a regular runner", true, { sandbox: "workspace-write", network_access: false }],
+    ["the trial", false, {}],
+  ])("shows and sends the Codex sandbox as the runner declares it: %s", async (_name, sandbox, sent) => {
+    const host = multiEngineHost();
+    host.capabilities = ["claude-code", "codex"];
+    host.engines = [{ id: "codex", models: [], launch_permission_axes: { sandbox, approval: false } }];
+    const { target, conn } = await render([host]);
+    await selectValue(labelledSelect(target, "エンジン"), "codex");
+    expect(findLabel(target, "sandbox") !== undefined).toBe(sandbox);
+    expect(target.textContent?.includes("never 固定")).toBe(sandbox);
+    await submit(target);
+    const payload = vi.mocked(conn.spawn).mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(payload.engine).toBe("codex");
+    expect(Object.fromEntries(["sandbox", "network_access", "approval"]
+      .filter((key) => Object.hasOwn(payload, key)).map((key) => [key, payload[key]]))).toEqual(sent);
+  });
+
   it("宣言された engine で approval=false → 承認 select を出さない (値が false を上書きする)", async () => {
     // engine 名だけを見れば "antigravity" は SANDBOX_AXIS_ENGINES に入って
     // approval も選べてしまうところ、宣言が approval:false ならそちらが勝つ
