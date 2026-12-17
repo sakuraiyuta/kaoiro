@@ -206,11 +206,13 @@ The normalization regression coverage is in
 ### F4 — Dashboard UI: engine-native operations and permission display
 
 **Display revision ([issue #1723](https://github.com/sakuraiyuta/kaoiro/issues/1723))**:
-For Claude, the dashboard shows the permission mode and a short description,
-not projected sandbox/approval values. It omits the effective write-scope row
-and the derived sandbox resume drift; permission-mode drift remains. The mode
-picker stays available. This supersedes the five Claude display decisions in
-F4 and its 2026-07-11 addendum below; Codex's host-fixed indicator remains.
+Operator decision 2026-12-17: for Claude, show the permission mode and its
+short description instead of projected sandbox/approval values. This replaces
+five earlier display decisions: a common two-axis badge, converted axes on
+mode choices, axes on the selected mode, conversion tooltips on launch
+choices, and parallel work-intent/effective-write-scope rows. The dashboard
+also omits derived sandbox resume drift; permission-mode drift remains. The
+mode picker and Codex's host-fixed indicator remain.
 
 
 - **Display** (AgentDetail): use `ext.permission` for non-mode axes. During an unobserved execution,
