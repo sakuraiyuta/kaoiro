@@ -10,8 +10,8 @@ related: [deployment]
 
 kaoiro runs several AI agents and shows them in a dashboard in your browser.
 The standalone trial runs kaoiro in Docker with one folder that you share
-with the agents. This version supports Claude Code only. Other engines are
-listed as not supported.
+with the agents. This version supports Claude Code and Codex. Other engines
+are listed as not supported.
 
 ## What you need
 
@@ -23,15 +23,22 @@ listed as not supported.
 - On a Mac, check the
   [Docker Desktop licence terms](https://docs.docker.com/subscription/desktop-license/).
   Larger organizations need a paid subscription.
-- A Claude plan that includes Claude Code. The free plan does not. See
-  [Claude Code's setup page](https://code.claude.com/docs/en/setup). Sign-in
-  with a Claude Console account has not been checked for this trial.
+- An account for each engine that you want to use. You can use one or both.
+  - Claude Code needs a Claude plan that includes it. The free plan does not.
+    See [Claude Code's setup page](https://code.claude.com/docs/en/setup).
+    Sign-in with a Claude Console account has not been checked for this trial.
+  - Codex needs a ChatGPT plan that
+    [includes it](https://learn.chatgpt.com/docs/pricing). First turn on
+    [device code login](https://learn.chatgpt.com/docs/auth) in your ChatGPT
+    security settings. In a workspace, an administrator allows it. Read
+    [Codex](#codex) before you choose it.
 - A user account that can run `docker` without `sudo`. The trial refuses to
   run as root.
 - Port 4000 free on your computer, and internet access.
-- Disk space: allow about 1.1 GB. The images are about 210 MB to download and
-  560 MB unpacked, and Docker can keep both. Claude Code takes 310 to 340 MB.
-  Your conversations add to this. The image sizes were measured on Linux x64.
+- Disk space: allow about 1.2 GB with one engine and 1.6 GB with both. The
+  images are about 210 MB to download and 560 MB unpacked, and Docker can keep
+  both. Claude Code takes 310 to 340 MB and Codex about 420 MB. Your
+  conversations add to this. The image sizes were measured on Linux x64.
 
 ## Risks
 
@@ -47,8 +54,9 @@ reasons. Setup asks you to accept two risks.
 - An agent can pretend to be another agent or the part that runs them.
 - Settings in the shared folder can start commands as soon as an agent
   opens it, without asking you. Claude Code does this for hooks under
-  `.claude/` and for servers in `.mcp.json`. After one bad change, do not
-  rely on later approval requests to protect you.
+  `.claude/` and for servers in `.mcp.json`. Codex does it for rules and
+  servers under `.codex/`. After one bad change, do not rely on later
+  approval requests to protect you.
 - A change made today can affect a sign-in or key you add later. For a clean
   start, remove the trial and set up a new one with an empty folder.
 
@@ -63,8 +71,8 @@ They could send out anything they can read.
 
 **You control billing and the destination.** A key or address in the Claude
 settings inside the shared folder can override your sign-in. Check those
-settings if the folder is not new. The trial checks neither the account nor
-where requests go.
+settings if the folder is not new. Setup shows which Codex sign-in is saved.
+The trial checks neither the account nor where requests go.
 
 ## Get the trial
 
@@ -115,13 +123,19 @@ sh ./kaoiro-trial
    `~/.docker`. If the folder is not empty, it asks `Use this folder? [y/N]`.
 2. Docker downloads the images. This can take a while.
 3. Read the two risks. Type `y` to accept each one.
-4. `Use Claude Code? [Y/n]` Press Enter. Claude Code is downloaded.
+4. `Use Claude Code? [Y/n]` and `Use Codex? [Y/n]` Press Enter for each
+   engine that you want, or type `n`. Codex has terms of its own. Read them
+   and type `y` to accept. Enter alone leaves Codex out. Then the engines are
+   downloaded.
 5. `Open the Claude Code sign-in now? [Y/n]` Press Enter. The official Claude
    Code program runs in your terminal. If no browser opens, open the address
    it shows. If it gives you a code, paste the code into the terminal.
 6. `Use this sign-in? [Y/n]` Press Enter.
    `Use Claude Code on these terms? [y/N]` Type `y`.
-7. The dashboard opens in your browser, already signed in. If the terminal
+7. `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
+   program shows an address and a code. Open the address in your browser,
+   sign in and enter the code. Then `Use this sign-in? [Y/n]` Press Enter.
+8. The dashboard opens in your browser, already signed in. If the terminal
    shows `Open this link on this computer within 60 seconds:`, open that link
    and do not share it.
 
@@ -151,8 +165,8 @@ Run these in the folder with the two files.
 | Command | What it does |
 | --- | --- |
 | `sh ./kaoiro-trial` | Start the trial and open the dashboard with a new single-use link. Run it again after you log out or restart the computer. |
-| `sh ./kaoiro-trial stop` | Stop the trial and its agents. Your sign-in and saved data stay. |
-| `sh ./kaoiro-trial setup` | Choose the shared folder again and repeat setup. Running agents stop. Your sign-in stays. |
+| `sh ./kaoiro-trial stop` | Stop the trial and its agents. Your sign-ins and saved data stay. |
+| `sh ./kaoiro-trial setup` | Choose the shared folder again and repeat setup, for example to add an engine or leave one out. Running agents stop. Your sign-ins stay. |
 | `sh ./kaoiro-trial remove` | Remove the trial. |
 
 The trial does not start by itself after the computer restarts.
@@ -164,9 +178,10 @@ The trial does not start by itself after the computer restarts.
 2. In that folder, run `sh ./kaoiro-trial`.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
 
-It downloads the new images, stops the old trial, and downloads Claude Code
-again. Your sign-in and saved data are kept. If it asks the setup questions,
-answer them again. An older version may not open data that a newer one wrote,
+It downloads the new images, stops the old trial, and downloads the engines
+again. Your sign-ins and saved data are kept. If it asks the setup questions,
+answer them again. To add Codex to an earlier trial, run
+`sh ./kaoiro-trial setup` after the change. An older version may not open data that a newer one wrote,
 and going back does not restore your data. Old images stay on disk until you
 remove the trial.
 
@@ -177,8 +192,8 @@ sh ./kaoiro-trial remove
 ```
 
 It lists the containers, volumes, network and images of the trial. Type
-`remove` to delete them, including your saved sign-in and conversations. It
-does not sign you out of your Claude account.
+`remove` to delete them, including your saved sign-ins and conversations. It
+does not sign you out of your Claude or ChatGPT account.
 
 These stay behind:
 
@@ -199,11 +214,60 @@ These stay behind:
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If the saved settings are damaged, remove the trial and start again. |
 
+## Codex
+
+Codex runs in the trial without its own command sandbox. The trial keeps
+Docker's default protection, and in our tests that sandbox did not start
+under it. Commands that Codex runs can read, change or delete files in your
+shared folder and in the trial's agent storage, including saved sign-ins and
+settings, and can use the network.
+
+kaoiro starts new Codex agents with the approval setting `untrusted`. Codex
+decides when to ask. kaoiro can show you approval requests for the agent's
+current turn. Declining a request shown by kaoiro stops only that request.
+In our tests Codex asked even to read a file, so expect several requests for
+a small task.
+
+You can change an agent's approval in the dashboard. With `on-request`,
+Codex asked less often in our tests. With `never`, kaoiro tells Codex not to
+ask, and there is still no sandbox. Your choice stays with that agent when
+you restore it.
+
+These ran without a request in our tests. They are examples, not a complete
+list:
+
+- rules and MCP servers in `.codex/` of the shared folder, from the first
+  message. Codex recorded the folder as trusted by itself
+- commands that a rule in `/state/home/.codex/rules/` allowed, and shell
+  start-up files in `/state/home`. An approved command or another engine's
+  agent can write both, and new rules applied from the next session
+- input to a terminal you had approved, and an approved program that was
+  still running
+- web searches, opening images and most kaoiro tools
+
+kaoiro does not show a sub-agent's approval request yet and refuses that
+request ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
+What Codex runs without asking is not affected. A request does not show
+where a link leads, what a script contains or content over 16 KiB.
+
+The dashboard offers no sandbox or network setting for Codex here. If
+another client names a different value at launch, the server answers
+`invalid value: sandbox` or `invalid value: network_access` and creates no
+agent.
+
+Codex keeps its settings in `/state/home/.codex/` inside the trial. The
+`~/.codex` folder on your computer has no effect here. Codex can send usage
+statistics to OpenAI. To turn them off, set `enabled = false` under
+`[analytics]` in `config.toml` in that folder.
+
+To sign out of Codex or to use an API key, see
+[sign-in outside the wizard](../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
+
 ## Permissions
 
-What an agent asks you before it acts depends on its Claude Code permission
+What a Claude Code agent asks you before it acts depends on its permission
 mode, which you can choose when you launch it. The mode is Claude Code's own
-setting. Inside the trial, no operating-system sandbox limits where an agent
+setting. For Codex, see [Codex](#codex). Inside the trial, no operating-system sandbox limits where an agent
 can write: it can write wherever its user can, including the shared folder and
 the files of the other agents. See [Risks](#risks).
 

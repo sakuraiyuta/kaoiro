@@ -11,8 +11,9 @@ related: [deployment]
 Measured 2026-12-17 for the permission review in
 [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
 Repeat these checks when changing the versions or filter.
-[ADR-0085](../../adr/0085-standalone-trial.md#sandbox-limits) still
-requires separate approval before offering the option.
+[ADR-0085 of that day](https://github.com/sakuraiyuta/kaoiro/blob/120510305fadafbacade029928db4a96eb227873/docs/adr/0085-standalone-trial.md#sandbox-limits)
+required separate approval before offering the option. The operator later
+[dropped it](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox).
 
 ## Target
 
