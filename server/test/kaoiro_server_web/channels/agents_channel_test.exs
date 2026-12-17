@@ -6029,8 +6029,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     # ADR-0064 D6. Each launch is judged as one value: the reply, and how many
     # entries it added to the directory, the session pointers and the runner's
-    # topic. That the check runs before the id is allocated shows only in the
-    # order of the `with`, because the allocation itself leaves nothing behind.
+    # topic. The allocation itself leaves nothing behind. A 256-character host id
+    # shows that the check runs before it: the id is valid for a host, and too
+    # long for the agent id made from it.
     test "a trial Codex launch that names another sandbox or network value leaves nothing behind" do
       previous = Application.get_env(:kaoiro_server, :standalone)
       on_exit(fn -> Application.put_env(:kaoiro_server, :standalone, previous) end)
@@ -6078,6 +6079,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert launch.(%{}) == accepted
       assert launch.(fixed) == accepted
       assert launch.(%{"engine" => "claude-code", "sandbox" => "read-only"}) |> elem(0) == :ok
+
+      long = String.duplicate("a", 256)
+      register_host(long, capabilities: ["codex"])
+      assert launch.(%{"host_id" => long}) == {:error, "invalid_host_id", 0, 0, 0}
+      assert launch.(%{"host_id" => long, "sandbox" => "read-only"}) == refused.("sandbox")
 
       Application.put_env(:kaoiro_server, :standalone, false)
 

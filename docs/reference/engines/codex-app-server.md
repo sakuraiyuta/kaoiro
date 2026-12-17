@@ -210,8 +210,9 @@ selection changed mid-turn cannot open it. A non-opted-in persona writes
 In the standalone trial (`KAOIRO_STANDALONE=true` in the wrapper's
 environment) the axis is on without the opt-in, starts at `untrusted` and is
 the only one advertised. The start line then reads
-`approval=untrusted(initial,switchable)`, the value that turns start with.
-Opening a thread carries `never` there too. See
+`approval=untrusted(initial,switchable)`, the initial value for a new agent. A
+restored agent uses its saved choice, if any. Opening a thread carries `never`
+there too. See
 [ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17).
 
 The separate bridge-tool gate for `request_session_reset` reads the same
