@@ -2366,7 +2366,7 @@ describe("AntigravityHost over ACP: an input that ends before its prompt write b
 });
 
 describe("AntigravityHost gemini-api-key authentication (issue #1333)", () => {
-  it("passes fixed dummy env and --settings to probes, omits GEMINI_API_KEY from agy acp env, authenticates with _meta.apiKey before session/new and session/resume, and never logs the secret", async () => {
+  it("passes fixed dummy env and --settings to probes, starts agy acp without GEMINI_API_KEY, authenticates with _meta.apiKey before session/new and session/resume, and never logs the secret", async () => {
     const fs = await import("node:fs");
     const { EventEmitter } = await import("node:events");
     const { PassThrough } = await import("node:stream");
@@ -2516,6 +2516,44 @@ describe("AntigravityHost gemini-api-key authentication (issue #1333)", () => {
       expect(probeCalls[0]).not.toContain("--settings");
       rUnset.test.agy().respond("end_turn");
       await waitFor(() => rUnset.ends.length === 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // 10 characters of the key would survive the 16 KiB clip if it were
+  // masked only after that.
+  const clipped = "x".repeat(16_384 - "antigravity_api_error: ".length - 10);
+  it.each<[string, (agy: FakeAgy, text: string) => void, string?, Record<string, unknown>?]>([
+    ["an initialize error", (agy, message) => { agy.failRequest.set("initialize", { code: -32000, message }); }],
+    ["an authenticate error", (agy, message) => { agy.failRequest.set("authenticate", { code: -32602, message }); }],
+    ["an error longer than the clip", (agy, message) => { agy.failRequest.set("authenticate", { code: -32602, message }); }, clipped],
+    ["a session/new error", (agy, message) => { agy.failRequest.set("session/new", { code: -32000, message }); }],
+    ["a session/resume error", (agy, message) => { agy.failRequest.set("session/resume", { code: -32000, message }); }, "", { resumeSessionId: "stored" }],
+    ["a model switch that rolls back", (agy, message) => {
+      agy.configScript.push({ code: -32603, message });
+      agy.once("prompt", () => agy.respond("end_turn"));
+    }],
+    ["a model switch that cannot be restored", (agy, message) => {
+      agy.configScript.push({ code: -32603, message }, { code: -32603, message });
+    }],
+    ["a session/prompt error", (agy, message) => { agy.once("prompt", () => agy.fail(-32000, message)); }],
+    ["a stop reason", (agy, reason) => { agy.once("prompt", () => agy.respond(reason)); }],
+  ])("masks the key that agy repeats in %s", async (_label, repeat, before = "", options = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-host-gk-echo-"));
+    const keyFile = join(dir, "gemini.key");
+    const secret = "AIzaFAKE-1333-repeated-by-agy";
+    // Padded in the file, unpadded in what agy repeats.
+    writeFileSync(keyFile, `${secret} \n`, { mode: 0o600 });
+    try {
+      const r = setup({ antigravity_api_key_file: keyFile }, options);
+      r.test.onSpawn = (agy: FakeAgy) => repeat(agy, `${before}${secret}`);
+      await r.test.host.setModel("gemini-4-neon");
+      await r.test.host.send("one", undefined, undefined, "t1");
+      await waitFor(() => r.ends.length === 1);
+      const published = JSON.stringify([r.states, r.logs, r.ends]);
+      expect(published).toContain("<REDACTED>");
+      expect(published).not.toContain(secret.slice(0, 8));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

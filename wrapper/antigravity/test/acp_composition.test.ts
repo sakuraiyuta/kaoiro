@@ -282,7 +282,7 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.argv().filter((args) => args[0] === "acp")).toHaveLength(2);
   });
 
-  it("reads antigravity_api_key_file per turn, isolates agy acp env and probes, and authenticates via _meta.apiKey", async () => {
+  it("reads antigravity_api_key_file per turn, starts agy acp without GEMINI_API_KEY, gives probes a placeholder, and authenticates via _meta.apiKey", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kaoiro-agy-comp-gk-"));
     const keyFile = join(dir, "gemini.key");
     const secret = "fixture-comp-secret-1333";

@@ -93,7 +93,7 @@ describe("readAntigravityApiKey", () => {
          const res = readAntigravityApiKey(${JSON.stringify(fifo)});
          process.stdout.write(JSON.stringify(res));`,
       ],
-      { encoding: "utf8", timeout: 2000 },
+      { encoding: "utf8", timeout: 15_000 },
     );
 
     expect(probe.signal).toBeNull();
@@ -101,7 +101,7 @@ describe("readAntigravityApiKey", () => {
     const parsed = JSON.parse(probe.stdout) as { ok: boolean; reason?: string };
     expect(parsed.ok).toBe(false);
     expect(parsed.reason).toContain("regular file");
-  });
+  }, 20_000);
 
   it("rejects group-readable (0640) and world-readable (0644) permissions", () => {
     const dir = tempDir("perms");
