@@ -93,6 +93,7 @@ function harness(
     getCodexEngineCatalog?: SupervisorOptions["getCodexEngineCatalog"];
     contextWorkBudgetPercent?: number;
     antigravityAuth?: SupervisorOptions["antigravityAuth"];
+    antigravityApiKeyFile?: SupervisorOptions["antigravityApiKeyFile"];
     antigravityExecutable?: AgyExecutableResolution;
     antigravityProbeTimeoutMs?: number;
     codexHomeProblem?: () => string | null;
@@ -152,6 +153,9 @@ function harness(
       ? {}
       : { contextWorkBudgetPercent: opts.contextWorkBudgetPercent }),
     antigravityAuth: "antigravityAuth" in opts ? opts.antigravityAuth : "google-cloud-sign-in",
+    ...(opts.antigravityApiKeyFile === undefined
+      ? {}
+      : { antigravityApiKeyFile: opts.antigravityApiKeyFile }),
     ...(opts.antigravityExecutable === undefined
       ? {}
       : { antigravityExecutable: opts.antigravityExecutable }),
@@ -305,6 +309,70 @@ describe("Antigravity launch authorization", () => {
       expect(stderr.mock.calls.flat().join("")).toContain(controlId);
       expect(h.results.at(-1)?.agent_id).toBe(controlId);
       expect(h.resetResults.at(-1)?.request_id).toBe(fileMarker);
+    } finally {
+      stderr.mockRestore();
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses spawn, restart, switch, and reset when gemini-api-key file becomes invalid without stopping the existing wrapper or leaking contents", () => {
+    const root = mkdtempSync(join(tmpdir(), "runner-gk-refusal-"));
+    const keyFile = join(root, "api.key");
+    const secretMarker = "fixture-secret-key-line-1";
+    const stderr = vi.spyOn(process.stderr, "write");
+    try {
+      writeFileSync(keyFile, `${secretMarker}\n`);
+      chmodSync(keyFile, 0o600);
+      vi.stubEnv("HOME", root);
+      vi.stubEnv("AGY_ADC_AUTH", "");
+      vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", "");
+      vi.stubEnv("GEMINI_API_KEY", "");
+      const h = harness({
+        exists: true,
+        antigravityExecutable: executable,
+        antigravityAuth: "gemini-api-key",
+        antigravityApiKeyFile: keyFile,
+      });
+
+      h.sup.handleSpawn(message);
+      expect(h.children).toHaveLength(1);
+      expect(h.configs[0]).toMatchObject({ antigravity_api_key_file: keyFile });
+
+      // Corrupt content to multiline (passes lstat metadata, caught by readAntigravityApiKey).
+      writeFileSync(keyFile, `${secretMarker}\nextra-line\n`);
+      h.sup.handleRestart({ agent_id: message.agent_id, request_id: "restart-bad-content" });
+      h.sup.handleSwitchSession({
+        agent_id: message.agent_id,
+        request_id: "switch-bad-content",
+        resume_session_id: "next",
+      });
+      h.sup.handleResetSession({ agent_id: message.agent_id, request_id: "reset-bad-content", mode: "new" });
+      h.sup.handleSpawn({ ...message, agent_id: "lab-pc-1.antigravity-b" });
+
+      // Break permissions and delete file as well.
+      chmodSync(keyFile, 0o644);
+      h.sup.handleRestart({ agent_id: message.agent_id, request_id: "restart-bad-perm" });
+      rmSync(keyFile);
+      h.sup.handleRestart({ agent_id: message.agent_id, request_id: "restart-missing" });
+
+      for (const id of ["restart-bad-content", "switch-bad-content", "restart-bad-perm", "restart-missing"]) {
+        expect(h.results).toContainEqual(expect.objectContaining({
+          request_id: id,
+          ok: false,
+          reason: "engine_auth_unsupported",
+        }));
+      }
+      expect(h.resetResults.at(-1)).toMatchObject({
+        request_id: "reset-bad-content",
+        ok: false,
+        reason: "engine_auth_unsupported",
+      });
+      expect(h.children).toHaveLength(1);
+      expect(h.last().kills).toBe(0);
+      for (const output of [stderr.mock.calls, h.results, h.resetResults]) {
+        expect(JSON.stringify(output)).not.toContain(secretMarker);
+      }
     } finally {
       stderr.mockRestore();
       vi.unstubAllEnvs();
@@ -797,6 +865,50 @@ describe("parseSpawn / resolveWrapperConfig", () => {
         .not.toHaveProperty("antigravity_usage_read");
       expect(resolve("antigravity", false, { antigravity_usage_read: true }))
         .not.toHaveProperty("antigravity_usage_read");
+    });
+  });
+  describe("Antigravity Gemini API key file relay (issue #1333)", () => {
+    const resolve = (
+      engine: string,
+      apiKeyFile: string | undefined,
+      extra: Record<string, unknown> = {},
+    ) =>
+      resolveWrapperConfig(
+        "lab-pc-1.antigravity-a",
+        parseSpawn({ ...spawnMsg, engine, ...extra })!,
+        "ws://localhost:4000/wrapper",
+        undefined,
+        undefined,
+        undefined,
+        null,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        null,
+        apiKeyFile,
+      );
+    it("relays the runner's api_key_file path only for Antigravity launches", () => {
+      expect(resolve("antigravity", "/state/home/api.key")).toMatchObject({
+        antigravity_api_key_file: "/state/home/api.key",
+      });
+      for (const engine of ["claude-code", "codex", "grok", "muse"]) {
+        expect(resolve(engine, "/state/home/api.key")).not.toHaveProperty(
+          "antigravity_api_key_file",
+        );
+      }
+    });
+    it("does not accept antigravity_api_key_file from a server spawn payload", () => {
+      expect(
+        resolve("antigravity", undefined, {
+          antigravity_api_key_file: "/attacker/key",
+        }),
+      ).not.toHaveProperty("antigravity_api_key_file");
     });
   });
   it("server_url 省略を許す(案A: runner が補完)", () => {

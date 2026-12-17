@@ -121,4 +121,21 @@ describe("resolveAntigravityCatalog (ADR-0057 F6)", () => {
     await resolveAntigravityCatalog(READY, 30_000, runModels, env);
     expect(runModels).toHaveBeenCalledWith(READY.path, 30_000, env);
   });
+
+  it("passes --settings modelProvider=gemini and fixed dummy GEMINI_API_KEY only when useGeminiApiKey is true", async () => {
+    const runModels = vi.fn(async () => ({ stdout: AGY_MODELS_FIXTURE }));
+    const baseEnv = { HOME: "/tmp/fixture" };
+    await resolveAntigravityCatalog(READY, 30_000, runModels, baseEnv, true);
+
+    expect(runModels).toHaveBeenCalledWith(
+      READY.path,
+      30_000,
+      expect.objectContaining({
+        HOME: "/tmp/fixture",
+        GEMINI_API_KEY: "kaoiro-probe-dummy",
+      }),
+      ["--settings", '{"modelProvider":"gemini"}', "models"],
+    );
+    expect(baseEnv).toEqual({ HOME: "/tmp/fixture" });
+  });
 });
