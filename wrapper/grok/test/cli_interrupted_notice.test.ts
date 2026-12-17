@@ -1,0 +1,171 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+import type { ServerLink, ServerLinkOptions } from "@kaoiro/wrapper-core";
+import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import { runGrokCli } from "../src/cli.js";
+import { GrokHost } from "../src/host.js";
+
+const config: WrapperConfig = {
+  agent_id: "test.grok",
+  server_url: "ws://127.0.0.1:1/agent",
+  persona: { id: "default", name: "Default", sprite_set: "default" },
+  display_name: "Default",
+};
+const buildInfo = {
+  revision: "unknown",
+  dirty: false,
+  built_at: "unknown",
+  version: "unknown",
+  channel: "dev" as const,
+};
+const executable = fileURLToPath(
+  new URL("./fixtures/grok.mjs", import.meta.url),
+);
+
+function recordingLink(
+  options: ServerLinkOptions,
+  envelopes: Envelope[],
+  outbound: Envelope[],
+): ServerLink {
+  queueMicrotask(() => {
+    options.onPersonaPrompt?.("COMPOSED_PERSONA_AND_FOOTER");
+    options.onNoticeAttributionMode?.("legacy");
+    options.onInterAgentDeliveryStatus?.({ issued_seq: 1, acked_seq: 0 });
+  });
+  return {
+    send: (envelope: Envelope) => envelopes.push(envelope),
+    setSessionId: () => {},
+    deliveryIncarnation: () => "fixture-incarnation",
+    deliveryGeneration: () => "fixture-generation",
+    acknowledgeInterAgentDelivery: () => {},
+    noticeAttributionMode: () => "legacy",
+    reportDisconnectIntent: async () => {},
+    close: () => {},
+    requestDirectory: async () => ({ agents: [], users: [] }),
+    requestInterAgentDeliveryStatus: async () => ({
+      issued_seq: 1,
+      acked_seq: 1,
+      lost_count: 0,
+    }),
+    sendInterAgent: async (envelope: Envelope) => {
+      outbound.push(envelope);
+      return { kind: "accepted", stamp: null };
+    },
+    setStatusLine: async () => ({ kind: "ok" }),
+    readStatusLine: async () => ({ kind: "error", reason: "not_found" }),
+  } as unknown as ServerLink;
+}
+
+function peerMessage(conversationId: string): Envelope {
+  return {
+    ...config,
+    version: "0",
+    agent_id: "peer",
+    ts: "2026-12-17T00:00:00Z",
+    type: "inter_agent_message",
+    state: "idle",
+    delivery_seq: 1,
+    payload: {
+      to: config.agent_id,
+      conversation_id: conversationId,
+      turn_number: 1,
+      kind: "request",
+      body: "Reply through send_to_agent",
+      meta: { done: false, propose_next: "" },
+      owner: { kind: "user", id: "operator" },
+    },
+    ext: {},
+  } as Envelope;
+}
+
+function failureNotices(envelopes: Envelope[]): Envelope[] {
+  return envelopes.filter(
+    (envelope) =>
+      envelope.type === "inter_agent_message" &&
+      envelope.payload.error !== undefined,
+  );
+}
+
+async function runPeerTurn(
+  conversationId: string,
+  env: NodeJS.ProcessEnv,
+  check: (host: GrokHost, envelopes: Envelope[], outbound: Envelope[]) => Promise<void>,
+): Promise<void> {
+  const envelopes: Envelope[] = [];
+  const outbound: Envelope[] = [];
+  let callbacks!: ServerLinkOptions;
+  let probe!: Promise<void>;
+  const work = runGrokCli({
+    parseCliArgs: () => ({ configPath: "fixture" }),
+    loadConfig: () => ({ ...config }),
+    loadWrapperBuildInfo: () => buildInfo,
+    createHost: (options) =>
+      new GrokHost({ ...options, executable, env }),
+    createServerLink: (_url, _id, options) => {
+      callbacks = options;
+      return recordingLink(options, envelopes, outbound);
+    },
+    onHostCreated: (host) => {
+      probe = (async () => {
+        await vi.waitFor(() => expect(host.state).toBe("waiting_input"), {
+          timeout: 5_000,
+        });
+        callbacks.onInterAgentMessage?.(peerMessage(conversationId));
+        await check(host, envelopes, outbound);
+      })().finally(() => host.close());
+      void probe.catch(() => host.close());
+    },
+  });
+  await work;
+  await probe;
+}
+
+describe("runGrokCli interrupted peer notice (issue 1733)", () => {
+  it("sends one interrupted notice when a peer turn is interrupted", async () => {
+    await runPeerTurn(
+      "held-peer",
+      { ...process.env, KAOIRO_TEST_GROK_HOLD_PEER: "1" },
+      async (host, envelopes) => {
+        await vi.waitFor(() => expect(host.state).toBe("tool_running"), {
+          timeout: 5_000,
+        });
+        await host.interrupt();
+        await vi.waitFor(() => expect(failureNotices(envelopes)).toHaveLength(1), {
+          timeout: 5_000,
+        });
+        expect(host.state).toBe("waiting_input");
+        expect(failureNotices(envelopes)).toHaveLength(1);
+        expect(failureNotices(envelopes)[0]?.payload).toMatchObject({
+          to: "peer",
+          conversation_id: "held-peer",
+          kind: "inform",
+          error: { code: "interrupted" },
+        });
+        expect(envelopes.find((envelope) => envelope.type === "result")?.ext)
+          .toMatchObject({ interrupted: true });
+      },
+    );
+  }, 15_000);
+
+  it("sends no failure notice when a peer turn succeeds", async () => {
+    await runPeerTurn(
+      "ok-peer",
+      { ...process.env },
+      async (host, envelopes, outbound) => {
+        await vi.waitFor(() => expect(outbound).toHaveLength(1), {
+          timeout: 5_000,
+        });
+        await vi.waitFor(() => expect(host.state).toBe("waiting_input"), {
+          timeout: 5_000,
+        });
+        expect(outbound[0]?.payload).toMatchObject({
+          to: "peer",
+          conversation_id: "ok-peer",
+          kind: "response",
+        });
+        expect(failureNotices(envelopes)).toEqual([]);
+      },
+    );
+  }, 15_000);
+});
