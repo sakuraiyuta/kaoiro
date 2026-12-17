@@ -77,7 +77,8 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
       end
     end)
 
-    deliver_digests(plan.recipients)
+    _delivered = deliver_digests(plan.recipients)
+    :ok
   end
 
   # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
