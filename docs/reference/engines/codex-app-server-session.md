@@ -80,8 +80,10 @@ send a turn before thread opening succeeds.
 `CodexHost`; false disables internal subagents. When it is false, the session
 also sends `features.multi_agent_v2 = false` and `agents.enabled = false`,
 because the model catalog and the Codex config can otherwise still pick a
-sub-agent version. A resumed thread keeps the earlier tool declaration in its
-history; Codex withdraws those tools with a notice and refuses the calls
+sub-agent version. On a resumed thread the calls are refused, and Codex
+withdraws tools that the history still lists with a notice: on 0.177.4 for
+`gpt-5.6-sol`, `gpt-5.6-luna` and a version 1 `gpt-5.5`, not for a version 2
+`gpt-5.5`
 ([issue #1700](https://github.com/sakuraiyuta/kaoiro/issues/1700)). No descriptors
 means the session adds no kaoiro MCP server configuration. Socket creation uses
 `ToolHost.listen` unchanged, inside its fresh private directory. Session shutdown

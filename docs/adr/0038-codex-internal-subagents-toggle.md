@@ -93,8 +93,11 @@ version. For `false` the wrapper therefore also sends
 and resume; for `true` it sends neither. This passes the operator's choice
 through to the engine
 ([ADR-0086](0086-engine-responsibility-boundary.md) F4). On a resumed thread
-the earlier tool declaration stays in the history, which the wrapper cannot
-change; Codex withdraws those tools with a notice and refuses the calls.
+the calls are refused. The wrapper cannot change the history: where it still
+lists the tools, Codex withdraws them with a notice. With Codex 0.177.4 that
+is so for `gpt-5.6-sol` and `gpt-5.6-luna`, and for `gpt-5.5` after version 1.
+`gpt-5.5` after version 2 gets its tools anew with each request, so there is
+nothing to withdraw and no notice.
 
 **Precedence**: Make the runner option the SoT and give it precedence over
 user-global Codex config such as `[features] multi_agent` in

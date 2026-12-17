@@ -192,8 +192,10 @@ it("does not continue a stored active goal when the thread is resumed", async ()
 // (gpt-5.6-sol: 2, gpt-5.6-luna: 1, gpt-5.5: none). The asking home and its
 // trusted project ask for version 2, which then applies to every model.
 
-// A child that was accepted sends its first request well within this.
+// How long a refused turn is watched for a child request, and how long an
+// expected child is waited for.
 const CHILD_WAIT_MS = 1_000;
+const CHILD_DEADLINE_MS = 10_000;
 // Version 1 tools are not declared; they are listed inside the exec tool.
 const LIST_AND_SPAWN = `const names = ALL_TOOLS.map(tool => tool.name)
   .filter(name => /agent/.test(name) && !name.startsWith("mcp__"));
@@ -209,12 +211,16 @@ const spawnCall = (callId: string, extra: object) => ({
   type: "function_call", id: `fc_${callId}`, call_id: callId, name: "spawn_agent",
   arguments: JSON.stringify({ task_name: "a", message: "hello" }), status: "completed", ...extra,
 });
-/** The calls of one turn. gpt-5.5 has no exec tool. Call ids carry the turn,
- *  because a resumed history also holds the outputs of earlier turns. */
-const callsFor = (turn: string, execTool: boolean): object[] => execTool
-  ? [{ type: "custom_tool_call", id: `ct_${turn}`, call_id: `${turn}-list`, name: "exec", input: LIST_AND_SPAWN, status: "completed" },
-    spawnCall(`${turn}-v2`, { namespace: "collaboration" })]
-  : [spawnCall(`${turn}-v2`, { namespace: "collaboration" }), spawnCall(`${turn}-v1`, {})];
+/** The call that starts a child for this case while sub-agents are on:
+ *  version 2 is a namespaced tool, version 1 is listed inside exec, and a
+ *  model without exec (gpt-5.5) answers version 1 by namespace only. Other
+ *  routes are refused even while sub-agents are on, so they prove nothing.
+ *  Call ids carry the turn, because a resumed history also holds the outputs
+ *  of earlier turns. */
+type Route = "v2" | "exec" | "namespace";
+const callFor = (turn: string, route: Route): object => route === "exec"
+  ? { type: "custom_tool_call", id: `ct_${turn}`, call_id: `${turn}-call`, name: "exec", input: LIST_AND_SPAWN, status: "completed" }
+  : spawnCall(`${turn}-call`, { namespace: route === "v2" ? "collaboration" : "multi_agent_v1" });
 
 const flatNames = (tools: Tool[]): string[] => tools.flatMap(tool => tool.tools
   ? tool.tools.map(inner => `${tool.name}.${inner.name}`)
@@ -263,59 +269,75 @@ ${feature}${agents}`);
 }
 
 it.each([
-  { home: "plain", name: "gpt-5.6-sol", execTool: true, seeded: "declared", withdrawn: V2_WITHDRAWN },
-  { home: "plain", name: "gpt-5.6-luna", execTool: true, seeded: "exec", withdrawn: V1_WITHDRAWN },
-  { home: "plain", name: "gpt-5.5", execTool: false, seeded: "none", withdrawn: null },
-  { home: "asking", name: "gpt-5.6-sol", execTool: true, seeded: "declared", withdrawn: V2_WITHDRAWN },
-  { home: "asking", name: "gpt-5.6-luna", execTool: true, seeded: "declared", withdrawn: V2_WITHDRAWN },
-  { home: "asking", name: "gpt-5.5", execTool: false, seeded: "declared", withdrawn: null },
-])("leaves $name no sub-agent tool on the $home home when sub-agents are off",
-  async ({ home, name, execTool, seeded, withdrawn }) => {
+  { home: "plain", name: "gpt-5.6-sol", route: "v2", withdrawn: V2_WITHDRAWN },
+  { home: "plain", name: "gpt-5.6-luna", route: "exec", withdrawn: V1_WITHDRAWN },
+  { home: "plain", name: "gpt-5.5", route: "namespace", withdrawn: V1_WITHDRAWN },
+  { home: "asking", name: "gpt-5.6-sol", route: "v2", withdrawn: V2_WITHDRAWN },
+  { home: "asking", name: "gpt-5.6-luna", route: "v2", withdrawn: V2_WITHDRAWN },
+  { home: "asking", name: "gpt-5.5", route: "v2", withdrawn: null },
+] as const)("leaves $name no sub-agent tool on the $home home when sub-agents are off",
+  async ({ home, name, route, withdrawn }) => {
     const calls = new Map<string, object[]>();
     const model = await startModel((n, request) =>
       calls.get(request.client_metadata?.thread_id ?? "")?.shift() ?? message(n));
     const { root, cwd } = await makeSubagentWorkspace(model.url, home === "asking");
     let session: AppServerSession | undefined;
 
-    /** One turn that lists and calls the sub-agent tools. */
-    async function probe(turn: string, internalSubagents: boolean, resume?: string) {
+    /** One turn that makes the case's spawn call. */
+    async function probe(turn: string, internalSubagents: boolean | undefined, resume?: string) {
       session = await AppServerSession.create({
-        thread: { cwd, sandbox: "read-only", model: name }, internalSubagents, turnSignal: () => null,
+        thread: { cwd, sandbox: "read-only", model: name }, turnSignal: () => null,
+        ...(internalSubagents === undefined ? {} : { internalSubagents }),
       });
       const threadId = resume === undefined ? await session.startThread() : await session.resumeThread(resume);
-      calls.set(threadId, callsFor(turn, execTool));
+      calls.set(threadId, [callFor(turn, route)]);
       const before = model.requests.length;
+      const childRequests = () => model.requests.slice(before)
+        .filter(request => request.client_metadata?.thread_id !== threadId).length;
       expect(await runTurn(session, threadId, "host")).toEqual(["completed"]);
-      await new Promise(resolve => setTimeout(resolve, CHILD_WAIT_MS));
+      // A child is expected unless sub-agents are off: wait for its request.
+      const deadline = Date.now() + (internalSubagents === false ? CHILD_WAIT_MS : CHILD_DEADLINE_MS);
+      while ((internalSubagents === false || childRequests() === 0) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
       await session.close();
-      const sent = model.requests.slice(before);
-      const own = sent.filter(request => request.client_metadata?.thread_id === threadId);
-      const last = own.at(-1)!;
-      return { threadId, last, output: (call: string) => outputOf(last, `${turn}-${call}`), childRequests: sent.length - own.length };
+      const last = model.requests.slice(before)
+        .filter(request => request.client_metadata?.thread_id === threadId).at(-1)!;
+      return { threadId, last, output: outputOf(last, `${turn}-call`), childRequests: childRequests() };
+    }
+    type Probe = Awaited<ReturnType<typeof probe>>;
+
+    const declaredNames = (result: Probe) => [...subagentNames(result.last.tools),
+      ...declaringItems(result.last).flatMap(i => subagentNames(result.last.input[i]!.tools as Tool[]))];
+
+    /** Positive control: the same call starts a child. */
+    function expectChild(result: Probe, step: string) {
+      if (route === "v2") {
+        expect(declaredNames(result), `${step}: declared tools`).toContain("collaboration.spawn_agent");
+        expect(result.output, `${step}: call`).toContain("task_name");
+      } else if (route === "exec") {
+        const listed = JSON.parse(result.output) as { names: string[]; spawned: string };
+        expect(listed.names, `${step}: exec tools`).toContain("multi_agent_v1__spawn_agent");
+        expect(listed.spawned, `${step}: call`).toContain("agent_id");
+      } else {
+        expect(result.output, `${step}: call`).toContain("agent_id");
+      }
+      expect(result.childRequests, `${step}: child requests`).toBeGreaterThan(0);
     }
 
-    function expectRefused(result: Awaited<ReturnType<typeof probe>>, step: string) {
-      expect(result.output("v2"), `${step}: version 2 call`).toContain("unsupported call");
-      if (execTool) expect(JSON.parse(result.output("list")), `${step}: exec tools`).toEqual({ names: [], spawned: "no tool" });
-      else expect(result.output("v1"), `${step}: version 1 call`).toContain("unsupported call");
+    function expectRefused(result: Probe, step: string) {
+      if (route === "exec") expect(JSON.parse(result.output), `${step}: exec tools`).toEqual({ names: [], spawned: "no tool" });
+      else expect(result.output, `${step}: call`).toContain("unsupported call");
       expect(result.childRequests, `${step}: child requests`).toBe(0);
     }
 
     try {
-      // Positive control, and the thread that is resumed below.
+      // Positive controls: explicit true, and the unset default. The first
+      // thread is resumed below.
       const seed = await probe("seed", true);
       expect(seed.last.text?.verbosity, "premise: the project layer was read").toBe("high");
-      if (seeded === "declared") {
-        const declared = [...subagentNames(seed.last.tools),
-          ...declaringItems(seed.last).flatMap(i => subagentNames(seed.last.input[i]!.tools as Tool[]))];
-        expect(declared).toContain("collaboration.spawn_agent");
-        expect(seed.output("v2")).toContain("task_name");
-      }
-      if (seeded === "exec") {
-        const listed = JSON.parse(seed.output("list")) as { names: string[]; spawned: string };
-        expect(listed.names).toContain("multi_agent_v1__spawn_agent");
-        expect(listed.spawned).toContain("agent_id");
-      }
+      expectChild(seed, "true");
+      expectChild(await probe("unset", undefined), "unset");
 
       // A resumed thread keeps the old declaration in its history. Nothing
       // declares the tools again, and Codex withdraws them after it.
