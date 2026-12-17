@@ -23,14 +23,16 @@ requires separate approval before offering the option.
   Image ID `sha256:0191756c7859b5cbd0ad581887d44921ba53a77010ae8e7c2d9fd63887774a19`.
 - [Moby seccomp/v0.3.0](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json)
   SHA-256 `6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6`.
-  One added rule in ADR order, two-space JSON and a final LF gave
+  Append one rule with `names` in the order `clone`, `unshare`, `mount`,
+  `umount2`, `pivot_root`, then `action` set to `SCMP_ACT_ALLOW`.
+  Two-space JSON with a final LF gave
   `5349b39e7c0733daaa9634b22edcce8bab65a87c884b869ada252ddd0a85c493`.
 
 ## Independent denial
 
 Use five disposable non-root containers with read-only roots, no
 volumes and no network. Query only the
-[capability array length](https://github.com/torvalds/linux/blob/v7.0/security/keys/keyctl.c#L1742-L1757)
+[capability array length](https://github.com/torvalds/linux/blob/v7.0/security/keys/keyctl.c#L1854-L1869)
 with `keyctl(31, 0, 0, 0, 0)`. The two controls added permission
 for those exact arguments to the indicated filter.
 
@@ -74,6 +76,7 @@ listeners. Remove the files and confirm absence before testing Codex.
 Each listener recorded just the direct connection in each run.
 The Mac result file belonged to the host user. The simulated final
 answer succeeded in both runs, including the one without a start marker.
+The wrapper test did not isolate the cause of that startup failure.
 
 In each runner container, use a separate exec process to run the same
 CLI's `sandbox` subcommand with workspace write access. Use two writable

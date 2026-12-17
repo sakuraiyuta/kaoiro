@@ -53,6 +53,7 @@ Codex app-server transport migration (ADR-0058) — historical excerpts, one fil
 Runner/server deployment measurements.
 
 - [Trial stack on Linux and Apple silicon](deployment/standalone-stack-2026-12-17.md)
+- [Codex sandbox checks on Apple silicon](deployment/standalone-macos-sandbox-2026-12-17.md)
 - [runner-service-isolation.md](deployment/runner-service-isolation.md) — cgroup isolation between a `systemd-run --no-block` caller and its detached worker unit
 - [runner-user-systemd-linger.md](deployment/runner-user-systemd-linger.md) — user-systemd instance restart behavior without `loginctl enable-linger`
 - [high-risk-change-start-gate.md](deployment/high-risk-change-start-gate.md) — production-shape start gate for the runner: strict env grammar controls, release-shim runs and limits
