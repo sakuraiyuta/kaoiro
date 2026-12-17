@@ -451,7 +451,7 @@ if [ "$action" = setup ]; then
   )
   if ! printf '%s\n' "$pairing" | grep -qx 'sender=0' ||
     ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
-    fail 69 'Cannot pair the trial runner. Run sh ./kaoiro-trial to retry.'
+    fail 69 'Cannot pair the trial runner. Run the same command to retry.'
   fi
   dc run --rm --no-deps setup wizard <&3 || exit "$?"
 fi
