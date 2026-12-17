@@ -437,7 +437,7 @@ if [ "$action" = setup ]; then
   )
   if ! printf '%s\n' "$pairing" | grep -qx 'sender=0' ||
     ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
-    fail 69 'Cannot pair the trial runner. Check Docker and retry setup.'
+    fail 69 'Cannot pair the trial runner. Read any error above and retry setup.'
   fi
   dc run --rm --no-deps setup wizard <&3 || exit "$?"
 fi
@@ -458,7 +458,11 @@ runner_unregistered() {
 
 running=$(compose ps --status running -q runner) || docker_failed
 if [ -z "$running" ]; then
-  compose run --rm --no-deps -T setup engines || docker_failed
+  compose run --rm --no-deps -T setup engines || fail 69 \
+    'Could not prepare the trial engines. Read the error above.
+If a download failed, check the network and retry.
+If the saved settings are invalid, run sh ./kaoiro-trial remove, then start
+again. Removal deletes saved sign-ins.'
   compose up -d --no-deps runner || docker_failed
   runner=$(compose ps --all -q runner) || docker_failed
   [ -n "$runner" ] || runner_unregistered "$runner"
