@@ -446,5 +446,58 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       DeliveryStates.acknowledge(id, "new", {self(), token}, seq)
       assert %{acked_seq: ^seq} = DeliveryStates.get(id)
     end
+
+    test "a lost digest comes back with its items and no payload error, and the live channel acks it after a ledger restart" do
+      to_id = "m2-#{System.unique_integer([:positive])}"
+      on_exit(fn -> DeliveryStates.delete(to_id) end)
+      topic = "wrapper:" <> to_id
+
+      socket = join_wrapper(to_id, %{"delivery_generation" => "generation"})
+      assert_reply push(socket, "envelope", envelope(to_id, "idle")), :ok
+      @endpoint.subscribe(topic)
+
+      # A digest row sent on the live channel, then lost by the channel's own
+      # resync, so the channel keeps the binding token that the ledger holds.
+      assert is_integer(
+               DeliveryStates.issue_synthetic(to_id, %{
+                 synthetic: true,
+                 kind: "digest",
+                 conversation_id: "server-digest-m2",
+                 loss_id: "digest-m2",
+                 items: [
+                   %{"kind" => "disconnected", "subject" => "peer-m2", "conversation_id" => "cid-m2"}
+                 ],
+                 unreadable: 0
+               })
+             )
+
+      request = %{
+        "version" => "0",
+        "generation" => "generation",
+        "request_id" => "m2-1",
+        "cutoff" => 1,
+        "missing_ranges" => [[1, 1]]
+      }
+
+      assert_reply push(socket, "delivery_resync", request), :ok
+
+      stop_store(DeliveryStates)
+      start_store(DeliveryStates)
+
+      assert :ok = DeliveryLossDispatcher.flush()
+
+      assert_receive %Phoenix.Socket.Broadcast{
+                       topic: ^topic,
+                       event: "envelope",
+                       payload: %{"delivery_seq" => seq, "payload" => payload}
+                     },
+                     TestTimeouts.out_of_band()
+
+      assert payload["body"] =~ "cid-m2"
+      refute Map.has_key?(payload, "error")
+
+      assert_reply push(socket, "delivery_ack", %{"version" => "0", "delivery_seq" => seq}), :ok
+      assert %{acked_seq: ^seq} = DeliveryStates.get(to_id)
+    end
   end
 end

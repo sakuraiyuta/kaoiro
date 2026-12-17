@@ -2403,5 +2403,43 @@ defmodule KaoiroServer.DeliveryStatesTest do
       assert again.items == first.items
       refute again.conversation_id == first.conversation_id
     end
+
+    test "a bad subject and a bad conversation id in a stored digest do not stop the next page", %{
+      name: name
+    } do
+      bad = <<0xFF, 0xFE>>
+
+      lose_on_old_generation(name, "recipient", [
+        %{
+          synthetic: true,
+          kind: "digest",
+          conversation_id: "server-digest-bad",
+          loss_id: "digest-bad",
+          items: [
+            %{"kind" => "disconnected", "subject" => bad, "conversation_id" => "cid-bad-subject"},
+            %{"kind" => "disconnected", "subject" => "peer-bad-id", "conversation_id" => bad}
+          ],
+          unreadable: 0
+        },
+        notice("reconnected", "peer-ok", "cid-ok")
+      ])
+
+      assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
+
+      assert page.items == [
+               %{"kind" => "disconnected", "subject" => nil, "conversation_id" => "cid-bad-subject"},
+               %{"kind" => "reconnected", "subject" => "peer-ok", "conversation_id" => "cid-ok"}
+             ]
+
+      assert page.unreadable == 1
+    end
+
+    test "an ordinary row whose conversation id is not UTF-8 does not stop the plan", %{
+      name: name
+    } do
+      lose_on_old_generation(name, "recipient", [notice("disconnected", "peer", <<0xFF>>)])
+
+      assert %{ordinary: [_], recipients: []} = DeliveryStates.delivery_plan(name)
+    end
   end
 end

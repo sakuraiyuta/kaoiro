@@ -1137,7 +1137,7 @@ defmodule KaoiroServer.DeliveryStates do
     descriptor = loss.descriptor
 
     descriptor[:synthetic] == true and descriptor[:kind] in @digest_kinds and
-      is_binary(descriptor[:conversation_id]) and
+      utf8_text?(descriptor[:conversation_id]) and
       is_binary(Map.get(loss, :generation)) and loss.generation != entry.generation and
       byte_size(Jason.encode!([notice_item(loss)])) <= @digest_frame_bytes
   end
@@ -1203,8 +1203,8 @@ defmodule KaoiroServer.DeliveryStates do
   defp unreadable_count(_count), do: 0
 
   defp readable_item?(item) do
-    is_map(item) and is_binary(Map.get(item, "kind")) and
-      is_binary(Map.get(item, "conversation_id"))
+    is_map(item) and utf8_text?(Map.get(item, "kind")) and
+      utf8_text?(Map.get(item, "conversation_id"))
   end
 
   # The three fields the page needs, before its budget is counted and before it
@@ -1226,8 +1226,13 @@ defmodule KaoiroServer.DeliveryStates do
     }
   end
 
-  defp text_or_nil(value) when is_binary(value), do: value
-  defp text_or_nil(_value), do: nil
+  # Text that can be encoded and kept: a binary that is valid UTF-8. Anything
+  # else counts as unreadable (issue 1725, review round 2, M1).
+  defp utf8_text?(value), do: is_binary(value) and String.valid?(value)
+
+  defp text_or_nil(value) do
+    if utf8_text?(value), do: value, else: nil
+  end
 
   # Removes the rows a saved digest covers. The removal is after the save, so
   # a crash in between can only repeat items, never lose them.
