@@ -367,6 +367,20 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
     id
   end
 
+  # Runs `fun` with the periodic tick suspended, so that only the tick the test
+  # calls explicitly can deliver (issue 1725, review round 3). The tick is
+  # resumed even when `fun` fails.
+  defp suspending_tick(fun) do
+    pid = Process.whereis(DeliveryLossDispatcher)
+    :ok = :sys.suspend(pid)
+
+    try do
+      fun.()
+    after
+      :ok = :sys.resume(pid)
+    end
+  end
+
   describe "digest slots and ordering (issue 1725)" do
     test "a call that finds nothing to send still takes one of the four slots" do
       [r1, r3, r4, r5] =
@@ -396,23 +410,26 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
 
     test "a recipient that joins a new generation after the plan gets no individual notice that tick" do
       to_id = "m1-#{System.unique_integer([:positive])}"
-      recipient = recipient_with_loss(to_id)
       topic = "wrapper:" <> to_id
 
-      :ok =
-        DeliveryLossDispatcher.tick(fn ->
-          Process.unlink(recipient.channel_pid)
-          :ok = close(recipient)
-          next = join_wrapper(to_id, %{"delivery_generation" => "generation-2"})
-          assert_reply push(next, "envelope", envelope(to_id, "idle")), :ok
-        end)
+      suspending_tick(fn ->
+        recipient = recipient_with_loss(to_id)
 
-      refute_receive %Phoenix.Socket.Broadcast{
-                       topic: ^topic,
-                       event: "envelope",
-                       payload: %{"payload" => %{"error" => %{"code" => "delivery_lost"}}}
-                     },
-                     0
+        :ok =
+          DeliveryLossDispatcher.tick(fn ->
+            Process.unlink(recipient.channel_pid)
+            :ok = close(recipient)
+            next = join_wrapper(to_id, %{"delivery_generation" => "generation-2"})
+            assert_reply push(next, "envelope", envelope(to_id, "idle")), :ok
+          end)
+
+        refute_receive %Phoenix.Socket.Broadcast{
+                         topic: ^topic,
+                         event: "envelope",
+                         payload: %{"payload" => %{"error" => %{"code" => "delivery_lost"}}}
+                       },
+                       0
+      end)
 
       assert :ok = DeliveryLossDispatcher.flush()
 
@@ -427,24 +444,26 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
     end
 
     test "a digest survives a restart of the ledger on a live channel and is acknowledged after it" do
-      id = digest_ready("m5-#{System.unique_integer([:positive])}")
-      {_, token} = DeliveryStates.bind_resync(id, "new", self())
-      topic = "wrapper:" <> id
+      suspending_tick(fn ->
+        id = digest_ready("m5-#{System.unique_integer([:positive])}")
+        {_, token} = DeliveryStates.bind_resync(id, "new", self())
+        topic = "wrapper:" <> id
 
-      stop_store(DeliveryStates)
-      start_store(DeliveryStates)
+        stop_store(DeliveryStates)
+        start_store(DeliveryStates)
 
-      assert :ok = DeliveryLossDispatcher.flush()
+        :ok = DeliveryLossDispatcher.tick()
 
-      assert_receive %Phoenix.Socket.Broadcast{
-                       topic: ^topic,
-                       event: "envelope",
-                       payload: %{"delivery_seq" => seq, "payload" => %{"loss_id" => _}}
-                     },
-                     TestTimeouts.out_of_band()
+        assert_receive %Phoenix.Socket.Broadcast{
+                         topic: ^topic,
+                         event: "envelope",
+                         payload: %{"delivery_seq" => seq, "payload" => %{"loss_id" => _}}
+                       },
+                       TestTimeouts.out_of_band()
 
-      DeliveryStates.acknowledge(id, "new", {self(), token}, seq)
-      assert %{acked_seq: ^seq} = DeliveryStates.get(id)
+        DeliveryStates.acknowledge(id, "new", {self(), token}, seq)
+        assert %{acked_seq: ^seq} = DeliveryStates.get(id)
+      end)
     end
 
     test "a lost digest comes back with its items and no payload error, and the live channel acks it after a ledger restart" do
@@ -483,25 +502,32 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
         "missing_ranges" => [[1, 1]]
       }
 
-      assert_reply push(socket, "delivery_resync", request), :ok
+      suspending_tick(fn ->
+        assert_reply push(socket, "delivery_resync", request), :ok
 
-      stop_store(DeliveryStates)
-      start_store(DeliveryStates)
+        # The digest is lost before the restart, and nothing has been sent yet.
+        assert Enum.any?(DeliveryStates.pending_losses(), &(&1.recipient == to_id))
 
-      assert :ok = DeliveryLossDispatcher.flush()
+        stop_store(DeliveryStates)
+        start_store(DeliveryStates)
 
-      assert_receive %Phoenix.Socket.Broadcast{
-                       topic: ^topic,
-                       event: "envelope",
-                       payload: %{"delivery_seq" => seq, "payload" => payload}
-                     },
-                     TestTimeouts.out_of_band()
+        :ok = DeliveryLossDispatcher.tick()
 
-      assert payload["body"] =~ "cid-m2"
-      refute Map.has_key?(payload, "error")
+        assert_receive %Phoenix.Socket.Broadcast{
+                         topic: ^topic,
+                         event: "envelope",
+                         payload: %{"delivery_seq" => seq, "payload" => payload}
+                       },
+                       TestTimeouts.out_of_band()
 
-      assert_reply push(socket, "delivery_ack", %{"version" => "0", "delivery_seq" => seq}), :ok
-      assert %{acked_seq: ^seq} = DeliveryStates.get(to_id)
+        assert payload["body"] =~ "cid-m2"
+        refute Map.has_key?(payload, "error")
+
+        assert_reply push(socket, "delivery_ack", %{"version" => "0", "delivery_seq" => seq}),
+                     :ok
+
+        assert %{acked_seq: ^seq} = DeliveryStates.get(to_id)
+      end)
     end
   end
 end
