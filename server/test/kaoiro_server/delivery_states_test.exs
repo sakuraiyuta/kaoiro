@@ -2404,9 +2404,10 @@ defmodule KaoiroServer.DeliveryStatesTest do
       refute again.conversation_id == first.conversation_id
     end
 
-    test "a bad subject and a bad conversation id in a stored digest do not stop the next page", %{
-      name: name
-    } do
+    test "a bad subject and a bad conversation id in a stored digest do not stop the next page",
+         %{
+           name: name
+         } do
       bad = <<0xFF, 0xFE>>
 
       lose_on_old_generation(name, "recipient", [
@@ -2427,7 +2428,11 @@ defmodule KaoiroServer.DeliveryStatesTest do
       assert {:ok, page} = DeliveryStates.issue_digest("recipient", name)
 
       assert page.items == [
-               %{"kind" => "disconnected", "subject" => nil, "conversation_id" => "cid-bad-subject"},
+               %{
+                 "kind" => "disconnected",
+                 "subject" => nil,
+                 "conversation_id" => "cid-bad-subject"
+               },
                %{"kind" => "reconnected", "subject" => "peer-ok", "conversation_id" => "cid-ok"}
              ]
 

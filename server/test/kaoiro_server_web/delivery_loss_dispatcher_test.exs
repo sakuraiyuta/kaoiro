@@ -465,7 +465,11 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
                  conversation_id: "server-digest-m2",
                  loss_id: "digest-m2",
                  items: [
-                   %{"kind" => "disconnected", "subject" => "peer-m2", "conversation_id" => "cid-m2"}
+                   %{
+                     "kind" => "disconnected",
+                     "subject" => "peer-m2",
+                     "conversation_id" => "cid-m2"
+                   }
                  ],
                  unreadable: 0
                })
