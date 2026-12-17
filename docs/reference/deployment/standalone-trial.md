@@ -8,77 +8,22 @@ related: [deployment]
 
 # Standalone trial stack
 
+To run the trial, follow the
+[trial guide](../../operations/standalone-trial.md). This page describes how
+the trial is built.
+
 The [Compose file](../../../standalone/compose.yaml) is the interface for
 the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
 `compose.yaml` and uses prebuilt images. The terminal wizard in the matching
 runner image guides the first setup. This version supports Claude Code
-under your own management. Read the [risks](#risks) before running any agent.
+under your own management. The launcher recovers abandoned setup containers.
 The [publication procedure](../../operations/trial-publication.md) describes
 how the release pins its images.
 
 ## Risks
 
-Use this trial only on a computer you trust, with a folder you can afford
-to expose. See the [trust boundary](../../adr/0085-standalone-trial.md)
-for the reasons. The wizard asks you to accept two risks.
-
-**Agents share everything.** They run as one user and can run commands.
-
-- Any agent can read and change the shared folder, the sign-ins, keys,
-  settings and conversations of every agent, the runner's files including
-  its token, and the downloaded engine programs.
-- An agent can impersonate the runner or another agent.
-- Settings in the shared folder can start commands as soon as an agent
-  opens it, without asking you. Claude Code does this for hooks under
-  `.claude/` and for servers in `.mcp.json`. After one bad change, do not
-  rely on later approval requests to protect you.
-- A change made today can affect a sign-in or key you add later. For a clean
-  start, remove the trial and set up a new one with an empty folder.
-
-Do not share a folder that holds anything a link inside a private directory
-such as `~/.ssh` points to, for example a dotfiles folder with your SSH
-configuration. The launcher checks only the private directories' own paths.
-
-**Agents can use your network.** They can reach the internet, other
-devices on your local network and services on this computer. Publishing the
-dashboard only on this computer limits who can connect to it. It does not
-limit where agents can connect. They could send out anything they can read.
-
-## Start from the release bundle
-
-Keep the two files together outside the shared folder. Keep the file name
-`kaoiro-trial` so the launcher can identify another launcher process.
-Run `sh ./kaoiro-trial` in a terminal on the computer running Docker.
-
-The first run asks for a shared folder, defaulting to
-`~/kaoiro-workspace`, and opens the setup wizard. The launcher checks
-the location and write access when you choose a folder. Review the
-[risks of a non-empty folder](#risks) before confirming it.
-
-| Command | Effect |
-| --- | --- |
-| `sh ./kaoiro-trial` | Start the trial and sign in through a single-use link in the browser. |
-| `sh ./kaoiro-trial setup` | Choose the shared folder again. Stop the runner and repeat the wizard while retaining credentials. |
-| `sh ./kaoiro-trial stop` | Stop the services and retain state. |
-| `sh ./kaoiro-trial remove` | List the trial resources and ask before removing them, including stored credentials. Keep the shared folder. |
-
-Start Docker or free port 4000 if the launcher reports a conflict. After
-interrupting an operation, run the same command again. The launcher
-recovers abandoned setup containers. Run `sh ./kaoiro-trial setup` to
-choose another folder if the saved location has moved or points elsewhere.
-If the launcher still reports an active operation after all trial launchers
-have stopped, remove the lock file named in the message and retry.
-If the runner fails to register, use the printed Docker log command to
-check its startup error, then run setup again to review the trial settings.
-If engine preparation fails, read its error first. For a failed download,
-check the network and retry. For damaged saved settings, remove the trial
-and start again. Removal deletes saved sign-ins.
-
-To change versions, run the same startup command from the new bundle.
-After you confirm in the terminal, the launcher pulls the images, replaces
-the engine cache and retains both state volumes. An older image may be unable
-to read data updated by a newer release. Restoring an old image alone does not
-restore data.
+Read the [risks in the trial guide](../../operations/standalone-trial.md#risks)
+before running any agent.
 
 ## Compose inputs for development
 
@@ -143,13 +88,11 @@ Run it after `provision` with the runner stopped. It asks for consent to
 both risks, lets you choose engines, downloads them and opens the official
 CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
 
-**You control billing and the destination.** A key or address in the
-shared folder's Claude settings can override the sign-in you just made.
-Review them before you accept. The trial checks neither the account nor
-where requests go. The wizard shows the CLI's own status and uses only its
-exit code, as a sign that a sign-in is saved. It requires one to finish.
-Signing out later keeps your choice. Never pass credentials on the
-command line.
+The user controls
+[billing and the destination](../../operations/standalone-trial.md#risks).
+The wizard shows the CLI's own status and uses only its exit code, as a sign
+that a sign-in is saved. It requires one to finish. Signing out later keeps
+the user's choice. Never pass credentials on the command line.
 
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,

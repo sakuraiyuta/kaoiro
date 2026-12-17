@@ -25,7 +25,7 @@ add later. For a clean start, remove this trial and set up a new one with
 an empty folder.
 
 More about these risks: https://github.com/sakuraiyuta/kaoiro/blob/` +
-      "develop/docs/reference/deployment/standalone-trial.md",
+      "develop/docs/operations/standalone-trial.md#risks",
   },
   {
     title: "Agents can use your network",
@@ -163,7 +163,7 @@ say(`
 Setup is complete. ${chosen.map(engine => engine.name).join(", ")} is ready.
 
 Try a first exchange between two agents when the dashboard opens:
-  1. Select "+ Launch" and start an agent named One.
+  1. Select "+ Launch" ("+ 起動" in Japanese) and start an agent named One.
   2. Start a second agent named Two.
   3. Tell One: "Ask Two what it can see in the folder, then tell me."
   4. Approve the requests that appear.`);
