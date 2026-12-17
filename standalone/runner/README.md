@@ -33,13 +33,24 @@ collect its output, but the caller still receives it.
   settings. A conflicting identity requires recovery of the matching set.
 - `engines` installs the available engines you selected. Retry after a
   download failure.
+- `cli claude-code [arguments]` fetches the selected CLI and runs it in a
+  temporary directory with the persistent trial home. For example, pass
+  `auth login` to sign in on the terminal. Never put credentials in the
+  arguments. Use only the one-off setup service. The CLI controls its
+  own output and files. This command never records setup completion.
+- `manual claude-code` records that you manage sign-in, billing and the
+  destination yourself. The trial does not check them. A key or endpoint
+  in the shared folder's Claude settings can override your sign-in.
+  Review the settings before choosing this mode.
 - `run` (default) requires a writable workspace mount and configuration,
-  installs missing engines and starts the existing runner launch script.
+  installs missing engines, checks the selection and starts the existing
+  runner launch script only after explicit confirmation.
 
 `provision` records the requested selection. Both `engines` and `run` exclude
 Codex and explain why. Its command sandbox could not start under Docker's
 default restrictions. Include `claude-code` to run the trial.
 See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
 
-This is the provisional provisioning interface for the trial stack.
-It does not sign in to a provider or configure a sandbox.
+Existing trial installations also need the one-time manual confirmation.
+See [setup and recovery](../../docs/reference/deployment/standalone-trial.md#manual-setup).
+Automatic personal-plan verification and the wizard are still pending.

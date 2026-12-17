@@ -203,6 +203,14 @@ For Claude Code use direct sign-in by the user in the official
 unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
 credentials or collect a setup token. Keep the API key alternative.
+
+The [manual setup stage](../reference/deployment/standalone-trial.md#manual-setup)
+uses the existing trial home. Only explicit confirmation authorizes manual
+management. The CLI's exit status cannot establish that choice or who
+pays. Recheck the choice before every start. A later automatic subscription
+mode must use a separate home and history, accept only confirmed personal
+plans and never import a manual login or silently fall back to it.
+
 [Anthropic's legal guidance](https://code.claude.com/docs/en/legal-and-compliance)
 (read 2026-12-17) distinguishes personal CLI sign-in from a third party
 offering login or routing requests with users' plan credentials on

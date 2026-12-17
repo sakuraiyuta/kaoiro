@@ -9,8 +9,8 @@ related: [deployment]
 # Standalone trial stack
 
 The [Compose file](../../../standalone/compose.yaml) is the interface for
-the trial launcher. It uses prebuilt images. This stage provides provisional
-configuration. Provider sign-in and the interactive wizard are separate.
+the trial launcher. It uses prebuilt images. This stage supports manual
+Claude Code setup. The interactive wizard is still pending.
 See the [trust boundary and consent requirements](../../adr/0085-standalone-trial.md)
 before running any agent.
 
@@ -43,9 +43,12 @@ Check **both** exit statuses. Do not print, persist or log the stream.
 | Service | Compose arguments after selection of the project and file |
 | --- | --- |
 | Start server | `up -d server` |
+| Before repeat setup | `stop runner` |
 | Server | `exec -T server /app/bin/standalone-server runner-identity` |
 | Setup | `run --rm --no-deps -T setup provision claude-code` |
-| Start both after provisioning | `up -d` |
+| Open the official CLI on the terminal | `run --rm --no-deps setup cli claude-code auth login` |
+| Only if you accept [manual management](#manual-setup) | `run --rm --no-deps -T setup manual claude-code` |
+| Start both after setup | `up -d` |
 
 The `setup` profile keeps setup out of ordinary startup. Target the service
 by name for each command. It runs the runner image without the workspace
@@ -60,11 +63,34 @@ state. Follow [identity recovery](../../adr/0085-standalone-trial.md#credentials
 if the server detects incomplete or conflicting storage.
 
 The runner starts with `run`. It checks its private files and the writable
-mount, installs the selected available engines and starts the launch shim.
+mount, installs the selected available engines, checks setup completion
+and starts the launch shim.
 To retry a failed download, stop the runner, use
 `run --rm --no-deps -T setup engines` and start the runner again.
 Compose orders the containers. Confirm registration separately.
 The runner uses `ws://server:4000/runner`.
+
+## Manual setup
+
+**You control billing and the destination.** A key or address in the
+shared folder's Claude settings can override the sign-in you just made.
+Review them before accepting manual management. The trial checks neither
+the account nor where requests go. Agents share one user and can read
+each other's files. Observe the [consent requirements](../../adr/0085-standalone-trial.md#credentials-and-startup)
+before first sign-in and repeat setup.
+
+Use the setup service with the runner stopped. Complete sign-in directly
+in the official CLI. Never pass credentials on the command line. Opening
+the CLI, even successfully, does not enable the engine. If interrupted,
+repeat the CLI step. With an existing sign-in you can skip opening it.
+Run `manual claude-code` only when you accept responsibility for these
+settings. It records this choice even if you are signed out. Reopening
+the CLI or signing out later keeps this choice.
+
+The CLI opens in an empty temporary directory. It can update its own files
+in the existing private home. If setup reports a damaged or ambiguous
+cache, stop the stack and replace only the project's `engine-cache`
+volume. Keep both state volumes. Retry the CLI step to download again.
 
 ## Engine selection
 
@@ -74,7 +100,14 @@ installation and registration. Its command sandbox could not start under
 Docker's default restrictions. The trial keeps those restrictions and prints
 the reason on stderr when it excludes Codex. The command exits with code 78
 if it cannot parse the JSON, if `capabilities` is missing or not an array,
-or if no entries remain. Include `claude-code` to run the trial.
+or if no entries remain. Only `claude-code` (legacy alias `claude`) is
+eligible. Other bundled and external engines are excluded.
+
+On every start, including upgrades from an earlier trial, the runner
+requires a private, valid manual choice in `/state/home/claude-choice`.
+An existing sign-in alone does not count. If the record is missing or
+invalid, startup exits with code 78. Repeat manual setup to recover.
+The acquisition and CLI steps can run before confirmation.
 
 Both deploy scripts use the resulting `runner.effective.json` in the same
 private directory. The trial replaces that file on each invocation. Edit
