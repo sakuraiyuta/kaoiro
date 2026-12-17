@@ -307,7 +307,7 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
 
       for id <- ids do
         on_exit(fn -> DeliveryStates.delete(id) end)
-        _socket = join_wrapper(id)
+        _socket = seed_known(id)
         {_, _} = DeliveryStates.bind_resync(id, "old", self())
 
         assert is_integer(
