@@ -258,7 +258,13 @@ agent.
 Codex keeps its settings in `/state/home/.codex/` inside the trial. The
 `~/.codex` folder on your computer has no effect here. Codex can send usage
 statistics to OpenAI. To turn them off, set `enabled = false` under
-`[analytics]` in `config.toml` in that folder.
+`[analytics]` in `config.toml` in that folder. If you have not set it before,
+run this once while the trial is running. Agents that you start later use it.
+
+```sh
+docker exec kaoiro-trial-runner-1 sh -c \
+  'printf "\n[analytics]\nenabled = false\n" >> /state/home/.codex/config.toml'
+```
 
 To sign out of Codex or to use an API key, see
 [sign-in outside the wizard](../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
