@@ -14,6 +14,9 @@ import test from "node:test";
 const entry = fileURLToPath(
   new URL("../../standalone/runner/standalone-runner", import.meta.url),
 );
+const state = fileURLToPath(
+  new URL("../../standalone/runner/state.mjs", import.meta.url),
+);
 const host = "trial-" + "a".repeat(16);
 const token = "1".repeat(64);
 const pair = host + "\n" + token + "\n";
@@ -54,7 +57,17 @@ echo launch >> "$KAOIRO_TRIAL_ROOT/calls"
     assert.ok(!result.stderr.includes(token));
     return result.stderr;
   }
-  return { root, home, env, config, run, calls };
+  // Only the wizard calls these steps. No container command exposes them.
+  function step(...args) {
+    const result = spawnSync(process.execPath, [state, ...args], {
+      encoding: "utf8", env: { ...process.env, HOME: home },
+    });
+    return [result.status, result.stderr];
+  }
+  function complete() {
+    assert.deepEqual(step("manual"), [0, ""]);
+  }
+  return { root, home, env, config, run, calls, step, complete };
 }
 
 const read = path => readFileSync(path, "utf8");
@@ -146,7 +159,7 @@ test("no install without configuration, retry after a failed download", t => {
 test("run requires a writable mount and installs before launch", {
   skip: process.platform !== "linux",
 }, t => {
-  const { run, root, calls } = fixture(t);
+  const { run, root, calls, complete } = fixture(t);
   assert.match(run([], "", 78), /provision/);
   run(["provision"], pair);
   const mount = { KAOIRO_TRIAL_WORKSPACE: "/dev/shm" };
@@ -156,8 +169,8 @@ test("run requires a writable mount and installs before launch", {
   }
   assert.ok(!existsSync(calls));
   run(["run"], "", 1, { ...mount, RESULT: "1" });
-  assert.match(run(["manual", "claude-code"]), /billing/);
-  run([], "", 0, mount);
+  complete();
+  assert.match(run([], "", 0, mount), /billing/);
   const install = "install --install-dir " + root + "\n";
   assert.equal(read(calls), install + install + "launch\n");
 });
@@ -165,9 +178,9 @@ test("run requires a writable mount and installs before launch", {
 test("both deploy scripts receive only available engines", {
   skip: process.platform !== "linux",
 }, t => {
-  const { root, config, run } = fixture(t);
+  const { root, config, run, complete } = fixture(t);
   run(["provision", "claude-code", "codex"], pair);
-  run(["manual", "claude-code"]);
+  complete();
   const original = read(config);
   const requested = statSync(config).ino;
   const expected = { ...JSON.parse(original), capabilities: ["claude-code"] };
@@ -200,7 +213,7 @@ esac
       KAOIRO_TRIAL_WORKSPACE: "/dev/shm", KAOIRO_RUNNER_CONFIG: config,
       KAOIRO_TRIAL_CODEX_KERNEL: "ignored",
     });
-    assert.equal(err.match(/Codex is unavailable/g)?.length, 1);
+    assert.equal(err.match(/Codex is not supported/g)?.length, 1);
     const record = join(root, "node.install");
     assert.deepEqual(JSON.parse(read(record)), expected);
     unlinkSync(record);
@@ -230,7 +243,6 @@ test("replace stale state without writing through links", t => {
   }
 });
 
-const manual = ["manual", "claude-code"];
 const cli = ["cli", "claude-code"];
 const mount = { KAOIRO_TRIAL_WORKSPACE: "/dev/shm" };
 const linux = { skip: process.platform !== "linux" };
@@ -253,18 +265,19 @@ exit "\${CLI_RESULT:-0}"
 }
 
 test("a CLI session never records consent to manual billing", linux, t => {
-  const { root, home, calls, run } = fixture(t);
+  const { root, home, calls, run, step, complete } = fixture(t);
   const choice = join(home, "claude-choice");
   const { store } = cache(root);
   mkdirSync(join(store, "codex-linux-x64@1"));
   mkdirSync(join(store, ".staging-test"));
   run(cli, "", 78);
-  run(manual, "", 78);
+  assert.equal(step("manual")[0], 78);
   run(["provision"], pair);
-  for (const args of [["manual"], [...manual, "more"], ["cli"],
-    ["cli", "codex"], ["manual", "codex"], ["check"]]) {
+  for (const args of [["manual"], ["manual", "claude-code"], ["begin"],
+    ["select", "claude-code"], ["cli"], ["cli", "codex"], ["check"]]) {
     run(args, "", 78);
   }
+  assert.ok(!existsSync(choice));
   assert.ok(!existsSync(calls));
   mkdirSync(join(home, ".claude"));
   const files = [".claude.json", ".gitconfig", ".claude/settings.json"];
@@ -279,7 +292,7 @@ test("a CLI session never records consent to manual billing", linux, t => {
     assert.match(err, /terminal-only/);
     assert.ok(read(calls).endsWith("cli\nauth\nlogin\ntwo words\n*\n"));
     assert.ok(!existsSync(choice));
-    assert.match(run([], "", 78, mount), /manual claude-code/);
+    assert.match(run([], "", 78, mount), /incomplete/);
   }
   run([...cli, "cancel"], "", null);
   assert.ok(!existsSync(choice));
@@ -290,7 +303,7 @@ test("a CLI session never records consent to manual billing", linux, t => {
     "runner.effective.json", "runner.env",
   ]);
   for (let i = 0; i < 2; ++i) {
-    assert.match(run(manual), /billing or destination/);
+    complete();
     assert.equal(read(choice), "manual\n");
     assert.equal(mode(choice), 0o600);
     const start = run([], "", 0, mount);
@@ -339,10 +352,10 @@ test("reject ambiguous or damaged CLI packages before sign-in", t => {
 
 test("recheck private choices and replace links without following them",
   linux, t => {
-    const { root, home, config, calls, run } = fixture(t);
+    const { root, home, config, calls, run, complete } = fixture(t);
     run(["provision"], pair);
     const file = join(home, "claude-choice");
-    run(manual);
+    complete();
     run([], "", 0, mount);
     const other = join(home, "other");
     writeFileSync(other, "manual\n", { mode: 0o600 });
@@ -356,21 +369,21 @@ test("recheck private choices and replace links without following them",
       change();
       assert.match(run([], "", 78, mount), /Repeat setup/);
       assert.ok(read(calls).endsWith("install --install-dir " + root + "\n"));
-      run(manual);
+      complete();
       assert.ok(lstatSync(file).isFile());
       assert.equal(statSync(file).nlink, 1);
     }
     unlinkSync(file);
     symlinkSync(config, file);
     const original = read(config);
-    run(manual);
+    complete();
     assert.equal(read(config), original);
   });
 
 test("build a closed list even for saved external engines", linux, t => {
-  const { home, config, run, calls, root } = fixture(t);
+  const { home, config, run, calls, root, complete } = fixture(t);
   run(["provision"], pair);
-  run(manual);
+  complete();
   cache(root);
   const external_engines = [{ id: "extra", command: ["unused"] }];
   for (const engine of ["codex", "muse", "extra"]) {
@@ -383,7 +396,7 @@ test("build a closed list even for saved external engines", linux, t => {
     const raw = JSON.stringify(request);
     writeFileSync(config, raw);
     const err = run([], "", 0, mount);
-    assert.match(err, /unavailable/);
+    assert.match(err, /not supported/);
     assert.match(err, /use "claude-code"/);
     assert.equal(read(config), raw);
     assert.deepEqual(JSON.parse(read(join(home, "runner.effective.json"))),
@@ -395,7 +408,7 @@ test("build a closed list even for saved external engines", linux, t => {
 test("stop before acquisition on invalid or unavailable selections", t => {
   const { run, calls, home, config } = fixture(t);
   run(["provision", "codex"], pair);
-  assert.match(run(["engines"], "", 78), /Codex is unavailable/);
+  assert.match(run(["engines"], "", 78), /Codex is not supported/);
   for (const [raw, reason] of [
     ["{}", /set capabilities/],
     ["{", /cannot read runner.config.json/],
@@ -411,4 +424,79 @@ test("stop before acquisition on invalid or unavailable selections", t => {
   run(["engines"], "", 1);
   assert.deepEqual(readdirSync(home), before);
   assert.ok(!existsSync(calls));
+});
+
+test("check separates retryable setup from damage without writing", t => {
+  const { home, env, config, run, calls, complete } = fixture(t);
+  const choice = join(home, "claude-choice");
+  const check = (status, reason) =>
+    assert.match(run(["check"], "", status), reason);
+  check(78, /not started/);
+  assert.ok(!existsSync(home));
+  run(["provision"], pair);
+  check(78, /incomplete/);
+  complete();
+  const snapshot = () => readdirSync(home).sort().map(name => {
+    const { ino, mtimeNs } = lstatSync(join(home, name), { bigint: true });
+    return [name, ino, mtimeNs, read(join(home, name))];
+  });
+  const before = snapshot();
+  check(0, /billing/);
+  assert.deepEqual(snapshot(), before);
+
+  const [secret, settings] = [read(env), read(config)];
+  // Each case starts from completed setup and keeps its record valid.
+  for (const [path, data, status, reason] of [
+    [config, "{", 1, /cannot read/],
+    [config, '{"capabilities":1}', 1, /set capabilities/],
+    [config, '{"capabilities":["codex"]}', 78, /no available engine/],
+    [config, null, 78, /provision/],
+    [env, secret + "echo extra\n", 1, /invalid runner.env/],
+    [env, null, 78, /provision/],
+  ]) {
+    if (data === null) unlinkSync(path);
+    else writeFileSync(path, data);
+    check(status, reason);
+    writeFileSync(path, path === env ? secret : settings, { mode: 0o600 });
+  }
+  for (const [path, safe] of [[home, 0o700], [env, 0o600], [config, 0o600]]) {
+    chmodSync(path, 0o755);
+    check(1, /private permissions/);
+    chmodSync(path, safe);
+  }
+  writeFileSync(choice, "future\n");
+  check(78, /Repeat setup/);
+  unlinkSync(choice);
+  mkdirSync(choice);
+  check(78, /Repeat setup/);
+  assert.ok(!existsSync(calls));
+});
+
+test("setup steps change only the record and the offered engines", t => {
+  const { home, config, run, step, complete } = fixture(t);
+  const choice = join(home, "claude-choice");
+  run(["provision"], pair);
+  const saved = JSON.parse(read(config));
+  writeFileSync(config, JSON.stringify(
+    { ...saved, capabilities: ["claude", "codex", "extra"], max_agents: 2 }));
+  const login = join(home, ".claude.json");
+  writeFileSync(login, "{}");
+  complete();
+  const inode = statSync(login).ino;
+  assert.deepEqual(step("begin"), [0, ""]);
+  assert.ok(!existsSync(choice));
+  assert.deepEqual(step("begin"), [0, ""]);
+  assert.equal(statSync(login).ino, inode);
+  for (const ids of [[], ["codex"], ["claude-code", "unknown"]]) {
+    assert.equal(step("select", ...ids)[0], 78);
+  }
+  assert.deepEqual(step("select", "claude-code"), [0, ""]);
+  assert.deepEqual(JSON.parse(read(config)), { ...saved,
+    capabilities: ["claude-code", "codex", "extra"], max_agents: 2 });
+  assert.equal(mode(config), 0o600);
+  mkdirSync(choice);
+  const [status, reason] = step("begin");
+  assert.equal(status, 1);
+  assert.match(reason, /found a directory/);
+  assert.ok(lstatSync(choice).isDirectory());
 });

@@ -205,7 +205,7 @@ unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
 credentials or collect a setup token. Keep the API key alternative.
 
-The [manual setup stage](../reference/deployment/standalone-trial.md#manual-setup)
+The [manual setup stage](../reference/deployment/standalone-trial.md#setup-wizard)
 uses the existing trial home. Only explicit confirmation authorizes manual
 management. The CLI's exit status cannot establish that choice or who
 pays. Recheck the choice before every start. A later automatic subscription

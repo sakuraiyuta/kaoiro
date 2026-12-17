@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
-  linkSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync,
-  writeFileSync,
+  linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync,
+  unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { engines } from "./engines.mjs";
 
-const [command, ...engines] = process.argv.slice(2);
+const [command, ...args] = process.argv.slice(2);
 const home = process.env.HOME;
 const envPath = join(home, "runner.env");
 const configPath = join(home, "runner.config.json");
@@ -14,9 +15,12 @@ const warning = "standalone-runner: You manage Claude Code yourself. " +
   "kaoiro does not check sign-in, billing or destination. A key or address " +
   "in the shared folder's Claude settings can override your sign-in.";
 
-function refuse(reason) {
+// The launcher repeats setup on 78. Repeating cannot repair these files.
+const damaged = command === "check" ? 1 : 78;
+
+function refuse(reason, status = 78) {
   console.error("standalone-runner:", reason);
-  process.exit(78);
+  process.exit(status);
 }
 
 function owned(path, directory = false) {
@@ -25,7 +29,7 @@ function owned(path, directory = false) {
   if (stat.uid !== process.getuid() ||
       (directory ? !stat.isDirectory() : !stat.isFile()) ||
       (stat.mode & 0o777) !== (directory ? 0o700 : 0o600)) {
-    refuse("check owner, type and private permissions of " + path);
+    refuse("check owner, type and private permissions of " + path, damaged);
   }
   return true;
 }
@@ -45,15 +49,14 @@ function readConfig() {
   try {
     return JSON.parse(readFileSync(configPath, "utf8"));
   } catch {
-    refuse("cannot read runner.config.json");
+    refuse("cannot read runner.config.json", damaged);
   }
 }
 
 function checkChoice() {
   const stat = lstatSync(choice, { throwIfNoEntry: false });
   if (!stat) {
-    refuse("Claude Code setup is incomplete. For manual management, " +
-      "run manual claude-code in setup.");
+    refuse("Claude Code setup is incomplete. Start kaoiro again.");
   }
   if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 ||
       (stat.mode & 0o777) !== 0o600 || stat.size !== 7 ||
@@ -63,39 +66,65 @@ function checkChoice() {
   console.error(warning);
 }
 
-function prepareEngines() {
+const offered = engines.filter(engine => !engine.unavailable);
+
+function readSelection() {
   const config = readConfig();
   if (!Array.isArray(config?.capabilities)) {
-    refuse("set capabilities in runner.config.json");
+    refuse("set capabilities in runner.config.json", damaged);
   }
-  const requested = new Set(config.capabilities);
-  if (requested.delete("codex")) {
-    console.error("standalone-runner: Codex is unavailable in this trial. " +
-      "Docker's default restrictions prevent its command sandbox from " +
-      "starting. Your engine selection was kept.");
+  // Older configurations can still use the legacy name.
+  const requested = new Set(config.capabilities.map(
+    value => value === "claude" ? "claude-code" : value));
+  const usable = offered.map(engine => engine.id)
+    .filter(id => requested.has(id));
+  return { config, requested, usable };
+}
+
+function requireUsable(usable) {
+  if (!usable.length) {
+    refuse("no available engine is selected. Start kaoiro again and " +
+      "choose one in setup.");
   }
-  const current = requested.delete("claude-code");
-  const legacy = requested.delete("claude");
-  if (legacy) {
+}
+
+function prepareEngines() {
+  const { config, requested, usable } = readSelection();
+  for (const { id, name, unavailable } of engines) {
+    if (unavailable && requested.has(id)) {
+      console.error(`standalone-runner: ${name} is ${unavailable}. ` +
+        "Your engine selection was kept.");
+    }
+  }
+  if (config.capabilities.includes("claude")) {
     console.error('standalone-runner: use "claude-code" for "claude"');
   }
-  if (requested.size) {
-    console.error("standalone-runner: other engines are unavailable in " +
-      "this trial. Your engine selection was kept.");
+  if ([...requested].some(id => !engines.some(engine => engine.id === id))) {
+    console.error("standalone-runner: other engines are not supported in " +
+      "this version of the trial. Your engine selection was kept.");
   }
-  if (!current && !legacy) {
-    refuse("no available engine is selected. Add claude-code to " +
-      "capabilities in runner.config.json.");
-  }
-
-  if (command === "manual") {
-    console.error(warning);
-    replace(choice, "manual\n");
-    return;
-  }
-
-  config.capabilities = ["claude-code"];
+  requireUsable(usable);
+  config.capabilities = usable;
   replace(join(home, "runner.effective.json"), JSON.stringify(config) + "\n");
+}
+
+// Change only the offered engines. Keep requests for the others.
+function selectEngines(ids) {
+  const { config, requested } = readSelection();
+  if (!ids.length || !ids.every(id => offered.some(e => e.id === id))) {
+    refuse("expected available engines");
+  }
+  const kept = [...requested].filter(id => !offered.some(e => e.id === id));
+  config.capabilities = [...new Set(ids), ...kept];
+  replace(configPath, JSON.stringify(config, null, 2) + "\n");
+}
+
+function clearChoice() {
+  if (lstatSync(choice, { throwIfNoEntry: false })?.isDirectory()) {
+    refuse("expected a file at " + choice + " but found a directory. " +
+      "Nothing was removed. Check it before you repeat setup.", 1);
+  }
+  rmSync(choice, { force: true });
 }
 
 // Never write through a stale link to the requested configuration.
@@ -110,13 +139,16 @@ function replace(path, data) {
   }
 }
 
-if (!owned(home, true)) mkdirSync(home, { mode: 0o700 });
+if (!owned(home, true)) {
+  if (command === "check") refuse("setup has not started");
+  mkdirSync(home, { mode: 0o700 });
+}
 const env = owned(envPath) ? readFileSync(envPath, "utf8") : undefined;
 const configured = owned(configPath);
 
 // The unchanged deploy scripts source this file as shell input.
 if (env !== undefined && !/^KAOIRO_RUNNER_TOKEN=[0-9a-f]{64}\n$/.test(env)) {
-  refuse("invalid runner.env");
+  refuse("invalid runner.env", damaged);
 }
 
 if (command === "provision") {
@@ -128,7 +160,7 @@ if (command === "provision") {
   if (env !== undefined && env !== assignment) refuse("runner token mismatch");
   if (configured && readConfig()?.host_id !== host) refuse("host ID mismatch");
 
-  const capabilities = engines.length ? engines : ["claude-code"];
+  const capabilities = args.length ? args : ["claude-code"];
   if (!capabilities.every(e => e === "claude-code" || e === "codex")) {
     refuse("expected claude-code or codex");
   }
@@ -145,7 +177,15 @@ if (command === "provision") {
 } else if (!configured || env === undefined) {
   refuse("configuration missing, run provision first");
 } else if (command === "check") {
+  requireUsable(readSelection().usable);
   checkChoice();
+} else if (command === "begin") {
+  clearChoice();
+} else if (command === "select") {
+  selectEngines(args);
+} else if (command === "manual") {
+  requireUsable(readSelection().usable);
+  replace(choice, "manual\n");
 } else {
   prepareEngines();
 }

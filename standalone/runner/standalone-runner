@@ -16,7 +16,8 @@ export HOME KAOIRO_RUNNER_DIR="$HOME"
 unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
 unset CLAUDE_CONFIG_DIR
 
-state=$(dirname "$0")/state.mjs
+bin=$(dirname "$0")
+state=$bin/state.mjs
 
 bad_cache() {
   die "stop the stack, replace only the engine-cache volume and retry setup"
@@ -45,14 +46,11 @@ open_cli() {
 if [ "$#" -eq 0 ]; then set -- run; fi
 case "$1" in
   provision) exec node "$state" "$@" ;;
-  manual)
-    if [ "$#" -ne 2 ] || [ "$2" != claude-code ]; then
-      die "expected manual claude-code"
-    fi
-    exec node "$state" manual ;;
+  check) exec node "$state" check ;;
+  wizard) exec node "$bin/wizard.mjs" ;;
   cli) [ "${2:-}" = claude-code ] || die "expected cli claude-code" ;;
   run|engines) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
-  *) die "expected provision, engines, cli, manual or run" ;;
+  *) die "expected provision, check, wizard, engines, cli or run" ;;
 esac
 
 node "$state" "$1"
@@ -74,7 +72,7 @@ fi
 case "$1" in
   cli) shift 2; open_cli "$@" ;;
   run)
-    # Claude is the only eligible engine. Without consent nothing can start.
+    # Without a completed setup nothing can start.
     node "$state" check
     exec "$deploy/kaoiro-runner-launch.sh" ;;
 esac

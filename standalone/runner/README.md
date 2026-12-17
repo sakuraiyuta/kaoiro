@@ -33,24 +33,22 @@ collect its output, but the caller still receives it.
   settings. A conflicting identity requires recovery of the matching set.
 - `engines` installs the available engines you selected. Retry after a
   download failure.
+- `wizard` guides consent, engine selection, download and sign-in on the
+  terminal. Only this command records setup completion.
+- `check` reports through its exit code whether setup is complete. It
+  writes nothing.
 - `cli claude-code [arguments]` fetches the selected CLI and runs it in a
   temporary directory with the persistent trial home. For example, pass
-  `auth login` to sign in on the terminal. Never put credentials in the
-  arguments. Use only the one-off setup service. The CLI controls its
-  own output and files. This command never records setup completion.
-- `manual claude-code` records that you manage sign-in, billing and the
-  destination yourself. The trial does not check them. A key or endpoint
-  in the shared folder's Claude settings can override your sign-in.
-  Review the settings before choosing this mode.
+  `auth logout` to sign out. Never put credentials in the arguments. Use
+  only the one-off setup service. The CLI controls its own output and files.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
-  runner launch script only after explicit confirmation.
+  runner launch script only after completed setup.
 
-`provision` records the requested selection. The other commands exclude
-Codex and explain why. Its command sandbox could not start under Docker's
-default restrictions. Include `claude-code` to run the trial.
-See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
+[`engines.mjs`](engines.mjs) lists which engines this version offers. The
+wizard and the runtime filter both use it. Include `claude-code` to run the
+trial. See [engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection).
 
-Existing trial installations also need the one-time manual confirmation.
-See [setup and recovery](../../docs/reference/deployment/standalone-trial.md#manual-setup).
-Automatic personal-plan verification and the wizard are still pending.
+See the [setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)
+for its exit codes and recovery. The scripts here ship with the image, not
+with the runner bundle.
