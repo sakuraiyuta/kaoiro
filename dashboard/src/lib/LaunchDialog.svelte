@@ -11,7 +11,8 @@
   } from "./protocol";
   import {
     bundledEngine, externalCatalog,
-    PERMISSION_MODE_AXES,
+    PERMISSION_MODE_VALUES,
+    isPermissionMode,
     SANDBOX_AXIS_ENGINES,
     resolveLaunchDefaultEffort,
   } from "./protocol";
@@ -125,16 +126,7 @@
   // AND records it into PermissionModes so the next after_join push
   // reinforces (not overwrites) the SpawnMessage value. "" here means "leave
   // to the server's stored value" (natural continuation for restore paths).
-  const PERMISSION_MODE_VALUES = [
-    "default",
-    "acceptEdits",
-    "plan",
-    "dontAsk",
-    "auto",
-    "bypassPermissions",
-  ] as const;
-  type PermissionModeChoice = "" | (typeof PERMISSION_MODE_VALUES)[number];
-  let permissionMode = $state<PermissionModeChoice>("");
+  let permissionMode = $state<"" | (typeof PERMISSION_MODE_VALUES)[number]>("");
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -750,32 +742,19 @@
       {/if}
 
       {#if showPermissionMode}
-        <!-- Claude permission mode の起動時選択 (phase-15 15-12,
-             ADR-0033 F4 追補)。空 ("") は「明示しない = 前回保存値を継続」で、
-             選ぶと server が SpawnMessage.permission_mode を relay + 保存する。
-             tooltip に PERMISSION_MODE_AXES の二軸 (書込 / 承認) を併記して
-             AgentDetail の現行 mode ラベルと同じ読み方に揃える。 -->
         <label>
           {msg().launchDialog.permissionMode}
           <select bind:value={permissionMode}>
             <option value="">{msg().launchDialog.permissionKeep}</option>
             {#each PERMISSION_MODE_VALUES as m (m)}
-              <option
-                value={m}
-                title={msg().launchDialog.permissionModeTitle({
-                  sandbox: PERMISSION_MODE_AXES[m].sandbox,
-                  approval: PERMISSION_MODE_AXES[m].approval,
-                })}
-              >
-                {msg().launchDialog.permissionModeOption({
-                  mode: m,
-                  sandbox: PERMISSION_MODE_AXES[m].sandbox,
-                  approval: PERMISSION_MODE_AXES[m].approval,
-                })}
-              </option>
+              <option value={m}>{m} — {msg().common.permissionModes[m]}</option>
             {/each}
           </select>
         </label>
+        {#if isPermissionMode(permissionMode)}
+          <p class="note">{msg().common.permissionModes[permissionMode]}</p>
+        {/if}
+        <p class="note">{msg().common.permissionModeNote}</p>
       {/if}
 
       {#if hasSandboxAxis}

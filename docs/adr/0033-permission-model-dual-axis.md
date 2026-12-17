@@ -96,15 +96,15 @@ The dashboard reads only `ext.permission` starting in this phase.
 
 Keep the mapping from all six Claude Agent SDK `permissionMode` values to the two
 axes as a mapping table inside the `wrapper/claude-code` adapter. Normalise SDK
-output in the wrapper before putting it in the envelope, so server and dashboard
-handle only the two axes without knowing engine vocabulary. The mapping is an
-**approximation for display**; pass the mode itself to the SDK as before:
+output in the wrapper before putting it in the envelope. The mapping is a
+**wire projection**, not a write restriction; the dashboard displays the mode
+and its description instead. Pass the mode itself to the SDK as before:
 
 | Claude mode | sandbox | approval | Rationale (SDK doc) |
 |---|---|---|---|
 | `default` | workspace-write | untrusted | Prompts for dangerous operations |
 | `acceptEdits` | workspace-write | on-request | Automatically approves file edits; asks when the model requests other actions |
-| `plan` | read-only | on-request | No tool execution; read-only |
+| `plan` | read-only | on-request | Planning mode; the projected value is not an OS restriction |
 | `bypassPermissions` | danger-full-access | never | Bypasses everything |
 | `dontAsk` | workspace-write | never | Rejects anything not pre-approved without asking |
 | `auto` | workspace-write | on-request | A classifier performs approval (a request itself still occurs) |
@@ -203,10 +203,17 @@ The normalization regression coverage is in
 [host.test.ts](../../wrapper/codex/test/host.test.ts)
 (normalization and legacy snapshot self-healing).
 
-### F4 — Dashboard UI: engine-native operations + two-axis badge display
+### F4 — Dashboard UI: engine-native operations and permission display
 
-- **Display** (AgentCard / AgentDetail): unify on two-axis badges sourced from
-  `ext.permission`, independent of engine. During an unobserved execution,
+**Display revision ([issue #1723](https://github.com/sakuraiyuta/kaoiro/issues/1723))**:
+For Claude, the dashboard shows the permission mode and a short description,
+not projected sandbox/approval values. It omits the effective write-scope row
+and the derived sandbox resume drift; permission-mode drift remains. The mode
+picker stays available. This supersedes the five Claude display decisions in
+F4 and its 2026-07-11 addendum below; Codex's host-fixed indicator remains.
+
+
+- **Display** (AgentDetail): use `ext.permission` for non-mode axes. During an unobserved execution,
   `permission_control.constraints` retains fixed approval/enforcement metadata;
   sandbox/network remain explicitly unknown. Permission absence never authorizes
   the Claude mode picker. Use `supports_permission_mode_switch=true`, advertised
@@ -223,9 +230,7 @@ The normalization regression coverage is in
   require `supports_permission_switch=true`; absence or false hides them. Accept
   selections while busy and show pending/submitted/unknown separately from
   observed permissions. Do not optimistically update effective badges. Include
-  the two-axis conversion in
-  each option label (for example, “acceptEdits — write: workspace / approval:
-  on-request equivalent”).
+  a mode-specific description in each Claude option label.
 - Do **not** adopt the initially considered cross-engine preset shortcuts
   (default / edit-friendly / yolo, etc.): there are only 3–6 selectable
   combinations per engine, and the preset layer would only increase mapping

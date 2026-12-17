@@ -47,10 +47,6 @@ export const launchDialog = {
   refreshing: "Refreshing…",
   permissionMode: "permission mode (work intent)",
   permissionKeep: "Keep the previous value (server-stored)",
-  permissionModeTitle: ({ sandbox, approval }) =>
-    `Write: ${sandbox} / Approval: ${approval}`,
-  permissionModeOption: ({ mode, sandbox, approval }) =>
-    `${mode} (write ${sandbox} / approval ${approval})`,
   sandboxLabel: "sandbox (write scope)",
   sandboxReadOnly: "read-only — read only",
   sandboxWorkspace: "workspace-write — writes only inside the working directory",

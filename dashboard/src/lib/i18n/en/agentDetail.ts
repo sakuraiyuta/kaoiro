@@ -123,7 +123,7 @@ export const agentDetail = {
   effortCatalogHint:
     "Refresh the catalog (↻), or switch the effort after the first turn",
   resumeDriftTitle: "The resolved settings changed across the resume",
-  workIntent: "Work intent",
+  workIntent: "permission mode (work intent)",
   unconfirmed: "unconfirmed",
   axisWrite: ({ sandbox }) => `write: ${sandbox}`,
   axisApproval: ({ approval }) => `approval: ${approval}`,

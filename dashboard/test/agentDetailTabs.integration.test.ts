@@ -106,7 +106,7 @@ it("hides both cwd values even if a viewer receives both paths", async () => {
 // The union of the inputs holds all 20 row kinds of the status panel.
 const ENGINE_CLAUDE = [
   "model", "effort", "switch", "実行 cwd", "復元 cwd", "engine", "resume",
-  "作業意図", "fast",
+  "permission mode(作業意図)", "fast",
 ];
 const KAOIRO_FULL = ["wrapper", "IA 配送", ".session-lifecycle-open", ".delivery-policy"];
 const EXPECTED: Record<

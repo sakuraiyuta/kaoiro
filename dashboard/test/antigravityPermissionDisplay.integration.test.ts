@@ -11,6 +11,7 @@ import "./isolation.setup";
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentDetail from "../src/lib/AgentDetail.svelte";
+import { setLocale } from "../src/lib/i18n/index.svelte";
 import { makeReactiveAgentDetailProps } from "./reactiveProps.svelte";
 import { SessionEnumeration } from "../src/lib/sessionEnumeration";
 import type { EngineCatalog, Envelope, HostInfo, KaoiroConnection } from "../src/lib/protocol";
@@ -134,7 +135,7 @@ describe("AgentDetail permission panel — antigravity (phase-34 A12, ADR-0057 F
       engine: "antigravity",
       permission: { sandbox: "workspace-write", approval: "on-request" },
     });
-    expect(rowByLabel(target, "作業意図")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
   });
 
   it("claude-code → 作業意図スイッチャーは引き続き表示される (既存挙動の非退行)", async () => {
@@ -151,7 +152,7 @@ describe("AgentDetail permission panel — antigravity (phase-34 A12, ADR-0057 F
         supports_permission_mode_switch: true,
       },
     });
-    expect(rowByLabel(target, "作業意図")).not.toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).not.toBeNull();
   });
 
   it("未知 engine + enforcement='os' (launch-fixed) → 作業意図スイッチャーを表示しない (round 2 MF-R2-6 回帰 pin)", async () => {
@@ -167,7 +168,7 @@ describe("AgentDetail permission panel — antigravity (phase-34 A12, ADR-0057 F
         enforcement: "os",
       },
     });
-    expect(rowByLabel(target, "作業意図")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
   });
 });
 
@@ -254,7 +255,7 @@ describe("host-declared actions in AgentDetail", () => {
     const { props, target, onSetPermission } = await mountDetail("claude");
     expect(target.querySelector("button.restore")).not.toBeNull();
     expect(target.querySelector("button.resume-swap")).not.toBeNull();
-    expect(rowByLabel(target, "作業意図")?.querySelector("button")).toBeTruthy();
+    expect(rowByLabel(target, "permission mode(作業意図)")?.querySelector("button")).toBeTruthy();
     const sandbox = rowByLabel(target, "sandbox 変更")!;
     sandbox.querySelector<HTMLButtonElement>("button")!.click();
     await tick();
@@ -268,9 +269,98 @@ describe("host-declared actions in AgentDetail", () => {
     expect(onSetPermission).toHaveBeenCalledTimes(external ? 0 : 1);
     if (external) {
       expect(rowByLabel(target, "sandbox 変更")).toBeNull();
-      expect(rowByLabel(target, "作業意図")).toBeNull();
+      expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
     } else {
       expect(onSetPermission).toHaveBeenCalledWith("host-a.p", { sandbox: "read-only" });
     }
+  });
+});
+
+describe("Claude mode display", () => {
+  const descriptions = {
+    ja: ["編集と多くのコマンドは確認してから", "作業ディレクトリ内の編集は確認なし",
+      "計画用。編集は承認まで原則止まる", "確認が必要な操作は、確認せずに拒否",
+      "分類器が判定し、危険とみなした操作を止める", "ほぼすべてを確認なしで実行 (危険)"],
+    en: ["asks before edits and most commands", "edits in the working directory run without asking",
+      "for planning; edits are usually blocked until approved", "refuses anything that would need a prompt",
+      "a classifier blocks actions it judges risky", "runs almost everything unasked (dangerous)"],
+  };
+  const mode = {
+    engine: "claude-code", permission_mode: "acceptEdits",
+    permission: { sandbox: "workspace-write", approval: "on-request", enforcement: "mode" },
+    effective: { sandbox: "workspace-write", permission_mode: "acceptEdits" },
+    session_capabilities: { supports_attachments: false, supports_user_input_dialog: true,
+      supports_permission_mode_switch: true },
+  };
+  it.each(["ja", "en"] as const)("renders mode descriptions in %s", async (locale) => {
+    setLocale(locale);
+    const target = await render(mode);
+    const label = locale === "ja" ? "permission mode(作業意図)" : "permission mode (work intent)";
+    const scope = locale === "ja" ? "実効書込範囲" : "Effective write scope";
+    const row = rowByLabel(target, label)!;
+    expect(rowByLabel(target, scope)).toBeNull();
+    expect(row.textContent).toContain(descriptions[locale][1]);
+    expect(row.textContent).toContain(locale === "ja"
+      ? "許可した操作の書込先を OS で制限する設定ではありません。"
+      : "It is not an OS limit on where an allowed action can write.");
+    row.querySelector("button")!.click();
+    await tick();
+    const options = [...row.querySelectorAll('[role="option"]')];
+    expect(options).toHaveLength(6);
+    options.forEach((option, i) => {
+      expect(option.textContent).toContain(descriptions[locale][i]);
+      expect(option.textContent).not.toContain("workspace-write");
+    });
+    setLocale("ja");
+  });
+  it("hides mode-projected sandbox drift but preserves mode drift", async () => {
+    const target = await render({ ...mode, resume_drift: [
+      { field: "permission_mode", prev: "default", now: "plan" },
+      { field: "sandbox", prev: "workspace-write", now: "read-only" },
+    ] });
+    expect(rowByLabel(target, "resume")?.textContent).toContain("permission_mode");
+    expect(rowByLabel(target, "resume")?.textContent).not.toContain("sandbox");
+  });
+  it("keeps legacy mode projections hidden and does not invent a mode", async () => {
+    const legacy = await render({ ...mode, permission: {
+      sandbox: "workspace-write", approval: "on-request",
+    }, session_capabilities: undefined });
+    expect(rowByLabel(legacy, "実効書込範囲")).toBeNull();
+    expect(rowByLabel(legacy, "permission mode(作業意図)")).not.toBeNull();
+    const unknown = await render({ engine: "claude-code", session_capabilities: {
+      supports_attachments: false, supports_user_input_dialog: true,
+      supports_permission_mode_switch: true,
+    } });
+    expect(rowByLabel(unknown, "permission mode(作業意図)")?.textContent).toContain("未確認");
+    expect(rowByLabel(unknown, "実効書込範囲")).toBeNull();
+  });
+  it("suppresses a mode row without granting a switch", async () => {
+    const target = await render({ ...mode, session_capabilities: {
+      supports_attachments: false, supports_user_input_dialog: true,
+      supports_permission_mode_switch: false,
+    } });
+    expect(rowByLabel(target, "実効書込範囲")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
+  });
+  it("drops the resume notice if sandbox was its only entry", async () => {
+    const target = await render({ ...mode, resume_drift: [
+      { field: "sandbox", prev: "workspace-write", now: "read-only" },
+    ] });
+    expect(rowByLabel(target, "resume")).toBeNull();
+  });
+  it("shows Grok OS values and leaves Muse without a scope", async () => {
+    const grok = await render({ engine: "grok", permission: {
+      sandbox: "read-only", approval: "on-request", enforcement: "os",
+    } });
+    expect(rowByLabel(grok, "実効書込範囲")?.textContent).toContain("read-only");
+    const muse = await render({ engine: "muse" });
+    expect(rowByLabel(muse, "実効書込範囲")).toBeNull();
+  });
+  it("keeps an OS sandbox and its resume drift", async () => {
+    const target = await render({ engine: "codex", permission: {
+      sandbox: "workspace-write", approval: "never", enforcement: "os",
+    }, resume_drift: [{ field: "sandbox", prev: "read-only", now: "workspace-write" }] });
+    expect(rowByLabel(target, "実効書込範囲")?.textContent).toContain("workspace-write");
+    expect(rowByLabel(target, "resume")?.textContent).toContain("sandbox");
   });
 });

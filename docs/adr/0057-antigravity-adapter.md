@@ -344,9 +344,8 @@ enforced by argument inspection (`AbsolutePath` / `DirectoryPath` /
 OS. The envelope stamps `ext.permission.enforcement`, a field every engine
 fills so the dashboard never branches on its absence: `"os"` for Codex
 (OS sandbox), `"mode"` for Claude (the sandbox value is a projection of
-`permissionMode`, ADR-0033 F2), `"advisory"` for this engine. Only
-`"advisory"` renders a permanent badge next to the sandbox value, the same
-device ADR-0033 F4 addendum uses for Codex's host-fixed approval.
+`permissionMode`, ADR-0033 F2), `"advisory"` for this engine. The dashboard marks `"advisory"` beside the sandbox value. For `"mode"`,
+it shows the permission mode and its description instead of projected axes.
 
 Rows are ordered strict → permissive, columns likewise:
 

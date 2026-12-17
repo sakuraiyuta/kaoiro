@@ -417,10 +417,8 @@ export interface PermissionAxesExt {
    *  `"os"` for Codex (OS sandbox), `"mode"` for Claude (the sandbox value
    *  is a projection of permissionMode, ADR-0033 F2), `"advisory"` for
    *  Antigravity — `agy`'s own mode and `--sandbox` decide each call and
-   *  are not a boundary against the model (ADR-0080). Only `"advisory"`
-   *  renders a permanent badge next to the
-   *  sandbox value, reusing ADR-0033 F4 addendum's device for Codex's
-   *  host-fixed approval. */
+   *  are not a boundary against the model (ADR-0080). The dashboard shows
+   *  Claude mode descriptions instead of projected axes (ADR-0033 F4). */
   enforcement?: "os" | "mode" | "advisory";
 }
 

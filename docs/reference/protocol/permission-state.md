@@ -14,13 +14,14 @@ description: The ext.permission two-axis model and the requested/submitted/effec
   - `approval`: `"untrusted" | "on-request" | "local" | "on-failure" | "never"`
     (`local` has no engine that runs it: Antigravity refuses it; `on-failure`
     is an upstream deprecated alias and kaoiro wrappers do not emit it)
-  - `enforcement` (ADR-0057 F4/F4c): `"os" | "mode" | "advisory"` — how the
-    sandbox axis is actually enforced, so the dashboard never branches on
-    engine name; only `"advisory"` (Antigravity) renders a permanent badge
+  - `enforcement` (ADR-0057 F4/F4c): `"os" | "mode" | "advisory"` —
+    the reported enforcement mechanism; `"mode"` denotes a mode projection,
+    not an OS sandbox. The dashboard shows the mode and its description instead
+    of projected write/approval values.
 
 The Claude adapter has a six-mode → two-axis mapping table (ADR-0033 F2,
-display approximation) and stamps `enforcement: "mode"`. The Codex adapter
-projects its spawn sandbox_mode and fixed `approval: "never"` (ADR-0033 F3),
+wire projection, not an enforced limit) and stamps `enforcement: "mode"`.
+The Codex adapter projects its spawn sandbox_mode and fixed `approval: "never"` (ADR-0033 F3),
 stamping `enforcement: "os"` (its sandbox is the real OS sandbox). With the
 approval opt-in, approval is a third field of the requested / submitted / effective
 triple instead ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). The Antigravity adapter stamps
@@ -29,9 +30,8 @@ each call and are not a boundary against the model; cells with no native
 counterpart, `local` among them, are refused
 ([ADR-0080](../../adr/0080-antigravity-native-permissions.md)).
 
-**Deprecation of `ext.permission_mode`**: `ext.permission` is the successor.
-Emit both fields for one release window, then remove `permission_mode` in the
-next release (ADR-0033 F1, D-A). New clients read only `ext.permission`.
+Claude reports `ext.permission_mode` alongside `ext.permission`; the dashboard
+uses the mode for its selector and descriptions (ADR-0033 F4).
 
 ## Requested, submitted, and effective state
 

@@ -42,13 +42,6 @@ export const launchDialog = {
   refreshing: "更新中…",
   permissionMode: "permission mode(作業意図)",
   permissionKeep: "前回値を継続 (server 保存値)",
-  permissionModeTitle: (p: { sandbox: string; approval: string }) =>
-    `書込: ${p.sandbox} / 承認: ${p.approval}`,
-  permissionModeOption: (p: {
-    mode: string;
-    sandbox: string;
-    approval: string;
-  }) => `${p.mode} (書込 ${p.sandbox} / 承認 ${p.approval})`,
   sandboxLabel: "sandbox(書き込み範囲)",
   sandboxReadOnly: "read-only — 読み取りのみ",
   sandboxWorkspace: "workspace-write — 作業ディレクトリ内のみ書込可",

@@ -857,7 +857,7 @@ describe("AgentDetail Claude mode picker gating (issue #305 D)", () => {
         supports_permission_mode_switch: true,
       },
     });
-    const dd = rowByLabel(target, "作業意図");
+    const dd = rowByLabel(target, "permission mode(作業意図)");
     expect(dd).not.toBeNull();
     expect(dd?.textContent).toContain("未確認");
     expect(dd?.textContent).not.toContain("default");
@@ -869,7 +869,7 @@ describe("AgentDetail Claude mode picker gating (issue #305 D)", () => {
     // whose sandbox was not yet observed — a control set_permission_mode
     // rejects.
     const { target } = await render({ engine: "claude-code" });
-    expect(rowByLabel(target, "作業意図")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
   });
 
   it("falls back to legacy mode metadata when the capability is absent (rolling upgrade)", async () => {
@@ -877,7 +877,7 @@ describe("AgentDetail Claude mode picker gating (issue #305 D)", () => {
       engine: "claude-code",
       permission_mode: "acceptEdits",
     });
-    expect(rowByLabel(target, "作業意図")).not.toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).not.toBeNull();
   });
 
   it("hides it for a contrary enforcement even with the capability", async () => {
@@ -890,7 +890,7 @@ describe("AgentDetail Claude mode picker gating (issue #305 D)", () => {
       },
       permission: { sandbox: "read-only", approval: "never", enforcement: "os" },
     });
-    expect(rowByLabel(target, "作業意図")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
   });
 });
 
@@ -1004,7 +1004,7 @@ describe("Fuji independent permission boundaries", () => {
   });
   it.each(["__proto__", "constructor", "toString"])("does not authorize a legacy mode picker from invalid mode %s", async (permission_mode) => {
     const { target } = await render({ engine: "claude-code", permission_mode });
-    expect(rowByLabel(target, "作業意図")).toBeNull();
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
   });
 });
 

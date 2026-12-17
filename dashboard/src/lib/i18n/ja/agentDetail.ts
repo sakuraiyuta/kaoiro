@@ -121,7 +121,7 @@ export const agentDetail = {
   effortCatalogHint:
     "カタログを更新 (↻) するか、初回 turn の後に effort を切り替えてください",
   resumeDriftTitle: "resume 前後で resolved 設定が変わりました",
-  workIntent: "作業意図",
+  workIntent: "permission mode(作業意図)",
   unconfirmed: "未確認",
   axisWrite: (p: { sandbox: string }) => `書込: ${p.sandbox}`,
   axisApproval: (p: { approval: string }) => `承認: ${p.approval}`,

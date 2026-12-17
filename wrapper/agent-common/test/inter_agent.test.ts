@@ -2378,6 +2378,10 @@ describe("descriptors (共通 Tool 記述層, ADR-0032 F5)", () => {
       (d) => d.name === "whoami",
     )?.description;
     expect(whoamiDescription).toContain("engine-neutral permission");
+    expect(whoamiDescription).toContain(
+      "When `permission.enforcement` is `mode`, the sandbox and approval values only restate `permission_mode`",
+    );
+    expect(whoamiDescription).toContain("Without `enforcement`, how they are enforced is unknown.");
     expect(whoamiDescription).toContain("do not substitute `persona.name`");
     // issue #244: this is a user-facing protocol contract, not incidental
     // prose. Keep the rate-limit shape, cached-time semantics, reset hint,

@@ -1379,17 +1379,13 @@ export function lookupTable<T>(entries: Record<string, T>): Record<string, T> {
   return Object.assign(Object.create(null) as Record<string, T>, entries);
 }
 
-/** Claude mode -> two-axis display annotation (ADR-0033 F2/F4: the picker
- *  stays engine-native, each option annotated with its two-axis reading).
- *  Mirrors the wrapper's PERMISSION_MODE_AXES table. */
-export const PERMISSION_MODE_AXES = lookupTable<PermissionAxes>({
-  default: { sandbox: "workspace-write", approval: "untrusted" },
-  acceptEdits: { sandbox: "workspace-write", approval: "on-request" },
-  plan: { sandbox: "read-only", approval: "on-request" },
-  bypassPermissions: { sandbox: "danger-full-access", approval: "never" },
-  dontAsk: { sandbox: "workspace-write", approval: "never" },
-  auto: { sandbox: "workspace-write", approval: "on-request" },
-});
+export const PERMISSION_MODE_VALUES = [
+  "default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions",
+] as const;
+export type PermissionMode = (typeof PERMISSION_MODE_VALUES)[number];
+export function isPermissionMode(value: string): value is PermissionMode {
+  return (PERMISSION_MODE_VALUES as readonly string[]).includes(value);
+}
 
 /** A selectable model surfaced on state_change.ext.models (#54, ADR-0020):
  *  the choices and per-model effort levels behind the dashboard's model /

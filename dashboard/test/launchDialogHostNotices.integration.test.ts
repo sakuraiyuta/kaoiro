@@ -9,6 +9,7 @@ import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LaunchDialog from "../src/lib/LaunchDialog.svelte";
+import { setLocale } from "../src/lib/i18n/index.svelte";
 import type { HostInfo, KaoiroConnection } from "../src/lib/protocol";
 
 // jsdom does not implement HTMLDialogElement.showModal/close (measured
@@ -145,5 +146,43 @@ describe("LaunchDialog host notices", () => {
     expect(
       withoutVersion.querySelector(".antigravity-cli-version")?.textContent,
     ).toContain("not reported");
+  });
+});
+
+
+describe("Claude launch permission modes", () => {
+  it.each(["ja", "en"] as const)("shows descriptions and selection in %s", async (locale) => {
+    setLocale(locale);
+    const target = await renderLaunch([claudeHost()]);
+    const select = [...target.querySelectorAll("select")].find(
+      (s) => s.querySelector('option[value="bypassPermissions"]'),
+    )!;
+    const modes = ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"];
+    const expected = locale === "ja" ? [
+      "編集と多くのコマンドは確認してから", "作業ディレクトリ内の編集は確認なし",
+      "計画用。編集は承認まで原則止まる", "確認が必要な操作は、確認せずに拒否",
+      "分類器が判定し、危険とみなした操作を止める", "ほぼすべてを確認なしで実行 (危険)",
+    ] : [
+      "asks before edits and most commands", "edits in the working directory run without asking",
+      "for planning; edits are usually blocked until approved", "refuses anything that would need a prompt",
+      "a classifier blocks actions it judges risky", "runs almost everything unasked (dangerous)",
+    ];
+    for (const [index, mode] of modes.entries()) {
+      const option = select.querySelector(`option[value="${mode}"]`)!;
+      expect(option.textContent).toContain(expected[index]);
+      expect(option.hasAttribute("title")).toBe(false);
+      select.value = mode;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await tick();
+      expect(select.closest("label")?.nextElementSibling?.textContent)
+        .toContain(expected[index]);
+    }
+    select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    expect(select.closest("label")?.nextElementSibling?.textContent).toContain(
+      locale === "ja" ? "permission mode は" : "Permission mode sets the baseline",
+    );
+    setLocale("ja");
   });
 });

@@ -328,8 +328,8 @@ describe("phase-16 dashboard model switch integration", () => {
     });
     const button = target.querySelector(".cc-perm-switch");
     expect(button).not.toBeNull();
-    expect(button?.textContent).toContain("書込:");
-    expect(button?.textContent).toContain("承認:");
+    expect(button?.textContent).toContain("作業ディレクトリ内の編集は確認なし");
+    expect(button?.textContent).not.toContain("書込:");
   });
 
   it("hides both switch controls unless their capabilities are explicitly stamped", async () => {

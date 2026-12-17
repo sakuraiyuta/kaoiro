@@ -55,7 +55,8 @@
     permissionFrom,
     permissionGateFrom,
     permissionRecoverySource,
-    PERMISSION_MODE_AXES,
+    PERMISSION_MODE_VALUES,
+    isPermissionMode,
     resultOf,
     resumeDriftFrom,
     RUNNING_STATES,
@@ -643,7 +644,7 @@
     return (
       permAxes?.enforcement === "mode" ||
       (ccPermissionMode !== null &&
-        PERMISSION_MODE_AXES[ccPermissionMode] !== undefined)
+        isPermissionMode(ccPermissionMode))
     );
   });
   // The Codex / Antigravity sandbox's network axis (ADR-0033 F3, ADR-0057
@@ -1463,16 +1464,6 @@
   let renameMenuOpen = $state(false);
   let renameDraft = $state("");
   let renaming = $state(false);
-  // Closed enum of SDK permission modes (#58). Keep the order issue-spec
-  // friendly: default (safest) first, bypass last.
-  const PERMISSION_MODE_VALUES = [
-    "default",
-    "acceptEdits",
-    "plan",
-    "dontAsk",
-    "auto",
-    "bypassPermissions",
-  ] as const;
   // Optimistic perm label shown the instant the operator picks: ext.permission_mode
   // (the authoritative SDK echo) catches up after the SDKStatusMessage, so this
   // bridges the gap. Cleared once ext changes, on agent switch, or on dispose.
@@ -1492,8 +1483,8 @@
   // before a mode has been reported — that is an invented observation the
   // operator cannot tell apart from a wrapper really in `default`.
   const displayPermLabel = $derived(permLabel ?? "default");
-  const permLabelAxes = $derived(
-    permLabel === null ? undefined : PERMISSION_MODE_AXES[permLabel],
+  const modeAxis = $derived(
+    permissionModeSwitchable || permAxes?.enforcement === "mode",
   );
   const switchState = $derived(modelSwitchStateFrom(envelope));
   const modelSwitchSupported = $derived(
@@ -2077,9 +2068,11 @@
   // Notices of the detail tabs (issue 1075): one value per notice, read by
   // both its row and the closed tab's mark, so the two cannot disagree.
   const shownSwitchNotice = $derived(hasCcStatus ? switchNotice : null);
-  const shownResumeDrift = $derived(
-    hasCcStatus && resumeDrift && resumeDrift.length > 0 ? resumeDrift : null,
-  );
+  const shownResumeDrift = $derived.by(() => {
+    const entries = hasCcStatus && resumeDrift
+      ? resumeDrift.filter((d) => !modeAxis || d.field !== "sandbox") : [];
+    return entries.length > 0 ? entries : null;
+  });
   const shownPermError = $derived(
     hasCcStatus && permissionPickerVisible ? permActionError : null,
   );
@@ -3957,19 +3950,15 @@
                       onclick={togglePermMenu}
                     >
                       {permLabel ?? msg().agentDetail.unconfirmed}
-                      {#if permLabelAxes}
-                        <!-- Pin the two-axis reading on the selected label
-                             too, not only on the dropdown candidates
-                             (phase-15 D2 / task 15-10). -->
+                      {#if permLabel !== null && isPermissionMode(permLabel)}
                         <span class="axes-hint">
-                          {msg().agentDetail.axisWrite({ sandbox: permLabelAxes.sandbox })} /
-                          {msg().agentDetail.axisApproval({ approval: permLabelAxes.approval })}
+                          {msg().common.permissionModes[permLabel]}
                         </span>
                       {/if}
                     </button>
                     {#if permMenuOpen}
                       <ul
-                        class="switch-menu"
+                        class="switch-menu mode-menu"
                         role="listbox"
                         aria-label={msg().agentDetail.permModeMenuAria}
                       >
@@ -3982,12 +3971,15 @@
                               onclick={() => choosePermissionMode(mode)}
                             >
                               {mode}
-                              {#if PERMISSION_MODE_AXES[mode]}
-                                <span class="axes-hint">
-                                  {msg().agentDetail.axisWrite({ sandbox: PERMISSION_MODE_AXES[mode].sandbox })} /
-                                  {msg().agentDetail.axisApproval({ approval: PERMISSION_MODE_AXES[mode].approval })}
-                                </span>
-                              {/if}
+                              <span class="axes-hint">
+                                {#if mode === "bypassPermissions"}
+                                  {msg().common.permissionModes[mode].slice(
+                                    0, -msg().common.permissionDanger.length,
+                                  )}<span class="mode-danger">{msg().common.permissionDanger}</span>
+                                {:else}
+                                  {msg().common.permissionModes[mode]}
+                                {/if}
+                              </span>
                             </button>
                           </li>
                         {/each}
@@ -3996,11 +3988,17 @@
                   </div>
                 {:else}
                   {ccPermissionMode}
+                  {#if ccPermissionMode !== null && isPermissionMode(ccPermissionMode)}
+                    <span class="axes-hint">
+                      {msg().common.permissionModes[ccPermissionMode]}
+                    </span>
+                  {/if}
                 {/if}
+                <span class="axes-hint">{msg().common.permissionModeNote}</span>
               </dd>
             </div>
           {/if}
-          {#if permAxes}
+          {#if permAxes && !modeAxis}
             <!-- 実効書込範囲 (sandbox × approval, ADR-0033 F1/F4, ADR-0057
                  F4): engine-neutral two-axis posture. Codex approval is
                  host-fixed to "never" (ADR-0033 F3, tracked in
@@ -4024,7 +4022,7 @@
                 </span>
               </dd>
             </div>
-          {:else if permControl}
+          {:else if permControl && !modeAxis}
             <!-- issue #305: ext.permission is absent while the sandbox is
                  unobserved, so that no unobserved value is presented as a
                  settled one. approval and enforcement are fixed contract
@@ -5985,6 +5983,29 @@
     border-radius: 0.4rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     z-index: 5;
+  }
+
+  .cc-perm-switchbox:has(.mode-menu) {
+    flex-wrap: wrap;
+  }
+
+  .mode-menu {
+    position: static;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .mode-menu button {
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mode-danger {
+    white-space: nowrap;
   }
 
   .switch-menu li {
