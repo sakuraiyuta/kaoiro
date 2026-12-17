@@ -58,9 +58,13 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
      gate socket;
   3. check `agy`'s hook list and refuse the start on a mismatch
      ([hook list](antigravity-tools-permissions.md#hooks-and-the-hook-list));
-  4. spawn; `initialize`; then `session/new` with the cwd, the kaoiro MCP
-     server and the persona prompt with the wrapper's own lines
-     ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection))
+  4. spawn (never passing `GEMINI_API_KEY` in `agy acp`'s child environment);
+     `initialize`; when `antigravity_api_key_file` is configured, read the `0600`
+     key file descriptor (or fail closed as `antigravity_auth_required` before
+     probe/spawn without exposing file contents) and call `authenticate` with
+     `methodId: "gemini-api-key"` and `_meta: { apiKey }`; then `session/new` with
+     the cwd, the kaoiro MCP server and the persona prompt with the wrapper's own
+     lines ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection))
      as `_meta.antigravity.systemPrompt.append`, or
      `session/resume` with the session ID, the cwd and the MCP server;
   5. apply the model and level ([models](#models-effort-usage-rate-limits)),
@@ -494,10 +498,17 @@ This engine applies a switch by starting the next generation with it:
 - Configure [the runner authentication method](../../operations/runner-install.md#antigravity-authentication).
   The runner checks the declaration before launch; the version probe is
   independent of that check. See the
-  [1.5.14 measurements](../../evidence/antigravity/agy-1.5.14-authentication.md).
+  [1.5.14 measurements](../../evidence/antigravity/agy-1.5.14-authentication.md)
+  and [Gemini API key evidence](../../evidence/antigravity/gemini-api-key.md).
+- For `antigravity.auth: "gemini-api-key"`, the runner passes `--settings '{"modelProvider":"gemini"}'`
+  and fixed placeholder `GEMINI_API_KEY="kaoiro-probe-dummy"` to `agy models`,
+  and the wrapper passes the same inline settings and placeholder to both
+  `agy models` and `agy -p /hooks` so probes and global MCP servers never
+  receive the real API key.
 - A start or prompt answered with the captured `-32000` "Authentication
   required" error fails as `antigravity_auth_required`; only that exact form
-  is classified so.
+  is classified so (also raised fail-closed if `antigravity_api_key_file` cannot
+  be opened or parsed cleanly before spawning `agy acp`).
 
 ## Constraints
 

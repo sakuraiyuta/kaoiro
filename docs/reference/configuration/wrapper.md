@@ -137,6 +137,16 @@ Codex process keeps its separate `CODEX_HOME` for auth, sessions and resume.
   path resolution or probe failure is reported only by an existing bounded,
   redacted local diagnostic.
 
+- `antigravity_api_key_file` — runner-local absolute path derived from
+  `antigravity.api_key_file` when `antigravity.auth` is `gemini-api-key`.
+  Never accepted from a server `spawn` payload or resume snapshot. When present,
+  the wrapper reads the `0600` regular file descriptor per turn (failing closed
+  as `antigravity_auth_required` without logging file contents), omits
+  `GEMINI_API_KEY` from `agy acp`'s child environment, passes the key only in
+  ACP `authenticate("gemini-api-key", { _meta: { apiKey } })`, and passes
+  `--settings '{"modelProvider":"gemini"}'` with fixed non-secret
+  `GEMINI_API_KEY="kaoiro-probe-dummy"` to `models` and `-p /hooks` probes.
+
 - `antigravity_usage_read` — set to `true` by the runner only for an
   Antigravity launch whose `antigravity.auth` is `personal-sign-in`
   ([issue #1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)); absent

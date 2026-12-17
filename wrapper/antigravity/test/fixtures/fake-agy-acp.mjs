@@ -24,6 +24,8 @@
 // (ignore SIGTERM), FAKE_AGY_SESSION (the new session's ID),
 // FAKE_AGY_PROMPT_LOG (append each prompt's blocks as one JSON line),
 // FAKE_AGY_NEW_LOG (append each session/new `_meta` as one JSON line),
+// FAKE_AGY_AUTH_LOG (append each `authenticate` params as one JSON line),
+// FAKE_AGY_SUBCMD_LOG (append `{ args, hasGeminiKey, geminiKey }` per call),
 // FAKE_AGY_IGNORE_CANCEL=1 (leave session/cancel unanswered),
 // FAKE_AGY_REJECT_MODES (comma-separated mode IDs that session/set_mode refuses),
 // FAKE_AGY_TAMPER_ON_MODE=1 (session/set_mode first rewrites each --add-dir hooks.json),
@@ -34,10 +36,21 @@ import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } f
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
+const subArgs = args[0] === "--settings" ? args.slice(2) : args;
+if (process.env.FAKE_AGY_SUBCMD_LOG) {
+  appendFileSync(
+    process.env.FAKE_AGY_SUBCMD_LOG,
+    `${JSON.stringify({
+      args,
+      hasGeminiKey: Object.hasOwn(process.env, "GEMINI_API_KEY"),
+      geminiKey: process.env.GEMINI_API_KEY ?? null,
+    })}\n`,
+  );
+}
 
 function addDirs() {
   const dirs = [];
-  for (let i = 0; i < args.length; i += 1) if (args[i] === "--add-dir") dirs.push(args[i + 1]);
+  for (let i = 0; i < subArgs.length; i += 1) if (subArgs[i] === "--add-dir") dirs.push(subArgs[i + 1]);
   return dirs;
 }
 
@@ -228,6 +241,12 @@ function acp() {
           }
           send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
           break;
+        case "authenticate":
+          if (process.env.FAKE_AGY_AUTH_LOG) {
+            appendFileSync(process.env.FAKE_AGY_AUTH_LOG, `${JSON.stringify(params)}\n`);
+          }
+          send({ id: message.id, result: {} });
+          break;
         case "session/new":
         case "session/resume": {
           const server = params.mcpServers?.[0];
@@ -274,7 +293,7 @@ function acp() {
   process.stdin.on("end", () => process.exit(0));
 }
 
-if (args[0] === "models") process.stdout.write("fixture-model\tFixture Model\n");
-else if (args[0] === "-p" && args[1] === "/hooks") listHooks();
-else if (args[0] === "acp") acp();
+if (subArgs[0] === "models") process.stdout.write("fixture-model\tFixture Model\n");
+else if (subArgs[0] === "-p" && subArgs[1] === "/hooks") listHooks();
+else if (subArgs[0] === "acp") acp();
 else process.exitCode = 2;

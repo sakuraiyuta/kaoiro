@@ -939,6 +939,221 @@ describe("runner credential (issue #1169)", () => {
     },
     180_000,
   );
+
+  it(
+    "isolates gemini-api-key secrets from probes, wrapper configs, stderr, and sibling engines across the production runner",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "kaoiro-1333-comp-"));
+      const records = join(root, "records");
+      const bin = join(root, "bin");
+      const scratchTmp = join(root, "tmp");
+      for (const dir of [records, bin, scratchTmp]) mkdirSync(dir);
+      const secretKey = "fixture-runner-comp-secret-1333";
+      const keyFile = join(root, "gemini-api-key");
+      writeFileSync(keyFile, `${secretKey}\n`);
+      chmodSync(keyFile, 0o600);
+
+      const gkNodeRecorder = `const { isMainThread } = require("node:worker_threads");
+if (isMainThread) {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const role = process.argv.slice(2, 5).join(" ");
+  const hasGeminiKey = Object.hasOwn(process.env, "GEMINI_API_KEY");
+  const geminiKey = process.env.GEMINI_API_KEY ?? null;
+  let launchConfig = null;
+  const cfgPath = process.argv.slice(2).find((a) => a.endsWith(".json") && !a.endsWith("runner.config.json"));
+  if (cfgPath) {
+    try { launchConfig = fs.readFileSync(cfgPath, "utf8"); } catch {}
+  }
+  const file = path.join(process.env.${RECORDS_ENV}, String(process.pid));
+  fs.writeFileSync(file + ".tmp", JSON.stringify({ role, hasGeminiKey, geminiKey, launchConfig }));
+  fs.renameSync(file + ".tmp", file + ".json");
+  if (!role.startsWith("runner ")) process.exit(0);
+}
+`;
+      const gkShellRecorder = `#!/bin/sh
+dir=$${RECORDS_ENV}
+has_key=false
+[ -n "\${GEMINI_API_KEY+x}" ] && has_key=true
+escaped_args=$(printf '%s' "$*" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
+printf '{"role":"%s","args":"%s","hasGeminiKey":%s,"geminiKey":"%s"}' "$(basename "$0")" "$escaped_args" "$has_key" "\${GEMINI_API_KEY:-}" > "$dir/$$.tmp"
+mv "$dir/$$.tmp" "$dir/$$.json"
+if [ "$(basename "$0")" = agy ] && [ "$3" = "models" ]; then
+  printf 'gemini-3.6-flash-high\\tGemini 3.6 Flash High\\n'
+fi
+if [ "$(basename "$0")" = external ] && [ "$1" = describe ]; then
+  printf '%s\\n' '{"version":1,"id":"external","models":[],"operations":{"version":1,"spawn":true}}'
+fi
+exit 0
+`;
+      const preload = join(root, "recorder.cjs");
+      writeFileSync(preload, gkNodeRecorder);
+      for (const name of ["codex", "grok", "muse", "agy", "external"]) {
+        writeFileSync(join(bin, name), gkShellRecorder);
+        chmodSync(join(bin, name), 0o755);
+      }
+      const configPath = join(root, "runner.config.json");
+      let joins = 0;
+      let output = "";
+      let stderrOutput = "";
+      let runner: ChildProcess | undefined;
+      let runnerGroup: RunnerGroup | undefined;
+      let runnerClosed = false;
+      let closed: Promise<void> = Promise.resolve();
+      let primary: unknown;
+      const problems: string[] = [];
+
+      interface GkRecord {
+        role: string;
+        args?: string;
+        hasGeminiKey: boolean;
+        geminiKey: string | null;
+        launchConfig?: string | null;
+      }
+      const readGkRecords = (): GkRecord[] =>
+        readdirSync(records)
+          .filter((name) => name.endsWith(".json"))
+          .map((name) => JSON.parse(readFileSync(join(records, name), "utf8")) as GkRecord);
+
+      const endpoint = await startEndpoint((send, topic) => {
+        joins += 1;
+        if (joins > 1) return;
+        for (const engine of ["claude-code", "antigravity", "external"]) {
+          send([null, null, topic, "spawn", {
+            version: "0",
+            agent_id: `gk.${engine}`,
+            persona: { id: "p", name: "P", sprite_set: "p" },
+            display_name: "P",
+            cwd: root,
+            engine,
+          }]);
+        }
+      });
+
+      try {
+        writeFileSync(configPath, JSON.stringify({
+          host_id: "fixture-gk-host",
+          server_url: `ws://127.0.0.1:${endpoint.port}/runner`,
+          cwd_allowlist: [root],
+          capabilities: ["claude-code", "codex", "grok", "muse", "antigravity", "external"],
+          codex: { auth_mode: "apikey" },
+          antigravity: {
+            auth: "gemini-api-key",
+            api_key_file: keyFile,
+            cli_path: join(bin, "agy"),
+          },
+          external_engines: [{ id: "external", command: [join(bin, "external")] }],
+        }));
+        const builtEntry = fileURLToPath(new URL("../dist/kaoiro.js", import.meta.url));
+        const started = spawn(
+          process.execPath,
+          [builtEntry, "runner", configPath],
+          {
+            cwd: runnerRoot,
+            env: {
+              PATH: `${bin}:${process.env.PATH ?? ""}`,
+              HOME: root,
+              TMPDIR: scratchTmp,
+              NODE_OPTIONS: `--require=${preload}`,
+              [RECORDS_ENV]: records,
+              KAOIRO_RUNNER_TOKEN: PLANTED_TOKEN,
+              KAOIRO_RUNNER_TOKENS: `fixture-gk-host:${PLANTED_TOKEN}`,
+              KAOIRO_LAUNCHER_RUNNER_TOKENS: `fixture-gk-host:${PLANTED_TOKEN}`,
+            },
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: true,
+          },
+        );
+        runner = started;
+        started.stdout?.on("data", (chunk) => (output += String(chunk)));
+        started.stderr?.on("data", (chunk) => {
+          const text = String(chunk);
+          output += text;
+          stderrOutput += text;
+        });
+        if (started.pid !== undefined) {
+          runnerGroup = openRunnerGroup(started.pid);
+          liveGroups.add(runnerGroup);
+        }
+        closed = new Promise<void>((resolve) =>
+          started.once("close", () => {
+            runnerClosed = true;
+            resolve();
+          }),
+        );
+
+        const ready = await waitUntil(
+          () => {
+            const recs = readGkRecords();
+            return (
+              recs.some((r) => r.role === "wrapper antigravity run") &&
+              recs.some((r) => r.role === "wrapper claude-code run") &&
+              recs.some((r) => r.role === "external") &&
+              recs.some((r) => r.role === "agy" && (r.args ?? "").includes("models")) &&
+              recs.some((r) => r.role === "agy" && (r.args ?? "") === "--version")
+            );
+          },
+          60_000,
+        );
+        if (!ready) {
+          problems.push(`timed out waiting for records; got=${JSON.stringify(readGkRecords())} output=${output}`);
+        }
+
+        const recs = readGkRecords();
+        const modelsRec = recs.find((r) => r.role === "agy" && (r.args ?? "").includes("models"));
+        if (
+          !modelsRec ||
+          modelsRec.args !== '--settings {"modelProvider":"gemini"} models' ||
+          !modelsRec.hasGeminiKey ||
+          modelsRec.geminiKey !== "kaoiro-probe-dummy"
+        ) {
+          problems.push(`unexpected agy models probe record: ${JSON.stringify(modelsRec)}`);
+        }
+
+        for (const rec of recs) {
+          if (rec === modelsRec) continue;
+          if (rec.hasGeminiKey) {
+            problems.push(`${rec.role} unexpectedly received GEMINI_API_KEY`);
+          }
+        }
+        const agyWrapper = recs.find((r) => r.role === "wrapper antigravity run");
+        const parsedAgyCfg = agyWrapper?.launchConfig
+          ? (JSON.parse(agyWrapper.launchConfig) as Record<string, unknown>)
+          : {};
+        if (parsedAgyCfg.antigravity_api_key_file !== keyFile) {
+          problems.push(`antigravity launch config missing api_key_file: ${agyWrapper?.launchConfig}`);
+        }
+        const claudeWrapper = recs.find((r) => r.role === "wrapper claude-code run");
+        if (claudeWrapper?.launchConfig?.includes("antigravity_api_key_file")) {
+          problems.push("claude launch config unexpectedly received antigravity_api_key_file");
+        }
+        if (output.includes(secretKey) || stderrOutput.includes(secretKey)) {
+          problems.push("secretKey leaked to runner stdout/stderr");
+        }
+        for (const rec of recs) {
+          if (rec.launchConfig?.includes(secretKey)) {
+            problems.push(`secretKey leaked into launchConfig for ${rec.role}`);
+          }
+        }
+      } catch (error) {
+        primary = error;
+      }
+      const failures: string[] = [];
+      if (runner !== undefined) {
+        failures.push(...(await stopRunner(runner, closed, () => runnerClosed)));
+      }
+      for (const socket of endpoint.sockets) socket.destroy();
+      await new Promise<void>((resolve) => endpoint.server.close(() => resolve()));
+      if (runnerGroup !== undefined) {
+        failures.push(...(await removeFixtureAfterGroup(root, runnerGroup)).failures);
+      } else {
+        rmSync(root, { recursive: true, force: true });
+      }
+      if (primary !== undefined) throw primary;
+      expect([...problems, ...failures]).toEqual([]);
+    },
+    180_000,
+  );
 });
 
 describe("PID signal helpers", () => {

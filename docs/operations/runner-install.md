@@ -359,6 +359,54 @@ A peer started without a model shows its usage after its first turn starts.
 To roll back, stop the personal agents, configure a valid Cloud method or
 disable the engine, and restart the runner. Older runners reject the new value.
 
+For Gemini API key authentication ([issue #1333](https://github.com/sakuraiyuta/kaoiro/issues/1333)):
+
+1. Provision a single-line raw API key file readable only by the runner user
+   (`0600`, regular file, not a symlink, owned by the runner OS user, 1–4096 bytes),
+   for example under a `0700` directory:
+
+   ```sh
+   install -d -m 0700 ~/.config/kaoiro
+   printf '%s\n' '<API_KEY>' > ~/.config/kaoiro/antigravity-gemini-api-key
+   chmod 0600 ~/.config/kaoiro/antigravity-gemini-api-key
+   ```
+
+2. Ensure `GEMINI_API_KEY`, `AGY_ADC_AUTH=true`, and
+   `GOOGLE_APPLICATION_CREDENTIALS` are **unset** in the runner service
+   environment (and do not write the key into `runner.env`). Set
+   `"auth": "gemini-api-key"` and `"api_key_file": "/path/to/antigravity-gemini-api-key"`
+   in `runner.config.json`'s `antigravity` block, then restart the runner.
+3. Verify the catalog using `agy --settings '{"modelProvider":"gemini"}' models`
+   with a disposable shell variable if needed (never leave `GEMINI_API_KEY` set in
+   the runner service). Note that `agy usage --json` is unsupported with Gemini
+   API keys, so rate-limit usage indicators are omitted in this mode.
+4. **Key rotation and failure**: the wrapper reads `api_key_file` once per turn
+   before spawning `agy acp`, so replacing the `0600` file takes effect on the
+   next turn without restarting the runner. Removing the file, broadening its
+   permissions, or writing invalid content refuses `spawn`/`restart`/`switch`/`reset`
+   without stopping the existing wrapper and fails subsequent turns as
+   `antigravity_auth_required`. Note that an invalid key accepted syntactically
+   at startup reports an HTTP 401 message chunk during conversation turns while
+   completing with `end_turn`.
+5. **Switching auth methods**: because `gemini-api-key` only offers Gemini
+   models (unlike Cloud / personal modes), run `session_reset` (`new`) or
+   select a compatible Gemini model / `account default` before resuming agents
+   across auth modes (`claude-*` or non-Gemini slugs fail `set_config_option`
+   with `-32602`).
+6. **Terms and data handling conditions**:
+   - **Paid vs. Unpaid Services**: under the Gemini API Additional Terms, free-tier
+     (`Unpaid Services`) prompts and responses may be reviewed by humans and used
+     to improve Google products. Use a **Paid Services** key (Cloud Project
+     with an active Cloud Billing account) for sensitive, confidential, or
+     personal data.
+   - **EEA / Switzerland / United Kingdom**: API clients made available to users
+     in the European Economic Area, Switzerland, or the United Kingdom may use
+     **Paid Services only**.
+   - **Permitted harness / approvals**: Antigravity allows unmodified harness
+     execution over ACP with a Gemini API key; permission prompts remain governed
+     by `agy`'s native mode (`kaoiro` does not override native confirmation
+     behavior, see [Antigravity tools and permissions](../reference/engines/antigravity-tools-permissions.md)).
+
 ### Antigravity presence check and version reporting
 
 When the `antigravity` capability is selected during `kaoiro-runner-setup.sh`
