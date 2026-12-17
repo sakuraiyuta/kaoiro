@@ -83,7 +83,8 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   # Digest pages (issue 1725) go out after the ordinary losses of the tick, to
   # at most @digest_recipients_per_tick recipients that get a page. A recipient
   # without a page (not resynced yet) takes no slot and keeps waiting.
-  defp deliver_digests(recipients) do
+  @doc false
+  def deliver_digests(recipients) do
     recipients
     |> Enum.filter(&AgentStates.connected?/1)
     |> Enum.reduce_while(0, fn

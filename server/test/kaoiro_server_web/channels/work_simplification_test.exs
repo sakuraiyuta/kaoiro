@@ -211,22 +211,21 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
     for id <- [a, b], do: peer(id, %{"delivery_generation" => "next-" <> id})
     KaoiroServerWeb.DeliveryLossDispatcher.flush()
 
+    # The lost live notice reaches a as one digest page (issue 1725). The page
+    # names the live conversation and no other, and it is the only seq issued
+    # for a after the restore.
     assert_receive %Phoenix.Socket.Broadcast{
                      topic: ^topic,
                      event: "envelope",
-                     payload: %{
-                       "payload" => %{
-                         "conversation_id" => ^live,
-                         "to" => ^a,
-                         "error" => %{
-                           "synthetic" => true,
-                           "kind" => "disconnected",
-                           "code" => "delivery_lost"
-                         }
-                       }
-                     }
+                     payload: %{"payload" => %{"loss_id" => _, "body" => body}}
                    },
                    TestTimeouts.out_of_band()
+
+    assert body =~ live
+    assert body =~ "disconnected"
+    refute body =~ quiet
+    refute body =~ final
+    assert body |> String.split("\n") |> Enum.count(&String.starts_with?(&1, "- peer ")) == 1
 
     assert DeliveryStates.get(a).issued_seq == before + 2
   end

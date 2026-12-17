@@ -300,4 +300,49 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcherTest do
       refute body =~ "could not be read"
     end
   end
+
+  describe "digest pages per tick (issue 1725)" do
+    test "a tick sends at most four recipients a digest page; the rest wait for the next tick" do
+      ids = for n <- 1..5, do: "digest-cap-#{n}-#{System.unique_integer([:positive])}"
+
+      for id <- ids do
+        on_exit(fn -> DeliveryStates.delete(id) end)
+        _socket = join_wrapper(id)
+        {_, _} = DeliveryStates.bind_resync(id, "old", self())
+
+        assert is_integer(
+                 DeliveryStates.issue_synthetic(id, %{
+                   synthetic: true,
+                   kind: "disconnected",
+                   subject: "peer-" <> id,
+                   conversation_id: "cid-" <> id
+                 })
+               )
+      end
+
+      for id <- ids do
+        {_, _} = DeliveryStates.bind_resync(id, "new", self())
+        @endpoint.subscribe("wrapper:" <> id)
+      end
+
+      # Suspend the periodic tick so only the direct calls below deliver.
+      pid = Process.whereis(DeliveryLossDispatcher)
+      :ok = :sys.suspend(pid)
+
+      try do
+        assert 4 = DeliveryLossDispatcher.deliver_digests(ids)
+
+        for id <- Enum.take(ids, 4),
+            do: assert_recovery_broadcast(id, TestTimeouts.out_of_band())
+
+        last_topic = "wrapper:" <> List.last(ids)
+        refute_receive %Phoenix.Socket.Broadcast{topic: ^last_topic}, 0
+
+        assert 1 = DeliveryLossDispatcher.deliver_digests(ids)
+        assert_recovery_broadcast(List.last(ids), TestTimeouts.out_of_band())
+      after
+        :ok = :sys.resume(pid)
+      end
+    end
+  end
 end
