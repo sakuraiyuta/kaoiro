@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -656,6 +657,167 @@ class LauncherTests(unittest.TestCase):
         self.assertIn(OLD_REF.encode(), output)
         self.assertIn(["image", "rm", "--no-prune", OLD_REF], self.calls())
         self.assertTrue(self.workspace.exists())
+
+
+USAGE_EN = "Usage: sh kaoiro-trial [setup|stop|remove]"
+USAGE_JA = "使い方: sh kaoiro-trial [setup|stop|remove]"
+# The only catalog keys used as printf formats.
+FORMAT_KEYS = {
+    "lock_persist", "lock_reclaim", "shared_folder_prompt", "version_change",
+}
+
+
+def catalog(language):
+    """Return the launcher's catalog for one language as {key: value}."""
+    source = SOURCE.read_text()
+    body = re.search(rf"^msg_{language}\(\) {{\n(.*?)^}}\n", source,
+                     re.M | re.S)
+    keys = re.findall(r"^    ([a-z0-9_]+)\)", body[1], re.M)
+    script = body[0] + 'for key; do msg_%s "$key"; printf "\\0"; done' % (
+        language)
+    values = subprocess.run(
+        ["sh", "-c", script, "catalog", *keys], capture_output=True,
+        check=True, env={"LC_ALL": "C"}).stdout.decode().split("\0")[:-1]
+    return dict(zip(keys, values, strict=True))
+
+
+def called_keys(pattern):
+    lines = [line for line in SOURCE.read_text().splitlines()
+             if not line.lstrip().startswith("#")]
+    return set(re.findall(pattern, "\n".join(lines)))
+
+
+class LanguageTests(unittest.TestCase):
+    """The launcher's language follows KAOIRO_LANG, then the POSIX locale."""
+
+    setUp = LauncherTests.setUp
+    calls = LauncherTests.calls
+    run_launcher = LauncherTests.run_launcher
+    terminal_launcher = LauncherTests.terminal_launcher
+
+    def usage(self, **variables):
+        self.env = {key: value for key, value in self.env.items()
+                    if key not in {"LANG", "LC_ALL", "LC_MESSAGES",
+                                   "KAOIRO_LANG"}} | variables
+        run = self.run_launcher("", "extra", "arguments")
+        self.assertEqual(run.returncode, 64, run)
+        return run.stderr.strip()
+
+    def test_japanese_locales(self):
+        for variables in (
+            {"LANG": "ja_JP.UTF-8"}, {"LANG": "ja_JP.utf8"},
+            {"LANG": "ja_JP.eucJP"}, {"LC_ALL": "ja_JP.UTF-8", "LANG": "C"},
+            {"LC_MESSAGES": "ja_JP.UTF-8"},
+            {"LANG": "C", "KAOIRO_LANG": "ja"},
+        ):
+            with self.subTest(**variables):
+                self.assertEqual(self.usage(**variables), USAGE_JA)
+
+    def test_other_locales(self):
+        # Without any variable this also proves set -u does not stop it.
+        for variables in (
+            {}, {"LANG": "C"}, {"LANG": "C.UTF-8"}, {"LANG": "en_US.UTF-8"},
+            {"LC_ALL": "C", "LANG": "ja_JP.UTF-8"},
+            {"LC_MESSAGES": "", "LANG": "en_US.UTF-8", "LC_ALL": ""},
+            {"LANG": "ja_JP.UTF-8", "KAOIRO_LANG": "en"},
+        ):
+            with self.subTest(**variables):
+                self.assertEqual(self.usage(**variables), USAGE_EN)
+
+    def test_docker_failure_in_japanese(self):
+        self.env["LANG"] = "ja_JP.UTF-8"
+        run = self.run_launcher("offline")
+        self.assertEqual(run.returncode, 69, run)
+        self.assertEqual(run.stderr.strip(), catalog("ja")["docker_unreachable"])
+
+    def test_wizard_receives_the_language(self):
+        for variables, expected in (({}, "en"), ({"LANG": "ja_JP.UTF-8"}, "ja")):
+            with self.subTest(expected=expected):
+                (self.root / "calls").unlink(missing_ok=True)
+                self.env = {key: value for key, value in self.env.items()
+                            if key != "LANG"} | variables
+                status, output = self.terminal_launcher("first")
+                self.assertEqual(status, 0, output)
+                wizard = [row for row in self.calls() if row[-1] == "wizard"]
+                self.assertEqual(len(wizard), 1)
+                self.assertIn(f"KAOIRO_LANG={expected}", wizard[0])
+
+    def test_missing_japanese_message_falls_back_to_english(self):
+        source = self.entry.read_text()
+        line = "    usage) printf '%s' '" + USAGE_JA + "' ;;\n"
+        self.assertEqual(source.count(line), 1)
+        self.entry.write_text(source.replace(line, ""))
+        self.assertEqual(self.usage(LANG="ja_JP.UTF-8"), USAGE_EN)
+
+    def test_values_are_not_formats(self):
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                self.env["LANG"] = f"{language}_JP.UTF-8"
+                # The saved folder's name is a printf argument, never a format.
+                folder = self.root / "w%d\\n%s"
+                folder.mkdir(exist_ok=True)
+                (self.state / "workspace").write_text(str(folder) + "\n")
+                (self.root / "calls").unlink(missing_ok=True)
+                status, output = self.terminal_launcher(
+                    "first", "setup", answers=b"\n")
+                self.assertEqual(status, 0, output)
+                prompt = catalog(language)["shared_folder_prompt"]
+                self.assertIn((prompt % str(folder)).encode(), output)
+                # So is the lock path, under a home with the same characters.
+                home = self.root / "h%d\\n%s"
+                (home / ".kaoiro-trial").mkdir(parents=True, exist_ok=True)
+                lock = home / ".kaoiro-trial/lock"
+                if not lock.is_symlink():
+                    lock.symlink_to("99999999")
+                (home / ".kaoiro-trial/lock.reclaim").mkdir(exist_ok=True)
+                run = subprocess.run(
+                    ["/bin/sh", str(self.entry)], env=self.env | {
+                        "HOME": str(home)}, text=True, capture_output=True,
+                    timeout=12, cwd=self.root)
+                self.assertEqual(run.returncode, 75, run)
+                reclaim = catalog(language)["lock_reclaim"]
+                self.assertIn(reclaim % f"{lock}.reclaim", run.stderr)
+
+    def test_only_exact_answers_confirm(self):
+        (self.state / "workspace").unlink()
+        (self.workspace / "notes").touch()
+        self.env["LANG"] = "ja_JP.UTF-8"
+        for answer in ("はい", "ｙ"):
+            with self.subTest(answer=answer):
+                status, output = self.terminal_launcher(
+                    "", answers=b"~/workspace\n" + answer.encode() + b"\n",
+                    readonly_stdin=True)
+                self.assertEqual(status, 78, output)
+                self.assertIn(catalog("ja")["folder_confirm"].encode(), output)
+                self.assertFalse((self.state / "workspace").exists())
+
+
+class CatalogTests(unittest.TestCase):
+    def test_every_key_used_exists_in_english(self):
+        english = catalog("en")
+        used = called_keys(r"\bmsgf? ([a-z0-9_]+)")
+        self.assertTrue(used)
+        self.assertEqual(used - english.keys(), set())
+
+    def test_formats_are_the_listed_keys(self):
+        self.assertEqual(called_keys(r"\bmsgf ([a-z0-9_]+)"), FORMAT_KEYS)
+
+    def test_japanese_covers_english(self):
+        self.assertEqual(catalog("en").keys() - catalog("ja").keys(), set())
+
+    def test_values(self):
+        for language in ("en", "ja"):
+            for key, value in catalog(language).items():
+                with self.subTest(language=language, key=key):
+                    self.assertTrue(value)
+                    self.assertNotIn("\\", value)
+                    if key in FORMAT_KEYS:
+                        self.assertEqual(
+                            set(re.findall(r"%.", value)) - {"%s", "%%"},
+                            set())
+                        self.assertEqual(
+                            value.count("%s"),
+                            catalog("en")[key].count("%s"))
 
 
 if __name__ == "__main__":

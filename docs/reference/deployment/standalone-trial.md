@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -88,6 +88,13 @@ The runner uses `ws://server:4000/runner`.
 Run it after `provision` with the runner stopped. It asks for consent to
 both risks, lets you choose engines, downloads them and opens each official
 CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
+
+The wizard shows its text in Japanese when `KAOIRO_LANG` starts with `ja`
+and in English otherwise; it does not read the container's locale. The
+launcher chooses the value from the user's locale and passes it to the
+wizard's run only ([language](../../operations/standalone-trial.md#language)).
+A message missing from the Japanese catalog is shown in English. The
+diagnostics on stderr stay English.
 
 After `Use Codex?` it shows the terms of running Codex without its command
 sandbox ([ADR-0085](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox))

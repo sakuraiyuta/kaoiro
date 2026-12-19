@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -141,6 +141,33 @@ sh ./kaoiro-trial
 
 Press Ctrl-C to stop setup. The next start asks the questions again and keeps
 a finished sign-in.
+
+## Language
+
+The launcher and the setup wizard show their own text in English or
+Japanese. The first of these that is set decides:
+
+1. `KAOIRO_LANG`: a value that starts with `ja` selects Japanese, any other
+   value English.
+2. `LC_ALL`, then `LC_MESSAGES`, then `LANG`: the first one that is not
+   empty selects Japanese if it starts with `ja`, for example `ja_JP.UTF-8`,
+   and English otherwise. `LANGUAGE` is not read.
+3. Without any of them, English.
+
+To choose the language yourself, set `KAOIRO_LANG` for one run:
+
+```sh
+KAOIRO_LANG=ja sh ./kaoiro-trial
+KAOIRO_LANG=en sh ./kaoiro-trial
+```
+
+Japanese text is printed in UTF-8. If it looks garbled, your terminal uses
+another encoding; run with `KAOIRO_LANG=en`. Until the operator approves
+their Japanese wording, the risk and Codex consents stay in English. Your
+answers are the same in both languages: `y`, `n` or Enter, and `remove`.
+Output from Docker, from the engines' own sign-in programs and lines that
+start with `standalone-runner:` stay in English. This guide is in English
+only. The dashboard follows your browser's language.
 
 ## First exchange between two agents
 

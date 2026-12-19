@@ -1,0 +1,20 @@
+1 of 2: Agents share everything in this trial
+
+All agents run as the same user and can run commands.
+Any agent can read and change:
+  - the files in your shared folder, on this computer
+  - the sign-ins, keys, settings and conversations of every agent
+  - kaoiro's own runner files, including its access token
+  - the programs that other agents run
+
+Settings in the shared folder can start commands as soon as an agent opens
+it, without asking you. After one bad change, do not rely on later approval
+requests to protect you.
+
+A change made by an agent today can also affect a sign-in or key that you
+add later. For a clean start, remove this trial and set up a new one with
+an empty folder.
+
+More about these risks: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
+
+Do you accept this? [y/N]
