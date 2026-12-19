@@ -709,6 +709,8 @@ class LanguageTests(unittest.TestCase):
             {"LANG": "ja_JP.eucJP"}, {"LC_ALL": "ja_JP.UTF-8", "LANG": "C"},
             {"LC_MESSAGES": "ja_JP.UTF-8"},
             {"LANG": "C", "KAOIRO_LANG": "ja"},
+            # An empty KAOIRO_LANG is skipped, as the user guide says.
+            {"KAOIRO_LANG": "", "LANG": "ja_JP.UTF-8"},
         ):
             with self.subTest(**variables):
                 self.assertEqual(self.usage(**variables), USAGE_JA)
