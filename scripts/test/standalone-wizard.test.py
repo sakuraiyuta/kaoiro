@@ -1,5 +1,6 @@
 import codecs
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -98,6 +99,7 @@ class WizardTest(unittest.TestCase):
         self.env = {**os.environ, "TMPDIR": temp.name, "TERM": "xterm",
                     "KAOIRO_TRIAL_STATE": temp.name,
                     "KAOIRO_TRIAL_ROOT": temp.name}
+        self.env.pop("KAOIRO_LANG", None)
         self.assertEqual(self.command("provision", PAIR), 0)
 
     def command(self, name, text=""):
@@ -116,11 +118,15 @@ class WizardTest(unittest.TestCase):
         return self.calls.read_text().splitlines() if self.calls.exists() \
             else []
 
-    def wizard(self, *steps):
-        """Answer the expected prompts. Return the status and the screen."""
+    def wizard(self, *steps, env=None):
+        """Answer the expected prompts. Return the status and the screen.
+
+        self.prompts lists where each answered prompt ends on the screen.
+        """
+        self.prompts = []
         pid, terminal = pty.fork()
         if pid == 0:
-            os.execve(ENTRY, [str(ENTRY), "wizard"], self.env)
+            os.execve(ENTRY, [str(ENTRY), "wizard"], env or self.env)
         status = None
         # A read can end inside a multi-byte character.
         decoder = codecs.getincrementaldecoder("utf-8")()
@@ -148,6 +154,7 @@ class WizardTest(unittest.TestCase):
                 prompt = PROMPT.search(screen, start)
                 if prompt:
                     start = prompt.end()
+                    self.prompts.append(start)
                     self.assertTrue(pending, "extra prompt:\n" + screen)
                     question, answer = pending.pop(0)
                     self.assertEqual(prompt[1], question)
@@ -335,6 +342,124 @@ class WizardTest(unittest.TestCase):
         self.assertEqual(self.command("wizard", "y\ny\n"), 1)
         self.assertEqual(self.command("check"), 0)
         self.assertEqual(self.called(), [])
+
+
+CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
+# The operator approved these bytes: the consent screen from its header to
+# the hint, with one final newline. en-codex.txt is the Q372 approval file.
+APPROVED = {
+    "en-consent-1.txt":
+        "35ca50885fac952658bf746efb7a5739811b67ed24e75199e42c71248ee10ee6",
+    "en-consent-2.txt":
+        "2c95abf06856b0f86ebdc9adfabd07634cc14e632f880c9e6fd1e823a8cfe4f4",
+    "en-codex.txt":
+        "516f68d06941570dac40fe0ba2a10c8290fccd3ec1c142c810bd8430b924dda5",
+}
+# Japanese consents await approval, so both languages show the English ones.
+SCREENS = {
+    "en": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt"),
+    "ja": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt"),
+}
+
+
+def message(language, key, *args):
+    """Read one wizard message from the catalogs the wizard itself uses."""
+    script = (
+        "const { tables, translator } = await import(process.argv[1]);"
+        "const [language, key, ...args] = process.argv.slice(2);"
+        "process.stdout.write(translator(tables[language])(key, "
+        "...args.map(a => /^[0-9]+$/.test(a) ? Number(a) : a)));")
+    return subprocess.run(
+        ["node", "--input-type=module", "-e", script,
+         (RUNNER / "i18n.mjs").as_uri(), language, key, *map(str, args)],
+        capture_output=True, text=True, check=True).stdout
+
+
+class LanguageTest(unittest.TestCase):
+    """The wizard follows KAOIRO_LANG only and keeps the approved texts."""
+
+    setUp = WizardTest.setUp
+    command = WizardTest.command
+    finished = WizardTest.finished
+    wizard = WizardTest.wizard
+
+    def language_env(self, language):
+        return self.env | {"KAOIRO_LANG": language}
+
+    def consent_regions(self, language, screen):
+        """Cut each consent screen and normalize it.
+
+        A region runs from the end of the previous output (the intro, or the
+        echo of the previous answer) to the end of the question's hint. The
+        terminal's carriage returns and CSI sequences are dropped, so a
+        change that only adds those is not caught; every printed character
+        is.
+        """
+        intro = message(language, "intro", 2) + "\n"
+        self.assertEqual(screen.count(intro), 1, screen)
+        starts = [screen.index(intro) + len(intro)]
+        for previous in (0, 3):
+            starts.append(screen.index("\n", self.prompts[previous]) + 1)
+        regions = []
+        for start, end in zip(starts, (self.prompts[0], self.prompts[1],
+                                       self.prompts[4])):
+            region = screen[start:end]
+            self.assertTrue(region.startswith("\n") and
+                            not region.startswith("\n\n"), repr(region))
+            self.assertTrue(region.endswith("] ") and
+                            not region.endswith("]  "), repr(region))
+            regions.append(region[1:-1])
+        return regions
+
+    def steps(self, language):
+        ask = {name: message(language, key, *args) for name, key, *args in (
+            ("engine", "useEngine", "Claude Code"),
+            ("codex", "useEngine", "Codex"),
+            ("keep", "useSignIn"), ("terms", "manualQuestion"))}
+        # The consent questions are English until their approval.
+        return [(ACCEPT, "y\r"), (ACCEPT, "y\r"), (ask["engine"], "\r"),
+                (ask["codex"], "\r"), (CODEX_TERMS, "n\r"),
+                (ask["keep"], "\r"), (ask["terms"], "y\r")]
+
+    def test_consent_screens_match_the_approved_bytes(self):
+        for name, digest in APPROVED.items():
+            data = (CONSENTS / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
+        for language, names in SCREENS.items():
+            with self.subTest(language=language):
+                self.finished()
+                status, screen = self.wizard(
+                    *self.steps(language), env=self.language_env(language))
+                self.assertEqual(status, 0, screen)
+                for region, name in zip(
+                        self.consent_regions(language, screen), names):
+                    expected = (CONSENTS / name).read_text()
+                    self.assertTrue(expected.endswith("\n"))
+                    self.assertEqual(region, expected[:-1], name)
+
+    def test_japanese_screen(self):
+        self.finished()
+        status, screen = self.wizard(
+            *self.steps("ja"), env=self.language_env("ja"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(message("ja", "intro", 2), screen)
+        self.assertIn(message("ja", "complete", "Claude Code"), screen)
+        self.assertRegex(screen, "Grok +" + message("ja", "engineUnavailable"))
+
+    def test_the_container_locale_is_not_read(self):
+        status, screen = self.wizard(
+            (ACCEPT, "n\r"), env=self.env | {"LANG": "ja_JP.UTF-8",
+                                             "LC_ALL": "ja_JP.UTF-8"})
+        self.assertEqual(status, 78, screen)
+        self.assertIn(message("en", "intro", 2), screen)
+
+    def test_only_listed_answers_are_accepted(self):
+        status, screen = self.wizard(
+            (ACCEPT, "はい\r"), (ACCEPT, "ｙ\r"), (ACCEPT, "n\r"),
+            env=self.language_env("ja"))
+        self.assertEqual(status, 78, screen)
+        self.assertEqual(len(self.prompts), 3)
+        self.assertEqual(self.command("check"), 78)
 
 
 if __name__ == "__main__":

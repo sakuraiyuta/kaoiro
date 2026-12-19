@@ -568,3 +568,70 @@ test("open the Codex CLI of the one downloaded package", linux, t => {
   cache(root, "codex-linux-x64@0.177.3", path);
   assert.match(run(codex, "", 78), /engine-cache/);
 });
+
+const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
+const enSource = new URL("../../standalone/runner/messages/en.mjs",
+  import.meta.url);
+// The Japanese consent texts await the operator's approval. Remove a name
+// only together with the Japanese screen comparison in the wizard test.
+const pendingApproval = [
+  "consentHeader", "consentSharedTitle", "consentSharedText",
+  "consentNetworkTitle", "consentNetworkText", "consentQuestion",
+  "codexTerms", "codexQuestion",
+];
+
+test("the wizard's language follows KAOIRO_LANG only", async () => {
+  const { resolveLang } = await import(i18n);
+  for (const [value, expected] of [
+    [undefined, "en"], ["", "en"], ["en", "en"], ["fr", "en"],
+    ["ja", "ja"], ["ja_JP.UTF-8", "ja"],
+  ]) {
+    const variables = value === undefined ? {} : { KAOIRO_LANG: value };
+    assert.equal(resolveLang({ ...variables, LANG: "ja_JP.UTF-8" }),
+      expected, String(value));
+  }
+});
+
+test("a missing Japanese message falls back to English", async () => {
+  const { tables, translator } = await import(i18n);
+  const { useSignIn: _, ...partial } = tables.ja;
+  assert.equal(translator(partial)("useSignIn"), tables.en.useSignIn);
+  assert.equal(translator(tables.ja)("useSignIn"), tables.ja.useSignIn);
+  assert.throws(() => translator(tables.ja)("noSuchMessage"),
+    /missing message: noSuchMessage/);
+});
+
+test("unapproved Japanese consents are not in the catalog", async () => {
+  const { tables } = await import(i18n);
+  assert.equal(new Set(pendingApproval).size, 8);
+  for (const key of pendingApproval) {
+    assert.ok(Object.hasOwn(tables.en, key), key);
+    assert.ok(!Object.hasOwn(tables.ja, key), key);
+  }
+  const missing = Object.keys(tables.en)
+    .filter(key => !Object.hasOwn(tables.ja, key));
+  assert.deepEqual(missing.sort(), [...pendingApproval].sort());
+});
+
+test("catalog values are non-empty and free of backslashes", async () => {
+  const { tables } = await import(i18n);
+  for (const [language, table] of Object.entries(tables)) {
+    for (const [key, value] of Object.entries(table)) {
+      const text = typeof value === "function"
+        ? value(...Array.from({ length: value.length }, (_, i) => `x${i}`))
+        : value;
+      assert.equal(typeof text, "string", `${language}.${key}`);
+      assert.ok(text.length > 0, `${language}.${key}`);
+      assert.ok(!text.includes("\\"), `${language}.${key}`);
+    }
+  }
+});
+
+test("the wizard shows the runtime filter's own unavailable text", () => {
+  // An equal literal would pass a string comparison, so read the binding.
+  const source = readFileSync(enSource, "utf8");
+  assert.match(source,
+    /^import \{ unavailable \} from "\.\.\/engines\.mjs";$/m);
+  assert.match(source, /^ {2}engineUnavailable: unavailable,$/m);
+  assert.ok(!source.includes("not supported in this version"));
+});

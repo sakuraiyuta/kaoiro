@@ -1,5 +1,5 @@
 // The wizard and the runtime filter both read this list.
-const unavailable = "not supported in this version of the trial";
+export const unavailable = "not supported in this version of the trial";
 
 export const engines = [
   { id: "claude-code", name: "Claude Code", methods: ["manual"],
