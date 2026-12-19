@@ -163,7 +163,8 @@ KAOIRO_LANG=en sh ./kaoiro-trial
 
 Japanese text is printed in UTF-8. If it looks garbled, your terminal uses
 another encoding; run with `KAOIRO_LANG=en`. Until the operator approves
-their Japanese wording, the risk and Codex consents stay in English. Your
+their Japanese wording, the risk and Codex consents and the Claude Code
+terms stay in English. Your
 answers are the same in both languages: `y`, `n` or Enter, and `remove`.
 Output from Docker, from the engines' own sign-in programs and lines that
 start with `standalone-runner:` stay in English. This guide is in English

@@ -1,0 +1,7 @@
+You manage Claude Code yourself
+
+kaoiro does not check which account is used, who pays or where requests go.
+A key or address in the Claude settings inside your shared folder can
+override this sign-in. Check those settings first if the folder is not new.
+
+Use Claude Code on these terms? [y/N]

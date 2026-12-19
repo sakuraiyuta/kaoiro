@@ -577,7 +577,7 @@ const enSource = new URL("../../standalone/runner/messages/en.mjs",
 const pendingApproval = [
   "consentHeader", "consentSharedTitle", "consentSharedText",
   "consentNetworkTitle", "consentNetworkText", "consentQuestion",
-  "codexTerms", "codexQuestion",
+  "codexTerms", "codexQuestion", "manualTerms", "manualQuestion",
 ];
 
 test("the wizard's language follows KAOIRO_LANG only", async () => {
@@ -603,7 +603,7 @@ test("a missing Japanese message falls back to English", async () => {
 
 test("unapproved Japanese consents are not in the catalog", async () => {
   const { tables } = await import(i18n);
-  assert.equal(new Set(pendingApproval).size, 8);
+  assert.equal(new Set(pendingApproval).size, 10);
   for (const key of pendingApproval) {
     assert.ok(Object.hasOwn(tables.en, key), key);
     assert.ok(!Object.hasOwn(tables.ja, key), key);

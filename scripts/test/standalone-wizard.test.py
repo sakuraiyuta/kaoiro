@@ -347,6 +347,7 @@ class WizardTest(unittest.TestCase):
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The operator approved these bytes: the consent screen from its header to
 # the hint, with one final newline. en-codex.txt is the Q372 approval file.
+# en-manual.txt holds the Claude Code billing terms and their question.
 APPROVED = {
     "en-consent-1.txt":
         "35ca50885fac952658bf746efb7a5739811b67ed24e75199e42c71248ee10ee6",
@@ -354,11 +355,15 @@ APPROVED = {
         "2c95abf06856b0f86ebdc9adfabd07634cc14e632f880c9e6fd1e823a8cfe4f4",
     "en-codex.txt":
         "516f68d06941570dac40fe0ba2a10c8290fccd3ec1c142c810bd8430b924dda5",
+    "en-manual.txt":
+        "be5c9bad55fdea716991d5901be58975ae08cee32f2872e854d02b7c00276a49",
 }
 # Japanese consents await approval, so both languages show the English ones.
 SCREENS = {
-    "en": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt"),
-    "ja": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt"),
+    "en": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt",
+           "en-manual.txt"),
+    "ja": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt",
+           "en-manual.txt"),
 }
 
 
@@ -398,11 +403,11 @@ class LanguageTest(unittest.TestCase):
         intro = message(language, "intro", 2) + "\n"
         self.assertEqual(screen.count(intro), 1, screen)
         starts = [screen.index(intro) + len(intro)]
-        for previous in (0, 3):
+        for previous in (0, 3, 5):
             starts.append(screen.index("\n", self.prompts[previous]) + 1)
         regions = []
         for start, end in zip(starts, (self.prompts[0], self.prompts[1],
-                                       self.prompts[4])):
+                                       self.prompts[4], self.prompts[6])):
             region = screen[start:end]
             self.assertTrue(region.startswith("\n") and
                             not region.startswith("\n\n"), repr(region))
@@ -416,7 +421,7 @@ class LanguageTest(unittest.TestCase):
             ("engine", "useEngine", "Claude Code"),
             ("codex", "useEngine", "Codex"),
             ("keep", "useSignIn"), ("terms", "manualQuestion"))}
-        # The consent questions are English until their approval.
+        # The consent and billing questions are English until approval.
         return [(ACCEPT, "y\r"), (ACCEPT, "y\r"), (ask["engine"], "\r"),
                 (ask["codex"], "\r"), (CODEX_TERMS, "n\r"),
                 (ask["keep"], "\r"), (ask["terms"], "y\r")]

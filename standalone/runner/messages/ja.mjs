@@ -1,8 +1,9 @@
 // Japanese setup wizard text. A key missing here falls back to English.
 //
-// The consent header, texts and questions are not here yet: their Japanese
-// wording needs the operator's approval first, and until then the wizard
-// shows the approved English ones. The wizard test fails if any of them
+// The consent header, texts and questions, and the Claude Code billing
+// terms with their question, are not here yet: their Japanese wording needs
+// the operator's approval first, and until then the wizard shows the
+// approved English ones. The wizard test fails if any of them
 // appears here before the Japanese screen comparison is added.
 
 export const ja = {
@@ -41,13 +42,6 @@ kaoiro は、その表示もあなたの入力も読みません。`,
 有効にします。`,
   claudeSignInHint: `ブラウザーが開かない場合は、表示されたアドレスを開いてください。
 コードが表示された場合は、ここに貼り付けてください。`,
-  manualTerms: `Claude Code はあなた自身が管理します
-
-kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ送られるかを
-確かめません。共有フォルダ内の Claude の設定にある鍵やアドレスは、
-このログインより優先されることがあります。新しいフォルダでない場合は、
-先にその設定を確かめてください。`,
-  manualQuestion: "この条件で Claude Code を使いますか?",
   manualDeclined: "同意しなかったので、setup を止めました。ログインは残ります。",
 
   complete: names => `setup が終わりました。使えるエンジン: ${names}。
