@@ -204,3 +204,11 @@ test("downloaded archive differing from its pin is not placed", t => {
   assert.match(r.stderr, /Downloaded original differs from pin/);
   assert.equal(existsSync(f.dest), false);
 });
+
+test("a configured pin does not allow an unsupported engine name", t => {
+  const f = fixture(t);
+  const r = f.run({}, ["install", "--root", f.root, "--engine", "muse"]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /usage: acquire/);
+  assert.equal(existsSync(f.dest), false);
+});
