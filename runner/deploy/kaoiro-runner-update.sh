@@ -7,7 +7,9 @@
 #
 #   --install-dir <dir>  install root (default: per-OS data dir)
 #   --service <name>     systemd user unit of the runner (default:
-#                        kaoiro-runner)
+#                        kaoiro-runner). Literal base, optional .service,
+#                        first character ASCII alphanumeric, remaining
+#                        characters ASCII alphanumeric or . _ : -
 #   --target <os-arch>   build target, only with --from-repo
 #   --keep <n>           releases to retain after a successful update
 #                        (default 3). `current` and `previous` are never
@@ -57,8 +59,9 @@
 # instance — which supervises the very runner an agent running these tests
 # lives under. Not for production use.
 #
-# Exit 78 (EX_CONFIG) marks a misconfiguration, 75 (EX_TEMPFAIL) a lock held
-# by another run.
+# Exit 64 for invalid input, 78 for misconfiguration, 70 for a failed
+# check or recovery. Exit 75 covers lock failures and post-start prune
+# failures (possibly partial cleanup). Check live state before recovery.
 set -eu
 
 prog=kaoiro-runner-update
@@ -68,13 +71,23 @@ unset CDPATH
 # switch lands, so the second half of the run would use different scripts
 # from the first. Resolving through the symlink once pins the whole run to
 # one release's tooling.
-deploy_dir=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
+script_dir=$(dirname -- "$0")
+deploy_dir=$(cd -P -- "$script_dir" && pwd -P)
 self="$deploy_dir/$(basename -- "$0")"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=kaoiro-runner-common.sh
 . "$deploy_dir/kaoiro-runner-common.sh"
 
-UPDATE_UNIT=kaoiro-runner-update
+service_base() (
+  LC_ALL=C
+  export LC_ALL
+  _base=${1%.service}
+  case $_base in
+    '' | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._:-]* | *.service)
+      kaoiro_die "--service needs a literal unit name" 64 ;;
+  esac
+  printf '%s\n' "$_base"
+)
 
 tarball=
 repo=
@@ -115,14 +128,12 @@ while [ $# -gt 0 ]; do
       ;;
     --install-dir)
       [ $# -ge 2 ] || kaoiro_die "--install-dir needs a value" 64
-      kaoiro_reject_option_like --install-dir "$2"
-      root=$2
+      root=$(kaoiro_path "install root" "$2")
       shift 2
       ;;
     --service)
       [ $# -ge 2 ] || kaoiro_die "--service needs a value" 64
-      kaoiro_reject_option_like --service "$2"
-      service=$2
+      service=$(service_base "$2")
       shift 2
       ;;
     --target)
@@ -165,8 +176,6 @@ done
   kaoiro_die "--tarball and --from-repo are mutually exclusive" 64
 [ -z "$build_target" ] || [ -n "$repo" ] ||
   kaoiro_die "--target only applies with --from-repo" 64
-# The glob, not the grep, is what rejects a multi-line value here — same
-# line-anchoring trap as kaoiro_valid_release_id; see its comment.
 case $keep in
   '' | *[!0-9]*) kaoiro_die "--keep must be a non-negative integer: $keep" 64 ;;
 esac
@@ -178,8 +187,9 @@ if [ -n "$release_tag" ]; then
       [ "$allow_dirty" = yes ]; then
     kaoiro_die "--from-release excludes other inputs and --allow-dirty" 64
   fi
-  if [ "${KAOIRO_UNAME:-$(uname -s)}" != Linux ] ||
-      [ "$(uname -m)" != x86_64 ]; then
+  platform=$(kaoiro_os) || kaoiro_die "cannot determine OS" 78
+  arch=$(uname -m) || kaoiro_die "cannot determine architecture" 78
+  if [ "$platform" != Linux ] || [ "$arch" != x86_64 ]; then
     kaoiro_die "--from-release requires Linux x64 with systemd" 64
   fi
   release_node=$(kaoiro_node)
@@ -198,10 +208,11 @@ if [ -n "$release_tag" ]; then
 fi
 
 [ -n "$root" ] || root=$(kaoiro_install_root)
+config_dir=$(kaoiro_config_dir)
 
 systemctl_bin="${KAOIRO_SYSTEMCTL:-systemctl}"
-UPDATE_UNIT="${service%.service}-update"
-
+UPDATE_UNIT="$service-update"
+service="$service.service"
 
 # ---------------------------------------------------------------- detach ---
 
@@ -230,7 +241,8 @@ if [ "$detach" = yes ]; then
   # --unit collide. Clearing it is also why --collect is NOT passed: the
   # finished unit has to stay inspectable, since its journal is the only
   # place the result of a detached run appears.
-  "$systemctl_bin" --user reset-failed "$UPDATE_UNIT.service" >/dev/null 2>&1 || true
+  "$systemctl_bin" --user reset-failed -- "$UPDATE_UNIT.service" \
+    >/dev/null 2>&1 || true
 
   # A transient unit does NOT inherit this shell's environment — it gets the
   # user manager's. Forward exactly the variables the worker needs, and
@@ -243,7 +255,7 @@ if [ "$detach" = yes ]; then
     "--description=kaoiro runner update" \
     --expand-environment=no \
     "--setenv=PATH=$PATH" \
-    "--setenv=KAOIRO_RUNNER_DIR=$(kaoiro_config_dir)" \
+    "--setenv=KAOIRO_RUNNER_DIR=$config_dir" \
     ${KAOIRO_RUNNER_CONFIG:+"--setenv=KAOIRO_RUNNER_CONFIG=$KAOIRO_RUNNER_CONFIG"} \
     ${KAOIRO_NODE:+"--setenv=KAOIRO_NODE=$KAOIRO_NODE"} \
     -- "$@"
@@ -271,6 +283,8 @@ fi
 
 # ---------------------------------------------------------------- worker ---
 
+KAOIRO_RUNNER_DIR=$config_dir
+export KAOIRO_RUNNER_DIR
 lock="$root/.lock.update"
 kaoiro_lock_acquire "$lock"
 
@@ -290,14 +304,15 @@ links_held=no
 build_dir=
 cleanup() {
   _cleanup_status=0
-  [ -z "$build_dir" ] || rm -rf "$build_dir" || _cleanup_status=1
+  [ -z "$build_dir" ] || rm -rf -- "$build_dir" || _cleanup_status=1
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
   if [ "$_cleanup_status" -eq 0 ]; then
     kaoiro_lock_release "$lock"
   fi
   return "$_cleanup_status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 70' INT TERM
 kaoiro_gc_staging "$root" ".staging.build"
 
 # The unit has to launch through `current` for a switch to mean anything. A
@@ -307,11 +322,14 @@ kaoiro_gc_staging "$root" ".staging.build"
 # costs no downtime. This reads the unit's configuration, not the running
 # process, so it catches the misconfiguration rather than proving the
 # converse.
-exec_start=$("$systemctl_bin" --user show -p ExecStart --value "$service" 2>/dev/null || true)
+inspect="inspect locally with systemctl --user cat -- $service (do not share)"
+exec_start=$("$systemctl_bin" --user show -p ExecStart --value \
+  -- "$service" 2>/dev/null) ||
+  kaoiro_die "cannot read ExecStart for $service; $inspect" 70
 case "$exec_start" in
   *"$root/current/"*) ;;
   *)
-    kaoiro_die "$service does not launch through $root/current/ — install the release profile unit first (runner/README.md). ExecStart: ${exec_start:-<unreadable>}" 78
+    kaoiro_die "$service does not launch through $root/current/; $inspect" 78
     ;;
 esac
 
@@ -334,7 +352,8 @@ fetch_release_file() {
 
 if [ -n "$release_tag" ]; then
   download_dir="$root/.staging.build.$$"
-  mkdir -m 700 "$download_dir" || kaoiro_die "cannot stage release download" 78
+  mkdir -m 700 -- "$download_dir" ||
+    kaoiro_die "cannot stage release download" 78
   build_dir=$download_dir
   archive_name="kaoiro-runner-$release_tag-linux-x64.tar.gz"
   tarball="$build_dir/$archive_name"
@@ -356,8 +375,8 @@ elif [ -n "$repo" ]; then
   # so a shared dir would leave this script guessing which of several
   # archives it just produced.
   build_dir="$root/.staging.build.$$"
-  rm -rf "$build_dir"
-  mkdir -p "$build_dir"
+  rm -rf -- "$build_dir"
+  mkdir -p -- "$build_dir"
 
   printf '%s: building a tarball from %s\n' "$prog" "$repo" >&2
   tagged_arg=
@@ -381,6 +400,7 @@ set -- "$tarball" --install-dir "$root"
 [ "$allow_dirty" = no ] || set -- "$@" --allow-dirty
 [ -z "$release_version" ] || set -- "$@" --expect-version "$release_version"
 id=$("$deploy_dir/kaoiro-runner-install.sh" "$@")
+kaoiro_valid_release_id "$id" || kaoiro_die "invalid installed release ID" 70
 printf '%s: prepared release %s\n' "$prog" "$id" >&2
 
 # The activation gate is enforced HERE, not left to the switch below. The
@@ -407,24 +427,28 @@ kaoiro_codex_state guard "$root" "$id" "$native_accept" ||
 kaoiro_preflight_build_format "$root/releases/$id" "$allow_dirty" ||
   kaoiro_die "Target build format refused before stopping the runner" 78
 printf '%s: stopping %s\n' "$prog" "$service" >&2
-"$systemctl_bin" --user stop "$service"
+"$systemctl_bin" --user stop -- "$service"
 set -- "$id" --install-dir "$root"
 [ "$allow_dirty" = no ] || set -- "$@" --allow-dirty
 [ "$native_change" = no ] || set -- "$@" --codex-native-change
 if ! "$deploy_dir/kaoiro-runner-switch.sh" "$@" >/dev/null; then
-  printf '%s: switch failed; restarting the previous release\n' "$prog" >&2
-  "$systemctl_bin" --user start "$service" || true
-  kaoiro_die "switch to $id failed; $service was restarted on the release it was already using" 70
+  if "$systemctl_bin" --user start -- "$service"; then
+    recovery="recovery start accepted for $service; check the running release"
+  else
+    recovery="recovery start failed for $service; check service state"
+  fi
+  kaoiro_die "switch to $id failed; $recovery" 70
 fi
 printf '%s: starting %s\n' "$prog" "$service" >&2
-start_failed=no
-"$systemctl_bin" --user start "$service" || start_failed=yes
-running=$(kaoiro_read_machine_identity "$root/current" "${id%-dirty}" "$allow_dirty" 2>/dev/null || true)
-if [ "$start_failed" = yes ] || ! kaoiro_identity_attests_revision "$running" "${id%-dirty}" "$allow_dirty"; then
+if ! "$systemctl_bin" --user start -- "$service" ||
+    ! running=$(kaoiro_read_machine_identity "$root/current" \
+      "${id%-dirty}" "$allow_dirty" 2>/dev/null) ||
+    ! kaoiro_identity_attests_revision "$running" \
+      "${id%-dirty}" "$allow_dirty"; then
   printf '%s: update did NOT reach a good state; roll back with:\n' "$prog" >&2
-  printf '  %s --user stop %s\n' "$systemctl_bin" "$service" >&2
+  printf '  %s --user stop -- %s\n' "$systemctl_bin" "$service" >&2
   printf '  %s --rollback%s --install-dir %s\n' "$deploy_dir/kaoiro-runner-switch.sh" "$native_flag" "$root" >&2
-  printf '  %s --user start %s\n' "$systemctl_bin" "$service" >&2
+  printf '  %s --user start -- %s\n' "$systemctl_bin" "$service" >&2
   exit 70
 fi
 
@@ -440,40 +464,91 @@ fi
 # only for this narrow window: the nested install call earlier in this
 # script has already returned by the time this runs, so there is no
 # reentrancy risk (see kaoiro-runner-install.sh's own .lock.links comment).
-# A lock that cannot be acquired here means SOME other run is touching the
-# links right now, so this run stops rather than guess at a stale snapshot
-# — the host is left running the release it just switched to, just not
-# pruned this time; a later update retries the prune.
 kaoiro_lock_acquire "$links_lock"
 links_held=yes
 
-prune_current=$(readlink "$root/current" 2>/dev/null || printf '%s' '<unreadable>')
-[ "$prune_current" = "releases/$id" ] ||
-  kaoiro_die "current is $prune_current; expected releases/$id; release pruning skipped; a later update retries; see docs/operations/runner-update-and-rollback.md#462-subsequent-updates" 75
-protected=
-for link in current previous; do
-  if [ -L "$root/$link" ]; then
-    protected="$protected $(readlink "$root/$link")"
-  fi
-done
+# Read names as bytes. Only complete ASCII IDs cross into the shell.
+# No deletion can begin until the producer exits and the plan is checked.
+prune_inventory() {
+  _node=$(kaoiro_node) || return 1
+  "$_node" - "$root" "$id" "$keep" <<'NODE'
+const fs = require("node:fs");
+const [root, expected, keep] = process.argv.slice(2);
+const valid = id => /^(?:[0-9a-f]{40}|unknown)(?:-dirty)?$/.test(id);
+function protectedId(link) {
+  let target;
+  try {
+    target = fs.readlinkSync(root + "/" + link, { encoding: "buffer" })
+      .toString("latin1");
+  } catch (error) {
+    if (link === "previous" && error.code === "ENOENT") return null;
+    throw error;
+  }
+  const id = target.slice("releases/".length);
+  if (!target.startsWith("releases/") || !valid(id)) throw Error();
+  return id;
+}
 
-seen=0
-# shellcheck disable=SC2045 # release ids are validated 40-hex[-dirty]
-# strings, so word splitting is safe here, and `ls -t` is the only portable
-# way to order by recency.
-for release in $(ls -1t "$root/releases" 2>/dev/null); do
-  kaoiro_valid_release_id "$release" || continue
-  seen=$((seen + 1))
-  case " $protected " in
-    *" releases/$release "*) continue ;;
+try {
+  const current = protectedId("current");
+  if (current !== expected) {
+    console.error("current is releases/%s; expected releases/%s",
+      current, expected);
+    throw Error();
+  }
+  const previous = protectedId("previous");
+  const releases = root + "/releases";
+  const dirs = [];
+  for (const name of fs.readdirSync(releases, { encoding: "buffer" })) {
+    const id = name.toString("latin1");
+    if (!valid(id)) continue;
+    const stat = fs.lstatSync(releases + "/" + id, { bigint: true });
+    if (stat.isDirectory()) dirs.push({ id, time: stat.mtimeNs });
+    else console.error("skipping non-directory release entry");
+  }
+  for (const pinned of [current, previous]) {
+    if (pinned && !dirs.some(d => d.id === pinned)) throw Error();
+  }
+  dirs.sort((a, b) => a.time === b.time
+    ? (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
+    : (a.time > b.time ? -1 : 1));
+  for (const { id } of dirs.slice(Number(keep))) {
+    if (id !== current && id !== previous) console.log(id);
+  }
+  console.log("END");
+} catch {
+  process.exitCode = 1;
+}
+NODE
+}
+
+prune_releases() (
+  plan=$(prune_inventory) || exit 1
+  IFS='
+'
+  set -f
+  case $plan in
+    END) exit 0 ;;
+    "$IFS"* | *"$IFS$IFS"*) exit 1 ;;
+    *"$IFS"END) plan=${plan%"$IFS"END} ;;
+    *) exit 1 ;;
   esac
-  [ "$seen" -gt "$keep" ] || continue
-  printf '%s: pruning release %s\n' "$prog" "$release" >&2
-  rm -rf "$root/releases/$release"
-done
-
-kaoiro_lock_release "$links_lock"
-links_held=no
+  for release in $plan; do
+    kaoiro_valid_release_id "$release" || exit 1
+  done
+  for release in $plan; do
+    printf '%s: pruning release %s\n' "$prog" "$release" >&2
+    rm -rf -- "$root/releases/$release" ||
+      kaoiro_die "removal failed for $release; cleanup may be partial" 75
+  done
+)
+prune_releases || {
+  prune_status=$?
+  [ "$prune_status" -eq 1 ] || exit "$prune_status"
+  reason="inventory failed; release pruning skipped; no release removed"
+  guide=docs/operations/runner-update-and-rollback.md#462-subsequent-updates
+  kaoiro_die "$reason; see $guide" 75
+}
 
 printf '%s: %s is running release %s\n' "$prog" "$service" "$id" >&2
 printf '%s\n' "$id"

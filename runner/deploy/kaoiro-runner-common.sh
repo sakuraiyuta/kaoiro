@@ -18,6 +18,24 @@ kaoiro_die() {
   exit "${2:-1}"
 }
 
+kaoiro_os() {
+  _os=${KAOIRO_UNAME:-$(uname -s)} || return 78
+  [ -n "$_os" ] || return 78
+  printf '%s\n' "$_os"
+}
+
+# Check before command substitution can discard trailing newlines.
+kaoiro_path() {
+  kaoiro_reject_option_like "$1" "$2"
+  _cr=$(printf '\r') || return 1
+  case $2 in
+    '') kaoiro_die "$1 must not be empty" 64 ;;
+    *'
+'* | *"$_cr"*) kaoiro_die "$1 must not contain a newline" 64 ;;
+  esac
+  printf '%s\n' "$2"
+}
+
 # Install root: holds releases/<id>/, plus the `current` and `previous`
 # symlinks (issue #219). Distinct from the CONFIG dir resolved by
 # kaoiro-runner-launch.sh / setup.ts's resolveConfigDir(), because a release
@@ -27,25 +45,18 @@ kaoiro_die() {
 # platform's only per-user location for both, and Apple has no XDG-style data
 # / config split. The entry names do not collide (releases/, current,
 # previous vs runner.config.json, runner.env).
-#
-# `${KAOIRO_UNAME:-$(uname -s)}` (issue #314 round-3 nit) — the same seam
-# kaoiro_config_dir below already uses, and kaoiro-runner-bootstrap.sh uses
-# for its own `os` decision, so all three read one OS opinion. A bare
-# `uname -s` here would have let a test (or a host) force one OS via
-# KAOIRO_UNAME while this function still asked the real kernel, so
-# bootstrap.sh's `os`-driven branch (systemd vs launchd) and its DEFAULT
-# install root could disagree about which OS this run is for.
 kaoiro_install_root() {
   if [ -n "${KAOIRO_RUNNER_INSTALL_DIR:-}" ]; then
-    printf '%s\n' "$KAOIRO_RUNNER_INSTALL_DIR"
-    return 0
+    kaoiro_path "install root" "$KAOIRO_RUNNER_INSTALL_DIR"
+    return $?
   fi
   [ -n "${HOME:-}" ] ||
     kaoiro_die "HOME is unset; pass --install-dir or set KAOIRO_RUNNER_INSTALL_DIR"
-  if [ "${KAOIRO_UNAME:-$(uname -s)}" = "Darwin" ]; then
-    printf '%s\n' "$HOME/Library/Application Support/kaoiro"
+  _platform=$(kaoiro_os) || return 78
+  if [ "$_platform" = Darwin ]; then
+    kaoiro_path "install root" "$HOME/Library/Application Support/kaoiro"
   else
-    printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
+    kaoiro_path "install root" "${XDG_DATA_HOME:-$HOME/.local/share}/kaoiro"
   fi
 }
 
@@ -68,14 +79,15 @@ kaoiro_install_root() {
 # branch's service logic. Do not call bare `uname -s` here again.
 kaoiro_config_dir() {
   if [ -n "${KAOIRO_RUNNER_DIR:-}" ]; then
-    printf '%s\n' "$KAOIRO_RUNNER_DIR"
-    return 0
+    kaoiro_path "config dir" "$KAOIRO_RUNNER_DIR"
+    return $?
   fi
   [ -n "${HOME:-}" ] || kaoiro_die "HOME is unset; set KAOIRO_RUNNER_DIR"
-  if [ "${KAOIRO_UNAME:-$(uname -s)}" = "Darwin" ]; then
-    printf '%s\n' "$HOME/Library/Application Support/kaoiro"
+  _platform=$(kaoiro_os) || return 78
+  if [ "$_platform" = Darwin ]; then
+    kaoiro_path "config dir" "$HOME/Library/Application Support/kaoiro"
   else
-    printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/kaoiro"
+    kaoiro_path "config dir" "${XDG_CONFIG_HOME:-$HOME/.config}/kaoiro"
   fi
 }
 
@@ -83,15 +95,17 @@ kaoiro_config_dir() {
 # scripts/build-runner-tarball.sh already uses. A SIGKILLed run leaves the
 # dir behind and the next run says so rather than silently proceeding.
 kaoiro_lock_acquire() {
-  mkdir -m 700 "$1" 2>/dev/null && return 0
-  printf '%s: another run holds %s\n' "$prog" "$1" >&2
+  mkdir -m 700 -- "$1" 2>/dev/null && return 0
+  printf '%s: cannot acquire %s (another run holds it or mkdir failed)\n' \
+    "$prog" "$1" >&2
   printf '%s: inspect that worker before removing a stale lock dir\n' "$prog" >&2
   printf '%s: see: docs/operations/runner-update-and-rollback.md#stale-operation-locks\n' "$prog" >&2
   exit 75 # EX_TEMPFAIL
 }
 
 kaoiro_lock_release() {
-  rmdir "$1" 2>/dev/null || true
+  rmdir -- "$1" 2>/dev/null ||
+    printf '%s: could not release lock %s\n' "$prog" "$1" >&2
 }
 
 # systemd user units and launchd agents start with a minimal PATH, so a
@@ -122,29 +136,9 @@ kaoiro_reject_option_like() {
 # emits from a validated build-info.json (ADR-0053) — a 40-hex SHA or the
 # literal `unknown`, optionally `-dirty`.
 #
-# THE `case` GLOB IS THE GUARD; the grep only pins the shape. grep's `^` and
-# `$` anchor to LINE boundaries and `-q` succeeds when ANY line matches, so
-# grep alone validates a MULTI-LINE value as long as one of its lines is
-# well-formed. Measured 2026-08-16 against the real script: a VERSION file
-# holding `../../pwned-marker\n<40 hex>` passed, and install wrote the
-# release tree two directories ABOVE the install root, exit 0 — an
-# arbitrary-path write driven by tarball content. `$(cat FILE)` strips only
-# TRAILING newlines, so embedded ones survive into the id, and a newline is
-# not a path separator, so it does not interrupt traversal either.
-#
-# The glob rejects every byte outside the id alphabet — which covers the
-# newline, and the `/` and `.` a traversal needs — so by the time grep runs
-# there is exactly one line for its anchors to bind to.
 kaoiro_valid_release_id() {
-  # Strip the optional suffix FIRST so the alphabet check can be exact. A
-  # single glob over the whole id would have to admit d/i/r/t/y for
-  # `-dirty`'s sake, which is most of what it is meant to exclude.
   _rid=${1%-dirty}
-  case $_rid in
-    unknown) return 0 ;;
-    '' | *[!0-9a-f]*) return 1 ;;
-  esac
-  printf '%s' "$_rid" | LC_ALL=C grep -qE '^[0-9a-f]{40}$'
+  [ "$_rid" = unknown ] || kaoiro_clean_release_id "$_rid"
 }
 
 # An id that identifies its CONTENT: a clean 40-hex SHA and nothing else.
@@ -158,15 +152,10 @@ kaoiro_valid_release_id() {
 # production activation is restricted to this domain and anything else needs
 # an explicit --allow-dirty.
 kaoiro_clean_release_id() {
-  # Same two-stage check, and for the same reason, as
-  # kaoiro_valid_release_id: the glob is what makes the value single-line,
-  # the grep only pins its shape. Not merely defence in depth — this
-  # decides whether an id may become `current`, and callers reach it by
-  # more than one route.
   case $1 in
-    '' | *[!0-9a-f]*) return 1 ;;
+    *[!0123456789abcdef]*) return 1 ;;
   esac
-  printf '%s' "$1" | LC_ALL=C grep -qE '^[0-9a-f]{40}$'
+  [ "${#1}" -eq 40 ]
 }
 
 # The updater pins this tool directory before current changes. Machine
@@ -177,32 +166,39 @@ kaoiro_preflight_build_format() (
   _format_conf_dir=$(kaoiro_config_dir) || exit 78
   _format_env_file=${KAOIRO_RUNNER_ENV:-$_format_conf_dir/runner.env}
   if [ -f "$_format_env_file" ]; then
-    sh -n "$_format_env_file" 2>/dev/null || exit 78
+    sh -n -- "$_format_env_file" 2>/dev/null || exit 78
     set -a
     # shellcheck source=/dev/null
-    . "$_format_env_file"
+    . "$_format_env_file" || exit 78
     set +a
   fi
-  "$(kaoiro_node)" "$deploy_dir/preflight-build-format.mjs" "$_format_root" \
+  _node=$(kaoiro_node) || exit 78
+  "$_node" "$deploy_dir/preflight-build-format.mjs" "$_format_root" \
     "${KAOIRO_RUNNER_CONFIG:-$_format_conf_dir/runner.config.json}" "${2:-no}"
 )
 
 kaoiro_identity_attests_revision() {
-  "$(kaoiro_node)" "$deploy_dir/attest-build-info.mjs" --json "$1" "$2" "${3:-no}"
+  _node=$(kaoiro_node) || return 1
+  "$_node" "$deploy_dir/attest-build-info.mjs" --json "$1" "$2" "${3:-no}"
 }
 
 kaoiro_read_machine_identity() {
   _identity_root=$1
   _identity_expected=$2
   _identity_allow=${3:-no}
-  _identity_json=$("$_identity_root/deploy/kaoiro-runner-launch.sh" --version --json 2>/dev/null) || _identity_json=
+  _identity_json=$("$_identity_root/deploy/kaoiro-runner-launch.sh" \
+    --version --json 2>/dev/null) || return 1
   case $_identity_json in
+    '' | *'
+'*) return 1 ;;
     \{*)
       kaoiro_identity_attests_revision "$_identity_json" "$_identity_expected" "$_identity_allow" || return 1
       printf '%s\n' "$_identity_json"
       ;;
     *)
-      "$(kaoiro_node)" "$deploy_dir/attest-build-info.mjs" --legacy-file "$_identity_root" "$_identity_expected" "$_identity_allow"
+      _node=$(kaoiro_node) || return 1
+      "$_node" "$deploy_dir/attest-build-info.mjs" --legacy-file \
+        "$_identity_root" "$_identity_expected" "$_identity_allow"
       ;;
   esac
 }
@@ -230,7 +226,7 @@ kaoiro_gc_staging() {
   for _stale in "$_root/$_prefix".*; do
     [ -e "$_stale" ] || continue
     printf '%s: removing abandoned staging dir %s\n' "$prog" "$_stale" >&2
-    rm -rf "$_stale"
+    rm -rf -- "$_stale" || return 1
   done
 }
 
@@ -266,8 +262,9 @@ kaoiro_verify_release_tree() {
   # --disable-warning silences just the "VM Modules is an experimental
   # feature" banner, which would otherwise print on every install and read
   # like the VERIFICATION is experimental.
+  _node=$(kaoiro_node) || return 78
   KAOIRO_VERIFIED_IDENTITY=$(
-    "$(kaoiro_node)" \
+    "$_node" \
       --experimental-vm-modules --disable-warning=ExperimentalWarning \
       "$deploy_dir/verify-release.mjs" \
       "$_tree" --require-manifest --hash ${2:+--expect-version "$2"}
@@ -289,9 +286,10 @@ kaoiro_verify_release_tree() {
 # Paths are passed as argv, never interpolated into the -e source, so a path
 # containing quotes or backslashes cannot alter the program.
 kaoiro_symlink_swap() {
+  _node=$(kaoiro_node) || return 78
   # shellcheck disable=SC2016 # `${link}` below is a JS template literal, and
   # keeping the program out of the shell's expansion is the whole point.
-  "$(kaoiro_node)" -e '
+  "$_node" -e '
 const fs = require("node:fs");
 const [link, target] = process.argv.slice(1);
 const tmp = `${link}.tmp.${process.pid}`;
@@ -306,6 +304,7 @@ try {
 }
 
 kaoiro_codex_state() {
-  "$(kaoiro_node)" --experimental-vm-modules --disable-warning=ExperimentalWarning \
+  _node=$(kaoiro_node) || return 78
+  "$_node" --experimental-vm-modules --disable-warning=ExperimentalWarning \
     "$deploy_dir/kaoiro-runner-codex-state.mjs" "$@"
 }

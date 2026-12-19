@@ -77,6 +77,8 @@ const UPDATE_UNIT = "kaoiro-runner-update";
 interface SystemctlStubOptions {
   /** What `systemctl show -p ExecStart --value <service>` reports. */
   execStart: string;
+  show?: { text: string; status: number };
+  resetStatus?: number;
   /** Shell fragment run when the stub is called with `stop`. */
   onStop?: string;
   /** Shell fragment run when the stub is called with `start`. */
@@ -115,8 +117,11 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
         `printf '%s :: %s\\n' "$*" "$(readlink ${JSON.stringify(join(root, "current"))} 2>/dev/null || echo none)" >> ${JSON.stringify(calls)}`,
         `case "$*" in`,
         `  *"show -p ExecStart"*)`,
-        `    printf '{ path=%s ; argv[]=%s ; ignore_errors=no }\\n' ${JSON.stringify(options.execStart)} ${JSON.stringify(options.execStart)}`,
-        `    ;;`,
+        `    printf '%s\\n' '${options.show?.text ??
+          "{ path=" + options.execStart + " ; argv[]=" + options.execStart +
+          " ; ignore_errors=no }"}'`,
+        `    exit ${options.show?.status ?? 0} ;;`,
+        `  *" reset-failed "*) exit ${options.resetStatus ?? 0} ;;`,
         `  *" stop "*)`,
         `    ${options.onStop ?? ":"}`,
         `    ;;`,
@@ -166,6 +171,173 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
   });
 
   const goodExecStart = () => `${root}/current/deploy/kaoiro-runner-launch.sh`;
+
+  it.each(["", "-a", ".a", "a*", "a?", "a[b]", "a@b", "a b", "a\n",
+    "a.service.service", "é"])("rejects nonliteral service %j", service => {
+    const log = join(dir, "queued");
+    const result = runUpdate(["--tarball", "file", "--detach",
+      "--service", service, "--service", SERVICE], {
+      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      KAOIRO_SYSTEMD_RUN: recordingSystemdRun(log),
+    });
+    expect(result.status).toBe(64);
+    expect(readCalls()).toEqual([]);
+    expect(existsSync(log)).toBe(false);
+  });
+
+  it.each(["a-1.:_2", "a-1.:_2.service"])(
+    "normalizes %s for reset, queue and the worker", service => {
+      const log = join(dir, "queued");
+      const archive = makeReleaseTarball(work, B);
+      const env = {
+        KAOIRO_SYSTEMCTL: systemctlStub({
+          execStart: goodExecStart(), resetStatus: 1,
+        }),
+        KAOIRO_SYSTEMD_RUN: recordingSystemdRun(log),
+      };
+      const command = runUpdate(["--tarball", archive,
+        "--service", service, "--detach"], env);
+      expect(command.status, command.stderr).toBe(0);
+      expect(command.stderr).toContain("ENQUEUED");
+      const argv = readFileSync(log, "utf8").trimEnd().split("\n");
+      expect(argv).toContain("--unit=a-1.:_2-update");
+      const worker = argv.slice(argv.indexOf("--") + 1);
+      expect(worker.slice(0, 5)).toEqual([updateScript, "--install-dir",
+        root, "--service", "a-1.:_2.service"]);
+      const result = runScript(updateScript, worker.slice(1), env);
+      expect(result.status, result.stderr).toBe(0);
+      expect(readCalls().map(line => line.split(" :: ")[0])).toEqual([
+        "--user reset-failed -- a-1.:_2-update.service",
+        "--user show -p ExecStart --value -- a-1.:_2.service",
+        "--user stop -- a-1.:_2.service", "--user start -- a-1.:_2.service",
+      ]);
+    },
+  );
+
+  it.each(["override", "explicit", "config", "data", "dirname", "uname",
+    "arch", "empty OS", "config OS"])("stops before reset on bad %s", kind => {
+    const log = join(dir, "queued");
+    if (kind === "dirname") writeStub("dirname",
+      `printf '%s\\n' "${join(updateScript, "..")}"; exit 9`);
+    writeStub("uname", kind === "arch" ? "echo x86_64; exit 9" :
+      kind === "empty OS" ? "exit 0" : "echo Linux; exit 9");
+    if (kind === "arch") writeStub("curl", "exit 99");
+    const args = kind === "arch" ? ["--from-release", "v2026.11.20.1"]
+      : ["--tarball", "file"];
+    if (kind === "explicit") args.push("--install-dir", "-p");
+    const result = runScript(updateScript, [...args, "--detach"], {
+      PATH: bin + ":" + process.env.PATH, HOME: dir,
+      KAOIRO_UNAME: ["uname", "empty OS", "config OS"].includes(kind)
+        ? undefined : "Linux",
+      KAOIRO_RUNNER_INSTALL_DIR: kind === "override" ? "-p"
+        : ["uname", "empty OS", "data"].includes(kind) ? undefined : root,
+      KAOIRO_RUNNER_DIR: kind === "config" ? dir + "\n" : undefined,
+      XDG_DATA_HOME: "-data",
+      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      KAOIRO_SYSTEMD_RUN: recordingSystemdRun(log),
+    });
+    if (kind === "arch") {
+      expect(result.stderr).toContain("cannot determine architecture");
+    }
+    expect(result.status).toBe(kind === "dirname" ? 9 :
+      ["uname", "empty OS", "config OS", "arch"].includes(kind) ? 78 : 64);
+    expect(readCalls()).toEqual([]);
+    expect(existsSync(log)).toBe(false);
+  });
+
+  it.each(["matching failure", "partial failure", "empty", "wrong"])(
+    "checks private show output before install: %s", kind => {
+      const status = kind.endsWith("failure") ? 9 : 0;
+      const text = kind === "empty" ? "" : (kind === "matching failure"
+        ? goodExecStart() : "/other") + " inert-unit-argument";
+      const ctl = systemctlStub({ execStart: "", show: { text, status } });
+      const control = runScript(ctl, ["--user", "show", "-p", "ExecStart"]);
+      expect(control.stdout.trim()).toBe(text);
+      expect(control.status).toBe(status);
+      rmSync(calls);
+      const result = runScript(join(root, "current/deploy",
+        "kaoiro-runner-update.sh"), ["--tarball", "unused"],
+      { KAOIRO_SYSTEMCTL: ctl, KAOIRO_RUNNER_INSTALL_DIR: root });
+      expect(result.status).toBe(status ? 70 : 78);
+      expect(result.stderr).toContain(
+        "systemctl --user cat -- " + SERVICE + ".service",
+      );
+      expect(result.stdout).not.toContain("inert-unit-argument");
+      expect(result.stderr).not.toContain("inert-unit-argument");
+      expect(result.stderr).not.toContain("installing");
+      expect(readCalls()).toHaveLength(1);
+    },
+  );
+
+  it.each(["", "a\r", "a\n", "-config"])(
+    "refuses an invalid worker path %j before cleanup", path => {
+      const stale = join(root, ".staging.build.old");
+      mkdirSync(stale);
+      const result = runUpdate(["--tarball", "file",
+        ...(path ? [] : ["--install-dir", path])], {
+        KAOIRO_RUNNER_DIR: path, KAOIRO_SYSTEMCTL: systemctlStub({
+          execStart: goodExecStart(),
+        }),
+      });
+      expect(result.status, result.stderr).toBe(64);
+      expect(readCalls()).toEqual([]);
+      expect(existsSync(stale)).toBe(true);
+    },
+  );
+
+  it.each(["update", "bootstrap"])(
+    "checks the installed ID before engine acquisition in %s", kind => {
+      const name = `kaoiro-runner-${kind}.sh`;
+      for (const file of [name, "kaoiro-runner-common.sh"]) {
+        copyFileSync(join(updateScript, "..", file), join(bin, file));
+      }
+      writeStub("kaoiro-runner-install.sh", "echo invalid");
+      writeFileSync(join(dir, "runner.env"), "");
+      const result = runScript(join(bin, name), ["--install-dir", root,
+        ...(kind === "update" ? ["--tarball"] : []), "unused"], {
+        HOME: dir, KAOIRO_RUNNER_DIR: dir, KAOIRO_UNAME: "Linux",
+        KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      });
+      expect(result.status, result.stderr).toBe(70);
+      expect(result.stderr).toContain("invalid installed release ID");
+      expect(readCalls().some(c => c.includes(" stop "))).toBe(false);
+    },
+  );
+
+  it("uses the default config directory for a detached worker", () => {
+    const log = join(dir, "argv"), home = join(dir, "a home");
+    const result = runUpdate(["--tarball", "file", "--detach"], {
+      HOME: home, KAOIRO_UNAME: undefined, KAOIRO_RUNNER_DIR: undefined,
+      XDG_CONFIG_HOME: undefined, KAOIRO_SYSTEMD_RUN: recordingSystemdRun(log),
+      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    const folder = process.platform === "darwin"
+      ? "Library/Application Support" : ".config";
+    expect(readFileSync(log, "utf8").split("\n"))
+      .toContain("--setenv=KAOIRO_RUNNER_DIR=" + join(home, folder, "kaoiro"));
+  });
+
+  it("checks the env source even inside conditional preflight", () => {
+    const envFile = join(dir, "settings");
+    // The engine installer reads first. Disable errexit on the second
+    // read so it cannot mask a missing check of the dot command itself.
+    writeFileSync(envFile, `if [ -f "${dir}/first" ]; then
+  touch "${dir}/second"
+  set +e
+  return 9
+else
+  touch "${dir}/first"
+fi\n`);
+    const result = runUpdate(["--tarball", makeReleaseTarball(work, B)], {
+      KAOIRO_RUNNER_ENV: envFile,
+      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+    });
+    expect(result.status, result.stderr).toBe(78);
+    expect(result.stderr).toContain("Target build format refused");
+    expect(existsSync(join(dir, "second"))).toBe(true);
+    expect(readCalls().filter(c => c.includes(" stop "))).toEqual([]);
+  });
 
   describe("published runner release", () => {
     const tag = "v2026.11.20.1";
@@ -697,7 +869,7 @@ await import("./cli.js");
 
       expect(
         readCalls().some((c) =>
-          c.includes(`reset-failed ${UPDATE_UNIT}.service`),
+          c.includes(`reset-failed -- ${UPDATE_UNIT}.service`),
         ),
       ).toBe(true);
     });
@@ -1006,7 +1178,7 @@ await import("./cli.js");
     expect(readCalls().filter((c) => c.includes(" stop "))).toEqual([]);
   });
 
-  it("受入条件: 切替に失敗したら旧 release で service を起動し直す", () => {
+  it.each([true, false])("reports recovery start accepted=%s", accepted => {
     // A directory where `previous` belongs makes the symlink swap's
     // rename(2) fail, which is the reachable shape of "the switch did not
     // land".
@@ -1014,17 +1186,49 @@ await import("./cli.js");
     const archive = makeReleaseTarball(work, B);
 
     const result = runUpdate(["--tarball", archive], {
-      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+      KAOIRO_SYSTEMCTL: systemctlStub({
+        execStart: goodExecStart(), onStart: accepted ? ":" : "exit 9",
+      }),
     });
 
     expect(result.status, result.stderr).toBe(70);
     expect(result.stderr).toContain("switch to");
+    expect(result.stderr).toContain(accepted
+      ? "recovery start accepted" : "recovery start failed");
+    expect(result.stderr).not.toMatch(/was restarted|pruning release/);
+    expect(readCalls().filter(c => c.includes(" start "))).toHaveLength(1);
     expect(readlinkSync(join(root, "current"))).toBe(`releases/${A}`);
     const seen = readCalls();
     expect(seen.some((c) => c.includes(" stop "))).toBe(true);
     expect(seen.some((c) => c.includes(" start "))).toBe(true);
     expect(seen.find((c) => c.includes(" start "))).toContain(`:: releases/${A}`);
   });
+
+  it.each(["start", "producer", "empty", "multiline", "object", "legacy"])(
+    "does not recover a failed identity via fallback: %s", kind => {
+      const value = kind === "object" ? "{broken" : kind === "empty" ? "" :
+        kind === "multiline" ? "one\ntwo" : kind === "producer"
+          ? JSON.stringify({ revision: B, dirty: false, built_at: "unknown" })
+          : "legacy";
+      const archive = makeReleaseTarball(work, B, {
+        cliPrelude: `if (process.argv.includes("--version")) {
+          console.log(${JSON.stringify(value)});
+          process.exit(${kind === "producer" ? 9 : 0});
+        }\n`,
+      });
+      const result = runUpdate(["--tarball", archive, "--keep", "1"], {
+        KAOIRO_SYSTEMCTL: systemctlStub({
+          execStart: goodExecStart(), onStart: kind === "start" ? "exit 9" :
+            kind === "legacy"
+              ? `echo mismatch > "${root}/current/VERSION"` : ":",
+        }),
+      });
+      expect(result.status, result.stderr).toBe(70);
+      expect(result.stderr).toContain("--rollback");
+      expect(result.stderr).not.toContain("pruning release");
+      expect(result.stdout).toBe("");
+    },
+  );
 
   it("起動後の identity が食い違えば rollback 手順を出して失敗する", () => {
     // Staged through the stub cli's --version, not through VERSION or
@@ -1121,6 +1325,179 @@ await import("./cli.js");
 
     expect(result.status).toBe(70);
     expect(result.stderr).toContain("did NOT reach a good state");
+  });
+
+  describe("prune snapshot", () => {
+    const X = "a".repeat(40), Y = "b".repeat(40), Z = "c".repeat(40);
+    const releases = () => join(root, "releases");
+    const log = () => join(dir, "removals");
+    const removals = () => readFileSync(log(), "utf8").trimEnd()
+      .split("\n").filter(Boolean);
+    const removal = (id: string) => `locked 3 -rf -- ${releases()}/${id}`;
+    const run = (onStart = ":", keep = 1, node = process.execPath) =>
+      runUpdate(["--tarball", makeReleaseTarball(work, B),
+        "--keep", String(keep)], {
+        PATH: bin + ":" + process.env.PATH, KAOIRO_NODE: node,
+        KAOIRO_SYSTEMCTL: systemctlStub({
+          execStart: goodExecStart(), onStart,
+        }),
+      });
+
+    beforeEach(() => {
+      for (const id of [X, Y, Z]) mkdirSync(join(releases(), id));
+      writeFileSync(log(), "");
+      writeStub("rm", `
+case "$*" in
+  *"${releases()}/"*)
+    held=unlocked
+    [ ! -d "${root}/.lock.links" ] || held=locked
+    echo "$held $# $*" >> "${log()}"
+    if [ -f "${dir}/fail" ] && [ "$3" = "${releases()}/${Y}" ]; then exit 9; fi
+    ;;
+esac
+exec /bin/rm "$@"`);
+    });
+
+    const stopped = (result: ReturnType<typeof runScript>) => {
+      expect(result.status, result.stderr).toBe(75);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).not.toMatch(/--rollback|is running release/);
+      expect(existsSync(join(root, ".lock.update"))).toBe(false);
+      expect(existsSync(join(root, ".lock.links"))).toBe(false);
+    };
+
+    it.each([
+      ["empty failure", "", 9], ["prefix failure", X, 9],
+      ["complete failure", X + "\nEND", 9], ["truncated", X, 0],
+      ["bad alphabet", X + "\n" + "G".repeat(40) + "\nEND", 0],
+      ["bad ID", X + "\nbad\nEND", 0], ["empty ID", X + "\n\nEND", 0],
+      ["leading empty", "\n" + X + "\nEND", 0],
+    ] as const)("checks the entire inventory: %s", (_, text, status) => {
+      const called = join(dir, "called");
+      const node = writeStub("inventory", `
+if [ "$1" = - ] && [ "$2" = "${root}" ]; then
+  touch "${called}"
+  printf '%s\\n' '${text}'
+  exit ${status}
+fi
+exec "${process.execPath}" "$@"`);
+      const result = run(":", 1, node);
+      expect(existsSync(called)).toBe(true);
+      stopped(result);
+      expect(result.stderr).toContain("no release removed");
+      expect(removals()).toEqual([]);
+      expect(readlinkSync(join(root, "current"))).toBe("releases/" + B);
+      expect(readdirSync(releases()).sort()).toEqual([A, B, X, Y, Z].sort());
+    });
+
+    it.each(["changed", "malformed", "unreadable", "dangling", "file", "link",
+      "missing current", "wrong prefix", "metadata", "listing"])(
+      "discards the snapshot on %s", kind => {
+        const target = join(root, "previous");
+        const old = join(releases(), A);
+        const hooks: Record<string, string> = {
+          malformed: `ln -sfn 'releases/${A}\n' "${target}"`,
+          unreadable: `unlink "${target}"; mkdir "${target}"`,
+          dangling: `ln -sfn releases/unknown "${target}"`,
+          file: `mv "${old}" "${dir}/saved"; touch "${old}"`,
+          link: `mv "${old}" "${dir}/saved"; ln -s "${dir}/saved" "${old}"`,
+          "wrong prefix": `ln -sfn xxxxxxxx/${A} "${target}"`,
+        };
+        const hook = hooks[kind] ?? ":";
+        // Fail only after identity has passed, at the inventory entry.
+        const node = writeStub("reader", `
+if [ "$1" = - ]; then
+  ${kind === "changed" ? `ln -sfn releases/${A} "${root}/current"` : ":"}
+  ${kind === "missing current" ? `unlink "${root}/current"` : ":"}
+  ${["listing", "metadata"].includes(kind)
+    ? `exec "${process.execPath}" -r "${dir}/fail.cjs" "$@"` : ":"}
+fi
+exec "${process.execPath}" "$@"`);
+        writeFileSync(join(dir, "fail.cjs"), `
+const fs = require("node:fs"), real = fs.lstatSync;
+if ("${kind}" === "listing") {
+  fs.readdirSync = () => { throw Error("inert-fs-error"); };
+}
+fs.lstatSync = (file, ...args) => {
+  if (file === "${releases()}/${Z}") throw Error("inert-fs-error");
+  return real(file, ...args);
+};`);
+        const result = run(hook, 1, node);
+        stopped(result);
+        expect(result.stderr).toContain("no release removed");
+        expect(result.stderr).not.toContain("inert-fs-error");
+        if (kind === "changed") {
+          expect(result.stderr).toContain(
+            `current is releases/${A}; expected releases/${B}`,
+          );
+        }
+        expect(removals()).toEqual([]);
+        for (const id of [X, Y, Z]) {
+          expect(existsSync(join(releases(), id))).toBe(true);
+        }
+      },
+    );
+
+    // Set final ranks after install, including the two protected releases.
+    const times = (ids: string[], seconds: number[]) =>
+      `"${process.execPath}" -e 'const fs=require("node:fs");
+      process.argv.slice(1).forEach((id,i) =>
+        fs.utimesSync("${releases()}/"+id, 1, [${seconds.join(",")}][i]))' ` +
+        ids.join(" ");
+
+    it("preserves filename boundaries and counts only real directories", () => {
+      const names = [`other\n${X}`, X + "\n", X + "x", X + ".bak",
+        X.toUpperCase(), "a * ?", "-a", "[abc]", "a b",
+      ].map(n => Buffer.from(n));
+      names.push(Buffer.from([0xff, 0x20, 0x61]));
+      for (const name of names) {
+        const path = Buffer.concat([Buffer.from(releases() + "/"), name]);
+        mkdirSync(path);
+        utimesSync(path, 1, 35);
+      }
+      const result = run(times([B, A, X, Y, Z], [60, 50, 40, 30, 20]), 3);
+      expect(result.status, result.stderr).toBe(0);
+      expect(removals().some(line => line.endsWith("/" + X))).toBe(false);
+      expect(removals()).toEqual([removal(Y), removal(Z)]);
+      const remaining = readdirSync(releases(), { encoding: "buffer" });
+      expect(remaining.sort(Buffer.compare)).toEqual([...names,
+        ...[A, B, X].map(n => Buffer.from(n))].sort(Buffer.compare));
+      expect(readlinkSync(join(root, "current"))).toBe("releases/" + B);
+      expect(readlinkSync(join(root, "previous"))).toBe("releases/" + A);
+    });
+
+    it("warns and skips unprotected files and symlinks", () => {
+      const file = revisionOf("file"), link = revisionOf("link");
+      writeFileSync(join(releases(), file), "keep");
+      symlinkSync(X, join(releases(), link));
+      const result = run(times([B, A, X, Y, Z], [60, 50, 40, 30, 20]), 3);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr.match(/skipping non-directory/g)).toHaveLength(2);
+      expect(removals()).toEqual([removal(Y), removal(Z)]);
+      expect(readlinkSync(join(releases(), link))).toBe(X);
+      expect(readFileSync(join(releases(), file), "utf8")).toBe("keep");
+    });
+
+    it("protects both old ranks and breaks ties by ascending ID", () => {
+      const result = run(times([B, A, X, Y, Z], [10, 20, 40, 40, 40]));
+      expect(result.status, result.stderr).toBe(0);
+      expect(removals()).toEqual([removal(Y), removal(Z)]);
+      expect(readdirSync(releases()).sort()).toEqual([A, B, X].sort());
+    });
+
+    it("stops after the second removal fails with previous absent", () => {
+      writeFileSync(join(dir, "fail"), "");
+      const result = run(`unlink "${root}/previous"; ` +
+        times([B, X, Y, Z, A], [60, 40, 30, 20, 10]));
+      stopped(result);
+      expect(removals()).toEqual([removal(X), removal(Y)]);
+      expect(result.stderr).toContain(
+        `removal failed for ${Y}; cleanup may be partial`,
+      );
+      expect(result.stderr).not.toContain("no release removed");
+      expect(readdirSync(releases()).sort()).toEqual([A, B, Y, Z].sort());
+      expect(readlinkSync(join(root, "current"))).toBe("releases/" + B);
+    });
   });
 
   it("成功時に --keep まで prune し、current と previous は残す", () => {

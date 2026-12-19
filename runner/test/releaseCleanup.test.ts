@@ -28,7 +28,7 @@ it.each([
     ${cleanup}
     rm() {
       case "$*" in
-        "-rf $build_dir") [ "${failRemoval}" != build ] || return 1 ;;
+        "-rf -- $build_dir") [ "${failRemoval}" != build ] || return 1 ;;
       esac
       command rm "$@"
     }

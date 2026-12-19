@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -42,10 +42,28 @@ Service definitions for host residency are in [`deploy/`](../../runner/deploy) (
 enable/start in order. The OS is automatically detected via `uname -s` (systemd user
 unit for Linux, launchd LaunchAgent for macOS). It is idempotent — if config already exists, it
 skips the wizard (forced with `--reconfigure`, backing up existing config before overwriting),
-and does nothing if the unit/plist content has not changed. It never restarts running services
-silently, but only prints the restart command if changes were made.
-`--dry-run` shows the plan only. The following is reference for running individual scripts manually (updates
-are out of scope; `kaoiro-runner-bootstrap.sh` is for initial installation only).
+and leaves identical service files in place. An active service with a
+changed definition gets a manual restart hint.
+A dangling `runner.config.json` or `runner.env` link also skips the wizard.
+Repair it before `--reconfigure`, which refuses an unreadable backup source.
+Use single-line install and configuration paths that do not start with
+`-`. This includes environment overrides and defaults. Bootstrap also
+rejects backslashes in the install root.
+
+`--dry-run` renders in memory even on a fresh host. It compares an existing
+destination byte for byte without placing files. A failed render or comparison
+exits 70 and leaves the service file unchanged. On a real run, setup, install
+and switch may already have completed. Inspect `current` and correct the
+problem before retrying.
+
+On development hosts, `kaoiro-runner-install.sh --allow-dirty` checks
+both protected links
+before replacing an existing dirty or unknown release. An unreadable or
+malformed link (expected `releases/<id>`) stops replacement with 70.
+A protected target is refused with 78.
+
+The individual scripts below support manual installation. Bootstrap is for
+initial installation only.
 
 > The canonical sources for **updating an already running deployment to a new version** are
 > [docs/operations/server-update-and-rollback.md](server-update-and-rollback.md)

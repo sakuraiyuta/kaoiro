@@ -16,7 +16,7 @@
 # leaves a trace; a silent overwrite does not.
 #
 # THIS SCRIPT NEVER TOUCHES A LIVE RELEASE. It writes into a staging dir and
-# into releases/<id>/ only, and does not read or move `current`. That is what
+# into releases/<id>/ only, and never moves `current`. That is what
 # makes it safe to run while the runner service is up: the running process
 # resolved its module paths through realpath at startup, so nothing it will
 # ever load lives outside the release it was started from (measured
@@ -43,7 +43,7 @@
 # so a caller can use `id=$(kaoiro-runner-install.sh ...)`.
 #
 # Exit 78 (EX_CONFIG) marks a misconfiguration, 70 (EX_SOFTWARE) a broken
-# archive, 75 (EX_TEMPFAIL) a lock held by another run.
+# archive or unreadable/malformed protected link, 75 a lock failure.
 set -eu
 
 prog=kaoiro-runner-install
@@ -211,7 +211,24 @@ if [ -e "$target" ]; then
   kaoiro_lock_acquire "$links_lock"
   links_held=yes
   for link in current previous; do
-    if [ -L "$root/$link" ] && [ "$(readlink "$root/$link")" = "releases/$id" ]; then
+    [ -L "$root/$link" ] || [ -e "$root/$link" ] || continue
+    # Keep the readlink record intact. Command substitution would silently
+    # strip trailing newlines from a malformed target.
+    record=$(mktemp "$staging/.link.XXXXXXXX") ||
+      kaoiro_die "cannot stage $link check" 70
+    readlink "$root/$link" >"$record" ||
+      kaoiro_die "cannot read $link before replacement" 70
+    IFS= read -r protected <"$record" ||
+      kaoiro_die "empty $link record before replacement" 70
+    cmp -s - "$record" <<EOF || kaoiro_die "invalid $link record" 70
+$protected
+EOF
+    linked_id=${protected#releases/}
+    if [ "$linked_id" = "$protected" ] ||
+        ! kaoiro_valid_release_id "$linked_id"; then
+      kaoiro_die "invalid $link before replacement" 70
+    fi
+    if [ "$linked_id" = "$id" ]; then
       kaoiro_die "refusing to replace release $id: $link points at it" 78
     fi
   done
