@@ -247,11 +247,12 @@ defmodule KaoiroServerWeb.ActionNeededRequestsTest do
 
       # Wrapper replies do not wait for the operator channel's broadcasts.
       # Receive each replacement in order before comparing the last bucket.
-      assert_push "action_marker_changed", %{"agent_id" => ^id}
+      assert_push "action_marker_changed",
+                  %{"agent_id" => ^id, "requests" => [@permission, @question]}
 
       disconnect(channel)
       assert items(id) == {[mark], []}
-      assert_push "action_marker_changed", %{"agent_id" => ^id}
+      assert_push "action_marker_changed", %{"agent_id" => ^id, "requests" => []}
 
       again = wrapper(id)
       send_ok(again, envelope(id, "state_change", both()))
@@ -260,6 +261,7 @@ defmodule KaoiroServerWeb.ActionNeededRequestsTest do
 
       # A client that stayed connected ends where a new join starts.
       {_other, _agents, fresh} = join_operator()
+      refute_push "action_marker_changed", _
       assert held["markers"] == fresh["agents"][id]
       assert held["requests"] == fresh["requests"][id]
     end
