@@ -66,13 +66,11 @@ whether a later runtime should refuse to start.
 
 Grok may update itself after placement. Its wrapper passes `--no-auto-update`,
 but the flag's effect could not be determined in the unauthenticated tests.
-The pin describes the files checked at acquisition and reacquisition, not the
-files in use throughout a session. If a later setup integration finds that an
-update changes checked files and failed reacquisition blocks startup, its
-recovery must be decided before wiring that integration.
+Muse may also update itself after placement. Its binary is launched directly
+without an update-suppression setting; the launcher's setting does not establish
+the direct binary's behavior. Muse's own update behavior has not been measured.
 
-Muse is acquired as a binary directly, without its launcher. Its own update
-behaviour has not been measured. The pin covers acquisition and reacquisition,
-not files used throughout a session. If later integration finds that an update
-changes checked files and failed reacquisition blocks startup, its recovery
-must be decided before that integration is wired.
+For both engines, the pin describes files checked at acquisition and
+reacquisition, not files used throughout a session. If later integration finds
+that an update changes checked files and failed reacquisition blocks startup,
+its recovery must be decided before wiring that integration.
