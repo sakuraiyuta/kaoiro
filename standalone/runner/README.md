@@ -57,8 +57,8 @@ for its exit codes and recovery. The scripts here ship with the image, not
 with the runner bundle.
 
 The standalone image includes a separate acquisition entry point for pinned
-Grok and Muse builds; setup and runtime do not call it yet. It verifies the
-published checksum or versioned manifest against the pinned values, checks
+Grok, Muse and Antigravity builds; setup and runtime do not call it yet. It
+verifies the published checksum, release digest or manifest against the pins, checks
 the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
 A mismatch refuses reuse and preserves the existing files. This does not decide
@@ -71,7 +71,16 @@ update-suppression setting to the session process environment; the usage probe
 passes `MUSE_NO_AUTO_UPDATE=1`. That launcher setting does not establish the
 direct binary's behavior. Muse's own update behavior has not been measured.
 
-For both engines, the pin describes files checked at acquisition and
+For all three engines, the pin describes files checked at acquisition and
 reacquisition, not files used throughout a session. If later integration finds
 that an update changes checked files and failed reacquisition blocks startup,
 its recovery must be decided before wiring that integration.
+
+Antigravity can update itself after placement. Its wrapper does not add
+`AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated
+180-second ACP observation with a writable installation, neither the default
+setting nor the explicit update-disable setting produced a visible replacement. A positive
+control was unavailable, so this does not establish that the setting works or
+that the CLI will not update. Reacquisition verifies the saved archive and
+compares a fresh extraction with the placed tree; a mismatch refuses reuse
+without deciding whether later integration should refuse startup.
