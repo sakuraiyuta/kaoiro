@@ -72,8 +72,9 @@ update changes checked files and failed reacquisition blocks startup, its
 recovery must be decided before wiring that integration.
 
 Antigravity can update itself after placement. Its wrapper does not add
-`AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated 180-second ACP
-observation with a writable installation, neither the default setting nor the
+`AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated
+180-second ACP observation with a writable installation, neither the default
+setting nor the
 explicit update-disable setting produced a visible replacement. A positive
 control was unavailable, so this does not establish that the setting works or
 that the CLI will not update. Reacquisition verifies the saved archive and
