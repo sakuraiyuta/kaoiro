@@ -627,6 +627,21 @@ exec /bin/rm "$@"`, { mode: 0o755 });
     },
   );
 
+  it("refuses dirty replacement with a directory at previous", () => {
+    const revision = revisionOf("previous-dir");
+    const archive = makeReleaseTarball(work, revision, { dirty: true });
+    expect(install(archive).status).toBe(0);
+    const target = join(root, "releases", revision + "-dirty");
+    const marker = join(target, "kept");
+    writeFileSync(marker, "original");
+    mkdirSync(join(root, "previous"));
+    const result = install(archive, "--allow-dirty");
+    expect(result.status, result.stderr).toBe(70);
+    expect(result.stderr).toContain("cannot read previous before replacement");
+    expect(readFileSync(marker, "utf8")).toBe("original");
+    expect(existsSync(join(root, ".lock.links"))).toBe(false);
+  });
+
   it("--allow-dirty でも current / previous が指す release は置き換えない", () => {
     const revision = revisionOf("live-force");
     const archive = makeReleaseTarball(work, revision, { dirty: true });

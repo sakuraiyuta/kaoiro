@@ -311,8 +311,7 @@ cleanup() {
   fi
   return "$_cleanup_status"
 }
-trap cleanup EXIT
-trap 'exit 70' INT TERM
+trap cleanup EXIT INT TERM
 kaoiro_gc_staging "$root" ".staging.build"
 
 # The unit has to launch through `current` for a switch to mean anything. A

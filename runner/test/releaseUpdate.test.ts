@@ -318,6 +318,31 @@ describe("kaoiro-runner-update.sh (issue #219)", () => {
       .toContain("--setenv=KAOIRO_RUNNER_DIR=" + join(home, folder, "kaoiro"));
   });
 
+  // Observe each helper before a caller can remap its failure status.
+  it.each([
+    ["kaoiro_preflight_build_format", 78],
+    ["kaoiro_verify_release_tree", 78],
+    ["kaoiro_symlink_swap", 78],
+    ["kaoiro_codex_state", 78],
+    ["kaoiro_identity_attests_revision", 1],
+    ["kaoiro_read_machine_identity", 1],
+  ] as const)("checks node lookup in %s", (helper, status) => {
+    const common = join(updateScript, "..", "kaoiro-runner-common.sh");
+    const missing = join(dir, "missing-node");
+    if (helper === "kaoiro_read_machine_identity") {
+      mkdirSync(join(root, "deploy"));
+      writeFileSync(join(root, "deploy", "kaoiro-runner-launch.sh"),
+        "#!/bin/sh\necho legacy\n", { mode: 0o755 });
+    }
+    const result = runScript("sh", ["-c", '. "$1"; "$2" "$3" "$4" no',
+      "lookup", common, helper, root, A], {
+      KAOIRO_NODE: missing, KAOIRO_RUNNER_DIR: dir,
+      KAOIRO_RUNNER_ENV: join(dir, "no-env"),
+    });
+    expect(result.status, result.stderr).toBe(status);
+    expect(result.stderr).toContain("node not found: " + missing);
+  });
+
   it("checks the env source even inside conditional preflight", () => {
     const envFile = join(dir, "settings");
     // The engine installer reads first. Disable errexit on the second
@@ -1101,6 +1126,37 @@ await import("./cli.js");
     expect(readdirSync(root).filter((e) => e.startsWith(".staging."))).toEqual(
       [],
     );
+  });
+
+  it.each(["absent", "nonempty"])(
+    "reports a failed lock release only when still present: %s", kind => {
+      const lock = join(root, ".lock.update");
+      const show = writeStub("show", kind === "absent"
+        ? `rmdir -- "${lock}"` : `touch "${lock}/held"`);
+      const result = runUpdate(["--tarball", "unused"], {
+        KAOIRO_SYSTEMCTL: show,
+      });
+      expect(result.status, result.stderr).toBe(78);
+      expect(existsSync(lock)).toBe(kind === "nonempty");
+      expect(result.stderr.includes("could not release lock " + lock))
+        .toBe(kind === "nonempty");
+    },
+  );
+
+  it("stops before show when staging cleanup fails", () => {
+    const stale = join(root, ".staging.build.old");
+    mkdirSync(stale);
+    writeStub("rm", `if [ "$3" = "${stale}" ]; then exit 9; fi\n` +
+      'exec /bin/rm "$@"');
+    const result = runUpdate(["--tarball", "unused"], {
+      PATH: bin + ":" + process.env.PATH,
+      KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }),
+    });
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("removing abandoned staging dir " + stale);
+    expect(existsSync(stale)).toBe(true);
+    expect(existsSync(join(root, ".lock.update"))).toBe(false);
+    expect(readCalls()).toEqual([]);
   });
 
   it("update は自分の staging だけを GC する", () => {

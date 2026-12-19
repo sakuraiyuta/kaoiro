@@ -104,7 +104,9 @@ kaoiro_lock_acquire() {
 }
 
 kaoiro_lock_release() {
+  # A signal trap may already have removed the lock before EXIT.
   rmdir -- "$1" 2>/dev/null ||
+    [ ! -e "$1" ] ||
     printf '%s: could not release lock %s\n' "$prog" "$1" >&2
 }
 
@@ -135,7 +137,8 @@ kaoiro_reject_option_like() {
 # domain is exactly what scripts/build-identity.mjs's formatIdentityString
 # emits from a validated build-info.json (ADR-0053) — a 40-hex SHA or the
 # literal `unknown`, optionally `-dirty`.
-#
+# Check the entire value. Line anchors in grep would accept a multiline
+# VERSION if just one line matched, leaving other bytes in the path.
 kaoiro_valid_release_id() {
   _rid=${1%-dirty}
   [ "$_rid" = unknown ] || kaoiro_clean_release_id "$_rid"
