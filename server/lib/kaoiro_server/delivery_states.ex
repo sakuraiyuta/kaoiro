@@ -27,7 +27,8 @@ defmodule KaoiroServer.DeliveryStates do
   because the retirement runs again: the wrapper resends its pending resync
   on join, a bind under another generation retires the old one, and a disarm
   retires before it deletes. Each rebuilds the same intent from the metadata
-  the entry still holds. A bind under the same generation retires nothing.
+  the entry still holds. `bind_resync/4` under the same generation retires
+  nothing; `bind/3` retires any remaining metadata under any generation.
 
   ## Retired generations (issue 1748)
 

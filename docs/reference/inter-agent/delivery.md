@@ -128,12 +128,12 @@ The durable notification intents are written first, one object each, and the
 skip that retires the sequences last. A crash between them leaves an intent
 whose retirement never committed; the ledger deletes it on restart. For a
 sequence already issued, the retirement's next run (the wrapper's resent
-resync, a bind under another generation, or a disarm) writes it again; a bind
-under the same generation retires nothing. An issue-time retirement (see the
-retired generation below) writes its intent before the entry that issues the
-sequence, so a crash between them leaves a sequence that was never issued:
-its intent is deleted and not written again, and the send gets no success
-reply, as for any crash during an issue. Notifications
+resync, a bind under another generation, or a disarm) writes it again; a
+skip-v1 rebind under the same generation retires nothing. An issue-time
+retirement (see the retired generation below) writes its intent before the
+entry that issues the sequence, so a crash between them leaves a sequence
+that was never issued: its intent is deleted and not written again, and the
+send gets no success reply, as for any crash during an issue. Notifications
 are dispatched outside the ledger process by a dispatcher that polls once a
 second. A poll that finds one of the stores it calls (the delivery ledger, agent
 states, planned disconnects, conversation states, or the ingress-order
