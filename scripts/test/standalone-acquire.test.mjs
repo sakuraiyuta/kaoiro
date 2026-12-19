@@ -33,7 +33,8 @@ import { join } from "node:path";
 const fake = JSON.parse(process.env.FAKE_VENDOR);
 globalThis.fetch = async url => {
   if (fake.failure) return new Response("missing", {status: 404});
-  if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n");
+  if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
+    {status: fake.checksumStatus || 200});
   if (fake.race) {
     const destination = join(fake.root, "engines", "grok-2.0.21-linux-${process.arch}");
     mkdirSync(join(destination, "payload"), {recursive: true});
@@ -146,4 +147,25 @@ test("an empty competing destination is preserved", t => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Saved original differs from pin/);
   assert.equal(existsSync(f.dest), true);
+});
+
+
+test("rejects a failed HTTP response even when its body matches", t => {
+  const f = fixture(t);
+  const r = f.run({ checksumStatus: 404 });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Fetch failed: 404/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("rejects pinned size mismatch even when the hash matches", t => {
+  const f = fixture(t);
+  const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
+    size: bytes.length + 1, sha256: hash(bytes) };
+  writeFileSync(join(f.code, "acquire-pins.mjs"),
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+  const r = f.run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Downloaded original differs from pin/);
+  assert.equal(existsSync(f.dest), false);
 });
