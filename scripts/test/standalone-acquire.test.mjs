@@ -27,7 +27,9 @@ function fixture(t) {
   const musePin = { version: "1.5.0-R11039.1", platform: "test_linux",
     url: "https://vendor.invalid/muse", size: bytes.length, sha256: hash(bytes) };
   const fakePins = `export const museManifestUrl = "https://vendor.invalid/manifest.json";
-export const musePins = { ${process.arch}: ${JSON.stringify(musePin)} };\n`;
+export const musePins = { ${process.arch}: ${JSON.stringify(musePin)} };\n` +
+    "export const antigravityPins = {};\n" +
+    "export const antigravityReleaseUrl = \"https://vendor.invalid/release\";\n";
   writeFileSync(join(code, "acquire-pins.mjs"),
     `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + fakePins);
   const preload = join(code, "fake-vendor.mjs");
@@ -61,7 +63,7 @@ globalThis.fetch = async url => {
 };
 `);
   writeFileSync(join(code, "fake-fs.mjs"), `
-export { chmod, lstat, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+export { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm } from "node:fs/promises";
 import { copyFile as copy, writeFile } from "node:fs/promises";
 export async function copyFile(from, to) {
   await copy(from, to);
@@ -153,7 +155,7 @@ test("rename winner must itself verify", t => {
 test("rejects an unsupported engine and missing pin", t => {
   const f = fixture(t);
   assert.notEqual(f.run({}, ["install", "--root", f.root,
-    "--engine", "antigravity"]).status, 0);
+    "--engine", "unknown"]).status, 0);
   writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n" + f.fakePins);
   const r = f.run();
   assert.notEqual(r.status, 0);
