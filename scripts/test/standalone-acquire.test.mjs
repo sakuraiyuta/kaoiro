@@ -24,8 +24,10 @@ function fixture(t) {
   copyFileSync(source, join(code, "acquire.mjs"));
   const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
     size: bytes.length, sha256: hash(bytes) };
+  const fakePins = "export const antigravityPins = {};\n" +
+    "export const antigravityReleaseUrl = \"https://vendor.invalid/release\";\n";
   writeFileSync(join(code, "acquire-pins.mjs"),
-    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + fakePins);
   const preload = join(code, "fake-vendor.mjs");
   writeFileSync(preload, `
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -54,7 +56,7 @@ globalThis.fetch = async url => {
 };
 `);
   writeFileSync(join(code, "fake-fs.mjs"), `
-export { chmod, lstat, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+export { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm } from "node:fs/promises";
 import { copyFile as copy, writeFile } from "node:fs/promises";
 export async function copyFile(from, to) {
   await copy(from, to);
@@ -74,7 +76,7 @@ export async function copyFile(from, to) {
     assert.equal(existsSync(join(dir, "executed")), false);
     return result;
   }
-  return { root, code, dest, payload, run };
+  return { root, code, dest, payload, run, fakePins };
 }
 
 test("verified acquisition and offline revalidation", t => {
@@ -143,10 +145,10 @@ test("rejects an unsupported engine and missing pin", t => {
   const f = fixture(t);
   assert.notEqual(f.run({}, ["install", "--root", f.root,
     "--engine", "muse"]).status, 0);
-  writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n");
+  writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n" + f.fakePins);
   const r = f.run();
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /Unsupported Grok platform/);
+  assert.match(r.stderr, /Unsupported grok platform/);
   assert.equal(existsSync(f.dest), false);
 });
 
@@ -183,7 +185,7 @@ test("rejects pinned size mismatch even when the hash matches", t => {
   const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
     size: bytes.length + 1, sha256: hash(bytes) };
   writeFileSync(join(f.code, "acquire-pins.mjs"),
-    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + f.fakePins);
   const r = f.run();
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Downloaded original differs from pin/);

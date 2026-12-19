@@ -57,8 +57,9 @@ for its exit codes and recovery. The scripts here ship with the image, not
 with the runner bundle.
 
 The standalone image includes a separate acquisition entry point for pinned
-Grok builds; setup and runtime do not call it yet. It verifies the published
-checksum, the pinned size and hash when acquiring and placing files, and
+Grok and Antigravity builds; setup and runtime do not call it yet. It verifies
+the published checksum or release digest, the pinned size and hash when
+acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
 A mismatch refuses reuse and preserves the existing files. This does not decide
 whether a later runtime should refuse to start.
@@ -69,3 +70,14 @@ The pin describes the files checked at acquisition and reacquisition, not the
 files in use throughout a session. If a later setup integration finds that an
 update changes checked files and failed reacquisition blocks startup, its
 recovery must be decided before wiring that integration.
+
+Antigravity can update itself after placement. Its wrapper does not currently
+pass `AGY_CLI_DISABLE_AUTO_UPDATE`. In an unauthenticated 180-second ACP
+observation with a writable installation, neither the default setting nor the
+explicit update-disable setting produced a visible replacement. A positive
+control was unavailable, so this does not establish that the setting works or
+that the CLI will not update. Reacquisition verifies the saved archive and
+compares a fresh extraction with the placed tree; a mismatch refuses reuse
+without deciding whether later integration should refuse startup. If a later
+integration finds that an update changes checked files and failed reacquisition
+blocks startup, its recovery must be decided before wiring that integration.
