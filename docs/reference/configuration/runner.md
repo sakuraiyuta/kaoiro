@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 ---
 
 # Runner configuration
@@ -421,15 +421,30 @@ settings (phase-34 Stage B6, issue #292).
   `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and injects
   them only into Antigravity processes (the Antigravity wrapper, `agy`, and
   tools `agy` runs); other wrappers and non-Antigravity probes do not inherit
-  either variable. This stops environment-based ADC discovery by other
-  engines, does not prevent default-location lookup when
+  either variable. The runner logs the extracted variable names once at startup,
+  without their values or credential paths, even on Antigravity-only hosts.
+  No notice is emitted when neither variable is present. This is a current
+  restriction under review in
+  [issue #1706](https://github.com/sakuraiyuta/kaoiro/issues/1706).
+  `AGY_ADC_AUTH` is Antigravity-only. Other engines, including those using
+  Vertex, must rely on their own credential discovery; kaoiro does not promise
+  which ADC sources an engine supports. The runner does not prevent
+  default-location lookup when
   `~/.config/gcloud/application_default_credentials.json` exists under the
   runner home, and is not a same-OS-user confidentiality boundary (credential
   files and `/proc/<pid>/environ` on Linux remain readable to that user).
-  When avoiding default-location lookup by other agents, prefer an explicit
-  `GOOGLE_APPLICATION_CREDENTIALS` path outside the default ADC location with
-  the runner home's user ADC file absent (a recommendation, not an
-  access-control guarantee).
+  Choose whether to keep the runner user's default ADC file:
+
+  - If another engine needs that file, provision it for that engine's supported
+    discovery method. Other engines and tools running as the same OS user may
+    also discover and read it.
+  - To avoid other engines discovering the Antigravity key at the default
+    location, use an explicit `GOOGLE_APPLICATION_CREDENTIALS` path outside
+    that location and leave the default ADC file absent. Other engines then
+    cannot authenticate through that file; this does not rule out other
+    engine-supported authentication methods.
+
+  These are alternative file-placement choices, not an access-control guarantee.
   See [authentication setup](../../operations/runner-install.md#antigravity-authentication).
 - `api_key_file` is an optional non-empty absolute path without NUL, required
   when `auth` is `gemini-api-key` and refused otherwise. It must name a

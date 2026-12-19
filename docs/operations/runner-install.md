@@ -2,7 +2,7 @@
 title: Runner install and distribution
 description: Build and distribute runner tarballs to agent hosts, install and switch releases, and run the runner as a systemd/launchd service.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -297,15 +297,17 @@ For Google Cloud ADC with a long-lived service account key:
    `GOOGLE_APPLICATION_CREDENTIALS` from its process environment and passes
    them only to Antigravity processes (the Antigravity wrapper, `agy`, and
    child tools `agy` runs), not to other engines or non-Antigravity probes.
-   This prevents inheritance and environment-based default ADC discovery by
-   other engines and their tools, but it is not a confidentiality boundary
+   This prevents inheritance of these two variables by other engines and their
+   tools, but it is not a confidentiality boundary
    against processes running as the same OS user (which can still read
    accessible credential files or `/proc/<pid>/environ` on Linux) and does not
-   block default-location ADC lookup. To keep other agents' default lookup
-   from finding the key, set `GOOGLE_APPLICATION_CREDENTIALS` to an explicit
-   path outside the default ADC location and keep
-   `~/.config/gcloud/application_default_credentials.json` absent in the
-   runner user's home (a recommendation, not an access-control guarantee).
+   block default-location ADC lookup. Choose whether other engines should use
+   the runner user's default ADC file or whether to leave it absent to avoid
+   discovering the Antigravity key there. An engine cannot authenticate through
+   an absent file; ADC discovery depends on that engine. Follow the
+   [credential discovery choices](../reference/configuration/runner.md#antigravity-configuration)
+   rather than treating an absent default file as an unconditional requirement.
+   The runner reports extracted names once at startup without logging values.
 3. Remove personal sign-in credentials from the runner user's home when
    switching to ADC. The measured CLI looked up both
    `~/.gemini/antigravity-cli/antigravity-oauth-token` and

@@ -33,7 +33,9 @@ import {
   resolveCodexAuthMode,
   shouldWarnUnsetCodexAuthMode,
 } from "./codex-auth.js";
-import { antigravityAuthProblem, takeAntigravityEnv } from "./antigravity-auth.js";
+import {
+  ANTIGRAVITY_ADC_ENV_NAMES, antigravityAuthProblem, takeAntigravityEnv,
+} from "./antigravity-auth.js";
 import { resolveAntigravityCatalog } from "./antigravity-catalog.js";
 import { resolveAgyVersion } from "./antigravity-version.js";
 import { probeMuseCatalog } from "./muse-catalog.js";
@@ -239,6 +241,15 @@ async function startRunner(
   const config = loadConfig(configPath);
   const token = takeRunnerToken(process.env);
   antigravityEnv = takeAntigravityEnv(process.env);
+  const adcNames = ANTIGRAVITY_ADC_ENV_NAMES.filter(
+    name => antigravityEnv[name] !== undefined,
+  );
+  if (adcNames.length > 0) {
+    process.stderr.write(
+      "runner: ADC env kept for Antigravity only; not passed to other engines: "
+        + `${adcNames.join(", ")}\n`,
+    );
+  }
 
   const appliedDelivery = createDeliverySnapshot(config);
   const behaviourRelay = deliveryBehaviourRelay(config, appliedDelivery);

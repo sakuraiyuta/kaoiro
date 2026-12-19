@@ -614,9 +614,18 @@ esac
   });
 
   it.each([
-    { label: "absent", agy: undefined, gac: undefined },
-    { label: "empty", agy: "", gac: "" },
-    { label: "present", agy: "fixture-flag", gac: "fixture-path" },
+    { label: "absent", agy: undefined, gac: undefined, names: [] },
+    { label: "empty", agy: "", gac: "",
+      names: ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"] },
+    { label: "present", agy: "fixture-flag\nDO-NOT-LOG",
+      gac: "/fixture/secret-ADC-path\nDO-NOT-LOG",
+      names: ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"] },
+    { label: "flag only", agy: "fixture-flag", gac: undefined,
+      names: ["AGY_ADC_AUTH"] },
+    { label: "path only", agy: undefined, gac: "/fixture/secret-ADC-path",
+      names: ["GOOGLE_APPLICATION_CREDENTIALS"] },
+    { label: "Antigravity-only", agy: "fixture-flag", gac: "fixture-path",
+      names: ["AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"] },
   ])("preserves $label ADC inputs verbatim for Antigravity and omits them for Claude", async (scenario) => {
     root = mkdtempSync(join(tmpdir(), "runner-adc-shape-"));
     const capture = join(root, "capture.cjs");
@@ -646,11 +655,14 @@ fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(entry) + "\\n");
       host_id: "adc-shape",
       server_url: "ws://runner.invalid/runner",
       cwd_allowlist: [root],
-      capabilities: ["antigravity", "claude-code"],
+      capabilities: scenario.label === "Antigravity-only"
+        ? ["antigravity"] : ["antigravity", "claude-code"],
       antigravity: { auth: "google-cloud-sign-in" },
     }));
     const { makeLauncher } = await import("../src/spawn.js");
     let link: FakeRunnerLink | undefined;
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const runtime = await runRunnerCli({
       resolveAgyExecutable: () => ({ ok: true, path: process.execPath }),
       resolveAntigravityCatalog: async () => [],
@@ -665,8 +677,11 @@ fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(entry) + "\\n");
         ...spawnPayload("adc-shape.agy-restore"), cwd: root,
         engine: "antigravity", apply_resume_snapshot: true,
       });
-      link!.spawn({ ...spawnPayload("adc-shape.claude"), cwd: root, engine: "claude-code" });
-      const expectedIds = ["adc-shape.agy", "adc-shape.agy-restore", "adc-shape.claude"];
+      const expectedIds = ["adc-shape.agy", "adc-shape.agy-restore"];
+      if (scenario.label !== "Antigravity-only") {
+        link!.spawn({ ...spawnPayload("adc-shape.claude"), cwd: root, engine: "claude-code" });
+        expectedIds.push("adc-shape.claude");
+      }
       await vi.waitFor(() => {
         const rows = readFileSync(observed, "utf8").trim().split("\n").filter(Boolean)
           .map((line) => JSON.parse(line) as { agentId: string });
@@ -688,18 +703,55 @@ fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(entry) + "\\n");
           unrelated: "preserved",
         });
       }
-      expect(byAgent.get("adc-shape.claude")).toEqual({
-        agentId: "adc-shape.claude",
-        engine: "claude-code",
-        hasAgy: false,
-        agy: null,
-        hasGac: false,
-        gac: null,
-        unrelated: "preserved",
-      });
+      expect(byAgent.get("adc-shape.claude")).toEqual(
+        scenario.label === "Antigravity-only" ? undefined : {
+          agentId: "adc-shape.claude",
+          engine: "claude-code",
+          hasAgy: false,
+          agy: null,
+          hasGac: false,
+          gac: null,
+          unrelated: "preserved",
+        },
+      );
+      const output = stdout.mock.calls.map(([line]) => String(line)).join("");
+      const errors = stderr.mock.calls.map(([line]) => String(line)).join("");
+      const notices = errors.split("\n").filter(line =>
+        line.startsWith("runner: ADC env kept for Antigravity only;"));
+      expect(notices).toEqual(scenario.names.length === 0 ? [] : [
+        "runner: ADC env kept for Antigravity only; not passed to other engines: "
+          + scenario.names.join(", "),
+      ]);
+      for (const value of [scenario.agy, scenario.gac]) {
+        if (value) {
+          expect(output).not.toContain(value);
+          expect(errors).not.toContain(value);
+        }
+      }
     } finally {
       runtime?.close();
       vi.unstubAllEnvs();
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+  });
+
+  it("does not extract or log ADC env for --version", async () => {
+    vi.stubEnv("AGY_ADC_AUTH", "fixture-flag");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", "/fixture/secret-ADC-path");
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await runRunnerCli({ installSignalHandlers: false }, ["--version"]);
+      expect(process.env.AGY_ADC_AUTH).toBe("fixture-flag");
+      expect(process.env.GOOGLE_APPLICATION_CREDENTIALS)
+        .toBe("/fixture/secret-ADC-path");
+      expect(stdout).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      stdout.mockRestore();
+      stderr.mockRestore();
     }
   });
 
