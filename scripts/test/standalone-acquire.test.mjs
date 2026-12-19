@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
-  rmSync, writeFileSync,
+  rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +40,9 @@ if (fake.corruptCopy) registerHooks({resolve(specifier, context, next) {
 }});
 globalThis.fetch = async url => {
   if (fake.failure) return new Response("missing", {status: 404});
+  if (fake.noBody && url.endsWith(".sha256")) {
+    return {ok: true, body: null, text: async () => fake.checksum};
+  }
   if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
     {status: fake.checksumStatus || 200});
   if (fake.race) {
@@ -192,4 +195,27 @@ test("rejects a corrupted placement before publishing", t => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Placed files differ from verified original/);
   assert.equal(existsSync(f.dest), false);
+});
+
+
+test("rejects an empty response body before reading metadata", t => {
+  const f = fixture(t);
+  const r = f.run({ noBody: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Fetch failed/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("rejects a saved original symlink even if its target matches", t => {
+  const f = fixture(t);
+  assert.equal(f.run().status, 0);
+  const original = join(f.payload, "original");
+  const target = "x".repeat(bytes.length);
+  writeFileSync(join(f.payload, target), bytes);
+  rmSync(original);
+  symlinkSync(target, original);
+  const r = f.run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
 });
