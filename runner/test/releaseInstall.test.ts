@@ -582,6 +582,51 @@ describe("kaoiro-runner-install.sh (issue #219)", () => {
     expect(install(archive, "--allow-dirty").status).toBe(0);
   });
 
+  it.each(["current", "previous", "absolute", "malformed", "empty",
+    "newline", "valid"])(
+    "checks protected links before dirty replacement: %s", kind => {
+      const revision = revisionOf("replace");
+      const archive = makeReleaseTarball(work, revision, { dirty: true });
+      expect(install(archive).status).toBe(0);
+      const target = join(root, "releases", revision + "-dirty");
+      const marker = join(target, "kept");
+      writeFileSync(marker, "original");
+      const before = treeDigest(target);
+      const name = kind === "current" ? "current" : "previous";
+      const path = join(root, name);
+      const link = kind === "absolute" ? target : kind === "malformed"
+        ? "releases/invalid" : "releases/" + revisionOf("other") +
+          (kind === "newline" ? "\n" : "");
+      mkdirSync(join(root, "releases", revisionOf("other")));
+      symlinkSync(link, path);
+      const record = join(dir, "removed");
+      writeFileSync(join(dir, "readlink"), `#!/bin/sh
+if [ "$1" = "${path}" ]; then
+  echo called > "${dir}/called"
+  ${kind === "empty" ? "exit 0" : ""}
+  echo "${link}"
+  exit ${kind === name ? 9 : 0}
+fi
+exec /usr/bin/readlink "$@"`, { mode: 0o755 });
+      writeFileSync(join(dir, "rm"), `#!/bin/sh
+for arg do
+  if [ "$arg" = "${target}" ]; then echo called >> "${record}"; fi
+done
+exec /bin/rm "$@"`, { mode: 0o755 });
+      const result = runScript(installScript,
+        [archive, "--install-dir", root, "--allow-dirty"],
+        { PATH: dir + ":" + process.env.PATH });
+      expect(existsSync(join(dir, "called"))).toBe(true);
+      expect(result.status, result.stderr).toBe(kind === "valid" ? 0 : 70);
+      expect(existsSync(record)).toBe(kind === "valid");
+      if (kind !== "valid") expect(treeDigest(target)).toEqual(before);
+      expect(readlinkSync(path)).toBe(link);
+      for (const lock of [".lock.links", ".lock.install"]) {
+        expect(existsSync(join(root, lock))).toBe(false);
+      }
+    },
+  );
+
   it("--allow-dirty でも current / previous が指す release は置き換えない", () => {
     const revision = revisionOf("live-force");
     const archive = makeReleaseTarball(work, revision, { dirty: true });

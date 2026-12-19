@@ -23,6 +23,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -31,7 +32,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveConfigDir } from "../src/setup.js";
@@ -443,6 +444,110 @@ await import("./cli.js");
     expect(readCalls()).toEqual([]);
   });
 
+  it.each(["runner.env", "runner.config.json"])(
+    "skips the wizard for a dangling %s and refuses backup", file => {
+      mkdirSync(configDir);
+      symlinkSync("absent", join(configDir, file));
+      const plan = bootstrap(["unused", "--dry-run"]);
+      expect(plan.status).toBe(0);
+      expect(plan.stderr).toContain("would SKIP the setup wizard");
+      const result = bootstrap(["unused", "--reconfigure"]);
+      expect(result.status).toBe(70);
+      expect(result.stderr).toContain("cannot back up");
+      expect(result.stderr).not.toContain("running the setup wizard");
+      expect(existsSync(root)).toBe(false);
+    },
+  );
+
+  describe.each(["Linux", "Darwin"])("%s placement", os => {
+    const live = () => join(home, os === "Linux"
+      ? ".config/systemd/user/kaoiro-runner.service"
+      : "Library/LaunchAgents/com.kaoiro.runner.plist");
+    const env = () => ({
+      PATH: bin + ":" + process.env.PATH, KAOIRO_UNAME: os,
+      KAOIRO_LAUNCHCTL: launchctlStub({ loaded: true }),
+    });
+    const problems = ["deploy", "blank deploy", "partial", "empty", "compare",
+      "broken", ...(os === "Darwin" ? ["home", "blank home"] : [])];
+    describe.each(["preview", "apply"])("%s", mode => {
+      it.each(problems)("refuses %s failure before placement", kind => {
+        writeConfig();
+        const path = live(), folder = join(path, "..");
+        mkdirSync(folder, { recursive: true });
+        const fresh = mode === "preview" && kind === "deploy";
+        if (kind === "broken") symlinkSync("missing", path);
+        else if (!fresh) writeFileSync(path, "original");
+        const marker = join(dir, "fault");
+        const value = kind.endsWith("home") ? home : root + "/current/deploy";
+        const fail = `echo reached > "${marker}"; echo partial; exit 2`;
+        if (kind === "compare") writeStub("cmp", fail);
+        else if (kind !== "broken") writeStub("sed", `
+if [ "$1" = -e ] && [ "$#" -eq 2 ]; then
+  IFS= read -r value
+  if [ "$value" = "${value}" ] &&
+     [ "${kind}" != partial ] && [ "${kind}" != empty ]; then
+    ${kind.startsWith("blank") ? `touch "${marker}"; exit 0` : fail}
+  fi
+  echo "$value"
+elif [ "${kind}" = empty ]; then
+  touch "${marker}"
+elif [ "${kind}" = partial ]; then
+  ${fail}
+else
+  echo rendered
+fi`);
+        const args = mode === "preview" ? ["unused", "--dry-run"]
+          : [makeReleaseTarball(work, revisionOf("fault"))];
+        const result = bootstrap(args, env());
+        expect(result.status, result.stderr).toBe(70);
+        if (kind !== "broken") expect(existsSync(marker)).toBe(true);
+        expect(result.stderr)
+          .not.toMatch(/would write|up to date|done —|wrote /);
+        expect(readCalls()).toEqual([]);
+        if (kind === "broken") expect(readlinkSync(path)).toBe("missing");
+        else if (!fresh) expect(readFileSync(path, "utf8")).toBe("original");
+        expect(readdirSync(folder)).toEqual(fresh ? [] : [basename(path)]);
+        expect(existsSync(join(root, "current"))).toBe(mode === "apply");
+      });
+    });
+
+    it("compares exact bytes on missing, equal and different files", () => {
+      writeConfig();
+      const archive = makeReleaseTarball(work, revisionOf("placement"));
+      const preview = () => bootstrap([archive, "--dry-run"], env());
+      expect(preview().stderr).toContain("would write");
+      expect(existsSync(live())).toBe(false);
+      const first = bootstrap([archive], env());
+      expect(first.status, first.stderr).toBe(0);
+      const bytes = readFileSync(live(), "utf8");
+      expect(bytes.endsWith("\n")).toBe(true);
+      expect(preview().stderr).toContain("up to date");
+      expect(bootstrap([archive], env()).stderr).toContain("unchanged");
+      writeFileSync(live(), bytes + "\n");
+      expect(preview().stderr).toContain("would write");
+      expect(readFileSync(live(), "utf8")).toBe(bytes + "\n");
+      expect(bootstrap([archive], env()).status).toBe(0);
+      expect(readFileSync(live(), "utf8")).toBe(bytes);
+      expect(readCalls().filter(c => /restart|bootout|bootstrap/.test(c)))
+        .toEqual([]);
+      expect(readCalls().filter(c => c.includes("daemon-reload")))
+        .toHaveLength(os === "Linux" ? 2 : 0);
+    });
+
+    it("withholds completion after a manager action fails", () => {
+      writeConfig();
+      const manager = writeStub("manager",
+        'echo "$*" >> "' + calls + '"; [ "$2" = daemon-reload ] || exit 9');
+      const archive = makeReleaseTarball(work, revisionOf("manager"));
+      const result = bootstrap([archive],
+        { ...env(), KAOIRO_SYSTEMCTL: manager, KAOIRO_LAUNCHCTL: manager });
+      expect(result.status).toBe(9);
+      expect(result.stderr).not.toContain("done —");
+      expect(readCalls().at(-1))
+        .toContain(os === "Linux" ? "enable" : "bootstrap");
+    });
+  });
+
   describe("--dry-run", () => {
     it("何も変更せず計画だけ表示し、config が無くても wizard を呼ばない", () => {
       // No writeConfig() — a fresh host. If dry-run invoked the real wizard
@@ -523,7 +628,8 @@ await import("./cli.js");
       });
 
       expect(result.status).toBe(64);
-      expect(result.stderr).toContain("must not contain a newline or backslash");
+      expect(result.stderr)
+        .toContain("install root must not contain a newline");
       expect(result.stderr).not.toContain("would write");
     });
 
@@ -631,7 +737,8 @@ await import("./cli.js");
       const result = runScript(
         bootstrapScript,
         ["--install-dir", root, archive, "--dry-run"],
-        { HOME: home, KAOIRO_UNAME: "Darwin", KAOIRO_RUNNER_DIR: undefined },
+        { HOME: home, KAOIRO_UNAME: "Darwin", KAOIRO_RUNNER_DIR: undefined,
+          KAOIRO_LAUNCHCTL: launchctlStub() },
       );
 
       expect(result.status).toBe(0);

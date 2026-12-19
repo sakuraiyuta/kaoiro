@@ -421,7 +421,8 @@ describe("kaoiro-runner-switch.sh (issue #219)", () => {
       fakeMkdir,
       [
         "#!/bin/sh",
-        `if [ "$#" -eq 3 ] && [ "$1" = "-m" ] && [ "$2" = "700" ] && [ "$3" = ${JSON.stringify(linksLock)} ]; then`,
+        `if [ "$#" -eq 4 ] && [ "$1" = "-m" ] && [ "$2" = "700" ] &&`,
+        `   [ "$3" = "--" ] && [ "$4" = ${JSON.stringify(linksLock)} ]; then`,
         `  rm -rf ${JSON.stringify(targetPath)}`,
         "fi",
         `exec ${JSON.stringify(realMkdir)} "$@"`,
