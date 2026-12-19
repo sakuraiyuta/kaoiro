@@ -1,8 +1,8 @@
 ---
 title: High-risk change release
-description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, bulk restoration, and recovery when every agent has stopped.
+description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, closing open conversations before the stop, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -315,12 +315,41 @@ What it does not cover:
 
 1. Run the gate in section 3 for FS changes; it is recommended for TL changes.
    Stop if the gate or artifact verification fails; do not switch.
-2. Confirm every agent is idle and B7 holds, then switch and restart using
+2. Close the open inter-agent conversations on both sides. The director, or
+   the operator when no director is named, asks every agent to send
+   `done=true` on each of its open conversations and to answer a peer's
+   `done=true` with its own; a conversation ends when both sides have sent
+   it. Then check that none is left:
+
+   - Each agent calls `list_conversations`, which lists only its own open
+     conversations by default, and reports that it returned none. A result
+     with `conversations_incomplete: true` cannot show that none is open;
+     read it again.
+   - The operator reads the server-wide list (dashboard settings drawer,
+     Administration tab, Conversations) and sees "No open conversations".
+   - If a peer's `done=true` does not arrive, the agent cannot end the
+     conversation itself: `close_conversation` returns `conversation_active`
+     until the peer's `done=true` is the last message. The operator closes it
+     with Close in that list. If any stays open, record it and its peers in
+     the change tracker.
+
+   Do not use Bulk close + session reset here; it also clears the agents'
+   sessions. Repeat the check if any agent is woken afterwards, because a new
+   message opens a new conversation. Do this before the stop. An agent that
+   still has open conversations receives a server notice after restoration
+   that lists the peers it lost
+   ([digest rules](../reference/inter-agent/conversations.md#digest-of-lost-reachability-notices-issue-1725)),
+   and the notice starts a model turn although the idle agent has nothing to
+   recover ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)).
+   Work that continues after restoration opens a new conversation that names
+   the closed one
+   ([continuation](../reference/inter-agent/conversations.md#continuation-after-a-closed-conversation)).
+3. Confirm every agent is idle and B7 holds, then switch and restart using
    [Subsequent updates](runner-update-and-rollback.md#462-subsequent-updates).
    Use the detached updater when the caller runs under the runner and wait for
    the worker's actual result. If peer input arrives between reset and stop,
    repeat preparation or stop immediately after join. Do not restore anyone yet.
-3. Once the journal shows the runner's `runner: host=... connecting to ...`
+4. Once the journal shows the runner's `runner: host=... connecting to ...`
    line, confirm no old wrapper survived:
 
    ```sh
@@ -396,20 +425,20 @@ What it does not cover:
    These are read-only observations of the unit's cgroup
    and journal; do not list and kill host processes. Stop and report an
    unexpected wrapper, spawn or tile state.
-4. Check the runner's registered identity against the reviewed target using
+5. Check the runner's registered identity against the reviewed target using
    [build identity](build-identity-and-release-tags.md#coordinated-production-builds)
    and the [connectivity checks](server-update-and-rollback.md#3-connectivity-checks).
    If the update, identity or connectivity check fails, stop before restoring
    and use the prepared [rollback procedure](runner-update-and-rollback.md#463-rollback).
    If rollback is refused or the state is uncertain, stop and preserve the
    records and snapshots for diagnosis.
-5. Before bulk restore, inspect the offline list and confirmation count and
+6. Before bulk restore, inspect the offline list and confirmation count and
    decide how to handle any entry that should not be restored. Bulk restore
    sends a restore request for every offline entry and has no exclusion option.
    After confirmation, the requests are sent sequentially on a best-effort
    basis and cannot be stopped midway; a submitted request is not proof that
    the peer started ([ADR-0030](../adr/0030-agent-directory-and-explicit-restore.md)).
-6. After dispatch, the operator checks each intended peer's tile for connection,
+7. After dispatch, the operator checks each intended peer's tile for connection,
    offline status and error icons and repeats the runner connectivity checks.
    Record successful, failed or still-offline, and unresolved peers separately.
    Partial success is not a restored fleet. Inspect each failed peer's error and
