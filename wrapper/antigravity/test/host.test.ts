@@ -2118,6 +2118,24 @@ describe("AntigravityHost over ACP: causes through the start (C4)", () => {
     expect(classifyInterAgentError({ detail, reason: "api_error" }).code).toBe("api_error");
   });
 
+  it("redacts credential-shaped switch errors before publishing", async () => {
+    const r = await started(undefined, "gemini-4-neon", [
+      { code: -32000, message: "api_key=abcdef123456" },
+    ]);
+    const agy = await prompted(r, 1);
+    const errors = r.states.map((s) =>
+      (s.ext as Record<string, any>).switch_error).filter(Boolean);
+    expect(errors.at(-1)).toEqual({
+      kind: "model",
+      requested: "gemini-4-neon",
+      reason: "api_key=********3456",
+      rolled_back_to: "",
+    });
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]!.error).toBeUndefined();
+  });
+
   it("7a. control: a plain mismatch whose restore succeeds reports switch_error and the input runs", async () => {
     const r = await started(undefined, "gemini-4-neon", ["ack"]);
     const agy = await prompted(r, 1);

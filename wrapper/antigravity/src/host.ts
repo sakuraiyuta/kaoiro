@@ -1897,7 +1897,7 @@ export class AntigravityHost implements EngineAdapter {
       this.#switchError = {
         kind: "model",
         requested: outcome.requested,
-        reason: outcome.reason,
+        reason: boundErrorDetail(outcome.reason),
         ...(outcome.rolledBackTo === undefined
           ? {} : { rolled_back_to: outcome.rolledBackTo }),
       };
