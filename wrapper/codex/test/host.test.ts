@@ -340,6 +340,32 @@ describe("CodexHost", () => {
     });
   });
 
+  it.each(["read-only", "workspace-write", "danger-full-access"] as const)(
+    "reports legacy %s enforcement consistently in state and whoami",
+    (sandbox) => {
+      const states: Envelope[] = [];
+      const host = new CodexHost({ ...CONFIG, sandbox, network_access: true }, {
+        onState: (state) => states.push(state), appendSystemPrompt: "p",
+      });
+      try {
+        const permission = sandbox === "danger-full-access"
+          ? { sandbox, approval: "never" }
+          : { sandbox, approval: "never", enforcement: "os" };
+        host.renameDisplayName("Updated", 1);
+        expect(states.at(-1)?.ext?.permission).toEqual(permission);
+        expect(host.statusSnapshot().permission).toEqual(permission);
+        expect(states.at(-1)?.ext?.effective).toMatchObject({
+          sandbox, network_access: sandbox !== "read-only",
+        });
+        expect(host.statusSnapshot().network_access).toBe(
+          sandbox !== "read-only",
+        );
+      } finally {
+        host.close();
+      }
+    },
+  );
+
   it("非画像 upload は attach_rejected で loud に弾く", () => {
     const rejected: Envelope[] = [];
     const host = new CodexHost(CONFIG, {

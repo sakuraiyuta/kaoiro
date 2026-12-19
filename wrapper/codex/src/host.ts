@@ -749,7 +749,8 @@ export class CodexHost implements EngineAdapter {
           permission: {
             sandbox: this.#sandbox,
             approval: "never" as const,
-            enforcement: "os" as const,
+            ...(this.#sandbox === "danger-full-access"
+              ? {} : { enforcement: "os" as const }),
           },
           network_access: effectiveNetworkAccess(
             this.#sandbox,

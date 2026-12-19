@@ -21,8 +21,15 @@ description: The ext.permission two-axis model and the requested/submitted/effec
 
 The Claude adapter has a six-mode → two-axis mapping table (ADR-0033 F2,
 wire projection, not an enforced limit) and stamps `enforcement: "mode"`.
-The Codex adapter projects its spawn sandbox_mode and fixed `approval: "never"` (ADR-0033 F3),
-stamping `enforcement: "os"` (its sandbox is the real OS sandbox). With the
+The Codex adapter reports its sandbox and fixed `approval: "never"`
+(ADR-0033 F3). Observations stamp `enforcement: "os"` for `read-only` and
+`workspace-write`, and omit enforcement for `danger-full-access`.
+Control constraints keep `{ approval: "never", enforcement: "os" }` for
+every sandbox; they describe the control mechanism, not the observation.
+The peer directory and `list_agents` omit both `permission` and
+`network_access` without observed OS enforcement, including for trial Codex
+sessions fixed to full access. The operator dashboard and self `whoami`
+retain the reported sandbox, approval, and network values. With the
 approval opt-in, approval is a third field of the requested / submitted / effective
 triple instead ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)). The Antigravity adapter stamps
 `enforcement: "advisory"` because `agy`'s own mode and `--sandbox` decide

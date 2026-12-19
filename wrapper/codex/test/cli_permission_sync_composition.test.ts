@@ -334,14 +334,20 @@ describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
   const dfaFalse = { sandbox: "danger-full-access", network_access: false };
   const constraints = { approval: "never", enforcement: "os" };
   const p1 = { revision: 0, requested: dfaFalse, constraints, status: "pending" };
-  const observation = (executionId: string) => ({
+  const historicalObservation = (executionId: string) => ({
     revision: 0, requested: dfaFalse, execution_id: executionId, session_id: threadId, turn_id: "turn-1",
     permission: { sandbox: "danger-full-access", approval: "never", enforcement: "os" }, network_access: true,
   });
   const syncOf = (control: object) => ({ version: "0", control, next: { revision: 0, requested: dfaFalse } });
   const s0 = syncOf(p1);
   const s1 = syncOf({ ...p1, status: "failed", reason: "policy_mismatch" });
-  const s2 = syncOf({ ...p1, last_effective: observation("exec-1297") });
+  const s2 = syncOf({
+    ...p1, last_effective: historicalObservation("exec-1297"),
+  });
+  const observation = (executionId: string) => ({
+    ...historicalObservation(executionId),
+    permission: { sandbox: "danger-full-access", approval: "never" },
+  });
   const relaunch: WrapperConfig = { ...config, sandbox: "danger-full-access", network_access: true };
 
   function startCli(root: string) {
@@ -401,14 +407,13 @@ describe("Codex CLI first sync after a snapshot relaunch (issue #1297)", () => {
         submitted: observation(executionId), effective: observation(executionId) });
       expect(cli.controls().filter(Boolean).every(control => control.requested.network_access === false)).toBe(true);
 
-      // issue #1440: what the server's peer directory reads. Shared verbatim with
-      // server/test/kaoiro_server_web/channels/directory_leaf_projection_test.exs
-      // (@codex_applied); the effective network differs from the requested one.
+      // Full access has no OS sandbox: the directory omits both permission
+      // and network, while the operator keeps this observation.
       const ext = transport.pushes.filter(push => push.event === "envelope" &&
         push.payload.ext?.permission_control?.status === "applied").at(-1)!.payload.ext;
       expect({ permission: ext.permission,
         effective: { sandbox: ext.effective.sandbox, network_access: ext.effective.network_access } }).toEqual({
-        permission: { sandbox: "danger-full-access", approval: "never", enforcement: "os" },
+        permission: { sandbox: "danger-full-access", approval: "never" },
         effective: { sandbox: "danger-full-access", network_access: true },
       });
       expect(ext).not.toHaveProperty("network_access");

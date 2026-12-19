@@ -19,7 +19,11 @@ export function assessCodexPermission(submission: PermissionSubmission, context:
   const approval = policy === "never" || policy === "untrusted" || policy === "on-request" || policy === "on-failure" ? policy : null;
   const observation: PermissionObservation | null = approval === null ? null : {
     ...submission, session_id: context.sessionId, turn_id: context.turnId,
-    permission: { sandbox: context.sandbox, approval, enforcement: "os" }, network_access: context.networkAccess,
+    permission: {
+      sandbox: context.sandbox, approval,
+      ...(context.sandbox === "danger-full-access"
+        ? {} : { enforcement: "os" as const }),
+    }, network_access: context.networkAccess,
   };
   // The submitted approval is what turn/start carried; absent means never.
   const expectedApproval = submission.requested.approval ?? "never";

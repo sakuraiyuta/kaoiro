@@ -9,6 +9,34 @@ import { applyPermissionSyncState, beginPermissionExecution, createPermissionSta
 import { codexPermissionContextAfter } from "../src/rollout.js";
 
 const selection: PermissionSelection = { revision: 1, requested: { sandbox: "workspace-write", network_access: true } };
+
+it.each([
+  ["read-only", "read-only"],
+  ["workspace-write", "workspace-write"],
+  ["danger-full-access", "danger-full-access"],
+  ["read-only", "danger-full-access"],
+  ["danger-full-access", "read-only"],
+] as const)("reports observed enforcement for requested %s / observed %s",
+  (requested, sandbox) => {
+    const result = assessCodexPermission({
+      revision: 1, execution_id: "execution",
+      requested: { sandbox: requested, network_access: true },
+    }, {
+      sessionId: "session", turnId: "turn", sandbox,
+      approvalPolicy: "never", networkAccess: sandbox !== "read-only",
+    });
+    expect(result.applied).toBe(requested === sandbox);
+    expect(result.observation?.permission).toEqual(
+      sandbox === "danger-full-access"
+        ? { sandbox, approval: "never" }
+        : { sandbox, approval: "never", enforcement: "os" },
+    );
+    if (requested !== sandbox) {
+      expect(result).toMatchObject({ reason: "policy_mismatch" });
+    }
+  },
+);
+
 const dispatch = { threadId: "session", hostTurnToken: "host" };
 const terminal = { ...dispatch, turnId: "turn", requestId: 77 };
 const context = (turnId = "turn", network_access = true) => JSON.stringify({ type: "turn_context", payload: {

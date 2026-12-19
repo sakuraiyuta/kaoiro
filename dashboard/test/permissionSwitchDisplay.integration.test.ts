@@ -1584,6 +1584,36 @@ describe("AgentDetail approval control (issue #359, ADR-0057 F4c)", () => {
     },
   };
 
+  it("keeps full-access settings visible without enforcement", async () => {
+    const permission = { sandbox: "danger-full-access", approval: "never" };
+    const requested = { ...permission, network_access: true };
+    const submitted = { revision: 7, requested, execution_id: "exec-7" };
+    const permissionControl = control({
+      requested, status: "applied", submitted,
+      effective: {
+        ...submitted, session_id: "session-a", turn_id: "turn-7",
+        permission, network_access: true,
+      },
+    });
+    expect(permissionControlFrom(envelope({
+      permission_control: permissionControl,
+    }))?.status).toBe("applied");
+    const { target } = await render({
+      engine: "codex",
+      permission,
+      effective: { sandbox: permission.sandbox, network_access: true },
+      session_capabilities: codexApprovalCaps,
+      permission_control: permissionControl,
+    });
+    const row = rowByLabel(target, "実効書込範囲");
+    expect(row?.textContent).toContain("danger-full-access");
+    expect(row?.textContent).toContain("never");
+    expect(row?.textContent).not.toContain("advisory");
+    expect(rowByLabel(target, "network_access")?.textContent?.trim())
+      .toBe("true");
+    expect(rowByLabel(target, "permission mode(作業意図)")).toBeNull();
+  });
+
   it("offers only the advertised Codex approval values, without host-fixed", async () => {
     const { target } = await render({
       engine: "codex",
