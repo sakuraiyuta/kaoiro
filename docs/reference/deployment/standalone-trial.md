@@ -85,9 +85,9 @@ The runner uses `ws://server:4000/runner`.
 
 ## Setup wizard
 
-Run it after `provision` with the runner stopped. It asks for consent to
-both risks, lets you choose engines, downloads them and opens each official
-CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
+Run it after `provision` with the runner stopped. It shows a preamble on
+what kaoiro does and does not do, asks for consent to both risks, lets you
+choose engines, downloads them and opens each official CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
 
 The wizard shows its text in Japanese when `KAOIRO_LANG` starts with `ja`
 and in English otherwise; it does not read the container's locale. The

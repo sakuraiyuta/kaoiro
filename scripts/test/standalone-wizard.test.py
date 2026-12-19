@@ -347,7 +347,9 @@ class WizardTest(unittest.TestCase):
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The operator approved these bytes: the consent screen from its header to
 # the hint, with one final newline. en-codex.txt is the Q372 approval file.
-# en-manual.txt holds the Claude Code billing terms and their question.
+# <lang>-manual.txt holds the Claude Code billing terms and their question,
+# and <lang>-preamble.txt the preamble before the first consent. The
+# Japanese files and both preambles are the Q381 approval files.
 APPROVED = {
     "en-consent-1.txt":
         "35ca50885fac952658bf746efb7a5739811b67ed24e75199e42c71248ee10ee6",
@@ -357,13 +359,23 @@ APPROVED = {
         "516f68d06941570dac40fe0ba2a10c8290fccd3ec1c142c810bd8430b924dda5",
     "en-manual.txt":
         "be5c9bad55fdea716991d5901be58975ae08cee32f2872e854d02b7c00276a49",
+    "en-preamble.txt":
+        "4cf3dc75c1d0db4aa9978587a86e68d81c4a1897139142f8b8f0dcb30b850dfa",
+    "ja-consent-1.txt":
+        "7f4b8675616ef07afa47e00edf9c4aa05e3d55c101ff1e8d925f7caa7b8de3a4",
+    "ja-consent-2.txt":
+        "1e1bc3cc947ec4f2a75cbe05571334651303b82306ad35b7ad9a63dee8535251",
+    "ja-codex.txt":
+        "5f4e5344d1e2321d74ac3a1abc8b93e5c708ffcd9459b5ec09e44f33b11fdd5c",
+    "ja-manual.txt":
+        "f180a6278490f53ca81f0364c50686a0c393577847b9eb209a21f519cb04257b",
+    "ja-preamble.txt":
+        "6e68271b8720230a51f834b53b97e013effd066da749ef4a6aac77a21bcd9ae2",
 }
-# Japanese consents await approval, so both languages show the English ones.
 SCREENS = {
-    "en": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt",
-           "en-manual.txt"),
-    "ja": ("en-consent-1.txt", "en-consent-2.txt", "en-codex.txt",
-           "en-manual.txt"),
+    language: tuple(f"{language}-{name}.txt" for name in (
+        "preamble", "consent-1", "consent-2", "codex", "manual"))
+    for language in ("en", "ja")
 }
 
 
@@ -392,10 +404,12 @@ class LanguageTest(unittest.TestCase):
         return self.env | {"KAOIRO_LANG": language}
 
     def consent_regions(self, language, screen, steps):
-        """Cut each consent screen and normalize it.
+        """Cut the preamble and each consent screen and normalize them.
 
-        A region runs from the end of the previous output (the intro, or the
-        echo of the previous answer) to the end of the question's hint. The
+        The preamble runs from the end of the intro to the newline before the
+        first consent's header; its one final newline is kept. A consent runs
+        from the end of the previous output (the preamble, or the echo of the
+        previous answer) to the end of the question's hint. The
         terminal's carriage returns and CSI sequences are dropped, so a
         change that only adds those is not caught; every printed character
         is. The prompt pattern stops at the hint's first space, so the rest
@@ -403,10 +417,18 @@ class LanguageTest(unittest.TestCase):
         """
         intro = message(language, "intro", 2) + "\n"
         self.assertEqual(screen.count(intro), 1, screen)
-        starts = [screen.index(intro) + len(intro)]
+        header = "\n" + message(language, "consentHeader", 1, 2,
+                                 message(language, "consentSharedTitle"))
+        self.assertEqual(screen.count(header), 1, screen)
+        start = screen.index(intro) + len(intro)
+        boundary = screen.index(header, start)
+        preamble = screen[start:boundary]
+        self.assertTrue(preamble.startswith("\n") and
+                        not preamble.startswith("\n\n"), repr(preamble))
+        regions = [preamble[1:]]
+        starts = [boundary]
         for previous in (0, 3, 5):
             starts.append(screen.index("\n", self.prompts[previous]) + 1)
-        regions = []
         for start, index in zip(starts, (0, 1, 4, 6)):
             end = self.prompts[index]
             echo = screen[end:screen.index("\n", end)]
@@ -416,17 +438,18 @@ class LanguageTest(unittest.TestCase):
                             not region.startswith("\n\n"), repr(region))
             self.assertTrue(region.endswith("] ") and
                             not region.endswith("]  "), repr(region))
-            regions.append(region[1:-1])
+            regions.append(region[1:-1] + "\n")
         return regions
 
     def steps(self, language):
         ask = {name: message(language, key, *args) for name, key, *args in (
+            ("accept", "consentQuestion"),
             ("engine", "useEngine", "Claude Code"),
-            ("codex", "useEngine", "Codex"),
+            ("codex", "useEngine", "Codex"), ("codex_terms", "codexQuestion"),
             ("keep", "useSignIn"), ("terms", "manualQuestion"))}
-        # The consent and billing questions are English until approval.
-        return [(ACCEPT, "y\r"), (ACCEPT, "y\r"), (ask["engine"], "\r"),
-                (ask["codex"], "\r"), (CODEX_TERMS, "n\r"),
+        return [(ask["accept"], "y\r"), (ask["accept"], "y\r"),
+                (ask["engine"], "\r"),
+                (ask["codex"], "\r"), (ask["codex_terms"], "n\r"),
                 (ask["keep"], "\r"), (ask["terms"], "y\r")]
 
     def test_consent_screens_match_the_approved_bytes(self):
@@ -443,8 +466,9 @@ class LanguageTest(unittest.TestCase):
                 for region, name in zip(
                         self.consent_regions(language, screen, steps), names):
                     expected = (CONSENTS / name).read_text()
-                    self.assertTrue(expected.endswith("\n"))
-                    self.assertEqual(region, expected[:-1], name)
+                    self.assertTrue(expected.endswith("\n") and
+                                    not expected.endswith("\n\n"), name)
+                    self.assertEqual(region, expected, name)
 
     def test_japanese_screen(self):
         self.finished()
@@ -464,7 +488,8 @@ class LanguageTest(unittest.TestCase):
 
     def test_only_listed_answers_are_accepted(self):
         status, screen = self.wizard(
-            (ACCEPT, "はい\r"), (ACCEPT, "ｙ\r"), (ACCEPT, "n\r"),
+            *[(message("ja", "consentQuestion"), answer)
+              for answer in ("はい\r", "ｙ\r", "n\r")],
             env=self.language_env("ja"))
         self.assertEqual(status, 78, screen)
         self.assertEqual(len(self.prompts), 3)

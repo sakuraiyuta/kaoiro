@@ -9,6 +9,27 @@ Before you start, please read and accept ${count} risks.
 Press Ctrl-C at any time to stop. Setup then starts again from here,
 and sign-ins you already completed are kept.`,
 
+  // The operator approved the preamble (Q381).
+  preamble: `What kaoiro does and does not do
+
+kaoiro keeps its data only on this computer. It sends nothing about you to
+its developers, and its only connections off this computer are the
+downloads below. To run, the trial downloads its images from GitHub's
+container registry and the engines from the npm registry. Like any
+download, these show your network address to the registry; they send
+nothing else about you.
+
+Claude Code and Codex are programs of their providers, Anthropic and
+OpenAI. They talk to their providers on their own, when you sign in and
+whenever your agents work. How an engine handles and protects the
+information you give it is the responsibility of that engine and its
+provider.
+
+kaoiro shows the engines' approval requests in the dashboard. Apart from
+that and the trial settings that the following consents describe, such as
+running Codex without its command sandbox, kaoiro does not remove or
+replace the engines' own features or protections.`,
+
   // The operator approved the consent texts, the header and the questions.
   // Change them only with a new approval; the wizard test compares the
   // screen with the approved bytes.

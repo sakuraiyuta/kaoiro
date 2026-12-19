@@ -44,7 +44,8 @@ are listed as not supported.
 
 Use this trial only on a computer you trust, with a folder you can afford
 to expose. See the [trust boundary](../adr/0085-standalone-trial.md) for the
-reasons. Setup asks you to accept two risks.
+reasons. Setup first says what kaoiro does and does not do with your
+data and the engines, then asks you to accept two risks.
 
 **Agents share everything.** They run as one user and can run commands.
 
@@ -163,10 +164,8 @@ KAOIRO_LANG=en sh ./kaoiro-trial
 ```
 
 Japanese text is printed in UTF-8. If it looks garbled, your terminal uses
-another encoding; run with `KAOIRO_LANG=en`. Until the operator approves
-their Japanese wording, the risk and Codex consents and the Claude Code
-terms stay in English. Your
-answers are the same in both languages: `y`, `n` or Enter, and `remove`.
+another encoding; run with `KAOIRO_LANG=en`. Your answers are the same in
+both languages: `y`, `n` or Enter, and `remove`.
 Output from Docker, from the engines' own sign-in programs and lines that
 start with `standalone-runner:` stay in English. This guide is in English
 only. The dashboard follows your browser's language.

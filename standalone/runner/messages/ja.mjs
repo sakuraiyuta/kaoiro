@@ -1,10 +1,4 @@
 // Japanese setup wizard text. A key missing here falls back to English.
-//
-// The consent header, texts and questions, and the Claude Code billing
-// terms with their question, are not here yet: their Japanese wording needs
-// the operator's approval first, and until then the wizard shows the
-// approved English ones. The wizard test fails if any of them
-// appears here before the Japanese screen comparison is added.
 
 export const ja = {
   intro: count => `kaoiro お試し版の setup
@@ -12,6 +6,77 @@ export const ja = {
 始める前に、${count} つの危険を読んで同意してください。
 Ctrl-C でいつでも止められます。その場合、次回はここから setup を始め直し、
 済んだログインは残ります。`,
+
+  // The operator approved the preamble (Q381).
+  preamble: `kaoiro がすること、しないこと
+
+kaoiro は、自分のデータをこのコンピューターにだけ置きます。
+あなたについての情報を kaoiro の開発者には送らず、kaoiro 自身が
+このコンピューターの外へ接続するのは、次の取得だけです。動かすために、
+お試し版は image を GitHub のコンテナーレジストリーから、エンジンを
+npm registry から取得します。ふつうのダウンロードと同じく、取得先には
+あなたのネットワークのアドレスが見えますが、それ以外にあなたについての
+情報は送りません。
+
+Claude Code と Codex は、それぞれの提供元 (Anthropic と OpenAI) の
+プログラムです。ログインのときも、エージェントが作業するときも、
+エンジンは自分で提供元と通信します。エンジンに渡した情報の扱いと保護は、
+そのエンジンと提供元が担います。
+
+kaoiro は、エンジンの承認の確認をダッシュボードに表示します。そのことと、
+この後の同意で示すお試し版の設定 (Codex をコマンドのサンドボックスなしで
+動かすなど) を除き、kaoiro はエンジン自身の機能や保護を外したり
+置き換えたりしません。`,
+
+  // The operator approved these Japanese texts, the header and the
+  // questions. Change them only with a new approval; the wizard test
+  // compares the screen with the approved bytes.
+  consentHeader: (index, count, title) => `${index}/${count}: ${title}`,
+  consentSharedTitle: "このお試し版では、エージェントどうしがすべてを共有します",
+  consentSharedText: `すべてのエージェントは同じユーザーとして動き、コマンドを実行できます。
+どのエージェントも、次のものを読み取り、変更できます:
+  - このコンピューター上の、共有フォルダ内のファイル
+  - すべてのエージェントのログイン情報、鍵、設定、会話
+  - kaoiro 自身の runner のファイル (アクセストークンを含む)
+  - ほかのエージェントが実行するプログラム
+
+共有フォルダ内の設定は、エージェントがフォルダを開いた時点で、
+あなたに確認せずにコマンドを起動できます。一度でも悪い変更が
+入ったら、その後の確認があなたを守るとは考えないでください。
+
+今日エージェントが加えた変更は、あとで追加するログイン情報や鍵にも
+影響することがあります。まっさらな状態から始めるには、このお試し版を
+削除し、空のフォルダで新しく設定し直してください。
+
+これらの危険の詳しい説明 (英語): https://github.com/sakuraiyuta/kaoiro/blob/` +
+    "develop/docs/operations/standalone-trial.md#risks",
+  consentNetworkTitle: "エージェントはあなたのネットワークを使えます",
+  consentNetworkText: `エージェントは、インターネット、ローカルネットワーク上のほかの機器、
+このコンピューターで動いているサービスに接続できます。kaoiro は
+これを制限しません。エージェントは、読み取れるものを何でも外部へ
+送れてしまいます。`,
+  consentQuestion: "同意しますか?",
+  codexTerms: `ここでは Codex を、Codex 自身のコマンドのサンドボックスなしで動かします
+
+kaoiro は Docker の既定の保護を残しています。私たちの試験では、その下で
+Codex のコマンドのサンドボックスが起動しなかったため、このお試し版では
+Codex をそのサンドボックスなしで動かします。Codex が実行するコマンドは、
+共有フォルダと、このお試し版のエージェント用の保存領域 (保存済みの
+ログイン情報や設定を含む) のファイルを読み取り、変更し、削除でき、
+ネットワークも使えます。
+
+kaoiro は新しい Codex のエージェントを、承認の設定 "untrusted" で起動
+します。いつ確認を求めるかは Codex が決め、私たちの試験では確認なしで
+実行された操作もありました。kaoiro は、そのエージェントの現在のターンの
+確認を表示できます。kaoiro が表示した確認を拒否しても、止まるのは
+その 1 件だけです。
+
+ダッシュボードでエージェントに "never" を選ぶと、kaoiro は Codex に
+確認を求めないよう伝えます。その場合もサンドボックスはありません。
+この選択は、そのエージェントを復元しても残ります。
+
+確認なしで実行された操作の例は、手引き (英語) に載っています。`,
+  codexQuestion: "この条件で Codex を使いますか?",
 
   consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。
 気が変わったら、kaoiro をもう一度起動してください。`,
@@ -42,6 +107,13 @@ kaoiro は、その表示もあなたの入力も読みません。`,
 有効にします。`,
   claudeSignInHint: `ブラウザーが開かない場合は、表示されたアドレスを開いてください。
 コードが表示された場合は、ここに貼り付けてください。`,
+  manualTerms: `Claude Code はあなた自身が管理します
+
+kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ
+送られるかを確かめません。共有フォルダ内の Claude の設定にある鍵や
+アドレスは、このログインより優先されることがあります。新しいフォルダで
+ない場合は、先にその設定を確かめてください。`,
+  manualQuestion: "この条件で Claude Code を使いますか?",
   manualDeclined: "同意しなかったので、setup を止めました。ログインは残ります。",
 
   complete: names => `setup が終わりました。使えるエンジン: ${names}。
