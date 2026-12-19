@@ -72,6 +72,7 @@ fi
 chmod 700 "$state"
 lock=$state/lock
 client=
+check_log=
 probe=
 owns_reclaim=
 exec 3<&0
@@ -85,6 +86,7 @@ cleanup_probe() {
   fi
 }
 cleanup() {
+  if [ -f "$check_log" ]; then unlink "$check_log"; fi
   cleanup_probe
   if [ "$(readlink "$lock" 2>/dev/null || :)" = "$$" ]; then unlink "$lock"; fi
   if [ -n "$owns_reclaim" ]; then rmdir "$lock.reclaim"; fi
@@ -411,7 +413,16 @@ orphans=$(docker container ls -aq \
   --filter 'label=com.docker.compose.service=setup') || docker_failed
 if [ -n "$orphans" ]; then down || docker_failed; fi
 setup_status=0
-compose run --rm --no-deps -T setup check || setup_status=$?
+# Keep dc in this shell so the signal trap can still stop the client.
+# Unlink the diagnostic as soon as both descriptors are open.
+check_log=$(mktemp "$state/.check.XXXXXXXX")
+exec 5<"$check_log"
+exec 6>"$check_log"
+unlink "$check_log"
+check_log=
+compose run --rm --no-deps -T setup check 2>&6 || setup_status=$?
+if [ "$setup_status" -ne 78 ]; then cat <&5 >&2; fi
+exec 5<&- 6>&-
 case $setup_status in
   0) ;;
   78) action=setup ;;

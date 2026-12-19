@@ -108,6 +108,14 @@ def fake_docker():
             incomplete = scenario in {
                 "first", "sender", "receiver", "hang", "decline",
             }
+            if incomplete:
+                print("standalone-runner: setup has not started",
+                      file=sys.stderr)
+                print("Debug with Gordon", file=sys.stderr)
+            elif scenario in {"bad-check", "docker-check"}:
+                print("check failed:", scenario, file=sys.stderr)
+            else:
+                print("fixture billing warning", file=sys.stderr)
             return {"bad-check": 1, "docker-check": 125}.get(
                 scenario, 78 if incomplete else 0)
         if args[0] == "run" and "-ec" in args:
@@ -258,7 +266,11 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual((self.state / "workspace").read_text().strip(),
                          str(self.root / "kaoiro-workspace"))
         self.assertNotIn(b"private pairing fixture", output)
-        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertNotIn(b"setup has not started", output)
+        self.assertNotIn(b"Gordon", output)
+        repeat = self.run_launcher()
+        self.assertEqual(repeat.returncode, 0)
+        self.assertIn("fixture billing warning", repeat.stderr)
         self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
 
     def test_sender_failure(self):
@@ -504,6 +516,7 @@ class LauncherTests(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 status, output = self.terminal_launcher(scenario)
                 self.assertEqual(status, 69, output)
+                self.assertIn(f"check failed: {scenario}".encode(), output)
                 self.assertIn(b"Setup state unavailable", output)
         self.assertFalse(any(row[-1] in {"wizard", "engines", "runner"}
                              for row in self.calls()))
