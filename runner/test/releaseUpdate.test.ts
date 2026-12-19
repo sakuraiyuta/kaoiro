@@ -1417,11 +1417,12 @@ exec "${process.execPath}" "$@"`);
 const fs = require("node:fs"), real = fs.lstatSync;
 if ("${kind}" === "listing") {
   fs.readdirSync = () => { throw Error("inert-fs-error"); };
-}
-fs.lstatSync = (file, ...args) => {
-  if (file === "${releases()}/${Z}") throw Error("inert-fs-error");
-  return real(file, ...args);
-};`);
+} else {
+  fs.lstatSync = (file, ...args) => {
+    if (file === "${releases()}/${Z}") throw Error("inert-fs-error");
+    return real(file, ...args);
+  };
+}`);
         const result = run(hook, 1, node);
         stopped(result);
         expect(result.stderr).toContain("no release removed");
@@ -1447,7 +1448,7 @@ fs.lstatSync = (file, ...args) => {
 
     it("preserves filename boundaries and counts only real directories", () => {
       const names = [`other\n${X}`, X + "\n", X + "x", X + ".bak",
-        X.toUpperCase(), "a * ?", "-a", "[abc]", "a b",
+        "D".repeat(40), "a * ?", "-a", "[abc]", "a b",
       ].map(n => Buffer.from(n));
       names.push(Buffer.from([0xff, 0x20, 0x61]));
       for (const name of names) {
