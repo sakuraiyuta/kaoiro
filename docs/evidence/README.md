@@ -59,6 +59,9 @@ Runner/server deployment measurements.
 - [high-risk-change-start-gate.md](deployment/high-risk-change-start-gate.md) — production-shape start gate for the runner: strict env grammar controls, release-shim runs and limits
 - [runner-oom-policy.md](deployment/runner-oom-policy.md) — systemd's reaction to one OOM kill inside the runner unit under `OOMPolicy=stop` and `continue`, with stand-in processes
 - [standalone-linux-2026-12-16.md](deployment/standalone-linux-2026-12-16.md) — Linux x64 container startup, CLI confinement and unmeasured wrapper paths
+- [standalone-linux-2026-12-17.md](deployment/standalone-linux-2026-12-17.md) — offline peer exchange between Claude Code and Codex in a Linux x64 container
+- [standalone-macos-2026-12-16.md](deployment/standalone-macos-2026-12-16.md) — non-root sharing and offline arm64 CLI behavior on Docker Desktop for Apple silicon
+- [standalone-macos-2026-12-17.md](deployment/standalone-macos-2026-12-17.md) — live engine acquisition, sign-in and Claude Code turns on Apple silicon
 
 ## issue-407/
 
