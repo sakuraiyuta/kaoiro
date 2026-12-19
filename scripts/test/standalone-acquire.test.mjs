@@ -47,7 +47,8 @@ globalThis.fetch = async url => {
   if (fake.noBody && url.endsWith(".sha256")) {
     return {ok: true, body: null, text: async () => fake.checksum};
   }
-  if (url.endsWith("manifest.json")) return new Response(fake.manifest);
+  if (url.endsWith("manifest.json")) return new Response(fake.manifest,
+    {status: fake.manifestStatus || 200});
   if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
     {status: fake.checksumStatus || 200});
   if (fake.race) {
@@ -330,4 +331,13 @@ test("Muse rejects missing metadata or bytes that differ from the pin", t => {
     assert.notEqual(r.status, 0);
     assert.equal(existsSync(f.museDest), false);
   }
+});
+
+
+test("Muse rejects a failed manifest response with a valid body", t => {
+  const f = fixture(t);
+  const r = f.runMuse({manifestStatus: 404});
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Fetch failed: 404/);
+  assert.equal(existsSync(f.museDest), false);
 });
