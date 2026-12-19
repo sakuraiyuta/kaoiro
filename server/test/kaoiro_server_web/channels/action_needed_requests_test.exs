@@ -111,19 +111,6 @@ defmodule KaoiroServerWeb.ActionNeededRequestsTest do
   defp requests(id), do: id |> items() |> elem(1)
   defp stored(id), do: AgentStates.get_envelope(id)
 
-  # What a client that stayed connected holds after the changes it received.
-  defp folded(id, start) do
-    receive do
-      %Phoenix.Socket.Message{
-        event: "action_marker_changed",
-        payload: %{"agent_id" => ^id} = bucket
-      } ->
-        folded(id, bucket)
-    after
-      0 -> start
-    end
-  end
-
   # The process dies without running `terminate/2`, so no disconnect is stored
   # and the next connection meets the live entry of the previous one.
   defp kill(channel) do
@@ -254,19 +241,24 @@ defmodule KaoiroServerWeb.ActionNeededRequestsTest do
     test "a disconnect drops requests and keeps markers until the state is resent", %{id: id} do
       channel = wrapper(id)
       mark = raise_marker_after_state(channel, id)
-      {_operator, _agents, start} = join_operator()
+      {_operator, _agents, _items} = join_operator()
       send_ok(channel, envelope(id, "state_change", both()))
       assert items(id) == {[mark], [@permission, @question]}
 
+      # Wrapper replies do not wait for the operator channel's broadcasts.
+      # Receive each replacement in order before comparing the last bucket.
+      assert_push "action_marker_changed", %{"agent_id" => ^id}
+
       disconnect(channel)
       assert items(id) == {[mark], []}
+      assert_push "action_marker_changed", %{"agent_id" => ^id}
 
       again = wrapper(id)
       send_ok(again, envelope(id, "state_change", both()))
       assert items(id) == {[mark], [@permission, @question]}
+      assert_push "action_marker_changed", %{"agent_id" => ^id} = held
 
       # A client that stayed connected ends where a new join starts.
-      held = folded(id, %{"markers" => start["agents"][id], "requests" => []})
       {_other, _agents, fresh} = join_operator()
       assert held["markers"] == fresh["agents"][id]
       assert held["requests"] == fresh["requests"][id]
