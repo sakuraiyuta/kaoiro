@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-16
+last_updated: 2026-12-19
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -46,7 +46,9 @@ of `payload.error` is the discriminator.
 Digest notices ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)) are
 `inform` envelopes without `payload.error`; their items are in `body`. See
 [the digest section](conversations.md#digest-of-lost-reachability-notices-issue-1725).
-The `delivery_lost` code below is the individual path only.
+The `delivery_lost` code below is the individual path only. A separate
+[turn failure warning](delivery.md#negotiated-gap-recovery) says that the
+peer's notice may not have reached you. It carries no `payload.error`.
 
 ### Error codes (initial set)
 

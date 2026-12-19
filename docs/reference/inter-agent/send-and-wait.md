@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-19
 description: Send and wait contracts and compatibility.
 ---
 
@@ -155,6 +155,10 @@ need a response. An eligible accepted ticket reply can separately return an
 input; this grants no authority to answer the notice. In reply-basis v1, its delivery acknowledgement remains
 deferred until the tool result is committed to the SDK; a rejected or rolled
 back result does not acknowledge it.
+
+A [warning about a lost turn failure](delivery.md#negotiated-gap-recovery)
+uses a separate status conversation ID. It cannot resolve a newer wait
+on the original conversation or be suppressed by its closed state.
 
 For a negotiated `turn_failure` notice with `error.affected_deliveries`, a
 waiter consumes the notice only when its own sent peer turn appears in that

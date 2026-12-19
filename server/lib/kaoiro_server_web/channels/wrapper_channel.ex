@@ -1796,14 +1796,23 @@ defmodule KaoiroServerWeb.WrapperChannel do
     cid = envelope["payload"]["conversation_id"]
     turn = envelope["payload"]["turn_number"]
 
+    descriptor = %{
+      sender: from,
+      conversation_id: cid,
+      turn_number: turn,
+      kind: envelope["payload"]["kind"],
+      mode: authority.granted
+    }
+
+    # Admission has already validated this notice. An ordinary inform or
+    # a legacy error has no such mark and its loss goes back to the sender.
+    descriptor =
+      if envelope["payload"]["notice_type"] == "turn_failure",
+        do: Map.put(descriptor, :notice_type, "turn_failure"),
+        else: descriptor
+
     {recipient_envelope, delivery_changed?} =
-      case DeliveryStates.issue_reserved_with_identity(to, reservation, %{
-             sender: from,
-             conversation_id: cid,
-             turn_number: turn,
-             kind: envelope["payload"]["kind"],
-             mode: authority.granted
-           }) do
+      case DeliveryStates.issue_reserved_with_identity(to, reservation, descriptor) do
         {seq, identity} ->
           if is_reference(entry_ref) and identity != nil,
             do: ConversationStates.attach_delivery(cid, entry_ref, {from, to, turn}, identity)

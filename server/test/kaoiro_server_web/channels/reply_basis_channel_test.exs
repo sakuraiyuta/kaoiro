@@ -225,4 +225,210 @@ defmodule KaoiroServerWeb.ReplyBasisChannelTest do
       assert {0, 0} = DeliveryStates.pending_early(a, b)
     end
   end
+
+  describe "delivery loss routing" do
+    alias KaoiroServerWeb.DeliveryLossDispatcher
+
+    setup do
+      pid = Process.whereis(DeliveryLossDispatcher)
+      :ok = :sys.suspend(pid)
+      on_exit(fn -> :sys.resume(pid) end)
+
+      a = "test.loss-a"
+      b = "test.loss-b"
+      sa = seed_known(a)
+      sb = join_wrapper(b, "default", %{"inter_agent_reply_basis" => "v1"})
+      assert_reply push(sb, "envelope", envelope(b, "idle")), :ok
+      first = inter_envelope(a, b)
+      assert_reply push(sa, "envelope", first), :ok
+      %{a: a, b: b, sa: sa, sb: sb, cid: first["payload"]["conversation_id"]}
+    end
+
+    defp disconnect_peer(socket) do
+      Process.unlink(socket.channel_pid)
+      :ok = close(socket)
+    end
+
+    defp rejoin(id) do
+      generation = "new-#{System.unique_integer([:positive])}"
+      socket = join_wrapper(id, "default", %{"delivery_generation" => generation})
+      assert_reply push(socket, "envelope", envelope(id, "idle")), :ok
+      socket
+    end
+
+    defp acknowledge(socket, seq) do
+      assert_reply push(socket, "delivery_ack", %{"version" => "0", "delivery_seq" => seq}), :ok
+      assert DeliveryStates.get(socket.assigns.agent_id).acked_seq == seq
+    end
+
+    defp send_failure(%{a: a, b: b, sb: sb, cid: cid}) do
+      acknowledge(sb, 1)
+
+      notice =
+        inter_envelope(b, a,
+          cid: cid,
+          turn: 2,
+          new_conversation: false,
+          error: %{"code" => "interrupted", "message" => "the peer's turn was interrupted"},
+          body: "peer error (interrupted): the peer's turn was interrupted"
+        )
+        |> put_in(["payload", "notice_type"], "turn_failure")
+
+      assert_reply push(sb, "envelope", notice), :ok
+      assert %{issued_seq: 1, acked_seq: 0} = DeliveryStates.get(a)
+    end
+
+    # subscribe_and_join subscribes the test process again on every join.
+    # Observe each wrapper topic once from a separate process.
+    defp losses(%{a: a, b: b}) do
+      Task.async(fn ->
+        for id <- [a, b], do: @endpoint.subscribe("wrapper:" <> id)
+        :ok = DeliveryLossDispatcher.tick()
+        :ok = DeliveryLossDispatcher.tick()
+        collect_losses()
+      end)
+      |> Task.await(KaoiroServer.TestTimeouts.slow_path())
+    end
+
+    defp collect_losses do
+      receive do
+        %Phoenix.Socket.Broadcast{
+          topic: topic,
+          event: "envelope",
+          payload: %{
+            "agent_id" => "server",
+            "delivery_seq" => seq,
+            "payload" => %{"loss_id" => _} = payload
+          }
+        } ->
+          assert topic == "wrapper:" <> payload["to"]
+          [{seq, payload} | collect_losses()]
+      after
+        0 -> []
+      end
+    end
+
+    test "an ordinary inform loss returns to its sender", ctx do
+      disconnect_peer(ctx.sb)
+      rejoin(ctx.b)
+      assert [{seq, notice}] = losses(ctx)
+      assert notice["to"] == ctx.a
+      assert notice["conversation_id"] == ctx.cid
+      assert notice["error"]["code"] == "interrupted"
+      assert notice["error"]["peer"] == ctx.b
+      assert notice["error"]["synthetic"] == false
+      acknowledge(ctx.sa, seq)
+    end
+
+    test "legacy errors and stale delivery notices still report to their senders", ctx do
+      acknowledge(ctx.sb, 1)
+      message = "the peer's local turn counter had already advanced past this message"
+
+      stale =
+        inter_envelope(ctx.b, ctx.a,
+          cid: ctx.cid,
+          turn: 2,
+          new_conversation: false,
+          error: %{"code" => "stale_turn", "message" => message},
+          body: "peer error (stale_turn): #{message}"
+        )
+        |> put_in(["payload", "notice_type"], "stale_delivery")
+
+      legacy =
+        inter_envelope(ctx.a, ctx.b,
+          error: %{"code" => "interrupted", "message" => "the peer's turn was interrupted"}
+        )
+
+      assert_reply push(ctx.sb, "envelope", stale), :ok
+      assert_reply push(ctx.sa, "envelope", legacy), :ok
+      disconnect_peer(ctx.sa)
+      disconnect_peer(ctx.sb)
+      rejoin(ctx.a)
+      rejoin(ctx.b)
+
+      assert MapSet.new(
+               for {_, %{"error" => _} = n} <- losses(ctx), do: {n["conversation_id"], n["to"]}
+             ) ==
+               MapSet.new([{ctx.cid, ctx.b}, {legacy["payload"]["conversation_id"], ctx.a}])
+    end
+
+    test "only the waiting recipient gets a warning, even after a second loss", ctx do
+      send_failure(ctx)
+      disconnect_peer(ctx.sa)
+      sa = rejoin(ctx.a)
+      assert [%{id: id}] = DeliveryStates.pending_losses()
+      assert [{seq, warning}] = losses(ctx)
+      assert warning["loss_id"] == id
+      assert warning["to"] == ctx.a
+      assert warning["conversation_id"] == "server-turn-loss-" <> warning["loss_id"]
+      assert warning["turn_number"] == 0
+      assert warning["kind"] == "inform"
+      assert warning["meta"]["done"] == false
+      assert Map.take(warning, ~w(error notice_type delivery_authority)) == %{}
+      assert warning["body"] =~ Jason.encode!(ctx.b)
+      assert warning["body"] =~ Jason.encode!(ctx.cid)
+      assert warning["body"] =~ "may not have reached you"
+      assert warning["body"] =~ "outcome of your request is unknown"
+      assert warning["body"] =~ "Do not resend automatically or reply here"
+
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, DeliveryStates)
+      {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, DeliveryStates)
+      disconnect_peer(sa)
+      next = rejoin(ctx.a)
+      assert [{later, ^warning}] = losses(ctx)
+      assert later > seq
+      acknowledge(next, later)
+      disconnect_peer(next)
+      rejoin(ctx.a)
+      assert [] == losses(ctx)
+      assert [] == DeliveryStates.pending_losses()
+    end
+
+    test "an offline peer's failure stays separate from its disconnect digest", ctx do
+      send_failure(ctx)
+      disconnect_peer(ctx.sb)
+      disconnect_peer(ctx.sa)
+      sa = rejoin(ctx.a)
+      assert [{_, warning}, {seq, digest}] = losses(ctx)
+      assert warning["to"] == ctx.a
+      assert warning["body"] =~ "turn failure"
+      assert digest["to"] == ctx.a
+      assert "digest-" <> _ = digest["loss_id"]
+      assert digest["body"] =~ "peer #{ctx.b}: disconnected"
+      refute digest["body"] =~ "inform"
+      acknowledge(sa, seq)
+    end
+
+    test "a skipped failure waits for the recipient to return", ctx do
+      send_failure(ctx)
+
+      request = %{
+        "version" => "0",
+        "generation" => ctx.a,
+        "request_id" => "skip",
+        "cutoff" => 1,
+        "missing_ranges" => [[1, 1]]
+      }
+
+      assert_reply push(ctx.sa, "delivery_resync", request), :ok
+
+      disconnect_peer(ctx.sa)
+      assert [] == losses(ctx)
+      assert [%{recipient: recipient}] = DeliveryStates.pending_losses()
+      assert recipient == ctx.a
+      sa = rejoin(ctx.a)
+      assert [{seq, warning}] = losses(ctx)
+      assert warning["to"] == ctx.a
+      acknowledge(sa, seq)
+    end
+
+    test "acked input and failure produce no loss after a restart", ctx do
+      send_failure(ctx)
+      acknowledge(ctx.sa, 1)
+      disconnect_peer(ctx.sa)
+      rejoin(ctx.a)
+      assert [] == losses(ctx)
+      assert [] == DeliveryStates.pending_losses()
+    end
+  end
 end

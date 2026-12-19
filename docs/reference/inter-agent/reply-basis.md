@@ -2,7 +2,7 @@
 title: Input-bound inter-agent replies
 description: Negotiated reply basis, single-use tickets, recovery and held-input handoff, and engine origin guards.
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-19
 related: [messages, conversations, delivery, send-and-wait]
 ---
 
@@ -227,8 +227,10 @@ body" are one rule. `lost_notice/2` in
 `server/lib/kaoiro_server_web/delivery_loss_dispatcher.ex` puts `code`,
 `message`, `synthetic`, `kind`, `loss_id`, and `peer` on the error. The
 payload `turn_number` is 0. The loss intent keeps `seq`; the notice does
-not copy it. A synthetic notice uses code `delivery_lost` and says to
-confirm the current peer or conversation state. Any other notice uses the
+not copy it. These error fields do not apply to the separate
+[turn failure warning](delivery.md#negotiated-gap-recovery).
+The generic synthetic fallback uses code `delivery_lost` and says to
+confirm the current peer or conversation state. An ordinary loss uses the
 recorded reason, `delivery_lost` or `interrupted`, and says to confirm the
 peer's state before retrying. The wrapper holds one waiter per
 conversation. Which inbound resolves it is decided by the `matchesWaiter`

@@ -66,14 +66,10 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
     between_plan_and_delivery.()
 
     plan.ordinary
-    |> Enum.filter(fn loss ->
-      recipient = if loss.descriptor[:synthetic], do: loss.recipient, else: loss.descriptor.sender
-      AgentStates.connected?(recipient)
-    end)
+    |> Enum.filter(&AgentStates.connected?(loss_recipient(&1)))
     |> Enum.take(100)
     |> Enum.each(fn loss ->
-      descriptor = loss.descriptor
-      recipient = if descriptor[:synthetic], do: loss.recipient, else: descriptor.sender
+      recipient = loss_recipient(loss)
 
       if AgentStates.connected?(recipient) and still_ordinary?(loss) do
         {payload, next_descriptor} = regenerate(loss, recipient)
@@ -86,6 +82,10 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
     _delivered = deliver_digests(plan.recipients)
     :ok
   end
+
+  defp loss_recipient(%{descriptor: %{notice_type: "turn_failure"}} = loss), do: loss.recipient
+  defp loss_recipient(%{descriptor: %{synthetic: true}} = loss), do: loss.recipient
+  defp loss_recipient(loss), do: loss.descriptor.sender
 
   # A synthetic ordinary row that a join has turned into a digest row since the
   # plan was made stays for the next tick (issue 1725, M1). Other rows are
@@ -162,6 +162,32 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
   defp describe_kind("reconnected"), do: "reachable again"
   defp describe_kind("reconnecting"), do: "planned restart in progress"
   defp describe_kind(kind), do: kind
+
+  defp regenerate(%{descriptor: %{notice_type: "turn_failure"} = original} = loss, recipient) do
+    peer = original[:subject] || original.sender
+    cid = original.conversation_id
+
+    message =
+      "Peer #{Jason.encode!(peer)} reported a turn failure in conversation #{Jason.encode!(cid)}. " <>
+        "Its notice may not have reached you. The outcome of your request is unknown. " <>
+        "Check the conversation. Do not resend automatically or reply here."
+
+    # Keep the original CID for another loss, but avoid a new waiter or
+    # a closed track on that CID when the wrapper receives the warning.
+    payload =
+      base(recipient, loss, message)
+      |> Map.put("conversation_id", "server-turn-loss-" <> loss.id)
+
+    descriptor = %{
+      synthetic: true,
+      kind: "inform",
+      notice_type: "turn_failure",
+      subject: peer,
+      conversation_id: cid
+    }
+
+    {payload, descriptor}
+  end
 
   defp regenerate(
          %{descriptor: %{synthetic: true, kind: "conversation_closed"}} = loss,
