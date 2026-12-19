@@ -388,18 +388,12 @@ fi
 
 # --------------------------------------------------------------- worker ---
 
-# mkdir -p BEFORE the lock, same as kaoiro-runner-install.sh's own
-# mkdir -p "$root/releases" before ITS lock: `mkdir "$root/.lock.bootstrap"`
-# needs `$root` to already exist, and on a genuinely fresh host — the exact
-# case this script exists for — nothing has created it yet. Without this,
-# a missing `$root` and an ACTUAL concurrent run both fail the same mkdir,
-# and kaoiro_lock_acquire cannot tell them apart; it would misreport
-# "another run holds it" for a host that never had one.
+# A fresh host has no install root yet. Create the parent before the
+# atomic mkdir that acquires the lock.
 mkdir -p -- "$root"
 lock="$root/.lock.bootstrap"
 kaoiro_lock_acquire "$lock"
-trap 'kaoiro_lock_release "$lock"' EXIT
-trap 'exit 70' INT TERM
+trap 'kaoiro_lock_release "$lock"' EXIT INT TERM
 
 if [ "$run_wizard" = yes ]; then
   if [ "$reconfigure" = yes ] && [ "$config_exists" = yes ]; then
