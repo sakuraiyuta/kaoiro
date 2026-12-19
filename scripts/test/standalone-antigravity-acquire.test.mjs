@@ -154,7 +154,11 @@ test("tree content, names, type, link and mode mismatches refuse reuse", t => {
     tree => writeFileSync(join(tree, "assets", "resource"), "changed resource!"),
     tree => writeFileSync(join(tree, "extra"), "extra"),
     tree => rmSync(join(tree, "assets", "resource")),
-    tree => {rmSync(join(tree, "link")); writeFileSync(join(tree, "link"), "x");},
+    tree => {
+      rmSync(join(tree, "link"));
+      writeFileSync(join(tree, "link"), "x");
+      chmodSync(join(tree, "link"), 0o777);
+    },
     tree => {rmSync(join(tree, "link")); symlinkSync("antigravity", join(tree, "link"));},
     tree => chmodSync(join(tree, "antigravity"), 0o644),
   ];
