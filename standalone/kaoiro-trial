@@ -72,6 +72,7 @@ fi
 chmod 700 "$state"
 lock=$state/lock
 client=
+child_err=2
 check_log=
 probe=
 owns_reclaim=
@@ -162,7 +163,7 @@ dc() {
   set -- compose -p "$project" --project-directory "$bundle" \
     --env-file /dev/null -f "$bundle/compose.yaml" "$@"
   exec 4<&0
-  docker "$@" <&4 4<&- 3<&- &
+  docker "$@" <&4 4<&- 3<&- 2>&"$child_err" &
   client=$!
   result=0
   wait "$client" || result=$?
@@ -412,21 +413,27 @@ orphans=$(docker container ls -aq \
   --filter "label=com.docker.compose.project=$project" \
   --filter 'label=com.docker.compose.service=setup') || docker_failed
 if [ -n "$orphans" ]; then down || docker_failed; fi
+setup_failed() {
+  fail 69 'Setup state unavailable. Check the setup diagnostic.'
+}
 setup_status=0
-# Keep dc in this shell so the signal trap can still stop the client.
 # Unlink the diagnostic as soon as both descriptors are open.
-check_log=$(mktemp "$state/.check.XXXXXXXX")
+check_log=$(mktemp "$state/.check.XXXXXXXX") || setup_failed
 exec 5<"$check_log"
 exec 6>"$check_log"
 unlink "$check_log"
 check_log=
-compose run --rm --no-deps -T setup check 2>&6 || setup_status=$?
+# A subshell would hide the client PID from the trap. Redirect only Docker
+# so the trap can still report an interruption while compose waits.
+child_err=6
+compose run --rm --no-deps -T setup check || setup_status=$?
+child_err=2
 if [ "$setup_status" -ne 78 ]; then cat <&5 >&2; fi
 exec 5<&- 6>&-
 case $setup_status in
   0) ;;
   78) action=setup ;;
-  *) fail 69 'Setup state unavailable. Check the setup diagnostic.' ;;
+  *) setup_failed ;;
 esac
 if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
 

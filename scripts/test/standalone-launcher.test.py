@@ -105,6 +105,10 @@ def fake_docker():
             if scenario != "port":
                 print("127.0.0.1:4000")
         if args[0] == "run" and args[-1] == "check":
+            if scenario == "hang-check":
+                print("check-ready", flush=True)
+                time.sleep(10)
+                return 1
             incomplete = scenario in {
                 "first", "sender", "receiver", "hang", "decline",
             }
@@ -271,6 +275,7 @@ class LauncherTests(unittest.TestCase):
         repeat = self.run_launcher()
         self.assertEqual(repeat.returncode, 0)
         self.assertIn("fixture billing warning", repeat.stderr)
+        self.assertEqual(list(self.state.glob(".check.*")), [])
         self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
 
     def test_sender_failure(self):
@@ -518,8 +523,23 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(status, 69, output)
                 self.assertIn(f"check failed: {scenario}".encode(), output)
                 self.assertIn(b"Setup state unavailable", output)
+                self.assertEqual(list(self.state.glob(".check.*")), [])
         self.assertFalse(any(row[-1] in {"wizard", "engines", "runner"}
                              for row in self.calls()))
+
+    def test_interrupt_during_setup_check(self):
+        with subprocess.Popen(
+            ["/bin/sh", str(self.entry)], cwd=self.root, text=True,
+            env=self.env | {"TRIAL_TEST_CASE": "hang-check"},
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as launcher:
+            self.assertTrue(select.select([launcher.stdout], [], [], 12)[0])
+            self.assertEqual(launcher.stdout.readline(), "check-ready\n")
+            launcher.terminate()
+            _, stderr = launcher.communicate(timeout=12)
+            self.assertEqual(launcher.returncode, 130, stderr)
+            self.assertIn("Trial interrupted.", stderr)
+            self.assertEqual(list(self.state.glob(".check.*")), [])
 
     def test_wizard_decline_does_not_start_runner(self):
         status, output = self.terminal_launcher("decline")
