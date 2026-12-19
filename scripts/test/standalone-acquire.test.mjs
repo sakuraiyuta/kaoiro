@@ -262,7 +262,8 @@ test("Muse rejects every mismatched or missing manifest field", t => {
   const invalid = [];
   let m = make(); m.version = "other"; invalid.push(m);
   m = make(); m.checksum_algorithm = "sha512"; invalid.push(m);
-  m = make(); delete m.artifacts[f.musePin.platform]; invalid.push(m);
+  m = make(); m.artifacts.other = m.artifacts[f.musePin.platform];
+  delete m.artifacts[f.musePin.platform]; invalid.push(m);
   m = make(); m.artifacts[f.musePin.platform].url += "-other"; invalid.push(m);
   m = make(); m.artifacts[f.musePin.platform].size++; invalid.push(m);
   m = make(); m.artifacts[f.musePin.platform].checksum = "0".repeat(64); invalid.push(m);
