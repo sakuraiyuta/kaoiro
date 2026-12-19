@@ -12,3 +12,25 @@ export const grokPins = {
     sha256: "8f2f086ffa707f7780f8633f0ef25257d963e41f353a768a0f079709180dc825",
   },
 };
+
+const museDownload = "https://lookaside.facebook.com/lookaside/muse/download/" +
+  "?channel=muse&version=1.5.0-R11039.1&file=";
+
+export const museManifestUrl = `${museDownload}manifest.json`;
+
+export const musePins = {
+  x64: {
+    version: "1.5.0-R11039.1",
+    platform: "x86_linux",
+    url: `${museDownload}muse-x86-linux`,
+    size: 498849176,
+    sha256: "7dba01d1065a465f30db9a2042cc257cfd754975f34313e26f4ae8ab5240428d",
+  },
+  arm64: {
+    version: "1.5.0-R11039.1",
+    platform: "aarch64_linux",
+    url: `${museDownload}muse-aarch64-linux`,
+    size: 447008936,
+    sha256: "f93d50f77f28344fe3ca10d15cd31114088e41d269e5b03a89d5362af1698666",
+  },
+};

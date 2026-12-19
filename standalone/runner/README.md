@@ -57,8 +57,9 @@ for its exit codes and recovery. The scripts here ship with the image, not
 with the runner bundle.
 
 The standalone image includes a separate acquisition entry point for pinned
-Grok builds; setup and runtime do not call it yet. It verifies the published
-checksum, the pinned size and hash when acquiring and placing files, and
+Grok and Muse builds; setup and runtime do not call it yet. It verifies the
+published checksum or versioned manifest against the pinned values, checks
+the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
 A mismatch refuses reuse and preserves the existing files. This does not decide
 whether a later runtime should refuse to start.
@@ -69,3 +70,9 @@ The pin describes the files checked at acquisition and reacquisition, not the
 files in use throughout a session. If a later setup integration finds that an
 update changes checked files and failed reacquisition blocks startup, its
 recovery must be decided before wiring that integration.
+
+Muse is acquired as a binary directly, without its launcher. Its own update
+behaviour has not been measured. The pin covers acquisition and reacquisition,
+not files used throughout a session. If later integration finds that an update
+changes checked files and failed reacquisition blocks startup, its recovery
+must be decided before that integration is wired.

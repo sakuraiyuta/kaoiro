@@ -24,8 +24,12 @@ function fixture(t) {
   copyFileSync(source, join(code, "acquire.mjs"));
   const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
     size: bytes.length, sha256: hash(bytes) };
+  const musePin = { version: "1.5.0-R11039.1", platform: "test_linux",
+    url: "https://vendor.invalid/muse", size: bytes.length, sha256: hash(bytes) };
+  const fakePins = `export const museManifestUrl = "https://vendor.invalid/manifest.json";
+export const musePins = { ${process.arch}: ${JSON.stringify(musePin)} };\n`;
   writeFileSync(join(code, "acquire-pins.mjs"),
-    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + fakePins);
   const preload = join(code, "fake-vendor.mjs");
   writeFileSync(preload, `
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -43,10 +47,12 @@ globalThis.fetch = async url => {
   if (fake.noBody && url.endsWith(".sha256")) {
     return {ok: true, body: null, text: async () => fake.checksum};
   }
+  if (url.endsWith("manifest.json")) return new Response(fake.manifest);
   if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
     {status: fake.checksumStatus || 200});
   if (fake.race) {
-    const destination = join(fake.root, "engines", "grok-2.0.21-linux-${process.arch}");
+    const name = fake.raceMuse ? "muse-1.5.0-R11039.1" : "grok-2.0.21";
+    const destination = join(fake.root, "engines", name + "-linux-${process.arch}");
     mkdirSync(join(destination, "payload"), {recursive: true});
     writeFileSync(join(destination, "payload", "original"), "other writer");
   }
@@ -65,7 +71,9 @@ export async function copyFile(from, to) {
   const payload = join(dest, "payload");
   function run(options = {}, args = ["install", "--root", root, "--engine", "grok"]) {
     const fake = { root, checksum: hash(bytes), bytes: bytes.toString("base64"),
-      ...options };
+      manifest: JSON.stringify({ version: musePin.version, checksum_algorithm: "sha256",
+        artifacts: { [musePin.platform]: {url: musePin.url, size: musePin.size,
+          checksum: musePin.sha256} } }), ...options };
     const result = spawnSync(process.execPath, ["--import", preload,
       join(code, "acquire.mjs"), ...args], {
       encoding: "utf8", env: { ...process.env, FAKE_VENDOR: JSON.stringify(fake),
@@ -74,7 +82,9 @@ export async function copyFile(from, to) {
     assert.equal(existsSync(join(dir, "executed")), false);
     return result;
   }
-  return { root, code, dest, payload, run };
+  const museDest = join(root, "engines", `muse-${musePin.version}-linux-${process.arch}`);
+  const runMuse = options => run(options, ["install", "--root", root, "--engine", "muse"]);
+  return { root, code, dest, payload, run, museDest, runMuse, musePin, fakePins };
 }
 
 test("verified acquisition and offline revalidation", t => {
@@ -142,11 +152,11 @@ test("rename winner must itself verify", t => {
 test("rejects an unsupported engine and missing pin", t => {
   const f = fixture(t);
   assert.notEqual(f.run({}, ["install", "--root", f.root,
-    "--engine", "muse"]).status, 0);
-  writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n");
+    "--engine", "antigravity"]).status, 0);
+  writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n" + f.fakePins);
   const r = f.run();
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /Unsupported Grok platform/);
+  assert.match(r.stderr, /Unsupported grok platform/);
   assert.equal(existsSync(f.dest), false);
 });
 
@@ -183,7 +193,7 @@ test("rejects pinned size mismatch even when the hash matches", t => {
   const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
     size: bytes.length + 1, sha256: hash(bytes) };
   writeFileSync(join(f.code, "acquire-pins.mjs"),
-    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + f.fakePins);
   const r = f.run();
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Downloaded original differs from pin/);
@@ -220,4 +230,103 @@ test("rejects a saved original symlink even if its target matches", t => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Saved original differs from pin/);
   assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
+});
+
+
+test("Muse acquisition and offline revalidation", t => {
+  const f = fixture(t);
+  assert.equal(f.runMuse({}).status, 0);
+  assert.deepEqual(readFileSync(join(f.museDest, "payload", "original")), bytes);
+  assert.deepEqual(readFileSync(join(f.museDest, "payload", "bin", "muse")), bytes);
+  assert.equal(f.runMuse({ failure: true }).status, 0);
+});
+
+test("Muse rejects a manifest changed to match altered bytes", t => {
+  const f = fixture(t);
+  const altered = Buffer.from("altered vendor executable");
+  const artifact = { url: "https://vendor.invalid/altered", size: altered.length,
+    checksum: hash(altered) };
+  const manifest = JSON.stringify({version: f.musePin.version,
+    checksum_algorithm: "sha256", artifacts: {[f.musePin.platform]: artifact}});
+  const r = f.runMuse({manifest, bytes: altered.toString("base64")});
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Vendor manifest differs from pin/);
+  assert.equal(existsSync(f.museDest), false);
+});
+
+test("Muse rejects every mismatched or missing manifest field", t => {
+  const f = fixture(t);
+  const make = () => ({version: f.musePin.version, checksum_algorithm: "sha256",
+    artifacts: {[f.musePin.platform]: {url: f.musePin.url, size: f.musePin.size,
+      checksum: f.musePin.sha256}}});
+  const invalid = [];
+  let m = make(); m.version = "other"; invalid.push(m);
+  m = make(); m.checksum_algorithm = "sha512"; invalid.push(m);
+  m = make(); delete m.artifacts[f.musePin.platform]; invalid.push(m);
+  m = make(); m.artifacts[f.musePin.platform].url += "-other"; invalid.push(m);
+  m = make(); m.artifacts[f.musePin.platform].size++; invalid.push(m);
+  m = make(); m.artifacts[f.musePin.platform].checksum = "0".repeat(64); invalid.push(m);
+  for (const manifest of invalid) {
+    const r = f.runMuse({manifest: JSON.stringify(manifest)});
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Vendor manifest differs from pin/);
+    assert.equal(existsSync(f.museDest), false);
+  }
+  assert.notEqual(f.runMuse({manifest: "not json"}).status, 0);
+  assert.equal(existsSync(f.museDest), false);
+});
+
+test("Muse existing placement mismatch refuses reuse", t => {
+  const f = fixture(t);
+  assert.equal(f.runMuse({}).status, 0);
+  const payload = join(f.museDest, "payload");
+  writeFileSync(join(payload, "bin", "muse"), Buffer.alloc(bytes.length));
+  const r = f.runMuse({});
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Placed files differ from verified original/);
+  assert.equal(existsSync(join(payload, "bin", "muse")), true);
+});
+
+
+test("Muse missing original and concurrent winner cannot be reused", t => {
+  const missing = fixture(t);
+  assert.equal(missing.runMuse({}).status, 0);
+  rmSync(join(missing.museDest, "payload", "original"));
+  const r = missing.runMuse({});
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.deepEqual(readFileSync(join(missing.museDest, "payload", "bin", "muse")), bytes);
+
+  const race = fixture(t);
+  const result = race.runMuse({race: true, raceMuse: true});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Saved original differs from pin/);
+  assert.equal(readFileSync(join(race.museDest, "payload", "original"), "utf8"),
+    "other writer");
+});
+
+test("Muse release pins cover both Linux architectures", async () => {
+  const { museManifestUrl, musePins } = await import(
+    "../../standalone/runner/acquire-pins.mjs"
+  );
+  assert.equal(museManifestUrl,
+    "https://lookaside.facebook.com/lookaside/muse/download/" +
+    "?channel=muse&version=1.5.0-R11039.1&file=manifest.json");
+  assert.deepEqual(Object.keys(musePins).sort(), ["arm64", "x64"]);
+  assert.deepEqual([musePins.x64.platform, musePins.x64.size, musePins.x64.sha256],
+    ["x86_linux", 498849176,
+      "7dba01d1065a465f30db9a2042cc257cfd754975f34313e26f4ae8ab5240428d"]);
+  assert.deepEqual([musePins.arm64.platform, musePins.arm64.size,
+    musePins.arm64.sha256], ["aarch64_linux", 447008936,
+    "f93d50f77f28344fe3ca10d15cd31114088e41d269e5b03a89d5362af1698666"]);
+});
+
+test("Muse rejects missing metadata or bytes that differ from the pin", t => {
+  for (const option of [{failure: true},
+    {bytes: Buffer.alloc(bytes.length).toString("base64")}]) {
+    const f = fixture(t);
+    const r = f.runMuse(option);
+    assert.notEqual(r.status, 0);
+    assert.equal(existsSync(f.museDest), false);
+  }
 });
