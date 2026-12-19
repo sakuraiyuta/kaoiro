@@ -6,7 +6,7 @@ import {
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { grokPins } from "./acquire-pins.mjs";
+import { grokPins, museManifestUrl, musePins } from "./acquire-pins.mjs";
 
 async function fileMatches(path, pin) {
   let info;
@@ -22,12 +22,12 @@ async function fileMatches(path, pin) {
   return hash.digest("hex") === pin.sha256;
 }
 
-async function verifyExisting(destination, pin) {
+async function verifyExisting(destination, pin, engine) {
   const payload = join(destination, "payload");
   if (!await fileMatches(join(payload, "original"), pin)) {
     throw new Error("Saved original differs from pin");
   }
-  const placed = join(payload, "bin", "grok");
+  const placed = join(payload, "bin", engine);
   if (!await fileMatches(placed, pin)) {
     throw new Error("Placed files differ from verified original");
   }
@@ -45,9 +45,28 @@ async function fetchOk(url) {
   return response;
 }
 
-async function install(root, pin, arch) {
+async function verifyVendor(engine, pin) {
+  if (engine === "grok") {
+    const checksum = (await (await fetchOk(`${pin.url}.sha256`)).text())
+      .trim().split(/\s+/)[0];
+    if (checksum !== pin.sha256) {
+      throw new Error("Vendor checksum differs from pin");
+    }
+    return;
+  }
+  const manifest = await (await fetchOk(museManifestUrl)).json();
+  const artifact = manifest?.artifacts?.[pin.platform];
+  if (manifest?.version !== pin.version ||
+      manifest?.checksum_algorithm !== "sha256" ||
+      artifact?.url !== pin.url || artifact?.size !== pin.size ||
+      artifact?.checksum !== pin.sha256) {
+    throw new Error("Vendor manifest differs from pin");
+  }
+}
+
+async function install(root, pin, arch, engine) {
   const store = join(root, "engines");
-  const destination = join(store, `grok-${pin.version}-linux-${arch}`);
+  const destination = join(store, `${engine}-${pin.version}-linux-${arch}`);
   await mkdir(store, { recursive: true });
   let present = true;
   try {
@@ -57,15 +76,13 @@ async function install(root, pin, arch) {
     present = false;
   }
   if (present) {
-    await verifyExisting(destination, pin);
+    await verifyExisting(destination, pin, engine);
     return;
   }
 
-  const stage = await mkdtemp(join(store, ".grok-staging-"));
+  const stage = await mkdtemp(join(store, `.${engine}-staging-`));
   try {
-    const checksum = (await (await fetchOk(`${pin.url}.sha256`)).text())
-      .trim().split(/\s+/)[0];
-    if (checksum !== pin.sha256) throw new Error("Vendor checksum differs from pin");
+    await verifyVendor(engine, pin);
     const response = await fetchOk(pin.url);
     const original = join(stage, "original");
     await pipeline(Readable.fromWeb(response.body), createWriteStream(original));
@@ -73,9 +90,9 @@ async function install(root, pin, arch) {
       throw new Error("Downloaded original differs from pin");
     }
     await mkdir(join(stage, "bin"));
-    await copyFile(original, join(stage, "bin", "grok"));
-    await chmod(join(stage, "bin", "grok"), 0o755);
-    if (!await fileMatches(join(stage, "bin", "grok"), pin)) {
+    await copyFile(original, join(stage, "bin", engine));
+    await chmod(join(stage, "bin", engine), 0o755);
+    if (!await fileMatches(join(stage, "bin", engine), pin)) {
       throw new Error("Placed files differ from verified original");
     }
     try {
@@ -83,7 +100,7 @@ async function install(root, pin, arch) {
       await rename(stage, join(destination, "payload"));
     } catch (error) {
       if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
-      await verifyExisting(destination, pin);
+      await verifyExisting(destination, pin, engine);
     }
   } finally {
     await rm(stage, { recursive: true, force: true });
@@ -92,15 +109,16 @@ async function install(root, pin, arch) {
 
 async function main(args) {
   if (args.length !== 5 || args[0] !== "install" || args[1] !== "--root" ||
-      args[3] !== "--engine" || args[4] !== "grok" || !args[2]) {
-    throw new Error("usage: acquire install --root <directory> --engine grok");
+      args[3] !== "--engine" || !["grok", "muse"].includes(args[4]) || !args[2]) {
+    throw new Error("usage: acquire install --root <directory> --engine <grok|muse>");
   }
   const glibc = process.report.getReport().header.glibcVersionRuntime;
-  const pin = grokPins[process.arch];
+  const engine = args[4];
+  const pin = (engine === "grok" ? grokPins : musePins)[process.arch];
   if (process.platform !== "linux" || !glibc || !pin) {
-    throw new Error("Unsupported Grok platform");
+    throw new Error(`Unsupported ${engine} platform`);
   }
-  await install(args[2], pin, process.arch);
+  await install(args[2], pin, process.arch, engine);
 }
 
 main(process.argv.slice(2)).catch(error => {
