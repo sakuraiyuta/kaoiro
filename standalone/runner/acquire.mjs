@@ -75,6 +75,9 @@ async function install(root, pin, arch) {
     await mkdir(join(stage, "bin"));
     await copyFile(original, join(stage, "bin", "grok"));
     await chmod(join(stage, "bin", "grok"), 0o755);
+    if (!await fileMatches(join(stage, "bin", "grok"), pin)) {
+      throw new Error("Placed files differ from verified original");
+    }
     try {
       await mkdir(destination);
       await rename(stage, join(destination, "payload"));

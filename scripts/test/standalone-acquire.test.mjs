@@ -29,8 +29,15 @@ function fixture(t) {
   const preload = join(code, "fake-vendor.mjs");
   writeFileSync(preload, `
 import { mkdirSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 const fake = JSON.parse(process.env.FAKE_VENDOR);
+if (fake.corruptCopy) registerHooks({resolve(specifier, context, next) {
+  if (specifier === "node:fs/promises" && !context.parentURL.endsWith("fake-fs.mjs")) {
+    return {url: new URL("./fake-fs.mjs", import.meta.url).href, shortCircuit: true};
+  }
+  return next(specifier, context);
+}});
 globalThis.fetch = async url => {
   if (fake.failure) return new Response("missing", {status: 404});
   if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
@@ -42,6 +49,14 @@ globalThis.fetch = async url => {
   }
   return new Response(Buffer.from(fake.bytes, "base64"));
 };
+`);
+  writeFileSync(join(code, "fake-fs.mjs"), `
+export { chmod, lstat, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { copyFile as copy, writeFile } from "node:fs/promises";
+export async function copyFile(from, to) {
+  await copy(from, to);
+  await writeFile(to, Buffer.alloc(${bytes.length}));
+}
 `);
   const dest = join(root, "engines", `grok-2.0.21-linux-${process.arch}`);
   const payload = join(dest, "payload");
@@ -167,5 +182,14 @@ test("rejects pinned size mismatch even when the hash matches", t => {
   const r = f.run();
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /Downloaded original differs from pin/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+
+test("rejects a corrupted placement before publishing", t => {
+  const f = fixture(t);
+  const r = f.run({ corruptCopy: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Placed files differ from verified original/);
   assert.equal(existsSync(f.dest), false);
 });
