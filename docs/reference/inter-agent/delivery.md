@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-12-12
+last_updated: 2026-12-19
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -118,10 +118,10 @@ completed turns can acknowledge again. A locally confirmed ack lost during a
 disconnect is resent on rejoin.
 
 For skip-v1 recipients the ledger durably retains minimal routing descriptors
-(sender, conversation, turn and kind), never message bodies or credentials.
-A missing legacy descriptor is recorded as `untraceable`; the server never
-guesses its sender. Known ordinary losses produce a sender-addressed
-`delivery_lost` error. Each loss has a stable identifier derived from recipient,
+(sender, conversation, turn, kind, mode and a mark for a validated
+`turn_failure`), never message bodies or credentials. A missing legacy
+descriptor is recorded as `untraceable`. The server never guesses its sender.
+Each loss has a stable identifier derived from recipient,
 ledger incarnation, generation and sequence. The incarnation is persisted and
 changes after ledger deletion, so a recreated generation cannot reuse an ID.
 The durable notification intents are written first, one object each, and the
@@ -143,13 +143,40 @@ deduplicate against the latest 10,000 distinct loss IDs in FIFO order within
 one wrapper process. Duplicate arrivals do not refresh that order. An older,
 evicted loss ID is treated as a new notification if it arrives again.
 
-Synthetic losses are never reported back to a sender. A lost reachability
-notice (`reconnecting`, `reconnected` or `disconnected`) produces a generic
-`delivery_lost` for its original recipient, who should confirm current peer
-or conversation state. Conversation closure notices can be regenerated from
-current tombstones. The fallback carries `synthetic: true`, its original
-kind and loss ID. Recovery notices retain
-their original loss ID if lost again; they do not create notification loops.
+The lost delivery determines who receives the report.
+
+| Lost delivery | Who receives the report |
+| --- | --- |
+| Ordinary message, untyped error or `stale_delivery` | Sender |
+| Marked `turn_failure` or its recovery warning | Original recipient |
+| Server notice, including a digest | Original recipient |
+
+An ordinary loss reports `delivery_lost` for a gap or `interrupted` for
+retirement. Older wrapper descriptors without the mark retain sender routing.
+The server cannot distinguish an old failure notice from an ordinary
+`inform` by its kind.
+
+If B reports a turn failure to A, the server warns A that B's notice may
+not have reached A. It names B and the original conversation in the body.
+The request outcome is unknown. Check the conversation before acting.
+Do not resend automatically or reply to this warning. It is a separate
+server `inform` with turn 0, no error and a status-only conversation ID
+`server-turn-loss-<loss_id>`. The diagnostic stage row uses the original
+conversation ID. The warning opens no conversation.
+
+With `dispatch-v1` and `skip-v1` active at each delivery, A gets one logical
+warning per lost notice. If A restarts again before acknowledging it,
+the server sends the warning again with the same loss ID and a new
+sequence. The replay limits above apply. A legacy binding without resync
+stores no routing metadata, so it cannot guarantee this recovery.
+
+Eligible connection changes and lost pages follow the
+[reachability digest rules](conversations.md#digest-of-lost-reachability-notices-issue-1725).
+Turn failures never enter that digest. The server can regenerate a closure
+from a current tombstone. The generic fallback for other synthetic losses
+carries `delivery_lost`, `synthetic: true`, the kind and the original loss ID.
+Individual recovery notices retain that ID on further loss.
+
 Server-generated notices, including `delivery_lost` and `work_notice`, bypass
 intent admission, carry no `delivery_authority`, and consume no early quota.
 They cannot grant yield. A wrapper-origin internal notice carrying

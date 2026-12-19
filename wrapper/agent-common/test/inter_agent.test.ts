@@ -218,6 +218,36 @@ async function callTool(
 }
 
 describe("delivery loss notifications", () => {
+  it("a separate loss CID avoids a new waiter and a closed track", async () => {
+    const { tool } = makeTool("self.agent");
+    const status = (cid: string, id: string) => {
+      const frame = inboundEnvelope(cid, "inform", undefined, "server");
+      frame.payload.turn_number = 0;
+      frame.payload.loss_id = id;
+      frame.payload.meta = { done: false, propose_next: "" };
+      return frame;
+    };
+    const waiting = tool.invoke({
+      to: "peer.agent", body: "new request", kind: "request",
+      conversation_id: "c", wait_for_response: true, timeout_ms: 1_000,
+    });
+    expect(await tool.receiveInbound(status("server-turn-loss-1", "1")))
+      .toMatchObject({ inject: true, consumed: false });
+    const same = status("c", "2");
+    expect((await tool.receiveInbound(same)).consumed).toBe(true);
+    expect(JSON.parse((await waiting).content[0]!.text).status_notice)
+      .toEqual(same);
+
+    const close = inboundEnvelope("c", "done", undefined, "server");
+    close.payload.turn_number = 0;
+    close.payload.meta = { done: true, propose_next: "" };
+    await tool.receiveInbound(close);
+    expect(await tool.receiveInbound(status("c", "3")))
+      .toMatchObject({ inject: false, mode: "terminal" });
+    expect((await tool.receiveInbound(status("server-turn-loss-4", "4")))
+      .inject).toBe(true);
+  });
+
   it("evicts the oldest loss ID after 10000 distinct notices without refreshing duplicates", async () => {
     const { tool } = makeTool("recipient");
     const receive = (id: number) => {
