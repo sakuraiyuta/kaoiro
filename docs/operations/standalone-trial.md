@@ -145,14 +145,15 @@ a finished sign-in.
 ## Language
 
 The launcher and the setup wizard show their own text in English or
-Japanese. The first of these that is set decides:
+Japanese. The first of these variables that is not empty decides; an
+empty or unset variable is skipped:
 
 1. `KAOIRO_LANG`: a value that starts with `ja` selects Japanese, any other
    value English.
-2. `LC_ALL`, then `LC_MESSAGES`, then `LANG`: the first one that is not
-   empty selects Japanese if it starts with `ja`, for example `ja_JP.UTF-8`,
-   and English otherwise. `LANGUAGE` is not read.
-3. Without any of them, English.
+2. `LC_ALL`, then `LC_MESSAGES`, then `LANG`: a value that starts with `ja`,
+   for example `ja_JP.UTF-8`, selects Japanese, any other value English.
+   `LANGUAGE` is not read.
+3. When all of them are empty or unset, English.
 
 To choose the language yourself, set `KAOIRO_LANG` for one run:
 

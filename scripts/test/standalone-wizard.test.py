@@ -391,14 +391,15 @@ class LanguageTest(unittest.TestCase):
     def language_env(self, language):
         return self.env | {"KAOIRO_LANG": language}
 
-    def consent_regions(self, language, screen):
+    def consent_regions(self, language, screen, steps):
         """Cut each consent screen and normalize it.
 
         A region runs from the end of the previous output (the intro, or the
         echo of the previous answer) to the end of the question's hint. The
         terminal's carriage returns and CSI sequences are dropped, so a
         change that only adds those is not caught; every printed character
-        is.
+        is. The prompt pattern stops at the hint's first space, so the rest
+        of that line must be exactly the echo of the answer sent.
         """
         intro = message(language, "intro", 2) + "\n"
         self.assertEqual(screen.count(intro), 1, screen)
@@ -406,8 +407,10 @@ class LanguageTest(unittest.TestCase):
         for previous in (0, 3, 5):
             starts.append(screen.index("\n", self.prompts[previous]) + 1)
         regions = []
-        for start, end in zip(starts, (self.prompts[0], self.prompts[1],
-                                       self.prompts[4], self.prompts[6])):
+        for start, index in zip(starts, (0, 1, 4, 6)):
+            end = self.prompts[index]
+            echo = screen[end:screen.index("\n", end)]
+            self.assertEqual(echo, steps[index][1].rstrip("\r"), repr(echo))
             region = screen[start:end]
             self.assertTrue(region.startswith("\n") and
                             not region.startswith("\n\n"), repr(region))
@@ -433,11 +436,12 @@ class LanguageTest(unittest.TestCase):
         for language, names in SCREENS.items():
             with self.subTest(language=language):
                 self.finished()
+                steps = self.steps(language)
                 status, screen = self.wizard(
-                    *self.steps(language), env=self.language_env(language))
+                    *steps, env=self.language_env(language))
                 self.assertEqual(status, 0, screen)
                 for region, name in zip(
-                        self.consent_regions(language, screen), names):
+                        self.consent_regions(language, screen, steps), names):
                     expected = (CONSENTS / name).read_text()
                     self.assertTrue(expected.endswith("\n"))
                     self.assertEqual(region, expected[:-1], name)

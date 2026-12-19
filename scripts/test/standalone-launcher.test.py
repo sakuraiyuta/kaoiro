@@ -812,12 +812,13 @@ class CatalogTests(unittest.TestCase):
                     self.assertTrue(value)
                     self.assertNotIn("\\", value)
                     if key in FORMAT_KEYS:
-                        self.assertEqual(
-                            set(re.findall(r"%.", value)) - {"%s", "%%"},
-                            set())
-                        self.assertEqual(
-                            value.count("%s"),
-                            catalog("en")[key].count("%s"))
+                        # Consume %s and %% from the left; any other % is
+                        # a printf error that stops the launcher.
+                        tokens = re.findall(r"%%|%s|%", value)
+                        self.assertNotIn("%", tokens)
+                        english = re.findall(r"%%|%s|%", catalog("en")[key])
+                        self.assertEqual(tokens.count("%s"),
+                                         english.count("%s"))
 
 
 if __name__ == "__main__":
