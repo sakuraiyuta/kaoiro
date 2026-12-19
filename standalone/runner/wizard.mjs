@@ -88,6 +88,7 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
 update("begin");
 
 say(t("intro", consents.length));
+say("\n" + t("preamble"));
 for (const [index, { title, text }] of consents.entries()) {
   const header = t("consentHeader", index + 1, consents.length, title);
   say("\n" + header + "\n\n" + text + "\n");

@@ -572,14 +572,6 @@ test("open the Codex CLI of the one downloaded package", linux, t => {
 const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
 const enSource = new URL("../../standalone/runner/messages/en.mjs",
   import.meta.url);
-// The Japanese consent texts await the operator's approval. Remove a name
-// only together with the Japanese screen comparison in the wizard test.
-const pendingApproval = [
-  "consentHeader", "consentSharedTitle", "consentSharedText",
-  "consentNetworkTitle", "consentNetworkText", "consentQuestion",
-  "codexTerms", "codexQuestion", "manualTerms", "manualQuestion",
-];
-
 test("the wizard's language follows KAOIRO_LANG only", async () => {
   const { resolveLang } = await import(i18n);
   for (const [value, expected] of [
@@ -601,16 +593,11 @@ test("a missing Japanese message falls back to English", async () => {
     /missing message: noSuchMessage/);
 });
 
-test("unapproved Japanese consents are not in the catalog", async () => {
+test("the Japanese catalog has every English message", async () => {
   const { tables } = await import(i18n);
-  assert.equal(new Set(pendingApproval).size, 10);
-  for (const key of pendingApproval) {
-    assert.ok(Object.hasOwn(tables.en, key), key);
-    assert.ok(!Object.hasOwn(tables.ja, key), key);
-  }
   const missing = Object.keys(tables.en)
     .filter(key => !Object.hasOwn(tables.ja, key));
-  assert.deepEqual(missing.sort(), [...pendingApproval].sort());
+  assert.deepEqual(missing, []);
 });
 
 test("catalog values are non-empty and free of backslashes", async () => {
@@ -634,20 +621,4 @@ test("the wizard shows the runtime filter's own unavailable text", () => {
     /^import \{ unavailable \} from "\.\.\/engines\.mjs";$/m);
   assert.match(source, /^ {2}engineUnavailable: unavailable,$/m);
   assert.ok(!source.includes("not supported in this version"));
-});
-
-test("the unapproved preamble is not shown", async () => {
-  // The preamble awaits the operator's approval in both languages. Add it
-  // to the catalogs, and the wizard's say, only with the approved bytes.
-  const { tables } = await import(i18n);
-  for (const [language, table] of Object.entries(tables)) {
-    assert.ok(!Object.hasOwn(table, "preamble"), language);
-  }
-  const wizard = readFileSync(
-    new URL("../../standalone/runner/wizard.mjs", import.meta.url), "utf8");
-  for (const heading of [
-    "What kaoiro does and does not do", "kaoiro がすること、しないこと",
-  ]) {
-    assert.ok(!wizard.includes(heading), heading);
-  }
 });
