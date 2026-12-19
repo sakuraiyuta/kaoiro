@@ -55,3 +55,17 @@ the trial. See [engine selection](../../docs/reference/deployment/standalone-tri
 See the [setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)
 for its exit codes and recovery. The scripts here ship with the image, not
 with the runner bundle.
+
+The standalone image includes a separate acquisition entry point for pinned
+Grok builds; setup and runtime do not call it yet. It verifies the published
+checksum, the pinned size and hash when acquiring and placing files, and
+checks the saved original and placed file again when acquisition is rerun.
+A mismatch refuses reuse and preserves the existing files. This does not decide
+whether a later runtime should refuse to start.
+
+Grok may update itself after placement. Its wrapper passes `--no-auto-update`,
+but the flag's effect could not be determined in the unauthenticated tests.
+The pin describes the files checked at acquisition and reacquisition, not the
+files in use throughout a session. If a later setup integration finds that an
+update changes checked files and failed reacquisition blocks startup, its
+recovery must be decided before wiring that integration.
