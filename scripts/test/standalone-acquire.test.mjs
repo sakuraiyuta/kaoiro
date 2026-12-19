@@ -1,0 +1,149 @@
+import "./fixtures/test-isolation.mjs";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  rmSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const source = fileURLToPath(new URL("../../standalone/runner/acquire.mjs", import.meta.url));
+const bytes = Buffer.from("a pinned vendor executable\n");
+const hash = value => createHash("sha256").update(value).digest("hex");
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), "momo-acquire-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const code = join(dir, "code");
+  const root = join(dir, "root");
+  mkdirSync(code);
+  copyFileSync(source, join(code, "acquire.mjs"));
+  const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
+    size: bytes.length, sha256: hash(bytes) };
+  writeFileSync(join(code, "acquire-pins.mjs"),
+    `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n`);
+  const preload = join(code, "fake-vendor.mjs");
+  writeFileSync(preload, `
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const fake = JSON.parse(process.env.FAKE_VENDOR);
+globalThis.fetch = async url => {
+  if (fake.failure) return new Response("missing", {status: 404});
+  if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n");
+  if (fake.race) {
+    const destination = join(fake.root, "engines", "grok-2.0.21-linux-${process.arch}");
+    mkdirSync(join(destination, "payload"), {recursive: true});
+    writeFileSync(join(destination, "payload", "original"), "other writer");
+  }
+  return new Response(Buffer.from(fake.bytes, "base64"));
+};
+`);
+  const dest = join(root, "engines", `grok-2.0.21-linux-${process.arch}`);
+  const payload = join(dest, "payload");
+  function run(options = {}, args = ["install", "--root", root, "--engine", "grok"]) {
+    const fake = { root, checksum: hash(bytes), bytes: bytes.toString("base64"),
+      ...options };
+    return spawnSync(process.execPath, ["--import", preload,
+      join(code, "acquire.mjs"), ...args], {
+      encoding: "utf8", env: { ...process.env, FAKE_VENDOR: JSON.stringify(fake),
+        TMPDIR: dir },
+    });
+  }
+  return { root, code, dest, payload, run };
+}
+
+test("verified acquisition and offline revalidation", t => {
+  const f = fixture(t);
+  assert.equal(f.run().status, 0);
+  assert.deepEqual(readFileSync(join(f.payload, "original")), bytes);
+  assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
+  assert.equal(f.run({ failure: true }).status, 0);
+});
+
+test("vendor checksum matching altered bytes does not override the pin", t => {
+  const f = fixture(t);
+  const altered = Buffer.from("altered vendor executable");
+  const r = f.run({ checksum: hash(altered), bytes: altered.toString("base64") });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Vendor checksum differs/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("bad downloaded bytes and fetch failures leave no placement", t => {
+  for (const bad of [{ bytes: Buffer.from("bad").toString("base64") },
+    { failure: true }]) {
+    const f = fixture(t);
+    assert.notEqual(f.run(bad).status, 0);
+    assert.equal(existsSync(f.dest), false);
+  }
+});
+
+test("saved original missing or different refuses reuse without deleting tree", t => {
+  for (const missing of [true, false]) {
+    const f = fixture(t);
+    assert.equal(f.run().status, 0);
+    const original = join(f.payload, "original");
+    if (missing) rmSync(original);
+    else writeFileSync(original, Buffer.alloc(bytes.length));
+    const r = f.run();
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Saved original differs from pin/);
+    assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
+  }
+});
+
+test("changed placed bytes or mode refuses reuse without deleting it", t => {
+  for (const mode of [false, true]) {
+    const f = fixture(t);
+    assert.equal(f.run().status, 0);
+    const placed = join(f.payload, "bin", "grok");
+    if (mode) chmodSync(placed, 0o644);
+    else writeFileSync(placed, Buffer.alloc(bytes.length));
+    const r = f.run();
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Placed files differ from verified original/);
+    assert.equal(existsSync(placed), true);
+  }
+});
+
+test("rename winner must itself verify", t => {
+  const f = fixture(t);
+  const r = f.run({ race: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.equal(readFileSync(join(f.payload, "original"), "utf8"), "other writer");
+});
+
+test("rejects an unsupported engine and missing pin", t => {
+  const f = fixture(t);
+  assert.notEqual(f.run({}, ["install", "--root", f.root,
+    "--engine", "muse"]).status, 0);
+  writeFileSync(join(f.code, "acquire-pins.mjs"), "export const grokPins = {};\n");
+  const r = f.run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Unsupported Grok platform/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("checksum metadata is required and downloaded bytes must match the pin", t => {
+  for (const option of [{ checksum: "not-a-sha256" },
+    { bytes: Buffer.alloc(bytes.length).toString("base64") }]) {
+    const f = fixture(t);
+    const r = f.run(option);
+    assert.notEqual(r.status, 0);
+    assert.equal(existsSync(f.dest), false);
+  }
+});
+
+test("an empty competing destination is preserved", t => {
+  const f = fixture(t);
+  mkdirSync(f.dest, { recursive: true });
+  const r = f.run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.equal(existsSync(f.dest), true);
+});
