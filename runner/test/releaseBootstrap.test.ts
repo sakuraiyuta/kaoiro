@@ -673,6 +673,13 @@ fi`);
       expect(result.stderr).not.toContain("would install");
     });
 
+    it.each(["", "-x", "home\r"])("rejects invalid HOME %j", HOME => {
+      const result = bootstrap(["unused", "--dry-run"], { HOME });
+      expect(result.status, result.stderr).toBe(64);
+      expect(result.stderr).toContain("HOME must");
+      expect(result.stderr).not.toContain("would install");
+    });
+
     it("$HOME に改行があっても --dry-run で exit 64 拒否する(issue #314 round2 N-3、自動テスト追加分)", () => {
       const weirdHome = join(dir, "home-with\nnewline");
       mkdirSync(weirdHome, { recursive: true });

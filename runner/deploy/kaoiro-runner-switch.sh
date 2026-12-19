@@ -42,7 +42,7 @@
 # Prints the release id `current` ends up pointing at, on stdout.
 #
 # Exit 78 (EX_CONFIG) marks a misconfiguration, 70 (EX_SOFTWARE) an
-# incomplete release tree, 75 (EX_TEMPFAIL) a lock held by another run.
+# incomplete release tree, 75 (EX_TEMPFAIL) a lock acquisition failure.
 set -eu
 
 prog=kaoiro-runner-switch
