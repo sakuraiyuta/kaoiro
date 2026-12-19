@@ -17,7 +17,7 @@ const source = fileURLToPath(
 const hash = value => createHash("sha256").update(value).digest("hex");
 const executable = '#!/bin/sh\nprintf called > "$TMPDIR/executed"\n';
 
-function fixture(t, invalidArchive = false) {
+function fixture(t, invalidArchive = false, binaryVariant = "normal") {
   const dir = mkdtempSync(join(tmpdir(), "momo-agy-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const code = join(dir, "code");
@@ -29,6 +29,12 @@ function fixture(t, invalidArchive = false) {
   writeFileSync(join(sourceTree, "antigravity"), executable, { mode: 0o755 });
   mkdirSync(join(sourceTree, "assets"));
   writeFileSync(join(sourceTree, "assets", "resource"), "original resource");
+  if (binaryVariant === "missing") rmSync(join(sourceTree, "antigravity"));
+  if (binaryVariant === "noexec") chmodSync(join(sourceTree, "antigravity"), 0o644);
+  if (binaryVariant === "symlink") {
+    rmSync(join(sourceTree, "antigravity"));
+    symlinkSync("assets/resource", join(sourceTree, "antigravity"));
+  }
   symlinkSync("assets/resource", join(sourceTree, "link"));
   const file = join(dir, "archive.tar.gz");
   if (invalidArchive) writeFileSync(file, "not a compressed archive");
@@ -211,4 +217,14 @@ test("a configured pin does not allow an unsupported engine name", t => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /usage: acquire/);
   assert.equal(existsSync(f.dest), false);
+});
+
+
+test("archive must contain a regular executable", t => {
+  for (const variant of ["missing", "noexec", "symlink"]) {
+    const f = fixture(t, false, variant);
+    const r = f.run();
+    assert.notEqual(r.status, 0);
+    assert.equal(existsSync(f.dest), false);
+  }
 });
