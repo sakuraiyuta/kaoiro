@@ -12,7 +12,7 @@
 #                  runner.env already exist. Existing files are backed up
 #                  to <path>.bak-<unix-timestamp> first, never overwritten
 #                  blind
-#   --dry-run      print the plan; touches nothing. The wizard is
+#   --dry-run      render and compare without writing. The wizard is
 #                  interactive and cannot be previewed, so it is skipped
 #                  entirely in this mode (not merely "would run it")
 #
@@ -63,13 +63,14 @@
 # script only ever names its PATH, in every mode including --dry-run.
 #
 # Exit 64 (EX_USAGE) bad arguments, 78 (EX_CONFIG) misconfiguration or an
-# unsupported OS, 70 (EX_SOFTWARE) a step failed, 75 (EX_TEMPFAIL) a lock
-# held by another run.
+# unsupported OS, 70 (EX_SOFTWARE) includes render and compare failures
+# (after switch on a real run), 75 (EX_TEMPFAIL) a lock failure.
 set -eu
 
 prog=kaoiro-runner-bootstrap
 unset CDPATH
-deploy_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+script_dir=$(dirname -- "$0")
+deploy_dir=$(cd -- "$script_dir" && pwd)
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=kaoiro-runner-common.sh
 . "$deploy_dir/kaoiro-runner-common.sh"
@@ -91,7 +92,9 @@ launchctl_bin="${KAOIRO_LAUNCHCTL:-launchctl}"
 # LOUDLY instead ("unterminated `s' command"), the safer of the two but
 # still worth closing with the same substitution.
 sed_escape_replacement() {
-  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+  sed -e 's/[\\&|]/\\&/g' <<EOF
+$1
+EOF
 }
 
 # A newline in the value cannot be escaped this way (sed's own replacement
@@ -114,8 +117,8 @@ reject_newline() {
   return 1
 }
 
-# The install root is not only substituted into sed (render_systemd_unit /
-# render_launchd_plist's own escape closes that) — it is ALSO passed
+# The install root is not only substituted into sed (render_service /
+# sed_escape_replacement's own escape closes that) — it is ALSO passed
 # verbatim as `--install-dir` to kaoiro-runner-install.sh, which hands a
 # path under it to `tar xzf ... -C "$staging"`. GNU tar expands ITS OWN
 # table of backslash escapes in a `-C` argument before opening it (measured
@@ -147,54 +150,81 @@ reject_tar_unsafe_root() {
   return 1
 }
 
-render_systemd_unit() {
-  # $1 = install root
-  # DEFENSE IN DEPTH, not this script's own path to a newline-containing
-  # root: reject_tar_unsafe_root (called once, right after $root gets its
-  # final value, before either plan_* or apply_* ever run) already rejects
-  # that for every caller of this function. Kept in case a future caller
-  # reaches render_* directly and bypasses that check; NOT independently
-  # pinned by a test — the CLI's own call graph has no route to this
-  # returning 1 as of round-3 review.
-  reject_newline "install root" "$1" || return 1
-  sed "s|@@DEPLOY_DIR@@|$(sed_escape_replacement "$1/current/deploy")|" \
-    "$deploy_dir/kaoiro-runner.service"
+render_service() {
+  reject_newline "install root" "$root" || return 1
+  _deploy=$(sed_escape_replacement "$root/current/deploy") || return 1
+  [ -n "$_deploy" ] || return 1
+  if [ "$service_kind" = systemd ]; then
+    sed "s|@@DEPLOY_DIR@@|$_deploy|" "$deploy_dir/kaoiro-runner.service"
+  else
+    reject_newline HOME "$HOME" || return 1
+    _home=$(sed_escape_replacement "$HOME") || return 1
+    [ -n "$_home" ] || return 1
+    sed -e "s|@@DEPLOY_DIR@@|$_deploy|" -e "s|@@HOME@@|$_home|" \
+      "$deploy_dir/com.kaoiro.runner.plist"
+  fi
 }
 
-render_launchd_plist() {
-  # $1 = install root
-  # Same defense-in-depth / unreachable-via-the-CLI status as
-  # render_systemd_unit's own reject_newline above: $root is validated by
-  # reject_tar_unsafe_root and $HOME by the post-OS-branch reject_newline
-  # call, both before plan_launchd/apply_launchd ever call this. Neither
-  # call below is independently pinned.
-  reject_newline "install root" "$1" || return 1
-  reject_newline HOME "$HOME" || return 1
-  sed -e "s|@@DEPLOY_DIR@@|$(sed_escape_replacement "$1/current/deploy")|" \
-    -e "s|@@HOME@@|$(sed_escape_replacement "$HOME")|" \
-    "$deploy_dir/com.kaoiro.runner.plist"
+compare_service() {
+  _changed=yes
+  [ -e "$2" ] || [ -L "$2" ] || return 0
+  [ -f "$2" ] || return 1
+  if cmp -s "$1" "$2"; then
+    _changed=no
+  else
+    [ "$?" -eq 1 ] || return 1
+  fi
+}
+
+plan_file() {
+  # Keep every trailing newline in command substitution. The here-document
+  # supplies exactly the last LF of the shipped templates.
+  _lf='
+'
+  _render=$(render_service && printf .) ||
+    kaoiro_die "failed to render $2" 70
+  case $_render in
+    *"$_lf".) _render=${_render%"$_lf".} ;;
+    *) kaoiro_die "incomplete render for $2" 70 ;;
+  esac
+  compare_service - "$2" <<EOF || kaoiro_die "failed to compare $2" 70
+$_render
+EOF
+  if [ "$_changed" = yes ]; then
+    printf '%s: would write %s: %s\n' "$prog" "$1" "$2" >&2
+  else
+    printf '%s: %s up to date: %s\n' "$prog" "$1" "$2" >&2
+  fi
+}
+
+prepare_file() {
+  if ! render_service >"$_new" || [ ! -s "$_new" ]; then
+    rm -f -- "$_new" || :
+    kaoiro_die "failed to render $1 after switch" 70
+  fi
+  if ! compare_service "$_new" "$1"; then
+    rm -f -- "$_new" || :
+    kaoiro_die "failed to compare $1 after switch" 70
+  fi
+}
+
+place_file() {
+  if ! mv -- "$_new" "$1"; then
+    rm -f -- "$_new" || :
+    kaoiro_die "failed to place $1 after switch" 70
+  fi
+  printf '%s: wrote %s\n' "$prog" "$1" >&2
 }
 
 plan_systemd() {
-  _root=$1
-  _unit_path="$HOME/.config/systemd/user/kaoiro-runner.service"
-  if [ -e "$_unit_path" ] && render_systemd_unit "$_root" | cmp -s - "$_unit_path"; then
-    printf '%s: unit file up to date: %s\n' "$prog" "$_unit_path" >&2
-  else
-    printf '%s: would write unit file: %s\n' "$prog" "$_unit_path" >&2
-  fi
+  plan_file "unit file" "$HOME/.config/systemd/user/kaoiro-runner.service"
   printf '%s: would run: %s --user daemon-reload\n' "$prog" "$systemctl_bin" >&2
   printf '%s: would run: %s --user enable --now kaoiro-runner\n' "$prog" "$systemctl_bin" >&2
 }
 
 plan_launchd() {
-  _root=$1
   _plist_path="$HOME/Library/LaunchAgents/com.kaoiro.runner.plist"
-  if [ -e "$_plist_path" ] && render_launchd_plist "$_root" | cmp -s - "$_plist_path"; then
-    printf '%s: plist up to date: %s\n' "$prog" "$_plist_path" >&2
-  else
-    printf '%s: would write plist: %s\n' "$prog" "$_plist_path" >&2
-  fi
+  plan_file plist "$_plist_path"
   _uid=$(id -u)
   if "$launchctl_bin" print "gui/$_uid/com.kaoiro.runner" >/dev/null 2>&1; then
     printf '%s: com.kaoiro.runner is already loaded — a plist change would need a manual bootout+bootstrap (printed after a real run, never done automatically)\n' "$prog" >&2
@@ -204,28 +234,18 @@ plan_launchd() {
 }
 
 apply_systemd() {
-  _root=$1
   _unit_dir="$HOME/.config/systemd/user"
   _unit_path="$_unit_dir/kaoiro-runner.service"
-  mkdir -p "$_unit_dir"
+  mkdir -p -- "$_unit_dir"
   _new="$_unit_dir/.kaoiro-runner.service.new.$$"
-  # The reject_newline-triggered branch of this failure is unreachable
-  # through the CLI as of round-3 review (see render_systemd_unit's own
-  # comment) and not independently pinned; a missing/unreadable
-  # $deploy_dir/kaoiro-runner.service (sed's OTHER failure mode) is a
-  # separate, still-live trigger for the same _new cleanup.
-  render_systemd_unit "$_root" >"$_new" ||
-    { rm -f "$_new"; kaoiro_die "failed to render $_unit_path" 70; }
-  _changed=yes
-  [ ! -e "$_unit_path" ] || ! cmp -s "$_new" "$_unit_path" || _changed=no
+  prepare_file "$_unit_path"
   _was_active=no
   ! "$systemctl_bin" --user is-active --quiet kaoiro-runner 2>/dev/null || _was_active=yes
   if [ "$_changed" = yes ]; then
-    mv "$_new" "$_unit_path"
-    printf '%s: wrote %s\n' "$prog" "$_unit_path" >&2
+    place_file "$_unit_path"
     "$systemctl_bin" --user daemon-reload
   else
-    rm -f "$_new"
+    rm -f -- "$_new"
     printf '%s: unit file unchanged: %s\n' "$prog" "$_unit_path" >&2
   fi
   "$systemctl_bin" --user enable --now kaoiro-runner
@@ -236,26 +256,19 @@ apply_systemd() {
 }
 
 apply_launchd() {
-  _root=$1
-  mkdir -p "$HOME/Library/Logs/kaoiro"
+  mkdir -p -- "$HOME/Library/Logs/kaoiro"
   _agents_dir="$HOME/Library/LaunchAgents"
-  mkdir -p "$_agents_dir"
+  mkdir -p -- "$_agents_dir"
   _plist_path="$_agents_dir/com.kaoiro.runner.plist"
   _new="$_agents_dir/.com.kaoiro.runner.plist.new.$$"
-  # Same unreachable-via-the-CLI / not-independently-pinned status as
-  # apply_systemd's own comment above.
-  render_launchd_plist "$_root" >"$_new" ||
-    { rm -f "$_new"; kaoiro_die "failed to render $_plist_path" 70; }
-  _changed=yes
-  [ ! -e "$_plist_path" ] || ! cmp -s "$_new" "$_plist_path" || _changed=no
   _uid=$(id -u)
+  prepare_file "$_plist_path"
   _was_loaded=no
   ! "$launchctl_bin" print "gui/$_uid/com.kaoiro.runner" >/dev/null 2>&1 || _was_loaded=yes
   if [ "$_changed" = yes ]; then
-    mv "$_new" "$_plist_path"
-    printf '%s: wrote %s\n' "$prog" "$_plist_path" >&2
+    place_file "$_plist_path"
   else
-    rm -f "$_new"
+    rm -f -- "$_new"
     printf '%s: plist unchanged: %s\n' "$prog" "$_plist_path" >&2
   fi
   if [ "$_was_loaded" = no ]; then
@@ -279,7 +292,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --install-dir)
       [ $# -ge 2 ] || kaoiro_die "--install-dir needs a value" 64
-      root=$2
+      reject_tar_unsafe_root "install root" "$2" || exit 64
+      root=$(kaoiro_path "install root" "$2")
       shift 2
       ;;
     --reconfigure)
@@ -307,39 +321,16 @@ done
 
 [ -n "$tarball" ] ||
   kaoiro_die "usage: $prog <tarball> [--install-dir <dir>] [--reconfigure] [--dry-run]" 64
-[ -n "$root" ] || root=$(kaoiro_install_root)
-
-# Round-3 review must: this check used to sit INSIDE the --install-dir case
-# arm above, which only ever validated a root that arrived via an EXPLICIT
-# --install-dir. production.md's own instructions never pass --install-dir,
-# so the actual, documented default path — root computed by
-# kaoiro_install_root() from KAOIRO_RUNNER_INSTALL_DIR / $HOME / XDG_DATA_HOME
-# — went completely unchecked (measured: a newline in XDG_DATA_HOME produced
-# a clean --dry-run plan and exit 0). Checking HERE, once root has its final
-# value regardless of where it came from, is what makes both paths land on
-# the same rule — rejecting this HERE, not only inside
-# render_systemd_unit/render_launchd_plist, is also what makes --dry-run
-# catch it: plan_systemd/plan_launchd only call render_* to DIFF against an
-# existing unit/plist file (`[ -e "$_unit_path" ] && render_... | cmp`), and
-# on a fresh host that file does not exist yet, so the `&&` short-circuits
-# and render_* is never reached.
-#
-# Round-3 review S-2: kaoiro_reject_option_like moved here too, for the
-# exact same reason — it used to sit in the --install-dir case arm, so a
-# root from KAOIRO_RUNNER_INSTALL_DIR (e.g. `-p/foo`) never went through
-# it (measured: --dry-run printed "would install ... into -p/foo/releases/"
-# and exited 0; the real run is not corrupted by this — mkdir -p on that
-# root fails before the lock or wizard ever run — but a leading `-` is
-# still not this script's own value domain for a root, regardless of
-# where it came from).
-kaoiro_reject_option_like "install root" "$root"
-reject_tar_unsafe_root "install root" "$root" || exit 64
+if [ -z "$root" ]; then
+  root=$(kaoiro_install_root)
+  reject_tar_unsafe_root "install root" "$root" || exit 64
+fi
 
 # --------------------------------------------------------------- OS branch --
 # Decided ONCE, up front: every later step (unit vs plist, systemctl vs
 # launchctl) reads this instead of re-deriving it, so the two cannot
 # disagree partway through a run.
-os=${KAOIRO_UNAME:-$(uname -s)}
+os=$(kaoiro_os) || kaoiro_die "cannot determine OS" 78
 case "$os" in
   Linux) service_kind=systemd ;;
   Darwin) service_kind=launchd ;;
@@ -348,24 +339,22 @@ case "$os" in
     ;;
 esac
 
-# Round-2 review N-3, same reasoning as the --install-dir check above: this
-# runs ONCE here, for both --dry-run and a real run alike, rather than only
-# inside render_launchd_plist — which --dry-run can also short-circuit past
-# on a fresh host, and which the systemd branch never reaches at all (only
-# render_launchd_plist substitutes $HOME). `${HOME:-}` (not `$HOME`): HOME
-# being genuinely UNSET is a different condition, left to whichever function
-# actually needs it (kaoiro_install_root / kaoiro_config_dir already die on
-# that with their own clear message) — an empty string here has no newline
-# to reject, so this check passes it through rather than raising `set -u`'s
-# unbound-variable error.
 reject_newline HOME "${HOME:-}" || exit 64
+kaoiro_path HOME "${HOME:-}" >/dev/null
 
 config_dir=$(kaoiro_config_dir)
 config_json="$config_dir/runner.config.json"
 config_env="$config_dir/runner.env"
 
 config_exists=no
-[ ! -e "$config_json" ] && [ ! -e "$config_env" ] || config_exists=yes
+for f in "$config_json" "$config_env"; do
+  if [ -L "$f" ] || [ -e "$f" ]; then
+    config_exists=yes
+    if [ "$reconfigure" = yes ] && [ ! -e "$f" ]; then
+      kaoiro_die "cannot back up broken config link: $f" 70
+    fi
+  fi
+done
 
 run_wizard=yes
 [ "$config_exists" = no ] || [ "$reconfigure" = yes ] || run_wizard=no
@@ -391,8 +380,8 @@ if [ "$dry_run" = yes ]; then
   printf '%s: would install %s into %s/releases/\n' "$prog" "$tarball" "$root" >&2
   printf '%s: would switch %s/current to the newly-installed release\n' "$prog" "$root" >&2
   case "$service_kind" in
-    systemd) plan_systemd "$root" ;;
-    launchd) plan_launchd "$root" ;;
+    systemd) plan_systemd ;;
+    launchd) plan_launchd ;;
   esac
   exit 0
 fi
@@ -406,10 +395,11 @@ fi
 # a missing `$root` and an ACTUAL concurrent run both fail the same mkdir,
 # and kaoiro_lock_acquire cannot tell them apart; it would misreport
 # "another run holds it" for a host that never had one.
-mkdir -p "$root"
+mkdir -p -- "$root"
 lock="$root/.lock.bootstrap"
 kaoiro_lock_acquire "$lock"
-trap 'kaoiro_lock_release "$lock"' EXIT INT TERM
+trap 'kaoiro_lock_release "$lock"' EXIT
+trap 'exit 70' INT TERM
 
 if [ "$run_wizard" = yes ]; then
   if [ "$reconfigure" = yes ] && [ "$config_exists" = yes ]; then
@@ -417,7 +407,7 @@ if [ "$run_wizard" = yes ]; then
     for f in "$config_json" "$config_env"; do
       [ -e "$f" ] || continue
       printf '%s: backing up %s -> %s.bak-%s\n' "$prog" "$f" "$f" "$stamp" >&2
-      cp -p "$f" "$f.bak-$stamp"
+      cp -p -- "$f" "$f.bak-$stamp"
     done
   fi
   printf '%s: running the setup wizard\n' "$prog" >&2
@@ -429,6 +419,7 @@ fi
 
 printf '%s: installing %s\n' "$prog" "$tarball" >&2
 id=$("$deploy_dir/kaoiro-runner-install.sh" "$tarball" --install-dir "$root")
+kaoiro_valid_release_id "$id" || kaoiro_die "invalid installed release ID" 70
 printf '%s: installed release %s\n' "$prog" "$id" >&2
 
 engines_script="$root/releases/$id/deploy/kaoiro-runner-engines.sh"
@@ -439,8 +430,8 @@ printf '%s: switching current to %s\n' "$prog" "$id" >&2
 "$deploy_dir/kaoiro-runner-switch.sh" "$id" --install-dir "$root" >/dev/null
 
 case "$service_kind" in
-  systemd) apply_systemd "$root" ;;
-  launchd) apply_launchd "$root" ;;
+  systemd) apply_systemd ;;
+  launchd) apply_launchd ;;
 esac
 
 printf '%s: done — %s is running release %s\n' "$prog" "$service_kind" "$id" >&2

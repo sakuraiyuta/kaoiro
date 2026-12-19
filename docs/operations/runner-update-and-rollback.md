@@ -2,7 +2,7 @@
 title: Runner update and rollback
 description: The runner-side steps interleaved with a server update, migrating a checkout-direct host to the release profile, and subsequent release-profile updates and rollback.
 status: accepted
-last_updated: 2026-12-14
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -95,7 +95,12 @@ builds use `--require-tagged` by default. Tagged and `untagged` candidates also
 check the current server's advertised `build_identity_formats` before stopping
 the old unit. A failed check leaves the old runner running. Updater success uses
 `--version --json` with the 40-character SHA, never the seven-character label.
-Legacy releases can attest their pinned physical build-info JSON.
+After stripping trailing newlines, an empty or multiline reply fails the
+update. A failed launcher also fails it, regardless of output.
+Only a successful single line that does not begin with `{` can select
+legacy file attestation. The archive ID and build-info JSON must agree
+with the expected revision. A failed JSON check cannot select this fallback.
+This probe starts the launcher separately. Verify the connected runner too.
 
 Detached enqueue is not completion. Record the actual worker result, registered
 identity and required Codex acceptance using the
@@ -256,23 +261,62 @@ order. **Stopping happens only immediately before switching**; build and expansi
 never touch the active release. If build or expansion fails, it **never reaches
 stop** and the old runner keeps running.
 
-The updater prunes after activation under the link lock. It keeps `current`,
-`previous` and the newest `--keep` valid release directories (default 3).
-Re-read the retained set after the update. Name only measured rollback targets
-in the card.
+Before preparation, the updater reads `ExecStart`. A failed query stops
+the update with exit 70, even if it returned some output. A successful
+query without `<install-root>/current/` in its output stops it with 78.
+Inspect the effective settings and `systemctl --user cat -- <unit>`
+locally. Keep unit contents and arguments out of reports. A wrapping
+command can mention the path in an argument. The executable policy is
+tracked in [issue #1761](https://github.com/sakuraiyuta/kaoiro/issues/1761).
 
-Exit 75 after the start step means activation and startup already happened,
-but release pruning was skipped: either `.lock.links` was busy or `current`
-no longer named this run's activated release when prune acquired that lock.
-For a changed `current`, the error reports its observed link target and the
-expected target; it does not report the expected release as still running.
-Check `readlink "$install_root/current"` and the normal runner identity
-checks before choosing the next operation. A later update retries pruning.
-The updater stops on its error path, so it does not print a successful
-release ID on stdout in either exit-75 case.
-Distinguish the pre-work exit 75 for a held `.lock.update` or `.lock.install` by the lock name
-in stderr: a post-start skip instead names `.lock.links` or reports changed
-current. The update has already printed its starting-service line.
+If the switch fails, the updater tries to start the service once and exits
+70. It reports whether the manager accepted that request. Check both
+links, service state and registered identity before taking further action.
+The switch may already have changed `current`. If the normal start or
+identity check fails, the updater prints rollback guidance and exits 70.
+Neither failure proceeds to prune.
+
+After a successful start and identity check, the updater takes `.lock.links`
+and checks `current`, optional `previous` and the whole release inventory
+before deleting anything. Links must name `releases/<id>` and the protected
+entries must be real directories. Among valid IDs, the newest `--keep`
+directories survive (default 3, by modification time, ascending ASCII ID
+on ties). Protected entries count toward that number and survive at any
+rank. Other names do not count. An unprotected file or symlink with a
+valid ID is skipped with a warning.
+
+**Exit 75 after the starting-service line** means the updater did not undo
+the switch.
+The updater prints neither a success ID nor a rollback command. Check
+the registered identity, service state and both links before deciding
+what to do. Record only verified rollback targets on the recovery card.
+
+- A link lock or inventory failure skips pruning entirely. If `current`
+  changed to another valid ID, compare the observed and expected targets
+  in the diagnostic. Resolve the conflict or read failure before retrying.
+  With a valid `current`, switching to a different release can replace
+  a broken `previous`. A same-ID switch does not repair it. Recheck both
+  links and escalate if unresolved.
+- A removal failure stops further deletions. Earlier removals may be
+  complete and the failed tree may be partial. Its modification time can
+  now make it look recent. Never use it for rollback. With all writers
+  stopped, check the exact failed ID from the log against both links and
+  the running release. Only the operator may authorize manual cleanup of
+  that specific unprotected tree. Never remove a protected release.
+
+Before startup, exit 75 can also indicate a lock acquisition failure.
+Use the operation and lock name in stderr to distinguish the stages.
+See [Stale operation locks](#stale-operation-locks).
+
+Use a single-line install root and configuration directory, including when
+set through environment variables. Neither may start with `-`.
+Use a literal `--service` base beginning with an ASCII letter or digit.
+Remaining characters may be ASCII letters, digits, `.`, `_`, `:` or `-`.
+One optional final `.service` is accepted. Patterns, instances and repeated
+suffixes fail with exit 64. For base `name`, the worker manages
+`name.service` and the detached job is `name-update.service`. The updater
+attempts to reset that job's failure state before submission. Only successful
+submission produces `ENQUEUED`.
 
 `--detach` queues the update as a transient **service** unit via
 `systemd-run --user --no-block`. **Always use it when running from an agent under
@@ -383,11 +427,14 @@ Follow the existing failure procedure if a check fails. For rollback, stop
 the runner first and restore the server **and** runner to the paired previous
 release. A server-only rollback can silently deliver an unlinked `work_id` and
 make a later yield fail; a runner-only rollback leaves old operation schemas.
-If updater activation fails and restarts the previous runner, stop that runner
-before paired recovery. Do not invent a new gate or treat an intermediate
+If the switch fails, inspect the recovery start result and stop any running
+runner before paired recovery. Do not invent a new gate or treat an intermediate
 combination as supported. Production release approval is still required.
 
 ### 4.6.3 Rollback
+
+Confirm that `previous` names the intended intact release. For an exit 75
+after start, follow [4.6.2](#462-subsequent-updates) first.
 
 Use the fixed physical path of a verified release containing the guarded
 switch. Keep stop, switch and start in one success chain; a refused switch

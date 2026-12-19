@@ -9,7 +9,8 @@ prog=kaoiro-runner-engines
 conf_dir=$(kaoiro_config_dir)
 env_file=${KAOIRO_RUNNER_ENV:-$conf_dir/runner.env}
 if [ -f "$env_file" ]; then
-  sh -n "$env_file" 2>/dev/null || kaoiro_die "invalid env file: $env_file" 78
+  sh -n -- "$env_file" 2>/dev/null ||
+    kaoiro_die "invalid env file: $env_file" 78
   set -a
   # shellcheck source=/dev/null
   . "$env_file"
