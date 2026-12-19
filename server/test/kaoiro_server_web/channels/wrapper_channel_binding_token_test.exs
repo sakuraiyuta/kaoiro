@@ -219,6 +219,12 @@ defmodule KaoiroServerWeb.WrapperChannelBindingTokenTest do
     assert_receive {:DOWN, ^ref, :process, _, _}, TestTimeouts.out_of_band()
     assert DeliveryStates.get(id).lost_count == before.lost_count
 
+    # The stale terminate marks nothing retired (issue 1748), so a delivery
+    # issued now stays unresolved for the latest channel.
+    assert 4 = issued(id, 4)
+    assert Map.has_key?(:sys.get_state(DeliveryStates).entries[id].metadata, 4)
+    assert DeliveryStates.get(id).lost_count == before.lost_count
+
     assert_reply push(latest, "envelope", envelope(id, "idle")), :ok
     assert_reply push(latest, "disconnect_intent", %{"version" => "0", "reason" => "crash"}), :ok
     Process.unlink(latest.channel_pid)
@@ -226,7 +232,7 @@ defmodule KaoiroServerWeb.WrapperChannelBindingTokenTest do
 
     assert_broadcast "delivery_status", %{
       "agent_id" => ^id,
-      "delivery" => %{acked_seq: 3, lost_count: 3}
+      "delivery" => %{acked_seq: 4, lost_count: 4}
     }
   end
 

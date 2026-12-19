@@ -126,9 +126,14 @@ ledger incarnation, generation and sequence. The incarnation is persisted and
 changes after ledger deletion, so a recreated generation cannot reuse an ID.
 The durable notification intents are written first, one object each, and the
 skip that retires the sequences last. A crash between them leaves an intent
-whose retirement never committed; the ledger deletes it on restart, and the
-retirement's next run (the wrapper's resent resync, a bind under another
-generation, or a disarm) writes it again. Notifications
+whose retirement never committed; the ledger deletes it on restart. For a
+sequence already issued, the retirement's next run (the wrapper's resent
+resync, a bind under another generation, or a disarm) writes it again; a bind
+under the same generation retires nothing. An issue-time retirement (see the
+retired generation below) writes its intent before the entry that issues the
+sequence, so a crash between them leaves a sequence that was never issued:
+its intent is deleted and not written again, and the send gets no success
+reply, as for any crash during an issue. Notifications
 are dispatched outside the ledger process by a dispatcher that polls once a
 second. A poll that finds one of the stores it calls (the delivery ledger, agent
 states, planned disconnects, conversation states, or the ingress-order
@@ -190,7 +195,7 @@ drain and do not retry automatically. Rejection changes neither conversation
 accounting, panes nor delivery sequence. Synthetic notices bypass this cap,
 so 1,000 is not a strict bound on all metadata. Legacy recipients neither store
 metadata nor enforce the cap. Active metadata is reclaimed on ack prefix,
-explicit skip, generation change, disarm and deletion; notification intents
+explicit skip, retirement, generation change, disarm and deletion; notification intents
 survive separately until dispatched. Generation changes explicitly retire
 remaining descriptors as interrupted before reclaiming the old ledger.
 
@@ -224,6 +229,22 @@ its durable loss intents complete before the delivery-status broadcast, which
 precedes the disconnected state, peer notice, and lifecycle entry. An
 `unplanned/socket_lost` disconnect and a planned restart preserve the ledger so
 skip-v1 reconnect recovery remains possible.
+
+The retirement also marks the generation as retired in the persisted ledger
+entry ([issue #1748](https://github.com/sakuraiyuta/kaoiro/issues/1748)).
+Until a bind for that recipient under any generation, including the same one,
+a disarm or a deletion clears the mark, each later delivery to it whose loss
+reports to the sender is retired in the same ledger write as its issue. The
+send is still accepted and recorded, the delivery is not pushed to the
+recipient's wrapper, and a sender-addressed `interrupted` notice is queued
+under the same rules as for a delivery retired at the disconnect. Its arrival
+is not ordered with the send's acceptance reply. This is per delivery: the
+disconnect notice is per conversation and keeps its own conditions, so a
+sender can receive both for one conversation. Deliveries whose loss reports
+to the original recipient (a marked `turn_failure`, server notices and
+digests) are not retired at issue. A reconnect under the same generation
+keeps them for resync, and a bind under another generation, a disarm or a
+deletion retires them. The mark survives a restart of the ledger process.
 
 The server writes recipient/sequence loss diagnostics without message contents. Recipient and sender panes can still contain the original accepted
 envelope even though it was retired before dispatch; a later resend is a

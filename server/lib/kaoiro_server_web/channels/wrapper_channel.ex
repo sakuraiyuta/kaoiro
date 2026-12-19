@@ -1811,8 +1811,17 @@ defmodule KaoiroServerWeb.WrapperChannel do
         do: Map.put(descriptor, :notice_type, "turn_failure"),
         else: descriptor
 
-    {recipient_envelope, delivery_changed?} =
+    # A delivery retired with the recipient's generation (issue 1748) is
+    # reported to its sender as not dispatched, so its body is not pushed to
+    # a wrapper that may still listen on the topic.
+    {issued, push?} =
       case DeliveryStates.issue_reserved_with_identity(to, reservation, descriptor) do
+        {:retired, seq, identity} -> {{seq, identity}, false}
+        other -> {other, true}
+      end
+
+    {recipient_envelope, delivery_changed?} =
+      case issued do
         {seq, identity} ->
           if is_reference(entry_ref) and identity != nil,
             do: ConversationStates.attach_delivery(cid, entry_ref, {from, to, turn}, identity)
@@ -1825,7 +1834,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     _ = AgentStates.upsert_ia(to, stamp, recipient_envelope)
 
-    push_to_wrapper(to, recipient_envelope)
+    if push?, do: push_to_wrapper(to, recipient_envelope)
 
     work_status =
       if work_result do
