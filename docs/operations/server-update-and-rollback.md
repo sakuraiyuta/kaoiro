@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-19
 related: [deployment]
 ---
 
@@ -58,6 +58,15 @@ to be manual SSH commands is now one command.
 An older dispatcher reads a digest row stored by this version
 ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)) as an ordinary generic
 lost notice, and it does not restore the items of that digest.
+
+An older server that opens a delivery ledger written by this version ignores
+its retired-generation mark ([issue #1748](https://github.com/sakuraiyuta/kaoiro/issues/1748)):
+a delivery issued to a retired generation stays as metadata until a bind under
+another generation, as before. If this version stopped between the intent and
+the entry of an issue-time retirement, an older server keeps that intent and
+can dispatch it, and the same generation can then reuse its sequence under
+the same loss ID. The rollback above restores the pre-deploy ledger with the
+old image, so it meets neither case.
 
 **In-place build is resolved in the release profile** ([ADR-0018](../adr/0018-runner-distribution.md),
 revised 2026-08-16). Releases expand to `releases/<revision>/` and the live path

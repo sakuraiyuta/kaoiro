@@ -83,9 +83,11 @@ defmodule KaoiroServerWeb.DeliveryLossDispatcher do
     :ok
   end
 
-  defp loss_recipient(%{descriptor: %{notice_type: "turn_failure"}} = loss), do: loss.recipient
-  defp loss_recipient(%{descriptor: %{synthetic: true}} = loss), do: loss.recipient
-  defp loss_recipient(loss), do: loss.descriptor.sender
+  defp loss_recipient(loss) do
+    if DeliveryStates.report_to_sender?(loss.descriptor),
+      do: loss.descriptor.sender,
+      else: loss.recipient
+  end
 
   # A synthetic ordinary row that a join has turned into a digest row since the
   # plan was made stays for the next tick (issue 1725, M1). Other rows are

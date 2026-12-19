@@ -19,13 +19,26 @@ defmodule KaoiroServer.DeliveryStates do
   recipient entry last. An intent alone cannot rebuild the retirement
   (`skipped`, `lost_count`, `last_loss`, the advanced prefix), so a crash
   between the two leaves an intent whose retirement never committed. `init/1`
-  detects that intent by the entry still holding the sequence's metadata
-  under the same incarnation and generation, and deletes it.
+  detects that intent under the same incarnation and generation by the entry
+  still holding the sequence's metadata, or never having issued the
+  sequence, and deletes it.
 
-  Dropping it loses no notification only because the retirement runs again:
-  the wrapper resends its pending resync on join, a bind under another
-  generation retires the old one, and a disarm retires before it deletes.
-  Each rebuilds the same intent from the metadata the entry still holds.
+  For an issued sequence, dropping the intent loses no notification only
+  because the retirement runs again: the wrapper resends its pending resync
+  on join, a bind under another generation retires the old one, and a disarm
+  retires before it deletes. Each rebuilds the same intent from the metadata
+  the entry still holds. A bind under the same generation retires nothing.
+
+  ## Retired generations (issue 1748)
+
+  `retire_owned_generation/4` also persists `retired: true` in the entry it
+  writes. Until a bind under any generation, a disarm or a deletion clears
+  it, an issue to that entry whose loss reports to the sender
+  (`report_to_sender?/1`) is retired in the same write as the issue. A crash
+  before that entry write leaves an intent for a sequence the entry never
+  issued. `init/1` drops it, so the next issue cannot take that sequence
+  with a stale intent of the same loss ID. The caller's issue call exits, as
+  for any crash during an issue.
 
   Residual: an entry persisted before `incarnation` existed gets a fresh one
   on every load until it is next written, so an uncommitted intent for it is
@@ -98,8 +111,24 @@ defmodule KaoiroServer.DeliveryStates do
   def issue_reserved(agent_id, reservation, descriptor, server \\ __MODULE__),
     do: GenServer.call(server, {:issue_reserved, agent_id, reservation, descriptor, :seq})
 
+  @doc """
+  Issues a reserved sequence and returns `{seq, identity}`, or
+  `{:retired, seq, identity}` when the recipient's generation was retired
+  and this issue was retired with it: the caller must not push the delivery.
+  """
   def issue_reserved_with_identity(agent_id, reservation, descriptor, server \\ __MODULE__),
     do: GenServer.call(server, {:issue_reserved, agent_id, reservation, descriptor, :identity})
+
+  @doc """
+  Whether the loss of a delivery with this descriptor is reported to its
+  sender. A marked `turn_failure` and server notices report to the original
+  recipient (issue 1729). The loss dispatcher and the issue-time retirement
+  share this rule.
+  """
+  def report_to_sender?(%{notice_type: "turn_failure"}), do: false
+  def report_to_sender?(%{synthetic: true}), do: false
+  def report_to_sender?(descriptor) when is_map(descriptor), do: true
+  def report_to_sender?(_descriptor), do: false
 
   def issue_synthetic(agent_id, descriptor, server \\ __MODULE__),
     do: GenServer.call(server, {:issue_synthetic, agent_id, descriptor})
@@ -300,7 +329,7 @@ defmodule KaoiroServer.DeliveryStates do
         do: %{entry | acked_seq: entry.issued_seq, pending_since: nil, skipped: [], resolved: []},
         else: entry
 
-    entry = Map.put(entry, :resync, false)
+    entry = entry |> Map.put(:resync, false) |> Map.put(:retired, false)
     persist(state.table, agent_id, entry)
 
     {:reply, public(entry),
@@ -332,6 +361,9 @@ defmodule KaoiroServer.DeliveryStates do
         })
       end
       |> Map.put(:resync, true)
+      # A same-generation entry carries the old map; the new owner may take
+      # deliveries again (issue 1748).
+      |> Map.put(:retired, false)
       |> Map.put(:binding_token, :crypto.strong_rand_bytes(32))
 
     persist(state.table, agent_id, entry)
@@ -440,30 +472,9 @@ defmodule KaoiroServer.DeliveryStates do
           []
         end
 
-      next = %{
-        entry
-        | skipped: MapSet.union(already_skipped, MapSet.new(unresolved)) |> MapSet.to_list(),
-          lost_count: entry.lost_count + length(unresolved)
-      }
-
-      next =
-        if unresolved == [] do
-          next
-        else
-          %{
-            next
-            | last_loss: %{
-                at: DateTime.utc_now() |> DateTime.to_iso8601(),
-                first_seq: Enum.min(unresolved),
-                last_seq: Enum.max(unresolved),
-                count: length(unresolved),
-                reason: "interrupted"
-              }
-          }
-        end
-
-      {next, state, intents} = record_losses(agent_id, next, unresolved, "interrupted", state)
-      next = advance_skipped(next)
+      {next, state, intents} = retire_seqs(agent_id, entry, unresolved, state)
+      # Persisted with the retirement, so a ledger restart keeps it (issue 1748).
+      next = Map.put(next, :retired, true)
       persist_with_losses(state, agent_id, next, intents)
 
       {:reply, {:ok, public(next)}, %{state | entries: Map.put(state.entries, agent_id, next)}}
@@ -932,8 +943,23 @@ defmodule KaoiroServer.DeliveryStates do
 
         histories = bound_stage_histories(histories)
         next = %{next | stage_history: histories}
-        :ok = :dets.insert(state.table, entry_record(agent_id, next))
-        :ok = :dets.sync(state.table)
+        state = %{state | stages: replace_agent_stages(state.stages, agent_id, histories)}
+
+        # Issue 1748: after a terminal retirement, a delivery whose loss
+        # reports to the sender is retired in the same write as its issue.
+        retired? =
+          entry.resync and Map.get(entry, :retired, false) and report_to_sender?(descriptor)
+
+        {next, state} =
+          if retired? do
+            {next, state, intents} = retire_seqs(agent_id, next, [seq], state)
+            persist_with_losses(state, agent_id, next, intents)
+            {next, state}
+          else
+            :ok = :dets.insert(state.table, entry_record(agent_id, next))
+            :ok = :dets.sync(state.table)
+            {next, state}
+          end
 
         result =
           case format do
@@ -945,16 +971,41 @@ defmodule KaoiroServer.DeliveryStates do
                 if is_map(descriptor) and get_in(histories, [key, seq]),
                   do: {agent_id, next.incarnation, next.generation, seq}
 
-              {seq, identity}
+              if retired?, do: {:retired, seq, identity}, else: {seq, identity}
           end
 
-        {:reply, result,
-         %{
-           state
-           | entries: Map.put(state.entries, agent_id, next),
-             stages: replace_agent_stages(state.stages, agent_id, histories)
-         }}
+        {:reply, result, %{state | entries: Map.put(state.entries, agent_id, next)}}
     end
+  end
+
+  # Retires `seqs` of one entry as `interrupted`: the accounting a terminal
+  # retirement and an issue-time retirement share. The caller persists the
+  # result with `persist_with_losses/4`.
+  defp retire_seqs(agent_id, entry, seqs, state) do
+    next = %{
+      entry
+      | skipped: MapSet.union(MapSet.new(entry.skipped), MapSet.new(seqs)) |> MapSet.to_list(),
+        lost_count: entry.lost_count + length(seqs)
+    }
+
+    next =
+      if seqs == [] do
+        next
+      else
+        %{
+          next
+          | last_loss: %{
+              at: DateTime.utc_now() |> DateTime.to_iso8601(),
+              first_seq: Enum.min(seqs),
+              last_seq: Enum.max(seqs),
+              count: length(seqs),
+              reason: "interrupted"
+            }
+        }
+      end
+
+    {next, state, intents} = record_losses(agent_id, next, seqs, "interrupted", state)
+    {advance_skipped(next), state, intents}
   end
 
   defp release_reservation(state, token) do
@@ -1082,10 +1133,13 @@ defmodule KaoiroServer.DeliveryStates do
 
   # A committed retirement has already dropped the sequence's metadata, so an
   # entry that still holds it under the intent's own revision never retired it.
+  # An issue-time retirement (issue 1748) writes its intent before the entry
+  # that issues the sequence, so an entry that never issued it is uncommitted
+  # too. The revision keeps another incarnation or generation out.
   defp uncommitted_loss?(%{recipient: recipient, seq: seq, revision: revision}, entries) do
     case entries[recipient] do
-      %{metadata: metadata, incarnation: incarnation, generation: generation}
-      when is_map_key(metadata, seq) ->
+      %{metadata: metadata, issued_seq: issued, incarnation: incarnation, generation: generation}
+      when is_map_key(metadata, seq) or seq > issued ->
         loss_revision(recipient, incarnation, generation, seq) == revision
 
       _ ->
@@ -1444,6 +1498,7 @@ defmodule KaoiroServer.DeliveryStates do
       early_pending: %{},
       stage_history: %{},
       resync: false,
+      retired: false,
       skipped: [],
       resolved: [],
       lost_count: 0,
@@ -1543,6 +1598,7 @@ defmodule KaoiroServer.DeliveryStates do
        :early_pending,
        :stage_history,
        :resync,
+       :retired,
        :skipped,
        :resolved,
        :lost_count,

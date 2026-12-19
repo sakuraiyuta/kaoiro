@@ -1704,11 +1704,52 @@ defmodule KaoiroServer.DeliveryStatesTest do
       loss = committed_retirement(name, "recipient")
       assert :ok = DeliveryStates.delete("recipient", name)
       DeliveryStates.bind_resync("recipient", "generation", self(), name)
+
+      # The recreated entry has issued nothing yet, so the intent's sequence
+      # is above its issued_seq under the same generation name. Its other
+      # incarnation keeps the intent committed (issue 1748).
+      GenServer.stop(Process.whereis(name))
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      assert DeliveryStates.pending_losses(name) == [loss]
+
       assert 1 = DeliveryStates.issue_synthetic("recipient", @descriptor, name)
       GenServer.stop(Process.whereis(name))
       {:ok, _} = DeliveryStates.start_link(name: name, path: path)
 
       assert DeliveryStates.pending_losses(name) == [loss]
+    end
+
+    test "an issue-time retirement whose entry never committed leaves no intent", %{
+      name: name,
+      path: path
+    } do
+      owner = self()
+      DeliveryStates.bind_resync("recipient", "generation", owner, name)
+
+      assert {:ok, _} =
+               DeliveryStates.retire_owned_generation("recipient", "generation", owner, name)
+
+      GenServer.stop(Process.whereis(name))
+      [before_issue] = raw(name, path, &:dets.lookup(&1, "recipient"))
+
+      # The mark is read back, so this issue is retired with the generation.
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      assert 1 = DeliveryStates.issue_synthetic("recipient", @descriptor, name)
+      assert [%{seq: 1} = loss] = DeliveryStates.pending_losses(name)
+
+      # A crash between the intent and the entry: the entry never issued 1.
+      GenServer.stop(Process.whereis(name))
+      raw(name, path, &:dets.insert(&1, before_issue))
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      assert DeliveryStates.pending_losses(name) == []
+      assert %{issued_seq: 0} = DeliveryStates.get("recipient", name)
+
+      # The row is gone before the sequence is issued again.
+      GenServer.stop(Process.whereis(name))
+      assert raw(name, path, &:dets.lookup(&1, {:loss, loss.id})) == []
+      {:ok, _} = DeliveryStates.start_link(name: name, path: path)
+      assert 1 = DeliveryStates.issue_synthetic("recipient", @descriptor, name)
+      assert [%{seq: 1}] = DeliveryStates.pending_losses(name)
     end
 
     test "a retired loss notice that never committed is rebuilt under the original id", %{
