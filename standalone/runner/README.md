@@ -66,9 +66,10 @@ whether a later runtime should refuse to start.
 
 Grok may update itself after placement. Its wrapper passes `--no-auto-update`,
 but the flag's effect could not be determined in the unauthenticated tests.
-Muse may also update itself after placement. Its binary is launched directly
-without an update-suppression setting; the launcher's setting does not establish
-the direct binary's behavior. Muse's own update behavior has not been measured.
+Muse may also update itself after placement. The wrapper does not add an
+update-suppression setting to the session process environment; the usage probe
+passes `MUSE_NO_AUTO_UPDATE=1`. That launcher setting does not establish the
+direct binary's behavior. Muse's own update behavior has not been measured.
 
 For both engines, the pin describes files checked at acquisition and
 reacquisition, not files used throughout a session. If later integration finds
