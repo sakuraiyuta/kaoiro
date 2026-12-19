@@ -635,3 +635,19 @@ test("the wizard shows the runtime filter's own unavailable text", () => {
   assert.match(source, /^ {2}engineUnavailable: unavailable,$/m);
   assert.ok(!source.includes("not supported in this version"));
 });
+
+test("the unapproved preamble is not shown", async () => {
+  // The preamble awaits the operator's approval in both languages. Add it
+  // to the catalogs, and the wizard's say, only with the approved bytes.
+  const { tables } = await import(i18n);
+  for (const [language, table] of Object.entries(tables)) {
+    assert.ok(!Object.hasOwn(table, "preamble"), language);
+  }
+  const wizard = readFileSync(
+    new URL("../../standalone/runner/wizard.mjs", import.meta.url), "utf8");
+  for (const heading of [
+    "What kaoiro does and does not do", "kaoiro がすること、しないこと",
+  ]) {
+    assert.ok(!wizard.includes(heading), heading);
+  }
+});
