@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const source = fileURLToPath(new URL("../../standalone/runner/acquire.mjs", import.meta.url));
-const bytes = Buffer.from("a pinned vendor executable\n");
+const bytes = Buffer.from('#!/bin/sh\nprintf called > "$TMPDIR/executed"\n');
 const hash = value => createHash("sha256").update(value).digest("hex");
 
 function fixture(t) {
@@ -66,11 +66,13 @@ export async function copyFile(from, to) {
   function run(options = {}, args = ["install", "--root", root, "--engine", "grok"]) {
     const fake = { root, checksum: hash(bytes), bytes: bytes.toString("base64"),
       ...options };
-    return spawnSync(process.execPath, ["--import", preload,
+    const result = spawnSync(process.execPath, ["--import", preload,
       join(code, "acquire.mjs"), ...args], {
       encoding: "utf8", env: { ...process.env, FAKE_VENDOR: JSON.stringify(fake),
         TMPDIR: dir },
     });
+    assert.equal(existsSync(join(dir, "executed")), false);
+    return result;
   }
   return { root, code, dest, payload, run };
 }
