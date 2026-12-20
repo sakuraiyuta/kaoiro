@@ -25,8 +25,9 @@ state=$bin/state.mjs
 
 # The runner, the setup wizard and a key change exclude each other through
 # one lock in the shared state volume (issue #1781). Whoever holds it keeps
-# it until it ends. Its children inherit the descriptor, so the lock stays
-# held while any of them still runs. Never wait, and never remove the file.
+# it until it ends. The runner's engine processes were not seen to inherit
+# it; they end with the container when the runner ends. Never wait, and
+# never remove the file.
 take_lock() {
   [ -d "$HOME" ] || mkdir -m 700 "$HOME" ||
     { echo "standalone-runner: cannot create $HOME" >&2; exit 1; }
