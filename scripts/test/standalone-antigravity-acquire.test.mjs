@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
-  rmSync, symlinkSync, writeFileSync,
+  readdirSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,8 @@ const source = fileURLToPath(
 const hash = value => createHash("sha256").update(value).digest("hex");
 const executable = '#!/bin/sh\nprintf called > "$TMPDIR/executed"\n';
 
-function fixture(t, invalidArchive = false, binaryVariant = "normal") {
+function fixture(t, invalidArchive = false, binaryVariant = "normal",
+  rootEntry = false) {
   const dir = mkdtempSync(join(tmpdir(), "momo-agy-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const code = join(dir, "code");
@@ -42,7 +43,9 @@ function fixture(t, invalidArchive = false, binaryVariant = "normal") {
   const file = join(dir, "archive.tar.gz");
   if (invalidArchive) writeFileSync(file, "not a compressed archive");
   else {
-    const tar = spawnSync("tar", ["-czf", file, "-C", sourceTree, "."]);
+    // Without a "." entry, tar leaves the extraction root's mode alone.
+    const entries = rootEntry ? ["."] : readdirSync(sourceTree);
+    const tar = spawnSync("tar", ["-czf", file, "-C", sourceTree, ...entries]);
     assert.equal(tar.status, 0);
   }
   const archive = readFileSync(file);
@@ -164,8 +167,9 @@ test("saved archive missing or altered refuses reuse and preserves placement", t
 
 test("umask 022 and 077 callers see the same extracted tree", t => {
   const args = f => ["install", "--root", f.root, "--engine", "antigravity"];
-  for (const [first, second] of [["022", "077"], ["077", "022"]]) {
-    const f = fixture(t);
+  for (const [first, second, rootEntry] of [["022", "077", false],
+    ["077", "022", false], ["022", "077", true], ["077", "022", true]]) {
+    const f = fixture(t, false, "normal", rootEntry);
     const initial = f.run({}, args(f), first);
     assert.equal(initial.status, 0, initial.stderr);
     const again = f.run({}, args(f), second);
