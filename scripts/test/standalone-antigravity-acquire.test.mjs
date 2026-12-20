@@ -26,9 +26,12 @@ function fixture(t, invalidArchive = false, binaryVariant = "normal") {
   mkdirSync(code);
   mkdirSync(sourceTree);
   copyFileSync(source, join(code, "acquire.mjs"));
-  writeFileSync(join(sourceTree, "antigravity"), executable, { mode: 0o755 });
+  writeFileSync(join(sourceTree, "antigravity"), executable);
+  chmodSync(join(sourceTree, "antigravity"), 0o775);
   mkdirSync(join(sourceTree, "assets"));
+  chmodSync(join(sourceTree, "assets"), 0o775);
   writeFileSync(join(sourceTree, "assets", "resource"), "original resource");
+  chmodSync(join(sourceTree, "assets", "resource"), 0o664);
   if (binaryVariant === "missing") rmSync(join(sourceTree, "antigravity"));
   if (binaryVariant === "noexec") chmodSync(join(sourceTree, "antigravity"), 0o644);
   if (binaryVariant === "symlink") {
@@ -59,7 +62,8 @@ import { join } from "node:path";
 const fake = JSON.parse(process.env.FAKE_VENDOR);
 globalThis.fetch = async url => {
   if (url.endsWith("/release")) {
-    return new Response(fake.release, {status: fake.status || 200});
+    return new Response(fake.release + " ".repeat(fake.releasePad || 0),
+      {status: fake.status || 200});
   }
   if (fake.race) {
     const path = join(fake.root, "engines", "antigravity-1.5.32-linux-${process.arch}");
@@ -75,10 +79,11 @@ globalThis.fetch = async url => {
     size: pin.size, digest: `sha256:${pin.sha256}`};
   const release = {tag_name: pin.version, assets: [asset]};
   function run(options = {}, args = ["install", "--root", root,
-    "--engine", "antigravity"]) {
+    "--engine", "antigravity"], umask = "022") {
     const fake = {root, release: JSON.stringify(release),
       bytes: archive.toString("base64"), ...options};
-    const r = spawnSync(process.execPath, ["--import", preload,
+    const r = spawnSync("sh", ["-c", `umask ${umask} && exec "$0" "$@"`,
+      process.execPath, "--import", preload,
       join(code, "acquire.mjs"), ...args], {
       encoding: "utf8", env: {...process.env, FAKE_VENDOR: JSON.stringify(fake),
         TMPDIR: dir},
@@ -150,10 +155,39 @@ test("saved archive missing or altered refuses reuse and preserves placement", t
     else writeFileSync(original, Buffer.alloc(f.archive.length));
     const r = f.run();
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /Saved original differs from pin/);
+    assert.match(r.stderr, missing ? /Saved original is missing/ :
+      /Saved original differs from pin/);
     assert.equal(readFileSync(join(f.payload, "bin", "antigravity"), "utf8"),
       executable);
   }
+});
+
+test("umask 022 and 077 callers see the same extracted tree", t => {
+  const args = f => ["install", "--root", f.root, "--engine", "antigravity"];
+  for (const [first, second] of [["022", "077"], ["077", "022"]]) {
+    const f = fixture(t);
+    const initial = f.run({}, args(f), first);
+    assert.equal(initial.status, 0, initial.stderr);
+    const again = f.run({}, args(f), second);
+    assert.equal(again.status, 0, again.stderr);
+    chmodSync(join(f.payload, "bin", "assets", "resource"), 0o600);
+    for (const umask of [first, second]) {
+      const r = f.run({}, args(f), umask);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, /Placed files differ from verified original/);
+    }
+  }
+});
+
+test("release JSON is capped at 2 MiB", t => {
+  const f = fixture(t);
+  const pad = 2 * 1024 * 1024 - JSON.stringify(f.release).length;
+  assert.equal(f.run({releasePad: pad}).status, 0);
+  const over = fixture(t);
+  const r = over.run({releasePad: pad + 1});
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Metadata exceeds 2097152 bytes/);
+  assert.equal(existsSync(over.dest), false);
 });
 
 test("tree content, names, type, link and mode mismatches refuse reuse", t => {
@@ -226,6 +260,7 @@ test("archive must contain a regular executable", t => {
     const f = fixture(t, false, variant);
     const r = f.run();
     assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Antigravity executable is missing/);
     assert.equal(existsSync(f.dest), false);
   }
 });

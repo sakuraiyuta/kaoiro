@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
-  rmSync, symlinkSync, writeFileSync,
+  readdirSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,22 +34,51 @@ export const musePins = { ${process.arch}: ${JSON.stringify(musePin)} };\n` +
     `export const grokPins = { ${process.arch}: ${JSON.stringify(pin)} };\n` + fakePins);
   const preload = join(code, "fake-vendor.mjs");
   writeFileSync(preload, `
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 const fake = JSON.parse(process.env.FAKE_VENDOR);
-if (fake.corruptCopy) registerHooks({resolve(specifier, context, next) {
+const timeout = AbortSignal.timeout;
+AbortSignal.timeout = ms => {
+  appendFileSync(join(process.env.TMPDIR, "deadlines"), ms + "\\n");
+  return timeout(fake.deadlines?.[ms] ?? ms);
+};
+// The deadline timer is unref'd; a real socket would keep the process alive.
+const stall = signal => new Promise((resolve, reject) => {
+  const alive = setInterval(() => {}, 1000);
+  signal.addEventListener("abort", () => {
+    clearInterval(alive);
+    reject(signal.reason);
+  });
+});
+const body = (signal, chunk, endless) => new Response(new ReadableStream({
+  start(controller) {
+    signal.addEventListener("abort", () => controller.error(signal.reason));
+    if (chunk) controller.enqueue(chunk);
+  },
+  pull(controller) {
+    if (endless) controller.enqueue(new Uint8Array(65536));
+    else return stall(signal).catch(() => {});
+  },
+}));
+if (fake.corruptCopy || fake.killOnRename) registerHooks({resolve(specifier, context, next) {
   if (specifier === "node:fs/promises" && !context.parentURL.endsWith("fake-fs.mjs")) {
     return {url: new URL("./fake-fs.mjs", import.meta.url).href, shortCircuit: true};
   }
   return next(specifier, context);
 }});
-globalThis.fetch = async url => {
+globalThis.fetch = async (url, {signal}) => {
+  const binary = !url.endsWith(".sha256") && !url.endsWith("manifest.json");
+  if (fake.stallHeaders) return stall(signal);
+  if (fake.neverSettle) return new Promise(() => {});
+  if (fake.stallBody && binary) return body(signal);
+  if (fake.endless && binary) return body(signal, undefined, true);
   if (fake.failure) return new Response("missing", {status: 404});
   if (fake.noBody && url.endsWith(".sha256")) {
     return {ok: true, body: null, text: async () => fake.checksum};
   }
-  if (url.endsWith("manifest.json")) return new Response(fake.manifest,
+  if (url.endsWith("manifest.json")) return new Response(fake.manifest +
+    " ".repeat(fake.manifestPad || 0),
     {status: fake.manifestStatus || 200});
   if (url.endsWith(".sha256")) return new Response(fake.checksum + "  grok\\n",
     {status: fake.checksumStatus || 200});
@@ -63,11 +92,16 @@ globalThis.fetch = async url => {
 };
 `);
   writeFileSync(join(code, "fake-fs.mjs"), `
-export { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm } from "node:fs/promises";
-import { copyFile as copy, writeFile } from "node:fs/promises";
+export { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rm } from "node:fs/promises";
+import { copyFile as copy, rename as move, writeFile } from "node:fs/promises";
+const fake = JSON.parse(process.env.FAKE_VENDOR);
 export async function copyFile(from, to) {
   await copy(from, to);
-  await writeFile(to, Buffer.alloc(${bytes.length}));
+  if (fake.corruptCopy) await writeFile(to, Buffer.alloc(${bytes.length}));
+}
+export async function rename(from, to) {
+  if (fake.killOnRename) process.kill(process.pid, "SIGKILL");
+  return move(from, to);
 }
 `);
   const dest = join(root, "engines", `grok-2.0.21-linux-${process.arch}`);
@@ -80,14 +114,17 @@ export async function copyFile(from, to) {
     const result = spawnSync(process.execPath, ["--import", preload,
       join(code, "acquire.mjs"), ...args], {
       encoding: "utf8", env: { ...process.env, FAKE_VENDOR: JSON.stringify(fake),
-        TMPDIR: dir },
+        TMPDIR: dir }, timeout: 20000,
     });
     assert.equal(existsSync(join(dir, "executed")), false);
     return result;
   }
   const museDest = join(root, "engines", `muse-${musePin.version}-linux-${process.arch}`);
   const runMuse = options => run(options, ["install", "--root", root, "--engine", "muse"]);
-  return { root, code, dest, payload, run, museDest, runMuse, musePin, fakePins };
+  const deadlines = () => readFileSync(join(dir, "deadlines"), "utf8")
+    .trim().split("\n").map(Number);
+  return { root, code, dest, payload, run, museDest, runMuse, musePin, fakePins,
+    deadlines };
 }
 
 test("verified acquisition and offline revalidation", t => {
@@ -125,7 +162,10 @@ test("saved original missing or different refuses reuse without deleting tree", 
     else writeFileSync(original, Buffer.alloc(bytes.length));
     const r = f.run();
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /Saved original differs from pin/);
+    assert.match(r.stderr, missing ? /Saved original is missing/ :
+      /Saved original differs from pin/);
+    assert.doesNotMatch(r.stderr, missing ? /differs/ : /missing/);
+    assert.match(r.stderr, /Deselect this engine, or replace the engine cache/);
     assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
   }
 });
@@ -173,13 +213,98 @@ test("checksum metadata is required and downloaded bytes must match the pin", t 
   }
 });
 
-test("an empty competing destination is preserved", t => {
+test("an empty destination is reported as damage and preserved", t => {
   const f = fixture(t);
   mkdirSync(f.dest, { recursive: true });
   const r = f.run();
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.match(r.stderr, /Engine directory is empty: .*grok-2\.0\.21-linux-/);
+  assert.match(r.stderr, /remove only this directory and retry/);
   assert.equal(existsSync(f.dest), true);
+  rmSync(f.dest, { recursive: true });
+  assert.equal(f.run().status, 0);
+});
+
+test("an interrupted publication leaves recoverable damage only", t => {
+  const f = fixture(t);
+  const killed = f.run({ killOnRename: true });
+  assert.equal(killed.signal, "SIGKILL");
+  assert.deepEqual(readdirSync(f.dest), []);
+  const store = join(f.root, "engines");
+  const leftover = readdirSync(store).filter(name => name.startsWith("."));
+  assert.equal(leftover.length, 1);
+  assert.match(leftover[0], /^\.grok-staging-/);
+  const r = f.run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Engine directory is empty/);
+  rmSync(f.dest, { recursive: true });
+  assert.equal(f.run().status, 0);
+  assert.deepEqual(readFileSync(join(f.payload, "bin", "grok")), bytes);
+  assert.deepEqual(readdirSync(store).filter(name => name.startsWith(".")),
+    leftover);
+});
+
+test("metadata over its cap is rejected and an exact-size body is accepted", t => {
+  // The fake vendor appends "  grok\n" (7 bytes) to the checksum.
+  const padded = hash(bytes) + " ".repeat(4096 - 7 - 64);
+  const ok = fixture(t);
+  assert.equal(ok.run({ checksum: padded }).status, 0);
+  const f = fixture(t);
+  const r = f.run({ checksum: padded + " " });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Metadata exceeds 4096 bytes/);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("Muse manifest is capped at 2 MiB", t => {
+  const limit = 2 * 1024 * 1024;
+  const f = fixture(t);
+  const manifest = JSON.stringify({ version: f.musePin.version,
+    checksum_algorithm: "sha256", artifacts: { [f.musePin.platform]: {
+      url: f.musePin.url, size: f.musePin.size, checksum: f.musePin.sha256 } } });
+  const pad = limit - manifest.length;
+  assert.equal(f.runMuse({ manifest, manifestPad: pad }).status, 0);
+  const over = fixture(t);
+  const r = over.runMuse({ manifest, manifestPad: pad + 1 });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Metadata exceeds 2097152 bytes/);
+  assert.equal(existsSync(over.museDest), false);
+});
+
+test("a binary body beyond the pinned size stops before the full write", t => {
+  const f = fixture(t);
+  assert.equal(f.runMuse({}).status, 0);
+  const r = f.run({ endless: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, new RegExp(`grok download exceeds ${bytes.length} bytes`));
+  assert.equal(existsSync(f.dest), false);
+  const store = join(f.root, "engines");
+  assert.deepEqual(readdirSync(store), [`muse-1.5.0-R11039.1-linux-${process.arch}`]);
+  assert.equal(f.runMuse({ failure: true }).status, 0);
+});
+
+test("an exit without a settled result is a failure", t => {
+  const f = fixture(t);
+  const r = f.run({ neverSettle: true });
+  assert.equal(r.status, 1);
+  assert.equal(existsSync(f.dest), false);
+});
+
+test("stalled metadata and binary requests hit their deadlines", t => {
+  const deadlines = { 30000: 200, 1800000: 400 };
+  const headers = fixture(t);
+  let r = headers.run({ stallHeaders: true, deadlines });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Metadata timed out after 30 s/);
+  assert.equal(existsSync(headers.dest), false);
+
+  const body = fixture(t);
+  r = body.run({ stallBody: true, deadlines });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /grok download timed out after 1800 s/);
+  assert.deepEqual(body.deadlines(), [30000, 1800000]);
+  assert.equal(existsSync(body.dest), false);
+  assert.deepEqual(readdirSync(join(body.root, "engines")), []);
 });
 
 
@@ -298,7 +423,7 @@ test("Muse missing original and concurrent winner cannot be reused", t => {
   rmSync(join(missing.museDest, "payload", "original"));
   const r = missing.runMuse({});
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /Saved original differs from pin/);
+  assert.match(r.stderr, /Saved original is missing/);
   assert.deepEqual(readFileSync(join(missing.museDest, "payload", "bin", "muse")), bytes);
 
   const race = fixture(t);

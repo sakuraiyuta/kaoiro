@@ -5,10 +5,24 @@ import {
   chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readlink, rename, rm,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { antigravityPins, antigravityReleaseUrl, grokPins, museManifestUrl,
   musePins } from "./acquire-pins.mjs";
+
+const metadataDeadline = 30 * 1000;
+const binaryDeadline = 30 * 60 * 1000;
+const checksumLimit = 4 * 1024;
+const jsonLimit = 2 * 1024 * 1024;
+const cacheHint = "Deselect this engine, or replace the engine cache as " +
+  "described under Damaged engine cache in the standalone trial guide.";
+
+class Damage extends Error {
+  constructor(message, hint = cacheHint) {
+    super(message);
+    this.hint = hint;
+  }
+}
 
 async function fileMatches(path, pin) {
   let info;
@@ -48,10 +62,12 @@ async function treeMatches(actual, expected) {
   return true;
 }
 
+// A fixed umask makes the extracted modes independent of the caller's umask.
 function extract(archive, target) {
-  const result = spawnSync("tar", ["-xzf", archive, "-C", target], {
-    encoding: "utf8",
-  });
+  const result = spawnSync("sh", ["-c",
+    "umask 022 && exec tar --no-same-owner --no-same-permissions " +
+      '-xzf "$1" -C "$2"',
+    "sh", archive, target], { encoding: "utf8" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error("Archive extraction failed");
 }
@@ -61,22 +77,44 @@ async function verifyExtracted(original, placed, store) {
   try {
     const expected = join(stage, "bin");
     await mkdir(expected);
+    await chmod(expected, 0o755);
     extract(original, expected);
     let matches;
     try { matches = await treeMatches(placed, expected); } catch (error) {
       if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
       matches = false;
     }
-    if (!matches) throw new Error("Placed files differ from verified original");
+    if (!matches) {
+      throw new Damage("Placed files differ from verified original");
+    }
   } finally {
     await rm(stage, { recursive: true, force: true });
   }
 }
 
+async function present(path) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
 async function verifyExisting(destination, pin, engine) {
+  const info = await lstat(destination);
+  if (info.isDirectory() && (await readdir(destination)).length === 0) {
+    throw new Damage(`Engine directory is empty: ${destination}`,
+      "An acquisition may have been interrupted. Stop setup and the runner, " +
+      "check that this directory is empty and not a link, remove only this " +
+      "directory and retry. Nothing was deleted.");
+  }
   const payload = join(destination, "payload");
+  if (!await present(join(payload, "original"))) {
+    throw new Damage("Saved original is missing");
+  }
   if (!await fileMatches(join(payload, "original"), pin)) {
-    throw new Error("Saved original differs from pin");
+    throw new Damage("Saved original differs from pin");
   }
   if (engine === "antigravity") {
     await verifyExtracted(join(payload, "original"), join(payload, "bin"),
@@ -84,26 +122,49 @@ async function verifyExisting(destination, pin, engine) {
     return;
   }
   const placed = join(payload, "bin", engine);
-  if (!await fileMatches(placed, pin)) {
-    throw new Error("Placed files differ from verified original");
-  }
-  const info = await lstat(placed);
-  if ((info.mode & 0o777) !== 0o755) {
-    throw new Error("Placed files differ from verified original");
+  if (!await fileMatches(placed, pin) ||
+      ((await lstat(placed)).mode & 0o777) !== 0o755) {
+    throw new Damage("Placed files differ from verified original");
   }
 }
 
-async function fetchOk(url) {
-  const response = await fetch(url);
-  if (!response.ok || !response.body) {
-    throw new Error(`Fetch failed: ${response.status}`);
+// One deadline covers connecting, redirects and reading the whole body.
+async function fetchBounded(url, deadline, limit, sink, what) {
+  const signal = AbortSignal.timeout(deadline);
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok || !response.body) {
+      throw new Error(`Fetch failed: ${response.status}`);
+    }
+    let total = 0;
+    const counter = new Transform({
+      transform(chunk, encoding, done) {
+        total += chunk.length;
+        if (total > limit) {
+          done(new Error(`${what} exceeds ${limit} bytes`));
+        } else done(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(response.body), counter, sink);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    throw new Error(`${what} timed out after ${deadline / 1000} s. ` +
+      "Fix the network and retry, or deselect this engine.");
   }
-  return response;
+}
+
+async function fetchText(url, limit) {
+  const chunks = [];
+  const sink = new Writable({
+    write(chunk, encoding, done) { chunks.push(chunk); done(); },
+  });
+  await fetchBounded(url, metadataDeadline, limit, sink, "Metadata");
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function verifyVendor(engine, pin) {
   if (engine === "grok") {
-    const checksum = (await (await fetchOk(`${pin.url}.sha256`)).text())
+    const checksum = (await fetchText(`${pin.url}.sha256`, checksumLimit))
       .trim().split(/\s+/)[0];
     if (checksum !== pin.sha256) {
       throw new Error("Vendor checksum differs from pin");
@@ -111,7 +172,8 @@ async function verifyVendor(engine, pin) {
     return;
   }
   if (engine === "antigravity") {
-    const release = await (await fetchOk(antigravityReleaseUrl)).json();
+    const release = JSON.parse(
+      await fetchText(antigravityReleaseUrl, jsonLimit));
     const assets = release?.assets?.filter(asset => asset.name === pin.asset);
     const asset = assets?.length === 1 ? assets[0] : undefined;
     if (release?.tag_name !== pin.version || asset?.browser_download_url !== pin.url ||
@@ -120,7 +182,7 @@ async function verifyVendor(engine, pin) {
     }
     return;
   }
-  const manifest = await (await fetchOk(museManifestUrl)).json();
+  const manifest = JSON.parse(await fetchText(museManifestUrl, jsonLimit));
   const artifact = manifest?.artifacts?.[pin.platform];
   if (manifest?.version !== pin.version ||
       manifest?.checksum_algorithm !== "sha256" ||
@@ -134,33 +196,27 @@ async function install(root, pin, arch, engine) {
   const store = join(root, "engines");
   const destination = join(store, `${engine}-${pin.version}-linux-${arch}`);
   await mkdir(store, { recursive: true });
-  let present = true;
-  try {
-    await lstat(destination);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    present = false;
-  }
-  if (present) {
+  if (await present(destination)) {
     await verifyExisting(destination, pin, engine);
     return;
   }
 
+  // Leftover staging from a killed run may still be in use; never remove it.
   const stage = await mkdtemp(join(store, `.${engine}-staging-`));
   try {
     await verifyVendor(engine, pin);
-    const response = await fetchOk(pin.url);
     const original = join(stage, "original");
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(original));
+    await fetchBounded(pin.url, binaryDeadline, pin.size,
+      createWriteStream(original), `${engine} download`);
     if (!await fileMatches(original, pin)) {
       throw new Error("Downloaded original differs from pin");
     }
     await mkdir(join(stage, "bin"));
     if (engine === "antigravity") {
+      await chmod(join(stage, "bin"), 0o755);
       extract(original, join(stage, "bin"));
-      await verifyExtracted(original, join(stage, "bin"), store);
-      const binary = await lstat(join(stage, "bin", "antigravity"));
-      if (!binary.isFile() || !(binary.mode & 0o111)) {
+      const binary = await present(join(stage, "bin", "antigravity"));
+      if (!binary?.isFile() || !(binary.mode & 0o111)) {
         throw new Error("Antigravity executable is missing");
       }
     } else {
@@ -197,7 +253,9 @@ async function main(args) {
   await install(args[2], pin, process.arch, engine);
 }
 
-main(process.argv.slice(2)).catch(error => {
+// Fail unless main settles, even if nothing keeps the event loop alive.
+process.exitCode = 1;
+main(process.argv.slice(2)).then(() => { process.exitCode = 0; }, error => {
   console.error(`acquire: ${error.message}`);
-  process.exitCode = 1;
+  if (error.hint) console.error(`acquire: ${error.hint}`);
 });
