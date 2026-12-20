@@ -454,6 +454,8 @@ settings (phase-34 Stage B6, issue #292).
   `1..4096` bytes) containing one single-line API key. The runner validates the
   descriptor before stopping an existing wrapper on launch/restart/switch/reset
   and relays only the path to the wrapper via `WrapperConfig.antigravity_api_key_file`.
+  The standalone trial's setup writes both fields and the file
+  ([Gemini API key for Antigravity](../deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `cli_path` is an optional absolute path to `agy`. It is used unchanged for
   the model probe, hook registration, and every Antigravity turn. When it is
   absent, the runner searches only absolute directories in its own `PATH`.

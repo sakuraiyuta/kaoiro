@@ -137,17 +137,32 @@ other answer or a failed command is shown as unknown, never as signed out,
 and setup cannot finish until the check succeeds. The account answers come
 from the CLI and are not yet measured with a real account.
 
+Antigravity has its own path, a Gemini API key, which this version does not
+offer yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781));
+see [Gemini API key for Antigravity](#gemini-api-key-for-antigravity). Its
+consent text is a draft that needs the operator's approval before the engine
+is offered.
+
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
 setup is incomplete and the next run starts from the first question. Saved
 sign-ins and downloads are kept. To change one part, repeat setup and keep
-the other answers. Run only one setup at a time.
+the other answers.
+
+The wizard, the runner and `antigravity-key` take one lock,
+`/state/home/trial.lock` in the shared `runner-state` volume, before they
+read any state, and hold it until they end. The runner's child processes
+inherit it, so it stays held while any of them runs. A second one does not
+wait: it exits with code 75 and changes nothing, including the completion
+record. Stop the other one and retry. The lock file stays in place; removing
+it does not release a lock that a process still holds.
 
 | Exit code | `wizard` | `check` |
 | --- | --- | --- |
 | 0 | Complete | Complete. Start the stack |
 | 78 | You declined, or no engine is ready | Incomplete. Run `provision` and the wizard |
 | 130 | Interrupted, or input ended | |
+| 75 | Another setup, key change or runner holds the lock. Nothing changed | |
 | 1 | Failed. The reason is on the screen | The private files are damaged. Stop and recover |
 
 Start the runner only after 0. `check` reads the private files and writes
@@ -189,6 +204,69 @@ For the API key, paste the key, press Enter and Ctrl-D, set
 or who is billed. If the model list is empty, launching with the default
 model may still work.
 
+### Gemini API key for Antigravity
+
+Not offered yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)).
+After Antigravity's consent, the wizard asks for one Gemini API key and reads
+it from the terminal with echo off. It restores the terminal when the key is
+entered, on Ctrl-C (exit 130), on end of input (130), and on SIGINT, SIGTERM
+or SIGHUP. The key never reaches the screen, a log, argv, the environment or
+the shell history. The wizard refuses an empty or whitespace-only line, a
+NUL, a second line in the same input (a pasted CR or LF) and more than 4096
+bytes, without saving or showing them, and asks again. It saves the line's
+bytes as they are, with no newline. Nothing checks the key with Google, so
+completion means only that a usable file is in place, not that the key
+works.
+
+The key file is `/state/home/antigravity-gemini-api-key` in the
+`runner-state` volume: a regular file with one link, owned by the setup and
+runner user (`KAOIRO_UID`), mode `0600`, in the `0700` home. The wizard writes
+a private temporary file in the same directory, syncs it and renames it over
+the saved key, so a failed save keeps the previous key. A symlink, directory,
+FIFO, second link, other owner or other mode is never used, replaced or
+removed; the wizard stops with code 78 and names the file. A temporary file
+left by an interrupted save, `.antigravity-gemini-api-key.*`, is reported
+and kept. It can hold a key; remove it yourself when no setup is running.
+
+Setup sets `antigravity.auth` to `gemini-api-key` and
+`antigravity.api_key_file` to that path in `runner.config.json`, keeping
+every other key, and does not set `cli_path`. The runner then reads the key
+for each turn as described in the
+[runner configuration](../configuration/runner.md#antigravity-configuration). When a key is
+already saved, setup asks whether to keep it (the default), replace it, or
+remove it (no is the default). Removing stops setup. Declining Antigravity's
+consent leaves the engine out and keeps a saved key.
+
+To replace or remove the key without repeating setup, stop the runner and
+use the one-off setup service with the Compose arguments
+`run --rm --no-deps setup antigravity-key`, as for
+[sign-in outside the wizard](#sign-in-outside-the-wizard). It never clears the other answers. It first removes only the key-mode line
+of the completion record and the two key fields, then saves or removes the
+file, and sets the fields and the line again last. An interrupted change can
+leave key mode incomplete, but never complete with another engine's answer
+missing. It exits with code 78 and changes nothing when no key is saved.
+
+Removing the key unlinks the file only. It does not revoke the key at Google
+or erase copies, such as volume backups. Revoke a key you no longer use.
+
+What the user must know (the consent draft says the same): Google bills the
+key's owner for Antigravity's use. Every agent in the trial runs as the same
+user and can read the file. agy passes the key to the commands, hooks and MCP
+servers it starts, whose output or the model can reveal it
+([Antigravity events](../engines/antigravity-events.md)). agy can also update
+itself in the writable engine cache, so the version that runs can differ from
+the one setup verified; kaoiro documents this and does not turn the updater
+off ([ADR-0086](../../adr/0086-engine-responsibility-boundary.md)).
+
+If both the `docker` client and the Compose plugin are killed while the
+wizard waits for the key, the host terminal can stay without echo. Run
+`stty sane` in that terminal to restore it. A setup container left behind is
+removed by the next launcher run.
+
+This version does not yet run Antigravity with its default sandbox and
+approval: agy rejects the session mode that they select
+([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
+
 ### Damaged engine cache
 
 If setup reports a damaged or ambiguous
@@ -213,11 +291,18 @@ entries remain.
 On every start, including upgrades from an earlier trial, the runner
 requires the private record in `/state/home/claude-choice` that the wizard
 writes. It holds one line for each engine that the user accepted, `manual`
-for Claude Code and `codex` for Codex (`grok` for Grok and `muse` for Muse
-once they are offered).
+for Claude Code and `codex` for Codex (`grok` for Grok, `muse` for Muse and
+`antigravity` for Antigravity once they are offered).
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover.
+
+When `antigravity.auth` is `gemini-api-key`, startup also requires the line
+`antigravity-gemini-api-key`, written last after the key is saved, an
+`antigravity.api_key_file` naming the fixed key file, and a usable key file.
+Otherwise it exits with code 78, or with 1 for an unexpected file type, owner
+or mode. Without that setting the `antigravity` line alone is enough, as for
+the other engines.
 
 With Muse the record also holds `muse-trust=` and the exact host path that
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a
