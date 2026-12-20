@@ -248,6 +248,7 @@ These stay behind:
 | `Server start failed.` | Stop the program that uses port 4000, then run the command again. |
 | `Trial interrupted.` | Run the same command again. It cleans up what was left. |
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
+| `another setup, key change or runner is using this trial` | Another setup, or the trial itself, is still running from another terminal or a direct `docker compose` command. Stop it, then run the command again. Nothing was changed. |
 | `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If the saved settings are damaged, remove the trial and start again. |

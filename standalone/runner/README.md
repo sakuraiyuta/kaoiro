@@ -43,9 +43,13 @@ collect its output, but the caller still receives it.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese. Its
-  Grok and Muse terms and sign-ins, Muse's choice of its approval setting
-  and Muse's workspace trust are in place but not offered yet
-  ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  Grok and Muse terms and sign-ins, Muse's choice of its approval setting,
+  Muse's workspace trust and Antigravity's Gemini API key are in place but
+  not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+- `antigravity-key` replaces or removes the saved Gemini API key for
+  Antigravity on the terminal. It changes only the key file, the two key
+  fields and the key-mode line of the completion record
+  ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
 - `cli claude-code [arguments]` and `cli codex [arguments]` fetch the
@@ -54,6 +58,9 @@ collect its output, but the caller still receives it.
   build that `acquire` placed, as described below. For example, pass
   `auth logout` to Claude Code or `logout` to Codex to sign out. Never put
   credentials in the arguments. Use only the one-off setup service. The CLI controls its own output and files.
+- `wizard`, `antigravity-key` and `run` first take the lock
+  `/state/home/trial.lock` without waiting and hold it until they end. If
+  another holds it, they exit with code 75 and change nothing.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets
