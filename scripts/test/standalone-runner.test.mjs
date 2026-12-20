@@ -1170,9 +1170,10 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
     assert.equal(calls().length, count);
   });
 
-// The entry's own children inherit the lock. The real runner's engine
-// processes do not; they end with its container (issue #1781).
-test("the runner keeps the lock while any child that inherited it runs",
+// The launch script's background child inherits descriptor 9 from the
+// entry's shell. The real runner's engine processes do not: Node passes it
+// to no child (issue #1781).
+test("a launch script child that inherits the lock keeps it held",
   linux, t => {
     const fx = keyFixture(t);
     const { run, step, home, root } = fx;

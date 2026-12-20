@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { fstatSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -43,19 +45,43 @@ async function confirm(question, fallback) {
 }
 
 // Return only statuses the caller can act on. The child explains the others.
-function run(expected, file, ...args) {
-  const child = spawnSync(file, args, { stdio: "inherit" });
+function run(expected, file, args, stdio = "inherit") {
+  const child = spawnSync(file, args, { stdio });
   if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
   if (!expected.includes(child.status)) process.exit(1);
   return child.status;
 }
 
-const update = (...args) => run([0], process.execPath, state, ...args);
+// The entry holds the trial lock on descriptor 9 (issue #1781). Each state
+// step gets it too, so a step that outlives a killed wizard still excludes
+// another setup. A spawn succeeds even when 9 is closed or names another
+// file, so check that it is the lock file before every step.
+const lockFd = 9;
+function holdsLock() {
+  try {
+    const held = fstatSync(lockFd);
+    const path = statSync(join(process.env.HOME, "trial.lock"));
+    return held.dev === path.dev && held.ino === path.ino;
+  } catch {
+    return false;
+  }
+}
+
+const withLock = ["inherit", "inherit", "inherit",
+  ...Array(lockFd - 3).fill("ignore"), lockFd];
+function update(...args) {
+  if (!holdsLock()) {
+    console.error("standalone-runner: setup does not hold the trial lock. " +
+      "Start setup with standalone-runner.");
+    process.exit(1);
+  }
+  return run([0], process.execPath, [state, ...args], withLock);
+}
 
 async function signIn(id, name, hint, statusArgs, loginArgs) {
   say("\n" + t("signInHeading", name) + "\n\n" + t("signInBody", name) +
     "\n" + hint + "\n");
-  const status = () => run([0, 1], entry, "cli", id, ...statusArgs) === 0;
+  const status = () => run([0, 1], entry, ["cli", id, ...statusArgs]) === 0;
   for (;;) {
     if (status()) {
       if (await confirm(t("useSignIn"), true)) return;
@@ -288,7 +314,7 @@ update("select", ...chosen.map(engine => engine.id));
 const names = chosen.map(engine => engine.name).join(", ");
 
 say("\n" + t("downloading", names));
-while (run([0, 1], entry, "acquire") !== 0) {
+while (run([0, 1], entry, ["acquire"]) !== 0) {
   say("\n" + t("downloadFailed"));
   if (!await confirm(t("retry"), true)) {
     stop(t("stopped"));

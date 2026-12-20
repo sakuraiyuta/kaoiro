@@ -59,8 +59,10 @@ collect its output, but the caller still receives it.
   `auth logout` to Claude Code or `logout` to Codex to sign out. Never put
   credentials in the arguments. Use only the one-off setup service. The CLI controls its own output and files.
 - `wizard`, `antigravity-key` and `run` first take the lock
-  `/state/home/trial.lock` without waiting and hold it until they end. If
-  another holds it, they exit with code 75 and change nothing.
+  `/state/home/trial.lock` without waiting. If another holds it, they exit
+  with code 75 and change nothing. The wizard passes it to its state steps;
+  the runner's engine processes do not hold it and can run for a moment
+  after the runner's main process ends ([trial lock](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets

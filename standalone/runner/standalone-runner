@@ -23,11 +23,12 @@ unset MUSE_DISABLE_APPROVAL_JUDGE
 bin=$(dirname "$0")
 state=$bin/state.mjs
 
-# The runner, the setup wizard and a key change exclude each other through
-# one lock in the shared state volume (issue #1781). Whoever holds it keeps
-# it until it ends. The runner's engine processes were not seen to inherit
-# it; they end with the container when the runner ends. Never wait, and
-# never remove the file.
+# The runner's main process, the setup wizard, a key change and the state
+# steps that the wizard passes this descriptor to exclude each other through
+# one lock in the shared state volume (issue #1781). Node passes it to no
+# other child, so the runner's engine processes do not hold it: the lock is
+# free as soon as the runner's main process ends, and they end a moment
+# later with the container. Never wait, and never remove the file.
 take_lock() {
   [ -d "$HOME" ] || mkdir -m 700 "$HOME" ||
     { echo "standalone-runner: cannot create $HOME" >&2; exit 1; }

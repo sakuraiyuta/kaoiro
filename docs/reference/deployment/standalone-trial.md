@@ -161,13 +161,27 @@ the other answers.
 
 The wizard, the runner and `antigravity-key` take one lock,
 `/state/home/trial.lock` in the shared `runner-state` volume, before they
-read any state, and hold it until they end. In the runner container the
-lock is held by the runner process; the agy processes it starts were not
-seen to hold it. They stop with the container when the runner ends, even
-when it is killed, because the container's init then exits. A second one
-does not wait: it exits with code 75 and changes nothing, including the
-completion record. Stop the other one and retry. The lock file stays in place; removing
-it does not release a lock that a process still holds.
+read any state. It excludes only its holders from each other: the runner's
+main process, a wizard, a key change, and the setup steps that a wizard
+passes the lock to, so a step that outlives a killed wizard still keeps
+another setup out until it ends. A second one does not wait: it exits with
+code 75 and changes nothing, including the completion record. Stop the
+other one and retry. The lock file stays in place; removing it does not
+release a lock that a process still holds.
+
+The runner's main process is its node process, started by `exec` as the
+direct child of the container's init. Node passes the lock to none of the
+processes it starts, so the Antigravity wrapper, agy and their children do
+not hold it. The lock is free as soon as the main process ends; those
+processes end when the container's init exits right after. In that short
+gap they can still run while the lock is free, and a wrapper that starts a
+session then reads the key file as it is at that moment, so a key replaced
+in the gap can be used. A free lock therefore does not mean that every
+process able to use the key has stopped, and kaoiro does not claim that a
+running agy forgets a key. Supported runner starts are the Compose `runner`
+service and `standalone-runner run` as a container's command; running
+`standalone-runner run` with `docker exec` in an existing container is not
+supported.
 
 | Exit code | `wizard` | `check` |
 | --- | --- | --- |

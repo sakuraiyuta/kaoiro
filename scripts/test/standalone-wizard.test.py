@@ -1304,7 +1304,8 @@ KEY = b"fake-gemini-key-0123456789abcdef"
 NEW_KEY = b"fake-gemini-key-fedcba9876543210"
 
 # Stands in for state.mjs to record each step and to stop the wizard at a
-# chosen boundary: "before:<step>", "after:<step>" or "readonly:<step>".
+# chosen boundary: "before:<step>", "after:<step>", "readonly:<step>" or
+# "slow:<step>".
 STATE_SHIM = """import { appendFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -1317,6 +1318,15 @@ appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/steps",
   JSON.stringify({ args, echo, env: process.env }) + "\\n");
 const [when, at] = (process.env.STEP_HOOK ?? ":").split(":");
 const stop = () => process.kill(process.ppid, "SIGKILL");
+// "slow": a step that a hangup does not stop and that outlives its wizard.
+const slow = at === args[0] && when === "slow";
+const mark = word => appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/slow",
+  `${word} ${process.pid}\\n`);
+if (slow) {
+  process.on("SIGHUP", () => {});
+  mark("start");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
+}
 if (at === args[0] && when === "before") {
   stop();
   process.exit(137);
@@ -1325,6 +1335,7 @@ const real = fileURLToPath(new URL("./state-real.mjs", import.meta.url));
 const result = spawnSync(process.execPath, [real, ...args],
   { stdio: "inherit" });
 if (at === args[0] && when === "after") stop();
+if (slow) mark("done");
 if (at === args[0] && when === "readonly") {
   chmodSync(process.env.HOME, 0o500);
 }
@@ -1738,6 +1749,97 @@ class AntigravityKeyTest(unittest.TestCase):
         status, screen = self.drive(args=("antigravity-key",))
         self.assertEqual(status, 78, screen)
         self.assertIn("No Gemini API key for Antigravity is saved.", screen)
+
+    def lock_free(self):
+        return subprocess.run(["flock", "-n", str(self.home / "trial.lock"),
+                               "true"]).returncode == 0
+
+    def test_a_state_step_keeps_the_lock_after_its_wizard_dies(self):
+        self.setup_key()
+        slow = self.root / "slow"
+        steps = [*self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r")]
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(self.entry, [str(self.entry), "wizard"],
+                      self.env | {"STEP_HOOK": "slow:key-clear"})
+        try:
+            screen, start = "", 0
+            deadline = time.monotonic() + 60
+            while not slow.exists():
+                self.assertGreater(deadline - time.monotonic(), 0, screen)
+                if not select.select([terminal], [], [], 0.1)[0]:
+                    continue
+                screen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", os.read(
+                    terminal, 65536).decode(errors="replace")).replace("\r", "")
+                prompt = PROMPT.search(screen, start)
+                key = screen.find(KEY_PROMPT, start)
+                if key >= 0 and not steps:
+                    start = key + len(KEY_PROMPT)
+                    self.echo_off_soon(terminal)
+                    os.write(terminal, NEW_KEY + b"\r")
+                elif prompt and steps:
+                    start = prompt.end()
+                    question, answer = steps.pop(0)
+                    self.assertEqual(prompt[1], question, screen)
+                    os.write(terminal, answer.encode())
+        finally:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            os.close(terminal)
+        step = int(slow.read_text().split()[1])
+        self.assertTrue(os.path.exists(f"/proc/{step}"))
+        # The step still holds the lock, so another setup changes nothing.
+        self.assertFalse(self.lock_free())
+        other = subprocess.run([self.entry, "wizard"], env=self.env,
+                               capture_output=True, text=True, timeout=60)
+        self.assertEqual(other.returncode, 75, other.stderr)
+        deadline = time.monotonic() + 30
+        while "done" not in slow.read_text():
+            self.assertGreater(deadline - time.monotonic(), 0)
+            time.sleep(0.05)
+        while os.path.exists(f"/proc/{step}"):
+            self.assertGreater(deadline - time.monotonic(), 0)
+            time.sleep(0.05)
+        self.assertTrue(self.lock_free())
+
+    def test_a_wizard_without_the_lock_runs_no_state_step(self):
+        self.setup_key()
+        choice, config = self.choice.read_text(), self.config.read_text()
+        wizard = self.entry.parent / "wizard.mjs"
+        env = self.env | {"HOME": str(self.home)}
+        other = os.open(self.root / "other", os.O_WRONLY | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, other)
+        for case in ("closed", "other file"):
+            with self.subTest(case=case):
+                before = len(self.steps())
+                pid, terminal = pty.fork()
+                if pid == 0:
+                    if case == "closed":
+                        os.closerange(3, 256)
+                    else:
+                        os.dup2(other, 9)
+                    os.execve(shutil.which("node"),
+                              ["node", str(wizard)], env)
+                screen = b""
+                try:
+                    while True:
+                        if not select.select([terminal], [], [], 30)[0]:
+                            break
+                        try:
+                            data = os.read(terminal, 65536)
+                        except OSError:
+                            data = b""
+                        if not data:
+                            break
+                        screen += data
+                    status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+                finally:
+                    os.close(terminal)
+                self.assertEqual(status, 1, screen)
+                self.assertIn(b"does not hold the trial lock", screen)
+                self.assertEqual(len(self.steps()), before)
+                self.assertEqual(self.choice.read_text(), choice)
+                self.assertEqual(self.config.read_text(), config)
 
     def test_the_lock_is_held_from_before_begin_until_setup_ends(self):
         self.setup_key()
