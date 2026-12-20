@@ -457,6 +457,8 @@ settings (phase-34 Stage B6, issue #292).
   absent, the runner searches only absolute directories in its own `PATH`.
   A bad explicit path never falls back to `PATH`; a newly spawned Antigravity
   wrapper is refused while existing wrappers retain their launch snapshot.
+  The standalone trial ignores this key and uses the build that its setup
+  placed, also without a `PATH` fallback.
 - `probe_timeout_ms` is an optional integer from 1000 through 120000, with a
   default of 30000. It bounds only `agy models` and `/hooks` probes, not a
   model turn or permission deadline. `KAOIRO_NODE` selects Node for runner

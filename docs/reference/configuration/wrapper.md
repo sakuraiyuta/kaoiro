@@ -9,9 +9,12 @@ related: [protocol]
 # Wrapper configuration
 
 The optional launch file field `engine_executable` supplies the executable
-path for Claude or Codex. The runner writes it when the shared-store
-binary exists. When the field is absent, Codex resolves the binary in the
-installed package, and Claude passes no path to the SDK.
+path for Claude or Codex, and in the standalone trial for Grok and Muse. The
+runner writes it when the shared-store binary exists, and in the trial from
+the one directory that setup placed
+([standalone runner image](../../../standalone/runner/README.md)). When the
+field is absent, Codex resolves the binary in the installed package, Claude
+passes no path to the SDK, and Grok and Muse start `grok` and `muse`.
 
 ## Managed engine environment
 
