@@ -1768,15 +1768,16 @@ class AntigravityKeyTest(unittest.TestCase):
         # A wizard that cannot take the lock never runs begin.
         self.choice.write_text(choice)
         self.choice.chmod(0o600)
+        # The holder says when it has the lock. Probing the lock instead
+        # could take it for a moment and make the holder's attempt fail.
         holder = subprocess.Popen(
-            ["flock", "-n", str(self.home / "trial.lock"), "sleep", "60"])
+            ["flock", str(self.home / "trial.lock"), "sh", "-c",
+             "echo ready; exec sleep 60"], stdout=subprocess.PIPE, text=True)
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
-        deadline = time.monotonic() + 10
-        while subprocess.run(["flock", "-n", str(self.home / "trial.lock"),
-                              "true"]).returncode == 0:
-            self.assertGreater(deadline - time.monotonic(), 0)
-            time.sleep(0.05)
+        self.addCleanup(holder.stdout.close)
+        self.assertTrue(select.select([holder.stdout], [], [], 10)[0])
+        self.assertEqual(holder.stdout.readline(), "ready\n")
         steps = len(self.steps())
         status, screen = self.drive(args=("wizard",))
         self.assertEqual(status, 75, screen)
