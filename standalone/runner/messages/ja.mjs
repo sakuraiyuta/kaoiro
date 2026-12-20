@@ -282,9 +282,10 @@ ${tested}
     起きた後の touch、Python の run_workflow
   Antigravity 自身が拒否した: この試験では見つかっていません
   試していない: kaoiro を通した経路、本物のモデルと検索、課金、MCP、
-    ほかのコマンドとツール、破壊的な管理の操作と長く続く管理の操作、
-    cron の schedule、サブエージェントの edit_file、rm、外側への書き込み
-    と search_web、ほかの platform
+    ほかのコマンドとツール、破壊的な管理の操作、長い schedule と cron の
+    schedule、サブエージェントがさらに起動するサブエージェント、
+    サブエージェントの edit_file、rm、外側への書き込みと search_web、
+    ほかの platform
 
 試験で承認したとき、次の操作はその隔離なしに実行されました: touch と
 ネットワーク接続、サブエージェントの touch と write_file、swarm の

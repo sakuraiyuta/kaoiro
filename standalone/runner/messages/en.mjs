@@ -280,9 +280,9 @@ sandbox. Inside and outside mean the shared folder.
     with Python.
   Refused by Antigravity itself: none seen in these tests.
   Not tested: the path through kaoiro, real models and search, billing,
-    MCP, other commands and tools, destructive and long-running management
-    actions, cron schedules, a subagent's edit_file, rm, outside write and
-    search_web, and other platforms.
+    MCP, other commands and tools, destructive management actions, long
+    and cron schedules, nested subagents, a subagent's edit_file, rm,
+    outside write and search_web, and other platforms.
 
 When approved in our tests, these ran without that isolation: touch and
 network use, a subagent's touch and write_file, a swarm worker's touch, a

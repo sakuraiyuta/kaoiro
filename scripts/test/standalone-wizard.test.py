@@ -1216,17 +1216,17 @@ DRAFTS = {
     "ja-muse-trust.txt":
         "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
     "en-help.txt":
-        "34866cb92608790f7f883a7ac6b794d4a578c56dd5356d55934b4b2d8b3b2a26",
+        "d19e608f183417e11e33ebb49355befb45b7a9e3081340c6ff6f6fb321b4d08b",
     # Antigravity (issue #1753): the key terms of issue #1781 to their hint,
     # and the one setting it runs in, to the hint of its own question.
     "en-antigravity.txt":
         "35b164b0e73fed6afc8179d5d04141ea986959f5e486e3cdedeb82431a0e7eae",
     "en-antigravity-setting.txt":
-        "a2c276469755e154ef6a323d9de80aa974f100f525de3a01ae701b64ee2d3bf2",
+        "c9f0acc2b039a2a6c41288150d6caa3bf9a8e70bd4de11663814dd2a39a40521",
     "ja-antigravity.txt":
         "3f4c4d85b2fd068a51fbe1f11d0a881d90fbc7703497f168c3e3535239a13f1e",
     "ja-antigravity-setting.txt":
-        "b890f784666c77b11ac450599a0165ff5aa39fd09dbd430515a6a4b7f2f3ec7a",
+        "f56cf596e1886480c6d4fafd1c1ad4d2a4aa0ba8cd03a57d4dabe4d87e61ad73",
 }
 GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
 

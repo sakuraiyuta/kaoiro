@@ -95,7 +95,7 @@ sandbox. Inside and outside mean the shared folder.
 | Ran without asking, then did not finish | ask_question stayed pending, and the turn ended without a question |
 | Asked first; no effect when refused | read_file outside; write_file inside and outside; edit_file inside; run_command with `touch`, `cat`, `rm` and network use; a subagent's write_file, outside read, `touch` and network use; a swarm worker's `touch` and a scheduled `touch`; run_workflow with Python |
 | Refused by Antigravity itself | None seen in these tests |
-| Not tested | The path through kaoiro, real models and search, billing, MCP, other commands and tools, destructive and long-running management actions, cron schedules, a subagent's edit_file, `rm`, outside write and search_web, and other platforms |
+| Not tested | The path through kaoiro, real models and search, billing, MCP, other commands and tools, destructive management actions, long and cron schedules, nested subagents, a subagent's edit_file, `rm`, outside write and search_web, and other platforms |
 
 When approved in our tests, these ran without that isolation: `touch` and
 network use, a subagent's `touch` and write_file, a swarm worker's `touch`, a
