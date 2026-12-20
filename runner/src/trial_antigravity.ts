@@ -39,11 +39,14 @@ export function trialDnApplies(engine: string, env = process.env): boolean {
   return engine === "antigravity" && isStandaloneTrial(env);
 }
 
-/** The axes a resume snapshot names as it arrived. The sanitizer drops a
- *  value it does not know, which would then read as omitted and take Dn, so
- *  the trial checks the snapshot before that. */
-export function snapshotAxes(snapshot: unknown): SentAxes {
-  if (typeof snapshot !== "object" || snapshot === null) return {};
+/** The axes a resume snapshot names as it arrived, or null when a snapshot
+ *  is not an object. The sanitizer drops a value it does not know, which
+ *  would then read as omitted and take Dn, so the trial checks the snapshot
+ *  before that and refuses one it cannot read. */
+export function snapshotAxes(snapshot: unknown): SentAxes | null {
+  if (snapshot === undefined) return {};
+  if (typeof snapshot !== "object" || snapshot === null ||
+    Array.isArray(snapshot)) return null;
   const sent = snapshot as Record<string, unknown>;
   return {
     sandbox: sent.sandbox,
@@ -53,13 +56,17 @@ export function snapshotAxes(snapshot: unknown): SentAxes {
 }
 
 /** Why Dn cannot be used, checked before any value is filled in: no recorded
- *  consent, or an explicit axis of any source that is not Dn. */
-export function trialDnRefusal(sources: SentAxes[], env = process.env): string | null {
+ *  consent, an unreadable snapshot, or an explicit axis that is not Dn. */
+export function trialDnRefusal(
+  sources: Array<SentAxes | null>, env = process.env,
+): string | null {
   if (env[DN_CONSENT_ENV] !== "1") {
     return "the trial's Antigravity setting was not accepted in setup; " +
       "repeat setup and accept it";
   }
-  for (const { sandbox, approval, networkAccess } of sources) {
+  for (const source of sources) {
+    if (source === null) return "the session's saved setting cannot be read";
+    const { sandbox, approval, networkAccess } = source;
     for (const [axis, value, fixed] of [
       ["sandbox", sandbox, TRIAL_DN.sandbox],
       ["approval", approval, TRIAL_DN.approval],

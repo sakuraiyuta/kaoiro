@@ -107,8 +107,6 @@ const ACCEPTED: Array<[string, (h: Harness) => void, object]> = [
   ["a session switch whose record omits the axes", live(switchTo({})),
     { sandbox: "workspace-write", approval: "on-request", network_access: false }],
   ["a session switch whose record is Dn", live(switchTo(DN)), DN],
-  ["a session reset with a malformed record", live(reset("broken")),
-    { sandbox: "workspace-write", approval: "on-request", network_access: false }],
   ["a session reset whose record is Dn", live(reset(DN)), DN],
   ["a restart after a crash", live(() => {}), DN],
   ["an operator restart", live((h) => { h.sup.handleRestart({ agent_id: AGENT }); }), DN],
@@ -234,6 +232,22 @@ describe("an explicit value other than Dn in the trial", () => {
     // A later crash restarts the old session with Dn, not the attempted one.
     h.children[0]!.exit();
     expect(cell(h.configs[1])).toEqual(DN);
+  });
+});
+
+describe("a reset record that is not an object", () => {
+  it.each(["broken", null, [], 1])("is refused in the trial only: %o", (snapshot) => {
+    const regular = harness();
+    live(reset(snapshot))(regular);
+    expect(cell(regular.configs.at(-1))).toEqual(
+      { sandbox: "workspace-write", approval: "on-request", network_access: false });
+    trial();
+    const h = harness();
+    spawn({ resume_session_id: OLD, resume_snapshot: DN })(h);
+    reset(snapshot)(h);
+    expect(h.children[0]!.kills).toBe(0);
+    expect(h.configs).toHaveLength(1);
+    expect(h.resets).toEqual([expect.objectContaining({ ok: false, reason: "spawn_failed", request_id: "rs_1" })]);
   });
 });
 

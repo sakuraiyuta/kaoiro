@@ -1285,9 +1285,10 @@ export class Supervisor {
         nextSnapshot = sanitized;
       }
     }
+    const sent = payload.resume_snapshot !== undefined
+      ? payload.resume_snapshot : nextSnapshot;
     const trialRefusal = trialDnApplies(entry.parsed.engine)
-      ? trialDnRefusal([snapshotAxes(payload.resume_snapshot ?? nextSnapshot)])
-      : null;
+      ? trialDnRefusal([snapshotAxes(sent)]) : null;
     if (trialRefusal !== null) {
       process.stderr.write(
         `runner: reset_session refused for ${agentId}: ${trialRefusal}\n`,

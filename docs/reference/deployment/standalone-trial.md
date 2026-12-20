@@ -306,8 +306,9 @@ The runner fills an omitted axis with this setting only when the start found
 the user's acceptance of it ([engine selection](#engine-selection)), and
 refuses the launch otherwise. A value other than this setting is refused,
 never rewritten: at a new launch, in a restore record, a session switch or a
-reset, before an agent is started or the running one is stopped. The
-ceiling relayed to the wrapper is this setting, whatever `antigravity.max_*`
+reset, before an agent is started or the running one is stopped. A record
+is checked as it arrived, so an unknown value or a record that is not an
+object is refused as well. The ceiling relayed to the wrapper is this setting, whatever `antigravity.max_*`
 allows; a narrower configured maximum refuses the launch.
 
 The dashboard offers no permission choice for Antigravity here. If another
