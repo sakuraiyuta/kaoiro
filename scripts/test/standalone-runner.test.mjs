@@ -40,6 +40,8 @@ exit "\${RESULT:-0}"
 `, { mode: 0o755 });
   writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
 echo "launch standalone=$KAOIRO_STANDALONE" >> "$KAOIRO_TRIAL_ROOT/calls"
+echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
+  "folder=\${KAOIRO_TRIAL_HOST_FOLDER-unset}" > "$KAOIRO_TRIAL_ROOT/launch-env"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
@@ -608,21 +610,30 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
       env: {
         ...process.env, TMPDIR: fx.root, KAOIRO_TRIAL_STATE: fx.root,
         KAOIRO_TRIAL_ROOT: fx.root, PATH: path + ":" + process.env.PATH,
-        ...extra,
+        KAOIRO_TRIAL_HOST_FOLDER: folder, ...extra,
       },
     });
     assert.equal(result.error, undefined);
     assert.equal(result.status, status, result.stderr);
     return result.stderr;
   }
+  function state(args, extra = {}) {
+    return spawnSync(process.execPath, [join(bin, "state.mjs"), ...args], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: fx.home, KAOIRO_TRIAL_HOST_FOLDER: folder,
+        ...extra },
+    });
+  }
   function step(...args) {
-    const result = spawnSync(process.execPath, [join(bin, "state.mjs"), ...args],
-      { encoding: "utf8", env: { ...process.env, HOME: fx.home } });
+    const result = state(args);
     assert.equal(result.status, 0, result.stderr);
   }
   const calls = () => existsSync(fx.calls) ? read(fx.calls) : "";
-  return { bin, run, step, calls };
+  return { bin, run, state, step, calls };
 }
+
+// The launcher passes the shared folder's host path unchanged.
+const folder = "/host/shared folder";
 
 const acquired = ["antigravity", "grok", "muse"];
 
@@ -663,7 +674,7 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   const { run, step, calls } = offer(t, fx);
   fx.run(["provision"], pair);
   step("select", ...acquired);
-  step("manual");
+  step("manual", "muse");
   const install = "install --install-dir " + fx.root + "\n";
   run(["engines"]);
   run(["run"], 0, mount);
@@ -696,7 +707,99 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   assert.doesNotMatch(calls(), /acquire|path /);
 });
 
-const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
+test("setup records trust only for a selected engine and a usable path",
+  t => {
+    const fx = fixture(t);
+    const { state, step } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "muse");
+    for (const [args, extra] of [
+      [["muse"], { KAOIRO_TRIAL_HOST_FOLDER: undefined }],
+      [["muse"], { KAOIRO_TRIAL_HOST_FOLDER: "shared folder" }],
+      [["muse"], { KAOIRO_TRIAL_HOST_FOLDER: "/host/two\nlines" }],
+      [["muse"], { KAOIRO_TRIAL_HOST_FOLDER: "/host/tab\tfolder" }],
+      [["claude-code"], {}],
+      [["grok"], {}],
+      [["muse", "muse"], {}],
+    ]) {
+      const result = state(["manual", ...args], extra);
+      assert.equal(result.status, 78, JSON.stringify([args, extra]));
+      assert.match(result.stderr, /expected trust/);
+      assert.ok(!existsSync(choice));
+    }
+    // Without the trust answer the record is complete for no start.
+    step("manual");
+    assert.equal(read(choice), "manual\nmuse\n");
+    step("manual", "muse");
+    assert.equal(read(choice), `manual\nmuse\nmuse-trust=${folder}\n`);
+    assert.equal(mode(choice), 0o600);
+    // Trust cannot outlive the engine's selection.
+    step("select", "claude-code");
+    assert.equal(state(["manual", "muse"]).status, 78);
+  });
+
+test("only a record for this exact folder turns on Muse's trust", linux,
+  t => {
+    const fx = fixture(t);
+    const { run, step, calls } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    const launch = join(fx.root, "launch-env");
+    const started = (extra, expected) => {
+      run(["run"], 0, { ...mount, ...extra });
+      assert.equal(read(launch), expected);
+      unlinkSync(launch);
+    };
+    const refused = (extra, record) => {
+      assert.match(run(["run"], 78, { ...mount, ...extra }),
+        /not the one trusted in setup/, JSON.stringify([extra, record]));
+      assert.ok(!existsSync(launch));
+    };
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "muse");
+    step("manual", "muse");
+    // Only this start receives the flag, and agents never see the path.
+    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "off" }, "trust=on folder=unset\n");
+    // A different string is a different folder. Nothing is normalized.
+    for (const other of [
+      folder + "/", "/host/Shared folder", "/host/./shared folder",
+      "/host/shared", "host/shared folder", "", undefined,
+    ]) {
+      refused({ KAOIRO_TRIAL_HOST_FOLDER: other });
+    }
+    // An absent, malformed or older trust answer never trusts.
+    for (const record of [
+      "manual\nmuse\n", "manual\nmuse\nmuse-trust\n",
+      "manual\nmuse\nmuse-trust=\n", `manual\nmuse\nmuse-trust= ${folder}\n`,
+      `manual\nmuse\nmuse-trust:${folder}\n`,
+      `manual\nmuse\nMuse-trust=${folder}\n`,
+      `manual\nmuse\nmuse-trust=${folder}/\n`, `manual\nmuse-trust=${folder}\n`,
+    ]) {
+      writeFileSync(choice, record);
+      if (record.includes("\nmuse\n")) refused({}, record);
+      else assert.match(run(["run"], 78, mount), /do not cover every engine/);
+    }
+    // A path that cannot be read never matches a record of that word.
+    writeFileSync(choice, "manual\nmuse\nmuse-trust=undefined\n");
+    refused({ KAOIRO_TRIAL_HOST_FOLDER: undefined });
+    // Without Muse, an earlier trust answer does nothing and an inherited
+    // flag is removed, also for a CLI session.
+    writeFileSync(choice, `manual\nmuse\nmuse-trust=${folder}\n`);
+    step("select", "claude-code");
+    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "on" },
+      "trust=unset folder=unset\n");
+    step("select", "claude-code", "muse");
+    const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
+      ["payload", "bin", "muse"]);
+    writeFileSync(binary, `#!/bin/sh
+echo "cli trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
+  >> "$KAOIRO_TRIAL_ROOT/calls"
+`);
+    run(["cli", "muse", "usage"], 0, { KAOIRO_MUSE_TRUST_WORKSPACE: "on" });
+    assert.match(calls(), /^cli trust=unset$/m);
+  });
+
+const i18n =new URL("../../standalone/runner/i18n.mjs", import.meta.url);
 const enSource = new URL("../../standalone/runner/messages/en.mjs",
   import.meta.url);
 test("the wizard's language follows KAOIRO_LANG only", async () => {

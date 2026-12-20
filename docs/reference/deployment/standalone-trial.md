@@ -41,7 +41,9 @@ defaults to `kaoiro-trial`. Supply all five variables to Compose.
 The launcher checks the Docker version before starting the server and the
 folder's owner when you choose it, then verifies the published address. A
 missing variable fails interpolation. A missing host directory must not be
-created by Docker.
+created by Docker. Compose also passes the unchanged `KAOIRO_WORKSPACE`
+string to the setup and runner containers as `KAOIRO_TRIAL_HOST_FOLDER`,
+the folder that [Muse's trust](#engine-selection) is bound to.
 Do not mount a home directory, the Docker socket or a folder containing
 credentials. All agents share the workspace and runner account.
 
@@ -117,6 +119,23 @@ unknown, never as signed out, and setup cannot finish until the check
 succeeds. The completion record keeps only that judgment; the status output,
 account name and token fields reach no file or log. Only the selected
 engines' conditions decide completion.
+
+Muse has its own sign-in path and a workspace trust question, which this
+version does not offer yet
+([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778)). After
+its consent, the wizard shows the shared folder's host path and asks whether
+Muse may trust it, with no as the default. Trust passes `--trust-workspace`
+on each start, so Muse loads the rules and skills saved in the folder and
+turns on its tools, including kaoiro's
+([Muse engine](../engines/muse-acp.md)). Declining, or a missing host
+path, leaves Muse out. The wizard opens `muse login` on the terminal and
+checks `muse usage --json` without showing its output. An API key also
+passes that command and reports the reason `api_key`, so only an account's
+answer counts as signed in: an allowance object with no reason, or no
+allowance with the reason `no_allowance` or `server_sent_no_usage`. Any
+other answer or a failed command is shown as unknown, never as signed out,
+and setup cannot finish until the check succeeds. The account answers come
+from the CLI and are not yet measured with a real account.
 
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
@@ -194,10 +213,19 @@ entries remain.
 On every start, including upgrades from an earlier trial, the runner
 requires the private record in `/state/home/claude-choice` that the wizard
 writes. It holds one line for each engine that the user accepted, `manual`
-for Claude Code and `codex` for Codex (`grok` for Grok once it is offered).
+for Claude Code and `codex` for Codex (`grok` for Grok and `muse` for Muse
+once they are offered).
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover.
+
+With Muse the record also holds `muse-trust=` and the exact host path that
+the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a
+string, without resolving either path. A missing, malformed, older or
+different entry exits with code 78, and setup asks again. Only then does
+`run` set `KAOIRO_MUSE_TRUST_WORKSPACE=on` for that start. It removes any
+inherited value and does not pass the host path on to the runner. Changes to
+the folder's contents at the same path are not detected.
 
 After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
 selects the trial's fixed form of Codex

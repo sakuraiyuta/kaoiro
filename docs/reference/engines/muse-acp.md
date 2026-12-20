@@ -44,6 +44,8 @@ truthy value (`1` / `true` / `yes` / `on`) in the wrapper's environment.
 Muse does not start MCP servers in untrusted workspaces. To use kaoiro's
 tools, opt in for a workspace you trust; this also loads its own skills and
 rules. If configured in `runner.env`, restart the runner and affected wrappers.
+The standalone trial asks during setup and sets it only for the exact folder
+the user trusted ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
 See the [Muse Code changelog](https://dev.meta.ai/docs/muse-code/changelog).
 
 Startup is bounded: `initialize` / `session/new` / `session/resume`

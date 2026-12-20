@@ -116,6 +116,21 @@ kaoiro は、その表示もあなたの入力も読みません。`,
   signInUnknown: name => `${name} のログインを確かめられなかったので、` +
     "setup を止めました。" +
     "続けるには、kaoiro をもう一度起動してください。",
+  museSignInHint: "表示されたページをブラウザーで開き、" +
+    "そこに出るコードが一致することを確かめてください。",
+  trustTerms: (name, folder) => `${name} は共有フォルダを信頼します
+
+kaoiro は、次のフォルダに限って、${name} がそのフォルダを信頼する形で
+起動します:
+  ${folder}
+このとき ${name} は、フォルダに保存されたルールとスキルを読み込み、
+kaoiro のものを含むツールを有効にします。kaoiro は、フォルダの中身を
+今も後も確かめません。別のフォルダを選ぶと、setup がもう一度聞きます。
+
+断ると、kaoiro は ${name} を使いません。`,
+  trustQuestion: name => `${name} にこのフォルダを信頼させますか?`,
+  trustUnavailable: name => `${name} が信頼するフォルダを確かめられないので、` +
+    `kaoiro は ${name} を使いません。`,
   manualTerms: `Claude Code はあなた自身が管理します
 
 kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ

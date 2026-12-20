@@ -597,7 +597,320 @@ class GrokTest(unittest.TestCase):
         self.assertTrue((self.home / "grok-login").exists())
 
 
-CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
+MUSE = "Use Muse?"
+MUSE_TERMS = "Use Muse on these terms?"
+MUSE_TRUST = "Let Muse trust this folder?"
+MUSE_OPEN = "Open the Muse sign-in now?"
+FOLDER = "/host/shared folder"
+MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
+                         r"private-terminal")
+
+# Each answer of the usage command. An account's answer is a sign-in; an API
+# key also succeeds, with the reason "api_key".
+MUSE_CLI = """#!/bin/sh
+root=$KAOIRO_TRIAL_ROOT
+echo "muse $*" >> "$root/calls"
+account='"hint":null,"schemaVersion":1,"user":"secret-account"'
+case "$*" in
+  "usage --json")
+    for fd in 0 1 2; do
+      test ! -t "$fd" || echo "status on a terminal: $fd" >> "$root/calls"
+    done
+    echo "secret-account on stderr" >&2
+    mode=$(cat "$root/muse-status" 2>/dev/null || true)
+    if [ -z "$mode" ]; then
+      if [ -f "$HOME/muse-login" ]; then mode=allowance; else mode=none; fi
+    fi
+    case "$mode" in
+      allowance) echo '{"allowance":{"weekly":{"used_percent":3}},' \\
+        '"reason":null,'"$account}" ;;
+      no_allowance) echo '{"allowance":null,"reason":"no_allowance",' \\
+        "$account}" ;;
+      no_usage) echo '{"allowance":null,"reason":"server_sent_no_usage",' \\
+        "$account}" ;;
+      none) echo "muse usage: not logged in" >&2; exit 1 ;;
+      api_key) echo '{"allowance":null,"reason":"api_key",'"$account}" ;;
+      api_key_quota) echo '{"allowance":{"weekly":1},"reason":"api_key",' \\
+        "$account}" ;;
+      other) echo '{"allowance":null,"reason":"enterprise",'"$account}" ;;
+      no_reason) echo '{"allowance":{"weekly":1},'"$account}" ;;
+      null_both) echo '{"allowance":null,"reason":null,'"$account}" ;;
+      list) echo '{"allowance":[],"reason":null,'"$account}" ;;
+      text_quota) echo '{"allowance":"secret","reason":null,'"$account}" ;;
+      quota_reason) echo '{"allowance":{"weekly":1},' \\
+        '"reason":"no_allowance",'"$account}" ;;
+      version) echo '{"allowance":{"weekly":1},"reason":null,' \\
+        '"schemaVersion":2}' ;;
+      version_text) echo '{"allowance":{"weekly":1},"reason":null,' \\
+        '"schemaVersion":"1"}' ;;
+      malformed) echo '{"allowance":{"weekly":1},"reason":null' ;;
+      plain) echo "No subscription allowance (api_key)" ;;
+      empty) ;;
+      null) echo null ;;
+      fail) echo '{"allowance":{"weekly":1},"reason":null,'"$account}"
+        exit 3 ;;
+      *) exit "$mode" ;;
+    esac ;;
+  login)
+    for fd in 0 1 2; do
+      test -t "$fd" || echo "not a terminal: $fd" >> "$root/calls"
+    done
+    printf 'private-terminal-output\\r\\n'
+    if [ -f "$root/muse-login-result" ]; then
+      result=$(cat "$root/muse-login-result"); rm "$root/muse-login-result"
+      exit "$result"
+    fi
+    touch "$HOME/muse-login" ;;
+  *) exit 2 ;;
+esac
+"""
+
+
+class MuseTest(unittest.TestCase):
+    """Muse is not offered yet (issue #1778), so a copy of the runner offers
+    it with a placeholder consent. Antigravity and Grok stay unavailable."""
+
+    command = WizardTest.command
+    called = WizardTest.called
+    wizard = WizardTest.wizard
+    selected = WizardTest.selected
+    private = GrokTest.private
+
+    def setUp(self):
+        WizardTest.setUp(self)
+        self.env["KAOIRO_TRIAL_HOST_FOLDER"] = FOLDER
+        bin = self.root / "bin"
+        shutil.copytree(RUNNER, bin)
+        self.entry = bin / "standalone-runner"
+        engines = bin / "engines.mjs"
+        text = engines.read_text()
+        old = 'record: "muse", trust: true, unavailable }'
+        self.assertEqual(text.count(old), 1)
+        engines.write_text(text.replace(
+            old, 'record: "muse", trust: true, consent: "muse" }'))
+        messages = bin / "messages/en.mjs"
+        text = messages.read_text()
+        self.assertTrue(text.endswith("\n};\n"))
+        messages.write_text(text[:-3] + (
+            '  museTerms: "Placeholder Muse terms",\n'
+            '  museQuestion: "Use Muse on these terms?",\n};\n'))
+        # Acquisition itself is tested in standalone-acquire.test.mjs.
+        (bin / "acquire.mjs").write_text(
+            'import { appendFileSync } from "node:fs";\n'
+            'appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/calls",\n'
+            '  ["acquire", ...process.argv.slice(2)].join(" ") + "\\n");\n')
+        arch = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+        payload = self.root / f"engines/muse-1-linux-{arch}/payload/bin"
+        payload.mkdir(parents=True)
+        (payload / "muse").write_text(MUSE_CLI)
+        (payload / "muse").chmod(0o755)
+        self.status = self.root / "muse-status"
+        self.trusted = f"muse\nmuse-trust={FOLDER}\n"
+
+    def muse_calls(self):
+        return [line for line in self.called() if line.startswith("muse ")]
+
+    def check(self, folder=FOLDER):
+        env = {**self.env, "KAOIRO_TRIAL_HOST_FOLDER": folder}
+        return subprocess.run(
+            [self.entry, "check"], env=env, capture_output=True,
+            timeout=60).returncode
+
+    def hidden(self, screen):
+        """Fail if the status output or a key reached the screen or a file.
+
+        The trust record is allowed: only engine answers and this folder.
+        """
+        self.assertNotRegex(screen, MUSE_SECRET)
+        # The fakes and the answer they are told to give hold these words.
+        files = [path for path in self.root.rglob("*") if path.is_file() and
+                 path.relative_to(self.root).parts[0] not in
+                 ("bin", "engines", "muse-status")]
+        for path in files:
+            self.assertNotRegex(path.read_text(errors="replace"),
+                                MUSE_SECRET, path)
+        if self.choice.exists():
+            for line in self.choice.read_text().splitlines():
+                self.assertIn(line, ("manual", "codex", "muse",
+                                     "muse-trust=" + FOLDER))
+
+    start = [(ACCEPT, "y\r")] * 2
+    muse = [(ENGINE, "n\r"), (CODEX, "n\r"), (MUSE, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "y\r")]
+
+    def test_muse_alone_completes_with_trust_for_the_exact_folder(self):
+        status, screen = self.wizard(
+            *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Muse.", screen)
+        self.assertIn("kaoiro could not tell whether Muse is signed in.",
+                      screen)
+        self.assertIn("Muse is signed in.", screen)
+        self.assertNotIn("Muse is not signed in", screen)
+        # The opt-in names the exact folder and comes after the consent.
+        self.assertIn("\n  " + FOLDER + "\n", screen)
+        self.assertLess(screen.index("Placeholder Muse terms"),
+                        screen.index("Muse trusts your shared folder"))
+        self.assertLess(screen.index("Muse trusts your shared folder"),
+                        screen.index(MUSE_TRUST))
+        self.assertEqual(self.choice.read_text(), self.trusted)
+        self.assertEqual(self.selected(), ["muse"])
+        self.assertEqual(self.check(), 0)
+        for other in (FOLDER + "/", "/host/Shared folder", "/host/other"):
+            self.assertEqual(self.check(other), 78, other)
+        called = self.called()
+        self.assertIn("acquire install --root " + str(self.root) +
+                      " --engine muse", called)
+        self.assertEqual(self.muse_calls(), [
+            "muse usage --json", "muse login", "muse usage --json"])
+        # Neither Claude Code nor Codex starts, and no status is on a terminal.
+        self.assertEqual(
+            [line for line in called
+             if not line.startswith(("muse ", "acquire ", "install"))], [])
+        self.hidden(screen.replace("private-terminal-output", ""))
+        self.private()
+
+    def test_an_unselected_declined_or_untrusted_muse_keeps_other_paths(self):
+        # Claude Code only, Muse not selected.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "n\r"),
+            (OPEN, "\r"), (KEEP, "\r"), (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        # Codex only, Muse's consent declined: no trust question.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "n\r"), (CODEX, "\r"), (CODEX_TERMS, "y\r"),
+            (MUSE, "\r"), (MUSE_TERMS, "n\r"), (CODEX_OPEN, "\r"),
+            (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertNotIn("trusts your shared folder", screen)
+        self.assertEqual(self.choice.read_text(), "codex\n")
+        self.assertEqual(self.selected(), ["codex"])
+        # Claude Code with Muse's trust declined: Muse is left out.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "\r"), (KEEP, "\r"),
+            (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code.", screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        self.assertEqual(self.muse_calls(), [])
+        self.assertFalse(any("--engine muse" in line
+                             for line in self.called()))
+        # Only Muse, with its trust declined, leaves no engine.
+        status, screen = self.wizard(
+            *self.start, *self.muse[:-1], (MUSE_TRUST, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No engine selected", screen)
+        self.assertEqual(self.check(), 78)
+
+    def test_without_a_usable_folder_muse_is_left_out(self):
+        for folder in (None, "", "host/shared folder"):
+            with self.subTest(folder=folder):
+                env = dict(self.env)
+                env.pop("KAOIRO_TRIAL_HOST_FOLDER")
+                if folder is not None:
+                    env["KAOIRO_TRIAL_HOST_FOLDER"] = folder
+                status, screen = self.wizard(
+                    *self.start, *self.muse[:-1], env=env)
+                self.assertEqual(status, 78, screen)
+                self.assertIn("kaoiro cannot tell which folder Muse would "
+                              "trust, so it does not use Muse.", screen)
+                self.assertIn("No engine selected", screen)
+                self.assertFalse(self.choice.exists())
+        self.assertEqual(self.muse_calls(), [])
+
+    def test_only_an_account_answer_completes(self):
+        for mode in ("allowance", "no_allowance", "no_usage"):
+            with self.subTest(mode=mode):
+                self.choice.unlink(missing_ok=True)
+                self.status.write_text(mode)
+                status, screen = self.wizard(
+                    *self.start, *self.muse, (KEEP, "\r"))
+                self.assertEqual(status, 0, screen)
+                self.assertEqual(self.choice.read_text(), self.trusted)
+                self.hidden(screen)
+        unknown = ("none", "api_key", "api_key_quota", "other", "no_reason",
+                   "null_both", "list", "text_quota", "quota_reason",
+                   "version", "version_text", "malformed", "plain", "empty",
+                   "null", "fail", "5")
+        for mode in unknown:
+            with self.subTest(mode=mode):
+                self.choice.unlink(missing_ok=True)
+                self.status.write_text(mode)
+                status, screen = self.wizard(
+                    *self.start, *self.muse, (MUSE_OPEN, "\r"),
+                    (MUSE_OPEN, "n\r"))
+                self.assertEqual(status, 78, screen)
+                self.assertNotIn(COMPLETE, screen)
+                self.assertFalse(self.choice.exists())
+                self.assertEqual(self.check(), 78)
+                self.assertEqual(screen.count(
+                    "kaoiro could not tell whether Muse is signed in."), 2)
+                self.assertIn("could not confirm the Muse sign-in, so",
+                              screen)
+                self.assertNotIn("Muse is not signed in", screen)
+                self.assertEqual(self.muse_calls()[-3:], [
+                    "muse usage --json", "muse login", "muse usage --json"])
+                self.hidden(screen.replace("private-terminal-output", ""))
+                self.calls.unlink()
+
+    def test_a_failing_muse_blocks_completion_of_every_engine(self):
+        (self.home / "login").write_text("account\n")
+        self.status.write_text("api_key")
+        path = [*self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
+                (MUSE_TERMS, "y\r"), (MUSE_TRUST, "y\r"), (KEEP, "\r"),
+                (TERMS, "y\r")]
+        status, screen = self.wizard(*path, (MUSE_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual(self.selected(), ["claude-code", "muse"])
+        self.assertEqual(self.check(), 78)
+        self.status.unlink()
+        status, screen = self.wizard(*path, (MUSE_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code, Muse.", screen)
+        self.assertEqual(self.choice.read_text(), "manual\n" + self.trusted)
+        self.assertEqual(self.check(), 0)
+
+    def test_eof_interrupt_and_cancelled_login_never_complete(self):
+        path = [*self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, None)]
+        for index in (4, 5, 6, 7, 8):
+            for answer in ("\x03", "\x04"):
+                with self.subTest(index=index, answer=answer):
+                    (self.home / "muse-login").unlink(missing_ok=True)
+                    status, screen = self.wizard(
+                        *path[:index], (path[index][0], answer))
+                    self.assertEqual(status, 130, screen)
+                    self.assertFalse(self.choice.exists())
+                    self.assertEqual(self.check(), 78)
+        # An interrupted status or login stops with the same status.
+        for name, steps in (("muse-status", path[:7]),
+                            ("muse-login-result", path[:8])):
+            with self.subTest(child=name):
+                (self.home / "muse-login").unlink(missing_ok=True)
+                (self.root / name).write_text("130")
+                status, screen = self.wizard(*steps)
+                self.assertEqual(status, 130, screen)
+                self.assertFalse(self.choice.exists())
+                (self.root / name).unlink(missing_ok=True)
+        # A login that fails or saves nothing asks again and never completes.
+        (self.home / "muse-login").unlink(missing_ok=True)
+        (self.root / "muse-login-result").write_text("1")
+        status, screen = self.wizard(*path[:8], (MUSE_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertNotIn("not a terminal", "\n".join(self.called()))
+        # The existing sign-in survives every stop.
+        (self.home / "muse-login").touch()
+        status, screen = self.wizard(*path[:7], (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertTrue((self.home / "muse-login").exists())
+
+
+CONSENTS =Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The operator approved these bytes: the consent screen from its header to
 # the hint, with one final newline. en-codex.txt is the Q372 approval file.
 # <lang>-manual.txt holds the Claude Code billing terms and their question,

@@ -15,6 +15,8 @@ export HOME KAOIRO_RUNNER_DIR="$HOME"
 # Both deploy scripts must use the files checked by state.mjs.
 unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
 unset CLAUDE_CONFIG_DIR
+# Only a start whose setup record trusts this exact folder turns it on.
+unset KAOIRO_MUSE_TRUST_WORKSPACE
 
 bin=$(dirname "$0")
 state=$bin/state.mjs
@@ -111,6 +113,9 @@ case "$1" in
   run)
     # Without a completed setup nothing can start.
     node "$state" check
+    if node "$state" trusted; then export KAOIRO_MUSE_TRUST_WORKSPACE=on; fi
+    # Agents need no host path, so they do not inherit it.
+    unset KAOIRO_TRIAL_HOST_FOLDER
     # The trial's fixed Codex form starts only after that check, ADR-0085.
     export KAOIRO_STANDALONE=true
     exec "$deploy/kaoiro-runner-launch.sh" ;;

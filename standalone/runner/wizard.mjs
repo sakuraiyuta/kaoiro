@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { engines } from "./engines.mjs";
+import { engines, sharedFolder } from "./engines.mjs";
 import { t } from "./i18n.mjs";
 
 const entry = fileURLToPath(new URL("./standalone-runner", import.meta.url));
@@ -79,46 +79,81 @@ async function manual() {
   }
 }
 
-// Only a successful exit with a boolean true is a sign-in, and a valid false
-// is signed out. Anything else is unknown. The output can name the account,
-// so it never reaches the terminal, a file or a log.
-function grokStatus() {
-  const child = spawnSync(entry, ["cli", "grok", "whoami", "--format", "json"],
+// The output can name the account, so it never reaches the terminal, a file
+// or a log. Only the JSON of a successful exit is read.
+function quietJson(id, ...args) {
+  const child = spawnSync(entry, ["cli", id, ...args],
     { stdio: ["ignore", "pipe", "pipe"] });
   if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
-  if (child.status !== 0) return "unknown";
-  let value;
+  if (child.status !== 0) return undefined;
   try {
-    value = JSON.parse(String(child.stdout))?.isAuthenticated;
+    return JSON.parse(String(child.stdout));
   } catch {
-    return "unknown";
+    return undefined;
   }
+}
+
+// Only a boolean true is a sign-in, and a valid false is signed out.
+function grokStatus() {
+  const value = quietJson("grok", "whoami", "--format", "json")
+    ?.isAuthenticated;
   return value === true ? "in" : value === false ? "out" : "unknown";
 }
 
+// An API key also passes `muse usage`, and then reports the reason
+// "api_key" (issue #1778). Only an account's answer counts: an allowance, or
+// none for one of these reasons. Muse has no answer that means signed out.
+const museAccount = ["no_allowance", "server_sent_no_usage"];
+function museStatus() {
+  const usage = quietJson("muse", "usage", "--json");
+  if (usage?.schemaVersion !== 1) return "unknown";
+  const { allowance, reason } = usage;
+  const quota = typeof allowance === "object" && allowance !== null &&
+    !Array.isArray(allowance);
+  return (reason === null && quota) ||
+    (museAccount.includes(reason) && allowance === null) ? "in" : "unknown";
+}
+
 // Not signIn: an exit status alone cannot tell signed out from unknown.
-async function grok() {
-  say("\n" + t("signInHeading", "Grok") + "\n\n" + t("signInBody", "Grok") +
-    "\n" + t("grokSignInHint") + "\n");
+async function accountSignIn(id, name, hint, status, loginArgs) {
+  say("\n" + t("signInHeading", name) + "\n\n" + t("signInBody", name) +
+    "\n" + hint + "\n");
   for (;;) {
-    const status = grokStatus();
-    if (status === "in") {
-      say(t("signedIn", "Grok"));
+    const current = status();
+    if (current === "in") {
+      say(t("signedIn", name));
       if (await confirm(t("useSignIn"), true)) return;
     } else {
-      const out = status === "out";
-      say(t(out ? "signedOut" : "statusUnknown", "Grok"));
-      if (!await confirm(t("openSignIn", "Grok"), true)) {
-        stop(t(out ? "notSignedIn" : "signInUnknown", "Grok"));
+      const out = current === "out";
+      say(t(out ? "signedOut" : "statusUnknown", name));
+      if (!await confirm(t("openSignIn", name), true)) {
+        stop(t(out ? "notSignedIn" : "signInUnknown", name));
       }
     }
-    const login = spawnSync(entry, ["cli", "grok", "login", "--device-auth"],
+    const login = spawnSync(entry, ["cli", id, ...loginArgs],
       { stdio: "inherit" });
     if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
   }
 }
 
-const methods = { manual, codex, grok };
+const grok = () => accountSignIn("grok", "Grok", t("grokSignInHint"),
+  grokStatus, ["login", "--device-auth"]);
+const muse = () => accountSignIn("muse", "Muse", t("museSignInHint"),
+  museStatus, ["login"]);
+
+const methods = { manual, codex, grok, muse };
+
+// Trust covers only the folder path that the launcher passed. Without one,
+// the engine cannot be used.
+async function trust(engine) {
+  const folder = sharedFolder();
+  if (!folder) {
+    say("\n" + t("trustUnavailable", engine.name));
+    return false;
+  }
+  say("\n" + t("trustTerms", engine.name, folder) + "\n");
+  return confirm(t("trustQuestion", engine.name), false);
+}
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error("standalone-runner: setup needs an interactive terminal");
@@ -149,6 +184,7 @@ for (const engine of engines.filter(e => !e.unavailable)) {
     say("\n" + t(engine.consent + "Terms") + "\n");
     if (!await confirm(t(engine.consent + "Question"), false)) continue;
   }
+  if (engine.trust && !await trust(engine)) continue;
   chosen.push(engine);
 }
 if (!chosen.length) {
@@ -166,6 +202,6 @@ while (run([0, 1], entry, "acquire") !== 0) {
 }
 
 for (const engine of chosen) await methods[engine.methods[0]]();
-update("manual");
+update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id));
 
 say("\n" + t("complete", names));

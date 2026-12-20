@@ -4,7 +4,7 @@ import {
   unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { engines } from "./engines.mjs";
+import { engines, sharedFolder } from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 const home = process.env.HOME;
@@ -57,7 +57,12 @@ function readConfig() {
 const records = ids => engines.filter(engine => ids.includes(engine.id))
   .map(engine => engine.record);
 
-function checkChoice(usable) {
+// Trust holds only for the exact folder path string that setup recorded.
+// A missing or different path, or an older record, needs setup again.
+const trusting = ids => engines.filter(e => e.trust && ids.includes(e.id));
+const trustLine = (engine, path) => engine.record + "-trust=" + path;
+
+function readAnswers() {
   const stat = lstatSync(choice, { throwIfNoEntry: false });
   if (!stat) {
     refuse("setup is incomplete. Start kaoiro again.");
@@ -66,10 +71,24 @@ function checkChoice(usable) {
       (stat.mode & 0o777) !== 0o600) {
     refuse("cannot use the setup answers. Repeat setup.");
   }
+  return readFileSync(choice, "utf8").split("\n");
+}
+
+function trusted(usable, answers) {
+  const path = sharedFolder();
+  return trusting(usable).every(engine =>
+    path !== undefined && answers.includes(trustLine(engine, path)));
+}
+
+function checkChoice(usable) {
   // An answer for an engine that is no longer selected does no harm.
-  const answers = readFileSync(choice, "utf8").split("\n");
+  const answers = readAnswers();
   if (!records(usable).every(record => answers.includes(record))) {
     refuse("the setup answers do not cover every engine. Repeat setup.");
+  }
+  if (!trusted(usable, answers)) {
+    refuse("the shared folder is not the one trusted in setup. " +
+      "Repeat setup.");
   }
   if (usable.includes("claude-code")) console.error(warning);
 }
@@ -203,10 +222,23 @@ if (command === "provision") {
   for (const { id, acquire } of engines) {
     if (acquire && usable.includes(id)) process.stdout.write(id + "\n");
   }
+} else if (command === "trusted") {
+  // Tells the start whether to turn on workspace trust. It writes nothing.
+  const { usable } = readSelection();
+  const answers = trusting(usable).length ? readAnswers() : [];
+  process.exit(answers.length && trusted(usable, answers) ? 0 : 1);
 } else if (command === "manual") {
+  // The wizard names each engine whose trust the user accepted.
   const { usable } = readSelection();
   requireUsable(usable);
-  replace(choice, records(usable).map(record => record + "\n").join(""));
+  const path = sharedFolder();
+  const granted = trusting(usable).filter(engine => args.includes(engine.id));
+  if (args.length !== granted.length || (args.length && !path)) {
+    refuse("expected trust for a selected engine and the shared folder");
+  }
+  const lines = [...records(usable),
+    ...granted.map(engine => trustLine(engine, path))];
+  replace(choice, lines.map(line => line + "\n").join(""));
 } else {
   prepareEngines();
 }
