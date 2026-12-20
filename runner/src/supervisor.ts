@@ -837,8 +837,9 @@ export class Supervisor {
     const resume = parsed.resumeSessionId;
     const restoring = resume !== undefined || parsed.applyResumeSnapshot === true;
     if (trialDnApplies(parsed.engine)) {
+      const sent = isObject(payload) ? payload.resume_snapshot : undefined;
       const refusal = trialDnRefusal([
-        parsed, ...(restoring ? [snapshotAxes(parsed.resumeSnapshot)] : []),
+        parsed, ...(restoring ? [snapshotAxes(sent)] : []),
       ]);
       if (refusal !== null) {
         process.stderr.write(`runner: antigravity launch refused for ${agentId}: ${refusal}\n`);
@@ -1094,7 +1095,10 @@ export class Supervisor {
       nextSnapshot = sanitized;
     }
     const trialRefusal = trialDnApplies(entry.parsed.engine)
-      ? trialDnRefusal([snapshotAxes(nextSnapshot)]) : null;
+      ? trialDnRefusal([snapshotAxes(
+        isObject(payload) && payload.resume_snapshot !== undefined
+          ? payload.resume_snapshot : nextSnapshot,
+      )]) : null;
     if (trialRefusal !== null) {
       process.stderr.write(
         `runner: switch_session refused for ${agentId}: ${trialRefusal}\n`,
@@ -1282,7 +1286,8 @@ export class Supervisor {
       }
     }
     const trialRefusal = trialDnApplies(entry.parsed.engine)
-      ? trialDnRefusal([snapshotAxes(nextSnapshot)]) : null;
+      ? trialDnRefusal([snapshotAxes(payload.resume_snapshot ?? nextSnapshot)])
+      : null;
     if (trialRefusal !== null) {
       process.stderr.write(
         `runner: reset_session refused for ${agentId}: ${trialRefusal}\n`,

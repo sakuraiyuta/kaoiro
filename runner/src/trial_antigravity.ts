@@ -6,7 +6,6 @@
 // rewritten; an omitted axis takes Dn only after the user accepted it in
 // setup.
 import { isStandaloneTrial } from "@kaoiro/agent-common";
-import type { ResolvedSnapshotExt } from "@kaoiro/protocol";
 import type { AntigravityCeiling } from "./permission_ceiling.js";
 
 export const TRIAL_DN = {
@@ -34,22 +33,28 @@ interface Axes {
   networkAccess?: boolean | undefined;
 }
 
+type SentAxes = { [K in keyof Axes]?: unknown };
+
 export function trialDnApplies(engine: string, env = process.env): boolean {
   return engine === "antigravity" && isStandaloneTrial(env);
 }
 
-/** The axes a resume snapshot names, before any default fills the others. */
-export function snapshotAxes(snapshot: ResolvedSnapshotExt | undefined): Axes {
+/** The axes a resume snapshot names as it arrived. The sanitizer drops a
+ *  value it does not know, which would then read as omitted and take Dn, so
+ *  the trial checks the snapshot before that. */
+export function snapshotAxes(snapshot: unknown): SentAxes {
+  if (typeof snapshot !== "object" || snapshot === null) return {};
+  const sent = snapshot as Record<string, unknown>;
   return {
-    sandbox: snapshot?.sandbox,
-    approval: snapshot?.approval,
-    networkAccess: snapshot?.network_access,
+    sandbox: sent.sandbox,
+    approval: sent.approval,
+    networkAccess: sent.network_access,
   };
 }
 
 /** Why Dn cannot be used, checked before any value is filled in: no recorded
  *  consent, or an explicit axis of any source that is not Dn. */
-export function trialDnRefusal(sources: Axes[], env = process.env): string | null {
+export function trialDnRefusal(sources: SentAxes[], env = process.env): string | null {
   if (env[DN_CONSENT_ENV] !== "1") {
     return "the trial's Antigravity setting was not accepted in setup; " +
       "repeat setup and accept it";

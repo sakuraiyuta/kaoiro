@@ -175,6 +175,11 @@ const NOT_DN: object[] = [
   { sandbox: "danger-full-access", approval: "on-request", network_access: false },
   { sandbox: "read-only", approval: "on-request" },
   { sandbox: "danger-full-access", approval: "never" },
+  // Values the snapshot sanitizer drops, which must not read as omitted.
+  { sandbox: "invalid" },
+  { approval: "on-failure" },
+  { network_access: "false" },
+  { sandbox: "danger-full-access", approval: "on-request", network_access: null },
 ];
 
 describe("an explicit value other than Dn in the trial", () => {
