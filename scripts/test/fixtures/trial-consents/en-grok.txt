@@ -1,0 +1,40 @@
+Grok decides when to ask here
+
+Grok 2.0.21 runs with its permission mode "ask". In our tests, Grok did
+these without asking: it read inside and outside the shared folder, used
+Grep outside it, ran touch inside it, cat outside it and mkdir in HOME,
+and its WebSearch sent a request to the model endpoint. So they can
+happen without asking. We did not see search results. The contents of a
+file outside the folder reached the model endpoint. Saved sign-ins may
+also be exposed; we did not test that. Grok's inner sandbox is not
+available here.
+
+The engine decides whether to ask. We do not promise that other
+actions ask first. These results are for the stated version and setting,
+Docker's default protection and a fake model, outside kaoiro. We did not
+test real models or the path through kaoiro. All engines here share one
+HOME, and settings in it can remove the requests. When the version or a
+setting changes, we test again.
+
+What we saw with Grok 2.0.21, "ask" and its inner sandbox off. Inside
+and outside mean the shared folder.
+  Ran without asking, with an effect: Read inside and outside; Grep
+    outside; shell touch inside, cat outside, mkdir in HOME; WebSearch
+    sent a request to the model endpoint.
+  Ran without asking, then failed: Execute with JavaScript, blocked by
+    the tool's limits.
+  Asked first, and refusing had no effect: Write inside and outside;
+    StrReplace and Delete inside; shell echo with a redirect and rm
+    inside; network use by node and git; writes to settings.json.
+  Refused by Grok itself: none seen with "ask" in these tests.
+  Not tested: the path through kaoiro, real models, MCP, Grep inside the
+    folder, other commands and tools, and most outcomes of approving.
+
+Use your own account, for yourself, under the vendor's terms:
+  https://spacexsi.com/legal
+  https://cursor.com/terms-of-service
+  https://cursor.com/en-US/acceptable-use-policy
+
+The guide lists the same results.
+
+Use Grok on these terms? [y/N]

@@ -1,0 +1,16 @@
+Muse trusts your shared folder
+
+kaoiro starts Muse trusting this folder, and only this folder:
+  /host/shared folder
+Muse then loads the rules and skills saved in it and turns on its
+tools, including kaoiro's. kaoiro does not check what the folder holds,
+now or later. If you choose another folder, setup asks again.
+
+If you open Muse yourself in the container and trust /workspace,
+Muse remembers it even after the shared folder changes. kaoiro does
+not read or change that record. It can affect Muse started by you or
+by an agent's child process.
+
+If you decline, kaoiro does not use Muse.
+
+Let Muse trust this folder? [y/N]

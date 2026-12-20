@@ -395,8 +395,9 @@ esac
 
 
 class GrokTest(unittest.TestCase):
-    """Grok is not offered yet (issue #1774), so a copy of the runner offers
-    it with a placeholder consent. Antigravity and Muse stay unavailable."""
+    """Grok is not offered yet (issues #1774 and #1782), so a copy of the
+    runner offers it with its draft terms. Antigravity and Muse stay
+    unavailable."""
 
     command = WizardTest.command
     called = WizardTest.called
@@ -410,16 +411,10 @@ class GrokTest(unittest.TestCase):
         self.entry = bin / "standalone-runner"
         engines = bin / "engines.mjs"
         text = engines.read_text()
-        old = 'record: "grok", unavailable }'
+        old = 'record: "grok", consent: "grok", unavailable }'
         self.assertEqual(text.count(old), 1)
         engines.write_text(text.replace(
             old, 'record: "grok", consent: "grok" }'))
-        messages = bin / "messages/en.mjs"
-        text = messages.read_text()
-        self.assertTrue(text.endswith("\n};\n"))
-        messages.write_text(text[:-3] + (
-            '  grokTerms: "Placeholder Grok terms",\n'
-            '  grokQuestion: "Use Grok on these terms?",\n};\n'))
         # Acquisition itself is tested in standalone-acquire.test.mjs.
         (bin / "acquire.mjs").write_text(
             'import { appendFileSync } from "node:fs";\n'
@@ -459,7 +454,7 @@ class GrokTest(unittest.TestCase):
         self.assertIn(COMPLETE + "Grok.", screen)
         self.assertIn("Grok is not signed in.", screen)
         self.assertIn("Grok is signed in.", screen)
-        self.assertLess(screen.index("Placeholder Grok terms"),
+        self.assertLess(screen.index("Grok decides when to ask here"),
                         screen.index(GROK_TERMS))
         self.assertEqual(self.choice.read_text(), "grok\n")
         self.assertEqual(self.selected(), ["grok"])
@@ -599,6 +594,8 @@ class GrokTest(unittest.TestCase):
 
 MUSE = "Use Muse?"
 MUSE_TERMS = "Use Muse on these terms?"
+MUSE_JUDGE = "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?"
+JUDGE = "muse-approval-judge-disabled-v1"
 MUSE_TRUST = "Let Muse trust this folder?"
 MUSE_OPEN = "Open the Muse sign-in now?"
 FOLDER = "/host/shared folder"
@@ -612,6 +609,7 @@ MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
 MUSE_CLI = """#!/bin/sh
 root=$KAOIRO_TRIAL_ROOT
 echo "muse $*" >> "$root/calls"
+echo "judge=${MUSE_DISABLE_APPROVAL_JUDGE-unset}" >> "$root/muse-env"
 account='"hint":null,"schemaVersion":1,"user":"secret-account"'
 key=$HOME/.config/muse/auth-key
 case "$*" in
@@ -680,8 +678,9 @@ esac
 
 
 class MuseTest(unittest.TestCase):
-    """Muse is not offered yet (issue #1778), so a copy of the runner offers
-    it with a placeholder consent. Antigravity and Grok stay unavailable."""
+    """Muse is not offered yet (issues #1778 and #1782), so a copy of the
+    runner offers it with its draft terms. Antigravity and Grok stay
+    unavailable."""
 
     command = WizardTest.command
     called = WizardTest.called
@@ -697,16 +696,9 @@ class MuseTest(unittest.TestCase):
         self.entry = bin / "standalone-runner"
         engines = bin / "engines.mjs"
         text = engines.read_text()
-        old = 'record: "muse", trust: true, unavailable }'
+        old = f'judge: "{JUDGE}", unavailable }}'
         self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(
-            old, 'record: "muse", trust: true, consent: "muse" }'))
-        messages = bin / "messages/en.mjs"
-        text = messages.read_text()
-        self.assertTrue(text.endswith("\n};\n"))
-        messages.write_text(text[:-3] + (
-            '  museTerms: "Placeholder Muse terms",\n'
-            '  museQuestion: "Use Muse on these terms?",\n};\n'))
+        engines.write_text(text.replace(old, f'judge: "{JUDGE}" }}'))
         # Acquisition itself is tested in standalone-acquire.test.mjs.
         (bin / "acquire.mjs").write_text(
             'import { appendFileSync } from "node:fs";\n'
@@ -718,7 +710,7 @@ class MuseTest(unittest.TestCase):
         (payload / "muse").write_text(MUSE_CLI)
         (payload / "muse").chmod(0o755)
         self.status = self.root / "muse-status"
-        self.trusted = f"muse\nmuse-trust={FOLDER}\n"
+        self.trusted = f"muse\nmuse-trust={FOLDER}\n{JUDGE}\n"
 
     def muse_calls(self):
         return [line for line in self.called() if line.startswith("muse ")]
@@ -738,18 +730,18 @@ class MuseTest(unittest.TestCase):
         # The fakes and the answer they are told to give hold these words.
         files = [path for path in self.root.rglob("*") if path.is_file() and
                  path.relative_to(self.root).parts[0] not in
-                 ("bin", "engines", "muse-status")]
+                 ("bin", "engines", "muse-status", "muse-env")]
         for path in files:
             self.assertNotRegex(path.read_text(errors="replace"),
                                 MUSE_SECRET, path)
         if self.choice.exists():
             for line in self.choice.read_text().splitlines():
                 self.assertIn(line, ("manual", "codex", "muse",
-                                     "muse-trust=" + FOLDER))
+                                     "muse-trust=" + FOLDER, JUDGE))
 
     start = [(ACCEPT, "y\r")] * 2
     muse = [(ENGINE, "n\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "y\r")]
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "y\r"), (MUSE_TRUST, "y\r")]
 
     def test_muse_alone_completes_with_trust_for_the_exact_folder(self):
         status, screen = self.wizard(
@@ -760,9 +752,14 @@ class MuseTest(unittest.TestCase):
                       screen)
         self.assertIn("Muse is signed in.", screen)
         self.assertNotIn("Muse is not signed in", screen)
-        # The opt-in names the exact folder and comes after the consent.
+        # The setting and then the opt-in, which names the exact folder,
+        # come after the consent.
         self.assertIn("\n  " + FOLDER + "\n", screen)
-        self.assertLess(screen.index("Placeholder Muse terms"),
+        self.assertLess(screen.index(
+            "Muse needs your choice of its approval setting"),
+            screen.index(MUSE_TERMS))
+        self.assertLess(screen.index(MUSE_TERMS), screen.index(MUSE_JUDGE))
+        self.assertLess(screen.index(MUSE_JUDGE),
                         screen.index("Muse trusts your shared folder"))
         self.assertLess(screen.index("Muse trusts your shared folder"),
                         screen.index(MUSE_TRUST))
@@ -803,7 +800,8 @@ class MuseTest(unittest.TestCase):
         # Claude Code with Muse's trust declined: Muse is left out.
         status, screen = self.wizard(
             *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "\r"), (KEEP, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "y\r"), (MUSE_TRUST, "\r"),
+            (KEEP, "\r"),
             (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Claude Code.", screen)
@@ -818,6 +816,51 @@ class MuseTest(unittest.TestCase):
         self.assertEqual(status, 78, screen)
         self.assertIn("No engine selected", screen)
         self.assertEqual(self.check(), 78)
+
+    def test_declining_the_setting_leaves_muse_out(self):
+        """No other setting takes its place and no trust is asked."""
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "\r"), (OPEN, "\r"),
+            (KEEP, "\r"), (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code.", screen)
+        self.assertNotIn("trusts your shared folder", screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        self.assertEqual(self.muse_calls(), [])
+        self.assertFalse(any("--engine muse" in line
+                             for line in self.called()))
+        # Only Muse, with the setting declined, leaves no engine.
+        status, screen = self.wizard(
+            *self.start, *self.muse[:4], (MUSE_JUDGE, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No engine selected", screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual(self.check(), 78)
+
+    def test_each_setup_records_the_setting_only_when_chosen(self):
+        """A later setup that declines leaves no earlier choice behind, and
+        neither the wizard nor its sign-in passes an inherited value on."""
+        env = {**self.env, "MUSE_DISABLE_APPROVAL_JUDGE": "1",
+               "KAOIRO_MUSE_TRUST_WORKSPACE": "on"}
+        status, screen = self.wizard(
+            *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"),
+            env=env)
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), self.trusted)
+        self.assertEqual(self.check(), 0)
+        env_lines = (self.root / "muse-env").read_text().splitlines()
+        self.assertEqual(set(env_lines), {"judge=unset"})
+        self.assertEqual(len(env_lines), len(self.muse_calls()))
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "n\r"), (OPEN, "\r"),
+            (KEEP, "\r"), (TERMS, "y\r"), env=env)
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        self.assertEqual(self.check(), 0)
 
     def test_without_a_usable_folder_muse_is_left_out(self):
         for folder in (None, "", "host/shared folder"):
@@ -925,7 +968,8 @@ class MuseTest(unittest.TestCase):
         self.assertIn("No engine selected", screen)
         status, screen = self.wizard(
             *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "n\r"), (OPEN, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "y\r"), (MUSE_TRUST, "n\r"),
+            (OPEN, "\r"),
             (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.choice.read_text(), "manual\n")
@@ -944,7 +988,8 @@ class MuseTest(unittest.TestCase):
         (self.home / "login").write_text("account\n")
         self.status.write_text("api_key")
         path = [*self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-                (MUSE_TERMS, "y\r"), (MUSE_TRUST, "y\r"), (KEEP, "\r"),
+                (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "y\r"),
+                (MUSE_TRUST, "y\r"), (KEEP, "\r"),
                 (TERMS, "y\r")]
         status, screen = self.wizard(*path, (MUSE_OPEN, "n\r"))
         self.assertEqual(status, 78, screen)
@@ -960,7 +1005,7 @@ class MuseTest(unittest.TestCase):
 
     def test_eof_interrupt_and_cancelled_login_never_complete(self):
         path = [*self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, None)]
-        for index in (4, 5, 6, 7, 8):
+        for index in (4, 5, 6, 7, 8, 9):
             for answer in ("\x03", "\x04"):
                 with self.subTest(index=index, answer=answer):
                     (self.home / "muse-login").unlink(missing_ok=True)
@@ -970,8 +1015,8 @@ class MuseTest(unittest.TestCase):
                     self.assertFalse(self.choice.exists())
                     self.assertEqual(self.check(), 78)
         # An interrupted status or login stops with the same status.
-        for name, steps in (("muse-status", path[:7]),
-                            ("muse-login-result", path[:8])):
+        for name, steps in (("muse-status", path[:8]),
+                            ("muse-login-result", path[:9])):
             with self.subTest(child=name):
                 (self.home / "muse-login").unlink(missing_ok=True)
                 (self.root / name).write_text("130")
@@ -982,13 +1027,13 @@ class MuseTest(unittest.TestCase):
         # A login that fails or saves nothing asks again and never completes.
         (self.home / "muse-login").unlink(missing_ok=True)
         (self.root / "muse-login-result").write_text("1")
-        status, screen = self.wizard(*path[:8], (MUSE_OPEN, "n\r"))
+        status, screen = self.wizard(*path[:9], (MUSE_OPEN, "n\r"))
         self.assertEqual(status, 78, screen)
         self.assertFalse(self.choice.exists())
         self.assertNotIn("not a terminal", "\n".join(self.called()))
         # The existing sign-in survives every stop.
         (self.home / "muse-login").touch()
-        status, screen = self.wizard(*path[:7], (KEEP, "\r"))
+        status, screen = self.wizard(*path[:8], (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
         self.assertTrue((self.home / "muse-login").exists())
 
@@ -1143,6 +1188,105 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(status, 78, screen)
         self.assertEqual(len(self.prompts), 3)
         self.assertEqual(self.command("check"), 78)
+
+
+# Drafts for the operator's approval (issue #1782), not approved yet: the
+# Grok and Muse screens from the terms to the hint, with one final newline,
+# the setting's question, the trust screen for FOLDER, and the guide's help
+# from "### Grok" to the line before the next "## " heading. The approval
+# names these files and hashes, and the owner's acceptance test is bound to
+# the same hashes. Any change to the bytes needs both again.
+DRAFTS = {
+    "en-grok.txt":
+        "03eb7dc211c7c748ecf528db19b9c5d615724f8177284fa7b54ed6ac8adb3448",
+    "en-muse.txt":
+        "9391577cbc3c7096444ba22c080b9cbbc8c45420d389fc3a3919014a7df399de",
+    "en-muse-setting.txt":
+        "659da7cb292c2daa307cd006e38e06216414553e5ad2b93905ba076062fa745e",
+    "en-muse-trust.txt":
+        "704ac2268c2a12900a1480070f16921f0b3a0f0f811e1d8f001c99817504d9c4",
+    "ja-grok.txt":
+        "e04ad2d7404959a6812135c224298d17879fd98760d3ff3717c550c99c7ef93d",
+    "ja-muse.txt":
+        "74c8d1a27fc04563a9225b6217dad9eb22c88165230e793a53f00ec529bee34e",
+    "ja-muse-setting.txt":
+        "bde001d62f2ce53974763da3d6f5acbe4d49ffeefbc95de59ca9fadee9ffe962",
+    "ja-muse-trust.txt":
+        "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
+    "en-help.txt":
+        "0f1d8115054b64667ef9a6e71df434217ff2a7e86a6bdc0e490469df2b5164e7",
+}
+GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
+
+
+class DraftTest(unittest.TestCase):
+    """A copy of the runner offers Grok and Muse with their draft texts."""
+
+    command = WizardTest.command
+    wizard = WizardTest.wizard
+
+    def setUp(self):
+        WizardTest.setUp(self)
+        self.env["KAOIRO_TRIAL_HOST_FOLDER"] = FOLDER
+        bin = self.root / "bin"
+        shutil.copytree(RUNNER, bin)
+        self.entry = bin / "standalone-runner"
+        engines = bin / "engines.mjs"
+        text = engines.read_text()
+        for old in ('consent: "grok", unavailable }',
+                    f'judge: "{JUDGE}", unavailable }}'):
+            self.assertEqual(text.count(old), 1)
+            text = text.replace(old, old.replace(", unavailable", ""))
+        engines.write_text(text)
+
+    def region(self, screen, previous, index):
+        """The output after the echo of one answer to the end of the next
+        question's hint, as consent_regions cuts it."""
+        start = screen.index("\n", self.prompts[previous]) + 1
+        region = screen[start:self.prompts[index]]
+        if region.startswith("\n"):
+            region = region[1:]
+        self.assertFalse(region.startswith("\n"), repr(region))
+        self.assertTrue(region.endswith("] ") and
+                        not region.endswith("]  "), repr(region))
+        return region[:-1] + "\n"
+
+    def test_grok_and_muse_screens_match_the_draft_bytes(self):
+        for name, digest in DRAFTS.items():
+            data = (CONSENTS / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                ask = lambda key, *args: message(language, key, *args)
+                accept = ask("consentQuestion")
+                steps = [
+                    (accept, "y\r"), (accept, "y\r"),
+                    (ask("useEngine", "Claude Code"), "n\r"),
+                    (ask("useEngine", "Codex"), "n\r"),
+                    (ask("useEngine", "Grok"), "y\r"),
+                    (ask("grokQuestion"), "n\r"),
+                    (ask("useEngine", "Muse"), "y\r"),
+                    (ask("museQuestion"), "y\r"),
+                    (ask("museJudgeQuestion"), "y\r"),
+                    (ask("trustQuestion", "Muse"), "n\r")]
+                status, screen = self.wizard(
+                    *steps, env={**self.env, "KAOIRO_LANG": language})
+                self.assertEqual(status, 78, screen)
+                for name, previous, index in (
+                        ("grok", 4, 5), ("muse", 6, 7),
+                        ("muse-setting", 7, 8), ("muse-trust", 8, 9)):
+                    expected = (CONSENTS / f"{language}-{name}.txt") \
+                        .read_text()
+                    self.assertEqual(self.region(screen, previous, index),
+                                     expected, name)
+                self.assertEqual(self.command("check"), 78)
+
+    def test_the_guide_matches_the_draft_help(self):
+        guide = GUIDE.read_text()
+        start = guide.index("\n### Grok\n") + 1
+        end = guide.index("\n\n## ", start) + 1
+        self.assertEqual(guide[start:end],
+                         (CONSENTS / "en-help.txt").read_text())
 
 
 if __name__ == "__main__":

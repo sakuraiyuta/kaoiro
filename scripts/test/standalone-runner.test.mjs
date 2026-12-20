@@ -34,6 +34,7 @@ function fixture(t) {
   const calls = join(root, "calls");
   writeFileSync(install, `#!/bin/sh
 test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE$KAOIRO_STANDALONE" || exit 2
+test -z "\${MUSE_DISABLE_APPROVAL_JUDGE+set}" || exit 2
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
@@ -41,6 +42,7 @@ exit "\${RESULT:-0}"
   writeFileSync(join(deploy, "kaoiro-runner-launch.sh"), `#!/bin/sh
 echo "launch standalone=$KAOIRO_STANDALONE" >> "$KAOIRO_TRIAL_ROOT/calls"
 echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
+  "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
   "folder=\${KAOIRO_TRIAL_HOST_FOLDER-unset}" > "$KAOIRO_TRIAL_ROOT/launch-env"
 `, { mode: 0o755 });
 
@@ -634,6 +636,8 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
 
 // The launcher passes the shared folder's host path unchanged.
 const folder = "/host/shared folder";
+// The wizard passes this line after the user chose Muse's setting.
+const judge = "muse-approval-judge-disabled-v1";
 
 const acquired = ["antigravity", "grok", "muse"];
 
@@ -674,7 +678,7 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   const { run, step, calls } = offer(t, fx);
   fx.run(["provision"], pair);
   step("select", ...acquired);
-  step("manual", "muse");
+  step("manual", "muse", judge);
   const install = "install --install-dir " + fx.root + "\n";
   run(["engines"]);
   run(["run"], 0, mount);
@@ -722,6 +726,10 @@ test("setup records trust only for a selected engine and a usable path",
       [["claude-code"], {}],
       [["grok"], {}],
       [["muse", "muse"], {}],
+      [["MUSE_DISABLE_APPROVAL_JUDGE=1"], {}],
+      [[judge + "=1"], {}],
+      [[judge, judge], {}],
+      [["muse", judge, "muse-approval-judge-disabled-v2"], {}],
     ]) {
       const result = state(["manual", ...args], extra);
       assert.equal(result.status, 78, JSON.stringify([args, extra]));
@@ -733,10 +741,18 @@ test("setup records trust only for a selected engine and a usable path",
     assert.equal(read(choice), "manual\nmuse\n");
     step("manual", "muse");
     assert.equal(read(choice), `manual\nmuse\nmuse-trust=${folder}\n`);
+    step("manual", "muse", judge);
+    assert.equal(read(choice),
+      `manual\nmuse\nmuse-trust=${folder}\n${judge}\n`);
     assert.equal(mode(choice), 0o600);
-    // Trust cannot outlive the engine's selection.
+    // The setting is the user's own choice and needs no folder.
+    assert.equal(state(["manual", judge],
+      { KAOIRO_TRIAL_HOST_FOLDER: undefined }).status, 0);
+    assert.equal(read(choice), `manual\nmuse\n${judge}\n`);
+    // Neither can outlive the engine's selection.
     step("select", "claude-code");
     assert.equal(state(["manual", "muse"]).status, 78);
+    assert.equal(state(["manual", judge]).status, 78);
   });
 
 test("only a record for this exact folder turns on Muse's trust", linux,
@@ -757,9 +773,10 @@ test("only a record for this exact folder turns on Muse's trust", linux,
     };
     fx.run(["provision"], pair);
     step("select", "claude-code", "muse");
-    step("manual", "muse");
+    step("manual", "muse", judge);
     // Only this start receives the flag, and agents never see the path.
-    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "off" }, "trust=on folder=unset\n");
+    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "off" },
+      "trust=on judge=1 folder=unset\n");
     // A different string is a different folder. Nothing is normalized.
     for (const other of [
       folder + "/", "/host/Shared folder", "/host/./shared folder",
@@ -786,17 +803,18 @@ test("only a record for this exact folder turns on Muse's trust", linux,
     // flag is removed, also for a CLI session.
     writeFileSync(choice, `manual\nmuse\nmuse-trust=${folder}\n`);
     step("select", "claude-code");
-    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "on" },
-      "trust=unset folder=unset\n");
+    started({ KAOIRO_MUSE_TRUST_WORKSPACE: "on",
+      MUSE_DISABLE_APPROVAL_JUDGE: "1" }, "trust=unset judge=unset folder=unset\n");
     step("select", "claude-code", "muse");
     const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
       ["payload", "bin", "muse"]);
     writeFileSync(binary, `#!/bin/sh
 echo "cli trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
-  >> "$KAOIRO_TRIAL_ROOT/calls"
+  "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" >> "$KAOIRO_TRIAL_ROOT/calls"
 `);
-    run(["cli", "muse", "usage"], 0, { KAOIRO_MUSE_TRUST_WORKSPACE: "on" });
-    assert.match(calls(), /^cli trust=unset$/m);
+    run(["cli", "muse", "usage"], 0,
+      { KAOIRO_MUSE_TRUST_WORKSPACE: "on", MUSE_DISABLE_APPROVAL_JUDGE: "1" });
+    assert.match(calls(), /^cli trust=unset judge=unset$/m);
   });
 
 test("a trust that Muse saved itself changes no start", linux, t => {
@@ -822,7 +840,7 @@ printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
   const before = stamp();
   assert.match(before[0], /"\/dev\/shm":\{"decision":"trusted"\}/);
   step("select", "claude-code", "muse");
-  step("manual", "muse");
+  step("manual", "muse", judge);
   // Another shared folder still stops the start.
   assert.match(run(["run"], 78, { ...mount, KAOIRO_TRIAL_HOST_FOLDER: "/x" }),
     /not the one trusted in setup/);
@@ -831,12 +849,76 @@ printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
   step("select", "claude-code");
   step("manual");
   run(["run"], 0, mount);
-  assert.equal(read(launch), "trust=unset folder=unset\n");
+  assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
   assert.deepEqual(JSON.parse(read(join(fx.home, "runner.effective.json")))
     .capabilities, ["claude-code"]);
   // kaoiro neither reads nor changes it.
   assert.deepEqual(stamp(), before);
 });
+
+test("only a checked start of a chosen Muse sets its approval setting",
+  linux, async t => {
+    // The start reads `trusted` for both variables. That stays right only
+    // while Muse is the one engine that asks for trust.
+    const { engines } = await import(new URL(
+      "../../standalone/runner/engines.mjs", import.meta.url));
+    for (const key of ["trust", "judge"]) {
+      assert.deepEqual(engines.filter(e => e[key]).map(e => e.id), ["muse"]);
+    }
+    const fx = fixture(t);
+    const { run, step, calls } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    const launch = join(fx.root, "launch-env");
+    const trusted = `manual\nmuse\nmuse-trust=${folder}\n`;
+    const inherit = { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: "1" };
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "muse");
+    step("manual", "muse", judge);
+    // Exactly 1, whatever the start inherited.
+    for (const value of [undefined, "1", "0", "yes", ""]) {
+      run(["run"], 0, { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: value });
+      assert.equal(read(launch), "trust=on judge=1 folder=unset\n",
+        String(value));
+      unlinkSync(launch);
+    }
+    // Without the exact line nothing starts. An older record has none.
+    for (const record of [
+      trusted, trusted + judge + " \n", trusted + " " + judge + "\n",
+      trusted + judge + "\r\n", trusted + judge + "=1\n",
+      trusted + "muse-approval-judge-disabled-v0\n",
+      trusted + "muse-approval-judge-disabled-v2\n",
+      trusted + "Muse-approval-judge-disabled-v1\n",
+      trusted + "MUSE_DISABLE_APPROVAL_JUDGE=1\n",
+    ]) {
+      writeFileSync(choice, record);
+      assert.match(run(["run"], 78, inherit),
+        /lack the approval setting you chose/, JSON.stringify(record));
+      assert.ok(!existsSync(launch));
+      assert.equal(run(["check"], 78), run(["run"], 78, inherit));
+    }
+    // A different folder stops the start before anything is set.
+    writeFileSync(choice, trusted + judge + "\n");
+    assert.match(run(["run"], 78, { ...inherit, KAOIRO_TRIAL_HOST_FOLDER: "/x" }),
+      /not the one trusted in setup/);
+    assert.ok(!existsSync(launch));
+    // Without Muse, a complete record and an inherited value set nothing.
+    step("select", "claude-code");
+    run(["run"], 0, inherit);
+    assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
+    // Other commands never pass an inherited value on: the fake install
+    // step refuses it, and the CLI reports what it received.
+    step("select", "claude-code", "muse");
+    run(["engines"], 0, inherit);
+    run(["acquire"], 0, inherit);
+    const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
+      ["payload", "bin", "muse"]);
+    writeFileSync(binary, `#!/bin/sh
+echo "cli judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
+  >> "$KAOIRO_TRIAL_ROOT/calls"
+`);
+    run(["cli", "muse", "usage"], 0, inherit);
+    assert.match(calls(), /^cli judge=unset$/m);
+  });
 
 const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
 const enSource = new URL("../../standalone/runner/messages/en.mjs",
