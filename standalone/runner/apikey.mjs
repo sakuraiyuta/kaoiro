@@ -28,13 +28,11 @@ export function inspect(path) {
   return owned(stat) ? "file" : "unsafe";
 }
 
-// Whether the bytes are a key that setup accepts. Checked before saving.
+// Whether one entered line is a key that setup accepts. The line has no CR
+// or LF, which end it.
 export function acceptable(bytes) {
-  if (bytes.length < 1 || bytes.length > maxBytes) return false;
-  if (bytes.some(byte => byte === 0 || byte === 0x0a || byte === 0x0d)) {
-    return false;
-  }
-  return bytes.toString("utf8").trim() !== "";
+  return bytes.length >= 1 && bytes.length <= maxBytes &&
+    !bytes.includes(0) && bytes.toString("utf8").trim() !== "";
 }
 
 // Whether the saved file is one the wrapper reads as a key. It opens the
@@ -107,7 +105,8 @@ export function readHidden(input = process.stdin) {
   return new Promise(resolve => {
     const bytes = Buffer.alloc(maxBytes + 1);
     let size = 0;
-    let rejected = false;
+    // Bytes past the limit are counted, so that Backspace removes them first.
+    let dropped = 0;
     const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
     const onSignal = signal => {
       cleanup();
@@ -138,24 +137,24 @@ export function readHidden(input = process.stdin) {
         if (byte === 0x0d || byte === 0x0a) {
           // A second line in the same input, such as a pasted CR or LF.
           const rest = data.subarray(index + 1);
-          if (rejected || size > maxBytes || rest.length) {
-            return finish({ status: "invalid" });
-          }
+          if (rest.length) return finish({ status: "invalid" });
           const line = Buffer.from(bytes.subarray(0, size));
           bytes.fill(0);
           if (acceptable(line)) return finish({ status: "line", bytes: line });
           line.fill(0);
           return finish({ status: "invalid" });
         }
-        if (backspace.includes(byte)) {
+        if (backspace.includes(byte) && dropped) {
+          dropped -= 1;
+        } else if (backspace.includes(byte)) {
           // Drop the last character, with its UTF-8 continuation bytes.
           while (size > 0 && (bytes[size - 1] & 0xc0) === 0x80) size -= 1;
           if (size > 0) size -= 1;
-        } else if (byte === 0) {
-          rejected = true;
         } else if (size <= maxBytes) {
           bytes[size] = byte;
           size += 1;
+        } else {
+          dropped += 1;
         }
       }
     }
