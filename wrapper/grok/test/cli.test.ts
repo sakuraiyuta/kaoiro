@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import {PermissionSyncTimeoutError} from "@kaoiro/wrapper-core";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,44 @@ describe("runGrokCli composition", () => {
       const spawned = readFileSync(eventsPath, "utf8").trim().split("\n")
         .map(line => JSON.parse(line)).filter(row => row.event === "spawn");
       expect(spawned.map(row => row.claudeCompat)).toEqual([compat]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it("starts the configured engine_executable for policy and process, never PATH", async () => {
+    const root = mkdtempSync(join(tmpdir(), "grok-executable-"));
+    const marker = join(root, "path-grok");
+    writeFileSync(join(root, "grok"), `#!/bin/sh\ntouch "${marker}"\nexit 1\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${root}:${process.env.PATH ?? ""}`);
+    const executable = fileURLToPath(new URL("./fixtures/grok.mjs", import.meta.url));
+    const seen: Array<string | undefined> = [];
+    try {
+      for (const fields of [{ engine_executable: executable }, {}]) {
+        let probe!: Promise<void>;
+        await runGrokCli({
+          parseCliArgs: () => ({ configPath: "fixture" }),
+          loadConfig: () => ({ ...config, ...fields }),
+          loadWrapperBuildInfo: () => buildInfo,
+          createHost: (options) => {
+            seen.push(options.executable);
+            return new GrokHost(options);
+          },
+          createServerLink: (_url, _id, callbacks) => recordingLink(callbacks, [], [], []),
+          onHostCreated: (host) => {
+            probe = fields.engine_executable === undefined
+              ? Promise.resolve().then(() => host.close())
+              : vi.waitFor(() => expect(host.state).toBe("waiting_input"), { timeout: 5000 })
+                .finally(() => host.close());
+            void probe.catch(() => {});
+          },
+        });
+        await probe;
+        // The configured CLI reached a session, so PATH was not used.
+        if (fields.engine_executable !== undefined) expect(existsSync(marker)).toBe(false);
+      }
+      // Without the field the host keeps its own `grok` default.
+      expect(seen).toEqual([executable, undefined]);
     } finally {
       vi.unstubAllEnvs();
       rmSync(root, { recursive: true, force: true });

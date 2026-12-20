@@ -197,6 +197,12 @@ if (command === "provision") {
   clearChoice();
 } else if (command === "select") {
   selectEngines(args);
+} else if (command === "acquired") {
+  // Only setup acquires these. The runner just finds their directory.
+  const { usable } = readSelection();
+  for (const { id, acquire } of engines) {
+    if (acquire && usable.includes(id)) process.stdout.write(id + "\n");
+  }
 } else if (command === "manual") {
   const { usable } = readSelection();
   requireUsable(usable);

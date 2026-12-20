@@ -125,6 +125,50 @@ process.exit(0);`);
   }
 });
 
+it("the standalone trial passes the placed Grok and Muse, and starts nothing without one", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "kaoiro-acquired-spawn-"));
+  const saved = { NODE_OPTIONS: process.env.NODE_OPTIONS,
+    KAOIRO_ENGINE_STORE_DIR: process.env.KAOIRO_ENGINE_STORE_DIR,
+    KAOIRO_STANDALONE: process.env.KAOIRO_STANDALONE,
+    KAOIRO_LAUNCH_CAPTURE: process.env.KAOIRO_LAUNCH_CAPTURE };
+  const capture = join(scratch, "capture.cjs");
+  writeFileSync(capture, `const fs = require('node:fs');
+const path = require('node:path');
+const file = process.argv.at(-1);
+fs.writeFileSync(path.join(process.env.KAOIRO_LAUNCH_CAPTURE, path.basename(file) + '.result'),
+  fs.readFileSync(file));
+process.exit(0);`);
+  try {
+    process.env.NODE_OPTIONS = `--require=${capture}`;
+    process.env.KAOIRO_LAUNCH_CAPTURE = scratch;
+    process.env.KAOIRO_STANDALONE = "true";
+    const store = join(scratch, "engines");
+    process.env.KAOIRO_ENGINE_STORE_DIR = store;
+    const launch = makeLauncher(ENTRY);
+    const run = async (engine: string) => new Promise<void>((resolve, reject) => {
+      launch(engine, { agent_id: engine } as never, scratch, undefined, undefined, engine)
+        .on("exit", resolve);
+      setTimeout(() => reject(new Error("wrapper did not exit")), 10_000).unref();
+    });
+    // A refused launch takes no launch file number.
+    for (const [index, engine] of ["grok", "muse"].entries()) {
+      expect(() => launch(engine, { agent_id: engine } as never, scratch,
+        undefined, undefined, engine)).toThrow(/not downloaded/);
+      const placed = join(store, `${engine}-1-linux-${process.arch}`);
+      mkdirSync(placed, { recursive: true });
+      await run(engine);
+      const launched = JSON.parse(readFileSync(join(scratch, `${engine}-${index}.json.result`), "utf8"));
+      expect(launched.engine_executable).toBe(join(placed, "payload", "bin", engine));
+    }
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
 it("the launcher starts `wrapper <engine> run <launch file>` and keeps the prompt and the resume target in the file", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "kaoiro-launch-argv-"));
   const previous = { NODE_OPTIONS: process.env.NODE_OPTIONS, KAOIRO_LAUNCH_CAPTURE: process.env.KAOIRO_LAUNCH_CAPTURE };

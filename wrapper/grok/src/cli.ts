@@ -452,6 +452,8 @@ export async function runGrokCli(
         waitForPermissionSync: () => link?.waitForPermissionSync?.() ?? Promise.resolve(),
         onPermissionLifecycle: (event: WrapperPermissionLifecycleMessage) => link?.reportPermissionLifecycle(event),
         cwd,
+        // The standalone trial's placed CLI. Without it the host runs `grok`.
+        ...(config.engine_executable ? { executable: config.engine_executable } : {}),
         intake,
         personaPrompt: rules,
         ...(resumeSessionId ? { resumeSessionId } : {}),

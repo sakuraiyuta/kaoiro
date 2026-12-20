@@ -58,6 +58,8 @@ import {
 import { configStamp, notifyConfigSaves } from "./config-watcher.js";
 import { extraModelsOptions } from "./extra-models-options.js";
 import { makeLauncher } from "./spawn.js";
+import { acquiredEngineExecutable } from "./engines.js";
+import { isStandaloneTrial } from "@kaoiro/agent-common";
 import type { AntigravityMaxConfig } from "./permission_ceiling.js";
 import {
   RUNNER_SHUTDOWN_MS, Supervisor, type SupervisorOptions,
@@ -193,6 +195,17 @@ export async function runRunnerCli(
   }
 }
 
+/** The standalone trial starts only what its setup placed, never PATH. A
+ *  missing or ambiguous directory is reported, and nothing else is tried. */
+function acquiredExecutable(engine: "antigravity" | "grok" | "muse"): string | undefined {
+  try {
+    return acquiredEngineExecutable(engine);
+  } catch (error) {
+    process.stderr.write(`runner: ${engine}: ${(error as Error).message}\n`);
+    return undefined;
+  }
+}
+
 async function startRunner(
   dependencies: RunnerCliDependencies, argv: string[], signal: AbortSignal,
 ): Promise<RunnerCliRuntime | undefined> {
@@ -267,10 +280,17 @@ async function startRunner(
 
   // Antigravity publishes the catalog and CLI version observed at startup.
   signal.throwIfAborted();
+  const standalone = isStandaloneTrial();
+  const capabilities = effectiveCapabilities(config);
+  const resolveAntigravity = (): AgyExecutableResolution => {
+    if (!standalone) return resolveExecutable(config.antigravity?.cli_path);
+    const path = acquiredExecutable("antigravity");
+    return path === undefined
+      ? { ok: false, reason: "executable_missing" }
+      : resolveExecutable(path);
+  };
   const antigravityExecutable: AgyExecutableResolution | undefined =
-    isAntigravityEnabled(config)
-      ? resolveExecutable(config.antigravity?.cli_path)
-      : undefined;
+    isAntigravityEnabled(config) ? resolveAntigravity() : undefined;
   const antigravityProbeTimeoutMs: number | undefined =
     config.antigravity?.probe_timeout_ms ?? DEFAULT_AGY_PROBE_TIMEOUT_MS;
   const antigravityCatalog: EngineModelInfo[] | undefined =
@@ -354,7 +374,15 @@ async function startRunner(
   const claudeCatalog = new ClaudeCatalogCache();
   // issue #1560: the same cache shape for the Codex model/list catalog.
   const codexCatalog = new ClaudeCatalogCache();
-  const grokCatalog = new GrokCatalog(probeGrokCatalog, dependencies.grokCatalogProbe ?? {});
+  // The catalog probes start the same executables as the spawns.
+  const probed = (engine: "grok" | "muse") =>
+    standalone && capabilities.includes(engine) ? acquiredExecutable(engine) : undefined;
+  const grokExecutable = probed("grok");
+  const museExecutable = probed("muse");
+  const grokCatalog = new GrokCatalog(probeGrokCatalog, {
+    ...dependencies.grokCatalogProbe,
+    ...(grokExecutable === undefined ? {} : { executable: grokExecutable }),
+  });
   let closing: Promise<void> | undefined;
   const handleRefreshEngineCatalog = makeRefreshEngineCatalogHandler({
     getHostId: () => config.host_id,
@@ -469,15 +497,15 @@ async function startRunner(
     link.updateRegister(next);
     appliedRegister = next;
   };
-  const capabilities = effectiveCapabilities(config);
-  if (capabilities.includes("grok")) {
+  if (capabilities.includes("grok") && (!standalone || grokExecutable !== undefined)) {
     void grokCatalog.refresh().then((changed) => {
       if (changed && closing === undefined) publishCatalogs();
     });
   }
-  if (capabilities.includes("muse")) {
+  if (capabilities.includes("muse") && (!standalone || museExecutable !== undefined)) {
     void probeMuseCatalog({
       cwd: process.cwd(), ...dependencies.museCatalogProbe,
+      ...(museExecutable === undefined ? {} : { executable: museExecutable }),
       signal: museProbe.signal,
     }).then((models) => {
       if (!models || closing !== undefined) return;

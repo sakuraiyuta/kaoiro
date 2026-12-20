@@ -4,8 +4,8 @@
 // imports its module when it runs, so one engine never loads another.
 
 import type { EngineKind } from "@kaoiro/protocol";
-import { ENGINE_ARTIFACTS } from "@kaoiro/agent-common";
-import { existsSync } from "node:fs";
+import { ENGINE_ARTIFACTS, isStandaloneTrial } from "@kaoiro/agent-common";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /** Receives the arguments that follow the verb. */
@@ -104,7 +104,43 @@ export function engineBinaryPath(
 
 declare const __KAOIRO_BUNDLED__: true | undefined;
 
+/** The engines that the standalone trial's setup places with acquire.mjs. */
+const ACQUIRED: ReadonlySet<EngineKind> = new Set(["antigravity", "grok", "muse"]);
+
+/** The one `<engine>-*-linux-<arch>` directory that setup placed for this
+ *  architecture, named as acquire.mjs names it after `process.arch`. Starting
+ *  never verifies the bytes, and never falls back to PATH. */
+export function acquiredEngineExecutable(
+  engine: EngineKind,
+  store = process.env.KAOIRO_ENGINE_STORE_DIR,
+  arch: string = process.arch,
+): string {
+  if (!store) throw new Error(`The ${engine} engine store is not set`);
+  const prefix = `${engine}-`;
+  const suffix = `-linux-${arch}`;
+  let names: string[];
+  try {
+    names = readdirSync(store);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    names = [];
+  }
+  const found = names.filter((name) => name.startsWith(prefix) &&
+    name.endsWith(suffix) && name.length >= prefix.length + suffix.length);
+  if (found.length === 0) {
+    throw new Error(`${engine} is not downloaded; select it in setup`);
+  }
+  if (found.length > 1) {
+    throw new Error(`Several ${engine} directories for ${arch}; ` +
+      "replace the engine cache");
+  }
+  return join(store, found[0]!, "payload", "bin", engine);
+}
+
 export function storedEngineExecutable(engine: EngineKind): string | undefined {
+  if (isStandaloneTrial() && ACQUIRED.has(engine)) {
+    return acquiredEngineExecutable(engine);
+  }
   const store = process.env.KAOIRO_ENGINE_STORE_DIR;
   if (store) {
     const artifact = engineArtifact(engine);

@@ -191,10 +191,18 @@ After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
 selects the trial's fixed form of Codex
 ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)).
 
-Before acquisition, `engines`, `cli` and `run` replace `runner.effective.json`
-in the same private directory. Both deploy scripts use that file. With Codex
-selected, it declares `codex.auth_mode` as `chatgpt` unless your
-configuration sets another value. Edit only the requested configuration.
+The wizard downloads with `acquire`. It runs the same installation as
+`engines`, then fetches and verifies each selected Grok, Muse or Antigravity
+build, and stops at the first failure with the engine and the recovery. This
+version does not offer those three yet. `engines`, `cli` and `run` never
+fetch or verify them; they start only the one directory that setup placed
+for the container's architecture and never look on `PATH`
+([standalone runner image](../../../standalone/runner/README.md)).
+
+Before acquisition, `engines`, `acquire`, `cli` and `run` replace
+`runner.effective.json` in the same private directory. Both deploy scripts
+use that file. With Codex selected, it declares `codex.auth_mode` as
+`chatgpt` unless your configuration sets another value. Edit only the requested configuration.
 Restart the runner for changes to take effect.
 
 ## Network and storage

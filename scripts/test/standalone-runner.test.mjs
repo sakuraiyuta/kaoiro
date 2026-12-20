@@ -2,7 +2,7 @@ import "./fixtures/test-isolation.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync,
+  chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync,
   mkdtempSync, readFileSync, readdirSync,
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
@@ -278,7 +278,7 @@ test("a CLI session never records consent to manual billing", linux, t => {
   assert.equal(step("manual")[0], 78);
   run(["provision"], pair);
   for (const args of [["manual"], ["manual", "claude-code"], ["begin"],
-    ["select", "claude-code"], ["cli"], ["cli", "muse"], ["check"]]) {
+    ["select", "claude-code"], ["cli"], ["cli", "unknown"], ["check"]]) {
     run(args, "", 78);
   }
   assert.ok(!existsSync(choice));
@@ -567,6 +567,133 @@ test("open the Codex CLI of the one downloaded package", linux, t => {
   assert.ok(read(calls).endsWith("cli\nlogin\n--device-auth\n"));
   cache(root, "codex-linux-x64@0.177.3", path);
   assert.match(run(codex, "", 78), /engine-cache/);
+});
+
+// The wizard does not offer Antigravity, Grok or Muse yet (issue #1772).
+// This copy of the runner offers them, so a test can select them through the
+// state step and then use the commands that setup and start would run.
+function offer(t, fx) {
+  const bin = join(fx.root, "bin");
+  cpSync(dirname(entry), bin, { recursive: true });
+  const list = join(bin, "engines.mjs");
+  let count = 0;
+  writeFileSync(list, read(list).replace(
+    /\{ id: "(\w+)", name: "(\w+)", acquire: true, unavailable \}/g,
+    (_, id, name) => {
+      count += 1;
+      return `{ id: "${id}", name: "${name}", acquire: true, record: "${id}" }`;
+    }));
+  assert.equal(count, 3);
+  // Acquisition itself is tested in standalone-acquire.test.mjs.
+  writeFileSync(join(bin, "acquire.mjs"), `import { appendFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/calls",
+  ["acquire", ...args].join(" ") + "\\n");
+if (args[4] === process.env.FAIL_ENGINE) {
+  console.error("acquire: Fetch failed: 503");
+  process.exit(1);
+}
+`);
+  // A CLI of each name on PATH must never start.
+  const path = join(fx.root, "path");
+  mkdirSync(path);
+  for (const name of ["agy", "antigravity", "grok", "muse"]) {
+    writeFileSync(join(path, name), `#!/bin/sh
+echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
+`, { mode: 0o755 });
+  }
+  function run(args, status = 0, extra = {}) {
+    const result = spawnSync(join(bin, "standalone-runner"), args, {
+      encoding: "utf8",
+      env: {
+        ...process.env, TMPDIR: fx.root, KAOIRO_TRIAL_STATE: fx.root,
+        KAOIRO_TRIAL_ROOT: fx.root, PATH: path + ":" + process.env.PATH,
+        ...extra,
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, status, result.stderr);
+    return result.stderr;
+  }
+  function step(...args) {
+    const result = spawnSync(process.execPath, [join(bin, "state.mjs"), ...args],
+      { encoding: "utf8", env: { ...process.env, HOME: fx.home } });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const calls = () => existsSync(fx.calls) ? read(fx.calls) : "";
+  return { bin, run, step, calls };
+}
+
+const acquired = ["antigravity", "grok", "muse"];
+
+test("setup acquires nothing while the three engines are not offered", t => {
+  const { run, root, calls } = fixture(t);
+  run(["provision"], pair);
+  run(["acquire"]);
+  assert.equal(read(calls), "install --install-dir " + root + "\n");
+});
+
+test("setup acquires each selected engine in turn and stops at a failure",
+  t => {
+    const fx = fixture(t);
+    const { run, step, calls } = offer(t, fx);
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "grok");
+    run(["acquire"]);
+    const install = "install --install-dir " + fx.root + "\n";
+    const get = engine => `acquire install --root ${fx.root} --engine ${engine}\n`;
+    assert.equal(calls(), install + get("grok"));
+    unlinkSync(fx.calls);
+    step("select", ...acquired);
+    run(["acquire"]);
+    assert.equal(calls(), install + acquired.map(get).join(""));
+    unlinkSync(fx.calls);
+    const err = run(["acquire"], 1, { FAIL_ENGINE: "grok" });
+    assert.match(err, /acquire: Fetch failed: 503/);
+    assert.match(err, /grok was not downloaded\. Fix the cause and retry, or deselect grok in setup\./);
+    assert.equal(calls(), install + get("antigravity") + get("grok"));
+    unlinkSync(fx.calls);
+    // A failed regular installation stops before any acquisition.
+    run(["acquire"], 1, { RESULT: "1" });
+    assert.equal(calls(), install);
+  });
+
+test("start never acquires and opens only the placed CLI", linux, t => {
+  const fx = fixture(t);
+  const { run, step, calls } = offer(t, fx);
+  fx.run(["provision"], pair);
+  step("select", ...acquired);
+  step("manual");
+  const install = "install --install-dir " + fx.root + "\n";
+  run(["engines"]);
+  run(["run"], 0, mount);
+  assert.equal(calls(), install + install + launched);
+  unlinkSync(fx.calls);
+  const store = join(fx.root, "engines");
+  for (const engine of acquired) {
+    const args = ["cli", engine, "login", "two words"];
+    assert.match(run(args, 78), new RegExp(engine + " is not downloaded"));
+    // uname -m names the architecture differently from acquire.mjs.
+    const other = process.arch === "x64" ? "x86_64" : "aarch64";
+    mkdirSync(join(store, `${engine}-1-linux-${other}`), { recursive: true });
+    assert.match(run(args, 78), /not downloaded/);
+    const { binary } = cache(fx.root, `${engine}-1-linux-${process.arch}`,
+      ["payload", "bin", engine]);
+    unlinkSync(fx.calls);
+    assert.match(run(args, 5, { CLI_RESULT: "5" }), /terminal-only/);
+    assert.equal(calls(), install + "cli\nlogin\ntwo words\n");
+    unlinkSync(fx.calls);
+    // A replaced file still starts. Starting does not verify the bytes.
+    writeFileSync(binary, read(binary) + "# replaced\n");
+    run(args);
+    unlinkSync(fx.calls);
+    cache(fx.root, `${engine}-2-linux-${process.arch}`,
+      ["payload", "bin", engine]);
+    assert.match(run(args, 78), /engine-cache/);
+    assert.equal(calls(), install);
+    unlinkSync(fx.calls);
+  }
+  assert.doesNotMatch(calls(), /acquire|path /);
 });
 
 const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);

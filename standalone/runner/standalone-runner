@@ -23,25 +23,37 @@ bad_cache() {
   die "stop the stack, replace only the engine-cache volume and retry setup"
 }
 
+# Take the one match of the pattern in $1 from the expansion that follows.
+# Count even broken entries so an old directory cannot win by default.
+pick() {
+  pattern=$1
+  shift
+  [ "$#" -eq 1 ] || bad_cache
+  [ "$1" != "$pattern" ] ||
+    die "$engine is not downloaded, select it in setup first"
+  cli_dir=$1
+}
+
 open_cli() {
   engine=$1
   shift
-  case "$engine" in
-    claude-code) package=claude-agent-sdk binary=claude ;;
-    codex)
-      package=codex
-      binary=vendor/$(uname -m)-unknown-linux-musl/bin/codex ;;
-  esac
-  # Acquisition for this same root just ensured the pinned name exists,
+  # Installation or setup for this same root ensured the pinned name exists,
   # unless the engine is not selected.
-  # Count even broken entries so an old directory cannot win by default.
-  cli_dir=
-  for dir in "$root/engines/$package"-*@*; do
-    [ -z "$cli_dir" ] || bad_cache
-    cli_dir=$dir
-  done
-  [ "$cli_dir" != "$root/engines/$package-*@*" ] ||
-    die "$engine is not downloaded, select it in setup first"
+  case "$engine" in
+    claude-code)
+      binary=claude
+      pick "$root/engines/claude-agent-sdk-*@*" \
+        "$root/engines/claude-agent-sdk"-*@* ;;
+    codex)
+      binary=vendor/$(uname -m)-unknown-linux-musl/bin/codex
+      pick "$root/engines/codex-*@*" "$root/engines/codex"-*@* ;;
+    *)
+      # acquire.mjs names the directory after Node's architecture.
+      arch=$(node -p process.arch)
+      binary=payload/bin/$engine
+      pick "$root/engines/$engine-*-linux-$arch" \
+        "$root/engines/$engine"-*-linux-"$arch" ;;
+  esac
   [ -d "$cli_dir" ] || bad_cache
   [ ! -L "$cli_dir" ] || bad_cache
   cli=$cli_dir/$binary
@@ -61,11 +73,11 @@ case "$1" in
   wizard) exec node "$bin/wizard.mjs" ;;
   cli)
     case "${2:-}" in
-      claude-code|codex) ;;
-      *) die "expected cli claude-code or cli codex" ;;
+      claude-code|codex|antigravity|grok|muse) ;;
+      *) die "expected cli and claude-code, codex, antigravity, grok or muse" ;;
     esac ;;
-  run|engines) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
-  *) die "expected provision, check, wizard, engines, cli or run" ;;
+  run|engines|acquire) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
+  *) die "expected provision, check, wizard, engines, acquire, cli or run" ;;
 esac
 
 node "$state" "$1"
@@ -85,6 +97,16 @@ if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
   exit 1
 fi
 case "$1" in
+  acquire)
+    # Only setup fetches and verifies these. One failure stops it.
+    selected=$(node "$state" acquired)
+    for engine in $selected; do
+      node "$bin/acquire.mjs" install --root "$root" --engine "$engine" || {
+        echo "standalone-runner: $engine was not downloaded. Fix the cause" \
+          "and retry, or deselect $engine in setup." >&2
+        exit 1
+      }
+    done ;;
   cli) shift; open_cli "$@" ;;
   run)
     # Without a completed setup nothing can start.

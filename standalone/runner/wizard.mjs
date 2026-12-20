@@ -119,7 +119,7 @@ update("select", ...chosen.map(engine => engine.id));
 const names = chosen.map(engine => engine.name).join(", ");
 
 say("\n" + t("downloading", names));
-while (run([0, 1], entry, "engines") !== 0) {
+while (run([0, 1], entry, "acquire") !== 0) {
   say("\n" + t("downloadFailed"));
   if (!await confirm(t("retry"), true)) {
     stop(t("stopped"));

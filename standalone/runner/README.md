@@ -33,6 +33,13 @@ collect its output, but the caller still receives it.
   settings. A conflicting identity requires recovery of the matching set.
 - `engines` installs the available engines you selected. Retry after a
   download failure.
+- `acquire` runs the same installation, then fetches and verifies each
+  selected Grok, Muse or Antigravity build with the acquisition entry point,
+  one at a time. The first failure stops it with exit code 1 and names the
+  engine: fix the cause and retry, or deselect it. The wizard downloads with
+  this command. Only it, never `engines`, `cli` or `run`, verifies those
+  builds. This version does not offer the three engines yet, so it installs
+  the same engines as `engines`.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
@@ -40,9 +47,10 @@ collect its output, but the caller still receives it.
   writes nothing.
 - `cli claude-code [arguments]` and `cli codex [arguments]` fetch the
   selected CLIs and run the named one in a temporary directory with the
-  persistent trial home. For example, pass `auth logout` to Claude Code or
-  `logout` to Codex to sign out. Never put credentials in the arguments. Use
-  only the one-off setup service. The CLI controls its own output and files.
+  persistent trial home. `cli grok`, `cli muse` and `cli antigravity` run the
+  build that `acquire` placed, as described below. For example, pass
+  `auth logout` to Claude Code or `logout` to Codex to sign out. Never put
+  credentials in the arguments. Use only the one-off setup service. The CLI controls its own output and files.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets
@@ -57,12 +65,23 @@ for its exit codes and recovery. The scripts here ship with the image, not
 with the runner bundle.
 
 The standalone image includes a separate acquisition entry point for pinned
-Grok, Muse and Antigravity builds; setup and runtime do not call it yet. It
-verifies the published checksum, release digest or manifest against the pins,
+Grok, Muse and Antigravity builds. Only `acquire` calls it. It verifies the
+published checksum, release digest or manifest against the pins,
 checks the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
-A mismatch refuses reuse and preserves the existing files. This does not decide
-whether a later runtime should refuse to start.
+A mismatch refuses reuse and preserves the existing files.
+
+To start one of these engines, the runner and `cli` look for exactly one
+`engines/<engine>-*-linux-<arch>` directory, where `<arch>` is Node's
+`process.arch` (`x64` or `arm64`), the name acquisition gives it. They start
+`payload/bin/<engine>` in it: Grok and Muse through `engine_executable`, and
+Antigravity through `antigravity_cli_path`, which the runner sets in the
+trial in place of any configured path. The runner's Grok and Muse model list
+probes use the same file. No directory, or several, fails with a message,
+and nothing is looked up on `PATH`. Starting never checks the size, hash or
+mode, so a file replaced after placement still starts, and rerunning
+`acquire` on it fails without deleting or running anything. Outside the trial
+the runner keeps its regular lookup.
 
 Each metadata request has 30 seconds and each binary download 30 minutes,
 from connecting to the end of the body, including redirects. The binary limit
@@ -96,9 +115,9 @@ passes `MUSE_NO_AUTO_UPDATE=1`. That launcher setting does not establish the
 direct binary's behavior. Muse's own update behavior has not been measured.
 
 For all three engines, the pin describes files checked at acquisition and
-reacquisition, not files used throughout a session. If later integration finds
-that an update changes checked files and failed reacquisition blocks startup,
-its recovery must be decided before wiring that integration.
+reacquisition, not files used throughout a session. Starting does not
+reacquire, so an update never blocks startup. Repeating setup after an update
+can fail reacquisition; then deselect the engine or replace the engine cache.
 
 Antigravity can update itself after placement. Its wrapper does not add
 `AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated
