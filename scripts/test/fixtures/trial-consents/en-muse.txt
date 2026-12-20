@@ -1,8 +1,8 @@
 Muse needs your choice of its approval setting
 
-Muse 1.5.0-R11039.1 may read inside and outside the shared folder, search
-outside it, and create or edit files inside it without asking. Choose
-whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
+Without asking, Muse 1.5.0-R11039.1 may read inside and outside the
+shared folder, search outside it, and create or edit files inside it.
+Choose whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
 automatic approval judge. If you decline, Muse is removed from your
 selection. Trust for the shared folder is a separate choice.
 
@@ -13,8 +13,8 @@ are willing to send, and choose before you send anything.
 
 If you open Muse yourself in the container and trust /workspace, Muse
 remembers it even after the shared folder changes. kaoiro does not read
-or change that record. It can affect Muse started by you or by an agent's
-child process.
+or change that record. That record can affect Muse started by you or by
+an agent's child process.
 
 In our tests with MUSE_DISABLE_APPROVAL_JUDGE=1, bash and web_fetch asked
 first, and refusing stopped their effects. We did not test what they do
@@ -36,7 +36,7 @@ MUSE_DISABLE_APPROVAL_JUDGE=1. Inside and outside mean the shared folder.
     search outside; write_file and edit_file inside.
   Ran without asking, then failed: web_search, on the fake server's
     answer.
-  Asked first, and refusing had no effect: bash with touch, cat, echo and
+  Asked first; no effect when refused: bash with touch, cat, echo and
     node; web_fetch. Refusing stopped the change or the connection.
   Refused by Muse itself: write_file outside the shared folder.
   Not tested: the path through kaoiro, real models, MCP, edit_file

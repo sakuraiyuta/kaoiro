@@ -8,8 +8,8 @@ now or later. If you choose another folder, setup asks again.
 
 If you open Muse yourself in the container and trust /workspace,
 Muse remembers it even after the shared folder changes. kaoiro does
-not read or change that record. It can affect Muse started by you or
-by an agent's child process.
+not read or change that record. That record can affect Muse started
+by you or by an agent's child process.
 
 If you decline, kaoiro does not use Muse.
 

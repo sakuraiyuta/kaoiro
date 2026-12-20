@@ -23,7 +23,7 @@ and outside mean the shared folder.
     sent a request to the model endpoint.
   Ran without asking, then failed: Execute with JavaScript, blocked by
     the tool's limits.
-  Asked first, and refusing had no effect: Write inside and outside;
+  Asked first; no effect when refused: Write inside and outside;
     StrReplace and Delete inside; shell echo with a redirect and rm
     inside; network use by node and git; writes to settings.json.
   Refused by Grok itself: none seen with "ask" in these tests.

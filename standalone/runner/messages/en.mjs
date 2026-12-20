@@ -106,7 +106,7 @@ and outside mean the shared folder.
     sent a request to the model endpoint.
   Ran without asking, then failed: Execute with JavaScript, blocked by
     the tool's limits.
-  Asked first, and refusing had no effect: Write inside and outside;
+  Asked first; no effect when refused: Write inside and outside;
     StrReplace and Delete inside; shell echo with a redirect and rm
     inside; network use by node and git; writes to settings.json.
   Refused by Grok itself: none seen with "ask" in these tests.
@@ -122,9 +122,9 @@ The guide lists the same results.`,
   grokQuestion: "Use Grok on these terms?",
   museTerms: `Muse needs your choice of its approval setting
 
-Muse 1.5.0-R11039.1 may read inside and outside the shared folder, search
-outside it, and create or edit files inside it without asking. Choose
-whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
+Without asking, Muse 1.5.0-R11039.1 may read inside and outside the
+shared folder, search outside it, and create or edit files inside it.
+Choose whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
 automatic approval judge. If you decline, Muse is removed from your
 selection. Trust for the shared folder is a separate choice.
 
@@ -135,8 +135,8 @@ are willing to send, and choose before you send anything.
 
 If you open Muse yourself in the container and trust /workspace, Muse
 remembers it even after the shared folder changes. kaoiro does not read
-or change that record. It can affect Muse started by you or by an agent's
-child process.
+or change that record. That record can affect Muse started by you or by
+an agent's child process.
 
 In our tests with MUSE_DISABLE_APPROVAL_JUDGE=1, bash and web_fetch asked
 first, and refusing stopped their effects. We did not test what they do
@@ -153,7 +153,7 @@ MUSE_DISABLE_APPROVAL_JUDGE=1. Inside and outside mean the shared folder.
     search outside; write_file and edit_file inside.
   Ran without asking, then failed: web_search, on the fake server's
     answer.
-  Asked first, and refusing had no effect: bash with touch, cat, echo and
+  Asked first; no effect when refused: bash with touch, cat, echo and
     node; web_fetch. Refusing stopped the change or the connection.
   Refused by Muse itself: write_file outside the shared folder.
   Not tested: the path through kaoiro, real models, MCP, edit_file
@@ -213,8 +213,8 @@ now or later. If you choose another folder, setup asks again.
 
 If you open ${name} yourself in the container and trust /workspace,
 ${name} remembers it even after the shared folder changes. kaoiro does
-not read or change that record. It can affect ${name} started by you or
-by an agent's child process.
+not read or change that record. That record can affect ${name} started
+by you or by an agent's child process.
 
 If you decline, kaoiro does not use ${name}.`,
   trustQuestion: name => `Let ${name} trust this folder?`,

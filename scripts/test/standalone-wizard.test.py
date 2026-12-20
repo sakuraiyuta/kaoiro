@@ -1198,13 +1198,13 @@ class LanguageTest(unittest.TestCase):
 # the same hashes. Any change to the bytes needs both again.
 DRAFTS = {
     "en-grok.txt":
-        "03eb7dc211c7c748ecf528db19b9c5d615724f8177284fa7b54ed6ac8adb3448",
+        "86d1a30d2f8ba520ec369f45c20432e5475f503b8d4cbcfebd560cf7fbe371c1",
     "en-muse.txt":
-        "9391577cbc3c7096444ba22c080b9cbbc8c45420d389fc3a3919014a7df399de",
+        "6a0f366552edb35f8625a25992f841d33cba3d90eea718d288af8c077426ad0d",
     "en-muse-setting.txt":
         "659da7cb292c2daa307cd006e38e06216414553e5ad2b93905ba076062fa745e",
     "en-muse-trust.txt":
-        "704ac2268c2a12900a1480070f16921f0b3a0f0f811e1d8f001c99817504d9c4",
+        "395289732dfdff5d794585b799c9b23eb7977695027a5bfe10946146161ec333",
     "ja-grok.txt":
         "e04ad2d7404959a6812135c224298d17879fd98760d3ff3717c550c99c7ef93d",
     "ja-muse.txt":
@@ -1214,7 +1214,7 @@ DRAFTS = {
     "ja-muse-trust.txt":
         "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
     "en-help.txt":
-        "0f1d8115054b64667ef9a6e71df434217ff2a7e86a6bdc0e490469df2b5164e7",
+        "9e94fd3d12109c1a4c7e9b3819353f0d19ad9aaf7197369a1e849aa06b4409e0",
 }
 GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
 
