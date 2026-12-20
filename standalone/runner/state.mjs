@@ -4,6 +4,9 @@ import {
   unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+  inspect, keyPath, keyRecord, remove, usable as usableKey,
+} from "./apikey.mjs";
 import { engines, sharedFolder } from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
@@ -80,7 +83,26 @@ function trusted(usable, answers) {
     path !== undefined && answers.includes(trustLine(engine, path)));
 }
 
-function checkChoice(usable) {
+// Never use, replace or remove a key file that is not a private file.
+function refuseUnsafeKey(path) {
+  if (inspect(path) === "unsafe") {
+    refuse("check owner, type and private permissions of " + path, damaged);
+  }
+}
+
+// Key mode for Antigravity (issue #1781). The generic record selects the
+// engine; only key mode also needs its own record, the matching path and a
+// usable key file.
+const keyMode = config => config.antigravity?.auth === "gemini-api-key";
+
+function keyProblem(config, answers) {
+  const path = keyPath(home);
+  refuseUnsafeKey(path);
+  return !answers.includes(keyRecord) ||
+    config.antigravity.api_key_file !== path || !usableKey(path);
+}
+
+function checkChoice(config, usable) {
   // An answer for an engine that is no longer selected does no harm.
   const answers = readAnswers();
   if (!records(usable).every(record => answers.includes(record))) {
@@ -89,6 +111,10 @@ function checkChoice(usable) {
   if (!trusted(usable, answers)) {
     refuse("the shared folder is not the one trusted in setup. " +
       "Repeat setup.");
+  }
+  if (usable.includes("antigravity") && keyMode(config) &&
+      keyProblem(config, answers)) {
+    refuse("the Gemini API key for Antigravity is not set up. Repeat setup.");
   }
   if (usable.includes("claude-code")) console.error(warning);
 }
@@ -159,6 +185,29 @@ function clearChoice() {
   rmSync(choice, { force: true });
 }
 
+// Remove only the key-mode record and the two key-mode fields. Every other
+// record, selection and setting stays.
+function clearKey() {
+  const config = readConfig();
+  if (config.antigravity && typeof config.antigravity === "object") {
+    delete config.antigravity.auth;
+    delete config.antigravity.api_key_file;
+    if (!Object.keys(config.antigravity).length) delete config.antigravity;
+    replace(configPath, JSON.stringify(config, null, 2) + "\n");
+  }
+  if (lstatSync(choice, { throwIfNoEntry: false })) {
+    const lines = readAnswers().filter(line => line && line !== keyRecord);
+    replace(choice, lines.map(line => line + "\n").join(""));
+  }
+}
+
+function requireKey() {
+  const path = keyPath(home);
+  refuseUnsafeKey(path);
+  if (!usableKey(path)) refuse("the saved Gemini API key cannot be used");
+  return path;
+}
+
 // Never write through a stale link to the requested configuration.
 function replace(path, data) {
   const temp = path + "." + randomUUID();
@@ -209,11 +258,37 @@ if (command === "provision") {
 } else if (!configured || env === undefined) {
   refuse("configuration missing, run provision first");
 } else if (command === "check") {
-  const { usable } = readSelection();
+  const { config, usable } = readSelection();
   requireUsable(usable);
-  checkChoice(usable);
+  checkChoice(config, usable);
 } else if (command === "begin") {
   clearChoice();
+} else if (command === "key-clear") {
+  clearKey();
+} else if (command === "key-remove") {
+  // Check the file first, so an unexpected one changes nothing.
+  const path = keyPath(home);
+  refuseUnsafeKey(path);
+  clearKey();
+  remove(home);
+} else if (command === "key-set") {
+  // After the file is in place. Other settings are kept unchanged.
+  const path = requireKey();
+  const config = readConfig();
+  const antigravity = config.antigravity && typeof config.antigravity ===
+    "object" && !Array.isArray(config.antigravity) ? config.antigravity : {};
+  config.antigravity = { ...antigravity, auth: "gemini-api-key",
+    api_key_file: path };
+  replace(configPath, JSON.stringify(config, null, 2) + "\n");
+} else if (command === "key-done") {
+  // The last step: the record that completes key mode.
+  const config = readConfig();
+  const path = requireKey();
+  if (!keyMode(config) || config.antigravity.api_key_file !== path) {
+    refuse("the Gemini API key for Antigravity is not configured");
+  }
+  const lines = readAnswers().filter(line => line && line !== keyRecord);
+  replace(choice, [...lines, keyRecord].map(line => line + "\n").join(""));
 } else if (command === "select") {
   selectEngines(args);
 } else if (command === "acquired") {

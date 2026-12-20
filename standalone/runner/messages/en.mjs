@@ -128,6 +128,54 @@ If you decline, kaoiro does not use ${name}.`,
   trustQuestion: name => `Let ${name} trust this folder?`,
   trustUnavailable: name => `kaoiro cannot tell which folder ${name} ` +
     `would trust, so it does not use ${name}.`,
+  // A draft for operator approval. Antigravity is not offered until the
+  // operator approves this consent (issue #1781).
+  antigravityTerms: `Antigravity uses your own Gemini API key here
+
+Setup asks for a Gemini API key and saves it in the trial's private
+storage. Google bills the key's owner for what Antigravity uses, within the
+limits set for the key. kaoiro does not check the key with Google, so
+setup can complete with a key that does not work.
+
+Every agent in this trial can read the saved key. Antigravity also passes
+it to the commands, hooks and MCP servers it starts, and their output or
+the model can reveal it. Use a key with usage limits that you can revoke.
+
+Antigravity can update itself in the trial's engine storage, so the
+version that runs can differ from the one setup downloaded.
+
+Removing the key in setup deletes the saved file only. It does not revoke
+the key or erase copies, such as backups.`,
+  antigravityQuestion: "Use Antigravity on these terms?",
+  keyHeading: "Gemini API key for Antigravity",
+  keyBody: `Paste or type the key and press Enter. Nothing is shown as you type.
+kaoiro saves it in the trial's private storage only.`,
+  keyPrompt: "Gemini API key: ",
+  keyInvalid: "This key cannot be used. It is empty, has more than one " +
+    "line or is longer than 4096 bytes. It was not saved.",
+  keyNotSaved: "No key was saved, so setup stopped. " +
+    "Start kaoiro again to continue.",
+  keySaved: "A Gemini API key for Antigravity is saved.",
+  keyKeep: "Keep using the saved key?",
+  keyReplace: "Replace it with a new key?",
+  keyRemove: "Remove the saved key?",
+  keyRemoved: `The saved key was removed. This does not revoke it at Google
+or erase copies, such as backups. Start kaoiro again to set up Antigravity.`,
+  keyUnchanged: "The saved key was not changed, and setup stopped. " +
+    "Start kaoiro again to continue.",
+  keyKept: "The saved key was not changed.",
+  keyReplaced: "The new key is saved.",
+  keyNone: "No Gemini API key for Antigravity is saved. " +
+    "Add one in setup.",
+  keySaveFailed: "The key could not be saved. A key saved before is " +
+    "unchanged, and setup stopped.",
+  keyUnsafe: path => `kaoiro did not use or change this file, because it is
+not a private file of this user:
+  ${path}
+Check or remove it, then start kaoiro again.`,
+  keyLeftover: path => `A temporary key file from an interrupted change remains:
+  ${path}
+Remove it yourself; it may hold a key.`,
   manualTerms: `You manage Claude Code yourself
 
 kaoiro does not check which account is used, who pays or where requests go.

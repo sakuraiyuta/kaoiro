@@ -131,6 +131,54 @@ kaoiro のものを含むツールを有効にします。kaoiro は、フォル
   trustQuestion: name => `${name} にこのフォルダを信頼させますか?`,
   trustUnavailable: name => `${name} が信頼するフォルダを確かめられないので、` +
     `kaoiro は ${name} を使いません。`,
+  // operator の承認を待つ案。承認まで Antigravity は提供しない (issue #1781)。
+  antigravityTerms: `ここでは Antigravity に、あなた自身の Gemini API キーを使います
+
+setup で Gemini API キーをたずね、お試し版の非公開の保存場所に保存します。
+Antigravity が使った分は、キーに設定された上限の範囲で、Google から
+キーの持ち主に請求されます。kaoiro は Google にキーを確かめないので、
+使えないキーでも setup は完了します。
+
+お試し版のどのエージェントも、保存したキーを読めます。Antigravity は、
+自分が起動するコマンド、フック、MCP サーバーにもキーを渡します。
+それらの出力やモデルからキーが漏れることがあります。利用の上限を設定した、
+取り消せるキーを使ってください。
+
+Antigravity は、お試し版のエンジンの保存場所で自分を更新することがあります。
+そのため、動く版が setup で取得した版と違うことがあります。
+
+setup でキーを削除しても、保存した file を消すだけです。キーは取り消されず、
+バックアップなどの写しも消えません。`,
+  antigravityQuestion: "この条件で Antigravity を使いますか?",
+  keyHeading: "Antigravity の Gemini API キー",
+  keyBody: `キーを貼り付けるか入力して Enter を押してください。入力中は何も表示されません。
+kaoiro はキーを、お試し版の非公開の保存場所にだけ保存します。`,
+  keyPrompt: "Gemini API キー: ",
+  keyInvalid: "このキーは使えません。空か、2 行以上か、4096 バイトを" +
+    "超えています。保存していません。",
+  keyNotSaved: "キーを保存しなかったので、setup を止めました。" +
+    "続けるには kaoiro をもう一度起動してください。",
+  keySaved: "Antigravity の Gemini API キーが保存されています。",
+  keyKeep: "保存したキーを使い続けますか?",
+  keyReplace: "新しいキーに置き換えますか?",
+  keyRemove: "保存したキーを削除しますか?",
+  keyRemoved: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
+写しも消えません。Antigravity を設定するには kaoiro をもう一度起動してください。`,
+  keyUnchanged: "保存したキーは変えず、setup を止めました。" +
+    "続けるには kaoiro をもう一度起動してください。",
+  keyKept: "保存したキーは変えていません。",
+  keyReplaced: "新しいキーを保存しました。",
+  keyNone: "Antigravity の Gemini API キーは保存されていません。" +
+    "setup で追加してください。",
+  keySaveFailed: "キーを保存できませんでした。前に保存したキーは" +
+    "変わっていません。setup を止めました。",
+  keyUnsafe: path => `次の file は、このユーザーの非公開の file ではないので、
+kaoiro は使わず、変えていません:
+  ${path}
+確かめるか削除してから、kaoiro をもう一度起動してください。`,
+  keyLeftover: path => `中断した変更の一時的なキーの file が残っています:
+  ${path}
+キーが入っていることがあるので、ご自身で削除してください。`,
   manualTerms: `Claude Code はあなた自身が管理します
 
 kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ

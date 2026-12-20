@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 
@@ -1143,6 +1144,492 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(status, 78, screen)
         self.assertEqual(len(self.prompts), 3)
         self.assertEqual(self.command("check"), 78)
+
+
+AGY = "Use Antigravity?"
+AGY_TERMS = "Use Antigravity on these terms?"
+KEY_PROMPT = "Gemini API key: "
+KEEP_KEY = "Keep using the saved key?"
+REPLACE_KEY = "Replace it with a new key?"
+REMOVE_KEY = "Remove the saved key?"
+KEY_NAME = "antigravity-gemini-api-key"
+KEY_RECORD = "antigravity-gemini-api-key"
+# Synthetic values only. No real key is ever used here.
+KEY = b"fake-gemini-key-0123456789abcdef"
+NEW_KEY = b"fake-gemini-key-fedcba9876543210"
+
+# Stands in for state.mjs to record each step and to stop the wizard at a
+# chosen boundary: "before:<step>", "after:<step>" or "readonly:<step>".
+STATE_SHIM = """import { appendFileSync, chmodSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const args = process.argv.slice(2);
+appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/steps",
+  JSON.stringify({ args, env: process.env }) + "\\n");
+const [when, at] = (process.env.STEP_HOOK ?? ":").split(":");
+const stop = () => process.kill(process.ppid, "SIGKILL");
+if (at === args[0] && when === "before") {
+  stop();
+  process.exit(137);
+}
+const real = fileURLToPath(new URL("./state-real.mjs", import.meta.url));
+const result = spawnSync(process.execPath, [real, ...args],
+  { stdio: "inherit" });
+if (at === args[0] && when === "after") stop();
+if (at === args[0] && when === "readonly") {
+  chmodSync(process.env.HOME, 0o500);
+}
+process.exit(result.status ?? 1);
+"""
+
+
+class AntigravityKeyTest(unittest.TestCase):
+    """Antigravity is not offered yet (issue #1781), so a copy of the runner
+    offers it with the draft consent. The key is read with echo off."""
+
+    command = WizardTest.command
+    called = WizardTest.called
+    selected = WizardTest.selected
+
+    def setUp(self):
+        WizardTest.setUp(self)
+        bin = self.root / "bin"
+        shutil.copytree(RUNNER, bin)
+        self.entry = bin / "standalone-runner"
+        engines = bin / "engines.mjs"
+        text = engines.read_text()
+        old = 'consent: "antigravity",\n    unavailable },'
+        self.assertEqual(text.count(old), 1)
+        engines.write_text(text.replace(old, 'consent: "antigravity" },'))
+        (bin / "state.mjs").rename(bin / "state-real.mjs")
+        (bin / "state.mjs").write_text(STATE_SHIM)
+        (bin / "acquire.mjs").write_text(
+            'import { appendFileSync } from "node:fs";\n'
+            'appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/calls",\n'
+            '  ["acquire", ...process.argv.slice(2)].join(" ") + "\\n");\n')
+        self.key = self.home / KEY_NAME
+        self.addCleanup(self.home.chmod, 0o700)
+
+    def drive(self, *steps, args=("wizard",), env=None):
+        """Answer prompts and the hidden key prompt. Return the status, the
+        screen, and whether echo was on at each key prompt and at the end.
+
+        A key step's answer is bytes, or a signal to send to the wizard.
+        """
+        self.echo = []
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(self.entry, [str(self.entry), *args], env or self.env)
+        status = None
+        decoder = codecs.getincrementaldecoder("utf-8")()
+        screen, start = "", 0
+        pending = list(steps)
+        deadline = time.monotonic() + 60
+        try:
+            while True:
+                left = deadline - time.monotonic()
+                self.assertGreater(left, 0, "no progress after:\n" + screen)
+                if not select.select([terminal], [], [], left)[0]:
+                    continue
+                try:
+                    data = os.read(terminal, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    data = b""
+                if not data:
+                    break
+                screen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "",
+                                 decoder.decode(data)).replace("\r", "")
+                prompt = PROMPT.search(screen, start)
+                key = screen.find(KEY_PROMPT, start)
+                if key >= 0 and (not prompt or key < prompt.start()):
+                    start = key + len(KEY_PROMPT)
+                    self.assertTrue(pending, "extra key prompt:\n" + screen)
+                    question, answer = pending.pop(0)
+                    self.assertEqual(question, KEY_PROMPT, screen)
+                    self.echo.append(self.echo_off_soon(terminal))
+                    if isinstance(answer, bytes):
+                        os.write(terminal, answer)
+                    else:
+                        os.kill(pid, answer)
+                elif prompt:
+                    start = prompt.end()
+                    self.assertTrue(pending, "extra prompt:\n" + screen)
+                    question, answer = pending.pop(0)
+                    self.assertEqual(prompt[1], question, screen)
+                    os.write(terminal, answer.encode())
+            status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+            mode = termios.tcgetattr(terminal)[3]
+            self.restored = bool(mode & termios.ECHO and
+                                 mode & termios.ICANON)
+        finally:
+            if status is None:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            os.close(terminal)
+        self.assertEqual(pending, [], screen)
+        return status, screen
+
+    def echo_off_soon(self, terminal):
+        """Whether echo goes off after the key prompt, within 5 seconds."""
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if not termios.tcgetattr(terminal)[3] & termios.ECHO:
+                return True
+            time.sleep(0.01)
+        return False
+
+    start = [(ACCEPT, "y\r")] * 2 + [
+        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_TERMS, "y\r")]
+
+    def setup_key(self, value=KEY):
+        status, screen = self.drive(*self.start, (KEY_PROMPT, value + b"\r"))
+        self.assertEqual(status, 0, screen)
+        return screen
+
+    def config_antigravity(self):
+        return json.loads(self.config.read_text()).get("antigravity")
+
+    def steps(self):
+        path = self.root / "steps"
+        return [json.loads(line)["args"] for line in
+                path.read_text().splitlines()] if path.exists() else []
+
+    def leaks(self, value, screen):
+        """Every surface that shows the value: the screen, and each file
+        outside the copies of the runner and the engines, other than the
+        key file itself. The step log holds each step's argv and env."""
+        found = ["screen"] if value.decode() in screen else []
+        for path in sorted(self.root.rglob("*")):
+            if (path.is_file() and not path.is_symlink() and
+                    path != self.key and path.relative_to(self.root).parts[0]
+                    not in ("bin", "engines")):
+                if value in path.read_bytes():
+                    found.append(str(path.relative_to(self.root)))
+        return found
+
+    def test_each_surface_shows_the_key_when_it_is_there(self):
+        # Positive controls through the same collection and search.
+        status, screen = self.drive(
+            (ACCEPT, KEY.decode() + "\r"), (ACCEPT, "n\r"),
+            env=self.env | {"PLANTED": KEY.decode()})
+        self.assertEqual(status, 78, screen)
+        found = self.leaks(KEY, screen)
+        self.assertIn("screen", found)
+        self.assertIn("steps", found)
+        self.key.write_bytes(KEY)
+        planted = self.home / "planted"
+        planted.write_bytes(KEY)
+        self.assertIn("home/planted", self.leaks(KEY, ""))
+
+    def test_first_setup_saves_exactly_the_hidden_line(self):
+        screen = self.setup_key()
+        self.assertEqual(self.echo, [True])
+        self.assertTrue(self.restored)
+        self.assertIn(COMPLETE + "Antigravity.", screen)
+        self.assertIn("Antigravity uses your own Gemini API key", screen)
+        self.assertLess(screen.index("Google bills"), screen.index(AGY_TERMS))
+        self.assertEqual(self.key.read_bytes(), KEY)
+        stat = self.key.lstat()
+        self.assertEqual((stat.st_mode & 0o777, stat.st_nlink,
+                          stat.st_uid), (0o600, 1, os.getuid()))
+        self.assertEqual(self.config_antigravity(), {
+            "auth": "gemini-api-key", "api_key_file": str(self.key)})
+        self.assertEqual(self.choice.read_text(),
+                         "antigravity\n" + KEY_RECORD + "\n")
+        self.assertEqual(self.selected(), ["antigravity"])
+        self.assertEqual(self.command("check"), 0)
+        self.assertEqual(self.leaks(KEY, screen), [])
+        # The key file comes last, and only after the selection is saved.
+        self.assertEqual([step[0] for step in self.steps()
+                          if step[0] != "acquired"],
+                         ["begin", "select", "acquire", "key-clear",
+                          "key-set", "manual", "key-done", "check"])
+        self.assertIn("acquire install --root " + str(self.root) +
+                      " --engine antigravity", self.called())
+
+    def test_setup_can_keep_replace_remove_or_keep_out_the_key(self):
+        self.setup_key()
+        before = self.key.stat()
+        status, screen = self.drive(*self.start, (KEEP_KEY, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.echo, [])
+        self.assertEqual(self.key.stat().st_ino, before.st_ino)
+        self.assertEqual(self.command("check"), 0)
+        # Replace.
+        status, screen = self.drive(
+            *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
+            (KEY_PROMPT, NEW_KEY + b"\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
+        self.assertEqual(self.command("check"), 0)
+        self.assertEqual(self.leaks(KEY, screen), [])
+        self.assertEqual(self.leaks(NEW_KEY, screen), [])
+        # Cancel keeps the key and stops setup.
+        status, screen = self.drive(
+            *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "n\r"),
+            (REMOVE_KEY, "\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("The saved key was not changed", screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
+        self.assertEqual(self.command("check"), 78)
+        # Declining the consent leaves Antigravity out but keeps the key.
+        status, screen = self.drive(
+            *self.start[:-1], (AGY_TERMS, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
+        # Remove needs its own yes, and then setup stops.
+        status, screen = self.drive(
+            *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "n\r"),
+            (REMOVE_KEY, "y\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("does not revoke it", screen)
+        self.assertFalse(self.key.exists())
+        self.assertIsNone(self.config_antigravity())
+        self.assertFalse(self.choice.exists())
+
+    def test_unusable_input_is_refused_without_saving_or_showing_it(self):
+        retry = (RETRY, "\r")
+        cases = [b"\r", b"   \r", b"Qz7\rWv8\r", b"Qz7\nWv8\r", b"Qz7\x00Wv8\r",
+                 b"k" * 4097 + b"\r"]
+        steps = [step for case in cases
+                 for step in ((KEY_PROMPT, case), retry)]
+        # Backspace removes characters before the key is taken.
+        status, screen = self.drive(
+            *self.start, *steps, (KEY_PROMPT, b"Jx\x7f\x7f" + KEY + b"\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(screen.count("This key cannot be used."),
+                         len(cases))
+        self.assertEqual(self.echo, [True] * (len(cases) + 1))
+        self.assertEqual(self.key.read_bytes(), KEY)
+        for shown in ("Qz7", "Wv8", "kkkk", "Jx"):
+            self.assertNotIn(shown, screen)
+        # A 4096-byte key is the longest one accepted.
+        status, screen = self.drive(
+            *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
+            (KEY_PROMPT, b"k" * 4096 + b"\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.key.read_bytes(), b"k" * 4096)
+        # Giving up saves nothing and stops.
+        self.key.unlink()
+        status, screen = self.drive(
+            *self.start, (KEY_PROMPT, b" \r"), (RETRY, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.key.exists())
+        self.assertFalse(self.choice.exists())
+
+    def test_eof_interrupt_and_signals_restore_the_terminal(self):
+        replace = [(KEEP_KEY, "n\r"), (REPLACE_KEY, "\r")]
+        for saved in (False, True):
+            for answer, expected in (
+                    (b"\x04", 130), (b"\x03", 130), (b"Qz7\x03", 130),
+                    (signal.SIGINT, 130), (signal.SIGTERM, 143),
+                    (signal.SIGHUP, 129)):
+                with self.subTest(saved=saved, answer=answer):
+                    if saved:
+                        self.key.write_bytes(KEY)
+                        self.key.chmod(0o600)
+                    status, screen = self.drive(
+                        *self.start, *(replace if saved else []),
+                        (KEY_PROMPT, answer))
+                    self.assertEqual(status, expected, screen)
+                    self.assertEqual(self.echo, [True])
+                    self.assertTrue(self.restored)
+                    self.assertFalse(self.choice.exists())
+                    if saved:
+                        self.assertEqual(self.key.read_bytes(), KEY)
+                    else:
+                        self.assertFalse(self.key.exists())
+                    self.assertNotIn("Qz7", screen)
+
+    def test_a_failed_save_keeps_the_previous_key(self):
+        self.setup_key()
+        status, screen = self.drive(
+            *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
+            (KEY_PROMPT, NEW_KEY + b"\r"),
+            env=self.env | {"STEP_HOOK": "readonly:key-clear"})
+        self.home.chmod(0o700)
+        self.assertEqual(status, 78, screen)
+        self.assertIn("The key could not be saved.", screen)
+        self.assertEqual(self.key.read_bytes(), KEY)
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()
+                                if KEY_NAME in p.name), [KEY_NAME])
+        self.assertEqual(self.command("check"), 78)
+        self.assertEqual(self.leaks(NEW_KEY, screen), [])
+
+    def test_an_interrupted_setup_never_completes_key_mode(self):
+        for hook in ("before:key-clear", "after:key-clear", "before:key-set",
+                     "after:key-set", "before:key-done"):
+            with self.subTest(hook=hook):
+                self.key.unlink(missing_ok=True)
+                self.key.write_bytes(KEY)
+                self.key.chmod(0o600)
+                status, screen = self.drive(
+                    *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
+                    (KEY_PROMPT, NEW_KEY + b"\r"),
+                    env=self.env | {"STEP_HOOK": hook})
+                self.assertEqual(status, -signal.SIGKILL, screen)
+                self.assertNotEqual(self.command("check"), 0)
+                self.assertIn(self.key.read_bytes(), (KEY, NEW_KEY))
+                self.assertEqual(self.key.stat().st_mode & 0o777, 0o600)
+
+    def test_a_leftover_temporary_file_is_reported_and_kept(self):
+        leftover = self.home / ("." + KEY_NAME + ".interrupted")
+        leftover.write_bytes(KEY)
+        status, screen = self.drive(*self.start, (KEY_PROMPT, NEW_KEY + b"\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(str(leftover), screen)
+        self.assertEqual(leftover.read_bytes(), KEY)
+
+    def test_an_unexpected_key_file_is_never_used_or_changed(self):
+        outside = self.root / "outside"
+        outside.write_bytes(KEY)
+        outside.chmod(0o600)
+        for name, make in (
+                ("link", lambda: self.key.symlink_to(outside)),
+                ("open", lambda: (self.key.write_bytes(KEY),
+                                  self.key.chmod(0o644))),
+                ("directory", lambda: self.key.mkdir()),
+                ("second link", lambda: os.link(outside, self.key))):
+            for args, steps in (
+                    (("wizard",), self.start),
+                    (("antigravity-key",), [])):
+                with self.subTest(name=name, args=args):
+                    if self.key.is_dir() and not self.key.is_symlink():
+                        self.key.rmdir()
+                    else:
+                        self.key.unlink(missing_ok=True)
+                    make()
+                    status, screen = self.drive(*steps, args=args)
+                    self.assertEqual(status, 78, screen)
+                    self.assertIn("is\nnot a private file of this user",
+                                  screen)
+                    self.assertEqual(outside.read_bytes(), KEY)
+                    self.assertEqual(outside.stat().st_mode & 0o777, 0o600)
+                    self.assertTrue(self.key.is_symlink() or
+                                    self.key.exists())
+                    self.assertEqual(self.echo, [])
+
+    def test_a_key_change_keeps_every_other_record(self):
+        self.setup_key()
+        # Records of other engines and their trust, which a key change keeps.
+        others = ["manual", "codex", "grok", "muse", "muse-trust=/host/x"]
+        self.choice.write_text("\n".join(["antigravity", *others,
+                                          KEY_RECORD]) + "\n")
+        config = json.loads(self.config.read_text())
+        config["codex"] = {"auth_mode": "api"}
+        config["antigravity"]["sandbox"] = "read-only"
+        self.config.write_text(json.dumps(config))
+        kept = ["antigravity", *others]
+
+        def records():
+            return self.choice.read_text().splitlines()
+
+        status, screen = self.drive(
+            (REPLACE_KEY, "\r"), (REMOVE_KEY, "\r"), args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertIn("The saved key was not changed.", screen)
+        self.assertEqual(records(), [*kept, KEY_RECORD])
+        self.assertEqual(self.key.read_bytes(), KEY)
+        # EOF while entering the new key changes nothing.
+        status, screen = self.drive(
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, b"\x04"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 130, screen)
+        self.assertTrue(self.restored)
+        self.assertEqual(records(), [*kept, KEY_RECORD])
+        self.assertEqual(self.command("check"), 0)
+        status, screen = self.drive(
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.echo, [True])
+        self.assertIn("The new key is saved.", screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
+        self.assertEqual(records(), [*kept, KEY_RECORD])
+        self.assertEqual(json.loads(self.config.read_text()), config)
+        self.assertEqual(self.command("check"), 0)
+        self.assertNotIn("begin", [step[0] for step in self.steps()][-5:])
+        self.assertEqual(self.leaks(NEW_KEY, screen), [])
+        # An interrupted change keeps the rest and never completes key mode.
+        for hook in ("after:key-clear", "before:key-set", "after:key-set",
+                     "before:key-done"):
+            with self.subTest(hook=hook):
+                status, screen = self.drive(
+                    (REPLACE_KEY, "y\r"), (KEY_PROMPT, KEY + b"\r"),
+                    args=("antigravity-key",),
+                    env=self.env | {"STEP_HOOK": hook})
+                self.assertEqual(status, -signal.SIGKILL, screen)
+                self.assertEqual(records(), kept)
+                # Before the fields are set again the trial is back in the
+                # generic mode, which claims no key mode; after, the missing
+                # record stops the start.
+                if "auth" in self.config_antigravity():
+                    self.assertEqual(self.command("check"), 78)
+                else:
+                    self.assertIn(hook, ("after:key-clear", "before:key-set"))
+                self.assertIn(self.key.read_bytes(), (KEY, NEW_KEY))
+                self.choice.write_text("\n".join([*kept, KEY_RECORD]) + "\n")
+                self.config.write_text(json.dumps(config))
+        # Remove keeps every other record and setting.
+        status, screen = self.drive(
+            (REPLACE_KEY, "n\r"), (REMOVE_KEY, "y\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertFalse(self.key.exists())
+        self.assertEqual(records(), kept)
+        del config["antigravity"]["auth"], config["antigravity"]["api_key_file"]
+        self.assertEqual(json.loads(self.config.read_text()), config)
+        # Without a saved key there is nothing to change.
+        status, screen = self.drive(args=("antigravity-key",))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No Gemini API key for Antigravity is saved.", screen)
+
+    def test_the_lock_is_held_from_before_begin_until_setup_ends(self):
+        self.setup_key()
+        choice = self.choice.read_text()
+        # A running wizard keeps a runner from starting.
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(self.entry, [str(self.entry), "wizard"], self.env)
+        try:
+            screen = ""
+            deadline = time.monotonic() + 30
+            while ACCEPT not in screen:
+                self.assertGreater(deadline - time.monotonic(), 0, screen)
+                if select.select([terminal], [], [], 1)[0]:
+                    screen += os.read(terminal, 65536).decode(errors="replace")
+            started = subprocess.run(
+                [self.entry, "run"], env=self.env | {
+                    "KAOIRO_TRIAL_WORKSPACE": "/dev/shm"},
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(started.returncode, 75, started.stderr)
+            self.assertNotIn("launch", "\n".join(self.called()))
+        finally:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            os.close(terminal)
+        # The wizard ran begin only after it took the lock.
+        self.assertFalse(self.choice.exists())
+        # A wizard that cannot take the lock never runs begin.
+        self.choice.write_text(choice)
+        self.choice.chmod(0o600)
+        holder = subprocess.Popen(
+            ["flock", "-n", str(self.home / "trial.lock"), "sleep", "60"])
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        deadline = time.monotonic() + 10
+        while subprocess.run(["flock", "-n", str(self.home / "trial.lock"),
+                              "true"]).returncode == 0:
+            self.assertGreater(deadline - time.monotonic(), 0)
+            time.sleep(0.05)
+        steps = len(self.steps())
+        status, screen = self.drive(args=("wizard",))
+        self.assertEqual(status, 75, screen)
+        self.assertIn("another setup, key change or runner", screen)
+        self.assertEqual(self.choice.read_text(), choice)
+        self.assertEqual(len(self.steps()), steps)
 
 
 if __name__ == "__main__":
