@@ -58,11 +58,35 @@ with the runner bundle.
 
 The standalone image includes a separate acquisition entry point for pinned
 Grok, Muse and Antigravity builds; setup and runtime do not call it yet. It
-verifies the published checksum, release digest or manifest against the pins, checks
-the pinned size and hash when acquiring and placing files, and
+verifies the published checksum, release digest or manifest against the pins,
+checks the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
 A mismatch refuses reuse and preserves the existing files. This does not decide
 whether a later runtime should refuse to start.
+
+Each metadata request has 30 seconds and each binary download 30 minutes,
+from connecting to the end of the body, including redirects. The binary limit
+needs about 2.2 Mbit/s for the largest pinned build. A binary body may not
+exceed the pinned size, the checksum 4 KiB, and the manifest or release JSON
+2 MiB. A body is rejected before an excess chunk is written. A failed or
+interrupted download removes only its own staging directory and keeps the
+existing cache. A staging directory left by a killed run is not removed,
+because it may still be in use; a retry uses a new one. To reclaim it,
+replace the engine cache as described under
+[damaged engine cache](../../docs/reference/deployment/standalone-trial.md#damaged-engine-cache).
+
+A rerun distinguishes "Saved original is missing", "Saved original differs
+from pin" and "Placed files differ from verified original". None of them
+says whether a self-update or a modification caused it. For these, deselect
+the engine or replace the engine cache. An interruption between creating the
+version directory and moving the files in leaves an empty version directory,
+reported as "Engine directory is empty". Stop setup and the runner, check that
+the reported path is an empty directory and not a link, remove only that
+directory and retry. Acquisition never deletes it.
+
+Antigravity's archive is extracted with GNU tar, as shipped in the image,
+under umask 022 without keeping the archive's owner, so callers with
+different umasks get the same modes.
 
 Grok may update itself after placement. Its wrapper passes `--no-auto-update`,
 but the flag's effect could not be determined in the unauthenticated tests.
@@ -79,8 +103,9 @@ its recovery must be decided before wiring that integration.
 Antigravity can update itself after placement. Its wrapper does not add
 `AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated
 180-second ACP observation with a writable installation, neither the default
-setting nor the explicit update-disable setting produced a visible replacement. A positive
-control was unavailable, so this does not establish that the setting works or
-that the CLI will not update. Reacquisition verifies the saved archive and
-compares a fresh extraction with the placed tree; a mismatch refuses reuse
-without deciding whether later integration should refuse startup.
+setting nor the explicit update-disable setting produced a visible
+replacement. A positive control was unavailable, so this does not establish
+that the setting works or that the CLI will not update. Reacquisition
+verifies the saved archive and compares a fresh extraction with the placed
+tree; a mismatch refuses reuse without deciding whether later integration
+should refuse startup.
