@@ -1820,10 +1820,10 @@ class AntigravityKeyTest(unittest.TestCase):
                         os.dup2(other, 9)
                     os.execve(shutil.which("node"),
                               ["node", str(wizard)], env)
-                screen = b""
+                screen, status = b"", None
                 try:
                     while True:
-                        if not select.select([terminal], [], [], 30)[0]:
+                        if not select.select([terminal], [], [], 10)[0]:
                             break
                         try:
                             data = os.read(terminal, 65536)
@@ -1832,8 +1832,18 @@ class AntigravityKeyTest(unittest.TestCase):
                         if not data:
                             break
                         screen += data
-                    status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+                    # A wizard that went on waits for an answer. Stop it.
+                    deadline = time.monotonic() + 5
+                    while status is None and time.monotonic() < deadline:
+                        done, code = os.waitpid(pid, os.WNOHANG)
+                        if done:
+                            status = os.waitstatus_to_exitcode(code)
+                        else:
+                            time.sleep(0.05)
                 finally:
+                    if status is None:
+                        os.kill(pid, signal.SIGKILL)
+                        os.waitpid(pid, 0)
                     os.close(terminal)
                 self.assertEqual(status, 1, screen)
                 self.assertIn(b"does not hold the trial lock", screen)
