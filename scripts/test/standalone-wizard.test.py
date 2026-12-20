@@ -1216,7 +1216,7 @@ DRAFTS = {
     "ja-muse-trust.txt":
         "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
     "en-help.txt":
-        "d19e608f183417e11e33ebb49355befb45b7a9e3081340c6ff6f6fb321b4d08b",
+        "acc6594b48a7bdc4cce0878ab93ba0e11b00f3546d7a117ec6f403648edccf7a",
     # Antigravity (issue #1753): the key terms of issue #1781 to their hint,
     # and the one setting it runs in, to the hint of its own question.
     "en-antigravity.txt":

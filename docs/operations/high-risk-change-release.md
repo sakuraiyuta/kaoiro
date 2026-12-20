@@ -70,6 +70,7 @@ git diff --name-only <base>..<head> -- \
   runner/src/transport.ts runner/src/args.ts runner/src/delivery-settings.ts \
   runner/src/external-engines.ts runner/src/grok_acp_probe.ts \
   runner/src/permission_ceiling.ts runner/src/resume_snapshot.ts \
+  runner/src/trial_antigravity.ts \
   wrapper/core/src/recovery_checkpoint.ts wrapper/core/src/self_command.ts
 
 # TL: a wrapper starts and completes a turn

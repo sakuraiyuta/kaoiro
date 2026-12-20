@@ -238,8 +238,9 @@ model may still work.
 ### Gemini API key for Antigravity
 
 Not offered yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)).
-After Antigravity's consent, the wizard reads one Gemini API key from the
-terminal with echo off and saves it only after a line that is exactly `y`.
+After Antigravity's terms and its setting are accepted and it is downloaded,
+the wizard reads one Gemini API key from the terminal with echo off and saves
+it only after a line that is exactly `y`.
 Empty lines are ignored; any other line, or a whitespace-only, NUL or
 over-4096-byte key, is refused, and echo stays off: `y` asks again, `n` stops
 (78). Echo returns only on that `n`, on the confirming `y` before the save, on
@@ -266,7 +267,7 @@ for each turn as described in the
 [runner configuration](../configuration/runner.md#antigravity-configuration). When a key is
 already saved, setup asks whether to keep it (the default), replace it, or
 remove it (no is the default). Removing stops setup. Declining Antigravity's
-consent leaves the engine out and keeps a saved key.
+terms or its setting leaves the engine out and keeps a saved key.
 
 To replace or remove the key without repeating setup, stop the runner and
 use the one-off setup service with the Compose arguments

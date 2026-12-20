@@ -63,10 +63,11 @@ What we saw with Muse 1.5.0-R11039.1, `promptUnmatched` and
 
 ### Antigravity
 
-Setup first asks for your own Gemini API key. How the key is kept, billed
-and removed, and how Antigravity updates itself, are explained in
+Setup first shows the terms for your own Gemini API key. How the key is
+kept, billed and removed, and how Antigravity updates itself, are explained in
 [Gemini API key for Antigravity](../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
-Setup then shows the one setting Antigravity runs in here.
+Setup then shows the one setting Antigravity runs in here. It asks for the
+key only after you accept both and Antigravity is downloaded.
 
 Antigravity 1.5.32 runs in its `default` mode, with the sandbox
 `danger-full-access`, the approval `on-request` and network access. Its
