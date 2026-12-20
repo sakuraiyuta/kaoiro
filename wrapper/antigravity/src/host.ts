@@ -237,6 +237,9 @@ export interface GateProbe {
 
 export interface AntigravityHostOptions {
   recovery?: RecoveryReporter;
+  /** The standalone trial runs one fixed cell, Dn (issue #1753). It offers
+   *  no switch and refuses any other cell, however it arrives. */
+  standalone?: boolean;
   cwd: string;
   appendSystemPrompt: string;
   onState: (envelope: Envelope) => void;
@@ -335,6 +338,7 @@ export function initialStatusExt(
   models = mergeExtraModels(antigravityCatalogSnapshot(), config.antigravity_extra_models),
   permissionSyncSupported = false,
   resetSupported = false,
+  standalone = false,
 ): Record<string, unknown> {
   const sandbox = config.sandbox ?? "workspace-write";
   const approval = config.approval ?? "on-request";
@@ -352,7 +356,8 @@ export function initialStatusExt(
     supports_session_reset: resetSupported,
     ...(resetSupported ? { session_reset_modes: ["new", "clear"] } : {}),
     ...(switchable ? {
-      permission_switch_axes: {
+      // An axis left out is fixed at launch; the trial fixes them all.
+      permission_switch_axes: standalone ? {} : {
         sandbox: { max: max_sandbox },
         approval: { max: max_approval },
         network_access: { max: max_network_access },
@@ -628,6 +633,12 @@ export class AntigravityHost implements EngineAdapter {
       // launch cell.
       const next = message.next.requested;
       const cell = { sandbox: next.sandbox, network_access: next.network_access, approval: next.approval ?? this.#currentCell().approval };
+      const trial = this.#trialRefusal(cell);
+      if (trial !== null) {
+        this.#dropSupportedSwitch();
+        this.#rejectSwitch(message.next.revision, cell, this.#currentCell(), trial, "permission_sync");
+        return;
+      }
       if (cellMapping(cell).refused) this.#stageRefused(message.next.revision, next);
       else this.#dropSupportedSwitch();
       this.#emitState(this.#machine.state);
@@ -638,10 +649,12 @@ export class AntigravityHost implements EngineAdapter {
     const approval = next.approval ?? current.approval;
     const cell: Required<PermissionConfiguration> = { sandbox: next.sandbox, network_access: next.network_access, approval };
     const ceiling = this.#permissionCeiling();
-    const violation = ceiling === null ? null : ceilingExceeded(cell, ceiling);
+    const exceeded = ceiling === null ? null : ceilingExceeded(cell, ceiling);
+    const violation = this.#trialRefusal(cell) ??
+      (exceeded === null ? null : { reason: "exceeds_launch_ceiling", detail: exceeded });
     if (violation !== null) {
       this.#dropSupportedSwitch();
-      this.#rejectOverCeiling(message.next.revision, cell, current, violation, "permission_sync");
+      this.#rejectSwitch(message.next.revision, cell, current, violation, "permission_sync");
       return;
     }
     // Only a later supported selection replaces a refused one.
@@ -688,10 +701,12 @@ export class AntigravityHost implements EngineAdapter {
       network_access: selection.requested.network_access,
       approval: selection.requested.approval ?? current.approval,
     };
-    const violation = ceilingExceeded(target, ceiling);
+    const exceeded = ceilingExceeded(target, ceiling);
+    const violation = this.#trialRefusal(target) ??
+      (exceeded === null ? null : { reason: "exceeds_launch_ceiling", detail: exceeded });
     if (violation !== null) {
       this.#dropSupportedSwitch();
-      this.#rejectOverCeiling(selection.revision, target, current, violation, "set_permission");
+      this.#rejectSwitch(selection.revision, target, current, violation, "set_permission");
       return;
     }
     const refused = cellMapping(target).refused;
@@ -1811,13 +1826,25 @@ export class AntigravityHost implements EngineAdapter {
     return { revision: 0, requested: cell, status: "pending", constraints: this.#constraints(cell.approval) };
   }
 
-  #rejectOverCeiling(revision: number, cell: PermissionConfiguration, current: Required<PermissionConfiguration>, violation: string, source: string): void {
+  /** In the trial, any cell but Dn: it would claim an isolation that agy
+   *  cannot provide in the container (issue #1753). */
+  #trialRefusal(cell: Required<PermissionConfiguration>): { reason: string; detail: string } | null {
+    if (this.#options.standalone !== true || (cell.sandbox === "danger-full-access" &&
+        cell.approval === "on-request" && cell.network_access)) return null;
+    return {
+      reason: "unsupported_permission_pair",
+      detail: "the trial runs Antigravity only with danger-full-access, on-request and network on",
+    };
+  }
+
+  #rejectSwitch(revision: number, cell: PermissionConfiguration, current: Required<PermissionConfiguration>, violation: { reason: string; detail: string }, source: string): void {
+    const { reason } = violation;
     this.#permissionControl = {
       revision,
       requested: cell,
       status: "failed",
       constraints: this.#constraints(current.approval),
-      reason: "exceeds_launch_ceiling",
+      reason,
       rolled_back_to: current,
       ...(this.#lastEffectivePermission === null ? {} : { last_effective: this.#lastEffectivePermission }),
     };
@@ -1826,9 +1853,9 @@ export class AntigravityHost implements EngineAdapter {
       version: "0",
       kind: "permission_failed",
       at: this.#now(),
-      details: { revision, requested: cell, reason: "exceeds_launch_ceiling", rolled_back_to: current },
+      details: { revision, requested: cell, reason, rolled_back_to: current },
     });
-    this.#warn(`antigravity: ${source} rejected: ${violation}`);
+    this.#warn(`antigravity: ${source} rejected: ${violation.detail}`);
   }
 
   // --- model (design 4.8) --------------------------------------------------
@@ -2061,6 +2088,7 @@ export class AntigravityHost implements EngineAdapter {
       this.#verifiedModel !== null && this.#lastEffectivePermission !== null;
     const ext = initialStatusExt(
       this.#config, this.#catalog, this.#permissionSyncSupported, resetSupported,
+      this.#options.standalone === true,
     );
     if (this.#pendingModel !== null) ext.pending_model = this.#pendingModel;
     if (this.#switchError !== null) {

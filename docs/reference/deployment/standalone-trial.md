@@ -149,8 +149,13 @@ from the CLI and are not yet measured with a real account.
 
 Antigravity has its own path, a Gemini API key, which this version does not
 offer yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781));
-see [Gemini API key for Antigravity](#gemini-api-key-for-antigravity). Its
-consent text is a draft that needs the operator's approval before the engine
+see [Gemini API key for Antigravity](#gemini-api-key-for-antigravity). After
+its terms, the wizard shows the one setting that Antigravity runs in here
+([trial guide](../../operations/standalone-trial.md#antigravity)) and asks
+whether to run it, with no as the default. Declining leaves Antigravity out;
+no other setting takes its place
+([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)). Both
+consent texts are drafts that need the operator's approval before the engine
 is offered.
 
 The wizard clears the completion record before the first question and writes
@@ -289,9 +294,28 @@ wizard waits for the key, the host terminal can stay without echo. Run
 `stty sane` in that terminal to restore it. A setup container left behind is
 removed by the next launcher run.
 
-This version does not yet run Antigravity with its default sandbox and
-approval: agy rejects the session mode that they select
-([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
+### Antigravity's one setting
+
+agy cannot start its inner sandbox under Docker's default protection, and then
+does not offer the session mode `auto`. The trial therefore runs Antigravity
+in one setting: the sandbox `danger-full-access`, the approval `on-request`
+and network access on, which starts agy without `--sandbox` in its `default`
+mode ([permission mapping](../engines/antigravity-tools-permissions.md#the-standalone-trial)).
+The runner fills an omitted axis with this setting only when the start found
+the user's acceptance of it ([engine selection](#engine-selection)), and
+refuses the launch otherwise. A value other than this setting is refused,
+never rewritten: at a new launch, in a restore record, a session switch or a
+reset, before an agent is started or the running one is stopped. The
+ceiling relayed to the wrapper is this setting, whatever `antigravity.max_*`
+allows; a narrower configured maximum refuses the launch.
+
+The dashboard offers no permission choice for Antigravity here. If another
+client names a different value at launch, the server answers
+`invalid value: sandbox`, `invalid value: approval` or
+`invalid value: network_access` and creates no agent. The wrapper advertises
+no switchable axis, so the server refuses a permission change with
+`unsupported_permission_switch`; the wrapper itself refuses any other setting
+that reaches it and keeps running this one.
 
 ### Damaged engine cache
 
@@ -350,9 +374,20 @@ environment on unchanged, so every engine's process in that start, not only
 Muse's, sees the value. The Claude Code, Codex and Grok programs measured
 for this trial do not contain its name.
 
+With Antigravity the record must also hold the exact line
+`antigravity-dn-consent-v1`. The wizard writes it, in the same replacement
+as the other lines, only after the user accepted
+[Antigravity's one setting](#antigravitys-one-setting). A missing line, or
+any other text, exits with code 78 and setup asks again. A changed notice gets
+a new version of the line. Every command first removes an inherited
+`KAOIRO_TRIAL_ANTIGRAVITY_DN`. Only `run`, after that check, with Antigravity
+selected and the line present, sets it to `1`; without that value the runner
+refuses every Antigravity launch.
+
 After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
 selects the trial's fixed form of Codex
-([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)).
+([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17))
+and of Antigravity.
 
 The wizard downloads with `acquire`. It runs the same installation as
 `engines`, then fetches and verifies each selected Grok, Muse or Antigravity

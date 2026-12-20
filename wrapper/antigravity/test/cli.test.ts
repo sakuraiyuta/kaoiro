@@ -132,6 +132,36 @@ describe("Antigravity CLI", () => {
     expect(typeof capturedHostOptions?.waitForPermissionSync).toBe("function");
   });
 
+  it.each([["true", true], [undefined, false], ["1", false]] as const)(
+    "tells the host it runs in the standalone trial only for KAOIRO_STANDALONE=%s (issue #1753)",
+    async (value, standalone) => {
+      vi.stubEnv("KAOIRO_STANDALONE", value);
+      let captured: Record<string, unknown> | undefined;
+      try {
+        await runAntigravityCli({
+          parseCliArgs: () => ({ configPath: "test" }),
+          loadConfig: () => config(),
+          createServerLink: (_url, _agentId, options) => {
+            queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
+            return {
+              close: () => {}, send: () => {}, setSessionId: () => {},
+              reportPermissionLifecycle: () => {},
+              waitForPermissionSyncNegotiation: async () => true,
+              waitForPermissionSync: async () => {},
+            } as never;
+          },
+          createHost: (_config, options) => {
+            captured = options as unknown as Record<string, unknown>;
+            return { state: "idle", statusExtSnapshot: () => ({}), run: async () => {} } as never;
+          },
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(captured?.standalone).toBe(standalone);
+    },
+  );
+
   it("absorbs an unavailable effort switch delivered through the server link", async () => {
     const stderr = vi
       .spyOn(process.stderr, "write")

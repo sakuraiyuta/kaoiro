@@ -724,8 +724,9 @@ export function buildRegister(
     engines.push({
       id: "antigravity",
       // ADR-0057 F4c: Antigravity exposes both the sandbox axis and the
-      // approval axis (round 2 SF-R2-4).
-      launch_permission_axes: { sandbox: true, approval: true },
+      // approval axis (round 2 SF-R2-4). The trial offers neither: it runs
+      // one fixed setting, which an omitted axis takes (issue #1753).
+      launch_permission_axes: { sandbox: !standalone, approval: !standalone },
       // Same mergeExtraModels semantics as the Codex branch above
       // (antigravity.extra_models, phase-34 Stage B6).
       models: mergeExtraModels(

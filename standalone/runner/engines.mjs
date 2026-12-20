@@ -1,8 +1,8 @@
 // The wizard and the runtime filter both read this list. Setup fetches an
 // `acquire` engine with acquire.mjs instead of the regular installer. The
 // wizard asks for `consent`, the prefix of a message pair, before an engine
-// is selected, then for the `judge` setting and for `trust` in the shared
-// folder.
+// is selected, then for the `judge` setting, after its own terms when the
+// engine has `setting`, and for `trust` in the shared folder.
 export const unavailable = "not supported in this version of the trial";
 
 // The launcher passes the host path of the shared folder. Setup records
@@ -18,11 +18,14 @@ export const engines = [
     record: "manual" },
   { id: "codex", name: "Codex", methods: ["codex"], record: "codex",
     consent: "codex" },
-  // Offering Antigravity needs operator approval of its consent text,
-  // antigravityTerms in both message catalogs (issue #1781).
+  // Offering Antigravity needs operator approval of its consent texts,
+  // antigravityTerms (issue #1781) and antigravitySettingTerms (issue #1753)
+  // in both message catalogs. `judge` records the user's acceptance of the
+  // trial's one Antigravity setting; without it the runner refuses to fill
+  // that setting in. A changed notice needs a new version.
   { id: "antigravity", name: "Antigravity", acquire: true,
     methods: ["antigravity"], record: "antigravity", consent: "antigravity",
-    unavailable },
+    setting: true, judge: "antigravity-dn-consent-v1", unavailable },
   // Offering Grok or Muse needs the operator's approval of the exact bytes
   // of its draft texts in both message catalogs (issue #1782).
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],

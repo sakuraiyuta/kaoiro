@@ -1191,8 +1191,9 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(self.command("check"), 78)
 
 
-# Drafts for the operator's approval (issue #1782), not approved yet: the
-# Grok and Muse screens from the terms to the hint, with one final newline,
+# Drafts for the operator's approval (issues #1782 and #1753), not approved
+# yet: the Grok, Muse and Antigravity screens from the terms to the hint,
+# with one final newline,
 # the setting's question, the trust screen for FOLDER, and the guide's help
 # from "### Grok" to the line before the next "## " heading. The approval
 # names these files and hashes, and the owner's acceptance test is bound to
@@ -1215,7 +1216,17 @@ DRAFTS = {
     "ja-muse-trust.txt":
         "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
     "en-help.txt":
-        "9e94fd3d12109c1a4c7e9b3819353f0d19ad9aaf7197369a1e849aa06b4409e0",
+        "34866cb92608790f7f883a7ac6b794d4a578c56dd5356d55934b4b2d8b3b2a26",
+    # Antigravity (issue #1753): the key terms of issue #1781 to their hint,
+    # and the one setting it runs in, to the hint of its own question.
+    "en-antigravity.txt":
+        "35b164b0e73fed6afc8179d5d04141ea986959f5e486e3cdedeb82431a0e7eae",
+    "en-antigravity-setting.txt":
+        "a2c276469755e154ef6a323d9de80aa974f100f525de3a01ae701b64ee2d3bf2",
+    "ja-antigravity.txt":
+        "3f4c4d85b2fd068a51fbe1f11d0a881d90fbc7703497f168c3e3535239a13f1e",
+    "ja-antigravity-setting.txt":
+        "b890f784666c77b11ac450599a0165ff5aa39fd09dbd430515a6a4b7f2f3ec7a",
 }
 GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
 
@@ -1282,6 +1293,37 @@ class DraftTest(unittest.TestCase):
                                      expected, name)
                 self.assertEqual(self.command("check"), 78)
 
+    def test_antigravity_screens_match_the_draft_bytes(self):
+        engines = self.entry.parent / "engines.mjs"
+        text = engines.read_text()
+        old = f'judge: "{DN}", unavailable }}'
+        self.assertEqual(text.count(old), 1)
+        engines.write_text(text.replace(old, old.replace(", unavailable", "")))
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                ask = lambda key, *args: message(language, key, *args)
+                accept = ask("consentQuestion")
+                steps = [
+                    (accept, "y\r"), (accept, "y\r"),
+                    (ask("useEngine", "Claude Code"), "n\r"),
+                    (ask("useEngine", "Codex"), "n\r"),
+                    (ask("useEngine", "Antigravity"), "y\r"),
+                    (ask("antigravityQuestion"), "y\r"),
+                    (ask("antigravityJudgeQuestion"), "n\r"),
+                    (ask("useEngine", "Grok"), "n\r"),
+                    (ask("useEngine", "Muse"), "n\r")]
+                status, screen = self.wizard(
+                    *steps, env={**self.env, "KAOIRO_LANG": language})
+                self.assertEqual(status, 78, screen)
+                for name, previous, index in (
+                        ("antigravity", 4, 5),
+                        ("antigravity-setting", 5, 6)):
+                    expected = (CONSENTS / f"{language}-{name}.txt") \
+                        .read_text()
+                    self.assertEqual(self.region(screen, previous, index),
+                                     expected, name)
+                self.assertFalse(self.choice.exists())
+
     def test_the_guide_matches_the_draft_help(self):
         guide = GUIDE.read_text()
         start = guide.index("\n### Grok\n") + 1
@@ -1293,6 +1335,8 @@ class DraftTest(unittest.TestCase):
 
 AGY = "Use Antigravity?"
 AGY_TERMS = "Use Antigravity on these terms?"
+AGY_SETTING = "Run Antigravity in this setting?"
+DN = "antigravity-dn-consent-v1"
 KEY_PROMPT = "Gemini API key: "
 KEY_INVALID = "This key was not saved."
 KEEP_KEY = "Keep using the saved key?"
@@ -1359,9 +1403,9 @@ class AntigravityKeyTest(unittest.TestCase):
         self.entry = bin / "standalone-runner"
         engines = bin / "engines.mjs"
         text = engines.read_text()
-        old = 'consent: "antigravity",\n    unavailable },'
+        old = f'judge: "{DN}", unavailable }}'
         self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(old, 'consent: "antigravity" },'))
+        engines.write_text(text.replace(old, old.replace(", unavailable", "")))
         (bin / "state.mjs").rename(bin / "state-real.mjs")
         (bin / "state.mjs").write_text(STATE_SHIM)
         (bin / "acquire.mjs").write_text(
@@ -1457,7 +1501,8 @@ class AntigravityKeyTest(unittest.TestCase):
         return False
 
     start = [(ACCEPT, "y\r")] * 2 + [
-        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_TERMS, "y\r")]
+        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_TERMS, "y\r"),
+        (AGY_SETTING, "y\r")]
 
     def setup_key(self, value=KEY):
         status, screen = self.drive(*self.start,
@@ -1516,7 +1561,7 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual(self.config_antigravity(), {
             "auth": "gemini-api-key", "api_key_file": str(self.key)})
         self.assertEqual(self.choice.read_text(),
-                         "antigravity\n" + KEY_RECORD + "\n")
+                         "antigravity\n" + DN + "\n" + KEY_RECORD + "\n")
         self.assertEqual(self.selected(), ["antigravity"])
         self.assertEqual(self.command("check"), 0)
         self.assertEqual(self.leaks(KEY, screen), [])
@@ -1555,7 +1600,7 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual(self.command("check"), 78)
         # Declining the consent leaves Antigravity out but keeps the key.
         status, screen = self.drive(
-            *self.start[:-1], (AGY_TERMS, "n\r"))
+            *self.start[:-2], (AGY_TERMS, "n\r"))
         self.assertEqual(status, 78, screen)
         self.assertEqual(self.key.read_bytes(), NEW_KEY)
         # Remove needs its own yes, and then setup stops.
@@ -1752,13 +1797,13 @@ class AntigravityKeyTest(unittest.TestCase):
         self.setup_key()
         # Records of other engines and their trust, which a key change keeps.
         others = ["manual", "codex", "grok", "muse", "muse-trust=/host/x"]
-        self.choice.write_text("\n".join(["antigravity", *others,
+        self.choice.write_text("\n".join(["antigravity", DN, *others,
                                           KEY_RECORD]) + "\n")
         config = json.loads(self.config.read_text())
         config["codex"] = {"auth_mode": "api"}
         config["antigravity"]["sandbox"] = "read-only"
         self.config.write_text(json.dumps(config))
-        kept = ["antigravity", *others]
+        kept = ["antigravity", DN, *others]
 
         def records():
             return self.choice.read_text().splitlines()
@@ -1970,6 +2015,55 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertIn("another setup, key change or runner", screen)
         self.assertEqual(self.choice.read_text(), choice)
         self.assertEqual(len(self.steps()), steps)
+
+    # Issue #1753: Antigravity's one setting needs its own yes after the key
+    # terms. Only that yes writes the line, in the same final replacement.
+    def test_only_a_yes_to_the_setting_records_it(self):
+        screen = self.setup_key()
+        self.assertEqual(self.choice.read_text().splitlines(),
+                         ["antigravity", DN, KEY_RECORD])
+        # The setting comes after the key terms and before the key.
+        self.assertLess(screen.index(AGY_TERMS),
+                        screen.index("without that isolation"))
+        self.assertLess(screen.index(AGY_SETTING), screen.index(KEY_PROMPT))
+        steps = [step[0] for step in self.steps()]
+        self.assertEqual(steps.count("manual"), 1)
+        self.assertIn(DN, self.steps()[steps.index("manual")])
+        # Declined alone: no engine, no key question, no state written.
+        before = len(self.steps())
+        status, screen = self.drive(*self.start[:-1], (AGY_SETTING, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertNotIn(KEY_PROMPT, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual([step[0] for step in self.steps()[before:]],
+                         ["begin"])
+        self.assertEqual(self.key.read_bytes(), KEY)
+        # Interrupted at the question: nothing is recorded either.
+        status, screen = self.drive(*self.start[:-1], (AGY_SETTING, "\x03"))
+        self.assertEqual(status, 130, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual(self.command("check"), 78)
+
+    def test_declining_the_setting_keeps_the_other_engines(self):
+        (self.home / "login").write_text("account\n")
+        status, screen = self.drive(
+            (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (CODEX, "n\r"),
+            (AGY, "\r"), (AGY_TERMS, "y\r"), (AGY_SETTING, "n\r"),
+            (KEEP, "\r"), (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertNotIn(KEY_PROMPT, screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        self.assertEqual(self.command("check"), 0)
+        # Choosing it again needs the yes again, and then records it.
+        status, screen = self.drive(
+            (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (CODEX, "n\r"),
+            (AGY, "\r"), (AGY_TERMS, "y\r"), (AGY_SETTING, "y\r"),
+            (KEEP, "\r"), (TERMS, "y\r"), (KEY_PROMPT, KEY + b"\ry\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text().splitlines(),
+                         ["manual", "antigravity", DN, KEY_RECORD])
+        self.assertEqual(self.command("check"), 0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,75 @@
+// The standalone trial runs Antigravity in one fixed setting, Dn (issue
+// #1753): danger-full-access, on-request and network on, which maps to agy's
+// `default` mode without `--sandbox`. agy's inner sandbox cannot start in the
+// trial container, so a narrower setting would name a protection that does
+// not exist there. An explicit value other than Dn is refused, never
+// rewritten; an omitted axis takes Dn only after the user accepted it in
+// setup.
+import { isStandaloneTrial } from "@kaoiro/agent-common";
+import type { ResolvedSnapshotExt } from "@kaoiro/protocol";
+import type { AntigravityCeiling } from "./permission_ceiling.js";
+
+export const TRIAL_DN = {
+  sandbox: "danger-full-access",
+  approval: "on-request",
+  networkAccess: true,
+} as const;
+
+/** The trial ceiling is Dn itself: a permissive `antigravity.max_*` does not
+ *  widen it, and `local` is never offered. */
+export const TRIAL_DN_CEILING: AntigravityCeiling = {
+  max_sandbox: TRIAL_DN.sandbox,
+  max_approval: TRIAL_DN.approval,
+  max_network_access: TRIAL_DN.networkAccess,
+};
+
+/** The trial's start sets this to "1" only after its setup check found the
+ *  user's versioned acceptance of Dn. The runner holds the trial lock for its
+ *  whole life, so setup cannot change that record meanwhile. */
+export const DN_CONSENT_ENV = "KAOIRO_TRIAL_ANTIGRAVITY_DN";
+
+interface Axes {
+  sandbox?: string | undefined;
+  approval?: string | undefined;
+  networkAccess?: boolean | undefined;
+}
+
+export function trialDnApplies(engine: string, env = process.env): boolean {
+  return engine === "antigravity" && isStandaloneTrial(env);
+}
+
+/** The axes a resume snapshot names, before any default fills the others. */
+export function snapshotAxes(snapshot: ResolvedSnapshotExt | undefined): Axes {
+  return {
+    sandbox: snapshot?.sandbox,
+    approval: snapshot?.approval,
+    networkAccess: snapshot?.network_access,
+  };
+}
+
+/** Why Dn cannot be used, checked before any value is filled in: no recorded
+ *  consent, or an explicit axis of any source that is not Dn. */
+export function trialDnRefusal(sources: Axes[], env = process.env): string | null {
+  if (env[DN_CONSENT_ENV] !== "1") {
+    return "the trial's Antigravity setting was not accepted in setup; " +
+      "repeat setup and accept it";
+  }
+  for (const { sandbox, approval, networkAccess } of sources) {
+    for (const [axis, value, fixed] of [
+      ["sandbox", sandbox, TRIAL_DN.sandbox],
+      ["approval", approval, TRIAL_DN.approval],
+      ["network_access", networkAccess, TRIAL_DN.networkAccess],
+    ] as const) {
+      if (value === undefined || value === fixed) continue;
+      return `${axis}=${String(value)} is not supported: the trial runs ` +
+        "Antigravity only with sandbox=danger-full-access, " +
+        "approval=on-request and network access on; start it again " +
+        "without this value";
+    }
+  }
+  return null;
+}
+
+export function withTrialDn<T extends Axes>(parsed: T): T {
+  return { ...parsed, ...TRIAL_DN };
+}

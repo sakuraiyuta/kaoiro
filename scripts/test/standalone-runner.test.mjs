@@ -35,6 +35,7 @@ function fixture(t) {
   writeFileSync(install, `#!/bin/sh
 test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE$KAOIRO_STANDALONE" || exit 2
 test -z "\${MUSE_DISABLE_APPROVAL_JUDGE+set}" || exit 2
+test -z "\${KAOIRO_TRIAL_ANTIGRAVITY_DN+set}" || exit 2
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
 exit "\${RESULT:-0}"
@@ -44,6 +45,7 @@ echo "launch standalone=$KAOIRO_STANDALONE" >> "$KAOIRO_TRIAL_ROOT/calls"
 echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
   "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
   "folder=\${KAOIRO_TRIAL_HOST_FOLDER-unset}" > "$KAOIRO_TRIAL_ROOT/launch-env"
+echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
@@ -640,6 +642,8 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
 const folder = "/host/shared folder";
 // The wizard passes this line after the user chose Muse's setting.
 const judge = "muse-approval-judge-disabled-v1";
+// And this one after the user accepted Antigravity's one setting.
+const dn = "antigravity-dn-consent-v1";
 
 const acquired = ["antigravity", "grok", "muse"];
 
@@ -680,7 +684,7 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   const { run, step, calls } = offer(t, fx);
   fx.run(["provision"], pair);
   step("select", ...acquired);
-  step("manual", "muse", judge);
+  step("manual", "muse", judge, dn);
   const install = "install --install-dir " + fx.root + "\n";
   run(["engines"]);
   run(["run"], 0, mount);
@@ -864,9 +868,9 @@ test("only a checked start of a chosen Muse sets its approval setting",
     // while Muse is the one engine that asks for trust.
     const { engines } = await import(new URL(
       "../../standalone/runner/engines.mjs", import.meta.url));
-    for (const key of ["trust", "judge"]) {
-      assert.deepEqual(engines.filter(e => e[key]).map(e => e.id), ["muse"]);
-    }
+    assert.deepEqual(engines.filter(e => e.trust).map(e => e.id), ["muse"]);
+    assert.deepEqual(engines.filter(e => e.judge).map(e => e.id),
+      ["antigravity", "muse"]);
     const fx = fixture(t);
     const { run, step, calls } = offer(t, fx);
     const choice = join(fx.home, "claude-choice");
@@ -920,6 +924,52 @@ echo "cli judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
 `);
     run(["cli", "muse", "usage"], 0, inherit);
     assert.match(calls(), /^cli judge=unset$/m);
+  });
+
+test("only a checked start with Antigravity's setting accepted sets its flag",
+  linux, t => {
+    const fx = fixture(t);
+    const { run, step, state } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    const launch = join(fx.root, "launch-dn");
+    const started = (extra, expected) => {
+      run(["run"], 0, { ...mount, ...extra });
+      assert.equal(read(launch), expected);
+      unlinkSync(launch);
+    };
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "antigravity");
+    step("manual", dn);
+    assert.equal(state(["judged", "antigravity"]).status, 0);
+    // Exactly 1, whatever the start inherited.
+    for (const value of [undefined, "1", "0", "yes", ""]) {
+      started({ KAOIRO_TRIAL_ANTIGRAVITY_DN: value }, "dn=1\n");
+    }
+    // Without the exact line nothing starts, and the step says no.
+    const base = "manual\nantigravity\n";
+    for (const record of [
+      base, base + dn + " \n", base + " " + dn + "\n", base + dn + "\r\n",
+      base + "antigravity-dn-consent-v0\n",
+      base + "antigravity-dn-consent-v2\n",
+      base + "KAOIRO_TRIAL_ANTIGRAVITY_DN=1\n",
+    ]) {
+      writeFileSync(choice, record);
+      assert.match(run(["run"], 78,
+        { ...mount, KAOIRO_TRIAL_ANTIGRAVITY_DN: "1" }),
+      /lack the approval setting you chose/, JSON.stringify(record));
+      assert.ok(!existsSync(launch));
+      assert.equal(state(["judged", "antigravity"]).status, 1);
+    }
+    // Without Antigravity, its line and an inherited flag set nothing.
+    writeFileSync(choice, base + dn + "\n");
+    step("select", "claude-code");
+    started({ KAOIRO_TRIAL_ANTIGRAVITY_DN: "1" }, "dn=unset\n");
+    assert.equal(state(["judged", "antigravity"]).status, 1);
+    // Only one selected engine with a setting is asked about.
+    for (const args of [["judged"], ["judged", "claude-code"],
+      ["judged", "antigravity", "antigravity"]]) {
+      assert.equal(state(args).status, 1, JSON.stringify(args));
+    }
   });
 
 const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
@@ -1001,9 +1051,9 @@ test("key mode needs its own record, the matching path and a usable key",
     const { run, step, state, key, choice, save, configFile, config } =
       keyFixture(t);
     step("select", "claude-code", "antigravity");
-    // Without key mode the generic record still completes, as before.
-    step("manual");
-    assert.equal(read(choice), "manual\nantigravity\n");
+    // Without key mode the generic record and the setting complete.
+    step("manual", dn);
+    assert.equal(read(choice), `manual\nantigravity\n${dn}\n`);
     run(["check"]);
     // Key mode with the generic record alone never completes.
     save();
@@ -1013,14 +1063,14 @@ test("key mode needs its own record, the matching path and a usable key",
     assert.match(run(["check"], 78), /Gemini API key for Antigravity/);
     assert.match(run(["run"], 78, mount), /Gemini API key/);
     step("key-done");
-    assert.equal(read(choice), `manual\nantigravity\n${keyRecord}\n`);
+    assert.equal(read(choice), `manual\nantigravity\n${dn}\n${keyRecord}\n`);
     run(["check"]);
     run(["run"], 0, mount);
     // A forged record, another path, or an unusable key cannot pass.
     const complete = configFile();
     for (const [name, change, status] of [
-      ["missing record", () => writeFileSync(choice, "manual\nantigravity\n"),
-        78],
+      ["missing record", () => writeFileSync(choice,
+        `manual\nantigravity\n${dn}\n`), 78],
       ["other path", () => writeFileSync(config, JSON.stringify({
         ...complete, antigravity: { ...complete.antigravity,
           api_key_file: key + "2" } })), 78],
@@ -1041,7 +1091,7 @@ test("key mode needs its own record, the matching path and a usable key",
       rmSync(key + ".real", { force: true });
       rmSync(key + ".hard", { force: true });
       save();
-      writeFileSync(choice, `manual\nantigravity\n${keyRecord}\n`,
+      writeFileSync(choice, `manual\nantigravity\n${dn}\n${keyRecord}\n`,
         { mode: 0o600 });
       writeFileSync(config, JSON.stringify(complete));
       run(["check"]);
@@ -1141,7 +1191,7 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
     step("select", "claude-code", "antigravity");
     save();
     step("key-set");
-    step("manual");
+    step("manual", dn);
     step("key-done");
     run(["run"], 0, mount);
     const files = () => readdirSync(home).sort().map(name => {
@@ -1155,7 +1205,7 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
       assert.match(err, /another setup, key change or runner/, args[0]);
       assert.deepEqual([files(), calls()], before, args[0]);
     }
-    assert.equal(read(choice), `manual\nantigravity\n${keyRecord}\n`);
+    assert.equal(read(choice), `manual\nantigravity\n${dn}\n${keyRecord}\n`);
     // A killed holder leaves nothing that blocks the next start.
     release();
     for (let i = 0; i < 100 && !lockFree(home); i += 1) {

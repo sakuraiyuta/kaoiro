@@ -1,0 +1,19 @@
+Antigravity uses your own Gemini API key here
+
+Setup asks for a Gemini API key and saves it in the trial's private
+storage. Setup reads the key without showing it and saves it only after you
+type y. Google bills the key's owner for what Antigravity uses, within the
+limits set for the key. kaoiro does not check the key with Google, so
+setup can complete with a key that does not work.
+
+Every agent in this trial can read the saved key. Antigravity also passes
+it to the commands, hooks and MCP servers it starts, and their output or
+the model can reveal it. Use a key with usage limits that you can revoke.
+
+Antigravity can update itself in the trial's engine storage, so the
+version that runs can differ from the one setup downloaded.
+
+Removing the key in setup deletes the saved file only. It does not revoke
+the key or erase copies, such as backups.
+
+Use Antigravity on these terms? [y/N]

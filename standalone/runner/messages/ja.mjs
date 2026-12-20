@@ -241,6 +241,59 @@ Antigravity は、お試し版のエンジンの保存場所で自分を更新�
 setup でキーを削除しても、保存した file を消すだけです。キーは取り消されず、
 バックアップなどの写しも消えません。`,
   antigravityQuestion: "この条件で Antigravity を使いますか?",
+  // operator の承認を待つ案 (issue #1753)。上の条件の後に表示する。
+  antigravitySettingTerms: `ここでは Antigravity を 1 つの設定で動かします
+
+Antigravity 1.5.32 を "default" mode で、サンドボックス
+"danger-full-access"、承認 "on-request"、ネットワーク接続ありで動かします。
+このお試し版では Antigravity の内側のサンドボックスを使えないので、
+あなたが承認した操作は、コンテナーの中でその隔離なしに実行されます。
+ここでは kaoiro は Antigravity にほかの設定を出さず、より狭い設定は
+断ります。ここに存在しない保護を名乗ることになるからです。
+
+共有フォルダの内側の読み取りと search_web は、確認なしで進むことが
+あります。私たちの試験では、invoke_subagent、swarm の add、3 秒の
+schedule が、確認なしに追加のモデルの呼び出しを起こしました。そのため、
+あなたの API キーに料金がかかることがあります。課金は測っていません。
+本物の検索の要求と本物の検索結果は試していません。保存されたログイン
+情報は、それを読める操作があれば漏れる可能性がありますが、実際に起きる
+のは見ていません。確認なしで動く別の操作が見つかったら、測り直すまで
+Antigravity は保留に戻ります。kaoiro の開発者がこの文面を承認することと、
+あなた自身の受け入れ試験は別です。上の Gemini API キーの条件も、
+そのまま適用されます。断ると、Antigravity は選択から外れます。
+
+${tested}
+
+試験で見たこと (Antigravity 1.5.32、"default" mode、内側のサンドボックス
+なし。内側と外側は、共有フォルダの内側と外側です):
+  確認なしで実行され、効果があった: 内側の read_file (サブエージェント
+    によるものも) は内容をモデルの送信先に送り、search_web はそこへ
+    検索の要求を送りました。define_subagent、invoke_subagent、swarm の
+    add と status、3 秒の schedule、自分宛ての send_message、manage_task
+    の list、manage_subagents の list、update_steps が完了し、
+    サブエージェント、swarm の worker、timer はモデルの呼び出しを
+    起こしました
+  確認なしで実行に進み、終わらなかった: ask_question は保留のままで、
+    質問を出さずに turn が終わりました
+  確認があり、拒否すると効果がなかった: 外側の read_file、内外の
+    write_file、内側の edit_file、run_command の touch、cat、rm と
+    ネットワーク接続、サブエージェントの write_file、外側の読み取り、
+    touch とネットワーク接続、swarm の worker の touch と schedule で
+    起きた後の touch、Python の run_workflow
+  Antigravity 自身が拒否した: この試験では見つかっていません
+  試していない: kaoiro を通した経路、本物のモデルと検索、課金、MCP、
+    ほかのコマンドとツール、破壊的な管理の操作と長く続く管理の操作、
+    cron の schedule、サブエージェントの edit_file、rm、外側への書き込み
+    と search_web、ほかの platform
+
+試験で承認したとき、次の操作はその隔離なしに実行されました: touch と
+ネットワーク接続、サブエージェントの touch と write_file、swarm の
+worker の touch、schedule で起きた後の touch、ファイルを書く
+run_workflow。試していない操作を承認したときどうなるかは、ここからは
+分かりません。
+
+同じ結果は、手引き (英語) にも載っています。`,
+  antigravityJudgeQuestion: "この設定で Antigravity を動かしますか?",
   keyHeading: "Antigravity の Gemini API キー",
   keyBody: `キーを貼り付けるか入力して Enter を押してください。入力した字は、
 確認の返事も含めて表示されません。続けて y を入力して Enter を押すと保存します。

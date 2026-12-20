@@ -26,7 +26,7 @@ import {
   type WhoamiSnapshot,
   type WrapperConfig,
 } from "@kaoiro/agent-common";
-import { boundErrorDetail, writeRedactedStderr } from "@kaoiro/agent-common";
+import { boundErrorDetail, isStandaloneTrial, writeRedactedStderr } from "@kaoiro/agent-common";
 import {
   formatConsumerSettingsLine,
   formatTurnWatchdogLine,
@@ -557,6 +557,7 @@ export async function runAntigravityCli(
   };
   host = createHost(config, deliveryAcknowledgementRuntime.withHostOptions({
     recovery,
+    standalone: isStandaloneTrial(),
     cwd: process.cwd(),
     appendSystemPrompt,
     permissionBroker,

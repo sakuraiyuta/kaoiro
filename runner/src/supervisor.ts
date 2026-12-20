@@ -53,6 +53,25 @@ import {
   listSessions as defaultListSessions,
   sessionExists as defaultSessionExists,
 } from "./sessions.js";
+import {
+  snapshotAxes,
+  TRIAL_DN_CEILING,
+  trialDnApplies,
+  trialDnRefusal,
+  withTrialDn,
+} from "./trial_antigravity.js";
+
+/** The launch values in effect once a resume snapshot is applied. The
+ *  trial's Antigravity keeps Dn on every axis; its caller has already
+ *  refused any explicit value other than Dn (trial_antigravity.ts). */
+function effectiveAxes(
+  parsed: ParsedSpawn,
+  snapshot: ResolvedSnapshotExt | undefined,
+  engine: EngineKind,
+): ParsedSpawn {
+  const applied = applyResumeSnapshot(parsed, snapshot, engine);
+  return trialDnApplies(engine) ? withTrialDn(applied) : applied;
+}
 
 type LaunchRefusal = "error" | "engine_auth_unsupported" | "engine_auth_invalid";
 
@@ -816,9 +835,20 @@ export class Supervisor {
       return;
     }
     const resume = parsed.resumeSessionId;
-    const effectiveParsed = resume !== undefined || parsed.applyResumeSnapshot
-      ? applyResumeSnapshot(parsed, parsed.resumeSnapshot, parsed.engine)
-      : parsed;
+    const restoring = resume !== undefined || parsed.applyResumeSnapshot === true;
+    if (trialDnApplies(parsed.engine)) {
+      const refusal = trialDnRefusal([
+        parsed, ...(restoring ? [snapshotAxes(parsed.resumeSnapshot)] : []),
+      ]);
+      if (refusal !== null) {
+        process.stderr.write(`runner: antigravity launch refused for ${agentId}: ${refusal}\n`);
+        this.#fail(agentId, "error", requestId);
+        return;
+      }
+    }
+    const effectiveParsed = restoring
+      ? effectiveAxes(parsed, parsed.resumeSnapshot, parsed.engine)
+      : trialDnApplies(parsed.engine) ? withTrialDn(parsed) : parsed;
     if (parsed.engine === "muse" &&
       (parsed.permissionMode !== undefined || parsed.sandbox !== undefined ||
         parsed.approval !== undefined || parsed.networkAccess !== undefined)) {
@@ -1063,12 +1093,21 @@ export class Supervisor {
       }
       nextSnapshot = sanitized;
     }
+    const trialRefusal = trialDnApplies(entry.parsed.engine)
+      ? trialDnRefusal([snapshotAxes(nextSnapshot)]) : null;
+    if (trialRefusal !== null) {
+      process.stderr.write(
+        `runner: switch_session refused for ${agentId}: ${trialRefusal}\n`,
+      );
+      this.#fail(agentId, "error", requestId);
+      return;
+    }
     // ADR-0057 F4c Stage B0 (issue #359): a switch_session must not widen the
     // immutable launch ceiling via a snapshot value more permissive than it.
     // Validate BEFORE the F4 lock mutation and the kill below, so a rejected
     // switch leaves activeSessions and the running wrapper untouched.
     if (entry.permissionCeiling !== undefined) {
-      const wouldApply = applyResumeSnapshot(
+      const wouldApply = effectiveAxes(
         entry.parsed,
         nextSnapshot,
         entry.parsed.engine,
@@ -1107,7 +1146,7 @@ export class Supervisor {
     // permission_mode. Absent snapshot on this payload AND on entry
     // (never seen a snapshot at all) = no-op, and the previous entry
     // values persist.
-    const applied = applyResumeSnapshot(
+    const applied = effectiveAxes(
       entry.parsed,
       nextSnapshot,
       entry.parsed.engine,
@@ -1242,7 +1281,25 @@ export class Supervisor {
         nextSnapshot = sanitized;
       }
     }
-    const applied = applyResumeSnapshot(
+    const trialRefusal = trialDnApplies(entry.parsed.engine)
+      ? trialDnRefusal([snapshotAxes(nextSnapshot)]) : null;
+    if (trialRefusal !== null) {
+      process.stderr.write(
+        `runner: reset_session refused for ${agentId}: ${trialRefusal}\n`,
+      );
+      delete entry.pendingReset;
+      this.#sendResetResult({
+        version: "0",
+        host_id: this.#hostId,
+        agent_id: agentId,
+        mode: mode as SessionResetMode,
+        request_id: requestId,
+        ok: false,
+        reason: "spawn_failed",
+      });
+      return;
+    }
+    const applied = effectiveAxes(
       entry.parsed,
       nextSnapshot,
       entry.parsed.engine,
@@ -1496,14 +1553,7 @@ export class Supervisor {
     // restore / resume all flow through here) validates; a crash-restart or
     // reset reuses the already-validated config.
     if (parsed.engine === "antigravity") {
-      const { conflict } = resolveAntigravityCeiling(
-        {
-          sandbox: parsed.sandbox,
-          approval: parsed.approval,
-          networkAccess: parsed.networkAccess,
-        },
-        this.#antigravityMax,
-      );
+      const { conflict } = this.#resolveCeiling(parsed);
       if (conflict !== null) {
         process.stderr.write(
           `runner: antigravity spawn refused for ${agentId}: ${conflict}\n`,
@@ -1670,6 +1720,8 @@ export class Supervisor {
       },
       this.#antigravityMax,
     );
+    // The trial checks a configured maximum against Dn, then pins Dn.
+    if (trialDnApplies(parsed.engine)) return { ceiling: TRIAL_DN_CEILING, conflict };
     return { ceiling, conflict };
   }
 

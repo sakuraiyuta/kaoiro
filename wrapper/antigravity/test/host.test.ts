@@ -2577,3 +2577,87 @@ describe("AntigravityHost gemini-api-key authentication (issue #1333)", () => {
     }
   });
 });
+
+describe("AntigravityHost in the standalone trial (issue #1753)", () => {
+  const DN = { sandbox: "danger-full-access", approval: "on-request", network_access: true } as const;
+  const DN_MAX = { max_sandbox: "danger-full-access", max_approval: "on-request", max_network_access: true };
+  const trialHost = () => switching({ ...DN, ...DN_MAX } as Partial<WrapperConfig>, { standalone: true });
+  const capabilities = (r: Recorded) => (r.states.at(-1)!.ext as Record<string, any>).session_capabilities;
+  const NOT_DN = [
+    { sandbox: "read-only", network_access: false, approval: "on-request" },
+    { sandbox: "workspace-write", network_access: false, approval: "on-request" },
+    { sandbox: "danger-full-access", network_access: true, approval: "untrusted" },
+    { sandbox: "danger-full-access", network_access: false, approval: "on-request" },
+  ] as const;
+
+  it("advertises no switchable axis, where a regular host advertises its ceiling", () => {
+    const { r } = trialHost();
+    r.test.host.applyPermissionSync({ version: "0", control: null, next: null } as never);
+    expect(capabilities(r)).toMatchObject({ supports_permission_switch: true, permission_switch_axes: {} });
+    expect(Object.keys(capabilities(r).permission_switch_axes)).toEqual([]);
+    const regular = switching({ ...DN, ...DN_MAX } as Partial<WrapperConfig>).r;
+    regular.test.host.applyPermissionSync({ version: "0", control: null, next: null } as never);
+    expect(capabilities(regular).permission_switch_axes).toEqual({
+      sandbox: { max: "danger-full-access" }, approval: { max: "on-request" }, network_access: { max: true },
+    });
+  });
+
+  it("starts agy without a sandbox or skip flag and asks for default, never auto", async () => {
+    const { r } = trialHost();
+    await r.test.host.send("hi", undefined, undefined, "t1");
+    const agy = await prompted(r);
+    expect(agy.args.slice(3)).toEqual([]);
+    expect(agy.modes).toEqual(["default"]);
+    expect(agy.requests.filter((q) => q.method === "session/set_mode").map((q) => q.params.modeId)).toEqual(["default"]);
+  });
+
+  it("ends the start before any prompt when agy refuses default", async () => {
+    const { r } = trialHost();
+    r.test.onSpawn = (agy) => agy.failRequest.set("session/set_mode", { code: -32602, message: "Invalid params" });
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await waitFor(() => r.ends.length === 1);
+    const agy = r.test.agys[0]!;
+    expect(agy.count("session/prompt")).toBe(0);
+    expect(agy.requests.filter((q) => q.method === "session/set_mode").map((q) => q.params.modeId)).toEqual(["default"]);
+    expect(r.ends[0]!.error).toMatchObject({ detail: "antigravity_mode_unavailable" });
+  });
+
+  it.each(NOT_DN)("refuses a switch to %o and keeps running Dn", async (requested) => {
+    const { r, control, lifecycle } = trialHost();
+    await r.test.host.setPermission({ revision: 2, requested });
+    expect(control()).toMatchObject({
+      revision: 2, status: "failed", reason: "unsupported_permission_pair", rolled_back_to: DN,
+    });
+    expect(lifecycle.map((event) => [event.kind, event.details.reason])).toEqual([
+      ["permission_failed", "unsupported_permission_pair"],
+    ]);
+    await r.test.host.send("hi", undefined, undefined, "t1");
+    const agy = await prompted(r);
+    expect(agy.args.slice(3)).toEqual([]);
+    expect(agy.modes).toEqual(["default"]);
+  });
+
+  it.each(NOT_DN)("refuses a saved next selection of %o", async (requested) => {
+    for (const [revision, status] of [[2, "pending"], [0, "unknown"]] as const) {
+      const { r, control } = trialHost();
+      r.test.host.applyPermissionSync({
+        version: "0", next: { revision, requested },
+        control: { revision, requested, status, constraints: { approval: requested.approval, enforcement: "advisory" } },
+      } as never);
+      expect(control()).toMatchObject({ revision, status: "failed", reason: "unsupported_permission_pair", rolled_back_to: DN });
+      await r.test.host.send("hi", undefined, undefined, "t1");
+      const agy = await prompted(r);
+      expect(agy.args.slice(3)).toEqual([]);
+      expect(agy.modes).toEqual(["default"]);
+    }
+  });
+
+  it("accepts Dn itself, and a regular host accepts the narrower cells", async () => {
+    const { r, control } = trialHost();
+    await r.test.host.setPermission({ revision: 2, requested: DN });
+    expect(control()).toMatchObject({ revision: 2, status: "pending" });
+    const regular = switching({ ...DN, ...DN_MAX } as Partial<WrapperConfig>);
+    await regular.r.test.host.setPermission({ revision: 2, requested: NOT_DN[0] });
+    expect(regular.control()).toMatchObject({ revision: 2, status: "pending" });
+  });
+});

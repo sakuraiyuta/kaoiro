@@ -19,6 +19,9 @@ unset CLAUDE_CONFIG_DIR
 unset KAOIRO_MUSE_TRUST_WORKSPACE
 # Only a checked start of a selected Muse whose user chose it sets this.
 unset MUSE_DISABLE_APPROVAL_JUDGE
+# Only a checked start whose user accepted Antigravity's one setting sets
+# this. Without it the runner does not fill that setting in (issue #1753).
+unset KAOIRO_TRIAL_ANTIGRAVITY_DN
 
 bin=$(dirname "$0")
 state=$bin/state.mjs
@@ -152,6 +155,9 @@ case "$1" in
     # its whole environment on, so its other engines see the value too.
     if node "$state" trusted; then
       export KAOIRO_MUSE_TRUST_WORKSPACE=on MUSE_DISABLE_APPROVAL_JUDGE=1
+    fi
+    if node "$state" judged antigravity; then
+      export KAOIRO_TRIAL_ANTIGRAVITY_DN=1
     fi
     # Agents need no host path, so they do not inherit it.
     unset KAOIRO_TRIAL_HOST_FOLDER

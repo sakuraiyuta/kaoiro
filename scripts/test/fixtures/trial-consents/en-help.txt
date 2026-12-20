@@ -61,6 +61,47 @@ What we saw with Muse 1.5.0-R11039.1, `promptUnmatched` and
 | Refused by Muse itself | write_file outside the shared folder |
 | Not tested | The path through kaoiro, real models, MCP, edit_file outside the folder, other tools, and what happens after approval, including whether bash and web_fetch then succeed |
 
+### Antigravity
+
+Setup first asks for your own Gemini API key. How the key is kept, billed
+and removed, and how Antigravity updates itself, are explained in
+[Gemini API key for Antigravity](../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
+Setup then shows the one setting Antigravity runs in here.
+
+Antigravity 1.5.32 runs in its `default` mode, with the sandbox
+`danger-full-access`, the approval `on-request` and network access. Its
+inner sandbox is not available in this trial, so operations that you approve
+run inside the container without that isolation. kaoiro offers no other
+setting for Antigravity here and refuses a narrower one, which would name a
+protection that does not exist here. If you decline, Antigravity is removed
+from your selection.
+
+Reads inside the shared folder and search_web may proceed without asking.
+In our tests, invoke_subagent, swarm add and a 3-second schedule started
+further model calls without asking, so your API key may incur charges. We
+did not measure billing. We did not test the real search request or real
+search results. Saved sign-ins could be exposed if an operation can read
+them; we did not see that happen. If we find another action that runs
+without asking, Antigravity goes back on hold until we test it again.
+Approval of this text by kaoiro's maintainers is separate from your own
+acceptance test.
+
+What we saw with Antigravity 1.5.32 in `default` mode, without its inner
+sandbox. Inside and outside mean the shared folder.
+
+| Outcome | Antigravity 1.5.32 |
+| --- | --- |
+| Ran without asking, with an effect | read_file inside, also by a subagent, sent the content to the model endpoint; search_web sent a search request to it. define_subagent, invoke_subagent, swarm add and status, a 3-second schedule, send_message to itself, manage_task list, manage_subagents list and update_steps completed; subagents, swarm workers and the timer led to model calls |
+| Ran without asking, then did not finish | ask_question stayed pending, and the turn ended without a question |
+| Asked first; no effect when refused | read_file outside; write_file inside and outside; edit_file inside; run_command with `touch`, `cat`, `rm` and network use; a subagent's write_file, outside read, `touch` and network use; a swarm worker's `touch` and a scheduled `touch`; run_workflow with Python |
+| Refused by Antigravity itself | None seen in these tests |
+| Not tested | The path through kaoiro, real models and search, billing, MCP, other commands and tools, destructive and long-running management actions, cron schedules, a subagent's edit_file, `rm`, outside write and search_web, and other platforms |
+
+When approved in our tests, these ran without that isolation: `touch` and
+network use, a subagent's `touch` and write_file, a swarm worker's `touch`, a
+scheduled `touch` and run_workflow writing a file. This does not show what
+untested actions do when approved.
+
 ### What these results cover
 
 The engine decides whether to ask. We do not promise that other actions ask

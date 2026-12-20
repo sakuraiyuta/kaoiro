@@ -311,6 +311,13 @@ if (command === "provision") {
   const { usable } = readSelection();
   const answers = trusting(usable).length ? readAnswers() : [];
   process.exit(answers.length && trusted(usable, answers) ? 0 : 1);
+} else if (command === "judged") {
+  // Tells the start whether the user chose the named engine's setting. It
+  // writes nothing. The start asks only after `check` passed.
+  const { usable } = readSelection();
+  const engine = judging(usable).find(e => e.id === args[0]);
+  process.exit(args.length === 1 && engine &&
+    readAnswers().includes(engine.judge) ? 0 : 1);
 } else if (command === "manual") {
   // The wizard names each engine whose trust the user accepted and the line
   // of each setting the user chose. Every line is written in this one

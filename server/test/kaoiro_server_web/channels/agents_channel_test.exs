@@ -6156,6 +6156,64 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                List.duplicate(accepted, length(conflicts))
     end
 
+    # Issue #1753: the trial's Antigravity runs only Dn. A launch that names
+    # another value is refused before allocation, the same way as Codex above.
+    test "a trial Antigravity launch that names a value other than Dn leaves nothing behind" do
+      previous = Application.get_env(:kaoiro_server, :standalone)
+      on_exit(fn -> Application.put_env(:kaoiro_server, :standalone, previous) end)
+
+      host_id = "lab-pc-1e-trial-agy"
+      register_host(host_id, capabilities: ["antigravity"])
+      @endpoint.subscribe("runner:" <> host_id)
+      socket = join_as(:operator)
+
+      launch = fn named ->
+        params = %{"host_id" => host_id, "persona" => "ao", "cwd" => "/home/user/proj"}
+        names = map_size(AgentDirectory.all())
+        ref = push(socket, "spawn", Map.merge(Map.put(params, "engine", "antigravity"), named))
+        assert_reply ref, status, reply
+
+        sent =
+          receive do
+            %Phoenix.Socket.Broadcast{event: "spawn"} -> 1
+          after
+            50 -> 0
+          end
+
+        {status, reply[:reason], map_size(AgentDirectory.all()) - names, sent}
+      end
+
+      accepted = {:ok, nil, 1, 1}
+      refused = fn key -> {:error, "invalid value: " <> key, 0, 0} end
+      dn = %{"sandbox" => "danger-full-access", "approval" => "on-request", "network_access" => true}
+
+      conflicts = [
+        {%{"sandbox" => "read-only"}, "sandbox"},
+        {%{"sandbox" => "workspace-write"}, "sandbox"},
+        {%{"sandbox" => nil}, "sandbox"},
+        {%{"approval" => "untrusted"}, "approval"},
+        {%{"approval" => "never"}, "approval"},
+        {%{"approval" => "local"}, "approval"},
+        {%{"network_access" => false}, "network_access"},
+        {%{"network_access" => "true"}, "network_access"},
+        {%{"sandbox" => "danger-full-access", "approval" => "untrusted"}, "approval"}
+      ]
+
+      Application.put_env(:kaoiro_server, :standalone, true)
+
+      assert Enum.map(conflicts, fn {named, _key} -> launch.(named) end) ==
+               Enum.map(conflicts, fn {_named, key} -> refused.(key) end)
+
+      assert launch.(%{}) == accepted
+      assert launch.(dn) == accepted
+      assert launch.(Map.delete(dn, "network_access")) == accepted
+
+      Application.put_env(:kaoiro_server, :standalone, false)
+
+      assert Enum.map(conflicts, fn {named, _key} -> launch.(named) end) ==
+               List.duplicate(accepted, length(conflicts))
+    end
+
     test "operator の spawn: permission_mode を relay + PermissionModes に永続 (phase-15 15-12)" do
       host_id = "lab-pc-1e-pm"
       register_host(host_id, cwd_allowlist: ["/home/user/proj"])

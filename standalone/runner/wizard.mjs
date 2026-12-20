@@ -304,6 +304,7 @@ for (const engine of engines.filter(e => !e.unavailable)) {
   }
   // The terms explain the setting. Declining leaves the engine out, with no
   // other setting in its place.
+  if (engine.setting) say("\n" + t(engine.id + "SettingTerms") + "\n");
   if (engine.judge &&
       !await confirm(t(engine.id + "JudgeQuestion"), false)) continue;
   if (engine.trust && !await trust(engine)) continue;

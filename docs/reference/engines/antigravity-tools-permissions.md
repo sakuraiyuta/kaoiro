@@ -75,6 +75,26 @@ the start before any prompt with `antigravity_mode_unavailable`. One input
 captures its cell once; the flags, the mode and the relay's answer under
 `never` all come from that capture.
 
+### The standalone trial
+
+The measurements above are from a host, where `agy` can start its inner
+sandbox. In the standalone trial's container, under Docker's default
+protection, it cannot: `agy` 1.5.32 then offers only `default`,
+`accept-edits` and `plan`, rejects `session/set_mode` `auto` with `-32602`,
+and `--sandbox` has no effect. Commands approved with `--sandbox` wrote inside
+and outside the workspace, deleted files and reached the network
+([measurement, issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753#issuecomment-7886203756)).
+The trial therefore runs one cell, `danger-full-access` + `on-request` with
+network on: no flag and `default`, as in the table. The runner refuses every
+other cell before it launches anything, including `danger-full-access` +
+`untrusted` and `danger-full-access` with network off, which the table maps
+to the same launch; that alias describes the host mapping, not a cell the
+trial offers. The trial's wrapper advertises no switchable axis and refuses
+a `set_permission` or a permission sync for any other cell, reporting
+`failed` with reason `unsupported_permission_pair` and `rolled_back_to` the
+running cell, which it keeps
+([standalone trial](../deployment/standalone-trial.md#antigravitys-one-setting)).
+
 ### Selections agy cannot run
 
 A refused cell never runs:
