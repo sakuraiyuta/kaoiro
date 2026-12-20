@@ -1400,14 +1400,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
             )
 
           with :ok <- prepare_launch(agent_id, cwd, engine, seed),
-               :ok <- seed_claude_pointer(agent_id, cwd, engine) do
+               :ok <- seed_claude_pointer(agent_id, cwd, engine),
+               :ok <- seed_codex_pointer(agent_id, cwd, engine, spawn_payload) do
             if is_binary(spawn_payload["permission_mode"]) do
               PermissionModes.record(agent_id, spawn_payload["permission_mode"])
             end
 
             KaoiroServerWeb.Endpoint.broadcast("runner:#{host_id}", "spawn", spawn_payload)
 
-            if engine not in [nil, "claude-code"] and not ExternalEngine.external?(engine) do
+            if engine not in [nil, "claude-code", "codex"] and
+                 not ExternalEngine.external?(engine) do
               SessionPointers.record(agent_id, nil, cwd, engine)
             end
 
@@ -3022,6 +3024,49 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
   defp seed_claude_pointer(_id, _cwd, _engine), do: :ok
 
+  defp seed_codex_pointer(id, cwd, "codex", spawn_payload) do
+    snapshot = codex_launch_snapshot(spawn_payload)
+    SessionPointers.record(id, nil, cwd, "codex")
+    SessionPointers.record_snapshot(id, snapshot, [], SessionPointers)
+
+    case SessionPointers.fetch(id) do
+      {:ok, %{session_id: nil, cwd: ^cwd, engine: "codex", snapshot: ^snapshot}} ->
+        :ok
+
+      _ ->
+        rollback_codex_launch(id)
+        {:error, :persistence_failed}
+    end
+  end
+
+  defp seed_codex_pointer(_id, _cwd, _engine, _spawn_payload), do: :ok
+
+  defp codex_launch_snapshot(spawn_payload) do
+    if Application.get_env(:kaoiro_server, :standalone) == true do
+      %{"sandbox" => "danger-full-access", "network_access" => true}
+    else
+      sandbox = Map.get(spawn_payload, "sandbox", "workspace-write")
+
+      network_access =
+        case sandbox do
+          "read-only" -> false
+          "danger-full-access" -> true
+          _ -> Map.get(spawn_payload, "network_access", false)
+        end
+
+      %{"sandbox" => sandbox, "network_access" => network_access}
+    end
+  end
+
+  defp rollback_codex_launch(id) do
+    :ok = TokenDenylist.revoke(id)
+    :ok = AgentDirectory.delete(id)
+    :ok = Rooms.purge(id)
+    :ok = KaoiroServer.DeliveryPolicies.delete(id)
+    _ = delete_launch_pointer(id)
+    :ok
+  end
+
   defp live_agent?(agent_id) do
     case AgentStates.snapshot()[agent_id] do
       %{"state" => state} when state != "disconnected" -> true
@@ -3767,12 +3812,31 @@ defmodule KaoiroServerWeb.AgentsChannel do
       |> maybe_put_resume_session_id(session_id)
       |> maybe_put_string("request_id", request_id)
       |> ExternalEngine.put_snapshot(pointer)
+      |> maybe_put_codex_restore_fallback(engine)
 
     case check_relay_size(spawn_payload) do
       :ok -> {:ok, spawn_payload}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  defp maybe_put_codex_restore_fallback(payload, "codex") do
+    snapshot = Map.get(payload, "resume_snapshot", %{})
+
+    if Map.get(snapshot, "sandbox") in @sandbox_values do
+      payload
+    else
+      Logger.warning(
+        "Codex restore narrowed: saved sandbox missing or invalid; " <>
+          "sandbox=read-only network_access=false"
+      )
+
+      fallback = %{"sandbox" => "read-only", "network_access" => false}
+      Map.put(payload, "resume_snapshot", Map.merge(snapshot, fallback))
+    end
+  end
+
+  defp maybe_put_codex_restore_fallback(payload, _engine), do: payload
 
   defp maybe_put_resume_session_id(map, sid) when is_binary(sid),
     do: Map.put(map, "resume_session_id", sid)

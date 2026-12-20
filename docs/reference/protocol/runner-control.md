@@ -44,6 +44,22 @@ same as the baseline pairing. Restore
 the updated server first, or roll the runner back to the matching server
 version. See [permission synchronization](permission-sync-audit.md).
 
+### Codex restore permission fallback
+
+For a Codex `restore` or disconnected `resume_session`, the server builds the
+runner `spawn` payload from SessionPointers. If its snapshot has no usable
+`sandbox`, the server adds `sandbox: "read-only"` and
+`network_access: false`, preserves other selected snapshot fields, and emits a
+warning. Valid saved sandbox values pass through unchanged. Fresh Codex launch
+also seeds the pointer with effective launch axes before its `spawn`
+broadcast, so a restore before the first wrapper report has those values.
+
+The fallback applies only in the shared server restore-payload builder. A
+LaunchDialog resume keeps its explicit launch sandbox, and `switch_session` /
+`reset_session` retain their existing snapshot behavior. See
+[ADR-0014](../../adr/0014-session-resume-and-restore.md) and
+[issue #1716](https://github.com/sakuraiyuta/kaoiro/issues/1716).
+
 ### External engine declarations
 
 A runner can add an `operations` object to a catalog row for a host-local
