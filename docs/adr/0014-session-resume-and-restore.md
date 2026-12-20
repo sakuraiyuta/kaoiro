@@ -498,6 +498,32 @@ degrades to a fresh spawn with engine defaults (recovery succeeds, settings are
 default). An old server with a new runner never sends the flag, so behavior is
 completely unchanged.
 
+#### F1 Addendum — Codex launch axes and legacy restore
+
+Decision for [issue #1716](https://github.com/sakuraiyuta/kaoiro/issues/1716),
+2026-12-20.
+
+Codex's launch permissions must be available to a restore before the wrapper
+reports its first snapshot. The server now records the launch pointer and its
+effective `sandbox` / `network_access` before broadcasting `spawn`. A new
+pointer keeps `session_id: nil` until the wrapper reports one. A LaunchDialog
+resume likewise keeps that nil pointer session ID even though its `spawn`
+includes `resume_session_id`; this remains a fresh restore if the wrapper has
+not yet reported.
+
+For server-built restore payloads (`restore` and disconnected
+`resume_session`), Codex snapshots with no usable `sandbox` receive
+`sandbox: "read-only"` and `network_access: false`. Other selected snapshot
+fields are preserved and a warning records the narrowing. A valid stored
+sandbox, including `danger-full-access`, is unchanged. The outgoing fallback
+does not rewrite the stored snapshot.
+
+This rule is in the server's shared restore-payload builder. It does not
+change LaunchDialog resume, the runner's shared missing-snapshot behavior, or
+`switch_session` / `reset_session` payloads. The standalone trial still applies
+its fixed `danger-full-access` and network-on values after resume snapshot
+application. Operators can widen a restored legacy agent from the dashboard.
+
 ### History source (A4)
 
 The **source of truth for conversation history is the SDK JSONL on the wrapper

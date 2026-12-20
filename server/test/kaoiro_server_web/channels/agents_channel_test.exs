@@ -636,6 +636,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       send(test, {:attempted_seed, id})
       {:noreply, test}
     end
+
+    def handle_cast({:record_snapshot, id, snapshot, []}, test) do
+      send(test, {:attempted_snapshot, id, snapshot})
+      {:noreply, test}
+    end
   end
 
   for failed_store <- [SessionPointers, KaoiroServer.DeliveryPolicies] do
@@ -687,17 +692,53 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     id
   end
 
-  test "Claude spawns confirm the launch pointer before notifying the runner" do
+  test "Codex launch rolls back when permission seeding cannot be confirmed" do
+    alias KaoiroServer.{AgentActivity, Rooms}
+    host = "codex-rollback"
+    register_host(host, capabilities: ["codex"])
+    operator = join_as(:operator)
+    @endpoint.subscribe("runner:" <> host)
+    {:ok, %{room_id: room}} = Rooms.create("Launch room")
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, SessionPointers)
+    on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers) end)
+    start_supervised!({FailingLaunchStore, {SessionPointers, self()}})
+
+    ref =
+      push(operator, "spawn", %{
+        "host_id" => host,
+        "engine" => "codex",
+        "persona" => "ao",
+        "cwd" => "/home/user/proj",
+        "room_id" => room,
+        "sandbox" => "read-only"
+      })
+
+    assert_reply(ref, :error, %{reason: "persistence_failed"})
+    assert_receive {:attempted_seed, id}
+    assert_receive {:attempted_snapshot, ^id, %{"sandbox" => "read-only"}}
+    refute_broadcast("spawn", _)
+    assert AgentDirectory.get(id) == nil
+    assert {:ok, %{members: members}} = Rooms.snapshot()
+    refute Map.has_key?(members, id)
+    refute id in AgentActivity.pending_ids()
+    assert TokenDenylist.revoked?(id)
+    assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
+  end
+
+  test "bundled spawns confirm launch pointers before notifying the runner" do
     engines = ~w(claude-code codex antigravity grok muse)
     host = "bundled-order"
     register_host(host, capabilities: engines)
     operator = join_as(:operator)
     pid = operator.channel_pid
 
+    record_snapshot = {SessionPointers, :record_snapshot, 4}
+
     calls = [
       {KaoiroServer.DeliveryPolicies, :ensure, 2},
       {KaoiroServerWeb.Endpoint, :broadcast, 3},
-      {SessionPointers, :record, 4}
+      {SessionPointers, :record, 4},
+      record_snapshot
     ]
 
     for mfa <- calls do
@@ -711,21 +752,30 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     try do
       for engine <- [nil | engines] do
-        assert_reply push(operator, "spawn", %{
-                       "host_id" => host,
-                       "engine" => engine,
-                       "persona" => "ao",
-                       "cwd" => "/home/user/proj"
-                     }),
-                     :ok,
-                     %{"agent_id" => id}
+        assert_reply(
+          push(operator, "spawn", %{
+            "host_id" => host,
+            "engine" => engine,
+            "persona" => "ao",
+            "cwd" => "/home/user/proj"
+          }),
+          :ok,
+          %{"agent_id" => id}
+        )
 
-        [ensure, broadcast, record] = calls
+        [ensure, broadcast, record, record_snapshot] = calls
 
         order =
-          if engine in [nil, "claude-code"],
-            do: [ensure, record, fetch, :claude_pointer, broadcast],
-            else: [ensure, broadcast, record]
+          cond do
+            engine in [nil, "claude-code"] ->
+              [ensure, record, fetch, :claude_pointer, broadcast]
+
+            engine == "codex" ->
+              [ensure, record, record_snapshot, fetch, :codex_pointer, broadcast]
+
+            true ->
+              [ensure, broadcast, record]
+          end
 
         for expected <- order do
           assert_receive message when elem(message, 0) == :trace and elem(message, 1) == pid
@@ -734,13 +784,29 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
             {:trace, ^pid, :call, actual} ->
               assert actual == expected
 
-            {:trace, ^pid, :return_from, ^fetch, {:ok, %{engine: "claude-code"}}} ->
-              assert expected == :claude_pointer
+            {:trace, ^pid, :return_from, ^fetch, {:ok, pointer}} ->
+              assert expected in [:claude_pointer, :codex_pointer]
+              assert pointer.session_id == nil
+              assert pointer.cwd == "/home/user/proj"
+
+              case expected do
+                :claude_pointer ->
+                  assert pointer.engine == "claude-code"
+
+                :codex_pointer ->
+                  assert pointer.engine == "codex"
+
+                  assert pointer.snapshot == %{
+                           "sandbox" => "workspace-write",
+                           "network_access" => false
+                         }
+              end
           end
         end
 
         expected_engine = engine || "claude-code"
         assert %{engine: ^expected_engine} = SessionPointers.get(id)
+        assert SessionPointers.get(id).session_id == nil
       end
     after
       :erlang.trace(pid, false, [:call])
@@ -6710,6 +6776,292 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       _ = AgentDirectory.get(agent_id)
     end
 
+    defp record_legacy_codex_snapshot(agent_id, snapshot) do
+      :ok = SessionPointers.record(agent_id, "sess-legacy", "/home/user/proj", "codex")
+
+      if is_map(snapshot) do
+        GenServer.cast(
+          SessionPointers,
+          {:record, agent_id, nil, nil, "codex", snapshot}
+        )
+      end
+
+      _ = SessionPointers.get(agent_id)
+    end
+
+    defp record_pre_snapshot_codex_pointer(agent_id) do
+      # develop eb0ce184 recorded this shape after a Codex launch, before
+      # launch snapshots were seeded into SessionPointers.
+      :ok = SessionPointers.record(agent_id, nil, "/home/user/proj", "codex")
+      _ = SessionPointers.get(agent_id)
+    end
+
+    test "Codex launch seeds effective permission axes before broadcast" do
+      host_id = "codex-seed-axes"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      cases = [
+        {nil, nil, "workspace-write", false},
+        {"read-only", true, "read-only", false},
+        {"workspace-write", true, "workspace-write", true},
+        {"danger-full-access", false, "danger-full-access", true}
+      ]
+
+      for {launch_sandbox, launch_network, sandbox, network_access} <- cases do
+        payload = %{
+          "host_id" => host_id,
+          "engine" => "codex",
+          "persona" => "ao",
+          "cwd" => "/home/user/proj"
+        }
+
+        payload =
+          if launch_sandbox,
+            do: Map.put(payload, "sandbox", launch_sandbox),
+            else: payload
+
+        payload =
+          if is_boolean(launch_network),
+            do: Map.put(payload, "network_access", launch_network),
+            else: payload
+
+        ref = push(operator, "spawn", payload)
+        assert_reply(ref, :ok, %{"agent_id" => id})
+        assert_broadcast("spawn", %{"agent_id" => ^id})
+
+        assert %{session_id: nil, cwd: "/home/user/proj", engine: "codex"} =
+                 pointer = SessionPointers.get(id)
+
+        assert pointer.snapshot == %{
+                 "sandbox" => sandbox,
+                 "network_access" => network_access
+               }
+      end
+    end
+
+    test "Codex launch-dialog resume keeps nil pointer session id and fresh restore" do
+      host_id = "codex-launch-resume"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      for {sandbox, expected_network} <- [
+            {"read-only", false},
+            {"danger-full-access", true}
+          ] do
+        resume_session_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+        ref =
+          push(operator, "spawn", %{
+            "host_id" => host_id,
+            "engine" => "codex",
+            "persona" => "ao",
+            "cwd" => "/home/user/proj",
+            "resume_session_id" => resume_session_id,
+            "sandbox" => sandbox
+          })
+
+        assert_reply(ref, :ok, %{"agent_id" => id})
+
+        assert_broadcast(
+          "spawn",
+          %{
+            "agent_id" => ^id,
+            "resume_session_id" => ^resume_session_id,
+            "sandbox" => ^sandbox
+          } = launch
+        )
+
+        refute Map.has_key?(launch, "resume_snapshot")
+        assert %{session_id: nil, snapshot: snapshot} = SessionPointers.get(id)
+        assert snapshot["sandbox"] == sandbox
+        assert snapshot["network_access"] == expected_network
+
+        disconnect_with_session(id, resume_session_id)
+        restore_ref = push(operator, "restore", %{"agent_id" => id})
+        assert_reply(restore_ref, :ok)
+        assert_broadcast("spawn", restored)
+        assert restored["apply_resume_snapshot"] == true
+        refute Map.has_key?(restored, "resume_session_id")
+        assert restored["resume_snapshot"] == snapshot
+      end
+    end
+
+    test "pre-snapshot Codex pointer narrows a restore before its first turn" do
+      host_id = "codex-pre-snapshot-restore"
+      agent_id = host_id <> ".legacy"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      disconnect_with_session(agent_id, nil)
+      record_pre_snapshot_codex_pointer(agent_id)
+      assert %{session_id: nil, snapshot: nil} = SessionPointers.get(agent_id)
+
+      log =
+        capture_log(fn ->
+          ref = push(operator, "restore", %{"agent_id" => agent_id})
+          assert_reply(ref, :ok)
+          assert_broadcast("spawn", payload)
+          assert payload["apply_resume_snapshot"] == true
+          refute Map.has_key?(payload, "resume_session_id")
+
+          assert payload["resume_snapshot"] == %{
+                   "sandbox" => "read-only",
+                   "network_access" => false
+                 }
+        end)
+
+      assert log =~ "Codex restore narrowed"
+      assert log =~ "sandbox=read-only network_access=false"
+    end
+
+    test "standalone Codex launch seeds its fixed effective permissions" do
+      old_standalone = Application.get_env(:kaoiro_server, :standalone)
+      Application.put_env(:kaoiro_server, :standalone, true)
+
+      on_exit(fn ->
+        if is_nil(old_standalone),
+          do: Application.delete_env(:kaoiro_server, :standalone),
+          else: Application.put_env(:kaoiro_server, :standalone, old_standalone)
+      end)
+
+      host_id = "standalone-codex-seed"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      ref =
+        push(operator, "spawn", %{
+          "host_id" => host_id,
+          "engine" => "codex",
+          "persona" => "ao",
+          "cwd" => "/home/user/proj"
+        })
+
+      assert_reply(ref, :ok, %{"agent_id" => id})
+      assert_broadcast("spawn", %{"agent_id" => ^id})
+
+      assert %{snapshot: %{"sandbox" => "danger-full-access", "network_access" => true}} =
+               SessionPointers.get(id)
+    end
+
+    test "Codex legacy fallback handles missing and invalid snapshots" do
+      host_id = "codex-legacy-snapshot"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      cases = [
+        {"nil", nil, %{"sandbox" => "read-only", "network_access" => false}},
+        {"empty", %{}, %{"sandbox" => "read-only", "network_access" => false}},
+        {"model", %{"model" => "gpt-6-luna"},
+         %{
+           "model" => "gpt-6-luna",
+           "sandbox" => "read-only",
+           "network_access" => false
+         }},
+        {"invalid", %{"model" => "gpt-6-luna", "sandbox" => "bogus"},
+         %{
+           "model" => "gpt-6-luna",
+           "sandbox" => "read-only",
+           "network_access" => false
+         }}
+      ]
+
+      for {label, snapshot, expected} <- cases do
+        agent_id = host_id <> "." <> label
+        disconnect_with_session(agent_id, "sess-legacy")
+        record_legacy_codex_snapshot(agent_id, snapshot)
+
+        log =
+          capture_log(fn ->
+            ref = push(operator, "restore", %{"agent_id" => agent_id})
+            assert_reply(ref, :ok)
+            assert_broadcast("spawn", payload)
+            assert payload["resume_session_id"] == "sess-legacy"
+            assert payload["resume_snapshot"] == expected
+          end)
+
+        assert log =~ "Codex restore narrowed"
+        assert log =~ "sandbox=read-only network_access=false"
+      end
+    end
+
+    test "legacy restore fallback applies only to Codex" do
+      for engine <- ~w(codex antigravity grok claude-code) do
+        host_id = "restore-engine-" <> engine
+        agent_id = host_id <> ".legacy"
+        register_host(host_id, capabilities: [engine])
+        disconnect_with_session(agent_id, "sess-legacy")
+        :ok = SessionPointers.record(agent_id, "sess-legacy", "/home/user/proj", engine)
+        _ = SessionPointers.get(agent_id)
+        @endpoint.subscribe("runner:" <> host_id)
+        operator = join_as(:operator)
+
+        log =
+          capture_log(fn ->
+            ref = push(operator, "restore", %{"agent_id" => agent_id})
+            assert_reply(ref, :ok)
+            assert_broadcast("spawn", payload)
+
+            if engine == "codex" do
+              assert payload["resume_snapshot"] == %{
+                       "sandbox" => "read-only",
+                       "network_access" => false
+                     }
+            else
+              refute Map.has_key?(payload, "resume_snapshot")
+            end
+          end)
+
+        if engine == "codex",
+          do: assert(log =~ "Codex restore narrowed"),
+          else: refute(log =~ "Codex restore narrowed")
+      end
+    end
+
+    test "valid Codex restore snapshots retain each sandbox" do
+      host_id = "codex-valid-snapshot"
+      register_host(host_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      operator = join_as(:operator)
+
+      for {sandbox, network_access} <- [
+            {"read-only", false},
+            {"workspace-write", true},
+            {"danger-full-access", true}
+          ] do
+        agent_id = host_id <> "." <> String.replace(sandbox, "-", "_")
+        disconnect_with_session(agent_id, "sess-valid")
+        :ok = SessionPointers.record(agent_id, "sess-valid", "/home/user/proj", "codex")
+
+        :ok =
+          SessionPointers.record_snapshot(agent_id, %{
+            "sandbox" => sandbox,
+            "network_access" => network_access
+          })
+
+        _ = SessionPointers.get(agent_id)
+
+        log =
+          capture_log(fn ->
+            ref = push(operator, "restore", %{"agent_id" => agent_id})
+            assert_reply(ref, :ok)
+            assert_broadcast("spawn", payload)
+
+            assert payload["resume_snapshot"] == %{
+                     "sandbox" => sandbox,
+                     "network_access" => network_access
+                   }
+          end)
+
+        refute log =~ "Codex restore narrowed"
+      end
+    end
+
     test "confirmed Antigravity permissions survive reset and stop before a new input" do
       Process.flag(:trap_exit, true)
       host = "restore-permission"
@@ -7075,6 +7427,52 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert payload["resume_session_id"] == "operator-picked-sess"
       assert payload["cwd"] == "/home/user/proj"
       refute Map.has_key?(payload, "apply_resume_snapshot")
+    end
+
+    test "Codex resume_disconnected applies the legacy sandbox fallback" do
+      host_id = "lab-pc-1"
+      agent_id = "lab-pc-1.dc-swap-null-ptr-codex"
+      register_host(host_id, capabilities: ["codex"])
+
+      :ok =
+        AgentStates.put(%{
+          "version" => "0",
+          "agent_id" => agent_id,
+          "persona" => @ao,
+          "ts" => "2026-06-11T00:00:00Z",
+          "type" => "state_change",
+          "state" => "disconnected"
+        })
+
+      :ok = AgentDirectory.record(agent_id, @ao["id"], @ao["name"])
+      _ = AgentDirectory.get(agent_id)
+      # session_id は nil、cwd/engine のみ持つ pointer。
+      :ok = SessionPointers.record(agent_id, nil, "/home/user/proj", "codex")
+      _ = SessionPointers.get(agent_id)
+      @endpoint.subscribe("runner:" <> host_id)
+      socket = join_as(:operator)
+
+      log =
+        capture_log(fn ->
+          ref =
+            push(socket, "resume_session", %{
+              "agent_id" => agent_id,
+              "session_id" => "operator-picked-sess"
+            })
+
+          assert_reply(ref, :ok)
+          assert_broadcast("spawn", payload)
+          assert payload["resume_session_id"] == "operator-picked-sess"
+          assert payload["cwd"] == "/home/user/proj"
+          refute Map.has_key?(payload, "apply_resume_snapshot")
+
+          assert payload["resume_snapshot"] == %{
+                   "sandbox" => "read-only",
+                   "network_access" => false
+                 }
+        end)
+
+      assert log =~ "Codex restore narrowed"
     end
 
     test "AgentStates 空でも AgentDirectory と SessionPointers から restore が成立 (ADR-0030、#41 goal)" do
