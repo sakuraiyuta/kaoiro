@@ -18,7 +18,11 @@ export const engines = [
     record: "manual" },
   { id: "codex", name: "Codex", methods: ["codex"], record: "codex",
     consent: "codex" },
-  { id: "antigravity", name: "Antigravity", acquire: true, unavailable },
+  // Offering Antigravity needs operator approval of its consent text,
+  // antigravityTerms in both message catalogs (issue #1781).
+  { id: "antigravity", name: "Antigravity", acquire: true,
+    methods: ["antigravity"], record: "antigravity", consent: "antigravity",
+    unavailable },
   // Offering Grok or Muse needs the operator's approval of the exact bytes
   // of its draft texts in both message catalogs (issue #1782).
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],

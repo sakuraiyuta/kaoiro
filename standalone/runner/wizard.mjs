@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import {
+  inspect, keyPath, leftovers, publish, readHidden, UnsafeKeyFile,
+} from "./apikey.mjs";
 import { engines, sharedFolder } from "./engines.mjs";
 import { t } from "./i18n.mjs";
 
@@ -141,7 +144,93 @@ const grok = () => accountSignIn("grok", "Grok", t("grokSignInHint"),
 const muse = () => accountSignIn("muse", "Muse", t("museSignInHint"),
   museStatus, ["login"]);
 
-const methods = { manual, codex, grok, muse };
+// The Gemini API key for Antigravity (issue #1781). The key never reaches
+// argv, the environment, a log or the screen. Nothing checks it with Google.
+const home = process.env.HOME;
+
+function unsafeKey(path) {
+  stop(t("keyUnsafe", path));
+}
+
+// Report what an interrupted save left. Removing it is up to the user.
+function reportLeftovers() {
+  for (const path of leftovers(home)) say(t("keyLeftover", path));
+}
+
+// Ask until a usable key is entered. EOF and Ctrl-C stop like a question.
+async function enterKey() {
+  for (;;) {
+    say("\n" + t("keyHeading") + "\n\n" + t("keyBody"));
+    process.stdout.write(t("keyPrompt"));
+    const result = await readHidden();
+    say("");
+    if (result.status === "line") return result.bytes;
+    if (result.status !== "invalid") process.exit(130);
+    say(t("keyInvalid"));
+    if (!await confirm(t("retry"), true)) stop(t("keyNotSaved"));
+  }
+}
+
+// Clear the key-mode record and fields, publish the file, then configure.
+// The record that completes key mode is written last, by the caller.
+function saveKey(bytes) {
+  update("key-clear");
+  try {
+    publish(home, bytes);
+  } catch (error) {
+    if (error instanceof UnsafeKeyFile) unsafeKey(error.message);
+    stop(t("keySaveFailed"));
+  } finally {
+    bytes.fill(0);
+  }
+  update("key-set");
+}
+
+async function antigravity() {
+  reportLeftovers();
+  const path = keyPath(home);
+  const found = inspect(path);
+  if (found === "unsafe") unsafeKey(path);
+  if (found === "file") {
+    say("\n" + t("keySaved"));
+    if (await confirm(t("keyKeep"), true)) {
+      update("key-set");
+      return;
+    }
+    if (!await confirm(t("keyReplace"), true)) {
+      if (await confirm(t("keyRemove"), false)) {
+        update("key-remove");
+        stop(t("keyRemoved"));
+      }
+      stop(t("keyUnchanged"));
+    }
+  }
+  saveKey(await enterKey());
+}
+
+const methods = { manual, codex, grok, muse, antigravity };
+
+// Replace or remove the saved key without the rest of setup. Every other
+// record and setting stays as it is.
+async function keyOperation() {
+  reportLeftovers();
+  const path = keyPath(home);
+  const found = inspect(path);
+  if (found === "unsafe") unsafeKey(path);
+  if (found === "absent") stop(t("keyNone"));
+  say(t("keySaved"));
+  if (await confirm(t("keyReplace"), false)) {
+    saveKey(await enterKey());
+    update("key-done");
+    say("\n" + t("keyReplaced"));
+  } else if (await confirm(t("keyRemove"), false)) {
+    update("key-remove");
+    say("\n" + t("keyRemoved"));
+  } else {
+    say("\n" + t("keyKept"));
+  }
+  process.exit(0);
+}
 
 // Trust covers only the folder path that the launcher passed. Without one,
 // the engine cannot be used.
@@ -159,6 +248,7 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error("standalone-runner: setup needs an interactive terminal");
   process.exit(1);
 }
+if (process.argv[2] === "antigravity-key") await keyOperation();
 update("begin");
 
 say(t("intro", consents.length));
@@ -208,5 +298,6 @@ while (run([0, 1], entry, "acquire") !== 0) {
 for (const engine of chosen) await methods[engine.methods[0]]();
 update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
   ...chosen.filter(engine => engine.judge).map(e => e.judge));
+if (chosen.some(engine => engine.id === "antigravity")) update("key-done");
 
 say("\n" + t("complete", names));

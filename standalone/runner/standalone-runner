@@ -23,6 +23,30 @@ unset MUSE_DISABLE_APPROVAL_JUDGE
 bin=$(dirname "$0")
 state=$bin/state.mjs
 
+# The runner, the setup wizard and a key change exclude each other through
+# one lock in the shared state volume (issue #1781). Whoever holds it keeps
+# it until it ends. Its children inherit the descriptor, so the lock stays
+# held while any of them still runs. Never wait, and never remove the file.
+take_lock() {
+  [ -d "$HOME" ] || mkdir -m 700 "$HOME" ||
+    { echo "standalone-runner: cannot create $HOME" >&2; exit 1; }
+  # "command" keeps a failed redirection from ending the shell at once.
+  if ! command exec 9>>"$HOME/trial.lock"; then
+    echo "standalone-runner: cannot open the trial lock" >&2
+    exit 1
+  fi
+  locked=0
+  flock -n -E 75 9 || locked=$?
+  case $locked in
+    0) ;;
+    75)
+      echo "standalone-runner: another setup, key change or runner is" \
+        "using this trial. Nothing was changed. Stop it and retry." >&2
+      exit 75 ;;
+    *) echo "standalone-runner: cannot take the trial lock" >&2; exit 1 ;;
+  esac
+}
+
 bad_cache() {
   die "stop the stack, replace only the engine-cache volume and retry setup"
 }
@@ -74,16 +98,22 @@ if [ "$#" -eq 0 ]; then set -- run; fi
 case "$1" in
   provision) exec node "$state" "$@" ;;
   check) exec node "$state" check ;;
-  wizard) exec node "$bin/wizard.mjs" ;;
+  wizard) take_lock; exec node "$bin/wizard.mjs" ;;
+  antigravity-key)
+    [ "$#" -eq 1 ] || die "unexpected arguments"
+    take_lock; exec node "$bin/wizard.mjs" antigravity-key ;;
   cli)
     case "${2:-}" in
       claude-code|codex|antigravity|grok|muse) ;;
       *) die "expected cli and claude-code, codex, antigravity, grok or muse" ;;
     esac ;;
   run|engines|acquire) [ "$#" -eq 1 ] || die "unexpected arguments" ;;
-  *) die "expected provision, check, wizard, engines, acquire, cli or run" ;;
+  *) die "expected provision, check, wizard, antigravity-key, engines,\
+ acquire, cli or run" ;;
 esac
 
+# Before any state is read, and for the runner's whole life.
+if [ "$1" = run ]; then take_lock; fi
 node "$state" "$1"
 export KAOIRO_RUNNER_CONFIG="$HOME/runner.effective.json"
 if [ "$1" = run ]; then

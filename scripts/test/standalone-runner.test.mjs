@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync,
-  mkdtempSync, readFileSync, readdirSync,
+  mkdtempSync, readFileSync, readdirSync, renameSync,
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -306,9 +306,10 @@ test("a CLI session never records consent to manual billing", linux, t => {
   assert.ok(!existsSync(choice));
   assert.match(run([], "", 78, mount), /incomplete/);
   assert.doesNotMatch(read(calls), /launch/);
+  // Each start takes the trial lock, whose file stays (issue #1781).
   assert.deepEqual(readdirSync(home).sort(), [
     ".claude", ".claude.json", ".gitconfig", "runner.config.json",
-    "runner.effective.json", "runner.env",
+    "runner.effective.json", "runner.env", "trial.lock",
   ]);
   for (let i = 0; i < 2; ++i) {
     complete();
@@ -973,3 +974,223 @@ test("the wizard shows the runtime filter's own unavailable text", () => {
   assert.match(source, /^ {2}engineUnavailable: unavailable,$/m);
   assert.ok(!source.includes("not supported in this version"));
 });
+
+// Antigravity's Gemini API key (issue #1781). The values are synthetic.
+const keyName = "antigravity-gemini-api-key";
+const keyRecord = "antigravity-gemini-api-key";
+const fakeKey = "fake-gemini-key-for-tests-only";
+
+function keyFixture(t) {
+  const fx = fixture(t);
+  const offered = offer(t, fx);
+  fx.run(["provision"], pair);
+  const key = join(fx.home, keyName);
+  const choice = join(fx.home, "claude-choice");
+  const save = (data = fakeKey, fileMode = 0o600) => {
+    rmSync(key, { force: true });
+    writeFileSync(key, data, { mode: fileMode });
+    chmodSync(key, fileMode);
+  };
+  const configFile = () => JSON.parse(read(fx.config));
+  return { ...fx, ...offered, key, choice, save, configFile };
+}
+
+test("key mode needs its own record, the matching path and a usable key",
+  linux, t => {
+    const { run, step, state, key, choice, save, configFile, config } =
+      keyFixture(t);
+    step("select", "claude-code", "antigravity");
+    // Without key mode the generic record still completes, as before.
+    step("manual");
+    assert.equal(read(choice), "manual\nantigravity\n");
+    run(["check"]);
+    // Key mode with the generic record alone never completes.
+    save();
+    step("key-set");
+    assert.deepEqual(configFile().antigravity,
+      { auth: "gemini-api-key", api_key_file: key });
+    assert.match(run(["check"], 78), /Gemini API key for Antigravity/);
+    assert.match(run(["run"], 78, mount), /Gemini API key/);
+    step("key-done");
+    assert.equal(read(choice), `manual\nantigravity\n${keyRecord}\n`);
+    run(["check"]);
+    run(["run"], 0, mount);
+    // A forged record, another path, or an unusable key cannot pass.
+    const complete = configFile();
+    for (const [name, change, status] of [
+      ["missing record", () => writeFileSync(choice, "manual\nantigravity\n"),
+        78],
+      ["other path", () => writeFileSync(config, JSON.stringify({
+        ...complete, antigravity: { ...complete.antigravity,
+          api_key_file: key + "2" } })), 78],
+      ["missing key", () => rmSync(key), 78],
+      ["blank key", () => save(" \n"), 78],
+      ["two lines", () => save("one\ntwo"), 78],
+      ["NUL", () => save("one\0two"), 78],
+      ["too long", () => save("k".repeat(4097)), 78],
+      ["group-readable", () => save(fakeKey, 0o640), 1],
+      ["directory", () => { rmSync(key); mkdirSync(key, { mode: 0o700 }); },
+        1],
+      ["link", () => { save(); renameSync(key, key + ".real");
+        symlinkSync(key + ".real", key); }, 1],
+      ["second link", () => { save(); linkSync(key, key + ".hard"); }, 1],
+    ]) {
+      // Start each case from the completed state.
+      rmSync(key, { recursive: true, force: true });
+      rmSync(key + ".real", { force: true });
+      rmSync(key + ".hard", { force: true });
+      save();
+      writeFileSync(choice, `manual\nantigravity\n${keyRecord}\n`,
+        { mode: 0o600 });
+      writeFileSync(config, JSON.stringify(complete));
+      run(["check"]);
+      change();
+      assert.equal(state(["check"]).status, status, name);
+    }
+    // The key itself never reaches any output.
+    for (const args of [["check"], ["key-set"], ["key-done"]]) {
+      const result = state(args);
+      assert.ok(!(result.stdout + result.stderr).includes(fakeKey));
+    }
+  });
+
+test("key steps change only the key record and the two key fields", t => {
+  const { step, state, key, choice, save, configFile, config } =
+    keyFixture(t);
+  step("select", "claude-code", "antigravity", "grok", "muse");
+  const others = ["manual", "antigravity", "grok", "muse",
+    "muse-trust=" + folder];
+  const before = { ...configFile(), codex: { auth_mode: "api" },
+    antigravity: { sandbox: "read-only" } };
+  writeFileSync(config, JSON.stringify(before));
+  writeFileSync(choice, others.map(line => line + "\n").join(""),
+    { mode: 0o600 });
+  // Nothing to set without a usable key, and nothing changes.
+  assert.equal(state(["key-set"]).status, 78);
+  assert.equal(state(["key-done"]).status, 78);
+  assert.deepEqual(configFile(), before);
+  save();
+  step("key-set");
+  assert.deepEqual(configFile(), { ...before, antigravity: {
+    sandbox: "read-only", auth: "gemini-api-key", api_key_file: key } });
+  step("key-done");
+  assert.equal(read(choice), [...others, keyRecord].join("\n") + "\n");
+  step("key-done");
+  assert.equal(read(choice), [...others, keyRecord].join("\n") + "\n");
+  step("key-clear");
+  assert.deepEqual(configFile(), before);
+  assert.equal(read(choice), others.join("\n") + "\n");
+  assert.equal(read(key), fakeKey);
+  step("key-set");
+  step("key-done");
+  // An unexpected file stops removal before anything changes.
+  chmodSync(key, 0o644);
+  const kept = [read(choice), read(config)];
+  assert.equal(state(["key-remove"]).status, 78);
+  assert.deepEqual([read(choice), read(config)], kept);
+  assert.ok(existsSync(key));
+  chmodSync(key, 0o600);
+  step("key-remove");
+  assert.ok(!existsSync(key));
+  assert.deepEqual(configFile(), before);
+  assert.equal(read(choice), others.join("\n") + "\n");
+  // Removing again, or clearing without a record, changes nothing else.
+  step("key-remove");
+  rmSync(choice);
+  step("key-clear");
+  assert.ok(!existsSync(choice));
+  // Without the antigravity block nothing is added.
+  writeFileSync(config, JSON.stringify({ ...before, antigravity: undefined }));
+  step("key-clear");
+  assert.equal(configFile().antigravity, undefined);
+  assert.equal(mode(config), 0o600);
+});
+
+// A process that holds the trial lock, as a runner or a setup would.
+function holdLock(t, home) {
+  const holder = spawnSync("sh", ["-c",
+    `exec 9>>"$1"; flock -n 9 || exit 3; (sleep 60 <&- >&- 2>&- &
+     echo $!)`, "lock", join(home, "trial.lock")],
+  { encoding: "utf8" });
+  assert.equal(holder.status, 0, holder.stderr);
+  const pid = Number(holder.stdout.trim());
+  assert.ok(pid > 0);
+  const release = () => {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  t.after(release);
+  return release;
+}
+
+const lockFree = home => spawnSync("flock", ["-n", join(home, "trial.lock"),
+  "true"]).status === 0;
+
+test("a held trial lock stops the runner, setup and a key change unchanged",
+  linux, t => {
+    const { run, step, home, choice, save, calls } = keyFixture(t);
+    step("select", "claude-code", "antigravity");
+    save();
+    step("key-set");
+    step("manual");
+    step("key-done");
+    run(["run"], 0, mount);
+    const files = () => readdirSync(home).sort().map(name => {
+      const path = join(home, name);
+      return [name, lstatSync(path).isFile() ? read(path) : "dir"];
+    });
+    const release = holdLock(t, home);
+    const before = [files(), calls()];
+    for (const args of [["run"], ["wizard"], ["antigravity-key"]]) {
+      const err = run(args, 75, mount);
+      assert.match(err, /another setup, key change or runner/, args[0]);
+      assert.deepEqual([files(), calls()], before, args[0]);
+    }
+    assert.equal(read(choice), `manual\nantigravity\n${keyRecord}\n`);
+    // A killed holder leaves nothing that blocks the next start.
+    release();
+    for (let i = 0; i < 100 && !lockFree(home); i += 1) {
+      spawnSync("sleep", ["0.05"]);
+    }
+    run(["run"], 0, mount);
+    // A lock file that cannot be opened stops before anything starts.
+    rmSync(join(home, "trial.lock"));
+    mkdirSync(join(home, "trial.lock"));
+    const count = calls().length;
+    assert.match(run(["run"], 1, mount), /cannot open the trial lock/);
+    assert.equal(calls().length, count);
+  });
+
+test("the runner keeps the lock while any child that inherited it runs",
+  linux, t => {
+    const fx = keyFixture(t);
+    const { run, step, home, root } = fx;
+    step("select", "claude-code");
+    step("manual");
+    // The launch script leaves a child behind, as an engine process could.
+    const child = join(root, "child.pid");
+    writeFileSync(join(root, "current", "deploy", "kaoiro-runner-launch.sh"),
+      `#!/bin/sh
+sleep 60 <&- >&- 2>&- &
+echo $! > "${child}"
+`, { mode: 0o755 });
+    run(["run"], 0, mount);
+    const pid = Number(read(child));
+    t.after(() => {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    });
+    assert.ok(!lockFree(home));
+    assert.match(run(["wizard"], 75), /another setup/);
+    process.kill(pid, "SIGKILL");
+    for (let i = 0; i < 100 && !lockFree(home); i += 1) {
+      spawnSync("sleep", ["0.05"]);
+    }
+    assert.ok(lockFree(home));
+  });
