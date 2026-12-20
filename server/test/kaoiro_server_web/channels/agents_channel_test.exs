@@ -6185,7 +6185,12 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
       accepted = {:ok, nil, 1, 1}
       refused = fn key -> {:error, "invalid value: " <> key, 0, 0} end
-      dn = %{"sandbox" => "danger-full-access", "approval" => "on-request", "network_access" => true}
+
+      dn = %{
+        "sandbox" => "danger-full-access",
+        "approval" => "on-request",
+        "network_access" => true
+      }
 
       conflicts = [
         {%{"sandbox" => "read-only"}, "sandbox"},
