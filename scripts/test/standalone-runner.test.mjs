@@ -1127,7 +1127,7 @@ const apikey = await import(new URL("../../standalone/runner/apikey.mjs",
   import.meta.url));
 
 test("only one private regular file with a usable line is a key",
-  linux, { timeout: 30000 }, t => {
+  { ...linux, timeout: 30000 }, t => {
     const home = mkdtempSync(join(tmpdir(), "trial-key-"));
     t.after(() => rmSync(home, { recursive: true, force: true }));
     const key = apikey.keyPath(home);
