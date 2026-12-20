@@ -605,12 +605,15 @@ FOLDER = "/host/shared folder"
 MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
                          r"private-terminal")
 
-# Each answer of the usage command. An account's answer is a sign-in; an API
-# key also succeeds, with the reason "api_key".
+# Each answer of the usage command. An account's answer is a sign-in. As
+# measured (issue #1778), an API key from META_API_KEY or `muse auth set`
+# also succeeds, with the reason "api_key", and the interactive CLI saves
+# the user's trust in its working directory to trust.json.
 MUSE_CLI = """#!/bin/sh
 root=$KAOIRO_TRIAL_ROOT
 echo "muse $*" >> "$root/calls"
 account='"hint":null,"schemaVersion":1,"user":"secret-account"'
+key=$HOME/.config/muse/auth-key
 case "$*" in
   "usage --json")
     for fd in 0 1 2; do
@@ -619,7 +622,8 @@ case "$*" in
     echo "secret-account on stderr" >&2
     mode=$(cat "$root/muse-status" 2>/dev/null || true)
     if [ -z "$mode" ]; then
-      if [ -f "$HOME/muse-login" ]; then mode=allowance; else mode=none; fi
+      if [ -n "$META_API_KEY" ] || [ -f "$key" ]; then mode=api_key
+      elif [ -f "$HOME/muse-login" ]; then mode=allowance; else mode=none; fi
     fi
     case "$mode" in
       allowance) echo '{"allowance":{"weekly":{"used_percent":3}},' \\
@@ -661,6 +665,15 @@ case "$*" in
       exit "$result"
     fi
     touch "$HOME/muse-login" ;;
+  "auth set --api-key-stdin")
+    cat > /dev/null
+    mkdir -p "${key%/*}"; echo stored > "$key" ;;
+  logout) rm -f "$key" "$HOME/muse-login" ;;
+  "--provider echo")
+    mkdir -p "$HOME/.config/muse"
+    printf '{"schema_version":1,"projects":{"%s":' "$PWD" \\
+      > "$HOME/.config/muse/trust.json"
+    echo '{"decision":"trusted"}}}' >> "$HOME/.config/muse/trust.json" ;;
   *) exit 2 ;;
 esac
 """
@@ -857,6 +870,76 @@ class MuseTest(unittest.TestCase):
                 self.hidden(screen.replace("private-terminal-output", ""))
                 self.calls.unlink()
 
+    def test_an_api_key_from_either_source_never_completes(self):
+        (self.home / "muse-login").touch()
+        path = [*self.start, *self.muse, (MUSE_OPEN, "\r"),
+                (MUSE_OPEN, "n\r")]
+        fake = "kaoiro-fake-not-a-secret"
+        # A key in the environment wins over the saved sign-in.
+        status, screen = self.wizard(
+            *path, env={**self.env, "META_API_KEY": fake})
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual(screen.count(
+            "kaoiro could not tell whether Muse is signed in."), 2)
+        self.assertNotIn(fake, screen)
+        self.hidden(screen.replace("private-terminal-output", ""))
+        # So does a key saved with the CLI's own command.
+        saved = subprocess.run(
+            [self.entry, "cli", "muse", "auth", "set", "--api-key-stdin"],
+            input=fake + "\n", text=True, env=self.env, capture_output=True,
+            timeout=60)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        status, screen = self.wizard(*path)
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.hidden(screen.replace("private-terminal-output", ""))
+        # Without a key, the account sign-in completes.
+        self.assertEqual(subprocess.run(
+            [self.entry, "cli", "muse", "logout"], env=self.env,
+            capture_output=True, timeout=60).returncode, 0)
+        status, screen = self.wizard(
+            *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), self.trusted)
+
+    def test_a_trust_saved_by_muse_itself_changes_nothing(self):
+        """Muse saves the trust accepted in its own CLI. kaoiro neither
+        reads nor changes it: setup asks anyway and a refusal still leaves
+        Muse out."""
+        arch = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        subprocess.run(
+            [self.root / f"engines/muse-1-linux-{arch}/payload/bin/muse",
+             "--provider", "echo"],
+            cwd=workspace, env={**self.env, "HOME": str(self.home)},
+            check=True, timeout=60)
+        saved = self.home / ".config/muse/trust.json"
+        before, stamp = saved.read_bytes(), saved.stat().st_mtime_ns
+        self.assertIn(f'"{workspace}":{{"decision":"trusted"}}'.encode(),
+                      before)
+        status, screen = self.wizard(
+            *self.start, *self.muse[:-1], (MUSE_TRUST, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No engine selected", screen)
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_TRUST, "n\r"), (OPEN, "\r"),
+            (KEEP, "\r"), (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        self.assertEqual(self.muse_calls(), ["muse --provider echo"])
+        # Accepting records kaoiro's own answer for the launcher's path.
+        status, screen = self.wizard(
+            *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.choice.read_text(), self.trusted)
+        self.assertEqual(self.check(str(workspace)), 78)
+        self.assertEqual((saved.read_bytes(), saved.stat().st_mtime_ns),
+                         (before, stamp))
+
     def test_a_failing_muse_blocks_completion_of_every_engine(self):
         (self.home / "login").write_text("account\n")
         self.status.write_text("api_key")
@@ -910,7 +993,7 @@ class MuseTest(unittest.TestCase):
         self.assertTrue((self.home / "muse-login").exists())
 
 
-CONSENTS =Path(__file__).resolve().parent / "fixtures/trial-consents"
+CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The operator approved these bytes: the consent screen from its header to
 # the hint, with one final newline. en-codex.txt is the Q372 approval file.
 # <lang>-manual.txt holds the Claude Code billing terms and their question,

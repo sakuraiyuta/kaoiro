@@ -799,7 +799,46 @@ echo "cli trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
     assert.match(calls(), /^cli trust=unset$/m);
   });
 
-const i18n =new URL("../../standalone/runner/i18n.mjs", import.meta.url);
+test("a trust that Muse saved itself changes no start", linux, t => {
+  const fx = fixture(t);
+  const { run, step } = offer(t, fx);
+  const launch = join(fx.root, "launch-env");
+  fx.run(["provision"], pair);
+  // As measured (issue #1778), Muse saves the trust accepted in its own CLI
+  // for its working directory. The fake does so for the mounted folder.
+  const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
+    ["payload", "bin", "muse"]);
+  writeFileSync(binary, `#!/bin/sh
+mkdir -p "$HOME/.config/muse"
+printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
+  "$PWD" > "$HOME/.config/muse/trust.json"
+`);
+  const workspace = mount.KAOIRO_TRIAL_WORKSPACE;
+  assert.equal(spawnSync(binary, ["--provider", "echo"], {
+    cwd: workspace, env: { ...process.env, HOME: fx.home },
+  }).status, 0);
+  const saved = join(fx.home, ".config", "muse", "trust.json");
+  const stamp = () => [read(saved), statSync(saved, { bigint: true }).mtimeNs];
+  const before = stamp();
+  assert.match(before[0], /"\/dev\/shm":\{"decision":"trusted"\}/);
+  step("select", "claude-code", "muse");
+  step("manual", "muse");
+  // Another shared folder still stops the start.
+  assert.match(run(["run"], 78, { ...mount, KAOIRO_TRIAL_HOST_FOLDER: "/x" }),
+    /not the one trusted in setup/);
+  assert.ok(!existsSync(launch));
+  // Declined trust leaves Muse out: no Muse, no flag.
+  step("select", "claude-code");
+  step("manual");
+  run(["run"], 0, mount);
+  assert.equal(read(launch), "trust=unset folder=unset\n");
+  assert.deepEqual(JSON.parse(read(join(fx.home, "runner.effective.json")))
+    .capabilities, ["claude-code"]);
+  // kaoiro neither reads nor changes it.
+  assert.deepEqual(stamp(), before);
+});
+
+const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
 const enSource = new URL("../../standalone/runner/messages/en.mjs",
   import.meta.url);
 test("the wizard's language follows KAOIRO_LANG only", async () => {

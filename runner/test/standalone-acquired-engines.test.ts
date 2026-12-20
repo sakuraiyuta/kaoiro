@@ -199,6 +199,21 @@ describe("runner start in the standalone trial", () => {
     }
   });
 
+  // The probes above start both when they are selected (issue #1778).
+  it("starts no placed Grok or Muse that is not selected", async () => {
+    process.env.KAOIRO_STANDALONE = "true";
+    place("antigravity");
+    place("grok");
+    place("muse");
+    const h = await startRunner(["antigravity"]);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(started().filter((mark) => /grok|muse/.test(mark))).toEqual([]);
+    } finally {
+      await h.runtime.close();
+    }
+  });
+
   it("skips the Grok and Muse probes without a placed directory", async () => {
     process.env.KAOIRO_STANDALONE = "true";
     const h = await startRunner(["grok", "muse"]);
