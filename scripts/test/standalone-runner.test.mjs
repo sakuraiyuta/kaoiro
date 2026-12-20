@@ -606,8 +606,9 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
 `, { mode: 0o755 });
   }
   function run(args, status = 0, extra = {}) {
+    // A start that waits for the trial lock would never end.
     const result = spawnSync(join(bin, "standalone-runner"), args, {
-      encoding: "utf8",
+      encoding: "utf8", timeout: 60000,
       env: {
         ...process.env, TMPDIR: fx.root, KAOIRO_TRIAL_STATE: fx.root,
         KAOIRO_TRIAL_ROOT: fx.root, PATH: path + ":" + process.env.PATH,
@@ -991,6 +992,11 @@ test("key steps change only the key record and the two key fields", t => {
   step("key-set");
   assert.deepEqual(configFile(), { ...before, antigravity: {
     sandbox: "read-only", auth: "gemini-api-key", api_key_file: key } });
+  // The key is checked again just before the record that completes it.
+  save(" ");
+  assert.equal(state(["key-done"]).status, 78);
+  assert.equal(read(choice), others.join("\n") + "\n");
+  save();
   step("key-done");
   assert.equal(read(choice), [...others, keyRecord].join("\n") + "\n");
   step("key-done");
