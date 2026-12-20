@@ -80,6 +80,9 @@ function trusted(usable, answers) {
     path !== undefined && answers.includes(trustLine(engine, path)));
 }
 
+// The fixed line of a setting that the user chose, never a value from them.
+const judging = ids => engines.filter(e => e.judge && ids.includes(e.id));
+
 function checkChoice(usable) {
   // An answer for an engine that is no longer selected does no harm.
   const answers = readAnswers();
@@ -88,6 +91,10 @@ function checkChoice(usable) {
   }
   if (!trusted(usable, answers)) {
     refuse("the shared folder is not the one trusted in setup. " +
+      "Repeat setup.");
+  }
+  if (!judging(usable).every(engine => answers.includes(engine.judge))) {
+    refuse("the setup answers lack the approval setting you chose. " +
       "Repeat setup.");
   }
   if (usable.includes("claude-code")) console.error(warning);
@@ -224,20 +231,28 @@ if (command === "provision") {
   }
 } else if (command === "trusted") {
   // Tells the start whether to turn on workspace trust. It writes nothing.
+  // Only Muse asks for trust, so after `check` this also means a selected
+  // Muse whose setting the user chose.
   const { usable } = readSelection();
   const answers = trusting(usable).length ? readAnswers() : [];
   process.exit(answers.length && trusted(usable, answers) ? 0 : 1);
 } else if (command === "manual") {
-  // The wizard names each engine whose trust the user accepted.
+  // The wizard names each engine whose trust the user accepted and the line
+  // of each setting the user chose. Every line is written in this one
+  // replacement.
   const { usable } = readSelection();
   requireUsable(usable);
   const path = sharedFolder();
   const granted = trusting(usable).filter(engine => args.includes(engine.id));
-  if (args.length !== granted.length || (args.length && !path)) {
-    refuse("expected trust for a selected engine and the shared folder");
+  const chosen = judging(usable).filter(engine => args.includes(engine.judge));
+  if (args.length !== granted.length + chosen.length ||
+      (granted.length && !path)) {
+    refuse("expected trust for a selected engine and the shared folder, " +
+      "or the line of a selected engine's setting");
   }
   const lines = [...records(usable),
-    ...granted.map(engine => trustLine(engine, path))];
+    ...granted.map(engine => trustLine(engine, path)),
+    ...chosen.map(engine => engine.judge)];
   replace(choice, lines.map(line => line + "\n").join(""));
 } else {
   prepareEngines();

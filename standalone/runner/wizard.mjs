@@ -184,6 +184,10 @@ for (const engine of engines.filter(e => !e.unavailable)) {
     say("\n" + t(engine.consent + "Terms") + "\n");
     if (!await confirm(t(engine.consent + "Question"), false)) continue;
   }
+  // The terms explain the setting. Declining leaves the engine out, with no
+  // other setting in its place.
+  if (engine.judge &&
+      !await confirm(t(engine.id + "JudgeQuestion"), false)) continue;
   if (engine.trust && !await trust(engine)) continue;
   chosen.push(engine);
 }
@@ -202,6 +206,7 @@ while (run([0, 1], entry, "acquire") !== 0) {
 }
 
 for (const engine of chosen) await methods[engine.methods[0]]();
-update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id));
+update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
+  ...chosen.filter(engine => engine.judge).map(e => e.judge));
 
 say("\n" + t("complete", names));

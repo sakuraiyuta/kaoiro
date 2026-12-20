@@ -1,7 +1,8 @@
 // The wizard and the runtime filter both read this list. Setup fetches an
 // `acquire` engine with acquire.mjs instead of the regular installer. The
 // wizard asks for `consent`, the prefix of a message pair, before an engine
-// is selected, and then for `trust` in the shared folder.
+// is selected, then for the `judge` setting and for `trust` in the shared
+// folder.
 export const unavailable = "not supported in this version of the trial";
 
 // The launcher passes the host path of the shared folder. Setup records
@@ -18,12 +19,14 @@ export const engines = [
   { id: "codex", name: "Codex", methods: ["codex"], record: "codex",
     consent: "codex" },
   { id: "antigravity", name: "Antigravity", acquire: true, unavailable },
-  // Offering Grok needs its own approved consent: `consent: "grok"` with
-  // grokTerms and grokQuestion in both message catalogs.
+  // Offering Grok or Muse needs the operator's approval of the exact bytes
+  // of its draft texts in both message catalogs (issue #1782).
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],
-    record: "grok", unavailable },
-  // Offering Muse needs its own approved consent, `consent: "muse"`, and
-  // approved trust wording in both message catalogs.
+    record: "grok", consent: "grok", unavailable },
+  // `judge` is the record of the user's explicit choice of
+  // MUSE_DISABLE_APPROVAL_JUDGE=1. Without it Muse never starts. A changed
+  // notice needs a new version, so that the user chooses again.
   { id: "muse", name: "Muse", acquire: true, methods: ["muse"],
-    record: "muse", trust: true, unavailable },
+    record: "muse", trust: true, consent: "muse",
+    judge: "muse-approval-judge-disabled-v1", unavailable },
 ];

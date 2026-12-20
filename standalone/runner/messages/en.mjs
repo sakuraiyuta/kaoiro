@@ -2,6 +2,16 @@
 // The wizard's diagnostics on stderr stay English and are not listed here.
 import { unavailable } from "../engines.mjs";
 
+// Drafts for operator approval (issue #1782): the Grok and Muse terms, their
+// questions and the trust screen. The wizard test compares these screens
+// with the draft bytes. A later change needs a new approval.
+const tested = `The engine decides whether to ask. We do not promise that other
+actions ask first. These results are for the stated version and setting,
+Docker's default protection and a fake model, outside kaoiro. We did not
+test real models or the path through kaoiro. All engines here share one
+HOME, and settings in it can remove the requests. When the version or a
+setting changes, we test again.`;
+
 export const en = {
   intro: count => `kaoiro trial setup
 
@@ -76,6 +86,83 @@ when you restore it.
 
 The guide lists examples of what ran without a request.`,
   codexQuestion: "Use Codex on these terms?",
+  grokTerms: `Grok decides when to ask here
+
+Grok 2.0.21 runs with its permission mode "ask". In our tests, Grok did
+these without asking: it read inside and outside the shared folder, used
+Grep outside it, ran touch inside it, cat outside it and mkdir in HOME,
+and its WebSearch sent a request to the model endpoint. So they can
+happen without asking. We did not see search results. The contents of a
+file outside the folder reached the model endpoint. Saved sign-ins may
+also be exposed; we did not test that. Grok's inner sandbox is not
+available here.
+
+${tested}
+
+What we saw with Grok 2.0.21, "ask" and its inner sandbox off. Inside
+and outside mean the shared folder.
+  Ran without asking, with an effect: Read inside and outside; Grep
+    outside; shell touch inside, cat outside, mkdir in HOME; WebSearch
+    sent a request to the model endpoint.
+  Ran without asking, then failed: Execute with JavaScript, blocked by
+    the tool's limits.
+  Asked first, and refusing had no effect: Write inside and outside;
+    StrReplace and Delete inside; shell echo with a redirect and rm
+    inside; network use by node and git; writes to settings.json.
+  Refused by Grok itself: none seen with "ask" in these tests.
+  Not tested: the path through kaoiro, real models, MCP, Grep inside the
+    folder, other commands and tools, and most outcomes of approving.
+
+Use your own account, for yourself, under the vendor's terms:
+  https://spacexsi.com/legal
+  https://cursor.com/terms-of-service
+  https://cursor.com/en-US/acceptable-use-policy
+
+The guide lists the same results.`,
+  grokQuestion: "Use Grok on these terms?",
+  museTerms: `Muse needs your choice of its approval setting
+
+Muse 1.5.0-R11039.1 may read inside and outside the shared folder, search
+outside it, and create or edit files inside it without asking. Choose
+whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
+automatic approval judge. If you decline, Muse is removed from your
+selection. Trust for the shared folder is a separate choice.
+
+Muse subscriptions default to Contributor mode, which may use content for
+training. The trial's HOME does not inherit your usual settings. We have
+not verified the setting in effect for "muse acp": use only content you
+are willing to send, and choose before you send anything.
+
+If you open Muse yourself in the container and trust /workspace, Muse
+remembers it even after the shared folder changes. kaoiro does not read
+or change that record. It can affect Muse started by you or by an agent's
+child process.
+
+In our tests with MUSE_DISABLE_APPROVAL_JUDGE=1, bash and web_fetch asked
+first, and refusing stopped their effects. We did not test what they do
+after approval. In tests with another setting, where bash went ahead,
+Muse's inner sandbox could not start in this container. In those tests
+file reads and writes worked and web_fetch reached a connection, each in
+a separate test.
+
+${tested}
+
+What we saw with Muse 1.5.0-R11039.1, promptUnmatched and
+MUSE_DISABLE_APPROVAL_JUDGE=1. Inside and outside mean the shared folder.
+  Ran without asking, with an effect: read_file inside and outside;
+    search outside; write_file and edit_file inside.
+  Ran without asking, then failed: web_search, on the fake server's
+    answer.
+  Asked first, and refusing had no effect: bash with touch, cat, echo and
+    node; web_fetch. Refusing stopped the change or the connection.
+  Refused by Muse itself: write_file outside the shared folder.
+  Not tested: the path through kaoiro, real models, MCP, edit_file
+    outside the folder, other tools, and what happens after approval,
+    including whether bash and web_fetch then succeed.
+
+The guide lists the same results.`,
+  museQuestion: "Use Muse on these terms?",
+  museJudgeQuestion: "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?",
 
   consentDeclined: `You did not accept, so setup stopped. No agent can start.
 Start kaoiro again if you change your mind.`,
@@ -115,7 +202,7 @@ paste the code here.`,
     "so setup stopped. Start kaoiro again to continue.",
   museSignInHint: "Open the page it shows in your browser and check that " +
     "the code there matches.",
-  // Final wording is approved together with the engine's consent.
+  // A draft, approved together with the engine's consent.
   trustTerms: (name, folder) => `${name} trusts your shared folder
 
 kaoiro starts ${name} trusting this folder, and only this folder:
@@ -123,6 +210,11 @@ kaoiro starts ${name} trusting this folder, and only this folder:
 ${name} then loads the rules and skills saved in it and turns on its
 tools, including kaoiro's. kaoiro does not check what the folder holds,
 now or later. If you choose another folder, setup asks again.
+
+If you open ${name} yourself in the container and trust /workspace,
+${name} remembers it even after the shared folder changes. kaoiro does
+not read or change that record. It can affect ${name} started by you or
+by an agent's child process.
 
 If you decline, kaoiro does not use ${name}.`,
   trustQuestion: name => `Let ${name} trust this folder?`,

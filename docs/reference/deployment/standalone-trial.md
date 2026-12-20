@@ -109,8 +109,12 @@ The wizard shows the CLI's own status and uses only its exit code, as a sign
 that a sign-in is saved. It requires one to finish. Signing out later keeps
 the user's choice. Never pass credentials on the command line.
 
-Grok has its own sign-in path, which this version does not offer yet
-([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774)). It opens
+Grok has its own terms and sign-in path, which this version does not offer
+yet ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774),
+[issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
+`Use Grok?` the wizard shows its terms with the measured outcomes in the
+[trial guide](../../operations/standalone-trial.md#grok) and asks again,
+with no as the default. Declining leaves only Grok out. The sign-in opens
 `grok login --device-auth` on the terminal and checks
 `grok whoami --format json` without showing its output. Only a successful
 exit with a boolean `isAuthenticated` of `true` counts as signed in, and a
@@ -120,11 +124,17 @@ succeeds. The completion record keeps only that judgment; the status output,
 account name and token fields reach no file or log. Only the selected
 engines' conditions decide completion.
 
-Muse has its own sign-in path and a workspace trust question, which this
-version does not offer yet
-([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778)). After
-its consent, the wizard shows the shared folder's host path and asks whether
-Muse may trust it, with no as the default. Trust passes `--trust-workspace`
+Muse has its own terms, a choice of its approval setting, a workspace trust
+question and a sign-in path, which this version does not offer yet
+([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778),
+[issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
+its terms ([trial guide](../../operations/standalone-trial.md#muse)), the
+wizard asks whether to set `MUSE_DISABLE_APPROVAL_JUDGE=1`, which turns off
+Muse's automatic approval judge, with no as the default. Declining leaves
+Muse out; no other setting takes its place. The wizard then shows the
+shared folder's host path, with a warning about the trust that Muse saves
+when you open it yourself, and asks whether Muse may trust the folder, with
+no as the default. Trust passes `--trust-workspace`
 on each start, so Muse loads the rules and skills saved in the folder and
 turns on its tools, including kaoiro's
 ([Muse engine](../engines/muse-acp.md)). Declining, or a missing host
@@ -226,6 +236,18 @@ different entry exits with code 78, and setup asks again. Only then does
 `run` set `KAOIRO_MUSE_TRUST_WORKSPACE=on` for that start. It removes any
 inherited value and does not pass the host path on to the runner. Changes to
 the folder's contents at the same path are not detected.
+
+With Muse the record must also hold the exact line
+`muse-approval-judge-disabled-v1`. The wizard writes it, in the same
+replacement as the other lines, only after the user chose
+`MUSE_DISABLE_APPROVAL_JUDGE=1`. A missing line, or any other text, exits
+with code 78 and setup asks again. A changed notice gets a new version of the
+line, so that the user chooses again. Every command first removes an
+inherited `MUSE_DISABLE_APPROVAL_JUDGE`. Only `run`, after that check and
+with Muse selected and trusted, sets it to `1`. The runner passes its
+environment on unchanged, so every engine's process in that start, not only
+Muse's, sees the value. The Claude Code, Codex and Grok programs measured
+for this trial do not contain its name.
 
 After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
 selects the trial's fixed form of Codex

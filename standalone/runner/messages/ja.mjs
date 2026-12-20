@@ -1,5 +1,13 @@
 // Japanese setup wizard text. A key missing here falls back to English.
 
+// Drafts for operator approval (issue #1782), as in en.mjs.
+const tested = `確認を求めるかどうかは、エンジンが決めます。ほかの操作すべてで確認が
+出るとは約束しません。以下の結果は、記載した版と設定、Docker の既定の
+保護、偽のモデルを使い、kaoiro を通さずに測ったものです。本物のモデルや
+kaoiro を通した経路では試していません。ここではすべてのエンジンが
+1 つの HOME を共有し、その中の設定で確認が出なくなることがあります。
+版や設定が変われば、測り直します。`;
+
 export const ja = {
   intro: count => `kaoiro お試し版の setup
 
@@ -77,6 +85,83 @@ kaoiro は新しい Codex のエージェントを、承認の設定 "untrusted"
 
 確認なしで実行された操作の例は、手引き (英語) に載っています。`,
   codexQuestion: "この条件で Codex を使いますか?",
+  grokTerms: `ここでは、いつ確認を求めるかを Grok が決めます
+
+Grok 2.0.21 を、確認の設定 "ask" で動かします。私たちの試験では、Grok は
+確認なしで次のことをしました: 共有フォルダの内外を読み、外側を Grep で
+検索し、内側で touch、外側で cat、HOME で mkdir を実行し、WebSearch は
+モデルの送信先に要求を送りました。つまり、これらは確認なしで起こりえます。
+検索結果の取得は確認していません。外側のファイルの内容は、モデルの
+送信先に渡りました。保存されたログイン情報なども読まれる可能性が
+ありますが、そこまでは試していません。Grok の内側のサンドボックスは、
+ここでは使えません。
+
+${tested}
+
+試験で見たこと (Grok 2.0.21、"ask"、内側のサンドボックスなし。内側と
+外側は、共有フォルダの内側と外側です):
+  確認なしで実行され、効果があった: 内外の Read、外側の Grep、内側の
+    shell の touch、外側の cat、HOME の mkdir、WebSearch によるモデルの
+    送信先への要求
+  確認なしで実行に進み、失敗した: JavaScript の Execute (ツールの制限で
+    止まった)
+  確認があり、拒否すると効果がなかった: 内外の Write、内側の StrReplace
+    と Delete、内側の shell の echo のリダイレクトと rm、node と git の
+    ネットワーク接続、settings.json への書き込み
+  Grok 自身が拒否した: この試験の "ask" では見つかっていません
+  試していない: kaoiro を通した経路、本物のモデル、MCP、内側の Grep、
+    ほかのコマンドとツール、承認した後の結果のほとんど
+
+自分のアカウントを、提供元の規約の下で、自分のために使ってください:
+  https://spacexsi.com/legal
+  https://cursor.com/terms-of-service
+  https://cursor.com/en-US/acceptable-use-policy
+
+同じ結果は、手引き (英語) にも載っています。`,
+  grokQuestion: "この条件で Grok を使いますか?",
+  museTerms: `Muse の承認の設定は、あなたが選ぶ必要があります
+
+Muse 1.5.0-R11039.1 は、確認なしで共有フォルダの内外を読み、外側を
+検索し、内側のファイルを作成・編集する場合があります。Muse の自動の
+承認の判定を外す設定 MUSE_DISABLE_APPROVAL_JUDGE=1 を選ぶかどうかを
+決めてください。断ると、Muse は選択から外れます。共有フォルダを
+信頼するかどうかは、別に確認します。
+
+Muse の subscription は既定で Contributor mode になり、内容が学習に
+使われる場合があります。このお試し版の HOME は、普段の設定を引き継ぎ
+ません。"muse acp" で実際に効く設定は確かめていないので、送ってよい
+内容だけを使い、何かを送る前に自分で選んでください。
+
+コンテナーの中で自分で Muse を開いて /workspace を信頼すると、Muse は
+それを覚え、共有フォルダを替えても残ります。kaoiro はその記録を読まず、
+変更もしません。この記録は、あなたや、エージェントの子プロセスが
+起動した Muse に効きます。
+
+MUSE_DISABLE_APPROVAL_JUDGE=1 での試験では、bash と web_fetch は確認を
+求め、拒否すると効果は止まりました。承認した後どうなるかは試して
+いません。bash が実行に進んだ別の設定の試験では、このコンテナーの中で
+Muse の内側のサンドボックスが起動できませんでした。その設定の試験では、
+ファイルの読み書きは動き、web_fetch は接続まで進みました (それぞれ別の
+試験です)。
+
+${tested}
+
+試験で見たこと (Muse 1.5.0-R11039.1、promptUnmatched、
+MUSE_DISABLE_APPROVAL_JUDGE=1。内側と外側は、共有フォルダの内側と外側
+です):
+  確認なしで実行され、効果があった: 内外の read_file、外側の search、
+    内側の write_file と edit_file
+  確認なしで実行に進み、失敗した: web_search (偽のサーバーの応答で)
+  確認があり、拒否すると効果がなかった: bash の touch、cat、echo、node
+    と、web_fetch。拒否で、変更や接続は止まりました
+  Muse 自身が拒否した: 外側への write_file
+  試していない: kaoiro を通した経路、本物のモデル、MCP、外側の
+    edit_file、ほかのツール、承認した後の結果 (bash と web_fetch が
+    成功するかどうかを含む)
+
+同じ結果は、手引き (英語) にも載っています。`,
+  museQuestion: "この条件で Muse を使いますか?",
+  museJudgeQuestion: "Muse に MUSE_DISABLE_APPROVAL_JUDGE=1 を設定しますか?",
 
   consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。
 気が変わったら、kaoiro をもう一度起動してください。`,
@@ -126,6 +211,11 @@ kaoiro は、次のフォルダに限って、${name} がそのフォルダを�
 このとき ${name} は、フォルダに保存されたルールとスキルを読み込み、
 kaoiro のものを含むツールを有効にします。kaoiro は、フォルダの中身を
 今も後も確かめません。別のフォルダを選ぶと、setup がもう一度聞きます。
+
+コンテナーの中で自分で ${name} を開いて /workspace を信頼すると、
+${name} はそれを覚え、共有フォルダを替えても残ります。kaoiro はその記録を
+読まず、変更もしません。この記録は、あなたや、エージェントの子プロセスが
+起動した ${name} に効きます。
 
 断ると、kaoiro は ${name} を使いません。`,
   trustQuestion: name => `${name} にこのフォルダを信頼させますか?`,

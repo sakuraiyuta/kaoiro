@@ -43,8 +43,9 @@ collect its output, but the caller still receives it.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese. Its
-  Grok and Muse sign-ins and Muse's workspace trust are in place but not
-  offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  Grok and Muse terms and sign-ins, Muse's choice of its approval setting
+  and Muse's workspace trust are in place but not offered yet
+  ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
 - `cli claude-code [arguments]` and `cli codex [arguments]` fetch the
@@ -57,8 +58,10 @@ collect its output, but the caller still receives it.
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets
   `KAOIRO_STANDALONE=true`, which fixes how Codex runs, and sets
-  `KAOIRO_MUSE_TRUST_WORKSPACE=on` only when the setup record trusts the
-  exact shared folder path ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
+  `KAOIRO_MUSE_TRUST_WORKSPACE=on` and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
+  when the setup record trusts the exact shared folder path and holds the
+  user's choice of that setting ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
+  Every command removes an inherited value of either variable first.
 
 [`engines.mjs`](engines.mjs) lists which engines this version offers. The
 wizard and the runtime filter both use it. Select at least one of them to run

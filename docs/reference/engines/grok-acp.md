@@ -518,7 +518,9 @@ Grok offers no selection, the running effort is unknown (the top-level
 Approval decisions are made by grok from the Claude settings it loads;
 kaoiro receives the requests grok sends. The launch-fixed approval axis is
 projected as `on-request`, as with Claude Code auto mode. This is a declared
-projection, not a promise that every call asks the operator.
+projection, not a promise that every call asks the operator. What Grok ran
+without asking in the standalone trial's measurements is in the
+[trial guide](../../operations/standalone-trial.md#grok).
 
 On Linux, read-only maps to `read-only` and always has effective network
 access false, regardless of the raw toggle. Workspace-write with network on
