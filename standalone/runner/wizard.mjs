@@ -183,18 +183,20 @@ function reportLeftovers() {
   for (const path of leftovers(home)) say(t("keyLeftover", path));
 }
 
-// Ask until a usable key is entered. EOF and Ctrl-C stop like a question.
+// Read a confirmed key. A rejected key is asked for again, still hidden,
+// so that lines pasted after it are never shown. EOF and Ctrl-C stop like a
+// question.
 async function enterKey() {
-  for (;;) {
-    say("\n" + t("keyHeading") + "\n\n" + t("keyBody"));
-    process.stdout.write(t("keyPrompt"));
-    const result = await readHidden();
-    say("");
-    if (result.status === "line") return result.bytes;
-    if (result.status !== "invalid") process.exit(130);
-    say(t("keyInvalid"));
-    if (!await confirm(t("retry"), true)) stop(t("keyNotSaved"));
-  }
+  say("\n" + t("keyHeading") + "\n\n" + t("keyBody"));
+  process.stdout.write(t("keyPrompt"));
+  const result = await readHidden({
+    key: t("keyPrompt"), confirm: t("keyConfirm"),
+    invalid: t("keyInvalid"), retry: t("keyRetryHidden"),
+  });
+  say("");
+  if (result.status === "line") return result.bytes;
+  if (result.status === "stop") stop(t("keyNotSaved"));
+  process.exit(130);
 }
 
 // Clear the key-mode record and fields, publish the file, then configure.

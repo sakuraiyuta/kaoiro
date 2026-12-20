@@ -47,8 +47,8 @@ collect its output, but the caller still receives it.
   Muse's workspace trust and Antigravity's Gemini API key are in place but
   not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
-  Antigravity on the terminal. It changes only the key file, the two key
-  fields and the key-mode line of the completion record
+  Antigravity, asking for y and Enter before saving. It changes only the key
+  file, the two key fields and the key-mode line of the completion record
   ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.

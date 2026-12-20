@@ -225,7 +225,8 @@ If you decline, kaoiro does not use ${name}.`,
   antigravityTerms: `Antigravity uses your own Gemini API key here
 
 Setup asks for a Gemini API key and saves it in the trial's private
-storage. Google bills the key's owner for what Antigravity uses, within the
+storage. Setup reads the key without showing it and saves it only after you
+type y. Google bills the key's owner for what Antigravity uses, within the
 limits set for the key. kaoiro does not check the key with Google, so
 setup can complete with a key that does not work.
 
@@ -240,11 +241,15 @@ Removing the key in setup deletes the saved file only. It does not revoke
 the key or erase copies, such as backups.`,
   antigravityQuestion: "Use Antigravity on these terms?",
   keyHeading: "Gemini API key for Antigravity",
-  keyBody: `Paste or type the key and press Enter. Nothing is shown as you type.
+  keyBody: `Paste or type the key and press Enter. Nothing you type is shown,
+not even the confirmation. Then type y and press Enter to save it.
 kaoiro saves it in the trial's private storage only.`,
   keyPrompt: "Gemini API key: ",
-  keyInvalid: "This key cannot be used. It is empty, has more than one " +
-    "line or is longer than 4096 bytes. It was not saved.",
+  keyConfirm: "Type y and press Enter to save this key: ",
+  keyInvalid: "This key was not saved. It is whitespace only, contains a " +
+    "NUL character or is longer than 4096 bytes, or the next line was not y.",
+  keyRetryHidden: "Type y and press Enter to enter the key again, or n " +
+    "and press Enter to stop. Nothing you type is shown.",
   keyNotSaved: "No key was saved, so setup stopped. " +
     "Start kaoiro again to continue.",
   keySaved: "A Gemini API key for Antigravity is saved.",

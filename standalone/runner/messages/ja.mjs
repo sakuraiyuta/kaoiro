@@ -225,6 +225,7 @@ ${name} はそれを覚え、共有フォルダを替えても残ります。kao
   antigravityTerms: `ここでは Antigravity に、あなた自身の Gemini API キーを使います
 
 setup で Gemini API キーをたずね、お試し版の非公開の保存場所に保存します。
+setup はキーを表示せずに読み、y を入力した後でだけ保存します。
 Antigravity が使った分は、キーに設定された上限の範囲で、Google から
 キーの持ち主に請求されます。kaoiro は Google にキーを確かめないので、
 使えないキーでも setup は完了します。
@@ -241,11 +242,15 @@ setup でキーを削除しても、保存した file を消すだけです。�
 バックアップなどの写しも消えません。`,
   antigravityQuestion: "この条件で Antigravity を使いますか?",
   keyHeading: "Antigravity の Gemini API キー",
-  keyBody: `キーを貼り付けるか入力して Enter を押してください。入力中は何も表示されません。
+  keyBody: `キーを貼り付けるか入力して Enter を押してください。入力した字は、
+確認の返事も含めて表示されません。続けて y を入力して Enter を押すと保存します。
 kaoiro はキーを、お試し版の非公開の保存場所にだけ保存します。`,
   keyPrompt: "Gemini API キー: ",
-  keyInvalid: "このキーは使えません。空か、2 行以上か、4096 バイトを" +
-    "超えています。保存していません。",
+  keyConfirm: "このキーを保存するには y を入力して Enter を押してください: ",
+  keyInvalid: "このキーは保存していません。空白だけか、NUL 文字を含むか、" +
+    "4096 バイトを超えているか、次の行が y ではありませんでした。",
+  keyRetryHidden: "もう一度キーを入力するには y、止めるには n を入力して " +
+    "Enter を押してください。入力した字は表示されません。",
   keyNotSaved: "キーを保存しなかったので、setup を止めました。" +
     "続けるには kaoiro をもう一度起動してください。",
   keySaved: "Antigravity の Gemini API キーが保存されています。",

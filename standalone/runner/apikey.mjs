@@ -97,16 +97,28 @@ export function remove(home) {
 }
 
 const backspace = [0x08, 0x7f];
+const yes = 0x79;
+const no = 0x6e;
 
-// Read one line from the terminal without showing it. The result is
-// "line" with the bytes, "invalid", "interrupt" or "eof". The terminal mode
-// is restored before the promise settles, and on a signal before exit.
-export function readHidden(input = process.stdin) {
+// Read a key from the terminal with echo off and save nothing until the
+// user confirms it (issue #1781). Input is read as lines that end at CR or
+// LF, never by where one read of the terminal ends, and empty lines are
+// ignored. After the key line the next non-empty line must be exactly "y";
+// any other line rejects the key. After a rejection, still hidden, "y"
+// asks for the key again and "n" stops. `prompts` holds the texts printed
+// at each of these points. The result is "line" with the bytes, "stop",
+// "interrupt" or "eof". The terminal mode is restored before the promise
+// settles, and on a signal before exit; the rest of the read that held the
+// last line is dropped, so a LF that came with its CR is never passed on.
+export function readHidden(prompts, input = process.stdin,
+  output = process.stdout) {
   return new Promise(resolve => {
     const bytes = Buffer.alloc(maxBytes + 1);
     let size = 0;
     // Bytes past the limit are counted, so that Backspace removes them first.
     let dropped = 0;
+    let state = "key";
+    let candidate;
     const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
     const onSignal = signal => {
       cleanup();
@@ -121,13 +133,63 @@ export function readHidden(input = process.stdin) {
       input.setRawMode(false);
       input.pause();
     }
+    function forget() {
+      bytes.fill(0);
+      if (candidate) candidate.fill(0);
+      candidate = undefined;
+    }
     function finish(result) {
       cleanup();
-      if (result.status !== "line") bytes.fill(0);
+      forget();
       resolve(result);
     }
     function onEnd() {
       finish({ status: "eof" });
+    }
+    function say(text) {
+      output.write("\r\n" + text);
+    }
+    function reject() {
+      forget();
+      state = "rejected";
+      say(prompts.invalid + "\r\n" + prompts.retry);
+    }
+    // One complete line, without its CR or LF. True when reading ends.
+    function line() {
+      const empty = size === 0 && dropped === 0;
+      const only = byte => size === 1 && dropped === 0 && bytes[0] === byte;
+      if (empty) return false;
+      if (state === "key") {
+        const entered = Buffer.from(bytes.subarray(0, size));
+        if (!acceptable(entered)) {
+          entered.fill(0);
+          reject();
+          return false;
+        }
+        candidate = entered;
+        state = "confirm";
+        say(prompts.confirm);
+        return false;
+      }
+      if (state === "confirm") {
+        if (!only(yes)) {
+          reject();
+          return false;
+        }
+        const saved = candidate;
+        candidate = undefined;
+        finish({ status: "line", bytes: saved });
+        return true;
+      }
+      if (only(no)) {
+        finish({ status: "stop" });
+        return true;
+      }
+      if (only(yes)) {
+        state = "key";
+        say(prompts.key);
+      }
+      return false;
     }
     function onData(data) {
       for (let index = 0; index < data.length; index += 1) {
@@ -135,16 +197,12 @@ export function readHidden(input = process.stdin) {
         if (byte === 0x03) return finish({ status: "interrupt" });
         if (byte === 0x04) return finish({ status: "eof" });
         if (byte === 0x0d || byte === 0x0a) {
-          // A second line in the same input, such as a pasted CR or LF.
-          const rest = data.subarray(index + 1);
-          if (rest.length) return finish({ status: "invalid" });
-          const line = Buffer.from(bytes.subarray(0, size));
+          const ended = line();
           bytes.fill(0);
-          if (acceptable(line)) return finish({ status: "line", bytes: line });
-          line.fill(0);
-          return finish({ status: "invalid" });
-        }
-        if (backspace.includes(byte) && dropped) {
+          size = 0;
+          dropped = 0;
+          if (ended) return;
+        } else if (backspace.includes(byte) && dropped) {
           dropped -= 1;
         } else if (backspace.includes(byte)) {
           // Drop the last character, with its UTF-8 continuation bytes.

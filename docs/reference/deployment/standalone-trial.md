@@ -233,16 +233,16 @@ model may still work.
 ### Gemini API key for Antigravity
 
 Not offered yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)).
-After Antigravity's consent, the wizard asks for one Gemini API key and reads
-it from the terminal with echo off. It restores the terminal when the key is
-entered, on Ctrl-C (exit 130), on end of input (130), and on SIGINT, SIGTERM
-or SIGHUP. The key never reaches the screen, a log, argv, the environment or
-the shell history. The wizard refuses an empty or whitespace-only line, a
-NUL, a second line in the same input (a pasted CR or LF) and more than 4096
-bytes, without saving or showing them, and asks again. It saves the line's
-bytes as they are, with no newline. Nothing checks the key with Google, so
-completion means only that a usable file is in place, not that the key
-works.
+After Antigravity's consent, the wizard reads one Gemini API key from the
+terminal with echo off and saves it only after a line that is exactly `y`.
+Empty lines are ignored; any other line, or a whitespace-only, NUL or
+over-4096-byte key, is refused, and echo stays off: `y` asks again, `n` stops
+(78). Echo returns only on that `n`, after the save, on Ctrl-C or end of input
+(130), and on SIGINT, SIGTERM or SIGHUP. Nothing typed reaches the screen, a
+log, argv, the environment or the shell history. The bytes are saved as is,
+with no newline. Google never checks the key, so a saved key may not work.
+Limit: pasting a line, `y` and more saves the line and can show the rest; a LF
+read after `y` or `n` can take a later question's default.
 
 The key file is `/state/home/antigravity-gemini-api-key` in the
 `runner-state` volume: a regular file with one link, owned by the setup and

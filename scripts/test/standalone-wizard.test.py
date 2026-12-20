@@ -1294,6 +1294,7 @@ class DraftTest(unittest.TestCase):
 AGY = "Use Antigravity?"
 AGY_TERMS = "Use Antigravity on these terms?"
 KEY_PROMPT = "Gemini API key: "
+KEY_INVALID = "This key was not saved."
 KEEP_KEY = "Keep using the saved key?"
 REPLACE_KEY = "Replace it with a new key?"
 REMOVE_KEY = "Remove the saved key?"
@@ -1374,9 +1375,11 @@ class AntigravityKeyTest(unittest.TestCase):
         """Answer prompts and the hidden key prompt. Return the status, the
         screen, and whether echo was on at each key prompt and at the end.
 
-        A key step's answer is bytes, or a signal to send to the wizard.
+        A key step's answer is bytes, a signal to send to the wizard, or a
+        list of parts written one by one: bytes, a pause in seconds, or
+        "echo" to record in self.later whether echo is on at that point.
         """
-        self.echo = []
+        self.echo, self.later = [], []
         pid, terminal = pty.fork()
         if pid == 0:
             os.execve(self.entry, [str(self.entry), *args], env or self.env)
@@ -1411,6 +1414,8 @@ class AntigravityKeyTest(unittest.TestCase):
                     self.echo.append(self.echo_off_soon(terminal))
                     if isinstance(answer, bytes):
                         os.write(terminal, answer)
+                    elif isinstance(answer, list):
+                        self.write_parts(terminal, answer)
                     else:
                         os.kill(pid, answer)
                 elif prompt:
@@ -1431,6 +1436,17 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual(pending, [], screen)
         return status, screen
 
+    def write_parts(self, terminal, parts):
+        """Shape the input into separate reads. Only the test waits."""
+        for part in parts:
+            if isinstance(part, bytes):
+                os.write(terminal, part)
+            elif part == "echo":
+                self.later.append(bool(
+                    termios.tcgetattr(terminal)[3] & termios.ECHO))
+            else:
+                time.sleep(part)
+
     def echo_off_soon(self, terminal):
         """Whether echo goes off after the key prompt, within 5 seconds."""
         deadline = time.monotonic() + 5
@@ -1444,7 +1460,8 @@ class AntigravityKeyTest(unittest.TestCase):
         (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_TERMS, "y\r")]
 
     def setup_key(self, value=KEY):
-        status, screen = self.drive(*self.start, (KEY_PROMPT, value + b"\r"))
+        status, screen = self.drive(*self.start,
+                                    (KEY_PROMPT, value + b"\ry\r"))
         self.assertEqual(status, 0, screen)
         return screen
 
@@ -1522,7 +1539,7 @@ class AntigravityKeyTest(unittest.TestCase):
         # Replace.
         status, screen = self.drive(
             *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
-            (KEY_PROMPT, NEW_KEY + b"\r"))
+            (KEY_PROMPT, NEW_KEY + b"\ry\r"))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.key.read_bytes(), NEW_KEY)
         self.assertEqual(self.command("check"), 0)
@@ -1552,17 +1569,16 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertFalse(self.choice.exists())
 
     def test_unusable_input_is_refused_without_saving_or_showing_it(self):
-        retry = (RETRY, "\r")
-        cases = [b"\r", b"   \r", b"Qz7\rWv8\r", b"Qz7\nWv8\r", b"Qz7\x00Wv8\r",
+        # Each refused key asks again, still hidden; y enters another key.
+        cases = [b"   \r", b"Qz7\rWv8\r", b"Qz7\nWv8\r", b"Qz7\x00Wv8\r",
                  b"k" * 4097 + b"\r"]
-        steps = [step for case in cases
-                 for step in ((KEY_PROMPT, case), retry)]
+        steps = [(KEY_PROMPT, case + b"y\r") for case in cases]
         # Backspace removes characters before the key is taken.
         status, screen = self.drive(
-            *self.start, *steps, (KEY_PROMPT, b"Jx\x7f\x7f" + KEY + b"\r"))
+            *self.start, *steps,
+            (KEY_PROMPT, b"Jx\x7f\x7f" + KEY + b"\ry\r"))
         self.assertEqual(status, 0, screen)
-        self.assertEqual(screen.count("This key cannot be used."),
-                         len(cases))
+        self.assertEqual(screen.count(KEY_INVALID), len(cases))
         self.assertEqual(self.echo, [True] * (len(cases) + 1))
         self.assertEqual(self.key.read_bytes(), KEY)
         for shown in ("Qz7", "Wv8", "kkkk", "Jx"):
@@ -1571,22 +1587,79 @@ class AntigravityKeyTest(unittest.TestCase):
         # removes what went past the limit.
         status, screen = self.drive(
             *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
-            (KEY_PROMPT, b"k" * 4096 + b"zz\x7f\x7f\r"))
+            (KEY_PROMPT, b"k" * 4096 + b"zz\x7f\x7f\ry\r"))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.key.read_bytes(), b"k" * 4096)
         # Giving up saves nothing and stops.
         self.key.unlink()
-        status, screen = self.drive(
-            *self.start, (KEY_PROMPT, b" \r"), (RETRY, "n\r"))
+        status, screen = self.drive(*self.start, (KEY_PROMPT, b" \rn\r"))
         self.assertEqual(status, 78, screen)
+        self.assertTrue(self.restored)
         self.assertFalse(self.key.exists())
         self.assertFalse(self.choice.exists())
+
+    def refused(self, parts, key=None):
+        """Enter parts at the key prompt, then n. Check that nothing was
+        saved or shown and that echo was still off before the n."""
+        status, screen = self.drive(
+            *self.start, (KEY_PROMPT, [*parts, 0.2, "echo", b"n\r"]))
+        self.assertEqual(status, 78, screen)
+        self.assertEqual(self.later[-1], False)
+        self.assertTrue(self.restored)
+        self.assertFalse(self.key.exists())
+        self.assertFalse(self.choice.exists())
+        hidden = screen[screen.index(KEY_PROMPT):]
+        for shown in ("first-part", "second-part", "third-part", "yes"):
+            self.assertNotIn(shown, hidden)
+        if key:
+            self.assertNotIn(key.decode(), screen)
+        self.assertIn(KEY_INVALID, screen)
+        return screen
+
+    def test_a_second_line_in_a_later_read_is_never_shown(self):
+        # fuji's case: the second line arrives 50 ms after the first.
+        self.refused([b"first-part\r", 0.05, b"second-part\r"])
+        status, screen = self.drive(
+            *self.start,
+            (KEY_PROMPT, [b"first-part\r", 0.05, b"second-part\r", 0.05,
+                          b"y\r"]),
+            (KEY_PROMPT, KEY + b"\ry\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.echo, [True, True])
+        self.assertEqual(self.key.read_bytes(), KEY)
+
+    def test_a_crlf_saves_the_key_however_it_arrives(self):
+        for parts in ([KEY + b"\r", 0.05, b"\n", 0.05, b"y\r"],
+                      [KEY + b"\r\ny\r\n"]):
+            with self.subTest(parts=parts):
+                self.key.unlink(missing_ok=True)
+                status, screen = self.drive(*self.start, (KEY_PROMPT, parts))
+                self.assertEqual(status, 0, screen)
+                self.assertTrue(self.restored)
+                self.assertEqual(self.key.read_bytes(), KEY)
+                self.assertEqual(self.leaks(KEY, screen), [])
+
+    def test_after_a_refusal_other_lines_keep_echo_off(self):
+        self.refused([b"   \r", 0.05, b"\r", 0.05, b"\r", 0.1, "echo",
+                      b"third-part\r"])
+        self.assertEqual(self.later, [False, False])
+
+    def test_a_blank_line_in_a_paste_does_not_split_it(self):
+        self.refused([b"first-part\r\rsecond-part\r"])
+        self.refused([b"first-part\r", 0.05, b"\r", 0.05, b"second-part\r"])
+
+    def test_only_a_bare_y_confirms(self):
+        for answer in (b"yes\r", b"y \r", b"Y\r"):
+            with self.subTest(answer=answer):
+                self.refused([KEY + b"\r", 0.05, answer], key=KEY)
 
     def test_eof_interrupt_and_signals_restore_the_terminal(self):
         replace = [(KEEP_KEY, "n\r"), (REPLACE_KEY, "\r")]
         for saved in (False, True):
             for answer, expected in (
                     (b"\x04", 130), (b"\x03", 130), (b"Qz7\x03", 130),
+                    # While confirming, and after a refusal.
+                    (b"Qz7\r\x03", 130), (b" \r\x04", 130),
                     (signal.SIGINT, 130), (signal.SIGTERM, 143),
                     (signal.SIGHUP, 129)):
                 with self.subTest(saved=saved, answer=answer):
@@ -1610,7 +1683,7 @@ class AntigravityKeyTest(unittest.TestCase):
         self.setup_key()
         status, screen = self.drive(
             *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
-            (KEY_PROMPT, NEW_KEY + b"\r"),
+            (KEY_PROMPT, NEW_KEY + b"\ry\r"),
             env=self.env | {"STEP_HOOK": "readonly:key-clear"})
         self.home.chmod(0o700)
         self.assertEqual(status, 78, screen)
@@ -1630,7 +1703,7 @@ class AntigravityKeyTest(unittest.TestCase):
                 self.key.chmod(0o600)
                 status, screen = self.drive(
                     *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
-                    (KEY_PROMPT, NEW_KEY + b"\r"),
+                    (KEY_PROMPT, NEW_KEY + b"\ry\r"),
                     env=self.env | {"STEP_HOOK": hook})
                 self.assertEqual(status, -signal.SIGKILL, screen)
                 self.assertNotEqual(self.command("check"), 0)
@@ -1640,7 +1713,8 @@ class AntigravityKeyTest(unittest.TestCase):
     def test_a_leftover_temporary_file_is_reported_and_kept(self):
         leftover = self.home / ("." + KEY_NAME + ".interrupted")
         leftover.write_bytes(KEY)
-        status, screen = self.drive(*self.start, (KEY_PROMPT, NEW_KEY + b"\r"))
+        status, screen = self.drive(*self.start,
+                                    (KEY_PROMPT, NEW_KEY + b"\ry\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(str(leftover), screen)
         self.assertEqual(leftover.read_bytes(), KEY)
@@ -1704,7 +1778,7 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual(records(), [*kept, KEY_RECORD])
         self.assertEqual(self.command("check"), 0)
         status, screen = self.drive(
-            (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\r"),
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\ry\r"),
             args=("antigravity-key",))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.echo, [True])
@@ -1721,7 +1795,7 @@ class AntigravityKeyTest(unittest.TestCase):
                      "before:key-done"):
             with self.subTest(hook=hook):
                 status, screen = self.drive(
-                    (REPLACE_KEY, "y\r"), (KEY_PROMPT, KEY + b"\r"),
+                    (REPLACE_KEY, "y\r"), (KEY_PROMPT, KEY + b"\ry\r"),
                     args=("antigravity-key",),
                     env=self.env | {"STEP_HOOK": hook})
                 self.assertEqual(status, -signal.SIGKILL, screen)
@@ -1776,7 +1850,7 @@ class AntigravityKeyTest(unittest.TestCase):
                 if key >= 0 and not steps:
                     start = key + len(KEY_PROMPT)
                     self.echo_off_soon(terminal)
-                    os.write(terminal, NEW_KEY + b"\r")
+                    os.write(terminal, NEW_KEY + b"\ry\r")
                 elif prompt and steps:
                     start = prompt.end()
                     question, answer = steps.pop(0)
