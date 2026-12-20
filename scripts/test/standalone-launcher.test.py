@@ -445,6 +445,142 @@ class LauncherTests(unittest.TestCase):
                 self.assertFalse(any(row[-1] in {"provision", "runner"}
                                      for row in self.calls()))
 
+    def use_ipc_fixtures(self, uname=None):
+        # Point the fixed host IPC paths at this test's scratch directory so
+        # no test shares the real runtime directory or /tmp.
+        self.env.pop("XDG_RUNTIME_DIR", None)
+        self.run_user = self.root / "run-user"
+        self.user_runtime = self.run_user / str(os.getuid())
+        self.user_runtime.mkdir(parents=True)
+        (self.root / "tmp").mkdir()
+        (self.root / "tmp-link").symlink_to("tmp")
+        self.x11 = self.root / "tmp" / ".X11-unix"
+        script = self.entry.read_text()
+        for fixed, fake in {
+            "/run/user/$KAOIRO_UID": f"{self.run_user}/$KAOIRO_UID",
+            "/tmp/.X11-unix": f"{self.root}/tmp-link/.X11-unix",
+        }.items():
+            self.assertEqual(script.count(fixed), 1, fixed)
+            script = script.replace(fixed, fake)
+            self.assertNotIn(fixed, script)
+        self.entry.write_text(script)
+        # Successful starts wait for the browser; skip that wait.
+        sleep = self.root / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+        if uname is not None:
+            for name, body in {
+                "uname": "exit 1" if uname == "" else f"echo {uname}",
+                "open": "printf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"",
+            }.items():
+                tool = self.root / name
+                tool.write_text(f"#!/bin/sh\n{body}\n")
+                tool.chmod(0o755)
+
+    def assert_sharing(self, folder, allowed, message=None, setup=True):
+        for saved in (True, False) if setup else (True,):
+            with self.subTest(folder=str(folder), saved=saved):
+                (self.root / "calls").unlink(missing_ok=True)
+                if saved:
+                    (self.state / "workspace").write_text(f"{folder}\n")
+                    run = self.run_launcher()
+                    status, output = run.returncode, run.stderr.encode()
+                    expected = "overlaps a private path"
+                else:
+                    status, output = self.terminal_launcher(
+                        "", "setup", answers=f"{folder}\n".encode())
+                    expected = "Choose a dedicated folder"
+                if allowed:
+                    self.assertEqual(status, 0, output)
+                    continue
+                self.assertEqual(status, 69, output)
+                self.assertIn((message or expected).encode(), output)
+                self.assertFalse(any(row[-1] in {"provision", "runner"}
+                                     for row in self.calls()))
+
+    def test_runtime_directory(self):
+        self.use_ipc_fixtures()
+        runtime = self.root / "xdg" / "runtime"
+        (runtime / "child").mkdir(parents=True)
+        (self.root / "xdg" / "sibling").mkdir()
+        alias = self.root / "xdg-link"
+        alias.symlink_to("xdg/runtime")
+        for value in (runtime, alias):
+            self.env["XDG_RUNTIME_DIR"] = str(value)
+            for folder in (runtime, runtime.parent, runtime / "child"):
+                self.assert_sharing(folder, allowed=False)
+            self.assert_sharing(self.root / "xdg" / "sibling", allowed=True)
+        self.assert_sharing(self.workspace, allowed=True)
+
+    def test_runtime_directory_unset_or_elsewhere(self):
+        self.use_ipc_fixtures()
+        runtime = self.root / "xdg" / "runtime"
+        runtime.mkdir(parents=True)
+        (self.root / "elsewhere").mkdir()
+        for value in (None, "", str(self.root / "elsewhere")):
+            with self.subTest(value=value):
+                self.env.pop("XDG_RUNTIME_DIR", None)
+                if value is not None:
+                    self.env["XDG_RUNTIME_DIR"] = value
+                self.assert_sharing(runtime, allowed=True, setup=False)
+
+    def test_missing_runtime_directory(self):
+        self.use_ipc_fixtures()
+        (self.root / "xdg").mkdir()
+        self.env["XDG_RUNTIME_DIR"] = str(self.root / "xdg" / "missing")
+        self.assert_sharing(self.workspace, allowed=True)
+        self.assert_sharing(self.root / "xdg", allowed=False)
+
+    def test_unusable_runtime_directory(self):
+        self.use_ipc_fixtures()
+        loop = self.root / "loop"
+        loop.symlink_to("loop")
+        for value in ("runtime", "./workspace", str(loop)):
+            with self.subTest(value=value):
+                self.env["XDG_RUNTIME_DIR"] = value
+                self.assert_sharing(
+                    self.workspace, allowed=False, setup=value == "runtime",
+                    message="Cannot resolve a private path")
+
+    def test_per_user_runtime_directory(self):
+        self.use_ipc_fixtures()
+        (self.user_runtime / "child").mkdir()
+        (self.run_user / "sibling").mkdir()
+        (self.root / "elsewhere").mkdir()
+        for value in (None, str(self.root / "elsewhere")):
+            with self.subTest(value=value):
+                self.env.pop("XDG_RUNTIME_DIR", None)
+                if value is not None:
+                    self.env["XDG_RUNTIME_DIR"] = value
+                for folder in (self.user_runtime, self.run_user,
+                               self.user_runtime / "child"):
+                    self.assert_sharing(folder, allowed=False)
+                self.assert_sharing(self.run_user / "sibling", allowed=True)
+
+    def test_per_user_runtime_directory_by_os(self):
+        for uname, allowed in (("Darwin", True), ("", False)):
+            with self.subTest(uname=uname):
+                self.setUp()
+                self.use_ipc_fixtures(uname=uname)
+                self.assert_sharing(self.user_runtime, allowed=allowed,
+                                    setup=False)
+                # The OS alone never stops the launcher.
+                self.assert_sharing(self.workspace, allowed=True, setup=False)
+
+    def test_x11_socket_directory(self):
+        self.use_ipc_fixtures()
+        (self.x11 / "child").mkdir(parents=True)
+        (self.root / "tmp" / "sibling").mkdir()
+        for folder in (self.x11, self.root / "tmp", self.x11 / "child"):
+            self.assert_sharing(folder, allowed=False)
+        self.assert_sharing(self.root / "tmp" / "sibling", allowed=True)
+
+    def test_missing_x11_socket_directory(self):
+        self.use_ipc_fixtures()
+        (self.root / "tmp" / "sibling").mkdir()
+        self.assert_sharing(self.root / "tmp", allowed=False)
+        self.assert_sharing(self.root / "tmp" / "sibling", allowed=True)
+
     def test_relative_docker_config(self):
         config = self.root / "docker-config"
         config.mkdir()

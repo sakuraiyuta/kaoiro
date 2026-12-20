@@ -474,9 +474,21 @@ protected_path() (
 )
 protected_workspace() {
   contains "$1" "$home" && return 0
+  # Host IPC locations: the session's runtime directory, the per-user one
+  # outside macOS, and the X11 socket directory. An unknown OS keeps the
+  # per-user one rather than refusing to start.
+  case ${XDG_RUNTIME_DIR-} in
+    ''|/*) ;;
+    *) fail 69 "$(msg private_path_unresolved)" ;;
+  esac
+  user_runtime=/run/user/$KAOIRO_UID
+  [ "$(uname -s 2>/dev/null || :)" != Darwin ] || user_runtime=
   for protected in "$state" "$bundle/kaoiro-trial" "$bundle/compose.yaml" \
-      "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket"
+      "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket" \
+      "${XDG_RUNTIME_DIR-}" "$user_runtime" /tmp/.X11-unix
   do
+    # An empty path would resolve to / and overlap every folder.
+    [ -n "$protected" ] || continue
     result=0
     protected_path "$1" "$protected" || result=$?
     case $result in

@@ -59,8 +59,11 @@ Do not use this edition on an untrusted shared host.
 
 The launcher alone chooses a new empty folder by default. Resolve symlinks
 and reject root, home, its ancestors and any overlap with installation
-files. Exclude paths exposing control sockets and the user's Docker and
-SSH settings. Folder selection cannot detect arbitrary secrets. Confirm a
+files. Exclude the user's Docker and SSH settings and the Docker socket.
+Exclude a folder that is, contains or sits inside the directory in
+`XDG_RUNTIME_DIR`, `/run/user/<uid>` outside macOS, or `/tmp/.X11-unix`.
+Other control sockets are not detected. Folder selection cannot detect
+arbitrary secrets. Confirm a
 nonempty folder with a warning about host access. Mount only that folder
 read-write from the host into the runner. Restrict `cwd_allowlist` to it.
 Support host user IDs different from the image default. Verify actual

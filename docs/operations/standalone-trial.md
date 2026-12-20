@@ -65,6 +65,15 @@ Do not share a folder that holds anything a link inside a private directory
 such as `~/.ssh` points to, for example a dotfiles folder with your SSH
 configuration. The trial checks only the private directories' own paths.
 
+The trial also refuses a folder that is, contains or sits inside one of
+these places for the host's control sockets: the directory in
+`XDG_RUNTIME_DIR`, `/run/user/<your user ID>` (not on macOS) and
+`/tmp/.X11-unix`. It does not look for other sockets. Sockets elsewhere in
+`/tmp`, for example an SSH agent's, a custom bus path or a place where a
+program creates a socket later stay reachable if you share their folder.
+Do not share `/tmp`, `/run` or `/var/run`. Any folder you choose can hold
+secrets or sockets that the trial does not detect.
+
 **Agents can use your network.** They can reach the internet, other devices
 on your local network and services on your computer. The dashboard is open
 only to your computer, but that does not limit where agents can connect.
@@ -120,8 +129,9 @@ sh ./kaoiro-trial
 1. `Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
    created for you, or type a folder that already exists. Agents can read and
    change everything in it. The trial refuses your home folder, folders that
-   contain it, and folders that overlap the trial's own files, `~/.ssh` or
-   `~/.docker`. If the folder is not empty, it asks `Use this folder? [y/N]`.
+   contain it, and folders that overlap the trial's own files, `~/.ssh`,
+   `~/.docker` or the host's control sockets listed under the risks above.
+   If the folder is not empty, it asks `Use this folder? [y/N]`.
 2. Docker downloads the images. This can take a while.
 3. Read the two risks. Type `y` to accept each one.
 4. `Use Claude Code? [Y/n]` and `Use Codex? [Y/n]` Press Enter for each
