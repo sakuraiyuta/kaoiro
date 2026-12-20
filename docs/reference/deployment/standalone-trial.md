@@ -237,12 +237,12 @@ After Antigravity's consent, the wizard reads one Gemini API key from the
 terminal with echo off and saves it only after a line that is exactly `y`.
 Empty lines are ignored; any other line, or a whitespace-only, NUL or
 over-4096-byte key, is refused, and echo stays off: `y` asks again, `n` stops
-(78). Echo returns only on that `n`, after the save, on Ctrl-C or end of input
-(130), and on SIGINT, SIGTERM or SIGHUP. Nothing typed reaches the screen, a
-log, argv, the environment or the shell history. The bytes are saved as is,
-with no newline. Google never checks the key, so a saved key may not work.
-Limit: pasting a line, `y` and more saves the line and can show the rest; a LF
-read after `y` or `n` can take a later question's default.
+(78). Echo returns only on that `n`, on the confirming `y` before the save, on
+Ctrl-C or end of input (130), and on SIGINT, SIGTERM or SIGHUP. Nothing typed
+reaches the screen, a log, argv, the environment or the shell history. The
+bytes are saved as is, with no newline. Google never checks the key, so a saved
+key may not work. Limit: pasting a line, `y` and more saves the line and can
+show the rest; a LF read after `y` or `n` can take a later question's default.
 
 The key file is `/state/home/antigravity-gemini-api-key` in the
 `runner-state` volume: a regular file with one link, owned by the setup and
