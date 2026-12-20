@@ -106,6 +106,13 @@ Device code login must first be turned on in your ChatGPT security settings,
 or in the workspace permissions if an administrator manages your account.`,
   claudeSignInHint: `If no browser opens, open the address it shows. If it gives you a code,
 paste the code here.`,
+  grokSignInHint: "Open the address it shows in your browser and follow " +
+    "the steps there.",
+  signedIn: name => `${name} is signed in.`,
+  signedOut: name => `${name} is not signed in.`,
+  statusUnknown: name => `kaoiro could not tell whether ${name} is signed in.`,
+  signInUnknown: name => `kaoiro could not confirm the ${name} sign-in, ` +
+    "so setup stopped. Start kaoiro again to continue.",
   manualTerms: `You manage Claude Code yourself
 
 kaoiro does not check which account is used, who pays or where requests go.

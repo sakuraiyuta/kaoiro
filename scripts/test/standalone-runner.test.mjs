@@ -578,10 +578,10 @@ function offer(t, fx) {
   const list = join(bin, "engines.mjs");
   let count = 0;
   writeFileSync(list, read(list).replace(
-    /\{ id: "(\w+)", name: "(\w+)", acquire: true, unavailable \}/g,
-    (_, id, name) => {
+    /(\{ id: "(\w+)", name: "\w+", acquire: true,[^}]*?) unavailable \}/g,
+    (_, head, id) => {
       count += 1;
-      return `{ id: "${id}", name: "${name}", acquire: true, record: "${id}" }`;
+      return head + (head.includes("record:") ? " }" : ` record: "${id}" }`);
     }));
   assert.equal(count, 3);
   // Acquisition itself is tested in standalone-acquire.test.mjs.

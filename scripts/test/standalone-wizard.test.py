@@ -7,6 +7,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -100,11 +101,12 @@ class WizardTest(unittest.TestCase):
                     "KAOIRO_TRIAL_STATE": temp.name,
                     "KAOIRO_TRIAL_ROOT": temp.name}
         self.env.pop("KAOIRO_LANG", None)
+        self.entry = ENTRY
         self.assertEqual(self.command("provision", PAIR), 0)
 
     def command(self, name, text=""):
         return subprocess.run(
-            [ENTRY, name], input=text, text=True, env=self.env,
+            [self.entry, name], input=text, text=True, env=self.env,
             capture_output=True, timeout=60).returncode
 
     def finished(self):
@@ -126,7 +128,8 @@ class WizardTest(unittest.TestCase):
         self.prompts = []
         pid, terminal = pty.fork()
         if pid == 0:
-            os.execve(ENTRY, [str(ENTRY), "wizard"], env or self.env)
+            os.execve(self.entry, [str(self.entry), "wizard"],
+                      env or self.env)
         status = None
         # A read can end inside a multi-byte character.
         decoder = codecs.getincrementaldecoder("utf-8")()
@@ -342,6 +345,256 @@ class WizardTest(unittest.TestCase):
         self.assertEqual(self.command("wizard", "y\ny\n"), 1)
         self.assertEqual(self.command("check"), 0)
         self.assertEqual(self.called(), [])
+
+
+GROK = "Use Grok?"
+GROK_TERMS = "Use Grok on these terms?"
+GROK_OPEN = "Open the Grok sign-in now?"
+SECRET = re.compile(r"secret-account|hasAccessToken|hasRefreshToken|"
+                    r"isAuthenticated|private-terminal")
+
+# Each answer of the status command. Only "true" is a sign-in.
+GROK_CLI = """#!/bin/sh
+root=$KAOIRO_TRIAL_ROOT
+echo "grok $*" >> "$root/calls"
+case "$*" in
+  "whoami --format json")
+    for fd in 0 1 2; do
+      test ! -t "$fd" || echo "status on a terminal: $fd" >> "$root/calls"
+    done
+    echo "secret-account on stderr" >&2
+    mode=$(cat "$root/grok-status" 2>/dev/null || true)
+    if [ -z "$mode" ]; then
+      if [ -f "$HOME/grok-login" ]; then mode=true; else mode=false; fi
+    fi
+    case "$mode" in
+      true) echo '{"isAuthenticated":true,"user":"secret-account",' \\
+        '"hasAccessToken":true,"hasRefreshToken":true}' ;;
+      false) echo '{"isAuthenticated":false,"hasAccessToken":false}' ;;
+      string) echo '{"isAuthenticated":"true","user":"secret-account"}' ;;
+      number) echo '{"isAuthenticated":1,"user":"secret-account"}' ;;
+      malformed) echo '{"isAuthenticated":true,"user":"secret-account"' ;;
+      missing) echo '{"user":"secret-account","hasAccessToken":true}' ;;
+      empty) ;;
+      fail) echo '{"isAuthenticated":true,"user":"secret-account"}'; exit 3 ;;
+      *) exit "$mode" ;;
+    esac ;;
+  "login --device-auth")
+    for fd in 0 1 2; do
+      test -t "$fd" || echo "not a terminal: $fd" >> "$root/calls"
+    done
+    printf 'private-terminal-output\\r\\n'
+    if [ -f "$root/grok-login-result" ]; then
+      result=$(cat "$root/grok-login-result"); rm "$root/grok-login-result"
+      exit "$result"
+    fi
+    touch "$HOME/grok-login" ;;
+  *) exit 2 ;;
+esac
+"""
+
+
+class GrokTest(unittest.TestCase):
+    """Grok is not offered yet (issue #1774), so a copy of the runner offers
+    it with a placeholder consent. Antigravity and Muse stay unavailable."""
+
+    command = WizardTest.command
+    called = WizardTest.called
+    wizard = WizardTest.wizard
+    selected = WizardTest.selected
+
+    def setUp(self):
+        WizardTest.setUp(self)
+        bin = self.root / "bin"
+        shutil.copytree(RUNNER, bin)
+        self.entry = bin / "standalone-runner"
+        engines = bin / "engines.mjs"
+        text = engines.read_text()
+        old = 'record: "grok", unavailable }'
+        self.assertEqual(text.count(old), 1)
+        engines.write_text(text.replace(
+            old, 'record: "grok", consent: "grok" }'))
+        messages = bin / "messages/en.mjs"
+        text = messages.read_text()
+        self.assertTrue(text.endswith("\n};\n"))
+        messages.write_text(text[:-3] + (
+            '  grokTerms: "Placeholder Grok terms",\n'
+            '  grokQuestion: "Use Grok on these terms?",\n};\n'))
+        # Acquisition itself is tested in standalone-acquire.test.mjs.
+        (bin / "acquire.mjs").write_text(
+            'import { appendFileSync } from "node:fs";\n'
+            'appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/calls",\n'
+            '  ["acquire", ...process.argv.slice(2)].join(" ") + "\\n");\n')
+        arch = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+        payload = self.root / f"engines/grok-1-linux-{arch}/payload/bin"
+        payload.mkdir(parents=True)
+        (payload / "grok").write_text(GROK_CLI)
+        (payload / "grok").chmod(0o755)
+        self.status = self.root / "grok-status"
+
+    def grok_calls(self):
+        return [line for line in self.called() if line.startswith("grok ")]
+
+    def private(self):
+        """Fail if any output reached the record or another written file.
+
+        Only the fakes themselves, under bin and engines, hold these words.
+        """
+        files = [path for path in self.root.rglob("*") if path.is_file() and
+                 path.relative_to(self.root).parts[0] not in
+                 ("bin", "engines")]
+        if self.choice.exists():
+            self.assertIn(self.choice, files)
+        for path in files:
+            self.assertNotRegex(path.read_text(errors="replace"), SECRET,
+                                path)
+
+    start = [(ACCEPT, "y\r")] * 2
+
+    def test_grok_alone_completes_with_its_own_sign_in(self):
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "n\r"), (CODEX, "n\r"), (GROK, "\r"),
+            (GROK_TERMS, "y\r"), (GROK_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Grok.", screen)
+        self.assertIn("Grok is not signed in.", screen)
+        self.assertIn("Grok is signed in.", screen)
+        self.assertLess(screen.index("Placeholder Grok terms"),
+                        screen.index(GROK_TERMS))
+        self.assertEqual(self.choice.read_text(), "grok\n")
+        self.assertEqual(self.selected(), ["grok"])
+        self.assertEqual(self.command("check"), 0)
+        called = self.called()
+        self.assertIn("acquire install --root " + str(self.root) +
+                      " --engine grok", called)
+        self.assertEqual(self.grok_calls(), [
+            "grok whoami --format json", "grok login --device-auth",
+            "grok whoami --format json"])
+        # Neither Claude Code nor Codex starts, and no status is on a terminal.
+        self.assertEqual(
+            [line for line in called
+             if not line.startswith(("grok ", "acquire ", "install"))], [])
+        self.assertNotRegex(screen, SECRET.pattern.replace(
+            "|private-terminal", ""))
+        self.private()
+
+    def test_an_unselected_or_declined_grok_keeps_the_existing_paths(self):
+        # Claude Code only, Grok not selected.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (GROK, "n\r"),
+            (OPEN, "\r"), (KEEP, "\r"), (TERMS, "y\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code.", screen)
+        self.assertEqual(self.choice.read_text(), "manual\n")
+        self.assertEqual(self.selected(), ["claude-code"])
+        # Codex only, Grok's consent declined.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "n\r"), (CODEX, "\r"), (CODEX_TERMS, "y\r"),
+            (GROK, "\r"), (GROK_TERMS, "\r"), (CODEX_OPEN, "\r"),
+            (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Codex.", screen)
+        self.assertEqual(self.choice.read_text(), "codex\n")
+        self.assertEqual(self.selected(), ["codex"])
+        self.assertEqual(self.grok_calls(), [])
+        self.assertFalse(any("--engine grok" in line
+                             for line in self.called()))
+        # Only a declined Grok leaves no engine.
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "n\r"), (CODEX, "n\r"), (GROK, "\r"),
+            (GROK_TERMS, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn("No engine selected", screen)
+
+    def test_only_a_boolean_true_with_success_completes(self):
+        unknown = ("string", "number", "malformed", "missing", "empty",
+                   "fail", "5")
+        for mode in ("false", *unknown):
+            with self.subTest(mode=mode):
+                self.status.write_text(mode)
+                status, screen = self.wizard(
+                    *self.start, (ENGINE, "n\r"), (CODEX, "n\r"),
+                    (GROK, "\r"), (GROK_TERMS, "y\r"), (GROK_OPEN, "\r"),
+                    (GROK_OPEN, "n\r"))
+                self.assertEqual(status, 78, screen)
+                self.assertNotIn(COMPLETE, screen)
+                self.assertFalse(self.choice.exists())
+                self.assertEqual(self.command("check"), 78)
+                if mode == "false":
+                    self.assertIn("Grok is not signed in.", screen)
+                    self.assertIn("Grok is not signed in, so setup stopped",
+                                  screen)
+                    self.assertNotIn("could not", screen)
+                else:
+                    self.assertEqual(screen.count(
+                        "kaoiro could not tell whether Grok is signed in."),
+                        2)
+                    self.assertIn("could not confirm the Grok sign-in, so",
+                                  screen)
+                    self.assertNotIn("Grok is not signed in", screen)
+                self.assertEqual(self.grok_calls()[-3:], [
+                    "grok whoami --format json", "grok login --device-auth",
+                    "grok whoami --format json"])
+                self.assertNotRegex(screen, SECRET.pattern.replace(
+                    "|private-terminal", ""))
+                self.private()
+                self.calls.unlink()
+
+    def test_a_failing_grok_blocks_completion_of_every_engine(self):
+        (self.home / "login").write_text("account\n")
+        self.status.write_text("string")
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (GROK, "\r"),
+            (GROK_TERMS, "y\r"), (KEEP, "\r"), (TERMS, "y\r"),
+            (GROK_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertEqual(self.selected(), ["claude-code", "grok"])
+        self.assertEqual(self.command("check"), 78)
+        self.status.unlink()
+        status, screen = self.wizard(
+            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (GROK, "\r"),
+            (GROK_TERMS, "y\r"), (KEEP, "\r"), (TERMS, "y\r"),
+            (GROK_OPEN, "\r"), (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn(COMPLETE + "Claude Code, Grok.", screen)
+        self.assertEqual(self.choice.read_text(), "manual\ngrok\n")
+        self.assertEqual(self.command("check"), 0)
+
+    def test_eof_interrupt_and_cancelled_login_never_complete(self):
+        path = [*self.start, (ENGINE, "n\r"), (CODEX, "n\r"), (GROK, "\r"),
+                (GROK_TERMS, "y\r"), (GROK_OPEN, "\r"), (KEEP, None)]
+        for index in (4, 5, 6, 7):
+            for answer in ("\x03", "\x04"):
+                with self.subTest(index=index, answer=answer):
+                    (self.home / "grok-login").unlink(missing_ok=True)
+                    status, screen = self.wizard(
+                        *path[:index], (path[index][0], answer))
+                    self.assertEqual(status, 130, screen)
+                    self.assertFalse(self.choice.exists())
+                    self.assertEqual(self.command("check"), 78)
+        # An interrupted status or login stops with the same status.
+        for name, steps in (("grok-status", path[:6]),
+                            ("grok-login-result", path[:7])):
+            with self.subTest(child=name):
+                (self.home / "grok-login").unlink(missing_ok=True)
+                (self.root / name).write_text("130")
+                status, screen = self.wizard(*steps)
+                self.assertEqual(status, 130, screen)
+                self.assertFalse(self.choice.exists())
+                (self.root / name).unlink(missing_ok=True)
+        # A login that fails or saves nothing asks again and never completes.
+        (self.home / "grok-login").unlink(missing_ok=True)
+        (self.root / "grok-login-result").write_text("1")
+        status, screen = self.wizard(*path[:7], (GROK_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertFalse(self.choice.exists())
+        self.assertNotIn("not a terminal", "\n".join(self.called()))
+        # The existing sign-in survives every stop.
+        (self.home / "grok-login").touch()
+        status, screen = self.wizard(*path[:6], (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertTrue((self.home / "grok-login").exists())
 
 
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"

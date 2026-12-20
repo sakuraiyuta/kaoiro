@@ -79,7 +79,46 @@ async function manual() {
   }
 }
 
-const methods = { manual, codex };
+// Only a successful exit with a boolean true is a sign-in, and a valid false
+// is signed out. Anything else is unknown. The output can name the account,
+// so it never reaches the terminal, a file or a log.
+function grokStatus() {
+  const child = spawnSync(entry, ["cli", "grok", "whoami", "--format", "json"],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
+  if (child.status !== 0) return "unknown";
+  let value;
+  try {
+    value = JSON.parse(String(child.stdout))?.isAuthenticated;
+  } catch {
+    return "unknown";
+  }
+  return value === true ? "in" : value === false ? "out" : "unknown";
+}
+
+// Not signIn: an exit status alone cannot tell signed out from unknown.
+async function grok() {
+  say("\n" + t("signInHeading", "Grok") + "\n\n" + t("signInBody", "Grok") +
+    "\n" + t("grokSignInHint") + "\n");
+  for (;;) {
+    const status = grokStatus();
+    if (status === "in") {
+      say(t("signedIn", "Grok"));
+      if (await confirm(t("useSignIn"), true)) return;
+    } else {
+      const out = status === "out";
+      say(t(out ? "signedOut" : "statusUnknown", "Grok"));
+      if (!await confirm(t("openSignIn", "Grok"), true)) {
+        stop(t(out ? "notSignedIn" : "signInUnknown", "Grok"));
+      }
+    }
+    const login = spawnSync(entry, ["cli", "grok", "login", "--device-auth"],
+      { stdio: "inherit" });
+    if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
+  }
+}
+
+const methods = { manual, codex, grok };
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error("standalone-runner: setup needs an interactive terminal");
@@ -106,9 +145,9 @@ say("");
 const chosen = [];
 for (const engine of engines.filter(e => !e.unavailable)) {
   if (!await confirm(t("useEngine", engine.name), true)) continue;
-  if (engine.id === "codex") {
-    say("\n" + t("codexTerms") + "\n");
-    if (!await confirm(t("codexQuestion"), false)) continue;
+  if (engine.consent) {
+    say("\n" + t(engine.consent + "Terms") + "\n");
+    if (!await confirm(t(engine.consent + "Question"), false)) continue;
   }
   chosen.push(engine);
 }

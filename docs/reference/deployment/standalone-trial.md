@@ -107,6 +107,17 @@ The wizard shows the CLI's own status and uses only its exit code, as a sign
 that a sign-in is saved. It requires one to finish. Signing out later keeps
 the user's choice. Never pass credentials on the command line.
 
+Grok has its own sign-in path, which this version does not offer yet
+([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774)). It opens
+`grok login --device-auth` on the terminal and checks
+`grok whoami --format json` without showing its output. Only a successful
+exit with a boolean `isAuthenticated` of `true` counts as signed in, and a
+valid `false` as signed out. Other output or a failed command is shown as
+unknown, never as signed out, and setup cannot finish until the check
+succeeds. The completion record keeps only that judgment; the status output,
+account name and token fields reach no file or log. Only the selected
+engines' conditions decide completion.
+
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
 setup is incomplete and the next run starts from the first question. Saved
@@ -183,7 +194,8 @@ entries remain.
 On every start, including upgrades from an earlier trial, the runner
 requires the private record in `/state/home/claude-choice` that the wizard
 writes. It holds one line for each engine that the user accepted, `manual`
-for Claude Code and `codex` for Codex. An existing sign-in alone does not
+for Claude Code and `codex` for Codex (`grok` for Grok once it is offered).
+An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover.
 

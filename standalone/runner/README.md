@@ -42,7 +42,8 @@ collect its output, but the caller still receives it.
   the same engines as `engines`.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
-  each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
+  each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese. Its
+  Grok sign-in is in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
 - `cli claude-code [arguments]` and `cli codex [arguments]` fetch the

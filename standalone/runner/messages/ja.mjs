@@ -107,6 +107,15 @@ kaoiro は、その表示もあなたの入力も読みません。`,
 有効にします。`,
   claudeSignInHint: `ブラウザーが開かない場合は、表示されたアドレスを開いてください。
 コードが表示された場合は、ここに貼り付けてください。`,
+  grokSignInHint: "表示されたアドレスをブラウザーで開き、" +
+    "その案内に従ってください。",
+  signedIn: name => `${name} にログインしています。`,
+  signedOut: name => `${name} にログインしていません。`,
+  statusUnknown: name => `${name} にログインしているかどうかを` +
+    "確かめられませんでした。",
+  signInUnknown: name => `${name} のログインを確かめられなかったので、` +
+    "setup を止めました。" +
+    "続けるには、kaoiro をもう一度起動してください。",
   manualTerms: `Claude Code はあなた自身が管理します
 
 kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ
