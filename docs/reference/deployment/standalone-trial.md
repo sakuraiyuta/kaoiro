@@ -151,10 +151,12 @@ the other answers.
 
 The wizard, the runner and `antigravity-key` take one lock,
 `/state/home/trial.lock` in the shared `runner-state` volume, before they
-read any state, and hold it until they end. The runner's child processes
-inherit it, so it stays held while any of them runs. A second one does not
-wait: it exits with code 75 and changes nothing, including the completion
-record. Stop the other one and retry. The lock file stays in place; removing
+read any state, and hold it until they end. In the runner container the
+lock is held by the runner process; the agy processes it starts were not
+seen to hold it. They stop with the container when the runner ends, even
+when it is killed, because the container's init then exits. A second one
+does not wait: it exits with code 75 and changes nothing, including the
+completion record. Stop the other one and retry. The lock file stays in place; removing
 it does not release a lock that a process still holds.
 
 | Exit code | `wizard` | `check` |
