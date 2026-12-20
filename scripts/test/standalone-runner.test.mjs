@@ -1253,6 +1253,32 @@ test("only one private regular file with a usable line is a key",
     assert.equal(apikey.usable(key), false);
   });
 
+// Only the owner differs: the file is this user's, but the checks are made
+// as if another user ran them. Making a file of another user needs root.
+test("a key file of another owner is never used, replaced or removed",
+  linux, t => {
+    const home = mkdtempSync(join(tmpdir(), "trial-key-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    chmodSync(home, 0o700);
+    const key = apikey.keyPath(home);
+    writeFileSync(key, fakeKey, { mode: 0o600 });
+    assert.equal(apikey.inspect(key), "file");
+    assert.equal(apikey.usable(key), true);
+    const uid = process.getuid;
+    process.getuid = () => uid() + 1;
+    try {
+      assert.equal(apikey.inspect(key), "unsafe");
+      assert.equal(apikey.usable(key), false);
+      assert.throws(() => apikey.publish(home, Buffer.from("other")),
+        apikey.UnsafeKeyFile);
+      assert.throws(() => apikey.remove(home), apikey.UnsafeKeyFile);
+    } finally {
+      process.getuid = uid;
+    }
+    assert.equal(read(key), fakeKey);
+    assert.deepEqual(readdirSync(home), [basename(key)]);
+  });
+
 test("a save replaces the key whole or not at all", linux, t => {
   const home = mkdtempSync(join(tmpdir(), "trial-key-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
