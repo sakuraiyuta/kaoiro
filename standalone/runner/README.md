@@ -44,8 +44,8 @@ collect its output, but the caller still receives it.
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese. Its
   Grok and Muse terms and sign-ins, Muse's choice of its approval setting,
-  Muse's workspace trust and Antigravity's Gemini API key are in place but
-  not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  Muse's workspace trust, Antigravity's Gemini API key and its acceptance of
+  the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
   file, the two key fields and the key-mode line of the completion record

@@ -509,7 +509,9 @@ settings (phase-34 Stage B6, issue #292).
   `permissive_max(launch, "local")` (`approval`). A ceiling narrower than the
   launch value is a contradiction and is rejected at spawn. Relayed to the
   wrapper as `WrapperConfig.max_sandbox` / `max_approval` /
-  `max_network_access`.
+  `max_network_access`. In the standalone trial the relayed ceiling is the
+  trial's one setting whatever these allow; a narrower one still refuses
+  the launch ([standalone trial](../deployment/standalone-trial.md#antigravitys-one-setting)).
 
   ```json
   "antigravity": {
