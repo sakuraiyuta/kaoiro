@@ -1164,8 +1164,12 @@ STATE_SHIM = """import { appendFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2);
+// Whether the terminal shows input again by the time the step runs.
+const tty = spawnSync("stty", ["-a"], { stdio: ["inherit", "pipe", "pipe"] });
+const echo = tty.status === 0 ? !/(^|\\s)-echo(\\s|;|$)/.test(tty.stdout)
+  : null;
 appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/steps",
-  JSON.stringify({ args, env: process.env }) + "\\n");
+  JSON.stringify({ args, echo, env: process.env }) + "\\n");
 const [when, at] = (process.env.STEP_HOOK ?? ":").split(":");
 const stop = () => process.kill(process.ppid, "SIGKILL");
 if (at === args[0] && when === "before") {
@@ -1291,9 +1295,9 @@ class AntigravityKeyTest(unittest.TestCase):
     def config_antigravity(self):
         return json.loads(self.config.read_text()).get("antigravity")
 
-    def steps(self):
+    def steps(self, field="args"):
         path = self.root / "steps"
-        return [json.loads(line)["args"] for line in
+        return [json.loads(line)[field] for line in
                 path.read_text().splitlines()] if path.exists() else []
 
     def leaks(self, value, screen):
@@ -1327,6 +1331,8 @@ class AntigravityKeyTest(unittest.TestCase):
         screen = self.setup_key()
         self.assertEqual(self.echo, [True])
         self.assertTrue(self.restored)
+        # Echo is back on before the key is saved and the steps run.
+        self.assertEqual(set(self.steps("echo")[3:]), {True})
         self.assertIn(COMPLETE + "Antigravity.", screen)
         self.assertIn("Antigravity uses your own Gemini API key", screen)
         self.assertLess(screen.index("Google bills"), screen.index(AGY_TERMS))
@@ -1405,10 +1411,11 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual(self.key.read_bytes(), KEY)
         for shown in ("Qz7", "Wv8", "kkkk", "Jx"):
             self.assertNotIn(shown, screen)
-        # A 4096-byte key is the longest one accepted.
+        # A 4096-byte key is the longest one accepted, and Backspace first
+        # removes what went past the limit.
         status, screen = self.drive(
             *self.start, (KEEP_KEY, "n\r"), (REPLACE_KEY, "\r"),
-            (KEY_PROMPT, b"k" * 4096 + b"\r"))
+            (KEY_PROMPT, b"k" * 4096 + b"zz\x7f\x7f\r"))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.key.read_bytes(), b"k" * 4096)
         # Giving up saves nothing and stops.
@@ -1545,6 +1552,7 @@ class AntigravityKeyTest(unittest.TestCase):
             args=("antigravity-key",))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.echo, [True])
+        self.assertEqual(self.steps("echo")[-3:], [True] * 3)
         self.assertIn("The new key is saved.", screen)
         self.assertEqual(self.key.read_bytes(), NEW_KEY)
         self.assertEqual(records(), [*kept, KEY_RECORD])

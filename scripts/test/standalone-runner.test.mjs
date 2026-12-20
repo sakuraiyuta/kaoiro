@@ -7,7 +7,7 @@ import {
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -1112,3 +1112,87 @@ echo $! > "${child}"
     }
     assert.ok(lockFree(home));
   });
+
+// The key file's own checks, called directly. The steps above reach most
+// of them only after an earlier check, so each is pinned here as well.
+const apikey = await import(new URL("../../standalone/runner/apikey.mjs",
+  import.meta.url));
+
+test("only one private regular file with a usable line is a key",
+  linux, { timeout: 30000 }, t => {
+    const home = mkdtempSync(join(tmpdir(), "trial-key-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const key = apikey.keyPath(home);
+    const bytes = text => Buffer.from(text, "latin1");
+    for (const [text, ok] of [[fakeKey, true], ["k".repeat(4096), true],
+      ["", false], [" \t", false], ["k".repeat(4097), false],
+      ["a\0b", false]]) {
+      assert.equal(apikey.acceptable(bytes(text)), ok, JSON.stringify(text));
+    }
+    assert.equal(apikey.inspect(key), "absent");
+    assert.equal(apikey.usable(key), false);
+    writeFileSync(key, fakeKey, { mode: 0o600 });
+    assert.equal(apikey.inspect(key), "file");
+    assert.equal(apikey.usable(key), true);
+    // The wrapper's reader drops the CR and LF at either end.
+    writeFileSync(key, "\n" + fakeKey + "\r\n");
+    assert.equal(apikey.usable(key), true);
+    for (const text of [" \n", "a\nb", "a\0b", "k".repeat(4097), ""]) {
+      writeFileSync(key, text);
+      assert.equal(apikey.usable(key), false, JSON.stringify(text));
+    }
+    writeFileSync(key, fakeKey);
+    chmodSync(key, 0o640);
+    assert.equal(apikey.inspect(key), "unsafe");
+    assert.equal(apikey.usable(key), false);
+    chmodSync(key, 0o600);
+    const real = join(home, "real");
+    renameSync(key, real);
+    symlinkSync(real, key);
+    assert.equal(apikey.inspect(key), "unsafe");
+    assert.equal(apikey.usable(key), false);
+    unlinkSync(key);
+    linkSync(real, key);
+    assert.equal(apikey.inspect(key), "unsafe");
+    assert.equal(apikey.usable(key), false);
+    unlinkSync(key);
+    // A FIFO neither blocks the check nor counts as a key.
+    assert.equal(spawnSync("mkfifo", ["-m", "600", key]).status, 0);
+    assert.equal(apikey.inspect(key), "unsafe");
+    assert.equal(apikey.usable(key), false);
+  });
+
+test("a save replaces the key whole or not at all", linux, t => {
+  const home = mkdtempSync(join(tmpdir(), "trial-key-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  chmodSync(home, 0o700);
+  const key = apikey.keyPath(home);
+  apikey.publish(home, Buffer.from(fakeKey));
+  assert.equal(read(key), fakeKey);
+  assert.equal(mode(key), 0o600);
+  assert.deepEqual(readdirSync(home), [basename(key)]);
+  // A failed write removes its temporary file and keeps the saved key.
+  assert.throws(() => apikey.publish(home, { length: 1 }));
+  assert.equal(read(key), fakeKey);
+  assert.deepEqual(readdirSync(home), [basename(key)]);
+  assert.deepEqual(apikey.leftovers(home), []);
+  writeFileSync(join(home, "." + basename(key) + ".x"), "");
+  writeFileSync(join(home, basename(key) + ".x"), "");
+  assert.deepEqual(apikey.leftovers(home),
+    [join(home, "." + basename(key) + ".x")]);
+  // An unexpected file is neither replaced nor removed.
+  const real = join(home, "real");
+  writeFileSync(real, "other", { mode: 0o600 });
+  rmSync(key);
+  symlinkSync(real, key);
+  assert.throws(() => apikey.publish(home, Buffer.from(fakeKey)),
+    apikey.UnsafeKeyFile);
+  assert.throws(() => apikey.remove(home), apikey.UnsafeKeyFile);
+  assert.equal(read(real), "other");
+  assert.ok(lstatSync(key).isSymbolicLink());
+  rmSync(key);
+  apikey.remove(home);
+  apikey.publish(home, Buffer.from(fakeKey));
+  apikey.remove(home);
+  assert.ok(!existsSync(key));
+});
