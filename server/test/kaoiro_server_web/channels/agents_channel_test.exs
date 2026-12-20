@@ -716,6 +716,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     assert_reply(ref, :error, %{reason: "persistence_failed"})
     assert_receive {:attempted_seed, id}
     assert_receive {:attempted_snapshot, ^id, %{"sandbox" => "read-only"}}
+    assert_receive {:rolled_back, ^id}
     refute_broadcast("spawn", _)
     assert AgentDirectory.get(id) == nil
     assert {:ok, %{members: members}} = Rooms.snapshot()
@@ -752,16 +753,14 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
     try do
       for engine <- [nil | engines] do
-        assert_reply(
-          push(operator, "spawn", %{
-            "host_id" => host,
-            "engine" => engine,
-            "persona" => "ao",
-            "cwd" => "/home/user/proj"
-          }),
-          :ok,
-          %{"agent_id" => id}
-        )
+        assert_reply push(operator, "spawn", %{
+                       "host_id" => host,
+                       "engine" => engine,
+                       "persona" => "ao",
+                       "cwd" => "/home/user/proj"
+                     }),
+                     :ok,
+                     %{"agent_id" => id}
 
         [ensure, broadcast, record, record_snapshot] = calls
 
@@ -6914,7 +6913,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                  }
         end)
 
-      assert log =~ "Codex restore narrowed"
+      assert log =~ "Codex restore payload narrowed"
+      assert log =~ agent_id
       assert log =~ "sandbox=read-only network_access=false"
     end
 
@@ -6985,7 +6985,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
             assert payload["resume_snapshot"] == expected
           end)
 
-        assert log =~ "Codex restore narrowed"
+        assert log =~ "Codex restore payload narrowed"
         assert log =~ "sandbox=read-only network_access=false"
       end
     end
@@ -7018,8 +7018,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
           end)
 
         if engine == "codex",
-          do: assert(log =~ "Codex restore narrowed"),
-          else: refute(log =~ "Codex restore narrowed")
+          do: assert(log =~ "Codex restore payload narrowed"),
+          else: refute(log =~ "Codex restore payload narrowed")
       end
     end
 
@@ -7058,7 +7058,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                    }
           end)
 
-        refute log =~ "Codex restore narrowed"
+        refute log =~ "Codex restore payload narrowed"
       end
     end
 
@@ -7472,7 +7472,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                  }
         end)
 
-      assert log =~ "Codex restore narrowed"
+      assert log =~ "Codex restore payload narrowed"
     end
 
     test "AgentStates 空でも AgentDirectory と SessionPointers から restore が成立 (ADR-0030、#41 goal)" do

@@ -3061,8 +3061,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
   defp rollback_codex_launch(id) do
     :ok = TokenDenylist.revoke(id)
     :ok = AgentDirectory.delete(id)
-    :ok = Rooms.purge(id)
-    :ok = KaoiroServer.DeliveryPolicies.delete(id)
+
+    with {:error, reason} <- Rooms.purge(id) do
+      Logger.warning("rollback_codex_launch: room membership of #{id} not purged (#{reason})")
+    end
+
+    _ = KaoiroServer.DeliveryPolicies.delete(id)
     _ = delete_launch_pointer(id)
     :ok
   end
@@ -3789,7 +3793,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # Omit resume_session_id and stamp apply_resume_snapshot=true so the runner
   # takes the fresh-spawn + snapshot re-apply branch. resume_snapshot itself
   # rides through the shared maybe_put_resume_snapshot pipe (nil-snapshot
-  # pointer degrades safely to engine defaults, fail-soft).
+  # pointer degrades safely to engine defaults, fail-soft). Codex narrows an
+  # unusable saved sandbox to read-only/off in this server-built payload.
   defp build_restore_payload(
          agent_id,
          persona,
@@ -3812,7 +3817,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       |> maybe_put_resume_session_id(session_id)
       |> maybe_put_string("request_id", request_id)
       |> ExternalEngine.put_snapshot(pointer)
-      |> maybe_put_codex_restore_fallback(engine)
+      |> maybe_put_codex_restore_fallback(engine, agent_id)
 
     case check_relay_size(spawn_payload) do
       :ok -> {:ok, spawn_payload}
@@ -3820,14 +3825,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp maybe_put_codex_restore_fallback(payload, "codex") do
+  defp maybe_put_codex_restore_fallback(payload, "codex", agent_id) do
     snapshot = Map.get(payload, "resume_snapshot", %{})
 
     if Map.get(snapshot, "sandbox") in @sandbox_values do
       payload
     else
       Logger.warning(
-        "Codex restore narrowed: saved sandbox missing or invalid; " <>
+        "Codex restore payload narrowed for #{agent_id}: " <>
+          "saved sandbox missing or invalid; " <>
           "sandbox=read-only network_access=false"
       )
 
@@ -3836,7 +3842,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp maybe_put_codex_restore_fallback(payload, _engine), do: payload
+  defp maybe_put_codex_restore_fallback(payload, _engine, _agent_id), do: payload
 
   defp maybe_put_resume_session_id(map, sid) when is_binary(sid),
     do: Map.put(map, "resume_session_id", sid)

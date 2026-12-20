@@ -500,6 +500,8 @@ completely unchanged.
 
 #### F1 Addendum — Codex launch axes and legacy restore
 
+For Codex, this replaces the Fail-soft paragraph above.
+
 Decision for [issue #1716](https://github.com/sakuraiyuta/kaoiro/issues/1716),
 2026-12-20.
 
