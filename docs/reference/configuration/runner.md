@@ -188,6 +188,8 @@ Muse does not start MCP servers in untrusted workspaces, so using kaoiro's
 tools requires this opt-in for a workspace the operator trusts. Enabling it
 also loads that workspace's skills and rules.
 The service launcher reads `runner.env` each time it starts the runner.
+The standalone trial sets it only for a start whose setup record trusts the
+exact shared folder ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
 
 Behaviour settings of the runner and its wrappers live in `runner.config.json`
 (issue #469). Settings are per host; engine settings go in the engine's block

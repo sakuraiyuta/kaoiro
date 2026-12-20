@@ -424,10 +424,12 @@ jobs:
             ($s.setup | .volumes |= mounts | .entrypoint //= null) == {
               profiles:["setup"], command:["provision"], entrypoint:null,
               image:$s.runner.image, user:$s.runner.user, init:true,
+              environment:$s.runner.environment,
               logging:{driver:"none"}, networks:{default:null},
               labels:{"org.kaoiro.standalone":"true"}, volumes:$private
             } and $s.runner.image == "trial:runner" and
-            $s.runner.user == "1001:1002"
+            $s.runner.user == "1001:1002" and
+            $s.runner.environment == {KAOIRO_TRIAL_HOST_FOLDER:"/workspace"}
           '
       - run: docker build -f server/Dockerfile -t kaoiro-server:ci .
       # issue #322 M5 follow-up (must-1): the deploy CLI decides module

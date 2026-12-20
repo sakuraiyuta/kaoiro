@@ -113,6 +113,21 @@ paste the code here.`,
   statusUnknown: name => `kaoiro could not tell whether ${name} is signed in.`,
   signInUnknown: name => `kaoiro could not confirm the ${name} sign-in, ` +
     "so setup stopped. Start kaoiro again to continue.",
+  museSignInHint: "Open the page it shows in your browser and check that " +
+    "the code there matches.",
+  // Final wording is approved together with the engine's consent.
+  trustTerms: (name, folder) => `${name} trusts your shared folder
+
+kaoiro starts ${name} trusting this folder, and only this folder:
+  ${folder}
+${name} then loads the rules and skills saved in it and turns on its
+tools, including kaoiro's. kaoiro does not check what the folder holds,
+now or later. If you choose another folder, setup asks again.
+
+If you decline, kaoiro does not use ${name}.`,
+  trustQuestion: name => `Let ${name} trust this folder?`,
+  trustUnavailable: name => `kaoiro cannot tell which folder ${name} ` +
+    `would trust, so it does not use ${name}.`,
   manualTerms: `You manage Claude Code yourself
 
 kaoiro does not check which account is used, who pays or where requests go.

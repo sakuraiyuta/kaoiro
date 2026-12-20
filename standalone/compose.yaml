@@ -52,6 +52,9 @@ services:
     user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"
     init: true
     command: ["provision"]
+    # Workspace trust is recorded and checked for this exact path string.
+    environment:
+      KAOIRO_TRIAL_HOST_FOLDER: "${KAOIRO_WORKSPACE:?Set KAOIRO_WORKSPACE}"
     logging:
       driver: none
     volumes:
@@ -64,6 +67,8 @@ services:
     user: "${KAOIRO_UID:?Set KAOIRO_UID}:${KAOIRO_GID:?Set KAOIRO_GID}"
     init: true
     depends_on: [server]
+    environment:
+      KAOIRO_TRIAL_HOST_FOLDER: "${KAOIRO_WORKSPACE:?Set KAOIRO_WORKSPACE}"
     volumes:
       - runner-state:/state
       - engine-cache:/opt/kaoiro/engines
