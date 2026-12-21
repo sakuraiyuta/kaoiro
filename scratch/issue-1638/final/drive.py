@@ -31,6 +31,7 @@ while time.time() - start < 420:
     if stop != "-" and stop in shown:
         os.kill(pid, signal.SIGINT)
         stop = "-"
+        RULES.clear()
         print("stopped at the text")
         continue
     found = [(m.start(), m, answer) for rule, answer in RULES
@@ -41,6 +42,9 @@ while time.time() - start < 420:
         print(f"asked: {question[-70:]!r} answered: {answer!r}", flush=True)
         seen = seen[match.end():]
         os.write(fd, answer.encode() + b"\n")
+else:
+    print("took too long, ended here")
+    os.kill(pid, signal.SIGTERM)
 status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 shown = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", shown).replace("\r", "")
 shown = re.sub(r"launch_ticket=[\w-]+", "launch_ticket=<hidden>", shown)

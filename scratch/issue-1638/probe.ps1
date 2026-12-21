@@ -637,6 +637,17 @@ function Invoke-Launcher([string]$label, [string]$answer, [string]$stop,
   $text = $utf8.GetString($result.Err)
   if ($text.Trim()) { Write-Host "   stderr: $(Get-Plain $text.Trim())" }
 }
+# Without the receiver the next steps would open a real browser.
+function Confirm-Receiver {
+  Start-Process 'http://127.0.0.1:4000/?control=1'
+  Start-Sleep -Seconds 5
+  $log = "$root\received.txt"
+  if (-not [System.IO.File]::Exists($log)) {
+    throw 'not measured: the receiver was not used'
+  }
+  [System.IO.File]::Delete($log)
+  Write-Host '   control: the receiver got the address'
+}
 function Show-Link {
   Start-Sleep -Seconds 3
   $log = "$root\received.txt"
@@ -662,6 +673,7 @@ function Test-Final {
   Show 'shim' (Start-Raw $wsl (
       "-u root --cd `"$here\.`" -e sh ./final/inside.sh shim"))
   Set-Receiver
+  Confirm-Receiver
 
   Title 'Folders of Windows that the launcher refuses'
   foreach ($folder in "$profileInside/.ssh", "$profileInside/Documents\kaoiro ws",
@@ -669,8 +681,12 @@ function Test-Final {
     [void][System.IO.Directory]::CreateDirectory(
       $folder.Replace('/mnt/c', 'C:').Replace('/', '\'))
   }
-  & cmd.exe /c "mklink /J `"$env:USERPROFILE\.docker`" C:\elsewhere\keys" |
-    Out-Null
+  $private = "$env:USERPROFILE\.docker"
+  if ([System.IO.Directory]::Exists($private)) {
+    [System.IO.Directory]::Move($private, "$private-before")
+  }
+  & cmd.exe /c "mklink /J `"$private`" C:\elsewhere\keys" | Out-Null
+  Write-Host "   .docker is a junction: exit=$LASTEXITCODE"
   foreach ($folder in $profileInside, '/mnt/c/Users', '/mnt/c',
     $profileInside.ToUpper().Replace('/MNT/C', '/mnt/c'),
     "$profileInside/.ssh", '/mnt/c/elsewhere', $inside) {
@@ -745,10 +761,11 @@ function Test-Commands {
     if ([System.IO.File]::Exists($file)) {
       [System.IO.File]::ReadAllLines($file) | ForEach-Object {
         Write-Host "   $(Get-Plain $_)" }
-    }
+    } else { Write-Host "   not measured: no $(Split-Path -Leaf $file)" }
   }
 }
 
+[void][System.IO.Directory]::CreateDirectory($root)
 switch ($Part) {
   'final' { Test-Final }
   'commands' { Test-Commands }
