@@ -946,6 +946,9 @@ interface ReplyWaiter {
   timeout: ReturnType<typeof setTimeout>;
   peer: string;
   sentTurnNumber: number;
+  /** Set once the wrapper has confirmed that the server accepted the send
+   *  that registered this wait. Read by `hasReplyWaiter()` only. */
+  accepted?: boolean;
 }
 
 /** One inbound inter-agent message injected into the SDK as ordinary user
@@ -1214,6 +1217,19 @@ export class InterAgentTool {
     this.#nowMs = options.nowMs ?? Date.now;
     this.#maxClosedTracks = options.maxClosedTracks ?? DEFAULT_MAX_CLOSED_TRACKS;
     this.#maxTracks = options.maxTracks ?? DEFAULT_MAX_TRACKS;
+  }
+
+  /** Read-only: whether `receiveInbound()` for this conversation would run
+   *  synchronously and could end a `wait_for_response` wait. True only when a
+   *  wait is registered, the wrapper has confirmed the server's acceptance of
+   *  the send that registered it, and no done acknowledgement of the
+   *  conversation is pending (the one `await` in `receiveInbound()`).
+   *  Until the acceptance is confirmed a caller should not classify early: a
+   *  message consumed first is lost if that send is then rejected. A valid
+   *  reply that arrives before the confirmation is not covered. */
+  hasReplyWaiter(conversationId: string): boolean {
+    return this.#replyWaiters.get(conversationId)?.accepted === true &&
+      !this.#pendingDoneAcks.has(conversationId);
   }
 
   /** Read-only queue classification. An unknown track or pending done acknowledgement
@@ -2620,6 +2636,9 @@ export class InterAgentTool {
             }
             if (track.closed) this.replyBasis.forget(conversationId);
             track.autoAllowedPeer = args.to;
+            // Set on this call's own record: a record that a timeout already
+            // removed is never reused by a later wait.
+            if (wait?.waiter) wait.waiter.accepted = true;
           }
 
           if (acceptance.kind === "rejected") {
