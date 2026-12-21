@@ -38,7 +38,7 @@ sh ./kaoiro-trial stop
 ```
 
 It is done when you can type the next command and no error is shown. Running
-agents stop. Your sign-ins are kept.
+agents stop. Your sign-ins and conversations are kept.
 
 <!-- screenshot-pending: 09-stop -->
 > (A picture goes here: the output after stopping)
@@ -55,6 +55,21 @@ command opens it again.
 The trial does not start by itself after you restart the computer. Start Docker,
 then run this command.
 
+### Bring back your agents
+
+When you start the trial again after a stop, the dashboard shows no agents. They
+are not gone. They are under "Offline" at the bottom of the screen.
+
+1. Choose **Restore previous state** at the bottom of the screen.
+2. Go on when you are asked whether to restore the offline agents. After a
+   moment, the same agents are back, and you can go on with your conversations.
+
+<!-- screenshot-pending: 09-restore -->
+> (A picture goes here: Restore previous state, marked)
+
+Do not choose **Delete all** next to it. It deletes the agents and what is needed
+to bring back their conversations, and you cannot undo it.
+
 ## Choose the folder or engines again
 
 ```sh
@@ -62,7 +77,8 @@ sh ./kaoiro-trial setup
 ```
 
 You get the same questions as on pages [4](04-start.md) to [6](06-sign-in.md).
-Running agents stop. Your sign-ins are kept.
+Running agents stop. Your sign-ins are kept. You can
+[bring back your agents](#bring-back-your-agents) as described above.
 
 ## Change to a new version
 
@@ -70,8 +86,9 @@ Running agents stop. Your sign-ins are kept.
 2. Run the start command in the folder of the new version.
 3. When you are asked `Continue? [y/N]`, type `y` and press Enter.
 
-The old version stops by itself. Your sign-ins and conversations are kept. If
-you go back to an older version, it may not be able to open them.
+The old version stops by itself. Your sign-ins and conversations are kept, and
+you can [bring back your agents](#bring-back-your-agents). If you go back to an
+older version, it may not be able to open them.
 
 ## If something goes wrong
 
