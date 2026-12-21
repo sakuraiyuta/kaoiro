@@ -1382,13 +1382,13 @@ class StepNumberTest(unittest.TestCase):
 # the first line of the four consents (issue #1806), the four Muse terms and
 # setting files, the two Muse trust files and one word of ja-grok.txt (issue
 # #1805), the two *-antigravity-personal.txt files (issue #1803), and
-# en-help.txt and the two *-download.txt files (issue #1752). The
-# preamble runs from its first line to its last. A consent, an engine's terms,
-# its setting and the trust screen for FOLDER run from the header or the terms
-# to the question's hint. en-help.txt is the guide's section on the engines
-# that setup acquires, and *-download.txt names two engines. Each file ends with one newline. The owner's acceptance
-# test is bound to the same hashes. Any change to the bytes needs a new
-# approval and that test again.
+# en-help.txt and the two *-download.txt files (issue #1752). The preamble runs
+# from its first line to its last. A consent, an engine's terms, its setting
+# and the trust screen for FOLDER run from the header or the terms to the
+# question's hint. en-help.txt is the guide's section on the engines that setup
+# acquires, and *-download.txt names two engines. Each file ends with one
+# newline. The owner's acceptance test is bound to the same hashes. Any change
+# to the bytes needs a new approval and that test again.
 DRAFTS = {
     "en-preamble.txt":
         "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",

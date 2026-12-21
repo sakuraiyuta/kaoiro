@@ -97,7 +97,8 @@ echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
   }
   // Only the wizard calls these steps. No container command exposes them.
   function step(...args) {
-    const result = spawnSync(process.execPath, [join(bin, "state.mjs"), ...args], {
+    const command = [join(bin, "state.mjs"), ...args];
+    const result = spawnSync(process.execPath, command, {
       encoding: "utf8", env: { ...process.env, HOME: home },
     });
     return [result.status, result.stderr];
