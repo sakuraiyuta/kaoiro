@@ -138,8 +138,10 @@ These points differ from Linux:
   the distribution, WSL stops it about 15 seconds after its last session ends,
   and the trial stops too. To go on, run `sh ./kaoiro-trial` again. When you
   are done, run `sh ./kaoiro-trial stop`.
-- **The dashboard opens in the default browser of Windows.** To use a browser
-  inside WSL, name it, for example `BROWSER=firefox sh ./kaoiro-trial`.
+- **The dashboard opens in the default browser of Windows.** This needs
+  `powershell.exe`, which WSL normally offers; without it, the trial opens a
+  browser as on Linux. To use a browser inside WSL, name it, for example
+  `BROWSER=firefox sh ./kaoiro-trial`.
 - **Share a folder inside WSL.** The default, `~/kaoiro-workspace`, is one. To
   find it in File Explorer, enter `\\wsl$` in the address bar. You can also
   share a folder on a Windows drive, such as one under `/mnt/c`, but programs
@@ -335,8 +337,8 @@ These stay behind:
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
 | `another setup, key change or runner is using this trial` | Another setup, or the trial itself, is still running from another terminal or a direct `docker compose` command. Stop it, then run the command again. Nothing was changed. |
 | `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
-| `Cannot resolve a private path for the shared folder check.` | In WSL, the folder is on a Windows drive and the trial could not ask Windows for your user folder. Run `sh ./kaoiro-trial setup` and choose a folder inside WSL, such as `~/kaoiro-workspace`. |
-| `Start <new> over an unknown version?` | This Docker has data of a trial that was set up elsewhere, for example in another WSL distribution. To go on with that one, type `n` and start the trial there. |
+| `Cannot resolve a private path for the shared folder check.` | The trial could not find out where a private folder is, so it refuses the shared folder. If you chose a folder on a Windows drive in WSL, run `sh ./kaoiro-trial setup` and choose one inside WSL, such as `~/kaoiro-workspace`. |
+| `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
 | The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
