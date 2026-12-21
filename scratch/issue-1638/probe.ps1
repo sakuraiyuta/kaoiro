@@ -765,8 +765,42 @@ function Test-Commands {
   }
 }
 
+# The two files for the Docker Desktop test, with Docker Engine in its place.
+function Test-M6 {
+  $m6 = "$here\m6"
+  $run = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'
+  Title 'The real file refuses another user'
+  & powershell.exe @run "$m6\real-setup.ps1"
+  Write-Host "   exit=$LASTEXITCODE"
+  Write-Host "   made something: $(Test-Path "$env:USERPROFILE\kaoiro-m6-work")"
+  Title 'The preparation'
+  & powershell.exe @run "$m6\m6-setup.ps1"
+  Write-Host "   exit=$LASTEXITCODE"
+  if ($LASTEXITCODE) { throw 'the preparation failed' }
+  Show 'Docker Engine' (Start-Raw $wsl (
+      "-u root --cd `"$m6\.`" -e sh ./docker.sh") 'closed' 600)
+  [void](Start-Raw $wsl "--terminate $distro")
+  Set-Receiver
+  Confirm-Receiver
+  Title 'The test'
+  & powershell.exe @run "$m6\m6-test.ps1"
+  Write-Host "   exit=$LASTEXITCODE"
+  Title 'The result file'
+  [System.IO.File]::ReadAllLines("$env:PUBLIC\kaoiro-m6\m6-result.txt") |
+    ForEach-Object { Write-Host "   $(Get-Plain $_)" }
+  Show-Link
+  Title 'The removal'
+  & powershell.exe @run "$m6\m6-setup.ps1" -Remove
+  Write-Host "   exit=$LASTEXITCODE"
+  Show-Wsl '--list --quiet'
+  foreach ($name in 'kaoiro-m6-work', 'kaoiro-trial', '.wslconfig') {
+    Write-Host "   $name is left: $(Test-Path "$env:USERPROFILE\$name")"
+  }
+}
+
 [void][System.IO.Directory]::CreateDirectory($root)
 switch ($Part) {
+  'm6' { Test-M6 }
   'final' { Test-Final }
   'commands' { Test-Commands }
   'replace' { Test-Replace }
