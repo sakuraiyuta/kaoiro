@@ -50,7 +50,8 @@ another.
 
 The setup is divided into steps. The first line of each step shows a number such
 as `(1/8)`. The other questions in the same step do not show it. These numbers
-count the steps of the setup. They are not the page numbers of this manual.
+count the steps of the setup. They are not the page or step numbers of this
+manual.
 
 | Number on the screen | What you do | Page |
 | --- | --- | --- |
@@ -60,8 +61,9 @@ count the steps of the setup. They are not the page numbers of this manual.
 | `(6/8)` and `(7/8)` | Sign in to the engines you chose | [6](06-sign-in.md) |
 | `(8/8)` | Start kaoiro | [6](06-sign-in.md) |
 
-The number after `/` is the total. If you leave an engine out, the total goes
-down by its steps. It never goes up.
+The number after `/` is the total. At first it is the one for using both
+engines. If you leave an engine out, the total goes down by its steps. It never
+goes up.
 
 ## 3. Choose the shared folder
 
