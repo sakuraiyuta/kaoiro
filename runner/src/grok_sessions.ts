@@ -8,6 +8,7 @@ import {
   isValidAcpSessionId,
   walkAcpSessionPages,
 } from "./acp_session_pages.js";
+import { storedEngineOption } from "./engines.js";
 import {
   GrokProbeAborted,
   runGrokProbe,
@@ -31,7 +32,9 @@ export async function listGrokSessions(
   options: GrokDiscoveryOptions = {},
 ): Promise<SessionMeta[]> {
   try {
-    const { sessions } = await runGrokProbe({ ...options, cwd }, (call) =>
+    const { sessions } = await runGrokProbe({
+      ...storedEngineOption("grok"), ...options, cwd,
+    }, (call) =>
       walkAcpSessionPages(call, cwd));
     return sessions;
   } catch (error) {
@@ -50,7 +53,9 @@ export async function grokSessionExists(
 ): Promise<boolean> {
   if (!isValidAcpSessionId(sessionId)) return false;
   try {
-    const { hit } = await runGrokProbe({ ...options, cwd }, (call) =>
+    const { hit } = await runGrokProbe({
+      ...storedEngineOption("grok"), ...options, cwd,
+    }, (call) =>
       walkAcpSessionPages(call, cwd, (row) => row.session_id === sessionId));
     return hit;
   } catch (error) {

@@ -8,6 +8,7 @@ import {
   isValidAcpSessionId,
   walkAcpSessionPages,
 } from "./acp_session_pages.js";
+import { storedEngineOption } from "./engines.js";
 import {
   MuseProbeAborted,
   runMuseProbe,
@@ -31,7 +32,9 @@ export async function listMuseSessions(
   options: MuseDiscoveryOptions = {},
 ): Promise<SessionMeta[]> {
   try {
-    const { sessions } = await runMuseProbe({ ...options, cwd }, (call) =>
+    const { sessions } = await runMuseProbe({
+      ...storedEngineOption("muse"), ...options, cwd,
+    }, (call) =>
       walkAcpSessionPages(call, cwd));
     return sessions;
   } catch (error) {
@@ -50,7 +53,9 @@ export async function museSessionExists(
 ): Promise<boolean> {
   if (!isValidAcpSessionId(sessionId)) return false;
   try {
-    const { hit } = await runMuseProbe({ ...options, cwd }, (call) =>
+    const { hit } = await runMuseProbe({
+      ...storedEngineOption("muse"), ...options, cwd,
+    }, (call) =>
       walkAcpSessionPages(call, cwd, (row) => row.session_id === sessionId));
     return hit;
   } catch (error) {
