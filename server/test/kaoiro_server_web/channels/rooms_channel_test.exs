@@ -744,11 +744,23 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
                  }
   end
 
+  # Another test can leave agents in the application's own AgentStates, and the
+  # viewer's membership map is built from that store, so a whole-map comparison
+  # sees them (issue 1846). AgentStates.delete/1 removes only a disconnected
+  # agent, while session_resets_test leaves its agents as "idle". So each
+  # leftover is first put back as disconnected, then deleted. The store must end
+  # up empty; a leftover that survives stops the test here.
+  defp clear_agent_states do
+    for {agent_id, envelope} <- AgentStates.snapshot() do
+      :ok = AgentStates.put(Map.put(envelope, "state", "disconnected"), owner: self())
+      :ok = AgentStates.delete(agent_id)
+    end
+
+    assert AgentStates.snapshot() == %{}
+  end
+
   test "a viewer reads rooms for the agents it sees and manages nothing", ctx do
-    # Another test can leave disconnected agents in the application's own
-    # AgentStates, and the viewer's whole membership map would show them
-    # (issue 1846). Clear them before this test adds its own.
-    for {agent_id, _envelope} <- AgentStates.snapshot(), do: AgentStates.delete(agent_id)
+    clear_agent_states()
     _sa = peer(ctx.a)
     offline = ctx.c <> "-offline"
     AgentDirectory.record(offline, "default", "Offline")
