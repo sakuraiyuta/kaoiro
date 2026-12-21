@@ -8,6 +8,7 @@ import {
 } from "./apikey.mjs";
 import { engines, sharedFolder } from "./engines.mjs";
 import { t } from "./i18n.mjs";
+import { createSteps, stepsDone } from "./steps.mjs";
 
 const entry = fileURLToPath(new URL("./standalone-runner", import.meta.url));
 const state = fileURLToPath(new URL("./state.mjs", import.meta.url));
@@ -79,8 +80,7 @@ function update(...args) {
 }
 
 async function signIn(id, name, hint, statusArgs, loginArgs) {
-  say("\n" + t("signInHeading", name) + "\n\n" + t("signInBody", name) +
-    "\n" + hint + "\n");
+  say("\n" + t("signInBody", name) + "\n" + hint + "\n");
   const status = () => run([0, 1], entry, ["cli", id, ...statusArgs]) === 0;
   for (;;) {
     if (status()) {
@@ -145,8 +145,7 @@ function museStatus() {
 
 // Not signIn: an exit status alone cannot tell signed out from unknown.
 async function accountSignIn(id, name, hint, status, loginArgs) {
-  say("\n" + t("signInHeading", name) + "\n\n" + t("signInBody", name) +
-    "\n" + hint + "\n");
+  say("\n" + t("signInBody", name) + "\n" + hint + "\n");
   for (;;) {
     const current = status();
     if (current === "in") {
@@ -185,9 +184,11 @@ function reportLeftovers() {
 
 // Read a confirmed key. A rejected key is asked for again, still hidden,
 // so that lines pasted after it are never shown. EOF and Ctrl-C stop like a
-// question.
-async function enterKey() {
-  say("\n" + t("keyHeading") + "\n\n" + t("keyBody"));
+// question. In setup the step's numbered heading is already on the screen
+// (issue #1806); the key operation prints its own, without a number.
+async function enterKey(inSetup = false) {
+  const heading = inSetup ? "" : "\n" + t("keyHeading") + "\n";
+  say(heading + "\n" + t("keyBody"));
   process.stdout.write(t("keyPrompt"));
   const result = await readHidden({
     key: t("keyPrompt"), confirm: t("keyConfirm"),
@@ -233,7 +234,7 @@ async function antigravity() {
       stop(t("keyUnchanged"));
     }
   }
-  saveKey(await enterKey());
+  saveKey(await enterKey(true));
 }
 
 const methods = { manual, codex, grok, muse, antigravity };
@@ -279,24 +280,32 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
 if (process.argv[2] === "antigravity-key") await keyOperation();
 update("begin");
 
-say(t("intro", consents.length));
+// Each step starts with its number (issue #1806). The launcher numbers its
+// folder question and passes the count; without it, numbering starts at 1 and
+// the intro says what the total means.
+const offered = engines.filter(engine => !engine.unavailable);
+const done = stepsDone();
+const steps = createSteps(done, offered);
+
+say(t("intro", consents.length) + (done ? "" : "\n" + t("stepsNote")));
 say("\n" + t("preamble"));
 for (const [index, { title, text }] of consents.entries()) {
-  const header = t("consentHeader", index + 1, consents.length, title);
+  const header = steps.next(index ? "risk-network" : "risk-shared") + " " +
+    title;
   say("\n" + header + "\n\n" + text + "\n");
   if (!await confirm(t("consentQuestion"), false)) {
     stop(t("consentDeclined"));
   }
 }
 
-say("\n" + t("enginesHeading") + "\n");
+say("\n" + steps.next("engines") + " " + t("enginesHeading") + "\n");
 for (const { name, unavailable } of engines) {
   const status = unavailable ? t("engineUnavailable") : t("engineAvailable");
   say("  " + name.padEnd(14) + status);
 }
 say("");
 const chosen = [];
-for (const engine of engines.filter(e => !e.unavailable)) {
+for (const engine of offered) {
   if (!await confirm(t("useEngine", engine.name), true)) continue;
   if (engine.consent) {
     say("\n" + t(engine.consent + "Terms"));
@@ -315,9 +324,12 @@ if (!chosen.length) {
   stop(t("noEngine"));
 }
 update("select", ...chosen.map(engine => engine.id));
+// Whatever path left an engine out, only the engines chosen keep a sign-in.
+steps.keep(chosen.map(engine => engine.id));
 const names = chosen.map(engine => engine.name).join(", ");
 
-say("\n" + t("downloading", names));
+say("\n" + steps.next("download") + " " + t("downloadHeading") + "\n\n" +
+  t("downloading", names));
 while (run([0, 1], entry, ["acquire"]) !== 0) {
   say("\n" + t("downloadFailed"));
   if (!await confirm(t("retry"), true)) {
@@ -325,9 +337,17 @@ while (run([0, 1], entry, ["acquire"]) !== 0) {
   }
 }
 
-for (const engine of chosen) await methods[engine.methods[0]]();
+// The heading and number come from here, so every path of an engine's step
+// shows them once, including a saved key that is kept.
+for (const engine of chosen) {
+  const heading = engine.id === "antigravity" ? t("keyHeading")
+    : t("signInHeading", engine.name);
+  say("\n" + steps.next("signin:" + engine.id) + " " + heading);
+  await methods[engine.methods[0]]();
+}
 update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
   ...chosen.filter(engine => engine.judge).map(e => e.judge));
 if (chosen.some(engine => engine.id === "antigravity")) update("key-done");
 
-say("\n" + t("complete", names));
+say("\n" + steps.next("start") + " " + t("startHeading") + "\n\n" +
+  t("complete", names));

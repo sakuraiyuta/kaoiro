@@ -42,7 +42,10 @@ collect its output, but the caller still receives it.
   the same engines as `engines`.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
-  each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese. Its
+  each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
+  `KAOIRO_STEPS_DONE=1` says that the launcher numbered its folder question
+  already; any other value is 0. Each step starts with its number, such as
+  `(2/8)`, from [`steps.mjs`](steps.mjs). Its
   Grok and Muse terms and sign-ins, Muse's choice of its approval setting,
   Muse's workspace trust, Antigravity's Gemini API key and its acceptance of
   the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).

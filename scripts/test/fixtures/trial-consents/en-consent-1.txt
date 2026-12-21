@@ -1,4 +1,4 @@
-1 of 2: Agents share access in this trial
+Agents share access in this trial
 
 Agents run as the same user and can read and change the shared folder,
 trial sign-ins, keys, settings and runner files. They can run commands.

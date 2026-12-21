@@ -1,4 +1,4 @@
-2 of 2: Agents can use your network
+Agents can use your network
 
 Agents can reach the internet, other devices on your local network and services
 on this computer. An agent may send information it can read to an external
