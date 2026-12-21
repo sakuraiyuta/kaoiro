@@ -955,7 +955,10 @@ export class AgentHost implements EngineAdapter {
   #nativeUnavailable: NativeUnavailableReason | null = null;
   #nativeEpoch = 0;
   #pendingNative: { promptId: string; sessionId: string; prompt: string; basis: DetachedReplyBasis; controller: AbortController; claimsLive: () => boolean } | undefined;
-  readonly #nativeCallDeadlines = new Map<string, number>();
+  readonly #nativeCallDeadlines = new Map<string, {
+    deadline: number;
+    origin?: ReplyOrigin;
+  }>();
   readonly #nativeLeases = new Map<string, { anchor: NativeAnchor; origin: Record<string, unknown>; sources: ReadonlyArray<{ taskId: string; runId: string }>; epoch: number }>();
   readonly #notificationCandidates = new Map<string, NotificationCandidate>();
   readonly #taskRecords = new Map<string, TaskRecord>();
@@ -3073,8 +3076,10 @@ export class AgentHost implements EngineAdapter {
   async #acquireNativePrompt(promptId: string, callId: string, signal: AbortSignal): Promise<void> {
     const pending = this.#pendingNative;
     if (!pending || pending.promptId !== promptId || !this.#nativeReader || !this.#nativeProofs) return;
-    const deadline = this.#nativeCallDeadlines.get(callId) ?? performance.now() + 5000;
-    this.#nativeCallDeadlines.set(callId, deadline);
+    const acquisition = this.#nativeCallDeadlines.get(callId) ??
+      { deadline: performance.now() + 5000 };
+    this.#nativeCallDeadlines.set(callId, acquisition);
+    const { deadline } = acquisition;
     const epoch = this.#nativeEpoch;
     const live = () => this.#pendingNative === pending && !pending.controller.signal.aborted && !signal.aborted &&
       !this.#closed && !this.#admissionFailStopped && !this.#intervalAmbiguous && epoch === this.#nativeEpoch &&
@@ -3198,10 +3203,19 @@ export class AgentHost implements EngineAdapter {
   async resolveToolOrigin(id: unknown): Promise<ReplyOrigin | undefined> {
     if (!this.#options.nativeContinuations || typeof id !== "string") return this.toolOrigins.resolveBound(id);
     if (!this.#nativeCallDeadlines.has(id) && this.#nativeCallDeadlines.size >= 8192) { this.toolOrigins.reject(id); return undefined; }
-    const deadline = this.#nativeCallDeadlines.get(id) ?? performance.now() + 5000;
-    this.#nativeCallDeadlines.set(id, deadline);
-    const origin = await this.toolOrigins.resolveBound(id, Math.max(0, deadline - performance.now()));
+    const acquisition = this.#nativeCallDeadlines.get(id) ??
+      { deadline: performance.now() + 5000 };
+    this.#nativeCallDeadlines.set(id, acquisition);
+    const { deadline } = acquisition;
+    const origin = await this.toolOrigins.resolveBound(id,
+      acquisition.origin ? 0 : Math.max(0, deadline - performance.now()));
+    // Approval may outlast acquisition, but cannot outlive this exact binding.
+    if (acquisition.origin) {
+      return origin === acquisition.origin && !origin.signal?.aborted
+        ? origin : undefined;
+    }
     if (!origin || origin.signal?.aborted || performance.now() >= deadline) { this.toolOrigins.reject(id); return undefined; }
+    acquisition.origin = origin;
     return origin;
   }
 

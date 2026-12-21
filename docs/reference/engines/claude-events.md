@@ -823,7 +823,20 @@ root user row in the native regular-file transcript. Its session, prompt ID,
 occurrence UUID, origin, text and root position must agree. The pinned native hook
 omits `source`; its absence is not evidence of a system opener, and only the
 transcript can prove that origin. Hook and MCP resolution
-share one five-second deadline; a refused call is permanently tombstoned.
+share one five-second acquisition deadline. Once resolution succeeds within
+that deadline, operator approval time does not expire the binding. Each later
+resolution still requires the same origin object and a non-aborted signal;
+retirement, reset or rebinding cannot revive a call. A call refused during
+acquisition cannot gain a successful resolution from late evidence.
+The permission wait retains its independent limits: the default inactivity
+watchdog interrupts after 30 minutes, director yield may retire the call, and
+an explicit reply ticket still expires 300 seconds after handoff. A ticket
+expiration closes the approval dialog normally and reports
+`expired_reply_ticket` in the tool result, without a dedicated failure banner.
+`receive_held_input` shares this resolver but is automatically allowed by the
+default tool policy; the delayed approval symptom affects `send_to_agent`
+under the default configuration. The legacy native-continuations-off path
+does not use this shared acquisition deadline.
 The reader pins the file identity and complete committed byte prefix. Appends
 are allowed; replacement, deletion, truncation, malformed complete rows or prior
 byte changes invalidate the epoch. The actual send awaits this check again,
