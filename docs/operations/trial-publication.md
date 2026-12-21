@@ -158,15 +158,19 @@ Sign out and revoke keys at the providers first. Before
 `sh ./kaoiro-trial remove`, compare the current trial with the record:
 
 1. `~/.kaoiro-trial/release` holds exactly the preview's version.
-2. The containers with the label `com.docker.compose.project=kaoiro-trial`,
-   stopped ones included, contain one for the service `server` and one for
-   `runner`. The `.Config.Image` of each is exactly the recorded reference,
-   whose repository is in this preview's registry.
+2. List the containers with the label
+   `com.docker.compose.project=kaoiro-trial`, stopped ones included. The list
+   must be read without an error. There is one for the service `server`, and
+   its `.Config.Image` is exactly the recorded server reference. Every other
+   container, `runner` included, uses exactly one of the two recorded
+   references; `runner` uses the runner's. A missing `runner` is normal only if
+   you know that the launcher stopped before it started the runner, for example
+   because setup was stopped or the engines could not be prepared.
 
 The version alone is not enough: another preview of the same commit has the
 same one. The label `org.kaoiro.standalone` is not either, because every trial
-has it. If a value differs, is missing or cannot be read, do not run `remove`
-and do not delete anything of the trial by hand. Inspect the computer instead.
+has it. If a check fails or cannot be made, do not run `remove` and do not
+delete anything of the trial by hand. Inspect the computer instead.
 
 Check the registry, the builder and the copied files separately. Remove each
 one only by its recorded name, and the registry only if it also has this
