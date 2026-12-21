@@ -103,6 +103,21 @@ wizard's run only ([language](../../operations/standalone-trial.md#language)).
 A message missing from the Japanese catalog is shown in English. The
 diagnostics on stderr stay English.
 
+Each step starts with its number and the total, such as `(2/8)`
+([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)): the two
+risks, the choice of engines, the download, one sign-in for each chosen engine
+and the start, which runs until the dashboard opens. The first total assumes
+that every offered engine is chosen. Once the choice is made, the sign-ins of
+the engines left out are dropped from the count, so the number never goes back
+and the total never grows. [`steps.mjs`](../../../standalone/runner/steps.mjs)
+holds the list of steps; the wizard takes each number from it as it prints the
+step's heading. The retry of a download or a sign-in stays in its step and
+prints no new number. The launcher passes `KAOIRO_STEPS_DONE` to the wizard's
+run. Only `1`, which says that the launcher numbered its folder question
+already, starts at the second number. Any other value, or none, is `0`: the
+wizard starts at 1 and ends its intro with a sentence about what the total
+means. The key operation (`antigravity-key`) prints no number.
+
 After `Use Codex?` it shows the terms of running Codex without its command
 sandbox ([ADR-0085](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox))
 and asks again, with no as the default. Declining leaves only Codex out.

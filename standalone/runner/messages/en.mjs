@@ -17,6 +17,11 @@ Before you start, please read and accept ${count} risks.
 Press Ctrl-C at any time to stop. Setup then starts again from here,
 and sign-ins you already completed are kept.`,
 
+  // What the total in "(n/N)" means. The launcher prints the same sentence
+  // when it numbers the folder question; the intro prints it otherwise.
+  stepsNote: "The step total assumes you use every engine; fewer engines " +
+    "mean fewer steps.",
+
   // The same text as this section of SECURITY.md; the wizard test
   // compares the two.
   preamble: `Trying kaoiro on your own machine
@@ -28,7 +33,6 @@ when it decides this is needed for its work. kaoiro does not encourage
 sending it. Review the choices in setup and use accounts and information
 that you are willing to use in this environment.`,
 
-  consentHeader: (index, count, title) => `${index} of ${count}: ${title}`,
   consentSharedTitle: "Agents share access in this trial",
   consentSharedText: `Agents run as the same user and can read and change the shared folder,
 trial sign-ins, keys, settings and runner files. They can run commands.
@@ -68,6 +72,7 @@ Start kaoiro again if you change your mind.`,
   useEngine: name => `Use ${name}?`,
   noEngine: "No engine selected, so setup stopped. " +
     "Start kaoiro again to choose one.",
+  downloadHeading: "Download the engines",
   downloading: names => `Getting ${names} from the npm registry.
 The first download can take several minutes. Each engine needs 300 to 450 MB
 of disk space. An existing copy is reused.`,
@@ -159,6 +164,7 @@ override this sign-in. Check those settings first if the folder is not new.`,
   manualQuestion: "Use Claude Code on these terms?",
   manualDeclined: "You did not accept, so setup stopped. Your sign-in is kept.",
 
+  startHeading: "Starting kaoiro",
   complete: names => `Setup is complete. Ready to use: ${names}.
 
 Try a first exchange between two agents when the dashboard opens:

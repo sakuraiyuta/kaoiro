@@ -31,6 +31,40 @@ CODEX_OPEN = "Open the Codex sign-in now?"
 COMPLETE = "Setup is complete. Ready to use: "
 PROMPT = re.compile(r"([^\n]*\?) \[([yY])/([nN])\] ")
 
+COUNTER = re.compile(r"^\((\d+)/(\d+)\) (.+)$", re.MULTILINE)
+
+
+def counters(screen):
+    """The step lines of a wizard screen, as (number, total, title)."""
+    return [(int(number), int(total), title)
+            for number, total, title in COUNTER.findall(screen)]
+
+
+def assert_counters(test, screen, offered, chosen=None, done=0):
+    """Check the step numbers of one wizard screen (issue #1806).
+
+    The numbers run on from done + 1 without a gap, a total never grows and
+    what is left after a step never grows. The first total assumes every
+    offered engine: done + 4 steps + a sign-in for each + the start. A run
+    that completed (chosen is the number of engines it kept) also ends on
+    N/N, and its total is what the chosen engines leave. A run that stopped
+    passes chosen=None.
+    """
+    found = counters(screen)
+    test.assertTrue(found, screen)
+    numbers = [number for number, _, _ in found]
+    test.assertEqual(numbers, list(range(done + 1, done + 1 + len(found))),
+                     found)
+    totals = [total for _, total, _ in found]
+    test.assertEqual(totals, sorted(totals, reverse=True), found)
+    left = [total - number for number, total, _ in found]
+    test.assertEqual(left, sorted(left, reverse=True), found)
+    test.assertEqual(totals[0], done + 5 + offered, found)
+    if chosen is not None:
+        test.assertEqual(numbers[-1], totals[-1], found)
+        test.assertEqual(totals[-1], done + 5 + chosen, found)
+
+
 INSTALL = """#!/bin/sh
 echo install >> "$KAOIRO_TRIAL_ROOT/calls"
 if [ -f "$KAOIRO_TRIAL_ROOT/offline" ]; then
@@ -102,6 +136,7 @@ class WizardTest(unittest.TestCase):
                     "KAOIRO_TRIAL_STATE": temp.name,
                     "KAOIRO_TRIAL_ROOT": temp.name}
         self.env.pop("KAOIRO_LANG", None)
+        self.env.pop("KAOIRO_STEPS_DONE", None)
         self.entry = ENTRY
         self.assertEqual(self.command("provision", PAIR), 0)
 
@@ -453,6 +488,7 @@ class GrokTest(unittest.TestCase):
             (GROK_TERMS, "y\r"), (GROK_OPEN, "\r"), (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Grok.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
         self.assertIn("Grok is not signed in.", screen)
         self.assertIn("Grok is signed in.", screen)
         self.assertLess(screen.index("Grok decides when to ask;"),
@@ -481,6 +517,7 @@ class GrokTest(unittest.TestCase):
             (OPEN, "\r"), (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Claude Code.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
         self.assertEqual(self.choice.read_text(), "manual\n")
         self.assertEqual(self.selected(), ["claude-code"])
         # Codex only, Grok's consent declined.
@@ -490,6 +527,7 @@ class GrokTest(unittest.TestCase):
             (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Codex.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
         self.assertEqual(self.choice.read_text(), "codex\n")
         self.assertEqual(self.selected(), ["codex"])
         self.assertEqual(self.grok_calls(), [])
@@ -501,6 +539,7 @@ class GrokTest(unittest.TestCase):
             (GROK_TERMS, "n\r"))
         self.assertEqual(status, 78, screen)
         self.assertIn("No engine selected", screen)
+        assert_counters(self, screen, offered=3)
 
     def test_only_a_boolean_true_with_success_completes(self):
         unknown = ("string", "number", "malformed", "missing", "empty",
@@ -750,6 +789,7 @@ class MuseTest(unittest.TestCase):
             *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Muse.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
         self.assertIn("kaoiro could not tell whether Muse is signed in.",
                       screen)
         self.assertIn("Muse is signed in.", screen)
@@ -826,6 +866,7 @@ class MuseTest(unittest.TestCase):
             (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Claude Code.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
         self.assertNotIn(MUSE_TRUST_TERMS, screen)
         self.assertEqual(self.choice.read_text(), "manual\n")
         self.assertEqual(self.selected(), ["claude-code"])
@@ -837,6 +878,7 @@ class MuseTest(unittest.TestCase):
             *self.start, *self.muse[:4], (MUSE_JUDGE, "n\r"))
         self.assertEqual(status, 78, screen)
         self.assertIn("No engine selected", screen)
+        assert_counters(self, screen, offered=3)
         self.assertFalse(self.choice.exists())
         self.assertEqual(self.check(), 78)
 
@@ -1082,22 +1124,28 @@ class LanguageTest(unittest.TestCase):
     def consent_regions(self, language, screen, steps):
         """Cut the preamble and each consent screen and normalize them.
 
-        The preamble runs from the end of the intro to the newline before the
-        first consent's header; its one final newline is kept. A consent runs
+        The wizard here starts without KAOIRO_STEPS_DONE, so its intro ends
+        with the sentence about the step total. The preamble runs from the
+        end of the intro to the newline before the first consent's header
+        (its number and title); its one final newline is kept. A consent runs
         from the end of the previous output (the preamble, or the echo of the
         previous answer) to the end of the question's hint. The
         terminal's carriage returns and CSI sequences are dropped, so a
         change that only adds those is not caught; every printed character
         is. The prompt pattern stops at the hint's first space, so the rest
         of that line must be exactly the echo of the answer sent.
+
+        Each consent's first line starts with its step number, which is
+        removed from that one line only and kept in self.counters.
         """
-        intro = message(language, "intro", 2) + "\n"
+        intro = (message(language, "intro", 2) + "\n" +
+                 message(language, "stepsNote") + "\n")
         self.assertEqual(screen.count(intro), 1, screen)
-        header = "\n" + message(language, "consentHeader", 1, 2,
-                                 message(language, "consentSharedTitle"))
-        self.assertEqual(screen.count(header), 1, screen)
+        header = re.compile(r"\n\(\d+/\d+\) " + re.escape(
+            message(language, "consentSharedTitle")) + "\n")
+        self.assertEqual(len(header.findall(screen)), 1, screen)
         start = screen.index(intro) + len(intro)
-        boundary = screen.index(header, start)
+        boundary = header.search(screen, start).start()
         preamble = screen[start:boundary]
         self.assertTrue(preamble.startswith("\n") and
                         not preamble.startswith("\n\n"), repr(preamble))
@@ -1115,6 +1163,12 @@ class LanguageTest(unittest.TestCase):
             self.assertTrue(region.endswith("] ") and
                             not region.endswith("]  "), repr(region))
             regions.append(region[1:-1] + "\n")
+        self.counters = []
+        for index in (1, 2):
+            number = re.match(r"\((\d+)/(\d+)\) ", regions[index])
+            self.assertIsNotNone(number, regions[index])
+            self.counters.append(number.groups())
+            regions[index] = regions[index][number.end():]
         return regions
 
     def steps(self, language):
@@ -1139,8 +1193,10 @@ class LanguageTest(unittest.TestCase):
                 status, screen = self.wizard(
                     *steps, env=self.language_env(language))
                 self.assertEqual(status, 0, screen)
-                for region, name in zip(
-                        self.consent_regions(language, screen, steps), names):
+                regions = self.consent_regions(language, screen, steps)
+                # Claude Code only (Codex is declined): 7 steps at the start.
+                self.assertEqual(self.counters, [("1", "7"), ("2", "7")])
+                for region, name in zip(regions, names):
                     expected = (CONSENTS / name).read_text()
                     self.assertTrue(expected.endswith("\n") and
                                     not expected.endswith("\n\n"), name)
@@ -1172,6 +1228,160 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(self.command("check"), 78)
 
 
+STEPS = RUNNER / "steps.mjs"
+ENGINE_IDS = ["claude-code", "codex", "antigravity", "grok", "muse"]
+
+
+def node_json(script, *args):
+    """Run a module script that prints one JSON value."""
+    return json.loads(subprocess.run(
+        ["node", "--input-type=module", "-e", script, *args],
+        capture_output=True, text=True, check=True).stdout)
+
+
+class StepNumberTest(unittest.TestCase):
+    """Every step starts with its number and the total only shrinks (issue
+    #1806). The steps are defined in steps.mjs."""
+
+    setUp = WizardTest.setUp
+    command = WizardTest.command
+    finished = WizardTest.finished
+    wizard = WizardTest.wizard
+
+    def test_every_selection_of_the_five_engines_keeps_the_numbers_honest(self):
+        # The wizard's own order of calls: three steps, then the choice, then
+        # a download, a sign-in for each chosen engine and the start.
+        found = node_json(
+            "const { createSteps } = await import(process.argv[1]);"
+            "const ids = JSON.parse(process.argv[2]);"
+            "const offered = ids.map(id => ({ id }));"
+            "const out = [];"
+            "for (const done of [0, 1]) for (let mask = 1; mask < 32; mask++) {"
+            "  const chosen = ids.filter((_, i) => mask & (1 << i));"
+            "  const steps = createSteps(done, offered);"
+            "  const labels = [steps.next('risk-shared'),"
+            "    steps.next('risk-network'), steps.next('engines')];"
+            "  steps.keep(chosen);"
+            "  labels.push(steps.next('download'));"
+            "  for (const id of chosen) labels.push(steps.next('signin:' + id));"
+            "  labels.push(steps.next('start'));"
+            "  out.push({ done, chosen, labels });"
+            "}"
+            "process.stdout.write(JSON.stringify(out));",
+            STEPS.as_uri(), json.dumps(ENGINE_IDS))
+        self.assertEqual(len(found), 62)
+        for case in found:
+            done, chosen = case["done"], case["chosen"]
+            pairs = [tuple(map(int, re.fullmatch(r"\((\d+)/(\d+)\)", label)
+                               .groups())) for label in case["labels"]]
+            numbers = [number for number, _ in pairs]
+            totals = [total for _, total in pairs]
+            with self.subTest(done=done, chosen=chosen):
+                self.assertEqual(
+                    numbers, list(range(done + 1, done + 1 + len(pairs))))
+                self.assertEqual(totals, sorted(totals, reverse=True))
+                left = [total - number for number, total in pairs]
+                self.assertEqual(left, sorted(left, reverse=True))
+                # Everything is assumed until the choice, then what is left.
+                self.assertEqual(totals[0], done + 5 + len(ENGINE_IDS))
+                self.assertEqual(numbers[-1], totals[-1])
+                self.assertEqual(totals[-1], done + 5 + len(chosen))
+
+    def test_a_step_that_is_not_next_is_refused(self):
+        run = subprocess.run(
+            ["node", "--input-type=module", "-e",
+             "const { createSteps } = await import(process.argv[1]);"
+             "createSteps(0, [{ id: 'codex' }]).next('download');",
+             STEPS.as_uri()], capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("step download is not next", run.stderr)
+
+    def sequence(self, language, selection, done):
+        """The step lines that a setup of `selection` must print."""
+        names = {"claude": "Claude Code", "codex": "Codex"}
+        kept = [names[engine] for engine in selection]
+        titles = [message(language, key) for key in (
+            "consentSharedTitle", "consentNetworkTitle", "enginesHeading",
+            "downloadHeading")]
+        titles += [message(language, "signInHeading", name) for name in kept]
+        titles.append(message(language, "startHeading"))
+        last = done + 5 + len(kept)
+        return [(done + index + 1, done + 7 if index < 3 else last, title)
+                for index, title in enumerate(titles)]
+
+    def answers(self, language, selection):
+        ask = {name: message(language, key, *args) for name, key, *args in (
+            ("accept", "consentQuestion"),
+            ("engine", "useEngine", "Claude Code"),
+            ("codex", "useEngine", "Codex"), ("codex_terms", "codexQuestion"),
+            ("codex_open", "openSignIn", "Codex"), ("keep", "useSignIn"),
+            ("terms", "manualQuestion"))}
+        claude = [(ask["keep"], "\r"), (ask["terms"], "y\r")]
+        codex = [(ask["codex_open"], "\r"), (ask["keep"], "\r")]
+        accepted = [(ask["codex"], "\r"), (ask["codex_terms"], "y\r")]
+        return [(ask["accept"], "y\r")] * 2 + {
+            "both": [(ask["engine"], "\r"), *accepted, *claude, *codex],
+            "claude": [(ask["engine"], "\r"), (ask["codex"], "n\r"), *claude],
+            "claude, codex declined at its terms": [
+                (ask["engine"], "\r"), (ask["codex"], "\r"),
+                (ask["codex_terms"], "n\r"), *claude],
+            "codex": [(ask["engine"], "n\r"), *accepted, *codex],
+        }[selection]
+
+    def test_the_real_wizard_numbers_each_choice_in_both_languages(self):
+        selections = {
+            "both": ["claude", "codex"], "claude": ["claude"],
+            "claude, codex declined at its terms": ["claude"],
+            "codex": ["codex"]}
+        for language in ("en", "ja"):
+            for done in (0, 1):
+                for selection, kept in selections.items():
+                    with self.subTest(language=language, done=done,
+                                      selection=selection):
+                        # A fresh trial: a run leaves its selection behind.
+                        self.setUp()
+                        self.finished()
+                        env = self.env | {"KAOIRO_LANG": language,
+                                          "KAOIRO_STEPS_DONE": str(done)}
+                        status, screen = self.wizard(
+                            *self.answers(language, selection), env=env)
+                        self.assertEqual(status, 0, screen)
+                        expected = self.sequence(language, kept, done)
+                        self.assertEqual(counters(screen), expected, screen)
+                        assert_counters(self, screen, offered=2,
+                                        chosen=len(kept), done=done)
+                        # One heading for each step, whichever path it took.
+                        for _, _, title in expected:
+                            self.assertEqual(
+                                len(re.findall(
+                                    r"^\(\d+/\d+\) " + re.escape(title) + "$",
+                                    screen, re.MULTILINE)), 1, title)
+                        # The sentence about the total is the wizard's only
+                        # when the launcher did not number its folder question.
+                        note = message(language, "stepsNote")
+                        self.assertEqual(screen.count(note), 0 if done else 1)
+
+    def test_a_stop_keeps_the_numbers_honest(self):
+        status, screen = self.wizard((ACCEPT, "y\r"), (ACCEPT, "n\r"))
+        self.assertEqual(status, 78, screen)
+        assert_counters(self, screen, offered=2)
+        self.assertEqual([n for n, _, _ in counters(screen)], [1, 2])
+
+    def test_only_0_and_1_count_as_the_launchers_steps(self):
+        values = {"0": 0, "1": 1, "2": 0, "9": 0, "01": 0, "-1": 0, "x": 0,
+                  "": 0, "100": 0, " 1": 0}
+        for value, done in (*values.items(), (None, 0)):
+            with self.subTest(value=value):
+                env = dict(self.env)
+                if value is not None:
+                    env["KAOIRO_STEPS_DONE"] = value
+                status, screen = self.wizard((ACCEPT, "n\r"), env=env)
+                self.assertEqual(status, 78, screen)
+                self.assertEqual(counters(screen)[0][:2],
+                                 (done + 1, done + 7), screen)
+                self.assertNotIn("NaN", screen)
+
+
 # Drafts for the operator's approval (issue #1788), not approved yet. The
 # preamble runs from its first line to its last. A consent, an engine's terms,
 # its setting and the trust screen for FOLDER run from the header or the terms
@@ -1184,9 +1394,9 @@ DRAFTS = {
     "en-preamble.txt":
         "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",
     "en-consent-1.txt":
-        "72ae866e8a06fdafcebecccde6d719b8664d3605a87a91eb557a274224ec50cf",
+        "d65fd55052477172a9af5063efc239a9db1225165acbec1da020b3c433f346a2",
     "en-consent-2.txt":
-        "80396fa7eca609e8a0b14d7b3e8238fff4433e4e6a2f11af2b9f72a1923b64c6",
+        "a5496121ba38171978c392d3a5da0bebcaafb84d1e395db7c1ffad3464a9d247",
     "en-codex.txt":
         "57080fceaa2fce05a4bae14db8c5929ef21e844f81ce95ec34a171084e88792b",
     "en-grok.txt":
@@ -1204,9 +1414,9 @@ DRAFTS = {
     "ja-preamble.txt":
         "8703a063ecbbf7bb5464a8622fe8d9ad5350c1baba641a783357cc6567b34294",
     "ja-consent-1.txt":
-        "9d6db9546062dc5e5a108d9cd810370fa2809d8c0970d5f866eefc84eb3a68c6",
+        "dced81cc309bddaca45478c9969a837a3c24a781e6121e96684979f7595beabc",
     "ja-consent-2.txt":
-        "1a5a63f7b32380bc73b9f61ccb20accdf7bac2d7d6834a747eb49c006a8db5e1",
+        "605e231a2be6d55c1883300a657b8d5fe67c3ee5f9b5c005144c08f43f8ad121",
     "ja-codex.txt":
         "e80ba46435937f936ac2d83282c6d6121f93cd91d9d6107a906a65e96556839d",
     "ja-grok.txt":
@@ -1343,6 +1553,7 @@ AGY_TERMS = "Use Antigravity on these terms?"
 AGY_SETTING = "Run Antigravity in this setting?"
 DN = "antigravity-dn-consent-v1"
 KEY_PROMPT = "Gemini API key: "
+KEY_HEADING = "Gemini API key for Antigravity"
 KEY_INVALID = "This key was not saved."
 KEEP_KEY = "Keep using the saved key?"
 REPLACE_KEY = "Replace it with a new key?"
@@ -1557,6 +1768,9 @@ class AntigravityKeyTest(unittest.TestCase):
         # Echo is back on before the key is saved and the steps run.
         self.assertEqual(set(self.steps("echo")[3:]), {True})
         self.assertIn(COMPLETE + "Antigravity.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
+        self.assertEqual(len(re.findall(
+            r"^\(\d+/\d+\) %s$" % KEY_HEADING, screen, re.MULTILINE)), 1)
         self.assertIn("Antigravity uses your Gemini API key", screen)
         self.assertLess(screen.index("Google may charge its owner"),
                         screen.index(AGY_TERMS))
@@ -1584,6 +1798,11 @@ class AntigravityKeyTest(unittest.TestCase):
         before = self.key.stat()
         status, screen = self.drive(*self.start, (KEEP_KEY, "\r"))
         self.assertEqual(status, 0, screen)
+        # A kept key never reaches the key prompt, and its step still has its
+        # number and heading, printed once by the main loop.
+        assert_counters(self, screen, offered=3, chosen=1)
+        self.assertEqual(len(re.findall(
+            r"^\(\d+/\d+\) %s$" % KEY_HEADING, screen, re.MULTILINE)), 1)
         self.assertEqual(self.echo, [])
         self.assertEqual(self.key.stat().st_ino, before.st_ino)
         self.assertEqual(self.command("check"), 0)
@@ -1608,6 +1827,7 @@ class AntigravityKeyTest(unittest.TestCase):
         status, screen = self.drive(
             *self.start[:-2], (AGY_TERMS, "n\r"))
         self.assertEqual(status, 78, screen)
+        assert_counters(self, screen, offered=3)
         self.assertEqual(self.key.read_bytes(), NEW_KEY)
         # Remove needs its own yes, and then setup stops.
         status, screen = self.drive(
@@ -1798,6 +2018,17 @@ class AntigravityKeyTest(unittest.TestCase):
                     self.assertTrue(self.key.is_symlink() or
                                     self.key.exists())
                     self.assertEqual(self.echo, [])
+
+    def test_the_key_operation_shows_its_heading_without_a_step_number(self):
+        self.setup_key()
+        status, screen = self.drive(
+            (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\ry\r"),
+            args=("antigravity-key",))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(counters(screen), [], screen)
+        self.assertEqual(len(re.findall(
+            "^" + KEY_HEADING + "$", screen, re.MULTILINE)), 1, screen)
+        self.assertEqual(self.key.read_bytes(), NEW_KEY)
 
     def test_a_key_change_keeps_every_other_record(self):
         self.setup_key()

@@ -12,6 +12,9 @@ export const ja = {
 Ctrl-C でいつでも止められます。その場合、次回はここから setup を始め直し、
 済んだログインは残ります。`,
 
+  stepsNote: "総数は、すべてのエンジンを使う場合の数で、" +
+    "使わない分だけ段階も減ります。",
+
   preamble: `このコンピューターで kaoiro を試す
 
 お試し版のエージェントは、共有フォルダと、お試し版に保存された
@@ -23,7 +26,6 @@ setup で選択肢を確認し、この環境で使ってもかまわないア�
 
 正本 (英語): ${develop}SECURITY.md`,
 
-  consentHeader: (index, count, title) => `${index}/${count}: ${title}`,
   consentSharedTitle: "お試し版ではエージェントがアクセスを共有します",
   consentSharedText: `エージェントは同じユーザーとして動き、共有フォルダ、お試し版の
 ログイン情報、鍵、設定、runner のファイルを読み取り、変更できます。
@@ -62,6 +64,7 @@ Muse は選択されません。
   useEngine: name => `${name} を使いますか?`,
   noEngine: "エンジンが選ばれなかったので、setup を止めました。" +
     "選ぶには、kaoiro をもう一度起動してください。",
+  downloadHeading: "エンジンのダウンロード",
   downloading: names => `npm registry から ${names} を取得します。
 初回のダウンロードには数分かかることがあります。エンジンごとに 300 から 450 MB の
 ディスク容量が要ります。既にあるものは再利用します。`,
@@ -156,6 +159,7 @@ kaoiro は、どのアカウントが使われるか、誰が支払うか、要�
   manualQuestion: "この条件で Claude Code を使いますか?",
   manualDeclined: "同意しなかったので、setup を止めました。ログインは残ります。",
 
+  startHeading: "kaoiro を起動します",
   complete: names => `setup が終わりました。使えるエンジン: ${names}。
 
 ダッシュボードが開いたら、2 つのエージェントで最初のやり取りを試してください:
