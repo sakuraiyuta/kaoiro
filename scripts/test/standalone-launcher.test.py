@@ -77,6 +77,14 @@ def fake_docker():
             return 1
         print({"old": "27.9.9", "version": "unknown"}.get(scenario, "28.0.0"))
     elif operation == "image":
+        if args[1] == "inspect":
+            # The images this computer has, by name; unset means both.
+            have = os.environ.get("TRIAL_TEST_IMAGES", "runner server").split()
+            name = "runner" if args[-1].startswith(RUNNER_IMAGE) else "server"
+            if os.environ.get("TRIAL_TEST_DOCKER_DOWN") or name not in have:
+                print("Error: No such image", file=sys.stderr)
+                return 1
+            return 0
         # An image kept only by a digest is listed by the containerd store
         # always, and by the classic (overlay2) store only with -a. Measured
         # on x64 with Docker 29.10.2 (issue #1823).
@@ -136,6 +144,8 @@ def fake_docker():
         args = args[9:]
         if args[:2] == ["--profile", "setup"]:
             args = args[2:]
+        if args[0] == "up" and args[-1] == "server" and scenario == "up-fail":
+            return 1
         if args[0] == "up" and os.environ.get("TRIAL_TEST_MARK_UP"):
             print("fixture: up", args[-1], file=sys.stderr)
         if args[0] == "pull":
@@ -166,6 +176,8 @@ def fake_docker():
                 print("fixture billing warning", file=sys.stderr)
             return {"bad-check": 1, "docker-check": 125}.get(
                 scenario, 78 if incomplete else 0)
+        if args[0] == "run" and "-ec" in args and scenario == "probe-fail":
+            return 1
         if args[0] == "run" and "-ec" in args:
             probe = Path(os.environ["KAOIRO_WORKSPACE"]) / args[-1]
             with (probe / "host").open("a") as shared:
@@ -330,6 +342,48 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("fixture billing warning", repeat.stderr)
         self.assertEqual(list(self.state.glob(".check.*")), [])
         self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
+        self.assertNotIn(["image", "inspect"],
+                         [row[:2] for row in self.calls()])
+
+    def set_saved_folder(self, folder):
+        record = self.state / "workspace"
+        record.unlink(missing_ok=True)
+        if folder:
+            record.write_text(f"{folder}\n")
+
+    def test_a_failed_step_gives_its_own_message_only_with_its_image(self):
+        folder = b"Choose a folder writable by your user and Docker."
+        setup = b"Setup state unavailable"
+        server = b"Server start failed."
+        unconfirmed = b"Could not prepare the trial. The download may have"
+        both = "runner server"
+        for scenario, images, own in (
+            ("probe-fail", both, folder), ("probe-fail", "server", None),
+            ("probe-fail", "", None),
+            ("bad-check", both, setup), ("bad-check", "server", None),
+            ("bad-check", "", None),
+            ("up-fail", both, server), ("up-fail", "runner", None),
+            ("up-fail", "", None),
+        ):
+            with self.subTest(scenario=scenario, images=images):
+                self.env["TRIAL_TEST_IMAGES"] = images
+                first = scenario == "probe-fail"  # asks for the folder
+                self.set_saved_folder(None if first else self.workspace)
+                status, output = self.terminal_launcher(
+                    scenario, answers=b"\n" if first else b"")
+                self.assertEqual(status, 69, output)
+                for text in (folder, setup, server, unconfirmed):
+                    wanted = text == (own or unconfirmed)
+                    self.assertEqual(text in output, wanted, (text, output))
+        with self.subTest("Docker cannot be reached"):
+            self.env |= {"TRIAL_TEST_IMAGES": both,
+                         "TRIAL_TEST_DOCKER_DOWN": "1"}
+            self.set_saved_folder(None)
+            status, output = self.terminal_launcher(
+                "probe-fail", answers=b"\n")
+            self.assertEqual(status, 69, output)
+            self.assertIn(unconfirmed, output)
+            self.assertNotIn(folder, output)
 
     def wizard_rows(self):
         return [row for row in self.calls() if row[-1] == "wizard"]

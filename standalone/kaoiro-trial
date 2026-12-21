@@ -49,6 +49,7 @@ msg_en() {
     compose_wait) printf '%s' 'Update Docker Compose to a version that supports up --wait.' ;;
     non_root) printf '%s' 'Run the trial as your own non-root user.' ;;
     docker_failed) printf '%s' 'Docker operation failed. Check Docker and retry.' ;;
+    image_unconfirmed) printf '%s' 'Could not prepare the trial. The download may have failed. Check any message from Docker above and try again.' ;;
     foreign_resource) printf '%s' 'An existing Compose resource is outside this trial.' ;;
     foreign_volume) printf '%s' 'An existing Compose volume is outside this trial.' ;;
     foreign_network) printf '%s' 'An existing network is outside this trial.' ;;
@@ -129,6 +130,7 @@ msg_ja() {
     compose_wait) printf '%s' 'Docker Compose を、up --wait に対応した版に更新してください。' ;;
     non_root) printf '%s' 'root ではなく、あなた自身のユーザーでお試し版を動かしてください。' ;;
     docker_failed) printf '%s' 'Docker の操作に失敗しました。Docker を確かめてからやり直してください。' ;;
+    image_unconfirmed) printf '%s' 'お試し版を用意できませんでした。ダウンロードに失敗したのかもしれません。上に Docker の文が出ていれば確かめて、もう一度試してください。' ;;
     foreign_resource) printf '%s' 'このお試し版のものではない Compose の資源が、既にあります。' ;;
     foreign_volume) printf '%s' 'このお試し版のものではない Compose の volume が、既にあります。' ;;
     foreign_network) printf '%s' 'このお試し版のものではない network が、既にあります。' ;;
@@ -367,6 +369,14 @@ dc() {
 compose() { dc "$@" </dev/null; }
 down() { compose --profile setup down --remove-orphans "$@"; }
 docker_failed() { fail 69 "$(msg docker_failed)"; }
+# The failed step needed this image. Show the step's own message only when
+# this computer is confirmed to have it; otherwise the image was not prepared,
+# or its presence could not be checked.
+image_or_fail() {
+  docker image inspect "$1" > /dev/null 2>&1 ||
+    fail 69 "$(msg image_unconfirmed)"
+  fail 69 "$(msg "$2")"
+}
 
 owns() {
   kind=$1
@@ -649,8 +659,7 @@ if [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
     probe_ok=
   fi
   cleanup_probe
-  [ -n "$probe_ok" ] ||
-    fail 69 "$(msg folder_probe)"
+  [ -n "$probe_ok" ] || image_or_fail "$KAOIRO_RUNNER_IMAGE" folder_probe
   record workspace "$KAOIRO_WORKSPACE"
 fi
 
@@ -678,7 +687,7 @@ exec 5<&- 6>&-
 case $setup_status in
   0) ;;
   78) action=setup ;;
-  *) setup_failed ;;
+  *) image_or_fail "$KAOIRO_RUNNER_IMAGE" setup_state ;;
 esac
 # The folder was numbered but setup is complete, so no wizard follows. What is
 # left is the start, which the wizard would have counted as its last step.
@@ -689,7 +698,7 @@ if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
 
 start_server() {
   compose up -d --wait --wait-timeout 45 server ||
-    fail 69 "$(msg server_start)"
+    image_or_fail "$KAOIRO_SERVER_IMAGE" server_start
 }
 published_port() {
   [ "$(compose port server 4000)" = '127.0.0.1:4000' ]
