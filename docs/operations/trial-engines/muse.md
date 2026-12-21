@@ -27,7 +27,9 @@ This version of the trial does not offer Muse yet
 - In our test Muse could not run a shell command in the trial, even when
   allowed. We tried `touch` only.
 - All engines here share one HOME, and settings in it can remove the
-  requests.
+  requests. We saw this only with Grok
+  ([earlier test](grok.md#earlier-test-2026-12-20)); we did not test it with
+  Muse.
 - Setup downloads Muse 1.5.0-R11039.1 from `lookaside.facebook.com`.
 
 Trust for the shared folder is a separate question. If you decline it, Muse is
@@ -201,5 +203,5 @@ Not known from these tests:
 - the form in which a real model calls kaoiro's tools. The fake model used
   `mcp__kaoiro.<name>`;
 - through kaoiro, the operations of the direct test that we did not repeat;
-- several of these engines selected together; restoring, switching or
-  resetting a session; macOS and arm64.
+- Grok, Muse and Antigravity selected together; carrying out a restore, a
+  switch or a reset; macOS and arm64.

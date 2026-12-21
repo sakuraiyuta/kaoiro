@@ -186,7 +186,10 @@ create that file, with the shell and with Write, both asked; refusing left it
 absent.
 
 We then looked for a way to create or change `~/.claude/settings.json` without
-a request. We found none among the forms below; this does not cover others:
+a request. We found none among the forms below; this does not cover others.
+We refused every request. In the rows with "Yes", the last column shows the
+file after that refusal. In the two rows with "No", no request appeared and
+the command ran:
 
 | Form | Asked | `settings.json` afterwards |
 | --- | --- | --- |
@@ -255,5 +258,5 @@ Not known from these tests:
 - which tools a real model calls and how, Grok with a signed-in account,
   billing, and what a search returns;
 - through kaoiro, the operations of the direct test that we did not repeat;
-- several of these engines selected together; restoring, switching or
-  resetting a session; macOS and arm64.
+- Grok, Muse and Antigravity selected together; carrying out a restore, a
+  switch or a reset; macOS and arm64.

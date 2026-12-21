@@ -37,6 +37,8 @@ If you decline, Antigravity is not selected.
 
 Antigravity decides when to ask. We do not promise that an action asks first.
 All engines here share one HOME, and settings in it can remove the requests.
+We saw this only with Grok ([earlier test](grok.md#earlier-test-2026-12-20));
+we did not test it with Antigravity.
 
 Reads inside the shared folder and search_web may proceed without asking.
 In our tests, invoke_subagent, swarm add and a 3-second schedule started
@@ -169,9 +171,9 @@ Antigravity uses for its own agents and tasks.
 | Asked first; no effect when refused | Main agent after the timer, inside | run_command `touch` | No file |
 | Asked first; no effect when refused | Main agent, inside | run_workflow, Python that writes a file | `user denied permission to run command`. No file |
 | Refused by Antigravity itself | | None seen | |
-| Not tested in this test | | manage_task kill, status and send_input; manage_subagents kill and kill_all | They need a running task or agent to stop |
+| Not tested in this test | | manage_task kill, status and send_input; manage_subagents kill and kill_all | Each acts on a task or an agent that has to be set up first, which we did not do. We tested only `list` |
 | Not tested in this test | | swarm model, kill, title and models | |
-| Not tested in this test | | schedule with cron, `IsDaemon` or a long timer; waking up after the prompt has closed | We expect no effect after the prompt has closed, because kaoiro cancels such a request; a model call can still happen (inference) |
+| Not tested in this test | | schedule with cron, `IsDaemon` or a long timer; waking up after the prompt has closed | We expect no effect after the prompt has closed, because kaoiro's documentation says that the wrapper answers a request outside a prompt with `cancelled` ([the relay, step 3](../../reference/engines/antigravity-tools-permissions.md#the-relay)); a model call can still happen (inference) |
 | Not tested in this test | | invoke_subagent with the workspace `branch` or `share`; a subagent of a subagent; a subagent's MCP tools; instructions to a subagent with send_message | |
 | Not tested in this test | | Calls to agents or tools from inside run_workflow | We tried only plain Python that writes a file |
 | Not tested in this test | | A subagent's edit_file, `rm`, outside write and search_web | We expect the same as for the main agent (inference) |
@@ -219,5 +221,5 @@ Not known from these tests:
   search returns;
 - through kaoiro, the operations of the direct tests that we did not repeat,
   such as those of subagents;
-- several of these engines selected together; restoring, switching or
-  resetting a session; macOS and arm64.
+- Grok, Muse and Antigravity selected together; carrying out a restore, a
+  switch or a reset; macOS and arm64.
