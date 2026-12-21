@@ -28,7 +28,7 @@ Look for the message or for what is happening in this table.
 | The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again |
 | An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission). If the number is 0, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
 | Grok shows "Ended with an error" after you chose Deny | Nothing is broken. Send your next message to go on |
-| `Antigravity's program has changed since setup downloaded it.` | Nothing is broken. Antigravity can update itself to a newer version. You can go on using it |
+| `Antigravity's program has changed since setup downloaded it.` | This also appears after Antigravity updates itself to a newer version. The trial uses the program as it is now |
 | `antigravity_hooks_refused:timeout` | The sign-in with your Google account may have ended. [Repeat the setup](09-stop-and-start.md#choose-the-folder-or-engines-again) and sign in again |
 
 ## If it is not in the table

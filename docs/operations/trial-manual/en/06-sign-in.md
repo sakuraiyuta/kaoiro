@@ -99,9 +99,9 @@ If you chose an API key ([how to get one](engines.md#antigravity)):
    check that the page shows the same code, and sign in.
 3. Go back to the terminal. When you see `Use this sign-in? [Y/n]`, press Enter.
 
-Above the first question you see
-`kaoiro could not tell whether Muse is signed in.` It only means that you have not
-signed in yet.
+Above the first question you may see
+`kaoiro could not tell whether Muse is signed in.` This line also appears before
+your first sign-in. Go on with the steps above.
 
 ## 6. Open the dashboard
 

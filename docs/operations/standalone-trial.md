@@ -377,7 +377,7 @@ These stay behind:
 | `Cannot reach Docker.` | Start Docker and run the command again. |
 | `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
 | `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
-| `Server start failed.` | Stop the program that uses port 4000, then run the command again. |
+| `Server start failed.` | If another program uses port 4000, stop it. Then run the command again. |
 | `Could not prepare the trial. The download may have failed.` | Read any message from Docker above it and check your network, then run the same command again. |
 | `Trial interrupted.` | Run the same command again. It cleans up what was left. |
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
