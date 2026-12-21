@@ -49,7 +49,7 @@
   <path class="link" d="M244 242L276 196"/><path class="tip" d="M284 184l-16 9 15 10z"/><path class="tip" d="M236 254l16 -9 -15 -10z"/>
   <path class="link" d="M466 214V228"/><path class="tip" d="M466 240l-9 -15h18z"/><path class="tip" d="M466 202l-9 15h18z"/>
   <path class="link" d="M654 150H682"/><path class="tip" d="M696 150l-15 -9v18z"/><path class="tip" d="M640 150l15 -9v18z"/>
-  <g class="part">
+  <g class="part on">
     <rect class="box" x="36" y="72" width="192" height="92" rx="10"/>
     <path class="ink" d="M54 92l10 8 -10 8M70 110h14"/>
     <text class="name" x="98" y="108">ターミナル</text>
@@ -63,7 +63,7 @@
     <text class="sub" x="54" y="280">ダッシュボードを開く</text>
     <g class="here"><rect x="130" y="194" width="84" height="26" rx="13"/><text x="172.0" y="213" text-anchor="middle">いまここ</text></g>
   </g>
-  <g class="part on">
+  <g class="part act">
     <rect class="box" x="290" y="40" width="348" height="158" rx="10"/>
     <text class="name" x="308" y="70">Docker の箱</text>
     <g class="here"><rect x="536" y="26" width="84" height="26" rx="13"/><text x="578.0" y="45" text-anchor="middle">いまここ</text></g>
