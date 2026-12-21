@@ -25,6 +25,7 @@ last_updated: 2026-12-22
 | 始め直したら、エージェントがいない | 画面の一番下の **前回の状態を復元** で [呼び戻す](09-stop-and-start.md#前のエージェントを呼び戻す) |
 | エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません。0 件なら、相手のエージェントが [文で聞いていないか](08-first-conversation.md#うまくいかないとき) を見る |
 | 拒否したら、Grok に「エラーで終了」と出た | 故障ではありません。次の文を送れば続けられます |
+| `Antigravity のプログラムが、setup でダウンロードしたものから変わっています。` | 故障ではありません。Antigravity は、自分で新しい版に替わることがあります。そのまま使えます |
 | `antigravity_hooks_refused:timeout` | Google アカウントのログインが切れたのかもしれません。[setup をやり直して](09-stop-and-start.md#フォルダやエンジンを選び直す)、もう一度ログインする |
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
 | Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |

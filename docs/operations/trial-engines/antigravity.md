@@ -35,8 +35,7 @@ every agent in the trial can read it.
   private storage. In our test they stayed after signing out. Removing the
   trial's data removes them too.
 
-**API key.** How the key is kept, billed and removed, and how Antigravity
-updates itself, are explained in
+**API key.** How the key is kept, billed and removed is explained in
 [Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
 With a key of the free tier, choose a model when you launch an agent: the
 model that Antigravity calls by default is not in the free tier
