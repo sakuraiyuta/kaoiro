@@ -20,8 +20,15 @@ This version of the trial does not offer Grok yet
   asks first.
 - Grok's own sandbox is not available in this trial: with a setting that uses
   it, Grok refused to start.
-- The trial does not fix the sandbox choice for Grok yet. In our test only
-  `danger-full-access` started, which runs Grok with its sandbox off
+- The trial therefore runs Grok in one fixed setting: the sandbox
+  `danger-full-access`, which turns Grok's own sandbox off, the approval
+  `on-request` and network access on. The dashboard offers no permission
+  choice for Grok here, when you launch it or later. kaoiro refuses a launch,
+  a restore, a session switch or a reset that names another value, before an
+  agent is started or the running one is stopped
+  ([how the setting is applied](../../reference/deployment/standalone-trial.md#groks-one-setting)).
+  The [test through the trial](#through-the-trial-2026-12-21) is older than
+  this fixed setting
   ([issue #1791](https://github.com/sakuraiyuta/kaoiro/issues/1791)).
 - All engines here share one HOME, and settings in it can remove the
   requests. See the [earlier test](#earlier-test-2026-12-20).
