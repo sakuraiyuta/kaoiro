@@ -1,1 +1,4 @@
+Muse has a feature that judges requests for approval automatically. While it
+is on, an action can go ahead without a request to you. The next setting
+turns this feature off. If you decline, Muse is not selected.
 Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse? [y/N]

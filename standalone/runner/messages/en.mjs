@@ -57,6 +57,9 @@ plan's limits and fees. Muse also needs the setting in the next question; if
 you decline either, Muse is not selected.
 Details: ${engineDocs}muse.md`,
   museQuestion: "Use Muse on these terms?",
+  museSettingTerms: `Muse has a feature that judges requests for approval automatically. While it
+is on, an action can go ahead without a request to you. The next setting
+turns this feature off. If you decline, Muse is not selected.`,
   museJudgeQuestion: "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?",
 
   consentDeclined: `You did not accept, so setup stopped. No agent can start.

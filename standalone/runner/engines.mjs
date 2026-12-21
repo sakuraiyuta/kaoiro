@@ -35,5 +35,5 @@ export const engines = [
   // notice needs a new version, so that the user chooses again.
   { id: "muse", name: "Muse", acquire: true, methods: ["muse"],
     record: "muse", trust: true, consent: "muse",
-    judge: "muse-approval-judge-disabled-v1", unavailable },
+    setting: true, judge: "muse-approval-judge-disabled-v1", unavailable },
 ];

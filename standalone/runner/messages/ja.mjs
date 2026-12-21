@@ -52,6 +52,9 @@ shell のコマンドは、許可しても実行できませんでした。利�
 Muse は選択されません。
 詳細: ${engineDocs}muse.md`,
   museQuestion: "この条件で Muse を使いますか?",
+  museSettingTerms: `Muse には、確認の要求を自動で判定する機能があります。この機能が動いて
+いると、あなたに確認が届かないまま操作が進むことがあります。次の設定で
+この機能を止めます。断ると Muse は選択されません。`,
   museJudgeQuestion: "Muse に MUSE_DISABLE_APPROVAL_JUDGE=1 を設定しますか?",
 
   consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。

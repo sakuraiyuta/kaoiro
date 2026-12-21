@@ -1175,11 +1175,10 @@ class LanguageTest(unittest.TestCase):
 # Drafts for the operator's approval (issue #1788), not approved yet. The
 # preamble runs from its first line to its last. A consent, an engine's terms,
 # its setting and the trust screen for FOLDER run from the header or the terms
-# to the question's hint; <lang>-muse-setting.txt is the setting's question
-# alone. en-help.txt is the guide's section on the engines it does not offer
-# yet. Each file ends with one newline. The approval names these files and
-# hashes, and the owner's acceptance test is bound to the same hashes. Any
-# change to the bytes needs both again.
+# to the question's hint. en-help.txt is the guide's section on the engines it
+# does not offer yet. Each file ends with one newline. The approval names these
+# files and hashes, and the owner's acceptance test is bound to the same hashes.
+# Any change to the bytes needs both again.
 DRAFTS = {
     "en-preamble.txt":
         "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",
@@ -1194,7 +1193,7 @@ DRAFTS = {
     "en-muse.txt":
         "67fc76040f26e43d638564a9417542758e992b056a68f1c13cea035f009d2b00",
     "en-muse-setting.txt":
-        "659da7cb292c2daa307cd006e38e06216414553e5ad2b93905ba076062fa745e",
+        "dc6d439de9d576696d8f82987baefe0085e8341254639ce5804a2047c78c2f2e",
     "en-muse-trust.txt":
         "d36351e8636f3e90f32597c272022adbd9e7fde2cf407392f9b266be01ada4a1",
     "en-antigravity.txt":
@@ -1214,7 +1213,7 @@ DRAFTS = {
     "ja-muse.txt":
         "8671519d43f257d919fbb2d5526ccee087b0cb771c0db49fb2596677ecaf5f0f",
     "ja-muse-setting.txt":
-        "bde001d62f2ce53974763da3d6f5acbe4d49ffeefbc95de59ca9fadee9ffe962",
+        "6fdde7b4231d0c06f0deb4ece0561802028dba8e600c41655e81fcd2b1d4127a",
     "ja-muse-trust.txt":
         "f907e2ebbe0b6ed6acb2097160220b207cfef1bdeee10e3af3e5aab7615a5a9a",
     "ja-antigravity.txt":
