@@ -62,7 +62,12 @@ def fake_docker():
             return 1
         print({"old": "27.9.9", "version": "unknown"}.get(scenario, "28.0.0"))
     elif operation == "image":
-        if (scenario in {"retained", "old-image"} and
+        # An image kept only by a digest is listed by the containerd store
+        # always, and by the classic (overlay2) store only with -a. Measured
+        # on x64 with Docker 29.10.2 (issue #1823).
+        listed = (os.environ.get("TRIAL_TEST_STORE") == "containerd" or
+                  "-a" in args)
+        if (scenario in {"retained", "old-image"} and listed and
                 args[1] == "ls" and args[-1] == SERVER_IMAGE and
                 not (fixture / "removed").exists()):
             print(f"{SERVER_IMAGE} <none> {OLD_DIGEST}")
@@ -904,19 +909,32 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse(any("down" in row for row in self.calls()))
         self.assertTrue(self.workspace.exists())
 
-    def test_old_images_and_leftovers(self):
-        status, output = self.terminal_launcher(
-            "retained", "remove", answers=b"remove\n"
-        )
-        self.assertEqual(status, 69, output)
-        self.assertIn(b"Some trial resources remain", output)
-        status, output = self.terminal_launcher(
-            "old-image", "remove", answers=b"remove\n"
-        )
-        self.assertEqual(status, 0, output)
-        self.assertIn(OLD_REF.encode(), output)
-        self.assertIn(["image", "rm", "--no-prune", OLD_REF], self.calls())
-        self.assertTrue(self.workspace.exists())
+    def test_old_images_and_leftovers_in_the_classic_store(self):
+        self.old_images_and_leftovers("classic")
+
+    def test_old_images_and_leftovers_in_the_containerd_store(self):
+        self.old_images_and_leftovers("containerd")
+
+    def old_images_and_leftovers(self, store):
+        # One test method per store: each has its own fixture directory, so
+        # the fake's record of a removed image never reaches the other store.
+        # Each scenario is a subtest, so a failure in one does not hide the
+        # other.
+        self.env["TRIAL_TEST_STORE"] = store
+        with self.subTest(scenario="retained"):
+            status, output = self.terminal_launcher(
+                "retained", "remove", answers=b"remove\n"
+            )
+            self.assertEqual(status, 69, output)
+            self.assertIn(b"Some trial resources remain", output)
+        with self.subTest(scenario="old-image"):
+            status, output = self.terminal_launcher(
+                "old-image", "remove", answers=b"remove\n"
+            )
+            self.assertEqual(status, 0, output)
+            self.assertIn(OLD_REF.encode(), output)
+            self.assertIn(["image", "rm", "--no-prune", OLD_REF], self.calls())
+            self.assertTrue(self.workspace.exists())
 
 
 USAGE_EN = "Usage: sh kaoiro-trial [setup|stop|remove]"

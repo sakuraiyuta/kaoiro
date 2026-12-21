@@ -393,9 +393,11 @@ owned_resources() {
   fi
 }
 images() {
+  # Without -a, the overlay2 store of some Engines hides an image that is
+  # kept only by a digest, which is how the trial pulls its images.
   rows=$(
     for repository in "$server_repo" "$runner_repo"; do
-      docker image ls --digests \
+      docker image ls -a --digests \
         --format '{{.Repository}} {{.Tag}} {{.Digest}}' \
         "$repository" || exit 1
     done
