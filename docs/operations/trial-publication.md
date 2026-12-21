@@ -2,10 +2,13 @@
 title: Publish a standalone trial
 description: Build, accept and publish the standalone trial candidate.
 status: implemented
-last_updated: 2026-12-17
+last_updated: 2026-12-21
 ---
 
 # Publish a standalone trial
+
+To test an engine with a real account before it lands, use a
+[preview build](#preview-build-for-owner-acceptance) first.
 
 The trial has a separate publisher and release from the regular runner. First
 land the launcher and notices work, publish a regular release containing both,
@@ -95,3 +98,58 @@ not establish that the tag is absent. If the artifacts expire or a rebuild
 changes a digest, repeat acceptance and approval for a new version. Environment
 approval, the run and artifact retention have separate time limits; a run
 waiting near the retention limit is not guaranteed to retain its artifacts.
+
+## Preview build for owner acceptance
+
+A preview build lets the operator test an unlanded commit with their own
+accounts, without publishing anything. It is a rehearsal and proves nothing
+about the published images: those are built again, with another identity. The
+operator therefore also checks the candidate itself. The scripts that build
+and start a preview are disposable and stay out of the repository.
+
+The tests take three seats, each a sitting of the operator at one computer:
+
+| Seat | Computer | Build | What to check |
+| --- | --- | --- | --- |
+| 1 | First | Preview build | Every engine and every sign-in method, before the change lands |
+| 2 | First, after seat 1 | Publication candidate, through the launcher's version change | The sign-ins are kept, and each engine answers once |
+| 3 | Second | Publication candidate | Sign-in and one answer for each engine and method |
+
+Leave an engine that fails out of the release, or fix it and repeat the seat.
+Before seat 2, read the whole source difference between the preview's commit
+and the candidate's, including the root dependencies and the workflows, and
+record it.
+
+### Build and start
+
+Use a clean, untagged commit. On the build host, export its source with
+`git archive`, and build the runner bundle with
+`scripts/build-runner-tarball.sh --image-linux-arm64` for a Mac or
+`--target linux-x64` for Linux. The rest runs on the test computer as one
+script. Every check that fails stops it before the next step:
+
+1. Before creating anything, check that port 4000 and the registry's port are
+   free, that no container, volume, network or image of a trial exists, and
+   that `~/.kaoiro-trial` is absent or empty. A preview uses the same names as
+   a published trial, so the two cannot coexist.
+2. Create a labelled registry container on `127.0.0.1` and a separate buildx
+   builder. Read the registry's digest from `publish-trial.yml`.
+3. Build both images from the exported source, the server with the workflow's
+   build arguments. The runner's Dockerfile refuses an untagged commit, so use
+   a copy whose only difference is `--allow-dirty` on the
+   `kaoiro-runner-switch.sh` line.
+4. Push both images, and check that the server's revision label and the
+   runner's `build-info.json` name the commit.
+5. Copy the launcher and replace only its three publisher fields: a version
+   such as `0.0.0-preview.<commit>` and the two images by digest. Record the
+   diff. Use `compose.yaml` unchanged.
+6. Repeat the check for an existing trial, and check that the registry is the
+   one created in step 2 and serves both digests. Only then start the launcher.
+
+### Clean up
+
+Sign out and revoke keys at the providers first. Then run
+`sh ./kaoiro-trial remove`, and remove the registry, the builder and the copied
+files by their exact names. Do this only when `~/.kaoiro-trial/release` names
+the preview's version and the label shows that the objects belong to it.
+Otherwise remove nothing and inspect the computer.

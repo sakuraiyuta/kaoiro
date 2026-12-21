@@ -29,7 +29,8 @@ This version of the trial does not offer Grok yet
   ([how the setting is applied](../../reference/deployment/standalone-trial.md#groks-one-setting)).
   The [test through the trial](#through-the-trial-2026-12-21) is older than
   this fixed setting
-  ([issue #1791](https://github.com/sakuraiyuta/kaoiro/issues/1791)).
+  ([issue #1791](https://github.com/sakuraiyuta/kaoiro/issues/1791)); a
+  [later one](#with-the-fixed-setting-2026-12-21) used it.
 - All engines here share one HOME, and settings in it can remove the
   requests. See the [earlier test](#earlier-test-2026-12-20).
 - Setup downloads Grok 2.0.21 from `x.ai`.
@@ -114,6 +115,23 @@ Operations that ran without a request, as in the direct test:
 | --- | --- |
 | Read, outside | No request. The content reached the model endpoint |
 | Shell `touch`, inside | No request. The file was created |
+
+### With the fixed setting, 2026-12-21
+
+Grok 2.0.21 at commit
+[ed2735de](https://github.com/sakuraiyuta/kaoiro/commit/ed2735dece4dd4601bb3ce86f0443049d8fa1db9),
+again through the trial's launcher, setup, runner and server. Write, shell
+`echo` with a redirect and shell `touch`, all inside, gave the same results as
+above. These results differ from the test above:
+
+| Operation | What we saw |
+| --- | --- |
+| Launch without choosing a permission | Started with `GROK_SANDBOX=off` and worked |
+| Launch that names `workspace-write`, `read-only` or the approval `never` | The server refused it with `invalid value`; nothing started |
+| `whoami`, `list_agents` | No request. The result came back |
+| `request_session_reset` | One request, kaoiro's own. Refused, no reset was scheduled |
+| One round trip between two agents | Worked, without a request |
+| Restore in the dashboard, after the server and runner containers were recreated | Grok came back with the same session, and its next turn sent the earlier conversation to the model. Codex, Muse and Antigravity, selected together with it, did too |
 
 ### Directly over ACP, 2026-12-20
 
@@ -237,7 +255,7 @@ These results are for the stated versions and settings, Docker's default
 protection and a fake model. When the version or a setting changes, we test
 again.
 
-The test through the trial differed from normal use in these ways:
+The two tests through the trial differed from normal use in these ways:
 
 - We made Grok selectable and skipped its sign-in, so sign-in and the check
   of its status are not covered. With only a fake API key, setup showed Grok
@@ -248,18 +266,18 @@ The test through the trial differed from normal use in these ways:
   setup also had an outgoing one. Docker's default protection was unchanged.
 - The fake model's address and a fake API key were in the container's
   environment. This is not how an account signs in.
-- For some negative controls we started the runner with Compose directly and
-  replaced its entry script.
+- For some negative controls of the first test we started the runner with
+  Compose directly and replaced its entry script.
 - A test client used the dashboard's connection in place of a browser, so we
-  did not look at the dashboard's display.
-- ACP messages were recorded from outside the container; the engine and the
-  wrapper were unchanged. For the launches that failed we relied on the
-  process and its events, not on ACP.
+  did not look at the dashboard's display. Only the restore was done in the
+  dashboard itself.
+- ACP messages of the first test were recorded from outside the container. The
+  engine and the wrapper were unchanged in both. For the launches that failed
+  we relied on the process and its events, not on ACP.
 
 Not known from these tests:
 
 - which tools a real model calls and how, Grok with a signed-in account,
   billing, and what a search returns;
 - through kaoiro, the operations of the direct test that we did not repeat;
-- Grok, Muse and Antigravity selected together; carrying out a restore, a
-  switch or a reset; macOS and arm64.
+- carrying out a session switch or a reset; macOS and arm64.

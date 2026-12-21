@@ -15,8 +15,8 @@ the trial is built.
 The [Compose file](../../../standalone/compose.yaml) is the interface for
 the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
 `compose.yaml` and uses prebuilt images. The terminal wizard in the matching
-runner image guides the first setup. This version supports Claude Code and
-Codex under your own management. The launcher recovers abandoned setup
+runner image guides the first setup and lists each engine as available or
+not supported in this version. The launcher recovers abandoned setup
 containers.
 The [publication procedure](../../operations/trial-publication.md) describes
 how the release pins its images.
@@ -103,7 +103,7 @@ wizard's run only ([language](../../operations/standalone-trial.md#language)).
 A message missing from the Japanese catalog is shown in English. The
 diagnostics on stderr stay English.
 
-Each step starts with its number and the total, such as `(2/8)`
+Each step starts with its number and the total in parentheses
 ([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)): the two
 risks, the choice of engines, the download, one sign-in for each chosen engine
 and the start, which runs until the dashboard opens. The first total assumes
@@ -429,8 +429,9 @@ both state volumes. Repeat setup to download again.
 ## Engine selection
 
 `provision` saves a first selection in `runner.config.json`. The wizard
-replaces its choice of the offered engines and keeps every other setting.
-This version offers `claude-code` (legacy alias `claude`) and `codex`.
+replaces its choice of the available engines and keeps every other setting.
+[`engines.mjs`](../../../standalone/runner/engines.mjs) marks the engines that
+this version does not support. `claude` is a legacy alias of `claude-code`.
 `engines`, `cli` and `run` exclude all other bundled and external engines
 and print the reason on stderr. These commands exit with code 78 if they
 cannot parse the JSON, if `capabilities` is missing or not an array, or if no
@@ -438,9 +439,16 @@ entries remain.
 
 On every start, including upgrades from an earlier trial, the runner
 requires the private record in `/state/home/claude-choice` that the wizard
-writes. It holds one line for each engine that the user accepted, `manual`
-for Claude Code and `codex` for Codex (`grok` for Grok, `muse` for Muse and
-`antigravity` for Antigravity once they are offered).
+writes. It holds one line for each engine that the user accepted:
+
+| Engine | ID in `capabilities` | Line |
+| --- | --- | --- |
+| Claude Code | `claude-code` | `manual` |
+| Codex | `codex` | `codex` |
+| Antigravity | `antigravity` | `antigravity` |
+| Grok | `grok` | `grok` |
+| Muse | `muse` | `muse` |
+
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover.
