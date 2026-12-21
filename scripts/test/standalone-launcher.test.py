@@ -22,6 +22,19 @@ RUNNER_IMAGE = "trial.example/kaoiro/runner"
 OLD_DIGEST = "sha256:" + "0" * 64
 OLD_REF = f"{SERVER_IMAGE}@{OLD_DIGEST}"
 CODE = "A" * 43
+RUNNER = SOURCE.parent / "runner"
+# The sentences and lines that the operator approved for issue #1806: the
+# step total, and the two lines when the folder was numbered but setup is
+# already complete.
+STEPS_TEXT = {
+    "en": ("The step total assumes you use every engine; fewer engines mean "
+           "fewer steps.", "Setup is already complete.",
+           "(2/2) Starting kaoiro"),
+    "ja": ("総数は、すべてのエンジンを使う場合の数で、"
+           "使わない分だけ段階も減ります。",
+           "setup は済んでいます。", "(2/2) kaoiro を起動します"),
+}
+STEP_LINE = re.compile(r"\(\d+/\d+\)")
 
 
 def fake_docker():
@@ -95,6 +108,8 @@ def fake_docker():
         args = args[9:]
         if args[:2] == ["--profile", "setup"]:
             args = args[2:]
+        if args[0] == "up" and os.environ.get("TRIAL_TEST_MARK_UP"):
+            print("fixture: up", args[-1], file=sys.stderr)
         if args[0] == "pull":
             return 1 if scenario == "pull-error" else 0
         if args[0] == "down":
@@ -278,6 +293,107 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("fixture billing warning", repeat.stderr)
         self.assertEqual(list(self.state.glob(".check.*")), [])
         self.assertEqual(sum(row[-1] == "wizard" for row in self.calls()), 1)
+
+    def wizard_rows(self):
+        return [row for row in self.calls() if row[-1] == "wizard"]
+
+    def steps_done(self, row):
+        return [value for flag, value in zip(row, row[1:])
+                if flag == "-e" and value.startswith("KAOIRO_STEPS_DONE=")]
+
+    def test_a_numbered_folder_question_with_setup_complete_ends_on_the_start(
+            self):
+        # Review path 1 of issue #1806: the saved folder is gone, setup is
+        # complete, so no wizard follows and only the start is left.
+        for language, variables in (
+                ("en", {}), ("ja", {"LANG": "ja_JP.UTF-8"})):
+            with self.subTest(language=language):
+                self.setUp()
+                (self.state / "workspace").unlink()
+                self.env |= variables | {"TRIAL_TEST_MARK_UP": "1"}
+                status, output = self.terminal_launcher("", answers=b"\n")
+                self.assertEqual(status, 0, output)
+                text = output.decode().replace("\r", "")
+                note, already, start = STEPS_TEXT[language]
+                self.assertEqual(text.count(note), 1, text)
+                self.assertIn("(1/8) ", text)
+                self.assertIn(already + "\n" + start + "\n", text)
+                self.assertLess(text.index(note), text.index("(1/8) "))
+                self.assertLess(text.index("(1/8) "), text.index(already))
+                # The start itself is unchanged and comes after the lines.
+                self.assertLess(text.index(start),
+                                text.index("fixture: up server"))
+                self.assertEqual(self.wizard_rows(), [])
+                self.assertEqual(STEP_LINE.findall(text), ["(1/8)", "(2/2)"])
+                for old in ("no steps remain", "残りの段階はありません"):
+                    self.assertNotIn(old, text)
+
+    def test_a_numbered_folder_question_before_a_wizard_passes_the_step(self):
+        # Review path 2: the folder was lost after a first start got past the
+        # check, so a release record exists, and the wizard still has to run.
+        (self.state / "workspace").unlink()
+        (self.state / "release").write_text("v2\n")
+        status, output = self.terminal_launcher("first", answers=b"\n")
+        self.assertEqual(status, 0, output)
+        text = output.decode().replace("\r", "")
+        self.assertEqual(text.count(STEPS_TEXT["en"][0]), 1, text)
+        self.assertEqual(STEP_LINE.findall(text), ["(1/8)"])
+        self.assertNotIn(STEPS_TEXT["en"][1], text)
+        rows = self.wizard_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=1"])
+
+    def test_setup_numbers_the_folder_question_whatever_the_environment_says(
+            self):
+        self.env["KAOIRO_STEPS_DONE"] = "9"
+        status, output = self.terminal_launcher("", "setup", answers=b"\n")
+        self.assertEqual(status, 0, output)
+        text = output.decode().replace("\r", "")
+        self.assertEqual(STEP_LINE.findall(text), ["(1/8)"])
+        self.assertNotIn(STEPS_TEXT["en"][1], text)
+        rows = self.wizard_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=1"])
+
+    def test_no_number_without_the_folder_question(self):
+        # A saved folder and an incomplete setup: the wizard numbers itself.
+        self.env["KAOIRO_STEPS_DONE"] = "1"
+        status, output = self.terminal_launcher("first")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(STEP_LINE.findall(output.decode()), [])
+        self.assertNotIn(STEPS_TEXT["en"][0], output.decode())
+        rows = self.wizard_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=0"])
+        # A start, a stop and a removal show no number and no line.
+        (self.root / "calls").unlink()
+        run = self.run_launcher()
+        self.assertEqual(run.returncode, 0, run)
+        stop = self.run_launcher("", "stop")
+        self.assertEqual(stop.returncode, 0, stop)
+        status, removed = self.terminal_launcher(
+            "", "remove", answers=b"remove\n")
+        self.assertEqual(status, 0, removed)
+        shown = run.stdout + run.stderr + stop.stdout + stop.stderr + \
+            removed.decode()
+        self.assertEqual(STEP_LINE.findall(shown), [])
+        for text in STEPS_TEXT["en"]:
+            self.assertNotIn(text, shown)
+        self.assertEqual(self.wizard_rows(), [])
+
+    def test_the_fixed_step_count_is_one_more_than_the_wizards_steps(self):
+        found = re.findall(r"^setup_steps=(\d+)$", SOURCE.read_text(), re.M)
+        self.assertEqual(len(found), 1)
+        count = subprocess.run(
+            ["node", "--input-type=module", "-e",
+             "const { engines } = await import(process.argv[1]);"
+             "const { initialSteps } = await import(process.argv[2]);"
+             "process.stdout.write(String(1 + initialSteps("
+             "engines.filter(engine => !engine.unavailable)).length));",
+             (RUNNER / "engines.mjs").as_uri(),
+             (RUNNER / "steps.mjs").as_uri()],
+            capture_output=True, text=True, check=True).stdout
+        self.assertEqual(found[0], count)
 
     def test_sender_failure(self):
         status, output = self.terminal_launcher("sender")

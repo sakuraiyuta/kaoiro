@@ -156,32 +156,45 @@ Run this in the folder with the two files.
 sh ./kaoiro-trial
 ```
 
-1. `Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
+Each step of setup starts with its number and the total, such as `(2/8)`
+([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). The numbers
+below are those for both engines. The first total assumes that you use every
+engine offered; it goes down when you leave one out and never goes up. The
+download of the images, the question about a version change and the start of
+the server have no number.
+
+1. `(1/8) Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
    created for you, or type a folder that already exists. Agents can read and
    change everything in it. The trial refuses your home folder, folders that
    contain it, and folders that overlap the trial's own files, `~/.ssh`,
    `~/.docker` or the host's control sockets listed under the risks above.
    If the folder is not empty, it asks `Use this folder? [y/N]`.
 2. Docker downloads the images. This can take a while.
-3. Read the two risks. Type `y` to accept each one.
-4. `Use Claude Code? [Y/n]` and `Use Codex? [Y/n]` Press Enter for each
-   engine that you want, or type `n`. Codex has terms of its own. Read them
-   and type `y` to accept. Enter alone leaves Codex out. Then the engines are
-   downloaded.
-5. `Open the Claude Code sign-in now? [Y/n]` Press Enter. The official Claude
+3. `(2/8)` and `(3/8)`: Read the two risks. Type `y` to accept each one.
+4. `(4/8) Engines`: `Use Claude Code? [Y/n]` and `Use Codex? [Y/n]` Press
+   Enter for each engine that you want, or type `n`. Codex has terms of its
+   own. Read them and type `y` to accept. Enter alone leaves Codex out. Then
+   the engines are downloaded (`(5/8)`).
+5. `(6/8) Sign in to Claude Code`: `Open the Claude Code sign-in now? [Y/n]`
+   Press Enter. The official Claude
    Code program runs in your terminal. If no browser opens, open the address
    it shows. If it gives you a code, paste the code into the terminal.
 6. `Use this sign-in? [Y/n]` Press Enter.
    `Use Claude Code on these terms? [y/N]` Type `y`.
-7. `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
+7. `(7/8) Sign in to Codex`: `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
    program shows an address and a code. Open the address in your browser,
    sign in and enter the code. Then `Use this sign-in? [Y/n]` Press Enter.
-8. The dashboard opens in your browser, already signed in. If the terminal
-   shows `Open this link on this computer within 60 seconds:`, open that link
-   and do not share it.
+8. `(8/8) Starting kaoiro`: The dashboard opens in your browser, already
+   signed in. If the terminal shows
+   `Open this link on this computer within 60 seconds:`, open that link and do
+   not share it.
 
 Press Ctrl-C to stop setup. The next start asks the questions again and keeps
-a finished sign-in.
+a finished sign-in. The folder is already saved then, so the start does not ask
+for it again and its numbers begin at `(1/7)`. If the start does ask for the
+folder, for example because you deleted it, and setup is already complete, it
+prints `Setup is already complete.` and `(2/2) Starting kaoiro` and starts the
+trial.
 
 ## Language
 

@@ -249,6 +249,11 @@ by pressing only Enter.
 - `[Y/n]`: Enter means yes. To say no, type `n` and press Enter.
 - `[y/N]`: Enter means no. To go on, type `y` and press Enter.
 
+Each question starts with its number and the total, such as `(2/8)`. The
+numbers below are those for both engines. The first total assumes that you use
+both; if you leave one out, the total gets smaller. It never gets larger. The
+download in step 2 has no number.
+
 The questions come in this order.
 
 1. Choose the shared folder. We suggest pressing Enter without typing anything,

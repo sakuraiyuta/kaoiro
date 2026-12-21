@@ -92,6 +92,9 @@ again. Removal deletes saved sign-ins.' ;;
     ticket_invalid) printf '%s' 'The server returned an invalid dashboard link.' ;;
     open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
     open_link) printf '%s' 'Open this link on this computer within 60 seconds:' ;;
+    steps_note) printf '%s' 'The step total assumes you use every engine; fewer engines mean fewer steps.' ;;
+    setup_already) printf '%s' 'Setup is already complete.' ;;
+    start_heading) printf '%s' 'Starting kaoiro' ;;
     *) return 1 ;;
   esac
 }
@@ -168,6 +171,9 @@ setup を実行して、別のフォルダを選んでください。' ;;
     ticket_invalid) printf '%s' 'server が、正しくないダッシュボードのリンクを返しました。' ;;
     open_terminal) printf '%s' 'このコンピューターの端末から、お試し版を開いてください。' ;;
     open_link) printf '%s' 'このコンピューターで、60 秒以内にこのリンクを開いてください:' ;;
+    steps_note) printf '%s' '総数は、すべてのエンジンを使う場合の数で、使わない分だけ段階も減ります。' ;;
+    setup_already) printf '%s' 'setup は済んでいます。' ;;
+    start_heading) printf '%s' 'kaoiro を起動します' ;;
     *) return 1 ;;
   esac
 }
@@ -500,6 +506,13 @@ protected_workspace() {
   return 1
 }
 
+# The numbered steps of a setup that starts with the folder question: the
+# folder, then the wizard's steps when every offered engine is chosen. The
+# number is printed before any image exists, so it is fixed here. The wizard
+# test requires it to equal 1 + the length of the list in
+# standalone/runner/steps.mjs (issue #1806).
+setup_steps=8
+steps_done=0
 workspace_from_state=
 if [ -f "$state/workspace" ]; then
   IFS= read -r workspace_from_state < "$state/workspace" || :
@@ -518,6 +531,9 @@ else
     [ "$(physical "$workspace_from_state")" = "$workspace_from_state" ]; then
     default_workspace=$workspace_from_state
   fi
+  # A folder question always starts the numbering.
+  printf '%s\n(1/%s) ' "$(msg steps_note)" "$setup_steps" >&2
+  steps_done=1
   msgf shared_folder_prompt "$default_workspace" >&2
   IFS= read -r folder <&3 || exit 78
   folder=${folder:-$default_workspace}
@@ -618,6 +634,11 @@ case $setup_status in
   78) action=setup ;;
   *) setup_failed ;;
 esac
+# The folder was numbered but setup is complete, so no wizard follows. What is
+# left is the start, which the wizard would have counted as its last step.
+if [ "$steps_done" = 1 ] && [ "$action" != setup ]; then
+  printf '%s\n(2/2) %s\n' "$(msg setup_already)" "$(msg start_heading)" >&2
+fi
 if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
 
 start_server() {
@@ -654,7 +675,8 @@ if [ "$action" = setup ]; then
     ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
     fail 69 "$(msg pairing)"
   fi
-  dc run --rm --no-deps -e "KAOIRO_LANG=$lang" setup wizard <&3 ||
+  dc run --rm --no-deps -e "KAOIRO_LANG=$lang" \
+    -e "KAOIRO_STEPS_DONE=$steps_done" setup wizard <&3 ||
     exit "$?"
 fi
 
