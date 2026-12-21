@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
+import { en } from "../../standalone/runner/messages/en.mjs";
+import { ja } from "../../standalone/runner/messages/ja.mjs";
 
 const entry = fileURLToPath(
   new URL("../../standalone/runner/standalone-runner", import.meta.url),
@@ -614,13 +616,25 @@ function offer(t, fx) {
   const { bin } = fx;
   setAvailable(bin, [...installed, ...acquired]);
   // Acquisition itself is tested in standalone-acquire.test.mjs.
-  writeFileSync(join(bin, "acquire.mjs"), `import { appendFileSync } from "node:fs";
+  // PLACE leaves a directory of the name acquire.mjs gives, as a fetch that
+  // worked does. PROBE_LOCK records whether another open of the trial lock can
+  // be taken while the fetch runs.
+  writeFileSync(join(bin, "acquire.mjs"), `import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync } from "node:fs";
 const args = process.argv.slice(2);
-appendFileSync(process.env.KAOIRO_TRIAL_ROOT + "/calls",
-  ["acquire", ...args].join(" ") + "\\n");
+const calls = process.env.KAOIRO_TRIAL_ROOT + "/calls";
+appendFileSync(calls, ["acquire", ...args].join(" ") + "\\n");
+if (process.env.PROBE_LOCK) {
+  const probe = spawnSync("flock", ["-n", process.env.HOME + "/trial.lock", "true"]);
+  appendFileSync(calls, "lock-free=" + (probe.status === 0) + "\\n");
+}
 if (args[4] === process.env.FAIL_ENGINE) {
   console.error("acquire: Fetch failed: 503");
   process.exit(1);
+}
+if (process.env.PLACE) {
+  mkdirSync(process.env.KAOIRO_TRIAL_ROOT + "/engines/" + args[4] +
+    "-1-linux-" + process.arch, { recursive: true });
 }
 `);
   // A CLI of each name on PATH must never start.
@@ -631,7 +645,7 @@ if (args[4] === process.env.FAIL_ENGINE) {
 echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
 `, { mode: 0o755 });
   }
-  function run(args, status = 0, extra = {}) {
+  function exec(args, extra = {}) {
     // A start that waits for the trial lock would never end.
     const result = spawnSync(join(bin, "standalone-runner"), args, {
       encoding: "utf8", timeout: 60000,
@@ -642,6 +656,10 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
       },
     });
     assert.equal(result.error, undefined);
+    return result;
+  }
+  function run(args, status = 0, extra = {}) {
+    const result = exec(args, extra);
     assert.equal(result.status, status, result.stderr);
     return result.stderr;
   }
@@ -657,7 +675,7 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
     assert.equal(result.status, 0, result.stderr);
   }
   const calls = () => existsSync(fx.calls) ? read(fx.calls) : "";
-  return { bin, run, state, step, calls };
+  return { bin, run, exec, state, step, calls };
 }
 
 // The launcher passes the shared folder's host path unchanged.
@@ -703,7 +721,10 @@ test("setup acquires each selected engine in turn and stops at a failure",
     assert.equal(calls(), install);
   });
 
-test("start never acquires and opens only the placed CLI", linux, t => {
+// Only the `engines` step fetches the three engines at a start, and only the
+// ones with no directory (below). The common installation of Claude Code and
+// Codex also runs here, so these claims name the three engines.
+test("the runner and cli never fetch the three engines", linux, t => {
   const fx = fixture(t);
   const { run, step, calls } = offer(t, fx);
   fx.run(["provision"], pair);
@@ -711,9 +732,8 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   step("account-set");
   step("manual", "muse", judge, dn, accountRecord);
   const install = "install --install-dir " + fx.root + "\n";
-  run(["engines"]);
   run(["run"], 0, mount);
-  assert.equal(calls(), install + install + launched);
+  assert.equal(calls(), install + launched);
   unlinkSync(fx.calls);
   const store = join(fx.root, "engines");
   for (const engine of acquired) {
@@ -741,6 +761,207 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   }
   assert.doesNotMatch(calls(), /acquire|path /);
 });
+
+// The stack as the launcher leaves it before its `engines` step: these
+// engines are selected and the setup record is complete (issue #1819).
+function started(t, ids = acquired, base = ["claude-code"]) {
+  const fx = fixture(t);
+  const tools = offer(t, fx);
+  fx.run(["provision"], pair);
+  tools.step("select", ...base, ...ids);
+  if (ids.includes("antigravity")) tools.step("account-set");
+  tools.step("manual",
+    ...(ids.includes("muse") ? ["muse", judge] : []),
+    ...(ids.includes("antigravity") ? [dn, accountRecord] : []));
+  return {
+    fx, ...tools, store: join(fx.root, "engines"),
+    choice: join(fx.home, "claude-choice"),
+    install: `install --install-dir ${fx.root}\n`,
+    get: engine => `acquire install --root ${fx.root} --engine ${engine}\n`,
+  };
+}
+
+const arch = process.arch;
+const placed = (store, name) =>
+  mkdirSync(join(store, name), { recursive: true });
+const tree = dir => !existsSync(dir) ? null :
+  readdirSync(dir, { withFileTypes: true }).map(entry => {
+    const path = join(dir, entry.name);
+    const info = lstatSync(path);
+    return [entry.name, entry.isDirectory() ? tree(path) : [info.size, info.mtimeMs]];
+  });
+
+test("a start fetches the selected engines with no directory and names them",
+  linux, t => {
+    const { fx, exec, calls, install, get, store } = started(t);
+    const first = exec(["engines"]);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.stdout, en.downloading("Antigravity, Grok, Muse") + "\n");
+    assert.equal(calls(), install + acquired.map(get).join(""));
+    // With a directory for each, the next start fetches and says nothing.
+    for (const engine of acquired) placed(store, `${engine}-1-linux-${arch}`);
+    unlinkSync(fx.calls);
+    const second = exec(["engines"]);
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(second.stdout, "");
+    assert.equal(calls(), install);
+  });
+
+test("a record that setup would refuse fetches and installs nothing",
+  linux, t => {
+    const { exec, calls, choice, get, install } =
+      started(t, acquired, ["claude-code", "codex"]);
+    const good = read(choice);
+    const write = text => {
+      writeFileSync(choice, text);
+      chmodSync(choice, 0o600);
+    };
+    assert.ok(good.includes("codex\n") && good.includes(`muse-trust=${folder}`));
+    const lines = good.split("\n").filter(Boolean);
+    const change = (from, to) => lines.map(line => line === from ? to : line);
+    for (const [why, text] of [
+      ["an engine has no record", lines.filter(line => line !== "grok")],
+      ["Codex has no record", lines.filter(line => line !== "codex")],
+      ["trust is for another folder",
+        lines.map(line => line.startsWith("muse-trust=") ? "muse-trust=/other" : line)],
+      ["Muse's answer is missing", lines.filter(line => line !== judge)],
+      ["Muse's answer is an old one", change(judge, "muse-approval-judge-disabled-v1")],
+      ["Antigravity's setting is missing", lines.filter(line => line !== dn)],
+      ["Antigravity's method is the other one", change(accountRecord, keyRecord)],
+      ["setup was left half done", null],
+    ]) {
+      if (text === null) rmSync(choice);
+      else write(text.join("\n") + "\n");
+      const result = exec(["engines"]);
+      assert.equal(result.status, 78, why + ": " + result.stderr);
+      assert.match(result.stderr, /Repeat setup|Start kaoiro again/, why);
+      assert.equal(result.stdout, "", why);
+      // Not even the common installation of Codex runs.
+      assert.equal(calls(), "", why);
+      write(good);
+    }
+    // The same stack with a good record fetches, so none of the above was
+    // stopped for another reason.
+    const result = exec(["engines"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(calls(), install + acquired.map(get).join(""));
+  });
+
+test("a start fetches only the engines that are selected and offered", linux, t => {
+  const claude = started(t, []);
+  const none = claude.exec(["engines"]);
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.stdout, "");
+  assert.equal(claude.calls(), claude.install);
+  // Grok stays selected after the trial stops offering it. It is not fetched.
+  const both = started(t, ["grok", "muse"]);
+  setAvailable(both.fx.bin, [...installed, "muse"]);
+  const result = both.exec(["engines"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Grok is not supported/);
+  assert.equal(result.stdout, en.downloading("Muse") + "\n");
+  assert.equal(both.calls(), both.install + both.get("muse"));
+  assert.ok(JSON.parse(read(both.fx.config)).capabilities.includes("grok"));
+});
+
+test("an engine with any entry of the runtime's name is never touched",
+  linux, t => {
+    const name = (version = 1) => `grok-${version}-linux-${arch}`;
+    const link = store => {
+      mkdirSync(store, { recursive: true });
+      symlinkSync(join(store, "nowhere"), join(store, name()));
+    };
+    const holds = {
+      "a placed engine": (store, root) =>
+        cache(root, name(), ["payload", "bin", "grok"]),
+      "an empty directory": store => placed(store, name()),
+      "another version": (store, root) =>
+        cache(root, name("0.0.1"), ["payload", "bin", "grok"]),
+      "a payload with no engine": store => placed(store, `${name()}/payload`),
+      "a link to nothing": link,
+      "two directories": store => { placed(store, name(1)); placed(store, name(2)); },
+    };
+    const lacks = {
+      "no store": () => {},
+      "another architecture": store => placed(store, "grok-1-linux-other"),
+      "another engine": store => placed(store, `muse-1-linux-${arch}`),
+      "a staging directory": store => placed(store, ".grok-staging-1"),
+      "a name with nothing between the two ends": store =>
+        placed(store, `grok-linux-${arch}`),
+    };
+    for (const [why, make] of Object.entries(holds)) {
+      const { fx, exec, calls, install, store, step } = started(t, ["grok"]);
+      make(store, fx.root);
+      // A missing record would stop a start that fetches. This one need not.
+      step("begin");
+      const before = JSON.stringify(tree(store));
+      const result = exec(["engines"]);
+      assert.equal(result.status, 0, why + ": " + result.stderr);
+      assert.equal(result.stdout, "", why);
+      assert.equal(calls(), install, why);
+      assert.equal(JSON.stringify(tree(store)), before, why);
+    }
+    for (const [why, make] of Object.entries(lacks)) {
+      const { fx, exec, calls, install, get, store } = started(t, ["grok"]);
+      make(store, fx.root);
+      const result = exec(["engines"]);
+      assert.equal(result.status, 0, why + ": " + result.stderr);
+      assert.equal(result.stdout, en.downloading("Grok") + "\n", why);
+      assert.equal(calls(), install + get("grok"), why);
+    }
+    // A store that cannot be read is neither missing nor present.
+    const { exec, calls, store, state } = started(t, ["grok"]);
+    placed(store, name());
+    chmodSync(store, 0);
+    try {
+      const result = exec(["engines"]);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /cannot read the engine store: EACCES/);
+      assert.equal(result.stdout, "");
+      assert.equal(calls(), "");
+    } finally {
+      chmodSync(store, 0o755);
+    }
+    assert.equal(state(["missing"]).status, 1);
+  });
+
+test("a failed fetch stops the start and the next one fetches what is left",
+  linux, t => {
+    const { fx, exec, run, calls, choice, install, get, store } =
+      started(t, ["grok", "muse"]);
+    const before = [read(choice), read(fx.config)];
+    // A failed common installation stops before any fetch.
+    exec(["engines"], { RESULT: "1" });
+    assert.equal(calls(), install);
+    unlinkSync(fx.calls);
+    const failed = exec(["engines"], { PLACE: "1", FAIL_ENGINE: "muse" });
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.match(failed.stderr,
+      /muse was not downloaded\. Fix the cause and retry, or deselect muse in setup\./);
+    assert.equal(calls(), install + get("grok") + get("muse"));
+    assert.deepEqual(readdirSync(store), [`grok-1-linux-${arch}`]);
+    unlinkSync(fx.calls);
+    const again = exec(["engines"], { PLACE: "1" });
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(again.stdout, en.downloading("Muse") + "\n");
+    assert.equal(calls(), install + get("muse"));
+    assert.deepEqual([read(choice), read(fx.config)], before);
+    unlinkSync(fx.calls);
+    run(["run"], 0, mount);
+    assert.equal(calls(), install + launched);
+  });
+
+test("the notice follows KAOIRO_LANG and names only the missing engines",
+  linux, t => {
+    const { exec, store } = started(t, ["grok", "muse"]);
+    placed(store, `grok-1-linux-${arch}`);
+    for (const [lang, catalog] of [["ja", ja], ["en", en], [undefined, en]]) {
+      const result = exec(["engines"], { KAOIRO_LANG: lang });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, catalog.downloading("Muse") + "\n", String(lang));
+    }
+    assert.notEqual(ja.downloading("Muse"), en.downloading("Muse"));
+  });
 
 test("setup records trust only for a selected engine and a usable path",
   t => {
@@ -982,6 +1203,7 @@ test("a checked start of Muse follows the recorded answer about its judge",
     // Other commands never pass an inherited value on: the fake install
     // step refuses it, and the CLI reports what it received.
     step("select", "claude-code", "muse");
+    step("manual", "muse", judge);
     run(["engines"], 0, inherit);
     run(["acquire"], 0, inherit);
     const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
@@ -1381,7 +1603,7 @@ function holdLock(t, home) {
 const lockFree = home => spawnSync("flock", ["-n", join(home, "trial.lock"),
   "true"]).status === 0;
 
-test("a held trial lock stops the runner, setup and a key change unchanged",
+test("a held trial lock stops the runner, engines, setup and a key change",
   linux, t => {
     const { run, step, home, choice, save, calls } = keyFixture(t);
     step("select", "claude-code", "antigravity");
@@ -1395,7 +1617,7 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
     });
     const release = holdLock(t, home);
     const before = [files(), calls()];
-    for (const args of [["run"], ["wizard"], ["antigravity-key"]]) {
+    for (const args of [["run"], ["engines"], ["wizard"], ["antigravity-key"]]) {
       const err = run(args, 75, mount);
       assert.match(err, /another setup, key change or runner/, args[0]);
       assert.deepEqual([files(), calls()], before, args[0]);
@@ -1414,6 +1636,16 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
     assert.match(run(["run"], 1, mount), /cannot open the trial lock/);
     assert.equal(calls().length, count);
   });
+
+// The shell takes the lock before it reads any state and keeps it until the
+// step ends. A fetch that runs meanwhile cannot take it, and the next start can.
+test("the engines step holds the trial lock while it fetches", linux, t => {
+  const { fx, exec, calls, install, get } = started(t, ["grok"]);
+  const result = exec(["engines"], { PROBE_LOCK: "1" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(calls(), install + get("grok") + "lock-free=false\n");
+  assert.ok(lockFree(fx.home));
+});
 
 // The launch script's background child inherits descriptor 9 from the
 // entry's shell. The real runner's engine processes do not: Node passes it

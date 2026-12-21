@@ -352,7 +352,6 @@ if (command === "provision") {
   // nothing. The name is the one the runtime looks for: runner/src/engines.ts
   // `acquiredEngineExecutable`. Any entry counts, whatever it is or holds, so
   // an empty, old or broken one is never fetched over.
-  if (args.length !== 1 || !args[0]) refuse("expected the engine store", 1);
   const { usable } = readSelection();
   const wanted = engines.filter(e => e.acquire && usable.includes(e.id));
   let names = [];
