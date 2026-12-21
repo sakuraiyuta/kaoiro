@@ -118,6 +118,19 @@ already, starts at the second number. Any other value, or none, is `0`: the
 wizard starts at 1 and ends its intro with a sentence about what the total
 means. The key operation (`antigravity-key`) prints no number.
 
+The launcher numbers its own folder question `(1/N)`, where `N` is its fixed
+`setup_steps`: 1 plus the steps of the wizard when every offered engine is
+chosen. The wizard test requires the two to agree. Before the question it
+prints the same sentence about the total. It asks for the folder when none is
+saved, when the saved one cannot be used, and on `setup`, and it always
+numbers the question and then passes `KAOIRO_STEPS_DONE=1`. When the check then
+finds setup complete, no wizard follows and only the start is left: the
+launcher prints `Setup is already complete.` and `(2/2) Starting kaoiro`, then
+starts as usual. A start that does not ask for the folder numbers nothing
+itself, and a wizard that follows begins at `(1/N-1)`. The question about a
+version change, the image download, the server start and the pairing carry no
+number.
+
 After `Use Codex?` it shows the terms of running Codex without its command
 sandbox ([ADR-0085](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox))
 and asks again, with no as the default. Declining leaves only Codex out.
