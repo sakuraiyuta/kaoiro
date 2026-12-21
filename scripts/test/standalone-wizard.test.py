@@ -17,7 +17,6 @@ import time
 import unittest
 
 RUNNER = Path(__file__).resolve().parents[2] / "standalone/runner"
-ENTRY = RUNNER / "standalone-runner"
 PAIR = "trial-" + "a" * 16 + "\n" + "1" * 64 + "\n"
 
 ACCEPT = "Do you accept this?"
@@ -111,7 +110,30 @@ esac
 """
 
 
+def set_available(bin, ids):
+    """Make exactly these engines available in a copy of the runner,
+    whichever of them the trial offers. Importing the copy proves it."""
+    engines = bin / "engines.mjs"
+    engines.write_text(engines.read_text() + f"""
+for (const engine of engines) {{
+  if ({json.dumps(ids)}.includes(engine.id)) delete engine.unavailable;
+  else engine.unavailable = unavailable;
+}}
+""")
+    found = node_json(
+        "const { engines } = await import(process.argv[1]);"
+        "console.log(JSON.stringify(engines.filter(engine =>"
+        " !engine.unavailable).map(engine => engine.id)));", engines.as_uri())
+    if sorted(found) != sorted(ids):
+        raise AssertionError(f"available: {found}, expected: {ids}")
+
+
 class WizardTest(unittest.TestCase):
+    """Each class runs a copy of the runner with only its `engines`
+    available."""
+
+    engines = ["claude-code", "codex"]
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -138,7 +160,10 @@ class WizardTest(unittest.TestCase):
                     "KAOIRO_TRIAL_ROOT": temp.name}
         self.env.pop("KAOIRO_LANG", None)
         self.env.pop("KAOIRO_STEPS_DONE", None)
-        self.entry = ENTRY
+        bin = self.root / "bin"
+        shutil.copytree(RUNNER, bin)
+        set_available(bin, self.engines)
+        self.entry = bin / "standalone-runner"
         self.assertEqual(self.command("provision", PAIR), 0)
 
     def command(self, name, text=""):
@@ -432,10 +457,9 @@ esac
 
 
 class GrokTest(unittest.TestCase):
-    """Grok is not offered yet (issues #1774 and #1782), so a copy of the
-    runner offers it with its approved terms. Antigravity and Muse stay
-    unavailable."""
+    """Grok with its approved terms. Antigravity and Muse are unavailable."""
 
+    engines = ["claude-code", "codex", "grok"]
     command = WizardTest.command
     called = WizardTest.called
     wizard = WizardTest.wizard
@@ -443,15 +467,7 @@ class GrokTest(unittest.TestCase):
 
     def setUp(self):
         WizardTest.setUp(self)
-        bin = self.root / "bin"
-        shutil.copytree(RUNNER, bin)
-        self.entry = bin / "standalone-runner"
-        engines = bin / "engines.mjs"
-        text = engines.read_text()
-        old = 'record: "grok", consent: "grok", unavailable }'
-        self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(
-            old, 'record: "grok", consent: "grok" }'))
+        bin = self.entry.parent
         # Acquisition itself is tested in standalone-acquire.test.mjs.
         (bin / "acquire.mjs").write_text(
             'import { appendFileSync } from "node:fs";\n'
@@ -722,10 +738,9 @@ esac
 
 
 class MuseTest(unittest.TestCase):
-    """Muse is not offered yet (issues #1778 and #1782), so a copy of the
-    runner offers it with its approved terms. Antigravity and Grok stay
-    unavailable."""
+    """Muse with its approved terms. Antigravity and Grok are unavailable."""
 
+    engines = ["claude-code", "codex", "muse"]
     command = WizardTest.command
     called = WizardTest.called
     wizard = WizardTest.wizard
@@ -735,14 +750,7 @@ class MuseTest(unittest.TestCase):
     def setUp(self):
         WizardTest.setUp(self)
         self.env["KAOIRO_TRIAL_HOST_FOLDER"] = FOLDER
-        bin = self.root / "bin"
-        shutil.copytree(RUNNER, bin)
-        self.entry = bin / "standalone-runner"
-        engines = bin / "engines.mjs"
-        text = engines.read_text()
-        old = 'consent: "muse", unavailable }'
-        self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(old, 'consent: "muse" }'))
+        bin = self.entry.parent
         # Acquisition itself is tested in standalone-acquire.test.mjs.
         (bin / "acquire.mjs").write_text(
             'import { appendFileSync } from "node:fs";\n'
@@ -1097,6 +1105,7 @@ def message(language, key, *args):
 class LanguageTest(unittest.TestCase):
     """The wizard follows KAOIRO_LANG only and shows the fixture texts."""
 
+    engines = WizardTest.engines
     setUp = WizardTest.setUp
     command = WizardTest.command
     finished = WizardTest.finished
@@ -1227,6 +1236,7 @@ class StepNumberTest(unittest.TestCase):
     """Every step starts with its number and the total only shrinks (issue
     #1806). The steps are defined in steps.mjs."""
 
+    engines = WizardTest.engines
     setUp = WizardTest.setUp
     command = WizardTest.command
     finished = WizardTest.finished
@@ -1371,11 +1381,12 @@ class StepNumberTest(unittest.TestCase):
 # The operator approved the text of every file here: issue #1788 for all but
 # the first line of the four consents (issue #1806), the four Muse terms and
 # setting files, the two Muse trust files and one word of ja-grok.txt (issue
-# #1805), and the two *-antigravity-personal.txt files (issue #1803). The
+# #1805), the two *-antigravity-personal.txt files (issue #1803), and
+# en-help.txt and the two *-download.txt files (issue #1752). The
 # preamble runs from its first line to its last. A consent, an engine's terms,
 # its setting and the trust screen for FOLDER run from the header or the terms
-# to the question's hint. en-help.txt is the guide's section on the engines it
-# does not offer yet. Each file ends with one newline. The owner's acceptance
+# to the question's hint. en-help.txt is the guide's section on the engines
+# that setup acquires, and *-download.txt names two engines. Each file ends with one newline. The owner's acceptance
 # test is bound to the same hashes. Any change to the bytes needs a new
 # approval and that test again.
 DRAFTS = {
@@ -1401,6 +1412,10 @@ DRAFTS = {
         "1b1583526dedeaf23e96b2c887368bf3b0eacbbb28a354c9fd51e5538a976fee",
     "en-antigravity-setting.txt":
         "dbe51f16fde8a33c24100dea80d0cbe03669c412c2cbcd5615a16992633bd377",
+    "en-download.txt":
+        "e768913fe9383f8f52e8271e2600757f10baa769d0ff41120606e327885c5000",
+    "ja-download.txt":
+        "c307779fdfcfdd75c456cf7d780d2b4ac1452b0b281b7a25129ebd2fb7d0c0d4",
     "ja-preamble.txt":
         "8703a063ecbbf7bb5464a8622fe8d9ad5350c1baba641a783357cc6567b34294",
     "ja-consent-1.txt":
@@ -1424,7 +1439,7 @@ DRAFTS = {
     "ja-antigravity-setting.txt":
         "4f025b46ff0c2ece2d5cbf1f94efc94c442057491aa02fcac333dcc988992a23",
     "en-help.txt":
-        "5b593721dff5c69c44fbc35b6974c7b67b85ae4faf3bc4d48031c5419f86798c",
+        "703800ebfcb74e575065cc5f738170e0727142032254675021c184938a746952",
 }
 GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
 SECURITY = RUNNER.parents[1] / "SECURITY.md"
@@ -1438,24 +1453,15 @@ def section(path, heading):
 
 
 class DraftTest(unittest.TestCase):
-    """A copy of the runner offers Grok and Muse with their approved texts."""
+    """Grok and Muse with their approved texts."""
 
+    engines = ["claude-code", "codex", "grok", "muse"]
     command = WizardTest.command
     wizard = WizardTest.wizard
 
     def setUp(self):
         WizardTest.setUp(self)
         self.env["KAOIRO_TRIAL_HOST_FOLDER"] = FOLDER
-        bin = self.root / "bin"
-        shutil.copytree(RUNNER, bin)
-        self.entry = bin / "standalone-runner"
-        engines = bin / "engines.mjs"
-        text = engines.read_text()
-        for old in ('consent: "grok", unavailable }',
-                    'consent: "muse", unavailable }'):
-            self.assertEqual(text.count(old), 1)
-            text = text.replace(old, old.replace(", unavailable", ""))
-        engines.write_text(text)
 
     def region(self, screen, previous, index):
         """The output after the echo of one answer to the end of the next
@@ -1499,11 +1505,7 @@ class DraftTest(unittest.TestCase):
                 self.assertEqual(self.command("check"), 78)
 
     def test_antigravity_screens_match_the_draft_bytes(self):
-        engines = self.entry.parent / "engines.mjs"
-        text = engines.read_text()
-        old = f'judge: "{DN}", unavailable }}'
-        self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(old, old.replace(", unavailable", "")))
+        set_available(self.entry.parent, ENGINE_IDS)
         for language, name in itertools.product(
                 ("en", "ja"), ("antigravity", "antigravity-personal")):
             with self.subTest(language=language, name=name):
@@ -1535,6 +1537,12 @@ class DraftTest(unittest.TestCase):
                     self.assertEqual(self.region(screen, previous, index),
                                      expected, file)
                 self.assertFalse(self.choice.exists())
+
+    def test_the_download_text_matches_the_approved_bytes(self):
+        for language in ("en", "ja"):
+            self.assertEqual(
+                message(language, "downloading", "Claude Code, Grok") + "\n",
+                (CONSENTS / f"{language}-download.txt").read_text(), language)
 
     def test_the_guide_matches_the_draft_help(self):
         self.assertEqual(section(GUIDE, "Grok, Muse and Antigravity"),
@@ -1606,23 +1614,17 @@ process.exit(result.status ?? 1);
 
 
 class AntigravityKeyTest(unittest.TestCase):
-    """Antigravity is not offered yet (issue #1781), so a copy of the runner
-    offers it with the approved consent. The key is read with echo off."""
+    """Antigravity with its approved consent. The key is read with echo off.
+    Grok and Muse are unavailable."""
 
+    engines = ["claude-code", "codex", "antigravity"]
     command = WizardTest.command
     called = WizardTest.called
     selected = WizardTest.selected
 
     def setUp(self):
         WizardTest.setUp(self)
-        bin = self.root / "bin"
-        shutil.copytree(RUNNER, bin)
-        self.entry = bin / "standalone-runner"
-        engines = bin / "engines.mjs"
-        text = engines.read_text()
-        old = f'judge: "{DN}", unavailable }}'
-        self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(old, old.replace(", unavailable", "")))
+        bin = self.entry.parent
         (bin / "state.mjs").rename(bin / "state-real.mjs")
         (bin / "state.mjs").write_text(STATE_SHIM)
         (bin / "acquire.mjs").write_text(
@@ -2349,6 +2351,7 @@ esac
 class AntigravityAccountTest(unittest.TestCase):
     """The Google account as the other method (issue #1803)."""
 
+    engines = AntigravityKeyTest.engines
     command = WizardTest.command
     called = WizardTest.called
     selected = WizardTest.selected

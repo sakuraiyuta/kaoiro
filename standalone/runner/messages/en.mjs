@@ -77,9 +77,9 @@ Start kaoiro again if you change your mind.`,
   noEngine: "No engine selected, so setup stopped. " +
     "Start kaoiro again to choose one.",
   downloadHeading: "Download the engines",
-  downloading: names => `Getting ${names} from the npm registry.
-The first download can take several minutes. Each engine needs 300 to 450 MB
-of disk space. An existing copy is reused.`,
+  downloading: names => `Getting ${names} from their download sites.
+The download can take several minutes. Each engine needs about 0.3 to
+1.1 GB of disk space. An existing copy is reused.`,
   downloadFailed: `The download did not finish. The error above is from the download.
 Check your internet connection.`,
   retry: "Try again?",

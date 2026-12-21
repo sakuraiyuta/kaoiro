@@ -10,8 +10,8 @@ related: [deployment]
 
 kaoiro runs several AI agents and shows them in a dashboard in your browser.
 The standalone trial runs kaoiro in Docker with one folder that you share
-with the agents. This version supports Claude Code and Codex. Other engines
-are listed as not supported.
+with the agents. Setup lists each engine as available or not supported in
+this version.
 
 If you are new to computers, start with the
 [trial manual](trial-manual/en/README.md) ([日本語](trial-manual/ja/README.md)).
@@ -27,7 +27,8 @@ It explains each step in plain words.
 - On a Mac, check the
   [Docker Desktop licence terms](https://docs.docker.com/subscription/desktop-license/).
   Larger organizations need a paid subscription.
-- An account for each engine that you want to use. You can use one or both.
+- An account for each engine that you want to use. You can use
+  any engine that setup lists as available.
   - Claude Code needs a Claude plan that includes it. The free plan does not.
     See [Claude Code's setup page](https://code.claude.com/docs/en/setup).
     Sign-in with a Claude Console account has not been checked for this trial.
@@ -157,42 +158,46 @@ Run this in the folder with the two files.
 sh ./kaoiro-trial
 ```
 
-Each step of setup starts with its number and the total, such as `(2/8)`
-([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). The numbers
-in backticks below are those for both engines. The first total assumes that you
-use every engine offered; it goes down when you leave one out and never goes
-up. The download of the images, the question about a version change and the
-start of the server have no number.
+Each step of setup starts with its number and the total in parentheses
+([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). They depend
+on how many engines you use, so the list below names the steps without them.
+The first total assumes that you use every available engine; it goes down when
+you leave one out and never goes up. The download of the images, the question
+about a version change and the start of the server have no number.
 
-1. `(1/8) Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
+1. `Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
    created for you, or type a folder that already exists. Agents can read and
    change everything in it. The trial refuses your home folder, folders that
    contain it, and folders that overlap the trial's own files, `~/.ssh`,
    `~/.docker` or the host's control sockets listed under the risks above.
    If the folder is not empty, it asks `Use this folder? [y/N]`.
 2. Docker downloads the images. This can take a while.
-3. `(2/8)` and `(3/8)`: Read the two risks. Type `y` to accept each one.
-4. `(4/8) Engines`: `Use Claude Code? [Y/n]` and `Use Codex? [Y/n]` Press
-   Enter for each engine that you want, or type `n`. Codex has terms of its
-   own. Read them and type `y` to accept. Enter alone leaves Codex out. Then
-   the engines are downloaded (`(5/8)`).
-5. `(6/8) Sign in to Claude Code`: `Open the Claude Code sign-in now? [Y/n]`
+3. Read the two risks. Type `y` to accept each one.
+4. `Engines`: Setup asks about each available engine, for example
+   `Use Claude Code? [Y/n]`. Press Enter for each engine that you want, or
+   type `n`. Every engine except Claude Code then shows terms of its own. Read
+   them and type `y` to accept. Enter alone leaves that engine out. Then the
+   engines are downloaded (`Download the engines`). After that, each engine
+   that you chose has a sign-in step. The next steps show those of Claude Code
+   and Codex; for the others, see
+   [Grok, Muse and Antigravity](#grok-muse-and-antigravity).
+5. `Sign in to Claude Code`: `Open the Claude Code sign-in now? [Y/n]`
    Press Enter. The official Claude
    Code program runs in your terminal. If no browser opens, open the address
    it shows. If it gives you a code, paste the code into the terminal.
 6. `Use this sign-in? [Y/n]` Press Enter.
    `Use Claude Code on these terms? [y/N]` Type `y`.
-7. `(7/8) Sign in to Codex`: `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
+7. `Sign in to Codex`: `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
    program shows an address and a code. Open the address in your browser,
    sign in and enter the code. Then `Use this sign-in? [Y/n]` Press Enter.
-8. `(8/8) Starting kaoiro`: The dashboard opens in your browser, already
+8. `Starting kaoiro`: The dashboard opens in your browser, already
    signed in. If the terminal shows
    `Open this link on this computer within 60 seconds:`, open that link and do
    not share it.
 
 Press Ctrl-C to stop setup. The next start asks the questions again and keeps
 a finished sign-in. The folder is already saved then, so the start does not ask
-for it again and its numbers begin at `(1/7)`. If the start does ask for the
+for it again and its total is one lower. If the start does ask for the
 folder, for example because you deleted it, and setup is already complete, it
 prints `Setup is already complete.` and `(2/2) Starting kaoiro` and starts the
 trial.
@@ -263,7 +268,7 @@ The trial does not start by itself after the computer restarts.
 
 It downloads the new images, stops the old trial, and downloads the engines
 again. Your sign-ins and saved data are kept. If it asks the setup questions,
-answer them again. To add Codex to an earlier trial, run
+answer them again. To add an engine to an earlier trial, run
 `sh ./kaoiro-trial setup` after the change. An older version may not open data that a newer one wrote,
 and going back does not restore your data. Old images stay on disk until you
 remove the trial.
@@ -305,9 +310,9 @@ The trial settings, limitations and measurements of Codex are described in
 
 ## Grok, Muse and Antigravity
 
-This version of the trial does not offer Grok, Muse or Antigravity yet.
 Their trial settings, limitations and measurements are described in the
-following files:
+following files. Setup lists each engine as available or not supported in
+this version, and an engine listed as not supported cannot be selected.
 
 - [Grok](trial-engines/grok.md)
 - [Muse](trial-engines/muse.md)

@@ -8,23 +8,54 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 const entry = fileURLToPath(
   new URL("../../standalone/runner/standalone-runner", import.meta.url),
 );
-const state = fileURLToPath(
-  new URL("../../standalone/runner/state.mjs", import.meta.url),
-);
 const host = "trial-" + "a".repeat(16);
 const token = "1".repeat(64);
 const pair = host + "\n" + token + "\n";
 const launched = "launch standalone=true\n";
+const installed = ["claude-code", "codex"];
+const acquired = ["antigravity", "grok", "muse"];
+
+// Make exactly these engines available in a copy of the runner, whichever of
+// them the trial offers. Importing the copy proves it.
+function setAvailable(bin, ids) {
+  const list = join(bin, "engines.mjs");
+  writeFileSync(list, read(list) + `
+for (const engine of engines) {
+  if (${JSON.stringify(ids)}.includes(engine.id)) delete engine.unavailable;
+  else engine.unavailable = unavailable;
+}
+`);
+  assert.deepEqual(available(list), [...ids].sort());
+}
+
+function available(list) {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e",
+    "const { engines } = await import(process.argv[1]);" +
+    "console.log(JSON.stringify(engines.filter(engine =>" +
+    " !engine.unavailable).map(engine => engine.id)));",
+    pathToFileURL(list).href], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout).sort();
+}
+
+// Offering another engine changes this list in the same commit.
+test("the trial offers exactly the approved engines", () => {
+  assert.deepEqual(available(join(dirname(entry), "engines.mjs")),
+    ["claude-code", "codex"]);
+});
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "trial-runner-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin");
+  cpSync(dirname(entry), bin, { recursive: true });
+  setAvailable(bin, installed);
   const home = join(root, "home");
   const env = join(home, "runner.env");
   const config = join(home, "runner.config.json");
@@ -49,7 +80,7 @@ echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
-    const result = spawnSync(entry, args, {
+    const result = spawnSync(join(bin, "standalone-runner"), args, {
       input, encoding: "utf8",
       env: {
         ...process.env, TMPDIR: root,
@@ -66,7 +97,7 @@ echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
   }
   // Only the wizard calls these steps. No container command exposes them.
   function step(...args) {
-    const result = spawnSync(process.execPath, [state, ...args], {
+    const result = spawnSync(process.execPath, [join(bin, "state.mjs"), ...args], {
       encoding: "utf8", env: { ...process.env, HOME: home },
     });
     return [result.status, result.stderr];
@@ -74,7 +105,7 @@ echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
   function complete() {
     assert.deepEqual(step("manual"), [0, ""]);
   }
-  return { root, home, env, config, run, calls, step, complete };
+  return { root, bin, home, env, config, run, calls, step, complete };
 }
 
 const read = path => readFileSync(path, "utf8");
@@ -484,7 +515,7 @@ test("check separates retryable setup from damage without writing", t => {
   assert.ok(!existsSync(calls));
 });
 
-test("setup steps change only the record and the offered engines", t => {
+test("setup steps change only the record and the available engines", t => {
   const { home, config, run, step, complete } = fixture(t);
   const choice = join(home, "claude-choice");
   run(["provision"], pair);
@@ -576,21 +607,11 @@ test("open the Codex CLI of the one downloaded package", linux, t => {
   assert.match(run(codex, "", 78), /engine-cache/);
 });
 
-// The wizard does not offer Antigravity, Grok or Muse yet (issue #1772).
-// This copy of the runner offers them, so a test can select them through the
+// Make all five engines available, so a test can select them through the
 // state step and then use the commands that setup and start would run.
 function offer(t, fx) {
-  const bin = join(fx.root, "bin");
-  cpSync(dirname(entry), bin, { recursive: true });
-  const list = join(bin, "engines.mjs");
-  let count = 0;
-  writeFileSync(list, read(list).replace(
-    /(\{ id: "(\w+)", name: "\w+", acquire: true,[^}]*?) unavailable \}/g,
-    (_, head, id) => {
-      count += 1;
-      return head + (head.includes("record:") ? " }" : ` record: "${id}" }`);
-    }));
-  assert.equal(count, 3);
+  const { bin } = fx;
+  setAvailable(bin, [...installed, ...acquired]);
   // Acquisition itself is tested in standalone-acquire.test.mjs.
   writeFileSync(join(bin, "acquire.mjs"), `import { appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
@@ -649,9 +670,7 @@ const dn = "antigravity-dn-consent-v1";
 const accountRecord = "antigravity-personal-sign-in";
 const keyRecord = "antigravity-gemini-api-key";
 
-const acquired = ["antigravity", "grok", "muse"];
-
-test("setup acquires nothing while the three engines are not offered", t => {
+test("setup acquires nothing while the three engines are unavailable", t => {
   const { run, root, calls } = fixture(t);
   run(["provision"], pair);
   run(["acquire"]);
@@ -1062,7 +1081,8 @@ test("only a checked start with Antigravity's setting accepted sets its flag",
     }
   });
 
-// The other tests run the files in this directory, not those in the image.
+// The other tests run copies of the files in this directory, not those in the
+// image.
 test("the image copies every module of the runner and its messages", () => {
   const source = dirname(entry);
   const copied = read(join(source, "Dockerfile")).replaceAll("\\\n", " ")

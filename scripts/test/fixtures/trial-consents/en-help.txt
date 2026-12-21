@@ -1,8 +1,8 @@
 ## Grok, Muse and Antigravity
 
-This version of the trial does not offer Grok, Muse or Antigravity yet.
 Their trial settings, limitations and measurements are described in the
-following files:
+following files. Setup lists each engine as available or not supported in
+this version, and an engine listed as not supported cannot be selected.
 
 - [Grok](trial-engines/grok.md)
 - [Muse](trial-engines/muse.md)
