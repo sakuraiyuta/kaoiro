@@ -89,7 +89,10 @@ Requests that reached the operator. Nothing took effect before the answer:
 The wrapper returned only Grok's one-time choices, `allow-once` and
 `reject-once`, never one that keeps allowing.
 
-kaoiro's own tools:
+kaoiro's own tools, as measured at that commit. Since
+[issue #1793](https://github.com/sakuraiyuta/kaoiro/issues/1793), with Grok
+2.0.21 the wrapper answers these requests itself when it recognizes them
+([conditions](../../reference/engines/grok-acp.md#requests-for-kaoiros-own-tools)).
 
 | Tool | What we saw |
 | --- | --- |
