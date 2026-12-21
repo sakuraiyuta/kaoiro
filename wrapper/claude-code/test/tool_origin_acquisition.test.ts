@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentHost } from "../src/host.js";
 
