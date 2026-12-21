@@ -21,6 +21,9 @@ This version of the trial does not offer Muse yet
   judge. With the judge on, its approval let actions go ahead without a
   request to you ([other settings](#with-other-settings-2026-12-20)). If you
   decline, Muse is not selected; no other setting takes its place.
+- A request shows the operation and its input as Muse stated them when it
+  asked. This does not guarantee what then runs
+  ([permission request content](../../reference/engines/muse-acp.md#permission-request-content)).
 - In our test Muse could not run a shell command in the trial, even when
   allowed. We tried `touch` only.
 - All engines here share one HOME, and settings in it can remove the
@@ -93,12 +96,12 @@ Requests that reached the operator. Nothing took effect before the answer:
   never one that keeps allowing.
 - Muse's own sandbox could not start in the container, so a shell command
   probably fails there even when you allow it. We tried `touch` only.
-- The request that the operator saw had only the name `muse tool` and an ID.
-  In all 19 requests, Muse's own request held only `toolCallId`; the command
-  was in the update before it. The timeline showed the operation on a separate
-  line, but the request alone did not tell bash, web_fetch and a kaoiro tool
-  apart. [Issue #1792](https://github.com/sakuraiyuta/kaoiro/issues/1792)
-  tracks this.
+- At that commit, the request that the operator saw had only the name `muse
+  tool` and an ID. In all 19 requests, Muse's own request held only
+  `toolCallId`; the command was in the update before it. The timeline showed
+  the operation on a separate line, but the request alone did not tell bash,
+  web_fetch and a kaoiro tool apart. This has changed since ([issue
+  #1792](https://github.com/sakuraiyuta/kaoiro/issues/1792)).
 
 kaoiro's own tools:
 
