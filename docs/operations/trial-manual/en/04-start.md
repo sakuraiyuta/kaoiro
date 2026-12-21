@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -67,12 +67,13 @@ goes up.
 
 ## 3. Choose the shared folder
 
-When you see the question that starts with `(1/8) Shared folder`, press Enter
-without typing anything. The folder in `[ ]`, `kaoiro-workspace`, becomes the
+When you see the question that starts with `(1/8) Shared folder` (1 in the
+picture), press Enter without typing anything. The folder in `[ ]`, `kaoiro-workspace`, becomes the
 shared folder.
 
-<!-- screenshot-pending: 04-folder -->
-> (A picture goes here: the question about the shared folder)
+![The terminal. Below the start command is the question about the shared folder. "(1/8) Shared folder" is marked 1.](../../../images/trial-manual/en/folder.png)
+
+Instead of `/home/you`, you see the place of your own home folder.
 
 To use another folder, make it first and type `~/name-of-the-folder`. `~` means
 your home folder. If the folder is not empty, you are asked
@@ -83,8 +84,7 @@ your home folder. If the folder is not empty, you are asked
 Docker downloads what the trial needs. A lot of text goes by. Just wait. This
 step has no number.
 
-<!-- screenshot-pending: 04-download -->
-> (A picture goes here: the download)
+![The terminal while Docker sets things up and downloads. The last line shows the progress and the word Pulling.](../../../images/trial-manual/terminal/download.png)
 
 ## Check that it worked
 

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -89,15 +89,14 @@ docker version --format '{{.Server.Version}}'
 docker compose up --help | grep -- '--wait '
 ```
 
-<!-- screenshot-pending: 02-docker-check -->
-> (A picture goes here: the two commands and their output)
+![An example in the terminal. 29.10.2 below the first command is marked 1. The line below the second command starts with --wait, which is marked 2.](../../../images/trial-manual/terminal/docker-check.png)
 
 ## Check that it worked
 
 You are ready if you see both of these.
 
-- a number that starts with `28` or higher
-- a line that starts with `--wait`
+- a number that starts with `28` or higher (1 in the picture)
+- a line that starts with `--wait` (2 in the picture)
 
 ## If something goes wrong
 

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -27,15 +27,15 @@ can also go on without one.
 
 ## 1. Open One
 
-Choose the card of `One` in the dashboard. The screen for talking to `One`
-opens.
+Choose the card of `One` in the dashboard (1 in the picture). The screen for
+talking to `One` opens.
 
-<!-- screenshot-pending: 08-open-card -->
-> (A picture goes here: the card to choose)
+<img src="../../../images/trial-manual/en/open-card.png" width="565" alt="The cards of One and Two. The name One is marked 1.">
 
 ## 2. Send your request
 
-Paste this text into the box at the bottom and choose **Send**.
+Paste this text into the box at the bottom (2 in the picture) and choose **Send**
+(3 in the picture).
 
 ```text
 Ask Two what it can see in the folder, then tell me. Answer in English.
@@ -44,19 +44,17 @@ Ask Two what it can see in the folder, then tell me. Answer in English.
 The last sentence is there because the characters answer in Japanese unless you
 ask for another language.
 
-<!-- screenshot-pending: 08-send -->
-> (A picture goes here: the box and Send)
+![The bottom of the screen for talking to One. The box holds the request and is marked 2. Send, to the right, is marked 3.](../../../images/trial-manual/en/send.png)
 
 ## 3. Answer the requests for permission
 
 An agent may ask for your permission before it acts. When you see
 `Asking for permission to run …`, read it and choose one of the two.
 
-- **Allow** to let it go on
-- **Deny** to stop it
+- **Allow** to let it go on (4 in the picture)
+- **Deny** to stop it (5 in the picture)
 
-<!-- screenshot-pending: 08-permission -->
-> (A picture goes here: a request for permission with Allow and Deny marked)
+![A request for permission. It says "Asking for permission to run mcp__kaoiro__send_to_agent" and shows what will be sent. Allow is marked 4, Deny is marked 5, and "Action needed (1)" at the top is marked 6.](../../../images/trial-manual/en/permission.png)
 
 For this request, the name can be `mcp__kaoiro__send_to_agent`. It means "May I
 send a message to another agent?" The message comes after `"body"`.
@@ -65,14 +63,15 @@ Take your time to read it. If you do not answer for about 30 minutes, that piece
 of work is stopped. If you are not sure, choose Deny. It stops only that action.
 
 `Two` may ask for permission as well. When the number of "Action needed" at the
-top goes up, choose it and open the agent that is waiting.
+top goes up (6 in the picture), choose it and open the agent that is waiting.
 
 ## 4. Read the answer
 
-`One` receives the answer from `Two` and tells you.
+`One` receives the answer from `Two` and tells you (7 in the picture).
 
-<!-- screenshot-pending: 08-reply -->
-> (A picture goes here: the answer from One)
+![The screen for talking to One. Below the answer that came from Two is the answer of One. The sentence that the folder has one file, memo.txt, is marked 7.](../../../images/trial-manual/en/reply.png)
+
+The words of the answer are only an example.
 
 ## Check that it worked
 

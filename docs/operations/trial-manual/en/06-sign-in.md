@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -31,7 +31,8 @@ provider's own program. kaoiro does not read what it shows or what you type.
 
 If you did not choose Claude Code, go on to [step 2](#2-sign-in-to-codex).
 
-1. When you see `Open the Claude Code sign-in now? [Y/n]`, press Enter.
+1. When you see `Open the Claude Code sign-in now? [Y/n]` (1 in the picture), press
+   Enter.
 2. Open the address in the terminal in your browser and sign in there. If the
    sign-in page opens by itself, just go on.
 3. If the browser shows a code, copy it, paste it into the terminal and press
@@ -41,8 +42,10 @@ If you did not choose Claude Code, go on to [step 2](#2-sign-in-to-codex).
    `Use Claude Code on these terms? [y/N]`. Read them. If you agree, type `y` and
    press Enter.
 
-<!-- screenshot-pending: 06-sign-in -->
-> (A picture goes here: the question that opens the sign-in)
+![The terminal. After the heading (6/8) Sign in to Claude Code and its explanation comes "Open the Claude Code sign-in now?", marked 1.](../../../images/trial-manual/en/sign-in-question.png)
+
+The line above the question that starts with `Not logged in.` only means that you
+have not signed in yet. You do not have to type the command it names.
 
 ## 2. Sign in to Codex
 
@@ -65,10 +68,11 @@ computer. Do not share the link.
 ## Check that it worked
 
 You are done when the dashboard is in your browser and shows `connected` at the
-top right. There are no agents yet, so most of the screen is empty.
+top right (1 in the picture). There are no agents yet, so most of the screen is empty.
 
-<!-- screenshot-pending: 06-dashboard -->
-> (A picture goes here: the first dashboard with connected marked)
+![The first dashboard. The word connected at the top right is marked 1. There are no agents yet.](../../../images/trial-manual/en/dashboard.png)
+
+The version at the top left is a different one on your screen.
 
 From here on, the trial keeps running even if you close the terminal.
 

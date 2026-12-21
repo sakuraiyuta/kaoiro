@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -52,11 +52,11 @@ It lists what it will delete.
 
 ## 3. Read the list and answer
 
-When you see `Type "remove" to continue:`, type `remove` and press Enter. To
+When you see `Type "remove" to continue:` (1 in the picture), type `remove` and
+press Enter. To
 keep the trial, type something else or press only Enter.
 
-<!-- screenshot-pending: 10-remove -->
-> (A picture goes here: the list of what is deleted and the place to type)
+![The terminal. Below the remove command is the list of what will be deleted. The last line, which asks you to type "remove", is marked 1, and remove has been typed.](../../../images/trial-manual/en/remove.png)
 
 ## Check that it worked
 

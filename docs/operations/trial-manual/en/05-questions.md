@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -27,22 +27,21 @@ prepare the trial, the dashed box. The numbers on the screen go from `(2/8)` to
 Questions end in `[Y/n]` or `[y/N]`. The capital letter is the answer you give
 by pressing only Enter.
 
-- `[Y/n]`: Enter means yes. To say no, type `n` and press Enter.
+- `[Y/n]`: Enter means yes, and so does `y`. To say no, type `n` and press Enter.
 - `[y/N]`: Enter means no. To go on, type `y` and press Enter.
 
 ## 1. Read and accept two explanations
 
 After a short explanation of the trial, you are asked
 `Do you accept this? [y/N]` twice. Read each one. If you agree, type `y` and
-press Enter.
+press Enter (1 in the picture).
 
 | Number on the screen | What it is about |
 | --- | --- |
 | `(2/8)` | Agents share access to the shared folder and the sign-ins |
 | `(3/8)` | Agents can use the internet and devices on your network |
 
-<!-- screenshot-pending: 05-consent -->
-> (A picture goes here: a question that asks for your consent)
+![The terminal. After the heading (2/8) and its explanation comes "Do you accept this?", answered with y and marked 1.](../../../images/trial-manual/en/consent.png)
 
 If you choose `n`, the setup stops and no agent can start. The address after
 "Details:" is a page for people who want to know more.
@@ -54,11 +53,10 @@ If you choose `n`, the setup stops and no agent can start. The address after
 Press Enter for the engine you chose on [page 1](01-account.md). For an engine
 you do not use, type `n` and press Enter.
 
-- `Use Claude Code? [Y/n]`
-- `Use Codex? [Y/n]`
+- `Use Claude Code? [Y/n]` (1 in the picture)
+- `Use Codex? [Y/n]` (2 in the picture)
 
-<!-- screenshot-pending: 05-engines -->
-> (A picture goes here: the list of engines and the questions)
+![The terminal. Below the heading (4/8) is the list of engines. Claude Code and Codex are available, the other three are not supported in this version of the trial. The two questions below are marked 1 and 2.](../../../images/trial-manual/en/engines.png)
 
 If you choose Codex, the terms for using it follow, and you are asked
 `Use Codex on these terms? [y/N]`. Read them and choose `y` if you agree. If you

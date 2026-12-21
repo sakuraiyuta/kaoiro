@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -85,15 +85,14 @@ docker version --format '{{.Server.Version}}'
 docker compose up --help | grep -- '--wait '
 ```
 
-<!-- screenshot-pending: 02-docker-check -->
-> (ここに写真が入ります: 確かめるコマンドと、その出力)
+![ターミナルの例。1 つ目のコマンドの下に 29.10.2 と出て、1 の印が付いている。2 つ目のコマンドの下に --wait で始まる行が出て、2 の印が付いている。](../../../images/trial-manual/terminal/docker-check.png)
 
 ## できたかを確かめる
 
 次の 2 つが出れば、準備完了です。
 
-- 最初の数字が `28` 以上の番号
-- `--wait` で始まる行
+- 最初の数字が `28` 以上の番号 (写真の 1)
+- `--wait` で始まる行 (写真の 2)
 
 ## うまくいかないとき
 

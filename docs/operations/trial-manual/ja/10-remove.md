@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -52,11 +52,11 @@ KAOIRO_LANG=ja sh ./kaoiro-trial remove
 
 ## 3. 一覧を見て、答える
 
-`続けるには remove と入力してください:` と出たら、`remove` と入力して、Enter を押します。
+`続けるには remove と入力してください:` と出たら (写真の 1)、`remove` と入力して、
+Enter を押します。
 やめるなら、ほかの文字を入力するか、何も入力せずに Enter を押します。
 
-<!-- screenshot-pending: 10-remove -->
-> (ここに写真が入ります: 消すものの一覧と、入力する所)
+![ターミナル。消すコマンドの下に、消すものの一覧が出ている。一番下の「続けるには remove と入力してください:」に 1 の印が付いていて、remove と入力してある。](../../../images/trial-manual/ja/remove.png)
 
 ## できたかを確かめる
 

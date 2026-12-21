@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -40,8 +40,7 @@ sh ./kaoiro-trial stop
 It is done when you can type the next command and no error is shown. Running
 agents stop. Your sign-ins and conversations are kept.
 
-<!-- screenshot-pending: 09-stop -->
-> (A picture goes here: the output after stopping)
+![The terminal. Below the stop command, two lines about containers end in Stopped. Below them is the sign that you can type the next command.](../../../images/trial-manual/en/stop.png)
 
 ## Start it, or open the dashboard again
 
@@ -62,14 +61,13 @@ are not gone. They are under "Offline (2)" at the bottom of the screen. The numb
 tells you how many. For this part you work in the **browser**, not in the
 terminal.
 
-1. Choose **Restore previous state**, to the right of "Offline (2)". You do not
-   have to open "Offline (2)".
+1. Choose **Restore previous state** (1 in the picture), to the right of
+   "Offline (2)". You do not have to open "Offline (2)".
 2. When you are asked `This restores … offline agents in bulk. Continue?`, choose
    **OK**. After a moment, the same agents are back, and you can go on with your
    conversations.
 
-<!-- screenshot-pending: 09-restore -->
-> (A picture goes here: Restore previous state, marked)
+<img src="../../../images/trial-manual/en/restore.png" width="640" alt="The bottom of the dashboard. To the right of Offline (2) are the buttons Restore previous state, which is marked 1, and Delete all.">
 
 Do not choose **Delete all** next to it. It deletes the agents and what is needed
 to bring back their conversations, and you cannot undo it.

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -27,9 +27,6 @@ Docker の箱は、まだ使いません。
 ブラウザーで [公開ページ](https://github.com/sakuraiyuta/kaoiro/releases) を開き、
 名前が `trial-v` で始まるもののうち、一番新しいものを探します。
 `trial-v` の後ろが版の番号です (`trial-v2026.12.18.1` なら `2026.12.18.1`)。
-
-<!-- screenshot-pending: 03-releases -->
-> (ここに写真が入ります: 公開ページ。版の番号の所に印)
 
 ## 2. 版の番号を、ターミナルに覚えさせる
 
@@ -68,10 +65,9 @@ Linux の場合:
 sha256sum -c kaoiro-trial-$version.tar.gz.sha256
 ```
 
-最後に `OK` と出れば大丈夫です。
+最後に `OK` と出れば大丈夫です (写真の 1)。写真は Linux の例です。
 
-<!-- screenshot-pending: 03-checksum -->
-> (ここに写真が入ります: 確かめるコマンドと、最後に出る OK)
+![ターミナルの例。確かめるコマンドの下に、ファイルの名前と OK が出ている。OK に 1 の印が付いている。](../../../images/trial-manual/terminal/checksum.png)
 
 ## 5. 中身を取り出す
 

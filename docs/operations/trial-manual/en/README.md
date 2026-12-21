@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -42,6 +42,10 @@ the same picture, and its marks tell you which part you are working in.
 
 Each name is explained on the page where you need it. You do not have to
 remember them now.
+
+The pictures of the screens have numbers on the parts you use. "1 in the picture"
+means that number. The version in the pictures and the letters after `trial-`
+differ from the ones on your screen.
 
 ## Computers that can run the trial
 

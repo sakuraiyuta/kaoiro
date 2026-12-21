@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -73,22 +73,26 @@ You cannot choose it yet. This is the plan.
 You cannot choose it yet. This is the plan.
 
 - You will sign in with your own account.
-- Muse has an automatic judge that can decide in your place whether an action is
-  allowed. You will be able to choose during the setup whether to turn it off.
-  Muse works either way.
-- If you leave it on, actions may go ahead without asking you. The dashboard does
-  not show whether the judge allowed or refused an action.
+- Muse's provider has an automatic judge that can allow or refuse an action in
+  your place. The setup will ask whether to turn it off. You can use Muse with
+  either answer.
+- If you leave it on, actions may go ahead or be refused without asking you. The
+  dashboard does not show that the judge allowed or refused an action.
 - The whole conversation so far is sent to the judge.
+- Even with the judge off, some reads and writes happen without asking.
 - For more detail, read the [Muse page](../../trial-engines/muse.md).
 
 ### Antigravity
 
 You cannot choose it yet. This is the plan.
 
-- You will be able to choose between signing in with your own Google account and
-  a Gemini API key.
+- The setup will ask whether you want to sign in with your own Google account or
+  use a Gemini API key.
 - With a Google account, use stays within the limits of your plan. An individual
   plan is for its holder only.
+- If you sign in with a Google account, Antigravity's own log files keep your
+  e-mail address. They are saved only inside the trial, but they stay after you
+  sign out. They go when you [remove the trial](10-remove.md).
 - With an API key, the owner of the key may have to pay for what is used.
 - For more detail, read the [Antigravity page](../../trial-engines/antigravity.md).
 

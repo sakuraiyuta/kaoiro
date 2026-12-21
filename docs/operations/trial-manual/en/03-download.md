@@ -1,5 +1,5 @@
 ---
-status: draft
+status: implemented
 last_updated: 2026-12-21
 ---
 
@@ -27,9 +27,6 @@ yet.
 Open the [releases page](https://github.com/sakuraiyuta/kaoiro/releases) in your
 browser and find the newest entry whose name starts with `trial-v`. What follows
 `trial-v` is the version (`2026.12.18.1` for `trial-v2026.12.18.1`).
-
-<!-- screenshot-pending: 03-releases -->
-> (A picture goes here: the releases page with the version marked)
 
 ## 2. Tell the terminal the version
 
@@ -68,10 +65,9 @@ On Linux:
 sha256sum -c kaoiro-trial-$version.tar.gz.sha256
 ```
 
-The answer should end in `OK`.
+The answer should end in `OK` (1 in the picture). The picture shows Linux.
 
-<!-- screenshot-pending: 03-checksum -->
-> (A picture goes here: the check and the OK at the end)
+![An example in the terminal. Below the command, the name of the file is followed by OK, which is marked 1.](../../../images/trial-manual/terminal/checksum.png)
 
 ## 5. Unpack it
 
