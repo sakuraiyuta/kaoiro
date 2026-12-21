@@ -38,8 +38,9 @@ export const engines = [
   { id: "antigravity", name: "Antigravity", acquire: true,
     methods: ["antigravity"], record: "antigravity", consent: "antigravity",
     setting: true, judge: "antigravity-dn-consent-v1", unavailable },
-  // Offering Grok or Muse needs the operator's approval of the exact bytes
-  // of its draft texts in both message catalogs (issue #1788).
+  // The operator approved the exact bytes of the Grok and Muse texts in both
+  // message catalogs (issues #1788 and #1805). A changed byte needs a new
+  // approval, and offering either engine is a separate decision.
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],
     record: "grok", consent: "grok", unavailable },
   { id: "muse", name: "Muse", acquire: true, methods: ["muse"],

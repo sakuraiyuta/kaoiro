@@ -432,7 +432,7 @@ esac
 
 class GrokTest(unittest.TestCase):
     """Grok is not offered yet (issues #1774 and #1782), so a copy of the
-    runner offers it with its draft terms. Antigravity and Muse stay
+    runner offers it with its approved terms. Antigravity and Muse stay
     unavailable."""
 
     command = WizardTest.command
@@ -722,7 +722,7 @@ esac
 
 class MuseTest(unittest.TestCase):
     """Muse is not offered yet (issues #1778 and #1782), so a copy of the
-    runner offers it with its draft terms. Antigravity and Grok stay
+    runner offers it with its approved terms. Antigravity and Grok stay
     unavailable."""
 
     command = WizardTest.command
@@ -1367,13 +1367,15 @@ class StepNumberTest(unittest.TestCase):
                 self.assertNotIn("NaN", screen)
 
 
-# Drafts for the operator's approval (issue #1788), not approved yet. The
-# preamble runs from its first line to its last. A consent, an engine's terms,
-# its setting and the trust screen for FOLDER run from the header or the terms
-# to the question's hint. en-help.txt is the guide's section on the engines it does not offer
-# yet. Each file ends with one newline. The approval names these files and
-# hashes, and the owner's acceptance test is bound to the same hashes. Any
-# change to the bytes needs both again.
+# The operator approved the text of every file here: issue #1788 for all but
+# the first line of the four consents (issue #1806), the four Muse terms and
+# setting files, the two Muse trust files and one word of ja-grok.txt (issue
+# #1805). The preamble runs from its first line to its last. A consent, an
+# engine's terms, its setting and the trust screen for FOLDER run from the
+# header or the terms to the question's hint. en-help.txt is the guide's
+# section on the engines it does not offer yet. Each file ends with one
+# newline. The owner's acceptance test is bound to the same hashes. Any change
+# to the bytes needs a new approval and that test again.
 DRAFTS = {
     "en-preamble.txt":
         "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",
@@ -1430,7 +1432,7 @@ def section(path, heading):
 
 
 class DraftTest(unittest.TestCase):
-    """A copy of the runner offers Grok and Muse with their draft texts."""
+    """A copy of the runner offers Grok and Muse with their approved texts."""
 
     command = WizardTest.command
     wizard = WizardTest.wizard
@@ -1590,7 +1592,7 @@ process.exit(result.status ?? 1);
 
 class AntigravityKeyTest(unittest.TestCase):
     """Antigravity is not offered yet (issue #1781), so a copy of the runner
-    offers it with the draft consent. The key is read with echo off."""
+    offers it with the approved consent. The key is read with echo off."""
 
     command = WizardTest.command
     called = WizardTest.called
