@@ -17,8 +17,9 @@ if not "%~1"=="" exit /b %code%
 goto stop
 
 :window
-wsl.exe --cd "%~dp0." -e sh ./kaoiro-trial window
-exit /b 0
+rem Keep this on one line. An update may replace this file while it waits,
+rem and cmd.exe reads the next line only when it needs it.
+wsl.exe --cd "%~dp0." -e sh ./kaoiro-trial window || pause & exit /b 0
 
 :extract
 set "code=69"

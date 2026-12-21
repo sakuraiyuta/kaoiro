@@ -440,14 +440,15 @@ function Test-Locale {
 
 # Run the entry with an open input, press Enter after $seconds.
 function Show-Window([string]$label, [string]$arguments, [string]$exit,
-  [int]$seconds = 6, [bool]$end = $false) {
+  [int]$seconds = 6, [bool]$end = $false, [string]$window = '') {
   $entry = New-Case 'plain'
   $info = New-Object System.Diagnostics.ProcessStartInfo 'cmd.exe',
     "/c `"`"$entry`" $arguments`""
   $info.UseShellExecute = $false
   $info.RedirectStandardInput = $true
   $info.RedirectStandardOutput = $true
-  $info.EnvironmentVariables['WSLENV'] = 'FAKE_EXIT/u'
+  $info.EnvironmentVariables['WSLENV'] = 'FAKE_EXIT/u:FAKE_WINDOW/u'
+  $info.EnvironmentVariables['FAKE_WINDOW'] = $window
   $info.EnvironmentVariables['FAKE_EXIT'] = $exit
   $info.EnvironmentVariables['KAOIRO_LANG'] = 'ja'
   $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -486,6 +487,7 @@ function Test-Window {
   Show-Window 'stop, works' 'stop' '0'
   Show-Window 'stop, fails' 'stop' '7'
   Show-Window 'start, works, no input' '' '0' 6 $true
+  Show-Window 'start works, window fails' '' '0' 6 $false '64'
   Title 'Longer than the idle limit of WSL'
   [void](Start-Raw $wsl "--terminate $distro")
   Show-Window 'start, works, 70 s' '' '0' 70
@@ -494,7 +496,134 @@ function Test-Window {
   Wait-Stopped 'after the window'
 }
 
+# The archive of a newer version, whose entry says so when it is read on.
+function New-Dist {
+  $dist = "$root\dist"
+  $new = "$root\new"
+  foreach ($folder in $dist, $new) {
+    [void][System.IO.Directory]::CreateDirectory($folder)
+  }
+  [System.IO.File]::WriteAllText("$new\kaoiro-trial",
+    "#!/bin/sh`necho 'the NEW launcher ran'`n", $utf8)
+  [System.IO.File]::WriteAllText("$new\compose.yaml", "services: {}`n", $utf8)
+  [System.IO.File]::WriteAllText("$new\kaoiro-trial-windows.cmd",
+    "@echo off`r`n" + ("echo READ ON IN THE NEW FILE`r`n" * 200), $utf8)
+  & tar.exe -czf "$dist\kaoiro-trial.tar.gz" -C $new kaoiro-trial compose.yaml `
+    kaoiro-trial-windows.cmd
+  $hash = (Get-FileHash "$dist\kaoiro-trial.tar.gz").Hash.ToLower()
+  [System.IO.File]::WriteAllText("$dist\kaoiro-trial.tar.gz.sha256",
+    "$hash  kaoiro-trial.tar.gz`n", $utf8)
+}
+function Test-Same([string]$one, [string]$two) {
+  [System.IO.File]::Exists($two) -and
+    (Get-FileHash $one).Hash -eq (Get-FileHash $two).Hash
+}
+function Test-Replace {
+  Title 'A new version replaces the files while the window waits'
+  New-Dist
+  $number = 0
+  foreach ($file in 'separate.cmd', 'kaoiro-trial-windows.cmd') {
+    foreach ($way in 'tar.exe', 'copy') {
+      $number++
+      $entry = New-Case "replace $number" $true $file
+      $folder = Split-Path -Parent $entry
+      Write-Host "-- $file, $way"
+      $info = New-Object System.Diagnostics.ProcessStartInfo 'cmd.exe',
+        "/c `"`"$entry`"`""
+      $info.UseShellExecute = $false
+      $info.RedirectStandardInput = $true
+      $info.RedirectStandardOutput = $true
+      $info.EnvironmentVariables['WSLENV'] = 'FAKE_EXIT/u'
+      $info.EnvironmentVariables['FAKE_EXIT'] = '0'
+      $process = [System.Diagnostics.Process]::Start($info)
+      $out = New-Object System.IO.MemoryStream
+      $task = $process.StandardOutput.BaseStream.CopyToAsync($out)
+      Write-Host "   ended early: $($process.WaitForExit(6000))"
+      if ($way -eq 'tar.exe') {
+        Show 'tar.exe' (Start-Raw 'tar.exe' (
+            "-xzf `"$root\dist\kaoiro-trial.tar.gz`" -C `"$folder`""))
+      } else {
+        foreach ($name in 'kaoiro-trial', 'kaoiro-trial-windows.cmd') {
+          try {
+            [System.IO.File]::Copy("$root\new\$name", "$folder\$name", $true)
+          } catch { Write-Host "   copy ${name}: $($_.Exception.Message)" }
+        }
+      }
+      foreach ($name in 'kaoiro-trial', 'kaoiro-trial-windows.cmd') {
+        $same = Test-Same "$root\new\$name" "$folder\$name"
+        Write-Host "   $name replaced: $same"
+      }
+      try {
+        [System.IO.Directory]::Move($folder, "$folder moved")
+        [System.IO.Directory]::Move("$folder moved", $folder)
+        Write-Host '   the folder can be moved while the window waits'
+      } catch { Write-Host "   move: $($_.Exception.Message)" }
+      $process.StandardInput.Write("`r`n")
+      $process.StandardInput.Close()
+      if (-not $process.WaitForExit(20000)) {
+        Write-Host '   still running after Enter'
+        $process.Kill(); $process.WaitForExit()
+      }
+      [void]$task.Wait(5000)
+      $text = $utf8.GetString($out.ToArray())
+      $count = ([regex]::Matches($text, 'READ ON IN THE NEW FILE')).Count
+      Write-Host "   exit=$($process.ExitCode), lines read on: $count"
+    }
+  }
+}
+# The commands that the guide would show, with a local address.
+function Test-Get {
+  Title 'Get, check and unpack with commands that never change'
+  New-Dist
+  $block = @'
+mkdir ~\kaoiro-trial -Force | cd
+$f = 'kaoiro-trial.tar.gz'
+$u = 'file:///C:/probe/dist/' + $f
+curl.exe -fL -O $u -O "$u.sha256"
+if ($LASTEXITCODE -eq 0 -and (Get-FileHash $f).Hash -eq (-split (gc "$f.sha256"))[0]) {
+  'OK'; tar.exe -xzf $f } else { 'NG' }
+'@
+  $folder = "$env:USERPROFILE\kaoiro-trial"
+  $names = 'kaoiro-trial', 'kaoiro-trial-windows.cmd'
+  foreach ($step in 'first', 'again over an old version', 'no such address',
+    'damaged archive') {
+    if ($step -ne 'first') {
+      foreach ($name in $names) {
+        [System.IO.File]::WriteAllText("$folder\$name", 'old', $utf8)
+      }
+    }
+    if ($step -like 'damaged*') {
+      [System.IO.File]::AppendAllText("$root\dist\kaoiro-trial.tar.gz", 'x')
+    }
+    $text = $block
+    if ($step -like 'no such*') { $text = $block.Replace('/dist/', '/none/') }
+    $encoded = [Convert]::ToBase64String(
+      [System.Text.Encoding]::Unicode.GetBytes($text))
+    $result = Start-Raw 'powershell.exe' (
+      "-NoProfile -ExecutionPolicy Restricted -EncodedCommand $encoded")
+    Write-Host "-- $step"
+    foreach ($line in ($utf8.GetString($result.Out) -split "`r?`n")) {
+      if ($line.Trim()) { Write-Host "   $(Get-Plain $line)" }
+    }
+    foreach ($name in $names) {
+      $same = Test-Same "$root\new\$name" "$folder\$name"
+      Write-Host "   $name is the new one: $same"
+    }
+  }
+  Title 'The published archive, from the real address'
+  $file = "$root\published.tar.gz"
+  $result = Start-Raw 'curl.exe' ("-sSfL -o $file https://github.com/" +
+    'sakuraiyuta/kaoiro/releases/download/trial-v2026.12.18.1/' +
+    'kaoiro-trial-2026.12.18.1.tar.gz')
+  Write-Host "   curl.exe exit=$($result.Code)"
+  Write-Host "   $((Get-FileHash $file).Hash.ToLower())"
+  $streams = @(Get-Item $file -Stream * | ForEach-Object { $_.Stream })
+  Write-Host "   streams: $($streams -join ', ')"
+}
+
 switch ($Part) {
+  'replace' { Test-Replace }
+  'get' { Test-Get }
   'home' { Test-Home }
   'locale' { Test-Locale }
   'screen' { Test-Screen }

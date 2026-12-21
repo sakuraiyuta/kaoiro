@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stands in for the trial launcher and records what the entry passed.
 if [ "${1-}" = window ]; then
+  [ -z "${FAKE_WINDOW-}" ] || { echo "window failed"; exit "$FAKE_WINDOW"; }
   tty=no
   [ ! -t 0 ] || tty=yes
   echo "window: instance=$(cut -d' ' -f22 /proc/1/stat) tty=$tty" >> record.txt
@@ -11,7 +12,7 @@ if [ "${1-}" = window ]; then
     *) printf '%s\n' 'Keep this window open while you use the trial.' \
       'The trial may stop when you close it.' \
       'When you are done, press Enter.' ;;
-  esac >&2
+  esac
   IFS= read -r _ || :
   exit 0
 fi
