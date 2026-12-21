@@ -44,15 +44,16 @@ It explains each step in plain words.
 - Port 4000 free on your computer, and internet access.
 - Disk space for the images and for each engine that you choose. The images
   are about 210 MB to download and 560 MB unpacked, and Docker can keep both.
-  Your conversations add to this. We measured these sizes on Linux x64:
+  Your conversations add to this. We measured the size of each engine after
+  one start, on Linux x64:
 
-  | Engine | About | Measured |
-  | --- | --- | --- |
-  | Claude Code | 0.3 GB | Downloaded files only |
-  | Codex | 0.4 GB | Downloaded files only |
-  | Antigravity | 0.5 GB | After one start |
-  | Grok | 1.1 GB | After one start |
-  | Muse | 1.1 GB | After one start |
+  | Engine | About |
+  | --- | --- |
+  | Claude Code | 0.3 GB |
+  | Codex | 0.6 GB |
+  | Antigravity | 0.5 GB |
+  | Grok | 1.1 GB |
+  | Muse | 1.1 GB |
 
 ## Risks
 
