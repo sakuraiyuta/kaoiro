@@ -254,4 +254,7 @@ Not known from these tests:
 - through kaoiro, the operations of the direct tests that we did not repeat,
   such as those of subagents;
 - Grok, Muse and Antigravity selected together; carrying out a restore, a
-  switch or a reset; macOS and arm64.
+  switch or a reset;
+- WSL 2, and signing in or a conversation on macOS with arm64. There we checked
+  only the download, the printed version and the first answer to kaoiro
+  ([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7912445583)).

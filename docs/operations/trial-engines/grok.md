@@ -2,7 +2,7 @@
 title: Grok in the standalone trial
 description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
 status: provisional
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 related: [standalone-trial, grok-acp]
 ---
 
@@ -36,6 +36,37 @@ related: [standalone-trial, grok-acp]
 The contents of a test file outside the shared folder reached the model
 endpoint without a request. Saved sign-ins are outside the folder too and may
 also be exposed; we did not test that.
+
+## Signing in
+
+Setup opens Grok's own sign-in in your terminal.
+
+- Grok may ask `Choose a sign-in method` there. `Sign in with Cursor` is marked at
+  first. To use a Grok account, press the down arrow key and then Enter to choose
+  `Sign in with Grok`. We saw this question on 2026-12-22, without an account,
+  when Grok's status was read first, as setup does.
+- The pages may show the name Cursor. Grok says so itself: `This sign-in goes
+  through Cursor, so some pages may say Cursor.`
+- In the acceptance run a page stayed white after the sign-in. Loading it again
+  continued the sign-in.
+- If you chose the wrong method, answer `n` to `Use this sign-in?` and sign in
+  again.
+
+## Models and cost
+
+The model list comes from Grok. After the sign-in it can also hold Auto and
+models of other companies. Grok's page says that third-party models are not
+included in a plan and are paid from prepaid credit from the first use, and that
+an account that has not switched to The X Subscription keeps its current billing
+([extra usage](https://docs.grok.com/x-subscription/extra-usage), read
+2026-12-22). We did not measure billing. If you are not sure, leave `Default`.
+
+## When you deny a request
+
+Grok ends the turn when you deny a request. The action does not run, and the
+dashboard shows `Ended with an error`
+([issue #1833](https://github.com/sakuraiyuta/kaoiro/issues/1833)). Nothing is
+broken: send the next message to go on.
 
 ## Observations
 
@@ -278,4 +309,11 @@ Not known from these tests:
 - which tools a real model calls and how, Grok with a signed-in account,
   billing, and what a search returns;
 - through kaoiro, the operations of the direct test that we did not repeat;
-- carrying out a session switch or a reset; macOS and arm64.
+- carrying out a session switch or a reset;
+- WSL 2, and signing in or a conversation on macOS with arm64. There we checked
+  only the download, the printed version and the first answer to kaoiro
+  ([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7912445583)).
+
+In an acceptance run on Linux x64 on 2026-12-22, a signed-in account got replies.
+A refused Write left no file, an allowed one created it, and one agent asked
+another and passed on the answer. This run did not cover billing.

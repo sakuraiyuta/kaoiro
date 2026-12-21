@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 related: [deployment]
 ---
 
@@ -135,8 +135,9 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    distribution, for example Ubuntu.
 2. Set up Docker in one of these ways, not both, because the two
    [can conflict](https://docs.docker.com/desktop/features/wsl/):
-   - Docker Engine with the Compose plugin inside the distribution. The trial
-     was checked this way.
+   - Docker Engine with the Compose plugin inside the distribution. The
+     published `trial-v2026.12.18.1`, which offers only Claude Code, was
+     checked this way, without signing in or launching an agent.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. The trial was not checked this way yet.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
@@ -310,6 +311,13 @@ dashboard follows your browser's language.
    (**許可**).
 5. `One` should ask `Two` and then tell you the answer. Put a small file in
    the shared folder if you want them to find something.
+
+- With some engines, denying a request also ends the turn. Send the next message
+  to go on. Grok shows `Ended with an error` then
+  ([Grok](trial-engines/grok.md#when-you-deny-a-request)).
+- A Codex agent may ask in its text, for example whether it may share something
+  with the other agent, instead of sending a request. Answer it to go on
+  ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)).
 
 ## Everyday commands
 
