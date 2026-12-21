@@ -13,19 +13,22 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 # wsl.exe writes UTF-16 for its own texts unless this is set.
 $env:WSL_UTF8 = '1'
 
+$script:changed = $false
 function Stop-Here([string]$text) {
   Write-Host "`n止めました: $text" -ForegroundColor Yellow
-  Write-Host 'ここまでに作った物は、そのまま残しています。さくら に知らせてください。'
+  if ($script:changed) { Write-Host 'ここまでに作った物は、そのまま残しています。' }
+  else { Write-Host '何も変えていません。' }
+  Write-Host 'この画面の文を、担当者に知らせてください。'
   exit 1
 }
 function Confirm-User {
   $me = New-Object System.Security.Principal.WindowsPrincipal(
     [System.Security.Principal.WindowsIdentity]::GetCurrent())
   if ($env:USERNAME -ne $user) {
-    Stop-Here "試験用の利用者 $user ではありません。何も変えていません。"
+    Stop-Here "試験用の利用者 $user ではありません。"
   }
   if ($me.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Stop-Here '管理者として動いています。普通の PowerShell で動かしてください。何も変えていません。'
+    Stop-Here '管理者として動いています。普通の PowerShell で動かしてください。'
   }
 }
 function Confirm-Go {
@@ -33,6 +36,7 @@ function Confirm-Go {
     Write-Host 'やめました。何も変えていません。'
     exit 0
   }
+  $script:changed = $true
 }
 # Run a program without input. Return its exit code and its text.
 function Invoke-Program([string]$file, [string]$arguments, [int]$seconds = 60) {
@@ -75,6 +79,7 @@ if ($Remove) {
   1. Docker Desktop を、公式の取り除きの命令で消す
   2. $distro を、中の file ごと消す
   3. $work と $config と $env:USERPROFILE\kaoiro-trial を消す
+時間の目安: 5 分ほど
 残る物: Docker の公式の一覧にある、$user のフォルダの中の設定。利用者を消すと、一緒に消えます。
 先に、試験の file を最後まで動かして、お試し版を消しておいてください。
 "@
@@ -110,7 +115,8 @@ Docker Desktop の試験の用意をします ($user の中だけ。普段の利
   4. この利用者だけに入れる (管理者の許可は要りません)
 しないこと: 再起動、利用条件の同意、Docker へのサインイン。
 残る物: 上の 4 つと、$work
-消し方: この file に -Remove を付けて動かす
+時間の目安: 20 分ほど (取得の速さで変わります)
+途中でやめても、この file に -Remove を付けて動かせば、元に戻せます。
 "@
 $found = @()
 $distros = @(Get-Distros)
@@ -128,7 +134,7 @@ $disk = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
 Write-Host "`n空き: memory $memory GB、C: $disk GB"
 if ($memory -lt 10) { $found += '10 GB より少ない空きの memory' }
 if ($disk -lt 40) { $found += '40 GB より少ない C: の空き' }
-if ($found.Count) { Stop-Here "次の物があります。何も変えていません。`n  $($found -join "`n  ")" }
+if ($found.Count) { Stop-Here "次の物があります。`n  $($found -join "`n  ")" }
 Confirm-Go
 
 [void][System.IO.Directory]::CreateDirectory($work)
@@ -187,7 +193,7 @@ foreach ($name in $files.Keys) {
     [Convert]::FromBase64String($files[$name]))
 }
 [System.IO.File]::WriteAllText($config, "[wsl2]`nmemory=8GB`n", $utf8)
-Write-Host "`n[2] $distro を入れています。管理者の許可や再起動を求められたら、断って、さくら に知らせてください。"
+Write-Host "`n[2] $distro を入れています。管理者の許可や再起動を求められたら、断って、担当者に知らせてください。"
 & wsl.exe --install $distro --no-launch
 if ($LASTEXITCODE -ne 0) { Stop-Here "$distro を入れられませんでした (exit $LASTEXITCODE)。" }
 $result = Invoke-Program 'wsl.exe' "-d $distro -u root --cd `"$work`" -e sh ./m6.sh user" 120
@@ -218,6 +224,6 @@ Write-Host @"
   3. サインインは「Skip」などで飛ばす
   4. Settings の General で「Send usage statistics」を切り、「Use the WSL 2 based engine」が入っているのを確かめる
   5. Settings の Resources、WSL integration で、$distro だけが対象なのを確かめる。
-     ほかの名前が出ていたら、進まずに さくら に知らせてください
+     ほかの名前が出ていたら、進まずに、担当者に知らせてください
   6. 左下が「Engine running」になったら、試験の file を動かす
 "@

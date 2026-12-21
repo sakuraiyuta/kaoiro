@@ -12,19 +12,22 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 # wsl.exe writes UTF-16 for its own texts unless this is set.
 $env:WSL_UTF8 = '1'
 
+$script:changed = $false
 function Stop-Here([string]$text) {
   Write-Host "`n止めました: $text" -ForegroundColor Yellow
-  Write-Host 'ここまでに作った物は、そのまま残しています。さくら に知らせてください。'
+  if ($script:changed) { Write-Host 'ここまでに作った物は、そのまま残しています。' }
+  else { Write-Host '何も変えていません。' }
+  Write-Host 'この画面の文を、担当者に知らせてください。'
   exit 1
 }
 function Confirm-User {
   $me = New-Object System.Security.Principal.WindowsPrincipal(
     [System.Security.Principal.WindowsIdentity]::GetCurrent())
   if ($env:USERNAME -ne $user) {
-    Stop-Here "試験用の利用者 $user ではありません。何も変えていません。"
+    Stop-Here "試験用の利用者 $user ではありません。"
   }
   if ($me.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Stop-Here '管理者として動いています。普通の PowerShell で動かしてください。何も変えていません。'
+    Stop-Here '管理者として動いています。普通の PowerShell で動かしてください。'
   }
 }
 function Confirm-Go {
@@ -32,6 +35,7 @@ function Confirm-Go {
     Write-Host 'やめました。何も変えていません。'
     exit 0
   }
+  $script:changed = $true
 }
 # Run a program without input. Return its exit code and its text.
 function Invoke-Program([string]$file, [string]$arguments, [int]$seconds = 60) {
@@ -176,7 +180,7 @@ function Test-Start([string]$label) {
 # Docker Desktop, and nobody is there to answer.
 $user = $env:USERNAME
 function Confirm-User { Write-Host 'rehearsal: any user' }
-function Confirm-Go { Write-Host 'rehearsal: y' }
+function Confirm-Go { Write-Host 'rehearsal: y'; $script:changed = $true }
 function Ask([string]$text) {
   Start-Sleep -Seconds 20
   Add-Result "rehearsal, not asked: $text"
@@ -204,7 +208,7 @@ if ($engine.Code -ne 0) {
   Stop-Here "$distro から Docker を使えません。Docker Desktop が動いていて、WSL integration で $distro が入っているかを見てください。`n$($engine.Text)"
 }
 Write-Host @"
-Docker Desktop でお試し版を動かす試験です ($user の中だけ)。30 分ほどかかります。
+Docker Desktop でお試し版を動かす試験です ($user の中だけ)。
 すること
   - お試し版の file を $trial に置き、始めて、止めて、最後に消す
   - 途中で、Docker Desktop の設定を 2 回変えてもらう (手順は画面に出ます。最後に元へ戻します)
@@ -212,6 +216,8 @@ Docker Desktop でお試し版を動かす試験です ($user の中だけ)。30
 しないこと: AI の会社へのサインイン (作り物の鍵を使うので、エージェントは返事をしません)
 残る物: 結果の file だけ
   $result
+時間の目安: 30〜40 分
+途中でやめても、m6-setup.ps1 に -Remove を付けて動かせば、元に戻せます。
 "@
 Confirm-Go
 [void][System.IO.Directory]::CreateDirectory($work)
@@ -933,7 +939,7 @@ Add-Run 'この利用者の WSL を止める' (Invoke-Program 'wsl.exe' '--shutd
 [System.IO.Directory]::Delete($home2, $true)
 Write-Host @"
 
-試験は終わりです。結果は次の file にあります。さくら が読みます。
+試験は終わりです。結果は次の file にあります。終わったことを、担当者に知らせてください。
   $result
 次は、m6-setup.ps1 に -Remove を付けて動かし、入れた物を取り除いてください。
 "@
