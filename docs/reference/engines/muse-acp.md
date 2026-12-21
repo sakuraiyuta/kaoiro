@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Muse ACP engine
@@ -175,6 +175,29 @@ and if no `tools/list` has arrived by the end of the first turn it
 publishes a system log line saying the agent is running without the
 kaoiro tools and explaining the trust opt-in. Other MCP failures can also
 cause this warning.
+
+## Inter-agent messages
+
+The wrapper injects each incoming message as its own turn, in arrival order
+with operator instructions and work and reset notices. Muse takes no input in
+the middle of a turn, so a message that arrives during a turn is the next
+turn's input.
+
+A reply to a waiting call is normally returned in that call's result when it
+arrives, not at the end of the turn. When that does not apply, the wait can run
+to its `timeout_ms` as it did before. The wrapper classifies a message on
+arrival only when a `send_to_agent` wait for its conversation is registered,
+the wrapper has confirmed that the server accepted the send that registered it,
+no done acknowledgement of that conversation is pending, and no earlier message
+of that conversation is still waiting to be classified. Until the acceptance is
+confirmed the wrapper does not classify early; a valid reply that arrives before
+the confirmation is not covered. Every other message keeps its place and its
+classification time.
+
+A reply that a wait consumed is acknowledged at once and is not queued again, as
+for Grok Build and OpenCode. If the caller is gone before the answer is written,
+the reply does not reach the model
+([issue #1838](https://github.com/sakuraiyuta/kaoiro/issues/1838)).
 
 ## Personality prompt
 
