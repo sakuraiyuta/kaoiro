@@ -251,25 +251,26 @@ a2FvaXJvLXRyaWFsIGNvbXBvc2UueWFtbCBrYW9pcm8tdHJpYWwtd2luZG93cy5jbWQgOzsKICBzaGlt
 bGlzaGVkIHJ1bm5lciBpbWFnZSBoYXMgbm8gImVuZ2luZXMiIHN0ZXAgeWV0LiBTa2lwIG9ubHkgdGhhdC4KICAgIGNhdCA+IC91
 c3IvbG9jYWwvYmluL2RvY2tlciA8PCdTSElNJwojIS9iaW4vc2gKZm9yIGxhc3Q7IGRvIDo7IGRvbmUKWyAiJGxhc3QiICE9IGVu
 Z2luZXMgXSB8fCBleGl0IDAKZXhlYyAvdXNyL2Jpbi9kb2NrZXIgIiRAIgpTSElNCiAgICBjaG1vZCA3NTUgL3Vzci9sb2NhbC9i
-aW4vZG9ja2VyIDs7CiAgZW5naW5lKQogICAgZG9ja2VyIGNvbnRleHQgaW5zcGVjdCAtLWZvcm1hdCAne3suTmFtZX19IHt7LkVu
-ZHBvaW50cy5kb2NrZXIuSG9zdH19JwogICAgZG9ja2VyIHZlcnNpb24gLS1mb3JtYXQgJ2VuZ2luZSB7ey5TZXJ2ZXIuVmVyc2lv
-bn19IGNsaWVudCB7ey5DbGllbnQuVmVyc2lvbn19JwogICAgZG9ja2VyIGluZm8gLS1mb3JtYXQgJ3N0b3JlIHt7LkRyaXZlcn19
-LCB7ey5PcGVyYXRpbmdTeXN0ZW19fScKICAgIGRvY2tlciBjb21wb3NlIHZlcnNpb24KICAgIGxzIC1sTCAvdXNyL2Jpbi9kb2Nr
-ZXIgL3Zhci9ydW4vZG9ja2VyLnNvY2sgOzsKICB3YXRjaCkKICAgICMgRG9lcyBhIHByb2dyYW0gaW4gYSBjb250YWluZXIgbm90
-aWNlIGEgZmlsZSB0aGF0IFdpbmRvd3Mgd3JpdGVzPwogICAgZG9ja2VyIHJ1biAtLXJtIC12ICIkMzovdyIgLS1lbnRyeXBvaW50
-IG5vZGUgIiQoaW1hZ2UgIiQyIikiIC1lICcKICAgICAgY29uc3QgZnMgPSByZXF1aXJlKCJmcyIpLCBzdGFydCA9IERhdGUubm93
-KCk7CiAgICAgIGZzLndyaXRlRmlsZVN5bmMoIi93L3JlYWR5IiwgIiIpOwogICAgICBjb25zdCBlbmQgPSB0ZXh0ID0+IHsgY29u
-c29sZS5sb2codGV4dCArIChmcy5leGlzdHNTeW5jKCIvdy93aW5kb3dzIikgPwogICAgICAgICIsIHRoZSBmaWxlIGlzIHRoZXJl
-IiA6ICIsIG5vIGZpbGUiKSk7IHByb2Nlc3MuZXhpdCgwKTsgfTsKICAgICAgZnMud2F0Y2goIi93IiwgKGtpbmQsIG5hbWUpID0+
-IHsgaWYgKG5hbWUgPT09ICJ3aW5kb3dzIikKICAgICAgICBlbmQoIm5vdGljZWQgYWZ0ZXIgIiArIChEYXRlLm5vdygpIC0gc3Rh
-cnQpICsgIiBtcyIpOyB9KTsKICAgICAgc2V0VGltZW91dCgoKSA9PiBlbmQoIm5vdCBub3RpY2VkIGluIDIwIHMiKSwgMjAwMDAp
-OycgOzsKICBvd25lcikKICAgIGRvY2tlciBydW4gLS1ybSAtdSAxMDAwOjEwMDAgLXYgIiQzOi93IiAtLWVudHJ5cG9pbnQgc2gg
-IiQoaW1hZ2UgIiQyIikiIFwKICAgICAgLWMgJ2VjaG8gZnJvbS1jb250YWluZXIgPiAvdy9jb250YWluZXInCiAgICBzdGF0IC1j
-ICcldTolZyAlYSAlbicgIiQzL2NvbnRhaW5lciIKICAgIHJtICIkMy9jb250YWluZXIiIDs7CiAgbGVmdCkKICAgIGRvY2tlciBw
-cyAtYSAtLWZvcm1hdCAnY29udGFpbmVyIHt7Lk5hbWVzfX0nCiAgICBkb2NrZXIgdm9sdW1lIGxzIC0tZm9ybWF0ICd2b2x1bWUg
-e3suTmFtZX19JwogICAgZG9ja2VyIG5ldHdvcmsgbHMgLS1mb3JtYXQgJ25ldHdvcmsge3suTmFtZX19JyB8IGdyZXAga2FvaXJv
-IHx8IDoKICAgIGRvY2tlciBpbWFnZSBscyAtYSAtLWZvcm1hdCAnaW1hZ2Uge3suUmVwb3NpdG9yeX19JyB8IGdyZXAga2FvaXJv
-IHx8IDoKICAgIGxzIC1BIH4vLmthb2lyby10cmlhbAogICAgZWNobyAnZW5kIG9mIHRoZSBsaXN0JyA7Owplc2FjCg==
+aW4vZG9ja2VyIDs7CiAgdW5zaGltKSBybSAtZiAvdXNyL2xvY2FsL2Jpbi9kb2NrZXI7IGxzIC1sIC91c3IvbG9jYWwvYmluIDs7
+CiAgZW5naW5lKQogICAgZG9ja2VyIGNvbnRleHQgaW5zcGVjdCAtLWZvcm1hdCAne3suTmFtZX19IHt7LkVuZHBvaW50cy5kb2Nr
+ZXIuSG9zdH19JwogICAgZG9ja2VyIHZlcnNpb24gLS1mb3JtYXQgJ2VuZ2luZSB7ey5TZXJ2ZXIuVmVyc2lvbn19IGNsaWVudCB7
+ey5DbGllbnQuVmVyc2lvbn19JwogICAgZG9ja2VyIGluZm8gLS1mb3JtYXQgJ3N0b3JlIHt7LkRyaXZlcn19LCB7ey5PcGVyYXRp
+bmdTeXN0ZW19fScKICAgIGRvY2tlciBjb21wb3NlIHZlcnNpb24KICAgIGxzIC1sTCAvdXNyL2Jpbi9kb2NrZXIgL3Zhci9ydW4v
+ZG9ja2VyLnNvY2sgOzsKICB3YXRjaCkKICAgICMgRG9lcyBhIHByb2dyYW0gaW4gYSBjb250YWluZXIgbm90aWNlIGEgZmlsZSB0
+aGF0IFdpbmRvd3Mgd3JpdGVzPwogICAgZG9ja2VyIHJ1biAtLXJtIC12ICIkMzovdyIgLS1lbnRyeXBvaW50IG5vZGUgIiQoaW1h
+Z2UgIiQyIikiIC1lICcKICAgICAgY29uc3QgZnMgPSByZXF1aXJlKCJmcyIpLCBzdGFydCA9IERhdGUubm93KCk7CiAgICAgIGZz
+LndyaXRlRmlsZVN5bmMoIi93L3JlYWR5IiwgIiIpOwogICAgICBjb25zdCBlbmQgPSB0ZXh0ID0+IHsgY29uc29sZS5sb2codGV4
+dCArIChmcy5leGlzdHNTeW5jKCIvdy93aW5kb3dzIikgPwogICAgICAgICIsIHRoZSBmaWxlIGlzIHRoZXJlIiA6ICIsIG5vIGZp
+bGUiKSk7IHByb2Nlc3MuZXhpdCgwKTsgfTsKICAgICAgZnMud2F0Y2goIi93IiwgKGtpbmQsIG5hbWUpID0+IHsgaWYgKG5hbWUg
+PT09ICJ3aW5kb3dzIikKICAgICAgICBlbmQoIm5vdGljZWQgYWZ0ZXIgIiArIChEYXRlLm5vdygpIC0gc3RhcnQpICsgIiBtcyIp
+OyB9KTsKICAgICAgc2V0VGltZW91dCgoKSA9PiBlbmQoIm5vdCBub3RpY2VkIGluIDIwIHMiKSwgMjAwMDApOycgOzsKICBvd25l
+cikKICAgIGRvY2tlciBydW4gLS1ybSAtdSAxMDAwOjEwMDAgLXYgIiQzOi93IiAtLWVudHJ5cG9pbnQgc2ggIiQoaW1hZ2UgIiQy
+IikiIFwKICAgICAgLWMgJ2VjaG8gZnJvbS1jb250YWluZXIgPiAvdy9jb250YWluZXInCiAgICBzdGF0IC1jICcldTolZyAlYSAl
+bicgIiQzL2NvbnRhaW5lciIKICAgIHJtICIkMy9jb250YWluZXIiIDs7CiAgbGVmdCkKICAgIGRvY2tlciBwcyAtYSAtLWZvcm1h
+dCAnY29udGFpbmVyIHt7Lk5hbWVzfX0nCiAgICBkb2NrZXIgdm9sdW1lIGxzIC0tZm9ybWF0ICd2b2x1bWUge3suTmFtZX19Jwog
+ICAgZG9ja2VyIG5ldHdvcmsgbHMgLS1mb3JtYXQgJ25ldHdvcmsge3suTmFtZX19JyB8IGdyZXAga2FvaXJvIHx8IDoKICAgIGRv
+Y2tlciBpbWFnZSBscyAtYSAtLWZvcm1hdCAnaW1hZ2Uge3suUmVwb3NpdG9yeX19JyB8IGdyZXAga2FvaXJvIHx8IDoKICAgIGxz
+IC1BIH4vLmthb2lyby10cmlhbAogICAgZWNobyAnZW5kIG9mIHRoZSBsaXN0JyA7Owplc2FjCg==
 '@
   'drive.py' = @'
 IiIiUnVuIHRoZSBsYXVuY2hlciBvbiBhIHRlcm1pbmFsIGFuZCBhbnN3ZXIgaXRzIHF1ZXN0aW9ucy4KCnVzYWdlOiBkcml2ZS5w
@@ -866,10 +867,11 @@ Step '2. setup と起動'
 Write-Host '  しばらく待つと、ブラウザーが開きます。閉じずに見ていてください。'
 [void](Invoke-Launcher '最後まで' '~/kaoiro-workspace' '-' 'setup')
 Show-Health '起動の後'
-Ask 'ブラウザーにダッシュボードが出て、右上に connected とありますか'
 
 Step '3. 開いているアドレス'
 Show-Listen
+Show-Health 'アドレスを読んだ直後'
+Ask 'ブラウザーにダッシュボードが出て、右上に connected とありますか'
 
 Step '4. 共有フォルダ'
 $home1 = "\\wsl.localhost\$distro\home\tester\m6-share"
@@ -897,6 +899,8 @@ $late = "\\wsl.localhost\$distro\home\tester\kaoiro-workspace\after-close"
 Add-Result "その file が WSL の側から見える: $([System.IO.File]::Exists($late))"
 Ask 'ダッシュボードは、まだ右上が connected のままですか'
 
+# From here to step 9 the launcher must meet the docker command as a user has it.
+[void](Invoke-Part 'unshim' 60 '-u root')
 Step '10. Docker Desktop を止めたとき'
 Wait-You 'タスクバーの Docker の印から「Quit Docker Desktop」を選び、終わるまで待ってください。'
 Test-Start 'Docker Desktop が止まっているとき'
@@ -906,6 +910,7 @@ Wait-Docker
 Step '7. 統合を切ったとき'
 Wait-You "Settings の Resources、WSL integration で、$distro を切り、「Apply」を押してください。既定の distribution も使う、という印があれば、それも外してください。"
 Test-Start '統合が無いとき'
+Add-Run 'そのときの docker' (Invoke-Program 'wsl.exe' "-d $distro -e docker version" 30)
 Wait-You '切った物を元に戻し、「Apply」を押してください。'
 Wait-Docker
 
@@ -923,11 +928,13 @@ Wait-You 'タスクバーの Docker の印から「Quit Docker Desktop」を選�
 Add-Run 'この利用者の WSL を止める' (Invoke-Program 'wsl.exe' '--shutdown' 120)
 Wait-You 'Docker Desktop をもう一度開き、「Engine running」になるまで待ってください。'
 Wait-Docker
+if ((Invoke-Part 'shim' 60 '-u root').Code -ne 0) { Stop-Here '中継を置けません。' }
 [void](Invoke-Part 'engine')
 Add-Run 'network の形' (Invoke-Program 'wsl.exe' "-d $distro -e wslinfo --networking-mode")
 [void](Invoke-Launcher 'mirrored で起動' 'none' '-' '')
 Show-Health 'mirrored'
 Show-Listen
+Show-Health 'アドレスを読んだ直後'
 Ask 'ブラウザーにダッシュボードが出て、右上に connected とありますか'
 
 Step '11. 消す'
