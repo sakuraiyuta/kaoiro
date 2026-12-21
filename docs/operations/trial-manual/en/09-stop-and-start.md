@@ -58,7 +58,8 @@ then run this command.
 ### Bring back your agents
 
 When you start the trial again after a stop, the dashboard shows no agents. They
-are not gone. They are under "Offline" at the bottom of the screen.
+are not gone. They are under "Offline" at the bottom of the screen. For this part
+you work in the **browser**, not in the terminal.
 
 1. Choose **Restore previous state** at the bottom of the screen.
 2. Go on when you are asked whether to restore the offline agents. After a
