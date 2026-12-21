@@ -256,11 +256,15 @@ The questions come in this order.
    `~/name-of-the-folder`. If it is not empty, you are asked again whether to
    use it.
 2. The trial downloads what it needs. This can take a while.
-3. The trial explains itself in a few parts. Read each one and choose `y` if
-   you agree. If you choose `n`, the setup stops and no agent can start.
-4. Choose the engines. If you choose Codex, an explanation of Codex follows.
-   Read it and choose `y` if you agree. Then the engines you chose are
-   downloaded.
+3. After a short explanation of the trial, you are asked twice whether you
+   accept something. The first time it is that agents share access to the shared
+   folder and the sign-ins, the second time that agents can use your network.
+   Read each one and choose `y` if you agree. If you choose `n`, the setup stops
+   and no agent can start. The address after "Details:" is a page for people who
+   want to know more.
+4. Choose the engines. If you choose Codex, the terms for using it follow. Read
+   them and choose `y` if you agree. If you choose `n`, Codex is not selected.
+   Then the engines you chose are downloaded.
 5. Sign in to each engine you chose. Press Enter when you are asked whether to
    open the sign-in. When you have signed in and are asked whether to use it,
    press Enter again.
@@ -396,8 +400,8 @@ Run the trial on a computer that you use yourself and trust.
 
 - Agents can connect to the internet, to devices on the same network and to
   other services that run on this computer.
-- An agent may send information it has read to an outside service when it
-  judges that its work needs this. kaoiro does not encourage it to. Keep
+- An agent may send information it can read to an outside service when it
+  judges that its work needs this. kaoiro does not encourage sending it. Keep
   information that must not leave your computer out of the shared folder.
 - Only this computer can open the dashboard.
 
@@ -406,8 +410,13 @@ Run the trial on a computer that you use yourself and trust.
 - The engine decides whether to ask before it acts. Some actions go ahead
   without asking.
 - Codex has its own way of limiting where commands can act, called a sandbox.
-  In the trial, Codex runs without it. The guide explains this under
-  [Codex](standalone-trial.md#codex).
+  In the trial, Codex runs without it. Its commands can change or delete files
+  in the shared folder and inside the trial. Use a new, empty folder and leave
+  important files out of it.
+- There is a page with more detail for each engine:
+  [Codex](trial-engines/codex.md), and [Grok](trial-engines/grok.md),
+  [Muse](trial-engines/muse.md) and [Antigravity](trial-engines/antigravity.md),
+  which are not yet available.
 
 ### Costs
 
@@ -417,7 +426,7 @@ Run the trial on a computer that you use yourself and trust.
   used instead of your sign-in. A new, empty folder has no such settings.
 
 For more, read [Risks in the guide](standalone-trial.md#risks) and
-[SECURITY.md](../../SECURITY.md).
+[SECURITY.md](../../SECURITY.md#trying-kaoiro-on-your-own-machine).
 
 ## 8. If something goes wrong
 
