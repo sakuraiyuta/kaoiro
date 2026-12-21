@@ -745,6 +745,10 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
   end
 
   test "a viewer reads rooms for the agents it sees and manages nothing", ctx do
+    # Another test can leave disconnected agents in the application's own
+    # AgentStates, and the viewer's whole membership map would show them
+    # (issue 1846). Clear them before this test adds its own.
+    for {agent_id, _envelope} <- AgentStates.snapshot(), do: AgentStates.delete(agent_id)
     _sa = peer(ctx.a)
     offline = ctx.c <> "-offline"
     AgentDirectory.record(offline, "default", "Offline")
@@ -759,10 +763,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     assert %{"memberships" => %{^offline => "lobby"}} = List.last(operator_views)
     last = List.last(viewer_views)
-    # Only the agents this test made are compared: the application's own store
-    # can hold agents another test left behind (issue 1846).
-    assert last["memberships"][ctx.a] == blue
-    refute Map.has_key?(last["memberships"], offline)
+    assert last["memberships"] == %{ctx.a => blue}
     assert %{"id" => blue, "name" => "Blue"} in last["rooms"]
 
     for event <- @management do
