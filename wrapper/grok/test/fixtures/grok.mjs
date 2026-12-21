@@ -71,32 +71,36 @@ if (process.env.KAOIRO_TEST_GROK_IGNORE_TERM === "1") {
   });
 }
 // Like Grok 1.0.52: four models, the fourth without the xhigh effort, and a
-// selection that lives in the session rather than in the process.
+// selection that lives in the session rather than in the process. The last two
+// are like Grok 2.0.21: no effort levels, and one is its Auto router.
 const LEVELS = ["xhigh", "high", "medium", "low"];
 const MODELS = [
   { id: "grok-4.7", name: "Grok 4.7", levels: LEVELS, window: 200_000 },
   { id: "grok-4.7-build-fast", name: "Grok 4.7 Fast", levels: LEVELS, window: 200_000 },
   { id: "grok-4.6", name: "Grok 4.6", levels: LEVELS, window: 150_000 },
   { id: "grok-4.5", name: "Grok 4.5", levels: LEVELS.slice(1), window: 100_000 },
+  { id: "composer-2.5", name: "Composer 2.5", levels: [], window: 100_000 },
+  { id: "default", name: "Auto", levels: [] },
 ];
-let model = "grok-4.7";
+let model = process.env.KAOIRO_TEST_GROK_MODEL ?? "grok-4.7";
 let effort = process.env.KAOIRO_TEST_GROK_EFFORT ?? "high";
 const noConfig = process.env.KAOIRO_TEST_GROK_CONFIG === "none";
+const levels = () => MODELS.find((m) => m.id === model).levels;
 const modelState = () => ({
   currentModelId: model,
   availableModels: MODELS.map((m) => ({
     modelId: m.id, name: m.name,
-    _meta: { totalContextTokens: m.window, contextWindows: [m.window, m.window],
-      supportsReasoningEffort: true,
-      reasoningEfforts: m.levels.map((value) => ({ id: value, value, label: value, default: value === "high" })) },
+    _meta: { ...(m.window ? { totalContextTokens: m.window, contextWindows: [m.window, m.window] } : {}),
+      ...(m.levels.length ? { supportsReasoningEffort: true,
+        reasoningEfforts: m.levels.map((value) => ({ id: value, value, label: value, default: value === "high" })) } : {}) },
   })),
 });
 const configOptions = () => [
   { id: "model", name: "Model", category: "model", type: "select", currentValue: model,
     options: MODELS.map((m) => ({ value: m.id, name: m.name })) },
-  { id: "reasoning_effort", name: "Reasoning Effort", category: "thought_level", type: "select",
-    currentValue: effort,
-    options: MODELS.find((m) => m.id === model).levels.map((value) => ({ value, name: value })) },
+  // Left out, not empty, while the model has no levels.
+  ...(levels().length ? [{ id: "reasoning_effort", name: "Reasoning Effort", category: "thought_level", type: "select",
+    currentValue: effort, options: levels().map((value) => ({ value, name: value })) }] : []),
 ];
 const persist = () => {
   if (process.env.KAOIRO_TEST_GROK_SESSION_FILE)
@@ -436,7 +440,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         const announce = () => {
           update({ sessionUpdate: "config_option_update", configOptions: configOptions() });
           notification("_x.ai/session_notification", { sessionId: sid, update: {
-            sessionUpdate: "model_changed", model_id: model, reasoning_effort: effort } });
+            sessionUpdate: "model_changed", model_id: model, ...(levels().length ? { reasoning_effort: effort } : {}) } });
         };
         // Real Grok answers first; this knob puts the notifications ahead.
         if (process.env.KAOIRO_TEST_GROK_NOTIFY_FIRST === "1") announce();

@@ -255,7 +255,7 @@ export class GrokHost implements EngineAdapter {
   #publishedState: string | undefined;
   // Model and effort as Grok holds them, read from its configOptions.
   #catalog: GrokModel[] = [];
-  #selection: { model: string; effort: string } | undefined;
+  #selection: { model: string; effort: string | undefined } | undefined;
   #switchable = false;
   #modelSource: ModelSource = "default";
   #effortSource: ModelSource = "default";
@@ -299,8 +299,10 @@ export class GrokHost implements EngineAdapter {
     // The start selection is pending from the first status on, so no status
     // can publish the session's previous model as if it were the choice.
     // The source order is Codex's: a relayed source wins, else `config`.
+    // `default` is no request, except when a snapshot relays it as an
+    // operator's pick: that is Grok's Auto, which has this id.
     const { model, model_source, effort, effort_source } = options.config;
-    if (model !== undefined && model !== "default")
+    if (model !== undefined && (model !== "default" || model_source === "config"))
       this.#pending.model = { value: model, source: model_source ?? "config", operator: false };
     if (effort !== undefined)
       this.#pending.effort = { value: effort, source: effort_source ?? "config", operator: false };
@@ -348,7 +350,7 @@ export class GrokHost implements EngineAdapter {
       ...(this.#permissions.gate ? { permission_gate: this.#permissions.gate } : {}),
       session_capabilities: {
         supports_model_switch: this.#switchable,
-        supports_effort_switch: this.#switchable,
+        supports_effort_switch: this.#switchable && this.#selection?.effort !== undefined,
         supports_permission_switch: switching,
         supports_permission_mode_switch: false,
         supports_attachments: true,
@@ -392,8 +394,8 @@ export class GrokHost implements EngineAdapter {
     const selection = this.#switchable ? this.#selection : undefined;
     const { model: heldModel, effort: heldEffort } = this.#held;
     const resolved: ResolvedSnapshotExt = {
-      ...(selection ? { model: selection.model, model_source: this.#modelSource,
-        effort: selection.effort, effort_source: this.#effortSource } : {}),
+      ...(selection ? { model: selection.model, model_source: this.#modelSource } : {}),
+      ...(selection?.effort === undefined ? {} : { effort: selection.effort, effort_source: this.#effortSource }),
       ...(heldModel ? { model: heldModel.value, model_source: heldModel.source } : {}),
       ...(heldEffort ? { effort: heldEffort.value, effort_source: heldEffort.source } : {}),
       ...(effective ?? {}),
@@ -412,7 +414,7 @@ export class GrokHost implements EngineAdapter {
     const shown: Record<string, unknown> = { ...fields };
     delete shown.effort;
     delete shown.effort_source;
-    return (selection ? { ...shown, effort: selection.effort, effort_source: "default" } : shown) as T;
+    return (selection?.effort === undefined ? shown : { ...shown, effort: selection.effort, effort_source: "default" }) as T;
   }
   // A field an operator switched on purpose is not drift; neither is a
   // permission after an operator control, nor a value not read yet.
@@ -422,6 +424,8 @@ export class GrokHost implements EngineAdapter {
         return !this.#permissions.latest && entry.now !== undefined;
       const axis = entry.field.startsWith("effort") ? "effort" : entry.field.startsWith("model") ? "model" : undefined;
       if (!axis) return true;
+      // The effort came with the model the operator picked.
+      if (axis === "effort" && entry.prev === undefined && this.#operatorSwitched.has("model")) return false;
       if (this.#operatorSwitched.has(axis) || this.#pending[axis] || this.#inflight[axis]) return false;
       return entry.now !== undefined;
     });
@@ -1443,8 +1447,9 @@ export class GrokHost implements EngineAdapter {
     if (!this.#switchable || !this.#selection) throw new Error(`grok ${kind} switching is unsupported`);
     return this.#selection;
   }
-  #rejectSwitch(kind: "model" | "effort", requested: string, rolledBackTo: string) {
-    this.#switchErrorOnce = { kind, requested, reason: "control_rejected", rolled_back_to: rolledBackTo };
+  #rejectSwitch(kind: "model" | "effort", requested: string, rolledBackTo: string | undefined) {
+    this.#switchErrorOnce = { kind, requested, reason: "control_rejected",
+      ...(rolledBackTo === undefined ? {} : { rolled_back_to: rolledBackTo }) };
     this.#state(this.state);
   }
   // Takes what Grok reports for a generation as the truth: the catalog from
@@ -1493,15 +1498,17 @@ export class GrokHost implements EngineAdapter {
   // An axis this host did not just set: a held axis is released once Grok
   // holds the requested value; otherwise a value that changed since Grok last
   // returned it no longer has the source recorded for the old one.
-  #reconcile(axis: Axis, before: string | undefined, after: string, when: string) {
+  // A model without effort levels has no effort after it; that is no surprise.
+  #reconcile(axis: Axis, before: string | undefined, after: string | undefined, when: string) {
     const held = this.#held[axis];
-    if (held?.value === after) {
+    if (held && held.value === after) {
       this.#release(axis);
       this.#setSource(axis, held.source);
       return;
     }
     if (before !== undefined && before !== after && !this.#pending[axis] && !held) {
-      writeRedactedStderr(`[kaoiro] grok holds a different ${axis} ${when} than it returned before\n`);
+      if (after !== undefined)
+        writeRedactedStderr(`[kaoiro] grok holds a different ${axis} ${when} than it returned before\n`);
       this.#setSource(axis, "default");
     }
   }
@@ -1539,7 +1546,7 @@ export class GrokHost implements EngineAdapter {
     this.#pending = {};
   }
   // A different model withdraws the context reading until a turn finishes on it.
-  #setSelection(next: { model: string; effort: string } | undefined) {
+  #setSelection(next: { model: string; effort: string | undefined } | undefined) {
     if (this.#selection && this.#selection.model !== next?.model) this.#contextGeneration += 1;
     this.#selection = next;
   }
@@ -1575,8 +1582,18 @@ export class GrokHost implements EngineAdapter {
     }
     if (claimed.model) this.#confirmAxis("model", claimed.model);
     const now = this.#selection!;
+    if (now.effort === undefined) {
+      // The model has no effort levels, so there is nothing to send. A start
+      // effort is held; an operator's gives way to the model picked with it.
+      if (claimed.effort && !claimed.effort.operator) {
+        this.#switchErrorOnce ??= { kind: "effort", requested: claimed.effort.value, reason: "control_rejected" };
+        this.#holdAxis("effort", claimed.effort);
+      }
+      return;
+    }
     const entry = this.#catalog.find((candidate) => candidate.value === now.model);
-    let effort = claimed.effort?.value ?? held.effort;
+    // Coming from a model without levels, Grok's own effort stands.
+    let effort = claimed.effort?.value ?? held.effort ?? now.effort;
     let reset = false;
     if (entry && entry.effort_levels.length > 0 && !entry.effort_levels.includes(effort) && entry.default_effort) {
       effort = entry.default_effort;

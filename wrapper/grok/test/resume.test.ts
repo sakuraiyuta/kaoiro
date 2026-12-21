@@ -380,6 +380,60 @@ describe("restore hold", () => {
   });
 });
 
+// Issue 1834. Auto is the model Grok lists as `default`.
+describe("a model without effort levels", () => {
+  const snapshot = (model: string): ResolvedSnapshotExt =>
+    ({ model, model_source: "config", sandbox: "workspace-write", network_access: true });
+  async function resumed(model: string) {
+    const root = mkdtempSync(join(homedir(), ".kaoiro-grok-1834-"));
+    scratch.push(root);
+    writeFileSync(join(root, "session.json"), JSON.stringify({ model, effort: "high" }));
+    return launch({ root, config: { model, model_source: "config" },
+      options: { resumeSessionId: "fixture-session", resumeSnapshot: snapshot(model) } });
+  }
+
+  it("applies a launch pick, whatever model Grok starts on", async () => {
+    for (const first of ["grok-4.7", "default"]) {
+      const t = await launch({ config: { model: "composer-2.5", model_source: "launch" }, env: { KAOIRO_TEST_GROK_MODEL: first } });
+      await vi.waitFor(() => expect(t.ext().model).toBe("composer-2.5"));
+      expect(t.requests()).toEqual([["model", "composer-2.5"]]);
+      expect(t.ext()).toMatchObject({ model_source: "launch", effective: { model: "composer-2.5", model_source: "launch" } });
+      expect(t.states().some((ext) => ext.switch_error)).toBe(false);
+    }
+  });
+
+  it("holds a start effort it cannot take, reports it once and sends nothing", async () => {
+    const t = await launch({ config: { effort: "low", effort_source: "config" }, env: { KAOIRO_TEST_GROK_MODEL: "composer-2.5" } });
+    await vi.waitFor(() => expect(t.states().some((ext) => ext.switch_error)).toBe(true));
+    await t.host.send("hello");
+    expect(t.states().map((ext) => ext.switch_error).filter(Boolean))
+      .toEqual([{ kind: "effort", requested: "low", reason: "control_rejected" }]);
+    expect(t.requests()).toEqual([]);
+    expect(t.ext()).toMatchObject({ model: "composer-2.5", effective: { effort: "low", effort_source: "config" } });
+    expect(t.ext()).not.toHaveProperty("effort");
+    expect(t.host.statusSnapshot()).not.toHaveProperty("effort");
+  });
+
+  it.each(["composer-2.5", "default"])("resumes on %s with its source and no drift, also after a pick with levels", async (model) => {
+    const t = await resumed(model);
+    expect(t.requests()).toEqual([]);
+    expect(t.ext()).toMatchObject({ model, model_source: "config", effective: { model, model_source: "config" }, resume_drift: [] });
+    await t.host.setModel("grok-4.6");
+    await vi.waitFor(() => expect(t.ext().model).toBe("grok-4.6"));
+    expect(t.ext()).toMatchObject({ effort: "high", resume_drift: [] });
+  });
+
+  it("asks a new session for Auto when a snapshot holds it, and for nothing when a launch says `default`", async () => {
+    const restored = await launch({ config: { model: "default", model_source: "config" } });
+    await vi.waitFor(() => expect(restored.ext().model).toBe("default"));
+    expect(restored.requests()).toEqual([["model", "default"]]);
+    expect(restored.ext()).toMatchObject({ model_source: "config" });
+    const fresh = await launch({ config: { model: "default" } });
+    expect(fresh.requests()).toEqual([]);
+    expect(fresh.ext()).toMatchObject({ model: "grok-4.7", model_source: "default" });
+  });
+});
+
 describe("switch provenance", () => {
   const stderrOf = (written: { mock: { calls: unknown[][] } }) =>
     written.mock.calls.map(([chunk]) => String(chunk)).join("");

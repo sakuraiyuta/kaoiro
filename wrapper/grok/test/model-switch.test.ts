@@ -84,6 +84,8 @@ describe("catalog and capabilities", () => {
       { value: "grok-4.7-build-fast", display_name: "Grok 4.7 Fast", effort_levels: ["xhigh", "high", "medium", "low"], default_effort: "high" },
       { value: "grok-4.6", display_name: "Grok 4.6", effort_levels: ["xhigh", "high", "medium", "low"], default_effort: "high" },
       { value: "grok-4.5", display_name: "Grok 4.5", effort_levels: ["high", "medium", "low"], default_effort: "high" },
+      { value: "composer-2.5", display_name: "Composer 2.5" },
+      { value: "default", display_name: "Auto" },
     ]);
     expect(t.ext()).toMatchObject({ model: "grok-4.7", model_source: "default", effort: "high", effort_source: "default" });
     expect(t.ext().session_capabilities).toMatchObject({
@@ -358,6 +360,89 @@ describe("switch outcomes", () => {
     expect(written.mock.calls.map(([chunk]) => String(chunk)).join(""))
       .toContain("other than the one it last returned");
     expect(t.ext()).toMatchObject({ model: "grok-4.7", effort: "high" });
+  });
+});
+
+// Issue 1834: Grok lists models without effort levels, and leaves the effort
+// out of its options while one of them is selected.
+describe("a model without effort levels", () => {
+  const errors = (t: Started) => t.states().filter((e) => e.ext?.switch_error).map((e) => e.ext!.switch_error);
+  const noEffort = (ext: Record<string, any>) => {
+    for (const key of ["effort", "effort_source", "pending_effort", "effort_reset"]) expect(ext).not.toHaveProperty(key);
+    expect(ext.effective).not.toHaveProperty("effort");
+    expect(ext.effective).not.toHaveProperty("effort_source");
+  };
+
+  it("starts on one, and offers the model switch but no effort switch", async () => {
+    const t = await started({ KAOIRO_TEST_GROK_MODEL: "composer-2.5" });
+    expect(t.ext()).toMatchObject({ model: "composer-2.5", model_source: "default", session_capabilities: {
+      supports_model_switch: true, supports_effort_switch: false, supports_context_usage: true } });
+    noEffort(t.ext());
+    await t.host.setEffort("low");
+    expect(errors(t)).toEqual([{ kind: "effort", requested: "low", reason: "control_rejected" }]);
+    expect(t.requests()).toEqual([]);
+    await t.host.setModel("grok-4.6");
+    await modelIs(t, "grok-4.6");
+    expect(t.ext()).toMatchObject({ effort: "high", effort_source: "default", session_capabilities: { supports_effort_switch: true } });
+  });
+
+  it.each(["composer-2.5", "default"])("shows a pick of %s as done, runs it, and can leave it again", async (pick) => {
+    const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const t = await started();
+    await t.host.setEffort("low");
+    await vi.waitFor(() => expect(t.ext().effort).toBe("low"), { timeout: 10_000 });
+    await t.host.setModel(pick);
+    await modelIs(t, pick);
+    expect(t.ext()).toMatchObject({ model: pick, model_source: "config", effective: { model: pick, model_source: "config" } });
+    noEffort(t.ext());
+    await t.host.send("chunks");
+    // The effort Grok kept comes back with the model that has levels.
+    await t.host.setModel("grok-4.7");
+    await modelIs(t, "grok-4.7");
+    expect(t.ext()).toMatchObject({ model_source: "config", effort: "low", effort_source: "default" });
+    await t.host.send("chunks");
+    expect(t.modelCalls()).toEqual([pick, "grok-4.7"]);
+    expect(t.requests()).toEqual([["reasoning_effort", "low"], ["model", pick], ["model", "grok-4.7"]]);
+    expect(errors(t)).toEqual([]);
+    expect(t.states().some((e) => e.ext?.effort_reset)).toBe(false);
+    expect(log.mock.calls.map(([line]) => String(line)).filter((line) => /different|other than/.test(line))).toEqual([]);
+  });
+
+  it("sends a pick made mid-turn once, before the queued turn, and drops an effort picked before it", async () => {
+    const t = await started();
+    const first = t.host.send("calls-2");
+    const second = t.host.send("chunks");
+    await firstCall(t);
+    await t.host.setEffort("low");
+    await t.host.setModel("composer-2.5");
+    t.release();
+    await Promise.all([first, second]);
+    expect(t.requests()).toEqual([["model", "composer-2.5"]]);
+    expect(t.modelCalls()).toEqual(["grok-4.7", "grok-4.7", "composer-2.5"]);
+    expect(errors(t)).toEqual([]);
+    noEffort(t.ext());
+  });
+
+  it("resets the effort on the way back only when the next model lacks the one Grok kept", async () => {
+    const t = await started({ KAOIRO_TEST_GROK_EFFORT: "xhigh" });
+    await t.host.setModel("composer-2.5");
+    await modelIs(t, "composer-2.5");
+    await t.host.setModel("grok-4.5");
+    await vi.waitFor(() => expect(t.ext().effort).toBe("high"), { timeout: 10_000 });
+    expect(t.requests().slice(1)).toEqual([["model", "grok-4.5"], ["reasoning_effort", "high"]]);
+    expect(t.states().filter((e) => e.ext?.effort_reset === true)).toHaveLength(1);
+  });
+
+  it("stays selected across the load of a permission switch", async () => {
+    const t = await started();
+    await t.host.setModel("composer-2.5");
+    await modelIs(t, "composer-2.5");
+    await t.host.setPermission(choose(1));
+    await t.host.send("chunks");
+    expect(t.rows().filter((r) => r.event === "session/load")).toHaveLength(1);
+    expect(t.ext()).toMatchObject({ model: "composer-2.5", model_source: "config", session_capabilities: { supports_model_switch: true } });
+    noEffort(t.ext());
+    expect(t.requests()).toEqual([["model", "composer-2.5"]]);
   });
 });
 

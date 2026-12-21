@@ -12,7 +12,8 @@ export interface GrokModel {
 /** What `configOptions` says is selected now, and what it offers. */
 export interface GrokSelection {
   model: string;
-  effort: string;
+  /** Undefined while the model has no effort levels. */
+  effort: string | undefined;
   models: string[];
   efforts: string[];
 }
@@ -71,12 +72,16 @@ function selectOption(options: unknown, id: string) {
   return { current, values };
 }
 
-/** Both selects must be present: a missing one fails the whole reading. */
+/** Grok 2.0.21 leaves `reasoning_effort` out while the current model has no
+ *  effort levels. A missing model, or an effort option that is there but not
+ *  readable, fails the whole reading. A renamed option would read as "no
+ *  levels", so check this shape again when Grok is raised. */
 export function parseSelection(options: unknown): GrokSelection | undefined {
   const model = selectOption(options, "model");
   const effort = selectOption(options, "reasoning_effort");
-  if (!model || !effort) return undefined;
-  return { model: model.current, effort: effort.current, models: model.values, efforts: effort.values };
+  const listed = Array.isArray(options) && options.some((o) => record(o)?.id === "reasoning_effort");
+  if (!model || (listed && !effort)) return undefined;
+  return { model: model.current, effort: effort?.current, models: model.values, efforts: effort?.values ?? [] };
 }
 
 /**

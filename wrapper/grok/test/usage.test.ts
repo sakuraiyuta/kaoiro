@@ -31,10 +31,12 @@ describe("parseModelState", () => {
 });
 
 describe("parseSelection", () => {
-  it("needs both selects with a current value", () => {
+  it("needs a model select with a current value, and an effort option that is readable or absent", () => {
     const both = [select("model", "a", ["a", "b"]), select("reasoning_effort", "high", ["high"])];
     expect(parseSelection(both)).toEqual({ model: "a", effort: "high", models: ["a", "b"], efforts: ["high"] });
-    expect(parseSelection([both[0]])).toBeUndefined();
+    expect(parseSelection([both[0]])).toEqual({ model: "a", effort: undefined, models: ["a", "b"], efforts: [] });
+    expect(parseSelection([both[0], { ...both[1], type: "boolean" }])).toBeUndefined();
+    expect(parseSelection([both[0], select("reasoning_effort", "", ["high"])])).toBeUndefined();
     expect(parseSelection([both[1]])).toBeUndefined();
     expect(parseSelection(undefined)).toBeUndefined();
     expect(parseSelection([select("model", "", ["a"]), both[1]])).toBeUndefined();

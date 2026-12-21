@@ -494,9 +494,13 @@ it has to be repeated when Grok is upgraded.
 
 The launch pick, or the model and effort pair the runner relays with a resume
 (its 5-case source rule), is the start selection. A model of `default` counts
-as no request. It is pending from the first status: `ext.pending_model` and
-`ext.pending_effort` show it, and the server stores no snapshot while they do.
-After the session starts, a value Grok already holds needs no request and
+as no request, with one exception: with the source `config` it asks for Grok's
+Auto, which has this id. The wrapper stores that pair only after an operator
+picked Auto in the running agent. (The runner relays an old snapshot's value
+without a source as `config`, so a `default` stored that way is read as Auto
+too.) The start selection is pending from the first status: `ext.pending_model`
+and `ext.pending_effort` show it, and the server stores no snapshot while they
+do. After the session starts, a value Grok already holds needs no request and
 takes its requested source; a differing one goes through the switch path below
 before the first prompt and keeps its relayed source (`launch`, `env` or
 `config`). Model and effort keep separate sources: an operator switch stamps
@@ -504,15 +508,15 @@ before the first prompt and keeps its relayed source (`launch`, `env` or
 
 A start axis that cannot be applied is held: the model is not in the catalog,
 Grok rejects the request, the session offers no usable `configOptions`, or the
-effort was not sent because the model request failed. `switch_error` is still
-published once. While an axis is held, `ext.effective` keeps the requested
-value and source, so every status persists it and the next spawn request
-(resume, restart) retries it. The top-level fields and whoami show what Grok
-runs: the model as `displayed_model` with `model_source: "fallback"` (`default`
-when Grok offers no selection), the effort with `effort_source: "default"`. A
-successful switch of that axis, or a load that finds the requested value,
-releases the hold. A crash restart relays the original start pair from the
-runner's last spawn, as for every engine.
+effort was not sent because the model request failed or the model has no effort
+levels. `switch_error` is still published once. While an axis is held,
+`ext.effective` keeps the requested value and source, so every status persists
+it and the next spawn request (resume, restart) retries it. The top-level
+fields and whoami show what Grok runs: the model as `displayed_model` with
+`model_source: "fallback"` (`default` when Grok offers no selection), the
+effort with `effort_source: "default"`. A successful switch of that axis, or a
+load that finds the requested value, releases the hold. A crash restart relays
+the original start pair from the runner's last spawn, as for every engine.
 
 The dashboard shows both holds without changing selection or switching
 ([issue #649](https://github.com/sakuraiyuta/kaoiro/issues/649)). A
@@ -704,10 +708,20 @@ start selection or an operator switch sets it (see
 permission pair when it is known; the server persists it as the resume
 snapshot.
 
-`supports_model_switch`, `supports_effort_switch` and `supports_context_usage`
-are `true` only when both options are `select` options and every model they
-list has a catalog entry. Otherwise the capabilities stay `false`, the
+`supports_model_switch` and `supports_context_usage` are `true` only when the
+model is a `select` option, the effort is one too or is absent, and every
+listed model has a catalog entry. Otherwise the capabilities stay `false`, the
 catalog stays the account default and `setModel` and `setEffort` reject.
+`supports_effort_switch` also needs the current model to have an effort.
+
+Grok 2.0.21 leaves `reasoning_effort` out of `configOptions`, and out of
+`model_changed`, while the current model has no effort levels. The wrapper
+reads the absence that way: `ext.effort`, its source and the stored effort are
+left out, no effort is sent, and an effort the operator picked before such a
+model is dropped without an error. After a switch back, the effort Grok
+returns stands. This rests on the shape of the supported version: if a later
+Grok renamed the option, kaoiro would silently lose the shown and restored
+effort. Check it again when Grok is raised.
 
 `setModel` and `setEffort` never talk to Grok. They check the value against
 the catalog (an effort against the levels of the pending model, else of the
@@ -724,8 +738,9 @@ sender and runs one request at a time. A request that gets no answer within
 
 The target values are decided when the pending values are applied. The target
 model is the pending model or the current one. The target effort is the
-pending effort, else the current effort if the model Grok then holds lists it,
-else that model's default effort. Grok keeps a stale effort on a model switch,
+pending effort, else the effort before the switch, or the one Grok returned
+when there was none, if the model Grok then holds lists it, else that model's
+default effort. Grok keeps a stale effort on a model switch,
 so the host sends the model request and then the effort request. When it
 substituted the default, it stamps `effort_reset: true` once and the effort
 takes source `config`, whether or not Grok already held that default and no
