@@ -1,0 +1,7 @@
+Sign in to Antigravity with your own Google account.
+An individual plan is for its holder only.
+Use follows your plan's limits and fees.
+Agents in this trial can read the saved sign-in credentials.
+If you decline, Antigravity is not selected.
+Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
+Use Antigravity on these terms? [y/N]

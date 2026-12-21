@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
-  inspect, keyPath, leftovers, publish, readHidden, UnsafeKeyFile,
+  inspect, keyPath, leftovers, publish, readHidden, remove, UnsafeKeyFile,
 } from "./apikey.mjs";
-import { engines, museJudge, sharedFolder } from "./engines.mjs";
+import {
+  antigravityMethods, engines, museJudge, sharedFolder,
+} from "./engines.mjs";
 import { t } from "./i18n.mjs";
 import { createSteps, stepsDone } from "./steps.mjs";
 
@@ -70,12 +72,16 @@ function holdsLock() {
 
 const withLock = ["inherit", "inherit", "inherit",
   ...Array(lockFd - 3).fill("ignore"), lockFd];
-function update(...args) {
+function requireLock() {
   if (!holdsLock()) {
     console.error("standalone-runner: setup does not hold the trial lock. " +
       "Start setup with standalone-runner.");
     process.exit(1);
   }
+}
+
+function update(...args) {
+  requireLock();
   return run([0], process.execPath, [state, ...args], withLock);
 }
 
@@ -143,12 +149,29 @@ function museStatus() {
     (museAccount.includes(reason) && allowance === null) ? "in" : "unknown";
 }
 
+// `login --status` prints the account's e-mail address, so its output goes
+// nowhere. Only the exit status is read.
+function antigravityStatus() {
+  const child = spawnSync(entry, ["cli", "antigravity", "login", "--status"],
+    { stdio: "ignore" });
+  if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
+  return child.status === 0 ? "in" : child.status === 1 ? "out" : "unknown";
+}
+
 // Not signIn: an exit status alone cannot tell signed out from unknown.
-async function accountSignIn(id, name, hint, status, loginArgs) {
+// With `byExit`, the login's own exit status decides. A failed login can leave
+// an earlier sign-in in place, so the status is not asked again after it.
+async function accountSignIn(id, name, hint, status, loginArgs,
+  byExit = false) {
   say("\n" + t("signInBody", name) + "\n" + hint + "\n");
-  for (;;) {
-    const current = status();
-    if (current === "in") {
+  for (let failed = false; ;) {
+    const current = failed ? "failed" : status();
+    if (current === "failed") {
+      say(t("signInFailed"));
+      if (!await confirm(t("openSignIn", name), true)) {
+        stop(t("signInFailedStop"));
+      }
+    } else if (current === "in") {
       say(t("signedIn", name));
       if (await confirm(t("useSignIn"), true)) return;
     } else {
@@ -161,6 +184,8 @@ async function accountSignIn(id, name, hint, status, loginArgs) {
     const login = spawnSync(entry, ["cli", id, ...loginArgs],
       { stdio: "inherit" });
     if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
+    if (byExit && login.status === 0) return;
+    failed = byExit;
   }
 }
 
@@ -168,6 +193,14 @@ const grok = () => accountSignIn("grok", "Grok", t("grokSignInHint"),
   grokStatus, ["login", "--device-auth"]);
 const muse = () => accountSignIn("muse", "Muse", t("museSignInHint"),
   museStatus, ["login"]);
+
+// A saved key stays, but the configuration no longer names it.
+async function antigravityAccount() {
+  await accountSignIn("antigravity", "Antigravity",
+    t("antigravitySignInHint"), antigravityStatus,
+    ["login", "--no-browser"], true);
+  update("account-set");
+}
 
 // The Gemini API key for Antigravity (issue #1781). The key never reaches
 // argv, the environment, a log or the screen. Nothing checks it with Google.
@@ -200,10 +233,7 @@ async function enterKey(inSetup = false) {
   process.exit(130);
 }
 
-// Clear the key-mode record and fields, publish the file, then configure.
-// The record that completes key mode is written last, by the caller.
-function saveKey(bytes) {
-  update("key-clear");
+function publishKey(bytes) {
   try {
     publish(home, bytes);
   } catch (error) {
@@ -212,6 +242,13 @@ function saveKey(bytes) {
   } finally {
     bytes.fill(0);
   }
+}
+
+// Clear the key-mode record and fields, publish the file, then configure.
+// The record that completes key mode is written last, by the caller.
+function saveKey(bytes) {
+  update("key-clear");
+  publishKey(bytes);
   update("key-set");
 }
 
@@ -237,11 +274,25 @@ async function antigravity() {
   saveKey(await enterKey(true));
 }
 
-const methods = { manual, codex, grok, muse, antigravity };
+const methods = { manual, codex, grok, muse, antigravity, antigravityAccount };
+
+// What the saved key is for now: "key", "account" or "none".
+function keyUse() {
+  requireLock();
+  const child = spawnSync(process.execPath, [state, "key-use"],
+    { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
+  const use = child.stdout?.trim();
+  if (child.status !== 0 || !["key", "account", "none"].includes(use)) {
+    process.exit(1);
+  }
+  return use;
+}
 
 // Replace or remove the saved key without the rest of setup. Every other
-// record and setting stays as it is.
+// record and setting stays as it is. Unless the start uses the key, only the
+// key file changes.
 async function keyOperation() {
+  const use = keyUse();
   reportLeftovers();
   const path = keyPath(home);
   const found = inspect(path);
@@ -249,12 +300,30 @@ async function keyOperation() {
   if (found === "absent") stop(t("keyNone"));
   say(t("keySaved"));
   if (await confirm(t("keyReplace"), false)) {
-    saveKey(await enterKey());
-    update("key-done");
-    say("\n" + t("keyReplaced"));
+    const bytes = await enterKey();
+    if (use === "key") {
+      saveKey(bytes);
+      update("key-done");
+      say("\n" + t("keyReplaced"));
+    } else {
+      publishKey(bytes);
+      say("\n" + t(use === "account" ? "keyReplacedAccount"
+        : "keyReplacedUnused"));
+    }
   } else if (await confirm(t("keyRemove"), false)) {
-    update("key-remove");
-    say("\n" + t("keyRemoved"));
+    if (use === "key") {
+      update("key-remove");
+      say("\n" + t("keyRemoved"));
+    } else {
+      try {
+        remove(home);
+      } catch (error) {
+        if (error instanceof UnsafeKeyFile) unsafeKey(error.message);
+        throw error;
+      }
+      say("\n" + t(use === "account" ? "keyRemovedAccount"
+        : "keyRemovedUnused"));
+    }
   } else {
     say("\n" + t("keyKept"));
   }
@@ -306,10 +375,22 @@ for (const { name, unavailable } of engines) {
 say("");
 const chosen = [];
 let museAnswer;
+let antigravityAuth;
 for (const engine of offered) {
   if (!await confirm(t("useEngine", engine.name), true)) continue;
+  let terms = engine.consent + "Terms";
+  if (engine.id === "antigravity") {
+    if (await confirm(t("antigravityAccountQuestion"), true)) {
+      antigravityAuth = "personal-sign-in";
+      terms = "antigravityAccountTerms";
+    } else if (await confirm(t("antigravityKeyQuestion"), true)) {
+      antigravityAuth = "gemini-api-key";
+    } else {
+      continue;
+    }
+  }
   if (engine.consent) {
-    say("\n" + t(engine.consent + "Terms"));
+    say("\n" + t(terms));
     if (!await confirm(t(engine.consent + "Question"), false)) continue;
   }
   // The terms explain the setting. Declining leaves the engine out, with no
@@ -346,15 +427,18 @@ while (run([0, 1], entry, ["acquire"]) !== 0) {
 // The heading and number come from here, so every path of an engine's step
 // shows them once, including a saved key that is kept.
 for (const engine of chosen) {
-  const heading = engine.id === "antigravity" ? t("keyHeading")
-    : t("signInHeading", engine.name);
+  const byKey = engine.id === "antigravity" &&
+    antigravityAuth === "gemini-api-key";
+  const byAccount = engine.id === "antigravity" && !byKey;
+  const heading = byKey ? t("keyHeading") : t("signInHeading", engine.name);
   say("\n" + steps.next("signin:" + engine.id) + " " + heading);
-  await methods[engine.methods[0]]();
+  await methods[byAccount ? "antigravityAccount" : engine.methods[0]]();
 }
 update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
   ...chosen.filter(engine => engine.judge).map(e => e.judge),
-  ...chosen.filter(engine => engine.id === "muse").map(() => museAnswer));
-if (chosen.some(engine => engine.id === "antigravity")) update("key-done");
+  ...chosen.filter(engine => engine.id === "muse").map(() => museAnswer),
+  ...chosen.filter(engine => engine.id === "antigravity")
+    .map(() => antigravityMethods[antigravityAuth]));
 
 say("\n" + steps.next("start") + " " + t("startHeading") + "\n\n" +
   t("complete", names));

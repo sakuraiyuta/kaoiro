@@ -1,0 +1,7 @@
+Antigravity は自分の Google アカウントでログインして使います。
+個人向けのプランは、契約した本人だけが使えます。
+利用は自分のプランの枠と料金に従います。
+お試し版のエージェントは、保存したログイン情報を読めます。
+断ると Antigravity は選択されません。
+詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
+この条件で Antigravity を使いますか? [y/N]

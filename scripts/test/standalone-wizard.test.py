@@ -1,6 +1,7 @@
 import codecs
 import errno
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -1370,12 +1371,13 @@ class StepNumberTest(unittest.TestCase):
 # The operator approved the text of every file here: issue #1788 for all but
 # the first line of the four consents (issue #1806), the four Muse terms and
 # setting files, the two Muse trust files and one word of ja-grok.txt (issue
-# #1805). The preamble runs from its first line to its last. A consent, an
-# engine's terms, its setting and the trust screen for FOLDER run from the
-# header or the terms to the question's hint. en-help.txt is the guide's
-# section on the engines it does not offer yet. Each file ends with one
-# newline. The owner's acceptance test is bound to the same hashes. Any change
-# to the bytes needs a new approval and that test again.
+# #1805), and the two *-antigravity-personal.txt files (issue #1803). The
+# preamble runs from its first line to its last. A consent, an engine's terms,
+# its setting and the trust screen for FOLDER run from the header or the terms
+# to the question's hint. en-help.txt is the guide's section on the engines it
+# does not offer yet. Each file ends with one newline. The owner's acceptance
+# test is bound to the same hashes. Any change to the bytes needs a new
+# approval and that test again.
 DRAFTS = {
     "en-preamble.txt":
         "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",
@@ -1395,6 +1397,8 @@ DRAFTS = {
         "d36351e8636f3e90f32597c272022adbd9e7fde2cf407392f9b266be01ada4a1",
     "en-antigravity.txt":
         "03646d309ad2d4498ba64be5489c0ba03360cd885f68a8d70935be8bcd2fb05d",
+    "en-antigravity-personal.txt":
+        "1b1583526dedeaf23e96b2c887368bf3b0eacbbb28a354c9fd51e5538a976fee",
     "en-antigravity-setting.txt":
         "dbe51f16fde8a33c24100dea80d0cbe03669c412c2cbcd5615a16992633bd377",
     "ja-preamble.txt":
@@ -1415,6 +1419,8 @@ DRAFTS = {
         "f907e2ebbe0b6ed6acb2097160220b207cfef1bdeee10e3af3e5aab7615a5a9a",
     "ja-antigravity.txt":
         "7bca163219643993f90aa17eb80eab4fa2f23b15651140467efda14639c10bce",
+    "ja-antigravity-personal.txt":
+        "1a5e678846113cb9b1137b96c60eb9b77efc3c53489125c6967493713c708b70",
     "ja-antigravity-setting.txt":
         "4f025b46ff0c2ece2d5cbf1f94efc94c442057491aa02fcac333dcc988992a23",
     "en-help.txt":
@@ -1498,15 +1504,21 @@ class DraftTest(unittest.TestCase):
         old = f'judge: "{DN}", unavailable }}'
         self.assertEqual(text.count(old), 1)
         engines.write_text(text.replace(old, old.replace(", unavailable", "")))
-        for language in ("en", "ja"):
-            with self.subTest(language=language):
+        for language, name in itertools.product(
+                ("en", "ja"), ("antigravity", "antigravity-personal")):
+            with self.subTest(language=language, name=name):
                 ask = lambda key, *args: message(language, key, *args)
+                method = [(ask("antigravityAccountQuestion"), "\r")]
+                if name == "antigravity":
+                    method = [(ask("antigravityAccountQuestion"), "n\r"),
+                              (ask("antigravityKeyQuestion"), "\r")]
                 accept = ask("consentQuestion")
                 steps = [
                     (accept, "y\r"), (accept, "y\r"),
                     (ask("useEngine", "Claude Code"), "n\r"),
                     (ask("useEngine", "Codex"), "n\r"),
                     (ask("useEngine", "Antigravity"), "y\r"),
+                    *method,
                     (ask("antigravityQuestion"), "y\r"),
                     (ask("antigravityJudgeQuestion"), "n\r"),
                     (ask("useEngine", "Grok"), "n\r"),
@@ -1514,13 +1526,14 @@ class DraftTest(unittest.TestCase):
                 status, screen = self.wizard(
                     *steps, env={**self.env, "KAOIRO_LANG": language})
                 self.assertEqual(status, 78, screen)
-                for name, previous, index in (
-                        ("antigravity", 4, 5),
-                        ("antigravity-setting", 5, 6)):
-                    expected = (CONSENTS / f"{language}-{name}.txt") \
+                last = 4 + len(method)
+                for file, previous, index in (
+                        (name, last, last + 1),
+                        ("antigravity-setting", last + 1, last + 2)):
+                    expected = (CONSENTS / f"{language}-{file}.txt") \
                         .read_text()
                     self.assertEqual(self.region(screen, previous, index),
-                                     expected, name)
+                                     expected, file)
                 self.assertFalse(self.choice.exists())
 
     def test_the_guide_matches_the_draft_help(self):
@@ -1535,6 +1548,8 @@ class DraftTest(unittest.TestCase):
 
 
 AGY = "Use Antigravity?"
+AGY_ACCOUNT = "Sign in to Antigravity with your own Google account?"
+AGY_BY_KEY = "Use a Gemini API key instead?"
 AGY_TERMS = "Use Antigravity on these terms?"
 AGY_SETTING = "Run Antigravity in this setting?"
 DN = "antigravity-dn-consent-v1"
@@ -1703,8 +1718,8 @@ class AntigravityKeyTest(unittest.TestCase):
         return False
 
     start = [(ACCEPT, "y\r")] * 2 + [
-        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_TERMS, "y\r"),
-        (AGY_SETTING, "y\r")]
+        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_ACCOUNT, "n\r"),
+        (AGY_BY_KEY, "\r"), (AGY_TERMS, "y\r"), (AGY_SETTING, "y\r")]
 
     def setup_key(self, value=KEY):
         status, screen = self.drive(*self.start,
@@ -1775,7 +1790,7 @@ class AntigravityKeyTest(unittest.TestCase):
         self.assertEqual([step[0] for step in self.steps()
                           if step[0] != "acquired"],
                          ["begin", "select", "acquire", "key-clear",
-                          "key-set", "manual", "key-done", "check"])
+                          "key-set", "manual", "check"])
         self.assertIn("acquire install --root " + str(self.root) +
                       " --engine antigravity", self.called())
 
@@ -1953,7 +1968,7 @@ class AntigravityKeyTest(unittest.TestCase):
 
     def test_an_interrupted_setup_never_completes_key_mode(self):
         for hook in ("before:key-clear", "after:key-clear", "before:key-set",
-                     "after:key-set", "before:key-done"):
+                     "after:key-set", "before:manual"):
             with self.subTest(hook=hook):
                 self.key.unlink(missing_ok=True)
                 self.key.write_bytes(KEY)
@@ -2068,13 +2083,8 @@ class AntigravityKeyTest(unittest.TestCase):
                     env=self.env | {"STEP_HOOK": hook})
                 self.assertEqual(status, -signal.SIGKILL, screen)
                 self.assertEqual(records(), kept)
-                # Before the fields are set again the trial is back in the
-                # generic mode, which claims no key mode; after, the missing
-                # record stops the start.
-                if "auth" in self.config_antigravity():
-                    self.assertEqual(self.command("check"), 78)
-                else:
-                    self.assertIn(hook, ("after:key-clear", "before:key-set"))
+                # No method is complete, so the next start asks for setup.
+                self.assertEqual(self.command("check"), 78)
                 self.assertIn(self.key.read_bytes(), (KEY, NEW_KEY))
                 self.choice.write_text("\n".join([*kept, KEY_RECORD]) + "\n")
                 self.config.write_text(json.dumps(config))
@@ -2084,7 +2094,9 @@ class AntigravityKeyTest(unittest.TestCase):
             args=("antigravity-key",))
         self.assertEqual(status, 0, screen)
         self.assertFalse(self.key.exists())
+        self.assertIn("Start kaoiro again to set up Antigravity.", screen)
         self.assertEqual(records(), kept)
+        self.assertEqual(self.command("check"), 78)
         del config["antigravity"]["auth"], config["antigravity"]["api_key_file"]
         self.assertEqual(json.loads(self.config.read_text()), config)
         # Without a saved key there is nothing to change.
@@ -2271,7 +2283,8 @@ class AntigravityKeyTest(unittest.TestCase):
         (self.home / "login").write_text("account\n")
         status, screen = self.drive(
             (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (CODEX, "n\r"),
-            (AGY, "\r"), (AGY_TERMS, "y\r"), (AGY_SETTING, "n\r"),
+            (AGY, "\r"), (AGY_ACCOUNT, "n\r"), (AGY_BY_KEY, "\r"),
+            (AGY_TERMS, "y\r"), (AGY_SETTING, "n\r"),
             (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertNotIn(KEY_PROMPT, screen)
@@ -2281,12 +2294,362 @@ class AntigravityKeyTest(unittest.TestCase):
         # Choosing it again needs the yes again, and then records it.
         status, screen = self.drive(
             (ACCEPT, "y\r"), (ACCEPT, "y\r"), (ENGINE, "\r"), (CODEX, "n\r"),
-            (AGY, "\r"), (AGY_TERMS, "y\r"), (AGY_SETTING, "y\r"),
+            (AGY, "\r"), (AGY_ACCOUNT, "n\r"), (AGY_BY_KEY, "\r"),
+            (AGY_TERMS, "y\r"), (AGY_SETTING, "y\r"),
             (KEEP, "\r"), (TERMS, "y\r"), (KEY_PROMPT, KEY + b"\ry\r"))
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.choice.read_text().splitlines(),
                          ["manual", "antigravity", DN, KEY_RECORD])
         self.assertEqual(self.command("check"), 0)
+
+
+ACCOUNT_RECORD = "antigravity-personal-sign-in"
+AGY_OPEN = "Open the Antigravity sign-in now?"
+AGY_FAILED = "The sign-in could not be confirmed.\n"
+AGY_STOPPED = "The sign-in could not be confirmed, so setup stopped."
+AGY_CODE = "Fake code? [y/N]"
+EMAIL = b"trial-user@example.invalid"
+
+# As measured (issue #1803): the status prints the account's address, exits
+# with 0 or 1, and a failed login exits with 1 and keeps an earlier sign-in.
+AGY_CLI = f"""#!/bin/sh
+root=$KAOIRO_TRIAL_ROOT
+echo "agy $*" >> "$root/calls"
+case "$*" in
+  "login --status")
+    test ! -t 0 || echo "status reads the terminal" >> "$root/calls"
+    echo "Signed in as {EMAIL.decode()}"
+    echo "Signed in as {EMAIL.decode()}" >&2
+    if [ -f "$root/agy-status" ]; then
+      mode=$(cat "$root/agy-status")
+      if [ "$mode" = INT ]; then trap - INT; kill -INT $$; fi
+      exit "$mode"
+    fi
+    test -f "$HOME/agy-login" || exit 1 ;;
+  "login --no-browser")
+    for fd in 0 1 2; do
+      test -t "$fd" || echo "not a terminal: $fd" >> "$root/calls"
+    done
+    echo own-terminal-output
+    mode=$(cat "$root/agy-login-result" 2>/dev/null || echo 0)
+    rm -f "$root/agy-login-result"
+    case "$mode" in
+      INT) kill -INT $$ ;;
+      cooked) trap 'exit 1' INT; printf '{AGY_CODE} '; read -r code ;;
+      raw) stty -icanon -isig -echo; printf '{AGY_CODE} '
+        dd bs=1 count=1 of=/dev/null 2>/dev/null; stty sane; mode=1 ;;
+    esac
+    test "$mode" = 0 || exit "$mode"
+    touch "$HOME/agy-login" ;;
+  *) exit 2 ;;
+esac
+"""
+
+
+class AntigravityAccountTest(unittest.TestCase):
+    """The Google account as the other method (issue #1803)."""
+
+    command = WizardTest.command
+    called = WizardTest.called
+    selected = WizardTest.selected
+    drive = AntigravityKeyTest.drive
+    write_parts = AntigravityKeyTest.write_parts
+    echo_off_soon = AntigravityKeyTest.echo_off_soon
+    config_antigravity = AntigravityKeyTest.config_antigravity
+    steps = AntigravityKeyTest.steps
+    leaks = AntigravityKeyTest.leaks
+    by_key = AntigravityKeyTest.start
+
+    def setUp(self):
+        AntigravityKeyTest.setUp(self)
+        arch = {"x86_64": "x64", "aarch64": "arm64"}[os.uname().machine]
+        payload = self.root / f"engines/antigravity-1-linux-{arch}/payload/bin"
+        payload.mkdir(parents=True)
+        (payload / "antigravity").write_text(AGY_CLI)
+        (payload / "antigravity").chmod(0o755)
+        self.login = self.home / "agy-login"
+        self.result = self.root / "agy-login-result"
+
+    start = [(ACCEPT, "y\r")] * 2 + [
+        (ENGINE, "n\r"), (CODEX, "n\r"), (AGY, "\r"), (AGY_ACCOUNT, "\r"),
+        (AGY_TERMS, "y\r"), (AGY_SETTING, "y\r")]
+
+    def agy_calls(self):
+        return [line[4:] for line in self.called() if line.startswith("agy ")]
+
+    def save_key(self):
+        self.key.write_bytes(KEY)
+        self.key.chmod(0o600)
+
+    def setup_account(self):
+        status, screen = self.drive(*self.start, (AGY_OPEN, "\r"))
+        self.assertEqual(status, 0, screen)
+        return screen
+
+    def never_complete(self):
+        self.assertFalse(self.choice.exists())
+        self.assertNotIn("manual", [step[0] for step in self.steps()])
+        self.assertEqual(self.command("check"), 78)
+
+    def test_a_first_sign_in_completes_the_account_method(self):
+        screen = self.setup_account()
+        self.assertIn(COMPLETE + "Antigravity.", screen)
+        assert_counters(self, screen, offered=3, chosen=1)
+        self.assertEqual(len(re.findall(
+            r"^(?:\(\d+/\d+\) )?Sign in to Antigravity$", screen,
+            re.MULTILINE)), 1, screen)
+        self.assertNotIn(KEY_HEADING, screen)
+        self.assertNotIn("Antigravity uses your Gemini API key", screen)
+        self.assertIn("Open the address it shows in your browser", screen)
+        self.assertIn("Antigravity is not signed in.", screen)
+        self.assertIn("own-terminal-output", screen)
+        self.assertEqual(self.config_antigravity(),
+                         {"auth": "personal-sign-in"})
+        self.assertEqual(self.choice.read_text(),
+                         f"antigravity\n{DN}\n{ACCOUNT_RECORD}\n")
+        self.assertEqual(self.command("check"), 0)
+        self.assertEqual(self.agy_calls(),
+                         ["login --status", "login --no-browser"])
+        # One replacement records everything, after the sign-in.
+        self.assertEqual([step[0] for step in self.steps()
+                          if step[0] != "acquired"],
+                         ["begin", "select", "acquire", "cli", "cli",
+                          "account-set", "manual", "check"])
+        self.assertNotIn("terminal", " ".join(self.called()))
+
+    def test_the_status_output_with_the_address_goes_nowhere(self):
+        # Positive control: the same search finds the address on this screen
+        # and in a file when the user runs the status.
+        status, screen = self.drive(
+            args=("cli", "antigravity", "login", "--status"))
+        self.assertEqual(status, 1, screen)
+        self.assertEqual(self.leaks(EMAIL, screen), ["screen"])
+        (self.home / "planted").write_bytes(EMAIL)
+        self.assertEqual(self.leaks(EMAIL, ""), ["home/planted"])
+        (self.home / "planted").unlink()
+        # Signed out, signed in, and unknown.
+        screens = [self.setup_account()]
+        for mode, answers, expected in (
+                (None, [(KEEP, "\r")], 0),
+                ("7", [(AGY_OPEN, "n\r")], 78)):
+            if mode:
+                (self.root / "agy-status").write_text(mode)
+            status, screen = self.drive(*self.start, *answers)
+            self.assertEqual(status, expected, screen)
+            screens.append(screen)
+        self.assertEqual(self.agy_calls().count("login --status"), 4)
+        self.assertEqual(self.leaks(EMAIL, "".join(screens)), [])
+
+    def test_a_saved_sign_in_is_used_only_after_a_yes(self):
+        self.login.touch()
+        status, screen = self.drive(*self.start, (KEEP, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertIn("Antigravity is signed in.", screen)
+        self.assertEqual(self.agy_calls(), ["login --status"])
+        self.assertEqual(self.command("check"), 0)
+        self.calls.unlink()
+        status, screen = self.drive(*self.start, (KEEP, "n\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.agy_calls(),
+                         ["login --status", "login --no-browser"])
+
+    def test_a_failed_login_never_counts_an_earlier_sign_in(self):
+        self.login.touch()
+        for mode in ("1", "3"):
+            with self.subTest(mode=mode):
+                (self.root / "steps").unlink(missing_ok=True)
+                self.calls.unlink(missing_ok=True)
+                self.result.write_text(mode)
+                status, screen = self.drive(
+                    *self.start, (KEEP, "n\r"), (AGY_OPEN, "n\r"))
+                self.assertEqual(status, 78, screen)
+                self.assertIn(AGY_FAILED, screen)
+                self.assertIn(AGY_STOPPED, screen)
+                self.assertEqual(self.agy_calls(),
+                                 ["login --status", "login --no-browser"])
+                self.assertTrue(self.login.exists())
+                self.never_complete()
+        # Opening it again can still succeed.
+        self.result.write_text("1")
+        status, screen = self.drive(
+            *self.start, (KEEP, "n\r"), (AGY_OPEN, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(screen.count(AGY_FAILED), 1)
+        self.assertEqual(self.command("check"), 0)
+
+    def test_an_unknown_or_missing_sign_in_stops_when_declined(self):
+        for mode, shown, stopped in (
+                ("1", "Antigravity is not signed in.",
+                 "Antigravity is not signed in, so"),
+                ("7", "could not tell whether Antigravity is signed in.",
+                 "could not confirm the Antigravity sign-in, so")):
+            with self.subTest(mode=mode):
+                (self.root / "agy-status").write_text(mode)
+                status, screen = self.drive(*self.start, (AGY_OPEN, "n\r"))
+                self.assertEqual(status, 78, screen)
+                self.assertIn(shown, screen)
+                self.assertIn(stopped, screen)
+                self.never_complete()
+
+    def test_an_interrupted_sign_in_never_completes(self):
+        self.login.touch()
+        opened = [*self.start, (KEEP, "n\r")]
+        for mode in ("130", "INT"):
+            with self.subTest(status=mode):
+                (self.root / "agy-status").write_text(mode)
+                status, screen = self.drive(*self.start)
+                self.assertEqual(status, 130, screen)
+                self.never_complete()
+        (self.root / "agy-status").unlink()
+        for mode in ("130", "INT"):
+            with self.subTest(login=mode):
+                self.result.write_text(mode)
+                status, screen = self.drive(*opened)
+                self.assertEqual(status, 130, screen)
+                self.never_complete()
+        # Ctrl-C typed at the program's own prompt. In the usual terminal
+        # mode it reaches the wizard too; a program that reads it as a
+        # character exits with 1, as a failure does.
+        prompt = AGY_CODE.removesuffix(" [y/N]")
+        self.result.write_text("cooked")
+        status, screen = self.drive(*opened, (prompt, "\x03"))
+        self.assertEqual(status, -signal.SIGINT, screen)
+        self.never_complete()
+        self.result.write_text("raw")
+        status, screen = self.drive(*opened, (prompt, "\x03"),
+                                    (AGY_OPEN, "n\r"))
+        self.assertEqual(status, 78, screen)
+        self.assertIn(AGY_STOPPED, screen)
+        self.never_complete()
+
+    def test_declining_either_method_or_its_terms_leaves_it_out(self):
+        head = self.start[:5]
+        for name, answers in (
+                ("both methods", [(AGY_ACCOUNT, "n\r"), (AGY_BY_KEY, "n\r")]),
+                ("account terms", [(AGY_ACCOUNT, "\r"), (AGY_TERMS, "n\r")]),
+                ("setting", [(AGY_ACCOUNT, "maybe\r"), (AGY_ACCOUNT, "y\r"),
+                             (AGY_TERMS, "y\r"), (AGY_SETTING, "n\r")])):
+            with self.subTest(name=name):
+                status, screen = self.drive(*head, *answers)
+                self.assertEqual(status, 78, screen)
+                self.assertIn("No engine selected", screen)
+                assert_counters(self, screen, offered=3)
+                self.assertEqual(self.agy_calls(), [])
+                self.never_complete()
+        for answer, status in (("\x03", 130), ("\x04", 130)):
+            for answers in ([(AGY_ACCOUNT, answer)],
+                            [(AGY_ACCOUNT, "n\r"), (AGY_BY_KEY, answer)]):
+                self.assertEqual(self.drive(*head, *answers)[0], status)
+                self.never_complete()
+
+    def test_switching_keeps_the_saved_key_and_the_saved_sign_in(self):
+        self.save_key()
+        status, screen = self.drive(*self.by_key, (KEEP_KEY, "\r"))
+        self.assertEqual(status, 0, screen)
+        config = json.loads(self.config.read_text())
+        config["antigravity"]["sandbox"] = "read-only"
+        self.config.write_text(json.dumps(config))
+        # To the account: the key file stays, but nothing names it.
+        self.setup_account()
+        self.assertEqual(self.config_antigravity(), {
+            "auth": "personal-sign-in", "sandbox": "read-only"})
+        self.assertEqual(self.key.read_bytes(), KEY)
+        self.assertEqual(self.choice.read_text().splitlines(),
+                         ["antigravity", DN, ACCOUNT_RECORD])
+        self.assertEqual(self.command("check"), 0)
+        # Back to the key: the sign-in stays, and agy is not asked.
+        self.calls.unlink()
+        status, screen = self.drive(*self.by_key, (KEEP_KEY, "\r"))
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.config_antigravity(), {
+            "auth": "gemini-api-key", "api_key_file": str(self.key),
+            "sandbox": "read-only"})
+        self.assertTrue(self.login.exists())
+        self.assertEqual(self.choice.read_text().splitlines(),
+                         ["antigravity", DN, KEY_RECORD])
+        self.assertEqual(self.command("check"), 0)
+        self.assertEqual(self.agy_calls(), [])
+
+    def test_an_interrupted_switch_never_starts_with_either_method(self):
+        self.save_key()
+        self.login.touch()
+        to_account = [*self.start, (KEEP, "\r")]
+        to_key = [*self.by_key, (KEEP_KEY, "\r")]
+        for before, after, hooks in (
+                (to_key, to_account, ("before:account-set",
+                                      "after:account-set", "before:manual")),
+                (to_account, to_key, ("before:key-set", "after:key-set",
+                                      "before:manual"))):
+            for hook in hooks:
+                with self.subTest(hook=hook):
+                    status, screen = self.drive(*before)
+                    self.assertEqual(status, 0, screen)
+                    self.assertEqual(self.command("check"), 0)
+                    status, screen = self.drive(
+                        *after, env=self.env | {"STEP_HOOK": hook})
+                    self.assertEqual(status, -signal.SIGKILL, screen)
+                    self.assertFalse(self.choice.exists())
+                    self.assertEqual(self.command("check"), 78)
+
+    def test_a_key_change_without_key_mode_changes_only_the_file(self):
+        self.login.touch()
+        account = [*self.start, (KEEP, "\r")]
+        claude = [(ACCEPT, "y\r")] * 2 + [
+            (ENGINE, "\r"), (CODEX, "n\r"), (AGY, "n\r"), (KEEP, "\r"),
+            (TERMS, "y\r")]
+        (self.home / "login").write_text("account\n")
+        self.save_key()
+        signs_in = "Antigravity still signs in with your\nGoogle account."
+        # Leaving Antigravity out keeps the earlier method in the
+        # configuration, but nothing uses the key then.
+        for name, setups, replaced, removed in (
+                ("account", [account], "set to sign in\nwith your Google",
+                 signs_in),
+                ("left out after the key",
+                 [[*self.by_key, (KEEP_KEY, "\r")], claude],
+                 "not set to use\na key.", "copies, such as backups.\n"),
+                ("left out after the account", [account, claude],
+                 "not set to use\na key.", "copies, such as backups.\n")):
+            with self.subTest(name=name):
+                self.save_key()
+                for answers in setups:
+                    status, screen = self.drive(*answers)
+                    self.assertEqual(status, 0, screen)
+                files = (self.choice, self.config)
+                before = [(path.read_bytes(), path.stat().st_ino)
+                          for path in files]
+                status, screen = self.drive(
+                    (REPLACE_KEY, "y\r"), (KEY_PROMPT, NEW_KEY + b"\ry\r"),
+                    args=("antigravity-key",))
+                self.assertEqual(status, 0, screen)
+                self.assertIn(replaced, screen)
+                self.assertEqual(self.key.read_bytes(), NEW_KEY)
+                self.assertEqual(self.leaks(NEW_KEY, screen), [])
+                status, screen = self.drive(
+                    (REPLACE_KEY, "\r"), (REMOVE_KEY, "y\r"),
+                    args=("antigravity-key",))
+                self.assertEqual(status, 0, screen)
+                self.assertTrue(screen.endswith(removed + "\n") or
+                                screen.endswith(removed), screen)
+                self.assertNotIn("Start kaoiro again", screen)
+                self.assertFalse(self.key.exists())
+                self.assertEqual([(path.read_bytes(), path.stat().st_ino)
+                                  for path in files], before)
+                self.assertEqual(self.command("check"), 0)
+                self.assertTrue(self.login.exists())
+
+    def test_a_key_change_without_the_lock_changes_nothing(self):
+        self.setup_account()
+        self.save_key()
+        wizard = self.entry.parent / "wizard.mjs"
+        self.entry = self.root / "without-lock"
+        self.entry.write_text(
+            f'#!/bin/sh\nexec node "{wizard}" antigravity-key\n')
+        self.entry.chmod(0o755)
+        status, screen = self.drive(env=self.env | {"HOME": str(self.home)})
+        self.assertEqual(status, 1, screen)
+        self.assertIn("does not hold the trial lock", screen)
+        self.assertEqual(self.key.read_bytes(), KEY)
 
 
 if __name__ == "__main__":

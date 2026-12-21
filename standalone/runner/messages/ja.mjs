@@ -101,6 +101,11 @@ kaoiro は、その表示もあなたの入力も読みません。`,
     "続けるには、kaoiro をもう一度起動してください。",
   museSignInHint: "表示されたページをブラウザーで開き、" +
     "そこに出るコードが一致することを確かめてください。",
+  antigravitySignInHint: `表示されたアドレスをブラウザーで開き、その案内に従ってください。
+コードを求められたら、ここに入力してください。
+進まないときは Ctrl-C で止めてください。`,
+  signInFailed: "ログインを確かめられませんでした。",
+  signInFailedStop: "ログインを確かめられなかったので、setup を止めました。",
   trustTerms: (name, folder) => `${name} はこの共有フォルダを信頼し、ルールとスキルを読み込みます:
   ${folder}
 断ると ${name} は選択されません。
@@ -108,6 +113,15 @@ kaoiro は、その表示もあなたの入力も読みません。`,
   trustQuestion: name => `${name} にこのフォルダを信頼させますか?`,
   trustUnavailable: name => `${name} が信頼するフォルダを確かめられないので、` +
     `kaoiro は ${name} を使いません。`,
+  antigravityAccountQuestion: "自分の Google アカウントで Antigravity に" +
+    "ログインしますか?",
+  antigravityKeyQuestion: "代わりに Gemini API キーを使いますか?",
+  antigravityAccountTerms: `Antigravity は自分の Google アカウントでログインして使います。
+個人向けのプランは、契約した本人だけが使えます。
+利用は自分のプランの枠と料金に従います。
+お試し版のエージェントは、保存したログイン情報を読めます。
+断ると Antigravity は選択されません。
+詳細: ${engineDocs}antigravity.md`,
   antigravityTerms: `Antigravity はあなたの Gemini API キーを使い、Google からキーの持ち主に
 料金がかかる場合があります。キーの入力は表示されません。入力後の保存の
 確認で y を入力すると保存します。お試し版のエージェントは、保存したキーを
@@ -139,10 +153,18 @@ kaoiro はキーを、お試し版の非公開の保存場所にだけ保存し�
   keyRemove: "保存したキーを削除しますか?",
   keyRemoved: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
 写しも消えません。Antigravity を設定するには kaoiro をもう一度起動してください。`,
+  keyRemovedAccount: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
+写しも消えません。Antigravity は、引き続き Google アカウントでログインします。`,
+  keyRemovedUnused: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
+写しも消えません。`,
   keyUnchanged: "保存したキーは変えず、setup を止めました。" +
     "続けるには kaoiro をもう一度起動してください。",
   keyKept: "保存したキーは変えていません。",
   keyReplaced: "新しいキーを保存しました。",
+  keyReplacedAccount: `新しいキーを保存しました。今は Google アカウントでログインする設定なので、
+このキーは使われません。`,
+  keyReplacedUnused: `新しいキーを保存しました。今は Antigravity のキーを使う設定ではないので、
+このキーは使われません。`,
   keyNone: "Antigravity の Gemini API キーは保存されていません。" +
     "setup で追加してください。",
   keySaveFailed: "キーを保存できませんでした。前に保存したキーは" +

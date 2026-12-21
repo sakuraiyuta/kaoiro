@@ -645,6 +645,9 @@ const judgeOn = "muse-approval-judge-enabled-v2";
 const judge = "muse-approval-judge-disabled-v2";
 // And this one after the user accepted Antigravity's one setting.
 const dn = "antigravity-dn-consent-v1";
+// And one of these two with Antigravity, for the configured method.
+const accountRecord = "antigravity-personal-sign-in";
+const keyRecord = "antigravity-gemini-api-key";
 
 const acquired = ["antigravity", "grok", "muse"];
 
@@ -685,7 +688,8 @@ test("start never acquires and opens only the placed CLI", linux, t => {
   const { run, step, calls } = offer(t, fx);
   fx.run(["provision"], pair);
   step("select", ...acquired);
-  step("manual", "muse", judge, dn);
+  step("account-set");
+  step("manual", "muse", judge, dn, accountRecord);
   const install = "install --install-dir " + fx.root + "\n";
   run(["engines"]);
   run(["run"], 0, mount);
@@ -1024,14 +1028,15 @@ test("only a checked start with Antigravity's setting accepted sets its flag",
     };
     fx.run(["provision"], pair);
     step("select", "claude-code", "antigravity");
-    step("manual", dn);
+    step("account-set");
+    step("manual", dn, accountRecord);
     assert.equal(state(["judged", "antigravity"]).status, 0);
     // Exactly 1, whatever the start inherited.
     for (const value of [undefined, "1", "0", "yes", ""]) {
       started({ KAOIRO_TRIAL_ANTIGRAVITY_DN: value }, "dn=1\n");
     }
     // Without the exact line nothing starts, and the step says no.
-    const base = "manual\nantigravity\n";
+    const base = `manual\nantigravity\n${accountRecord}\n`;
     for (const record of [
       base, base + dn + " \n", base + " " + dn + "\n", base + dn + "\r\n",
       base + "antigravity-dn-consent-v0\n",
@@ -1128,7 +1133,6 @@ test("the wizard shows the runtime filter's own unavailable text", () => {
 
 // Antigravity's Gemini API key (issue #1781). The values are synthetic.
 const keyName = "antigravity-gemini-api-key";
-const keyRecord = "antigravity-gemini-api-key";
 const fakeKey = "fake-gemini-key-for-tests-only";
 
 function keyFixture(t) {
@@ -1151,15 +1155,16 @@ test("key mode needs its own record, the matching path and a usable key",
     const { run, step, state, key, choice, save, configFile, config } =
       keyFixture(t);
     step("select", "claude-code", "antigravity");
-    // Without key mode the generic record and the setting complete.
-    step("manual", dn);
-    assert.equal(read(choice), `manual\nantigravity\n${dn}\n`);
-    run(["check"]);
-    // Key mode with the generic record alone never completes.
+    // Without a configured method nothing is recorded or started.
+    assert.equal(state(["manual", dn]).status, 78);
+    assert.equal(state(["manual", dn, keyRecord]).status, 78);
+    assert.ok(!existsSync(choice));
     save();
     step("key-set");
     assert.deepEqual(configFile().antigravity,
       { auth: "gemini-api-key", api_key_file: key });
+    // Key mode with the generic record alone never completes.
+    writeFileSync(choice, `manual\nantigravity\n${dn}\n`, { mode: 0o600 });
     assert.match(run(["check"], 78), /Gemini API key for Antigravity/);
     assert.match(run(["run"], 78, mount), /Gemini API key/);
     step("key-done");
@@ -1203,6 +1208,76 @@ test("key mode needs its own record, the matching path and a usable key",
       const result = state(args);
       assert.ok(!(result.stdout + result.stderr).includes(fakeKey));
     }
+  });
+
+test("a start needs the one record that matches the configured method",
+  linux, t => {
+    const { run, step, state, key, choice, save, configFile, config, calls } =
+      keyFixture(t);
+    step("select", "claude-code", "antigravity");
+    // The saved key stays usable throughout: it must never stand in.
+    save();
+    step("key-set");
+    const byKey = configFile();
+    step("account-set");
+    const byAccount = configFile();
+    assert.deepEqual(byAccount.antigravity, { auth: "personal-sign-in" });
+    const auth = value => ({ ...byAccount, antigravity: value });
+    const base = ["manual", "antigravity", dn];
+    const put = (configured, records) => {
+      writeFileSync(config, JSON.stringify(configured));
+      writeFileSync(choice, [...base, ...records].map(l => l + "\n").join(""),
+        { mode: 0o600 });
+    };
+    const both = [accountRecord, keyRecord];
+    for (const [name, configured, records, ok] of [
+      ["account", byAccount, [accountRecord], true],
+      ["key", byKey, [keyRecord], true],
+      ["account without a record", byAccount, [], false],
+      ["account with the key's record", byAccount, [keyRecord], false],
+      ["account with both", byAccount, both, false],
+      ["account that still names a key file", { ...byAccount, antigravity:
+        { ...byAccount.antigravity, api_key_file: key } }, [accountRecord],
+      false],
+      ["key with the account's record", byKey, [accountRecord], false],
+      ["key with both", byKey, both, false],
+      ["no method", auth(undefined), [accountRecord], false],
+      ["no auth", auth({ sandbox: "read-only" }), [accountRecord], false],
+      ["null", auth(null), [accountRecord], false],
+      ["a method the trial lacks", auth({ auth: "google-cloud-adc" }),
+        [accountRecord], false],
+      ["near the account's record", byAccount, [accountRecord + "-v2"], false],
+    ]) {
+      put(configured, records);
+      const before = calls().split(launched).length;
+      const err = run(["run"], ok ? 0 : 78, mount);
+      assert.equal(calls().split(launched).length - before, ok ? 1 : 0, name);
+      if (!ok) assert.match(err, /is not set up\. Repeat setup/, name);
+      assert.equal(state(["check"]).status, ok ? 0 : 78, name);
+    }
+    // Setup records only the configured method, once.
+    for (const [configured, good, wrong] of [
+      [byAccount, accountRecord, keyRecord], [byKey, keyRecord, accountRecord],
+    ]) {
+      put(configured, []);
+      const before = read(choice);
+      for (const args of [[], [wrong], both, [good, good]]) {
+        const result = state(["manual", dn, ...args]);
+        assert.equal(result.status, 78, JSON.stringify(args));
+        assert.match(result.stderr, /method that Antigravity is configured/);
+        assert.equal(read(choice), before);
+      }
+      step("manual", dn, good);
+      assert.equal(read(choice), [...base, good].join("\n") + "\n");
+    }
+    // Setup checks the key file again before it records key mode.
+    save(" ");
+    assert.equal(state(["manual", dn, keyRecord]).status, 78);
+    // Without Antigravity neither line is accepted, and none is needed.
+    step("select", "claude-code");
+    assert.equal(state(["manual", accountRecord]).status, 78);
+    step("manual");
+    run(["run"], 0, mount);
   });
 
 test("key steps change only the key record and the two key fields", t => {
@@ -1291,8 +1366,7 @@ test("a held trial lock stops the runner, setup and a key change unchanged",
     step("select", "claude-code", "antigravity");
     save();
     step("key-set");
-    step("manual", dn);
-    step("key-done");
+    step("manual", dn, keyRecord);
     run(["run"], 0, mount);
     const files = () => readdirSync(home).sort().map(name => {
       const path = join(home, name);

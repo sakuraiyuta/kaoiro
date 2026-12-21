@@ -47,11 +47,12 @@ collect its output, but the caller still receives it.
   already; any other value is 0. Each step starts with its number, such as
   `(2/8)`, from [`steps.mjs`](steps.mjs). Its
   Grok and Muse terms and sign-ins, Muse's choice about its automatic judge,
-  Muse's workspace trust, Antigravity's Gemini API key and its acceptance of
-  the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  Muse's workspace trust, Antigravity's Google sign-in or Gemini API key and
+  the acceptance of the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
-  file, the two key fields and the key-mode line of the completion record
+  file and, when the start uses the key, the two key fields and the key-mode
+  line of the completion record
   ([Gemini API key](../../docs/reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity)).
 - `check` reports through its exit code whether setup is complete. It
   writes nothing.
@@ -59,7 +60,7 @@ collect its output, but the caller still receives it.
   selected CLIs and run the named one in a temporary directory with the
   persistent trial home. `cli grok`, `cli muse` and `cli antigravity` run the
   build that `acquire` placed, as described below. For example, pass
-  `auth logout` to Claude Code or `logout` to Codex to sign out. Never put
+  `auth logout` to Claude Code, or `logout` to Codex or Antigravity, to sign out. Never put
   credentials in the arguments. Use only the one-off setup service. The CLI controls its own output and files.
 - `wizard`, `antigravity-key` and `run` first take the lock
   `/state/home/trial.lock` without waiting. If another holds it, they exit

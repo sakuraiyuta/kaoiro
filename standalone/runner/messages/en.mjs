@@ -106,6 +106,12 @@ paste the code here.`,
     "so setup stopped. Start kaoiro again to continue.",
   museSignInHint: "Open the page it shows in your browser and check that " +
     "the code there matches.",
+  antigravitySignInHint: `Open the address it shows in your browser and follow the steps there.
+If it asks for a code, enter it here.
+If nothing happens, press Ctrl-C to stop.`,
+  // After a login that failed, was cancelled or ended unexpectedly.
+  signInFailed: "The sign-in could not be confirmed.",
+  signInFailedStop: "The sign-in could not be confirmed, so setup stopped.",
   // Only Muse asks for trust.
   trustTerms: (name, folder) => `${name} will trust this shared folder and load its rules and skills:
   ${folder}
@@ -114,6 +120,15 @@ Details: ${engineDocs}muse.md`,
   trustQuestion: name => `Let ${name} trust this folder?`,
   trustUnavailable: name => `kaoiro cannot tell which folder ${name} ` +
     `would trust, so it does not use ${name}.`,
+  antigravityAccountQuestion: "Sign in to Antigravity with your own " +
+    "Google account?",
+  antigravityKeyQuestion: "Use a Gemini API key instead?",
+  antigravityAccountTerms: `Sign in to Antigravity with your own Google account.
+An individual plan is for its holder only.
+Use follows your plan's limits and fees.
+Agents in this trial can read the saved sign-in credentials.
+If you decline, Antigravity is not selected.
+Details: ${engineDocs}antigravity.md`,
   antigravityTerms: `Antigravity uses your Gemini API key; Google may charge its owner.
 Setup hides key input. After entering it, type y at the save prompt to save.
 Agents in this trial can read the saved key.
@@ -145,10 +160,20 @@ kaoiro saves it in the trial's private storage only.`,
   keyRemove: "Remove the saved key?",
   keyRemoved: `The saved key was removed. This does not revoke it at Google
 or erase copies, such as backups. Start kaoiro again to set up Antigravity.`,
+  // The key operation, when the start does not use the saved key.
+  keyRemovedAccount: `The saved key was removed. This does not revoke it at Google
+or erase copies, such as backups. Antigravity still signs in with your
+Google account.`,
+  keyRemovedUnused: `The saved key was removed. This does not revoke it at Google
+or erase copies, such as backups.`,
   keyUnchanged: "The saved key was not changed, and setup stopped. " +
     "Start kaoiro again to continue.",
   keyKept: "The saved key was not changed.",
   keyReplaced: "The new key is saved.",
+  keyReplacedAccount: `The new key is saved. It is not used, because Antigravity is set to sign in
+with your Google account.`,
+  keyReplacedUnused: `The new key is saved. It is not used, because Antigravity is not set to use
+a key.`,
   keyNone: "No Gemini API key for Antigravity is saved. " +
     "Add one in setup.",
   keySaveFailed: "The key could not be saved. A key saved before is " +

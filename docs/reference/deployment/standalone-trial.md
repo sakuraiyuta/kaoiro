@@ -181,16 +181,19 @@ other answer or a failed command is shown as unknown, never as signed out,
 and setup cannot finish until the check succeeds. The account answers come
 from the CLI and are not yet measured with a real account.
 
-Antigravity has its own path, a Gemini API key, which this version does not
-offer yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781));
-see [Gemini API key for Antigravity](#gemini-api-key-for-antigravity). After
-its terms, the wizard shows the one setting that Antigravity runs in here
+Antigravity has two methods, which this version does not offer yet. The wizard
+asks whether to sign in with the user's own Google account and, after a no,
+whether to use a Gemini API key instead. Both default to yes; two noes leave
+Antigravity out. It then shows the terms of the chosen method only. See
+[Google account for Antigravity](#google-account-for-antigravity)
+([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)) and
+[Gemini API key for Antigravity](#gemini-api-key-for-antigravity)
+([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)). After
+the terms, the wizard shows the one setting that Antigravity runs in here
 ([details](../../operations/trial-engines/antigravity.md#trial-setting)) and asks
 whether to run it, with no as the default. Declining leaves Antigravity out;
 no other setting takes its place
-([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)). Both
-consent texts are drafts that need the operator's approval before the engine
-is offered.
+([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
 
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
@@ -253,6 +256,7 @@ change the completion record.
 | Sign out of Codex | `run --rm --no-deps setup cli codex logout` |
 | See which Codex sign-in is saved | `run --rm --no-deps setup cli codex login status` |
 | Save an API key for Codex | `run --rm --no-deps setup cli codex login --with-api-key` |
+| Sign out of Antigravity, once it is offered | `run --rm --no-deps setup cli antigravity logout` |
 
 A trial started with `kaoiro-trial` has the same command in its running
 container. End the agents of that engine first. For example, to sign out of
@@ -268,6 +272,35 @@ For the API key, paste the key, press Enter and Ctrl-D, set
 `auth_mode` tells kaoiro which models to list. It does not choose the sign-in
 or who is billed. If the model list is empty, launching with the default
 model may still work.
+
+### Google account for Antigravity
+
+Not offered yet ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)).
+In this method the unmodified program does the sign-in. The wizard first runs
+`agy login --status` and reads only its exit code: 0 is signed in, 1 is signed
+out and anything else is unknown. Its output contains the account's e-mail
+address, so the wizard discards it. A saved sign-in is used only after a yes.
+Otherwise the wizard opens `agy login --no-browser` on the terminal.
+
+Only exit code 0 of that login counts as a new sign-in. A failed or cancelled
+login exits with 1 and keeps an earlier sign-in, so the wizard does not ask
+the status again: it offers to open the login again, and a no stops setup.
+Ctrl-C either ends setup or counts as a failed login, depending on how the
+program reads it. Neither completes setup.
+
+After the sign-in, setup sets `antigravity.auth` to `personal-sign-in` in
+`runner.config.json` and removes `antigravity.api_key_file`. The program keeps
+its sign-in in `/state/home/.gemini/antigravity-cli/` in the `runner-state`
+volume, where every agent in the trial can read it. Setup never changes it.
+Changing the method means repeating setup; a saved key and a saved sign-in
+both stay, and only the configured one is used.
+
+Setup and a start do not prove who pays, or that the sign-in still works. When
+it is missing or expired, the runner starts, and an agent's first turn fails
+after 30 seconds with `antigravity_hooks_refused:timeout`. Repeat setup and
+sign in. `agy logout` removes the saved sign-in from the volume and does not
+contact Google. The user withdraws Antigravity's access in the Google
+account's own settings.
 
 ### Gemini API key for Antigravity
 
@@ -306,11 +339,15 @@ terms or its setting leaves the engine out and keeps a saved key.
 To replace or remove the key without repeating setup, stop the runner and
 use the one-off setup service with the Compose arguments
 `run --rm --no-deps setup antigravity-key`, as for
-[sign-in outside the wizard](#sign-in-outside-the-wizard). It never clears the other answers. It first removes only the key-mode line
+[sign-in outside the wizard](#sign-in-outside-the-wizard). It never clears the
+other answers. When Antigravity is set to sign in with the Google account, or
+is not selected, it changes only the key file and says that the key is not
+used. When the start uses the key, it first removes only the key-mode line
 of the completion record and the two key fields, then saves or removes the
 file, and sets the fields and the line again last. An interrupted change can
 leave key mode incomplete, but never complete with another engine's answer
-missing. It exits with code 78 and changes nothing when no key is saved.
+missing. After that, or after the key is removed, the next start asks for
+setup again. It exits with code 78 and changes nothing when no key is saved.
 
 Removing the key unlinks the file only. It does not revoke the key at Google
 or erase copies, such as volume backups. Revoke a key you no longer use.
@@ -406,12 +443,18 @@ An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
 exits with code 78. Repeat setup to recover.
 
-When `antigravity.auth` is `gemini-api-key`, startup also requires the line
-`antigravity-gemini-api-key`, written last after the key is saved, an
-`antigravity.api_key_file` naming the fixed key file, and a usable key file.
-Otherwise it exits with code 78, or with 1 for an unexpected file type, owner
-or mode. Without that setting the `antigravity` line alone is enough, as for
-the other engines.
+With Antigravity the record also holds the line of the chosen method, and
+startup requires that the configuration agrees with it:
+
+| Line | `antigravity.auth` | `antigravity.api_key_file` |
+| --- | --- | --- |
+| `antigravity-personal-sign-in` | `personal-sign-in` | Absent |
+| `antigravity-gemini-api-key` | `gemini-api-key` | The fixed key file, which must be usable |
+
+No line, both lines, another method or any disagreement exits with code 78 and
+setup asks again. In key mode an unexpected type, owner or mode of the key file
+exits with 1. The wizard writes the line in the same replacement as the others,
+after it has checked the configuration and, for the key, the file.
 
 With Muse the record also holds `muse-trust=` and the exact host path that
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a

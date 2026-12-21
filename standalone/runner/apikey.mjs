@@ -7,13 +7,14 @@ import {
   readdirSync, readFileSync, renameSync, unlinkSync, writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import { antigravityMethods } from "./engines.mjs";
 
 const name = "antigravity-gemini-api-key";
 // The wrapper's reader (wrapper/antigravity/src/api_key.ts) has the same
 // limit, so a file that setup accepts is one that the wrapper can read.
 export const maxBytes = 4096;
 // The line in the setup record that completes key mode.
-export const keyRecord = "antigravity-gemini-api-key";
+export const keyRecord = antigravityMethods["gemini-api-key"];
 
 export const keyPath = home => join(home, name);
 const tempPrefix = "." + name + ".";

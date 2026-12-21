@@ -25,14 +25,23 @@ export const museJudge = {
   disabled: "muse-approval-judge-disabled-v2",
 };
 
+// The two ways to use Antigravity here: `antigravity.auth` in the runner's
+// configuration, and the line of the completion record for each. A start
+// needs exactly the line that matches the configuration.
+export const antigravityMethods = {
+  "personal-sign-in": "antigravity-personal-sign-in",
+  "gemini-api-key": "antigravity-gemini-api-key",
+};
+
 export const engines = [
   { id: "claude-code", name: "Claude Code", methods: ["manual"],
     record: "manual" },
   { id: "codex", name: "Codex", methods: ["codex"], record: "codex",
     consent: "codex" },
-  // Offering Antigravity needs operator approval of its consent texts,
-  // antigravityTerms and antigravitySettingTerms, in both message catalogs
-  // (issue #1788). `judge` records the user's acceptance of the
+  // The operator approved the exact bytes of the Antigravity texts in both
+  // message catalogs (issues #1788 and #1803). A changed byte needs a new
+  // approval, and offering the engine is a separate decision. The wizard
+  // shows the terms of the chosen method. `judge` records acceptance of the
   // trial's one Antigravity setting; without it the runner refuses to fill
   // that setting in. A changed notice needs a new version.
   { id: "antigravity", name: "Antigravity", acquire: true,

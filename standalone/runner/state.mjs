@@ -7,7 +7,9 @@ import { join } from "node:path";
 import {
   inspect, keyPath, keyRecord, remove, usable as usableKey,
 } from "./apikey.mjs";
-import { engines, museJudge, sharedFolder } from "./engines.mjs";
+import {
+  antigravityMethods, engines, museJudge, sharedFolder,
+} from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 const home = process.env.HOME;
@@ -101,16 +103,29 @@ function refuseUnsafeKey(path) {
   }
 }
 
-// Key mode for Antigravity (issue #1781). The generic record selects the
-// engine; only key mode also needs its own record, the matching path and a
-// usable key file.
+// Antigravity needs one of its two methods (issues #1781 and #1803). The
+// generic record only selects the engine.
 const keyMode = config => config.antigravity?.auth === "gemini-api-key";
 
-function keyProblem(config, answers) {
-  const path = keyPath(home);
-  refuseUnsafeKey(path);
-  return !answers.includes(keyRecord) ||
-    config.antigravity.api_key_file !== path || !usableKey(path);
+// Key mode needs the fixed path and a usable key file. The account needs a
+// configuration that names no key file. A saved sign-in is not checked.
+function methodReady(config) {
+  if (keyMode(config)) {
+    const path = keyPath(home);
+    refuseUnsafeKey(path);
+    return config.antigravity.api_key_file === path && usableKey(path);
+  }
+  return config.antigravity?.auth === "personal-sign-in" &&
+    !Object.hasOwn(config.antigravity, "api_key_file");
+}
+
+// Whether the lines hold the record of the configured method and not that of
+// the other one.
+function methodRecorded(config, lines) {
+  const found = Object.values(antigravityMethods)
+    .filter(record => lines.includes(record));
+  return found.length === 1 &&
+    found[0] === antigravityMethods[config.antigravity?.auth];
 }
 
 function checkChoice(config, usable) {
@@ -128,9 +143,11 @@ function checkChoice(config, usable) {
     refuse("the setup answers lack the approval setting you chose. " +
       "Repeat setup.");
   }
-  if (usable.includes("antigravity") && keyMode(config) &&
-      keyProblem(config, answers)) {
-    refuse("the Gemini API key for Antigravity is not set up. Repeat setup.");
+  if (usable.includes("antigravity") &&
+      !(methodReady(config) && methodRecorded(config, answers))) {
+    refuse(keyMode(config)
+      ? "the Gemini API key for Antigravity is not set up. Repeat setup."
+      : "how to sign in to Antigravity is not set up. Repeat setup.");
   }
   if (usable.includes("claude-code")) console.error(warning);
 }
@@ -287,6 +304,22 @@ if (command === "provision") {
   refuseUnsafeKey(path);
   clearKey();
   remove(home);
+} else if (command === "key-use") {
+  // Tells the key operation whether the start uses the saved key: "key",
+  // "account", or "none" also when Antigravity is not selected.
+  const { config, usable } = readSelection();
+  const auth = usable.includes("antigravity") && config.antigravity?.auth;
+  process.stdout.write(auth === "gemini-api-key" ? "key\n"
+    : auth === "personal-sign-in" ? "account\n" : "none\n");
+} else if (command === "account-set") {
+  // After the sign-in. The saved key file stays, but nothing names it.
+  const config = readConfig();
+  const antigravity = { ...(config.antigravity && typeof config.antigravity ===
+    "object" && !Array.isArray(config.antigravity) ? config.antigravity : {}),
+    auth: "personal-sign-in" };
+  delete antigravity.api_key_file;
+  config.antigravity = antigravity;
+  replace(configPath, JSON.stringify(config, null, 2) + "\n");
 } else if (command === "key-set") {
   // After the file is in place. Other settings are kept unchanged.
   const path = requireKey();
@@ -297,7 +330,8 @@ if (command === "provision") {
     api_key_file: path };
   replace(configPath, JSON.stringify(config, null, 2) + "\n");
 } else if (command === "key-done") {
-  // The last step: the record that completes key mode.
+  // The last step of a key change: the record that completes key mode again.
+  // Setup itself records the method in "manual".
   const config = readConfig();
   const path = requireKey();
   if (!keyMode(config) || config.antigravity.api_key_file !== path) {
@@ -340,8 +374,9 @@ if (command === "provision") {
 } else if (command === "manual") {
   // The wizard names each engine whose trust the user accepted, the line of
   // each setting the user chose and, with Muse, the line of the answer about
-  // its judge. Every line is written in this one replacement.
-  const { usable } = readSelection();
+  // its judge and, with Antigravity, the line of its configured method. Every
+  // line is written in this one replacement.
+  const { config, usable } = readSelection();
   requireUsable(usable);
   const path = sharedFolder();
   const granted = trusting(usable).filter(engine => args.includes(engine.id));
@@ -351,14 +386,21 @@ if (command === "provision") {
   if (usable.includes("muse") && answered.length !== 1) {
     refuse("expected one answer about Muse's automatic judge");
   }
-  if (args.length !== granted.length + chosen.length + answered.length ||
+  const method = args.filter(arg => usable.includes("antigravity") &&
+    Object.values(antigravityMethods).includes(arg));
+  if (usable.includes("antigravity") && !(method.length === 1 &&
+      methodReady(config) && methodRecorded(config, method))) {
+    refuse("expected the method that Antigravity is configured for");
+  }
+  if (args.length !== granted.length + chosen.length + answered.length +
+      method.length ||
       (granted.length && !path)) {
     refuse("expected trust for a selected engine and the shared folder, " +
       "or the line of a selected engine's setting");
   }
   const lines = [...records(usable),
     ...granted.map(engine => trustLine(engine, path)),
-    ...chosen.map(engine => engine.judge), ...answered];
+    ...chosen.map(engine => engine.judge), ...answered, ...method];
   replace(choice, lines.map(line => line + "\n").join(""));
 } else {
   prepareEngines();

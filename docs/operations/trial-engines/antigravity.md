@@ -1,6 +1,6 @@
 ---
 title: Antigravity in the standalone trial
-description: Antigravity's API key and one setting in the trial, what we measured and the limits of those tests.
+description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
 last_updated: 2026-12-21
 related: [standalone-trial, antigravity-tools-permissions]
@@ -13,13 +13,34 @@ related: [standalone-trial, antigravity-tools-permissions]
 This version of the trial does not offer Antigravity yet
 ([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
 
-## API key
+## Sign-in or API key
 
-Setup first shows the terms for your own Gemini API key. How the key is
-kept, billed and removed, and how Antigravity updates itself, are explained in
+Setup asks how you want to use Antigravity: signed in with your own Google
+account, or with your own Gemini API key. It shows the terms of the way you
+choose, then the one setting Antigravity runs in here. The sign-in or the
+question for the key comes after you accept both and Antigravity is
+downloaded. The trial uses only the way you chose last. To change it, run
+setup again. A saved sign-in or key of the other way stays, but is not used.
+
+**Google account.** Antigravity's own program signs you in and shows what to
+do in the terminal. It can show your e-mail address there; kaoiro does not
+read or save what it shows. After you enter the code, it may ask you to
+choose a plan. The sign-in is saved in the trial's private storage, where
+every agent in the trial can read it.
+
+- If the sign-in expires, an agent waits 30 seconds at its next message and
+  then shows `antigravity_hooks_refused:timeout`. Run setup again and sign in.
+- To sign out, end the Antigravity agents first, then run `agy logout` as in
+  [sign-in outside the wizard](../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
+  This removes the sign-in from the trial only. To withdraw the access that
+  you gave Antigravity, use your Google account's own settings.
+
+**API key.** How the key is kept, billed and removed, and how Antigravity
+updates itself, are explained in
 [Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
-Setup then shows the one setting Antigravity runs in here. It asks for the
-key only after you accept both and Antigravity is downloaded.
+
+We tested the sign-in with a stand-in for Google only
+([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)): no real account, plan or bill was involved.
 
 Setup downloads Antigravity 1.5.32 from `github.com` and reads its release
 record from `api.github.com`.
@@ -42,8 +63,8 @@ we did not test it with Antigravity.
 
 Reads inside the shared folder and search_web may proceed without asking.
 In our tests, invoke_subagent, swarm add and a 3-second schedule started
-further model calls without asking, so your API key may incur charges. We
-did not measure billing. We did not test the real search request or real
+further model calls without asking. They count against your plan, or may
+incur charges on your API key. We did not measure billing. We did not test the real search request or real
 search results. Saved sign-ins could be exposed if an operation can read
 them; we did not see that happen.
 
