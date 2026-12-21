@@ -515,7 +515,7 @@ protected_workspace() {
 # number is printed before any image exists, so it is fixed here. The wizard
 # test requires it to equal 1 + the length of the list in
 # standalone/runner/steps.mjs (issue #1806).
-setup_steps=8
+setup_steps=11
 steps_done=0
 workspace_from_state=
 if [ -f "$state/workspace" ]; then

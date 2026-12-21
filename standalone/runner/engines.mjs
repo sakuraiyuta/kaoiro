@@ -40,18 +40,18 @@ export const engines = [
     consent: "codex" },
   // The operator approved the exact bytes of the Antigravity texts in both
   // message catalogs (issues #1788 and #1803). A changed byte needs a new
-  // approval, and offering the engine is a separate decision. The wizard
-  // shows the terms of the chosen method. `judge` records acceptance of the
-  // trial's one Antigravity setting; without it the runner refuses to fill
-  // that setting in. A changed notice needs a new version.
+  // approval. The wizard shows the terms of the chosen method. `judge`
+  // records acceptance of the trial's one Antigravity setting; without it the
+  // runner refuses to fill that setting in. A changed notice needs a new
+  // version.
   { id: "antigravity", name: "Antigravity", acquire: true,
     methods: ["antigravity"], record: "antigravity", consent: "antigravity",
-    setting: true, judge: "antigravity-dn-consent-v1", unavailable },
+    setting: true, judge: "antigravity-dn-consent-v1" },
   // The operator approved the exact bytes of the Grok and Muse texts in both
   // message catalogs (issues #1788 and #1805). A changed byte needs a new
-  // approval, and offering either engine is a separate decision.
+  // approval.
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],
-    record: "grok", consent: "grok", unavailable },
+    record: "grok", consent: "grok" },
   { id: "muse", name: "Muse", acquire: true, methods: ["muse"],
-    record: "muse", trust: true, consent: "muse", unavailable },
+    record: "muse", trust: true, consent: "muse" },
 ];
