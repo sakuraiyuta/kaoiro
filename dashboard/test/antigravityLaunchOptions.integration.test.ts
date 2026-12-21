@@ -246,6 +246,24 @@ describe("LaunchDialog antigravity sandbox/approval/network_access (phase-34 A12
       .filter((key) => Object.hasOwn(payload, key)).map((key) => [key, payload[key]]))).toEqual(sent);
   });
 
+  // Issue #1791: the trial fixes Grok's axes, and the runner fills them in.
+  it("shows no permission choice for the trial's Grok and sends none", async () => {
+    const host = multiEngineHost();
+    host.capabilities = ["claude-code", "grok"];
+    host.engines = [{ id: "grok", models: [], launch_permission_axes: { sandbox: false, approval: false } }];
+    const { target, conn } = await render([host]);
+    await selectValue(labelledSelect(target, "エンジン"), "grok");
+    for (const label of ["sandbox", "承認", "ネットワークアクセス"]) {
+      expect(findLabel(target, label)).toBeUndefined();
+    }
+    await submit(target);
+    const payload = vi.mocked(conn.spawn).mock.calls[0]![0];
+    expect(payload.engine).toBe("grok");
+    for (const key of ["sandbox", "approval", "network_access"]) {
+      expect(Object.hasOwn(payload, key)).toBe(false);
+    }
+  });
+
   it("宣言された engine で approval=false → 承認 select を出さない (値が false を上書きする)", async () => {
     // engine 名だけを見れば "antigravity" は SANDBOX_AXIS_ENGINES に入って
     // approval も選べてしまうところ、宣言が approval:false ならそちらが勝つ

@@ -5,6 +5,9 @@
 // not exist there. An explicit value other than Dn is refused, never
 // rewritten; an omitted axis takes Dn only after the user accepted it in
 // setup.
+// Grok runs with the same values for the same reason (issue #1791). It has no
+// separate acceptance to check: the trial's start stops when the setup record
+// lacks a selected engine.
 import { isStandaloneTrial } from "@kaoiro/agent-common";
 import type { AntigravityCeiling } from "./permission_ceiling.js";
 
@@ -64,6 +67,27 @@ export function trialDnRefusal(
     return "the trial's Antigravity setting was not accepted in setup; " +
       "repeat setup and accept it";
   }
+  return axesRefusal("Antigravity", sources);
+}
+
+/** Whether the trial runs this engine only with the values of Dn. */
+export function trialFixed(engine: string, env = process.env): boolean {
+  return trialDnApplies(engine, env) ||
+    (engine === "grok" && isStandaloneTrial(env));
+}
+
+/** Why the trial cannot start `engine` from these sources, or null. */
+export function trialRefusal(
+  engine: string, sources: Array<SentAxes | null>, env = process.env,
+): string | null {
+  if (!trialFixed(engine, env)) return null;
+  return engine === "grok"
+    ? axesRefusal("Grok", sources) : trialDnRefusal(sources, env);
+}
+
+function axesRefusal(
+  name: string, sources: Array<SentAxes | null>,
+): string | null {
   for (const source of sources) {
     if (source === null) return "the session's saved setting cannot be read";
     const { sandbox, approval, networkAccess } = source;
@@ -74,7 +98,7 @@ export function trialDnRefusal(
     ] as const) {
       if (value === undefined || value === fixed) continue;
       return `${axis}=${String(value)} is not supported: the trial runs ` +
-        "Antigravity only with sandbox=danger-full-access, " +
+        `${name} only with sandbox=danger-full-access, ` +
         "approval=on-request and network access on; start it again " +
         "without this value";
     }

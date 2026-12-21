@@ -66,7 +66,8 @@ collect its output, but the caller still receives it.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets
-  `KAOIRO_STANDALONE=true`, which fixes how Codex runs, and sets
+  `KAOIRO_STANDALONE=true`, which fixes how Codex, Antigravity and Grok run,
+  and sets
   `KAOIRO_MUSE_TRUST_WORKSPACE=on` and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
   when the setup record trusts the exact shared folder path and holds the
   user's choice of that setting ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
