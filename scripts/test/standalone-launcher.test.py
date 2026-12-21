@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,13 @@ STEPS_TEXT = {
            "setup は済んでいます。", "(2/2) kaoiro を起動します"),
 }
 STEP_LINE = re.compile(r"\(\d+/\d+\)")
+CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
+# The text of the failure of the engines step, by the sha256 of its file
+# (issue #1819). A changed byte needs a new approval.
+ENGINES_FAILED = {
+    "en": "923a3d71ba683b6b6a42f755655322286ea0d60a41a2451704dbe5a7f1693f96",
+    "ja": "54e399cc17b6f80d55e3b18ff739e611b180867af804d6d3c7ff7e77ad21ff06",
+}
 
 
 def fake_docker():
@@ -995,6 +1003,25 @@ class LanguageTests(unittest.TestCase):
                 wizard = [row for row in self.calls() if row[-1] == "wizard"]
                 self.assertEqual(len(wizard), 1)
                 self.assertIn(f"KAOIRO_LANG={expected}", wizard[0])
+
+    def test_engines_step_receives_the_language(self):
+        for variables, expected in (({}, "en"), ({"LANG": "ja_JP.UTF-8"}, "ja")):
+            with self.subTest(expected=expected):
+                (self.root / "calls").unlink(missing_ok=True)
+                self.env = {key: value for key, value in self.env.items()
+                            if key != "LANG"} | variables
+                self.assertEqual(self.run_launcher("new-runner").returncode, 0)
+                engines = [row for row in self.calls() if row[-1] == "engines"]
+                self.assertEqual(len(engines), 1)
+                self.assertIn(f"KAOIRO_LANG={expected}", engines[0])
+
+    def test_engines_failure_text_is_the_approved_one(self):
+        for language, digest in ENGINES_FAILED.items():
+            with self.subTest(language=language):
+                data = (CONSENTS / f"{language}-engines-failed.txt").read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+                text = catalog(language)["engines_failed"]
+                self.assertEqual((text + "\n").encode(), data)
 
     def test_missing_japanese_message_falls_back_to_english(self):
         source = self.entry.read_text()

@@ -1,0 +1,6 @@
+Could not prepare the trial engines. Read the error above.
+If a download failed, check the network and retry.
+If the error says to repeat setup, or you want to drop an engine that cannot
+be downloaded, run sh ./kaoiro-trial setup.
+If the saved settings are invalid, run sh ./kaoiro-trial remove, then start
+again. Removal deletes saved sign-ins.
