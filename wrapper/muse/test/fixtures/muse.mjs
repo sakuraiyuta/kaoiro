@@ -81,6 +81,8 @@ const textChunk = (text) =>
 const waiters = new Map();
 const awaitResponse = (id) => new Promise((resolve) => waiters.set(id, resolve));
 let sleepingPrompt;
+let frameSeq = 0;
+const framesOutcomes = {};
 let mcpClient;
 let connecting = Promise.resolve();
 let deferredServers;
@@ -274,6 +276,44 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         }
         if (lastLine === "fail") return fail(msg.id, "fixture turn failure");
         if (lastLine === "refuse") return finish(msg.id, "refused", "refusal");
+        // "frames:<name>" replays a scripted list of raw ACP frames from
+        // KAOIRO_TEST_MUSE_FRAMES_FILE ({ <name>: { batch?, frames } }). Only
+        // the session id and the ids of permission requests are rewritten, to
+        // this fixture's own; every other byte of a frame is sent as given.
+        // Unless `batch`, a request is answered before the next frame goes
+        // out. The outcome of each request is recorded in order.
+        if (lastLine.startsWith("frames:")) {
+          const name = lastLine.slice("frames:".length);
+          const script = JSON.parse(
+            readFileSync(process.env.KAOIRO_TEST_MUSE_FRAMES_FILE, "utf8"))[name];
+          const outcomes = [];
+          const pending = [];
+          const send = (frame) => {
+            const out = structuredClone(frame);
+            if (out.params?.sessionId !== undefined) out.params.sessionId = sid;
+            if (out.method === "session/request_permission") {
+              out.id = `frame-${++frameSeq}`;
+              const slot = outcomes.length;
+              outcomes.push(undefined);
+              pending.push(awaitResponse(out.id)
+                .then((answer) => { outcomes[slot] = answer.result?.outcome; }));
+            }
+            return JSON.stringify(out) + "\n";
+          };
+          if (script.batch) {
+            process.stdout.write(script.frames.map(send).join(""));
+          } else {
+            for (const frame of script.frames) {
+              process.stdout.write(send(frame));
+              await Promise.all(pending);
+            }
+          }
+          await Promise.all(pending);
+          framesOutcomes[name] = outcomes;
+          writeFileSync(process.env.KAOIRO_TEST_MUSE_FRAMES_OUTCOMES_FILE,
+            JSON.stringify(framesOutcomes));
+          return finish(msg.id, "frames done");
+        }
         if (lastLine === "permission") {
           update({ sessionUpdate: "tool_call", toolCallId: "perm-tool", title: "write fixture",
             status: "in_progress", kind: "edit" });

@@ -36,6 +36,7 @@ import { connectAcp } from "./acp/connection.js";
 import { MuseRateLimitReader } from "./muse/rate_limits.js";
 import { MuseLaunchError } from "./muse/errors.js";
 import { updateEvents } from "./muse/events.js";
+import { CallRecords, permissionDisplay } from "./permission_display.js";
 import {
   checkUserAppend, childEnvironment, museAcpArgs, MuseProcess,
 } from "./muse/process.js";
@@ -142,6 +143,7 @@ export class MuseHost implements EngineAdapter {
   #historyJobs: MuseHistoryJob[] = [];
   #collector: MuseHistoryCollector | undefined;
   #loadPermission = false;
+  #calls = new CallRecords();
   #mcpServers: acp.McpServer[] = [];
   #active: Turn | undefined;
   #signal: AbortController | undefined;
@@ -653,6 +655,7 @@ export class MuseHost implements EngineAdapter {
     }
     this.#hadTurn = true;
     this.#active = turn;
+    this.#calls.clear();
     this.#signal = new AbortController();
     this.#text = "";
     this.#assistantText = "";
@@ -814,6 +817,7 @@ export class MuseHost implements EngineAdapter {
       return;
     }
     if (!this.#active) return;
+    this.#calls.observe(notification.update);
     this.#progress();
     const update = updateEvents(notification);
     if (update.usage) {
@@ -856,14 +860,11 @@ export class MuseHost implements EngineAdapter {
       return { outcome: { outcome: "cancelled" } };
     }
     const alive = AbortSignal.any([signal, this.#signal!.signal]);
-    const raw = request.toolCall.rawInput;
-    const input =
-      typeof raw === "object" && raw !== null && !Array.isArray(raw)
-        ? (raw as Record<string, unknown>)
-        : {};
+    // Display only: what is shown never changes the answer below.
+    const shown = permissionDisplay(this.#calls, request.toolCall);
     const decision = await this.#options.decidePermission(
-      request.toolCall.title ?? "muse tool",
-      { ...input, tool_call_id: request.toolCall.toolCallId },
+      shown.toolName,
+      shown.input,
       alive,
     );
     if (alive.aborted || this.#closing) {
