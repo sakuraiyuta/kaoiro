@@ -93,7 +93,7 @@ To start one of these engines, the runner and `cli` look for exactly one
 `payload/bin/<engine>` in it: Grok and Muse through `engine_executable`, and
 Antigravity through `antigravity_cli_path`, which the runner sets in the
 trial in place of any configured path. The runner's Grok and Muse model list
-probes use the same file. No directory, or several, fails with a message,
+and session probes use the same file. No directory, or several, fails with a message,
 and nothing is looked up on `PATH`. Starting never checks the size, hash or
 mode, so a file replaced after placement still starts, and rerunning
 `acquire` on it fails without deleting or running anything. Outside the trial

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunnerRegister } from "@kaoiro/protocol";
 import { acquiredEngineExecutable, storedEngineExecutable } from "../src/engines.js";
 import { runRunnerCli } from "../src/runner-cli.js";
+import { listSessions, sessionExists } from "../src/sessions.js";
 import { Supervisor, type SupervisorOptions } from "../src/supervisor.js";
 import type { RunnerLinkOptions } from "../src/transport.js";
 
@@ -237,5 +238,44 @@ describe("runner start in the standalone trial", () => {
     } finally {
       await h.runtime.close();
     }
+  });
+});
+
+// Issue #1795: a restore, a session switch and the session list ask the
+// engine itself, so they must start the executable that the spawn starts.
+describe.each(["grok", "muse"] as const)("the %s session checks", (engine) => {
+  const checks = [
+    ["existence", () => sessionExists(root, "11111111-2222-3333-4444-555555555555", engine), false],
+    ["list", () => listSessions(root, engine), []],
+  ] as const;
+
+  beforeEach(() => {
+    process.env.KAOIRO_ENGINE_STORE_DIR = join(root, "engines");
+    fake(join(root, "path", engine), `path-${engine}`);
+    process.env.PATH = `${join(root, "path")}:${saved.PATH ?? ""}`;
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  });
+
+  it.each(checks)("start the placed executable in the trial: %s", async (_name, check) => {
+    process.env.KAOIRO_STANDALONE = "true";
+    place(engine);
+    await check();
+    expect(started()).toEqual([`store-${engine}-1.0.0-linux-${process.arch}`]);
+  });
+
+  it.each(checks)("find nothing and say why without a placed executable: %s", async (_name, check, none) => {
+    process.env.KAOIRO_STANDALONE = "true";
+    expect(await check()).toEqual(none);
+    expect(started()).toEqual([]);
+    expect(process.stderr.write).toHaveBeenCalledWith(
+      `runner: ${engine} session discovery failed for ${root}: ` +
+        `${engine} is not downloaded; select it in setup\n`);
+  });
+
+  it.each(checks)("start the one on PATH outside the trial: %s", async (_name, check) => {
+    delete process.env.KAOIRO_STANDALONE;
+    place(engine);
+    await check();
+    expect(started()).toEqual([`path-${engine}`]);
   });
 });

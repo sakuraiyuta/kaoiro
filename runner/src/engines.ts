@@ -158,3 +158,10 @@ export function storedEngineExecutable(engine: EngineKind): string | undefined {
   }
   return undefined;
 }
+
+/** The probe option that names the executable the spawn uses. Empty when the
+ *  engine is looked up on PATH. Throws as storedEngineExecutable does. */
+export function storedEngineOption(engine: EngineKind): { executable?: string } {
+  const executable = storedEngineExecutable(engine);
+  return executable === undefined ? {} : { executable };
+}
