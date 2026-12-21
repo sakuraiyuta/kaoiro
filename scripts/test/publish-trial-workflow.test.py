@@ -10,6 +10,7 @@ import unittest
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github/workflows"
 TRIAL = (WORKFLOWS / "publish-trial.yml").read_text()
 RUNNER = (WORKFLOWS / "publish-runner.yml").read_text()
+FILES = ("kaoiro-trial", "compose.yaml", "kaoiro-trial-windows.cmd")
 
 
 def problems(trial, runner):
@@ -18,6 +19,11 @@ def problems(trial, runner):
     if ("\n  TRIAL_ARCHIVE: kaoiro-trial.tar.gz\n" not in trial or
             re.search(r"kaoiro-trial-\S*\.tar\.gz", trial)):
         found.append("the archive name is not the fixed one")
+    if f"            {' '.join(FILES)}\n" not in publish or not all(
+            f'tar -xOzf "candidate/assets/$name" {name} |\n'
+            f"            cmp - candidate/{name}\n" in publish
+            for name in FILES):
+        found.append("the archive does not hold and compare the three files")
     if "-f make_latest=false" not in publish or "make_latest=true" in publish:
         found.append("the publish job does not keep make_latest=false")
     if "      group: trial-latest\n      cancel-in-progress: false\n" \
@@ -35,6 +41,8 @@ class PublishTrialWorkflowTests(unittest.TestCase):
     def test_each_rule_fails_when_broken(self):
         for old, new in (
             ("name=$TRIAL_ARCHIVE", 'name="kaoiro-trial-${TAG#v}.tar.gz"'),
+            ("compose.yaml kaoiro-trial-windows.cmd\n", "compose.yaml\n"),
+            ("cmp - candidate/kaoiro-trial-windows.cmd", "cat"),
             ("-f make_latest=false", "-f make_latest=true"),
             ("group: trial-latest", "group: trial-latest-${{ inputs.tag }}"),
             ("cancel-in-progress: false\n    steps:\n      - uses",

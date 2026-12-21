@@ -46,6 +46,7 @@ cd ~/kaoiro-trial
 KAOIRO_LANG=ja sh ./kaoiro-trial remove
 ```
 
+Windows では、代わりに `.\kaoiro-trial-windows.cmd remove` を動かします。
 消すものの一覧が出ます。
 
 ## 3. 一覧を見て、答える

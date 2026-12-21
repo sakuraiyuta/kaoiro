@@ -94,6 +94,9 @@ again. Removal deletes saved sign-ins.' ;;
     ticket_invalid) printf '%s' 'The server returned an invalid dashboard link.' ;;
     open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
     open_link) printf '%s' 'Open this link on this computer within 60 seconds:' ;;
+    keep_window) printf '%s' 'Keep this window open while you use the trial.
+The trial may stop when you close it.
+When you are done, press Enter.' ;;
     steps_note) printf '%s' 'The step total assumes you use every engine; fewer engines mean fewer steps.' ;;
     setup_already) printf '%s' 'Setup is already complete.' ;;
     start_heading) printf '%s' 'Starting kaoiro' ;;
@@ -175,6 +178,9 @@ setup を実行して、別のフォルダを選んでください。' ;;
     ticket_invalid) printf '%s' 'server が、正しくないダッシュボードのリンクを返しました。' ;;
     open_terminal) printf '%s' 'このコンピューターの端末から、お試し版を開いてください。' ;;
     open_link) printf '%s' 'このコンピューターで、60 秒以内にこのリンクを開いてください:' ;;
+    keep_window) printf '%s' 'お試し版を使う間は、この窓を開いたままにしてください。
+閉じると、お試し版が止まることがあります。
+使い終わったら、Enter を押してください。' ;;
     steps_note) printf '%s' '総数は、すべてのエンジンを使う場合の数で、使わない分だけ段階も減ります。' ;;
     setup_already) printf '%s' 'setup は済んでいます。' ;;
     start_heading) printf '%s' 'kaoiro を起動します' ;;
@@ -227,6 +233,9 @@ valid_image() {
 case ${1-} in
   '') action=start ;;
   setup|stop|remove) action=$1 ;;
+  # Only for the Windows entry, which calls this after a start. WSL stops the
+  # distribution, and the trial with it, when no session is left.
+  window) printf '%s\n' "$(msg keep_window)" >&2; IFS= read -r _ || :; exit 0 ;;
   *) fail 64 "$(msg usage)" ;;
 esac
 # The kernels of WSL carry one of these words. systemd looks for them too.

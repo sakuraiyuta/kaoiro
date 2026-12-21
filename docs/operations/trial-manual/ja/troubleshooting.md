@@ -20,6 +20,10 @@ last_updated: 2026-12-21
 | ダッシュボードがログインを求める | ターミナルで、[始めるコマンド](09-stop-and-start.md#始める画面を開き直す) をもう一度動かす |
 | 始め直したら、エージェントがいない | 画面の一番下の **前回の状態を復元** で [呼び戻す](09-stop-and-start.md#前のエージェントを呼び戻す) |
 | エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません |
+| Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
+| Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |
+| Windows で、しばらくするとダッシュボードがつながらなくなる | [始めた窓を開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |
+| Windows で、ダッシュボードが開かない | Windows の設定で既定のブラウザーを選び、もう一度始める |
 | 日本語が読めない文字になる | `KAOIRO_LANG=en sh ./kaoiro-trial` で、英語の表示にする |
 
 ## 表に無いとき

@@ -377,16 +377,19 @@ jobs:
           grep -Fx "KAOIRO_RUNNER_IMAGE='$runner'" \
             "$RUNNER_TEMP/candidate/kaoiro-trial"
           chmod +x "$RUNNER_TEMP/candidate/kaoiro-trial"
-          cp standalone/compose.yaml "$RUNNER_TEMP/candidate/compose.yaml"
+          cp standalone/compose.yaml standalone/kaoiro-trial-windows.cmd \
+            "$RUNNER_TEMP/candidate/"
           test "$(grep -Fc "$public/" "$candidate/kaoiro-trial")" -eq 2
           sed "s|$public/|$local_registry/|g" "$candidate/kaoiro-trial" \
             > "$candidate/local/kaoiro-trial"
           sed "s|$local_registry/|$public/|g" "$candidate/local/kaoiro-trial" |
             cmp - "$candidate/kaoiro-trial"
-          cp standalone/compose.yaml "$RUNNER_TEMP/candidate/local/compose.yaml"
+          cp standalone/compose.yaml standalone/kaoiro-trial-windows.cmd \
+            "$RUNNER_TEMP/candidate/local/"
           name=$TRIAL_ARCHIVE
           tar -C "$RUNNER_TEMP/candidate" -czf \
-            "$RUNNER_TEMP/candidate/assets/$name" kaoiro-trial compose.yaml
+            "$RUNNER_TEMP/candidate/assets/$name" \
+            kaoiro-trial compose.yaml kaoiro-trial-windows.cmd
           (cd "$candidate/assets" && sha256sum "$name" > "$name.sha256")
           sudo tar -C "$RUNNER_TEMP/registry" -cf "$candidate/registry.tar" .
           cp "$RUNNER_TEMP/amd.json" "$RUNNER_TEMP/candidate/identity.json"
@@ -537,6 +540,8 @@ jobs:
             cmp - candidate/kaoiro-trial
           tar -xOzf "candidate/assets/$name" compose.yaml |
             cmp - candidate/compose.yaml
+          tar -xOzf "candidate/assets/$name" kaoiro-trial-windows.cmd |
+            cmp - candidate/kaoiro-trial-windows.cmd
           owner=${GITHUB_REPOSITORY_OWNER,,}
           for image in server runner; do
             digest=$(cat "candidate/$image.digest")

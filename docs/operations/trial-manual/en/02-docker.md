@@ -37,12 +37,13 @@ are called commands.
   "Terminal" and open it
   ([Apple's explanation](https://support.apple.com/en-us/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)).
 - Linux: open "Terminal" from the list of applications.
+- Windows: type "PowerShell" in the Start menu and open it.
 
 The commands in this manual are in boxes. You always use them in the same way.
 
 1. Copy what is in the box.
 2. Paste it into the terminal. Press Command + V on a Mac. On Linux it is
-   usually Ctrl + Shift + V.
+   usually Ctrl + Shift + V, and on Windows Ctrl + V.
 3. Press Enter.
 
 ## 2. Install Docker
@@ -79,8 +80,22 @@ Use Docker Engine.
 Step 2 gives your user the same power as the administrator. That is fine on a
 computer of your own, but do not do it on one you share.
 
+### On Windows
+
+Use WSL, which runs Linux inside Windows, and Docker Engine inside it.
+
+1. Follow the [official page](https://learn.microsoft.com/en-us/windows/wsl/install)
+   to install WSL and Ubuntu, a kind of Linux. You have to restart the computer
+   and choose a name and a password for Ubuntu on the way.
+2. Open Ubuntu from the Start menu. This window is the terminal of Linux.
+3. In that window, do steps 1 and 2 of "On Linux" above. Your kind of Linux is
+   Ubuntu.
+
+We have not checked the trial with Docker Desktop on Windows yet.
+
 ## 3. Check that Docker works
 
+On Windows, do this in the Ubuntu window, not in PowerShell.
 These commands only show the state of Docker and change nothing. Paste them
 into the terminal and press Enter.
 

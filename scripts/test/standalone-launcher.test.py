@@ -43,6 +43,21 @@ ENGINES_FAILED = {
     "en": "923a3d71ba683b6b6a42f755655322286ea0d60a41a2451704dbe5a7f1693f96",
     "ja": "54e399cc17b6f80d55e3b18ff739e611b180867af804d6d3c7ff7e77ad21ff06",
 }
+# The Windows entry, its texts and the text of the launcher's window action,
+# as the operator approved them (issue #1638).
+ENTRY = SOURCE.with_name("kaoiro-trial-windows.cmd")
+ENTRY_TEXT = [
+    "Extract the whole downloaded archive first.",
+    "Then open this file in the extracted folder.",
+    "The trial could not start in WSL.",
+    "Check the message above and the Windows section of the guide:",
+    "https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/"
+    "standalone-trial.md#windows-and-wsl",
+]
+KEEP_WINDOW = {
+    "en": "232809bd995e54af1f75b6d0739d9b3d699d198ae8157ff801ca0da6e86959eb",
+    "ja": "e17a04e00ed194c6d892144da5541baed1ba0935a509009d411fd529c988f9c0",
+}
 
 
 def fake_docker():
@@ -1234,6 +1249,74 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(status, 78, output)
                 self.assertIn(catalog("ja")["folder_confirm"].encode(), output)
                 self.assertFalse((self.state / "workspace").exists())
+
+
+class WindowsEntryTests(unittest.TestCase):
+    """The entry for Windows, and the action of the launcher only it calls."""
+
+    setUp = LauncherTests.setUp
+
+    def launcher(self, *args, answer=""):
+        return subprocess.run(
+            ["/bin/sh", str(self.entry), *args], env=self.env, text=True,
+            input=answer, capture_output=True, timeout=12, cwd=self.root)
+
+    def test_window_shows_the_approved_text_and_waits(self):
+        for language, digest in KEEP_WINDOW.items():
+            for answer in ("\n", ""):
+                with self.subTest(language=language, answer=answer):
+                    self.env["KAOIRO_LANG"] = language
+                    run = self.launcher("window", answer=answer)
+                    self.assertEqual((run.returncode, run.stdout), (0, ""))
+                    self.assertEqual(
+                        hashlib.sha256(run.stderr.encode()).hexdigest(),
+                        digest, run.stderr)
+        waiting = subprocess.Popen(
+            ["/bin/sh", str(self.entry), "window"], env=self.env,
+            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        with waiting:
+            self.assertTrue(waiting.stderr.readline())
+            with self.assertRaises(subprocess.TimeoutExpired):
+                waiting.wait(1)
+            waiting.stdin.write(b"\n")
+            waiting.stdin.close()
+            self.assertEqual(waiting.wait(12), 0)
+
+    def test_window_needs_neither_docker_nor_the_lock(self):
+        (self.state / "lock").symlink_to(str(os.getpid()))
+        self.env["HOME"] = str(self.root / "missing")
+        run = self.launcher("window")
+        self.assertEqual(run.returncode, 0, run)
+        self.assertFalse((self.root / "calls").exists())
+        self.assertFalse((self.root / "missing").exists())
+
+    def test_other_arguments_still_show_the_usage(self):
+        self.assertNotIn("window", USAGE_EN + USAGE_JA)
+        for args in (("windows",), ("window", "extra"), ("start",)):
+            with self.subTest(args=args):
+                run = self.launcher(*args)
+                self.assertEqual(run.returncode, 64, run)
+                self.assertEqual(run.stderr.strip(), USAGE_EN)
+
+    def test_the_entry_is_ascii_with_crlf(self):
+        # cmd.exe lost its place in a file with Japanese text, and goto can
+        # miss a label in a file with LF.
+        data = ENTRY.read_bytes()
+        self.assertTrue(data.isascii())
+        self.assertTrue(data.endswith(b"\r\n"))
+        self.assertEqual(data.count(b"\r"), data.count(b"\n"))
+        self.assertEqual(data.count(b"\r\n"), data.count(b"\n"))
+
+    def test_the_entry_shows_the_approved_texts(self):
+        shown = [line[5:] for line in ENTRY.read_text().splitlines()
+                 if line.startswith("echo ")]
+        self.assertEqual(shown, ENTRY_TEXT)
+
+    def test_the_entry_ends_on_the_line_that_waits(self):
+        # An update can replace the file meanwhile, and cmd.exe would read on
+        # in the middle of the new one.
+        self.assertIn('"%~dp0." -e sh ./kaoiro-trial window || pause & '
+                      "exit /b 0\n", ENTRY.read_text())
 
 
 class CatalogTests(unittest.TestCase):

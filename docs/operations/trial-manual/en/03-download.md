@@ -22,6 +22,8 @@ You work in the **terminal**. You do not use the browser or the Docker box yet.
 The address you download from never changes, and it always gives you the newest
 trial. Paste the commands as they are. You do not have to look up a version.
 
+On Windows, do the part [On Windows](#on-windows) instead of steps 1 and 2.
+
 ## 1. Download it
 
 These commands make a folder named `kaoiro-trial` in your home folder, the one
@@ -59,6 +61,33 @@ again from step 1. The picture shows Linux.
 
 ![An example in the terminal. Below the command, the name of the file is followed by OK, which is marked 1.](../../../images/trial-manual/terminal/checksum.png)
 
+## On Windows
+
+These commands do steps 1 and 2 together. They make a folder named
+`kaoiro-trial` in the folder with your user name, download the trial, and unpack
+it if it is not damaged. Copy the whole box, paste it into PowerShell at once
+and press Enter.
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $f = 'kaoiro-trial.tar.gz'
+  $u = 'https://github.com/sakuraiyuta/kaoiro/releases/latest/download/' + $f
+  mkdir ~\kaoiro-trial -Force > $null
+  cd ~\kaoiro-trial
+  $f, "$f.sha256" | ? { Test-Path $_ } | del
+  curl.exe --fail-early -fL -O $u -O "$u.sha256"
+  if ($LASTEXITCODE) { throw 'NG' }
+  if ((Get-FileHash $f).Hash -ne (-split (gc "$f.sha256"))[0]) { throw 'NG' }
+  tar.exe -xzf $f
+  if ($LASTEXITCODE) { throw 'NG' }
+  'OK'
+}
+```
+
+It worked if the last line is `OK`. If you see `NG`, paste the same commands
+again.
+
 ## Check that it worked
 
 This command shows the names of the files in the folder.
@@ -67,10 +96,11 @@ This command shows the names of the files in the folder.
 ls
 ```
 
-You are done if you see `kaoiro-trial` and `compose.yaml`.
+You are done if you see `kaoiro-trial`, `compose.yaml` and
+`kaoiro-trial-windows.cmd`. The last one is for Windows.
 
 You also need this folder to stop or remove the trial. It is always
-`~/kaoiro-trial`. Keep the two files together and do not rename them. Leave the
+`~/kaoiro-trial`. Keep the files together and do not rename them. Leave the
 terminal open and go on to the next page.
 
 ## If something goes wrong

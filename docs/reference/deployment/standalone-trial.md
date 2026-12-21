@@ -13,11 +13,12 @@ To run the trial, follow the
 the trial is built.
 
 The [Compose file](../../../standalone/compose.yaml) is the interface for
-the trial launcher. A downloaded trial bundle contains `kaoiro-trial` and
-`compose.yaml` and uses prebuilt images. The terminal wizard in the matching
-runner image guides the first setup and lists each engine as available or
-not supported in this version. The launcher recovers abandoned setup
-containers.
+the trial launcher. A downloaded trial bundle contains `kaoiro-trial`,
+`compose.yaml` and the [Windows entry](#windows-entry)
+`kaoiro-trial-windows.cmd`, and uses prebuilt images. The terminal wizard in
+the matching runner image guides the first setup and lists each engine as
+available or not supported in this version. The launcher recovers abandoned
+setup containers.
 The [publication procedure](../../operations/trial-publication.md) describes
 how the release pins its images.
 
@@ -79,6 +80,20 @@ With Docker inside the distribution, the trial stops about 15 seconds after
 the last WSL session ends, because WSL then stops the distribution. The
 [measurements](https://github.com/sakuraiyuta/kaoiro/issues/1638#issuecomment-7914137993)
 list what was tried and what was not.
+
+### Windows entry
+
+`kaoiro-trial-windows.cmd` calls the launcher beside it in the default WSL
+distribution and passes its arguments on. It takes the language from
+`KAOIRO_LANG` or, if that is empty, from the regional format of Windows.
+
+- After a start or a setup that worked, it calls `kaoiro-trial window`, which
+  exists only for the entry. It asks to keep the window open and waits for
+  Enter, so that a WSL session remains. It uses neither Docker nor the lock,
+  so `stop` and `remove` work from another window.
+- After a start without an argument that failed, it waits for a key. After
+  `stop`, `remove` and a failed `setup` it does not wait.
+- It ends with the exit code of the launcher or of `wsl.exe`.
 
 ## Startup order
 

@@ -23,6 +23,8 @@ Note that there is more than the shared folder.
 - Do not choose a folder that holds passwords or keys. Avoid `/tmp`, `/run` and
   `/var/run` too. The trial refuses some places, such as your home folder, but it
   does not check what a folder contains.
+- On Windows, we suggest a folder inside Ubuntu. In a folder on drive C, the
+  agents' tools may not notice changes that you make from Windows.
 - If you keep keys and settings together in one folder and link to them from
   places such as `~/.ssh`, do not choose that folder either. The trial does not
   check where such links lead ([more detail](../../standalone-trial.md#risks)).

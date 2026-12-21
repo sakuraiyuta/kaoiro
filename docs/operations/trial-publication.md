@@ -159,7 +159,7 @@ script. Every check that fails stops it before the next step:
    runner's `build-info.json` name the commit.
 5. Copy the launcher and replace only its three publisher fields: a version
    such as `0.0.0-preview.<commit>` and the two images by digest. Record the
-   diff. Use `compose.yaml` unchanged.
+   diff. Use `compose.yaml` and `kaoiro-trial-windows.cmd` unchanged.
 6. Check again that no container, volume or network of a trial exists and that
    `~/.kaoiro-trial` is absent or empty. The two images from steps 3 and 4 are
    expected now. Check that the registry is the one created in step 2 and

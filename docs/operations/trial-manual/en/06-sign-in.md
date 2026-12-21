@@ -74,7 +74,9 @@ top right (1 in the picture). There are no agents yet, so most of the screen is 
 
 The version at the top left is a different one on your screen.
 
-From here on, the trial keeps running even if you close the terminal.
+From here on, the trial keeps running even if you close the terminal. On
+Windows, however, keep the window you started it from open while you use the
+trial. The trial may stop when you close it.
 
 Your sign-ins are saved only inside the trial. If you already use Claude Code
 or Codex, the trial does not read or change those settings and sign-ins.

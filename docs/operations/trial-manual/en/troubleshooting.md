@@ -19,6 +19,9 @@ Look for the message or for what is happening in this table.
 | You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
 | The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
 | The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |
+| `The trial could not start in WSL.` on Windows | Read the message above it and check that [WSL and Docker](02-docker.md#on-windows) are ready |
+| The dashboard loses its connection after a while on Windows | [Keep the window open](09-stop-and-start.md#on-windows) and start the trial again |
+| The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again |
 | An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) |
 
 ## If it is not in the table

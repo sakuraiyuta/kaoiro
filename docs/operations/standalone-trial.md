@@ -119,9 +119,8 @@ The trial checks neither the account nor where requests go.
 
 ## Windows and WSL
 
-On Windows, the trial runs in WSL 2. Open a terminal of your WSL distribution
-and run every command of this guide there, not in PowerShell. Where the guide
-separates Linux and macOS, use the command for Linux.
+On Windows, the trial runs in WSL 2, and you start it from Windows. If you
+prefer a terminal of your WSL distribution, use the commands for Linux there.
 
 1. [Install WSL](https://learn.microsoft.com/windows/wsl/install) with a
    distribution, for example Ubuntu.
@@ -131,17 +130,43 @@ separates Linux and macOS, use the command for Linux.
      was checked this way.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. The trial was not checked this way yet.
+3. Paste these commands into PowerShell. They get, check and unpack the newest
+   trial, and also change an earlier one to it. The last line must be `OK`.
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'
+     $f = 'kaoiro-trial.tar.gz'
+     $u = 'https://github.com/sakuraiyuta/kaoiro/releases/latest/download/' + $f
+     mkdir ~\kaoiro-trial -Force > $null
+     cd ~\kaoiro-trial
+     $f, "$f.sha256" | ? { Test-Path $_ } | del
+     curl.exe --fail-early -fL -O $u -O "$u.sha256"
+     if ($LASTEXITCODE) { throw 'NG' }
+     if ((Get-FileHash $f).Hash -ne (-split (gc "$f.sha256"))[0]) { throw 'NG' }
+     tar.exe -xzf $f
+     if ($LASTEXITCODE) { throw 'NG' }
+     'OK'
+   }
+   ```
+4. Run `.\kaoiro-trial-windows.cmd`, or double-click that file in the folder
+   `kaoiro-trial` of your Windows user folder. Then answer the questions in
+   [Start it the first time](#start-it-the-first-time).
+
+For the [everyday commands](#everyday-commands), run
+`.\kaoiro-trial-windows.cmd` in that folder in place of `sh ./kaoiro-trial`,
+for example `.\kaoiro-trial-windows.cmd stop`.
 
 These points differ from Linux:
 
-- **Keep a WSL terminal open while you use the trial.** With Docker Engine in
-  the distribution, WSL stops it about 15 seconds after its last session ends,
-  and the trial stops too. To go on, run `sh ./kaoiro-trial` again. When you
-  are done, run `sh ./kaoiro-trial stop`.
+- **Keep the window open while you use the trial.** With Docker Engine in the
+  distribution, WSL stops it about 15 seconds after its last session ends, and
+  the trial stops too. To go on, start the trial again. When you are done,
+  press Enter in the window. To be sure that the trial stops, run `stop`.
 - **The dashboard opens in the default browser of Windows.** This needs
   `powershell.exe`, which WSL normally offers; without it, the trial opens a
-  browser as on Linux. To use a browser inside WSL, name it, for example
-  `BROWSER=firefox sh ./kaoiro-trial`.
+  browser as on Linux. To use a browser inside WSL, start the trial in a
+  terminal there and name it, for example `BROWSER=firefox sh ./kaoiro-trial`.
 - **Share a folder inside WSL.** The default, `~/kaoiro-workspace`, is one. To
   find it in File Explorer, enter `\\wsl$` in the address bar. You can also
   share a folder on a Windows drive, such as one under `/mnt/c`, but programs
@@ -149,7 +174,9 @@ These points differ from Linux:
   also refuses your Windows user folder, the folders that contain it, and
   folders that overlap its `.ssh` or `.docker`.
 - **Use the trial from one distribution.** Another one has its own home folder
-  and does not know the shared folder and the version that you used.
+  and does not know the shared folder and the version that you used. Started
+  from Windows, the trial uses the default distribution, which
+  `wsl --set-default <name>` changes.
 
 ## Get the trial
 
@@ -166,8 +193,8 @@ curl -fLO https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-
 ```
 
 Check that the download is complete and, only if it is, unpack it. The answer
-must end in `OK`. You get two files, `kaoiro-trial` and `compose.yaml`. Keep
-them together and do not rename them.
+must end in `OK`. You get `kaoiro-trial`, `compose.yaml` and, for Windows,
+`kaoiro-trial-windows.cmd`. Keep them together and do not rename them.
 
 ```sh
 # Linux
@@ -181,7 +208,7 @@ To get a fixed version, see the
 
 ## Start it the first time
 
-Run this in the folder with the two files.
+Run this in `~/kaoiro-trial`.
 
 ```sh
 sh ./kaoiro-trial
@@ -277,7 +304,7 @@ dashboard follows your browser's language.
 
 ## Everyday commands
 
-Run these in the folder with the two files.
+Run these in `~/kaoiro-trial`.
 
 | Command | What it does |
 | --- | --- |
@@ -291,7 +318,7 @@ The trial does not start by itself after the computer or WSL restarts.
 ## Change to a new version
 
 1. Run the commands of [Get the trial](#get-the-trial) again. They replace the
-   two files in `~/kaoiro-trial` with the newest version. Do this when the
+   files in `~/kaoiro-trial` with the newest version. Do this when the
    command you ran before has finished. If a trial command is running in
    another terminal, wait until it is done.
 2. In that folder, run `sh ./kaoiro-trial`.
@@ -339,6 +366,7 @@ These stay behind:
 | `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
 | `Cannot resolve a private path for the shared folder check.` | The trial could not find out where a private folder is, so it refuses the shared folder. If you chose a folder on a Windows drive in WSL, run `sh ./kaoiro-trial setup` and choose one inside WSL, such as `~/kaoiro-workspace`. |
 | `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
+| `The trial could not start in WSL.` | Read the message above it and check the steps in [Windows and WSL](#windows-and-wsl). WSL needs a distribution and must be able to open this folder. |
 | The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |

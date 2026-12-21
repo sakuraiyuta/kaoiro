@@ -23,6 +23,8 @@ last_updated: 2026-12-21
 コマンドは、書き換えずにそのまま貼り付けてください。版の番号を調べる必要は
 ありません。
 
+Windows の人は、1 と 2 の代わりに、[Windows の場合](#windows-の場合) を行います。
+
 ## 1. ダウンロードする
 
 次のコマンドは、ホームフォルダ (自分のユーザー名が付いたフォルダ) の中に
@@ -60,6 +62,32 @@ sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 
 ![ターミナルの例。確かめるコマンドの下に、ファイルの名前と OK が出ている。OK に 1 の印が付いている。](../../../images/trial-manual/terminal/checksum.png)
 
+## Windows の場合
+
+次のコマンドは、1 と 2 をまとめて行います。ユーザー名の付いたフォルダの中に
+`kaoiro-trial` というフォルダを作り、お試し版をダウンロードして、壊れていなければ
+中身を取り出します。枠の中を全部コピーして、PowerShell に一度に貼り付け、
+Enter を押してください。
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $f = 'kaoiro-trial.tar.gz'
+  $u = 'https://github.com/sakuraiyuta/kaoiro/releases/latest/download/' + $f
+  mkdir ~\kaoiro-trial -Force > $null
+  cd ~\kaoiro-trial
+  $f, "$f.sha256" | ? { Test-Path $_ } | del
+  curl.exe --fail-early -fL -O $u -O "$u.sha256"
+  if ($LASTEXITCODE) { throw 'NG' }
+  if ((Get-FileHash $f).Hash -ne (-split (gc "$f.sha256"))[0]) { throw 'NG' }
+  tar.exe -xzf $f
+  if ($LASTEXITCODE) { throw 'NG' }
+  'OK'
+}
+```
+
+最後に `OK` と出れば成功です。`NG` と出たら、同じコマンドをもう一度貼り付けてください。
+
 ## できたかを確かめる
 
 次のコマンドは、フォルダの中にあるファイルの名前を表示します。
@@ -68,10 +96,11 @@ sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 ls
 ```
 
-`kaoiro-trial` と `compose.yaml` があれば、できています。
+`kaoiro-trial` と `compose.yaml` と `kaoiro-trial-windows.cmd` があれば、できています。
+最後の 1 つは、Windows で使うファイルです。
 
 このフォルダは、止めるときや消すときにも使います。いつも `~/kaoiro-trial` です。
-2 つのファイルは、名前を変えず、同じフォルダに置いたままにしてください。
+3 つのファイルは、名前を変えず、同じフォルダに置いたままにしてください。
 ターミナルは、閉じずに次のページへ進みます。
 
 ## うまくいかないとき

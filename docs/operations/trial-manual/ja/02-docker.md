@@ -35,12 +35,13 @@ Docker (ドッカー) を入れます。
 - Mac: メニューバーの虫眼鏡 (Spotlight) を選び、「ターミナル」と入力して開きます
   ([Apple の説明](https://support.apple.com/ja-jp/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac))。
 - Linux: アプリの一覧から「端末」か「Terminal」を開きます。
+- Windows: スタートメニューで「PowerShell」と入力して開きます。
 
 このマニュアルのコマンドは、枠に入れてあります。使い方は、いつも同じです。
 
 1. 枠の中身をコピーする。
 2. ターミナルに貼り付ける。Mac なら Command + V、
-   Linux では多くの場合 Ctrl + Shift + V です。
+   Linux では多くの場合 Ctrl + Shift + V、Windows なら Ctrl + V です。
 3. Enter キーを押す。
 
 ## 2. Docker を入れる
@@ -75,8 +76,21 @@ Docker Engine を使います。
 2 の設定をすると、あなたのユーザーは管理者と同じ力を持ちます。
 自分専用のコンピューターなら進めて構いませんが、ほかの人も使うなら行わないでください。
 
+### Windows の場合
+
+Windows の中で Linux を動かす WSL という道具と、その中で動く Docker Engine を使います。
+
+1. [公式のページ](https://learn.microsoft.com/ja-jp/windows/wsl/install) の手順で、
+   WSL と Ubuntu (Linux の一種) を入れる。途中で、再起動と、Ubuntu で使う名前と
+   パスワードを決めることを求められます。
+2. スタートメニューから Ubuntu を開く。この画面が、Linux のターミナルです。
+3. その画面で、上の「Linux の場合」の 1 と 2 を行う。Linux の種類は Ubuntu です。
+
+Docker Desktop を使う方法は、お試し版ではまだ確かめていません。
+
 ## 3. Docker が使えるかを確かめる
 
+Windows の人は、PowerShell ではなく、Ubuntu の画面で行います。
 次のコマンドは、Docker の状態を表示するだけで、何も変えません。
 ターミナルに貼り付けて、Enter を押してください。
 

@@ -30,6 +30,16 @@ When you open a new terminal, first go there with this command.
 cd ~/kaoiro-trial
 ```
 
+### On Windows
+
+Open PowerShell and use the same command to go there. In the commands on this
+page, write `.\kaoiro-trial-windows.cmd` instead of `sh ./kaoiro-trial`, for
+example `.\kaoiro-trial-windows.cmd stop`. You can also start the trial with a
+double-click, as on [page 4](04-start.md#2-start-it).
+When you are done, stop the trial and then press Enter in the window you started
+it from. If you closed the window first and the trial stopped, start it again and
+[bring back your agents](#bring-back-your-agents).
+
 ## Stop it
 
 ```sh
@@ -84,7 +94,7 @@ Running agents stop. Your sign-ins are kept. You can
 
 ## Change to a new version
 
-1. Run the two steps of [page 3](03-download.md) again. They put the newest
+1. Run the steps of [page 3](03-download.md) again. They put the newest
    version into the same folder. Do this when the command you ran before has
    finished and you can type the next one. If a trial command is running in
    another terminal, wait until it is done.

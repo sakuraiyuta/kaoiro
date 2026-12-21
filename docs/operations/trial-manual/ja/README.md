@@ -53,7 +53,7 @@ kaoiro (カオイロ) は、何人もの AI エージェントを同時に動か
 | Apple シリコンの Mac | 使える |
 | Intel の Mac | 使えない |
 | Linux (x64) | 使える |
-| Windows (x64) | WSL に慣れた人は使える。このマニュアルではなく、[英語の手引き](../../standalone-trial.md#windows-and-wsl)を見てください |
+| Windows (x64) | 使える。先に [WSL](02-docker.md#windows-の場合) を入れます |
 
 Mac の種類は、左上のアップルメニューの「この Mac について」で分かります。
 「チップ」とあれば Apple シリコン、「プロセッサ」とあれば Intel です

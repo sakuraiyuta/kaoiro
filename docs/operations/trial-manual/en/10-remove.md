@@ -46,7 +46,8 @@ You do not have to stop the trial first.
 sh ./kaoiro-trial remove
 ```
 
-It lists what it will delete.
+On Windows, run `.\kaoiro-trial-windows.cmd remove` instead. It lists what it
+will delete.
 
 ## 3. Read the list and answer
 

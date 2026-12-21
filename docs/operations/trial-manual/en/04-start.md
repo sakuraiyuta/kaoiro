@@ -43,6 +43,10 @@ The text is in English or Japanese, depending on your computer's language. To
 choose English yourself, put `KAOIRO_LANG=en` and a space in front of the
 command.
 
+On Windows, open the folder with your user name in File Explorer instead, then
+the folder `kaoiro-trial`, and double-click `kaoiro-trial-windows`. A new window
+opens. From here on, "the terminal" means this window.
+
 The setup of the trial begins, and questions appear in the terminal one after
 another.
 
@@ -73,7 +77,9 @@ shared folder.
 
 ![The terminal. Below the start command is the question about the shared folder. "(1/8) Shared folder" is marked 1.](../../../images/trial-manual/en/folder.png)
 
-Instead of `/home/you`, you see the place of your own home folder.
+Instead of `/home/you`, you see the place of your own home folder. On Windows,
+it is inside Ubuntu. To look into it, type `\\wsl$` in the address bar of File
+Explorer and open Ubuntu, then home, then the name you chose for Ubuntu.
 
 To use another folder, make it first and type `~/name-of-the-folder`. `~` means
 your home folder. If the folder is not empty, you are asked
