@@ -45,11 +45,11 @@ special way of speaking.
 
 ## 3. Name it and launch it
 
-1. Scroll down to "Agent name".
+1. Scroll down to "Agent name (optional)".
 2. Type `One` (3 in the picture).
 3. Choose **Launch** at the bottom (4 in the picture).
 
-<img src="../../../images/trial-manual/en/launch-name.png" width="507" alt="The bottom of the launch screen. One is typed into Agent name, which is marked 3. The Launch button at the bottom right is marked 4.">
+<img src="../../../images/trial-manual/en/launch-name.png" width="507" alt="The bottom of the launch screen. One is typed into Agent name (optional), which is marked 3. The Launch button at the bottom right is marked 4.">
 
 The screen closes. After a moment, a card for `One` appears in the dashboard.
 

@@ -20,9 +20,12 @@ Note that there is more than the shared folder.
 
 - Agents can read, change and delete the files in it. Leave important files
   out, or keep a copy somewhere else.
-- Do not choose a folder that holds passwords or keys. Avoid `/tmp` and `/run`
-  too. The trial refuses some places, such as your home folder, but it does not
-  check what a folder contains.
+- Do not choose a folder that holds passwords or keys. Avoid `/tmp`, `/run` and
+  `/var/run` too. The trial refuses some places, such as your home folder, but it
+  does not check what a folder contains.
+- If you keep keys and settings together in one folder and link to them from
+  places such as `~/.ssh`, do not choose that folder either. The trial does not
+  check where such links lead ([more detail](../../standalone-trial.md#risks)).
 - A folder from someone else can contain settings for agents, and these can run
   commands as soon as an agent opens the folder. Do not use a folder if you do
   not know what is in it.
