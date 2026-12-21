@@ -49,7 +49,7 @@ function available(list) {
 // Offering another engine changes this list in the same commit.
 test("the trial offers exactly the approved engines", () => {
   assert.deepEqual(available(join(dirname(entry), "engines.mjs")),
-    ["claude-code", "codex"]);
+    ["antigravity", "claude-code", "codex", "grok", "muse"]);
 });
 
 function fixture(t) {
