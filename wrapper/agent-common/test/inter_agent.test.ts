@@ -5109,3 +5109,87 @@ describe("opt-in MCP call lifetime", () => {
     });
   });
 });
+
+// issue #1835: `hasReplyWaiter()` tells an adapter that `receiveInbound()` for
+// a conversation would run synchronously and could end a reply wait.
+describe("hasReplyWaiter", () => {
+  type Acceptance = { kind: "accepted"; stamp: null } | { kind: "rejected"; reason: string };
+  function heldSends() {
+    const settles: ((value: Acceptance) => void)[] = [];
+    const tool = new InterAgentTool({
+      config: configFor("self.agent"),
+      getState: () => "tool_running",
+      send: () => {
+        throw new Error("acceptance-aware sink must be used");
+      },
+      sendInterAgent: () => new Promise<Acceptance>((resolve) => settles.push(resolve)),
+      now: () => "2026-12-22T00:00:00Z",
+      newId: () => "cnv-w",
+    });
+    const wait = (extra: Record<string, unknown> = {}) => tool.invoke({
+      to: "peer.agent", kind: "query", body: "q", conversation_id: "cnv-w",
+      wait_for_response: true, timeout_ms: 5_000, ...extra,
+    } as Parameters<InterAgentTool["invoke"]>[0]);
+    return { tool, settles, wait };
+  }
+  const accepted: Acceptance = { kind: "accepted", stamp: null };
+
+  it("is false before the send is accepted, true after, false once the reply is consumed", async () => {
+    const { tool, settles, wait } = heldSends();
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    const call = wait();
+    await vi.waitFor(() => expect(settles).toHaveLength(1));
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    settles[0]!(accepted);
+    await vi.waitFor(() => expect(tool.hasReplyWaiter("cnv-w")).toBe(true));
+    expect(tool.hasReplyWaiter("other")).toBe(false);
+    expect((await tool.receiveInbound(inboundEnvelope("cnv-w"))).consumed).toBe(true);
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    expect(JSON.parse((await call).content[0]!.text)).toHaveProperty("reply");
+  });
+
+  it("stays false when the send is rejected", async () => {
+    const { tool, settles, wait } = heldSends();
+    const call = wait();
+    await vi.waitFor(() => expect(settles).toHaveLength(1));
+    settles[0]!({ kind: "rejected", reason: "unknown_agent" });
+    expect((await call).isError).toBe(true);
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+  });
+
+  it("is false after the wait timed out, and a later wait does not inherit the mark", async () => {
+    const { tool, settles, wait } = heldSends();
+    const first = wait({ timeout_ms: 400 });
+    await vi.waitFor(() => expect(settles).toHaveLength(1));
+    settles[0]!(accepted);
+    await vi.waitFor(() => expect(tool.hasReplyWaiter("cnv-w")).toBe(true));
+    expect((await first).content[0]!.text).toContain("reply_pending=true");
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    const second = wait({ timeout_ms: 20 });
+    await vi.waitFor(() => expect(settles).toHaveLength(2));
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    settles[1]!({ kind: "rejected", reason: "unknown_agent" });
+    await second;
+  });
+
+  it("is false while a done acknowledgement of the conversation is pending", async () => {
+    const { tool, settles, wait } = heldSends();
+    const call = wait();
+    await vi.waitFor(() => expect(settles).toHaveLength(1));
+    settles[0]!(accepted);
+    await vi.waitFor(() => expect(tool.hasReplyWaiter("cnv-w")).toBe(true));
+    const closing = tool.invoke({
+      to: "peer.agent", kind: "done", body: "bye", conversation_id: "cnv-w",
+    });
+    await vi.waitFor(() => expect(settles).toHaveLength(2));
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(false);
+    settles[1]!(accepted);
+    await closing;
+    expect(tool.hasReplyWaiter("cnv-w")).toBe(true);
+    // The closing send took turn 2, so the reply is turn 3.
+    const reply = inboundEnvelope("cnv-w");
+    reply.payload.turn_number = 3;
+    expect((await tool.receiveInbound(reply)).consumed).toBe(true);
+    await call;
+  });
+});
