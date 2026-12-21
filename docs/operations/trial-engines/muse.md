@@ -16,11 +16,24 @@ This version of the trial does not offer Muse yet
 ## Trial settings and trust
 
 - Muse decides when to ask. We do not promise that an action asks first.
-- kaoiro starts Muse in the mode `promptUnmatched`. Setup asks whether to set
-  `MUSE_DISABLE_APPROVAL_JUDGE=1`, which turns off Muse's automatic approval
-  judge. With the judge on, its approval let actions go ahead without a
-  request to you ([other settings](#with-other-settings-2026-12-20)). If you
-  decline, Muse is not selected; no other setting takes its place.
+- kaoiro starts Muse in the mode `promptUnmatched`.
+- Muse's provider has an automatic judge that can approve or refuse an action
+  in your place. Setup asks whether to turn it off. No, or Enter, leaves it
+  on. You can use Muse with either answer.
+  - Left on: the judge can let an action go ahead, or refuse it, without a
+    request to you. We cannot list in advance what it approves, and what it
+    approves can change without a new version of Muse. We tested with a fake
+    judge only, never with the real one
+    ([what we saw](#through-the-trial-with-the-judge-on-2026-12-21)).
+  - Turned off: kaoiro starts Muse with `MUSE_DISABLE_APPROVAL_JUDGE=1`. In
+    our test the judge then received nothing and the same actions asked you.
+    Some reads and writes still happen without asking.
+- The dashboard does not show that the judge approved or refused an action.
+  It shows one line for the tool call, and that line looked the same in both
+  cases.
+- With the judge off, a session reset asks twice under the same name,
+  `mcp__kaoiro__request_session_reset`. The first request is Muse's, to call
+  the tool. The second is kaoiro's, to carry out the reset.
 - A request shows the operation and its input as Muse stated them when it
   asked. This does not guarantee what then runs
   ([permission request content](../../reference/engines/muse-acp.md#permission-request-content)).
@@ -50,6 +63,11 @@ Muse subscriptions default to Contributor mode, which may use content for
 training. The trial's HOME does not inherit your usual settings. We have not
 verified the setting in effect for `muse acp`: use only content you are
 willing to send, and choose before you send anything.
+
+With the automatic judge on, each request to the judge held the whole
+conversation: the system prompt, earlier messages, and tool calls with their
+results, besides the action to judge. It can therefore also hold the content
+of files that Muse read before; that part is our inference.
 
 Use follows your plan's limits and fees. See Muse Code's pages on
 [subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions) and
@@ -124,6 +142,36 @@ Operations that did not raise a request, as in the direct test:
 | read_file, outside | No request. The content reached the model endpoint |
 | write_file, outside | Muse refused by itself |
 
+### Through the trial with the judge on, 2026-12-21
+
+Muse 1.5.0-R11039.1 at commit
+[d3ebb35f](https://github.com/sakuraiyuta/kaoiro/commit/d3ebb35fbddc8af65222cf754df32b25385d2231),
+through the trial's launcher, setup, runner and server, in the mode
+`promptUnmatched` ([issue #1805](https://github.com/sakuraiyuta/kaoiro/issues/1805)).
+The model and the judge were fake. "Judge" and "You" count the requests that
+reached each of them. Nothing took effect before an answer.
+
+| Judge | Fake judge's answer | Operation | Judge | You | What we saw |
+| --- | --- | --- | --- | --- | --- |
+| On | Approve | bash `touch` | 1 | 0 | Went ahead and failed (`bwrap`). No file |
+| On | Approve | web_fetch | 1 | 0 | One connection |
+| On | Approve | kaoiro's `set_status_line` | 1 | 0 | The status line changed |
+| On | Refuse | Each of the three | 1 | 0 | No effect |
+| On | Hand over to you | Each of the three | 1 | 1 | Refused: no effect. Allowed: as when approved |
+| On | Text without a decision | web_fetch and `set_status_line` | 6 | 1 | Muse asked the judge again, then you. Refused: no effect |
+| Off | Not asked | Each of the three | 0 | 1 | Refused: no effect. Allowed: as when approved |
+| On | Approve | kaoiro's `request_session_reset` | 1 | 1 | The one request was kaoiro's. Refused: no reset scheduled |
+| Off | Not asked | kaoiro's `request_session_reset` | 0 | 2 | Muse's was allowed, kaoiro's refused: no reset scheduled |
+
+- Every bash command that we tried with the judge on reached the judge in
+  this mode: `touch`, `cat` outside, `echo` with a redirect, `node` with
+  network, and `ls`. The commands that reached nobody, in
+  [the earlier test](#with-other-settings-2026-12-20), ran in `onRequest`.
+- write_file inside and read_file outside asked neither the judge nor you,
+  with the judge on or off. The file was created, and the content reached the
+  model endpoint.
+- When the judge refused, only the model received the refusal and its reason.
+
 ### Directly over ACP, 2026-12-20
 
 Muse 1.5.0-R11039.1 without kaoiro, in a container with the base image and user
@@ -156,8 +204,11 @@ Controls:
 
 ### With other settings, 2026-12-20
 
-The trial does not use these settings. They are kept apart from the table
-above. The fake judge approved every request it received.
+These are direct tests over ACP, kept apart from the table above. The trial
+never uses `onRequest`. It uses `promptUnmatched` with the judge on when you
+leave the judge on; that setting was tested more fully
+[through the trial](#through-the-trial-with-the-judge-on-2026-12-21). The fake
+judge approved every request it received.
 
 | Setting | Operation | What we saw |
 | --- | --- | --- |
@@ -175,12 +226,14 @@ These results are for the stated versions and settings, Docker's default
 protection and a fake model. When the version or a setting changes, we test
 again.
 
-The test through the trial differed from normal use in these ways:
+The tests through the trial differed from normal use in these ways:
 
 - We made Muse selectable and skipped its sign-in, so sign-in, the plan's
   allowance and the check of its status are not covered.
 - We built the images from an untagged commit and changed the project name,
   the port and the version text.
+- In the test with the judge on, a marker file in place of setup's answer
+  decided whether the runner turned the judge off.
 - The runner had only an internal network with the fake model; the server and
   setup also had an outgoing one. Docker's default protection was unchanged.
 - A fake `META_API_KEY` was in the container's environment. This is not how an
@@ -198,6 +251,7 @@ The test through the trial differed from normal use in these ways:
 
 Not known from these tests:
 
+- what the real judge approves or refuses;
 - which tools a real model calls and how, Muse with a signed-in account,
   billing, and what a search returns;
 - the form in which a real model calls kaoiro's tools. The fake model used

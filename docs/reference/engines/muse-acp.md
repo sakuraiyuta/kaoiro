@@ -46,10 +46,10 @@ tools, opt in for a workspace you trust; this also loads its own skills and
 rules. If configured in `runner.env`, restart the runner and affected wrappers.
 The standalone trial asks during setup and sets it only for the exact folder
 the user trusted ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
-The trial also asks whether to set Muse's own `MUSE_DISABLE_APPROVAL_JUDGE=1`,
-which turns off its automatic approval judge, and starts Muse only with that
-choice. The wrapper passes the variable to `muse acp` unchanged, as measured
-through the trial's runner
+The trial also asks whether to turn off Muse's automatic approval judge. It
+sets Muse's own `MUSE_DISABLE_APPROVAL_JUDGE=1` only when the user turns it
+off, and otherwise leaves the variable unset. The wrapper passes the variable
+to `muse acp` unchanged, as measured through the trial's runner
 ([issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). What
 Muse then does without asking is in the
 [Muse page of the trial guide](../../operations/trial-engines/muse.md#observations).

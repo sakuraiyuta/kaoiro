@@ -46,7 +46,7 @@ collect its output, but the caller still receives it.
   `KAOIRO_STEPS_DONE=1` says that the launcher numbered its folder question
   already; any other value is 0. Each step starts with its number, such as
   `(2/8)`, from [`steps.mjs`](steps.mjs). Its
-  Grok and Muse terms and sign-ins, Muse's choice of its approval setting,
+  Grok and Muse terms and sign-ins, Muse's choice about its automatic judge,
   Muse's workspace trust, Antigravity's Gemini API key and its acceptance of
   the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
@@ -69,11 +69,11 @@ collect its output, but the caller still receives it.
 - `run` (default) requires a writable workspace mount and configuration,
   installs missing engines, checks the selection and starts the existing
   runner launch script only after completed setup. It then sets
-  `KAOIRO_STANDALONE=true`, which fixes how Codex, Antigravity and Grok run,
-  and sets
-  `KAOIRO_MUSE_TRUST_WORKSPACE=on` and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
-  when the setup record trusts the exact shared folder path and holds the
-  user's choice of that setting ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
+  `KAOIRO_STANDALONE=true`, which fixes how Codex, Antigravity and Grok run.
+  With Muse, the setup record must trust the exact shared folder path and hold
+  one answer about Muse's automatic judge, or nothing starts. `run` then sets
+  `KAOIRO_MUSE_TRUST_WORKSPACE=on`, and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
+  when the user turned the judge off ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
   Every command removes an inherited value of either variable first.
 
 [`engines.mjs`](engines.mjs) lists which engines this version offers. The

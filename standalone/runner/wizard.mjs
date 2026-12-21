@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   inspect, keyPath, leftovers, publish, readHidden, UnsafeKeyFile,
 } from "./apikey.mjs";
-import { engines, sharedFolder } from "./engines.mjs";
+import { engines, museJudge, sharedFolder } from "./engines.mjs";
 import { t } from "./i18n.mjs";
 import { createSteps, stepsDone } from "./steps.mjs";
 
@@ -305,6 +305,7 @@ for (const { name, unavailable } of engines) {
 }
 say("");
 const chosen = [];
+let museAnswer;
 for (const engine of offered) {
   if (!await confirm(t("useEngine", engine.name), true)) continue;
   if (engine.consent) {
@@ -314,9 +315,14 @@ for (const engine of offered) {
   // The terms explain the setting. Declining leaves the engine out, with no
   // other setting in its place.
   if (engine.setting) say("\n" + t(engine.id + "SettingTerms"));
-  else if (engine.judge) say("");
   if (engine.judge &&
       !await confirm(t(engine.id + "JudgeQuestion"), false)) continue;
+  // Either answer keeps Muse.
+  if (engine.id === "muse") {
+    say("\n" + t("museJudgeTerms") + "\n");
+    museAnswer = await confirm(t("museJudgeQuestion"), false)
+      ? museJudge.disabled : museJudge.enabled;
+  }
   if (engine.trust && !await trust(engine)) continue;
   chosen.push(engine);
 }
@@ -346,7 +352,8 @@ for (const engine of chosen) {
   await methods[engine.methods[0]]();
 }
 update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
-  ...chosen.filter(engine => engine.judge).map(e => e.judge));
+  ...chosen.filter(engine => engine.judge).map(e => e.judge),
+  ...chosen.filter(engine => engine.id === "muse").map(() => museAnswer));
 if (chosen.some(engine => engine.id === "antigravity")) update("key-done");
 
 say("\n" + steps.next("start") + " " + t("startHeading") + "\n\n" +

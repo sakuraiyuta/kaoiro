@@ -157,14 +157,14 @@ succeeds. The completion record keeps only that judgment; the status output,
 account name and token fields reach no file or log. Only the selected
 engines' conditions decide completion.
 
-Muse has its own terms, a choice of its approval setting, a workspace trust
+Muse has its own terms, a choice about its automatic judge, a workspace trust
 question and a sign-in path, which this version does not offer yet
 ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778),
 [issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
 its terms ([details](../../operations/trial-engines/muse.md)), the
-wizard asks whether to set `MUSE_DISABLE_APPROVAL_JUDGE=1`, which turns off
-Muse's automatic approval judge, with no as the default. Declining leaves
-Muse out; no other setting takes its place. The wizard then shows the
+wizard explains Muse's automatic approval judge and asks whether to turn it
+off, with no as the default. Muse stays selected with either answer, and the
+answer is recorded. The wizard then shows the
 shared folder's host path and asks whether Muse may trust the folder, with
 no as the default. The trust that Muse saves when you open it yourself is
 described on
@@ -421,16 +421,23 @@ different entry exits with code 78, and setup asks again. Only then does
 inherited value and does not pass the host path on to the runner. Changes to
 the folder's contents at the same path are not detected.
 
-With Muse the record must also hold the exact line
-`muse-approval-judge-disabled-v1`. The wizard writes it, in the same
-replacement as the other lines, only after the user chose
-`MUSE_DISABLE_APPROVAL_JUDGE=1`. A missing line, or any other text, exits
-with code 78 and setup asks again. A changed notice gets a new version of the
-line, so that the user chooses again. Every command first removes an
-inherited `MUSE_DISABLE_APPROVAL_JUDGE`. Only `run`, after that check and
-with Muse selected and trusted, sets it to `1`. The runner passes its
-environment on unchanged, so every engine's process in that start, not only
-Muse's, sees the value. The Claude Code, Codex and Grok programs measured
+With Muse the record must also hold the user's answer about its automatic
+judge, as exactly one of these lines:
+
+| Line | Answer | `MUSE_DISABLE_APPROVAL_JUDGE` at the start |
+| --- | --- | --- |
+| `muse-approval-judge-enabled-v2` | Leave it on | Not set, which leaves Muse's own default |
+| `muse-approval-judge-disabled-v2` | Turn it off | `1` |
+
+The wizard writes the line in the same replacement as the others. No line,
+more than one, or any other line that starts with `muse-approval-judge-`,
+such as the former `muse-approval-judge-disabled-v1`, exits with code 78 and
+setup asks again. A missing answer is never read as either one. A changed
+notice gets new versions, so that the user chooses again. Every command first
+removes an inherited `MUSE_DISABLE_APPROVAL_JUDGE`. Only `run`, with Muse
+selected, reads the answer again after that check. If it cannot read one, the
+runner does not start. The runner passes its environment on unchanged, so
+every engine's process in that start, not only Muse's, sees the value. The Claude Code, Codex and Grok programs measured
 for this trial do not contain its name.
 
 With Antigravity the record must also hold the exact line

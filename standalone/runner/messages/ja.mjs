@@ -45,16 +45,20 @@ setup で選択肢を確認し、この環境で使ってもかまわないア�
   codexQuestion: "この条件で Codex を使いますか?",
   grokTerms: `お試し版では Grok 自身のサンドボックスは使えません。"ask" 設定で動きます。
 確認するかは Grok が決め、確認なしで進む操作もあります。利用は自分の
-plan の枠と料金に従います。断ると Grok は選択されません。
+プランの枠と料金に従います。断ると Grok は選択されません。
 詳細: ${engineDocs}grok.md`,
   grokQuestion: "この条件で Grok を使いますか?",
   museTerms: `確認するかは Muse が決め、確認なしで進む操作もあります。お試し版で試した
-shell のコマンドは、許可しても実行できませんでした。利用は自分の plan の
-枠と料金に従います。Muse には次の質問の設定も必要です。どちらかを断ると
-Muse は選択されません。
+shell のコマンドは、許可しても実行できませんでした。利用は自分のプランの
+枠と料金に従います。断ると Muse は選択されません。
 詳細: ${engineDocs}muse.md`,
   museQuestion: "この条件で Muse を使いますか?",
-  museJudgeQuestion: "Muse に MUSE_DISABLE_APPROVAL_JUDGE=1 を設定しますか?",
+  museJudgeTerms: `提供元の自動判定は、あなたに聞かずに操作を許可・拒否することがあります。
+何が許可されるかは事前に分からず、許可された操作は後から断れません。
+止めても、確認なしの読み書きは残ります。
+どちらでも Muse を使えます。
+n または Enter では、自動判定を止めません。`,
+  museJudgeQuestion: "自動判定を止めますか?",
 
   consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。
 気が変わったら、kaoiro をもう一度起動してください。`,

@@ -2,7 +2,8 @@
 // `acquire` engine with acquire.mjs instead of the regular installer. The
 // wizard asks for `consent`, the prefix of a message pair, before an engine
 // is selected, then for the `judge` setting, after its own terms when the
-// engine has `setting`, and for `trust` in the shared folder.
+// engine has `setting`, and for `trust` in the shared folder. Declining any of
+// them leaves the engine out. Muse's judge question below is different.
 export const unavailable = "not supported in this version of the trial";
 
 // The launcher passes the host path of the shared folder. Setup records
@@ -12,6 +13,17 @@ export function sharedFolder(env = process.env) {
   return typeof path === "string" && path.startsWith("/") &&
     !/[\0-\x1f\x7f]/.test(path) ? path : undefined;
 }
+
+// Whether the user turned off Muse's automatic approval judge. Either answer
+// keeps Muse, and the record always holds one of the two lines: a missing one
+// is never read as an answer. Any other line with the prefix, such as the
+// former muse-approval-judge-disabled-v1, is refused. A changed notice needs a
+// new version of both, so that the user chooses again.
+export const museJudge = {
+  prefix: "muse-approval-judge-",
+  enabled: "muse-approval-judge-enabled-v2",
+  disabled: "muse-approval-judge-disabled-v2",
+};
 
 export const engines = [
   { id: "claude-code", name: "Claude Code", methods: ["manual"],
@@ -30,10 +42,6 @@ export const engines = [
   // of its draft texts in both message catalogs (issue #1788).
   { id: "grok", name: "Grok", acquire: true, methods: ["grok"],
     record: "grok", consent: "grok", unavailable },
-  // `judge` is the record of the user's explicit choice of
-  // MUSE_DISABLE_APPROVAL_JUDGE=1. Without it Muse never starts. A changed
-  // notice needs a new version, so that the user chooses again.
   { id: "muse", name: "Muse", acquire: true, methods: ["muse"],
-    record: "muse", trust: true, consent: "muse",
-    judge: "muse-approval-judge-disabled-v1", unavailable },
+    record: "muse", trust: true, consent: "muse", unavailable },
 ];

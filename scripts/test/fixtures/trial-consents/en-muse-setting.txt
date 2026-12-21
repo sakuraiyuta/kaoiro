@@ -1,1 +1,7 @@
-Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse? [y/N]
+The provider's automatic judge may allow or refuse without asking you.
+What it allows is not known in advance; an approved action cannot be refused.
+Even with it off, some reads and writes happen without asking.
+You can use Muse either way.
+No or Enter leaves the automatic judge on.
+
+Turn off the automatic judge? [y/N]

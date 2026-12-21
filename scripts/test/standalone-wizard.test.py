@@ -634,8 +634,10 @@ class GrokTest(unittest.TestCase):
 
 MUSE = "Use Muse?"
 MUSE_TERMS = "Use Muse on these terms?"
-MUSE_JUDGE = "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?"
-JUDGE = "muse-approval-judge-disabled-v1"
+MUSE_JUDGE_TERMS = "The provider's automatic judge may allow or refuse"
+MUSE_JUDGE = "Turn off the automatic judge?"
+JUDGE_ON = "muse-approval-judge-enabled-v2"
+JUDGE_OFF = "muse-approval-judge-disabled-v2"
 MUSE_TRUST_TERMS = "Muse will trust this shared folder"
 MUSE_TRUST = "Let Muse trust this folder?"
 MUSE_OPEN = "Open the Muse sign-in now?"
@@ -737,9 +739,9 @@ class MuseTest(unittest.TestCase):
         self.entry = bin / "standalone-runner"
         engines = bin / "engines.mjs"
         text = engines.read_text()
-        old = f'judge: "{JUDGE}", unavailable }}'
+        old = 'consent: "muse", unavailable }'
         self.assertEqual(text.count(old), 1)
-        engines.write_text(text.replace(old, f'judge: "{JUDGE}" }}'))
+        engines.write_text(text.replace(old, 'consent: "muse" }'))
         # Acquisition itself is tested in standalone-acquire.test.mjs.
         (bin / "acquire.mjs").write_text(
             'import { appendFileSync } from "node:fs";\n'
@@ -751,7 +753,8 @@ class MuseTest(unittest.TestCase):
         (payload / "muse").write_text(MUSE_CLI)
         (payload / "muse").chmod(0o755)
         self.status = self.root / "muse-status"
-        self.trusted = f"muse\nmuse-trust={FOLDER}\n{JUDGE}\n"
+        # What `muse`, which turns the judge off, records.
+        self.trusted = f"muse\nmuse-trust={FOLDER}\n{JUDGE_OFF}\n"
 
     def muse_calls(self):
         return [line for line in self.called() if line.startswith("muse ")]
@@ -778,7 +781,7 @@ class MuseTest(unittest.TestCase):
         if self.choice.exists():
             for line in self.choice.read_text().splitlines():
                 self.assertIn(line, ("manual", "codex", "muse",
-                                     "muse-trust=" + FOLDER, JUDGE))
+                                     "muse-trust=" + FOLDER, JUDGE_OFF))
 
     start = [(ACCEPT, "y\r")] * 2
     muse = [(ENGINE, "n\r"), (CODEX, "n\r"), (MUSE, "\r"),
@@ -799,7 +802,10 @@ class MuseTest(unittest.TestCase):
         self.assertIn("\n  " + FOLDER + "\n", screen)
         self.assertLess(screen.index("Muse decides when to ask;"),
                         screen.index(MUSE_TERMS))
-        self.assertLess(screen.index(MUSE_TERMS), screen.index(MUSE_JUDGE))
+        self.assertLess(screen.index(MUSE_TERMS),
+                        screen.index(MUSE_JUDGE_TERMS))
+        self.assertLess(screen.index(MUSE_JUDGE_TERMS),
+                        screen.index(MUSE_JUDGE))
         self.assertLess(screen.index(MUSE_JUDGE),
                         screen.index(MUSE_TRUST_TERMS))
         self.assertLess(screen.index(MUSE_TRUST_TERMS),
@@ -829,19 +835,20 @@ class MuseTest(unittest.TestCase):
         self.assertEqual(status, 0, screen)
         self.assertEqual(self.choice.read_text(), "manual\n")
         self.assertEqual(self.selected(), ["claude-code"])
-        # Codex only, Muse's consent declined: no trust question.
+        # Codex only, Muse's consent declined: neither later question.
         status, screen = self.wizard(
             *self.start, (ENGINE, "n\r"), (CODEX, "\r"), (CODEX_TERMS, "y\r"),
             (MUSE, "\r"), (MUSE_TERMS, "n\r"), (CODEX_OPEN, "\r"),
             (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
+        self.assertNotIn(MUSE_JUDGE_TERMS, screen)
         self.assertNotIn(MUSE_TRUST_TERMS, screen)
         self.assertEqual(self.choice.read_text(), "codex\n")
         self.assertEqual(self.selected(), ["codex"])
         # Claude Code with Muse's trust declined: Muse is left out.
         status, screen = self.wizard(
             *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "y\r"), (MUSE_TRUST, "\r"),
+            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "\r"), (MUSE_TRUST, "\r"),
             (KEEP, "\r"),
             (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
@@ -858,52 +865,28 @@ class MuseTest(unittest.TestCase):
         self.assertIn("No engine selected", screen)
         self.assertEqual(self.check(), 78)
 
-    def test_declining_the_setting_leaves_muse_out(self):
-        """No other setting takes its place and no trust is asked."""
-        status, screen = self.wizard(
-            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "\r"), (OPEN, "\r"),
-            (KEEP, "\r"), (TERMS, "y\r"))
-        self.assertEqual(status, 0, screen)
-        self.assertIn(COMPLETE + "Claude Code.", screen)
-        assert_counters(self, screen, offered=3, chosen=1)
-        self.assertNotIn(MUSE_TRUST_TERMS, screen)
-        self.assertEqual(self.choice.read_text(), "manual\n")
-        self.assertEqual(self.selected(), ["claude-code"])
-        self.assertEqual(self.muse_calls(), [])
-        self.assertFalse(any("--engine muse" in line
-                             for line in self.called()))
-        # Only Muse, with the setting declined, leaves no engine.
-        status, screen = self.wizard(
-            *self.start, *self.muse[:4], (MUSE_JUDGE, "n\r"))
-        self.assertEqual(status, 78, screen)
-        self.assertIn("No engine selected", screen)
-        assert_counters(self, screen, offered=3)
-        self.assertFalse(self.choice.exists())
-        self.assertEqual(self.check(), 78)
-
-    def test_each_setup_records_the_setting_only_when_chosen(self):
-        """A later setup that declines leaves no earlier choice behind, and
+    def test_every_judge_answer_keeps_muse_and_is_recorded(self):
+        """Enter means no. Each setup replaces the earlier answer, and
         neither the wizard nor its sign-in passes an inherited value on."""
         env = {**self.env, "MUSE_DISABLE_APPROVAL_JUDGE": "1",
                "KAOIRO_MUSE_TRUST_WORKSPACE": "on"}
-        status, screen = self.wizard(
-            *self.start, *self.muse, (MUSE_OPEN, "\r"), (KEEP, "\r"),
-            env=env)
-        self.assertEqual(status, 0, screen)
-        self.assertEqual(self.choice.read_text(), self.trusted)
-        self.assertEqual(self.check(), 0)
+        (self.home / "muse-login").touch()
+        for answer, line in (("y\r", JUDGE_OFF), ("n\r", JUDGE_ON),
+                             ("yes\r", JUDGE_OFF), ("\r", JUDGE_ON)):
+            with self.subTest(answer=answer):
+                status, screen = self.wizard(
+                    *self.start, *self.muse[:4], (MUSE_JUDGE, answer),
+                    (MUSE_TRUST, "y\r"), (KEEP, "\r"), env=env)
+                self.assertEqual(status, 0, screen)
+                self.assertIn(COMPLETE + "Muse.", screen)
+                assert_counters(self, screen, offered=3, chosen=1)
+                self.assertEqual(self.choice.read_text(),
+                                 f"muse\nmuse-trust={FOLDER}\n{line}\n")
+                self.assertEqual(self.selected(), ["muse"])
+                self.assertEqual(self.check(), 0)
         env_lines = (self.root / "muse-env").read_text().splitlines()
         self.assertEqual(set(env_lines), {"judge=unset"})
         self.assertEqual(len(env_lines), len(self.muse_calls()))
-        status, screen = self.wizard(
-            *self.start, (ENGINE, "\r"), (CODEX, "n\r"), (MUSE, "\r"),
-            (MUSE_TERMS, "y\r"), (MUSE_JUDGE, "n\r"), (OPEN, "\r"),
-            (KEEP, "\r"), (TERMS, "y\r"), env=env)
-        self.assertEqual(status, 0, screen)
-        self.assertEqual(self.choice.read_text(), "manual\n")
-        self.assertEqual(self.selected(), ["claude-code"])
-        self.assertEqual(self.check(), 0)
 
     def test_without_a_usable_folder_muse_is_left_out(self):
         for folder in (None, "", "host/shared folder"):
@@ -1387,8 +1370,7 @@ class StepNumberTest(unittest.TestCase):
 # Drafts for the operator's approval (issue #1788), not approved yet. The
 # preamble runs from its first line to its last. A consent, an engine's terms,
 # its setting and the trust screen for FOLDER run from the header or the terms
-# to the question's hint; <lang>-muse-setting.txt is the setting's question
-# alone. en-help.txt is the guide's section on the engines it does not offer
+# to the question's hint. en-help.txt is the guide's section on the engines it does not offer
 # yet. Each file ends with one newline. The approval names these files and
 # hashes, and the owner's acceptance test is bound to the same hashes. Any
 # change to the bytes needs both again.
@@ -1404,9 +1386,9 @@ DRAFTS = {
     "en-grok.txt":
         "4a4223a05a6bc11dd88f71f7528ed35665fcde57b78445db10dcd51e5b7d3cb8",
     "en-muse.txt":
-        "67fc76040f26e43d638564a9417542758e992b056a68f1c13cea035f009d2b00",
+        "ce3abba72243dd62590017b858468b0111293361019a36f533fcfa72af603404",
     "en-muse-setting.txt":
-        "659da7cb292c2daa307cd006e38e06216414553e5ad2b93905ba076062fa745e",
+        "70de30082e83f8ba4aa4c3ac036bb7d8d78414eb2bcdd191a13ece1be5a7e887",
     "en-muse-trust.txt":
         "d36351e8636f3e90f32597c272022adbd9e7fde2cf407392f9b266be01ada4a1",
     "en-antigravity.txt":
@@ -1422,11 +1404,11 @@ DRAFTS = {
     "ja-codex.txt":
         "e80ba46435937f936ac2d83282c6d6121f93cd91d9d6107a906a65e96556839d",
     "ja-grok.txt":
-        "2b9593c1b4dc837a76586e557916cf8d22e5285b2b0d016cde4f7b1212a9b5a6",
+        "c18efb61ea8b9009f2b4c66b9745c9ed5fedb05ff9debe45dd21d6593dca6707",
     "ja-muse.txt":
-        "8671519d43f257d919fbb2d5526ccee087b0cb771c0db49fb2596677ecaf5f0f",
+        "26608f63cd576d158d3f3f0da64d866579e5f073df3d612922c8efcbe8714a01",
     "ja-muse-setting.txt":
-        "bde001d62f2ce53974763da3d6f5acbe4d49ffeefbc95de59ca9fadee9ffe962",
+        "150572319d71354fb5ecfa62abd4f678a9269a31164a3795ff12705c60bd3cb3",
     "ja-muse-trust.txt":
         "f907e2ebbe0b6ed6acb2097160220b207cfef1bdeee10e3af3e5aab7615a5a9a",
     "ja-antigravity.txt":
@@ -1462,7 +1444,7 @@ class DraftTest(unittest.TestCase):
         engines = bin / "engines.mjs"
         text = engines.read_text()
         for old in ('consent: "grok", unavailable }',
-                    f'judge: "{JUDGE}", unavailable }}'):
+                    'consent: "muse", unavailable }'):
             self.assertEqual(text.count(old), 1)
             text = text.replace(old, old.replace(", unavailable", ""))
         engines.write_text(text)

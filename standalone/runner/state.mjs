@@ -7,7 +7,7 @@ import { join } from "node:path";
 import {
   inspect, keyPath, keyRecord, remove, usable as usableKey,
 } from "./apikey.mjs";
-import { engines, sharedFolder } from "./engines.mjs";
+import { engines, museJudge, sharedFolder } from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 const home = process.env.HOME;
@@ -86,6 +86,14 @@ function trusted(usable, answers) {
 // The fixed line of a setting that the user chose, never a value from them.
 const judging = ids => engines.filter(e => e.judge && ids.includes(e.id));
 
+// The user's answer about Muse's automatic judge, or undefined unless the
+// record holds exactly one line with the prefix and it is one of the two.
+function museAnswer(answers) {
+  const found = answers.filter(line => line.startsWith(museJudge.prefix));
+  if (found.length !== 1) return undefined;
+  return ["enabled", "disabled"].find(value => museJudge[value] === found[0]);
+}
+
 // Never use, replace or remove a key file that is not a private file.
 function refuseUnsafeKey(path) {
   if (inspect(path) === "unsafe") {
@@ -115,7 +123,8 @@ function checkChoice(config, usable) {
     refuse("the shared folder is not the one trusted in setup. " +
       "Repeat setup.");
   }
-  if (!judging(usable).every(engine => answers.includes(engine.judge))) {
+  if (!judging(usable).every(engine => answers.includes(engine.judge)) ||
+      (usable.includes("muse") && !museAnswer(answers))) {
     refuse("the setup answers lack the approval setting you chose. " +
       "Repeat setup.");
   }
@@ -306,8 +315,6 @@ if (command === "provision") {
   }
 } else if (command === "trusted") {
   // Tells the start whether to turn on workspace trust. It writes nothing.
-  // Only Muse asks for trust, so after `check` this also means a selected
-  // Muse whose setting the user chose.
   const { usable } = readSelection();
   const answers = trusting(usable).length ? readAnswers() : [];
   process.exit(answers.length && trusted(usable, answers) ? 0 : 1);
@@ -318,23 +325,40 @@ if (command === "provision") {
   const engine = judging(usable).find(e => e.id === args[0]);
   process.exit(args.length === 1 && engine &&
     readAnswers().includes(engine.judge) ? 0 : 1);
+} else if (command === "muse-judge") {
+  // Prints the recorded answer about Muse's automatic judge. It writes
+  // nothing. Success always comes with one of three words, so that the start
+  // cannot take a failure or an unusable record for an answer.
+  const { usable } = readSelection();
+  const answer = usable.includes("muse") ? museAnswer(readAnswers())
+    : "unselected";
+  if (!answer) {
+    refuse("the setup answers lack the approval setting you chose. " +
+      "Repeat setup.");
+  }
+  process.stdout.write(answer + "\n");
 } else if (command === "manual") {
-  // The wizard names each engine whose trust the user accepted and the line
-  // of each setting the user chose. Every line is written in this one
-  // replacement.
+  // The wizard names each engine whose trust the user accepted, the line of
+  // each setting the user chose and, with Muse, the line of the answer about
+  // its judge. Every line is written in this one replacement.
   const { usable } = readSelection();
   requireUsable(usable);
   const path = sharedFolder();
   const granted = trusting(usable).filter(engine => args.includes(engine.id));
   const chosen = judging(usable).filter(engine => args.includes(engine.judge));
-  if (args.length !== granted.length + chosen.length ||
+  const answered = args.filter(arg => usable.includes("muse") &&
+    [museJudge.enabled, museJudge.disabled].includes(arg));
+  if (usable.includes("muse") && answered.length !== 1) {
+    refuse("expected one answer about Muse's automatic judge");
+  }
+  if (args.length !== granted.length + chosen.length + answered.length ||
       (granted.length && !path)) {
     refuse("expected trust for a selected engine and the shared folder, " +
       "or the line of a selected engine's setting");
   }
   const lines = [...records(usable),
     ...granted.map(engine => trustLine(engine, path)),
-    ...chosen.map(engine => engine.judge)];
+    ...chosen.map(engine => engine.judge), ...answered];
   replace(choice, lines.map(line => line + "\n").join(""));
 } else {
   prepareEngines();

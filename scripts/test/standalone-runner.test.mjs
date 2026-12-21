@@ -640,8 +640,9 @@ echo "path $0" >> "$KAOIRO_TRIAL_ROOT/calls"
 
 // The launcher passes the shared folder's host path unchanged.
 const folder = "/host/shared folder";
-// The wizard passes this line after the user chose Muse's setting.
-const judge = "muse-approval-judge-disabled-v1";
+// The wizard always passes one of these two lines with Muse.
+const judgeOn = "muse-approval-judge-enabled-v2";
+const judge = "muse-approval-judge-disabled-v2";
 // And this one after the user accepted Antigravity's one setting.
 const dn = "antigravity-dn-consent-v1";
 
@@ -733,32 +734,40 @@ test("setup records trust only for a selected engine and a usable path",
       [["grok"], {}],
       [["muse", "muse"], {}],
       [["MUSE_DISABLE_APPROVAL_JUDGE=1"], {}],
+      [["muse-approval-judge-disabled-v1"], {}],
       [[judge + "=1"], {}],
-      [[judge, judge], {}],
-      [["muse", judge, "muse-approval-judge-disabled-v2"], {}],
     ]) {
-      const result = state(["manual", ...args], extra);
+      const result = state(["manual", ...args, judge], extra);
       assert.equal(result.status, 78, JSON.stringify([args, extra]));
       assert.match(result.stderr, /expected trust/);
       assert.ok(!existsSync(choice));
     }
-    // Without the trust answer the record is complete for no start.
-    step("manual");
-    assert.equal(read(choice), "manual\nmuse\n");
-    step("manual", "muse");
-    assert.equal(read(choice), `manual\nmuse\nmuse-trust=${folder}\n`);
-    step("manual", "muse", judge);
-    assert.equal(read(choice),
-      `manual\nmuse\nmuse-trust=${folder}\n${judge}\n`);
-    assert.equal(mode(choice), 0o600);
-    // The setting is the user's own choice and needs no folder.
-    assert.equal(state(["manual", judge],
-      { KAOIRO_TRIAL_HOST_FOLDER: undefined }).status, 0);
-    assert.equal(read(choice), `manual\nmuse\n${judge}\n`);
+    // Exactly one of the two answers, or nothing is recorded.
+    for (const args of [
+      [], [judge, judge], [judgeOn, judgeOn], [judgeOn, judge],
+      ["muse-approval-judge-disabled-v1"], [judgeOn + "\n"],
+    ]) {
+      const result = state(["manual", "muse", ...args]);
+      assert.equal(result.status, 78, JSON.stringify(args));
+      assert.match(result.stderr, /expected one answer about Muse/);
+      assert.ok(!existsSync(choice));
+    }
+    for (const answer of [judge, judgeOn]) {
+      step("manual", "muse", answer);
+      assert.equal(read(choice),
+        `manual\nmuse\nmuse-trust=${folder}\n${answer}\n`);
+      assert.equal(mode(choice), 0o600);
+      // The answer needs no folder. Without trust it completes no start.
+      assert.equal(state(["manual", answer],
+        { KAOIRO_TRIAL_HOST_FOLDER: undefined }).status, 0);
+      assert.equal(read(choice), `manual\nmuse\n${answer}\n`);
+      assert.equal(state(["check"]).status, 78);
+    }
     // Neither can outlive the engine's selection.
     step("select", "claude-code");
     assert.equal(state(["manual", "muse"]).status, 78);
     assert.equal(state(["manual", judge]).status, 78);
+    assert.equal(state(["manual", judgeOn]).status, 78);
   });
 
 test("only a record for this exact folder turns on Muse's trust", linux,
@@ -877,55 +886,75 @@ printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
   assert.deepEqual(stamp(), before);
 });
 
-test("only a checked start of a chosen Muse sets its approval setting",
+test("a checked start of Muse follows the recorded answer about its judge",
   linux, async t => {
-    // The start reads `trusted` for both variables. That stays right only
-    // while Muse is the one engine that asks for trust.
+    // `trusted` stays the answer for Muse only while no other engine asks.
     const { engines } = await import(new URL(
       "../../standalone/runner/engines.mjs", import.meta.url));
     assert.deepEqual(engines.filter(e => e.trust).map(e => e.id), ["muse"]);
     assert.deepEqual(engines.filter(e => e.judge).map(e => e.id),
-      ["antigravity", "muse"]);
+      ["antigravity"]);
     const fx = fixture(t);
-    const { run, step, calls } = offer(t, fx);
+    const { run, state, step, calls } = offer(t, fx);
     const choice = join(fx.home, "claude-choice");
     const launch = join(fx.root, "launch-env");
     const trusted = `manual\nmuse\nmuse-trust=${folder}\n`;
     const inherit = { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: "1" };
+    const inherited = [undefined, "1", "0", "yes", ""];
+    const query = () => {
+      const { status, stdout } = state(["muse-judge"]);
+      return [status, stdout];
+    };
     fx.run(["provision"], pair);
     step("select", "claude-code", "muse");
-    step("manual", "muse", judge);
-    // Exactly 1, whatever the start inherited.
-    for (const value of [undefined, "1", "0", "yes", ""]) {
-      run(["run"], 0, { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: value });
-      assert.equal(read(launch), "trust=on judge=1 folder=unset\n",
-        String(value));
-      unlinkSync(launch);
-    }
-    // Without the exact line nothing starts. An older record has none.
-    for (const record of [
-      trusted, trusted + judge + " \n", trusted + " " + judge + "\n",
-      trusted + judge + "\r\n", trusted + judge + "=1\n",
-      trusted + "muse-approval-judge-disabled-v0\n",
-      trusted + "muse-approval-judge-disabled-v2\n",
-      trusted + "Muse-approval-judge-disabled-v1\n",
-      trusted + "MUSE_DISABLE_APPROVAL_JUDGE=1\n",
+    // Exactly 1 or absent, whatever the start inherited.
+    for (const [answer, word, value] of [
+      [judge, "disabled", "1"], [judgeOn, "enabled", "unset"],
     ]) {
-      writeFileSync(choice, record);
+      step("manual", "muse", answer);
+      assert.deepEqual(query(), [0, word + "\n"]);
+      for (const before of inherited) {
+        run(["run"], 0, { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: before });
+        assert.equal(read(launch), `trust=on judge=${value} folder=unset\n`,
+          answer + " " + before);
+        unlinkSync(launch);
+      }
+    }
+    // Any record but one with a single known line starts nothing.
+    const old = "muse-approval-judge-disabled-v1";
+    for (const lines of [
+      [], [old], [judge, judgeOn], [judge, judge], [judgeOn, judgeOn],
+      [judge, old], [judgeOn, old], [judgeOn, "muse-approval-judge-"],
+      [judgeOn, "muse-approval-judge-enabled-v3"], [judge + "=1"],
+      [judge + " "], [" " + judge], [judgeOn + "\r"],
+      ["Muse-approval-judge-enabled-v2"], ["MUSE_DISABLE_APPROVAL_JUDGE=1"],
+    ]) {
+      writeFileSync(choice, trusted + lines.map(line => line + "\n").join(""));
       assert.match(run(["run"], 78, inherit),
-        /lack the approval setting you chose/, JSON.stringify(record));
+        /lack the approval setting you chose/, JSON.stringify(lines));
       assert.ok(!existsSync(launch));
       assert.equal(run(["check"], 78), run(["run"], 78, inherit));
+      assert.deepEqual(query(), [78, ""], JSON.stringify(lines));
     }
+    // Lines of other engines and unknown ones do not matter.
+    writeFileSync(choice, trusted + `other\n${dn}\n${judgeOn}\n`);
+    run(["run"], 0, inherit);
+    assert.equal(read(launch), "trust=on judge=unset folder=unset\n");
+    unlinkSync(launch);
     // A different folder stops the start before anything is set.
     writeFileSync(choice, trusted + judge + "\n");
     assert.match(run(["run"], 78, { ...inherit, KAOIRO_TRIAL_HOST_FOLDER: "/x" }),
       /not the one trusted in setup/);
     assert.ok(!existsSync(launch));
-    // Without Muse, a complete record and an inherited value set nothing.
+    // Without Muse, no earlier line and no inherited value does anything.
     step("select", "claude-code");
-    run(["run"], 0, inherit);
-    assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
+    for (const line of [judge, judgeOn, old]) {
+      writeFileSync(choice, trusted + line + "\n");
+      assert.deepEqual(query(), [0, "unselected\n"]);
+      run(["run"], 0, inherit);
+      assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
+      unlinkSync(launch);
+    }
     // Other commands never pass an inherited value on: the fake install
     // step refuses it, and the CLI reports what it received.
     step("select", "claude-code", "muse");
@@ -939,6 +968,47 @@ echo "cli judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
 `);
     run(["cli", "muse", "usage"], 0, inherit);
     assert.match(calls(), /^cli judge=unset$/m);
+  });
+
+test("a start stops when the answer about Muse's judge cannot be read",
+  linux, t => {
+    const fx = fixture(t);
+    const { bin, run, step } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    const launch = join(fx.root, "launch-env");
+    const file = join(bin, "state.mjs");
+    const source = read(file);
+    const marker = "const home = process.env.HOME;\n";
+    assert.equal(source.split(marker).length, 2);
+    // Each fault hits only the query, after the start's check passed.
+    const fault = code => writeFileSync(file, source.replace(marker,
+      `${marker}if (command === "muse-judge") { ${code} }\n`));
+    const print = (text, status) =>
+      `process.stdout.write(${JSON.stringify(text)}); process.exit(${status});`;
+    fx.run(["provision"], pair);
+    step("select", "claude-code", "muse");
+    for (const answer of [judge, judgeOn]) {
+      for (const [code, status, reason] of [
+        [print("", 1), 1, /^/], [print("enabled\n", 1), 1, /^/],
+        ["process.kill(process.pid, 'SIGKILL');", 137, /^/],
+        ["rmSync(join(home, 'claude-choice'));", 78, /setup is incomplete/],
+        [print("", 0), 78, /cannot read the answer/],
+        [print("1\n", 0), 78, /cannot read the answer/],
+        [print("enabled\ndisabled\n", 0), 78, /cannot read the answer/],
+      ]) {
+        step("manual", "muse", answer);
+        fault(code);
+        assert.match(run(["run"], status, mount), reason, code);
+        assert.ok(!existsSync(launch), code);
+        assert.equal(existsSync(choice), !code.startsWith("rmSync"));
+      }
+      // The same start without a fault reaches the runner.
+      writeFileSync(file, source);
+      step("manual", "muse", answer);
+      run(["run"], 0, mount);
+      assert.ok(existsSync(launch));
+      unlinkSync(launch);
+    }
   });
 
 test("only a checked start with Antigravity's setting accepted sets its flag",

@@ -1,5 +1,5 @@
 お試し版では Grok 自身のサンドボックスは使えません。"ask" 設定で動きます。
 確認するかは Grok が決め、確認なしで進む操作もあります。利用は自分の
-plan の枠と料金に従います。断ると Grok は選択されません。
+プランの枠と料金に従います。断ると Grok は選択されません。
 詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
 この条件で Grok を使いますか? [y/N]

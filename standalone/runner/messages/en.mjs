@@ -57,11 +57,15 @@ Details: ${engineDocs}grok.md`,
   grokQuestion: "Use Grok on these terms?",
   museTerms: `Muse decides when to ask; some actions may run without asking. In our test,
 Muse could not run a shell command here, even when allowed. Use follows your
-plan's limits and fees. Muse also needs the setting in the next question; if
-you decline either, Muse is not selected.
+plan's limits and fees. Declining leaves Muse out.
 Details: ${engineDocs}muse.md`,
   museQuestion: "Use Muse on these terms?",
-  museJudgeQuestion: "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?",
+  museJudgeTerms: `The provider's automatic judge may allow or refuse without asking you.
+What it allows is not known in advance; an approved action cannot be refused.
+Even with it off, some reads and writes happen without asking.
+You can use Muse either way.
+No or Enter leaves the automatic judge on.`,
+  museJudgeQuestion: "Turn off the automatic judge?",
 
   consentDeclined: `You did not accept, so setup stopped. No agent can start.
 Start kaoiro again if you change your mind.`,

@@ -17,7 +17,8 @@ unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
 unset CLAUDE_CONFIG_DIR
 # Only a start whose setup record trusts this exact folder turns it on.
 unset KAOIRO_MUSE_TRUST_WORKSPACE
-# Only a checked start of a selected Muse whose user chose it sets this.
+# Only a checked start of a selected Muse whose user turned off its automatic
+# judge sets this. Otherwise it stays unset, which leaves Muse's own default.
 unset MUSE_DISABLE_APPROVAL_JUDGE
 # Only a checked start whose user accepted Antigravity's one setting sets
 # this. Without it the runner does not fill that setting in (issue #1753).
@@ -150,12 +151,19 @@ case "$1" in
   run)
     # Without a completed setup nothing can start.
     node "$state" check
-    # The check requires Muse's chosen setting and its trust. Only Muse asks
-    # for trust, so this holds only when Muse is selected. The runner passes
-    # its whole environment on, so its other engines see the value too.
+    # Only Muse asks for trust, so this holds only when Muse is selected. The
+    # runner passes its whole environment on, so its other engines see this
+    # and the next value too.
     if node "$state" trusted; then
-      export KAOIRO_MUSE_TRUST_WORKSPACE=on MUSE_DISABLE_APPROVAL_JUDGE=1
+      export KAOIRO_MUSE_TRUST_WORKSPACE=on
     fi
+    # A failed query ends the start here, never as the answer "enabled".
+    answer=$(node "$state" muse-judge)
+    case "$answer" in
+      disabled) export MUSE_DISABLE_APPROVAL_JUDGE=1 ;;
+      enabled|unselected) ;;
+      *) die "cannot read the answer about Muse's automatic judge" ;;
+    esac
     if node "$state" judged antigravity; then
       export KAOIRO_TRIAL_ANTIGRAVITY_DN=1
     fi

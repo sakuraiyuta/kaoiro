@@ -1,6 +1,5 @@
 Muse decides when to ask; some actions may run without asking. In our test,
 Muse could not run a shell command here, even when allowed. Use follows your
-plan's limits and fees. Muse also needs the setting in the next question; if
-you decline either, Muse is not selected.
+plan's limits and fees. Declining leaves Muse out.
 Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
 Use Muse on these terms? [y/N]

@@ -1,6 +1,5 @@
 確認するかは Muse が決め、確認なしで進む操作もあります。お試し版で試した
-shell のコマンドは、許可しても実行できませんでした。利用は自分の plan の
-枠と料金に従います。Muse には次の質問の設定も必要です。どちらかを断ると
-Muse は選択されません。
+shell のコマンドは、許可しても実行できませんでした。利用は自分のプランの
+枠と料金に従います。断ると Muse は選択されません。
 詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
 この条件で Muse を使いますか? [y/N]
