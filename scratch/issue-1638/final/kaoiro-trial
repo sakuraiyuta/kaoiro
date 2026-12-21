@@ -1,0 +1,795 @@
+#!/bin/sh
+# The trial publisher substitutes these three fields in the release copy.
+set +x
+set -eu
+release='@TRIAL_VERSION@'
+KAOIRO_SERVER_IMAGE='@TRIAL_SERVER_IMAGE@'
+KAOIRO_RUNNER_IMAGE='@TRIAL_RUNNER_IMAGE@'
+project=kaoiro-trial
+label=org.kaoiro.standalone
+umask 077
+# Choose the language before LC_ALL=C hides the user's locale.
+lang=en
+case ${KAOIRO_LANG-} in
+  ja*) lang=ja ;;
+  ?*) ;;
+  *)
+    for locale in "${LC_ALL-}" "${LC_MESSAGES-}" "${LANG-}"; do
+      [ -n "$locale" ] || continue
+      case $locale in ja*) lang=ja ;; esac
+      break
+    done ;;
+esac
+export LC_ALL=C
+
+# Message catalogs. Values are printed as bytes, so UTF-8 text survives
+# LC_ALL=C. Only the keys passed to msgf are printf formats, and their one
+# conversion is %s; every other value is printed as a %s argument. A value
+# never contains a backslash. The launcher test checks these rules.
+msg_en() {
+  case $1 in
+    lock_busy) printf '%s' 'Another trial operation may be active. Wait and retry.' ;;
+    lock_persist) printf '%s' 'If it persists after all trial launchers have stopped, remove %s.' ;;
+    usage) printf '%s' 'Usage: sh kaoiro-trial [setup|stop|remove]' ;;
+    release_bundle) printf '%s' 'Use a standalone trial release bundle.' ;;
+    image_names) printf '%s' 'Trial image names must differ.' ;;
+    keep_compose) printf '%s' 'Keep compose.yaml beside kaoiro-trial.' ;;
+    state_symlink) printf '%s' 'The trial state directory is a symbolic link.' ;;
+    state_owner) printf '%s' 'The trial state directory must belong to your user.' ;;
+    interrupted) printf '%s' 'Trial interrupted. Run the same command to retry.' ;;
+    reclaim_check) printf '%s' 'Check that all trial launchers have stopped.' ;;
+    lock_reclaim) printf '%s' 'If recovery was abandoned, remove %s and retry.' ;;
+    docker_config) printf '%s' 'Set DOCKER_CONFIG to an absolute directory path.' ;;
+    docker_endpoint) printf '%s' 'Cannot determine the Docker endpoint.' ;;
+    docker_local) printf '%s' 'This trial needs Docker on this computer.' ;;
+    docker_unreachable) printf '%s' 'Cannot reach Docker. Start Docker and retry.' ;;
+    docker_version) printf '%s' 'Cannot determine a supported Docker Engine version.' ;;
+    docker_28) printf '%s' 'Docker Engine 28.0.0 or later is required.' ;;
+    compose_required) printf '%s' 'Docker Compose is required.' ;;
+    compose_wait) printf '%s' 'Update Docker Compose to a version that supports up --wait.' ;;
+    non_root) printf '%s' 'Run the trial as your own non-root user.' ;;
+    docker_failed) printf '%s' 'Docker operation failed. Check Docker and retry.' ;;
+    foreign_resource) printf '%s' 'An existing Compose resource is outside this trial.' ;;
+    foreign_volume) printf '%s' 'An existing Compose volume is outside this trial.' ;;
+    foreign_network) printf '%s' 'An existing network is outside this trial.' ;;
+    remove_warning) printf '%s' 'Removing these resources also deletes saved sign-ins.' ;;
+    remove_confirm) printf '%s' 'Type "remove" to continue:' ;;
+    leftovers) printf '%s' 'Some trial resources remain. Review the list and retry remove.' ;;
+    private_path_unresolved) printf '%s' 'Cannot resolve a private path for the shared folder check.' ;;
+    saved_folder_unopenable) printf '%s' 'Cannot open the saved shared folder. Run setup to choose it again.' ;;
+    saved_folder_moved) printf '%s' 'The saved shared folder now points elsewhere. Run setup to choose again.' ;;
+    saved_folder_private) printf '%s' 'The saved folder overlaps a private path. Run setup to choose another.' ;;
+    folder_terminal) printf '%s' 'Choose the shared folder from a terminal.' ;;
+    shared_folder_prompt) printf '%s' 'Shared folder [%s]: ' ;;
+    folder_control_char) printf '%s' 'The shared folder name contains a control character.' ;;
+    folder_missing) printf '%s' 'Choose an existing shared folder.' ;;
+    folder_private) printf '%s' 'Choose a dedicated folder outside the trial and private settings.' ;;
+    folder_owner) printf '%s' 'Choose a shared folder owned and writable by your user.' ;;
+    folder_inspect) printf '%s' 'Cannot inspect the shared folder.' ;;
+    folder_agents_warning) printf '%s' 'Agents can read and change files in this folder.' ;;
+    folder_settings_warning) printf '%s' 'Settings in .claude/, .codex/ or .mcp.json can run commands without confirmation when an agent opens the folder.' ;;
+    folder_confirm) printf '%s' 'Use this folder? [y/N]' ;;
+    version_terminal) printf '%s' 'Confirm the version change from a terminal.' ;;
+    version_change) printf '%s' 'Start %s over %s?' ;;
+    unknown_version) printf '%s' 'an unknown version' ;;
+    version_older) printf '%s' 'Older versions may not open newer data.' ;;
+    version_confirm) printf '%s' 'Continue? [y/N]' ;;
+    cache_foreign) printf '%s' 'The engine cache is outside this trial.' ;;
+    folder_probe) printf '%s' 'Choose a folder writable by your user and Docker.' ;;
+    setup_state) printf '%s' 'Setup state unavailable. Check the setup diagnostic.' ;;
+    server_start) printf '%s' 'Server start failed. Free port 4000 if it is in use.' ;;
+    port_verify) printf '%s' 'Cannot verify the trial port. Retry the launch.' ;;
+    setup_terminal) printf '%s' 'Run setup from a terminal.' ;;
+    pairing) printf '%s' 'Cannot pair the trial runner. Run the same command to retry.' ;;
+    runner_unregistered) printf '%s' 'Trial runner did not register.' ;;
+    runner_log_hint) printf '%s' 'Check the runner log with:' ;;
+    runner_review) printf '%s' 'Run sh ./kaoiro-trial setup to review the trial settings.' ;;
+    engines_failed) printf '%s' 'Could not prepare the trial engines. Read the error above.
+If a download failed, check the network and retry.
+If the error says to repeat setup, or you want to drop an engine that cannot
+be downloaded, run sh ./kaoiro-trial setup.
+If the saved settings are invalid, run sh ./kaoiro-trial remove, then start
+again. Removal deletes saved sign-ins.' ;;
+    ticket_issue) printf '%s' 'Cannot issue a dashboard link. Run the trial again.' ;;
+    ticket_invalid) printf '%s' 'The server returned an invalid dashboard link.' ;;
+    open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
+    open_link) printf '%s' 'Open this link on this computer within 60 seconds:' ;;
+    keep_window) printf '%s' 'Keep this window open while you use the trial.
+The trial may stop when you close it.
+When you are done, press Enter.' ;;
+    steps_note) printf '%s' 'The step total assumes you use every engine; fewer engines mean fewer steps.' ;;
+    setup_already) printf '%s' 'Setup is already complete.' ;;
+    start_heading) printf '%s' 'Starting kaoiro' ;;
+    *) return 1 ;;
+  esac
+}
+msg_ja() {
+  case $1 in
+    lock_busy) printf '%s' '別のお試し版の操作が動いている可能性があります。
+少し待ってからやり直してください。' ;;
+    lock_persist) printf '%s' 'お試し版の起動役がすべて止まっても続く場合は、
+%s を削除してください。' ;;
+    usage) printf '%s' '使い方: sh kaoiro-trial [setup|stop|remove]' ;;
+    release_bundle) printf '%s' 'お試し版の配布物 (release bundle) を使ってください。' ;;
+    image_names) printf '%s' 'お試し版の image の名前は、それぞれ別にする必要があります。' ;;
+    keep_compose) printf '%s' 'compose.yaml を kaoiro-trial と同じフォルダに置いてください。' ;;
+    state_symlink) printf '%s' 'お試し版の状態フォルダが、シンボリックリンクになっています。' ;;
+    state_owner) printf '%s' 'お試し版の状態フォルダは、あなたのユーザーの所有にしてください。' ;;
+    interrupted) printf '%s' 'お試し版を中断しました。同じコマンドでやり直せます。' ;;
+    reclaim_check) printf '%s' 'お試し版の起動役がすべて止まっていることを確かめてください。' ;;
+    lock_reclaim) printf '%s' '復旧を途中でやめた場合は、%s を削除してから
+やり直してください。' ;;
+    docker_config) printf '%s' 'DOCKER_CONFIG には、フォルダの絶対パスを設定してください。' ;;
+    docker_endpoint) printf '%s' 'Docker の接続先を判定できません。' ;;
+    docker_local) printf '%s' 'このお試し版には、このコンピューター上の Docker が必要です。' ;;
+    docker_unreachable) printf '%s' 'Docker に接続できません。Docker を起動してからやり直してください。' ;;
+    docker_version) printf '%s' '対応している Docker Engine の版を判定できません。' ;;
+    docker_28) printf '%s' 'Docker Engine 28.0.0 以降が必要です。' ;;
+    compose_required) printf '%s' 'Docker Compose が必要です。' ;;
+    compose_wait) printf '%s' 'Docker Compose を、up --wait に対応した版に更新してください。' ;;
+    non_root) printf '%s' 'root ではなく、あなた自身のユーザーでお試し版を動かしてください。' ;;
+    docker_failed) printf '%s' 'Docker の操作に失敗しました。Docker を確かめてからやり直してください。' ;;
+    foreign_resource) printf '%s' 'このお試し版のものではない Compose の資源が、既にあります。' ;;
+    foreign_volume) printf '%s' 'このお試し版のものではない Compose の volume が、既にあります。' ;;
+    foreign_network) printf '%s' 'このお試し版のものではない network が、既にあります。' ;;
+    remove_warning) printf '%s' 'これらを削除すると、保存したログインも消えます。' ;;
+    remove_confirm) printf '%s' '続けるには remove と入力してください:' ;;
+    leftovers) printf '%s' 'お試し版の資源が一部残っています。一覧を確かめて、
+もう一度 remove を実行してください。' ;;
+    private_path_unresolved) printf '%s' '共有フォルダの確認で、非公開のパスを解決できません。' ;;
+    saved_folder_unopenable) printf '%s' '保存した共有フォルダを開けません。setup を実行して選び直してください。' ;;
+    saved_folder_moved) printf '%s' '保存した共有フォルダが、別の場所を指しています。
+setup を実行して選び直してください。' ;;
+    saved_folder_private) printf '%s' '保存したフォルダが、非公開のパスと重なっています。
+setup を実行して、別のフォルダを選んでください。' ;;
+    folder_terminal) printf '%s' '共有フォルダは、端末から選んでください。' ;;
+    shared_folder_prompt) printf '%s' '共有フォルダ [%s]: ' ;;
+    folder_control_char) printf '%s' '共有フォルダの名前に、制御文字が含まれています。' ;;
+    folder_missing) printf '%s' '既にあるフォルダを、共有フォルダに選んでください。' ;;
+    folder_private) printf '%s' 'お試し版と非公開の設定の外にある、専用のフォルダを選んでください。' ;;
+    folder_owner) printf '%s' 'あなたのユーザーが所有し、書き込める共有フォルダを選んでください。' ;;
+    folder_inspect) printf '%s' '共有フォルダの中を確かめられません。' ;;
+    folder_agents_warning) printf '%s' 'エージェントは、このフォルダのファイルを読み取り、変更できます。' ;;
+    folder_settings_warning) printf '%s' '.claude/、.codex/、.mcp.json の設定は、エージェントがフォルダを
+開いた時点で、確認なしにコマンドを実行できます。' ;;
+    folder_confirm) printf '%s' 'このフォルダを使いますか? [y/N]' ;;
+    version_terminal) printf '%s' '版の変更は、端末から確認してください。' ;;
+    version_change) printf '%s' '%s を起動します (これまでの版: %s)。' ;;
+    unknown_version) printf '%s' '不明' ;;
+    version_older) printf '%s' '古い版では、新しい版のデータを開けないことがあります。' ;;
+    version_confirm) printf '%s' '続けますか? [y/N]' ;;
+    cache_foreign) printf '%s' 'engine のキャッシュが、このお試し版のものではありません。' ;;
+    folder_probe) printf '%s' 'あなたのユーザーと Docker の両方が書き込めるフォルダを選んでください。' ;;
+    setup_state) printf '%s' 'setup の状態を確かめられません。setup の診断を確かめてください。' ;;
+    server_start) printf '%s' 'server の起動に失敗しました。ポート 4000 が使われていれば空けてください。' ;;
+    port_verify) printf '%s' 'お試し版のポートを確かめられません。もう一度起動してください。' ;;
+    setup_terminal) printf '%s' 'setup は端末から実行してください。' ;;
+    pairing) printf '%s' 'お試し版の runner とつなげません。同じコマンドでやり直してください。' ;;
+    runner_unregistered) printf '%s' 'お試し版の runner が登録されませんでした。' ;;
+    runner_log_hint) printf '%s' 'runner のログは、次のコマンドで確かめられます:' ;;
+    runner_review) printf '%s' 'sh ./kaoiro-trial setup を実行して、お試し版の設定を見直してください。' ;;
+    engines_failed) printf '%s' 'お試し版の engine を準備できませんでした。上のエラーを読んでください。
+ダウンロードに失敗した場合は、ネットワークを確かめてやり直してください。
+エラーが setup のやり直しを求めている場合や、取得できない engine を
+外したい場合は、sh ./kaoiro-trial setup を実行してください。
+保存した設定が正しくない場合は、sh ./kaoiro-trial remove を実行してから
+やり直してください。削除すると、保存したログインも消えます。' ;;
+    ticket_issue) printf '%s' 'ダッシュボードのリンクを発行できません。もう一度起動してください。' ;;
+    ticket_invalid) printf '%s' 'server が、正しくないダッシュボードのリンクを返しました。' ;;
+    open_terminal) printf '%s' 'このコンピューターの端末から、お試し版を開いてください。' ;;
+    open_link) printf '%s' 'このコンピューターで、60 秒以内にこのリンクを開いてください:' ;;
+    keep_window) printf '%s' 'お試し版を使う間は、この窓を開いたままにしてください。
+閉じると、お試し版が止まることがあります。
+使い終わったら、Enter を押してください。' ;;
+    steps_note) printf '%s' '総数は、すべてのエンジンを使う場合の数で、使わない分だけ段階も減ります。' ;;
+    setup_already) printf '%s' 'setup は済んでいます。' ;;
+    start_heading) printf '%s' 'kaoiro を起動します' ;;
+    *) return 1 ;;
+  esac
+}
+# A key missing from the chosen language falls back to English.
+msg() { { [ "$lang" = ja ] && msg_ja "$1"; } || msg_en "$1"; }
+# Format keys only. Their one conversion is %s; values stay arguments.
+msgf() {
+  key=$1
+  shift
+  # shellcheck disable=SC2059
+  printf "$(msg "$key")" "$@"
+}
+
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+retry() {
+  printf '%s\n' "$(msg lock_busy)" >&2
+  fail 75 "$(msgf lock_persist "$lock")"
+}
+confirm() {
+  printf '%s ' "$1" >&2
+  IFS= read -r answer <&3 && [ "$answer" = "$2" ]
+}
+physical() (CDPATH=; cd -P "$1" && pwd -P)
+contains() {
+  parent=$2
+  while [ "${parent#/}" != "$parent" ]; do
+    # shellcheck disable=SC3013
+    [ "$1" -ef "$parent" ] && return 0
+    [ "$parent" != / ] || return 1
+    parent=${parent%/*}
+    parent=${parent:-/}
+  done
+  return 1
+}
+valid_image() {
+  case $1 in
+    docker.io/*|docker.io:*|index.docker.io/*|index.docker.io:*) return 1 ;;
+    *[!a-z0-9._:/@-]*) return 1 ;;
+  esac
+  registry='([a-z0-9-]+\.)+[a-z0-9-]+(:[0-9]+)?'
+  component='[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*'
+  printf '%s\n' "$1" | LC_ALL=C grep -Eq \
+    "^${registry}/${component}/${component}@sha256:[a-f0-9]{64}$"
+}
+
+[ "$#" -le 1 ] || fail 64 "$(msg usage)"
+case ${1-} in
+  '') action=start ;;
+  setup|stop|remove) action=$1 ;;
+  # Only for the Windows entry, which calls this after a start. WSL stops the
+  # distribution, and the trial with it, when no session is left.
+  window) printf '%s\n' "$(msg keep_window)" >&2; IFS= read -r _ || :; exit 0 ;;
+  *) fail 64 "$(msg usage)" ;;
+esac
+# The kernels of WSL carry one of these words. systemd looks for them too.
+wsl=
+case $(uname -r 2>/dev/null || :) in *[Mm]icrosoft*|*WSL*) wsl=yes ;; esac
+case $release in
+  ''|*[!a-zA-Z0-9.~-]*) fail 69 "$(msg release_bundle)" ;;
+esac
+if ! valid_image "$KAOIRO_SERVER_IMAGE" ||
+  ! valid_image "$KAOIRO_RUNNER_IMAGE"; then
+  fail 69 "$(msg release_bundle)"
+fi
+server_repo=${KAOIRO_SERVER_IMAGE%@*}
+runner_repo=${KAOIRO_RUNNER_IMAGE%@*}
+[ "$server_repo" != "$runner_repo" ] || fail 69 "$(msg image_names)"
+export KAOIRO_SERVER_IMAGE KAOIRO_RUNNER_IMAGE
+bundle=$(physical "$(dirname "$0")")
+[ -f "$bundle/compose.yaml" ] ||
+  fail 69 "$(msg keep_compose)"
+home=$(physical "$HOME")
+state=$home/.kaoiro-trial
+[ ! -L "$state" ] || fail 69 "$(msg state_symlink)"
+mkdir -p "$state"
+if [ ! -d "$state" ] || [ ! -O "$state" ]; then
+  fail 69 "$(msg state_owner)"
+fi
+chmod 700 "$state"
+lock=$state/lock
+client=
+child_err=2
+check_log=
+probe=
+owns_reclaim=
+exec 3<&0
+cleanup_probe() {
+  if [ -n "$probe" ]; then
+    for file in host runner; do
+      if [ -f "$probe/$file" ]; then unlink "$probe/$file"; fi
+    done
+    rmdir "$probe" 2>/dev/null || :
+    probe=
+  fi
+}
+cleanup() {
+  if [ -f "$check_log" ]; then unlink "$check_log"; fi
+  cleanup_probe
+  if [ "$(readlink "$lock" 2>/dev/null || :)" = "$$" ]; then unlink "$lock"; fi
+  if [ -n "$owns_reclaim" ]; then rmdir "$lock.reclaim"; fi
+}
+interrupted() {
+  if [ -n "$client" ]; then kill -TERM "$client" 2>/dev/null || :; fi
+  printf '%s\n' "$(msg interrupted)" >&2 || :
+  exit 130
+}
+trap cleanup EXIT
+trap interrupted INT TERM HUP
+stale_lock() {
+  owner=$(readlink "$lock" 2>/dev/null) || return 1
+  case $owner in ''|0|*[!0-9]*) return 1 ;; esac
+  if command_line=$(ps -o command= -p "$owner" 2>/dev/null); then
+    case $command_line in ''|*kaoiro-trial*) return 1 ;; esac
+    return 0
+  fi
+  [ -z "$command_line" ] || return 1
+  diagnostic=$(kill -0 "$owner" 2>&1) && return 1
+  case $diagnostic in *"No such process"*) return 0 ;; esac
+  return 1
+}
+if ! ln -s "$$" "$lock" 2>/dev/null; then
+  stale_lock || retry
+  if ! mkdir "$lock.reclaim" 2>/dev/null; then
+    printf '%s\n' "$(msg reclaim_check)" >&2
+    fail 75 "$(msgf lock_reclaim "$lock.reclaim")"
+  fi
+  owns_reclaim=yes
+  if stale_lock; then unlink "$lock"; fi
+  rmdir "$lock.reclaim"
+  owns_reclaim=
+  ln -s "$$" "$lock" 2>/dev/null || retry
+fi
+
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES \
+  COMPOSE_DISABLE_ENV_FILE COMPOSE_PATH_SEPARATOR COMPOSE_REMOVE_ORPHANS \
+  COMPOSE_IGNORE_ORPHANS COMPOSE_CONVERT_WINDOWS_PATHS COMPOSE_MENU \
+  COMPOSE_ANSI COMPOSE_STATUS_STDOUT COMPOSE_PROGRESS COMPOSE_BAKE \
+  COMPOSE_PARALLEL_LIMIT COMPOSE_EXPERIMENTAL COMPOSE_PROVIDER COMPOSE_YES
+case ${DOCKER_CONFIG-} in
+  ''|/*) ;;
+  *) fail 69 "$(msg docker_config)" ;;
+esac
+if [ -z "${DOCKER_CONTEXT-}" ] && [ -n "${DOCKER_HOST-}" ]; then
+  endpoint=$DOCKER_HOST
+else
+  endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') ||
+    fail 69 "$(msg docker_endpoint)"
+fi
+case $endpoint in
+  unix:///*) socket=${endpoint#unix://} ;;
+  *) fail 69 "$(msg docker_local)" ;;
+esac
+version=$(docker version --format '{{.Server.Version}}') ||
+  fail 69 "$(msg docker_unreachable)"
+printf '%s\n' "$version" | LC_ALL=C grep -Eq '^[0-9]{1,6}\.[0-9]+\.[0-9]+$' ||
+  fail 69 "$(msg docker_version)"
+[ "${version%%.*}" -ge 28 ] ||
+  fail 69 "$(msg docker_28)"
+docker compose version >/dev/null || fail 69 "$(msg compose_required)"
+docker compose up --help | grep -q -- '--wait ' ||
+  fail 69 "$(msg compose_wait)"
+
+KAOIRO_UID=$(id -u)
+KAOIRO_GID=$(id -g)
+[ "$KAOIRO_UID" -ne 0 ] || fail 69 "$(msg non_root)"
+KAOIRO_WORKSPACE=$home/kaoiro-workspace
+export KAOIRO_UID KAOIRO_GID KAOIRO_WORKSPACE
+
+dc() {
+  set -- compose -p "$project" --project-directory "$bundle" \
+    --env-file /dev/null -f "$bundle/compose.yaml" "$@"
+  exec 4<&0
+  docker "$@" <&4 4<&- 3<&- 2>&"$child_err" &
+  client=$!
+  result=0
+  wait "$client" || result=$?
+  client=
+  exec 4<&-
+  return "$result"
+}
+compose() { dc "$@" </dev/null; }
+down() { compose --profile setup down --remove-orphans "$@"; }
+docker_failed() { fail 69 "$(msg docker_failed)"; }
+
+owns() {
+  kind=$1
+  identifier=$2
+  fields=.Labels
+  [ "$kind" != container ] || fields=.Config.Labels
+  format="{{index $fields \"$label\"}}"
+  format="$format:{{index $fields \"com.docker.compose.project\"}}"
+  actual=$(docker "$kind" inspect --format "$format" "$identifier") || return 1
+  [ "$actual" = "true:$project" ]
+}
+owned_resources() {
+  for resource in container volume network; do
+    case $resource in
+      container) set -- -aq ;;
+      *) set -- -q ;;
+    esac
+    entries=$(docker "$resource" ls "$@" \
+      --filter "label=com.docker.compose.project=$project") || docker_failed
+    for id in $entries; do
+      owns "$resource" "$id" ||
+        fail 69 "$(msg foreign_resource)"
+    done
+  done
+  for suffix in server-state runner-state engine-cache; do
+    name=${project}_$suffix
+    actual=$(docker volume ls -q --filter "name=^$name$") || docker_failed
+    if [ -n "$actual" ] && ! owns volume "$actual"; then
+      fail 69 "$(msg foreign_volume)"
+    fi
+  done
+  network=$(docker network ls -q --filter "name=^${project}_default$") ||
+    docker_failed
+  if [ -n "$network" ] && ! owns network "$network"; then
+    fail 69 "$(msg foreign_network)"
+  fi
+}
+images() {
+  # Without -a, the overlay2 store of some Engines hides an image that is
+  # kept only by a digest, which is how the trial pulls its images.
+  rows=$(
+    for repository in "$server_repo" "$runner_repo"; do
+      docker image ls -a --digests \
+        --format '{{.Repository}} {{.Tag}} {{.Digest}}' \
+        "$repository" || exit 1
+    done
+  ) || return 1
+  printf '%s\n' "$rows" | awk -v a="$server_repo" -v b="$runner_repo" '
+    $1 != a && $1 != b { next }
+    $3 ~ /^sha256:[a-f0-9]+$/ { print $1 "@" $3 }
+    $2 != "<none>" { print $1 ":" $2 }
+  ' | LC_ALL=C sort -u
+}
+remaining() {
+  for kind in container volume network; do
+    case $kind in
+      container) docker container ls -a --format '{{.Names}}' \
+        --filter "label=com.docker.compose.project=$project" ;;
+      volume|network) docker "$kind" ls --format '{{.Name}}' \
+        --filter "label=com.docker.compose.project=$project" ;;
+    esac || return 1
+  done
+  images
+}
+record() {
+  temporary=$(mktemp "$state/.record.XXXXXXXX") || docker_failed
+  printf '%s\n' "$2" > "$temporary"
+  mv -f "$temporary" "$state/$1"
+}
+owned_resources
+case $action in
+  stop) compose --profile setup stop || docker_failed; exit 0 ;;
+  remove)
+    remaining || docker_failed
+    [ -t 3 ] || exit 78
+    printf '%s\n' "$(msg remove_warning)" >&2
+    confirm "$(msg remove_confirm)" remove || exit 78
+    down -v --rmi all || docker_failed
+    refs=$(images) || docker_failed
+    for ref in $refs; do docker image rm --no-prune "$ref" </dev/null || :; done
+    leftovers=$(remaining) || docker_failed
+    if [ -n "$leftovers" ]; then
+      printf '%s\n' "$leftovers" >&2
+      fail 69 "$(msg leftovers)"
+    fi
+    for file in workspace release; do
+      [ ! -f "$state/$file" ] || unlink "$state/$file"
+    done
+    exit 0 ;;
+esac
+
+protected_path() (
+  cur=/
+  pending=${2#/}
+  hops=0
+  while [ -n "$pending" ]; do
+    component=${pending%%/*}
+    suffix=${pending#"$component"}
+    pending=${suffix#/}
+    case $component in
+      ''|.) continue ;;
+      ..)
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+        cur=${cur%/*}
+        cur=${cur:-/}
+        continue ;;
+    esac
+    path=${cur%/}/$component
+    # shellcheck disable=SC3013
+    [ "$path" -ef "$1" ] && return 0
+    if [ -L "$path" ]; then
+      [ "$hops" -lt 40 ] || return 2
+      hops=$((hops + 1))
+      # The marker preserves a target whose name ends with a newline.
+      target=$(readlink "$path" && printf '.') || return 2
+      target=${target%??}
+      case $target in
+        /*) cur=/; target=${target#/} ;;
+      esac
+      pending=$target$suffix
+    else
+      cur=$path
+      if [ -n "$suffix" ] && [ -e "$cur" ]; then
+        [ -d "$cur" ] && [ -x "$cur" ] || return 2
+      fi
+    fi
+  done
+  [ -d "$cur" ] && contains "$cur" "$1"
+)
+# Whether WSL shares the folder from Windows. wslpath names the files of the
+# distribution itself \\wsl.localhost\..., or \\wsl$\... in older versions. A
+# folder that it cannot name counts as one from Windows.
+from_windows() {
+  [ -n "$wsl" ] || return 1
+  # shellcheck disable=SC1003
+  case $(wslpath -w "$1" 2>/dev/null) in
+    '\\wsl.localhost\'*|'\\wsl$\'*) return 1 ;;
+  esac
+}
+# The user's Windows profile. Without the encoding, letters outside the
+# console's code page would arrive as question marks.
+windows_home() {
+  # shellcheck disable=SC2016
+  ask='[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; '
+  # shellcheck disable=SC2016
+  ask=$ask'[Console]::Out.Write($env:USERPROFILE)'
+  answer=$(powershell.exe -NoProfile -NonInteractive -Command "$ask" \
+    </dev/null 2>/dev/null) && [ -n "$answer" ] || return 1
+  answer=$(wslpath -u "$answer" 2>/dev/null) && physical "$answer" 2>/dev/null
+}
+protected_workspace() {
+  contains "$1" "$home" && return 0
+  # The walk down to these two also meets the profile and all above it.
+  windows=
+  if from_windows "$1"; then
+    windows=$(windows_home) || fail 69 "$(msg private_path_unresolved)"
+  fi
+  # Host IPC locations: the session's runtime directory, the per-user one
+  # outside macOS, and the X11 socket directory. An unknown OS keeps the
+  # per-user one rather than refusing to start.
+  case ${XDG_RUNTIME_DIR-} in
+    ''|/*) ;;
+    *) fail 69 "$(msg private_path_unresolved)" ;;
+  esac
+  user_runtime=/run/user/$KAOIRO_UID
+  [ "$(uname -s 2>/dev/null || :)" != Darwin ] || user_runtime=
+  for protected in "$state" "$bundle/kaoiro-trial" "$bundle/compose.yaml" \
+      "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket" \
+      "${windows:+$windows/.docker}" "${windows:+$windows/.ssh}" \
+      "${XDG_RUNTIME_DIR-}" "$user_runtime" /tmp/.X11-unix
+  do
+    # An empty path would resolve to / and overlap every folder.
+    [ -n "$protected" ] || continue
+    result=0
+    protected_path "$1" "$protected" || result=$?
+    case $result in
+      0) return 0 ;;
+      1) ;;
+      *) fail 69 "$(msg private_path_unresolved)" ;;
+    esac
+  done
+  return 1
+}
+
+# The numbered steps of a setup that starts with the folder question: the
+# folder, then the wizard's steps when every offered engine is chosen. The
+# number is printed before any image exists, so it is fixed here. The wizard
+# test requires it to equal 1 + the length of the list in
+# standalone/runner/steps.mjs (issue #1806).
+setup_steps=8
+steps_done=0
+workspace_from_state=
+if [ -f "$state/workspace" ]; then
+  IFS= read -r workspace_from_state < "$state/workspace" || :
+fi
+if [ "$action" != setup ] && [ -d "$workspace_from_state" ]; then
+  KAOIRO_WORKSPACE=$(physical "$workspace_from_state") ||
+    fail 69 "$(msg saved_folder_unopenable)"
+  [ "$KAOIRO_WORKSPACE" = "$workspace_from_state" ] ||
+    fail 69 "$(msg saved_folder_moved)"
+  protected_workspace "$KAOIRO_WORKSPACE" &&
+    fail 69 "$(msg saved_folder_private)"
+else
+  [ -t 3 ] || fail 69 "$(msg folder_terminal)"
+  default_workspace=$KAOIRO_WORKSPACE
+  if [ -d "$workspace_from_state" ] &&
+    [ "$(physical "$workspace_from_state")" = "$workspace_from_state" ]; then
+    default_workspace=$workspace_from_state
+  fi
+  # A folder question always starts the numbering.
+  printf '%s\n(1/%s) ' "$(msg steps_note)" "$setup_steps" >&2
+  steps_done=1
+  msgf shared_folder_prompt "$default_workspace" >&2
+  IFS= read -r folder <&3 || exit 78
+  folder=${folder:-$default_workspace}
+  case $folder in
+    /*) ;;
+    '~') folder=$home ;;
+    \~/*) folder=$home/${folder#??} ;;
+    *) folder=$PWD/$folder ;;
+  esac
+  [ "$folder" = "$(printf '%s' "$folder" | LC_ALL=C tr -d '[:cntrl:]')" ] ||
+    fail 64 "$(msg folder_control_char)"
+  if [ "$folder" = "$KAOIRO_WORKSPACE" ] && [ ! -e "$folder" ] &&
+    [ ! -L "$folder" ]; then mkdir "$folder"; fi
+  KAOIRO_WORKSPACE=$(physical "$folder") ||
+    fail 69 "$(msg folder_missing)"
+  protected_workspace "$KAOIRO_WORKSPACE" &&
+    fail 69 "$(msg folder_private)"
+  if [ ! -O "$KAOIRO_WORKSPACE" ] || [ ! -w "$KAOIRO_WORKSPACE" ] ||
+    [ ! -r "$KAOIRO_WORKSPACE" ] || [ ! -x "$KAOIRO_WORKSPACE" ]; then
+    fail 69 "$(msg folder_owner)"
+  fi
+  contents=$(ls -A "$KAOIRO_WORKSPACE") ||
+    fail 69 "$(msg folder_inspect)"
+  if [ -n "$contents" ] &&
+    [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
+    printf '%s\n' "$(msg folder_agents_warning)" \
+      "$(msg folder_settings_warning)" >&2
+    confirm "$(msg folder_confirm)" y || exit 78
+  fi
+fi
+
+last=$(cat "$state/release" 2>/dev/null || :)
+server_state=$(docker volume ls -q --filter "name=^${project}_server-state$") ||
+  docker_failed
+if { [ -n "$last" ] && [ "$last" != "$release" ]; } ||
+  { [ -z "$last" ] && [ -n "$server_state" ]; }; then
+  [ -t 3 ] || fail 78 "$(msg version_terminal)"
+  previous=${last:-$(msg unknown_version)}
+  msgf version_change "$release" "$previous" >&2
+  printf '\n%s\n' "$(msg version_older)" >&2
+  confirm "$(msg version_confirm)" y || exit 78
+  compose --profile setup pull || docker_failed
+  down || docker_failed
+  cache=${project}_engine-cache
+  cache_exists=$(docker volume ls -q --filter "name=^$cache$") || docker_failed
+  if [ -n "$cache_exists" ]; then
+    owns volume "$cache" || fail 69 "$(msg cache_foreign)"
+    docker volume rm "$cache" || docker_failed
+  fi
+fi
+
+if [ "$KAOIRO_WORKSPACE" != "$workspace_from_state" ]; then
+  probe=$(mktemp -d "$KAOIRO_WORKSPACE/.kaoiro-check.XXXXXXXX")
+  marker=${probe##*/}
+  printf 'host\n' > "$probe/host"
+  # The marker argument expands in the runner container.
+  # shellcheck disable=SC2016
+  if compose run --rm --no-deps -T --entrypoint sh runner -ec '
+      test "$(cat "/workspace/$1/host")" = host
+      printf "container\n" >> "/workspace/$1/host"
+      printf "runner\n" > "/workspace/$1/runner"
+    ' probe "$marker" &&
+    [ "$(cat "$probe/host")" = "$(printf 'host\ncontainer')" ] &&
+    [ -O "$probe/runner" ] && printf 'host\n' >> "$probe/runner"; then
+    probe_ok=yes
+  else
+    probe_ok=
+  fi
+  cleanup_probe
+  [ -n "$probe_ok" ] ||
+    fail 69 "$(msg folder_probe)"
+  record workspace "$KAOIRO_WORKSPACE"
+fi
+
+orphans=$(docker container ls -aq \
+  --filter "label=com.docker.compose.project=$project" \
+  --filter 'label=com.docker.compose.service=setup') || docker_failed
+if [ -n "$orphans" ]; then down || docker_failed; fi
+setup_failed() {
+  fail 69 "$(msg setup_state)"
+}
+setup_status=0
+# Unlink the diagnostic as soon as both descriptors are open.
+check_log=$(mktemp "$state/.check.XXXXXXXX") || setup_failed
+exec 5<"$check_log"
+exec 6>"$check_log"
+unlink "$check_log"
+check_log=
+# A subshell would hide the client PID from the trap. Redirect only Docker
+# so the trap can still report an interruption while compose waits.
+child_err=6
+compose run --rm --no-deps -T setup check || setup_status=$?
+child_err=2
+if [ "$setup_status" -ne 78 ]; then cat <&5 >&2; fi
+exec 5<&- 6>&-
+case $setup_status in
+  0) ;;
+  78) action=setup ;;
+  *) setup_failed ;;
+esac
+# The folder was numbered but setup is complete, so no wizard follows. What is
+# left is the start, which the wizard would have counted as its last step.
+if [ "$steps_done" = 1 ] && [ "$action" != setup ]; then
+  printf '%s\n(2/2) %s\n' "$(msg setup_already)" "$(msg start_heading)" >&2
+fi
+if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
+
+start_server() {
+  compose up -d --wait --wait-timeout 45 server ||
+    fail 69 "$(msg server_start)"
+}
+published_port() {
+  [ "$(compose port server 4000)" = '127.0.0.1:4000' ]
+}
+record release "$release"
+start_server
+if ! published_port; then
+  down || docker_failed
+  start_server
+  published_port || fail 69 "$(msg port_verify)"
+fi
+
+if [ "$action" = setup ]; then
+  [ -t 3 ] || fail 69 "$(msg setup_terminal)"
+  # Pairing waits for clients that ignore HUP; the next launch cleans up.
+  pairing=$(
+    {
+      { sent=0
+        compose exec -T server /app/bin/standalone-server runner-identity \
+          2>/dev/null 5>&- || sent=$?
+        printf 'sender=%s\n' "$sent" >&5; } |
+        { received=0
+          dc run --rm --no-deps -T setup provision >/dev/null 2>&1 5>&- ||
+            received=$?
+          printf 'receiver=%s\n' "$received" >&5; }
+    } 5>&1
+  )
+  if ! printf '%s\n' "$pairing" | grep -qx 'sender=0' ||
+    ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
+    fail 69 "$(msg pairing)"
+  fi
+  dc run --rm --no-deps -e "KAOIRO_LANG=$lang" \
+    -e "KAOIRO_STEPS_DONE=$steps_done" setup wizard <&3 ||
+    exit "$?"
+fi
+
+runner_unregistered() {
+  printf '%s\n' "$(msg runner_unregistered)" >&2
+  if [ -n "$1" ]; then
+    name=$(docker container inspect --format '{{.Name}}' "$1" 2>/dev/null) ||
+      name=
+    name=${name#/}
+    case $name in
+      ''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9_.-]*) ;;
+      *)
+        printf '%s\n' "$(msg runner_log_hint)" >&2
+        printf '  docker logs %s\n' "$name" >&2 ;;
+    esac
+  fi
+  fail 69 "$(msg runner_review)"
+}
+
+running=$(compose ps --status running -q runner) || docker_failed
+if [ -z "$running" ]; then
+  # A start that fetches an engine again says so in the user's language.
+  compose run --rm --no-deps -T -e "KAOIRO_LANG=$lang" setup engines ||
+    fail 69 "$(msg engines_failed)"
+  compose up -d --no-deps runner || docker_failed
+  runner=$(compose ps --all -q runner) || docker_failed
+  [ -n "$runner" ] || runner_unregistered "$runner"
+  since=$(docker container inspect --format '{{.State.StartedAt}}' "$runner") ||
+    runner_unregistered "$runner"
+  attempts=30
+  until docker logs --since "$since" "$runner" 2>&1 |
+    LC_ALL=C grep -Eq '^runner: (re-)?registered host=trial-[a-f0-9]{16}$'; do
+    [ "$attempts" -gt 0 ] || runner_unregistered "$runner"
+    attempts=$((attempts - 1))
+    sleep 1
+  done
+fi
+
+response=$(compose exec -T server /app/bin/kaoiro_server eval \
+  'KaoiroServer.LaunchTicket.print!()' 2>/dev/null && printf '.') ||
+  fail 69 "$(msg ticket_issue)"
+newline='
+'
+code=${response%"$newline."}
+if [ "${#code}" -ne 43 ] || [ "$response" != "$code$newline." ]; then
+  fail 69 "$(msg ticket_invalid)"
+fi
+case $code in
+  *[!A-Za-z0-9_-]*) fail 69 "$(msg ticket_invalid)" ;;
+esac
+url="http://127.0.0.1:4000/?launch_ticket=$code"
+case $(uname -s) in Darwin) opener=open ;; *) opener=xdg-open ;; esac
+if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
+  command -v powershell.exe >/dev/null 2>&1; then
+  # Open the browser of Windows. The link goes through standard input because
+  # the Windows event log keeps the arguments of PowerShell.
+  cleanup
+  if printf '%s\n' "$url" | powershell.exe -NoProfile -NonInteractive \
+    -Command 'Start-Process ([Console]::In.ReadLine())' >/dev/null 2>&1
+  then exit 0; fi
+elif command -v "$opener" >/dev/null 2>&1; then
+  (trap '' HUP; exec "$opener" "$url") </dev/null >/dev/null 2>&1 3<&- &
+  browser=$!
+  cleanup
+  sleep 2
+  if kill -0 "$browser" 2>/dev/null || wait "$browser"; then exit 0; fi
+else
+  cleanup
+fi
+[ -t 3 ] || fail 69 "$(msg open_terminal)"
+printf '%s\n%s\n' "$(msg open_link)" "$url" >/dev/tty

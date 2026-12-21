@@ -1,5 +1,6 @@
 # Run the entry in this console, save what it shows, then press Enter.
-param([string]$Entry, [string]$Lang, [string]$Exit, [string]$Out)
+param([string]$Entry, [string]$Lang, [string]$Exit, [string]$Out,
+  [int]$Wait = 8, [switch]$Stop)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -19,14 +20,21 @@ public static class Keyboard {
   [DllImport("kernel32", CharSet = CharSet.Unicode, ExactSpelling = true)]
   static extern bool WriteConsoleInputW(IntPtr console, Record[] records,
     int count, out int written);
-  public static bool Enter() {
-    Record[] records = new Record[2];
-    for (int i = 0; i < 2; i++) {
-      records[i].Type = 1; records[i].Down = 1 - i; records[i].Repeat = 1;
-      records[i].Key = 13; records[i].Scan = 28; records[i].Letter = '\r';
+  [DllImport("user32", CharSet = CharSet.Unicode, ExactSpelling = true)]
+  static extern short VkKeyScanW(char letter);
+  public static bool Type(string text) {
+    Record[] records = new Record[2 * text.Length];
+    for (int i = 0; i < records.Length; i++) {
+      char letter = text[i / 2];
+      records[i].Type = 1; records[i].Down = 1 - i % 2; records[i].Repeat = 1;
+      records[i].Letter = letter;
+      short key = VkKeyScanW(letter);
+      records[i].Key = (ushort)(key & 0xff);
+      if ((key & 0x100) != 0) { records[i].State = 0x10; }
     }
     int written;
-    return WriteConsoleInputW(GetStdHandle(-10), records, 2, out written);
+    return WriteConsoleInputW(GetStdHandle(-10), records, records.Length,
+      out written) && written == records.Length;
   }
 }
 '@
@@ -37,7 +45,15 @@ $env:WSLENV = 'FAKE_EXIT/u'
 $run = Start-Process 'cmd.exe' -NoNewWindow -PassThru -ArgumentList (
   "/c `"`"$Entry`"`"")
 [void]$run.Handle
-$early = $run.WaitForExit(8000)
+$early = $run.WaitForExit($Wait * 1000)
+$stopped = 'not tried'
+if ($Stop) {
+  # What another terminal would do while the window waits.
+  $folder = Split-Path -Parent $Entry
+  # Redirect in cmd.exe: PowerShell 5.1 turns redirected errors into failures.
+  & cmd.exe /c "wsl.exe --cd `"$folder\.`" -e sh ./kaoiro-trial stop > NUL 2>&1"
+  $stopped = "exit=$LASTEXITCODE, the window still waits: $(-not $run.HasExited)"
+}
 $ui = $Host.UI.RawUI
 $width = $ui.BufferSize.Width - 1
 $bottom = $ui.CursorPosition.Y
@@ -57,8 +73,9 @@ for ($y = 0; $y -lt $cells.GetLength(0); $y++) {
   $lines += $line.ToString().TrimEnd()
 }
 $lines += "ended before Enter: $early"
+if ($Stop) { $lines += "stop from another session: $stopped" }
 if (-not $early) {
-  $lines += "Enter sent: $([Keyboard]::Enter())"
+  $lines += "Enter sent: $([Keyboard]::Type("`r"))"
   $lines += "ended after Enter: $($run.WaitForExit(15000))"
 }
 if ($run.HasExited) { $lines += "exit=$($run.ExitCode)" } else { $run.Kill() }

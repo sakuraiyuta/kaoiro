@@ -261,23 +261,26 @@ function Test-Screen {
   }
 }
 
-function Test-M2 {
-  Title 'M2 receiver in place of the browser'
-  $log = "$root\received.txt"
+function Set-Receiver {
+  $script:log = "$root\received.txt"
   $exe = "$root\receiver.exe"
   Add-Type -OutputType ConsoleApplication -OutputAssembly $exe -TypeDefinition (
     'using System; using System.IO; class R { static void Main() { ' +
     'File.AppendAllText(@"' + $log + '", Environment.CommandLine + "\n"); } }')
   $choice = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\' +
     'UrlAssociations\http\UserChoice'
-  $classes = @('http')
-  if (Test-Path $choice) { $classes += (Get-ItemProperty $choice).ProgId }
+  $script:classes = @('http')
+  if (Test-Path $choice) { $script:classes += (Get-ItemProperty $choice).ProgId }
   Write-Host "   classes for http: $($classes -join ', ')"
   foreach ($class in $classes) {
     $key = "HKCU:\Software\Classes\$class\shell\open\command"
     [void](New-Item $key -Force)
     Set-ItemProperty $key '(default)' "`"$exe`" `"%1`""
   }
+}
+function Test-M2 {
+  Title 'M2 receiver in place of the browser'
+  Set-Receiver
   function Show-Received {
     Start-Sleep -Seconds 3
     if ([System.IO.File]::Exists($log)) {
@@ -621,7 +624,134 @@ if ($LASTEXITCODE -eq 0 -and (Get-FileHash $f).Hash -eq (-split (gc "$f.sha256")
   Write-Host "   streams: $($streams -join ', ')"
 }
 
+# The files that are to land, with the published images.
+function Invoke-Launcher([string]$label, [string]$answer, [string]$stop,
+  [string]$argument = '') {
+  $arguments = "--cd `"$trial\.`" -e python3 $driver `"$answer`" `"$stop`""
+  $result = Start-Raw $wsl "$arguments $argument" 'closed' 600 @{
+    WSLENV = 'KAOIRO_LANG/u'; KAOIRO_LANG = 'en' }
+  Write-Host "-- $label"
+  foreach ($line in ($utf8.GetString($result.Out) -split "`n")) {
+    if ($line.Trim()) { Write-Host "   $(Get-Plain $line.TrimEnd())" }
+  }
+  $text = $utf8.GetString($result.Err)
+  if ($text.Trim()) { Write-Host "   stderr: $(Get-Plain $text.Trim())" }
+}
+function Show-Link {
+  Start-Sleep -Seconds 3
+  $log = "$root\received.txt"
+  if (-not [System.IO.File]::Exists($log)) {
+    Write-Host '   Windows browser: nothing arrived'
+    return
+  }
+  foreach ($line in [System.IO.File]::ReadAllLines($log)) {
+    $good = $line -match ' "http://127\.0\.0\.1:4000/\?launch_ticket=[\w-]{43}"$'
+    Write-Host "   Windows browser: a link arrived, as expected: $good"
+  }
+  [System.IO.File]::Delete($log)
+}
+function Test-Final {
+  $script:trial = "$env:USERPROFILE\kaoiro-trial"
+  $script:driver = '/mnt/' + $here.Substring(0, 1).ToLower() +
+    $here.Substring(2).Replace('\', '/') + '/final/drive.py'
+  $inside = '/mnt/c' + $trial.Substring(2).Replace('\', '/')
+  $profileInside = Split-Path -Parent $inside | ForEach-Object {
+    $_.Replace('\', '/') }
+  Title 'The files under test'
+  [void](Invoke-Inside "./final/inside.sh bundle $inside")
+  Show 'shim' (Start-Raw $wsl (
+      "-u root --cd `"$here\.`" -e sh ./final/inside.sh shim"))
+  Set-Receiver
+
+  Title 'Folders of Windows that the launcher refuses'
+  foreach ($folder in "$profileInside/.ssh", "$profileInside/Documents\kaoiro ws",
+    'C:\elsewhere\keys', "$root\plain") {
+    [void][System.IO.Directory]::CreateDirectory(
+      $folder.Replace('/mnt/c', 'C:').Replace('/', '\'))
+  }
+  & cmd.exe /c "mklink /J `"$env:USERPROFILE\.docker`" C:\elsewhere\keys" |
+    Out-Null
+  foreach ($folder in $profileInside, '/mnt/c/Users', '/mnt/c',
+    $profileInside.ToUpper().Replace('/MNT/C', '/mnt/c'),
+    "$profileInside/.ssh", '/mnt/c/elsewhere', $inside) {
+    Invoke-Launcher "setup with $folder" $folder '-' 'setup'
+  }
+  Title 'Folders that it accepts'
+  foreach ($folder in "$profileInside/Documents/kaoiro ws",
+    '/mnt/c/probe/plain') {
+    Invoke-Launcher "setup with $folder" $folder 'Do you accept' 'setup'
+  }
+
+  Title 'The whole setup without a sign-in'
+  Invoke-Launcher 'setup' '~/kaoiro-workspace' '-' 'setup'
+  Show-Link
+  Show-Health
+
+  Title 'The entry on a console with code page 932, a start that works'
+  Show-Screen "$trial\kaoiro-trial-windows.cmd" 'ja' 150 $true
+  Show-Link
+  Title 'The entry when Docker is stopped'
+  Show 'stop Docker' (Start-Raw $wsl (
+      "-u root --cd `"$here\.`" -e sh ./final/inside.sh docker-off"))
+  Show-Screen "$trial\kaoiro-trial-windows.cmd" 'ja' 20 $false
+  Show 'start Docker' (Start-Raw $wsl (
+      "-u root --cd `"$here\.`" -e sh ./final/inside.sh docker-on"))
+
+  Title 'Removal'
+  Invoke-Launcher 'remove' 'none' '-' 'remove'
+  [void](Invoke-Inside './final/inside.sh left')
+}
+function Show-Screen([string]$entry, [string]$lang, [int]$wait, [bool]$stop) {
+  $out = "$root\final.txt"
+  $errors = "$root\final.err"
+  foreach ($file in $out, $errors) { [System.IO.File]::Delete($file) }
+  $more = ''
+  if ($stop) { $more = '-Stop' }
+  $process = Start-Process 'cmd.exe' -PassThru -ArgumentList (
+    "/c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File " +
+    "`"$here\screen.ps1`" -Entry `"$entry`" -Lang $lang -Exit 0 " +
+    "-Out `"$out`" -Wait $wait $more 2> `"$errors`"`"")
+  [void]$process.Handle
+  if (-not $process.WaitForExit(($wait + 150) * 1000)) {
+    Write-Host '   the console did not end'
+    $process.Kill(); $process.WaitForExit()
+  }
+  foreach ($file in $errors, $out) {
+    if (-not [System.IO.File]::Exists($file)) { continue }
+    [System.IO.File]::ReadAllLines($file) | ForEach-Object {
+      $line = $_ -replace 'launch_ticket=[\w-]+', 'launch_ticket=<hidden>'
+      Write-Host "   $(Get-Plain $line)" }
+  }
+}
+# The commands of the guide, on Windows PowerShell 5.1.
+function Test-Commands {
+  Title 'The download commands, every case'
+  $env:PYTHONIOENCODING = 'utf-8'
+  & python -I "$here\final\get-test.py" "$here\final\get.ps1"
+  Write-Host "   exit=$LASTEXITCODE"
+  Title 'The download commands pasted in a console'
+  $out = "$root\paste.txt"
+  $errors = "$root\paste.err"
+  $process = Start-Process 'cmd.exe' -PassThru -ArgumentList (
+    "/c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File " +
+    "`"$here\final\paste.ps1`" -Folder `"$here\final`" -Out `"$out`" " +
+    "2> `"$errors`"`"")
+  [void]$process.Handle
+  if (-not $process.WaitForExit(150000)) {
+    Write-Host '   the console did not end'
+    $process.Kill(); $process.WaitForExit()
+  }
+  foreach ($file in $errors, $out) {
+    if ([System.IO.File]::Exists($file)) {
+      [System.IO.File]::ReadAllLines($file) | ForEach-Object {
+        Write-Host "   $(Get-Plain $_)" }
+    }
+  }
+}
+
 switch ($Part) {
+  'final' { Test-Final }
+  'commands' { Test-Commands }
   'replace' { Test-Replace }
   'get' { Test-Get }
   'home' { Test-Home }
