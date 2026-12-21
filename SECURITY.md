@@ -7,6 +7,15 @@ is no security SLA: reports are read on a best-effort basis, and fixes
 may take time or may not arrive. Deploy it with that in mind (see
 "What an operator credential means" below).
 
+## Trying kaoiro on your own machine
+
+In the trial, agents share access to the shared folder and the trial's
+stored sign-ins, keys and settings. They can run commands and use the
+network. An agent may send information it can read to an external service
+when it decides this is needed for its work. kaoiro does not encourage
+sending it. Review the choices in setup and use accounts and information
+that you are willing to use in this environment.
+
 ## Reporting a vulnerability
 
 Please use GitHub's private vulnerability reporting ("Report a

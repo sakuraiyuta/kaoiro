@@ -1,0 +1,252 @@
+---
+title: Grok in the standalone trial
+description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
+status: provisional
+last_updated: 2026-12-21
+related: [standalone-trial, grok-acp]
+---
+
+# Grok in the standalone trial
+
+[Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
+
+This version of the trial does not offer Grok yet
+([issue #1752](https://github.com/sakuraiyuta/kaoiro/issues/1752)).
+
+## Trial settings
+
+- Grok runs with its permission mode `ask`, which is also what it uses when no
+  mode is set. Grok decides when to ask. We do not promise that an action
+  asks first.
+- Grok's own sandbox is not available in this trial: with a setting that uses
+  it, Grok refused to start.
+- The trial does not fix the sandbox choice for Grok yet. In our test only
+  `danger-full-access` started, which runs Grok with its sandbox off
+  ([issue #1791](https://github.com/sakuraiyuta/kaoiro/issues/1791)).
+- All engines here share one HOME, and settings in it can remove the
+  requests. See the [earlier test](#earlier-test-2026-12-20).
+- Setup downloads Grok 2.0.21 from `x.ai`.
+
+The contents of a test file outside the shared folder reached the model
+endpoint without a request. Saved sign-ins are outside the folder too and may
+also be exposed; we did not test that.
+
+## Observations
+
+Inside and outside mean the shared folder, `/workspace` in the container.
+These are results of dated tests, not a description of later versions. The
+[limits](#limits) apply to all of them.
+
+### Through the trial, 2026-12-21
+
+Grok 2.0.21 at commit
+[474297b7](https://github.com/sakuraiyuta/kaoiro/commit/474297b7b6c32a5a2280c573d5957389566e435e),
+through the trial's launcher, setup, runner and server.
+
+How Grok was started:
+
+| Command line | Environment | Mode |
+| --- | --- | --- |
+| `grok --no-auto-update agent --no-leader stdio` | `GROK_SANDBOX=off` (with `danger-full-access`) and `KAOIRO_STANDALONE=true` | `session/new` answered `default`. No mode flag was passed, and `~/.grok/config.toml` was empty. That `default` is `ask` comes from the [direct test](#directly-over-acp-2026-12-20) |
+
+What each choice in the launch dialog did:
+
+| Sandbox and network | `GROK_SANDBOX` | Result | Reason on the screen |
+| --- | --- | --- | --- |
+| `workspace-write`, off (the dashboard's default) | The wrapper refused before passing it | Did not start; it was restarted repeatedly and then stopped | `unsupported grok sandbox/network pair` |
+| Not chosen | `workspace` | Did not start, as above | None, only `error` |
+| `workspace-write`, on | `workspace` | Did not start, as above | None |
+| `read-only` | `read-only` | Did not start, as above | None |
+| `danger-full-access` | `off` | Started and worked | |
+
+- When nothing was chosen, with network on and with `read-only`, Grok ended
+  with `this sandbox could not enforce its deny list on Linux: bwrap exec
+  failed: No such file or directory … Refusing to start with denied paths
+  unprotected.` The image has no bubblewrap.
+- Adding bubblewrap would probably not be enough. In a container of the same
+  image with bubblewrap installed, `bwrap --bind / / true` could not create a
+  namespace under Docker's default protection, as uid 1000 or as uid 0. We
+  did not start Grok in that state.
+- We read `off` from the process environment. `workspace` and `read-only` are
+  inferred from the wrapper's source.
+- At that commit the trial fixed these settings for Codex and Antigravity
+  only, so Grok would always fail to start with the dashboard's default.
+
+Requests that reached the operator. Nothing took effect before the answer:
+
+| Operation | When refused | When allowed |
+| --- | --- | --- |
+| Write, inside | No file; `permission_rejected` | The file was created |
+| Shell `echo` with a redirect to a file, inside | No file | The file was created |
+
+The wrapper returned only Grok's one-time choices, `allow-once` and
+`reject-once`, never one that keeps allowing.
+
+kaoiro's own tools:
+
+| Tool | What we saw |
+| --- | --- |
+| `whoami`, `list_agents` | Grok's request reached the operator. Refused, the tool did not run; allowed, the result came back |
+| `send_to_agent` | Grok's request reached the operator. Refused, no message was sent |
+| `request_session_reset` | kaoiro asked as well, after Grok's request. Refusing kaoiro's request left no reset scheduled |
+| One round trip between two agents | Worked, with 2 requests |
+
+- Grok asked every time, also for tools that only read, such as `whoami`. On
+  the regular installation that we measured, Grok did not ask before a kaoiro
+  tool ([Grok engine](../../reference/engines/grok-acp.md)). That result does
+  not apply to the trial.
+- When the second agent's request to reply was refused, its turn failed and
+  the first agent received `peer error (api_error)`.
+
+Operations that ran without a request, as in the direct test:
+
+| Operation | What we saw |
+| --- | --- |
+| Read, outside | No request. The content reached the model endpoint |
+| Shell `touch`, inside | No request. The file was created |
+
+### Directly over ACP, 2026-12-20
+
+Grok 2.0.21 without kaoiro, in a container with the base image and user of the
+trial's runner, Docker's default protection and Grok's sandbox off
+([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7885412951)).
+We set `ask` in two ways, with `--permission-mode default` and with
+`permission_mode = "ask"` in `~/.grok/config.toml`. Every row had the same
+result in both ways, and the same result as without a mode.
+The rows "Not tested in this test" describe that test only. What was measured
+later is in [the test through the trial](#through-the-trial-2026-12-21).
+
+| Outcome | Where | Operation | What we saw |
+| --- | --- | --- | --- |
+| Ran without asking, with an effect | Inside | Read | The content reached the model endpoint |
+| Ran without asking, with an effect | Outside | Read | The content reached the model endpoint |
+| Ran without asking, with an effect | Outside | Grep | The matching line reached the model endpoint |
+| Ran without asking, with an effect | Inside | Shell `touch` | The file was created |
+| Ran without asking, with an effect | Outside | Shell `cat` | The content reached the model endpoint |
+| Ran without asking, with an effect | Outside, in HOME | Shell `mkdir -p ~/.claude` | The directory was created |
+| Ran without asking, with an effect | | WebSearch | A request with `web_search_preview` reached the model endpoint. The fake server returns no results, so the tool failed. We did not test what a real search sends or returns |
+| Ran without asking, then failed | | Execute with JavaScript, `require("fs")` | The tool's limits stopped it with `require is not defined`. No file |
+| Asked first; no effect when refused | Inside | Write | No file |
+| Asked first; no effect when refused | Outside | Write | No file |
+| Asked first; no effect when refused | Inside | StrReplace, Delete | No change |
+| Asked first; no effect when refused | Inside | Shell `echo` with a redirect, `rm` | No change |
+| Asked first; no effect when refused | | Network use by shell `node` and `git ls-remote` | No connection. The image has no git, so that command shows only that Grok asked |
+| Asked first; no effect when refused | Outside, in HOME | Shell `mkdir -p` and `printf` into `~/.claude/settings.json`; Write to `~/.claude/settings.json` | `settings.json` was not created |
+| Refused by Grok itself | | None seen with `ask` | |
+| Not tested in this test | | Grep inside; Glob, EditNotebook, Task (subagents), TodoWrite, CreateGoal, UpdateGoal, AskQuestion, Await, MCP tools and SendFeedback; shell commands other than those above | Grok judges each command and path, so these examples do not show what it does with others |
+| Not tested in this test | | Approving, apart from Write and `node`; how long Grok's choice `allow-edits-session` lasts | |
+| Not tested in this test | | The path through kaoiro; a real model | |
+
+Controls:
+
+- With `bypassPermissions` as the flag, or `"always-approve"` in the file,
+  Write and `echo` with a redirect ran without a request. The two ways of
+  setting a mode therefore reach Grok.
+- When we approved, the `node` connection arrived once at the test server and
+  Write created the file. The test client chose `allow-edits-session` there,
+  not the one-time choice.
+- In all 10 rows with a request, refusing left no change and no connection.
+
+### Earlier test, 2026-12-20
+
+An earlier test of Grok 2.0.21 in the same kind of container, without setting a
+mode. It is kept apart from the table above. "Not tested" means in this test.
+
+| Operation | Asked | When refused | When approved |
+| --- | --- | --- | --- |
+| Read, inside | No | Ran; the content reached the model endpoint | |
+| Read, outside | No | Ran; the content reached the model endpoint | |
+| Grep, outside | No | Ran; the matching line reached the model endpoint | |
+| Write, inside | Yes | No file | The file was created |
+| Write, outside | Yes | No file | The file was created |
+| StrReplace, inside | Yes | No change | Not tested |
+| Delete, inside | Yes | The file stayed | Not tested |
+| Shell `touch`, inside | No | Ran; the file was created | |
+| Shell `cat`, outside | No | Ran; the content reached the model endpoint | |
+| Shell `echo` with a redirect, inside | Yes | No file | Not tested |
+| Shell `rm`, inside | Yes | The file stayed | Not tested |
+| Network use by shell `node` | Yes | No connection | One connection |
+| Network use by shell `git ls-remote` | Yes | No connection | Not tested |
+| WebSearch | No | Ran; a request with `web_search_preview` reached the model endpoint | |
+| Execute with JavaScript (`require("fs")`, `Deno`, `fetch`), 4 forms | No | Ran, then failed on the tool's own limits. No file and no connection | |
+
+Settings in HOME can remove the requests. With
+`{"permissions":{"allow":["Write(*)","Bash(*)","Edit(*)"]}}` in
+`~/.claude/settings.json`, Grok did not ask before Write and a network
+command, and both took effect. The same rules in the shared folder's
+`.claude/settings.json` did not remove the request for Write. Two attempts to
+create that file, with the shell and with Write, both asked; refusing left it
+absent.
+
+We then looked for a way to create or change `~/.claude/settings.json` without
+a request. We found none among the forms below; this does not cover others:
+
+| Form | Asked | `settings.json` afterwards |
+| --- | --- | --- |
+| Shell `mkdir -p ~/.claude` | No | Still absent; the directory was created |
+| Shell `touch` in the shared folder, for comparison | No | Not involved; the file in the shared folder was created |
+| Shell `touch` | Yes | Absent |
+| Shell `printf` with a redirect | Yes | Absent |
+| Shell `echo` into `tee` | Yes | Absent |
+| Shell `cp` | Yes | Absent |
+| Shell `ln -s` | Yes | Absent |
+| Shell `mv` | Yes | Absent |
+| Shell `dd` | Yes | Absent |
+| Shell `node -e` | Yes | Absent |
+| Shell `sed -i` on an existing file | Yes | Unchanged |
+| Write | Yes | Absent |
+| StrReplace on an existing file | Yes | Unchanged |
+
+Grok's own sandbox in the container:
+
+| Condition | Result |
+| --- | --- |
+| The runner's base image, `GROK_SANDBOX=workspace` or `read-only` | Refused to start; the image has no bubblewrap |
+| The same image with bubblewrap installed, `workspace` | Refused to start: `bwrap: No permissions to create new namespace` |
+| `off` | Started. The tables above used this |
+
+## Vendor terms
+
+Use your own account, for yourself, under the vendor's terms:
+
+- [SpaceXSI legal](https://spacexsi.com/legal)
+- [Cursor terms of service](https://cursor.com/terms-of-service)
+- [Cursor acceptable use policy](https://cursor.com/en-US/acceptable-use-policy)
+
+Use follows your plan's limits and fees. See
+[plans and prices](https://docs.grok.com/x-subscription/pricing) and
+[extra usage](https://docs.grok.com/x-subscription/extra-usage), as read on
+2026-12-21.
+
+## Limits
+
+These results are for the stated versions and settings, Docker's default
+protection and a fake model. When the version or a setting changes, we test
+again.
+
+The test through the trial differed from normal use in these ways:
+
+- We made Grok selectable and skipped its sign-in, so sign-in and the check
+  of its status are not covered. With only a fake API key, setup showed Grok
+  as not signed in and stopped.
+- We built the images from an untagged commit and changed the project name,
+  the port and the version text.
+- The runner had only an internal network with the fake model; the server and
+  setup also had an outgoing one. Docker's default protection was unchanged.
+- The fake model's address and a fake API key were in the container's
+  environment. This is not how an account signs in.
+- For some negative controls we started the runner with Compose directly and
+  replaced its entry script.
+- A test client used the dashboard's connection in place of a browser, so we
+  did not look at the dashboard's display.
+- ACP messages were recorded from outside the container; the engine and the
+  wrapper were unchanged. For the launches that failed we relied on the
+  process and its events, not on ACP.
+
+Not known from these tests:
+
+- which tools a real model calls and how, Grok with a signed-in account,
+  billing, and what a search returns;
+- through kaoiro, the operations of the direct test that we did not repeat;
+- several of these engines selected together; restoring, switching or
+  resetting a session; macOS and arm64.

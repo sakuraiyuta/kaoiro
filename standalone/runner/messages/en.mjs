@@ -2,15 +2,13 @@
 // The wizard's diagnostics on stderr stay English and are not listed here.
 import { unavailable } from "../engines.mjs";
 
-// Drafts for operator approval (issue #1782): the Grok and Muse terms, their
-// questions and the trust screen. The wizard test compares these screens
-// with the draft bytes. A later change needs a new approval.
-const tested = `The engine decides whether to ask. We do not promise that other
-actions ask first. These results are for the stated version and setting,
-Docker's default protection and a fake model, outside kaoiro. We did not
-test real models or the path through kaoiro. All engines here share one
-HOME, and settings in it can remove the requests. When the version or a
-setting changes, we test again.`;
+// The operator approves the exact bytes of the preamble, both consents and
+// each engine's screens (issue #1788). Change them only with a new approval:
+// the wizard test compares every screen with its fixture and says which
+// bytes are approved.
+const develop = "https://github.com/sakuraiyuta/kaoiro/blob/develop/";
+const risks = develop + "docs/operations/standalone-trial.md#risks";
+const engineDocs = develop + "docs/operations/trial-engines/";
 
 export const en = {
   intro: count => `kaoiro trial setup
@@ -19,148 +17,45 @@ Before you start, please read and accept ${count} risks.
 Press Ctrl-C at any time to stop. Setup then starts again from here,
 and sign-ins you already completed are kept.`,
 
-  // The operator approved the preamble (Q381).
-  preamble: `What kaoiro does and does not do
+  // The same text as this section of SECURITY.md; the wizard test
+  // compares the two.
+  preamble: `Trying kaoiro on your own machine
 
-kaoiro keeps its data only on this computer. It sends nothing about you to
-its developers, and its only connections off this computer are the
-downloads below. To run, the trial downloads its images from GitHub's
-container registry and the engines from the npm registry. Like any
-download, these show your network address to the registry; they send
-nothing else about you.
+In the trial, agents share access to the shared folder and the trial's
+stored sign-ins, keys and settings. They can run commands and use the
+network. An agent may send information it can read to an external service
+when it decides this is needed for its work. kaoiro does not encourage
+sending it. Review the choices in setup and use accounts and information
+that you are willing to use in this environment.`,
 
-Claude Code and Codex are programs of their providers, Anthropic and
-OpenAI. They talk to their providers on their own, when you sign in and
-whenever your agents work. How an engine handles and protects the
-information you give it is the responsibility of that engine and its
-provider.
-
-kaoiro shows the engines' approval requests in the dashboard. Apart from
-that and the trial settings that the following consents describe, such as
-running Codex without its command sandbox, kaoiro does not remove or
-replace the engines' own features or protections.`,
-
-  // The operator approved the consent texts, the header and the questions.
-  // Change them only with a new approval; the wizard test compares the
-  // screen with the approved bytes.
   consentHeader: (index, count, title) => `${index} of ${count}: ${title}`,
-  consentSharedTitle: "Agents share everything in this trial",
-  consentSharedText: `All agents run as the same user and can run commands.
-Any agent can read and change:
-  - the files in your shared folder, on this computer
-  - the sign-ins, keys, settings and conversations of every agent
-  - kaoiro's own runner files, including its access token
-  - the programs that other agents run
-
-Settings in the shared folder can start commands as soon as an agent opens
-it, without asking you. After one bad change, do not rely on later approval
-requests to protect you.
-
-A change made by an agent today can also affect a sign-in or key that you
-add later. For a clean start, remove this trial and set up a new one with
-an empty folder.
-
-More about these risks: https://github.com/sakuraiyuta/kaoiro/blob/` +
-    "develop/docs/operations/standalone-trial.md#risks",
+  consentSharedTitle: "Agents share access in this trial",
+  consentSharedText: `Agents run as the same user and can read and change the shared folder,
+trial sign-ins, keys, settings and runner files. They can run commands.
+If you decline, setup stops.
+Details: ${risks}`,
   consentNetworkTitle: "Agents can use your network",
-  consentNetworkText: `Agents can reach the internet, other devices on your local
-network and services running on this computer. kaoiro does not limit this.
-An agent could send out anything it can read.`,
+  consentNetworkText: `Agents can reach the internet, other devices on your local network and services
+on this computer. An agent may send information it can read to an external
+service when it judges this necessary for its work. kaoiro does not encourage
+sending it. If you decline, setup stops.
+Details: ${risks}`,
   consentQuestion: "Do you accept this?",
-  codexTerms: `Codex runs without its own command sandbox here
-
-kaoiro keeps Docker's default protection. In our tests, Codex's command
-sandbox did not start under it, so this trial runs Codex without that
-sandbox. Commands that Codex runs can read, change or delete files in your
-shared folder and in the trial's agent storage, including saved sign-ins
-and settings, and can use the network.
-
-kaoiro starts new Codex agents with the approval setting "untrusted". Codex
-decides when to ask, and in our tests some actions ran without a request.
-kaoiro can show you approval requests for the agent's current turn.
-Declining a request shown by kaoiro stops only that request.
-
-If you choose "never" for an agent in the dashboard, kaoiro tells Codex not
-to ask, and there is still no sandbox. Your choice stays with that agent
-when you restore it.
-
-The guide lists examples of what ran without a request.`,
+  codexTerms: `Codex runs without its command sandbox in this trial.
+Codex decides when to ask; some actions may run without asking.
+If you decline, Codex is not selected.
+Details: ${engineDocs}codex.md`,
   codexQuestion: "Use Codex on these terms?",
-  grokTerms: `Grok decides when to ask here
-
-Grok 2.0.21 runs with its permission mode "ask". In our tests, Grok did
-these without asking: it read inside and outside the shared folder, used
-Grep outside it, ran touch inside it, cat outside it and mkdir in HOME,
-and its WebSearch sent a request to the model endpoint. So they can
-happen without asking. We did not see search results. The contents of a
-file outside the folder reached the model endpoint. Saved sign-ins may
-also be exposed; we did not test that. Grok's inner sandbox is not
-available here.
-
-${tested}
-
-What we saw with Grok 2.0.21, "ask" and its inner sandbox off. Inside
-and outside mean the shared folder.
-  Ran without asking, with an effect: Read inside and outside; Grep
-    outside; shell touch inside, cat outside, mkdir in HOME; WebSearch
-    sent a request to the model endpoint.
-  Ran without asking, then failed: Execute with JavaScript, blocked by
-    the tool's limits.
-  Asked first; no effect when refused: Write inside and outside;
-    StrReplace and Delete inside; shell echo with a redirect and rm
-    inside; network use by node and git; writes to settings.json.
-  Refused by Grok itself: none seen with "ask" in these tests.
-  Not tested: the path through kaoiro, real models, MCP, Grep inside the
-    folder, other commands and tools, and most outcomes of approving.
-
-Use your own account, for yourself, under the vendor's terms:
-  https://spacexsi.com/legal
-  https://cursor.com/terms-of-service
-  https://cursor.com/en-US/acceptable-use-policy
-
-The guide lists the same results.`,
+  grokTerms: `Grok's own sandbox is not available in this trial. Grok uses its "ask" setting.
+Grok decides when to ask; some actions may run without asking. Use follows
+your plan's limits and fees. If you decline, Grok is not selected.
+Details: ${engineDocs}grok.md`,
   grokQuestion: "Use Grok on these terms?",
-  museTerms: `Muse needs your choice of its approval setting
-
-Without asking, Muse 1.5.0-R11039.1 may read inside and outside the
-shared folder, search outside it, and create or edit files inside it.
-Choose whether to set MUSE_DISABLE_APPROVAL_JUDGE=1, which turns off Muse's
-automatic approval judge. If you decline, Muse is removed from your
-selection. Trust for the shared folder is a separate choice.
-
-Muse subscriptions default to Contributor mode, which may use content for
-training. The trial's HOME does not inherit your usual settings. We have
-not verified the setting in effect for "muse acp": use only content you
-are willing to send, and choose before you send anything.
-
-If you open Muse yourself in the container and trust /workspace, Muse
-remembers it even after the shared folder changes. kaoiro does not read
-or change that record. That record can affect Muse started by you or by
-an agent's child process.
-
-In our tests with MUSE_DISABLE_APPROVAL_JUDGE=1, bash and web_fetch asked
-first, and refusing stopped their effects. We did not test what they do
-after approval. In tests with another setting, where bash went ahead,
-Muse's inner sandbox could not start in this container. In those tests
-file reads and writes worked and web_fetch reached a connection, each in
-a separate test.
-
-${tested}
-
-What we saw with Muse 1.5.0-R11039.1, promptUnmatched and
-MUSE_DISABLE_APPROVAL_JUDGE=1. Inside and outside mean the shared folder.
-  Ran without asking, with an effect: read_file inside and outside;
-    search outside; write_file and edit_file inside.
-  Ran without asking, then failed: web_search, on the fake server's
-    answer.
-  Asked first; no effect when refused: bash with touch, cat, echo and
-    node; web_fetch. Refusing stopped the change or the connection.
-  Refused by Muse itself: write_file outside the shared folder.
-  Not tested: the path through kaoiro, real models, MCP, edit_file
-    outside the folder, other tools, and what happens after approval,
-    including whether bash and web_fetch then succeed.
-
-The guide lists the same results.`,
+  museTerms: `Muse decides when to ask; some actions may run without asking. In our test,
+Muse could not run a shell command here, even when allowed. Use follows your
+plan's limits and fees. Muse also needs the setting in the next question; if
+you decline either, Muse is not selected.
+Details: ${engineDocs}muse.md`,
   museQuestion: "Use Muse on these terms?",
   museJudgeQuestion: "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?",
 
@@ -202,94 +97,26 @@ paste the code here.`,
     "so setup stopped. Start kaoiro again to continue.",
   museSignInHint: "Open the page it shows in your browser and check that " +
     "the code there matches.",
-  // A draft, approved together with the engine's consent.
-  trustTerms: (name, folder) => `${name} trusts your shared folder
-
-kaoiro starts ${name} trusting this folder, and only this folder:
+  // Only Muse asks for trust.
+  trustTerms: (name, folder) => `${name} will trust this shared folder and load its rules and skills:
   ${folder}
-${name} then loads the rules and skills saved in it and turns on its
-tools, including kaoiro's. kaoiro does not check what the folder holds,
-now or later. If you choose another folder, setup asks again.
-
-If you open ${name} yourself in the container and trust /workspace,
-${name} remembers it even after the shared folder changes. kaoiro does
-not read or change that record. That record can affect ${name} started
-by you or by an agent's child process.
-
-If you decline, kaoiro does not use ${name}.`,
+If you decline, ${name} is not selected.
+Details: ${engineDocs}muse.md`,
   trustQuestion: name => `Let ${name} trust this folder?`,
   trustUnavailable: name => `kaoiro cannot tell which folder ${name} ` +
     `would trust, so it does not use ${name}.`,
-  // A draft for operator approval. Antigravity is not offered until the
-  // operator approves this consent (issue #1781).
-  antigravityTerms: `Antigravity uses your own Gemini API key here
-
-Setup asks for a Gemini API key and saves it in the trial's private
-storage. Setup reads the key without showing it and saves it only after you
-type y. Google bills the key's owner for what Antigravity uses, within the
-limits set for the key. kaoiro does not check the key with Google, so
-setup can complete with a key that does not work.
-
-Every agent in this trial can read the saved key. Antigravity also passes
-it to the commands, hooks and MCP servers it starts, and their output or
-the model can reveal it. Use a key with usage limits that you can revoke.
-
-Antigravity can update itself in the trial's engine storage, so the
-version that runs can differ from the one setup downloaded.
-
-Removing the key in setup deletes the saved file only. It does not revoke
-the key or erase copies, such as backups.`,
+  antigravityTerms: `Antigravity uses your Gemini API key; Google may charge its owner.
+Setup hides key input. After entering it, type y at the save prompt to save.
+Agents in this trial can read the saved key.
+If you decline, Antigravity is not selected.
+Details: ${engineDocs}antigravity.md`,
   antigravityQuestion: "Use Antigravity on these terms?",
-  // A draft for operator approval (issue #1753), shown after the terms above.
-  antigravitySettingTerms: `Antigravity runs in one setting here
-
-Antigravity 1.5.32 runs in its "default" mode, with the sandbox
-"danger-full-access", the approval "on-request" and network access. Its
-inner sandbox is not available in this trial, so operations that you
-approve run inside the container without that isolation. kaoiro offers no
-other setting for Antigravity here and refuses a narrower one, which would
-name a protection that does not exist here.
-
-Reads inside the shared folder and search_web may proceed without asking.
-In our tests, invoke_subagent, swarm add and a 3-second schedule started
-further model calls without asking, so your API key may incur charges. We
-did not measure billing. We did not test the real search request or real
-search results. Saved sign-ins could be exposed if an operation can read
-them; we did not see that happen. If we find another action that runs
-without asking, Antigravity goes back on hold until we test it again.
-Approval of this text by kaoiro's maintainers is separate from your own
-acceptance test. The Gemini API key terms above still apply. If you
-decline, Antigravity is removed from your selection.
-
-${tested}
-
-What we saw with Antigravity 1.5.32 in "default" mode, without its inner
-sandbox. Inside and outside mean the shared folder.
-  Ran without asking, with an effect: read_file inside, also by a
-    subagent, sent the content to the model endpoint; search_web sent a
-    search request to it. define_subagent, invoke_subagent, swarm add and
-    status, a 3-second schedule, send_message to itself, manage_task
-    list, manage_subagents list and update_steps completed; subagents,
-    swarm workers and the timer led to model calls.
-  Ran without asking, then did not finish: ask_question stayed pending,
-    and the turn ended without a question.
-  Asked first; no effect when refused: read_file outside; write_file
-    inside and outside; edit_file inside; run_command with touch, cat, rm
-    and network use; a subagent's write_file, outside read, touch and
-    network use; a swarm worker's touch and a scheduled touch; run_workflow
-    with Python.
-  Refused by Antigravity itself: none seen in these tests.
-  Not tested: the path through kaoiro, real models and search, billing,
-    MCP, other commands and tools, destructive management actions, long
-    and cron schedules, nested subagents, a subagent's edit_file, rm,
-    outside write and search_web, and other platforms.
-
-When approved in our tests, these ran without that isolation: touch and
-network use, a subagent's touch and write_file, a swarm worker's touch, a
-scheduled touch and run_workflow writing a file. This does not show what
-untested actions do when approved.
-
-The guide lists the same results.`,
+  // Shown after the terms above.
+  antigravitySettingTerms: `Antigravity runs in "default" mode with "danger-full-access",
+"on-request" approval and network access. It decides when to ask; some
+actions may run without asking. Model calls may incur charges.
+If you decline, Antigravity is not selected.
+Details: ${engineDocs}antigravity.md`,
   antigravityJudgeQuestion: "Run Antigravity in this setting?",
   keyHeading: "Gemini API key for Antigravity",
   keyBody: `Paste or type the key and press Enter. Nothing you type is shown,

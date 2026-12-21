@@ -87,9 +87,14 @@ The runner uses `ws://server:4000/runner`.
 
 ## Setup wizard
 
-Run it after `provision` with the runner stopped. It shows a preamble on
-what kaoiro does and does not do, asks for consent to both risks, lets you
-choose engines, downloads them and opens each official CLI for sign-in. Without a terminal it exits with code 1 and changes nothing.
+Run it after `provision` with the runner stopped. As a preamble it shows the
+trial's section of the
+[security policy](../../../SECURITY.md#trying-kaoiro-on-your-own-machine); the
+Japanese text is a translation that links to it. It then asks for consent to
+both risks, lets you choose engines, downloads them and opens each official
+CLI for sign-in. The terms of Codex, Grok, Muse and Antigravity each link to
+that engine's page. Without a terminal it exits with code 1 and changes
+nothing.
 
 The wizard shows its text in Japanese when `KAOIRO_LANG` starts with `ja`
 and in English otherwise; it does not read the container's locale. The
@@ -112,9 +117,9 @@ the user's choice. Never pass credentials on the command line.
 Grok has its own terms and sign-in path, which this version does not offer
 yet ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774),
 [issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
-`Use Grok?` the wizard shows its terms with the measured outcomes in the
-[trial guide](../../operations/standalone-trial.md#grok) and asks again,
-with no as the default. Declining leaves only Grok out. The sign-in opens
+`Use Grok?` the wizard shows its terms with a link to
+[its page](../../operations/trial-engines/grok.md) and asks again, with no as
+the default. Declining leaves only Grok out. The sign-in opens
 `grok login --device-auth` on the terminal and checks
 `grok whoami --format json` without showing its output. Only a successful
 exit with a boolean `isAuthenticated` of `true` counts as signed in, and a
@@ -128,15 +133,16 @@ Muse has its own terms, a choice of its approval setting, a workspace trust
 question and a sign-in path, which this version does not offer yet
 ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778),
 [issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
-its terms ([trial guide](../../operations/standalone-trial.md#muse)), the
+its terms ([details](../../operations/trial-engines/muse.md)), the
 wizard asks whether to set `MUSE_DISABLE_APPROVAL_JUDGE=1`, which turns off
 Muse's automatic approval judge, with no as the default. Declining leaves
 Muse out; no other setting takes its place. The wizard then shows the
-shared folder's host path, with a warning about the trust that Muse saves
-when you open it yourself, and asks whether Muse may trust the folder, with
-no as the default. Trust passes `--trust-workspace`
-on each start, so Muse loads the rules and skills saved in the folder and
-turns on its tools, including kaoiro's
+shared folder's host path and asks whether Muse may trust the folder, with
+no as the default. The trust that Muse saves when you open it yourself is
+described on
+[its page](../../operations/trial-engines/muse.md#trial-settings-and-trust).
+Trust passes `--trust-workspace` on each start, so Muse loads the rules and
+skills saved in the folder and turns on its tools, including kaoiro's
 ([Muse engine](../engines/muse-acp.md)). Declining, or a missing host
 path, leaves Muse out. The wizard opens `muse login` on the terminal and
 checks `muse usage --json` without showing its output. An API key also
@@ -151,7 +157,7 @@ Antigravity has its own path, a Gemini API key, which this version does not
 offer yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781));
 see [Gemini API key for Antigravity](#gemini-api-key-for-antigravity). After
 its terms, the wizard shows the one setting that Antigravity runs in here
-([trial guide](../../operations/standalone-trial.md#antigravity)) and asks
+([details](../../operations/trial-engines/antigravity.md#trial-setting)) and asks
 whether to run it, with no as the default. Declining leaves Antigravity out;
 no other setting takes its place
 ([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)). Both
@@ -281,10 +287,11 @@ missing. It exits with code 78 and changes nothing when no key is saved.
 Removing the key unlinks the file only. It does not revoke the key at Google
 or erase copies, such as volume backups. Revoke a key you no longer use.
 
-What the user must know (the consent draft says the same): Google bills the
-key's owner for Antigravity's use. Every agent in the trial runs as the same
-user and can read the file. agy passes the key to the commands, hooks and MCP
-servers it starts, whose output or the model can reveal it
+What the user must know: Google bills the key's owner for Antigravity's use,
+within the limits set for the key. Use a key with usage limits that you can
+revoke. Every agent in the trial runs as the same user and can read the file.
+agy passes the key to the commands, hooks and MCP servers it starts, whose
+output or the model can reveal it
 ([Antigravity events](../engines/antigravity-events.md)). agy can also update
 itself in the writable engine cache, so the version that runs can differ from
 the one setup verified; kaoiro documents this and does not turn the updater

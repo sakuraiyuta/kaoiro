@@ -268,7 +268,7 @@ async function trust(engine) {
     say("\n" + t("trustUnavailable", engine.name));
     return false;
   }
-  say("\n" + t("trustTerms", engine.name, folder) + "\n");
+  say("\n" + t("trustTerms", engine.name, folder));
   return confirm(t("trustQuestion", engine.name), false);
 }
 
@@ -299,12 +299,13 @@ const chosen = [];
 for (const engine of engines.filter(e => !e.unavailable)) {
   if (!await confirm(t("useEngine", engine.name), true)) continue;
   if (engine.consent) {
-    say("\n" + t(engine.consent + "Terms") + "\n");
+    say("\n" + t(engine.consent + "Terms"));
     if (!await confirm(t(engine.consent + "Question"), false)) continue;
   }
   // The terms explain the setting. Declining leaves the engine out, with no
   // other setting in its place.
-  if (engine.setting) say("\n" + t(engine.id + "SettingTerms") + "\n");
+  if (engine.setting) say("\n" + t(engine.id + "SettingTerms"));
+  else if (engine.judge) say("");
   if (engine.judge &&
       !await confirm(t(engine.id + "JudgeQuestion"), false)) continue;
   if (engine.trust && !await trust(engine)) continue;
