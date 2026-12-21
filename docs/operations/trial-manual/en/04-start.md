@@ -48,8 +48,9 @@ another.
 
 ### The numbers on the screen
 
-Each step of the setup starts with a number such as `(1/8)`. These numbers count
-the steps of the setup. They are not the page numbers of this manual.
+The setup is divided into steps. The first line of each step shows a number such
+as `(1/8)`. The other questions in the same step do not show it. These numbers
+count the steps of the setup. They are not the page numbers of this manual.
 
 | Number on the screen | What you do | Page |
 | --- | --- | --- |
