@@ -17,7 +17,15 @@ const FIXTURE = fileURLToPath(new URL("./fixtures/muse.mjs", import.meta.url));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Acceptance = { kind: "accepted"; stamp: null } | { kind: "rejected"; reason: string };
 const ACCEPTED: Acceptance = { kind: "accepted", stamp: null };
-interface Entry { at: string; abs: number; label?: string; elapsed?: number; text?: string }
+interface Entry { at: string; abs: number; label?: string; text?: string }
+
+// Nothing below asserts how fast the machine is. A wait for an event gives up
+// after WAIT, and a call that must be answered early gets a timeout_ms far above
+// any real delay: a call answered late would return reply_pending instead.
+const WAIT = 30_000;
+const CALL_TIMEOUT_MS = 15_000;
+const TEST_TIMEOUT = 60_000;
+const until = (check: () => void) => vi.waitFor(check, { timeout: WAIT });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -78,7 +86,7 @@ async function startRig(opts: {
     prompts: () => lines(promptsFile).map((l) => JSON.parse(l) as string),
     log: (at: string) => lines(sendLog).map((l) => JSON.parse(l) as Entry).filter((e) => e.at === at),
     turnEnd: async () => {
-      await vi.waitFor(() => expect(rig.log("turn-end")).toHaveLength(1), { timeout: 12_000 });
+      await until(() => expect(rig.log("turn-end")).toHaveLength(1));
       return rig.log("turn-end")[0]!.abs;
     },
     classifiedBefore: (at: number) => classified.filter((c) => c.at < at).map((c) => c.seq),
@@ -122,26 +130,26 @@ async function startRig(opts: {
     },
     onHostCreated: (h) => { host = h; },
   });
-  await vi.waitFor(() => expect(host?.state).toBe("waiting_input"), { timeout: 8_000 });
+  await until(() => expect(host?.state).toBe("waiting_input"));
   options.onInterAgentDeliveryStatus?.({ acked_seq: 0 } as never);
   return rig;
 }
 
-// The three conditions hold: the reply is in the same result, well before timeout_ms.
+// The three conditions hold: the call returns the reply itself. A wait that ran
+// to timeout_ms returns reply_pending, and the reply would be a second prompt.
 it.each(["instruction", "peer"] as const)(
   "returns a reply that arrives while the call waits, in a turn started by %s", async (via) => {
     const rig = await startRig({ after: (sent) => { setTimeout(() => rig.deliver(rig.reply(sent)), 400); } });
     try {
-      rig.start(via, "send-wait:1:4000:20000:0");
+      rig.start(via, `send-wait:1:${CALL_TIMEOUT_MS}:20000:0`);
       await rig.turnEnd();
       const [returned] = rig.log("tool-returned");
-      expect(returned!.elapsed).toBeLessThan(2_000);
       expect(returned!.text).toContain('"reply"');
       expect(returned!.text).not.toContain("reply_pending");
       await sleep(300);
       expect(rig.prompts()).toHaveLength(1);
     } finally { await rig.close(); }
-  }, 20_000);
+  }, TEST_TIMEOUT);
 
 it("returns the reply of one conversation while another conversation's closing send is unaccepted", async () => {
   let releaseA!: () => void;
@@ -156,14 +164,14 @@ it("returns the reply of one conversation while another conversation's closing s
   });
   try {
     rig.start("instruction", "two-sends:");
-    await vi.waitFor(() => expect(rig.log("tool-returned").some((e) => e.label === "b")).toBe(true), { timeout: 3_000 });
+    await until(() => expect(rig.log("tool-returned").some((e) => e.label === "b")).toBe(true));
     const b = rig.log("tool-returned").find((e) => e.label === "b")!;
     expect(b.text).toContain('"reply"');
     expect(rig.log("tool-returned").some((e) => e.label === "a")).toBe(false);
     releaseA();
     await rig.turnEnd();
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 // A condition does not hold: the envelope is not classified before the turn ends.
 it.each([
@@ -175,9 +183,9 @@ it.each([
     rig.start("instruction", command);
     const end = await rig.turnEnd();
     expect(rig.classifiedBefore(end)).toEqual([]);
-    await vi.waitFor(() => expect(rig.classified).toHaveLength(1));
+    await until(() => expect(rig.classified).toHaveLength(1));
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 it("does not classify a message and a closing notice of one conversation early without a wait", async () => {
   const rig = await startRig();
@@ -188,9 +196,9 @@ it("does not classify a message and a closing notice of one conversation early w
     rig.deliver(rig.closeNotice("cid-n"));
     const end = await rig.turnEnd();
     expect(rig.classifiedBefore(end)).toEqual([]);
-    await vi.waitFor(() => expect(rig.prompts().some((p) => p.includes("first"))).toBe(true));
+    await until(() => expect(rig.prompts().some((p) => p.includes("first"))).toBe(true));
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 it("does not classify early while the send of the wait is not accepted, then a rejection follows", async () => {
   let reject!: () => void;
@@ -200,30 +208,35 @@ it("does not classify early while the send of the wait is not accepted, then a r
     }),
   });
   try {
-    rig.start("instruction", "send-wait:1:3000:20000:200:0:cid-r");
-    await vi.waitFor(() => expect(rig.sends).toHaveLength(1));
+    rig.start("instruction", `send-wait:1:${CALL_TIMEOUT_MS}:20000:200:cid-r`);
+    await until(() => expect(rig.sends).toHaveLength(1));
     rig.deliver(rig.peer({ cid: "cid-r", turn: 2 }));
     await sleep(300);
     reject();
     const end = await rig.turnEnd();
     expect(rig.classifiedBefore(end)).toEqual([]);
-    await vi.waitFor(() => expect(rig.classified).toHaveLength(1));
+    await until(() => expect(rig.classified).toHaveLength(1));
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 // A reply consumed ahead of an earlier unclassified message would make that message stale.
 it("does not classify a reply ahead of an earlier message of its conversation", async () => {
-  const rig = await startRig({ after: (sent) => { setTimeout(() => rig.deliver(rig.reply(sent, 6)), 200); } });
+  const rig = await startRig({
+    // The earlier message is delivered before the send is accepted, the reply after.
+    accept: () => {
+      rig.deliver(rig.peer({ cid: "cid-m", turn: 5, body: "earlier message" }));
+      return ACCEPTED;
+    },
+    after: (sent) => { setTimeout(() => rig.deliver(rig.reply(sent, 6)), 200); },
+  });
   try {
-    rig.start("instruction", "send-wait:1:1500:20000:300:500:cid-m");
-    await sleep(150);
-    rig.deliver(rig.peer({ cid: "cid-m", turn: 5, body: "earlier message" }));
+    rig.start("instruction", "send-wait:1:1500:20000:300:cid-m");
     const end = await rig.turnEnd();
     expect(rig.classifiedBefore(end)).toEqual([]);
-    await vi.waitFor(() => expect(rig.prompts().some((p) => p.includes("earlier message"))).toBe(true));
+    await until(() => expect(rig.prompts().some((p) => p.includes("earlier message"))).toBe(true));
     expect(JSON.stringify(rig.notices)).not.toContain("stale_turn");
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 it("hands over once an early envelope that no wait takes, and the reply that follows it", async () => {
   const rig = await startRig({
@@ -234,16 +247,16 @@ it("hands over once an early envelope that no wait takes, and the reply that fol
     },
   });
   try {
-    rig.start("instruction", "send-wait:1:3000:20000:300");
+    rig.start("instruction", `send-wait:1:${CALL_TIMEOUT_MS}:20000:300`);
     await rig.turnEnd();
     expect(rig.log("tool-returned")[0]!.text).toContain('"reply"');
-    await vi.waitFor(() => expect(rig.prompts().filter((p) => p.includes("peer failed"))).toHaveLength(1));
+    await until(() => expect(rig.prompts().filter((p) => p.includes("peer failed"))).toHaveLength(1));
     await sleep(300);
     expect(rig.prompts().filter((p) => p.includes("peer failed"))).toHaveLength(1);
     expect(rig.prompts().some((p) => p.includes("I can see"))).toBe(false);
     expect(JSON.stringify(rig.notices)).not.toContain("stale_turn");
   } finally { await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
 
 // The legacy contract (issue #1838): a reply a wait consumed is acknowledged and
 // never queued again, even when the caller is gone before the answer is written.
@@ -258,15 +271,15 @@ it("acknowledges a consumed reply once and never injects it when the request is 
       ...Object.fromEntries(entry.headers.map((h) => [h.name, h.value])) },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_to_agent",
       arguments: { to: "peer.agent", kind: "query", body: "ask", conversation_id: "cid-h",
-        wait_for_response: true, timeout_ms: 5000 } } }) }).catch(() => {});
-    await vi.waitFor(() => expect(rig.sends).toHaveLength(1));
+        wait_for_response: true, timeout_ms: CALL_TIMEOUT_MS } } }) }).catch(() => {});
+    await until(() => expect(rig.sends).toHaveLength(1));
     await sleep(100);
     rig.deliver(rig.reply(rig.sends[0]!));
     cut.abort();
     await call;
-    await vi.waitFor(() => expect(rig.acks.map((a) => a.seq)).toEqual([1]));
+    await until(() => expect(rig.acks.map((a) => a.seq)).toEqual([1]));
     await sleep(400);
     expect(rig.acks).toHaveLength(1);
     expect(rig.prompts()).toHaveLength(0);
   } finally { toolHost.close(); await rig.close(); }
-}, 20_000);
+}, TEST_TIMEOUT);
