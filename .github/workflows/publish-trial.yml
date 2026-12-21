@@ -12,6 +12,9 @@ permissions:
   contents: read
 
 env:
+  # The same two asset names in every trial release, so that
+  # .../releases/latest/download/<name> is one fixed address (issue #1826).
+  TRIAL_ARCHIVE: kaoiro-trial.tar.gz
   REGISTRY_IMAGE: docker.io/library/registry
   REGISTRY_DIGEST: >-
     a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
@@ -381,7 +384,7 @@ jobs:
           sed "s|$local_registry/|$public/|g" "$candidate/local/kaoiro-trial" |
             cmp - "$candidate/kaoiro-trial"
           cp standalone/compose.yaml "$RUNNER_TEMP/candidate/local/compose.yaml"
-          name="kaoiro-trial-$version.tar.gz"
+          name=$TRIAL_ARCHIVE
           tar -C "$RUNNER_TEMP/candidate" -czf \
             "$RUNNER_TEMP/candidate/assets/$name" kaoiro-trial compose.yaml
           (cd "$candidate/assets" && sha256sum "$name" > "$name.sha256")
@@ -464,13 +467,11 @@ jobs:
           docker compose -f "$CANDIDATE_DIR/compose.yaml" up -d --wait server
       - name: Summarize the candidate
         shell: bash
-        env:
-          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           candidate="$RUNNER_TEMP/candidate"
           revision=$(jq -er .revision "$candidate/identity.json")
-          name="kaoiro-trial-${TAG#v}.tar.gz"
+          name=$TRIAL_ARCHIVE
           {
             printf 'Revision: **%s**\n\n' "$revision"
             printf 'Server: **%s**\n\n' "$(cat "$candidate/server.digest")"
@@ -530,7 +531,7 @@ jobs:
           gh api --paginate "repos/$GH_REPO/releases" |
             jq -sre --arg tag "$trial_tag" \
               '[.[][] | select(.tag_name == $tag)] | length == 0'
-          name="kaoiro-trial-${TAG#v}.tar.gz"
+          name=$TRIAL_ARCHIVE
           (cd candidate/assets && sha256sum "$name" | cmp - "$name.sha256")
           tar -xOzf "candidate/assets/$name" kaoiro-trial |
             cmp - candidate/kaoiro-trial
@@ -602,7 +603,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_ID: ${{ steps.draft.outputs.id }}
           TRIAL_TAG: ${{ steps.draft.outputs.tag }}
-          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           revision=$(jq -er .revision candidate/identity.json)
@@ -611,7 +611,7 @@ jobs:
           gh api "repos/$GH_REPO/git/tags/$object" |
             jq -e --arg revision "$revision" \
               '.object.type == "commit" and .object.sha == $revision'
-          name="kaoiro-trial-${TAG#v}.tar.gz"
+          name=$TRIAL_ARCHIVE
           (cd candidate/assets && sha256sum "$name" "$name.sha256" | sort) \
             > "$RUNNER_TEMP/expected-assets"
           gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" |
@@ -626,3 +626,70 @@ jobs:
           gh api "repos/$GH_REPO/releases/$RELEASE_ID" |
             jq -e --arg tag "$TRIAL_TAG" \
               'select(.draft == false and .tag_name == $tag)'
+
+  # Makes the newest published trial the repository's latest release, so that
+  # the fixed download address gives it (issue #1826). The publish job keeps
+  # make_latest=false. This job has no approval environment: it only chooses
+  # among releases that were published. One fixed concurrency group lets a
+  # single run read and update the latest release at a time. If it fails,
+  # run it again; it decides from the current state.
+  decide-latest:
+    if: >-
+      ${{ github.repository_id == '1343265983' &&
+          github.ref == 'refs/heads/develop' }}
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: trial-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Make the newest published trial the latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          chosen=$(gh api --paginate "repos/$GH_REPO/releases" |
+            jq -s '[.[][]]' | python3 -I scripts/newest-trial.py)
+          tag=$(jq -r .tag_name <<< "$chosen")
+          url="https://github.com/$GH_REPO/releases/latest/download"
+          for name in "$TRIAL_ARCHIVE" "$TRIAL_ARCHIVE.sha256"; do
+            jq -e --arg name "$name" '.assets[] |
+              select(.name == $name and .state == "uploaded" and
+                ((.digest // "") | test("^sha256:[0-9a-f]{64}$")))' \
+              <<< "$chosen" > /dev/null ||
+              { echo "$tag lacks $name; nothing changed" >&2; exit 1; }
+          done
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$tag" ]; then
+            gh api --method PATCH \
+              "repos/$GH_REPO/releases/$(jq -r .id <<< "$chosen")" \
+              -f make_latest=true > /dev/null
+          fi
+          for _ in 1 2 3 4 5 6 7 8; do
+            ok=true
+            test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" \
+              = "$tag" || ok=false
+            for name in "$TRIAL_ARCHIVE" "$TRIAL_ARCHIVE.sha256"; do
+              want=$(jq -r --arg name "$name" '.assets[] |
+                select(.name == $name) | .digest | ltrimstr("sha256:")' \
+                <<< "$chosen")
+              got=$(curl -fsSL "$url/$name" | sha256sum | cut -d' ' -f1) ||
+                got=
+              test "$got" = "$want" || ok=false
+            done
+            if $ok; then
+              echo "$tag is the latest and its two files match"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "$tag is not yet the latest, or its files differ" >&2
+          exit 1

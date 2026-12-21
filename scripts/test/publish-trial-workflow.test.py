@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Static checks of the publication workflows (issue #1826): the trial's two
+release assets keep fixed names, only the job decide-latest of
+publish-trial.yml makes a release the latest one, and that job runs one at a
+time. The YAML is read as text."""
+from pathlib import Path
+import re
+import unittest
+
+WORKFLOWS = Path(__file__).resolve().parents[2] / ".github/workflows"
+TRIAL = (WORKFLOWS / "publish-trial.yml").read_text()
+RUNNER = (WORKFLOWS / "publish-runner.yml").read_text()
+
+
+def problems(trial, runner):
+    found = []
+    publish, _, decide = trial.partition("\n  decide-latest:\n")
+    if ("\n  TRIAL_ARCHIVE: kaoiro-trial.tar.gz\n" not in trial or
+            re.search(r"kaoiro-trial-\S*\.tar\.gz", trial)):
+        found.append("the archive name is not the fixed one")
+    if "-f make_latest=false" not in publish or "make_latest=true" in publish:
+        found.append("the publish job does not keep make_latest=false")
+    if "      group: trial-latest\n      cancel-in-progress: false\n" \
+            not in decide:
+        found.append("decide-latest has no fixed concurrency group")
+    if "--latest=false" not in runner or "-f make_latest=false" not in runner:
+        found.append("publish-runner.yml does not keep both false flags")
+    return found
+
+
+class PublishTrialWorkflowTests(unittest.TestCase):
+    def test_the_workflows_keep_the_rules(self):
+        self.assertEqual(problems(TRIAL, RUNNER), [])
+
+    def test_each_rule_fails_when_broken(self):
+        for old, new in (
+            ("name=$TRIAL_ARCHIVE", 'name="kaoiro-trial-${TAG#v}.tar.gz"'),
+            ("-f make_latest=false", "-f make_latest=true"),
+            ("group: trial-latest", "group: trial-latest-${{ inputs.tag }}"),
+            ("cancel-in-progress: false\n    steps:\n      - uses",
+             "cancel-in-progress: true\n    steps:\n      - uses"),
+        ):
+            with self.subTest(old=old):
+                self.assertIn(old, TRIAL)
+                self.assertTrue(problems(TRIAL.replace(old, new, 1), RUNNER))
+        self.assertTrue(problems(TRIAL, RUNNER.replace("--latest=false", "")))
+
+
+if __name__ == "__main__":
+    unittest.main()
