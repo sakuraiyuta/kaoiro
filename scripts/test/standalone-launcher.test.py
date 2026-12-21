@@ -362,33 +362,29 @@ class LauncherTests(unittest.TestCase):
         server = b"Server start failed."
         unconfirmed = b"Could not prepare the trial. The download may have"
         both = "runner server"
-        for scenario, images, own in (
-            ("probe-fail", both, folder), ("probe-fail", "server", None),
-            ("probe-fail", "", None),
-            ("bad-check", both, setup), ("bad-check", "server", None),
-            ("bad-check", "", None),
-            ("up-fail", both, server), ("up-fail", "runner", None),
-            ("up-fail", "", None),
+        for scenario, own, other in (
+            ("probe-fail", folder, "server"), ("bad-check", setup, "server"),
+            ("up-fail", server, "runner"),
         ):
-            with self.subTest(scenario=scenario, images=images):
-                self.env["TRIAL_TEST_IMAGES"] = images
-                first = scenario == "probe-fail"  # asks for the folder
-                self.set_saved_folder(None if first else self.workspace)
-                status, output = self.terminal_launcher(
-                    scenario, answers=b"\n" if first else b"")
-                self.assertEqual(status, 69, output)
-                for text in (folder, setup, server, unconfirmed):
-                    wanted = text == (own or unconfirmed)
-                    self.assertEqual(text in output, wanted, (text, output))
-        with self.subTest("Docker cannot be reached"):
-            self.env |= {"TRIAL_TEST_IMAGES": both,
-                         "TRIAL_TEST_DOCKER_DOWN": "1"}
-            self.set_saved_folder(None)
-            status, output = self.terminal_launcher(
-                "probe-fail", answers=b"\n")
-            self.assertEqual(status, 69, output)
-            self.assertIn(unconfirmed, output)
-            self.assertNotIn(folder, output)
+            # The step's own message needs its image, confirmed; the other
+            # image, no image and a Docker that cannot be asked do not do.
+            for images, wanted in ((both, own), (other, None), ("", None),
+                                   ("docker down", None)):
+                with self.subTest(scenario=scenario, images=images):
+                    down = images == "docker down"
+                    self.env["TRIAL_TEST_IMAGES"] = both if down else images
+                    self.env["TRIAL_TEST_DOCKER_DOWN"] = "1" if down else ""
+                    first = scenario == "probe-fail"  # asks for the folder
+                    self.set_saved_folder(None if first else self.workspace)
+                    status, output = self.terminal_launcher(
+                        scenario, answers=b"\n" if first else b"")
+                    self.assertEqual(status, 69, output)
+                    if first:
+                        self.assertFalse((self.state / "workspace").exists())
+                    for text in (folder, setup, server, unconfirmed):
+                        self.assertEqual(text in output,
+                                         text == (wanted or unconfirmed),
+                                         (text, output))
 
     def wizard_rows(self):
         return [row for row in self.calls() if row[-1] == "wizard"]
