@@ -4,17 +4,33 @@ rem click, Command Prompt and PowerShell.
 setlocal
 if not defined KAOIRO_LANG for /f "tokens=3" %%l in ('reg query "HKCU\Control Panel\International" /v LocaleName 2^>nul') do set "KAOIRO_LANG=%%l"
 if not exist "%~dp0kaoiro-trial" goto extract
-set "KAOIRO_TRIAL_WINDOW=1"
-set "WSLENV=KAOIRO_LANG/u:KAOIRO_TRIAL_WINDOW/u:%WSLENV%"
+set "WSLENV=KAOIRO_LANG/u:%WSLENV%"
 wsl.exe --cd "%~dp0." -e test -f kaoiro-trial
-if errorlevel 1 goto wsl
-if errorlevel 0 goto start
-goto wsl
-:start
+if not "%errorlevel%"=="0" goto wsl
 wsl.exe --cd "%~dp0." -e sh ./kaoiro-trial %*
-exit /b %errorlevel%
+set "code=%errorlevel%"
+if "%code%"=="0" if "%~1"=="" goto hold
+if "%code%"=="0" if "%~1"=="setup" goto hold
+if not "%~1"=="" exit /b %code%
+goto stop
+
+:hold
+call :utf8
+if /i "%KAOIRO_LANG:~0,2%"=="ja" (
+  echo お試し版を使う間は、この窓を開いたままにしてください。
+  echo 閉じると、お試し版が止まることがあります。
+  echo 使い終わったら、Enter を押すと閉じます。
+) else (
+  echo Keep this window open while you use the trial.
+  echo The trial may stop when you close it.
+  echo When you are done, press Enter to close this window.
+)
+chcp %page% >nul
+wsl.exe --cd "%~dp0." -e sh -c "read -r _"
+exit /b 0
 
 :extract
+set "code=69"
 call :utf8
 if /i "%KAOIRO_LANG:~0,2%"=="ja" (
   echo 先に、ダウンロードしたファイルをすべて展開してください。
@@ -26,6 +42,7 @@ if /i "%KAOIRO_LANG:~0,2%"=="ja" (
 goto stop
 
 :wsl
+set "code=%errorlevel%"
 call :utf8
 if /i "%KAOIRO_LANG:~0,2%"=="ja" (
   echo WSL でお試し版を始められませんでした。
@@ -37,9 +54,9 @@ if /i "%KAOIRO_LANG:~0,2%"=="ja" (
 echo https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#windows-and-wsl
 
 :stop
-chcp %page% >nul
+if defined page chcp %page% >nul
 pause
-exit /b 69
+exit /b %code%
 
 :utf8
 for /f "tokens=2 delims=:" %%c in ('chcp') do set "page=%%c"

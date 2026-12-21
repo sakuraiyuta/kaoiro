@@ -43,11 +43,11 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 8
         run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m2
-      - name: M4 private Windows folders
+      - name: The window that the entry keeps open
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 8
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m4
-      - name: M1 what stops when no window is left
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P window
+      - name: M4b asking Windows for the profile
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 20
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m1
+        timeout-minutes: 10
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P home

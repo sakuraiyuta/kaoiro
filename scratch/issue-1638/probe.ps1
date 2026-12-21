@@ -234,12 +234,17 @@ function Test-M3 {
   $entry = New-Case 'text kaoiro-trial-windows.cmd' $false
   foreach ($lang in 'ja', 'en') {
     $out = "$root\screen-$lang.txt"
-    $process = Start-Process 'powershell.exe' -PassThru -ArgumentList (
-      "-NoProfile -ExecutionPolicy Bypass -File `"$here\screen.ps1`" " +
-      "-Entry `"$entry`" -Lang $lang -Out `"$out`"")
+    $errors = "$root\screen-$lang.err"
+    $process = Start-Process 'cmd.exe' -PassThru -ArgumentList (
+      "/c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File " +
+      "`"$here\screen.ps1`" -Entry `"$entry`" -Lang $lang -Out `"$out`" " +
+      "2> `"$errors`"`"")
     [void]$process.Handle
-    if (-not $process.WaitForExit(60000)) { $process.Kill() }
-    Write-Host "-- $lang"
+    if (-not $process.WaitForExit(60000)) {
+      $process.Kill(); $process.WaitForExit() }
+    Write-Host "-- $lang, exit=$($process.ExitCode)"
+    [System.IO.File]::ReadAllLines($errors) | ForEach-Object {
+      Write-Host "   stderr: $(Get-Plain $_)" }
     if ([System.IO.File]::Exists($out)) {
       [System.IO.File]::ReadAllLines($out) | ForEach-Object {
         Write-Host "   $(Get-Plain $_)" }
@@ -274,6 +279,7 @@ function Test-M2 {
     } else { Write-Host '   received: nothing' }
   }
   $script:arrived = $false
+  $began = Get-Date
   Start-Process 'http://127.0.0.1:4000/?control=1'
   Write-Host '-- control: started from Windows'
   Show-Received
@@ -286,22 +292,44 @@ function Test-M2 {
   [void](Invoke-Inside "./open.sh $code failures")
   Show-Received
 
+  Write-Host '-- the program for http is missing'
+  foreach ($class in $classes) {
+    Set-ItemProperty "HKCU:\Software\Classes\$class\shell\open\command" `
+      '(default)' "`"$root\missing.exe`" `"%1`""
+  }
+  [void](Invoke-Inside "./open.sh $code first")
+  Show-Received
+
   Title 'M2 what the event logs keep'
-  foreach ($name in 'Windows PowerShell',
-    'Microsoft-Windows-PowerShell/Operational') {
-    $events = @(Get-WinEvent -LogName $name -MaxEvents 4000 `
-        -ErrorAction SilentlyContinue)
-    $control = @($events | Where-Object { $_.Message -like "*CONTROL_$code*" })
-    $plain = @($events | Where-Object { $_.Message -like "*ticket=$code*" })
-    $stdin = @($events | Where-Object { $_.Message -like '*In.ReadLine*' })
-    Write-Host ("   {0}: {1} events, address as an argument {2}, address " +
-      "through stdin {3}, command that reads stdin {4}" -f $name,
-      $events.Count, $control.Count, $plain.Count, $stdin.Count)
-    if ($control.Count) {
-      Write-Host "   event ids with the argument: $(($control |
-        ForEach-Object { $_.Id } | Sort-Object -Unique) -join ', ')"
+  $read = 0
+  $unread = @()
+  foreach ($log in @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue |
+        Where-Object { $_.RecordCount -gt 0 })) {
+    $name = $log.LogName
+    try {
+      $events = @(Get-WinEvent -Oldest -ErrorAction Stop -FilterHashtable @{
+          LogName = $name; StartTime = $began })
+    } catch {
+      if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $read++ }
+      else { $unread += $name }
+      continue
+    }
+    $read++
+    $texts = @($events | ForEach-Object {
+        New-Object PSObject -Property @{ Id = $_.Id; Text = $_.ToXml() } })
+    $control = @($texts | Where-Object { $_.Text -like "*CONTROL_$code*" })
+    $plain = @($texts | Where-Object { $_.Text -like "*ticket=$code*" })
+    $stdin = @($texts | Where-Object { $_.Text -like '*In.ReadLine*' })
+    if ($control.Count + $plain.Count + $stdin.Count) {
+      Write-Host "   ${name}: $($events.Count) events"
+      Write-Host "     address as an argument: $($control.Count) ($((
+        $control | ForEach-Object { $_.Id } | Sort-Object -Unique) -join ', '))"
+      Write-Host "     address through stdin: $($plain.Count) ($((
+        $plain | ForEach-Object { $_.Id } | Sort-Object -Unique) -join ', '))"
+      Write-Host "     command that reads stdin: $($stdin.Count)"
     }
   }
+  Write-Host "   logs read: $read; not readable: $($unread -join ', ')"
 }
 
 function Test-M4 {
@@ -347,7 +375,109 @@ function Test-M1 {
   Wait-Stopped 'after the launcher ended by itself'
 }
 
+function Test-Home {
+  Title 'Ask Windows for the profile'
+  foreach ($folder in "$env:USERPROFILE\.ssh\keys", "$env:USERPROFILE\.docker",
+    "$env:USERPROFILE\Documents\kaoiro ws", 'C:\links', 'C:\Users',
+    'C:\relocated\profiles\me', "$root\plain", "C:\Users\$japanese",
+    'D:\kaoiro-1638\keys', 'D:\profiles\me') {
+    [void][System.IO.Directory]::CreateDirectory($folder)
+  }
+  foreach ($name in 'junction', 'dirlink', 'relative', 'chain') {
+    [void][System.IO.Directory]::CreateDirectory("C:\shared\$name\keys")
+  }
+  foreach ($name in 'junction', 'dirlink', 'relative', 'chain', 'drive',
+    'dangling', 'loop') {
+    [void][System.IO.Directory]::CreateDirectory("C:\linked\$name")
+  }
+  foreach ($link in "/J C:\links\junction `"$env:USERPROFILE`"",
+    "/D C:\links\dirlink `"$env:USERPROFILE`"",
+    '/J C:\linked\junction\.ssh C:\shared\junction\keys',
+    '/D C:\linked\dirlink\.ssh C:\shared\dirlink\keys',
+    '/D C:\linked\relative\.ssh ..\..\shared\relative\keys',
+    '/J C:\hop C:\shared\chain\keys', '/D C:\linked\chain\.ssh C:\hop',
+    '/J C:\linked\drive\.ssh D:\kaoiro-1638\keys',
+    '/D C:\linked\dangling\.ssh C:\nowhere\x',
+    '/D C:\linked\loop\.ssh C:\linked\loop\again',
+    '/D C:\linked\loop\again C:\linked\loop\.ssh') {
+    & cmd.exe /c "mklink $link" | Out-Null
+    if ($LASTEXITCODE) { Write-Host "   mklink $link failed" }
+  }
+  [void](Invoke-Inside './home.sh ways')
+  Title 'A profile with Japanese letters and a space'
+  [void](Invoke-Inside './home.sh ways' @{ USERPROFILE = "C:\Users\$japanese" })
+  Title 'The checks of the launcher with that profile'
+  [void](Invoke-Inside './home.sh checks')
+  Title 'When Windows cannot be asked'
+  [void](Invoke-Inside './home.sh failures on')
+  Show 'turn interop off' (Start-Raw $wsl (
+      "-u root --cd `"$here\.`" -e sh ./home.sh interop-off"))
+  [void](Start-Raw $wsl "--terminate $distro")
+  [void](Invoke-Inside './home.sh failures off')
+  Show 'turn interop on' (Start-Raw $wsl (
+      "-u root --cd `"$here\.`" -e sh ./home.sh interop-on"))
+  [void](Start-Raw $wsl "--terminate $distro")
+}
+
+# Run the entry with an open input, press Enter after $seconds.
+function Show-Window([string]$label, [string]$arguments, [string]$exit,
+  [int]$seconds = 6, [bool]$end = $false) {
+  $entry = New-Case 'plain'
+  $info = New-Object System.Diagnostics.ProcessStartInfo 'cmd.exe',
+    "/c `"`"$entry`" $arguments`""
+  $info.UseShellExecute = $false
+  $info.RedirectStandardInput = $true
+  $info.RedirectStandardOutput = $true
+  $info.EnvironmentVariables['WSLENV'] = 'FAKE_EXIT/u'
+  $info.EnvironmentVariables['FAKE_EXIT'] = $exit
+  $info.EnvironmentVariables['KAOIRO_LANG'] = 'ja'
+  $watch = [System.Diagnostics.Stopwatch]::StartNew()
+  $process = [System.Diagnostics.Process]::Start($info)
+  $out = New-Object System.IO.MemoryStream
+  $task = $process.StandardOutput.BaseStream.CopyToAsync($out)
+  if ($end) { $process.StandardInput.Close() }
+  $early = $process.WaitForExit($seconds * 1000)
+  Write-Host "-- $label"
+  if ($early) {
+    Write-Host "   ended by itself after $($watch.ElapsedMilliseconds) ms"
+  } else {
+    Write-Host "   waits after $seconds s; distribution running: $(Get-Running)"
+    $watch.Restart()
+    $process.StandardInput.Write("`r`n")
+    $process.StandardInput.Flush()
+    if ($process.WaitForExit(20000)) {
+      Write-Host "   Enter ended it in $($watch.ElapsedMilliseconds) ms"
+    } else {
+      Write-Host '   Enter did not end it'
+      $process.Kill(); $process.WaitForExit()
+    }
+  }
+  Write-Host "   exit=$($process.ExitCode)"
+  [void]$task.Wait(5000)
+  foreach ($line in ($utf8.GetString($out.ToArray()) -split "`r?`n")) {
+    if ($line.Trim()) { Write-Host "   text: $(Get-Plain $line)" }
+  }
+  Show-Record $entry
+}
+function Test-Window {
+  Title 'The entry keeps the window and WSL'
+  Show-Window 'start, works' '' '0'
+  Show-Window 'setup, works' 'setup' '0'
+  Show-Window 'start, fails' '' '7'
+  Show-Window 'stop, works' 'stop' '0'
+  Show-Window 'stop, fails' 'stop' '7'
+  Show-Window 'start, works, no input' '' '0' 6 $true
+  Title 'Longer than the idle limit of WSL'
+  [void](Start-Raw $wsl "--terminate $distro")
+  Show-Window 'start, works, 70 s' '' '0' 70
+  $same = Start-Raw $wsl '-e cut "-d " -f22 /proc/1/stat'
+  Show 'instance right after Enter' $same
+  Wait-Stopped 'after the window'
+}
+
 switch ($Part) {
+  'home' { Test-Home }
+  'window' { Test-Window }
   'm5' { Test-M5 }
   'setup' { Test-Setup }
   'm3' { Test-M3 }
