@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync,
-  unlinkSync, writeFileSync,
+  linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync,
+  rmSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import {
@@ -346,6 +346,30 @@ if (command === "provision") {
   const { usable } = readSelection();
   for (const { id, acquire } of engines) {
     if (acquire && usable.includes(id)) process.stdout.write(id + "\n");
+  }
+} else if (command === "missing") {
+  // The `acquired` engines that have no directory in the store yet. It writes
+  // nothing. The name is the one the runtime looks for: runner/src/engines.ts
+  // `acquiredEngineExecutable`. Any entry counts, whatever it is or holds, so
+  // an empty, old or broken one is never fetched over.
+  if (args.length !== 1 || !args[0]) refuse("expected the engine store", 1);
+  const { usable } = readSelection();
+  const wanted = engines.filter(e => e.acquire && usable.includes(e.id));
+  let names = [];
+  try {
+    if (wanted.length) names = readdirSync(args[0]);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      refuse("cannot read the engine store: " + error.code, 1);
+    }
+  }
+  const suffix = "-linux-" + process.arch;
+  for (const { id } of wanted) {
+    const prefix = id + "-";
+    if (!names.some(name => name.startsWith(prefix) && name.endsWith(suffix) &&
+        name.length >= prefix.length + suffix.length)) {
+      process.stdout.write(id + "\n");
+    }
   }
 } else if (command === "trusted") {
   // Tells the start whether to turn on workspace trust. It writes nothing.

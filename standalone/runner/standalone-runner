@@ -118,8 +118,17 @@ case "$1" in
  acquire, cli or run" ;;
 esac
 
-# Before any state is read, and for the runner's whole life.
-if [ "$1" = run ]; then take_lock; fi
+# Before any state is read. The runner holds it for its whole life and
+# `engines` until its fetch is done.
+case "$1" in run|engines) take_lock ;; esac
+# The selected engines that setup fetches and that have no directory yet. Only
+# a start that finds one reads the setup record. A refused record fetches
+# nothing, and the common install below does not run (issue #1819).
+missing=
+if [ "$1" = engines ]; then
+  missing=$(node "$state" missing "$root/engines")
+  if [ -n "$missing" ]; then node "$state" check; fi
+fi
 node "$state" "$1"
 export KAOIRO_RUNNER_CONFIG="$HOME/runner.effective.json"
 if [ "$1" = run ]; then
@@ -136,17 +145,30 @@ if ! "$deploy/kaoiro-runner-engines.sh" install --install-dir "$root"; then
   echo "standalone-runner: check the download and retry engines" >&2
   exit 1
 fi
+# One failure stops it. The engines placed before it stay.
+acquire_each() {
+  for engine in $1; do
+    node "$bin/acquire.mjs" install --root "$root" --engine "$engine" || {
+      echo "standalone-runner: $engine was not downloaded. Fix the cause" \
+        "and retry, or deselect $engine in setup." >&2
+      exit 1
+    }
+  done
+}
 case "$1" in
   acquire)
-    # Only setup fetches and verifies these. One failure stops it.
+    # Setup fetches and verifies every selected one, whatever the cache holds.
     selected=$(node "$state" acquired)
-    for engine in $selected; do
-      node "$bin/acquire.mjs" install --root "$root" --engine "$engine" || {
-        echo "standalone-runner: $engine was not downloaded. Fix the cause" \
-          "and retry, or deselect $engine in setup." >&2
-        exit 1
-      }
-    done ;;
+    acquire_each "$selected" ;;
+  engines)
+    # A start fetches only the ones with no directory. It touches and checks
+    # nothing that is there, so an engine that updated itself still starts.
+    if [ -n "$missing" ]; then
+      # One argument for each id that state.mjs printed.
+      # shellcheck disable=SC2086
+      node "$bin/notice.mjs" $missing
+      acquire_each "$missing"
+    fi ;;
   cli) shift; open_cli "$@" ;;
   run)
     # Without a completed setup nothing can start.
