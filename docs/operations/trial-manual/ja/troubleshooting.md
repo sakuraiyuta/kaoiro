@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 困ったとき
@@ -18,9 +18,14 @@ last_updated: 2026-12-21
 | `お試し版を中断しました。` | 同じコマンドをもう一度動かす |
 | ダウンロードが終わらない。または 3 ページの確かめの最後が `OK` にならない | インターネットの接続を確かめて、[3 ページの 1](03-download.md#1-ダウンロードする) をもう一度動かす |
 | Codex にログインできない | [デバイスコードでのログイン](01-account.md#3-codex-を使う人だけがすること) が有効かを確かめる |
+| ログインのページが白いまま進まない | ページを読み込み直す (F5 キー。Mac では Command + R) |
+| `Choose a sign-in method` と出る | 矢印キーで `Sign in with Grok` を選び、Enter を押す ([Grok のログイン](06-sign-in.md#4-grok-にログインする)) |
+| 違うアカウントや方法でログインした | `このログインを使いますか?` に `n` と答えて、やり直す |
 | ダッシュボードがログインを求める | ターミナルで、[始めるコマンド](09-stop-and-start.md#始める画面を開き直す) をもう一度動かす |
 | 始め直したら、エージェントがいない | 画面の一番下の **前回の状態を復元** で [呼び戻す](09-stop-and-start.md#前のエージェントを呼び戻す) |
-| エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません |
+| エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません。0 件なら、相手のエージェントが [文で聞いていないか](08-first-conversation.md#うまくいかないとき) を見る |
+| 拒否したら、Grok に「エラーで終了」と出た | 故障ではありません。次の文を送れば続けられます |
+| `antigravity_hooks_refused:timeout` | Google アカウントのログインが切れたのかもしれません。[setup をやり直して](09-stop-and-start.md#フォルダやエンジンを選び直す)、もう一度ログインする |
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
 | Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |
 | Windows で、しばらくするとダッシュボードがつながらなくなる | [始めた窓を開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |

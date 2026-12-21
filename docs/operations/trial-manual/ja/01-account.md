@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 1. アカウントを用意する
@@ -24,15 +24,19 @@ last_updated: 2026-12-21
 ## 1. エンジンを決める
 
 エンジンは、エージェントを動かす、もとのプログラムです。
-次の 2 つから選びます。どちらか 1 つだけでも始められます。
+次の 5 つから選びます。1 つだけでも始められます。
 
 | エンジン | 提供する会社 | 要るもの |
 | --- | --- | --- |
 | Claude Code | Anthropic | Claude の Pro、Max、Ultra、Team、Enterprise のどれかのプラン |
 | Codex | OpenAI | ChatGPT の Plus、Pro、Business、Enterprise、Education のどれかのプラン |
+| Antigravity | Google | 個人の Google アカウント。または Gemini API キー |
+| Grok | SpaceXSI | Grok のアカウント |
+| Muse | Meta | Meta アカウントと、Muse Code の契約 |
 
 すでに契約しているものがあれば、それを選ぶのが早道です。
-もう 1 つは、[後から足せます](09-stop-and-start.md#フォルダやエンジンを選び直す)。
+ほかのエンジンは、[後から足せます](09-stop-and-start.md#フォルダやエンジンを選び直す)。
+
 Claude Code は、無料プランでは使えません。
 ChatGPT の Free と Go では、Codex はデスクトップアプリで使うものと案内されています。
 お試し版が使う Codex の CLI (文字の画面で使う形) は、上の表のプランに含まれます。
@@ -40,12 +44,15 @@ ChatGPT の Free と Go では、Codex はデスクトップアプリで使う�
 ## 2. アカウントとプランを確かめる
 
 選んだエンジンの会社のページを開き、ログインします。
-プランの名前が、上の表にあるかを確かめてください。
+上の表の「要るもの」がそろっているかを確かめてください。
 
 - Claude Code: [Claude のプラン (英語)](https://claude.com/pricing)、
   [使うための条件](https://code.claude.com/docs/ja/setup)
 - Codex: [ChatGPT のプラン](https://chatgpt.com/pricing)、
   [Codex を含むプランの表 (英語)](https://learn.chatgpt.com/docs/pricing)
+- Antigravity: [プランの説明 (英語)](https://antigravity.google/docs/plans)
+- Grok: [Grok のプラン (英語)](https://docs.grok.com/x-subscription/pricing)
+- Muse: [Muse Code の契約 (英語)](https://dev.meta.ai/docs/muse-code/subscriptions)
 
 料金やプランの中身は変わることがあります。
 新しく契約するときは、先に公式のページで確かめてください。
@@ -57,12 +64,12 @@ ChatGPT のセキュリティの設定で、デバイスコード (device code) 
 場所は、[公式の説明 (英語)](https://learn.chatgpt.com/docs/auth) にあります。
 会社や学校のアカウントでは、管理者の許可が要ります。
 
-Claude Code だけを使う人は、何もしなくて構いません。
+Codex を使わない人は、何もしなくて構いません。
 
 ## できたかを確かめる
 
 - 選んだエンジンの会社のページに、自分のアカウントでログインできた。
-- プランの名前が、上の表にあった。
+- 上の表の「要るもの」がそろっていた。
 - Codex を使う人は、デバイスコードでのログインを有効にした。
 
 ## うまくいかないとき
