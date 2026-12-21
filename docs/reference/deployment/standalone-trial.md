@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 related: [deployment]
 ---
 
@@ -416,7 +416,8 @@ output or the model can reveal it
 ([Antigravity events](../engines/antigravity-events.md)). agy can also update
 itself in the writable engine cache, so the version that runs can differ from
 the one setup verified; kaoiro documents this and does not turn the updater
-off ([ADR-0086](../../adr/0086-engine-responsibility-boundary.md)).
+off ([ADR-0086](../../adr/0086-engine-responsibility-boundary.md)). Repeating
+setup then keeps the updated program and says that it has changed.
 
 If both the `docker` client and the Compose plugin are killed while the
 wizard waits for the key, the host terminal can stay without echo. Run
@@ -480,6 +481,11 @@ has ended. If any other references remain, stop and investigate.
 Confirm the exact volume name and remove only the engine cache. Keep
 both state volumes. Start the trial again to download again: the step before
 the runner fetches each selected engine that has no directory.
+
+An Antigravity that updated itself is not damage. Setup keeps it and says that
+its program has changed. If setup runs during the update and reports that
+placed files differ, run setup again later before you replace the cache
+([what setup accepts](../../../standalone/runner/README.md)).
 
 ## Engine selection
 

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
-  readdirSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync,
+  mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,10 @@ function fixture(t, invalidArchive = false, binaryVariant = "normal",
   mkdirSync(code);
   mkdirSync(sourceTree);
   copyFileSync(source, join(code, "acquire.mjs"));
+  for (const name of ["engines.mjs", "i18n.mjs", "messages"]) {
+    cpSync(new URL(name, new URL("../../standalone/runner/", import.meta.url)),
+      join(code, name), {recursive: true});
+  }
   writeFileSync(join(sourceTree, "antigravity"), executable);
   chmodSync(join(sourceTree, "antigravity"), 0o775);
   mkdirSync(join(sourceTree, "assets"));
@@ -60,9 +65,21 @@ function fixture(t, invalidArchive = false, binaryVariant = "normal",
   writeFileSync(join(code, "acquire-pins.mjs"), pinContent);
   const preload = join(code, "fake-vendor.mjs");
   writeFileSync(preload, `
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import promises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 const fake = JSON.parse(process.env.FAKE_VENDOR);
+// Creating a file of another user needs root, so only its uid is faked.
+if (fake.owner) {
+  const real = promises.lstat;
+  promises.lstat = async (path, ...rest) => {
+    const info = await real(path, ...rest);
+    if (path === fake.owner.path) info.uid += fake.owner.shift;
+    return info;
+  };
+  syncBuiltinESMExports();
+}
 globalThis.fetch = async url => {
   if (url.endsWith("/release")) {
     return new Response(fake.release + " ".repeat(fake.releasePad || 0),
@@ -71,7 +88,10 @@ globalThis.fetch = async url => {
   if (fake.race) {
     const path = join(fake.root, "engines", "antigravity-1.5.32-linux-${process.arch}");
     mkdirSync(join(path, "payload"), {recursive: true});
-    writeFileSync(join(path, "payload", "original"), "other writer");
+    if (fake.winner) {
+      cpSync(fake.winner, join(path, "payload"),
+        {recursive: true, verbatimSymlinks: true});
+    } else writeFileSync(join(path, "payload", "original"), "other writer");
   }
   return new Response(Buffer.from(fake.bytes, "base64"));
 };
@@ -89,7 +109,7 @@ globalThis.fetch = async url => {
       process.execPath, "--import", preload,
       join(code, "acquire.mjs"), ...args], {
       encoding: "utf8", env: {...process.env, FAKE_VENDOR: JSON.stringify(fake),
-        TMPDIR: dir},
+        KAOIRO_LANG: options.lang ?? "en", TMPDIR: dir},
     });
     assert.equal(existsSync(join(dir, "executed")), false);
     return r;
@@ -266,5 +286,219 @@ test("archive must contain a regular executable", t => {
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /Antigravity executable is missing/);
     assert.equal(existsSync(f.dest), false);
+  }
+});
+
+// The modes that an update of Antigravity itself was seen to leave behind
+// (issue #1836).
+const updated = "#!/bin/sh\necho updated\n";
+const old = "antigravity.1797874964066646206.old";
+const leftoverModes = {".new": [0o755, 0o700], ".new.tar.gz": [0o644, 0o600],
+  [old]: [0o755, 0o700]};
+const changed = {
+  en: "Antigravity's program has changed since setup downloaded it.\n" +
+    "Antigravity can update itself. It is used as it is.\n",
+  ja: "Antigravity のプログラムが、setup でダウンロードしたものから変わっています。\n" +
+    "Antigravity が自分で更新することがあります。このまま使います。\n",
+};
+
+function put(path, content, mode) {
+  rmSync(path, {recursive: true, force: true});
+  writeFileSync(path, content);
+  chmodSync(path, mode);
+}
+
+function placed(t) {
+  const f = fixture(t);
+  const initial = f.run();
+  assert.equal(initial.status, 0, initial.stderr);
+  assert.equal(initial.stdout, "");
+  const bin = join(f.payload, "bin");
+  return {...f, bin, program: join(bin, "antigravity"),
+    update: (mode = 0o700) => put(join(bin, "antigravity"), updated, mode),
+    leave: (name = ".new.tar.gz", mode = leftoverModes[name][0]) =>
+      put(join(bin, name), "leftover", mode)};
+}
+
+function snapshot(dir) {
+  return readdirSync(dir, {recursive: true}).sort().map(name => {
+    const info = lstatSync(join(dir, name));
+    return [name, info.ino, info.mode, info.size, info.mtimeMs];
+  });
+}
+
+function accepted(f, stdout, options) {
+  const before = snapshot(f.payload);
+  const r = f.run({status: 404, ...options});
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, stdout);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(snapshot(f.payload), before);
+}
+
+function refused(f, label, options, reason = /Placed files differ from verified original/) {
+  const before = snapshot(f.payload);
+  const r = f.run({status: 404, ...options});
+  assert.notEqual(r.status, 0, label);
+  assert.match(r.stderr, reason, label);
+  assert.equal(r.stdout, "", label);
+  assert.deepEqual(snapshot(f.payload), before, label);
+}
+
+test("a program that updated itself is reused as it is, with a message", t => {
+  for (const mode of [0o755, 0o700]) {
+    const f = placed(t);
+    f.update(mode);
+    accepted(f, changed.en);
+    accepted(f, changed.ja, {lang: "ja"});
+    for (const [name, modes] of Object.entries(leftoverModes)) {
+      for (const leftover of modes) {
+        f.leave(name, leftover);
+        accepted(f, changed.en);
+      }
+    }
+  }
+});
+
+test("leftovers beside the downloaded program are accepted silently", t => {
+  const f = placed(t);
+  accepted(f, "");
+  for (const [name, modes] of Object.entries(leftoverModes)) {
+    for (const mode of modes) {
+      f.leave(name, mode);
+      accepted(f, "");
+    }
+  }
+});
+
+test("a program that no update leaves behind refuses reuse", t => {
+  const cases = {
+    missing: f => rmSync(f.program),
+    "symbolic link": f => {
+      put(join(f.dir, "elsewhere"), updated, 0o755);
+      rmSync(f.program);
+      symlinkSync(join(f.dir, "elsewhere"), f.program);
+    },
+    "hard link": f => {
+      f.update();
+      linkSync(f.program, join(f.dir, "elsewhere"));
+    },
+    directory: f => {
+      rmSync(f.program);
+      mkdirSync(f.program);
+      chmodSync(f.program, 0o755);
+    },
+    "downloaded content with 0700": f => chmodSync(f.program, 0o700),
+    "downloaded content with 0700 and a leftover": f => {
+      chmodSync(f.program, 0o700);
+      f.leave();
+    },
+    "downloaded content, a hard link and a leftover": f => {
+      linkSync(f.program, join(f.dir, "elsewhere"));
+      f.leave();
+    },
+  };
+  for (const mode of [0o711, 0o744, 0o775, 0o4755]) {
+    cases[`mode ${mode.toString(8)}`] = f => f.update(mode);
+  }
+  for (const [label, damage] of Object.entries(cases)) {
+    const f = placed(t);
+    damage(f);
+    refused(f, label);
+  }
+});
+
+test("another entry that no update leaves behind refuses reuse", t => {
+  const cases = {};
+  for (const name of ["extra", ".new.zip", ".new.tar.gz.old", "antigravity.old",
+    "antigravity.x1.old", "antigravity.1.old.1", "xantigravity.1.old"]) {
+    cases[name] = f => put(join(f.bin, name), "leftover", 0o600);
+  }
+  for (const [name, modes] of Object.entries(leftoverModes)) {
+    const path = f => join(f.bin, name);
+    cases[`${name}: symbolic link`] = f => symlinkSync("assets/resource", path(f));
+    cases[`${name}: directory`] = f => {
+      mkdirSync(path(f));
+      chmodSync(path(f), modes[0]);
+    };
+    cases[`${name}: hard link`] = f => {
+      f.leave(name);
+      linkSync(path(f), join(f.dir, "elsewhere"));
+    };
+    const other = name === ".new.tar.gz" ? 0o755 : 0o644;
+    for (const mode of [other, modes[0] | 0o020, modes[0] | 0o4000]) {
+      cases[`${name}: ${mode.toString(8)}`] = f => f.leave(name, mode);
+    }
+  }
+  for (const [label, damage] of Object.entries(cases)) {
+    for (const update of [false, true]) {
+      const f = placed(t);
+      damage(f);
+      if (update) f.update();
+      refused(f, label);
+    }
+  }
+});
+
+test("another owner refuses reuse once anything differs", t => {
+  const cases = [
+    ["program", f => f.update(), f => f.program, changed.en],
+    ["downloaded program", f => f.leave(), f => f.program, ""],
+    ["bin", f => f.update(), f => f.bin, changed.en],
+    ...Object.keys(leftoverModes).map(name =>
+      [name, f => f.leave(name), f => join(f.bin, name), ""]),
+  ];
+  for (const [label, change, path, stdout] of cases) {
+    const f = placed(t);
+    change(f);
+    refused(f, label, {owner: {path: path(f), shift: 1}});
+    accepted(f, stdout, {owner: {path: path(f), shift: 0}});
+  }
+});
+
+test("an update does not excuse the rest of the placed tree", t => {
+  const cases = {
+    "bin mode": f => chmodSync(f.bin, 0o700),
+    "bin with a special bit": f => chmodSync(f.bin, 0o1755),
+    "bin link": f => {
+      renameSync(f.bin, join(f.dir, "elsewhere"));
+      symlinkSync(join(f.dir, "elsewhere"), f.bin);
+    },
+    "other content": f => writeFileSync(join(f.bin, "assets", "resource"), "x"),
+    "other file missing": f => rmSync(join(f.bin, "link")),
+    "leftover name below bin": f =>
+      put(join(f.bin, "assets", ".new"), "leftover", 0o755),
+  };
+  for (const [label, damage] of Object.entries(cases)) {
+    const f = placed(t);
+    f.update();
+    damage(f);
+    refused(f, label);
+  }
+  for (const missing of [true, false]) {
+    const f = placed(t);
+    f.update();
+    const original = join(f.payload, "original");
+    if (missing) rmSync(original);
+    else writeFileSync(original, Buffer.alloc(f.archive.length));
+    refused(f, "original", {}, missing ? /Saved original is missing/ :
+      /Saved original differs from pin/);
+  }
+});
+
+test("a race winner is still compared exactly", t => {
+  for (const [change, matches] of [[() => {}, true], [f => f.update(), false],
+    [f => f.leave(), false]]) {
+    const f = placed(t);
+    change(f);
+    const winner = join(f.dir, "winner");
+    renameSync(f.payload, winner);
+    rmSync(f.dest, {recursive: true});
+    const r = f.run({race: true, winner});
+    assert.equal(r.status === 0, matches, r.stderr);
+    if (!matches) {
+      assert.match(r.stderr, /Placed files differ from verified original/);
+    }
+    assert.equal(r.stdout, "");
   }
 });

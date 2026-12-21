@@ -99,7 +99,8 @@ Grok, Muse and Antigravity builds. Only `acquire` calls it. It verifies the
 published checksum, release digest or manifest against the pins,
 checks the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
-A mismatch refuses reuse and preserves the existing files.
+A mismatch refuses reuse and preserves the existing files. The one exception
+is an Antigravity that updated itself, described below.
 
 To start one of these engines, the runner and `cli` look for exactly one
 `engines/<engine>-*-linux-<arch>` directory, where `<arch>` is Node's
@@ -109,8 +110,9 @@ Antigravity through `antigravity_cli_path`, which the runner sets in the
 trial in place of any configured path. The runner's Grok and Muse model list
 and session probes use the same file. No directory, or several, fails with a message,
 and nothing is looked up on `PATH`. Starting never checks the size, hash or
-mode, so a file replaced after placement still starts, and rerunning
-`acquire` on it fails without deleting or running anything. Outside the trial
+mode, so a file replaced after placement still starts. Rerunning `acquire`
+on it fails without deleting or running anything, except for Antigravity's own
+update. Outside the trial
 the runner keeps its regular lookup.
 
 Each metadata request has 30 seconds and each binary download 30 minutes,
@@ -126,7 +128,9 @@ replace the engine cache as described under
 
 A rerun distinguishes "Saved original is missing", "Saved original differs
 from pin" and "Placed files differ from verified original". None of them
-says whether a self-update or a modification caused it. For these, deselect
+says whether an update of Grok or Muse or a modification caused it. For
+Antigravity, the last one means a difference that its own update was not seen
+to make, or an update still in progress. For these, deselect
 the engine or replace the engine cache. An interruption between creating the
 version directory and moving the files in leaves an empty version directory,
 reported as "Engine directory is empty". Stop setup and the runner, check that
@@ -148,15 +152,34 @@ For all three engines, the pin describes files checked at acquisition and
 reacquisition, not files used throughout a session. Starting does not
 reacquire or check a build that is placed, so an update never blocks startup.
 The one thing a start fetches is a build with no directory (`engines`).
-Repeating setup after an update can fail reacquisition; then deselect the
-engine or replace the engine cache.
+Repeating setup after an update of Grok or Muse can fail reacquisition; then
+deselect the engine or replace the engine cache.
 
-Antigravity can update itself after placement. Its wrapper does not add
-`AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated
-180-second ACP observation with a writable installation, neither the default
-setting nor the explicit update-disable setting produced a visible
-replacement. A positive control was unavailable, so this does not establish
-that the setting works or that the CLI will not update. Reacquisition
-verifies the saved archive and compares a fresh extraction with the placed
-tree; a mismatch refuses reuse without deciding whether later integration
-should refuse startup.
+Antigravity updates itself after placement
+([issue #1836](https://github.com/sakuraiyuta/kaoiro/issues/1836)). On
+2026-12-22, on Linux x64, one call of `antigravity models` replaced 1.5.32 with
+1.6.1 within about 20 seconds. The wrapper does not add
+`AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. With that variable set
+to `true`, no replacement was seen in 60 seconds. Only `payload/bin` changed,
+and every entry was a regular file with one link:
+
+| Name | What it is | Modes seen (umask 022, 077) |
+| --- | --- | --- |
+| `antigravity` | The new program | 0755, 0700 |
+| `antigravity.<digits>.old` | The earlier program, renamed | 0755, 0700 |
+| `.new.tar.gz` | A download, in progress or stopped | 0644, 0600 |
+| `.new` | The unpacked program, in progress or stopped | 0755, 0700 |
+
+A rerun of `acquire` that finds Antigravity already placed accepts exactly
+these differences. The saved original must still match the pin, `bin` must be a
+directory with mode 0755, and every other file of the archive must be
+unchanged. `bin`, the program and the entries above must belong to the user
+that runs `acquire`. The files stay as they are. If the program's content
+changed, `acquire` says so in the language of setup; it cannot tell an update
+from another replacement of the same form. A rerun during an update can still
+fail; retry when the update has ended. A new download, and one that another
+acquisition placed first, must match exactly.
+
+The check does not look at the directories above `bin`. It assumes that only
+the trial's user and root in its containers can write the engine cache and
+whatever those directories lead to.

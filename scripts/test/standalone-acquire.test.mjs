@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +22,10 @@ function fixture(t) {
   const root = join(dir, "root");
   mkdirSync(code);
   copyFileSync(source, join(code, "acquire.mjs"));
+  for (const name of ["engines.mjs", "i18n.mjs", "messages"]) {
+    cpSync(new URL(name, new URL("../../standalone/runner/", import.meta.url)),
+      join(code, name), {recursive: true});
+  }
   const pin = { version: "2.0.21", url: "https://vendor.invalid/grok",
     size: bytes.length, sha256: hash(bytes) };
   const musePin = { version: "1.5.0-R11039.1", platform: "test_linux",

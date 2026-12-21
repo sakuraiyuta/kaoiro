@@ -2,7 +2,7 @@
 title: Antigravity in the standalone trial
 description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 related: [standalone-trial, antigravity-tools-permissions]
 ---
 
@@ -48,6 +48,12 @@ We tested the sign-in with a stand-in for Google only
 Setup downloads Antigravity 1.5.32 from `github.com` and reads its release
 record from `api.github.com`. A later start does the same when its files are
 missing.
+
+Antigravity can replace itself with a newer version while you use it. We saw
+1.5.32 become 1.6.1 on 2026-12-22. kaoiro does not stop this. When you run
+setup again, it says that the program has changed and uses it as it is. It
+cannot tell an update from another change of the same form. We tested the
+newer version only up to the sign-in, not in a conversation.
 
 ## Trial setting
 

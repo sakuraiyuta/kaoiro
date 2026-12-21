@@ -9,6 +9,7 @@ import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { antigravityPins, antigravityReleaseUrl, grokPins, museManifestUrl,
   musePins } from "./acquire-pins.mjs";
+import { t } from "./i18n.mjs";
 
 const metadataDeadline = 30 * 1000;
 const binaryDeadline = 30 * 60 * 1000;
@@ -38,6 +39,12 @@ async function fileMatches(path, pin) {
   return hash.digest("hex") === pin.sha256;
 }
 
+async function identity(path) {
+  const hash = createHash("sha256");
+  for await (const data of createReadStream(path)) hash.update(data);
+  return { size: (await lstat(path)).size, sha256: hash.digest("hex") };
+}
+
 async function treeMatches(actual, expected) {
   const [left, right] = await Promise.all([lstat(actual), lstat(expected)]);
   if ((left.mode & 0o7777) !== (right.mode & 0o7777)) return false;
@@ -47,9 +54,7 @@ async function treeMatches(actual, expected) {
   }
   if (right.isFile()) {
     if (!left.isFile() || left.size !== right.size) return false;
-    const hash = createHash("sha256");
-    for await (const data of createReadStream(expected)) hash.update(data);
-    return fileMatches(actual, { size: right.size, sha256: hash.digest("hex") });
+    return fileMatches(actual, await identity(expected));
   }
   if (!right.isDirectory() || !left.isDirectory()) return false;
   const [names, expectedNames] = await Promise.all([readdir(actual), readdir(expected)]);
@@ -62,6 +67,48 @@ async function treeMatches(actual, expected) {
   return true;
 }
 
+// What an update of Antigravity itself was seen to leave in `bin`, with the
+// modes under umask 022 and 077 (issue #1836). Nothing else is accepted.
+const updatedModes = [0o755, 0o700];
+const leftovers = [
+  { name: /^\.new$/, modes: [0o755, 0o700] },
+  { name: /^\.new\.tar\.gz$/, modes: [0o644, 0o600] },
+  { name: /^antigravity\.[0-9]+\.old$/, modes: [0o755, 0o700] },
+];
+
+// Returns "same" or "updated" for the program, or undefined for a tree that
+// an update does not explain. `expected` is the extracted original.
+async function selfUpdated(placed, expected) {
+  const own = info => info.uid === process.getuid();
+  const plain = (info, modes) => info.isFile() && info.nlink === 1 &&
+    own(info) && modes.includes(info.mode & 0o7777);
+  const bin = await lstat(placed);
+  if (!bin.isDirectory() || !own(bin) || (bin.mode & 0o7777) !== 0o755) {
+    return undefined;
+  }
+  const program = join(placed, "antigravity");
+  const original = join(expected, "antigravity");
+  const info = await lstat(program);
+  if (!plain(info, updatedModes)) return undefined;
+  const same = await fileMatches(program, await identity(original));
+  if (same && info.mode !== (await lstat(original)).mode) return undefined;
+  const names = await readdir(expected);
+  for (const name of names) {
+    if (name !== "antigravity" &&
+        !await treeMatches(join(placed, name), join(expected, name))) {
+      return undefined;
+    }
+  }
+  for (const name of await readdir(placed)) {
+    if (names.includes(name)) continue;
+    const known = leftovers.find(leftover => leftover.name.test(name));
+    if (!known || !plain(await lstat(join(placed, name)), known.modes)) {
+      return undefined;
+    }
+  }
+  return same ? "same" : "updated";
+}
+
 // A fixed umask makes the extracted modes independent of the caller's umask.
 function extract(archive, target) {
   const result = spawnSync("sh", ["-c",
@@ -72,21 +119,24 @@ function extract(archive, target) {
   if (result.status !== 0) throw new Error("Archive extraction failed");
 }
 
-async function verifyExtracted(original, placed, store) {
+async function verifyExtracted(original, placed, store, reuse) {
   const stage = await mkdtemp(join(store, ".antigravity-verify-"));
   try {
     const expected = join(stage, "bin");
     await mkdir(expected);
     await chmod(expected, 0o755);
     extract(original, expected);
-    let matches;
-    try { matches = await treeMatches(placed, expected); } catch (error) {
+    let program;
+    try {
+      if (await treeMatches(placed, expected)) program = "same";
+      else if (reuse) program = await selfUpdated(placed, expected);
+    } catch (error) {
       if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
-      matches = false;
     }
-    if (!matches) {
+    if (!program) {
       throw new Damage("Placed files differ from verified original");
     }
+    if (program === "updated") console.log(t("antigravityUpdated"));
   } finally {
     await rm(stage, { recursive: true, force: true });
   }
@@ -101,7 +151,9 @@ async function present(path) {
   }
 }
 
-async function verifyExisting(destination, pin, engine) {
+// `reuse` is for files from an earlier run, which Antigravity may have updated
+// since. The winner of a race was placed just now and must match exactly.
+async function verifyExisting(destination, pin, engine, reuse) {
   const info = await lstat(destination);
   if (info.isDirectory() && (await readdir(destination)).length === 0) {
     throw new Damage(`Engine directory is empty: ${destination}`,
@@ -118,7 +170,7 @@ async function verifyExisting(destination, pin, engine) {
   }
   if (engine === "antigravity") {
     await verifyExtracted(join(payload, "original"), join(payload, "bin"),
-      dirname(destination));
+      dirname(destination), reuse);
     return;
   }
   const placed = join(payload, "bin", engine);
@@ -197,7 +249,7 @@ async function install(root, pin, arch, engine) {
   const destination = join(store, `${engine}-${pin.version}-linux-${arch}`);
   await mkdir(store, { recursive: true });
   if (await present(destination)) {
-    await verifyExisting(destination, pin, engine);
+    await verifyExisting(destination, pin, engine, true);
     return;
   }
 
@@ -231,7 +283,7 @@ async function install(root, pin, arch, engine) {
       await rename(stage, join(destination, "payload"));
     } catch (error) {
       if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
-      await verifyExisting(destination, pin, engine);
+      await verifyExisting(destination, pin, engine, false);
     }
   } finally {
     await rm(stage, { recursive: true, force: true });

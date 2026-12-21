@@ -80,6 +80,9 @@ Start kaoiro again if you change your mind.`,
   downloading: names => `Getting ${names} from their download sites.
 The download can take several minutes. Each engine needs about 0.3 to
 1.1 GB of disk space. An existing copy is reused.`,
+  antigravityUpdated:
+    `Antigravity's program has changed since setup downloaded it.
+Antigravity can update itself. It is used as it is.`,
   downloadFailed: `The download did not finish. The error above is from the download.
 Check your internet connection.`,
   retry: "Try again?",
