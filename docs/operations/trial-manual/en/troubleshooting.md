@@ -1,0 +1,39 @@
+---
+status: draft
+last_updated: 2026-12-21
+---
+
+# If something goes wrong
+
+[← Back to the contents](README.md)
+
+Look for the message or for what is happening in this table.
+
+| What you see | What to do |
+| --- | --- |
+| `Cannot reach Docker.` | Start Docker and try again. On Linux, also [check](02-docker.md#on-linux) that you can run `docker` without `sudo` |
+| `No such file` | [Go to the trial's folder](09-stop-and-start.md#go-to-the-trials-folder) and try again |
+| `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again. If you do not know which one it is, restart the computer and then try |
+| `Trial interrupted.` | Run the same command again |
+| A download does not finish | Check your internet connection and try again |
+| You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
+| The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
+| An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) |
+
+## If it is not in the table
+
+If you see something else, or the screen does not match this manual, read the
+[trial guide](../../standalone-trial.md). It covers the finer conditions and has a
+[longer list of messages](../../standalone-trial.md#if-something-goes-wrong).
+
+## Tell us
+
+If that does not help, tell us in a
+[GitHub issue](https://github.com/sakuraiyuta/kaoiro/issues). Anyone can read
+it, so leave out passwords, keys and personal information. For a security
+problem, do not open an issue. Follow
+[SECURITY.md](../../../../SECURITY.md#reporting-a-vulnerability) instead.
+
+---
+
+[← Back to the contents](README.md)

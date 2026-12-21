@@ -1,0 +1,115 @@
+---
+status: draft
+last_updated: 2026-12-21
+---
+
+# 2. Prepare Docker
+
+[← Previous: 1. Get an account](01-account.md) ·
+[Contents](README.md) ·
+[Next: 3. Download the trial →](03-download.md)
+
+**Prepare (1, 2)** → Download (3) → Start (4, 5, 6) →
+Use (7, 8) → Stop and remove (9, 10)
+
+On this page you open the terminal, a window for typing commands, and install
+Docker, which the trial runs in.
+
+## Where you are
+
+![Map of the trial. You work in the terminal and check that the Docker box is ready to use.](../../../images/trial-manual/map/en-docker.svg)
+
+You work in the **terminal**. From there you check that the Docker box, the
+dashed box, is ready to use. The trial is not in the box yet.
+
+## Before you begin
+
+- You have an internet connection.
+- You have free space: about 1.2 GB for one engine or 1.6 GB for two. Docker
+  needs its own space if you do not have it yet.
+
+## 1. Open a terminal
+
+A terminal is a window where you type instructions as text. These instructions
+are called commands.
+
+- Mac: click the magnifying glass (Spotlight) in the menu bar, type
+  "Terminal" and open it
+  ([Apple's explanation](https://support.apple.com/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)).
+- Linux: open "Terminal" from the list of applications.
+
+The commands in this manual are in boxes. You always use them in the same way.
+
+1. Copy what is in the box.
+2. Paste it into the terminal. Press Command + V on a Mac. On Linux it is
+   usually Ctrl + Shift + V.
+3. Press Enter.
+
+## 2. Install Docker
+
+Docker runs programs in a kind of box that is kept apart from the rest of your
+computer. The trial runs in this box. If you already have Docker, go on to
+[step 3](#3-check-that-docker-works).
+
+### On a Mac
+
+Use Docker Desktop. The official page explains it with pictures of the screens.
+
+1. Download the version for Apple silicon from the
+   [official page](https://docs.docker.com/desktop/setup/install/mac-install/).
+2. Open the downloaded file and drag the Docker icon to the Applications
+   folder.
+3. Open Docker in the Applications folder and follow its instructions.
+
+It is free for personal use, education and small businesses. Companies with
+250 or more employees or 10 million US dollars or more in yearly revenue, and
+government bodies, need a paid subscription
+([official terms](https://docs.docker.com/subscription-billing/desktop-license/)).
+
+### On Linux
+
+Use Docker Engine.
+
+1. Choose your kind of Linux on the
+   [official page](https://docs.docker.com/engine/install/) and follow its steps.
+2. Follow the [steps after the installation](https://docs.docker.com/engine/install/linux-postinstall/)
+   so that you can run `docker` without `sudo`, a word that runs a command as
+   the administrator.
+
+Step 2 gives your user the same power as the administrator. That is fine on a
+computer of your own, but do not do it on one you share.
+
+## 3. Check that Docker works
+
+These commands only show the state of Docker and change nothing. Paste them
+into the terminal and press Enter.
+
+```sh
+docker version --format '{{.Server.Version}}'
+docker compose up --help | grep -- '--wait '
+```
+
+<!-- screenshot-pending: 02-docker-check -->
+> (A picture goes here: the two commands and their output)
+
+## Check that it worked
+
+You are ready if you see both of these.
+
+- a number that starts with `28` or higher
+- a line that starts with `--wait`
+
+## If something goes wrong
+
+- If the number is lower than `28` or there is no `--wait` line, update Docker
+  with the steps on the official page above.
+- If you see no number, check that Docker is running. On a Mac, open Docker in
+  the Applications folder.
+- If Linux shows `permission denied`, check step 2 of "On Linux". Then log out
+  of your computer, log in again and try once more.
+
+---
+
+[← Previous: 1. Get an account](01-account.md) ·
+[Contents](README.md) ·
+[Next: 3. Download the trial →](03-download.md)
