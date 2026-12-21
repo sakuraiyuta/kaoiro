@@ -60,7 +60,7 @@ the steps of the setup. They are not the page numbers of this manual.
 | `(8/8)` | Start kaoiro | [6](06-sign-in.md) |
 
 The number after `/` is the total. If you leave an engine out, the total goes
-down by its steps.
+down by its steps. It never goes up.
 
 ## 3. Choose the shared folder
 
@@ -77,7 +77,8 @@ your home folder. If the folder is not empty, you are asked
 
 ## 4. Wait for the download
 
-Docker downloads what the trial needs. A lot of text goes by. Just wait.
+Docker downloads what the trial needs. A lot of text goes by. Just wait. This
+step has no number.
 
 <!-- screenshot-pending: 04-download -->
 > (A picture goes here: the download)
@@ -90,8 +91,10 @@ the next page.
 
 ## To stop on the way
 
-Hold Ctrl and press C to stop at any time. The next start asks the questions
-from the beginning, but keeps the sign-ins you finished.
+Hold Ctrl and press C to stop at any time. The next start goes on from the
+questions about your consent and keeps the sign-ins you finished. It remembers
+the shared folder and does not ask for it again, so the numbers begin at
+`(1/7)`.
 
 ## If something goes wrong
 
