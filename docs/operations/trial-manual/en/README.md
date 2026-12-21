@@ -34,8 +34,8 @@ before using it seriously. For daily work, look at the
 
 ![Map of the trial. Your computer holds the terminal, the browser, the shared folder and a Docker box with the trial inside. The AI providers are outside, on the internet.](../../../images/trial-manual/map/en-overview.svg)
 
-This picture shows everything you will work with. Every page starts with the
-same picture, and its marks tell you which part you are working in.
+This picture shows everything you will work with. Pages 1 to 10 all start with
+the same picture, and its marks tell you which part you are working in.
 
 - A filled box with "You are here": the part you work in.
 - A dashed box: the part that starts or changes because of what you do.
