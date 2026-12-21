@@ -300,7 +300,9 @@ it is missing or expired, the runner starts, and an agent's first turn fails
 after 30 seconds with `antigravity_hooks_refused:timeout`. Repeat setup and
 sign in. `agy logout` removes the saved sign-in from the volume and does not
 contact Google. The user withdraws Antigravity's access in the Google
-account's own settings.
+account's own settings. Antigravity 1.5.32 also writes the account's address to
+its own files in `/state/home/.gemini/antigravity-cli/log/`, which stay after
+`agy logout`; kaoiro neither reads nor removes them.
 
 ### Gemini API key for Antigravity
 

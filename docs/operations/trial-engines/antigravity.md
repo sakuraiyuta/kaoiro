@@ -34,6 +34,9 @@ every agent in the trial can read it.
   [sign-in outside the wizard](../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
   This removes the sign-in from the trial only. To withdraw the access that
   you gave Antigravity, use your Google account's own settings.
+- Antigravity writes your e-mail address to its own log files in the trial's
+  private storage. In our test they stayed after signing out. Removing the
+  trial's data removes them too.
 
 **API key.** How the key is kept, billed and removed, and how Antigravity
 updates itself, are explained in
