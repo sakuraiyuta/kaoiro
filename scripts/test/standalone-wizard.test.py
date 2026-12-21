@@ -1350,12 +1350,14 @@ class StepNumberTest(unittest.TestCase):
                         self.assertEqual(counters(screen), expected, screen)
                         assert_counters(self, screen, offered=2,
                                         chosen=len(kept), done=done)
-                        # One heading for each step, whichever path it took.
+                        # One heading for each step, whichever path it took,
+                        # and no second one without its number.
+                        lines = screen.split("\n")
                         for _, _, title in expected:
-                            self.assertEqual(
-                                len(re.findall(
-                                    r"^\(\d+/\d+\) " + re.escape(title) + "$",
-                                    screen, re.MULTILINE)), 1, title)
+                            shown = [line for line in lines if line == title
+                                     or re.fullmatch(r"\(\d+/\d+\) " +
+                                                     re.escape(title), line)]
+                            self.assertEqual(len(shown), 1, (title, shown))
                         # The sentence about the total is the wizard's only
                         # when the launcher did not number its folder question.
                         note = message(language, "stepsNote")
