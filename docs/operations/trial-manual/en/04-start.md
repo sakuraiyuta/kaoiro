@@ -33,7 +33,11 @@ want to choose a folder yourself, first read
 
 ## 2. Start it
 
-In the same terminal as on page 3, run this command.
+On Windows, open the folder with your user name in File Explorer, then the
+folder `kaoiro-trial`, and double-click `kaoiro-trial-windows`. A new window
+opens. From here on, "the terminal" means this window.
+
+On a Mac or Linux, run this command in the same terminal as on page 3.
 
 ```sh
 sh ./kaoiro-trial
@@ -42,10 +46,6 @@ sh ./kaoiro-trial
 The text is in English or Japanese, depending on your computer's language. To
 choose English yourself, put `KAOIRO_LANG=en` and a space in front of the
 command.
-
-On Windows, open the folder with your user name in File Explorer instead, then
-the folder `kaoiro-trial`, and double-click `kaoiro-trial-windows`. A new window
-opens. From here on, "the terminal" means this window.
 
 The setup of the trial begins, and questions appear in the terminal one after
 another.

@@ -92,8 +92,10 @@ distribution and passes its arguments on. It takes the language from
   Enter, so that a WSL session remains. It uses neither Docker nor the lock,
   so `stop` and `remove` work from another window.
 - After a start without an argument that failed, it waits for a key. After
-  `stop`, `remove` and a failed `setup` it does not wait.
-- It ends with the exit code of the launcher or of `wsl.exe`.
+  `stop`, `remove` and a failed `setup` it does not wait. Without the launcher,
+  or if WSL cannot open its folder, it waits even with an argument.
+- It ends with the exit code of the launcher or of `wsl.exe`, or with 69 if the
+  launcher is missing. Once the trial has started, it ends with 0.
 
 ## Startup order
 

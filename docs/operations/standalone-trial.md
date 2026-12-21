@@ -153,9 +153,9 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    `kaoiro-trial` of your Windows user folder. Then answer the questions in
    [Start it the first time](#start-it-the-first-time).
 
-For the [everyday commands](#everyday-commands), run
-`.\kaoiro-trial-windows.cmd` in that folder in place of `sh ./kaoiro-trial`,
-for example `.\kaoiro-trial-windows.cmd stop`.
+Wherever this guide says `sh ./kaoiro-trial`, run `.\kaoiro-trial-windows.cmd`
+in that folder, for example `.\kaoiro-trial-windows.cmd stop`. To choose the
+[language](#language) yourself, first run `$env:KAOIRO_LANG = 'en'`, or `'ja'`.
 
 These points differ from Linux:
 
@@ -208,7 +208,7 @@ To get a fixed version, see the
 
 ## Start it the first time
 
-Run this in `~/kaoiro-trial`.
+On Linux and macOS, run this in `~/kaoiro-trial`.
 
 ```sh
 sh ./kaoiro-trial
@@ -321,7 +321,8 @@ The trial does not start by itself after the computer or WSL restarts.
    files in `~/kaoiro-trial` with the newest version. Do this when the
    command you ran before has finished. If a trial command is running in
    another terminal, wait until it is done.
-2. In that folder, run `sh ./kaoiro-trial`.
+2. In that folder, run `sh ./kaoiro-trial`. On Windows, repeat steps 3 and 4 of
+   [Windows and WSL](#windows-and-wsl) instead of these two.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
 
 It downloads the new images, stops the old trial, and downloads the engines

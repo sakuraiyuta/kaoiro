@@ -40,13 +40,13 @@ cd ~/kaoiro-trial
 
 ## 2. 消すコマンドを動かす
 
-先に止める必要はありません。
+先に止める必要はありません。Windows では `.\kaoiro-trial-windows.cmd remove` を、
+Mac と Linux では次のコマンドを動かします。
 
 ```sh
 KAOIRO_LANG=ja sh ./kaoiro-trial remove
 ```
 
-Windows では、代わりに `.\kaoiro-trial-windows.cmd remove` を動かします。
 消すものの一覧が出ます。
 
 ## 3. 一覧を見て、答える

@@ -40,14 +40,14 @@ cd ~/kaoiro-trial
 
 ## 2. Run the remove command
 
-You do not have to stop the trial first.
+You do not have to stop the trial first. On Windows, run
+`.\kaoiro-trial-windows.cmd remove`. On a Mac or Linux, run this command.
 
 ```sh
 sh ./kaoiro-trial remove
 ```
 
-On Windows, run `.\kaoiro-trial-windows.cmd remove` instead. It lists what it
-will delete.
+It lists what it will delete.
 
 ## 3. Read the list and answer
 
