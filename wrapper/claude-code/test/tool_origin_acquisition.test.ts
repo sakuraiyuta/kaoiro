@@ -70,6 +70,26 @@ it("rejects evidence returned after the acquisition deadline", async () => {
   expect(await host.resolveToolOrigin("call")).toBeUndefined();
 });
 
+it("does not record a failed acquisition as success at capacity", async () => {
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  const host = createHost();
+  host.toolOrigins.bind("call", "first");
+  for (let n = 0; n < 8191; n++)
+    host.toolOrigins.bind(`fill-${n}`, "first");
+  const resolve = host.toolOrigins.resolveBound.bind(host.toolOrigins);
+  let delayed = false;
+  vi.spyOn(host.toolOrigins, "resolveBound").mockImplementation(async id => {
+    const origin = await resolve(id);
+    if (!delayed) {
+      delayed = true;
+      await vi.advanceTimersByTimeAsync(5000);
+    }
+    return origin;
+  });
+  expect(await host.resolveToolOrigin("call")).toBeUndefined();
+  expect(await host.resolveToolOrigin("call")).toBeUndefined();
+});
+
 it("does not revive an early failed acquisition in a later turn", async () => {
   const host = createHost();
   const acquisition = host.resolveToolOrigin("call");

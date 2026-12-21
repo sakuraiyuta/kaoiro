@@ -834,8 +834,7 @@ an explicit reply ticket still expires 300 seconds after handoff. A ticket
 expiration closes the approval dialog normally and reports
 `expired_reply_ticket` in the tool result, without a dedicated failure banner.
 `receive_held_input` shares this resolver but is automatically allowed by the
-default tool policy; the delayed approval symptom affects `send_to_agent`
-under the default configuration. The legacy native-continuations-off path
+default tool policy. The legacy native-continuations-off path
 does not use this shared acquisition deadline.
 The reader pins the file identity and complete committed byte prefix. Appends
 are allowed; replacement, deletion, truncation, malformed complete rows or prior

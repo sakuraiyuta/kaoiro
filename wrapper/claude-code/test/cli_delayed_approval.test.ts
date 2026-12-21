@@ -11,7 +11,7 @@ it.each([
   ["receive_held_input", 3500], ["receive_held_input", 25000],
 ])("permits a live %s after %i ms approval", async (name, delay) => {
   vi.stubEnv("KAOIRO_CLAUDE_NATIVE_CONTINUATIONS", "1");
-  const scratch = await mkdtemp(join(tmpdir(), "fuji-1809-"));
+  const scratch = await mkdtemp(join(tmpdir(), "kaoiro-delayed-approval-"));
   const transcript = join(scratch, "session.jsonl");
   await writeFile(transcript, "");
   let host: AgentHost;
