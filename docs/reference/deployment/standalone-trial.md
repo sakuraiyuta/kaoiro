@@ -196,8 +196,8 @@ The wizard shows the CLI's own status and uses only its exit code, as a sign
 that a sign-in is saved. It requires one to finish. Signing out later keeps
 the user's choice. Never pass credentials on the command line.
 
-Grok has its own terms and sign-in path, which this version does not offer
-yet ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774),
+Grok has its own terms and sign-in path
+([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774),
 [issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
 `Use Grok?` the wizard shows its terms with a link to
 [its page](../../operations/trial-engines/grok.md) and asks again, with no as
@@ -212,7 +212,7 @@ account name and token fields reach no file or log. Only the selected
 engines' conditions decide completion.
 
 Muse has its own terms, a choice about its automatic judge, a workspace trust
-question and a sign-in path, which this version does not offer yet
+question and a sign-in path
 ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778),
 [issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
 its terms ([details](../../operations/trial-engines/muse.md)), the
@@ -235,10 +235,9 @@ other answer or a failed command is shown as unknown, never as signed out,
 and setup cannot finish until the check succeeds. The account answers come
 from the CLI and are not yet measured with a real account.
 
-Antigravity has two methods, which this version does not offer yet. The wizard
-asks whether to sign in with the user's own Google account and, after a no,
-whether to use a Gemini API key instead. Both default to yes; two noes leave
-Antigravity out. It then shows the terms of the chosen method only. See
+Antigravity has two methods. The wizard asks whether to sign in with the
+user's own Google account and, after a no, whether to use a Gemini API key
+instead. Both default to yes; two noes leave Antigravity out. It then shows the terms of the chosen method only. See
 [Google account for Antigravity](#google-account-for-antigravity)
 ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)) and
 [Gemini API key for Antigravity](#gemini-api-key-for-antigravity)
@@ -310,7 +309,7 @@ change the completion record.
 | Sign out of Codex | `run --rm --no-deps setup cli codex logout` |
 | See which Codex sign-in is saved | `run --rm --no-deps setup cli codex login status` |
 | Save an API key for Codex | `run --rm --no-deps setup cli codex login --with-api-key` |
-| Sign out of Antigravity, once it is offered | `run --rm --no-deps setup cli antigravity logout` |
+| Sign out of Antigravity | `run --rm --no-deps setup cli antigravity logout` |
 
 A trial started with `kaoiro-trial` has the same command in its running
 container. End the agents of that engine first. For example, to sign out of
@@ -329,8 +328,8 @@ model may still work.
 
 ### Google account for Antigravity
 
-Not offered yet ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)).
-In this method the unmodified program does the sign-in. The wizard first runs
+In this method the unmodified program does the sign-in
+([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)). The wizard first runs
 `agy login --status` and reads only its exit code: 0 is signed in, 1 is signed
 out and anything else is unknown. Its output contains the account's e-mail
 address, so the wizard discards it. A saved sign-in is used only after a yes.
@@ -360,7 +359,6 @@ its own files in `/state/home/.gemini/antigravity-cli/log/`, which stay after
 
 ### Gemini API key for Antigravity
 
-Not offered yet ([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)).
 After Antigravity's terms and its setting are accepted and it is downloaded,
 the wizard reads one Gemini API key from the terminal with echo off and saves
 it only after a line that is exactly `y`.
@@ -576,8 +574,7 @@ and of Antigravity and Grok.
 
 The wizard downloads with `acquire`. It runs the same installation as
 `engines`, then fetches and verifies each selected Grok, Muse or Antigravity
-build, and stops at the first failure with the engine and the recovery. This
-version does not offer those three yet.
+build, and stops at the first failure with the engine and the recovery.
 
 `engines` also fetches a selected one of the three that has no directory in the
 engine cache, as a version change leaves it. It takes the trial lock first and

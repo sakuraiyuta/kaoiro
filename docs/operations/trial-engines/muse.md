@@ -10,9 +10,6 @@ related: [standalone-trial, muse-acp]
 
 [Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
 
-This version of the trial does not offer Muse yet
-([issue #1754](https://github.com/sakuraiyuta/kaoiro/issues/1754)).
-
 ## Trial settings and trust
 
 - Muse decides when to ask. We do not promise that an action asks first.
