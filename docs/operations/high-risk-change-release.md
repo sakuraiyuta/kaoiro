@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, closing open conversations before the stop, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-19
+last_updated: 2026-12-22
 related: [deployment]
 ---
 
@@ -124,6 +124,7 @@ under a different runner; it is never a substitute for the operator's plan.
 | `wrapper/codex/**` | codex | claude-code or antigravity on another runner |
 | `wrapper/antigravity/**` | antigravity | claude-code or codex on another runner |
 | `wrapper/grok/**` | grok | claude-code, codex or antigravity on another runner |
+| `wrapper/muse/**` | muse | claude-code, codex or antigravity on another runner |
 | `wrapper/core/**`, `wrapper/agent-common/**`, `runner/**`, a pin change | all | None; plain shell only |
 
 An agent under the same runner stops when the runner stops, so it is never a
