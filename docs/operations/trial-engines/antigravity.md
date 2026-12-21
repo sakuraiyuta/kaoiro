@@ -46,7 +46,8 @@ We tested the sign-in with a stand-in for Google only
 ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)): no real account, plan or bill was involved.
 
 Setup downloads Antigravity 1.5.32 from `github.com` and reads its release
-record from `api.github.com`.
+record from `api.github.com`. A later start does the same when its files are
+missing.
 
 ## Trial setting
 

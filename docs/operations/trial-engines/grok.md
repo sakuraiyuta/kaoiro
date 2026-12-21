@@ -33,7 +33,8 @@ This version of the trial does not offer Grok yet
   [later one](#with-the-fixed-setting-2026-12-21) used it.
 - All engines here share one HOME, and settings in it can remove the
   requests. See the [earlier test](#earlier-test-2026-12-20).
-- Setup downloads Grok 2.0.21 from `x.ai`.
+- Setup downloads Grok 2.0.21 from `x.ai`. A later start downloads it again
+  from there when its files are missing.
 
 The contents of a test file outside the shared folder reached the model
 endpoint without a request. Saved sign-ins are outside the folder too and may

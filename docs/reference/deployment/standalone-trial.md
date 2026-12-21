@@ -81,7 +81,11 @@ The runner starts with `run`. It checks its private files and the writable
 mount, installs the selected available engines, checks setup completion
 and starts the launch shim.
 To retry a failed download, stop the runner, use
-`run --rm --no-deps -T setup engines` and start the runner again.
+`run --rm --no-deps -T setup engines` and start the runner again. The
+launcher runs this step before every start of the runner. It takes the trial
+lock first and, for a selected Grok, Muse or Antigravity that has no directory
+in the engine cache, fetches it again without asking, as
+[below](#engine-selection) describes.
 Compose orders the containers. Confirm registration separately.
 The runner uses `ws://server:4000/runner`.
 
@@ -424,7 +428,8 @@ cache, run `docker compose down` for this project **without** `-v` or
 it. Remove that container only after verifying its project and that setup
 has ended. If any other references remain, stop and investigate.
 Confirm the exact volume name and remove only the engine cache. Keep
-both state volumes. Repeat setup to download again.
+both state volumes. Start the trial again to download again: the step before
+the runner fetches each selected engine that has no directory.
 
 ## Engine selection
 
@@ -451,7 +456,11 @@ writes. It holds one line for each engine that the user accepted:
 
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
-exits with code 78. Repeat setup to recover.
+exits with code 78. Repeat setup to recover. A changed consent text does not
+make the check stop by itself, because a line names the engine and not the
+text: when a change needs consent again, the line's name in `engines.mjs`
+changes with it, as the versioned lines of Muse's judge and Antigravity's
+setting do.
 
 With Antigravity the record also holds the line of the chosen method, and
 startup requires that the configuration agrees with it:
@@ -511,9 +520,25 @@ and of Antigravity and Grok.
 The wizard downloads with `acquire`. It runs the same installation as
 `engines`, then fetches and verifies each selected Grok, Muse or Antigravity
 build, and stops at the first failure with the engine and the recovery. This
-version does not offer those three yet. `engines`, `cli` and `run` never
-fetch or verify them; they start only the one directory that setup placed
-for the container's architecture and never look on `PATH`
+version does not offer those three yet.
+
+`engines` also fetches a selected one of the three that has no directory in the
+engine cache, as a version change leaves it. It takes the trial lock first and
+keeps it to the end (exit code 75 if another setup, key change or runner holds
+it). Only when it finds such an engine, it runs the check of a start before the
+installation or any fetch: a record that setup would refuse fetches and
+installs nothing, and the message says to repeat setup. It then says which
+engines it fetches, in the language that the launcher passes in `KAOIRO_LANG`,
+and fetches them with the same acquisition as `acquire`. The first failure
+stops it with exit code 1, and the launcher does not start the runner. The
+engines placed before it stay, so the next start fetches only what is missing.
+An engine that has any entry of the name the runtime looks for is left alone,
+whatever the entry is or holds: starting does not reacquire or check it, so an
+engine that updated itself still starts. A broken or half-written directory is
+not repaired; replace the engine cache as described under
+[damaged engine cache](#damaged-engine-cache). `cli` and `run` fetch none of
+the three engines; they start only the one directory that setup placed for the
+container's architecture and never look on `PATH`
 ([standalone runner image](../../../standalone/runner/README.md)).
 
 Before acquisition, `engines`, `acquire`, `cli` and `run` replace

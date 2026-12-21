@@ -43,7 +43,8 @@ This version of the trial does not offer Muse yet
   requests. We saw this only with Grok
   ([earlier test](grok.md#earlier-test-2026-12-20)); we did not test it with
   Muse.
-- Setup downloads Muse 1.5.0-R11039.1 from `lookaside.facebook.com`.
+- Setup downloads Muse 1.5.0-R11039.1 from `lookaside.facebook.com`. A later
+  start downloads it again from there when its files are missing.
 
 Trust for the shared folder is a separate question. If you decline it, Muse is
 not selected. With trust, Muse loads the rules and skills saved in the folder

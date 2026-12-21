@@ -32,14 +32,23 @@ collect its output, but the caller still receives it.
   Setup creates missing files under `/state/home` and preserves existing
   settings. A conflicting identity requires recovery of the matching set.
 - `engines` installs the available engines you selected. Retry after a
-  download failure.
+  download failure. It takes the trial lock first and keeps it to the end.
+  It also fetches each selected Grok, Muse or Antigravity build that has no
+  directory in the engine cache, which is what a version change leaves. Only
+  when it finds one, it first runs the same check as a start and stops with
+  that check's message if setup would refuse the record, before the
+  installation or any fetch. It then says in the user's language
+  (`KAOIRO_LANG`) which engines it fetches, and fetches them as `acquire`
+  does. A directory that is there, whatever it holds, is never touched,
+  checked or fetched over.
 - `acquire` runs the same installation, then fetches and verifies each
   selected Grok, Muse or Antigravity build with the acquisition entry point,
   one at a time. The first failure stops it with exit code 1 and names the
   engine: fix the cause and retry, or deselect it. The wizard downloads with
-  this command. Only it, never `engines`, `cli` or `run`, verifies those
-  builds. This version does not offer the three engines yet, so it installs
-  the same engines as `engines`.
+  this command. Only it, never `engines`, `cli` or `run`, checks a build
+  that is already placed. `cli` and `run` fetch none of the three engines.
+  This version does not offer the three engines yet, so it installs the same
+  engines as `engines`.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
@@ -137,8 +146,10 @@ direct binary's behavior. Muse's own update behavior has not been measured.
 
 For all three engines, the pin describes files checked at acquisition and
 reacquisition, not files used throughout a session. Starting does not
-reacquire, so an update never blocks startup. Repeating setup after an update
-can fail reacquisition; then deselect the engine or replace the engine cache.
+reacquire or check a build that is placed, so an update never blocks startup.
+The one thing a start fetches is a build with no directory (`engines`).
+Repeating setup after an update can fail reacquisition; then deselect the
+engine or replace the engine cache.
 
 Antigravity can update itself after placement. Its wrapper does not add
 `AGY_CLI_DISABLE_AUTO_UPDATE` to the child environment. In an unauthenticated

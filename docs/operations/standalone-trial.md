@@ -268,7 +268,12 @@ The trial does not start by itself after the computer restarts.
 
 It downloads the new images, stops the old trial, and downloads the engines
 again. Your sign-ins and saved data are kept. If it asks the setup questions,
-answer them again. To add an engine to an earlier trial, run
+answer them again. A later start also downloads an engine again, without
+asking you again, when its files are missing: after a download that failed
+part way, or after the engine cache was removed. This concerns Grok, Muse and
+Antigravity, where this version offers them. The download is about 0.33 GB for
+Grok, 0.50 GB for Muse and 0.13 GB for Antigravity on x64, and a little less on
+arm64. To add an engine to an earlier trial, run
 `sh ./kaoiro-trial setup` after the change. An older version may not open data that a newer one wrote,
 and going back does not restore your data. Old images stay on disk until you
 remove the trial.
@@ -301,7 +306,7 @@ These stay behind:
 | `another setup, key change or runner is using this trial` | Another setup, or the trial itself, is still running from another terminal or a direct `docker compose` command. Stop it, then run the command again. Nothing was changed. |
 | `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
-| `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If the saved settings are damaged, remove the trial and start again. |
+| `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
 
 ## Codex
 
