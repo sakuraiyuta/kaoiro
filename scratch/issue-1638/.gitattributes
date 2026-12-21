@@ -1,0 +1,2 @@
+# Keep the bytes: cmd.exe needs CRLF and one file is LF on purpose.
+*.cmd -text
