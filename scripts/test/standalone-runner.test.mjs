@@ -809,7 +809,7 @@ test("a start fetches the selected engines with no directory and names them",
 
 test("a record that setup would refuse fetches and installs nothing",
   linux, t => {
-    const { exec, calls, choice, get, install } =
+    const { fx, exec, calls, choice, get, install } =
       started(t, acquired, ["claude-code", "codex"]);
     const good = read(choice);
     const write = text => {
@@ -817,6 +817,9 @@ test("a record that setup would refuse fetches and installs nothing",
       chmodSync(choice, 0o600);
     };
     assert.ok(good.includes("codex\n") && good.includes(`muse-trust=${folder}`));
+    // The step takes the trial lock first, so that file is the one change.
+    const snapshot = () => JSON.stringify(
+      tree(fx.home).filter(([name]) => name !== "trial.lock"));
     const lines = good.split("\n").filter(Boolean);
     const change = (from, to) => lines.map(line => line === from ? to : line);
     for (const [why, text] of [
@@ -832,12 +835,15 @@ test("a record that setup would refuse fetches and installs nothing",
     ]) {
       if (text === null) rmSync(choice);
       else write(text.join("\n") + "\n");
+      const home = snapshot();
       const result = exec(["engines"]);
       assert.equal(result.status, 78, why + ": " + result.stderr);
       assert.match(result.stderr, /Repeat setup|Start kaoiro again/, why);
       assert.equal(result.stdout, "", why);
       // Not even the common installation of Codex runs.
       assert.equal(calls(), "", why);
+      // The record, the config and the rest of home stay as they were.
+      assert.equal(snapshot(), home, why);
       write(good);
     }
     // The same stack with a good record fetches, so none of the above was
