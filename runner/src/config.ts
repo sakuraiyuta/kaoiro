@@ -741,7 +741,8 @@ export function buildRegister(
       // The register-time `initialize` probe's catalog (grok-catalog.ts),
       // else the default entry alone.
       models: grokCatalogOverride ?? [{ value: "default", display_name: "Account default" }],
-      launch_permission_axes: { sandbox: true, approval: false },
+      // The trial runs Grok in one fixed setting too (issue #1791).
+      launch_permission_axes: { sandbox: !standalone, approval: false },
     });
   }
   if (capabilities.includes("muse")) {

@@ -2,7 +2,7 @@
 title: Server configuration
 description: The server's .env variables, DETS persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-21
 related: [deployment]
 ---
 
@@ -14,7 +14,7 @@ related: [deployment]
 | `PHX_HOST` | Required | Public hostname. Unset raises at startup (fail-fast, issue #134) |
 | `PORT` | Optional | Defaults to 4000 |
 | `KAOIRO_BIND_IP` | Optional | Effective only in :prod; defaults to all interfaces, which is normally fine (issue #134) |
-| `KAOIRO_STANDALONE` | Optional | Only `true` enables [standalone dashboard entry](../security/authentication-authorization.md#standalone-dashboard-entry) and refuses a Codex launch that names another sandbox or network value than the trial's fixed one ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)), or an Antigravity launch that names another sandbox, approval or network value than the trial's one setting ([standalone trial](../deployment/standalone-trial.md#antigravitys-one-setting)). Leave unset in regular deployments. |
+| `KAOIRO_STANDALONE` | Optional | Only `true` enables [standalone dashboard entry](../security/authentication-authorization.md#standalone-dashboard-entry) and refuses a Codex launch that names another sandbox or network value than the trial's fixed one ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)), or an Antigravity or Grok launch that names another sandbox, approval or network value than the trial's one setting ([Antigravity](../deployment/standalone-trial.md#antigravitys-one-setting), [Grok](../deployment/standalone-trial.md#groks-one-setting)). Leave unset in regular deployments. |
 | `KAOIRO_CLIENT_TOKENS` | Required | `<token>:<role>,...` (role = `admin`/`operator`/`viewer`; `admin` is the only config-only bootstrap path for the first admin, ADR-0050 D2); unset rejects every client |
 | `KAOIRO_WRAPPER_TOKENS` | Optional | `<agent_id>:<token>,...` (reverse order from client). Not needed when runners deploy only through spawn—authenticate with server-minted signed tokens (ADR-0024, revised 2026-08-02). Set only to pre-register fixed wrappers |
 | `KAOIRO_RUNNER_TOKENS` | Required | `<host_id>:<token>,...`; pair the token issued in 1.1 with `KAOIRO_RUNNER_TOKEN` in the runner's `runner.env` |

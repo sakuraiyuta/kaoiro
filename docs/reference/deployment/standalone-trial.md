@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-19
+last_updated: 2026-12-21
 related: [deployment]
 ---
 
@@ -319,6 +319,26 @@ no switchable axis, so the server refuses a permission change with
 `unsupported_permission_switch`; the wrapper itself refuses any other setting
 that reaches it and keeps running this one.
 
+### Grok's one setting
+
+Grok's inner sandbox cannot start in the trial container either, and Grok
+then refuses to start. The trial therefore runs Grok in one setting: the
+sandbox `danger-full-access`, the approval `on-request` and network access
+on, which starts Grok with `GROK_SANDBOX=off`. Grok's permission mode stays
+at its default, `ask`. The runner fills an omitted axis with this setting. It
+refuses any other value, and a record it cannot read, at the same points as
+for [Antigravity](#antigravitys-one-setting), before an agent is started or
+the running one is stopped. There is no separate acceptance to record: the
+runner does not start unless the setup record holds the `grok` line for a
+selected Grok.
+
+The dashboard offers no permission choice for Grok here, and the server
+answers a launch that names another value as it does for Antigravity. The
+wrapper asks for no permission synchronization, so it offers no switchable
+axis, refuses a change that reaches it, and accepts the next instruction
+after a failed turn without a new selection
+([permission switching](../engines/grok-acp.md#permission-switching)).
+
 ### Damaged engine cache
 
 If setup reports a damaged or ambiguous
@@ -389,7 +409,7 @@ refuses every Antigravity launch.
 After that check, `run` sets `KAOIRO_STANDALONE=true` for the runner. It
 selects the trial's fixed form of Codex
 ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17))
-and of Antigravity.
+and of Antigravity and Grok.
 
 The wizard downloads with `acquire`. It runs the same installation as
 `engines`, then fetches and verifies each selected Grok, Muse or Antigravity

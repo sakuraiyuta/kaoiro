@@ -57,12 +57,13 @@ import {
   snapshotAxes,
   TRIAL_DN_CEILING,
   trialDnApplies,
-  trialDnRefusal,
+  trialFixed,
+  trialRefusal,
   withTrialDn,
 } from "./trial_antigravity.js";
 
 /** The launch values in effect once a resume snapshot is applied. The
- *  trial's Antigravity keeps Dn on every axis; its caller has already
+ *  trial's Antigravity and Grok keep Dn on every axis; the caller has already
  *  refused any explicit value other than Dn (trial_antigravity.ts). */
 function effectiveAxes(
   parsed: ParsedSpawn,
@@ -70,7 +71,7 @@ function effectiveAxes(
   engine: EngineKind,
 ): ParsedSpawn {
   const applied = applyResumeSnapshot(parsed, snapshot, engine);
-  return trialDnApplies(engine) ? withTrialDn(applied) : applied;
+  return trialFixed(engine) ? withTrialDn(applied) : applied;
 }
 
 type LaunchRefusal = "error" | "engine_auth_unsupported" | "engine_auth_invalid";
@@ -836,20 +837,20 @@ export class Supervisor {
     }
     const resume = parsed.resumeSessionId;
     const restoring = resume !== undefined || parsed.applyResumeSnapshot === true;
-    if (trialDnApplies(parsed.engine)) {
+    if (trialFixed(parsed.engine)) {
       const sent = isObject(payload) ? payload.resume_snapshot : undefined;
-      const refusal = trialDnRefusal([
+      const refusal = trialRefusal(parsed.engine, [
         parsed, ...(restoring ? [snapshotAxes(sent)] : []),
       ]);
       if (refusal !== null) {
-        process.stderr.write(`runner: antigravity launch refused for ${agentId}: ${refusal}\n`);
+        process.stderr.write(`runner: ${parsed.engine} launch refused for ${agentId}: ${refusal}\n`);
         this.#fail(agentId, "error", requestId);
         return;
       }
     }
     const effectiveParsed = restoring
       ? effectiveAxes(parsed, parsed.resumeSnapshot, parsed.engine)
-      : trialDnApplies(parsed.engine) ? withTrialDn(parsed) : parsed;
+      : trialFixed(parsed.engine) ? withTrialDn(parsed) : parsed;
     if (parsed.engine === "muse" &&
       (parsed.permissionMode !== undefined || parsed.sandbox !== undefined ||
         parsed.approval !== undefined || parsed.networkAccess !== undefined)) {
@@ -1094,14 +1095,13 @@ export class Supervisor {
       }
       nextSnapshot = sanitized;
     }
-    const trialRefusal = trialDnApplies(entry.parsed.engine)
-      ? trialDnRefusal([snapshotAxes(
-        isObject(payload) && payload.resume_snapshot !== undefined
-          ? payload.resume_snapshot : nextSnapshot,
-      )]) : null;
-    if (trialRefusal !== null) {
+    const fixedRefusal = trialRefusal(entry.parsed.engine, [snapshotAxes(
+      isObject(payload) && payload.resume_snapshot !== undefined
+        ? payload.resume_snapshot : nextSnapshot,
+    )]);
+    if (fixedRefusal !== null) {
       process.stderr.write(
-        `runner: switch_session refused for ${agentId}: ${trialRefusal}\n`,
+        `runner: switch_session refused for ${agentId}: ${fixedRefusal}\n`,
       );
       this.#fail(agentId, "error", requestId);
       return;
@@ -1287,11 +1287,11 @@ export class Supervisor {
     }
     const sent = payload.resume_snapshot !== undefined
       ? payload.resume_snapshot : nextSnapshot;
-    const trialRefusal = trialDnApplies(entry.parsed.engine)
-      ? trialDnRefusal([snapshotAxes(sent)]) : null;
-    if (trialRefusal !== null) {
+    const fixedRefusal =
+      trialRefusal(entry.parsed.engine, [snapshotAxes(sent)]);
+    if (fixedRefusal !== null) {
       process.stderr.write(
-        `runner: reset_session refused for ${agentId}: ${trialRefusal}\n`,
+        `runner: reset_session refused for ${agentId}: ${fixedRefusal}\n`,
       );
       delete entry.pendingReset;
       this.#sendResetResult({

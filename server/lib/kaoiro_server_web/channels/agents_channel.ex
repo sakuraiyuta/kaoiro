@@ -3237,14 +3237,20 @@ defmodule KaoiroServerWeb.AgentsChannel do
   defp validate_antigravity_approval(_engine, _payload), do: :ok
 
   # The standalone trial runs Codex with one fixed sandbox and network value
-  # (ADR-0064 D6), and Antigravity with one fixed sandbox, approval and network
-  # value (issue #1753). A launch that names another one, or a malformed one
-  # that the payload builder would drop, is refused BEFORE agent_id
-  # allocation, so no agent is left behind for a restore. `Map.fetch/2` for
-  # the reason given above: only an absent key means "no value was named".
+  # (ADR-0064 D6), and Antigravity (issue #1753) and Grok (issue #1791) with
+  # one fixed sandbox, approval and network value. A launch that names another
+  # one, or a malformed one that the payload builder would drop, is refused
+  # BEFORE agent_id allocation, so no agent is left behind for a restore.
+  # `Map.fetch/2` for the reason given above: only an absent key means "no
+  # value was named".
   @trial_launch %{
     "codex" => [{"sandbox", "danger-full-access"}, {"network_access", true}],
     "antigravity" => [
+      {"sandbox", "danger-full-access"},
+      {"approval", "on-request"},
+      {"network_access", true}
+    ],
+    "grok" => [
       {"sandbox", "danger-full-access"},
       {"approval", "on-request"},
       {"network_access", true}

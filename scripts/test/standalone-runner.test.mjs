@@ -823,6 +823,21 @@ echo "cli trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
     assert.match(calls(), /^cli trust=unset judge=unset$/m);
   });
 
+test("Grok starts only with its answer in the record", linux, t => {
+  const fx = fixture(t);
+  const { run, step, calls } = offer(t, fx);
+  const choice = join(fx.home, "claude-choice");
+  fx.run(["provision"], pair);
+  step("select", "claude-code", "grok");
+  step("manual");
+  assert.equal(read(choice), "manual\ngrok\n");
+  run(["run"], 0, mount);
+  assert.equal(calls().split(launched).length - 1, 1);
+  writeFileSync(choice, "manual\n");
+  assert.match(run(["run"], 78, mount), /do not cover every engine/);
+  assert.equal(calls().split(launched).length - 1, 1);
+});
+
 test("a trust that Muse saved itself changes no start", linux, t => {
   const fx = fixture(t);
   const { run, step } = offer(t, fx);

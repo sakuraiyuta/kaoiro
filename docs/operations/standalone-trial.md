@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-19
+last_updated: 2026-12-21
 related: [deployment]
 ---
 
@@ -437,7 +437,9 @@ changes, we test again.
 
 What a Claude Code agent asks you before it acts depends on its permission
 mode, which you can choose when you launch it. The mode is Claude Code's own
-setting. For Codex, see [Codex](#codex). Inside the trial, no operating-system sandbox limits where an agent
+setting. For Codex, see [Codex](#codex). Grok runs in one fixed setting with
+its inner sandbox off, so the trial offers no permission choice for it when
+you launch it or later. Inside the trial, no operating-system sandbox limits where an agent
 can write: it can write wherever its user can, including the shared folder and
 the files of the other agents. See [Risks](#risks).
 

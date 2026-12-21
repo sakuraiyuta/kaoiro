@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-21
 ---
 
 # Grok Build ACP engine
@@ -225,7 +225,9 @@ give a new process group, sandbox environment or ToolHost token.
 a fixed `on-request` projection. The wait is bounded at 300 s, or at
 `permission_timeout_ms` when that is shorter, and a timeout denies. Grok does
 not ask before a kaoiro MCP call on the measured host configuration, so this
-gate is the only approval. A call outside a turn, or one whose turn or HTTP
+gate is the only approval there. In the standalone trial, Grok 2.0.21 asked
+the operator before every kaoiro tool call that we measured, so a reset asks
+twice. A call outside a turn, or one whose turn or HTTP
 request ended, is cancelled and reserves nothing.
 
 An approved reservation belongs to the turn that made it. When that turn's
@@ -528,6 +530,8 @@ maps to `workspace`; network off is unsupported. Danger-full-access maps to
 `off` with effective network true, regardless of the raw toggle. Restrictive
 profiles report enforcement `os`; `off` omits the observation's enforcement.
 Only `off` is accepted off Linux, where permission switching is unavailable.
+The standalone trial always runs `off`
+([Grok's one setting](../deployment/standalone-trial.md#groks-one-setting)).
 
 Grok's profiles grant temporary directories and Grok state storage writes;
 read-only launch rejects a cwd under `/tmp`, `/var/tmp` or the Grok home,
@@ -568,6 +572,9 @@ inspection at launch succeeds, the agent's permission details show whether the
 hooks are on and where the value comes from.
 
 ## Permission switching
+
+This section describes a regular Linux host. In the standalone trial the
+adapter requests no permission sync, as off Linux, and offers no switch.
 
 After the server accepts permission-sync negotiation, the Linux adapter
 advertises sandbox and network axes bounded by its initial **raw** launch

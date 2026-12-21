@@ -11,6 +11,7 @@ import {
   createDeliveryAcknowledgementRuntime,
   HistoryReplayer,
   InterAgentTool,
+  isStandaloneTrial,
   makeLog,
   makeStateChange,
   mergePendingDisplayNameSync,
@@ -86,6 +87,10 @@ export async function runGrokCli(
   if (recovery.failure) throw recovery.failure;
 
   const platform = dependencies.platform ?? process.platform;
+  // The standalone trial runs Grok in one fixed setting (issue #1791). Without
+  // permission sync the host offers no switch, refuses one that arrives, and
+  // never holds a turn until the operator selects a permission again.
+  const syncsPermission = platform === "linux" && !isStandaloneTrial();
   let permissionSyncSupported = false;
   const pendingPermissions: ({ kind: "sync"; value: PermissionSyncMessage } |
     { kind: "relay"; value: PermissionSelection })[] = [];
@@ -340,7 +345,7 @@ export async function runGrokCli(
       yield: "none" as const,
       stage_reports: false,
     },
-    ...(platform === "linux" ? { permissionSync: {
+    ...(syncsPermission ? { permissionSync: {
       engine: "grok" as const,
       onNegotiated: (supported: boolean) => {
         permissionSyncSupported = supported;
@@ -441,7 +446,7 @@ export async function runGrokCli(
       }),
     ]);
     clearTimeout(timer);
-    if (platform === "linux" && typeof link.waitForPermissionSyncNegotiation === "function")
+    if (syncsPermission && typeof link.waitForPermissionSyncNegotiation === "function")
       permissionSyncSupported = await link.waitForPermissionSyncNegotiation();
     host = (dependencies.createHost ?? ((opts) => new GrokHost(opts)))(
       acknowledgements.withHostOptions({
@@ -462,8 +467,9 @@ export async function runGrokCli(
         toolDescriptors: [
           ...interAgent.descriptors(),
           askUserQuestionDescriptor((questions) => question.decide(questions)),
-          // Grok does not ask before a kaoiro tool call (issue #658, M4), so
-          // this gate is the only approval: every call asks the operator.
+          // On the measured host configuration Grok does not ask before a
+          // kaoiro tool call (issue #658, M4), so this gate is the only
+          // approval there: every call asks the operator.
           operatorApprovalGated(
             requestSessionResetDescriptor({
               reserve: (mode, reason) =>

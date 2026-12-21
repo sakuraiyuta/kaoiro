@@ -6156,21 +6156,22 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                List.duplicate(accepted, length(conflicts))
     end
 
-    # Issue #1753: the trial's Antigravity runs only Dn. A launch that names
+    # Issues #1753 and #1791: the trial's Antigravity and Grok run only Dn. A
+    # launch that names
     # another value is refused before allocation, the same way as Codex above.
-    test "a trial Antigravity launch that names a value other than Dn leaves nothing behind" do
+    test "a trial Antigravity or Grok launch that names a value other than Dn leaves nothing behind" do
       previous = Application.get_env(:kaoiro_server, :standalone)
       on_exit(fn -> Application.put_env(:kaoiro_server, :standalone, previous) end)
 
       host_id = "lab-pc-1e-trial-agy"
-      register_host(host_id, capabilities: ["antigravity"])
+      register_host(host_id, capabilities: ["antigravity", "grok"])
       @endpoint.subscribe("runner:" <> host_id)
       socket = join_as(:operator)
 
-      launch = fn named ->
+      launch_one = fn engine, named ->
         params = %{"host_id" => host_id, "persona" => "ao", "cwd" => "/home/user/proj"}
         names = map_size(AgentDirectory.all())
-        ref = push(socket, "spawn", Map.merge(Map.put(params, "engine", "antigravity"), named))
+        ref = push(socket, "spawn", Map.merge(Map.put(params, "engine", engine), named))
         assert_reply ref, status, reply
 
         sent =
@@ -6183,8 +6184,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         {status, reply[:reason], map_size(AgentDirectory.all()) - names, sent}
       end
 
-      accepted = {:ok, nil, 1, 1}
-      refused = fn key -> {:error, "invalid value: " <> key, 0, 0} end
+      launch = fn named -> Enum.map(["antigravity", "grok"], &launch_one.(&1, named)) end
+      accepted = List.duplicate({:ok, nil, 1, 1}, 2)
+      refused = fn key -> List.duplicate({:error, "invalid value: " <> key, 0, 0}, 2) end
 
       dn = %{
         "sandbox" => "danger-full-access",

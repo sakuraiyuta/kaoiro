@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runGrokCli } from "../src/cli.js";
 import { GrokHost } from "../src/host.js";
 import { phoenixLoopback } from "../../../runner/test/fixtures/phoenix_loopback.js";
@@ -129,3 +129,67 @@ it.each(["darwin", "linux"] as const)("keeps the %s join and raw launch ceiling 
     expect(host!.processId).toBe(pid);
   } finally { host?.close(); await work; await server.close(); }
 }, 10000);
+
+// Issue #1791: the trial runs Grok in one fixed setting on Linux.
+describe("the standalone trial's Grok", () => {
+  const trial = async (next: object | null, check: (server: Awaited<ReturnType<typeof phoenixLoopback>>,
+    host: GrokHost) => Promise<void>) => {
+    vi.stubEnv("KAOIRO_STANDALONE", "true");
+    const server = await phoenixLoopback(() => ({ permission_sync: true }));
+    let host: GrokHost | undefined;
+    const work = runGrokCli({ platform: "linux", cwd: cwd(),
+      parseCliArgs: () => ({ configPath: "fixture" }),
+      loadConfig: () => ({ agent_id: "composition.trial", display_name: "Fixture", server_url: server.url,
+        sandbox: "danger-full-access", approval: "on-request", network_access: true,
+        persona: { id: "default", name: "Default", sprite_set: "default" } }),
+      createHost: options => new GrokHost({ ...options, permissionGateTimeoutMs: 250,
+        executable: fileURLToPath(new URL("./fixtures/grok.mjs", import.meta.url)) }),
+      onHostCreated: value => { host = value; },
+    });
+    void work.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(server.joins).toBe(1));
+      // A sync that nobody asked for.
+      server.push("permission_sync", { version: "0", control: null, next });
+      server.push("persona_prompt", { prompt: "Fixture" });
+      await vi.waitFor(() => expect(host?.state).toBe("waiting_input"), { timeout: 5000 });
+      await check(server, host!);
+    } finally { host?.close(); await work; await server.close(); vi.unstubAllEnvs(); }
+  };
+  const fixed = { permission: { sandbox: "danger-full-access", approval: "on-request" },
+    effective: { sandbox: "danger-full-access", network_access: true },
+    session_capabilities: { supports_permission_switch: false, permission_switch_axes: {} } };
+  const succeeded = (server: Awaited<ReturnType<typeof phoenixLoopback>>) =>
+    server.received.filter(x => x.event === "envelope" && x.payload.type === "result" &&
+      (x.payload.payload as any).is_error === false).length;
+
+  it("asks for no permission sync and refuses a switch, keeping the child and the session", async () => {
+    const next = { revision: 1, requested: { sandbox: "read-only", network_access: false } };
+    await trial(next, async (server, host) => {
+      expect(server.received.find(x => x.event === "phx_join")!.payload).not.toHaveProperty("permission_sync");
+      const before = [host.processId, host.statusExtSnapshot().permission_policy];
+      server.push("set_permission", { version: "0", revision: 2, sandbox: "workspace-write", network_access: true });
+      await vi.waitFor(() => expect(server.received.some(x => x.event === "envelope" && x.payload.type === "log" &&
+        (x.payload.payload as any).text === "grok permission switching failed")).toBe(true));
+      await expect(host.setPermission({ revision: 3,
+        requested: { sandbox: "read-only", network_access: false } })).rejects.toThrow("permissions are fixed");
+      server.push("instruction", { version: "0", text: "observe" });
+      await vi.waitFor(() => expect(succeeded(server)).toBe(1), { timeout: 5000 });
+      expect([host.processId, host.statusExtSnapshot().permission_policy]).toEqual(before);
+      expect(host.statusExtSnapshot()).toMatchObject(fixed);
+    });
+  }, 15_000);
+
+  it.each(["fail-turn", "no-prompt-id"])("runs the next instruction after %s without a new selection", async text => {
+    await trial(null, async (server, host) => {
+      server.push("instruction", { version: "0", text });
+      await vi.waitFor(() => expect(server.received.some(x => x.event === "envelope" &&
+        ["result", "error"].includes(x.payload.type as string))).toBe(true), { timeout: 5000 });
+      const before = succeeded(server);
+      server.push("instruction", { version: "0", text: "observe" });
+      await vi.waitFor(() => expect(succeeded(server)).toBe(before + 1), { timeout: 5000 });
+      expect(host.statusExtSnapshot()).not.toHaveProperty("permission_gate");
+      expect(host.statusExtSnapshot()).toMatchObject(fixed);
+    });
+  }, 15_000);
+});
