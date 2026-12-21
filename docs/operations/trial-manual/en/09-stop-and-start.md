@@ -1,0 +1,86 @@
+---
+status: draft
+last_updated: 2026-12-21
+---
+
+# 9. Stop and start again
+
+[← Previous: 8. Talk to an agent](08-first-conversation.md) ·
+[Contents](README.md) ·
+[Next: 10. Remove the trial →](10-remove.md)
+
+Prepare (1, 2) → Download (3) → Start (4, 5, 6) →
+Use (7, 8) → **Stop and remove (9, 10)**
+
+This page is for everyday use. Read only the parts you need.
+
+## Where you are
+
+![Map of the trial. You work in the terminal. The commands stop and start the trial in the Docker box.](../../../images/trial-manual/map/en-terminal.svg)
+
+You work in the **terminal**. The commands you run there stop and start the
+trial, the dashed box.
+
+## Go to the trial's folder
+
+Run every command in the folder that holds `kaoiro-trial` and `compose.yaml`.
+When you open a new terminal, first go there with this command. Before you press
+Enter, replace `<version>` with the version.
+
+```sh
+cd ~/kaoiro-trial-<version>
+```
+
+## Stop it
+
+```sh
+sh ./kaoiro-trial stop
+```
+
+It is done when you can type the next command and no error is shown. Running
+agents stop. Your sign-ins are kept.
+
+<!-- screenshot-pending: 09-stop -->
+> (A picture goes here: the output after stopping)
+
+## Start it, or open the dashboard again
+
+```sh
+sh ./kaoiro-trial
+```
+
+The dashboard opens without any questions. If you closed the dashboard, the same
+command opens it again.
+
+The trial does not start by itself after you restart the computer. Start Docker,
+then run this command.
+
+## Choose the folder or engines again
+
+```sh
+sh ./kaoiro-trial setup
+```
+
+You get the same questions as on pages [4](04-start.md) to [6](06-sign-in.md).
+Running agents stop. Your sign-ins are kept.
+
+## Change to a new version
+
+1. Download the new version as on [page 3](03-download.md).
+2. Run the start command in the folder of the new version.
+3. When you are asked `Continue? [y/N]`, type `y` and press Enter.
+
+The old version stops by itself. Your sign-ins and conversations are kept. If
+you go back to an older version, it may not be able to open them.
+
+## If something goes wrong
+
+- If you see `No such file`, [go to the trial's folder](#go-to-the-trials-folder)
+  and try again.
+- If you see `Cannot reach Docker.`, start Docker and try again.
+
+---
+
+[← Previous: 8. Talk to an agent](08-first-conversation.md) ·
+[Contents](README.md) ·
+[Next: 10. Remove the trial →](10-remove.md)

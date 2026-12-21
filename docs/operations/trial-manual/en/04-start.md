@@ -1,0 +1,109 @@
+---
+status: draft
+last_updated: 2026-12-21
+---
+
+# 4. Start the trial
+
+[← Previous: 3. Download the trial](03-download.md) ·
+[Contents](README.md) ·
+[Next: 5. Answer the questions →](05-questions.md)
+
+Prepare (1, 2) → Download (3) → **Start (4, 5, 6)** →
+Use (7, 8) → Stop and remove (9, 10)
+
+On this page you start the trial and choose the folder that the agents can see.
+
+## Where you are
+
+![Map of the trial. You work in the terminal. Your answer there decides the shared folder.](../../../images/trial-manual/map/en-folder.svg)
+
+You work in the **terminal**. Your answer there decides the shared folder, the
+dashed box.
+
+## 1. Think about the folder you will share
+
+The trial shares one of your folders with the agents. They can read, change and
+delete the files in it.
+
+We suggest a new, empty folder. If you type nothing at the next question, the
+trial makes an empty folder named `kaoiro-workspace` in your home folder. If you
+want to choose a folder yourself, first read
+[Points to note](cautions.md#the-shared-folder).
+
+## 2. Start it
+
+In the same terminal as on page 3, run this command.
+
+```sh
+sh ./kaoiro-trial
+```
+
+The text is in English or Japanese, depending on your computer's language. To
+choose English yourself, put `KAOIRO_LANG=en` and a space in front of the
+command.
+
+The setup of the trial begins, and questions appear in the terminal one after
+another.
+
+### The numbers on the screen
+
+Each step of the setup starts with a number such as `(1/8)`. These numbers count
+the steps of the setup. They are not the page numbers of this manual.
+
+| Number on the screen | What you do | Page |
+| --- | --- | --- |
+| `(1/8)` | Choose the shared folder | 4 (this page) |
+| `(2/8)` and `(3/8)` | Accept two explanations | [5](05-questions.md) |
+| `(4/8)` and `(5/8)` | Choose the engines and download them | [5](05-questions.md) |
+| `(6/8)` and `(7/8)` | Sign in to the engines you chose | [6](06-sign-in.md) |
+| `(8/8)` | Start kaoiro | [6](06-sign-in.md) |
+
+The number after `/` is the total. If you leave an engine out, the total goes
+down by its steps.
+
+## 3. Choose the shared folder
+
+When you see the question that starts with `(1/8) Shared folder`, press Enter
+without typing anything. The folder in `[ ]`, `kaoiro-workspace`, becomes the
+shared folder.
+
+<!-- screenshot-pending: 04-folder -->
+> (A picture goes here: the question about the shared folder)
+
+To use another folder, make it first and type `~/name-of-the-folder`. `~` means
+your home folder. If the folder is not empty, you are asked
+`Use this folder? [y/N]`. To use it, type `y` and press Enter.
+
+## 4. Wait for the download
+
+Docker downloads what the trial needs. A lot of text goes by. Just wait.
+
+<!-- screenshot-pending: 04-download -->
+> (A picture goes here: the download)
+
+## Check that it worked
+
+You are done when you see the heading `kaoiro trial setup` and a short
+explanation. More questions follow, so leave the terminal as it is and go on to
+the next page.
+
+## To stop on the way
+
+Hold Ctrl and press C to stop at any time. The next start asks the questions
+from the beginning, but keeps the sign-ins you finished.
+
+## If something goes wrong
+
+- If you see `Cannot reach Docker.`, start Docker and try again.
+- If you see `No such file`,
+  [go to the trial's folder](09-stop-and-start.md#go-to-the-trials-folder) and
+  try again.
+- If you see `Server start failed.`, read
+  [If something goes wrong](troubleshooting.md).
+
+---
+
+[← Previous: 3. Download the trial](03-download.md) ·
+[Contents](README.md) ·
+[Next: 5. Answer the questions →](05-questions.md)
