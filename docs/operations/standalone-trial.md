@@ -37,13 +37,21 @@ It explains each step in plain words.
     [device code login](https://learn.chatgpt.com/docs/auth) in your ChatGPT
     security settings. In a workspace, an administrator allows it. Read
     [Codex in the trial](trial-engines/codex.md) before you choose it.
+  - For the others, see [Grok, Muse and Antigravity](#grok-muse-and-antigravity).
 - A user account that can run `docker` without `sudo`. The trial refuses to
   run as root.
 - Port 4000 free on your computer, and internet access.
-- Disk space: allow about 1.2 GB with one engine and 1.6 GB with both. The
-  images are about 210 MB to download and 560 MB unpacked, and Docker can keep
-  both. Claude Code takes 310 to 340 MB and Codex about 420 MB. Your
-  conversations add to this. The image sizes were measured on Linux x64.
+- Disk space for the images and for each engine that you choose. The images
+  are about 210 MB to download and 560 MB unpacked, and Docker can keep both.
+  Your conversations add to this. We measured these sizes on Linux x64:
+
+  | Engine | About | Measured |
+  | --- | --- | --- |
+  | Claude Code | 0.3 GB | Downloaded files only |
+  | Codex | 0.4 GB | Downloaded files only |
+  | Antigravity | 0.5 GB | After one start |
+  | Grok | 1.1 GB | After one start |
+  | Muse | 1.1 GB | After one start |
 
 ## Risks
 
@@ -286,7 +294,7 @@ sh ./kaoiro-trial remove
 
 It lists the containers, volumes, network and images of the trial. Type
 `remove` to delete them, including your saved sign-ins and conversations. It
-does not sign you out of your Claude or ChatGPT account.
+does not sign you out of your accounts at the engines' providers.
 
 These stay behind:
 

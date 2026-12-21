@@ -10,9 +10,6 @@ related: [standalone-trial, grok-acp]
 
 [Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
 
-This version of the trial does not offer Grok yet
-([issue #1752](https://github.com/sakuraiyuta/kaoiro/issues/1752)).
-
 ## Trial settings
 
 - Grok runs with its permission mode `ask`, which is also what it uses when no
