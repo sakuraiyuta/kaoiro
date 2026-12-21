@@ -234,25 +234,30 @@ function Test-M3 {
 }
 
 function Test-Screen {
-  Title 'M3 text on a console'
-  $entry = New-Case 'text kaoiro-trial-windows.cmd' $false
-  foreach ($lang in 'ja', 'en') {
-    $out = "$root\screen-$lang.txt"
-    $errors = "$root\screen-$lang.err"
+  Title 'M3 text on a console that starts with code page 932'
+  $cases = @(@('works', 'ja', '0', $true), @('works', 'en', '0', $true),
+    @('fails', 'ja', '7', $true), @('not extracted', 'ja', '0', $false))
+  $number = 0
+  foreach ($case in $cases) {
+    $number++
+    $entry = New-Case "screen $number" $case[3]
+    $out = "$root\screen-$number.txt"
+    $errors = "$root\screen-$number.err"
     $process = Start-Process 'cmd.exe' -PassThru -ArgumentList (
       "/c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File " +
-      "`"$here\screen.ps1`" -Entry `"$entry`" -Lang $lang -Out `"$out`" " +
-      "2> `"$errors`"`"")
+      "`"$here\screen.ps1`" -Entry `"$entry`" -Lang $($case[1]) " +
+      "-Exit $($case[2]) -Out `"$out`" 2> `"$errors`"`"")
     [void]$process.Handle
-    if (-not $process.WaitForExit(60000)) {
+    if (-not $process.WaitForExit(90000)) {
       $process.Kill(); $process.WaitForExit() }
-    Write-Host "-- $lang, exit=$($process.ExitCode)"
+    Write-Host "-- $($case[0]), $($case[1])"
     [System.IO.File]::ReadAllLines($errors) | ForEach-Object {
       Write-Host "   stderr: $(Get-Plain $_)" }
     if ([System.IO.File]::Exists($out)) {
       [System.IO.File]::ReadAllLines($out) | ForEach-Object {
         Write-Host "   $(Get-Plain $_)" }
     } else { Write-Host '   not measured: no screen was saved' }
+    Show-Record $entry
   }
 }
 

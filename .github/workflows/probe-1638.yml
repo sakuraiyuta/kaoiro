@@ -28,15 +28,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: M5 without a distribution
+        timeout-minutes: 16
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m5
       - name: Install a distribution and Docker Engine
         id: setup
         timeout-minutes: 20
         run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P setup
-      - name: Text of the entry on a console
+      - name: M3 entry, paths, environment, text and console
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 5
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P screen
-      - name: Japanese folders under the locale of the launcher
+        timeout-minutes: 12
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m3
+      - name: The window that the entry keeps open
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 5
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P locale
+        timeout-minutes: 8
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P window

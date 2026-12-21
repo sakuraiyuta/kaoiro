@@ -1,5 +1,20 @@
 #!/bin/sh
 # Stands in for the trial launcher and records what the entry passed.
+if [ "${1-}" = window ]; then
+  tty=no
+  [ ! -t 0 ] || tty=yes
+  echo "window: instance=$(cut -d' ' -f22 /proc/1/stat) tty=$tty" >> record.txt
+  case ${KAOIRO_LANG-} in
+    ja*) printf '%s\n' 'お試し版を使う間は、この窓を開いたままにしてください。' \
+      '閉じると、お試し版が止まることがあります。' \
+      '使い終わったら、Enter を押してください。' ;;
+    *) printf '%s\n' 'Keep this window open while you use the trial.' \
+      'The trial may stop when you close it.' \
+      'When you are done, press Enter.' ;;
+  esac >&2
+  IFS= read -r _ || :
+  exit 0
+fi
 {
   printf 'cwd=%s\n' "$(printf '%s' "$(pwd)" | od -An -v -tx1 | tr -d ' \n')"
   printf 'argc=%s\n' "$#"
