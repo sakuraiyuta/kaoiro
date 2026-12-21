@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-02
+last_updated: 2026-12-21
 ---
 
 # Muse ACP engine
@@ -125,6 +125,40 @@ as unsupported. The server returns `unsupported_permission_switch` for
 capabilities, before it relays or saves a choice.
 [Mode-switch admission](../protocol/permission-state.md#claude-mode-switching).
 
+## Permission request content
+
+Muse's `session/request_permission` names the call by
+`toolCall.toolCallId` alone (all 19 recorded requests of Muse Code
+1.5.0-R11039.1). The title and `rawInput` arrive earlier, in the
+`tool_call` update with the same id. The wrapper keeps the live calls of the
+active turn and fills the operator's permission request from the record with
+that id: `tool_name` is the title and `input` is `rawInput` with
+`tool_call_id`. The shown content is what Muse stated when the request was
+received; it is not a guarantee of what will run. An engine hook that rewrites
+the arguments can make the shown content differ from the arguments actually
+sent ([issue #1793](https://github.com/sakuraiyuta/kaoiro/issues/1793):
+Muse Code 1.5.0-R11039.1, one observation).
+
+It is display only. The answer is still chosen from the operator's decision
+(`allow_once` or `reject_once`), and the checks that cancel a request
+(closing, no active turn, another session) are unchanged.
+
+A request that states its own title or `rawInput` is shown as it states them,
+never mixed with the records. Records live for one turn: each turn starts
+with none, and nothing is recorded outside the active turn.
+A request whose call cannot be shown is still relayed, with the name
+`muse tool (operation not shown: <reason>)` and only `tool_call_id` as input:
+
+| Reason | When |
+|---|---|
+| `no live call` | no `tool_call` for the id in this turn, only an update for it, a request that arrived before its `tool_call`, or a call that has ended (`completed` or `failed`, including one announced as ended) |
+| `conflicting records` | the id was announced again with other content, or announced again after it ended; the mark stays for the turn |
+| `input not reported` | the title is not a string or `rawInput` is missing or not an object; or an update sent `null` for the title or `rawInput`, which is not read as keeping or clearing the value, so the call stays hidden for the turn |
+| `too large` | the title, or the input as the operator will receive it (with `tool_call_id`), is over the broker's 16 KiB limit; each is judged on its own and the call stays hidden |
+
+An update that omits the title or `rawInput` keeps the recorded value, and one
+that states a value replaces it while the call is live.
+
 ## Tools
 
 The kaoiro tools are served by the wrapper's ToolHost as an HTTP MCP server
@@ -216,7 +250,8 @@ The adapter supports text turns, conversation continuity while the wrapper
 is resident, cancellation (`session/cancel`), operator permission requests
 (ACP `session/request_permission`, answered by the common PermissionBroker
 with the `allow_once` / `reject_once` option; a pending request publishes
-`waiting_permission` and pauses the turn watchdog until it is answered),
+`waiting_permission` and pauses the turn watchdog until it is answered; see
+[Permission request content](#permission-request-content) for what it shows),
 user questions through the kaoiro `ask_user_question` tool, normal peer
 messages, and context usage from ACP `usage_update` (`ext.context`). See
 [Launch model and effort](#launch-model-and-effort) for launch selection.
