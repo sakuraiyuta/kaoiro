@@ -13,8 +13,9 @@ The standalone trial runs kaoiro in Docker with one folder that you share
 with the agents. This version supports Claude Code and Codex. Other engines
 are listed as not supported.
 
-If you are new to computers, start with the [trial manual](trial-manual.md)
-([日本語](trial-manual.ja.md)). It explains each step in plain words.
+If you are new to computers, start with the
+[trial manual](trial-manual/en/README.md) ([日本語](trial-manual/ja/README.md)).
+It explains each step in plain words.
 
 ## What you need
 
@@ -221,8 +222,8 @@ another encoding; run with `KAOIRO_LANG=en`. Your answers are the same in
 both languages: `y`, `n` or Enter, and `remove`.
 Output from Docker, from the engines' own sign-in programs and lines that
 start with `standalone-runner:` stay in English. This guide is in English
-only; the [trial manual](trial-manual.ja.md) is also in Japanese. The dashboard
-follows your browser's language.
+only; the [trial manual](trial-manual/ja/README.md) is also in Japanese. The
+dashboard follows your browser's language.
 
 ## First exchange between two agents
 
