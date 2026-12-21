@@ -1,11 +1,12 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { ServerLink, ServerLinkOptions } from "@kaoiro/wrapper-core";
 import {
+  CLOSE_CONVERSATION_TOOL_FQN,
   REQUEST_SESSION_RESET_TOOL_FQN,
   type Envelope,
   type WrapperConfig,
@@ -46,6 +47,8 @@ interface Setup {
   config?: Partial<WrapperConfig>;
   replies?: ({ requestId: string } | Error)[];
   dependencies?: Pick<GrokCliDependencies, "resetApprovalTimeoutMs">;
+  build?: { line: string; running: string };
+  link?: Partial<ServerLink>;
 }
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,6 +58,8 @@ const refusedNotice = "[kaoiro] The session reset you requested (mode: new) was 
 async function withCli(setup: Setup, exercise: (context: Context) => Promise<void>) {
   const cwd = mkdtempSync(join(tmpdir(), "kaoiro-sakura658-reset-"));
   const eventsFile = join(cwd, "events.jsonl");
+  const buildFile = join(cwd, "build.json");
+  if (setup.build) writeFileSync(buildFile, JSON.stringify(setup.build));
   const log: Entry[] = [];
   const replies = [...(setup.replies ?? [{ requestId: "reset-1" }])];
   let linkOptions!: ServerLinkOptions;
@@ -67,7 +72,8 @@ async function withCli(setup: Setup, exercise: (context: Context) => Promise<voi
       loadWrapperBuildInfo: () => buildInfo,
       ...setup.dependencies,
       createHost: (options) => new GrokHost({ ...options, executable,
-        env: { ...(options.env ?? process.env), KAOIRO_TEST_GROK_EVENTS: eventsFile } }),
+        env: { ...(options.env ?? process.env), KAOIRO_TEST_GROK_EVENTS: eventsFile,
+          ...(setup.build ? { KAOIRO_TEST_GROK_BUILD_FILE: buildFile } : {}) } }),
       createServerLink: (_url, _id, options) => {
         linkOptions = options;
         queueMicrotask(() => options.onPersonaPrompt?.("fixture rules"));
@@ -98,6 +104,7 @@ async function withCli(setup: Setup, exercise: (context: Context) => Promise<voi
           setStatusLine: async () => ({ kind: "ok" }),
           readStatusLine: async () => ({ kind: "error", reason: "not_found" }),
           close: () => {},
+          ...setup.link,
         } as unknown as ServerLink;
       },
       cwd,
@@ -282,4 +289,39 @@ describe("grok request_session_reset (issue #658)", () => {
           .toContain("The server refused it: agent_busy");
       });
   }, 15_000);
+});
+
+describe("tools with a dialog of their own, when Grok asks first (issue #1793)", () => {
+  const build = { line: "grok 2.0.21 (87734434fd21, public 1.0.112) [unified]", running: "2.0.21" };
+  const close = vi.fn(async (id: string) => ({ status: "closed", conversation_id: id }));
+  const tools = [
+    { name: "request_session_reset", fqn: REQUEST_SESSION_RESET_TOOL_FQN, args: { mode: "new" } },
+    { name: "close_conversation", fqn: CLOSE_CONVERSATION_TOOL_FQN,
+      args: { conversation_id: "0b0f3c1e-6f0b-4c1c-9a53-0f6a3c1d2e4f" } },
+  ];
+  it.each(tools.flatMap((tool) => (["deny", "allow"] as const).map((answer) => ({ ...tool, answer }))))(
+    "$name still asks the operator once, and $answer decides it", async ({ name, fqn, args, answer }) => {
+      close.mockClear();
+      await withCli({ answer, build, link: { requestConversationClose: close,
+        conversationToolsUnavailable: () => undefined } as unknown as Partial<ServerLink> },
+        async ({ host, permissionRequests, resets, events, results }) => {
+          await host.send("ask:" + JSON.stringify({
+            options: [{ optionId: "allow-once", name: "Allow", kind: "allow_once" },
+              { optionId: "reject-once", name: "Reject", kind: "reject_once" }],
+            toolCall: { title: "ask", _meta: { "x.ai/requestingSessionId": "fixture-session" },
+              rawInput: { variant: "MCPTool", tool_name: `kaoiro__${name}`, tool_input: args } },
+            call: { name, arguments: args },
+          }));
+          expect(events().find((e) => e.event === "own-ask-response")?.answer)
+            .toEqual({ outcome: "selected", optionId: "allow-once" });
+          expect(permissionRequests().map((e) => e.payload.tool_name)).toEqual([fqn]);
+          const effects = () => resets().length + close.mock.calls.length;
+          if (answer === "allow") await vi.waitFor(() => expect(effects()).toBe(1));
+          else {
+            expect(results().at(-1)).toContain("not approved by the operator");
+            await settle();
+            expect(effects()).toBe(0);
+          }
+        });
+    });
 });

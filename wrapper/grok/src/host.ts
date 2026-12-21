@@ -56,6 +56,7 @@ import {
   updatePromptId,
 } from "./grok/events.js";
 import { PromptOwnership } from "./grok/ownership.js";
+import { isMeasuredBuild, ownToolAllowOnce } from "./grok/own_tools.js";
 import { SubagentObserver } from "./grok/subagent_observer.js";
 import {
   grokExtension,
@@ -175,6 +176,9 @@ interface Generation {
   toolHost: ToolHost;
   profile: SandboxProfile;
   policy: PermissionPolicyExt;
+  /** Grok's names for the tools of `toolHost`; empty unless this process is
+   *  a build whose requests for them can be recognized. */
+  ownTools: ReadonlySet<string>;
   failure?: Error;
   failed: Promise<never>;
   fail: (error: Error) => void;
@@ -656,7 +660,7 @@ export class GrokHost implements EngineAdapter {
         (params) => { if (generation?.role === "current") this.#taskBackgrounded(params); },
       ));
       generation = { role: "loading", process: childProcess, session: new AcpSession(connection), toolHost,
-        profile, policy, failed, fail, held: [], heldDropped: 0, models: [],
+        profile, policy, ownTools: new Set(), failed, fail, held: [], heldDropped: 0, models: [],
         subagents: new SubagentObserver(),
         rateLimitsReader: new GrokRateLimitReader({
           request: (cancellationSignal) => connection.agent.request(
@@ -674,6 +678,8 @@ export class GrokHost implements EngineAdapter {
       if (initialized.agentCapabilities?.mcpCapabilities?.http !== true)
         throw new GrokLaunchError("grok does not support HTTP MCP servers");
       generation.models = parseModelState(initialized._meta);
+      if (isMeasuredBuild(policy.grok_version, initialized._meta?.agentVersion))
+        generation.ownTools = new Set((this.#options.toolDescriptors ?? []).map((d) => `kaoiro__${d.name}`));
       await at("load");
       const resumeId = this.#options.resumeSessionId;
       if (this.#sessionId) {
@@ -1337,6 +1343,12 @@ export class GrokHost implements EngineAdapter {
       return { outcome: { outcome: "cancelled" } };
     }
     const alive = AbortSignal.any([signal, this.#signal!.signal]);
+    // Grok asks before every kaoiro tool call. Tools with a dialog of their own
+    // (operatorApprovalGated) still show it when the call arrives.
+    if (this.#current && !alive.aborted && !this.#interruptRequested) {
+      const optionId = ownToolAllowOnce(request, this.#sessionId, this.#current.ownTools);
+      if (optionId !== undefined) return { outcome: { outcome: "selected", optionId } };
+    }
     const raw = request.toolCall.rawInput;
     const input =
       typeof raw === "object" && raw !== null && !Array.isArray(raw)

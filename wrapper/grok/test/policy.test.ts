@@ -148,6 +148,10 @@ describe("supported permission pairs", () => {
     expect(sandboxProfile({ sandbox: "read-only", network_access: true }, "/usr", {}, "linux")).toBe("read-only");
     expect(() => sandboxProfile({ sandbox: "workspace-write", network_access: false }, cwd, {}, "linux")).toThrow("unsupported");
   });
+  it.each(["never", "untrusted", "on-failure"] as const)("refuses the approval %s", (approval) => {
+    expect(() => sandboxProfile({ sandbox: "danger-full-access", approval }, cwd, {}, "linux"))
+      .toThrow("grok approval is fixed at on-request");
+  });
   it("rejects always-writable directories including symlink aliases", () => {
     const scratch = mkdtempSync(join(tmpdir(), "kaoiro-grok-policy-"));
     try {

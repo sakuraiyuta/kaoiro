@@ -226,9 +226,10 @@ a fixed `on-request` projection. The wait is bounded at 300 s, or at
 `permission_timeout_ms` when that is shorter, and a timeout denies. Grok does
 not ask before a kaoiro MCP call on the measured host configuration, so this
 gate is the only approval there. In the standalone trial, Grok 2.0.21 asked
-the operator before every kaoiro tool call that we measured, so a reset asks
-twice. A call outside a turn, or one whose turn or HTTP
-request ended, is cancelled and reserves nothing.
+before every kaoiro tool call that we measured. The wrapper answers
+[those requests](#requests-for-kaoiros-own-tools), so a reset asks the operator
+once, or twice when it does not recognize the request. A call outside a turn,
+or one whose turn or HTTP request ended, is cancelled and reserves nothing.
 
 An approved reservation belongs to the turn that made it. When that turn's
 prompt returns with a stop reason other than `cancelled`, the wrapper sends
@@ -243,7 +244,8 @@ Limits, measured on Grok Build 1.0.52
 
 - A Grok configuration whose hooks ask before MCP calls adds Grok's own
   permission requests before the wrapper's dialog (two per call with a
-  `PreToolUse` ask hook).
+  `PreToolUse` ask hook). This version is not one whose requests the wrapper
+  answers.
 - Grok waited for a blocked kaoiro MCP call for the full 600 s in one
   measured run, longer than the 300 s bound. Its own timeout and whether it
   closes the HTTP request when that timeout fires are not measured, so the
@@ -570,6 +572,35 @@ To turn the imported hooks off:
 This also turns off guards that you implemented as such hooks. When the
 inspection at launch succeeds, the agent's permission details show whether the
 hooks are on and where the value comes from.
+
+### Requests for kaoiro's own tools
+
+The wrapper answers Grok's permission request for a kaoiro tool itself, with
+the option of kind `allow_once`, when all of these hold
+([ADR-0087](../../adr/0087-grok-own-tool-requests.md)):
+
+- The `--version` line is exactly
+  `grok 2.0.21 (87734434fd21, public 1.0.112) [unified]`, and the running
+  process reported `agentVersion` `2.0.21` in `initialize`.
+- Grok listed the wrapper's tools for this session, and the request belongs to
+  the operator's turn in flight, which was not interrupted.
+- `_meta["x.ai/requestingSessionId"]` is this session's id. A subagent's
+  request carries another id.
+- `rawInput` has exactly the keys `variant`, `tool_name` and `tool_input`, with
+  `MCPTool`, `kaoiro__` plus the exact name of a tool the wrapper registered,
+  and an object.
+
+Any other request in the operator's turn goes to the operator, and
+[one outside it](#turns-grok-starts-on-its-own) is still refused.
+`request_session_reset` and `close_conversation` show their own dialog after
+this answer. A message to another agent is therefore sent without a
+confirmation, and the dashboard shows it afterwards. kaoiro keeps no record of
+these answers.
+
+The request does not name the server, so recognizing the tool rests on
+measurements and Grok's bundled guide for this build
+([limits](../../adr/0087-grok-own-tool-requests.md#evidence-for-2021)). With
+any other build the operator is asked as before.
 
 ## Permission switching
 

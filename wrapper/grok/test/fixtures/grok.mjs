@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 import { writeFileSync, appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+// KAOIRO_TEST_GROK_BUILD_FILE: the version line and the version of `initialize`,
+// read at each launch so that a test can change them between two launches.
+const build = process.env.KAOIRO_TEST_GROK_BUILD_FILE
+  ? JSON.parse(readFileSync(process.env.KAOIRO_TEST_GROK_BUILD_FILE, "utf8"))
+  : { line: "grok fixture 1.0.52" };
 if (process.argv.includes("--version")) {
-  console.log("grok fixture 1.0.52");
+  if (build.line === null) process.exit(2);
+  console.log(build.line);
   process.exit(0);
 }
 if (process.argv.includes("inspect")) {
@@ -320,7 +326,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
                 ...(process.env.KAOIRO_TEST_GROK_NO_RESUME === "1" ? {}
                   : { sessionCapabilities: { list: {}, resume: {}, close: {} } }) },
           authMethods: [],
-          ...(noConfig ? {} : { _meta: { modelState: modelState() } }),
+          _meta: { ...(noConfig ? {} : { modelState: modelState() }),
+            ...(build.running === undefined ? {} : { agentVersion: build.running }) },
         });
         break;
       case "session/resume":
@@ -897,6 +904,27 @@ createInterface({ input: process.stdin }).on("line", (line) => {
             status: "completed",
           });
           finish(msg.id, JSON.stringify(result));
+          break;
+        }
+        // ask:<json> sends one permission request, with the given toolCall,
+        // options and sessionId, then makes the MCP call if it was allowed.
+        // `announce: false` skips the tool_call that makes it the turn's own,
+        // and `late: true` asks after the turn has ended.
+        if (text.startsWith("ask:")) {
+          const ask = JSON.parse(text.slice(4));
+          const toolCallId = `ask-${promptIds.get(msg.id)}`;
+          await connecting;
+          if (ask.announce !== false)
+            update({ sessionUpdate: "tool_call", toolCallId, title: "ask", status: "pending", kind: "other" });
+          if (ask.late) finish(msg.id, "");
+          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: "own-ask", method: "session/request_permission",
+            params: { sessionId: ask.sessionId ?? sid, toolCall: { toolCallId, ...ask.toolCall },
+              options: ask.options } }) + "\n");
+          const { outcome } = (await awaitResponse("own-ask")).result;
+          record("own-ask-response", { answer: outcome });
+          const allowed = String(outcome.optionId ?? "").startsWith("allow");
+          const result = allowed ? await client.callTool(ask.call) : undefined;
+          if (!ask.late) finish(msg.id, JSON.stringify({ outcome, result }));
           break;
         }
         // reset:<mode>:<end> calls request_session_reset, then ends the turn

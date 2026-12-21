@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-21
 ---
 
 # Inter-agent tool authorization
@@ -88,7 +88,9 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   seconds, or at `permission_timeout_ms` when that is shorter, and a timeout
   denies). The same wrapper gates `close_conversation` as described below.
   Grok has no `request_peer_session_reset` tool. The ordinary messaging and
-  directory tools run without a wrapper broker gate on Grok.
+  directory tools run without a wrapper broker gate on Grok. When Grok itself
+  asks before a kaoiro tool, the wrapper allows it once on a measured build
+  ([conditions](../engines/grok-acp.md#requests-for-kaoiros-own-tools)).
   See [Grok ACP host](../engines/grok-acp.md).
 
 ### Conversation tools

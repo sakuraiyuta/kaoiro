@@ -325,7 +325,9 @@ Grok's inner sandbox cannot start in the trial container either, and Grok
 then refuses to start. The trial therefore runs Grok in one setting: the
 sandbox `danger-full-access`, the approval `on-request` and network access
 on, which starts Grok with `GROK_SANDBOX=off`. Grok's permission mode stays
-at its default, `ask`. The runner fills an omitted axis with this setting. It
+at its default, `ask`; the wrapper answers its
+[requests for kaoiro's own tools](../engines/grok-acp.md#requests-for-kaoiros-own-tools).
+The runner fills an omitted axis with this setting. It
 refuses any other value, and a record it cannot read, at the same points as
 for [Antigravity](#antigravitys-one-setting), before an agent is started or
 the running one is stopped. There is no separate acceptance to record: the

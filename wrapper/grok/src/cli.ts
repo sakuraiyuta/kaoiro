@@ -467,9 +467,9 @@ export async function runGrokCli(
         toolDescriptors: [
           ...interAgent.descriptors(),
           askUserQuestionDescriptor((questions) => question.decide(questions)),
-          // On the measured host configuration Grok does not ask before a
-          // kaoiro tool call (issue #658, M4), so this gate is the only
-          // approval there: every call asks the operator.
+          // Grok may not ask before a kaoiro tool call (issue #658, M4), and
+          // the host can answer when it does (issue #1793), so this gate is
+          // the operator's approval: every call asks.
           operatorApprovalGated(
             requestSessionResetDescriptor({
               reserve: (mode, reason) =>
