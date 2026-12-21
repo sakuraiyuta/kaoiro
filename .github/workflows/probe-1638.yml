@@ -28,6 +28,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: The files for the Docker Desktop test
-        timeout-minutes: 45
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m6
+      - name: The download commands
+        timeout-minutes: 12
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P commands
+      - name: Install a distribution and Docker Engine
+        id: setup
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P setup
+      - name: The launcher and the entry that are to land
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 30
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P final

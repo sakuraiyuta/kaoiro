@@ -661,6 +661,24 @@ function Show-Link {
   }
   [System.IO.File]::Delete($log)
 }
+# How the entry ends with the real launcher. "open" keeps the input open, so a
+# wait would last until the limit.
+function Test-Endings {
+  $entry = "$trial\kaoiro-trial-windows.cmd"
+  $quiet = @{ KAOIRO_LANG = 'ja' }
+  Title 'The entry without input'
+  Show 'start, closed input' (Start-Raw 'cmd.exe' "/c `"`"$entry`"`"" `
+      'closed' 200 $quiet)
+  Show-Link
+  Title 'The entry with an argument never waits'
+  foreach ($argument in 'stop', 'setup', 'nonsense') {
+    Show "$argument, open input" (Start-Raw 'cmd.exe' `
+        "/c `"`"$entry`" $argument`"" 'open' 90 $quiet)
+  }
+  Title 'The entry alone in a folder'
+  $alone = New-Case 'alone' $false 'final\kaoiro-trial-windows.cmd'
+  Show 'closed input' (Start-Raw 'cmd.exe' "/c `"`"$alone`"`"" 'closed' 60)
+}
 function Test-Final {
   $script:trial = "$env:USERPROFILE\kaoiro-trial"
   $script:driver = '/mnt/' + $here.Substring(0, 1).ToLower() +
@@ -706,6 +724,7 @@ function Test-Final {
   Title 'The entry on a console with code page 932, a start that works'
   Show-Screen "$trial\kaoiro-trial-windows.cmd" 'ja' 150 $true
   Show-Link
+  Test-Endings
   Title 'The entry when Docker is stopped'
   Show 'stop Docker' (Start-Raw $wsl (
       "-u root --cd `"$here\.`" -e sh ./final/inside.sh docker-off"))
@@ -741,6 +760,9 @@ function Show-Screen([string]$entry, [string]$lang, [int]$wait, [bool]$stop) {
 }
 # The commands of the guide, on Windows PowerShell 5.1.
 function Test-Commands {
+  Title 'The entry without a distribution'
+  $entry = New-Case 'none' $true 'final\kaoiro-trial-windows.cmd'
+  Show 'closed input' (Start-Raw 'cmd.exe' "/c `"`"$entry`"`"" 'closed' 120)
   Title 'The download commands, every case'
   $env:PYTHONIOENCODING = 'utf-8'
   & python -I "$here\final\get-test.py" "$here\final\get.ps1"

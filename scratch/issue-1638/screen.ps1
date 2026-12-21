@@ -47,7 +47,12 @@ $run = Start-Process 'cmd.exe' -NoNewWindow -PassThru -ArgumentList (
 [void]$run.Handle
 $early = $run.WaitForExit($Wait * 1000)
 $stopped = 'not tried'
+$health = 'not tried'
 if ($Stop) {
+  try {
+    $health = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 `
+        http://127.0.0.1:4000/api/health).StatusCode
+  } catch { $health = $_.Exception.GetType().Name }
   # What another terminal would do while the window waits.
   $folder = Split-Path -Parent $Entry
   # Redirect in cmd.exe: PowerShell 5.1 turns redirected errors into failures.
@@ -73,7 +78,10 @@ for ($y = 0; $y -lt $cells.GetLength(0); $y++) {
   $lines += $line.ToString().TrimEnd()
 }
 $lines += "ended before Enter: $early"
-if ($Stop) { $lines += "stop from another session: $stopped" }
+if ($Stop) {
+  $lines += "health after $Wait s, before the stop: $health"
+  $lines += "stop from another session: $stopped"
+}
 if (-not $early) {
   $lines += "Enter sent: $([Keyboard]::Type("`r"))"
   $lines += "ended after Enter: $($run.WaitForExit(15000))"

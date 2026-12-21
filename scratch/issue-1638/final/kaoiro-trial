@@ -501,8 +501,9 @@ protected_path() (
 # folder that it cannot name counts as one from Windows.
 from_windows() {
   [ -n "$wsl" ] || return 1
+  answer=$(wslpath -w "$1" 2>/dev/null) || return 0
   # shellcheck disable=SC1003
-  case $(wslpath -w "$1" 2>/dev/null) in
+  case $answer in
     '\\wsl.localhost\'*|'\\wsl$\'*) return 1 ;;
   esac
 }
