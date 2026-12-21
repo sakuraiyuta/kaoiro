@@ -344,6 +344,49 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           finish(msg.id, JSON.stringify(result));
           break;
         }
+        // Reply-wait scenarios (issue 1835): the model calls send_to_agent. The
+        // command is the whole prompt, or the body of a peer message.
+        const command = text.split("\n").map((l) => l.replace(/^.*query: /, ""))
+          .find((l) => l.startsWith("send-wait:") || l.startsWith("two-sends:"));
+        if (command?.startsWith("send-wait:")) {
+          // send-wait:<wait 0|1>:<timeout_ms>:<mcp budget ms>:<hold ms>:<delay ms>:<conversation id>
+          await connecting;
+          const [, wait, timeoutMs, mcpMs, holdMs, delayMs, cid] = command.split(":");
+          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          if (Number(delayMs) > 0) await sleep(Number(delayMs));
+          const log = (entry) => appendFileSync(process.env.KAOIRO_TEST_SEND_LOG,
+            JSON.stringify({ ...entry, abs: Date.now() }) + "\n");
+          const began = Date.now();
+          let out;
+          try {
+            const result = await mcpClient.callTool({ name: "send_to_agent",
+              arguments: { to: "peer.agent", kind: "query", body: "ask",
+                ...(cid ? { conversation_id: cid } : {}),
+                ...(wait === "1" ? { wait_for_response: true, timeout_ms: Number(timeoutMs) } : {}) } },
+            undefined, { timeout: Number(mcpMs) });
+            out = result.content?.[0]?.text ?? JSON.stringify(result);
+          } catch (error) { out = "MCP-ERROR " + String(error?.message ?? error); }
+          log({ at: "tool-returned", elapsed: Date.now() - began, text: out });
+          if (Number(holdMs) > 0) await sleep(Number(holdMs));
+          log({ at: "turn-end" });
+          return finish(msg.id, "done");
+        }
+        if (command?.startsWith("two-sends:")) {
+          // A closing send and a waiting send on another conversation, together.
+          await connecting;
+          const call = (label, args) => mcpClient.callTool({ name: "send_to_agent",
+            arguments: { to: "peer.agent", body: "x", ...args } }, undefined, { timeout: 20000 })
+            .then((r) => r.content?.[0]?.text ?? "", (e) => "MCP-ERROR " + String(e?.message ?? e))
+            .then((out) => appendFileSync(process.env.KAOIRO_TEST_SEND_LOG,
+              JSON.stringify({ at: "tool-returned", label, text: out, abs: Date.now() }) + "\n"));
+          await Promise.all([
+            call("a", { kind: "done", conversation_id: "cid-a" }),
+            call("b", { kind: "query", conversation_id: "cid-b", wait_for_response: true, timeout_ms: 8000 }),
+          ]);
+          appendFileSync(process.env.KAOIRO_TEST_SEND_LOG,
+            JSON.stringify({ at: "turn-end", abs: Date.now() }) + "\n");
+          return finish(msg.id, "done");
+        }
         if (lastLine.startsWith("reset:")) {
           await connecting;
           const [, mode, ending] = lastLine.split(":");
