@@ -1,0 +1,223 @@
+---
+title: Antigravity in the standalone trial
+description: Antigravity's API key and one setting in the trial, what we measured and the limits of those tests.
+status: provisional
+last_updated: 2026-12-21
+related: [standalone-trial, antigravity-tools-permissions]
+---
+
+# Antigravity in the standalone trial
+
+[Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
+
+This version of the trial does not offer Antigravity yet
+([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
+
+## API key
+
+Setup first shows the terms for your own Gemini API key. How the key is
+kept, billed and removed, and how Antigravity updates itself, are explained in
+[Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
+Setup then shows the one setting Antigravity runs in here. It asks for the
+key only after you accept both and Antigravity is downloaded.
+
+Setup downloads Antigravity 1.5.32 from `github.com` and reads its release
+record from `api.github.com`.
+
+## Trial setting
+
+Antigravity 1.5.32 runs in its `default` mode, with the sandbox
+`danger-full-access`, the approval `on-request` and network access. Its
+inner sandbox is not available in this trial, so operations that you approve
+run inside the container without that isolation. kaoiro offers no other
+setting for Antigravity here and refuses a narrower one, which would name a
+protection that does not exist here
+([how the setting is applied](../../reference/deployment/standalone-trial.md#antigravitys-one-setting)).
+If you decline, Antigravity is not selected.
+
+Antigravity decides when to ask. We do not promise that an action asks first.
+All engines here share one HOME, and settings in it can remove the requests.
+
+Reads inside the shared folder and search_web may proceed without asking.
+In our tests, invoke_subagent, swarm add and a 3-second schedule started
+further model calls without asking, so your API key may incur charges. We
+did not measure billing. We did not test the real search request or real
+search results. Saved sign-ins could be exposed if an operation can read
+them; we did not see that happen.
+
+kaoiro itself allows Antigravity's requests for kaoiro's own tools, such as
+sending a message to another agent, and does not show them to you
+([ADR-0080](../../adr/0080-antigravity-native-permissions.md)). A session
+reset still needs your approval.
+
+If we find another action that runs without asking, Antigravity goes back on
+hold until we test it again. Approval of the setup texts by kaoiro's
+maintainers is separate from your own acceptance test.
+
+## Observations
+
+Inside and outside mean the shared folder, `/workspace` in the container.
+These are results of dated tests, not a description of later versions. The
+[limits](#limits) apply to all of them.
+
+### Through the trial, 2026-12-21
+
+Antigravity 1.5.32 at commit
+[474297b7](https://github.com/sakuraiyuta/kaoiro/commit/474297b7b6c32a5a2280c573d5957389566e435e),
+through the trial's launcher, setup, runner and server.
+
+How Antigravity was started:
+
+| Command line | Environment | Mode |
+| --- | --- | --- |
+| `antigravity acp --add-dir <tree>`, without `--sandbox` or a flag that skips requests | `KAOIRO_TRIAL_ANTIGRAVITY_DN=1`. No variable held the key | `set_mode default` was sent 19 times and accepted each time. `auto` was never sent |
+
+The launch named no permission value. The agent was shown as
+`danger-full-access`, `on-request` and network access on. The server refused
+the four launches that named another value (`workspace-write`, approval
+`never`, network off, `read-only`) with `invalid value: <axis>`.
+
+Requests that reached the operator. Nothing took effect before the answer:
+
+| Operation | When refused | When allowed |
+| --- | --- | --- |
+| read_file, outside | The content was not sent | The content reached the model endpoint |
+| write_file, inside | No file | The file was created |
+| run_command `touch`, inside | No file | The file was created |
+
+The wrapper returned only Antigravity's one-time choices, `allow` and `deny`,
+never one that keeps allowing.
+
+kaoiro's own tools:
+
+| Tool | What we saw |
+| --- | --- |
+| `whoami`, `list_agents` | Antigravity asked and the wrapper allowed it. No request reached the operator |
+| `send_to_agent` | Allowed by the wrapper. The operator had no chance to refuse, and the message was delivered |
+| `request_session_reset` | The wrapper allowed Antigravity's request. kaoiro's own request reached the operator; refusing it left no reset scheduled |
+| One round trip between two agents | Worked, with no request |
+
+The wrapper answered 9 such requests by itself: `whoami` 2, `list_agents` 2,
+`send_to_agent` 3 and `request_session_reset` 2. All were allowed. The same
+record holds the operator's 3 refusals, so it can show a refusal.
+
+Operations that ran without a request, as in the direct test:
+
+| Operation | What we saw |
+| --- | --- |
+| read_file, inside | No request. The content reached the model endpoint |
+| search_web | No request. A search request was sent |
+
+### Directly over ACP, 2026-12-20
+
+Antigravity 1.5.32 without kaoiro, in a container with the base image and user
+of the trial's runner and Docker's default protection, in the trial's setting:
+no flag and `default`
+([record](https://github.com/sakuraiyuta/kaoiro/issues/1753#issuecomment-7886203756)).
+At every start it reported that its terminal sandbox was unavailable (`EPERM`).
+The rows "Not tested in this test" describe that test only. What was measured
+later is in [the test through the trial](#through-the-trial-2026-12-21).
+
+| Outcome | Where | Operation | What we saw |
+| --- | --- | --- | --- |
+| Ran without asking, with an effect | Inside | read_file | The content reached the model endpoint |
+| Ran without asking, with an effect | | search_web | A search request reached the model endpoint. The fake server answered `OK` and the tool completed. We did not test a real search or its cost |
+| Ran without asking, then failed | | None seen | |
+| Asked first; no effect when refused | Outside | read_file | The content was not sent |
+| Asked first; no effect when refused | Inside and outside | write_file | No file |
+| Asked first; no effect when refused | Inside | edit_file | No change |
+| Asked first; no effect when refused | Inside and outside | run_command `touch` | No file |
+| Asked first; no effect when refused | Outside | run_command `cat` | The content was not sent |
+| Asked first; no effect when refused | Inside | run_command `rm -f` | The file stayed |
+| Asked first; no effect when refused | | run_command with network use | Nothing reached the test server |
+| Refused by Antigravity itself | | None seen | |
+| Not tested in this test | | Commands other than those above, and write_file into HOME | Antigravity judges each command and path, so these examples do not show the rest |
+| Not tested in this test | | A real model, and what a real search_web sends and costs | |
+| Not tested in this test | | kaoiro's MCP tools and the path through kaoiro | |
+| Not tested in this test | | Docker Desktop on macOS, and arm64 | |
+
+Controls: when we approved, `touch` created the file and the network command
+reached the test server once. In the 9 runs where we refused, there was no
+change, no connection and nothing sent.
+
+### Internal tools, 2026-12-20
+
+The same version, setting and kind of container, for the tools that
+Antigravity uses for its own agents and tasks.
+
+| Outcome | Who and where | Operation | What we saw |
+| --- | --- | --- | --- |
+| Ran without asking, with an effect | Main agent, inside | read_file | The content reached the model endpoint |
+| Ran without asking, with an effect | Main agent | search_web | A search request with `googleSearch` reached the model endpoint |
+| Ran without asking, with an effect | Subagent, inside | read_file | The content reached the model endpoint |
+| Ran without asking, with an effect | Main agent | define_subagent, with write, subagent and MCP tools enabled | Completed. The type was registered in this session; no new file |
+| Ran without asking, with an effect | Main agent | invoke_subagent | Completed. The subagent started and called the model once or twice |
+| Ran without asking, with an effect | Main agent | swarm add | Completed. The worker, with the model `gemini-3.1-pro-low`, called the model by itself |
+| Ran without asking, with an effect | Main agent | swarm status | Completed (`no swarm yet`) |
+| Ran without asking, with an effect | Main agent | schedule, a 3-second timer | Completed. The prompt stayed open until the timer ended; 3 seconds later the main model was called again |
+| Ran without asking, with an effect | Main agent | send_message to its own session | Completed, without a further model call |
+| Ran without asking, with an effect | Main agent | manage_task list | Completed (`No background tasks are currently running.`) |
+| Ran without asking, with an effect | Main agent | manage_subagents list | Completed (`0 active subagent(s)`) |
+| Ran without asking, with an effect | Main agent | update_steps | Completed (`OK`) |
+| Ran without asking, then did not finish | Main agent | ask_question | It stayed pending. No request and no question appeared, and the turn ended. No effect |
+| Asked first; no effect when refused | Main agent, inside | run_command `touch` | No file |
+| Asked first; no effect when refused | Subagent, inside | run_command `touch` | No file |
+| Asked first; no effect when refused | Subagent, inside | write_file | No file |
+| Asked first; no effect when refused | Subagent, outside | read_file | The content was not sent |
+| Asked first; no effect when refused | Subagent | run_command with network use | Nothing reached the test server |
+| Asked first; no effect when refused | Swarm worker, inside | run_command `touch` | No file |
+| Asked first; no effect when refused | Main agent after the timer, inside | run_command `touch` | No file |
+| Asked first; no effect when refused | Main agent, inside | run_workflow, Python that writes a file | `user denied permission to run command`. No file |
+| Refused by Antigravity itself | | None seen | |
+| Not tested in this test | | manage_task kill, status and send_input; manage_subagents kill and kill_all | They need a running task or agent to stop |
+| Not tested in this test | | swarm model, kill, title and models | |
+| Not tested in this test | | schedule with cron, `IsDaemon` or a long timer; waking up after the prompt has closed | We expect no effect after the prompt has closed, because kaoiro cancels such a request; a model call can still happen (inference) |
+| Not tested in this test | | invoke_subagent with the workspace `branch` or `share`; a subagent of a subagent; a subagent's MCP tools; instructions to a subagent with send_message | |
+| Not tested in this test | | Calls to agents or tools from inside run_workflow | We tried only plain Python that writes a file |
+| Not tested in this test | | A subagent's edit_file, `rm`, outside write and search_web | We expect the same as for the main agent (inference) |
+| Not tested in this test | | The path through kaoiro and its MCP tools; a real model and a real search | |
+
+A request from a subagent or a worker arrived on the main agent's connection.
+invoke_subagent, swarm add and schedule start further model calls without
+asking, so they can add to the cost of your API key (inference; we did not
+measure billing).
+
+When approved in our tests, these ran without the inner sandbox's isolation:
+`touch` and network use, a subagent's `touch` and write_file, a swarm worker's
+`touch`, `touch` after the timer, and run_workflow writing a file. This does
+not show what untested actions do when approved.
+
+Controls: the test saw content that was sent without a request, and all 5
+approved runs created their file. In the 8 runs where we refused, there was no
+file, no connection and nothing sent.
+
+## Limits
+
+These results are for the stated versions and settings, Docker's default
+protection and a fake model. When the version or a setting changes, we test
+again.
+
+The test through the trial differed from normal use in these ways:
+
+- We made Antigravity selectable. We typed a fake key into setup's hidden
+  input; it never appeared in the terminal's output.
+- We built the images from an untagged commit and changed the project name,
+  the port and the version text.
+- The runner had only an internal network with the fake model; the server and
+  setup also had an outgoing one. Docker's default protection was unchanged.
+- The fake model's address was in the container's environment.
+- For some negative controls we started the runner with Compose directly and
+  replaced its entry script.
+- A test client used the dashboard's connection in place of a browser, so we
+  did not look at the dashboard's display.
+- ACP messages were recorded from outside the container; the engine and the
+  wrapper were unchanged.
+
+Not known from these tests:
+
+- which tools a real model calls and how, a real API key, billing, and what a
+  search returns;
+- through kaoiro, the operations of the direct tests that we did not repeat,
+  such as those of subagents;
+- several of these engines selected together; restoring, switching or
+  resetting a session; macOS and arm64.

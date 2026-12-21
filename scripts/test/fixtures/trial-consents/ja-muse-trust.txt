@@ -1,17 +1,5 @@
-Muse は共有フォルダを信頼します
-
-kaoiro は、次のフォルダに限って、Muse がそのフォルダを信頼する形で
-起動します:
+Muse はこの共有フォルダを信頼し、ルールとスキルを読み込みます:
   /host/shared folder
-このとき Muse は、フォルダに保存されたルールとスキルを読み込み、
-kaoiro のものを含むツールを有効にします。kaoiro は、フォルダの中身を
-今も後も確かめません。別のフォルダを選ぶと、setup がもう一度聞きます。
-
-コンテナーの中で自分で Muse を開いて /workspace を信頼すると、
-Muse はそれを覚え、共有フォルダを替えても残ります。kaoiro はその記録を
-読まず、変更もしません。この記録は、あなたや、エージェントの子プロセスが
-起動した Muse に効きます。
-
-断ると、kaoiro は Muse を使いません。
-
+断ると Muse は選択されません。
+詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
 Muse にこのフォルダを信頼させますか? [y/N]

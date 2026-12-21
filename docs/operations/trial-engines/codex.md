@@ -1,0 +1,74 @@
+---
+title: Codex in the standalone trial
+description: How Codex is set up in the trial, what we observed and how to sign out.
+status: implemented
+last_updated: 2026-12-21
+related: [standalone-trial]
+---
+
+# Codex in the standalone trial
+
+[Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
+
+## Settings and approvals
+
+Codex runs in the trial without its own command sandbox. The trial keeps
+Docker's default protection, and in our tests that sandbox did not start
+under it. Commands that Codex runs can read, change or delete files in your
+shared folder and in the trial's agent storage, including saved sign-ins and
+settings, and can use the network.
+
+kaoiro starts new Codex agents with the approval setting `untrusted`. Codex
+decides when to ask. kaoiro can show you approval requests for the agent's
+current turn. Declining a request shown by kaoiro stops only that request.
+
+You can change an agent's approval in the dashboard. With `on-request`,
+Codex asked less often in our tests. With `never`, kaoiro tells Codex not to
+ask, and there is still no sandbox. Your choice stays with that agent when
+you restore it.
+
+kaoiro does not show a sub-agent's approval request yet and refuses that
+request ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
+What Codex runs without asking is not affected. A request does not show
+where a link leads, what a script contains or content over 16 KiB.
+
+The dashboard offers no sandbox or network setting for Codex here. If
+another client names a different value at launch, the server answers
+`invalid value: sandbox` or `invalid value: network_access` and creates no
+agent.
+
+Codex keeps its settings in `/state/home/.codex/` inside the trial. The
+`~/.codex` folder on your computer has no effect here. Codex can send usage
+statistics to OpenAI. To turn them off, run this while the trial is running.
+It sets `enabled = false` under `[analytics]` in `config.toml` in that folder.
+If the file already mentions analytics, it changes nothing and says so. Then
+set the value in that file yourself. Agents that you start later use it.
+
+```sh
+docker exec kaoiro-trial-runner-1 sh -c 'cd /state/home/.codex &&
+  if grep -qs analytics config.toml
+  then echo "config.toml has analytics settings. Check for enabled = false."
+  else printf "\n[analytics]\nenabled = false\n" >> config.toml; fi'
+```
+
+## Observations
+
+In our tests Codex asked even to read a file, so expect several requests for
+a small task.
+
+These ran without a request in our tests. They are examples, not a complete
+list:
+
+- rules and MCP servers in `.codex/` of the shared folder, from the first
+  message. Codex recorded the folder as trusted by itself
+- commands that a rule in `/state/home/.codex/rules/` allowed, and shell
+  start-up files in `/state/home`. An approved command or another engine's
+  agent can write both, and new rules applied from the next session
+- input to a terminal you had approved, and an approved program that was
+  still running
+- web searches, opening images and most kaoiro tools
+
+## Sign-in
+
+To sign out of Codex or to use an API key, see
+[sign-in outside the wizard](../../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).

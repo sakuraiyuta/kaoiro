@@ -1,7 +1,9 @@
 2 of 2: Agents can use your network
 
-Agents can reach the internet, other devices on your local
-network and services running on this computer. kaoiro does not limit this.
-An agent could send out anything it can read.
+Agents can reach the internet, other devices on your local network and services
+on this computer. An agent may send information it can read to an external
+service when it judges this necessary for its work. kaoiro does not encourage
+sending it. If you decline, setup stops.
+Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
 
 Do you accept this? [y/N]

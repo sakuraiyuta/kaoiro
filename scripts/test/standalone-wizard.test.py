@@ -305,7 +305,7 @@ class WizardTest(unittest.TestCase):
             *begin, accept, *claude, (CODEX_OPEN, "\r"), (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Claude Code, Codex.", screen)
-        self.assertLess(screen.index("without its own command sandbox"),
+        self.assertLess(screen.index("without its command sandbox"),
                         screen.index(CODEX_TERMS))
         called = [line for line in self.called() if line != "install"]
         self.assertEqual(called[-3:], [
@@ -455,7 +455,7 @@ class GrokTest(unittest.TestCase):
         self.assertIn(COMPLETE + "Grok.", screen)
         self.assertIn("Grok is not signed in.", screen)
         self.assertIn("Grok is signed in.", screen)
-        self.assertLess(screen.index("Grok decides when to ask here"),
+        self.assertLess(screen.index("Grok decides when to ask;"),
                         screen.index(GROK_TERMS))
         self.assertEqual(self.choice.read_text(), "grok\n")
         self.assertEqual(self.selected(), ["grok"])
@@ -597,6 +597,7 @@ MUSE = "Use Muse?"
 MUSE_TERMS = "Use Muse on these terms?"
 MUSE_JUDGE = "Set MUSE_DISABLE_APPROVAL_JUDGE=1 for Muse?"
 JUDGE = "muse-approval-judge-disabled-v1"
+MUSE_TRUST_TERMS = "Muse will trust this shared folder"
 MUSE_TRUST = "Let Muse trust this folder?"
 MUSE_OPEN = "Open the Muse sign-in now?"
 FOLDER = "/host/shared folder"
@@ -756,13 +757,12 @@ class MuseTest(unittest.TestCase):
         # The setting and then the opt-in, which names the exact folder,
         # come after the consent.
         self.assertIn("\n  " + FOLDER + "\n", screen)
-        self.assertLess(screen.index(
-            "Muse needs your choice of its approval setting"),
-            screen.index(MUSE_TERMS))
+        self.assertLess(screen.index("Muse decides when to ask;"),
+                        screen.index(MUSE_TERMS))
         self.assertLess(screen.index(MUSE_TERMS), screen.index(MUSE_JUDGE))
         self.assertLess(screen.index(MUSE_JUDGE),
-                        screen.index("Muse trusts your shared folder"))
-        self.assertLess(screen.index("Muse trusts your shared folder"),
+                        screen.index(MUSE_TRUST_TERMS))
+        self.assertLess(screen.index(MUSE_TRUST_TERMS),
                         screen.index(MUSE_TRUST))
         self.assertEqual(self.choice.read_text(), self.trusted)
         self.assertEqual(self.selected(), ["muse"])
@@ -795,7 +795,7 @@ class MuseTest(unittest.TestCase):
             (MUSE, "\r"), (MUSE_TERMS, "n\r"), (CODEX_OPEN, "\r"),
             (KEEP, "\r"))
         self.assertEqual(status, 0, screen)
-        self.assertNotIn("trusts your shared folder", screen)
+        self.assertNotIn(MUSE_TRUST_TERMS, screen)
         self.assertEqual(self.choice.read_text(), "codex\n")
         self.assertEqual(self.selected(), ["codex"])
         # Claude Code with Muse's trust declined: Muse is left out.
@@ -826,7 +826,7 @@ class MuseTest(unittest.TestCase):
             (KEEP, "\r"), (TERMS, "y\r"))
         self.assertEqual(status, 0, screen)
         self.assertIn(COMPLETE + "Claude Code.", screen)
-        self.assertNotIn("trusts your shared folder", screen)
+        self.assertNotIn(MUSE_TRUST_TERMS, screen)
         self.assertEqual(self.choice.read_text(), "manual\n")
         self.assertEqual(self.selected(), ["claude-code"])
         self.assertEqual(self.muse_calls(), [])
@@ -1040,32 +1040,13 @@ class MuseTest(unittest.TestCase):
 
 
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
-# The operator approved these bytes: the consent screen from its header to
-# the hint, with one final newline. en-codex.txt is the Q372 approval file.
-# <lang>-manual.txt holds the Claude Code billing terms and their question,
-# and <lang>-preamble.txt the preamble before the first consent. The
-# Japanese files and both preambles are the Q381 approval files.
+# The operator approved these bytes: the Claude Code billing terms from their
+# first line to the question's hint, with one final newline.
 APPROVED = {
-    "en-consent-1.txt":
-        "35ca50885fac952658bf746efb7a5739811b67ed24e75199e42c71248ee10ee6",
-    "en-consent-2.txt":
-        "2c95abf06856b0f86ebdc9adfabd07634cc14e632f880c9e6fd1e823a8cfe4f4",
-    "en-codex.txt":
-        "516f68d06941570dac40fe0ba2a10c8290fccd3ec1c142c810bd8430b924dda5",
     "en-manual.txt":
         "be5c9bad55fdea716991d5901be58975ae08cee32f2872e854d02b7c00276a49",
-    "en-preamble.txt":
-        "4cf3dc75c1d0db4aa9978587a86e68d81c4a1897139142f8b8f0dcb30b850dfa",
-    "ja-consent-1.txt":
-        "7f4b8675616ef07afa47e00edf9c4aa05e3d55c101ff1e8d925f7caa7b8de3a4",
-    "ja-consent-2.txt":
-        "1e1bc3cc947ec4f2a75cbe05571334651303b82306ad35b7ad9a63dee8535251",
-    "ja-codex.txt":
-        "5f4e5344d1e2321d74ac3a1abc8b93e5c708ffcd9459b5ec09e44f33b11fdd5c",
     "ja-manual.txt":
         "f180a6278490f53ca81f0364c50686a0c393577847b9eb209a21f519cb04257b",
-    "ja-preamble.txt":
-        "6e68271b8720230a51f834b53b97e013effd066da749ef4a6aac77a21bcd9ae2",
 }
 SCREENS = {
     language: tuple(f"{language}-{name}.txt" for name in (
@@ -1088,7 +1069,7 @@ def message(language, key, *args):
 
 
 class LanguageTest(unittest.TestCase):
-    """The wizard follows KAOIRO_LANG only and keeps the approved texts."""
+    """The wizard follows KAOIRO_LANG only and shows the fixture texts."""
 
     setUp = WizardTest.setUp
     command = WizardTest.command
@@ -1147,7 +1128,7 @@ class LanguageTest(unittest.TestCase):
                 (ask["codex"], "\r"), (ask["codex_terms"], "n\r"),
                 (ask["keep"], "\r"), (ask["terms"], "y\r")]
 
-    def test_consent_screens_match_the_approved_bytes(self):
+    def test_consent_screens_match_the_fixture_bytes(self):
         for name, digest in APPROVED.items():
             data = (CONSENTS / name).read_bytes()
             self.assertEqual(hashlib.sha256(data).hexdigest(), digest, name)
@@ -1191,44 +1172,67 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(self.command("check"), 78)
 
 
-# Drafts for the operator's approval (issues #1782 and #1753), not approved
-# yet: the Grok, Muse and Antigravity screens from the terms to the hint,
-# with one final newline,
-# the setting's question, the trust screen for FOLDER, and the guide's help
-# from "### Grok" to the line before the next "## " heading. The approval
-# names these files and hashes, and the owner's acceptance test is bound to
-# the same hashes. Any change to the bytes needs both again.
+# Drafts for the operator's approval (issue #1788), not approved yet. The
+# preamble runs from its first line to its last. A consent, an engine's terms,
+# its setting and the trust screen for FOLDER run from the header or the terms
+# to the question's hint; <lang>-muse-setting.txt is the setting's question
+# alone. en-help.txt is the guide's section on the engines it does not offer
+# yet. Each file ends with one newline. The approval names these files and
+# hashes, and the owner's acceptance test is bound to the same hashes. Any
+# change to the bytes needs both again.
 DRAFTS = {
+    "en-preamble.txt":
+        "3b107846c6b54d43d22e14e5e35487b4e6bd22dbf4b67b2ed245b2f34ee8d174",
+    "en-consent-1.txt":
+        "72ae866e8a06fdafcebecccde6d719b8664d3605a87a91eb557a274224ec50cf",
+    "en-consent-2.txt":
+        "80396fa7eca609e8a0b14d7b3e8238fff4433e4e6a2f11af2b9f72a1923b64c6",
+    "en-codex.txt":
+        "57080fceaa2fce05a4bae14db8c5929ef21e844f81ce95ec34a171084e88792b",
     "en-grok.txt":
-        "86d1a30d2f8ba520ec369f45c20432e5475f503b8d4cbcfebd560cf7fbe371c1",
+        "4a4223a05a6bc11dd88f71f7528ed35665fcde57b78445db10dcd51e5b7d3cb8",
     "en-muse.txt":
-        "6a0f366552edb35f8625a25992f841d33cba3d90eea718d288af8c077426ad0d",
+        "67fc76040f26e43d638564a9417542758e992b056a68f1c13cea035f009d2b00",
     "en-muse-setting.txt":
         "659da7cb292c2daa307cd006e38e06216414553e5ad2b93905ba076062fa745e",
     "en-muse-trust.txt":
-        "395289732dfdff5d794585b799c9b23eb7977695027a5bfe10946146161ec333",
+        "d36351e8636f3e90f32597c272022adbd9e7fde2cf407392f9b266be01ada4a1",
+    "en-antigravity.txt":
+        "03646d309ad2d4498ba64be5489c0ba03360cd885f68a8d70935be8bcd2fb05d",
+    "en-antigravity-setting.txt":
+        "dbe51f16fde8a33c24100dea80d0cbe03669c412c2cbcd5615a16992633bd377",
+    "ja-preamble.txt":
+        "8703a063ecbbf7bb5464a8622fe8d9ad5350c1baba641a783357cc6567b34294",
+    "ja-consent-1.txt":
+        "9d6db9546062dc5e5a108d9cd810370fa2809d8c0970d5f866eefc84eb3a68c6",
+    "ja-consent-2.txt":
+        "1a5a63f7b32380bc73b9f61ccb20accdf7bac2d7d6834a747eb49c006a8db5e1",
+    "ja-codex.txt":
+        "e80ba46435937f936ac2d83282c6d6121f93cd91d9d6107a906a65e96556839d",
     "ja-grok.txt":
-        "e04ad2d7404959a6812135c224298d17879fd98760d3ff3717c550c99c7ef93d",
+        "2b9593c1b4dc837a76586e557916cf8d22e5285b2b0d016cde4f7b1212a9b5a6",
     "ja-muse.txt":
-        "74c8d1a27fc04563a9225b6217dad9eb22c88165230e793a53f00ec529bee34e",
+        "8671519d43f257d919fbb2d5526ccee087b0cb771c0db49fb2596677ecaf5f0f",
     "ja-muse-setting.txt":
         "bde001d62f2ce53974763da3d6f5acbe4d49ffeefbc95de59ca9fadee9ffe962",
     "ja-muse-trust.txt":
-        "1d4a4a6e3c10533b58fd851adeddf204b1f9e9c99475099fdd1aba6b307a3cea",
-    "en-help.txt":
-        "acc6594b48a7bdc4cce0878ab93ba0e11b00f3546d7a117ec6f403648edccf7a",
-    # Antigravity (issue #1753): the key terms of issue #1781 to their hint,
-    # and the one setting it runs in, to the hint of its own question.
-    "en-antigravity.txt":
-        "35b164b0e73fed6afc8179d5d04141ea986959f5e486e3cdedeb82431a0e7eae",
-    "en-antigravity-setting.txt":
-        "c9f0acc2b039a2a6c41288150d6caa3bf9a8e70bd4de11663814dd2a39a40521",
+        "f907e2ebbe0b6ed6acb2097160220b207cfef1bdeee10e3af3e5aab7615a5a9a",
     "ja-antigravity.txt":
-        "3f4c4d85b2fd068a51fbe1f11d0a881d90fbc7703497f168c3e3535239a13f1e",
+        "7bca163219643993f90aa17eb80eab4fa2f23b15651140467efda14639c10bce",
     "ja-antigravity-setting.txt":
-        "f56cf596e1886480c6d4fafd1c1ad4d2a4aa0ba8cd03a57d4dabe4d87e61ad73",
+        "4f025b46ff0c2ece2d5cbf1f94efc94c442057491aa02fcac333dcc988992a23",
+    "en-help.txt":
+        "5b593721dff5c69c44fbc35b6974c7b67b85ae4faf3bc4d48031c5419f86798c",
 }
 GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
+SECURITY = RUNNER.parents[1] / "SECURITY.md"
+
+
+def section(path, heading):
+    """A level 2 section up to the line before the next one."""
+    text = path.read_text()
+    start = text.index(f"\n## {heading}\n") + 1
+    return text[start:text.index("\n\n## ", start) + 1]
 
 
 class DraftTest(unittest.TestCase):
@@ -1256,12 +1260,11 @@ class DraftTest(unittest.TestCase):
         question's hint, as consent_regions cuts it."""
         start = screen.index("\n", self.prompts[previous]) + 1
         region = screen[start:self.prompts[index]]
-        if region.startswith("\n"):
-            region = region[1:]
-        self.assertFalse(region.startswith("\n"), repr(region))
+        self.assertTrue(region.startswith("\n") and
+                        not region.startswith("\n\n"), repr(region))
         self.assertTrue(region.endswith("] ") and
                         not region.endswith("]  "), repr(region))
-        return region[:-1] + "\n"
+        return region[1:-1] + "\n"
 
     def test_grok_and_muse_screens_match_the_draft_bytes(self):
         for name, digest in DRAFTS.items():
@@ -1325,11 +1328,13 @@ class DraftTest(unittest.TestCase):
                 self.assertFalse(self.choice.exists())
 
     def test_the_guide_matches_the_draft_help(self):
-        guide = GUIDE.read_text()
-        start = guide.index("\n### Grok\n") + 1
-        end = guide.index("\n\n## ", start) + 1
-        self.assertEqual(guide[start:end],
+        self.assertEqual(section(GUIDE, "Grok, Muse and Antigravity"),
                          (CONSENTS / "en-help.txt").read_text())
+
+    def test_the_security_policy_matches_the_english_preamble(self):
+        # LanguageTest compares the wizard's preamble with the same file.
+        self.assertEqual(section(SECURITY, "Trying kaoiro on your own machine"),
+                         "## " + (CONSENTS / "en-preamble.txt").read_text())
 
 
 
@@ -1552,8 +1557,9 @@ class AntigravityKeyTest(unittest.TestCase):
         # Echo is back on before the key is saved and the steps run.
         self.assertEqual(set(self.steps("echo")[3:]), {True})
         self.assertIn(COMPLETE + "Antigravity.", screen)
-        self.assertIn("Antigravity uses your own Gemini API key", screen)
-        self.assertLess(screen.index("Google bills"), screen.index(AGY_TERMS))
+        self.assertIn("Antigravity uses your Gemini API key", screen)
+        self.assertLess(screen.index("Google may charge its owner"),
+                        screen.index(AGY_TERMS))
         self.assertEqual(self.key.read_bytes(), KEY)
         stat = self.key.lstat()
         self.assertEqual((stat.st_mode & 0o777, stat.st_nlink,
@@ -2024,7 +2030,7 @@ class AntigravityKeyTest(unittest.TestCase):
                          ["antigravity", DN, KEY_RECORD])
         # The setting comes after the key terms and before the key.
         self.assertLess(screen.index(AGY_TERMS),
-                        screen.index("without that isolation"))
+                        screen.index('"danger-full-access"'))
         self.assertLess(screen.index(AGY_SETTING), screen.index(KEY_PROMPT))
         steps = [step[0] for step in self.steps()]
         self.assertEqual(steps.count("manual"), 1)

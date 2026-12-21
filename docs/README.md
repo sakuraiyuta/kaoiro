@@ -235,7 +235,9 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 ## Deployment documentation
 
 - [Try kaoiro with Docker](operations/standalone-trial.md), the guide for the
-  standalone trial.
+  standalone trial, with a page for each engine: [Codex](operations/trial-engines/codex.md),
+  [Grok](operations/trial-engines/grok.md), [Muse](operations/trial-engines/muse.md)
+  and [Antigravity](operations/trial-engines/antigravity.md).
 - [Standalone trial stack](reference/deployment/standalone-trial.md) and
   [two-service measurements](evidence/deployment/standalone-stack-2026-12-17.md).
 - Architecture and design intent: [multi-host deployment architecture](architecture/deployment.md).

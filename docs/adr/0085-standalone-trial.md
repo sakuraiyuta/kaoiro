@@ -259,7 +259,7 @@ home, settings, rules, MCP servers and sign-in methods. When
 `codex.internal_subagents` is not set, the user's Codex configuration also
 decides on sub-agents. In testing, some actions ran without a request. The
 wizard says so before the user selects Codex, and the
-[guide](../operations/standalone-trial.md#codex) gives examples.
+[guide](../operations/trial-engines/codex.md#observations) gives examples.
 
 A native test runs the pinned CLI in CI and requires that reading a file
 raises a request and that the refused command does not run. If it fails for
