@@ -12,7 +12,10 @@ import { GrokProbeError, runGrokProbe, type GrokProbeOptions } from "./grok_acp_
 
 export const GROK_DEFAULT_ENTRY: EngineModelInfo = { value: "default", display_name: "Account default" };
 
-const MODEL_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+/** The server refuses a whole register that holds a longer model value or
+ *  display name (runner_channel.ex). */
+const MAX_TEXT_BYTES = 256;
+const fits = (text: string): boolean => Buffer.byteLength(text) <= MAX_TEXT_BYTES;
 
 export class GrokCatalogInvalid extends Error {
   constructor(readonly detail: string) {
@@ -24,44 +27,42 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
-const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
-/** The catalog of an `initialize` response: the `default` entry, then one
- *  entry per model. Throws GrokCatalogInvalid unless every model is well
- *  formed, so a reading is used whole or not at all. */
-export function grokCatalogFromInitialize(initialized: unknown): EngineModelInfo[] {
+/** What one `initialize` response offers. */
+export interface GrokCatalogReading {
+  /** The `default` entry, then one entry per usable model. */
+  models: EngineModelInfo[];
+  /** How many entries Grok listed, and how many of them are not usable. */
+  listed: number;
+  leftOut: number;
+}
+
+/** Reads the catalog entry by entry: one that the rest of the path cannot
+ *  carry is left out alone. Throws GrokCatalogInvalid when there is no list
+ *  or nothing in it is usable. Grok's own `default` is its Auto router; it
+ *  adds no entry, because `default` means "no request" to kaoiro and Grok
+ *  then starts on another model. Descriptions stay out: the launch dialog
+ *  shows none, and a large register loses its delivery settings. */
+export function grokCatalogFromInitialize(initialized: unknown): GrokCatalogReading {
   const meta = record(record(initialized)?._meta);
-  const state = record(meta?.modelState);
-  if (!state) throw new GrokCatalogInvalid("no modelState");
-  const available = state.availableModels;
+  const available = record(meta?.modelState)?.availableModels;
   if (!Array.isArray(available)) throw new GrokCatalogInvalid("no availableModels");
+  const models = [GROK_DEFAULT_ENTRY];
   const ids = new Set<string>();
-  for (const entry of available) {
-    const item = record(entry);
-    const id = item?.modelId;
-    if (typeof id !== "string" || !MODEL_ID.test(id) || id === GROK_DEFAULT_ENTRY.value)
-      throw new GrokCatalogInvalid("bad modelId");
-    if (ids.has(id)) throw new GrokCatalogInvalid("duplicate modelId");
+  for (const { window: _window, description: _description, ...model } of parseModelState(meta)) {
+    const id = model.value;
+    if (/\p{Cc}/u.test(id) || !fits(id) || ids.has(id) || !fits(model.display_name)) continue;
     ids.add(id);
-    if (!nonEmpty(item!.name)) throw new GrokCatalogInvalid("bad name");
-    if (item!.description !== undefined && typeof item!.description !== "string")
-      throw new GrokCatalogInvalid("bad description");
-    const efforts = record(item!._meta)?.reasoningEfforts;
-    if (efforts !== undefined && (!Array.isArray(efforts) || !efforts.every((e) => nonEmpty(record(e)?.value))))
-      throw new GrokCatalogInvalid("bad reasoningEfforts");
+    if (id !== GROK_DEFAULT_ENTRY.value) models.push(model);
   }
-  if (typeof state.currentModelId !== "string" || !ids.has(state.currentModelId))
-    throw new GrokCatalogInvalid("currentModelId not listed");
-  return [
-    GROK_DEFAULT_ENTRY,
-    ...parseModelState(meta).map(({ window: _window, ...model }) => model),
-  ];
+  if (ids.size === 0) throw new GrokCatalogInvalid("no usable model");
+  return { models, listed: available.length, leftOut: available.length - ids.size };
 }
 
 export type GrokCatalogProbeOptions = Omit<GrokProbeOptions, "cwd"> & { cwd?: string };
 
 /** Runs `initialize` alone against a fresh Grok and reads its catalog. */
-export function probeGrokCatalog(options: GrokCatalogProbeOptions = {}): Promise<EngineModelInfo[]> {
+export function probeGrokCatalog(options: GrokCatalogProbeOptions = {}): Promise<GrokCatalogReading> {
   return runGrokProbe({ ...options, cwd: options.cwd ?? process.cwd() },
     async (_call, initialized) => grokCatalogFromInitialize(initialized));
 }
@@ -74,7 +75,7 @@ export class GrokCatalog {
   #running: AbortController | undefined;
 
   constructor(
-    private readonly probe: (options: GrokCatalogProbeOptions) => Promise<EngineModelInfo[]> = probeGrokCatalog,
+    private readonly probe: (options: GrokCatalogProbeOptions) => Promise<GrokCatalogReading> = probeGrokCatalog,
     private readonly options: GrokCatalogProbeOptions = {},
     private readonly warn: (line: string) => void = (line) => process.stderr.write(line),
   ) {}
@@ -91,9 +92,11 @@ export class GrokCatalog {
     const running = new AbortController();
     this.#running = running;
     try {
-      const catalog = await this.probe({ ...this.options, signal: running.signal });
+      const { models, listed, leftOut } = await this.probe({ ...this.options, signal: running.signal });
       if (this.#running !== running) return false;
-      this.#lastKnownGood = catalog;
+      if (leftOut > 0)
+        this.warn(`runner: grok catalog left out ${leftOut} of ${listed} models (id or name not usable)\n`);
+      this.#lastKnownGood = models;
       return true;
     } catch (error) {
       if (this.#running !== running) return false;

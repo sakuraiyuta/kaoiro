@@ -40,8 +40,11 @@ class FakeRunnerLink {
   close(): void {}
 }
 
+// Auto (`default`) beside a model, as Grok 2.0.21 lists them, and one entry
+// the register could not carry.
 const modelState = {
   modelState: { currentModelId: "grok-4.7", availableModels: [
+    { modelId: "default", name: "Auto" }, { modelId: "grok-long", name: "x".repeat(257) },
     { modelId: "grok-4.7", name: "Grok 4.7", _meta: { reasoningEfforts: [{ value: "high", default: true }] } },
   ] },
 };

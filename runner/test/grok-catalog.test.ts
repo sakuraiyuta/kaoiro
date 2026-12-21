@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
   GROK_DEFAULT_ENTRY, GrokCatalog, GrokCatalogInvalid, grokCatalogFromInitialize, probeGrokCatalog,
+  type GrokCatalogReading,
 } from "../src/grok-catalog.js";
 import { grokSessionExists, listGrokSessions } from "../src/grok_sessions.js";
 
@@ -25,6 +26,8 @@ const model = (modelId: string, extra: Record<string, unknown> = {}) => ({
     reasoningEfforts: ["high", "low"].map((value) => ({ id: value, value, label: value, default: value === "high" })) },
   ...extra,
 });
+// The entry Grok 2.0.21 lists for its Auto router, whole.
+const AUTO = { modelId: "default", name: "Auto", _meta: { agentType: "grok-build-plan" } };
 const meta = (availableModels: unknown[] = [model("grok-4.7"), model("grok-4.6")], currentModelId: unknown = "grok-4.7") =>
   ({ modelState: { currentModelId, availableModels } });
 
@@ -60,52 +63,91 @@ function groupAlive(pgid: number): boolean {
 }
 
 describe("grokCatalogFromInitialize", () => {
-  it("puts the default entry first, then each model with its efforts, without the window", () => {
-    expect(grokCatalogFromInitialize({ _meta: meta() })).toEqual([
-      GROK_DEFAULT_ENTRY,
-      { value: "grok-4.7", display_name: "Grok grok-4.7", description: "about grok-4.7",
-        effort_levels: ["high", "low"], default_effort: "high" },
-      { value: "grok-4.6", display_name: "Grok grok-4.6", description: "about grok-4.6",
-        effort_levels: ["high", "low"], default_effort: "high" },
-    ]);
-  });
+  const read = (models: unknown[], current?: unknown) => grokCatalogFromInitialize({ _meta: meta(models, current) });
+  const values = (models: unknown[]) => read(models).models.map((m) => m.value);
 
-  it("accepts an id of 128 allowed characters and a model without efforts or description", () => {
-    const id = `a.b_c:d-${"x".repeat(120)}`;
-    const bare = { modelId: id, name: "Bare" };
-    expect(grokCatalogFromInitialize({ _meta: meta([bare], id) })).toEqual([
-      GROK_DEFAULT_ENTRY, { value: id, display_name: "Bare", effort_levels: [] },
-    ]);
+  it("puts the default entry first, then each model with its efforts, without the window or description", () => {
+    expect(grokCatalogFromInitialize({ _meta: meta() })).toEqual({ listed: 2, leftOut: 0, models: [
+      GROK_DEFAULT_ENTRY,
+      { value: "grok-4.7", display_name: "Grok grok-4.7", effort_levels: ["high", "low"], default_effort: "high" },
+      { value: "grok-4.6", display_name: "Grok grok-4.6", effort_levels: ["high", "low"], default_effort: "high" },
+    ] });
   });
 
   it.each([
-    ["no _meta", {}],
-    ["no modelState", { _meta: {} }],
-    ["no availableModels", { _meta: { modelState: { currentModelId: "grok-4.7" } } }],
-    ["an empty list", { _meta: meta([], "grok-4.7") }],
-    ["a missing modelId", { _meta: meta([{ name: "x" }], "x") }],
-    ["an empty modelId", { _meta: meta([model("")], "") }],
-    ["a modelId with a space", { _meta: meta([model("grok 4")], "grok 4") }],
-    ["a modelId with a slash", { _meta: meta([model("grok/4")], "grok/4") }],
-    ["a modelId of 129 characters", { _meta: meta([model("x".repeat(129))], "x".repeat(129)) }],
-    ["a model named default", { _meta: meta([model("default")], "default") }],
-    ["a duplicate modelId", { _meta: meta([model("grok-4.7"), model("grok-4.7")]) }],
-    ["a missing name", { _meta: meta([model("grok-4.7", { name: undefined })]) }],
-    ["a description that is not text", { _meta: meta([model("grok-4.7", { description: 7 })]) }],
-    ["efforts that are not a list", { _meta: meta([model("grok-4.7", { _meta: { reasoningEfforts: {} } })]) }],
-    ["an effort without a value", { _meta: meta([model("grok-4.7", { _meta: { reasoningEfforts: [{ id: "x" }] } })]) }],
-    ["a currentModelId not listed", { _meta: meta(undefined, "grok-9") }],
-    ["a missing currentModelId", { _meta: { modelState: { availableModels: [model("grok-4.7")] } } }],
-    ["an entry that is not an object", { _meta: meta(["grok-4.7"], "grok-4.7") }],
-  ])("fails on %s", (_label, initialized) => {
-    expect(() => grokCatalogFromInitialize(initialized)).toThrow(GrokCatalogInvalid);
+    ["first", [AUTO, model("grok-4.7"), model("grok-4.6")]],
+    ["in the middle", [model("grok-4.7"), AUTO, model("grok-4.6")]],
+  ])("adds no entry for Grok's own default listed %s", (_label, models) => {
+    expect(read(models)).toEqual({ listed: 3, leftOut: 0, models: grokCatalogFromInitialize({ _meta: meta() }).models });
+  });
+
+  it("reads Auto alone, as a signed-out Grok lists it, as the default entry", () => {
+    expect(read([AUTO], "default")).toEqual({ listed: 1, leftOut: 0, models: [GROK_DEFAULT_ENTRY] });
+  });
+
+  it("keeps ids of any printable form unchanged", () => {
+    const ids = ["bedrock/some-model", "grok-4.7[fast=true]", "two  words", " ends ", "zero\u200bwidth", "日本語"];
+    expect(values(ids.map((id) => model(id)))).toEqual(["default", ...ids]);
+  });
+
+  // 86 characters of 3 bytes are 258 bytes; 85 of them and one more are 256.
+  const LONGEST = `${"あ".repeat(85)}x`;
+  const TOO_LONG = "あ".repeat(86);
+  it("keeps an id and a name of 256 bytes", () => {
+    expect(values([model(LONGEST, { name: "Long" })])).toEqual(["default", LONGEST]);
+    expect(read([model("grok-4.7", { name: LONGEST })]).models[1]!.display_name).toBe(LONGEST);
+  });
+
+  it.each([
+    ["a missing modelId", { name: "x" }],
+    ["a modelId that is not text", model(7 as unknown as string)],
+    ["an empty modelId", model("")],
+    ["a control character in the modelId", model("grok\n4")],
+    ["a modelId of 258 bytes", model(TOO_LONG, { name: "Long" })],
+    ["a repeated modelId", model("grok-4.7", { name: "Again" })],
+    ["a name of 258 bytes", model("grok-4.5", { name: TOO_LONG })],
+    ["an entry that is not an object", "grok-4.5"],
+  ])("leaves out %s alone, and counts it", (_label, entry) => {
+    const { models } = grokCatalogFromInitialize({ _meta: meta() });
+    expect(read([model("grok-4.7"), entry, model("grok-4.6")])).toEqual({ listed: 3, leftOut: 1, models });
+  });
+
+  it("shows the id of a model without a name", () => {
+    expect(read([model("grok-4.7", { name: undefined })]).models[1]).toMatchObject({ value: "grok-4.7", display_name: "grok-4.7" });
+  });
+
+  it.each([
+    ["a description that is not text", { description: 7 }, ["high", "low"]],
+    ["efforts that are not a list", { _meta: { reasoningEfforts: {} } }, []],
+    ["one effort without a value", { _meta: { reasoningEfforts: [{ id: "x" }, { value: "low" }] } }, ["low"]],
+  ])("keeps a model with %s, and its valid levels", (_label, extra, effort_levels) => {
+    const { models, leftOut } = read([model("grok-4.7", extra)]);
+    expect(leftOut).toBe(0);
+    expect(models[1]).toMatchObject({ value: "grok-4.7", effort_levels });
+  });
+
+  it.each([["not listed", "grok-9"], ["missing", undefined], ["left out", "grok\n4"]])(
+    "does not depend on a current model that is %s", (_label, currentModelId) => {
+      const availableModels = [model("grok\n4"), model("grok-4.7")];
+      expect(grokCatalogFromInitialize({ _meta: { modelState: { currentModelId, availableModels } } }).models
+        .map((m) => m.value)).toEqual(["default", "grok-4.7"]);
+    });
+
+  it.each([
+    ["no _meta", {}, "no availableModels"],
+    ["no modelState", { _meta: {} }, "no availableModels"],
+    ["no availableModels", { _meta: { modelState: { currentModelId: "grok-4.7" } } }, "no availableModels"],
+    ["an empty list", { _meta: meta([]) }, "no usable model"],
+    ["no usable entry", { _meta: meta([model(""), "x"]) }, "no usable model"],
+  ])("fails on %s", (_label, initialized, detail) => {
+    expect(() => grokCatalogFromInitialize(initialized)).toThrow(new GrokCatalogInvalid(detail));
   });
 });
 
 describe("probeGrokCatalog", () => {
   it("reads the catalog from initialize alone", async () => {
     const f = fake({ initMeta: meta() });
-    expect((await probeGrokCatalog(f.options)).map((m) => m.value)).toEqual(["default", "grok-4.7", "grok-4.6"]);
+    expect((await probeGrokCatalog(f.options)).models.map((m) => m.value)).toEqual(["default", "grok-4.7", "grok-4.6"]);
     expect(f.methods()).toEqual(["initialize"]);
   }, 10_000);
 });
@@ -141,7 +183,7 @@ describe("GrokCatalog", () => {
     ["a missing executable", () => ({ cwd: CWD, executable: join(tmpdir(), "kaoiro-no-such-grok") })],
     ["a JSON-RPC error", () => fake({ initError: -32603 }).options],
     ["the deadline", () => ({ ...fake({ initHang: true }).options, deadlineMs: 300 })],
-    ["an invalid model state", () => fake({ initMeta: meta(undefined, "grok-9") }).options],
+    ["an empty model list", () => fake({ initMeta: meta([]) }).options],
   ])("keeps the default entry on %s as the first reading, and warns", async (_label, options) => {
     const log = warnings();
     const catalog = new GrokCatalog(probeGrokCatalog, options(), log.warn);
@@ -155,7 +197,7 @@ describe("GrokCatalog", () => {
     ["a missing executable", () => ({ cwd: CWD, executable: join(tmpdir(), "kaoiro-no-such-grok") })],
     ["a JSON-RPC error", () => fake({ initError: -32603 }).options],
     ["the deadline", () => ({ ...fake({ initHang: true }).options, deadlineMs: 300 })],
-    ["an invalid model state", () => fake({ initMeta: meta([model("bad id")], "bad id") }).options],
+    ["a list with no usable model", () => fake({ initMeta: meta([model("")]) }).options],
   ])("keeps the last good catalog on %s after a success", async (_label, failing) => {
     const good = fake({ initMeta: meta() }).options;
     let options: Record<string, unknown> = good;
@@ -169,6 +211,25 @@ describe("GrokCatalog", () => {
     expect(catalog.current()).toBe(read);
     expect(log.lines[0]).toContain("keeping the last good catalog");
   }, 10_000);
+
+  it("replaces the last good catalog with a signed-out reading, without a warning", async () => {
+    const log = warnings();
+    const readings = [meta(), meta([AUTO], "default")].map((_meta) => grokCatalogFromInitialize({ _meta }));
+    const catalog = new GrokCatalog(async () => readings.shift()!, {}, log.warn);
+    expect(await catalog.refresh()).toBe(true);
+    expect(await catalog.refresh()).toBe(true);
+    expect(catalog.current()).toEqual([GROK_DEFAULT_ENTRY]);
+    expect(log.lines).toEqual([]);
+  });
+
+  it("says how many models were left out, without their ids or names", async () => {
+    const log = warnings();
+    const catalog = new GrokCatalog(async () => grokCatalogFromInitialize(
+      { _meta: meta([model("grok-4.7"), model("own\tmodel"), model("", { name: "own name" })]) }), {}, log.warn);
+    expect(await catalog.refresh()).toBe(true);
+    expect(catalog.current().map((m) => m.value)).toEqual(["default", "grok-4.7"]);
+    expect(log.lines).toEqual(["runner: grok catalog left out 2 of 3 models (id or name not usable)\n"]);
+  });
 
   it("drops an aborted reading quietly and ends its process group", async () => {
     const f = fake({ initHang: true });
@@ -185,18 +246,22 @@ describe("GrokCatalog", () => {
 
   it("lets a newer refresh supersede the reading in flight", async () => {
     let calls = 0;
-    const settle: ((value: typeof GROK_DEFAULT_ENTRY[]) => void)[] = [];
+    const settle: ((value: GrokCatalogReading) => void)[] = [];
+    const log = warnings();
     const catalog = new GrokCatalog(() => {
       calls += 1;
       return new Promise((resolve) => settle.push(resolve));
-    });
+    }, {}, log.warn);
+    const reading = (id: string, leftOut: number) =>
+      ({ models: [GROK_DEFAULT_ENTRY, { value: id, display_name: id }], listed: 1 + leftOut, leftOut });
     const first = catalog.refresh();
     const second = catalog.refresh();
-    settle[0]!([GROK_DEFAULT_ENTRY, { value: "old", display_name: "Old" }]);
-    settle[1]!([GROK_DEFAULT_ENTRY, { value: "new", display_name: "New" }]);
+    settle[0]!(reading("old", 1));
+    settle[1]!(reading("new", 0));
     expect(await first).toBe(false);
     expect(await second).toBe(true);
     expect(calls).toBe(2);
     expect(catalog.current().map((m) => m.value)).toEqual(["default", "new"]);
+    expect(log.lines).toEqual([]);
   });
 });

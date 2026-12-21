@@ -453,14 +453,24 @@ alone, so for a few seconds after the runner starts the launch dialog offers
 `default` only. A success re-broadcasts the register. A Claude catalog refresh
 preserves the Grok catalog. Shutdown aborts the probe before stopping agents.
 
-The reading is `_meta.modelState`, validated whole: every `modelId` matches
-`[A-Za-z0-9._:-]{1,128}`, is unique and is not `default`; every model has a
-name; a description, when present, is text; reasoning efforts, when present,
-are a list of entries with a value; and `currentModelId` is listed. The
-catalog is `default` followed by one entry per model with its effort levels
-and default effort. Any failure (spawn, the 10 s deadline, a JSON-RPC error,
-an invalid reading) keeps the last good catalog, else `default`, and is
-logged.
+The catalog is `default` followed by one entry per usable model in
+`_meta.modelState.availableModels`, in Grok's order, with its effort levels
+and default effort. Grok's own `default` entry (Auto) adds none: to kaoiro
+`default` means "no request", and Grok then starts on its own choice. An
+entry is left out alone, and counted in the log, when
+
+- its `modelId` is missing, empty, a repeat, over 256 bytes in UTF-8, or
+  holds a control character;
+- its name is over 256 bytes in UTF-8. The server refuses a whole register
+  with a longer id or name.
+
+A model without a name shows its id. A malformed description or effort level
+is ignored, as in the running agent, and `currentModelId` is not read. The
+descriptions are not published: the launch dialog shows none, and they would
+bring the register closer to the size at which the runner drops its delivery
+settings. The reading fails when there is no list or nothing in it is usable.
+Any failure (spawn, the 10 s deadline, a JSON-RPC error, an unusable reading)
+keeps the last good catalog, else `default`, and is logged.
 
 Limit: when Grok cannot fetch its model list and has no fresh cache, it
 answers with a built-in list, and nothing in the answer marks it. The runner
