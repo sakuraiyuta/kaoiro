@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stands in for the trial launcher and records what the entry passed.
+{
+  printf 'cwd=%s\n' "$(printf '%s' "$(pwd)" | od -An -v -tx1 | tr -d ' \n')"
+  printf 'argc=%s\n' "$#"
+  for a in "$@"; do printf 'arg=[%s]\n' "$a"; done
+  printf 'KAOIRO_LANG=[%s] KAOIRO_TRIAL_WINDOW=[%s] FOO=[%s] LANG=[%s]\n' \
+    "${KAOIRO_LANG-unset}" "${KAOIRO_TRIAL_WINDOW-unset}" "${FOO-unset}" "${LANG-unset}"
+  if [ -t 0 ]; then echo 'stdin=tty'; else echo 'stdin=not a tty'; fi
+  printf 'powershell.exe=[%s]\n' "$(command -v powershell.exe)"
+} > record.txt
+echo 'fake launcher ran'
+exit 7

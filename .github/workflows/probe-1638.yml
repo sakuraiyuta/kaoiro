@@ -1,0 +1,53 @@
+# Throwaway measurement for issue 1638. This branch is never merged.
+name: Probe WSL for issue 1638
+
+on:
+  push:
+    branches: [scratch/issue-1638-windows-probe]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-1638
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: ${{ github.repository_id == '1343265983' }}
+    runs-on: windows-2025
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: powershell
+    env:
+      P: scratch\issue-1638\probe.ps1
+    steps:
+      - name: Keep the committed line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: M5 without a distribution
+        timeout-minutes: 16
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m5
+      - name: Install a distribution and Docker Engine
+        id: setup
+        timeout-minutes: 20
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P setup
+      - name: M3 entry, paths, environment and text
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 10
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m3
+      - name: M2 opening the address in Windows
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 8
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m2
+      - name: M4 private Windows folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 8
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m4
+      - name: M1 what stops when no window is left
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 20
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m1
