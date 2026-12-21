@@ -58,12 +58,15 @@ then run this command.
 ### Bring back your agents
 
 When you start the trial again after a stop, the dashboard shows no agents. They
-are not gone. They are under "Offline" at the bottom of the screen. For this part
-you work in the **browser**, not in the terminal.
+are not gone. They are under "Offline (2)" at the bottom of the screen. The number
+tells you how many. For this part you work in the **browser**, not in the
+terminal.
 
-1. Choose **Restore previous state** at the bottom of the screen.
-2. Go on when you are asked whether to restore the offline agents. After a
-   moment, the same agents are back, and you can go on with your conversations.
+1. Choose **Restore previous state**, to the right of "Offline (2)". You do not
+   have to open "Offline (2)".
+2. When you are asked `This restores … offline agents in bulk. Continue?`, choose
+   **OK**. After a moment, the same agents are back, and you can go on with your
+   conversations.
 
 <!-- screenshot-pending: 09-restore -->
 > (A picture goes here: Restore previous state, marked)
@@ -78,6 +81,7 @@ sh ./kaoiro-trial setup
 ```
 
 You get the same questions as on pages [4](04-start.md) to [6](06-sign-in.md).
+To keep the shared folder, press Enter without typing anything.
 Running agents stop. Your sign-ins are kept. You can
 [bring back your agents](#bring-back-your-agents) as described above.
 
@@ -85,11 +89,14 @@ Running agents stop. Your sign-ins are kept. You can
 
 1. Download the new version as on [page 3](03-download.md).
 2. Run the start command in the folder of the new version.
-3. When you are asked `Continue? [y/N]`, type `y` and press Enter.
+3. When you are asked `Continue? [y/N]`, type `y` and press Enter. The engines are
+   downloaded again, so this takes a while.
+4. If you see the questions of the setup, answer them again.
 
 The old version stops by itself. Your sign-ins and conversations are kept, and
 you can [bring back your agents](#bring-back-your-agents). If you go back to an
-older version, it may not be able to open them.
+older version, it may not be able to open them. The programs of the old version
+stay and take up space until you [remove the trial](10-remove.md).
 
 ## If something goes wrong
 

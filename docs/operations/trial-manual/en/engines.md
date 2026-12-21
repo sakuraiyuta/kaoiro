@@ -63,10 +63,14 @@ we plan for the time when you can.
 
 ### Grok
 
-You will sign in with your own account. For more detail, read the
-[Grok page](../../trial-engines/grok.md).
+You cannot choose it yet. This is the plan.
+
+- You will sign in with your own account.
+- For more detail, read the [Grok page](../../trial-engines/grok.md).
 
 ### Muse
+
+You cannot choose it yet. This is the plan.
 
 - You will sign in with your own account.
 - Muse has an automatic judge that can decide in your place whether an action is
@@ -78,6 +82,8 @@ You will sign in with your own account. For more detail, read the
 - For more detail, read the [Muse page](../../trial-engines/muse.md).
 
 ### Antigravity
+
+You cannot choose it yet. This is the plan.
 
 - You will be able to choose between signing in with your own Google account and
   a Gemini API key.

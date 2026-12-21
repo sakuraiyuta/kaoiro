@@ -18,7 +18,7 @@ Look for the message or for what is happening in this table.
 | A download does not finish | Check your internet connection and try again |
 | You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
 | The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
-| The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) from "Offline" at the bottom of the screen |
+| The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |
 | An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) |
 
 ## If it is not in the table

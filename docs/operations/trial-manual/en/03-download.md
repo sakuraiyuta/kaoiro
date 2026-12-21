@@ -101,7 +101,9 @@ page.
   again.
 - If you see `404`, the version is wrong. Do steps 1 and 2 again, then step 3.
 - If you see `File exists`, you already have a folder for this version. Run
-  `cd ~/kaoiro-trial-$version`, then the two `curl` lines.
+  `cd ~/kaoiro-trial-$version`, then the two `curl` lines. If two files whose names
+  end in `.tar.gz` and `.tar.gz.sha256` were left where you were before, you can
+  delete them.
 
 ---
 

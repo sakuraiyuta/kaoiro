@@ -32,7 +32,9 @@ enough to begin.
 
 If you already have one of these plans, start with that engine. You can
 [add the other one later](09-stop-and-start.md#choose-the-folder-or-engines-again).
-Claude Code does not work with the free plan.
+Claude Code does not work with the free plan. For ChatGPT Free and Go, the
+official page offers Codex in the desktop app. The trial uses the Codex CLI, the
+form used in a text window, and the plans in the table include it.
 
 ## 2. Check your account and plan
 

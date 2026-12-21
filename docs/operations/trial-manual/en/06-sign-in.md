@@ -37,8 +37,9 @@ If you did not choose Claude Code, go on to [step 2](#2-sign-in-to-codex).
 3. If the browser shows a code, copy it, paste it into the terminal and press
    Enter.
 4. Go back to the terminal. When you see `Use this sign-in? [Y/n]`, press Enter.
-5. The terms of use are explained. Read them. If you agree, type `y` and press
-   Enter.
+5. The terms of use are explained, and you are asked
+   `Use Claude Code on these terms? [y/N]`. Read them. If you agree, type `y` and
+   press Enter.
 
 <!-- screenshot-pending: 06-sign-in -->
 > (A picture goes here: the question that opens the sign-in)

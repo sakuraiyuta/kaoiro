@@ -94,10 +94,10 @@ the next page.
 
 ## To stop on the way
 
-Hold Ctrl and press C to stop at any time. The next start goes on from the
-questions about your consent and keeps the sign-ins you finished. It remembers
-the shared folder and does not ask for it again, so the numbers begin at
-`(1/7)`.
+Hold Ctrl and press C to stop at any time. The sign-ins you finished are kept.
+The next start goes on from the questions about your consent. It remembers the
+shared folder and does not ask for it again, so the numbers begin at `(1/7)`. If
+you stopped early, it begins with the question about the shared folder.
 
 ## If something goes wrong
 
