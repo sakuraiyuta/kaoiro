@@ -122,7 +122,7 @@ translate the sections you change into English; a full rewrite is not
 required. Exceptions are places where Japanese itself is the specification,
 such as `docs/specs/personas.md`, the Japanese UI tables under
 `dashboard/src/lib/i18n/ja/`, the Japanese trial manual
-(`docs/operations/trial-manual.ja.md`), and the Japanese landing page
+(`docs/operations/trial-manual/ja/`), and the Japanese landing page
 (`ja/index.html` on `gh-pages`). Conversations with the operator and
 inter-agent messages follow the session's language setting (do not switch
 these to English).
