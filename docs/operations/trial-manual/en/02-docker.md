@@ -35,7 +35,7 @@ are called commands.
 
 - Mac: click the magnifying glass (Spotlight) in the menu bar, type
   "Terminal" and open it
-  ([Apple's explanation](https://support.apple.com/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)).
+  ([Apple's explanation](https://support.apple.com/en-us/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)).
 - Linux: open "Terminal" from the list of applications.
 
 The commands in this manual are in boxes. You always use them in the same way.
