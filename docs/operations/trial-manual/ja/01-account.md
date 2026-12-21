@@ -34,6 +34,8 @@ last_updated: 2026-12-22
 | Grok | SpaceXSI | Grok のアカウント |
 | Muse | Meta | Meta アカウントと、Muse Code の契約 |
 
+送った内容の扱い (学習に使われるかなど) は、[エンジンや契約で違います](engines.md)。
+
 すでに契約しているものがあれば、それを選ぶのが早道です。
 ほかのエンジンは、[後から足せます](09-stop-and-start.md#フォルダやエンジンを選び直す)。
 

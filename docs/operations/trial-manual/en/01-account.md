@@ -33,6 +33,9 @@ enough to begin.
 | Grok | SpaceXSI | A Grok account |
 | Muse | Meta | A Meta account and a Muse Code subscription |
 
+What happens to the content you send, such as whether it is used for training,
+[depends on the engine and the plan](engines.md).
+
 If you already have one of these, start with that engine. You can
 [add others later](09-stop-and-start.md#choose-the-folder-or-engines-again).
 
