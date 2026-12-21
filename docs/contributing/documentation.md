@@ -1,7 +1,7 @@
 ---
 title: Documentation rules — where a page goes and how it moves
 status: accepted
-last_updated: 2026-12-09
+last_updated: 2026-12-21
 description: The layered docs/ taxonomy (architecture / operations / reference / adr / evidence / contributing), the placement test for a new page, and the sync-then-move order for reorganizing existing pages.
 ---
 
@@ -70,7 +70,9 @@ stubs stay there. Do not add new pages there.
 ## Writing rules
 
 - English (ADR-0006); frontmatter carries `status` and `last_updated`
-  and is updated together with the body.
+  and is updated together with the body. The Japanese trial manual
+  (`operations/trial-manual.ja.md`) is an exception; change it together with
+  the [English one](../operations/trial-manual.md).
 - Refreshing `last_updated` without checking the claims is not a sync.
   A sync compares each claim against the code it describes and records
   the evidence line.
