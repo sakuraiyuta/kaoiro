@@ -1,9 +1,6 @@
 ---
-title: 7. エージェントを起動する
-description: お試し版マニュアルの手順 7。ダッシュボードから、エージェントを 2 人起動する。
 status: draft
 last_updated: 2026-12-21
-related: [deployment]
 ---
 
 # 7. エージェントを起動する
