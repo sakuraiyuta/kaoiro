@@ -1,56 +1,6 @@
-Antigravity runs in one setting here
-
-Antigravity 1.5.32 runs in its "default" mode, with the sandbox
-"danger-full-access", the approval "on-request" and network access. Its
-inner sandbox is not available in this trial, so operations that you
-approve run inside the container without that isolation. kaoiro offers no
-other setting for Antigravity here and refuses a narrower one, which would
-name a protection that does not exist here.
-
-Reads inside the shared folder and search_web may proceed without asking.
-In our tests, invoke_subagent, swarm add and a 3-second schedule started
-further model calls without asking, so your API key may incur charges. We
-did not measure billing. We did not test the real search request or real
-search results. Saved sign-ins could be exposed if an operation can read
-them; we did not see that happen. If we find another action that runs
-without asking, Antigravity goes back on hold until we test it again.
-Approval of this text by kaoiro's maintainers is separate from your own
-acceptance test. The Gemini API key terms above still apply. If you
-decline, Antigravity is removed from your selection.
-
-The engine decides whether to ask. We do not promise that other
-actions ask first. These results are for the stated version and setting,
-Docker's default protection and a fake model, outside kaoiro. We did not
-test real models or the path through kaoiro. All engines here share one
-HOME, and settings in it can remove the requests. When the version or a
-setting changes, we test again.
-
-What we saw with Antigravity 1.5.32 in "default" mode, without its inner
-sandbox. Inside and outside mean the shared folder.
-  Ran without asking, with an effect: read_file inside, also by a
-    subagent, sent the content to the model endpoint; search_web sent a
-    search request to it. define_subagent, invoke_subagent, swarm add and
-    status, a 3-second schedule, send_message to itself, manage_task
-    list, manage_subagents list and update_steps completed; subagents,
-    swarm workers and the timer led to model calls.
-  Ran without asking, then did not finish: ask_question stayed pending,
-    and the turn ended without a question.
-  Asked first; no effect when refused: read_file outside; write_file
-    inside and outside; edit_file inside; run_command with touch, cat, rm
-    and network use; a subagent's write_file, outside read, touch and
-    network use; a swarm worker's touch and a scheduled touch; run_workflow
-    with Python.
-  Refused by Antigravity itself: none seen in these tests.
-  Not tested: the path through kaoiro, real models and search, billing,
-    MCP, other commands and tools, destructive management actions, long
-    and cron schedules, nested subagents, a subagent's edit_file, rm,
-    outside write and search_web, and other platforms.
-
-When approved in our tests, these ran without that isolation: touch and
-network use, a subagent's touch and write_file, a swarm worker's touch, a
-scheduled touch and run_workflow writing a file. This does not show what
-untested actions do when approved.
-
-The guide lists the same results.
-
+Antigravity runs in "default" mode with "danger-full-access",
+"on-request" approval and network access. It decides when to ask; some
+actions may run without asking. Model calls may incur charges.
+If you decline, Antigravity is not selected.
+Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
 Run Antigravity in this setting? [y/N]

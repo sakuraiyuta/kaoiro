@@ -17,8 +17,8 @@ Setup of the standalone trial now offers Codex next to Claude Code. Codex runs
 there without its own command sandbox, so setup shows separate terms and
 leaves Codex out unless you type `y`. Sign-in uses a device code, which you
 first turn on in your ChatGPT security settings. Read
-[Codex in the trial guide](../operations/standalone-trial.md#codex) before you
-choose it.
+[Codex in the trial](../operations/trial-engines/codex.md) before you choose
+it.
 
 A regular installation does not change.
 

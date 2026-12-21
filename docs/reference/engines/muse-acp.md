@@ -52,7 +52,7 @@ choice. The wrapper passes the variable to `muse acp` unchanged, as measured
 through the trial's runner
 ([issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). What
 Muse then does without asking is in the
-[trial guide](../../operations/standalone-trial.md#muse).
+[Muse page of the trial guide](../../operations/trial-engines/muse.md#observations).
 See the [Muse Code changelog](https://dev.meta.ai/docs/muse-code/changelog).
 
 Startup is bounded: `initialize` / `session/new` / `session/resume`

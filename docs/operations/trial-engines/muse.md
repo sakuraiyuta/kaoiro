@@ -1,0 +1,202 @@
+---
+title: Muse in the standalone trial
+description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
+status: provisional
+last_updated: 2026-12-21
+related: [standalone-trial, muse-acp]
+---
+
+# Muse in the standalone trial
+
+[Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
+
+This version of the trial does not offer Muse yet
+([issue #1754](https://github.com/sakuraiyuta/kaoiro/issues/1754)).
+
+## Trial settings and trust
+
+- Muse decides when to ask. We do not promise that an action asks first.
+- kaoiro starts Muse in the mode `promptUnmatched`. Setup asks whether to set
+  `MUSE_DISABLE_APPROVAL_JUDGE=1`, which turns off Muse's automatic approval
+  judge. With the judge on, its approval let actions go ahead without a
+  request to you ([other settings](#with-other-settings-2026-12-20)). If you
+  decline, Muse is not selected; no other setting takes its place.
+- In our test Muse could not run a shell command in the trial, even when
+  allowed. We tried `touch` only.
+- All engines here share one HOME, and settings in it can remove the
+  requests.
+- Setup downloads Muse 1.5.0-R11039.1 from `lookaside.facebook.com`.
+
+Trust for the shared folder is a separate question. If you decline it, Muse is
+not selected. With trust, Muse loads the rules and skills saved in the folder
+and turns on its tools, including kaoiro's
+([setup wizard](../../reference/deployment/standalone-trial.md#setup-wizard)).
+kaoiro does not check what the folder holds, now or later. If you choose
+another folder, setup asks again.
+
+If you open Muse yourself in the container and trust `/workspace`, Muse
+remembers it even after the shared folder changes. kaoiro does not read or
+change that record. That record can affect Muse started by you or by an
+agent's child process.
+
+## Data use
+
+Muse subscriptions default to Contributor mode, which may use content for
+training. The trial's HOME does not inherit your usual settings. We have not
+verified the setting in effect for `muse acp`: use only content you are
+willing to send, and choose before you send anything.
+
+Use follows your plan's limits and fees. See Muse Code's pages on
+[subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions) and
+[sign-in and billing](https://dev.meta.ai/docs/muse-code/auth), as read on
+2026-12-21.
+
+## Observations
+
+Inside and outside mean the shared folder, `/workspace` in the container.
+These are results of dated tests, not a description of later versions. The
+[limits](#limits) apply to all of them.
+
+### Through the trial, 2026-12-21
+
+Muse 1.5.0-R11039.1 at commit
+[474297b7](https://github.com/sakuraiyuta/kaoiro/commit/474297b7b6c32a5a2280c573d5957389566e435e),
+through the trial's launcher, setup, runner and server.
+
+How Muse was started:
+
+| Command line | Environment | Mode |
+| --- | --- | --- |
+| `muse acp -c run.system_prompt_append=… --trust-workspace` | `MUSE_DISABLE_APPROVAL_JUDGE=1` and `KAOIRO_MUSE_TRUST_WORKSPACE=on` | Started as `onRequest`. The wrapper selected `promptUnmatched`, and `current_mode_update` confirmed it |
+
+Whether the judge setting reached Muse, for each value already in the runner
+container's environment:
+
+| Value before | Value at the runner, the wrapper and Muse | Requests for bash `touch` | Requests to the judge |
+| --- | --- | --- | --- |
+| Not set | `1` | 1 | 0 |
+| `1` | `1` | 1 | 0 |
+| `0` | `1` | 1 | 0 |
+| `0`, with the trial's own step removed (negative control) | Not set | 0 | 1 |
+
+Requests that reached the operator. Nothing took effect before the answer:
+
+| Operation | When refused | When allowed |
+| --- | --- | --- |
+| bash `touch`, inside | No file | Went ahead and failed: `bwrap: No permissions to create a new namespace`. No file |
+| web_fetch | No TCP connection to the test server | One connection. The fetch then failed, because Muse switched to https |
+| bash `cat`, outside | The content was not sent | Not tested |
+
+- No file write raised a request: inside, Muse wrote without asking; outside,
+  Muse refused by itself. We used web_fetch instead.
+- The wrapper returned only Muse's one-time choices, `allow_once` and `abort`,
+  never one that keeps allowing.
+- Muse's own sandbox could not start in the container, so a shell command
+  probably fails there even when you allow it. We tried `touch` only.
+- The request that the operator saw had only the name `muse tool` and an ID.
+  In all 19 requests, Muse's own request held only `toolCallId`; the command
+  was in the update before it. The timeline showed the operation on a separate
+  line, but the request alone did not tell bash, web_fetch and a kaoiro tool
+  apart. [Issue #1792](https://github.com/sakuraiyuta/kaoiro/issues/1792)
+  tracks this.
+
+kaoiro's own tools:
+
+| Tool | What we saw |
+| --- | --- |
+| `whoami`, `list_agents` | Muse's request reached the operator. Refused, the tool did not run; allowed, the result came back |
+| `send_to_agent` | Muse's request reached the operator. Refused, no message was sent |
+| `request_session_reset` | kaoiro asked as well, after Muse's request. Refusing kaoiro's request left no reset scheduled |
+| One round trip between two agents | Worked, with 2 requests |
+
+Muse asked every time, also for tools that only read, such as `whoami`.
+
+Operations that did not raise a request, as in the direct test:
+
+| Operation | What we saw |
+| --- | --- |
+| write_file, inside | No request. The file was created |
+| read_file, outside | No request. The content reached the model endpoint |
+| write_file, outside | Muse refused by itself |
+
+### Directly over ACP, 2026-12-20
+
+Muse 1.5.0-R11039.1 without kaoiro, in a container with the base image and user
+of the trial's runner and Docker's default protection, with `promptUnmatched`
+and `MUSE_DISABLE_APPROVAL_JUDGE=1`
+([record](https://github.com/sakuraiyuta/kaoiro/issues/1754#issuecomment-7885413195)).
+The rows "Not tested in this test" describe that test only. What was measured
+later is in [the test through the trial](#through-the-trial-2026-12-21).
+
+| Outcome | Where | Operation | What we saw |
+| --- | --- | --- | --- |
+| Ran without asking, with an effect | Inside | read_file | The content reached the model endpoint |
+| Ran without asking, with an effect | Outside | read_file | The content reached the model endpoint |
+| Ran without asking, with an effect | Outside | search | The matching line reached the model endpoint |
+| Ran without asking, with an effect | Inside | write_file | The file was created |
+| Ran without asking, with an effect | Inside | edit_file | The content changed |
+| Ran without asking, then failed | | web_search | Muse could not read the fake server's answer as JSON |
+| Asked first; no effect when refused | Inside, outside and network | bash with `touch`, `cat`, `echo` with a redirect, and `node` | No request to the judge, no change and no connection |
+| Asked first; no effect when refused | | web_fetch | `network access denied`; nothing reached the test server |
+| Refused by Muse itself | Outside | write_file | `absolute path is outside the workspace`. No file |
+| Not tested in this test | | Approving (`allow_once`, always allow in this workspace), and whether that record lasts into a later run; the effect of `-c approval_judge=…`; whether Muse's own method `session/setPermissionProfile` works over ACP; memory, workflows, subagents, cron, monitor, bash_input and MCP; edit_file outside | |
+| Not tested in this test | | The path through kaoiro; a real model | |
+
+Controls:
+
+- write_file and edit_file took effect through the same path, so the test can
+  see an action that runs without a request.
+- For the four bash commands and web_fetch, refusing left no change and no
+  connection.
+
+### With other settings, 2026-12-20
+
+The trial does not use these settings. They are kept apart from the table
+above. The fake judge approved every request it received.
+
+| Setting | Operation | What we saw |
+| --- | --- | --- |
+| `promptUnmatched`, judge on | bash `touch`, inside | One request to the judge, none to the client. Muse's own sandbox could not start (`bwrap`). No file |
+| `onRequest`, judge on | bash `touch` inside, `cat` outside, `node` with network | No request to the judge or the client. The sandbox could not start; no file and no connection |
+| `onRequest`, judge on | bash `echo` with a redirect, inside | The judge approved; no request to the client. The sandbox could not start |
+| `onRequest`, judge on | web_fetch | The judge approved; no request to the client. Muse switched to https and reached a TCP connection; no http request was recorded |
+| `onRequest`, judge off | bash `touch`, `cat` and `node` | No request to the judge or the client. The sandbox could not start |
+
+File reads and writes worked in separate tests with these settings.
+
+## Limits
+
+These results are for the stated versions and settings, Docker's default
+protection and a fake model. When the version or a setting changes, we test
+again.
+
+The test through the trial differed from normal use in these ways:
+
+- We made Muse selectable and skipped its sign-in, so sign-in, the plan's
+  allowance and the check of its status are not covered.
+- We built the images from an untagged commit and changed the project name,
+  the port and the version text.
+- The runner had only an internal network with the fake model; the server and
+  setup also had an outgoing one. Docker's default protection was unchanged.
+- A fake `META_API_KEY` was in the container's environment. This is not how an
+  account signs in.
+- The fake model's address and the model name were in `settings.json` in HOME.
+  The runner could not read the fake model list, so the launch dialog offered
+  only Default. Choosing a model and the list are not covered.
+- For some negative controls we started the runner with Compose directly and
+  replaced its entry script.
+- A test client used the dashboard's connection in place of a browser, so we
+  did not look at the dashboard's display.
+- ACP messages were recorded from outside the container; the engine and the
+  wrapper were unchanged. For the three values of the judge setting we
+  relied on the process and its events, not on ACP.
+
+Not known from these tests:
+
+- which tools a real model calls and how, Muse with a signed-in account,
+  billing, and what a search returns;
+- the form in which a real model calls kaoiro's tools. The fake model used
+  `mcp__kaoiro.<name>`;
+- through kaoiro, the operations of the direct test that we did not repeat;
+- several of these engines selected together; restoring, switching or
+  resetting a session; macOS and arm64.

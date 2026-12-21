@@ -1,20 +1,5 @@
-Codex runs without its own command sandbox here
-
-kaoiro keeps Docker's default protection. In our tests, Codex's command
-sandbox did not start under it, so this trial runs Codex without that
-sandbox. Commands that Codex runs can read, change or delete files in your
-shared folder and in the trial's agent storage, including saved sign-ins
-and settings, and can use the network.
-
-kaoiro starts new Codex agents with the approval setting "untrusted". Codex
-decides when to ask, and in our tests some actions ran without a request.
-kaoiro can show you approval requests for the agent's current turn.
-Declining a request shown by kaoiro stops only that request.
-
-If you choose "never" for an agent in the dashboard, kaoiro tells Codex not
-to ask, and there is still no sandbox. Your choice stays with that agent
-when you restore it.
-
-The guide lists examples of what ran without a request.
-
+Codex runs without its command sandbox in this trial.
+Codex decides when to ask; some actions may run without asking.
+If you decline, Codex is not selected.
+Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
 Use Codex on these terms? [y/N]
