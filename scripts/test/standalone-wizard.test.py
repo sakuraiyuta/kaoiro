@@ -2609,12 +2609,24 @@ class AntigravityAccountTest(unittest.TestCase):
                  [[*self.by_key, (KEEP_KEY, "\r")], claude],
                  "not set to use\na key.", "copies, such as backups.\n"),
                 ("left out after the account", [account, claude],
+                 "not set to use\na key.", "copies, such as backups.\n"),
+                ("left out without a method", [claude],
                  "not set to use\na key.", "copies, such as backups.\n")):
             with self.subTest(name=name):
                 self.save_key()
                 for answers in setups:
                     status, screen = self.drive(*answers)
                     self.assertEqual(status, 0, screen)
+                method = {"account": "personal-sign-in",
+                          "left out after the key": "gemini-api-key",
+                          "left out after the account": "personal-sign-in",
+                          "left out without a method": None}[name]
+                if method is None:
+                    config = json.loads(self.config.read_text())
+                    del config["antigravity"]
+                    self.config.write_text(json.dumps(config))
+                self.assertEqual((self.config_antigravity() or {}).get("auth"),
+                                 method)
                 files = (self.choice, self.config)
                 before = [(path.read_bytes(), path.stat().st_ino)
                           for path in files]
