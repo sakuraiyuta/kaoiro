@@ -36,6 +36,10 @@ STEPS_TEXT = {
            "setup は済んでいます。", "(2/2) kaoiro を起動します"),
 }
 STEP_LINE = re.compile(r"\(\d+/\d+\)")
+# The folder question's number. A test below ties the total to the wizard's
+# steps, so the others hold for any set of available engines.
+FOLDER_STEP = "(1/{})".format(
+    *re.findall(r"^setup_steps=(\d+)$", SOURCE.read_text(), re.M))
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The text of the failure of the engines step, by the sha256 of its file
 # (issue #1819). A changed byte needs a new approval.
@@ -324,15 +328,15 @@ class LauncherTests(unittest.TestCase):
                 text = output.decode().replace("\r", "")
                 note, already, start = STEPS_TEXT[language]
                 self.assertEqual(text.count(note), 1, text)
-                self.assertIn("(1/8) ", text)
+                self.assertIn(FOLDER_STEP + " ", text)
                 self.assertIn(already + "\n" + start + "\n", text)
-                self.assertLess(text.index(note), text.index("(1/8) "))
-                self.assertLess(text.index("(1/8) "), text.index(already))
+                self.assertLess(text.index(note), text.index(FOLDER_STEP))
+                self.assertLess(text.index(FOLDER_STEP), text.index(already))
                 # The start itself is unchanged and comes after the lines.
                 self.assertLess(text.index(start),
                                 text.index("fixture: up server"))
                 self.assertEqual(self.wizard_rows(), [])
-                self.assertEqual(STEP_LINE.findall(text), ["(1/8)", "(2/2)"])
+                self.assertEqual(STEP_LINE.findall(text), [FOLDER_STEP, "(2/2)"])
                 for old in ("no steps remain", "残りの段階はありません"):
                     self.assertNotIn(old, text)
 
@@ -345,7 +349,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(status, 0, output)
         text = output.decode().replace("\r", "")
         self.assertEqual(text.count(STEPS_TEXT["en"][0]), 1, text)
-        self.assertEqual(STEP_LINE.findall(text), ["(1/8)"])
+        self.assertEqual(STEP_LINE.findall(text), [FOLDER_STEP])
         self.assertNotIn(STEPS_TEXT["en"][1], text)
         rows = self.wizard_rows()
         self.assertEqual(len(rows), 1)
@@ -357,7 +361,7 @@ class LauncherTests(unittest.TestCase):
         status, output = self.terminal_launcher("", "setup", answers=b"\n")
         self.assertEqual(status, 0, output)
         text = output.decode().replace("\r", "")
-        self.assertEqual(STEP_LINE.findall(text), ["(1/8)"])
+        self.assertEqual(STEP_LINE.findall(text), [FOLDER_STEP])
         self.assertNotIn(STEPS_TEXT["en"][1], text)
         rows = self.wizard_rows()
         self.assertEqual(len(rows), 1)
