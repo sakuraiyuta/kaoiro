@@ -235,9 +235,9 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 
 ## Deployment documentation
 
-- [Trial manual](operations/trial-manual.md)
-  ([Japanese](operations/trial-manual.ja.md)), for people who are new to
-  computers.
+- [Trial manual](operations/trial-manual/en/README.md)
+  ([Japanese](operations/trial-manual/ja/README.md)), step by step with
+  pictures, for people who are new to computers.
 - [Try kaoiro with Docker](operations/standalone-trial.md), the guide for the
   standalone trial, with a page for each engine: [Codex](operations/trial-engines/codex.md),
   [Grok](operations/trial-engines/grok.md), [Muse](operations/trial-engines/muse.md)

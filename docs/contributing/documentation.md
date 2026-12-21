@@ -71,8 +71,9 @@ stubs stay there. Do not add new pages there.
 
 - English (ADR-0006); frontmatter carries `status` and `last_updated`
   and is updated together with the body. The Japanese trial manual
-  (`operations/trial-manual.ja.md`) is an exception; change it together with
-  the [English one](../operations/trial-manual.md).
+  (`operations/trial-manual/ja/`) is an exception; change each page together
+  with the page of the same name in the
+  [English one](../operations/trial-manual/en/README.md).
 - Refreshing `last_updated` without checking the claims is not a sync.
   A sync compares each claim against the code it describes and records
   the evidence line.
