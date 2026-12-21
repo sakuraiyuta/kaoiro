@@ -583,12 +583,14 @@ the option of kind `allow_once`, when all of these hold
   `grok 2.0.21 (87734434fd21, public 1.0.112) [unified]`, and the running
   process reported `agentVersion` `2.0.21` in `initialize`.
 - Grok listed the wrapper's tools for this session, and the request belongs to
-  the operator's turn in flight, which was not interrupted.
+  the operator's turn in flight, which was not interrupted. Grok has not
+  withdrawn the request.
 - `_meta["x.ai/requestingSessionId"]` is this session's id. A subagent's
   request carries another id.
 - `rawInput` has exactly the keys `variant`, `tool_name` and `tool_input`, with
   `MCPTool`, `kaoiro__` plus the exact name of a tool the wrapper registered,
   and an object.
+- The request offers an option of kind `allow_once`.
 
 Any other request in the operator's turn goes to the operator, and
 [one outside it](#turns-grok-starts-on-its-own) is still refused.
