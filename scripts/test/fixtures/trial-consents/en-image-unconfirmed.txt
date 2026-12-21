@@ -1,0 +1,1 @@
+Could not prepare the trial. The download may have failed. Check any message from Docker above and try again.

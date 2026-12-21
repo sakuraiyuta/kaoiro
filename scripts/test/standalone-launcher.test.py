@@ -43,6 +43,11 @@ ENGINES_FAILED = {
     "en": "923a3d71ba683b6b6a42f755655322286ea0d60a41a2451704dbe5a7f1693f96",
     "ja": "54e399cc17b6f80d55e3b18ff739e611b180867af804d6d3c7ff7e77ad21ff06",
 }
+# The text for a step whose image is not confirmed (issue #1827), likewise.
+IMAGE_UNCONFIRMED = {
+    "en": "64092cc7a46ed220bf88ec2f180a9f01fda8964e9d38141c69f6bf6181ecbe10",
+    "ja": "730c59a97d11eb05a50a5223dcd83a5c4ec9032c3ea1bb6acb8a91dfe2bff610",
+}
 # The Windows entry, its texts and the text of the launcher's window action,
 # as the operator approved them (issue #1638).
 ENTRY = SOURCE.with_name("kaoiro-trial-windows.cmd")
@@ -1253,6 +1258,15 @@ class LanguageTests(unittest.TestCase):
                 data = (CONSENTS / f"{language}-engines-failed.txt").read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
                 text = catalog(language)["engines_failed"]
+                self.assertEqual((text + "\n").encode(), data)
+
+    def test_unconfirmed_image_text_is_the_approved_one(self):
+        for language, digest in IMAGE_UNCONFIRMED.items():
+            with self.subTest(language=language):
+                data = (CONSENTS /
+                        f"{language}-image-unconfirmed.txt").read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+                text = catalog(language)["image_unconfirmed"]
                 self.assertEqual((text + "\n").encode(), data)
 
     def test_missing_japanese_message_falls_back_to_english(self):
