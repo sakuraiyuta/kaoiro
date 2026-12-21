@@ -91,7 +91,7 @@ Prices and plans change. Check the official pages before you pay for anything.
 - You need a plan that includes the Codex CLI, the form of Codex used in a
   text window. The official table lists Plus, Pro, Business, Enterprise and
   Education ([official table](https://learn.chatgpt.com/docs/pricing)).
-- You sign in by typing a code from the screen into your browser. This needs a
+- You sign in by typing a code from the terminal into your browser. This needs a
   [ChatGPT setting](#only-if-you-use-codex) first.
 - An API key also works, but not from the setup screen. There are
   [steps for experienced users](../reference/deployment/standalone-trial.md#sign-in-outside-the-wizard).
@@ -107,7 +107,20 @@ or Codex, the trial does not read or change those settings and sign-ins.
   to use.
 - Free space: about 1.2 GB for one engine or 1.6 GB for two. Docker needs its
   own space if you do not have it yet.
-- Docker (next section).
+- Docker (see below for how to install it).
+
+### Open a terminal
+
+A terminal is a window where you type instructions as text. These instructions
+are called commands.
+
+- Mac: click the magnifying glass (Spotlight) in the menu bar, type
+  "Terminal" and open it.
+- Linux: open "Terminal" from the list of applications.
+
+The commands in this manual are in boxes. Copy what is in the box, paste it
+into the terminal and press Enter. To paste, press Command + V on a Mac. On
+Linux it is usually Ctrl + Shift + V.
 
 ### Install Docker
 
@@ -132,31 +145,22 @@ On Linux, use Docker Engine.
 1. Choose your kind of Linux on the
    [official page](https://docs.docker.com/engine/install/) and follow its steps.
 2. Follow the [steps after the installation](https://docs.docker.com/engine/install/linux-postinstall/)
-   so that you can run `docker` without `sudo`. This gives your user the same
-   power as the computer's administrator, so do it only on a computer that
-   nobody else uses.
+   so that you can run `docker` without `sudo`, a word that runs a command as
+   the administrator. This gives your user the same power as the administrator.
+   That is fine on a computer of your own, but not on one you share.
 
-### Open a terminal
+### Check that Docker works
 
-A terminal is a window where you type instructions as text. These instructions
-are called commands.
-
-- Mac: click the magnifying glass (Spotlight) in the menu bar, type
-  "Terminal" and open it.
-- Linux: open "Terminal" from the list of applications.
-
-The commands in this manual are in boxes. Copy what is in the box, paste it
-into the terminal and press Enter. To paste, press Command + V on a Mac. On
-Linux it is usually Ctrl + Shift + V.
-
-First, check that Docker works. This command only shows the version of Docker
-and changes nothing.
+These commands only show the state of Docker and change nothing.
 
 ```sh
 docker version --format '{{.Server.Version}}'
+docker compose up --help | grep -- '--wait '
 ```
 
-You are ready if it shows `28.0.0` or a higher number. If it shows no number,
+You are ready if you see a number that starts with `28` or higher and a line
+that starts with `--wait`. If the number is lower or there is no `--wait` line,
+update Docker with the steps on the official page above. If you see no number,
 check that Docker is running.
 
 ### Only if you use Codex
@@ -170,7 +174,8 @@ For a company or school account, an administrator has to allow it
 The trial shares one of your folders with the agents. They can read, change and
 delete the files in it. We suggest a new, empty folder. If you type nothing
 during the setup, the trial makes an empty folder named `kaoiro-workspace` in
-your home folder. If you choose a folder yourself, first read
+your home folder, the one with your user name. If you choose a folder yourself,
+first read
 [Points to note](#the-shared-folder).
 
 ## 5. The setup step by step
@@ -180,21 +185,21 @@ your home folder. If you choose a folder yourself, first read
 Do these steps in the terminal, from top to bottom.
 
 1. Open the [releases page](https://github.com/sakuraiyuta/kaoiro/releases) and
-   find the newest entry whose name starts with `trial-v`. The number after
-   `trial-v` is the version.
-2. Tell the terminal the version. Replace `<version>`, including `<` and `>`,
-   with the number.
+   find the newest entry whose name starts with `trial-v`. What follows
+   `trial-v` is the version (`2026.12.18.1` for `trial-v2026.12.18.1`).
+2. Tell the terminal the version. Before you press Enter, replace `<version>`
+   with the version. Keep the `'` at both ends. It worked if nothing is shown.
 
    ```sh
    version='<version>'
    ```
 
-3. Make a new folder and download the trial into it. Paste these commands as
-   they are.
+3. Make a new folder in your home folder and download the trial into it. Paste
+   these commands as they are.
 
    ```sh
    url=https://github.com/sakuraiyuta/kaoiro/releases/download/trial-v$version
-   mkdir kaoiro-trial-$version && cd kaoiro-trial-$version
+   mkdir ~/kaoiro-trial-$version && cd ~/kaoiro-trial-$version
    curl -fLO $url/kaoiro-trial-$version.tar.gz
    curl -fLO $url/kaoiro-trial-$version.tar.gz.sha256
    ```
@@ -202,14 +207,20 @@ Do these steps in the terminal, from top to bottom.
 4. Check that the download is not damaged. The answer should end in `OK`. If it
    does not, run the two lines of step 3 that start with `curl` again.
 
+   On a Mac:
+
    ```sh
-   # On a Mac
    shasum -a 256 -c kaoiro-trial-$version.tar.gz.sha256
-   # On Linux
+   ```
+
+   On Linux:
+
+   ```sh
    sha256sum -c kaoiro-trial-$version.tar.gz.sha256
    ```
 
-5. Unpack it. You get two files, `kaoiro-trial` and `compose.yaml`.
+5. Unpack it. It worked if nothing is shown. You now have two files,
+   `kaoiro-trial` and `compose.yaml`.
 
    ```sh
    tar -xzf kaoiro-trial-$version.tar.gz
@@ -240,9 +251,10 @@ by pressing only Enter.
 
 The questions come in this order.
 
-1. Choose the shared folder. Press Enter without typing anything to use
-   `kaoiro-workspace`. If the folder you choose is not empty, you are asked
-   again whether to use it.
+1. Choose the shared folder. We suggest pressing Enter without typing anything,
+   which uses `kaoiro-workspace`. To use another folder, make it first and type
+   `~/name-of-the-folder`. If it is not empty, you are asked again whether to
+   use it.
 2. The trial downloads what it needs. This can take a while.
 3. The trial explains itself in a few parts. Read each one and choose `y` if
    you agree. If you choose `n`, the setup stops and no agent can start.
@@ -250,16 +262,17 @@ The questions come in this order.
    Read it and choose `y` if you agree. Then the engines you chose are
    downloaded.
 5. Sign in to each engine you chose. Press Enter when you are asked whether to
-   open the sign-in and whether to use it.
-   - Claude Code: if no browser opens, open the address on the screen in your
+   open the sign-in. When you have signed in and are asked whether to use it,
+   press Enter again.
+   - Claude Code: if no browser opens, open the address in the terminal in your
      browser. If the browser shows a code, copy it and paste it into the
      terminal. Then the terms of use are explained. Read them and choose `y`
      if you agree.
-   - Codex: open the address on the screen in your browser, sign in and type
-     the code from the screen.
+   - Codex: open the address in the terminal in your browser and sign in. Then
+     type the code from the terminal into the browser.
 6. The dashboard opens in your browser, already signed in. If it does not, open
-   the link in the terminal within 60 seconds, on the same computer. Do not
-   give this link to anyone.
+   the link in the terminal within 60 seconds, on the same computer. If you are
+   too late, run the start command again for a new link. Do not share the link.
 
 To stop at any time, hold Ctrl and press C. The next start asks the questions
 from the beginning, but keeps the sign-ins you finished.
@@ -278,7 +291,8 @@ Start two agents and let them talk to each other.
    ```
 
 5. When an agent asks for permission, open the request and read it. Choose
-   **Allow** to let it go on or **Deny** to stop it.
+   **Allow** to let it go on or **Deny** to stop it. If you are not sure, choose
+   Deny. It stops only that action.
 6. `One` asks `Two` and tells you the answer.
 
 Put a short note in the shared folder if you want them to find something.
@@ -286,7 +300,8 @@ Put a short note in the shared folder if you want them to find something.
 ### 5.5 Everyday use
 
 When you open a new terminal, first go to the folder with the two files.
-Replace `<version>` with the number.
+`~` means your home folder. Before you press Enter, replace `<version>` with the
+version.
 
 ```sh
 cd ~/kaoiro-trial-<version>
@@ -300,24 +315,34 @@ cd ~/kaoiro-trial-<version>
 | Remove it | `sh ./kaoiro-trial remove` |
 
 - Stopping the trial or choosing again keeps your sign-ins. Running agents stop.
+- Stopping and removing are done when you can type the next command and no error
+  is shown.
 - The trial does not start by itself after you restart the computer. Start
   Docker, then run the start command.
 - To change to a new version, download it as in [5.1](#51-download-the-trial)
   and run the start command in the new folder. Choose `y` when you are asked
-  whether to continue. Your sign-ins and conversations are kept. If you go back
-  to an older version, it may not be able to open them.
+  whether to continue. The old version stops by itself. Your sign-ins and
+  conversations are kept. If you go back to an older version, it may not be able
+  to open them.
 
 ### 5.6 Remove the trial
 
-The remove command lists what it will delete. Type `remove` to delete it. The
-sign-ins, settings and conversations inside the trial are deleted too, and you
+Go to the folder as in [5.5](#55-everyday-use) and run the remove command. You do
+not have to stop the trial first.
+
+```sh
+sh ./kaoiro-trial remove
+```
+
+It lists what it will delete. Type `remove` to delete it. The sign-ins, settings and conversations inside the trial are deleted too, and you
 cannot get them back.
 
 These stay. Delete them yourself if you do not need them.
 
 - the shared folder and the files in it
 - the folder where you unpacked the trial
-- an empty folder named `.kaoiro-trial` in your home folder
+- an empty folder named `.kaoiro-trial` in your home folder, which is normally
+  hidden and does no harm if you leave it
 
 Your Claude and ChatGPT accounts and plans do not change.
 
@@ -400,7 +425,7 @@ For more, read [Risks in the guide](standalone-trial.md#risks) and
 | --- | --- |
 | `Cannot reach Docker.` | Start Docker and try again. On Linux, also [check](#install-docker) that you can run `docker` without `sudo` |
 | `No such file` | [Go to the trial's folder](#55-everyday-use) and try again |
-| `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again |
+| `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again. If you do not know which one it is, restart the computer and then try |
 | `Trial interrupted.` | Run the same command again |
 | A download does not finish | Check your internet connection and try again |
 | You cannot sign in to Codex | Check that [signing in with a device code](#only-if-you-use-codex) is turned on |
