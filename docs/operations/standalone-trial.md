@@ -118,37 +118,31 @@ The trial checks neither the account nor where requests go.
 
 ## Get the trial
 
-Open the [releases page](https://github.com/sakuraiyuta/kaoiro/releases) and
-find the newest release whose tag starts with `trial-v`. The `<version>` is
-the tag without `trial-v`.
-
-Make a new folder for the download. Keep it outside the folder you will
-share, and keep it: you need it to stop and remove the trial. Replace
-`<version>` in the first line, then run these commands.
+The newest trial is always at the same address, so you do not look up a
+version. Run these commands. They make the folder `~/kaoiro-trial`, which you
+keep: you need it to stop and remove the trial. It is outside the folder you
+will share. They also delete the files of an earlier download, if any.
 
 ```sh
-version='<version>'
-url=https://github.com/sakuraiyuta/kaoiro/releases/download/trial-v$version
-mkdir kaoiro-trial-$version && cd kaoiro-trial-$version
-curl -fLO $url/kaoiro-trial-$version.tar.gz
-curl -fLO $url/kaoiro-trial-$version.tar.gz.sha256
+mkdir -p ~/kaoiro-trial && cd ~/kaoiro-trial &&
+rm -f kaoiro-trial.tar.gz kaoiro-trial.tar.gz.sha256 &&
+curl -fLO https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-trial.tar.gz &&
+curl -fLO https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-trial.tar.gz.sha256
 ```
 
-Check that the download is complete. The answer must end in `OK`.
-
-```sh
-# Linux
-sha256sum -c kaoiro-trial-$version.tar.gz.sha256
-# macOS
-shasum -a 256 -c kaoiro-trial-$version.tar.gz.sha256
-```
-
-Then unpack it. You get two files, `kaoiro-trial` and `compose.yaml`. Keep
+Check that the download is complete and, only if it is, unpack it. The answer
+must end in `OK`. You get two files, `kaoiro-trial` and `compose.yaml`. Keep
 them together and do not rename them.
 
 ```sh
-tar -xzf kaoiro-trial-$version.tar.gz
+# Linux
+sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
+# macOS
+shasum -a 256 -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 ```
+
+To get a fixed version, see the
+[download addresses](../reference/deployment/standalone-trial.md#download-addresses).
 
 ## Start it the first time
 
@@ -261,8 +255,10 @@ The trial does not start by itself after the computer restarts.
 
 ## Change to a new version
 
-1. Download the new version into a new folder, as in
-   [Get the trial](#get-the-trial).
+1. Run the commands of [Get the trial](#get-the-trial) again. They replace the
+   two files in `~/kaoiro-trial` with the newest version. Do this when the
+   command you ran before has finished. If setup or start is still running in
+   another terminal, wait until it is done.
 2. In that folder, run `sh ./kaoiro-trial`.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
 

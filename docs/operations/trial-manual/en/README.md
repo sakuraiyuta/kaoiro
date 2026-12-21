@@ -44,8 +44,7 @@ Each name is explained on the page where you need it. You do not have to
 remember them now.
 
 The pictures of the screens have numbers on the parts you use. "1 in the picture"
-means that number. The version in the pictures and the letters after `trial-`
-differ from the ones on your screen.
+means that number. The version in the pictures differs from the one on your screen.
 
 ## Computers that can run the trial
 
@@ -71,7 +70,7 @@ to each other for you.
 | [1. Get an account](01-account.md) | Choose an engine | Browser |
 | [2. Prepare Docker](02-docker.md) | Install what the trial runs in | Terminal |
 | **Download** | | |
-| [3. Download the trial](03-download.md) | Download it and check it | Browser, terminal |
+| [3. Download the trial](03-download.md) | Download it and check it | Terminal |
 | **Start** | | |
 | [4. Start the trial](04-start.md) | Start it and choose the shared folder | Terminal |
 | [5. Answer the questions](05-questions.md) | Accept the explanations and choose engines | Terminal |

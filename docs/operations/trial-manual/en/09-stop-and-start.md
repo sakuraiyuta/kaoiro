@@ -24,11 +24,10 @@ trial, the dashed box.
 ## Go to the trial's folder
 
 Run every command in the folder that holds `kaoiro-trial` and `compose.yaml`.
-When you open a new terminal, first go there with this command. Before you press
-Enter, replace `<version>` with the version.
+When you open a new terminal, first go there with this command.
 
 ```sh
-cd ~/kaoiro-trial-<version>
+cd ~/kaoiro-trial
 ```
 
 ## Stop it
@@ -85,8 +84,11 @@ Running agents stop. Your sign-ins are kept. You can
 
 ## Change to a new version
 
-1. Download the new version as on [page 3](03-download.md).
-2. Run the start command in the folder of the new version.
+1. Run the two steps of [page 3](03-download.md) again. They put the newest
+   version into the same folder. Do this when the command you ran before has
+   finished and you can type the next one. If setup or start is still running
+   in another terminal, wait until it is done.
+2. Run the start command in that folder.
 3. When you are asked `Continue? [y/N]`, type `y` and press Enter. The engines are
    downloaded again, so this takes a while.
 4. If you see the questions of the setup, answer them again.

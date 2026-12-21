@@ -16,66 +16,49 @@ last_updated: 2026-12-21
 
 ## いまいる場所
 
-![お試し版の地図。いま触るのは「ターミナル」と「ブラウザー」。](../../../images/trial-manual/map/ja-download.svg)
+![お試し版の地図。いま触るのは「ターミナル」。](../../../images/trial-manual/map/ja-terminal.svg)
 
-いま触るのは **ブラウザー** と **ターミナル** です。
-ブラウザーで版の番号を調べ、ターミナルでダウンロードします。
-Docker の箱は、まだ使いません。
+いま触るのは **ターミナル** です。ブラウザーと Docker の箱は、まだ使いません。
+ダウンロードするアドレスは変わらず、いつも一番新しいお試し版が手に入ります。
+コマンドは、書き換えずにそのまま貼り付けてください。版の番号を調べる必要は
+ありません。
 
-## 1. 版の番号を調べる
+## 1. ダウンロードする
 
-ブラウザーで [公開ページ](https://github.com/sakuraiyuta/kaoiro/releases) を開き、
-名前が `trial-v` で始まるもののうち、一番新しいものを探します。
-`trial-v` の後ろが版の番号です (`trial-v2026.12.18.1` なら `2026.12.18.1`)。
-
-## 2. 版の番号を、ターミナルに覚えさせる
-
-次のコマンドを、ターミナルに貼り付けます。Enter を押す前に、
-`<version>` を版の番号に書き換えてください。両端の `'` は残します。
+次のコマンドは、ホームフォルダ (自分のユーザー名が付いたフォルダ) の中に
+`kaoiro-trial` というフォルダを作って、その中に入ります。前にダウンロードした
+ファイルがあれば消してから、お試し版をダウンロードします。
 
 ```sh
-version='<version>'
+mkdir -p ~/kaoiro-trial && cd ~/kaoiro-trial &&
+rm -f kaoiro-trial.tar.gz kaoiro-trial.tar.gz.sha256 &&
+curl -fLO https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-trial.tar.gz &&
+curl -fLO https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-trial.tar.gz.sha256
 ```
 
-何も表示されなければ成功です。
+1 つずつ、進み具合の表示が出ます。次のコマンドを打てる状態に戻り、
+エラーが出ていなければ成功です。
 
-## 3. ダウンロードする
+## 2. 壊れていないかを確かめて、中身を取り出す
 
-ホームフォルダ (自分のユーザー名が付いたフォルダ) の中に新しいフォルダを作り、
-そこへダウンロードします。このコマンドは、書き換えずにそのまま貼り付けてください。
-
-```sh
-url=https://github.com/sakuraiyuta/kaoiro/releases/download/trial-v$version
-mkdir ~/kaoiro-trial-$version && cd ~/kaoiro-trial-$version
-curl -fLO $url/kaoiro-trial-$version.tar.gz
-curl -fLO $url/kaoiro-trial-$version.tar.gz.sha256
-```
-
-## 4. 壊れていないかを確かめる
+先に確かめて、合っているときだけ、中身を取り出します。
 
 Mac の場合:
 
 ```sh
-shasum -a 256 -c kaoiro-trial-$version.tar.gz.sha256
+shasum -a 256 -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 ```
 
 Linux の場合:
 
 ```sh
-sha256sum -c kaoiro-trial-$version.tar.gz.sha256
+sha256sum -c kaoiro-trial.tar.gz.sha256 && tar -xzf kaoiro-trial.tar.gz
 ```
 
-最後に `OK` と出れば大丈夫です (写真の 1)。写真は Linux の例です。
+最後に `OK` と出れば成功です (写真の 1)。出ないときは、1 からやり直してください。
+写真は Linux の例です。
 
 ![ターミナルの例。確かめるコマンドの下に、ファイルの名前と OK が出ている。OK に 1 の印が付いている。](../../../images/trial-manual/terminal/checksum.png)
-
-## 5. 中身を取り出す
-
-```sh
-tar -xzf kaoiro-trial-$version.tar.gz
-```
-
-何も表示されなければ成功です。
 
 ## できたかを確かめる
 
@@ -87,18 +70,15 @@ ls
 
 `kaoiro-trial` と `compose.yaml` があれば、できています。
 
-このフォルダは、止めるときや消すときにも使います。
+このフォルダは、止めるときや消すときにも使います。いつも `~/kaoiro-trial` です。
 2 つのファイルは、名前を変えず、同じフォルダに置いたままにしてください。
 ターミナルは、閉じずに次のページへ進みます。
 
 ## うまくいかないとき
 
-- `OK` が出ないときは、3 の `curl` で始まる 2 行を、もう一度動かしてください。
-- `404` と出るときは、版の番号が違っています。1 と 2 をやり直してから、3 へ進みます。
-- `File exists` や「ファイルが存在します」と出るときは、同じ版のフォルダがもうあります。
-  `cd ~/kaoiro-trial-$version` を動かしてから、`curl` の 2 行へ進んでください。
-  元の場所に、名前が `.tar.gz` と `.tar.gz.sha256` で終わる 2 つのファイルが
-  できていたら、それは消して構いません。
+- `OK` が出ないときは、1 からやり直してください。
+- `404` と出るときは、このアドレスがまだ使えません。少し待ってから、1 から
+  やり直してください。直らないときは、[知らせてください](troubleshooting.md#知らせる)。
 
 ---
 

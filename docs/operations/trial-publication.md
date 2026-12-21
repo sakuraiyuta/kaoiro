@@ -74,7 +74,8 @@ waiting place, not a registry permission boundary.
 
 The publish job checks its protection and the tag, creates a draft and verifies
 its two assets, copies the accepted image digests, tests anonymous pulls and
-server health, then publishes the draft without changing the latest release.
+server health, then publishes the draft with `make_latest=false`. The job
+`decide-latest` then decides the latest release.
 It does not create a `latest` image tag; after publication, inspect the package
 tag list in the registry UI. The `trial-v*` tag cannot be deleted or moved
 under the tag ruleset, so its version number cannot be reused. A public image
@@ -84,10 +85,25 @@ registry transaction. A `contents: write` actor can replace both an asset and
 its checksum, and other workflows with package write access are outside the
 environment's protection.
 
-After publication, download the archive and its checksum from the release on a
+After publication, download the archive and its checksum from the fixed address
+(`https://github.com/<owner>/<repo>/releases/latest/download/<name>`) on a
 machine that has not held these images, without signing in to GHCR, and complete
 one start. The acceptance machine can resolve the GHCR digest references from
 its local tags, so it does not establish that the public images can be pulled.
+
+Every trial release has the same two asset names, `kaoiro-trial.tar.gz` and
+`kaoiro-trial.tar.gz.sha256`, so the fixed address always gives the newest
+trial. The job `decide-latest` runs after the publish job, needs no approval
+and runs one at a time. It reads the releases, picks the published trial with
+the highest version number (numbers, not text; drafts and prereleases are
+skipped), makes it the latest release if it is not, and checks that the fixed
+address gives the bytes of its two assets. It then shows as "Latest" on the
+repository's front page. If the job fails, do not guess which release is the
+latest: look at `releases/latest` and run the job again, which decides from the
+current state. To go back to an earlier trial, mark the faulty release as a
+prerelease and run the job again; do not set the latest by hand, because the
+next run would change it back. `trial-v2026.12.18.1` and earlier keep their
+versioned names.
 
 If a draft exists, stop: do not reuse or delete it automatically. The operator
 inspects it and decides whether to delete the draft before rerunning. If an

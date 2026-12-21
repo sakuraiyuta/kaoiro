@@ -21,6 +21,15 @@ containers.
 The [publication procedure](../../operations/trial-publication.md) describes
 how the release pins its images.
 
+## Download addresses
+
+The newest trial is at
+`https://github.com/sakuraiyuta/kaoiro/releases/latest/download/kaoiro-trial.tar.gz`,
+with its checksum at the same address plus `.sha256`. A fixed version is at
+`https://github.com/sakuraiyuta/kaoiro/releases/download/trial-v<version>/`
+under the same two names. Up to `trial-v2026.12.18.1` the names carry the
+version, as in `kaoiro-trial-<version>.tar.gz`.
+
 ## Risks
 
 Read the [risks in the trial guide](../../operations/standalone-trial.md#risks)

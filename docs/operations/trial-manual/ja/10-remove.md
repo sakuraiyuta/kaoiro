@@ -34,10 +34,8 @@ Claude や ChatGPT のアカウントと契約は、そのままです。
 
 ## 1. お試し版のフォルダへ移る
 
-Enter を押す前に、`<version>` を版の番号に書き換えてください。
-
 ```sh
-cd ~/kaoiro-trial-<version>
+cd ~/kaoiro-trial
 ```
 
 ## 2. 消すコマンドを動かす

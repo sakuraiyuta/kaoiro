@@ -15,7 +15,7 @@ Look for the message or for what is happening in this table.
 | `No such file` | [Go to the trial's folder](09-stop-and-start.md#go-to-the-trials-folder) and try again |
 | `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again. If you do not know which one it is, restart the computer and then try |
 | `Trial interrupted.` | Run the same command again |
-| A download does not finish | Check your internet connection and try again |
+| A download does not finish, or the check on page 3 does not end in `OK` | Check your internet connection and run [step 1 of page 3](03-download.md#1-download-it) again |
 | You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
 | The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
 | The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |

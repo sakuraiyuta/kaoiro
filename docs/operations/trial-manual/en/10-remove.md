@@ -34,10 +34,8 @@ do not change.
 
 ## 1. Go to the trial's folder
 
-Before you press Enter, replace `<version>` with the version.
-
 ```sh
-cd ~/kaoiro-trial-<version>
+cd ~/kaoiro-trial
 ```
 
 ## 2. Run the remove command
