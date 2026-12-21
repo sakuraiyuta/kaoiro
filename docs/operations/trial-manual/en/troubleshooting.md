@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # If something goes wrong
@@ -18,12 +18,17 @@ Look for the message or for what is happening in this table.
 | `Trial interrupted.` | Run the same command again |
 | A download does not finish, or the check on page 3 does not end in `OK` | Check your internet connection and run [step 1 of page 3](03-download.md#1-download-it) again |
 | You cannot sign in to Codex | Check that [signing in with a device code](01-account.md#3-only-if-you-use-codex) is turned on |
+| A sign-in page stays white | Load the page again (F5, or Command + R on a Mac) |
+| `Choose a sign-in method` | Move to `Sign in with Grok` with the arrow keys and press Enter ([sign in to Grok](06-sign-in.md#4-sign-in-to-grok)) |
+| You signed in with the wrong account or in the wrong way | Answer `n` to `Use this sign-in?` and do it again |
 | The dashboard asks you to sign in | Run the [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again) in the terminal again |
 | The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |
 | `The trial could not start in WSL.` on Windows | Read the message above it and check that [WSL and Docker](02-docker.md#on-windows) are ready |
 | The dashboard loses its connection after a while on Windows | [Keep the window open](09-stop-and-start.md#on-windows) and start the trial again |
 | The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again |
-| An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission) |
+| An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission). If the number is 0, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
+| Grok shows "Ended with an error" after you chose Deny | Nothing is broken. Send your next message to go on |
+| `antigravity_hooks_refused:timeout` | The sign-in with your Google account may have ended. [Repeat the setup](09-stop-and-start.md#choose-the-folder-or-engines-again) and sign in again |
 
 ## If it is not in the table
 

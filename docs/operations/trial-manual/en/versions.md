@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # How the trial differs from the other versions
@@ -19,7 +19,7 @@ There are two other versions besides the trial.
 | Purpose | One person tries it | Daily work | Changing kaoiro |
 | What you need to install | Docker | Docker, Node.js, Elixir and more | Node.js, pnpm, Elixir |
 | Where it runs | In a Docker box on one computer | One server, and any number of computers that run agents | Directly on one computer |
-| Engines | Claude Code, Codex | All five | All five |
+| Engines | All five | All five | All five |
 | Engine sign-ins | Saved separately, inside the trial | Your usual settings on that computer | Same as the regular version |
 | Tools the agents can use | What the small Linux in the box has. No Xcode, for example | What is installed on that computer | Same as the regular version |
 | Where you can open it | Only on the same computer | Also on other devices, if you set it up | Only on the same computer |

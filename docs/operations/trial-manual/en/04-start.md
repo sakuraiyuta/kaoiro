@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 4. Start the trial
@@ -53,29 +53,30 @@ another.
 ### The numbers on the screen
 
 The setup is divided into steps. The first line of each step shows a number such
-as `(1/8)`. The other questions in the same step do not show it. These numbers
+as `(1/11)`. The other questions in the same step do not show it. These numbers
 count the steps of the setup. They are not the page or step numbers of this
 manual.
 
 | Number on the screen | What you do | Page |
 | --- | --- | --- |
-| `(1/8)` | Choose the shared folder | 4 (this page) |
-| `(2/8)` and `(3/8)` | Accept two explanations | [5](05-questions.md) |
-| `(4/8)` and `(5/8)` | Choose the engines and download them | [5](05-questions.md) |
-| `(6/8)` and `(7/8)` | Sign in to the engines you chose | [6](06-sign-in.md) |
-| `(8/8)` | Start kaoiro | [6](06-sign-in.md) |
+| `(1/11)` | Choose the shared folder | 4 (this page) |
+| `(2/11)` and `(3/11)` | Accept two explanations | [5](05-questions.md) |
+| `(4/11)` | Choose the engines | [5](05-questions.md) |
+| The fifth | Download the engines | [5](05-questions.md) |
+| From the sixth | Sign in to the engines you chose, one by one | [6](06-sign-in.md) |
+| The last | Start kaoiro | [6](06-sign-in.md) |
 
-The number after `/` is the total. At first it is the one for using both
-engines. If you leave an engine out, the total goes down by its steps. It never
-goes up.
+The number after `/` is the total. At first it is the one for using all five
+engines. After you choose, it goes down by the engines you left out: to 7 for one
+engine, or 8 for two. It never goes up.
 
 ## 3. Choose the shared folder
 
-When you see the question that starts with `(1/8) Shared folder` (1 in the
+When you see the question that starts with `(1/11) Shared folder` (1 in the
 picture), press Enter without typing anything. The folder in `[ ]`, `kaoiro-workspace`, becomes the
 shared folder.
 
-![The terminal. Below the start command is the question about the shared folder. "(1/8) Shared folder" is marked 1.](../../../images/trial-manual/en/folder.png)
+![The terminal. Below the start command is the question about the shared folder. "(1/11) Shared folder" is marked 1.](../../../images/trial-manual/en/folder.png)
 
 Instead of `/home/you`, you see the place of your own home folder. On Windows,
 it is inside Ubuntu. To look into it, type `\\wsl$` in the address bar of File
@@ -102,7 +103,7 @@ the next page.
 
 Hold Ctrl and press C to stop at any time. The sign-ins you finished are kept.
 The next start goes on from the questions about your consent. It remembers the
-shared folder and does not ask for it again, so the numbers begin at `(1/7)`. If
+shared folder and does not ask for it again, so the numbers begin at `(1/10)`. If
 you stopped early, it begins with the question about the shared folder.
 
 ## If something goes wrong

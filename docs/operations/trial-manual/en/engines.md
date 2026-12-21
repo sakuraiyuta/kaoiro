@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Engines and sign-in
@@ -20,18 +20,24 @@ to. There are two ways.
   key. You usually pay for what you use. Anyone who knows the key can use it,
   so do not show it to others.
 
-| Engine | Status | How you get access | What you need |
+## The engines
+
+| Engine | How you get access | What you need | Disk space |
 | --- | --- | --- | --- |
-| Claude Code | Available | Sign in | A paid Claude plan |
-| Codex | Available | Sign in | A ChatGPT plan that includes the Codex CLI |
-| Grok | Not yet available | Sign in (planned) | Nothing yet |
-| Muse | Not yet available | Sign in (planned) | Nothing yet |
-| Antigravity | Not yet available | Sign in with a Google account, or a Gemini API key (planned) | Nothing yet |
+| Claude Code | Sign in | A paid Claude plan | About 0.3 GB |
+| Codex | Sign in | A ChatGPT plan that includes the Codex CLI | About 0.6 GB |
+| Antigravity | Sign in, or an API key | A personal Google account, or a Gemini API key | About 0.5 GB |
+| Grok | Sign in | A Grok account | About 1.1 GB |
+| Muse | Sign in | A Meta account and a Muse Code subscription | About 1.1 GB |
+
+We measured the disk space on Linux after one start. It grows as you use the
+engine. The trial itself needs about 0.8 GB more.
 
 Prices and plans change. Check the official pages before you pay for anything.
+What you use follows the limits and fees of your own plan.
 
-Your sign-ins are saved only inside the trial. If you already use Claude Code
-or Codex, the trial does not read or change those settings and sign-ins.
+Your sign-ins are saved only inside the trial. If you already use an engine, the
+trial does not read or change those settings and sign-ins.
 
 ## Claude Code
 
@@ -56,45 +62,64 @@ or Codex, the trial does not read or change those settings and sign-ins.
 
 For more detail, read the [Codex page](../../trial-engines/codex.md).
 
-## Engines that are not yet available
+## Antigravity
 
-The setup screen names these three, but you cannot choose them yet. This is what
-we plan for the time when you can.
-
-### Grok
-
-You cannot choose it yet. This is the plan.
-
-- You will sign in with your own account.
-- For more detail, read the [Grok page](../../trial-engines/grok.md).
-
-### Muse
-
-You cannot choose it yet. This is the plan.
-
-- You will sign in with your own account.
-- Muse's provider has an automatic judge that can allow or refuse an action in
-  your place. The setup will ask whether to turn it off. You can use Muse with
-  either answer.
-- If you leave it on, actions may go ahead or be refused without asking you. The
-  dashboard does not show that the judge allowed or refused an action.
-- The whole conversation so far is sent to the judge.
-- Even with the judge off, some reads and writes happen without asking.
-- For more detail, read the [Muse page](../../trial-engines/muse.md).
-
-### Antigravity
-
-You cannot choose it yet. This is the plan.
-
-- The setup will ask whether you want to sign in with your own Google account or
-  use a Gemini API key.
+- You sign in with your own Google account or use a Gemini API key. The setup asks
+  which one.
 - With a Google account, use stays within the limits of your plan. An individual
-  plan is for its holder only.
+  plan is for its holder only
+  ([plans](https://antigravity.google/docs/plans)).
 - If you sign in with a Google account, Antigravity's own log files keep your
   e-mail address. They are saved only inside the trial, but they stay after you
   sign out. They go when you [remove the trial](10-remove.md).
-- With an API key, the owner of the key may have to pay for what is used.
-- For more detail, read the [Antigravity page](../../trial-engines/antigravity.md).
+- To get an API key, follow [Google's page](https://aistudio.google.com/docs/api-key).
+  The owner of the key may have to pay for what is used.
+- With an API key of the free tier, choose Gemini 3.8 Flash under "Model" when you
+  launch an agent, because the default model is not in the free tier. On the free
+  tier, Google uses what you send to improve its products
+  ([prices and free tier](https://aistudio.google.com/docs/pricing)).
+
+For more detail, read the [Antigravity page](../../trial-engines/antigravity.md).
+
+## Grok
+
+- You sign in with your own account
+  ([plans](https://docs.grok.com/x-subscription/pricing)).
+- The "Model" list also has Auto and models of other companies. These may use
+  prepaid credit instead of what your plan includes. It depends on your plan, so
+  read the [official page](https://docs.grok.com/x-subscription/extra-usage). If you
+  are not sure, leave the default.
+- If you deny an action, the answer ends there and the dashboard shows "Ended with
+  an error". Nothing is broken. Send your next message to go on.
+
+For more detail, read the [Grok page](../../trial-engines/grok.md).
+
+## Muse
+
+- You sign in with a Meta account that has a Muse Code subscription
+  ([about subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
+- Muse's provider has an automatic judge that can allow or refuse an action in
+  your place. The setup asks whether to turn it off. You can use Muse with either
+  answer.
+- If you leave it on, actions may go ahead or be refused without asking you, and
+  the dashboard does not show it. The whole conversation so far is sent to the
+  judge.
+- Even with the judge off, some reads and writes happen without asking.
+- With the default setting of the subscription, the provider may use what you send
+  to train its models. We have not checked which setting applies in the trial, so
+  send only what may be used in this way.
+- In our tests, Muse could not run shell commands here, even when allowed.
+
+For more detail, read the [Muse page](../../trial-engines/muse.md).
+
+## What we have not checked yet
+
+For Antigravity, Grok and Muse, we have not checked these yet.
+
+- Whether they work on Windows (WSL).
+- Signing in and talking to an agent on a Mac with Apple silicon. We have checked
+  the download and the start there.
+- Conversations with Antigravity with a real account or API key.
 
 ---
 

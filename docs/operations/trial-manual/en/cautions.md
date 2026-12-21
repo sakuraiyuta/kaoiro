@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Points to note
@@ -52,16 +52,17 @@ Note that there is more than the shared folder.
 
 - The engine decides whether to ask before it acts. Some actions go ahead
   without asking.
-- Codex has its own way of limiting where commands can act, called a sandbox.
-  In the trial, Codex runs without it. Its commands can change or delete files
-  in the shared folder and inside the trial. Use a new, empty folder and leave
-  important files out of it.
+- Engines have their own way of limiting where commands can act, called a
+  sandbox. It is not available in the trial. The commands of an agent can change
+  or delete files in the shared folder and inside the trial. Use a new, empty
+  folder and leave important files out of it.
 - [Engines and sign-in](engines.md) explains how the engines differ.
 
 ## Costs
 
 - What the agents use counts against your own account and plan. The more agents
-  you run, the faster it is used up.
+  you run, the faster it is used up. [Engines and sign-in](engines.md) says where
+  something can cost more than your plan.
 - If the shared folder contains Claude settings, a key or address in them can be
   used instead of your sign-in. A new, empty folder has no such settings.
 

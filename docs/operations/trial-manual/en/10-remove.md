@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 10. Remove the trial
@@ -29,8 +29,8 @@ dashed box. The shared folder is not removed.
 | The sign-ins, settings and conversations inside the trial | The folder where you unpacked the trial |
 | | An empty folder named `.kaoiro-trial` in your home folder, which is normally hidden |
 
-You cannot get back what is removed. Your Claude and ChatGPT accounts and plans
-do not change.
+You cannot get back what is removed. Your accounts and plans at the providers do
+not change.
 
 ## 1. Go to the trial's folder
 

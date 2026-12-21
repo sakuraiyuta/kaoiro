@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 2. Prepare Docker
@@ -25,8 +25,9 @@ dashed box, is ready to use. The trial is not in the box yet.
 ## Before you begin
 
 - You have an internet connection.
-- You have free space: about 1.2 GB for one engine or 1.6 GB for two. Docker
-  needs its own space if you do not have it yet.
+- You have free space: 2 GB is enough to begin with one engine, and 5 GB with
+  all five ([the size of each engine](engines.md#the-engines)). Docker needs its
+  own space if you do not have it yet.
 
 ## 1. Open a terminal
 
@@ -91,7 +92,9 @@ Use WSL, which runs Linux inside Windows, and Docker Engine inside it.
 3. In that window, do steps 1 and 2 of "On Linux" above. Your kind of Linux is
    Ubuntu.
 
-We have not checked the trial with Docker Desktop on Windows yet.
+On Windows, we have checked only `trial-v2026.12.18.1`, the version with only
+Claude Code, and without signing in. We have not checked the trial with Docker
+Desktop on Windows yet.
 
 ## 3. Check that Docker works
 

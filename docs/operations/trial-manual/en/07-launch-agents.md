@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # 7. Launch the agents
@@ -70,10 +70,13 @@ The expression of a character changes with the state of the agent.
 
 ## If something goes wrong
 
-- If you chose two engines, there is also an "Engine" list. If you leave it as
-  it is, the agent runs on Claude Code.
-- If the agent runs on Codex, some fields differ from the pictures. You still
-  choose only the persona and the name.
+- If you chose two or more engines, there is also an "Engine" list, where you
+  choose the one to run. If Claude Code is one of them and you leave the list as it
+  is, the agent runs on Claude Code.
+- With another engine, some fields differ from the pictures. You still choose only
+  the persona and the name.
+- Only if you use Antigravity with an API key of the free tier, you also
+  [choose a "Model"](engines.md#antigravity).
 - If the dashboard asks you to sign in, go back to the terminal and run the
   [start command](09-stop-and-start.md#start-it-or-open-the-dashboard-again)
   again.

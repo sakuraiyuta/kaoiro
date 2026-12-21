@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # kaoiro trial manual
@@ -11,7 +11,7 @@ You do not need to know much about computers. Follow "Next" from page to page.
 New words are explained where they first appear.
 
 Covers: versions after `trial-v2026.12.18.1` (up to that version, only Claude
-Code works and the screens are in English only). Checked on 2026-12-21.
+Code works and the screens are in English only). Checked on 2026-12-22.
 
 ## What kaoiro does
 
@@ -20,8 +20,8 @@ as the expression of a character. Three words are enough to begin.
 
 - Agent: an AI that takes your request and writes text, makes files or gives
   commands to the computer.
-- Engine: the program that an agent runs on, such as Claude Code from
-  Anthropic or Codex from OpenAI.
+- Engine: the program that an agent runs on. There are five to choose from, such
+  as Claude Code from Anthropic or Codex from OpenAI.
 - Dashboard: the screen where you watch the agents and talk to them. It opens
   in the browser you normally use.
 
@@ -87,8 +87,8 @@ include the download.
 
 ## Pages to read when you need them
 
-- [Engines and sign-in](engines.md): the terms of each engine, and engines that
-  are not yet available
+- [Engines and sign-in](engines.md): the terms of each engine, and what to know
+  about it
 - [Points to note](cautions.md): what the agents can reach, requests for
   permission and costs
 - [How the trial differs from the other versions](versions.md): when you want
