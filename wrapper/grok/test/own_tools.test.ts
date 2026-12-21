@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { AcpSession } from "../src/acp/session.js";
+import * as acpConnection from "../src/acp/connection.js";
 import { GrokHost, type GrokHostOptions } from "../src/host.js";
 import { ownToolAllowOnce } from "../src/grok/own_tools.js";
 
@@ -147,6 +148,19 @@ describe("Grok's request for a kaoiro tool (issue #1793)", () => {
     } finally { cancel.mockRestore(); }
     expect(asked).toEqual(["TITLE"]);
     expect(calls).toEqual([]);
+  });
+
+  it("leaves a request that is already withdrawn to the existing handling", async () => {
+    const connect = acpConnection.connectAcp;
+    const spy = vi.spyOn(acpConnection, "connectAcp").mockImplementation(((child, handlers, extension) =>
+      connect(child, { ...handlers, permission: (request) => handlers.permission(request, AbortSignal.abort()) },
+        extension)) as typeof connect);
+    try {
+      const { ask, asked, calls } = await started();
+      expect(await ask()).toEqual(REJECTED);
+      expect(asked).toEqual(["TITLE"]);
+      expect(calls).toEqual([]);
+    } finally { spy.mockRestore(); }
   });
 
   it("applies to a resumed session, and checks the build again for each launch", async () => {

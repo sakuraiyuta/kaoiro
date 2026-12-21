@@ -22,8 +22,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const RAW_INPUT_KEYS = ["variant", "tool_name", "tool_input"];
-
 /** The one-time allow option of a request that `sessionId` itself made for one
  *  of `toolNames`; undefined for every other request. A subagent's request
  *  carries its own id in `x.ai/requestingSessionId`. */
@@ -35,8 +33,8 @@ export function ownToolAllowOnce(
   const requester = request.toolCall._meta?.["x.ai/requestingSessionId"];
   if (typeof requester !== "string" || requester === "" || requester !== sessionId) return undefined;
   const raw = request.toolCall.rawInput;
-  if (!isObject(raw) || Object.keys(raw).length !== RAW_INPUT_KEYS.length ||
-    !RAW_INPUT_KEYS.every((key) => Object.hasOwn(raw, key))) return undefined;
+  // Three keys, and each of the three read below is present.
+  if (!isObject(raw) || Object.keys(raw).length !== 3) return undefined;
   if (raw.variant !== "MCPTool" || !isObject(raw.tool_input)) return undefined;
   if (typeof raw.tool_name !== "string" || !toolNames.has(raw.tool_name)) return undefined;
   return request.options.find((option) => option.kind === "allow_once")?.optionId;
