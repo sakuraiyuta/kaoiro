@@ -143,13 +143,31 @@ script. Every check that fails stops it before the next step:
 5. Copy the launcher and replace only its three publisher fields: a version
    such as `0.0.0-preview.<commit>` and the two images by digest. Record the
    diff. Use `compose.yaml` unchanged.
-6. Repeat the check for an existing trial, and check that the registry is the
-   one created in step 2 and serves both digests. Only then start the launcher.
+6. Check again that no container, volume or network of a trial exists and that
+   `~/.kaoiro-trial` is absent or empty. The two images from steps 3 and 4 are
+   expected now. Check that the registry is the one created in step 2 and
+   serves both digests. Only then start the launcher.
+
+Record the version, both image references, the registry's address and the names
+of the registry, the builder and the copied files. The registry's label must be
+unique to this preview.
 
 ### Clean up
 
-Sign out and revoke keys at the providers first. Then run
-`sh ./kaoiro-trial remove`, and remove the registry, the builder and the copied
-files by their exact names. Do this only when `~/.kaoiro-trial/release` names
-the preview's version and the label shows that the objects belong to it.
-Otherwise remove nothing and inspect the computer.
+Sign out and revoke keys at the providers first. Before
+`sh ./kaoiro-trial remove`, compare the current trial with the record:
+
+1. `~/.kaoiro-trial/release` holds exactly the preview's version.
+2. The containers with the label `com.docker.compose.project=kaoiro-trial`,
+   stopped ones included, contain one for the service `server` and one for
+   `runner`. The `.Config.Image` of each is exactly the recorded reference,
+   whose repository is in this preview's registry.
+
+The version alone is not enough: another preview of the same commit has the
+same one. The label `org.kaoiro.standalone` is not either, because every trial
+has it. If a value differs, is missing or cannot be read, do not run `remove`
+and do not delete anything of the trial by hand. Inspect the computer instead.
+
+Check the registry, the builder and the copied files separately. Remove each
+one only by its recorded name, and the registry only if it also has this
+preview's own label. If one does not match, leave it.
