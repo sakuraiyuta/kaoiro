@@ -97,7 +97,11 @@ function axesRefusal(
       ["network_access", networkAccess, TRIAL_DN.networkAccess],
     ] as const) {
       if (value === undefined || value === fixed) continue;
-      return `${axis}=${String(value)} is not supported: the trial runs ` +
+      // A saved record can hold any JSON here, and converting an object to a
+      // string can throw.
+      const shown = typeof value === "object" && value !== null
+        ? "(not a single value)" : String(value);
+      return `${axis}=${shown} is not supported: the trial runs ` +
         `${name} only with sandbox=danger-full-access, ` +
         "approval=on-request and network access on; start it again " +
         "without this value";

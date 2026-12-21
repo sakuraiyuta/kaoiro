@@ -164,6 +164,29 @@ describe("another value for the trial's Grok", () => {
     });
 });
 
+// Valid JSON whose conversion to a string throws.
+const HOSTILE = JSON.parse('{"toString": 1, "valueOf": 1}') as object;
+
+describe.each(["sandbox", "approval", "network_access"])("a record whose %s has no text form", (axis) => {
+  it.each([["an object", HOSTILE], ["an array", [HOSTILE]]])("is refused, and the next reset is accepted: %s", (_name, value) => {
+    const h = harness();
+    h.spawn(RESTORED);
+    h.reset({ [axis]: value });
+    expect(h.resets).toEqual([expect.objectContaining({ ok: false, reason: "spawn_failed", request_id: "rs_1" })]);
+    h.switchTo({ [axis]: value });
+    expect(h.results.at(-1)).toMatchObject({ ok: false, reason: "error", request_id: "sw_1" });
+    h.spawn({ agent_id: "lab-pc-1.b", resume_session_id: NEW, resume_snapshot: { [axis]: value } });
+    expect(h.results.at(-1)).toMatchObject({ ok: false, reason: "error" });
+    expect(h.children[0]!.kills).toBe(0);
+    expect(h.cells).toHaveLength(1);
+    h.reset({});
+    expect(h.children[0]!.kills).toBe(1);
+    h.children[0]!.exit();
+    expect(h.cells).toEqual([FIXED, FIXED]);
+    expect(h.resets.at(-1)).toMatchObject({ ok: true });
+  });
+});
+
 it("leaves a regular runner's Grok values alone", () => {
   const h = harness({ trial: false });
   h.spawn({ sandbox: "read-only" });
