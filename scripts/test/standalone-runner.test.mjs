@@ -1057,6 +1057,21 @@ test("only a checked start with Antigravity's setting accepted sets its flag",
     }
   });
 
+// The other tests run the files in this directory, not those in the image.
+test("the image copies every module of the runner and its messages", () => {
+  const source = dirname(entry);
+  const copied = read(join(source, "Dockerfile")).replaceAll("\\\n", " ")
+    .split("\n").filter(line => line.startsWith("COPY "))
+    .flatMap(line => line.trim().split(/\s+/).slice(1, -1))
+    .filter(name => name.endsWith(".mjs"));
+  const modules = ["", "messages/"].flatMap(directory =>
+    readdirSync(join(source, directory))
+      .filter(name => name.endsWith(".mjs")).map(name => directory + name));
+  assert.ok(modules.includes("wizard.mjs"));
+  assert.ok(modules.includes("messages/en.mjs"));
+  assert.deepEqual(copied.sort(), modules.sort());
+});
+
 const i18n = new URL("../../standalone/runner/i18n.mjs", import.meta.url);
 const enSource = new URL("../../standalone/runner/messages/en.mjs",
   import.meta.url);

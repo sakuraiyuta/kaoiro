@@ -11,7 +11,7 @@ RUN --mount=from=deploy,target=/deploy \
     mkdir -m 1777 /state /opt/kaoiro/engines
 
 COPY acquire.mjs acquire-pins.mjs apikey.mjs engines.mjs i18n.mjs state.mjs \
-  wizard.mjs standalone-runner \
+  steps.mjs wizard.mjs standalone-runner \
   /opt/kaoiro/bin/
 COPY messages/en.mjs messages/ja.mjs /opt/kaoiro/bin/messages/
 # A private build umask can leave the root-owned code at 0600/0700.
