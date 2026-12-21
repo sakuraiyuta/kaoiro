@@ -1498,17 +1498,18 @@ export class GrokHost implements EngineAdapter {
   // An axis this host did not just set: a held axis is released once Grok
   // holds the requested value; otherwise a value that changed since Grok last
   // returned it no longer has the source recorded for the old one.
-  // A model without effort levels has no effort after it; that is no surprise.
+  // With no value after it, on a model without effort levels, there is nothing
+  // to compare; #setSelection has reset its source.
   #reconcile(axis: Axis, before: string | undefined, after: string | undefined, when: string) {
+    if (after === undefined) return;
     const held = this.#held[axis];
-    if (held && held.value === after) {
+    if (held?.value === after) {
       this.#release(axis);
       this.#setSource(axis, held.source);
       return;
     }
     if (before !== undefined && before !== after && !this.#pending[axis] && !held) {
-      if (after !== undefined)
-        writeRedactedStderr(`[kaoiro] grok holds a different ${axis} ${when} than it returned before\n`);
+      writeRedactedStderr(`[kaoiro] grok holds a different ${axis} ${when} than it returned before\n`);
       this.#setSource(axis, "default");
     }
   }
@@ -1546,8 +1547,11 @@ export class GrokHost implements EngineAdapter {
     this.#pending = {};
   }
   // A different model withdraws the context reading until a turn finishes on it.
+  // An effort that is gone loses its source, whatever is pending or held: what
+  // Grok returns later is Grok's. A held effort keeps its own source.
   #setSelection(next: { model: string; effort: string | undefined } | undefined) {
     if (this.#selection && this.#selection.model !== next?.model) this.#contextGeneration += 1;
+    if (next && next.effort === undefined) this.#effortSource = "default";
     this.#selection = next;
   }
   async #applyPending(): Promise<boolean> {
@@ -1637,7 +1641,8 @@ export class GrokHost implements EngineAdapter {
     try {
       await Promise.race([generation.session.setConfigOption(id, value), expired]);
       const selection = parseSelection(generation.session.configOptions);
-      if (!selection) throw new Error("grok returned no model or effort selection");
+      if (!selection || (id === "reasoning_effort" && selection.effort === undefined))
+        throw new Error("grok returned no model or effort selection");
       const before = this.#selection;
       this.#setSelection({ model: selection.model, effort: selection.effort });
       const unsent = id === "model" ? "effort" : "model";

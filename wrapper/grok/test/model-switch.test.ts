@@ -62,8 +62,9 @@ const modelIs = (t: Started, model: string) =>
 const choose = (revision: number) => ({ revision, requested: { sandbox: "read-only" as const, network_access: false } });
 
 // Holds the model request for `target` until `open` is called, so a test can
-// ask for something else while that request is in flight.
-function holdModelRequest(target: string) {
+// ask for something else while that request is in flight. A model request for
+// `refuse` fails.
+function holdModelRequest(target: string, refuse?: string) {
   const real = AcpSession.prototype.setConfigOption;
   let open!: () => void;
   let enter!: () => void;
@@ -71,6 +72,7 @@ function holdModelRequest(target: string) {
   const entered = new Promise<void>((resolve) => { enter = resolve; });
   vi.spyOn(AcpSession.prototype, "setConfigOption").mockImplementation(async function (this: AcpSession, id, value) {
     if (id === "model" && value === target) { enter(); await held; }
+    if (id === "model" && value === refuse) throw new Error("fixture refusal");
     return real.call(this, id, value);
   });
   return { open, entered };
@@ -421,6 +423,38 @@ describe("a model without effort levels", () => {
     expect(t.modelCalls()).toEqual(["grok-4.7", "grok-4.7", "composer-2.5"]);
     expect(errors(t)).toEqual([]);
     noEffort(t.ext());
+  });
+
+  it("forgets the effort's source even when a newer pick is pending and then refused", async () => {
+    const t = await started();
+    await t.host.setEffort("low");
+    await vi.waitFor(() => expect(t.ext().effort_source).toBe("config"), { timeout: 10_000 });
+    const request = holdModelRequest("composer-2.5", "grok-4.6");
+    await t.host.setModel("composer-2.5");
+    await request.entered;
+    await t.host.setModel("grok-4.6");
+    await t.host.setEffort("low");
+    request.open();
+    await vi.waitFor(() => expect(errors(t)).toMatchObject([{ kind: "model", requested: "grok-4.6" }]), { timeout: 10_000 });
+    expect(t.ext().model).toBe("composer-2.5");
+    await t.host.setModel("grok-4.7");
+    await modelIs(t, "grok-4.7");
+    // Grok kept `low`; nobody asked for it on this model.
+    expect(t.ext()).toMatchObject({ effort: "low", effort_source: "default", effective: { effort_source: "default" } });
+  });
+
+  it("does not take an effort request answered without an effort as applied", async () => {
+    const t = await started();
+    const real = AcpSession.prototype.setConfigOption;
+    vi.spyOn(AcpSession.prototype, "setConfigOption").mockImplementation(async function (this: AcpSession, id, value) {
+      const answer = await real.call(this, id, value);
+      this.configOptions = this.configOptions!.filter((option) => option.id !== "reasoning_effort");
+      return answer;
+    });
+    await t.host.setEffort("low");
+    await vi.waitFor(() => expect(errors(t)).toEqual(
+      [{ kind: "effort", requested: "low", reason: "control_rejected", rolled_back_to: "high" }]), { timeout: 10_000 });
+    expect(t.ext()).toMatchObject({ effort: "high", effort_source: "default" });
   });
 
   it("resets the effort on the way back only when the next model lacks the one Grok kept", async () => {
