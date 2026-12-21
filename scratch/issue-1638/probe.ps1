@@ -230,6 +230,10 @@ function Test-M3 {
           KAOIRO_LANG = $lang })
     }
   }
+  Test-Screen
+}
+
+function Test-Screen {
   Title 'M3 text on a console'
   $entry = New-Case 'text kaoiro-trial-windows.cmd' $false
   foreach ($lang in 'ja', 'en') {
@@ -419,6 +423,16 @@ function Test-Home {
   [void](Start-Raw $wsl "--terminate $distro")
 }
 
+function Test-Locale {
+  Title 'Japanese folders under the locale of the launcher'
+  foreach ($folder in "C:\Users\$japanese\Documents\kaoiro $japanese",
+    "C:\Users\$japanese\.ssh") {
+    [void][System.IO.Directory]::CreateDirectory($folder)
+  }
+  [void](Invoke-Inside './home.sh locale' @{
+      USERPROFILE = "C:\Users\$japanese" })
+}
+
 # Run the entry with an open input, press Enter after $seconds.
 function Show-Window([string]$label, [string]$arguments, [string]$exit,
   [int]$seconds = 6, [bool]$end = $false) {
@@ -477,6 +491,8 @@ function Test-Window {
 
 switch ($Part) {
   'home' { Test-Home }
+  'locale' { Test-Locale }
+  'screen' { Test-Screen }
   'window' { Test-Window }
   'm5' { Test-M5 }
   'setup' { Test-Setup }

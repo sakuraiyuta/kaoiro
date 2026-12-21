@@ -134,6 +134,16 @@ case $1 in
         printf '%s\n' "[$path]: exit=$? [$translated]"
       done
     fi ;;
+  locale)
+    export LC_ALL=C
+    profile=$(windows_home) || { echo 'no answer from Windows'; exit 1; }
+    printf 'profile: '; printf '%s' "$profile" | hex; echo
+    for d in "$profile" "$profile"/Documents/*; do
+      translated=$(wslpath -w "$d")
+      printf 'wslpath -w: exit=%s ' "$?"; printf '%s' "$translated" | hex; echo
+    done
+    all refuse "$profile" "$profile/.ssh"
+    all allow "$profile"/Documents/* ;;
   interop-off) printf '\n[interop]\nenabled=false\n' >> /etc/wsl.conf ;;
   interop-on) sed -i '/^\[interop\]/,$d' /etc/wsl.conf ;;
 esac

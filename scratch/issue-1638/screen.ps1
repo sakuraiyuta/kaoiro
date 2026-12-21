@@ -12,8 +12,10 @@ $cells = $ui.GetBufferContents($area)
 $lines = for ($y = 0; $y -lt $cells.GetLength(0); $y++) {
   $line = New-Object System.Text.StringBuilder
   for ($x = 0; $x -lt $cells.GetLength(1); $x++) {
-    if ($cells[$y, $x].BufferCellType -ne 'Trailing') {
-      [void]$line.Append($cells[$y, $x].Character)
+    # PowerShell 5.1 cannot parse this index inside a method call.
+    $cell = $cells[$y, $x]
+    if ($cell.BufferCellType -ne 'Trailing') {
+      [void]$line.Append($cell.Character)
     }
   }
   $line.ToString().TrimEnd()
