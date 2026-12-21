@@ -197,6 +197,29 @@ export async function runMuseCli(
     config, host?.state ?? "idle", new Date().toISOString(),
     { kind: "system", text: "muse turn failed" },
   ));
+  // `chain` waits for each turn, so `receiveInbound()` behind it cannot end a
+  // `wait_for_response` wait while the turn that is waiting still runs. A
+  // message is therefore classified on arrival (it is "early") only when a
+  // wait could take it: the wait is registered, the wrapper has confirmed the
+  // acceptance of its send, and no done acknowledgement of the conversation
+  // is pending (`hasReplyWaiter()`), and no earlier message of the same
+  // conversation is still unclassified. The last condition keeps the turn
+  // watermark in order: a reply consumed ahead of an earlier message would
+  // make that message stale. Every other message keeps its place and its
+  // classification time on `chain`.
+  type Disposition = Awaited<ReturnType<InterAgentTool["receiveInbound"]>>;
+  const unclassified = new Map<string, number>();
+  const classify = async (envelope: Envelope): Promise<Disposition | null> => {
+    const disposition = await interAgent.receiveInbound(envelope);
+    if (disposition.consumed || !disposition.inject) {
+      if (!(disposition.consumed && disposition.deferAck)) {
+        acknowledgements.acknowledgeDelivery(envelope);
+      }
+      if (disposition.notice) send(disposition.notice);
+      return null;
+    }
+    return disposition;
+  };
   const options = acknowledgements.withServerLinkOptions<ServerLinkOptions>({
     personaId: config.persona.id,
     ...(config.server_token ? { token: config.server_token } : {}),
@@ -288,17 +311,27 @@ export async function runMuseCli(
     },
     onInterAgentMessage: (envelope: Envelope) => {
       acknowledgements.captureDelivery(envelope);
+      const cid = envelope.payload.conversation_id;
+      const key = typeof cid === "string" ? cid : undefined;
+      // An early envelope is classified now; its chain slot only injects the
+      // result and never classifies again, since a second pass would see its
+      // own turn number as stale.
+      const early = key !== undefined && !unclassified.has(key) &&
+        interAgent.hasReplyWaiter(key) ? classify(envelope) : undefined;
+      early?.catch(() => {});
+      if (early === undefined && key !== undefined) {
+        unclassified.set(key, (unclassified.get(key) ?? 0) + 1);
+      }
       chain = chain
         .then(async () => {
-          await hostReady;
-          const disposition = await interAgent.receiveInbound(envelope);
-          if (disposition.consumed || !disposition.inject) {
-            if (!(disposition.consumed && disposition.deferAck)) {
-              acknowledgements.acknowledgeDelivery(envelope);
-            }
-            if (disposition.notice) send(disposition.notice);
-            return;
+          if (early === undefined && key !== undefined) {
+            const left = (unclassified.get(key) ?? 1) - 1;
+            if (left > 0) unclassified.set(key, left);
+            else unclassified.delete(key);
           }
+          await hostReady;
+          const disposition = await (early ?? classify(envelope));
+          if (disposition === null) return;
           const token = randomUUID();
           const id = String(envelope.payload.conversation_id);
           deliveries.set(token, [envelope]);
