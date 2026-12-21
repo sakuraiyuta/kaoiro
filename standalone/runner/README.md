@@ -47,17 +47,16 @@ collect its output, but the caller still receives it.
   engine: fix the cause and retry, or deselect it. The wizard downloads with
   this command. Only it, never `engines`, `cli` or `run`, checks a build
   that is already placed. `cli` and `run` fetch none of the three engines.
-  This version does not offer the three engines yet, so it installs the same
-  engines as `engines`.
 - `wizard` guides consent, engine selection, download and sign-in on the
   terminal. Only this command records setup completion, with one answer for
   each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
   `KAOIRO_STEPS_DONE=1` says that the launcher numbered its folder question
   already; any other value is 0. Each step starts with its number, such as
-  `(2/8)`, from [`steps.mjs`](steps.mjs). Its
-  Grok and Muse terms and sign-ins, Muse's choice about its automatic judge,
-  Muse's workspace trust, Antigravity's Google sign-in or Gemini API key and
-  the acceptance of the one setting Antigravity runs in are in place but not offered yet ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
+  `(2/11)`, from [`steps.mjs`](steps.mjs). It also
+  asks for the terms and sign-ins of Codex, Grok and Muse, Muse's choice about
+  its automatic judge, Muse's workspace trust, Antigravity's Google sign-in or
+  Gemini API key and the acceptance of the one setting Antigravity runs in
+  ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
   file and, when the start uses the key, the two key fields and the key-mode

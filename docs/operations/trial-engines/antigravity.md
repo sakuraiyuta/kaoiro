@@ -10,9 +10,6 @@ related: [standalone-trial, antigravity-tools-permissions]
 
 [Trial guide](../standalone-trial.md) · [Risks](../standalone-trial.md#risks)
 
-This version of the trial does not offer Antigravity yet
-([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
-
 ## Sign-in or API key
 
 Setup asks how you want to use Antigravity: signed in with your own Google
@@ -41,6 +38,10 @@ every agent in the trial can read it.
 **API key.** How the key is kept, billed and removed, and how Antigravity
 updates itself, are explained in
 [Gemini API key for Antigravity](../../reference/deployment/standalone-trial.md#gemini-api-key-for-antigravity).
+With a key of the free tier, choose a model when you launch an agent: the
+model that Antigravity calls by default is not in the free tier
+([Gemini API pricing](https://aistudio.google.com/docs/pricing), read
+2026-12-21). We have not tested this with a real key.
 
 We tested the sign-in with a stand-in for Google only
 ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)): no real account, plan or bill was involved.
