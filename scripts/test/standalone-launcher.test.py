@@ -660,7 +660,10 @@ exit "${TRIAL_TEST_ASK-0}"
 """,
             "wslpath": r"""
 printf '%s\n' "$*" >> "$TRIAL_TEST_ROOT/wslpath-calls"
-[ -z "${TRIAL_TEST_WSLPATH-}" ] || exit 1
+[ -z "${TRIAL_TEST_WSLPATH+set}" ] || {
+  printf '%s\n' "$TRIAL_TEST_WSLPATH"
+  exit 1
+}
 case "$1 $2" in
   "-w $TRIAL_TEST_ROOT/drive"*) printf '%s\n' 'C:\shared' ;;
   '-w '*) printf '%s\n' "$TRIAL_TEST_LINUX\\Ubuntu\\folder" ;;
@@ -699,14 +702,16 @@ esac
         for variables in ({"TRIAL_TEST_ASK": "1"}, {"TRIAL_TEST_PROFILE": ""},
                           {"TRIAL_TEST_PROFILE": r"Q:\nowhere"},
                           {"TRIAL_TEST_PROFILE": r"C:\Users\nobody"},
-                          {"TRIAL_TEST_WSLPATH": "broken"}):
+                          {"TRIAL_TEST_WSLPATH": ""},
+                          # The answer of a failed command counts for nothing.
+                          {"TRIAL_TEST_WSLPATH": r"\\wsl.localhost\U\plain"}):
             with self.subTest(**variables):
                 before = self.env
                 self.env = before | variables
                 self.assert_sharing(plain, allowed=False, message=unresolved)
                 self.env = before
         # Without wslpath, no folder is known to be the distribution's own.
-        self.env["TRIAL_TEST_WSLPATH"] = "broken"
+        self.env["TRIAL_TEST_WSLPATH"] = ""
         self.assert_sharing(self.workspace, allowed=False, message=unresolved)
 
     def test_wsl_does_not_ask_about_its_own_folders(self):
