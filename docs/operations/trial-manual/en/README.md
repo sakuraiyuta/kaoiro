@@ -53,7 +53,7 @@ means that number. The version in the pictures differs from the one on your scre
 | Mac with Apple silicon | Yes |
 | Mac with an Intel processor | No |
 | Linux (x64) | Yes |
-| Windows, including WSL | No |
+| Windows (x64) | Yes, if you know WSL. Use the [trial guide](../../standalone-trial.md#windows-and-wsl) instead of this manual. |
 
 To see which Mac you have, open the Apple menu in the corner of the screen and
 choose About This Mac. "Chip" means Apple silicon and "Processor" means Intel

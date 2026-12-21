@@ -19,13 +19,14 @@ It explains each step in plain words.
 
 ## What you need
 
-- A Mac with Apple silicon, or a Linux x64 computer. Other computers,
-  including Windows and WSL, are not covered by this version.
+- A Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer
+  with WSL 2. Other computers are not covered by this version. On Windows,
+  read [Windows and WSL](#windows-and-wsl) before you start.
 - Docker on that computer: Docker Desktop on a Mac, or Docker Engine with the
   Compose plugin on Linux. You need Docker Engine 28.0.0 or later and a
   Compose version that supports `up --wait`.
-- On a Mac, check the
-  [Docker Desktop licence terms](https://docs.docker.com/subscription/desktop-license/).
+- If you use Docker Desktop, check its
+  [licence terms](https://docs.docker.com/subscription/desktop-license/).
   Larger organizations need a paid subscription.
 - An account for each engine that you want to use. You can use
   any engine that setup lists as available.
@@ -115,6 +116,38 @@ The trial checks neither the account nor where requests go.
   engine describe the settings that the trial fixes for it. kaoiro's engine
   adapters also limit some functions of the engines, in and outside the trial
   ([ADR-0086](../adr/0086-engine-responsibility-boundary.md)).
+
+## Windows and WSL
+
+On Windows, the trial runs in WSL 2. Open a terminal of your WSL distribution
+and run every command of this guide there, not in PowerShell. Where the guide
+separates Linux and macOS, use the command for Linux.
+
+1. [Install WSL](https://learn.microsoft.com/windows/wsl/install) with a
+   distribution, for example Ubuntu.
+2. Set up Docker in one of these ways, not both, because the two
+   [can conflict](https://docs.docker.com/desktop/features/wsl/):
+   - Docker Engine with the Compose plugin inside the distribution. The trial
+     was checked this way.
+   - Docker Desktop with its WSL 2 based engine, and with its WSL integration
+     turned on for your distribution. The trial was not checked this way yet.
+
+These points differ from Linux:
+
+- **Keep a WSL terminal open while you use the trial.** With Docker Engine in
+  the distribution, WSL stops it about 15 seconds after its last session ends,
+  and the trial stops too. To go on, run `sh ./kaoiro-trial` again. When you
+  are done, run `sh ./kaoiro-trial stop`.
+- **The dashboard opens in the default browser of Windows.** To use a browser
+  inside WSL, name it, for example `BROWSER=firefox sh ./kaoiro-trial`.
+- **Share a folder inside WSL.** The default, `~/kaoiro-workspace`, is one. To
+  find it in File Explorer, enter `\\wsl$` in the address bar. You can also
+  share a folder on a Windows drive, such as one under `/mnt/c`, but programs
+  that wait for file changes may miss those made from Windows. There the trial
+  also refuses your Windows user folder, the folders that contain it, and
+  folders that overlap its `.ssh` or `.docker`.
+- **Use the trial from one distribution.** Another one has its own home folder
+  and does not know the shared folder and the version that you used.
 
 ## Get the trial
 
@@ -251,7 +284,7 @@ Run these in the folder with the two files.
 | `sh ./kaoiro-trial setup` | Choose the shared folder again and repeat setup, for example to add an engine or leave one out. Running agents stop. Your sign-ins stay. |
 | `sh ./kaoiro-trial remove` | Remove the trial. |
 
-The trial does not start by itself after the computer restarts.
+The trial does not start by itself after the computer or WSL restarts.
 
 ## Change to a new version
 
@@ -295,12 +328,16 @@ These stay behind:
 | Message | What to do |
 | --- | --- |
 | `Cannot reach Docker.` | Start Docker and run the command again. |
+| `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
 | `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
 | `Server start failed.` | Stop the program that uses port 4000, then run the command again. |
 | `Trial interrupted.` | Run the same command again. It cleans up what was left. |
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
 | `another setup, key change or runner is using this trial` | Another setup, or the trial itself, is still running from another terminal or a direct `docker compose` command. Stop it, then run the command again. Nothing was changed. |
 | `The saved shared folder now points elsewhere.` or `The saved folder overlaps a private path.` | Run `sh ./kaoiro-trial setup` and choose a folder. |
+| `Cannot resolve a private path for the shared folder check.` | In WSL, the folder is on a Windows drive and the trial could not ask Windows for your user folder. Run `sh ./kaoiro-trial setup` and choose a folder inside WSL, such as `~/kaoiro-workspace`. |
+| `Start <new> over an unknown version?` | This Docker has data of a trial that was set up elsewhere, for example in another WSL distribution. To go on with that one, type `n` and start the trial there. |
+| The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
 
