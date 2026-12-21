@@ -759,7 +759,10 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     assert %{"memberships" => %{^offline => "lobby"}} = List.last(operator_views)
     last = List.last(viewer_views)
-    assert last["memberships"] == %{ctx.a => blue}
+    # Only the agents this test made are compared: the application's own store
+    # can hold agents another test left behind (issue 1846).
+    assert last["memberships"][ctx.a] == blue
+    refute Map.has_key?(last["memberships"], offline)
     assert %{"id" => blue, "name" => "Blue"} in last["rooms"]
 
     for event <- @management do
