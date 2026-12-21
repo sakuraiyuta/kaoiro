@@ -96,12 +96,12 @@ Requests that reached the operator. Nothing took effect before the answer:
   never one that keeps allowing.
 - Muse's own sandbox could not start in the container, so a shell command
   probably fails there even when you allow it. We tried `touch` only.
-- At that commit, the request that the operator saw had only the name `muse
-  tool` and an ID. In all 19 requests, Muse's own request held only
-  `toolCallId`; the command was in the update before it. The timeline showed
-  the operation on a separate line, but the request alone did not tell bash,
-  web_fetch and a kaoiro tool apart. This has changed since ([issue
-  #1792](https://github.com/sakuraiyuta/kaoiro/issues/1792)).
+- At that commit, the request that the operator saw had
+  only the name `muse tool` and an ID. In all 19 requests, Muse's own request
+  held only `toolCallId`; the command was in the update before it.
+  The timeline showed the operation on a separate line, but the request alone
+  did not tell bash, web_fetch and a kaoiro tool apart. This has changed since
+  ([issue #1792](https://github.com/sakuraiyuta/kaoiro/issues/1792)).
 
 kaoiro's own tools:
 
