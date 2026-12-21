@@ -158,10 +158,10 @@ sh ./kaoiro-trial
 
 Each step of setup starts with its number and the total, such as `(2/8)`
 ([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). The numbers
-below are those for both engines. The first total assumes that you use every
-engine offered; it goes down when you leave one out and never goes up. The
-download of the images, the question about a version change and the start of
-the server have no number.
+in backticks below are those for both engines. The first total assumes that you
+use every engine offered; it goes down when you leave one out and never goes
+up. The download of the images, the question about a version change and the
+start of the server have no number.
 
 1. `(1/8) Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
    created for you, or type a folder that already exists. Agents can read and
