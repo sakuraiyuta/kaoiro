@@ -100,7 +100,8 @@ published checksum, release digest or manifest against the pins,
 checks the pinned size and hash when acquiring and placing files, and
 checks the saved original and placed file again when acquisition is rerun.
 A mismatch refuses reuse and preserves the existing files. The one exception
-is an Antigravity that updated itself, described below.
+is Antigravity: differences of the form that its own update was seen to make
+are accepted, whatever caused them, as described below.
 
 To start one of these engines, the runner and `cli` look for exactly one
 `engines/<engine>-*-linux-<arch>` directory, where `<arch>` is Node's
@@ -111,9 +112,10 @@ trial in place of any configured path. The runner's Grok and Muse model list
 and session probes use the same file. No directory, or several, fails with a message,
 and nothing is looked up on `PATH`. Starting never checks the size, hash or
 mode, so a file replaced after placement still starts. Rerunning `acquire`
-on it fails without deleting or running anything, except for Antigravity's own
-update. Outside the trial
-the runner keeps its regular lookup.
+on it fails without deleting or running anything. For Antigravity it succeeds
+if the difference has the form that its own update was seen to make, even if
+something else replaced the file. Outside the trial the runner keeps its
+regular lookup.
 
 Each metadata request has 30 seconds and each binary download 30 minutes,
 from connecting to the end of the body, including redirects. The binary limit

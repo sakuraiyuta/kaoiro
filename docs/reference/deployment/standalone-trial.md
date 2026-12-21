@@ -483,7 +483,8 @@ both state volumes. Start the trial again to download again: the step before
 the runner fetches each selected engine that has no directory.
 
 An Antigravity that updated itself is not damage. Setup keeps it and says that
-its program has changed. If setup runs during the update and reports that
+its program has changed. It cannot tell an update from another change of the
+same form, so it keeps that too. If setup runs during the update and reports that
 placed files differ, run setup again later before you replace the cache
 ([what setup accepts](../../../standalone/runner/README.md)).
 

@@ -77,7 +77,8 @@ const leftovers = [
 ];
 
 // Returns "same" or "updated" for the program, or undefined for a tree that
-// an update does not explain. `expected` is the extracted original.
+// an update does not explain. Another change of the same form also counts as
+// "updated". `expected` is the extracted original.
 async function selfUpdated(placed, expected) {
   const own = info => info.uid === process.getuid();
   const plain = (info, modes) => info.isFile() && info.nlink === 1 &&
