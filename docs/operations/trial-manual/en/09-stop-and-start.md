@@ -86,8 +86,8 @@ Running agents stop. Your sign-ins are kept. You can
 
 1. Run the two steps of [page 3](03-download.md) again. They put the newest
    version into the same folder. Do this when the command you ran before has
-   finished and you can type the next one. If setup or start is still running
-   in another terminal, wait until it is done.
+   finished and you can type the next one. If a trial command is running in
+   another terminal, wait until it is done.
 2. Run the start command in that folder.
 3. When you are asked `Continue? [y/N]`, type `y` and press Enter. The engines are
    downloaded again, so this takes a while.

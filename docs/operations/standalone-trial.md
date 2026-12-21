@@ -257,7 +257,7 @@ The trial does not start by itself after the computer restarts.
 
 1. Run the commands of [Get the trial](#get-the-trial) again. They replace the
    two files in `~/kaoiro-trial` with the newest version. Do this when the
-   command you ran before has finished. If setup or start is still running in
+   command you ran before has finished. If a trial command is running in
    another terminal, wait until it is done.
 2. In that folder, run `sh ./kaoiro-trial`.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.

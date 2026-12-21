@@ -91,9 +91,9 @@ machine that has not held these images, without signing in to GHCR, and complete
 one start. The acceptance machine can resolve the GHCR digest references from
 its local tags, so it does not establish that the public images can be pulled.
 
-Every trial release has the same two asset names, `kaoiro-trial.tar.gz` and
-`kaoiro-trial.tar.gz.sha256`, so the fixed address always gives the newest
-trial. The job `decide-latest` runs after the publish job, needs no approval
+Every trial release after `trial-v2026.12.18.1` has the same two asset names,
+`kaoiro-trial.tar.gz` and `kaoiro-trial.tar.gz.sha256`, so the fixed address
+always gives the newest trial. The job `decide-latest` runs after the publish job, needs no approval
 and runs one at a time. It reads the releases, picks the published trial with
 the highest version number (numbers, not text; drafts and prereleases are
 skipped), makes it the latest release if it is not, and checks that the fixed
@@ -102,8 +102,9 @@ repository's front page. If the job fails, do not guess which release is the
 latest: look at `releases/latest` and run the job again, which decides from the
 current state. To go back to an earlier trial, mark the faulty release as a
 prerelease and run the job again; do not set the latest by hand, because the
-next run would change it back. `trial-v2026.12.18.1` and earlier keep their
-versioned names.
+next run would change it back. This works only if an earlier release has the
+two fixed names. If the first release with them is faulty, publish a fixed
+version instead. `trial-v2026.12.18.1` and earlier keep their versioned names.
 
 If a draft exists, stop: do not reuse or delete it automatically. The operator
 inspects it and decides whether to delete the draft before rerunning. If an
