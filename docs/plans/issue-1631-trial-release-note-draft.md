@@ -1,33 +1,100 @@
 ---
-title: Release note draft for offering Codex in the standalone trial
-description: What the trial part of issue 1631 changes for trial users.
+title: Release note draft for offering five engines in the standalone trial
+description: Text for the trial's release page, and the part for the production release note.
 status: draft
-last_updated: 2026-12-17
+last_updated: 2026-12-22
 ---
 
-# Release note draft for offering Codex in the standalone trial
+# Release note draft for offering five engines in the standalone trial
 
-Copy the sections below into the first
-[production release note](../release/README.md) that includes the trial part
-of [issue #1631](https://github.com/sakuraiyuta/kaoiro/issues/1631).
+The trial has its own release on GitHub (`trial-vYYYY.MM.DD.N`), and
+[docs/release](../release/README.md) holds production releases only. So there
+are two texts:
 
-## Codex in the standalone trial
+- [For the trial's release page](#for-the-trials-release-page): replaces the
+  two lines that `publish-trial.yml` writes there. Its links are absolute,
+  because the page is outside the repository.
+- [For the production release note](#for-the-production-release-note): copy it
+  into the note of the release that the trial is built from.
 
-Setup of the standalone trial now offers Codex next to Claude Code. Codex runs
-there without its own command sandbox, so setup shows separate terms and
-leaves Codex out unless you type `y`. Sign-in uses a device code, which you
-first turn on in your ChatGPT security settings. Read
-[Codex in the trial](../operations/trial-engines/codex.md) before you choose
-it.
+Fill every `TODO` from the acceptance results first. Delete this file once both
+texts are in place.
 
-A regular installation does not change.
+## For the trial's release page
 
-## Upgrade
+**kaoiro trial: choose from five engines**
 
-A trial that is already set up keeps its engines. Run
-`sh ./kaoiro-trial setup` to add Codex.
+kaoiro runs several AI agents at the same time and shows how each one is doing
+as the expression of a character. The trial runs inside one computer, yours. If
+you do not like it, one command removes it.
 
-## Going back
+**What you can do**
 
-An earlier trial version does not offer Codex. After a setup with Codex it
-asks the setup questions again. Your sign-ins are kept.
+- Choose from Claude Code, Codex, Antigravity, Grok and Muse. One is enough to
+  begin. The version before this one had only Claude Code.
+- Let one agent ask another and tell you the answer.
+- Follow the setup in English or Japanese. On Windows, start it with a
+  double-click.
+
+**What you need**
+
+- A Mac with Apple silicon, a Linux x64 computer, or a Windows x64 computer with
+  WSL 2
+- Docker
+- An account for each engine you want to use
+- Free disk space: 3 GB for one engine, 6 GB for all five
+
+**How to start**
+
+Follow the
+[trial manual](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md)
+from its first page. It has pictures and leads you from the preparation to the
+first conversation.
+
+Agents use your network and the folder that you choose. Before you start, read
+[Points to note](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/cautions.md)
+and
+[SECURITY.md](https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md#trying-kaoiro-on-your-own-machine).
+
+If you have the version before this one, you can
+[change to the new version](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#change-to-a-new-version).
+Your sign-ins and conversations are kept. To add engines, then
+[choose them again](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#choose-the-folder-or-engines-again).
+
+**What we checked**
+
+| Computer | What we checked |
+| --- | --- |
+| Linux (x64) | We signed in to Claude Code, Codex, Grok and Muse and had conversations. TODO(1): Antigravity, from the rest of the acceptance run |
+| Mac (Apple silicon) | We signed in to Claude Code and Codex and had conversations. For the other three, only the download and the start. TODO(2): replace with the results of seat 3 |
+| Windows (WSL 2) | Starting, stopping and removing the version before this one. TODO(3): replace with the results for Docker Desktop and the candidate |
+
+**Known limits**
+
+- If you deny an action, Grok shows "Ended with an error". Nothing is broken.
+  Send your next message to go on
+  ([issue #1833](https://github.com/sakuraiyuta/kaoiro/issues/1833)).
+- A Codex agent may ask you in its text before it answers another agent. Answer
+  it to go on ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)).
+- You cannot yet answer permission requests of the helper agents that Codex runs
+  inside itself. Those actions are refused
+  ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
+- In our tests, Muse could not run shell commands.
+
+If something goes wrong, read
+[this page](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/troubleshooting.md).
+
+## For the production release note
+
+**Grok models.** The launch dialog lists the models that Grok 2.x offers. One
+entry that kaoiro cannot use no longer hides all the others
+([issue #1832](https://github.com/sakuraiyuta/kaoiro/issues/1832)). After a switch
+to a model without reasoning effort, the dashboard shows the model that answers
+([issue #1834](https://github.com/sakuraiyuta/kaoiro/issues/1834)).
+
+**Muse replies.** A Muse agent that waits for another agent's reply normally gets
+it when it arrives, no longer only after the wait has timed out
+([issue #1835](https://github.com/sakuraiyuta/kaoiro/issues/1835)).
+
+**Standalone trial.** The trial that is built from this release offers all five
+engines. Its release page describes them.
