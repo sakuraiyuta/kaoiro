@@ -2,7 +2,7 @@
 title: A standalone trial with a separate server and one shared workspace
 status: accepted
 date: 2026-12-16
-last_updated: 2026-12-17
+last_updated: 2026-12-21
 related_adrs: [11, 13, 18, 23, 24, 64, 75, 86]
 ---
 
@@ -16,6 +16,8 @@ that needed the host's credentials, processes and working directories.
 proposed a narrower purpose. One person would try kaoiro
 on macOS arm64 or Linux x64 using a fresh installation and one folder.
 Host-native tools and regular deployments remain outside this edition.
+On 2026-12-21 the operator [added WSL 2](https://github.com/sakuraiyuta/kaoiro/issues/1638#issuecomment-7908522529)
+on Windows x64 to the systems, with the same decision.
 
 The operator accepted the shared-state and network risks (OQ3) for this
 design.

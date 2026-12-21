@@ -221,10 +221,19 @@ class LauncherTests(unittest.TestCase):
             "printf '%s\\n' opened >> \"$TRIAL_TEST_ROOT/opener\"\n"
         )
         opener.chmod(0o755)
+        # The kernel's name decides whether the launcher is on WSL. Keep the
+        # real one out, so that the tests are the same on a WSL machine.
+        kernel = self.root / "uname"
+        kernel.write_text(
+            "#!/bin/sh\n"
+            '[ "$*" = -r ] || exec ' + shutil.which("uname") + ' "$@"\n'
+            'echo "$TRIAL_TEST_KERNEL"\n')
+        kernel.chmod(0o755)
         self.env = {
             "PATH": f"{self.root}:{os.environ['PATH']}",
             "HOME": str(self.root),
             "TRIAL_TEST_ROOT": str(self.root),
+            "TRIAL_TEST_KERNEL": "6.8.0-generic",
         }
 
     def calls(self):
@@ -626,6 +635,137 @@ class LauncherTests(unittest.TestCase):
                 self.assertIn((message or expected).encode(), output)
                 self.assertFalse(any(row[-1] in {"provision", "runner"}
                                      for row in self.calls()))
+
+    def use_wsl(self, kernel="6.18.58.1-microsoft-standard-WSL2"):
+        # Stand-ins for the commands of WSL. Their answers and exit codes are
+        # those measured on Windows Server 2025 with WSL 3.0.5 (issue #1638).
+        self.use_ipc_fixtures()
+        self.drive = self.root / "drive"
+        self.profile = self.drive / "Users" / "日本 me"
+        (self.profile / "Documents" / "shared").mkdir(parents=True)
+        self.env |= {"TRIAL_TEST_KERNEL": kernel,
+                     "TRIAL_TEST_LINUX": r"\\wsl.localhost",
+                     "TRIAL_TEST_PROFILE": "C:\\Users\\日本 me"}
+        for name, body in {
+            "powershell.exe": r"""
+printf '%s\n' "$*" >> "$TRIAL_TEST_ROOT/powershell"
+case $* in
+  *Start-Process*)
+    cat >> "$TRIAL_TEST_ROOT/windows-opener"
+    exit "${TRIAL_TEST_OPEN-0}" ;;
+  *UTF8Encoding*) printf %s "$TRIAL_TEST_PROFILE" ;;
+  *) printf %s 'C:\Users\?? me' ;;
+esac
+exit "${TRIAL_TEST_ASK-0}"
+""",
+            "wslpath": r"""
+printf '%s\n' "$*" >> "$TRIAL_TEST_ROOT/wslpath-calls"
+[ -z "${TRIAL_TEST_WSLPATH-}" ] || exit 1
+case "$1 $2" in
+  "-w $TRIAL_TEST_ROOT/drive"*) printf '%s\n' 'C:\shared' ;;
+  '-w '*) printf '%s\n' "$TRIAL_TEST_LINUX\\Ubuntu\\folder" ;;
+  '-u C:\'*)
+    printf '%s/' "$TRIAL_TEST_ROOT/drive"
+    printf '%s\n' "${2#???}" | tr '\\' / ;;
+  '-u ') echo . ;;
+  *) exit 1 ;;
+esac
+""",
+        }.items():
+            tool = self.root / name
+            tool.write_text("#!/bin/sh" + body)
+            tool.chmod(0o755)
+
+    def test_wsl_refuses_the_windows_profile(self):
+        self.use_wsl()
+        elsewhere = self.drive / "elsewhere"
+        (elsewhere / "keys").mkdir(parents=True)
+        (self.profile / ".ssh").symlink_to(elsewhere / "keys")
+        (self.profile / ".docker" / "inside").mkdir(parents=True)
+        (self.drive / "plain").mkdir()
+        for folder in (self.drive, self.profile.parent, self.profile,
+                       self.profile / ".docker" / "inside", elsewhere,
+                       elsewhere / "keys"):
+            self.assert_sharing(folder, allowed=False)
+        for folder in (self.profile / "Documents" / "shared",
+                       self.drive / "plain"):
+            self.assert_sharing(folder, allowed=True)
+
+    def test_wsl_refuses_a_windows_folder_it_cannot_check(self):
+        self.use_wsl()
+        plain = self.drive / "plain"
+        plain.mkdir()
+        unresolved = "Cannot resolve a private path"
+        for variables in ({"TRIAL_TEST_ASK": "1"}, {"TRIAL_TEST_PROFILE": ""},
+                          {"TRIAL_TEST_PROFILE": r"Q:\nowhere"},
+                          {"TRIAL_TEST_PROFILE": r"C:\Users\nobody"},
+                          {"TRIAL_TEST_WSLPATH": "broken"}):
+            with self.subTest(**variables):
+                before = self.env
+                self.env = before | variables
+                self.assert_sharing(plain, allowed=False, message=unresolved)
+                self.env = before
+        # Without wslpath, no folder is known to be the distribution's own.
+        self.env["TRIAL_TEST_WSLPATH"] = "broken"
+        self.assert_sharing(self.workspace, allowed=False, message=unresolved)
+
+    def test_wsl_does_not_ask_about_its_own_folders(self):
+        self.use_wsl()
+        self.env["TRIAL_TEST_ASK"] = "1"
+        for name in (r"\\wsl.localhost", r"\\wsl$"):
+            self.env["TRIAL_TEST_LINUX"] = name
+            self.assert_sharing(self.workspace, allowed=True, setup=False)
+        self.assertNotIn("USERPROFILE",
+                         (self.root / "powershell").read_text())
+
+    def test_wsl_opens_the_browser_of_windows(self):
+        for kernel in ("6.18.58.1-microsoft-standard-WSL2",
+                       "4.4.0-19041-Microsoft", "6.6.0-custom-WSL"):
+            with self.subTest(kernel=kernel):
+                self.setUp()
+                self.use_wsl(kernel)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 0, run)
+                url = f"http://127.0.0.1:4000/?launch_ticket={CODE}\n"
+                self.assertEqual(
+                    (self.root / "windows-opener").read_text(), url)
+                # The Windows event log keeps the arguments.
+                self.assertNotIn(CODE, (self.root / "powershell").read_text())
+                self.assertFalse((self.root / "opener").exists())
+
+    def test_wsl_shows_the_link_when_windows_cannot_open_it(self):
+        self.use_wsl()
+        self.env["TRIAL_TEST_OPEN"] = "1"
+        status, output = self.terminal_launcher("")
+        self.assertEqual(status, 0, output)
+        self.assertIn(f"launch_ticket={CODE}".encode(), output)
+        self.assertFalse((self.root / "opener").exists())
+
+    def test_wsl_keeps_the_linux_browser_when_asked_or_without_windows(self):
+        for case in ("BROWSER", "no powershell.exe"):
+            with self.subTest(case=case):
+                self.setUp()
+                self.use_wsl()
+                if case == "BROWSER":
+                    self.env["BROWSER"] = "firefox"
+                else:
+                    (self.root / "powershell.exe").unlink()
+                    # Nor the real one of a WSL machine.
+                    self.env["PATH"] = ":".join(
+                        folder for folder in self.env["PATH"].split(":")
+                        if not Path(folder, "powershell.exe").exists())
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 0, run)
+                self.assertEqual(
+                    (self.root / "opener").read_text(), "opened\n")
+                self.assertFalse((self.root / "windows-opener").exists())
+
+    def test_other_systems_never_call_the_commands_of_wsl(self):
+        self.use_wsl(kernel="6.8.0-generic")
+        self.assert_sharing(self.drive, allowed=True, setup=False)
+        self.assertEqual((self.root / "opener").read_text(), "opened\n")
+        for name in ("powershell", "wslpath-calls"):
+            self.assertFalse((self.root / name).exists(), name)
 
     def test_runtime_directory(self):
         self.use_ipc_fixtures()

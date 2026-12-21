@@ -229,6 +229,9 @@ case ${1-} in
   setup|stop|remove) action=$1 ;;
   *) fail 64 "$(msg usage)" ;;
 esac
+# The kernels of WSL carry one of these words. systemd looks for them too.
+wsl=
+case $(uname -r 2>/dev/null || :) in *[Mm]icrosoft*|*WSL*) wsl=yes ;; esac
 case $release in
   ''|*[!a-zA-Z0-9.~-]*) fail 69 "$(msg release_bundle)" ;;
 esac
@@ -484,8 +487,34 @@ protected_path() (
   done
   [ -d "$cur" ] && contains "$cur" "$1"
 )
+# Whether WSL shares the folder from Windows. wslpath names the files of the
+# distribution itself \\wsl.localhost\..., or \\wsl$\... in older versions. A
+# folder that it cannot name counts as one from Windows.
+from_windows() {
+  [ -n "$wsl" ] || return 1
+  # shellcheck disable=SC1003
+  case $(wslpath -w "$1" 2>/dev/null) in
+    '\\wsl.localhost\'*|'\\wsl$\'*) return 1 ;;
+  esac
+}
+# The user's Windows profile. Without the encoding, letters outside the
+# console's code page would arrive as question marks.
+windows_home() {
+  # shellcheck disable=SC2016
+  ask='[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; '
+  # shellcheck disable=SC2016
+  ask=$ask'[Console]::Out.Write($env:USERPROFILE)'
+  answer=$(powershell.exe -NoProfile -NonInteractive -Command "$ask" \
+    </dev/null 2>/dev/null) && [ -n "$answer" ] || return 1
+  answer=$(wslpath -u "$answer" 2>/dev/null) && physical "$answer" 2>/dev/null
+}
 protected_workspace() {
   contains "$1" "$home" && return 0
+  # The walk down to these two also meets the profile and all above it.
+  windows=
+  if from_windows "$1"; then
+    windows=$(windows_home) || fail 69 "$(msg private_path_unresolved)"
+  fi
   # Host IPC locations: the session's runtime directory, the per-user one
   # outside macOS, and the X11 socket directory. An unknown OS keeps the
   # per-user one rather than refusing to start.
@@ -497,6 +526,7 @@ protected_workspace() {
   [ "$(uname -s 2>/dev/null || :)" != Darwin ] || user_runtime=
   for protected in "$state" "$bundle/kaoiro-trial" "$bundle/compose.yaml" \
       "$home/.docker" "${DOCKER_CONFIG:-$home/.docker}" "$home/.ssh" "$socket" \
+      "${windows:+$windows/.docker}" "${windows:+$windows/.ssh}" \
       "${XDG_RUNTIME_DIR-}" "$user_runtime" /tmp/.X11-unix
   do
     # An empty path would resolve to / and overlap every folder.
@@ -735,7 +765,15 @@ case $code in
 esac
 url="http://127.0.0.1:4000/?launch_ticket=$code"
 case $(uname -s) in Darwin) opener=open ;; *) opener=xdg-open ;; esac
-if command -v "$opener" >/dev/null 2>&1; then
+if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
+  command -v powershell.exe >/dev/null 2>&1; then
+  # Open the browser of Windows. The link goes through standard input because
+  # the Windows event log keeps the arguments of PowerShell.
+  cleanup
+  if printf '%s\n' "$url" | powershell.exe -NoProfile -NonInteractive \
+    -Command 'Start-Process ([Console]::In.ReadLine())' >/dev/null 2>&1
+  then exit 0; fi
+elif command -v "$opener" >/dev/null 2>&1; then
   (trap '' HUP; exec "$opener" "$url") </dev/null >/dev/null 2>&1 3<&- &
   browser=$!
   cleanup

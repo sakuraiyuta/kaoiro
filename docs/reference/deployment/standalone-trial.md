@@ -56,6 +56,30 @@ the folder that [Muse's trust](#engine-selection) is bound to.
 Do not mount a home directory, the Docker socket or a folder containing
 credentials. All agents share the workspace and runner account.
 
+## WSL 2
+
+The launcher recognizes WSL by `microsoft`, `Microsoft` or `WSL` in the
+kernel release (`uname -r`). It then differs from Linux in two ways:
+
+- **Browser**: it opens the default browser of Windows if `powershell.exe` is
+  in `PATH` and `BROWSER` is empty. The link goes through standard input,
+  because the Windows event log keeps the arguments of PowerShell. If this
+  fails, the launcher prints the link on the terminal. Windows can also report
+  success without showing the page, for example while it asks for an app.
+- **Shared folder**: a folder that comes from Windows must not overlap the
+  user's Windows profile either. The launcher refuses the profile, every
+  folder above it, and its `.ssh` and `.docker`, also where these are links.
+  `wslpath -w` tells whether a folder comes from Windows, and PowerShell
+  reports the profile (`USERPROFILE`). The launcher asks when you choose the
+  folder and on every start with it. Without a usable answer it refuses the
+  folder; with WSL interop turned off, that takes about 10 seconds. A folder
+  inside the distribution needs no answer from Windows.
+
+With Docker inside the distribution, the trial stops about 15 seconds after
+the last WSL session ends, because WSL then stops the distribution. The
+[measurements](https://github.com/sakuraiyuta/kaoiro/issues/1638#issuecomment-7914137993)
+list what was tried and what was not.
+
 ## Startup order
 
 Serialize setup and start the server first. It commits the complete
