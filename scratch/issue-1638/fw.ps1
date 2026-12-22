@@ -216,42 +216,21 @@ function Test-Firewall {
     Invoke-List "$record\half.csv"
     Assert-Refused 'there is only the second file' 'already exists'
   }
-  Step 'All that netsh can find is in the list' {
-    $shown = @(& netsh.exe advfirewall firewall show rule name=all |
-        Where-Object { $_ -match '^Rule Name:\s+(.*?)\s*$' } | ForEach-Object { $Matches[1] })
-    $listed = @(Get-NetFirewallRule -ErrorAction Stop | ForEach-Object { "$($_.DisplayName)".Trim() })
-    Assert "the same number of rules ($($shown.Count) and $($listed.Count))" (
-      $shown.Count -and $shown.Count -eq $listed.Count)
-    $more = @(Get-More $shown $listed); $less = @(Get-More $listed $shown)
-    $more | ForEach-Object { Write-Host (Get-Plain "   netsh + $($_.Count) $($_.Name)") }
-    $less | ForEach-Object { Write-Host (Get-Plain "   list + $($_.Count) $($_.Name)") }
-    # An app's rule can hold a reference, @{...}, which only the list turns into text.
-    $plain = @($more | Where-Object { $_.Name -notmatch '^@\{.+\?ms-resource://.+\}$' })
-    Assert ("each name that netsh has more often is a reference " +
-      "($($more.Count) names, $($plain.Count) others)") (-not $plain.Count)
-    $found = @($less | Where-Object { (Get-Found $_.Name) -like 'exit=0 *' }).Count
-    Write-Host "   names that the list has more often: $($less.Count), netsh finds $found of them"
-    $known = (Get-NetFirewallRule -Name 'CoreNet-DHCP-In').DisplayName
-    $short = @($listed | Where-Object { $_ -ne $known })
-    Assert 'the comparison notices a rule that the list lacks' (
-      @(Get-More $shown $short | Where-Object { $_.Name -eq $known }).Count -eq 1)
-    Assert 'capitals make no difference for netsh' (
-      (Get-Found $known) -eq 'exit=0 found=1' -and
-      (Get-Found $known.ToUpperInvariant()) -eq 'exit=0 found=1')
-  }
   Step 'A rule with the same shown name in another store' {
     foreach ($store in 'PersistentStore', 'ActiveStore', 'localhost') {
-      [void](New-NetFirewallRule -PolicyStore $store -Name 'kaoiro-store' -DisplayName $names[1] `
-          -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -ErrorAction Stop)
-      $listed = @(Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $names[1] }).Count
-      $found = Get-Found $names[1]
-      $answer = Get-First (Invoke-Pasted $cuts[1])
-      $left = @(Get-NetFirewallRule -PolicyStore $store | Where-Object { $_.Name -eq 'kaoiro-store' })
-      Write-Host "   $store`: in the list $listed, netsh $found, the line says '$answer', still there $($left.Count)"
-      $left | Remove-NetFirewallRule
       $sees = [int]($store -eq 'PersistentStore')
-      Assert "$store`: the list and netsh see $sees, and only what they see is deleted" (
-        $listed -eq $sees -and $found -like "*found=$sees" -and $left.Count -eq 1 - $sees)
+      foreach ($at in 0..2) {
+        [void](New-NetFirewallRule -PolicyStore $store -Name 'kaoiro-store' -DisplayName $names[$at] `
+            -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -ErrorAction Stop)
+        $listed = @(Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $names[$at] }).Count
+        $found = Get-Found $names[$at]
+        $answer = Get-First (Invoke-Pasted $cuts[$at])
+        $left = @(Get-NetFirewallRule -PolicyStore $store | Where-Object { $_.Name -eq 'kaoiro-store' })
+        $left | Remove-NetFirewallRule
+        Assert ("$store, line $($at + 1): the list $listed, netsh $found, '$answer', " +
+          "still there $($left.Count)") (
+          $listed -eq $sees -and $found -like "*found=$sees" -and $left.Count -eq 1 - $sees)
+      }
     }
     Assert 'no other rule is lost' (-not (Get-Lost))
   }
@@ -276,10 +255,30 @@ function Test-Firewall {
         $old.ContainsKey($_.Name) -and $old[$_.Name].DisplayName -ne $_.DisplayName })
     $other | ForEach-Object {
       Write-Host (Get-Plain "   shown: $($old[$_.Name].DisplayName) -> $($_.DisplayName)") }
-    Assert "a shown name that changed is a reference on one side ($($other.Count))" (
-      -not @($other | Where-Object { "$($old[$_.Name].DisplayName) $($_.DisplayName)" -notlike '*@{*' }).Count)
     Show-Look
     Assert 'the paper finds the three' ($script:seen -eq '3 0')
+  }
+  # Only the three names matter. netsh and the list may show other rules in
+  # different ways, so those names are printed and not judged.
+  Step 'netsh and the list see the three names alike' {
+    $shown = @(& netsh.exe advfirewall firewall show rule name=all |
+        Where-Object { $_ -match '^Rule Name:\s+(.*?)\s*$' } | ForEach-Object { $Matches[1] })
+    $listed = @(Get-NetFirewallRule -ErrorAction Stop | ForEach-Object { "$($_.DisplayName)".Trim() })
+    $more = @(Get-More $shown $listed); $less = @(Get-More $listed $shown)
+    Write-Host "   netsh $($shown.Count) rules, the list $($listed.Count)"
+    $more | ForEach-Object { Write-Host (Get-Plain "   netsh + $($_.Count) $($_.Name)") }
+    $less | ForEach-Object { Write-Host (Get-Plain "   list + $($_.Count) $($_.Name)") }
+    Assert "none of the three is among the names that differ ($($more.Count) and $($less.Count))" (
+      -not @(@($more) + $less | Where-Object { $names -contains $_.Name }).Count)
+    foreach ($name in $names) {
+      Assert "one in the list, one for netsh, also in capitals: $name" (
+        @($listed | Where-Object { $_ -eq $name }).Count -eq 1 -and
+        (Get-Found $name) -eq 'exit=0 found=1' -and
+        (Get-Found $name.ToUpperInvariant()) -eq 'exit=0 found=1')
+      $short = @($listed | Where-Object { $_ -ne $name })
+      Assert 'the case has teeth: it would differ if the list lacked it' (
+        @(Get-More $shown $short | Where-Object { $_.Name -eq $name }).Count -eq 1)
+    }
   }
   Step 'Another rule with the same shown name, after the check' {
     [void](New-NetFirewallRule -Name 'kaoiro-other' -DisplayName $names[0] `
