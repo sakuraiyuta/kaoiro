@@ -1,0 +1,4 @@
+Get-NetFirewallRule | ? DisplayName -like '*790E58B4-7939-4434-9358*' | fl DisplayName, Name, @{n='Same';e={$_.Name -eq $_.DisplayName}}
+netsh advfirewall firewall delete rule name="HNS Container Networking - DNS (UDP-In) - 790E58B4-7939-4434-9358-89AE7DDBE87F - 0"
+netsh advfirewall firewall delete rule name="HNS Container Networking - ICS DNS (TCP-In) - 790E58B4-7939-4434-9358-89AE7DDBE87F - 0"
+netsh advfirewall firewall delete rule name="HNS Container Networking -Docker DNS (System32-TCP-In) - 790E58B4-7939-4434-9358-89AE7DDBE87F - 0"
