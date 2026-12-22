@@ -791,6 +791,10 @@ function Test-Commands {
 function Test-M6 {
   $m6 = "$here\m6"
   $run = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'
+  Title 'The state before'
+  $before = @(& powershell.exe @run "$m6\state-win.ps1")
+  Write-Host "   exit=$LASTEXITCODE"
+  $before | ForEach-Object { Write-Host "   $_" }
   Title 'The real file refuses another user'
   & powershell.exe @run "$m6\real-setup.ps1"
   Write-Host "   exit=$LASTEXITCODE"
@@ -818,6 +822,16 @@ function Test-M6 {
   foreach ($name in 'kaoiro-m6-work', 'kaoiro-trial', '.wslconfig') {
     Write-Host "   $name is left: $(Test-Path "$env:USERPROFILE\$name")"
   }
+  Title 'The state after'
+  $after = @(& powershell.exe @run "$m6\state-win.ps1")
+  Write-Host "   exit=$LASTEXITCODE"
+  $after | ForEach-Object { Write-Host "   $_" }
+  $old = @($before -like 'same *')
+  $new = @($after -like 'same *')
+  Write-Host "   rows to compare: $($old.Count) before, $($new.Count) after"
+  $different = @(Compare-Object $old $new)
+  Write-Host "   different rows: $($different.Count)"
+  $different | ForEach-Object { Write-Host "   $($_.SideIndicator) $($_.InputObject)" }
 }
 
 [void][System.IO.Directory]::CreateDirectory($root)
