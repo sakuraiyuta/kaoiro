@@ -235,11 +235,17 @@ the model, including where an alias points: `fable` resolves to
 `claude-fable-5-1` on 0.3.319 and to `claude-fable-5-2` on 0.3.321. Where the
 rows come from has not been measured.
 
-The current pin is SDK 0.3.347. Its catalog probe ran on 2026-12-15 in an
-isolated home with no login, on the candidate and on 0.3.327: both returned the
-same five rows, values, effort levels and resolved models, and only the
-descriptions of `fable`, `opus` and `sonnet` changed. The rows that a login
-returns were not compared ([record](../../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md)).
+The current pin is SDK 0.3.354. Its catalog probe ran on 2026-12-22 on the
+candidate and on 0.3.347, once in an isolated home with no login and once with
+a login. Without a login both returned the same five rows and effort levels;
+`default` and `opus` resolve to `claude-opus-5-6` instead of `claude-opus-5-5`,
+and `sonnet` to `claude-sonnet-5-6` instead of `claude-sonnet-5-5`. With a
+login the same three rows moved, and the candidate added a
+`claude-opus-5-5` and a `claude-sonnet-5-5` row, 15 rows to the base's 13
+([record](../../evidence/claude/issue-1848/sdk-0.3.354-2026-12-22.md)).
+The 0.3.347 probe of 2026-12-15 returned, without a login, the same five rows,
+values, effort levels and resolved models as 0.3.327
+([record](../../evidence/claude/issue-1606/sdk-0.3.347-2026-12-15.md)).
 The 0.3.327 probe of 2026-11-18 returned the same 14 rows as 0.3.321
 ([record](../../evidence/claude/issue-1185/sdk-0.3.327-2026-11-18.md)).
 The 0.3.321 measurement used SDK **0.3.321 / CLI 2.1.321** on 2026-11-10

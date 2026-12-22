@@ -81,7 +81,7 @@ Full license text: <https://www.mozilla.org/en-US/MPL/2.0/>
 
 ## Proprietary dependency (not open source)
 
-- `@anthropic-ai/claude-agent-sdk@0.3.347` (and its platform packages
+- `@anthropic-ai/claude-agent-sdk@0.3.354` (and its platform packages
   `-linux-x64`, `-linux-x64-musl`)
 
 Licensed under Anthropic's own terms (see the package's own
