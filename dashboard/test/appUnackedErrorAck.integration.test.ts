@@ -119,6 +119,25 @@ afterEach(async () => {
 });
 
 describe("App.svelte unacked error badge wiring (issue #287)", () => {
+  it.each(["live", "history"])("renders a denial from %s without an error badge", async source => {
+    const h = await mountApp();
+    h.onHosts?.([]);
+    h.onSnapshot({ "host-a.p": onlineEnvelope("host-a.p", "あお") });
+    const result: Envelope = {
+      ...errorResultEnvelope("host-a.p"), state: "done",
+      payload: { is_error: false }, ext: { grok_permission_rejected: true },
+    };
+    if (source === "live") h.onEnvelope(result);
+    else h.onHistory?.({ "host-a.p": [result] }, {});
+    await tick();
+    expect(document.querySelector(".badge")).toBeNull();
+    await openDetailFromGrid();
+    expect(document.querySelector(".turn-end")?.textContent)
+      .toContain("許可を拒否したため");
+    expect(document.querySelector(".turn-end.error")).toBeNull();
+    expect(document.querySelector(".turn-end .retry")).toBeNull();
+  });
+
   it("is_error result 到達後、waiting_input でもグリッドのバッジが立つ", async () => {
     const h = await mountApp();
     h.onHosts?.([]);

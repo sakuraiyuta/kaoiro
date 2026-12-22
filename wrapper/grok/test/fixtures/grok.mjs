@@ -1068,6 +1068,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         }
         if ((msg.id === "permission" || msg.id === "permission2") &&
             msg.result && prompt !== undefined) {
+          if (process.env.KAOIRO_TEST_GROK_DENY_HOLD) break;
+          if (process.env.KAOIRO_TEST_GROK_DENY_FAILED_TOOL)
+            update({ sessionUpdate: "tool_call_update", toolCallId: "permission-tool",
+              status: "failed" });
           if (process.env.KAOIRO_TEST_GROK_DENY_FAILURE === "exit") process.exit(9);
           if (process.env.KAOIRO_TEST_GROK_DENY_FAILURE === "error") {
             process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: prompt,
