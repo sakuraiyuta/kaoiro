@@ -83,6 +83,7 @@ notifications and `continuation_proof.ts`.
 - SDK 0.3.352: "Fixed background subagents not resuming after their command or Monitor finished until the main conversation's first turn ended"
 - SDK 0.3.349: "Changed commands that start with a long `sleep` to run instead of being blocked, and to move to the background at their timeout instead of being stopped"; CLI 2.1.349: "Changed commands with a long `sleep` to run instead of being blocked, now on every provider; they move to the background at their timeout, or when you send a message" (a fold is such a message; not measured, see Limits)
 - CLI 2.1.349: "Improved cloud, `-p` and Agent SDK sessions: when a background command reaches its two-hour limit, Claude can now keep waiting for a long job, or resume it" (the time-limit path; the note is unchanged, see Measurements)
+- CLI 2.1.349: "Improved background commands that are stopped because memory runs low: Claude can now restart one to keep waiting for something or to resume a job" (a stop other than the time limit; not measured)
 - CLI 2.1.348: "Fixed Claude restarting a background command, agent, monitor or MCP call that you had stopped, after the app restarts or you reopen the session" (the runner restarts wrappers)
 
 ### Permissions
@@ -96,6 +97,20 @@ called, kaoiro decides as before. The bump adds no permission rule.
 - CLI 2.1.349: "Changed Claude's `git status`, `diff` and `log` to ask first, except in auto mode, where you trust only a folder inside the repository; trust its top folder, or use `--add-dir ~` if it's your home" (more requests may reach the broker; not measured)
 - CLI 2.1.353: "Fixed `find` commands in the Bash tool that use both `-prune` and `-delete` deleting files in the pruned folder (macOS and Linux); such commands are now refused"
 - CLI 2.1.352: "Changed auto mode to block a recursive delete that its safety check flags even if an ask rule covers it, where you can allow a blocked command; the rule's prompt opens once you allow a retry"
+- CLI 2.1.353: "Fixed auto mode refusing a tool call once, so that Claude had to send it again, after a hook changed that call or an earlier one in the same reply" (the wrapper's `PreToolUse` callback returns `updatedInput` for a call that `#nativePreTool` prepares; kaoiro has no handling for that refusal, so the call takes the path it takes when auto mode allows it; not measured)
+- CLI 2.1.349: "Improved auto mode, when connected to Anthropic directly, to also ask you about a command it blocked in a subagent, once the subagent has finished" (whether that question reaches `canUseTool` was not measured)
+
+### Subagents and automatic memory
+
+Path: the wrapper enables the built-in tools (`cli.ts`, the `claude_code`
+tools preset) and passes its own environment to the CLI (`host.ts`). It sets
+neither `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` nor any option or variable
+that turns automatic memory off, so whether a peer loads automatic memory is
+left to the CLI and its settings.
+
+- CLI 2.1.349: "Changed the default limit on subagents running at once in a session from 20 to 64, or 32 with 4 GB of memory or less; set `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` to choose another" (a peer can start more native subagents at once, so its memory and usage at a time can rise; the variable reaches the CLI only when the wrapper's own environment carries it)
+- CLI 2.1.354: "Fixed Claude stopping partway to ask what to do when you request more subagents than can run at once: it now starts the rest as others finish"
+- CLI 2.1.348: "Changed auto memory so that `MEMORY.md` is no longer presented to Claude as instructions it must follow exactly; put strict rules in `CLAUDE.md`" (a peer that has automatic memory; how a model weighs it was not measured)
 
 ### Hooks
 
@@ -114,6 +129,8 @@ Path: the SDK callbacks that `host.ts` registers (`UserPromptSubmit`,
 - SDK 0.3.352: "Fixed resumed sessions losing their earlier conversation, for example after an empty message or a background job's report" (the runner's resume)
 - SDK 0.3.352: "Fixed hosts that end the Claude Code process right after its first control response signing the user out when a login token refresh was still in progress" (the catalog probe ends its process early)
 - CLI 2.1.352: "Fixed very long sessions' transcripts growing by gigabytes, and resuming slowly, because every compaction saved another list of all tool calls"
+- CLI 2.1.354: "Fixed prompt cache misses after a restart in `claude -p` and Agent SDK sessions, caused by a hint about charts in the system prompt that came and went" (the runner restarts and resumes wrappers; usage only)
+- CLI 2.1.348: "Changed VS Code and `claude -p` to stop before a Claude plan's chat continues on a Console API key. To go on, use `/fork` in VS Code, or `--fork-session` or `--allow-account-switch` with `claude -p`" (reaches a resumed peer only when the runner's sign-in moves from a plan to a Console API key; whether an SDK resume stops the same way was not checked)
 - SDK 0.3.349: "Changed `query()`, `startup()` and `prewarm()` to copy the options a session is sent, such as `mcpServers`, `agents`, settings and tool lists: later changes to those objects are not sent" (the wrapper builds the options for each query and does not change them afterwards)
 - CLI 2.1.349: "Removed `/design-login`, `/design consent` and `/design revoke`, now that standalone Claude Design has closed" (`design`, `design-consent` and `design-revoke` leave the command list)
 
@@ -195,6 +212,17 @@ Native `2.1.354 (Claude Code)`. `PASS 55, FAIL 0`, no `SKIP`;
 - Denying one of several queued tool calls no longer tells Claude that all were
   refused.
 - `design`, `design-consent` and `design-revoke` leave the command list.
+- A peer can run up to 64 subagents at once, or 32 on a machine with 4 GB of
+  memory or less, up from 20, so one peer can take more memory and usage at a
+  time. The vendor's `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` sets another
+  limit; kaoiro does not set it.
+- Automatic memory's `MEMORY.md` is no longer presented to the model as
+  instructions it must follow exactly; the vendor's advice is to put strict
+  rules in `CLAUDE.md`.
+- In auto mode, a command blocked inside a subagent may come back as a
+  question once the subagent finishes, and a call that kaoiro's hook rewrites
+  may no longer be refused once first (vendor changes; not measured through
+  kaoiro).
 
 ## Limits
 
@@ -204,4 +232,8 @@ Native `2.1.354 (Claude Code)`. `PASS 55, FAIL 0`, no `SKIP`;
   session's value as a hint while the CLI uses its own default.
 - A fold while a long `sleep` runs, and the `git status` prompts where trust
   covers only part of a repository, were not measured.
+- Many subagents running at once, how a model weighs automatic memory, a
+  restart after a memory-low stop, whether auto mode still refuses a call
+  that the wrapper's hook rewrote, and whether auto mode's question after a
+  subagent reaches the broker were not measured.
 - The authenticated catalog comes from one account.
