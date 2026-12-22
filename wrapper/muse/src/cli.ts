@@ -21,6 +21,7 @@ import {
   validateRequestSessionResetInput,
   writeRedactedStderr,
   type Envelope,
+  type InboundReplyMode,
   type ToolDescriptor,
   type WhoamiSnapshot,
 } from "@kaoiro/agent-common";
@@ -153,6 +154,13 @@ export async function runMuseCli(
     getActiveInterAgentTurnToken: () =>
       host?.activeInterAgentTurnToken() ?? null,
     noticeAttributionMode: () => link?.noticeAttributionMode() ?? "pending",
+    returnInput: (envelope, mode) => {
+      if (mode === "terminal") acknowledgements.acknowledgeDelivery(envelope);
+      else chain = chain.then(() => inject(envelope, mode)).catch(() => turnFailure());
+    },
+    onInputHandoff: (envelopes) => {
+      for (const envelope of envelopes) acknowledgements.acknowledgeDelivery(envelope);
+    },
     sendInterAgent: (envelope) =>
       link?.sendInterAgent(envelope) ??
       Promise.resolve({ kind: "unknown", reason: "not_connected" }),
@@ -219,6 +227,26 @@ export async function runMuseCli(
       return null;
     }
     return disposition;
+  };
+  const inject = async (envelope: Envelope, mode: InboundReplyMode) => {
+    const token = randomUUID();
+    const id = String(envelope.payload.conversation_id);
+    deliveries.set(token, [envelope]);
+    interAgent.notePendingInjection(envelope, token);
+    try {
+      await host!.send(
+        formatInboundMessage(envelope, { mode }), undefined, [id], token,
+      );
+    } catch {
+      for (const notice of interAgent.resolveTurnEnd(
+        token,
+        [id],
+        classifyInterAgentError({ detail: "muse turn failed" }),
+      ))
+        send(notice);
+    } finally {
+      deliveries.delete(token);
+    }
   };
   const options = acknowledgements.withServerLinkOptions<ServerLinkOptions>({
     personaId: config.persona.id,
@@ -331,28 +359,7 @@ export async function runMuseCli(
           }
           await hostReady;
           const disposition = await (early ?? classify(envelope));
-          if (disposition === null) return;
-          const token = randomUUID();
-          const id = String(envelope.payload.conversation_id);
-          deliveries.set(token, [envelope]);
-          interAgent.notePendingInjection(envelope, token);
-          try {
-            await host!.send(
-              formatInboundMessage(envelope, { mode: disposition.mode }),
-              undefined,
-              [id],
-              token,
-            );
-          } catch {
-            for (const notice of interAgent.resolveTurnEnd(
-              token,
-              [id],
-              classifyInterAgentError({ detail: "muse turn failed" }),
-            ))
-              send(notice);
-          } finally {
-            deliveries.delete(token);
-          }
+          if (disposition !== null) await inject(envelope, disposition.mode);
         })
         .catch(() => {
           turnFailure();

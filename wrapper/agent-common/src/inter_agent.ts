@@ -949,6 +949,8 @@ interface ReplyWaiter {
   /** Set once the wrapper has confirmed that the server accepted the send
    *  that registered this wait. Read by `hasReplyWaiter()` only. */
   accepted?: boolean;
+  /** The message that ended the wait. */
+  taken?: Envelope;
 }
 
 /** One inbound inter-agent message injected into the SDK as ordinary user
@@ -998,9 +1000,13 @@ export interface InterAgentToolOptions {
   canSendInterAgent?: () => boolean;
   requireLiveToolSignal?: boolean;
   replyBasisGeneration?: () => number | undefined;
+  /** Input a tool result carried has been handed over: acknowledge it. */
   onInputHandoff?: (envelopes: readonly Envelope[], turnToken: string) => void;
   onTicketPrepared?: (ticket: string, turnToken: string, envelopes: readonly Envelope[]) => void;
   onTicketUsed?: (ticket: string, turnToken: string) => void;
+  /** Queues input that a wait took and could not hand over. A host without a
+   *  `replyBasisMode` that wires it gets `deferAck` for every waited reply and
+   *  must wire `onInputHandoff` too. */
   returnInput?: (envelope: Envelope, mode: InboundReplyMode) => void;
   onReplyDiagnostic?: (event: Record<string, unknown>) => void;
   /** Wired only by hosts whose coordinator can take held input; without it
@@ -1225,7 +1231,7 @@ export class InterAgentTool {
    *  the send that registered it, and no done acknowledgement of the
    *  conversation is pending (the one `await` in `receiveInbound()`).
    *  Until the acceptance is confirmed a caller should not classify early: a
-   *  message consumed first is lost if that send is then rejected. A valid
+   *  message consumed first must go back if that send is then rejected. A valid
    *  reply that arrives before the confirmation is not covered. */
   hasReplyWaiter(conversationId: string): boolean {
     return this.#replyWaiters.get(conversationId)?.accepted === true &&
@@ -1684,8 +1690,12 @@ export class InterAgentTool {
     if (waiter && matchesWaiter) {
       this.#replyWaiters.delete(conversationId);
       clearTimeout(waiter.timeout);
+      waiter.taken = envelope;
       waiter.resolve(envelope);
-      return { consumed: true, inject: false, mode, ...(this.#options.replyBasisMode?.() === "v1" ? { deferAck: true } : {}) };
+      const deferAck = this.#options.replyBasisMode === undefined
+        ? this.#options.returnInput !== undefined
+        : this.#options.replyBasisMode() === "v1";
+      return { consumed: true, inject: false, mode, ...(deferAck ? { deferAck: true } : {}) };
     }
 
     // issue #211 direction 1: a `terminal` envelope (mutual done, or a
@@ -2560,7 +2570,8 @@ export class InterAgentTool {
         const timeoutMs = args.timeout_ms ?? DEFAULT_REPLY_TIMEOUT_MS;
         const wait = waitForResponse
           ? this.#waitForReply(conversationId, args.to, sentTurnNumber, timeoutMs,
-              captured?.origin.signal ?? context?.signal)
+              AbortSignal.any([captured?.origin.signal ?? context?.signal, context?.abandoned]
+                .filter((s) => s !== undefined)))
           : undefined;
         const reply = wait?.reply;
 
@@ -2787,6 +2798,9 @@ export class InterAgentTool {
             // conversation because of this call: release its waiter
             // instead of parking the tool for the full reply timeout.
             this.#cancelReplyWait(conversationId, wait?.waiter);
+            // A message the wait took before the refusal goes back first, so
+            // that inline recovery below can still find it.
+            if (wait?.waiter?.taken) this.#giveBack(wait.waiter.taken);
             if (acceptance.reason === "peer_reconnecting") {
               return {
                 kind: "peer-error",
@@ -3002,12 +3016,27 @@ export class InterAgentTool {
       const fields = { sent: sentAck, peer_error: peerError, ...(isStatusNotice ? { status_notice: inbound } : {}), ...(ordinaryPeerInput(inbound) ? { peer_error_envelope: inbound } : {}) };
       return finish(captured
         ? this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound], undefined, withheld)
-        : { content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] }, ordinaryPeerInput(inbound));
+        : this.#waitedResult(fields, inbound), ordinaryPeerInput(inbound));
     }
 
     const fields = isStatusNotice ? { sent: sentAck, status_notice: inbound } : { sent: sentAck, reply: inbound };
     if (captured) return finish(this.#inputResult(captured.origin, conversationId, args.to, fields, [inbound], undefined, withheld), ordinaryPeerInput(inbound));
-    return marked({ content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] });
+    return marked(this.#waitedResult(fields, inbound));
+  }
+
+  #giveBack(envelope: Envelope): void {
+    this.#options.returnInput?.(envelope, this.queuedInboundMode(envelope, "reply-owed"));
+  }
+
+  /** The result of a wait without a reply basis. The adapter's handoff
+   *  acknowledges the envelope; a result it drops returns it to the queue. */
+  #waitedResult(fields: Record<string, unknown>, envelope: Envelope): InterAgentToolResult {
+    return bindToolResultHandoff({ content: [{ type: "text", text: JSON.stringify(fields, null, 2) }] }, {
+      live: () => true,
+      commit: () => this.#options.onInputHandoff?.([envelope],
+        this.#options.getActiveInterAgentTurnToken?.() ?? ""),
+      rollback: () => this.#giveBack(envelope),
+    });
   }
 
   #followupResult(attempt: ReplyAttempt, result: InterAgentToolResult, closedByThisDone: boolean): InterAgentToolResult {

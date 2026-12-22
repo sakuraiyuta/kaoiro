@@ -372,43 +372,60 @@ it("fails an active prompt locally when the server link drops", async () => {
   await expect(fetch(toolUrl)).rejects.toThrow("fetch failed");
 });
 
-it("delivers a synchronous peer reply during an inbound turn", async () => {
+it.each([
+  ["accepted", "fixture reply", ["next"]],
+  ["rejected", "peer reply missing", ["next", "reply"]],
+  ["rejected in a closed conversation", "peer reply missing", []],
+] as const)("handles a peer reply that a wait took: send %s", async (send, answer, later) => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const acks = vi.spyOn(ServerLink.prototype, "acknowledgeInterAgentDelivery").mockReturnValue();
+  const inbound = vi.spyOn(agentCommon.InterAgentTool.prototype, "receiveInbound");
+  const taken = () => vi.waitFor(() =>
+    expect(inbound).toHaveResolvedWith(expect.objectContaining({ consumed: true })));
+  const push = ServerLink.prototype.sendInterAgent;
+  vi.spyOn(ServerLink.prototype, "sendInterAgent").mockImplementation(
+    async function (this: ServerLink, ...args) {
+      const accepted = await push.apply(this, args);
+      if (send === "accepted") return accepted;
+      await taken();
+      return { kind: "rejected", reason: "inter_agent_disconnected", send_not_attempted: true };
+    });
   const { root, server, events, ready } = await start();
   await ready();
-  const peer = (turn_number: number, kind: string, body: string) => {
+  const peer = (delivery_seq: number, turn_number: number, kind: string, body: string) => {
     server.push("envelope", {
-      version: "0", type: "inter_agent_message", state: "waiting_input",
-      agent_id: "fixture.peer", display_name: "Peer",
+      version: "0", type: "inter_agent_message", state: "waiting_input", delivery_seq,
+      agent_id: turn_number === 0 ? "server" : "fixture.peer", display_name: "Peer",
       persona: { id: "default", name: "Default", sprite_set: "default" },
       ts: new Date().toISOString(),
       payload: {
         to: "fixture.openc", conversation_id: "fixture-wait",
         turn_number, kind, body, new_conversation: turn_number === 1,
         owner: { kind: "user", id: "operator" },
-        meta: { done: false, propose_next: "" },
+        meta: { done: turn_number === 0, propose_next: "" },
       },
     });
   };
-  peer(1, "request", "fixture asks for a reply");
+  peer(1, 1, "request", "fixture asks for a reply");
   await vi.waitFor(() => expect(events().find(
     frame => frame.type === "inter_agent_message",
   )?.payload).toMatchObject({
     conversation_id: "fixture-wait", turn_number: 2, body: "fixture question",
   }));
-  peer(3, "response", "fixture reply");
-  peer(4, "request", "fixture next ordinary message");
+  peer(2, send.endsWith("closed conversation") ? 0 : 3, "response", "fixture reply");
+  peer(3, 4, "request", "fixture next ordinary message");
   await vi.waitFor(() => expect(events().find(
     frame => frame.type === "result",
   )).toBeDefined(), { timeout: 3000 });
   expect(events().find(frame => frame.type === "result")?.payload)
-    .toMatchObject({ is_error: false, text: "fixture reply" });
+    .toMatchObject({ is_error: false, text: answer });
   await vi.waitFor(() => expect(events().filter(
     frame => frame.type === "result",
-  )).toHaveLength(2));
+  )).toHaveLength(1 + later.length));
   const prompts = readFileSync(join(root, "events"), "utf8");
-  expect(prompts).toContain("fixture next ordinary message");
-  expect(prompts).not.toContain("fixture reply");
+  expect((prompts.match(/(?<=fixture )(next|reply)/g) ?? []).sort()).toEqual(later);
+  if (send === "accepted") expect(acks.mock.calls).toEqual([[1], [2], [3]]);
+  expect(acks.mock.calls.at(-1)).toEqual([3]);
 });
 
 it("queues an early-tagged instruction as an ordinary text turn", async () => {

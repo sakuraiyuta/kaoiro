@@ -883,7 +883,9 @@ Each sender has at most one dispatched batch. A batch never mixes senders.
   reclassifies its items. It removes terminal ones and acknowledges them,
   and it resolves conversations left with no item at once.
 - **Acknowledgement.** Items are acknowledged when their turn starts, not
-  when they are dispatched.
+  when they are dispatched. A reply that a wait took but could not hand over
+  [takes a new place](../inter-agent/send-and-wait.md#synchronous-reply-wait-send_to_agentwait_for_response)
+  at the end of the chain.
 - **Failure.** A failed turn sends one `api_error` notice per peer
   conversation it holds, and none for `server` notices.
 - **Close.** The other three coalescing wrappers retire inputs that were never

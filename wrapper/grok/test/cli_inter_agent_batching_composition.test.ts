@@ -1,6 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import type { ServerLink, ServerLinkOptions } from "@kaoiro/wrapper-core";
+import { handoffToolResult } from "@kaoiro/agent-common";
 import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import type { GrokHostOptions } from "../src/host.js";
 import { runGrokCli } from "../src/cli.js";
@@ -63,6 +64,7 @@ function scripted() {
   let closing = false;
   let linkClosed = false;
   let hold: ((token: string) => Promise<never> | undefined) | undefined;
+  let acceptance: Promise<unknown> = Promise.resolve({ kind: "accepted", stamp: null });
   let startHost!: () => void;
   let finish!: () => void;
   const ready = new Promise<void>((resolve) => { startHost = resolve; });
@@ -119,7 +121,7 @@ function scripted() {
     requestDirectory: async () => ({ agents: [], users: [] }),
     sendInterAgent: async (e: Envelope) => {
       outbound.push(e);
-      return { kind: "accepted", stamp: null };
+      return acceptance;
     },
   } as unknown as ServerLink;
   const work = runGrokCli({
@@ -142,6 +144,7 @@ function scripted() {
     get options() { return options; },
     get link() { return link; },
     close: () => host.close(),
+    answerSends: (value: Promise<unknown>) => { acceptance = value; },
     holdAfterClose: (fn: (token: string) => Promise<never> | undefined) => { hold = fn; },
     /** Takes the head turn the way GrokHost does: prepareInput, then start. */
     startNext: () => {
@@ -292,6 +295,9 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
         "the answer", Number(sent.turn_number) + 1));
       const result = await waiting;
       expect(JSON.stringify(result.content)).toContain("the answer");
+      expect(h.acks).toEqual([]);
+      handoffToolResult(result, () => {});
+      expect(h.acks).toEqual([1]);
       // The instruction chain still waits: a second instruction reaches the
       // host only after the running turn ends.
       h.link.onInstruction?.("second instruction");
@@ -300,6 +306,43 @@ describe("Grok inter-agent batching (runGrokCli)", () => {
       h.endActive();
       await vi.waitFor(() => expect(h.queue).toHaveLength(1));
       expect(h.queue[0]!.text).toBe("second instruction");
+    } finally {
+      h.close();
+      await h.work;
+    }
+  });
+
+  it.each([
+    ["peer", ["taken by the wait", "sent later"]],
+    ["server", ["sent later"]],
+  ])("queues what the wait took from %s once when the send is rejected", async (from, bodies) => {
+    const h = scripted();
+    let reject!: (value: unknown) => void;
+    h.answerSends(new Promise((resolve) => { reject = resolve; }));
+    try {
+      await h.ready;
+      h.link.onInstruction?.("operator turn");
+      await vi.waitFor(() => expect(h.queue).toHaveLength(1));
+      h.startNext();
+      const waiting = h.tool("send_to_agent").handler({ to: "peer", kind: "request",
+        body: "question", conversation_id: "c", wait_for_response: true });
+      await vi.waitFor(() => expect(h.outbound).toHaveLength(1));
+      const first = message(from, 1, "c", "taken by the wait", 2);
+      // From the server this closes the conversation, and closed input is not injected.
+      if (from === "server") first.payload.meta = { done: true, propose_next: "" };
+      h.link.onInterAgentMessage?.(first);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      reject({ kind: "rejected", reason: "delivery_backlog" });
+      expect(JSON.stringify(await waiting)).toContain("delivery_backlog");
+      expect(h.acks).toEqual([]);
+      h.link.onInterAgentMessage?.(message("peer", 2, "d", "sent later"));
+      h.endActive();
+      while (h.acks.at(-1) !== 2) {
+        await vi.waitFor(() => expect(h.queue.length).toBeGreaterThan(0));
+        if (h.startNext()) h.endActive();
+      }
+      expect(h.prompts.map((prompt) => prompt.text).join().match(/taken by the wait|sent later/g))
+        .toEqual(bodies);
     } finally {
       h.close();
       await h.work;

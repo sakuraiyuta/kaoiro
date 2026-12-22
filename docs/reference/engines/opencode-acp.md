@@ -84,7 +84,10 @@ ID and checks that the turn and server connection are still active
 before pushing. When the turn ends after the server accepted the message,
 the tool result is a
 [receipt](../inter-agent/send-and-wait.md#a-send-accepted-before-its-turn-ended)
-rather than a stale call. A native tool's final status and the receiver's
+rather than a stale call. OpenCode 2.4.3 cancels a call that its code tool left
+behind without closing the HTTP request; that ends the call's
+[reply wait](../inter-agent/send-and-wait.md#synchronous-reply-wait-send_to_agentwait_for_response).
+A native tool's final status and the receiver's
 acceptance are separate.
 
 The prompt exchange alone decides the turn result, as for the other

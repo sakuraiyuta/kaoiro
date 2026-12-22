@@ -344,7 +344,9 @@ This is a dispatch boundary, not proof that a model reasoned about the body.
 The same handoff applies to `wait_for_response`, including the full ordinary
 `peer_error_envelope` from legacy notices. Validated notices and server-authored
 synthetic errors preserve `peer_error` but do not authorize a peer-turn override.
-A timeout does not consume a later reply: normal delivery handles it.
+A timeout does not consume a later reply: normal delivery handles it. A reply
+taken before the server rejected the send returns to the queue first, so inline
+recovery can claim it.
 
 Kaoiro tool results include unread-count advice. It counts pending, host-queued,
 and leased-but-uncommitted input; a recovery or held-input result projects its

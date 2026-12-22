@@ -188,6 +188,11 @@ export async function runGrokCli(
     getActiveInterAgentTurnToken: () =>
       host?.activeInterAgentTurnToken() ?? null,
     noticeAttributionMode: () => link?.noticeAttributionMode() ?? "pending",
+    returnInput: (envelope, mode) =>
+      placeInterAgentMessage(envelope, Promise.resolve(mode)),
+    onInputHandoff: (envelopes) => {
+      for (const envelope of envelopes) acknowledgements.acknowledgeDelivery(envelope);
+    },
     sendInterAgent: (envelope) =>
       link?.sendInterAgent(envelope) ??
       Promise.resolve({ kind: "unknown", reason: "not_connected" }),
