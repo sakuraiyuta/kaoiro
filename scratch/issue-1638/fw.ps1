@@ -136,38 +136,37 @@ function Get-Left {
   $now = @((Get-NetFirewallRule).Name)
   @($names | Where-Object { $now -contains $_ }).Count
 }
-function Add-Missing {
-  $now = @((Get-NetFirewallRule).Name)
-  $names | Where-Object { $now -notcontains $_ } | ForEach-Object {
-    [void](New-NetFirewallRule -Name $_ -DisplayName $_ -Direction Inbound `
-        -Action Allow -Protocol UDP -LocalPort 53)
-  }
-}
-
-function Test-Lines([string[]]$texts) {
-  $before = Get-Left
-  $running = @($texts | ForEach-Object { Start-Paste $_ })
-  $running | ForEach-Object { [void](Wait-Paste $_) }
-  $script:worst = [math]::Max($script:worst, (Get-Lost))
-  if ((Get-Left) -ne $before) { $script:gone++; Add-Missing }
-}
 # The record file, in the form that is used over ssh: read from the input.
-function Invoke-List([string]$to, [string]$first = '') {
-  $text = "$first`n" + [System.IO.File]::ReadAllText("$here\m6\firewall-list.ps1")
-  if ($first) {
-    # A function in front of param() is not allowed, so it goes around it.
-    $text = "$first`n& {`n" + [System.IO.File]::ReadAllText(
-      "$here\m6\firewall-list.ps1") + "`n} -To '$to'"
-  }
+# $first runs before it. $without takes a text out of the file, to see that a
+# case notices when it is missing.
+function Get-Files {
+  @(Get-ChildItem -LiteralPath $record | ForEach-Object {
+      "$($_.Name) $((Get-FileHash -LiteralPath $_.FullName).Hash)" })
+}
+function Invoke-List([string]$to, [string]$first = '', [string]$without = '') {
+  $text = [System.IO.File]::ReadAllText("$here\m6\firewall-list.ps1")
+  if ($without) { $text = $text.Replace($without, '') }
+  # A function in front of param() is not allowed, so it goes around it.
+  if ($first) { $text = "$first`n& {`n$text`n} -To '$to'" }
   $run = '-NoProfile -Command "& ([scriptblock]::Create([Console]::In.ReadToEnd())) ' +
     $(if ($first) { '' } else { "-To '$to'" }) + '"'
+  $had = Get-Files
   $paste = Start-Paste $text $run
   $out = Wait-Paste $paste
+  $now = Get-Files
   $out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object {
     Write-Host (Get-Plain "   | $_") }
   $script:printed = @($out -split "`r?`n" | Where-Object { $_ -like 'netsh *' })
+  $new = @($now | Where-Object { $had -notcontains $_ } | ForEach-Object { ($_ -split ' ')[0] })
+  $gone = @($had | Where-Object { $now -notcontains $_ } | ForEach-Object { ($_ -split ' ')[0] })
   Write-Host ("   exit=$($paste.ExitCode), lines for the paper: $($script:printed.Count), " +
-    "record: $(Test-Path $to), left behind: $(@(Get-ChildItem $record -Filter *.partial).Count)")
+    "new files: [$($new -join ' ')], gone or changed: [$($gone -join ' ')]")
+}
+# What netsh finds for one shown name.
+function Get-Found([string]$shown) {
+  $out = @(& netsh.exe advfirewall firewall show rule "name=$shown")
+  $code = $LASTEXITCODE
+  "exit=$code found=$(@($out | Where-Object { $_ -match '^Rule Name:' }).Count)"
 }
 function Show-Look {
   $out = Invoke-Pasted $look
@@ -179,7 +178,7 @@ function Show-Look {
 }
 
 function Test-Firewall {
-  $script:base = $null; $script:worst = 0; $script:gone = 0
+  $script:base = $null
   [void][System.IO.Directory]::CreateDirectory($record)
   Step 'Before, with the record file' {
     Show-State
@@ -191,9 +190,39 @@ function Test-Firewall {
     Show-Look
   }
   Step 'The record is not written over' {
-    $hash = (Get-FileHash "$record\before.csv").Hash
     Invoke-List "$record\before.csv"
-    Write-Host "   unchanged: $((Get-FileHash "$record\before.csv").Hash -eq $hash)"
+    [System.IO.File]::WriteAllText("$record\half.hyperv.txt", 'mine')
+    Invoke-List "$record\half.csv"
+  }
+  Step 'All that netsh can find is in the list' {
+    $shown = @(& netsh.exe advfirewall firewall show rule name=all |
+        Where-Object { $_ -match '^Rule Name:\s+(.*?)\s*$' } | ForEach-Object { $Matches[1] })
+    $listed = @(Get-NetFirewallRule -ErrorAction Stop | ForEach-Object { "$($_.DisplayName)".Trim() })
+    Write-Host "   netsh: $($shown.Count) rules, list: $($listed.Count) rules"
+    $more = @($shown | Group-Object | Where-Object {
+        $name = $_.Name; $_.Count -gt @($listed | Where-Object { $_ -eq $name }).Count })
+    $less = @($listed | Group-Object | Where-Object {
+        $name = $_.Name; $_.Count -gt @($shown | Where-Object { $_ -eq $name }).Count })
+    Write-Host "   names that netsh has more often: $($more.Count), less often: $($less.Count)"
+    @($more) + $less | Select-Object -First 12 | ForEach-Object {
+      Write-Host (Get-Plain "   ~ $($_.Count) $($_.Name)") }
+    $known = (Get-NetFirewallRule -Name 'CoreNet-DHCP-In').DisplayName
+    Write-Host "   as shown: $(Get-Found $known), in capitals: $(Get-Found $known.ToUpperInvariant())"
+  }
+  Step 'A rule with the same shown name in another store' {
+    foreach ($store in 'PersistentStore', 'ActiveStore', 'localhost') {
+      try {
+        [void](New-NetFirewallRule -PolicyStore $store -Name 'kaoiro-store' -DisplayName $names[1] `
+            -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -ErrorAction Stop)
+        $listed = @(Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $names[1] }).Count
+        Write-Host "   $store`: in the list $listed, netsh $(Get-Found $names[1])"
+        $answer = Get-First (Invoke-Pasted $cuts[1])
+        $left = @(Get-NetFirewallRule -PolicyStore $store | Where-Object { $_.Name -eq 'kaoiro-store' })
+        Write-Host "   $store`: the line says '$answer', the rule is still there: $($left.Count)"
+        $left | Remove-NetFirewallRule
+      } catch { Write-Host (Get-Plain "   $store`: $($_.Exception.Message)") }
+    }
+    Write-Host "   lost $(Get-Lost)"
   }
   Step 'WSL adds the rules' {
     $run = Start-Raw $wsl "--install $distro --no-launch" 'closed' 600
@@ -212,18 +241,6 @@ function Test-Firewall {
         -Direction Inbound -Action Allow -Protocol UDP -LocalPort 53)
     Show-Look
     Remove-NetFirewallRule -Name 'kaoiro-other'
-  }
-  Step 'All lines of the paper, broken at each space' {
-    $count = 0
-    foreach ($line in $lines) {
-      foreach ($at in 0..($line.Length - 1)) {
-        if ($line[$at] -ne ' ') { continue }
-        $one = $line.Substring(0, $at); $two = $line.Substring($at + 1)
-        Test-Lines "$one`r`n$two", $one, $two
-        $count += 3
-      }
-    }
-    Write-Host "   pasted $count pieces of $($lines.Count) lines, most lost: $($script:worst), one of the three gone: $($script:gone) times"
   }
   Step 'The paper from top to bottom' {
     $names | ForEach-Object { Remove-NetFirewallRule -Name $_ -ErrorAction SilentlyContinue }
@@ -250,6 +267,28 @@ function Test-Firewall {
   Step 'One filter is missing' {
     Invoke-List "$record\short.csv" ('Import-Module NetSecurity; function global:Get-NetFirewallPortFilter ' +
       '{ NetSecurity\Get-NetFirewallPortFilter | Select-Object -Skip 1 }')
+  }
+  Step 'The list of rules fails, after the control rule' {
+    $break = "Import-Module NetSecurity; New-Module -Name Cut { function Get-NetFirewallRule { " +
+      "[CmdletBinding()]param() NetSecurity\Get-NetFirewallRule | Where-Object { `$_.Name -eq " +
+      "'CoreNet-DHCP-In' }; Write-Error 'the list broke off' } } | Import-Module"
+    Invoke-List "$record\cut.csv" $break
+    Write-Host '   the same, but the file does not say Stop at each call:'
+    Invoke-List "$record\nostop.csv" $break ' -ErrorAction Stop'
+    Write-Host '   the real cmdlet, with a store that does not exist:'
+    Invoke-List "$record\store.csv" ('$global:PSDefaultParameterValues = ' +
+      "@{ 'Get-NetFirewallRule:PolicyStore' = 'kaoiro-none' }")
+  }
+  Step 'Brackets in the path, with files that they would match' {
+    foreach ($end in '.csv', '.hyperv.txt', '.csv.partial', '.hyperv.txt.partial') {
+      [System.IO.File]::WriteAllText("$record\record1$end", "mine $end") }
+    $break = 'function global:Get-NetFirewallHyperVRule { [CmdletBinding()]param() ' +
+      "throw 'the last step fails' }"
+    Invoke-List "$record\record[1].csv" $break
+    Write-Host '   the same, but the file does not clean up:'
+    Invoke-List "$record\left[1].csv" $break 'Remove-Item -LiteralPath $path'
+    Write-Host '   all well:'
+    Invoke-List "$record\record[1].csv"
   }
   Step 'Without administrator rights' {
     [System.IO.File]::WriteAllText("$record\plain.ps1",

@@ -11,44 +11,37 @@ $names = @("HNS Container Networking - DNS (UDP-In) - $id - 0",
   "HNS Container Networking - ICS DNS (TCP-In) - $id - 0",
   "HNS Container Networking -Docker DNS (System32-TCP-In) - $id - 0")
 $control = 'CoreNet-DHCP-In'
+$To = [System.IO.Path]::GetFullPath($To)
 $other = [System.IO.Path]::ChangeExtension($To, '.hyperv.txt')
-$parts = "$To.partial", "$other.partial"
-
-function Test-Name([string]$name) {
-  try { @(Get-NetFirewallRule -Name $name -ErrorAction Stop).Count -gt 0 }
-  catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }; $false }
-}
-# The same search as the line that deletes: netsh looks at the shown name.
-function Test-Shown([string]$shown) {
-  [void](& netsh.exe advfirewall firewall show rule "name=$shown")
-  $LASTEXITCODE -eq 0
-}
 
 $me = New-Object Security.Principal.WindowsPrincipal (
   [Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'not an administrator: ports and addresses would be missing'
 }
-foreach ($path in $To, $other) {
-  if (Test-Path -LiteralPath $path) { throw "there is a record already: $path" }
-}
 
-# Both searches must find a rule that Windows always has.
-if (-not (Test-Name $control)) { throw "cannot tell: no rule $control" }
-$shown = (Get-NetFirewallRule -Name $control).DisplayName
-if (-not (Test-Shown $shown)) { throw "cannot tell: netsh does not find $control" }
+# One list answers for all names, so a search that fails cannot look like a
+# rule that is not there. Each call says Stop itself, because a cmdlet from a
+# module does not see the preference above and would go on with half a list.
+$rules = @(Get-NetFirewallRule -ErrorAction Stop)
+if (-not @($rules | Where-Object { $_.Name -eq $control -and $_.DisplayName }).Count) {
+  throw "cannot tell: no rule $control"
+}
+# The line that deletes looks at the shown name, so that one counts as well.
 $answers = @(foreach ($name in $names) {
-    if ((Test-Name $name) -or (Test-Shown $name)) { "there: $name" }
-    else { "netsh advfirewall firewall delete rule name=`"$name`"" }
+    if (@($rules | Where-Object { $_.Name -eq $name -or $_.DisplayName -eq $name }).Count) {
+      "there: $name"
+    } else { "netsh advfirewall firewall delete rule name=`"$name`"" }
   })
 
 # One call for each kind of filter, because one for each rule takes minutes.
 $of = @{}
 foreach ($kind in 'Port', 'Address', 'Application', 'Service', 'Interface') {
   $of[$kind] = @{}
-  & "Get-NetFirewall${kind}Filter" | ForEach-Object { $of[$kind][$_.InstanceID] = $_ }
+  & "Get-NetFirewall${kind}Filter" -ErrorAction Stop |
+    ForEach-Object { $of[$kind][$_.InstanceID] = $_ }
 }
-$rows = @(Get-NetFirewallRule | Sort-Object Name | ForEach-Object {
+$rows = @($rules | Sort-Object Name | ForEach-Object {
     $key = $_.InstanceID
     foreach ($kind in $of.Keys) {
       if (-not $of[$kind].ContainsKey($key)) { throw "no $kind filter for $key" }
@@ -67,21 +60,25 @@ $rows = @(Get-NetFirewallRule | Sort-Object Name | ForEach-Object {
         Store = $_.PolicyStoreSource; Owner = $_.Owner
       }
   })
-if (-not $rows.Count) { throw 'no rules' }
+
+# Both files must be new. If anything fails, only those made here go away.
 [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($To))
+$made = @()
 try {
-  $rows | Export-Csv -LiteralPath $parts[0] -NoTypeInformation -Encoding UTF8
-  if (@(Import-Csv -LiteralPath $parts[0]).Count -ne $rows.Count) { throw 'the record is short' }
-  [System.IO.File]::WriteAllLines($parts[1], [string[]]@(
-      Get-NetFirewallHyperVRule | ForEach-Object { $_.Name } | Sort-Object))
-  Move-Item -LiteralPath $parts[1] -Destination $other
-  Move-Item -LiteralPath $parts[0] -Destination $To
+  foreach ($path in $To, $other) {
+    [System.IO.File]::Open($path, 'CreateNew').Dispose()
+    $made += $path
+  }
+  $rows | Export-Csv -LiteralPath $To -NoTypeInformation -Encoding UTF8
+  if (@(Import-Csv -LiteralPath $To).Count -ne $rows.Count) { throw 'the record is short' }
+  [System.IO.File]::WriteAllLines($other, [string[]]@(
+      Get-NetFirewallHyperVRule -ErrorAction Stop | ForEach-Object { $_.Name } | Sort-Object))
+  $sums = @($made | ForEach-Object { "record: $((Get-FileHash -LiteralPath $_ -ErrorAction Stop).Hash) $_" })
+  $made = @()
 } finally {
-  $parts | Where-Object { Test-Path -LiteralPath $_ } | Remove-Item
+  foreach ($path in $made) { Remove-Item -LiteralPath $path }
 }
-foreach ($path in $To, $other) {
-  Write-Output "record: $((Get-FileHash -LiteralPath $path).Hash) $path"
-}
-Write-Output "rules: $($rows.Count)"
+$sums
+"rules: $($rows.Count)"
 # Last, so that a run that failed gives no line for the paper.
 $answers
