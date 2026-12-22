@@ -259,8 +259,8 @@ it("hands over once an early envelope that no wait takes, and the reply that fol
   } finally { await rig.close(); }
 }, TEST_TIMEOUT);
 
-// issue #1838. No turn runs, so the message is classified before the send is
-// answered. A closing notice closes the conversation: it is only acknowledged.
+// No turn runs, so the message is classified before the send is answered. A
+// closing notice closes the conversation: it is only acknowledged.
 it.each([["peer", 1], ["server", 0]] as const)(
   "queues what the wait took from the %s %i time(s) when the send is rejected", async (from, times) => {
     let reject!: () => void;

@@ -27,9 +27,9 @@ const RULES: readonly Rule[] = [
   { name: "GROK_ prefix", pattern: /GROK_/ },
   { name: "grok", pattern: /grok/i },
   { name: "promptId", pattern: /promptId/ },
-  // The SDK names the JSON-RPC ID of a request it hands over `ctx.requestId`;
-  // only that ACP field is allowed.
-  { name: "requestId", pattern: /(?<!\bctx\.)requestId/ },
+  // The SDK names the JSON-RPC ID of a request it hands over `ctx.requestId`,
+  // and an MCP cancellation carries the ID of a call. Only those are allowed.
+  { name: "requestId", pattern: /(?<!\b(?:ctx|cancelled)\.)requestId/ },
   { name: "prompt_id", pattern: /prompt_id/ },
   { name: "request_id", pattern: /request_id/ },
   { name: "cancellationCategory", pattern: /cancellationCategory/ },
@@ -203,6 +203,7 @@ describe("the detector itself", () => {
 
   it("lets the SDK request context name its JSON-RPC ID, and nothing else", () => {
     expect(scanSource("permissionIds.add(ctx.requestId);")).toEqual([]);
+    expect(scanSource("this.#abandon(cancelled.requestId);")).toEqual([]);
     expect(scanSource("const id = params.requestId;")).toContain("requestId");
     expect(scanSource("const id = myctx.requestId;")).toContain("requestId");
   });
