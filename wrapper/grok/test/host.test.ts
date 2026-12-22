@@ -236,6 +236,30 @@ describe("permission denial result", () => {
     expect(result.ext?.grok_permission_rejected).toBeUndefined();
   });
 
+  it("keeps watchdog shutdown as an error after denial", async () => {
+    const { host, envelopes } = await started({
+      config: { ...config, turn_watchdog_inactivity_ms: 500 },
+      env: { ...process.env, KAOIRO_TEST_GROK_DENY_HOLD: "1" },
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    await expect(host.send("permission")).rejects.toThrow();
+    const result = envelopes.find(e => e.type === "result")!;
+    expect(result.payload.is_error).toBe(true);
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
+  it.each([false, true])("keeps the tool row with failed update %s", async failed => {
+    const { host, envelopes } = await started({
+      env: { ...process.env, ...(failed ? { KAOIRO_TEST_GROK_DENY_FAILED_TOOL: "1" } : {}) },
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    await host.send("permission");
+    expect(envelopes.filter(e => e.type === "log" && e.payload.kind === "tool_use")
+      .map(e => e.payload.tool_name)).toEqual(["write fixture"]);
+    expect(envelopes.find(e => e.type === "result")?.ext)
+      .toMatchObject({ grok_permission_rejected: true });
+  });
+
   it("accepts one denial among multiple permission requests", async () => {
     let calls = 0;
     const { host, envelopes } = await started({
