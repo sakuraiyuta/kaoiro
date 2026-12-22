@@ -107,7 +107,8 @@ async function runPeerTurn(
   let probe!: Promise<void>;
   const work = runGrokCli({
     parseCliArgs: () => ({ configPath: "fixture" }),
-    loadConfig: () => ({ ...config, permission_timeout_ms: permissionTimeoutMs }),
+    loadConfig: () => ({ ...config, ...(permissionTimeoutMs === undefined
+      ? {} : { permission_timeout_ms: permissionTimeoutMs }) }),
     loadWrapperBuildInfo: () => buildInfo,
     createHost: (options) =>
       new GrokHost({ ...options, executable, env }),

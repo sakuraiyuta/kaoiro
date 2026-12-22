@@ -189,7 +189,8 @@ describe("permission denial result", () => {
     "keeps rejection as an error when cause is %s",
     async (cause) => {
       const { host, envelopes } = await started({
-        decidePermission: async () => ({ allow: false, cause }),
+        decidePermission: async () => ({ allow: false,
+          ...(cause === undefined ? {} : { cause }) }),
       });
       await expect(host.send("permission")).rejects.toThrow("permission rejected");
       const result = envelopes.find((e) => e.type === "result")!;
@@ -253,7 +254,9 @@ describe("permission denial result", () => {
       decidePermission: async () => ({ allow: false, cause: "operator" }),
     });
     const prompt = AcpSession.prototype.prompt;
-    vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function (...args) {
+    vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function (
+      this: AcpSession, ...args
+    ) {
       const response = await prompt.apply(this, args);
       host.close();
       return response;
