@@ -1,6 +1,7 @@
 # Read-only (issue 1638, Docker Desktop test). Run it as the everyday user,
 # before the test and after everything is removed.
 #   gate: a reason not to start. same: must be equal before and after.
+#   look: shown to tell what changed, not compared.
 # It never runs wsl.exe or docker, and writes nothing.
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
@@ -93,6 +94,18 @@ Read-Value 'firewall' {
   $shared = @($rules | Where-Object { -not $_.Owner })
   Write-Output "same firewall rules without an owner: $($shared.Count) $(Get-Short @($shared | ForEach-Object { $_.Name }))"
   Write-Output "look firewall rules of a user: $($rules.Count - $shared.Count)"
+  # One row per rule, to tell which ones changed. A name can name people or
+  # places, so only known shapes show as they are: a GUID or a built-in name.
+  # A path shows only its program file; anything else only a hash.
+  $shared | ForEach-Object {
+    $name = $_.Name
+    $leaf = ($name -split '[\\/]')[-1]
+    if ($name.Length -le 100 -and
+        $name -match '^(\{[0-9A-F-]{36}\}|[A-Z0-9_.]+(-[A-Z0-9_.]+)+)\z') { $name }
+    elseif ($name -match '[\\/]' -and $leaf -match '^[A-Z0-9_.-]{1,40}\.(exe|dll|sys)\z') {
+      "<path:${leaf}:$(Get-Short @($name))>"
+    } else { "<other:$(Get-Short @($name))>" } } |
+    Sort-Object | ForEach-Object { Write-Output "look firewall rule without an owner: $_" }
 }
 Read-Value 'ports' {
   $ports = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -lt 49152 } |
