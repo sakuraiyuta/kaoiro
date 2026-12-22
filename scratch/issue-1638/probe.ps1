@@ -787,6 +787,34 @@ function Test-Commands {
   }
 }
 
+# The firewall rules without an owner that came or went since the last call.
+# This machine is thrown away, so they show as they are. A failure here only
+# loses these lines.
+$script:rules = $null
+function Show-Rules([string]$when) {
+  try {
+    $now = @{}
+    Get-NetFirewallRule | Where-Object { -not $_.Owner } |
+      ForEach-Object { $now[$_.Name] = $_ }
+    Write-Host "   rules without an owner, ${when}: $($now.Count)"
+    if ($null -ne $script:rules) {
+      $now.Keys | Where-Object { -not $script:rules.ContainsKey($_) } |
+        Sort-Object | ForEach-Object {
+          $rule = $now[$_]
+          $app = $rule | Get-NetFirewallApplicationFilter
+          $port = $rule | Get-NetFirewallPortFilter
+          Write-Host (Get-Plain ("   + $_ | $($rule.DisplayName) | " +
+              "$($rule.DisplayGroup) | $($rule.Direction) $($rule.Action) | " +
+              "$($port.Protocol) $($port.LocalPort) | $($app.Program) | " +
+              "$($app.Package)"))
+        }
+      $script:rules.Keys | Where-Object { -not $now.ContainsKey($_) } |
+        Sort-Object | ForEach-Object { Write-Host (Get-Plain "   - $_") }
+    }
+    $script:rules = $now
+  } catch { Write-Host "   rules, ${when}: cannot read ($($_.Exception.Message))" }
+}
+
 # The two files for the Docker Desktop test, with Docker Engine in its place.
 function Test-M6 {
   $m6 = "$here\m6"
@@ -795,6 +823,7 @@ function Test-M6 {
   $before = @(& powershell.exe @run "$m6\state-win.ps1")
   Write-Host "   exit=$LASTEXITCODE"
   $before | ForEach-Object { Write-Host "   $_" }
+  Show-Rules 'before'
   Title 'The real file refuses another user'
   & powershell.exe @run "$m6\real-setup.ps1"
   Write-Host "   exit=$LASTEXITCODE"
@@ -803,6 +832,7 @@ function Test-M6 {
   & powershell.exe @run "$m6\m6-setup.ps1"
   Write-Host "   exit=$LASTEXITCODE"
   if ($LASTEXITCODE) { throw 'the preparation failed' }
+  Show-Rules 'after the preparation'
   Show 'Docker Engine' (Start-Raw $wsl (
       "-u root --cd `"$m6\.`" -e sh ./docker.sh") 'closed' 600)
   [void](Start-Raw $wsl "--terminate $distro")
@@ -811,6 +841,7 @@ function Test-M6 {
   Title 'The test'
   & powershell.exe @run "$m6\m6-test.ps1"
   Write-Host "   exit=$LASTEXITCODE"
+  Show-Rules 'after the test'
   Title 'The result file'
   [System.IO.File]::ReadAllLines("$env:PUBLIC\kaoiro-m6\m6-result.txt") |
     ForEach-Object { Write-Host "   $(Get-Plain $_)" }
@@ -822,6 +853,7 @@ function Test-M6 {
   foreach ($name in 'kaoiro-m6-work', 'kaoiro-trial', '.wslconfig') {
     Write-Host "   $name is left: $(Test-Path "$env:USERPROFILE\$name")"
   }
+  Show-Rules 'after the removal'
   Title 'The state after'
   $after = @(& powershell.exe @run "$m6\state-win.ps1")
   Write-Host "   exit=$LASTEXITCODE"
