@@ -1,17 +1,21 @@
 # Measurements for issue 1638: the firewall rules that WSL adds for its NAT
 # network, and what happens when they are removed. probe.ps1 loads this file.
 # Only for a throwaway Windows runner. ASCII only.
-# The id in the names of the rules is not the id of the network: the last
-# digit differs (F and E).
 $natId = '790E58B4-7939-4434-9358-89AE7DDBE87F'
-$network = '790E58B4-7939-4434-9358-89AE7DDBE87E'
 $record = 'C:\probe\fw'
 
+# Each step says itself whether it saw what it must see. One that did not makes
+# the job fail at the end, so a case that never happened cannot look like a pass.
+function Assert([string]$what, [bool]$ok) {
+  if ($ok) { $script:good++; Write-Host "   ok: $what" }
+  else { $script:bad++; Write-Host "   NOT AS EXPECTED: $what" }
+}
 # A step that fails shows why, and the next one still runs.
 function Step([string]$text, [scriptblock]$do) {
   Title $text
   $watch = [System.Diagnostics.Stopwatch]::StartNew()
   try { & $do } catch {
+    $script:bad++
     Write-Host (Get-Plain ("   FAILED $($_.Exception.GetType().Name): " +
         "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"))
   }
@@ -89,11 +93,6 @@ function Stop-Wsl {
   Write-Host "   wsl --shutdown exit=$($stop.Code)"
   Start-Sleep -Seconds 8
 }
-function Remove-Network {
-  Show "hnsdiag delete networks" (
-    Start-Raw 'hnsdiag.exe' "delete networks $network" 'closed' 60)
-  Start-Sleep -Seconds 3
-}
 
 # The lines come from the paper itself: the first looks, the others delete.
 $names = @("HNS Container Networking - DNS (UDP-In) - $natId - 0",
@@ -161,6 +160,24 @@ function Invoke-List([string]$to, [string]$first = '', [string]$without = '') {
   $gone = @($had | Where-Object { $now -notcontains $_ } | ForEach-Object { ($_ -split ' ')[0] })
   Write-Host ("   exit=$($paste.ExitCode), lines for the paper: $($script:printed.Count), " +
     "new files: [$($new -join ' ')], gone or changed: [$($gone -join ' ')]")
+  $script:last = New-Object PSObject -Property @{
+    Exit = $paste.ExitCode; Lines = $script:printed; New = $new -join ' '
+    Gone = $gone -join ' '; Text = $out -replace '\s+', ' '
+  }
+}
+function Assert-Refused([string]$what, [string]$why) {
+  Assert "$what (no line, no new file, no other file touched)" (
+    $script:last.Exit -ne 0 -and -not $script:last.Lines.Count -and
+    -not $script:last.New -and -not $script:last.Gone -and $script:last.Text.Contains($why))
+}
+function Assert-Done([string]$what, [string[]]$lines, [string]$new) {
+  Assert $what ($script:last.Exit -eq 0 -and -not $script:last.Gone -and
+    ($script:last.Lines -join '|') -ceq ($lines -join '|') -and $script:last.New -eq $new)
+}
+# Names that are more often in the first list than in the second.
+function Get-More([string[]]$one, [string[]]$two) {
+  @($one | Group-Object | Where-Object {
+      $name = $_.Name; $_.Count -gt @($two | Where-Object { $_ -eq $name }).Count })
 }
 # What netsh finds for one shown name.
 function Get-Found([string]$shown) {
@@ -175,54 +192,68 @@ function Show-Look {
   $same = [regex]::Matches($out, 'Same\s+: True').Count
   $not = [regex]::Matches($out, 'Same\s+: False').Count
   Write-Host "   Same: True $same, False $not"
+  $script:seen = "$same $not"
 }
 
 function Test-Firewall {
-  $script:base = $null
+  $script:base = $null; $script:good = 0; $script:bad = 0
   [void][System.IO.Directory]::CreateDirectory($record)
   Step 'Before, with the record file' {
     Show-State
     $script:base = @(Get-Shared | ForEach-Object { $_.Name })
     $script:all = @((Get-NetFirewallRule).Name)
     Invoke-List "$record\before.csv"
-    Write-Host "   the same lines as in the paper: $(($script:printed -join '|') -ceq ($cuts -join '|'))"
-    Write-Host "   rules now: $($script:all.Count), rows: $(@(Import-Csv "$record\before.csv").Count)"
+    Assert-Done 'a new record, and the three lines of the paper' $cuts 'before.csv before.hyperv.txt'
+    $rows = @(Import-Csv "$record\before.csv").Count
+    Assert "a row for each rule ($rows)" ($rows -eq $script:all.Count)
     Show-Look
+    Assert 'the paper finds nothing yet' ($script:seen -eq '0 0')
   }
   Step 'The record is not written over' {
     Invoke-List "$record\before.csv"
+    Assert-Refused 'there is a record' 'already exists'
     [System.IO.File]::WriteAllText("$record\half.hyperv.txt", 'mine')
     Invoke-List "$record\half.csv"
+    Assert-Refused 'there is only the second file' 'already exists'
   }
   Step 'All that netsh can find is in the list' {
     $shown = @(& netsh.exe advfirewall firewall show rule name=all |
         Where-Object { $_ -match '^Rule Name:\s+(.*?)\s*$' } | ForEach-Object { $Matches[1] })
     $listed = @(Get-NetFirewallRule -ErrorAction Stop | ForEach-Object { "$($_.DisplayName)".Trim() })
-    Write-Host "   netsh: $($shown.Count) rules, list: $($listed.Count) rules"
-    $more = @($shown | Group-Object | Where-Object {
-        $name = $_.Name; $_.Count -gt @($listed | Where-Object { $_ -eq $name }).Count })
-    $less = @($listed | Group-Object | Where-Object {
-        $name = $_.Name; $_.Count -gt @($shown | Where-Object { $_ -eq $name }).Count })
-    Write-Host "   names that netsh has more often: $($more.Count), less often: $($less.Count)"
-    @($more) + $less | Select-Object -First 12 | ForEach-Object {
-      Write-Host (Get-Plain "   ~ $($_.Count) $($_.Name)") }
+    Assert "the same number of rules ($($shown.Count) and $($listed.Count))" (
+      $shown.Count -and $shown.Count -eq $listed.Count)
+    $more = @(Get-More $shown $listed); $less = @(Get-More $listed $shown)
+    $more | ForEach-Object { Write-Host (Get-Plain "   netsh + $($_.Count) $($_.Name)") }
+    $less | ForEach-Object { Write-Host (Get-Plain "   list + $($_.Count) $($_.Name)") }
+    # An app's rule can hold a reference, @{...}, which only the list turns into text.
+    $plain = @($more | Where-Object { $_.Name -notmatch '^@\{.+\?ms-resource://.+\}$' })
+    Assert ("each name that netsh has more often is a reference " +
+      "($($more.Count) names, $($plain.Count) others)") (-not $plain.Count)
+    $found = @($less | Where-Object { (Get-Found $_.Name) -like 'exit=0 *' }).Count
+    Write-Host "   names that the list has more often: $($less.Count), netsh finds $found of them"
     $known = (Get-NetFirewallRule -Name 'CoreNet-DHCP-In').DisplayName
-    Write-Host "   as shown: $(Get-Found $known), in capitals: $(Get-Found $known.ToUpperInvariant())"
+    $short = @($listed | Where-Object { $_ -ne $known })
+    Assert 'the comparison notices a rule that the list lacks' (
+      @(Get-More $shown $short | Where-Object { $_.Name -eq $known }).Count -eq 1)
+    Assert 'capitals make no difference for netsh' (
+      (Get-Found $known) -eq 'exit=0 found=1' -and
+      (Get-Found $known.ToUpperInvariant()) -eq 'exit=0 found=1')
   }
   Step 'A rule with the same shown name in another store' {
     foreach ($store in 'PersistentStore', 'ActiveStore', 'localhost') {
-      try {
-        [void](New-NetFirewallRule -PolicyStore $store -Name 'kaoiro-store' -DisplayName $names[1] `
-            -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -ErrorAction Stop)
-        $listed = @(Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $names[1] }).Count
-        Write-Host "   $store`: in the list $listed, netsh $(Get-Found $names[1])"
-        $answer = Get-First (Invoke-Pasted $cuts[1])
-        $left = @(Get-NetFirewallRule -PolicyStore $store | Where-Object { $_.Name -eq 'kaoiro-store' })
-        Write-Host "   $store`: the line says '$answer', the rule is still there: $($left.Count)"
-        $left | Remove-NetFirewallRule
-      } catch { Write-Host (Get-Plain "   $store`: $($_.Exception.Message)") }
+      [void](New-NetFirewallRule -PolicyStore $store -Name 'kaoiro-store' -DisplayName $names[1] `
+          -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53 -ErrorAction Stop)
+      $listed = @(Get-NetFirewallRule | Where-Object { $_.DisplayName -eq $names[1] }).Count
+      $found = Get-Found $names[1]
+      $answer = Get-First (Invoke-Pasted $cuts[1])
+      $left = @(Get-NetFirewallRule -PolicyStore $store | Where-Object { $_.Name -eq 'kaoiro-store' })
+      Write-Host "   $store`: in the list $listed, netsh $found, the line says '$answer', still there $($left.Count)"
+      $left | Remove-NetFirewallRule
+      $sees = [int]($store -eq 'PersistentStore')
+      Assert "$store`: the list and netsh see $sees, and only what they see is deleted" (
+        $listed -eq $sees -and $found -like "*found=$sees" -and $left.Count -eq 1 - $sees)
     }
-    Write-Host "   lost $(Get-Lost)"
+    Assert 'no other rule is lost' (-not (Get-Lost))
   }
   Step 'WSL adds the rules' {
     $run = Start-Raw $wsl "--install $distro --no-launch" 'closed' 600
@@ -231,64 +262,113 @@ function Test-Firewall {
     Show-State
     Stop-Wsl
     Invoke-List "$record\after.csv"
-    $old = Import-Csv "$record\before.csv"; $new = Import-Csv "$record\after.csv"
-    Compare-Object $old $new -Property @($new[0].PSObject.Properties.Name) |
-      ForEach-Object { Write-Host (Get-Plain "   $($_ | ConvertTo-Json -Compress)") }
+    Assert-Done 'all three are there, so no line' @() 'after.csv after.hyperv.txt'
+    # By name: the text shown for an app's rule can change between two readings.
+    $old = @{}; Import-Csv "$record\before.csv" | ForEach-Object { $old[$_.Name] = $_ }
+    $new = @(Import-Csv "$record\after.csv")
+    $fields = @($new[0].PSObject.Properties.Name | Where-Object { $_ -ne 'DisplayName' })
+    $diff = @(Compare-Object @($old.Values) $new -Property $fields)
+    $diff | ForEach-Object { Write-Host (Get-Plain "   $($_ | ConvertTo-Json -Compress)") }
+    Assert 'before and after differ by the three rules only' (
+      (Get-Short @($diff | ForEach-Object { "$($_.SideIndicator)$($_.Name)" })) -eq
+      (Get-Short @($names | ForEach-Object { "=>$_" })))
+    $other = @($new | Where-Object {
+        $old.ContainsKey($_.Name) -and $old[$_.Name].DisplayName -ne $_.DisplayName })
+    $other | ForEach-Object {
+      Write-Host (Get-Plain "   shown: $($old[$_.Name].DisplayName) -> $($_.DisplayName)") }
+    Assert "a shown name that changed is a reference on one side ($($other.Count))" (
+      -not @($other | Where-Object { "$($old[$_.Name].DisplayName) $($_.DisplayName)" -notlike '*@{*' }).Count)
     Show-Look
+    Assert 'the paper finds the three' ($script:seen -eq '3 0')
   }
   Step 'Another rule with the same shown name, after the check' {
     [void](New-NetFirewallRule -Name 'kaoiro-other' -DisplayName $names[0] `
         -Direction Inbound -Action Allow -Protocol UDP -LocalPort 53)
     Show-Look
     Remove-NetFirewallRule -Name 'kaoiro-other'
+    Assert 'the paper shows False for it' ($script:seen -eq '3 1')
   }
-  Step 'The paper from top to bottom' {
-    $names | ForEach-Object { Remove-NetFirewallRule -Name $_ -ErrorAction SilentlyContinue }
-    Remove-Network
-    Test-Names 'inside'
+  Step 'The paper from top to bottom, on the rules that WSL made' {
+    Assert 'the three are there' ((Get-Left) -eq 3)
     Show-Look
+    Assert 'the paper finds the three' ($script:seen -eq '3 0')
+    $still = 3
     foreach ($line in $cuts) {
-      Write-Host "   $(Get-First (Invoke-Pasted $line)), lost $(Get-Lost), left $(Get-Left)" }
+      $still--
+      $answer = Get-First (Invoke-Pasted $line)
+      Assert "one line, one rule: '$answer', left $still" (
+        $answer -like 'Deleted 1 *' -and (Get-Left) -eq $still -and -not (Get-Lost))
+    }
     Show-Look
+    Assert 'the paper finds nothing any more' ($script:seen -eq '0 0')
     Show-State
+    Assert 'the names are the same as before WSL' (
+      (Get-Short @(Get-Shared | ForEach-Object { $_.Name })) -eq (Get-Short $script:base))
   }
   Step 'One of the three was there before' {
     [void](New-NetFirewallRule -Name $names[1] -DisplayName $names[1] `
         -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53)
     Invoke-List "$record\one.csv"
     Remove-NetFirewallRule -Name $names[1]
+    Assert-Done 'its line is missing' @($cuts[0], $cuts[2]) 'one.csv one.hyperv.txt'
   }
   Step 'Another rule had the same shown name before' {
     [void](New-NetFirewallRule -Name 'kaoiro-other' -DisplayName $names[2] `
         -Direction Inbound -Action Allow -Protocol TCP -LocalPort 53)
     Invoke-List "$record\shown.csv"
     Remove-NetFirewallRule -Name 'kaoiro-other'
+    Assert-Done 'its line is missing' @($cuts[0], $cuts[1]) 'shown.csv shown.hyperv.txt'
   }
+  # A module that loads later replaces a function of the same name, so the real
+  # one is loaded first in each case that puts something in its place.
   Step 'One filter is missing' {
-    Invoke-List "$record\short.csv" ('Import-Module NetSecurity; function global:Get-NetFirewallPortFilter ' +
-      '{ NetSecurity\Get-NetFirewallPortFilter | Select-Object -Skip 1 }')
+    Invoke-List "$record\short.csv" ('Import-Module NetSecurity; ' +
+      'function global:Get-NetFirewallPortFilter { [CmdletBinding()]param() ' +
+      'NetSecurity\Get-NetFirewallPortFilter | Select-Object -Skip 1 }')
+    Assert-Refused 'a rule without its port' 'no Port filter'
   }
   Step 'The list of rules fails, after the control rule' {
     $break = "Import-Module NetSecurity; New-Module -Name Cut { function Get-NetFirewallRule { " +
       "[CmdletBinding()]param() NetSecurity\Get-NetFirewallRule | Where-Object { `$_.Name -eq " +
       "'CoreNet-DHCP-In' }; Write-Error 'the list broke off' } } | Import-Module"
     Invoke-List "$record\cut.csv" $break
-    Write-Host '   the same, but the file does not say Stop at each call:'
+    Assert-Refused 'half a list' 'the list broke off'
     Invoke-List "$record\nostop.csv" $break ' -ErrorAction Stop'
-    Write-Host '   the real cmdlet, with a store that does not exist:'
+    Assert-Done 'the case has teeth: without Stop at each call the lines come out' $cuts `
+      'nostop.csv nostop.hyperv.txt'
     Invoke-List "$record\store.csv" ('$global:PSDefaultParameterValues = ' +
       "@{ 'Get-NetFirewallRule:PolicyStore' = 'kaoiro-none' }")
+    Assert-Refused 'the real cmdlet fails' 'Get-NetFirewallRule'
   }
-  Step 'Brackets in the path, with files that they would match' {
+  Step 'A late failure, with brackets in the path and files that they would match' {
     foreach ($end in '.csv', '.hyperv.txt', '.csv.partial', '.hyperv.txt.partial') {
       [System.IO.File]::WriteAllText("$record\record1$end", "mine $end") }
-    $break = 'function global:Get-NetFirewallHyperVRule { [CmdletBinding()]param() ' +
-      "throw 'the last step fails' }"
-    Invoke-List "$record\record[1].csv" $break
-    Write-Host '   the same, but the file does not clean up:'
-    Invoke-List "$record\left[1].csv" $break 'Remove-Item -LiteralPath $path'
-    Write-Host '   all well:'
+    $own = 'record[1].csv record[1].hyperv.txt'
+    $note = "$record.called.txt"
+    foreach ($place in 'NetSecurity Get-NetFirewallHyperVRule',
+      'Microsoft.PowerShell.Utility Get-FileHash') {
+      $module, $command = $place -split ' '
+      # It notes which files of this run are there at the moment it fails.
+      $break = "Import-Module $module; function global:$command { [CmdletBinding()]param(`$LiteralPath) " +
+        "[System.IO.File]::WriteAllText('$note', (@(Get-ChildItem -LiteralPath '$record' | " +
+        "ForEach-Object { `$_.Name } | Where-Object { `$_.Contains('[1]') }) -join ' ')); " +
+        "throw 'a late failure' }"
+      foreach ($without in '', 'Remove-Item -LiteralPath $path') {
+        if (Test-Path -LiteralPath $note) { Remove-Item -LiteralPath $note }
+        Invoke-List "$record\record[1].csv" $break $without
+        Assert "$command failed when both files were there" (
+          (Test-Path -LiteralPath $note) -and [System.IO.File]::ReadAllText($note) -eq $own)
+        if (-not $without) {
+          Assert-Refused 'both are gone again' 'a late failure'
+        } else {
+          Assert 'the case has teeth: without the cleanup both stay' (
+            $script:last.Exit -ne 0 -and $script:last.New -eq $own -and -not $script:last.Gone)
+          $own -split ' ' | ForEach-Object { Remove-Item -LiteralPath "$record\$_" }
+        }
+      }
+    }
     Invoke-List "$record\record[1].csv"
+    Assert-Done 'without a failure both are written' $cuts $own
   }
   Step 'Without administrator rights' {
     [System.IO.File]::WriteAllText("$record\plain.ps1",
@@ -298,17 +378,21 @@ function Test-Firewall {
     [void](Start-Raw 'runas.exe' ('/trustlevel:0x20000 "powershell.exe -NoProfile ' +
         "-ExecutionPolicy Bypass -File $record\plain.ps1`"") 'closed' 30)
     foreach ($i in 1..40) { if (Test-Path "$record\plain.txt") { break }; Start-Sleep 1 }
-    Get-Content "$record\plain.txt" | Where-Object { $_.Trim() } | ForEach-Object {
-      Write-Host (Get-Plain "   | $_") }
-    Write-Host "   record: $(Test-Path "$record\plain.csv")"
+    $text = @(Get-Content "$record\plain.txt" | Where-Object { $_.Trim() })
+    $text | ForEach-Object { Write-Host (Get-Plain "   | $_") }
+    Assert 'refused, and no record' (
+      "$text" -like '*not an administrator*' -and -not (Test-Path "$record\plain.csv"))
   }
   Step 'The rule that must always be found is missing' {
     Remove-NetFirewallRule -Name 'CoreNet-DHCP-In'
     Invoke-List "$record\control.csv"
+    Assert-Refused 'nothing can be told' 'cannot tell'
   }
   Step 'Remove the distribution' {
     Stop-Wsl
     Show-Wsl "--unregister $distro"
     Show-State
   }
+  Title "as expected: $($script:good), not as expected: $($script:bad)"
+  if ($script:bad) { throw 'something is not as expected' }
 }
