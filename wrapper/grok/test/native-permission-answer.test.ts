@@ -61,7 +61,7 @@ it.skipIf(!live)(
 );
 
 it.skipIf(!live)(
-  "a denied permission request fails the turn as rejected",
+  "a denied permission request ends the turn without an error",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "kaoiro-grok-native-denied-"));
     const decisions: PermissionDecisionRecord[] = [];
@@ -73,7 +73,7 @@ it.skipIf(!live)(
           await vi.waitFor(() => expect(host.state).toBe("waiting_input"), {
             timeout: 40_000,
           });
-          await expect(host.send(prompt)).rejects.toThrow("grok permission rejected");
+          await expect(host.send(prompt)).resolves.toBeUndefined();
           expect(host.state).toBe("waiting_input");
         },
         undefined,

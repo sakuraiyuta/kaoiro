@@ -8,6 +8,7 @@ import "./isolation.setup";
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentDetail from "../src/lib/AgentDetail.svelte";
+import { setLocale } from "../src/lib/i18n/index.svelte";
 import type { Envelope } from "../src/lib/protocol";
 
 const mounted: object[] = [];
@@ -24,6 +25,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setLocale("ja");
   for (const component of mounted.splice(0)) await unmount(component);
   document.body.innerHTML = "";
   vi.restoreAllMocks();
@@ -70,6 +72,28 @@ async function render(logs: Envelope[]) {
 }
 
 describe("AgentDetail error surfacing (issue #287)", () => {
+  it("shows a neutral reason when a Grok permission is denied", async () => {
+    const result = resultLog({ is_error: false });
+    result.ext = { grok_permission_rejected: true };
+    const target = await render([result]);
+    const end = target.querySelector(".turn-end");
+    expect(end?.textContent).toContain("許可を拒否したため");
+    expect(end?.textContent).not.toContain("応答完了");
+    expect(end?.classList.contains("error")).toBe(false);
+    expect(end?.querySelector("button.retry")).toBeNull();
+    setLocale("en");
+    await tick();
+    expect(end?.textContent).toContain("The reply ended because permission was denied.");
+  });
+
+  it("keeps an error visible even if the refusal marker is present", async () => {
+    const result = resultLog({ is_error: true, error_code: "permission_rejected" });
+    result.ext = { grok_permission_rejected: true };
+    const target = await render([result]);
+    expect(target.querySelector(".turn-end")?.classList.contains("error")).toBe(true);
+    expect(target.querySelector(".turn-end")?.textContent).not.toContain("許可を拒否したため");
+  });
+
   it("error_summary は errLabel より優先して turn-end 行に出る", async () => {
     const target = await render([
       resultLog({

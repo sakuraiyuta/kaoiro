@@ -4715,7 +4715,10 @@
                   : errLabel
                     ? msg().agentDetail.turnEndError({ detail: errLabel })
                     : msg().agentDetail.turnEndErrorPlain
-                : msg().agentDetail.turnEndDone}
+                : res.is_error === false &&
+                    env.ext?.grok_permission_rejected === true
+                  ? msg().agentDetail.turnEndPermissionRejected
+                  : msg().agentDetail.turnEndDone}
               {#if cost !== null}
                 <span
                   class="cost"

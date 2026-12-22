@@ -44,6 +44,10 @@ tail (measured on 0.3.280; not remeasured on 0.3.289); Kaoiro does not pass
 the Claude callback. SDK-owned debug output, such
 as `DEBUG_CLAUDE_AGENT_SDK`, is outside this sink and its policy.
 
+Grok sets `ext.grok_permission_rejected: true` on a non-error result when
+the operator denied a permission and the turn ended for that reason. The
+dashboard renders the reason on the existing result line.
+
 ## Related protocol topics
 
 See [Protocol documentation](../../README.md#protocol-documentation) for the

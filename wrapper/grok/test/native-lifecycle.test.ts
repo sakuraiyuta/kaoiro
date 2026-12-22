@@ -147,18 +147,15 @@ it.skipIf(!live).each([false, true])(
               "Do not retry after rejection.",
           );
           void turn.catch(() => {});
-          if (allow) await turn;
-          else await expect(turn).rejects.toThrow("permission rejected");
+          await turn;
           expect(envelopes.some((e) => e.type === "permission_request")).toBe(
             true,
           );
           expect(envelopes.some((e) => e.state === "waiting_permission")).toBe(
             true,
           );
-          expect(
-            envelopes.filter((e) => e.type === "result").at(-1)?.payload
-              .error_code,
-          ).toBe(allow ? undefined : "permission_rejected");
+          expect(envelopes.filter((e) => e.type === "result").at(-1)?.ext
+            ?.grok_permission_rejected).toBe(allow ? undefined : true);
           expect(host.state).toBe("waiting_input");
           expect(existsSync(target)).toBe(allow);
         },

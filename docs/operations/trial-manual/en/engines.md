@@ -103,8 +103,7 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 - When you switch the model of a running agent, the list also has Auto. If you choose
   it, the `model` line shows `default`, but it is not the "Default" of the launch
   screen. We have not checked which allowance Auto uses.
-- If you deny an action, the answer ends there and the dashboard shows "Ended with
-  an error". Nothing is broken. Send your next message to go on.
+- If you deny an action, the answer ends there. Send your next message to go on.
 
 For more detail, read the [Grok page](../../trial-engines/grok.md).
 

@@ -213,6 +213,9 @@ export const agentDetail = {
   turnEndError: ({ detail }) => `Ended with an error (${detail})`,
   turnEndErrorPlain: "Ended with an error",
   turnEndDone: "Reply complete",
+  turnEndPermissionRejected:
+    "The reply ended because permission was denied. " +
+    "Send another instruction to continue.",
   costTitle:
     "An estimate at standard API prices. With a Claude subscription this is not the amount billed (it is close to the real cost only with a pay-as-you-go API key). Cumulative since the session started.",
   costTotal: ({ amount }) => `Total ~$${amount}`,

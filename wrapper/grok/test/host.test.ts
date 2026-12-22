@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionNotification } from "@agentclientprotocol/sdk";
 import {
   PermissionBroker,
+  classifyInterAgentError,
   type Envelope,
   type PendingQuestionExt,
   type WrapperConfig,
@@ -17,6 +18,7 @@ import {
 import { GrokHost, type GrokHostOptions } from "../src/host.js";
 import { readPidMarker } from "../../core/test/pid_marker.js";
 import { GrokProcess } from "../src/grok/process.js";
+import { AcpSession } from "../src/acp/session.js";
 import * as events from "../src/grok/events.js";
 import * as usage from "../src/grok/usage.js";
 import { SubagentObserver } from "../src/grok/subagent_observer.js";
@@ -182,6 +184,135 @@ async function waitForHeldChunks(received: { mock: { calls: [SessionNotification
   await vi.waitFor(() => expect(received.mock.calls.filter(([notification]) =>
     notification.update.sessionUpdate === "agent_message_chunk")).toHaveLength(3));
 }
+describe("permission denial result", () => {
+  it.each([undefined, "timeout", "aborted", "closed"] as const)(
+    "keeps rejection as an error when cause is %s",
+    async (cause) => {
+      const { host, envelopes } = await started({
+        decidePermission: async () => ({ allow: false, cause }),
+      });
+      await expect(host.send("permission")).rejects.toThrow("permission rejected");
+      const result = envelopes.find((e) => e.type === "result")!;
+      expect(result.payload).toMatchObject({
+        is_error: true, error_code: "permission_rejected",
+      });
+      expect(result.ext?.grok_permission_rejected).toBeUndefined();
+    },
+  );
+
+  it("keeps a non-rejection cancellation interrupted after a denial", async () => {
+    const { host, envelopes } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_DENY_ABORT: "1" },
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    await host.send("permission");
+    const result = envelopes.find((e) => e.type === "result")!;
+    expect(result.payload.is_error).toBe(false);
+    expect(result.ext).toMatchObject({ interrupted: true });
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
+  it("does not attribute a denial when reject_once is unavailable", async () => {
+    const { host, envelopes } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_NO_REJECT: "1" },
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    await expect(host.send("permission")).rejects.toThrow("permission rejected");
+    const result = envelopes.find(e => e.type === "result")!;
+    expect(result.payload.error_code).toBe("permission_rejected");
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
+  it.each(["exit", "error"])("keeps a terminal %s after denial", async mode => {
+    const { host, envelopes } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_DENY_FAILURE: mode },
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    await expect(host.send("permission")).rejects.toThrow();
+    const result = envelopes.find(e => e.type === "result")!;
+    expect(result.payload).toMatchObject({ is_error: true,
+      error_code: "grok_turn_failed" });
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
+  it("accepts one denial among multiple permission requests", async () => {
+    let calls = 0;
+    const { host, envelopes } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_MULTI_PERMISSION: "1" },
+      decidePermission: async () => ({ allow: ++calls === 1, cause: "operator" }),
+    });
+    await host.send("permission");
+    expect(calls).toBe(2);
+    expect(envelopes.find(e => e.type === "result")).toMatchObject({
+      payload: { is_error: false }, ext: { grok_permission_rejected: true },
+    });
+  });
+
+  it("keeps a rejection as an error if close precedes classification", async () => {
+    const { host, envelopes } = await started({
+      decidePermission: async () => ({ allow: false, cause: "operator" }),
+    });
+    const prompt = AcpSession.prototype.prompt;
+    vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function (...args) {
+      const response = await prompt.apply(this, args);
+      host.close();
+      return response;
+    });
+    await expect(host.send("permission")).rejects.toThrow("permission rejected");
+    const result = envelopes.find((e) => e.type === "result")!;
+    expect(result.payload.error_code).toBe("permission_rejected");
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
+  it("keeps the rejection error when stop races the operator denial", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-grok-deny-stop-"));
+    scratch.push(dir);
+    const eventsPath = join(dir, "events");
+    let decide!: (decision: { allow: false; cause: "operator" }) => void;
+    const ends: { error?: { reason?: string; detail?: string } }[] = [];
+    const { host, envelopes } = await started({
+      env: { ...process.env, KAOIRO_TEST_GROK_EVENTS: eventsPath,
+        KAOIRO_TEST_GROK_CANCEL_ANSWER: "rejected" },
+      decidePermission: () => new Promise(resolve => { decide = resolve; }),
+      onTurnEnd: end => ends.push(end),
+    });
+    const turn = host.send("permission");
+    void turn.catch(() => {});
+    await vi.waitFor(() => expect(decide).toBeDefined());
+    decide({ allow: false, cause: "operator" });
+    void host.interrupt();
+    await expect(turn).rejects.toThrow("permission rejected");
+    const result = envelopes.find(e => e.type === "result")!;
+    expect(result.payload).toMatchObject({ is_error: true,
+      error_code: "permission_rejected" });
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+    expect(ends[0]?.error?.detail).toBe("grok turn failed");
+    expect(classifyInterAgentError(ends[0]!.error!).code).toBe("api_error");
+    const rows = readFileSync(eventsPath, "utf8").split("\n").filter(Boolean)
+      .map(line => JSON.parse(line));
+    expect(rows.filter(row => row.event === "task_kill")).toHaveLength(0);
+  });
+
+  it("does not carry a late operator decision into the next turn", async () => {
+    const decisions: ((value: { allow: false; cause?: "operator" }) => void)[] = [];
+    const { host, envelopes } = await started({
+      decidePermission: () => new Promise(resolve => decisions.push(resolve)),
+    });
+    const first = host.send("permission");
+    await vi.waitFor(() => expect(decisions).toHaveLength(1));
+    await host.interrupt();
+    await first;
+    const second = host.send("permission-next");
+    void second.catch(() => {});
+    await vi.waitFor(() => expect(decisions).toHaveLength(2));
+    decisions[0]!({ allow: false, cause: "operator" });
+    decisions[1]!({ allow: false });
+    await expect(second).rejects.toThrow("permission rejected");
+    const result = envelopes.filter(e => e.type === "result").at(-1)!;
+    expect(result.payload.error_code).toBe("permission_rejected");
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+});
 describe("assistant log projection", () => {
   it.each(["chunks", "fail-chunks"])(
     "flushes %s once before the result event with the thinking stamp",
@@ -272,6 +403,7 @@ describe("assistant log projection", () => {
   it("clears buffered text before sending a reentrant log", async () => {
     let host!: GrokHost;
     const envelopes: Envelope[] = [];
+    const settled: boolean[] = [];
     let reentered = false;
     const setup = await started({ send: envelope => {
       envelopes.push(envelope);
@@ -609,6 +741,9 @@ describe("resident ACP host", () => {
       env: { ...process.env, KAOIRO_TEST_GROK_BROKER_READY_FILE: readyFile },
       send: (e) => envelopes.push(e),
       decidePermission: (...args) => broker.decide(...args),
+      onTurnEnd: end => {
+        if (end.settled) settled.push(end.settled.authoritative);
+      },
     });
     host = startedHost.host;
     const received = vi.spyOn(events, "updateEvents");
@@ -644,16 +779,17 @@ describe("resident ACP host", () => {
       request_id: String(request.payload.request_id),
       allow: false,
     });
-    await expect(turn).rejects.toThrow("permission rejected");
+    await expect(turn).resolves.toBeUndefined();
+    expect(settled).toEqual([false]);
     expect(envelopes.filter(e => e.type === "log" && e.payload.kind === "assistant")
       .map(e => e.payload.text)).toEqual([...beforeWaitTexts, "BROKER_WAIT_PROGRESS"]);
     expect(envelopes.findIndex(e => e.type === "log" &&
       e.payload.text === "BROKER_WAIT_PROGRESS")).toBeLessThan(
       envelopes.findIndex(e => e.type === "result"));
     expect(envelopes.filter((e) => e.type === "result")).toHaveLength(1);
-    expect(
-      envelopes.filter((e) => e.type === "result")[0]?.payload.error_code,
-    ).toBe("permission_rejected");
+    expect(envelopes.find((e) => e.type === "result")).toMatchObject({
+      payload: { is_error: false }, ext: { grok_permission_rejected: true },
+    });
     expect(host.state).toBe("waiting_input");
     await host.send("AFTER_REJECT_TEXT");
     expect(

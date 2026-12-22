@@ -27,7 +27,6 @@ last_updated: 2026-12-23
 | エージェントの返事が来ない | 画面の上の「要対応」を見る。[許可](08-first-conversation.md#3-許可に答える) を待っているかもしれません。0 件なら、相手のエージェントが [文で聞いていないか](08-first-conversation.md#うまくいかないとき) を見る |
 | Antigravity が `sending` のまま数分動かない | Google が混み合っているのかもしれません。待たずに **中断** を選んで構いません。時間を置いて、もう一度送る |
 | Antigravity の返事に `Error 503` と出た | Google が混み合っているときに出ます。時間を置いて、もう一度送る |
-| 拒否したら、Grok に「エラーで終了」と出た | 故障ではありません。次の文を送れば続けられます |
 | `Antigravity のプログラムが、setup でダウンロードしたものから変わっています。` | Antigravity が自分で新しい版に替わったときにも出ます。お試し版は、いまあるものをそのまま使います |
 | `antigravity_hooks_refused:timeout` | Google アカウントのログインが切れたのかもしれません。[setup をやり直して](09-stop-and-start.md#フォルダやエンジンを選び直す)、もう一度ログインする |
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
