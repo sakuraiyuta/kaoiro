@@ -95,69 +95,143 @@ function Remove-Network {
   Start-Sleep -Seconds 3
 }
 
+# The lines for the paper: one for each rule, without a variable or a file.
+$names = @("HNS Container Networking - DNS (UDP-In) - $natId - 0",
+  "HNS Container Networking - ICS DNS (TCP-In) - $natId - 0",
+  "HNS Container Networking -Docker DNS (System32-TCP-In) - $natId - 0")
+function Get-Line([string]$name) {
+  "netsh advfirewall firewall delete rule name=`"$name`""
+}
+# What a console does with pasted text: one statement after the other.
+function Invoke-Pasted([string]$text) {
+  $info = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe', '-NoProfile -Command -'
+  $info.UseShellExecute = $false
+  $info.RedirectStandardInput = $true
+  $info.RedirectStandardOutput = $true
+  $info.RedirectStandardError = $true
+  $process = [System.Diagnostics.Process]::Start($info)
+  $out = $process.StandardOutput.ReadToEndAsync()
+  $err = $process.StandardError.ReadToEndAsync()
+  $process.StandardInput.Write("$text`r`n`r`n")
+  $process.StandardInput.Close()
+  if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'the paste hangs' }
+  [void]$out.Wait(5000)
+  [void]$err.Wait(5000)
+  "$($out.Result)`n$($err.Result)"
+}
+function Get-First([string]$text) {
+  $lines = @($text -split "`r?`n" | Where-Object { $_.Trim() })
+  if ($lines.Count) { Get-Plain $lines[0].Trim() } else { '(nothing)' }
+}
+# Rules that were there before and are not now. This must stay 0.
+function Get-Lost {
+  $now = @((Get-NetFirewallRule).Name)
+  @($script:all | Where-Object { $now -notcontains $_ }).Count
+}
+function Get-Left {
+  $now = @((Get-NetFirewallRule).Name)
+  @($names | Where-Object { $now -contains $_ }).Count
+}
+function Add-Missing {
+  $now = @((Get-NetFirewallRule).Name)
+  $names | Where-Object { $now -notcontains $_ } | ForEach-Object {
+    [void](New-NetFirewallRule -Name $_ -DisplayName $_ -Direction Inbound `
+        -Action Allow -Protocol UDP -LocalPort 53)
+  }
+}
+
 function Test-Firewall {
   $script:base = $null
   [void][System.IO.Directory]::CreateDirectory($record)
-  Step 'The machine' {
-    Write-Host "   build $([System.Environment]::OSVersion.Version)"
-    $me = New-Object Security.Principal.WindowsPrincipal (
-      [Security.Principal.WindowsIdentity]::GetCurrent())
-    Write-Host "   administrator: $($me.IsInRole('Administrators'))"
-    foreach ($name in 'hnsdiag.exe', 'Get-HnsNetwork', 'Get-NetFirewallHyperVRule') {
-      Write-Host "   $name $([bool](Get-Command $name -ErrorAction SilentlyContinue))"
-    }
-    Show-Wsl '--version'
-  }
   Step 'Before' {
     Show-State
     $script:base = @(Get-Shared | ForEach-Object { $_.Name })
+    $script:all = @((Get-NetFirewallRule).Name)
+    Write-Host "   all rules: $($script:all.Count)"
+  }
+  Step 'A command that lost its name' {
+    $run = Invoke-Pasted 'Remove-NetFirewallRule -WhatIf'
+    $hit = @($run -split "`n" | Where-Object { $_ -match 'What if' })
+    Write-Host "   Remove-NetFirewallRule would remove: $($hit.Count)"
+    foreach ($text in 'netsh advfirewall firewall delete rule',
+      'netsh advfirewall firewall delete rule name=',
+      'netsh advfirewall firewall delete rule name=""') {
+      $run = Invoke-Pasted $text
+      Write-Host "   $text -> $(Get-First $run), lost $(Get-Lost)"
+    }
   }
   Step 'Install and start WSL with NAT' {
     $run = Start-Raw $wsl "--install $distro --no-launch" 'closed' 600
     Write-Host "   install exit=$($run.Code)"
-    Test-Names 'inside, with the rules'
+    Test-Names 'inside'
     Show-State
+    Get-Added | ForEach-Object {
+      Write-Host "   the shown name is the name: $($_.DisplayName -ceq $_.Name)" }
   }
-  Step 'The same reading without administrator rights' {
+  Step 'What a name finds' {
+    $known = (Get-NetFirewallRule -Name 'CoreNet-DHCP-In').DisplayName
+    foreach ($name in @($names) + $known, 'HNS Container Networking', 'HNS*', '*',
+      'kaoiro no such rule') {
+      $out = @(& netsh.exe advfirewall firewall show rule "name=$name")
+      $code = $LASTEXITCODE
+      $found = @($out | Where-Object { $_ -match '^Rule Name:' }).Count
+      Write-Host (Get-Plain "   exit=$code found=$found $name")
+    }
+  }
+  Step 'Each line broken at each space' {
+    foreach ($name in $names[0], $names[2]) {
+      $line = Get-Line $name
+      $worst = 0; $count = 0
+      foreach ($at in 0..($line.Length - 1)) {
+        if ($line[$at] -ne ' ') { continue }
+        Add-Missing
+        $one = $line.Substring(0, $at); $two = $line.Substring($at + 1)
+        $pieces = @("$one`r`n$two")
+        if ($name -eq $names[0]) { $pieces += $one, $two }
+        foreach ($text in $pieces) {
+          [void](Invoke-Pasted $text); $count++
+        }
+        $lost = Get-Lost
+        if ($lost -gt $worst) { $worst = $lost }
+        Write-Host "   after '$($one.Substring([math]::Max(0, $at - 24)))' lost $lost, left $(Get-Left)"
+      }
+      Write-Host "   pasted $count pieces, most lost: $worst"
+    }
+  }
+  Step 'Without administrator rights' {
+    Add-Missing
     $file = "$record\plain.txt"
-    [System.IO.File]::WriteAllText("$record\plain.ps1", @'
-$me = New-Object Security.Principal.WindowsPrincipal (
-  [Security.Principal.WindowsIdentity]::GetCurrent())
-$out = @("administrator: $($me.IsInRole('Administrators'))")
-foreach ($name in 'Rule', 'PortFilter', 'AddressFilter', 'HyperVRule') {
-  try { $out += "${name}: $(@(& "Get-NetFirewall$name").Count)" }
-  catch { $out += "${name}: $($_.Exception.Message)" }
-}
-$out | Set-Content C:\probe\fw\plain.tmp
-Move-Item C:\probe\fw\plain.tmp C:\probe\fw\plain.txt
-'@)
+    [System.IO.File]::WriteAllText("$record\plain.ps1",
+      "$(Get-Line $names[0]) > C:\probe\fw\plain.tmp`r`n" +
+      "`"exit `$LASTEXITCODE`" >> C:\probe\fw\plain.tmp`r`n" +
+      "Move-Item C:\probe\fw\plain.tmp $file`r`n")
     $line = '/trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy ' +
       "Bypass -File $record\plain.ps1`""
-    Show 'runas' (Start-Raw 'runas.exe' $line 'closed' 30)
-    foreach ($i in 1..60) { if (Test-Path $file) { break }; Start-Sleep 1 }
-    Get-Content $file | ForEach-Object { Write-Host (Get-Plain "   $_") }
+    [void](Start-Raw 'runas.exe' $line 'closed' 30)
+    foreach ($i in 1..40) { if (Test-Path $file) { break }; Start-Sleep 1 }
+    Get-Content $file | Where-Object { $_.Trim() } | ForEach-Object {
+      Write-Host (Get-Plain "   $_") }
+    Write-Host "   lost $(Get-Lost), left $(Get-Left)"
   }
-  Step 'Delete the network while the rules are there' {
+  Step 'The lines on the rules that WSL made: last one first, one twice' {
+    $names | ForEach-Object { Remove-NetFirewallRule -Name $_ -ErrorAction SilentlyContinue }
     Stop-Wsl
     Remove-Network
-    Show-State
-  }
-  Step 'WSL makes the network again, with old rules or without' {
     Test-Names 'inside'
-    Show-State
-    Get-Added | Get-NetFirewallInterfaceFilter | ForEach-Object {
-      Write-Host (Get-Plain "   interface: $($_.InterfaceAlias)") }
-  }
-  Step 'Remove the rules, then delete the network' {
-    Stop-Wsl
-    Get-Added | Remove-NetFirewallRule
-    Show-State
-    Remove-Network
+    Write-Host "   lost $(Get-Lost), left $(Get-Left)"
+    foreach ($name in $names[2], $names[2], $names[0], $names[1]) {
+      $run = Invoke-Pasted (Get-Line $name)
+      Write-Host "   $(Get-First $run), lost $(Get-Lost), left $(Get-Left)"
+    }
     Show-State
   }
-  Step 'WSL makes the network again after the rules were removed' {
-    Test-Names 'inside'
-    Show-State
+  Step 'Another rule that shows the same name' {
+    Add-Missing
+    [void](New-NetFirewallRule -Name 'kaoiro-other' -DisplayName $names[0] `
+        -Direction Inbound -Action Allow -Protocol UDP -LocalPort 53)
+    $run = Invoke-Pasted (Get-Line $names[0])
+    $other = @((Get-NetFirewallRule).Name -eq 'kaoiro-other').Count
+    Write-Host "   $(Get-First $run), the other rule is there: $other"
   }
   Step 'Remove the distribution, then the rules' {
     Stop-Wsl
