@@ -194,10 +194,8 @@ confirmed the wrapper does not classify early; a valid reply that arrives before
 the confirmation is not covered. Every other message keeps its place and its
 classification time.
 
-A reply that a wait consumed is acknowledged at once and is not queued again, as
-for Grok Build and OpenCode. If the caller is gone before the answer is written,
-the reply does not reach the model
-([issue #1838](https://github.com/sakuraiyuta/kaoiro/issues/1838)).
+A reply that a wait took but could not hand over becomes its own turn
+([Synchronous reply wait](../inter-agent/send-and-wait.md#synchronous-reply-wait-send_to_agentwait_for_response)).
 
 ## Personality prompt
 

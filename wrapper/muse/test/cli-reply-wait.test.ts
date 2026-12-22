@@ -148,6 +148,7 @@ it.each(["instruction", "peer"] as const)(
       expect(returned!.text).not.toContain("reply_pending");
       await sleep(300);
       expect(rig.prompts()).toHaveLength(1);
+      expect(rig.acks.map((a) => a.seq)).toEqual(via === "peer" ? [1, 2] : [1]);
     } finally { await rig.close(); }
   }, TEST_TIMEOUT);
 
@@ -258,9 +259,33 @@ it("hands over once an early envelope that no wait takes, and the reply that fol
   } finally { await rig.close(); }
 }, TEST_TIMEOUT);
 
-// The legacy contract (issue #1838): a reply a wait consumed is acknowledged and
-// never queued again, even when the caller is gone before the answer is written.
-it("acknowledges a consumed reply once and never injects it when the request is cut", async () => {
+// issue #1838. No turn runs, so the message is classified before the send is
+// answered. A closing notice closes the conversation: it is only acknowledged.
+it.each([["peer", 1], ["server", 0]] as const)(
+  "queues what the wait took from the %s %i time(s) when the send is rejected", async (from, times) => {
+    let reject!: () => void;
+    const rig = await startRig({ accept: () => new Promise<Acceptance>((resolve) => {
+      reject = () => resolve({ kind: "rejected", reason: "unknown_agent" });
+    }) });
+    try {
+      const waiting = rig.tools().find((tool) => tool.name === "send_to_agent")!.handler({
+        to: "peer.agent", kind: "query", body: "ask", conversation_id: "cid-t", wait_for_response: true });
+      await until(() => expect(rig.sends).toHaveLength(1));
+      rig.deliver(from === "peer" ? rig.peer({ cid: "cid-t", turn: 2 }) : rig.closeNotice("cid-t"));
+      await until(() => expect(rig.classified).toHaveLength(1));
+      await sleep(50);
+      expect(rig.acks).toEqual([]);
+      reject();
+      await waiting;
+      await until(() => expect(rig.acks.map((a) => a.seq)).toEqual([1]));
+      await sleep(300);
+      expect(rig.prompts()).toHaveLength(times);
+    } finally { await rig.close(); }
+  }, TEST_TIMEOUT);
+
+// The boundary of issue #1838: the answer is written before the wrapper can see
+// the cut, so the reply counts as handed over.
+it("acknowledges a consumed reply once and never injects it when the cut is not visible yet", async () => {
   const rig = await startRig();
   const toolHost = await ToolHost.listen(rig.tools());
   const entry = toolHost.mcpServer();

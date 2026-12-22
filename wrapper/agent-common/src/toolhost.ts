@@ -14,6 +14,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolRequestSchema,
+  CancelledNotificationSchema,
   ListToolsRequestSchema,
   type CallToolRequest,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -126,6 +127,9 @@ export class ToolHost {
   #url = "";
   /** The abort controller of every request still being answered. */
   readonly #requests = new Set<AbortController>();
+  /** JSON-RPC id of every tool call in flight, with the signal that its caller
+   *  gave it up. */
+  readonly #calling = new Set<{ id: unknown; abandoned: AbortController }>();
   readonly #rejected: Record<number, number> = {};
   readonly #listWaiters = new Set<{
     resolve: () => void;
@@ -351,6 +355,14 @@ export class ToolHost {
     }
   }
 
+  /** A client can give a call up with a cancellation on a request of its own
+   *  and leave the call's request open. Requests are stateless and ids repeat
+   *  between clients, so an id that names more than one call ends none. */
+  #abandon(id: unknown): void {
+    const [call, other] = [...this.#calling].filter((c) => c.id === id);
+    if (other === undefined) call?.abandoned.abort();
+  }
+
   /** One MCP server and a stateless transport per request: no session id, JSON
    *  responses. */
   async #serve(
@@ -375,8 +387,18 @@ export class ToolHost {
         })),
       };
     });
-    server.setRequestHandler(CallToolRequestSchema, (call) =>
-      this.#call(call, controller.signal),
+    server.setRequestHandler(CallToolRequestSchema, async (call, { requestId }) => {
+      const calling = { id: requestId, abandoned: new AbortController() };
+      this.#calling.add(calling);
+      try {
+        return await this.#call(call, controller.signal, calling.abandoned.signal);
+      } finally {
+        this.#calling.delete(calling);
+      }
+    });
+    // Runs only for a notification that passed the SDK's validation.
+    server.setNotificationHandler(CancelledNotificationSchema, ({ params }) =>
+      this.#abandon(params.requestId),
     );
     // No `sessionIdGenerator`: stateless, one request per transport.
     const transport = new StreamableHTTPServerTransport({
@@ -413,6 +435,7 @@ export class ToolHost {
   async #call(
     call: CallToolRequest,
     requestSignal: AbortSignal,
+    abandoned: AbortSignal,
   ): Promise<never> {
     const descriptor = this.#descriptors.get(call.params.name);
     if (!descriptor) throw new Error(`unknown tool: ${call.params.name}`);
@@ -422,6 +445,7 @@ export class ToolHost {
       const origin = await this.#options.resolveOrigin?.(call.params._meta);
       const result = await descriptor.handler(call.params.arguments ?? {}, {
         signal: callSignal,
+        abandoned,
         ...(origin
           ? {
               origin: {
@@ -438,7 +462,8 @@ export class ToolHost {
         discardToolResult(result);
         throw new Error("tool call aborted");
       }
-      if (callSignal.aborted && descriptor.name === "send_to_agent") {
+      if ((callSignal.aborted || abandoned.aborted) &&
+          descriptor.name === "send_to_agent") {
         return this.#retired(result);
       }
       try {

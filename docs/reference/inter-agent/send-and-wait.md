@@ -152,9 +152,17 @@ when it also carries an error, the result keeps `peer_error` alongside
 `status_notice`. A status notice has no peer reply authorization and does not
 need a response. An eligible accepted ticket reply can separately return an
 `accepted_reply` authorization for a follow-up based on its previous ordinary
-input; this grants no authority to answer the notice. In reply-basis v1, its delivery acknowledgement remains
-deferred until the tool result is committed to the SDK; a rejected or rolled
-back result does not acknowledge it.
+input; this grants no authority to answer the notice.
+
+An envelope that a wait took is acknowledged when its tool result is handed
+over. When the result is dropped, or the server rejects the send, the wrapper
+queues the envelope once as ordinary input; one that is
+[terminal](conversations.md#conversation-lifecycle-and-post-close-handling-issue-167)
+by then is only acknowledged. This holds while the wrapper process runs: after a
+stop or a session reset the envelope is a
+[lost delivery](delivery.md#negotiated-gap-recovery). A cut that the wrapper
+cannot see yet when it writes the answer, and a caller that gives up without
+closing or cancelling its request, still lose the reply.
 
 A [warning about a lost turn failure](delivery.md#negotiated-gap-recovery)
 uses a separate status conversation ID. It cannot resolve a newer wait
@@ -188,6 +196,10 @@ this conservative guidance.
   server accepted the send, the result is the send ack and
   `reply_pending=true`; what the caller then receives is described under
   [A send accepted before its turn ended](#a-send-accepted-before-its-turn-ended).
+  On the HTTP tool host, a valid MCP `notifications/cancelled` also ends the
+  wait, but only when its id names exactly one call in flight: ids repeat
+  between clients. It never stops a send. A late one can name another client's
+  call, whose reply then arrives as ordinary input.
   An ended wait no longer makes a later synchronous wait on the same
   `conversation_id` a duplicate. Sends on one conversation stay serialized
   ([conversation lifecycle](conversations.md#conversation-lifecycle-and-post-close-handling-issue-167)):
@@ -242,9 +254,8 @@ defines the correction path.
 Once a send has been pushed, the server's decision stands whatever happens to
 the input that made the call. When that input ends or is cancelled before the
 tool result can be handed over, the wrapper withholds the reply and its
-`reply_authorization` from the ended turn. On a connection with a reply basis
-it returns the reply to the queue. The tool result is then a receipt, not an
-error:
+`reply_authorization` from the ended turn and returns the reply to the queue.
+The tool result is then a receipt, not an error:
 
 ```json
 {
@@ -264,8 +275,8 @@ When the server accepted the send and its synchronous reply wait ended with
 the call, without a reply, the answer does not wait for the reply timeout.
 What is answered depends on what ended:
 
-- The turn's signal aborted (on Claude Code, the signal of the MCP call): the
-  receipt above.
+- The turn's signal aborted (on Claude Code, the signal of the MCP call), or the
+  caller cancelled the call and left its request open: the receipt above.
 - Only the input ended while the call's signal is still live, as at the end of
   a Claude Code turn: the ordinary send ack with `reply_pending=true`.
 - The request or connection was cut: nothing, because no caller is left to

@@ -4,7 +4,7 @@ import {
   classifyInterAgentError, createDeliveryAcknowledgementRuntime,
   formatInboundMessage, HistoryReplayer, InterAgentTool, makeLog,
   mergePendingDisplayNameSync, PermissionBroker,
-  type Envelope, type ToolDescriptor,
+  type Envelope, type InboundReplyMode, type ToolDescriptor,
 } from "@kaoiro/agent-common";
 import {
   CliUsageError, loadConfig, loadWrapperBuildInfo, parseCliArgs,
@@ -101,6 +101,13 @@ async function run(settings: Settings, path: string): Promise<void> {
     getState: () => host?.state ?? "idle",
     getActiveInterAgentTurnToken: () => host?.activeTurn ?? null,
     noticeAttributionMode: () => link.noticeAttributionMode(),
+    returnInput: (envelope, mode) => {
+      if (mode === "terminal") acknowledgement.acknowledgeDelivery(envelope);
+      else inject(envelope, mode);
+    },
+    onInputHandoff: (envelopes) => {
+      for (const envelope of envelopes) acknowledgement.acknowledgeDelivery(envelope);
+    },
     sendInterAgent: (envelope, generation, signal) =>
       link.sendInterAgent(envelope, generation, signal),
     requestDirectory: () => link.requestDirectory(),
@@ -130,6 +137,10 @@ async function run(settings: Settings, path: string): Promise<void> {
       if (disposition.notice) send(disposition.notice);
       return;
     }
+    inject(envelope, disposition.mode);
+  };
+  const inject = (envelope: Envelope, mode: InboundReplyMode) => {
+    if (!host || host.closed) return;
     const token = randomUUID();
     const id = String(envelope.payload.conversation_id);
     deliveries.set(token, envelope);
@@ -147,7 +158,7 @@ async function run(settings: Settings, path: string): Promise<void> {
     // The host queues prompts in order. Keep reply intake independent of
     // that queue, since a running prompt can be waiting for a peer reply.
     turnSettled = host.enqueue(formatInboundMessage(envelope, {
-      mode: disposition.mode,
+      mode,
     }), token, false, () => {
       started = true;
       interAgent.notePendingInjection(envelope, token);
