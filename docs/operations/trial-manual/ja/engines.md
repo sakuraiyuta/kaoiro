@@ -127,8 +127,8 @@ Antigravity、Grok、Muse については、次のことをまだ確かめてい
 - Windows (WSL) で動くか。
 - Apple シリコンの Mac での、ログインと会話。ダウンロードと起動までは確かめました。
 - Antigravity の、Google AI Pro 以外のプランと、ログインの途中でプランを選ぶ画面。
-- Antigravity の、無料枠の API キーでの返事。試したときは、Google が混み合っていて、
-  返事を受け取れませんでした。
+- Antigravity の、無料枠の API キーでの返事。試しましたが、受け取れませんでした
+  ([詳しい記録 (英語)](../../trial-engines/antigravity.md#sign-in-or-api-key))。
 
 ---
 

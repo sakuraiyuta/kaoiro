@@ -128,8 +128,8 @@ For Antigravity, Grok and Muse, we have not checked these yet.
   the download and the start there.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.
-- An answer from Antigravity with an API key of the free tier. When we tried, Google
-  was too busy to answer.
+- An answer from Antigravity with an API key of the free tier. We tried, but got none
+  ([details](../../trial-engines/antigravity.md#sign-in-or-api-key)).
 
 ---
 

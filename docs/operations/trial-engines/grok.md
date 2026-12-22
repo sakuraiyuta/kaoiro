@@ -66,7 +66,8 @@ choice. Auto is offered only when you switch the model of a running agent. Grok
 lists it with the id `default`, so the `model` line shows `default` after you
 choose it ([issue #1853](https://github.com/sakuraiyuta/kaoiro/issues/1853)).
 Grok's pages on [plans](https://docs.grok.com/x-subscription/pricing) and extra
-usage do not mention Auto (read 2026-12-22), and we did not check what it uses.
+usage do not mention Auto as a model (read 2026-12-22), and we did not check what
+it uses.
 
 ## When you deny a request
 

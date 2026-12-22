@@ -76,9 +76,11 @@ after about 140 to 150 seconds. In the acceptance run it took 4 minutes 27
 seconds. The error then appears as the agent's answer, and the dashboard shows
 `Reply complete` ([issue #1854](https://github.com/sakuraiyuta/kaoiro/issues/1854)).
 
-You do not have to wait. Interrupt the agent and send the message again later. In
-our test with a fake model Antigravity stopped at once when it was cancelled, also
-while it was trying again. We did not try the dashboard's button in this state.
+While the agent is at `sending` you do not have to wait: interrupt it and send the
+message again later. Once the error has appeared, the turn is over and there is
+nothing to interrupt, so only send the message again later. In our test with a
+fake model Antigravity stopped at once when it was cancelled, also while it was
+trying again. We did not try the dashboard's button in this state.
 
 ## Trial setting
 
