@@ -74,8 +74,6 @@ Your sign-ins and conversations are kept. To add engines, then
 - If you deny an action, Grok shows "Ended with an error". Nothing is broken.
   Send your next message to go on
   ([issue #1833](https://github.com/sakuraiyuta/kaoiro/issues/1833)).
-- A Codex agent may ask you in its text before it answers another agent. Answer
-  it to go on ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)).
 - You cannot yet answer permission requests of the helper agents that Codex runs
   inside itself. Those actions are refused
   ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
