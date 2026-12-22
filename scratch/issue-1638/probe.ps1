@@ -868,6 +868,7 @@ function Test-M6 {
 
 [void][System.IO.Directory]::CreateDirectory($root)
 switch ($Part) {
+  'fw' { . "$here\fw.ps1"; Test-Firewall }
   'm6' { Test-M6 }
   'final' { Test-Final }
   'commands' { Test-Commands }

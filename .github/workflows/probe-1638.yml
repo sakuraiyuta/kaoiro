@@ -28,6 +28,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: The files for the Docker Desktop test
-        timeout-minutes: 45
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P m6
+      - name: The firewall rules that WSL adds
+        timeout-minutes: 20
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File $env:P fw
