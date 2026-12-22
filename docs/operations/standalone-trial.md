@@ -313,8 +313,7 @@ dashboard follows your browser's language.
    the shared folder if you want them to find something.
 
 - With some engines, denying a request also ends the turn. Send the next message
-  to go on. Grok shows `Ended with an error` then
-  ([Grok](trial-engines/grok.md#when-you-deny-a-request)).
+  to go on ([Grok](trial-engines/grok.md#when-you-deny-a-request)).
 - A Codex agent may ask in its text, for example whether it may share something
   with the other agent, instead of sending a request. Answer it to go on
   ([issue #1837](https://github.com/sakuraiyuta/kaoiro/issues/1837)).
