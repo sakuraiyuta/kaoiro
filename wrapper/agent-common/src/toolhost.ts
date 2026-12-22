@@ -387,19 +387,15 @@ export class ToolHost {
         })),
       };
     });
-    server.setRequestHandler(CallToolRequestSchema, async (call, { requestId }) => {
-      const calling = { id: requestId, abandoned: new AbortController() };
+    server.setRequestHandler(CallToolRequestSchema, (call, ctx) => {
+      const calling = { id: ctx.requestId, abandoned: new AbortController() };
       this.#calling.add(calling);
-      try {
-        return await this.#call(call, controller.signal, calling.abandoned.signal);
-      } finally {
-        this.#calling.delete(calling);
-      }
+      return this.#call(call, controller.signal, calling.abandoned.signal)
+        .finally(() => this.#calling.delete(calling));
     });
     // Runs only for a notification that passed the SDK's validation.
-    server.setNotificationHandler(CancelledNotificationSchema, ({ params }) =>
-      this.#abandon(params.requestId),
-    );
+    server.setNotificationHandler(CancelledNotificationSchema,
+      ({ params: cancelled }) => this.#abandon(cancelled.requestId));
     // No `sessionIdGenerator`: stateless, one request per transport.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,

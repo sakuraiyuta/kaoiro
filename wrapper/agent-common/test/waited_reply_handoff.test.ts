@@ -35,7 +35,7 @@ async function rig(basis: "v1" | undefined, opts: {
     returnInput: (envelope) => returned.push(envelope),
     onInputHandoff: (envelopes) => handed.push(...envelopes),
     ...(basis ? { replyBasisMode: () => basis } : {}),
-    ...(opts.claimRecovery ? { claimRecovery: opts.claimRecovery } : {}),
+    claimRecovery: opts.claimRecovery ?? (() => undefined),
   });
   if (basis) tool.beginReplyInput("T");
   const descriptors = tool.descriptors().map((d) => ({ ...d,
@@ -59,8 +59,8 @@ async function rig(basis: "v1" | undefined, opts: {
       .then((answer) => answer.text(), () => "cut");
     return { done, cut: () => cut.abort() };
   };
-  const call = (id: number, name: string, args = {}) =>
-    post({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+  const call = (id: number, name: string, args = {}) => post({ jsonrpc: "2.0", id,
+    method: "tools/call", params: { name, arguments: args } });
   return {
     returned, handed, sends, host,
     slow: (id: number) => call(id, "slow"),
@@ -79,8 +79,7 @@ async function rig(basis: "v1" | undefined, opts: {
 }
 const gate = () => {
   let open!: () => void;
-  const wait = new Promise<void>((resolve) => { open = resolve; });
-  return { open, wait };
+  return { wait: new Promise<void>((resolve) => { open = resolve; }), open: () => open() };
 };
 type Rig = Awaited<ReturnType<typeof rig>>;
 const counts = (r: Rig) => ({ returned: r.returned.length, handed: r.handed.length });
@@ -140,7 +139,6 @@ describe.each([undefined, "v1"] as const)("reply basis %s", (basis) => {
     // Ids repeat: a late cancellation of the first call would do the same.
     const second = r.ask(5, "b");
     await sent(r, 2);
-    await settle();
     await r.cancel(5);
     expect(await second.done).toContain("reply_withheld");
     expect(await r.reply("b")).toMatchObject({ consumed: false, inject: true });
@@ -157,9 +155,8 @@ describe.each([undefined, "v1"] as const)("reply basis %s", (basis) => {
     await settle();
     for (const cid of ["a", "b", "c"]) expect((await r.reply(cid)).consumed).toBe(true);
     answer.open();
-    const texts = await Promise.all(calls.map((c) => c.done));
-    for (const [i, part] of ["reply a", "reply b", "reply c", "slow"].entries())
-      expect(texts[i]).toContain(part);
+    expect((await Promise.all(calls.map((c) => c.done))).join())
+      .toMatch(/reply a.*reply b.*reply c.*slow/s);
     expect(counts(r)).toEqual({ returned: 0, handed: 3 });
   });
 
@@ -179,13 +176,12 @@ describe.each([undefined, "v1"] as const)("reply basis %s", (basis) => {
 });
 
 it("returns the reply before the recovery of a stale basis looks for it", async () => {
-  const seen: number[] = [];
-  const r: Rig = await rig("v1", { held: true,
-    claimRecovery: () => { seen.push(r.returned.length); return undefined; } });
+  const claimRecovery = vi.fn(() => { expect(r.returned).toHaveLength(1); return undefined; });
+  const r: Rig = await rig("v1", { held: true, claimRecovery });
   const call = r.ask(5, "a");
   await sent(r);
   await r.reply("a");
   r.sends[0]!.accept({ kind: "rejected", reason: "stale_reply_basis" });
   await call.done;
-  expect(seen).toEqual([1]);
+  expect(claimRecovery).toHaveReturnedTimes(1);
 });
