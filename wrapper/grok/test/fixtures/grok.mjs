@@ -740,14 +740,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           });
           break;
         }
-        if (text === "permission") {
+        if (text === "permission" || text === "permission-next") {
+          const toolId = text === "permission" ? "permission-tool" : "permission-tool-next";
           notification("_x.ai/session_notification", {
             session_id: sid,
             notification: { type: "pending_interaction", kind: "permission" },
           });
           update({
             sessionUpdate: "tool_call",
-            toolCallId: "permission-tool",
+            toolCallId: toolId,
             title: "write fixture",
             status: "in_progress",
             kind: "edit",
@@ -760,12 +761,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
               params: {
                 sessionId: sid,
                 toolCall: {
-                  toolCallId: "permission-tool",
+                  toolCallId: toolId,
                   title: "write fixture",
                 },
                 options: [
                   { optionId: "yes", name: "Allow", kind: "allow_once" },
-                  { optionId: "no", name: "Reject", kind: "reject_once" },
+                  ...(process.env.KAOIRO_TEST_GROK_NO_REJECT ? [] : [
+                    { optionId: "no", name: "Reject", kind: "reject_once" },
+                  ]),
                 ],
               },
             }) + "\n",
@@ -968,6 +971,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           break;
         }
         if (text.startsWith("[Inter-agent message")) {
+          if (process.env.KAOIRO_TEST_GROK_DENY_PEER === "1") {
+            update({ sessionUpdate: "tool_call", toolCallId: "permission-tool",
+              title: "write fixture", status: "pending", kind: "execute" });
+            process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: "permission",
+              method: "session/request_permission", params: { sessionId: sid,
+                toolCall: { toolCallId: "permission-tool", title: "write fixture" },
+                options: [{ optionId: "no", name: "Reject", kind: "reject_once" }] } }) + "\n");
+            break;
+          }
           if (process.env.KAOIRO_TEST_GROK_HOLD_PEER === "1") {
             // Stay open until session/cancel so a test can interrupt it.
             update({
@@ -1044,8 +1056,27 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           break;
         }
         if (msg.id === "replay-permission") record("replay-permission-response", { outcome: msg.result?.outcome?.outcome });
-        if (msg.id === "permission" && msg.result && prompt !== undefined) {
-          finish(prompt, "", "cancelled", "PermissionRejected");
+        if (msg.id === "permission" && msg.result && prompt !== undefined &&
+            process.env.KAOIRO_TEST_GROK_MULTI_PERMISSION) {
+          update({ sessionUpdate: "tool_call", toolCallId: "permission-second",
+            title: "second", status: "in_progress", kind: "edit" });
+          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: "permission2",
+            method: "session/request_permission", params: { sessionId: sid,
+              toolCall: { toolCallId: "permission-second", title: "second" },
+              options: [{ optionId: "no", name: "Reject", kind: "reject_once" }] } }) + "\n");
+          break;
+        }
+        if ((msg.id === "permission" || msg.id === "permission2") &&
+            msg.result && prompt !== undefined) {
+          if (process.env.KAOIRO_TEST_GROK_DENY_FAILURE === "exit") process.exit(9);
+          if (process.env.KAOIRO_TEST_GROK_DENY_FAILURE === "error") {
+            process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: prompt,
+              error: { code: -32603, message: "fixture turn failure" } }) + "\n");
+            prompt = undefined;
+            break;
+          }
+          finish(prompt, "", "cancelled", process.env.KAOIRO_TEST_GROK_DENY_ABORT
+            ? "MidTurnAbort" : "PermissionRejected");
         }
     }
   })().catch(() => process.exit(10));

@@ -62,7 +62,7 @@ send a message to another agent?" The message comes after `"body"`.
 Take your time to read it. If you do not answer for about 30 minutes, that piece
 of work is stopped. If you are not sure, choose Deny. The action is then not
 carried out. With some engines, Deny also ends the answer. Send your next message
-to go on. Grok then shows "Ended with an error", but nothing is broken.
+to go on.
 
 An agent may also go ahead without asking, because the engine decides whether to
 ask.

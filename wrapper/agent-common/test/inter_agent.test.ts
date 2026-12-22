@@ -586,7 +586,10 @@ describe("InterAgentTool", () => {
     },
   );
 
-  it("unscoped legacy failure under negotiated attribution leaves the waiter pending", async () => {
+  it.each([
+    ["api_error", "the peer reported an unspecified error"],
+    ["interrupted", "the peer's turn was interrupted"],
+  ])("unscoped %s under negotiated attribution leaves the waiter pending", async (code, message) => {
     vi.useFakeTimers();
     try {
       const tool = new InterAgentTool({
@@ -598,13 +601,16 @@ describe("InterAgentTool", () => {
         wait_for_response: true, timeout_ms: 1_000,
       });
       const legacy = inboundEnvelope("cid-legacy-notice", "inform", {
-        code: "api_error", message: "the peer reported an unspecified error",
+        code, message,
       });
       legacy.payload.notice_type = "turn_failure";
       const disposition = await tool.receiveInbound(legacy);
       expect(disposition.consumed).toBe(false);
       expect(disposition.inject).toBe(true);
       expect(formatInboundMessage(legacy)).toContain("unattributed failure; wait and do not retry");
+      expect(formatInboundMessage(legacy)).toContain(code);
+      if (code === "interrupted")
+        expect(formatInboundMessage(legacy)).not.toContain("api_error");
       await vi.advanceTimersByTimeAsync(1_000);
       expect((await pending).result.content[0]?.text).toContain("reply_pending=true");
     } finally {

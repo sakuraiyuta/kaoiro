@@ -63,10 +63,8 @@ an account that has not switched to The X Subscription keeps its current billing
 
 ## When you deny a request
 
-Grok ends the turn when you deny a request. The action does not run, and the
-dashboard shows `Ended with an error`
-([issue #1833](https://github.com/sakuraiyuta/kaoiro/issues/1833)). Nothing is
-broken: send the next message to go on.
+Grok ends the turn when you deny a request. The action does not run. The
+dashboard explains that the reply ended; send the next message to go on.
 
 ## Observations
 

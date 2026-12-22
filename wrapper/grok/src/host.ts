@@ -112,7 +112,10 @@ export interface GrokHostOptions {
     name: string,
     input: Record<string, unknown>,
     signal?: AbortSignal,
-  ) => Promise<{ allow: boolean }>;
+  ) => Promise<{
+    allow: boolean;
+    cause?: "operator" | "timeout" | "aborted" | "closed";
+  }>;
   executable?: string;
   env?: NodeJS.ProcessEnv;
   /** How long to wait, after the session exists, for Grok to list the kaoiro
@@ -228,6 +231,7 @@ export class GrokHost implements EngineAdapter {
   readonly #platform: NodeJS.Platform;
   #queue: Turn[] = [];
   #active: Turn | undefined;
+  #operatorDenied = false;
   #signal: AbortController | undefined;
   #started = false;
   #closing = false;
@@ -978,6 +982,7 @@ export class GrokHost implements EngineAdapter {
     turn.record?.finish();
     this.#permissions = beginPermissionExecution(this.#permissions, submission);
     this.#active = turn;
+    this.#operatorDenied = false;
     this.#signal = new AbortController();
     this.#text = "";
     this.#assistantText = "";
@@ -996,6 +1001,7 @@ export class GrokHost implements EngineAdapter {
     let error: Error | undefined;
     let interrupted = false;
     let permissionRejected = false;
+    let operatorRefusal = false;
     let settled: { authoritative: boolean; why?: string } = {
       authoritative: false,
       why: "the turn failed",
@@ -1017,8 +1023,11 @@ export class GrokHost implements EngineAdapter {
       const rejected =
         response.stopReason === "cancelled" &&
         cancellationKind(response._meta) === "rejected";
+      operatorRefusal = rejected && this.#operatorDenied &&
+        !this.#interruptRequested && !this.#closing;
       permissionRejected = rejected;
-      if (rejected) throw new Error("grok permission rejected");
+      if (rejected && !operatorRefusal)
+        throw new Error("grok permission rejected");
       interrupted = response.stopReason === "cancelled" && !rejected;
       if (interrupted && this.#interruptRequested) this.#requestKills(promptId);
       this.#flushAssistantLog();
@@ -1026,12 +1035,13 @@ export class GrokHost implements EngineAdapter {
         this.#options.recovery?.confirm(this.#sessionId);
         if (this.#options.recovery?.failure) return;
       }
-      settled = interrupted
-        ? { authoritative: false, why: "the turn was interrupted" }
+      settled = interrupted || operatorRefusal
+        ? { authoritative: false, why: operatorRefusal
+          ? "a permission request in the turn was rejected" : "the turn was interrupted" }
         : { authoritative: true };
       this.#event({
         kind: "result",
-        subtype: rejected ? "error_during_execution" : "success",
+        subtype: "success",
       });
       this.#options.send(
         makeResult(
@@ -1039,13 +1049,13 @@ export class GrokHost implements EngineAdapter {
           new Date().toISOString(),
           {
             text: clipText(this.#text).text,
-            is_error: rejected,
-            ...(rejected ? { error_code: "permission_rejected" } : {}),
+            is_error: false,
           },
           {
             stop_reason: response.stopReason,
             completion_source: completed ? "vendor" : "prompt_response",
             ...(interrupted ? { interrupted: true } : {}),
+            ...(operatorRefusal ? { grok_permission_rejected: true } : {}),
           },
         ),
       );
@@ -1078,13 +1088,14 @@ export class GrokHost implements EngineAdapter {
       this.#signal?.abort();
       this.#signal = undefined;
       this.#active = undefined;
+      this.#operatorDenied = false;
       this.#ownership.end();
       this.#cancelOnStart = false;
       // A cancel is the interrupted notice. A thrown failure and a
       // shutdown keep the errors they already reported.
       const endError = error !== undefined
         ? { detail: "grok turn failed" }
-        : interrupted && !this.#closing
+        : (interrupted || operatorRefusal) && !this.#closing
           ? { reason: "interrupted" }
           : undefined;
       this.#options.onTurnEnd?.({
@@ -1346,6 +1357,7 @@ export class GrokHost implements EngineAdapter {
     if (!this.#active || request.sessionId !== this.#sessionId) {
       return { outcome: { outcome: "cancelled" } };
     }
+    const turn = this.#active;
     const alive = AbortSignal.any([signal, this.#signal!.signal]);
     // Grok asks before every kaoiro tool call. Tools with a dialog of their own
     // (operatorApprovalGated) still show it when the call arrives.
@@ -1365,6 +1377,8 @@ export class GrokHost implements EngineAdapter {
     );
     const kind = decision.allow ? "allow_once" : "reject_once";
     const option = request.options.find((o) => o.kind === kind);
+    if (option && !decision.allow && decision.cause === "operator" &&
+        this.#active === turn && !alive.aborted) this.#operatorDenied = true;
     return option
       ? { outcome: { outcome: "selected", optionId: option.optionId } }
       : { outcome: { outcome: "cancelled" } };

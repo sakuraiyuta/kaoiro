@@ -207,6 +207,7 @@ export const agentDetail = {
   turnEndError: (p: { detail: string }) => `エラーで終了 (${p.detail})`,
   turnEndErrorPlain: "エラーで終了",
   turnEndDone: "応答完了",
+  turnEndPermissionRejected: "許可を拒否したため、返事はここで終わりました。次の指示で続けられます。",
   costTitle:
     "API 標準単価での推定値。Claude サブスク利用時は実課金額ではありません(従量 API キー利用時のみ実コストに近い)。セッション開始からの累計。",
   costTotal: (p: { amount: string }) => `累計 ~$${p.amount}`,

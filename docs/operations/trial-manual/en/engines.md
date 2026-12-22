@@ -89,8 +89,7 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
   prepaid credit instead of what your plan includes. It depends on your plan, so
   read the [official page](https://docs.grok.com/x-subscription/extra-usage). If you
   are not sure, leave the default.
-- If you deny an action, the answer ends there and the dashboard shows "Ended with
-  an error". Nothing is broken. Send your next message to go on.
+- If you deny an action, the answer ends there. Send your next message to go on.
 
 For more detail, read the [Grok page](../../trial-engines/grok.md).
 
