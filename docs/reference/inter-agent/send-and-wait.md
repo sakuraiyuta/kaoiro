@@ -155,7 +155,8 @@ need a response. An eligible accepted ticket reply can separately return an
 input; this grants no authority to answer the notice.
 
 An envelope that a wait took is acknowledged when its tool result is handed
-over. When the result is dropped, or the server rejects the send, the wrapper
+over (at once when Claude Code, Codex or Antigravity meets a server without the
+reply basis). When the result is dropped, or the server rejects the send, the wrapper
 queues the envelope once as ordinary input; one that is
 [terminal](conversations.md#conversation-lifecycle-and-post-close-handling-issue-167)
 by then is only acknowledged. This holds while the wrapper process runs: after a
@@ -196,8 +197,8 @@ this conservative guidance.
   server accepted the send, the result is the send ack and
   `reply_pending=true`; what the caller then receives is described under
   [A send accepted before its turn ended](#a-send-accepted-before-its-turn-ended).
-  On the HTTP tool host, a valid MCP `notifications/cancelled` also ends the
-  wait, but only when its id names exactly one call in flight: ids repeat
+  On Antigravity, Grok, Muse and OpenCode a valid MCP `notifications/cancelled`
+  also ends the wait, but only when its id names exactly one call in flight: ids repeat
   between clients. It never stops a send. A late one can name another client's
   call, whose reply then arrives as ordinary input.
   An ended wait no longer makes a later synchronous wait on the same
