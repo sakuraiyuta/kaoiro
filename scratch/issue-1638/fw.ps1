@@ -1,7 +1,10 @@
 # Measurements for issue 1638: the firewall rules that WSL adds for its NAT
 # network, and what happens when they are removed. probe.ps1 loads this file.
 # Only for a throwaway Windows runner. ASCII only.
+# The id in the names of the rules is not the id of the network: the last
+# digit differs (F and E).
 $natId = '790E58B4-7939-4434-9358-89AE7DDBE87F'
+$network = '790E58B4-7939-4434-9358-89AE7DDBE87E'
 $record = 'C:\probe\fw'
 
 # A step that fails shows why, and the next one still runs.
@@ -88,7 +91,7 @@ function Stop-Wsl {
 }
 function Remove-Network {
   Show "hnsdiag delete networks" (
-    Start-Raw 'hnsdiag.exe' "delete networks $natId" 'closed' 60)
+    Start-Raw 'hnsdiag.exe' "delete networks $network" 'closed' 60)
   Start-Sleep -Seconds 3
 }
 
@@ -109,23 +112,11 @@ function Test-Firewall {
     Show-State
     $script:base = @(Get-Shared | ForEach-Object { $_.Name })
   }
-  Step 'What a record costs' {
-    $rules = @(Get-NetFirewallRule)
-    foreach ($kind in 'Port', 'Address', 'Application', 'Service', 'Interface',
-      'InterfaceType', 'Security') {
-      $watch = [System.Diagnostics.Stopwatch]::StartNew()
-      $all = @(& "Get-NetFirewall${kind}Filter")
-      $keys = @{}
-      $all | ForEach-Object { $keys[$_.InstanceID] = $true }
-      $hit = @($rules | Where-Object { $keys.ContainsKey($_.InstanceID) }).Count
-      Write-Host ("   ${kind}: $($all.Count) filters, $hit of $($rules.Count) " +
-        "rules found, $($watch.ElapsedMilliseconds) ms")
-    }
-    $same = @($rules | Where-Object { $_.InstanceID -eq $_.Name }).Count
-    $unique = @($rules | ForEach-Object { $_.Name } | Sort-Object -Unique).Count
-    Write-Host "   InstanceID is the name: $same, different names: $unique"
-    $rules | Group-Object PolicyStoreSource, PolicyStoreSourceType | ForEach-Object {
-      Write-Host "   store $($_.Name): $($_.Count)" }
+  Step 'Install and start WSL with NAT' {
+    $run = Start-Raw $wsl "--install $distro --no-launch" 'closed' 600
+    Write-Host "   install exit=$($run.Code)"
+    Test-Names 'inside, with the rules'
+    Show-State
   }
   Step 'The same reading without administrator rights' {
     $file = "$record\plain.txt"
@@ -133,7 +124,7 @@ function Test-Firewall {
 $me = New-Object Security.Principal.WindowsPrincipal (
   [Security.Principal.WindowsIdentity]::GetCurrent())
 $out = @("administrator: $($me.IsInRole('Administrators'))")
-foreach ($name in 'Rule', 'PortFilter', 'AddressFilter', 'ApplicationFilter') {
+foreach ($name in 'Rule', 'PortFilter', 'AddressFilter', 'HyperVRule') {
   try { $out += "${name}: $(@(& "Get-NetFirewall$name").Count)" }
   catch { $out += "${name}: $($_.Exception.Message)" }
 }
@@ -146,63 +137,26 @@ Move-Item C:\probe\fw\plain.tmp C:\probe\fw\plain.txt
     foreach ($i in 1..60) { if (Test-Path $file) { break }; Start-Sleep 1 }
     Get-Content $file | ForEach-Object { Write-Host (Get-Plain "   $_") }
   }
-  Step 'Install and start WSL with NAT' {
-    $run = Start-Raw $wsl "--install $distro --no-launch" 'closed' 600
-    Write-Host "   install exit=$($run.Code)"
-    Test-Names 'inside, with the rules'
-    Show-State
-  }
-  Step 'The new rules in full' { Get-Added | ForEach-Object { Show-Rule $_ } }
-  Step 'Names with the rules, without DNS tunneling' {
-    Stop-Wsl
-    Set-Config "[wsl2]`ndnsTunneling=false`n"
-    Test-Names 'inside'
-    Show-State
-  }
-  Step 'After WSL has stopped' { Stop-Wsl; Show-State }
-  Step 'Remove the rules' {
-    $added = Get-Added
-    Write-Host "   to remove: $($added.Count)"
-    foreach ($rule in $added) {
-      Write-Host "   found by its exact name: $(@(Get-NetFirewallRule -Name $rule.Name).Count)"
-      $rule | Remove-NetFirewallRule
-    }
-    Show-State
-    Start-Sleep -Seconds 30
-    Write-Host '   30 seconds later'
-    Show-State
-  }
-  Step 'WSL without the rules, without DNS tunneling' {
-    Test-Names 'inside'
-    Show-State
-  }
-  Step 'WSL without the rules, as it is by default' {
-    Stop-Wsl
-    Set-Config ''
-    Test-Names 'inside'
-    Show-State
-  }
-  Step 'Delete the network, then start WSL' {
-    Stop-Wsl
-    Remove-Network
-    Show-State
-    Test-Names 'inside'
-    Show-State
-  }
   Step 'Delete the network while the rules are there' {
     Stop-Wsl
     Remove-Network
     Show-State
   }
-  Step 'Restart the network service while the rules are there' {
+  Step 'WSL makes the network again, with old rules or without' {
     Test-Names 'inside'
+    Show-State
+    Get-Added | Get-NetFirewallInterfaceFilter | ForEach-Object {
+      Write-Host (Get-Plain "   interface: $($_.InterfaceAlias)") }
+  }
+  Step 'Remove the rules, then delete the network' {
     Stop-Wsl
+    Get-Added | Remove-NetFirewallRule
     Show-State
-    Restart-Service hns -Force
-    Start-Sleep -Seconds 10
-    Write-Host '   after the restart of hns'
+    Remove-Network
     Show-State
-    Test-Names 'inside, after the restart'
+  }
+  Step 'WSL makes the network again after the rules were removed' {
+    Test-Names 'inside'
     Show-State
   }
   Step 'Remove the distribution, then the rules' {
