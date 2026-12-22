@@ -403,7 +403,6 @@ describe("assistant log projection", () => {
   it("clears buffered text before sending a reentrant log", async () => {
     let host!: GrokHost;
     const envelopes: Envelope[] = [];
-    const settled: boolean[] = [];
     let reentered = false;
     const setup = await started({ send: envelope => {
       envelopes.push(envelope);
@@ -732,6 +731,7 @@ describe("resident ACP host", () => {
     const readyFile = join(dir, "ready");
     let host!: GrokHost;
     const envelopes: Envelope[] = [];
+    const settled: boolean[] = [];
     const broker = new PermissionBroker({
       config,
       send: (e) => envelopes.push(e),
