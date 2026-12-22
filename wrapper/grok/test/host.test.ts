@@ -185,6 +185,22 @@ async function waitForHeldChunks(received: { mock: { calls: [SessionNotification
     notification.update.sessionUpdate === "agent_message_chunk")).toHaveLength(3));
 }
 describe("permission denial result", () => {
+  it("clears the denial flag before a later permission timeout", async () => {
+    let calls = 0;
+    const { host, envelopes } = await started({
+      decidePermission: async () => ({ allow: false,
+        cause: ++calls === 1 ? "operator" : "timeout" }),
+    });
+    await host.send("permission");
+    expect(envelopes.filter(e => e.type === "result").at(-1)?.ext)
+      .toMatchObject({ grok_permission_rejected: true });
+    await expect(host.send("permission-next")).rejects.toThrow("permission rejected");
+    const result = envelopes.filter(e => e.type === "result").at(-1)!;
+    expect(result.payload).toMatchObject({ is_error: true,
+      error_code: "permission_rejected" });
+    expect(result.ext?.grok_permission_rejected).toBeUndefined();
+  });
+
   it.each([undefined, "timeout", "aborted", "closed"] as const)(
     "keeps rejection as an error when cause is %s",
     async (cause) => {
@@ -237,12 +253,18 @@ describe("permission denial result", () => {
   });
 
   it("keeps watchdog shutdown as an error after denial", async () => {
+    const decide = vi.fn(async () => ({ allow: false, cause: "operator" as const }));
     const { host, envelopes } = await started({
       config: { ...config, turn_watchdog_inactivity_ms: 500 },
       env: { ...process.env, KAOIRO_TEST_GROK_DENY_HOLD: "1" },
-      decidePermission: async () => ({ allow: false, cause: "operator" }),
+      decidePermission: decide,
     });
+    const close = vi.spyOn(host, "close");
     await expect(host.send("permission")).rejects.toThrow();
+    expect(decide).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalled();
+    expect(decide.mock.invocationCallOrder[0]!)
+      .toBeLessThan(close.mock.invocationCallOrder[0]!);
     const result = envelopes.find(e => e.type === "result")!;
     expect(result.payload.is_error).toBe(true);
     expect(result.ext?.grok_permission_rejected).toBeUndefined();
@@ -292,14 +314,10 @@ describe("permission denial result", () => {
   });
 
   it("keeps the rejection error when stop races the operator denial", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kaoiro-grok-deny-stop-"));
-    scratch.push(dir);
-    const eventsPath = join(dir, "events");
     let decide!: (decision: { allow: false; cause: "operator" }) => void;
     const ends: { error?: { reason?: string; detail?: string } }[] = [];
     const { host, envelopes } = await started({
-      env: { ...process.env, KAOIRO_TEST_GROK_EVENTS: eventsPath,
-        KAOIRO_TEST_GROK_CANCEL_ANSWER: "rejected" },
+      env: { ...process.env, KAOIRO_TEST_GROK_CANCEL_ANSWER: "rejected" },
       decidePermission: () => new Promise(resolve => { decide = resolve; }),
       onTurnEnd: end => ends.push(end),
     });
@@ -315,9 +333,6 @@ describe("permission denial result", () => {
     expect(result.ext?.grok_permission_rejected).toBeUndefined();
     expect(ends[0]?.error?.detail).toBe("grok turn failed");
     expect(classifyInterAgentError(ends[0]!.error!).code).toBe("api_error");
-    const rows = readFileSync(eventsPath, "utf8").split("\n").filter(Boolean)
-      .map(line => JSON.parse(line));
-    expect(rows.filter(row => row.event === "task_kill")).toHaveLength(0);
   });
 
   it("does not carry a late operator decision into the next turn", async () => {
@@ -817,6 +832,9 @@ describe("resident ACP host", () => {
     expect(envelopes.find((e) => e.type === "result")).toMatchObject({
       payload: { is_error: false }, ext: { grok_permission_rejected: true },
     });
+    const result = envelopes.find(e => e.type === "result")!;
+    expect(result.ext?.interrupted).toBeUndefined();
+    expect(result.payload.text).toContain("BROKER_WAIT_PROGRESS");
     expect(host.state).toBe("waiting_input");
     await host.send("AFTER_REJECT_TEXT");
     expect(

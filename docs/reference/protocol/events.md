@@ -27,6 +27,10 @@ are refined incrementally ([ADR-0010](../../adr/0010-protocol-precisification.md
 | `session_boundary` | **settled** | `{ mode: "new" \| "clear", request_id: string, ts, previous_session_id?: string, to_session_id?: string \| null }`. Session-lifecycle marker for `/new` and `/clear`. The normal `envelope` path broadcasts it; `/new` appends to existing history and `/clear` reduces that agent's history to one marker row (ADR-0036 F3 restoration, 2026-07-24). `history_reset` is resume-replay-only and neither command emits it. For lazy Codex allocation, `to_session_id: null` is patched in the first envelope. Viewer payload is sanitized to `{ "mode" }`. |
 | `refresh_models_result` | **settled** | `{ request_id: string, ok: boolean, reason?: string, models_count?: number }`. Wrapper completion report for the operator's `refresh_models` ([ADR-0039](../../adr/0039-engine-catalog-live-probe.md) F9 v2). `agent_id` is in the outer envelope and is **not duplicated**. `reason` appears only on failure and shares the engine-catalog probe vocabulary (`auth_failed` / `spawn_failed` / `cli_error` / `invalid_output` / `timeout` / `unsupported_engine` / `upstream_unavailable`; the wrapper never sends the last two, only the runner's `catalog_result` does). Only the Claude Code wrapper handles `refresh_models` and sends it; other wrappers do not register the control, so they send nothing, and the dashboard shows the refresh button only for `claude-code` agents. `models_count` is a success-only size signal; the updated catalog is carried by the immediately preceding `state_change.ext.models`. This envelope is transient: the server does not put it into `AgentStates`, and the client special-dispatches it before normal envelope handling. **Operator-only delivery**. |
 
+Grok sets `ext.grok_permission_rejected: true` on a non-error result when
+the operator denied a permission and the turn ended for that reason. The
+dashboard renders the reason on the existing result line.
+
 ### Wrapper-owned stderr error diagnostics
 
 When a wrapper writes an error-derived diagnostic to stderr, it applies the
@@ -43,10 +47,6 @@ diagnostic sink. In the normal child-error relay path,
 tail (measured on 0.3.280; not remeasured on 0.3.289); Kaoiro does not pass
 the Claude callback. SDK-owned debug output, such
 as `DEBUG_CLAUDE_AGENT_SDK`, is outside this sink and its policy.
-
-Grok sets `ext.grok_permission_rejected: true` on a non-error result when
-the operator denied a permission and the turn ended for that reason. The
-dashboard renders the reason on the existing result line.
 
 ## Related protocol topics
 
