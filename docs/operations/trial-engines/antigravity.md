@@ -40,20 +40,45 @@ every agent in the trial can read it.
 With a key of the free tier, choose a model when you launch an agent: the
 model that Antigravity calls by default is not in the free tier
 ([Gemini API pricing](https://aistudio.google.com/docs/pricing), read
-2026-12-21). We have not tested this with a real key.
+2026-12-21). In the acceptance run we saw no reply with a real key of the free
+tier. Gemini 3.6 Flash ended with the error of a
+[busy Google](#when-google-is-busy). Gemini 3.8 Flash showed nothing for more than
+5 minutes, and we stopped it.
 
-We tested the sign-in with a stand-in for Google only
-([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)): no real account, plan or bill was involved.
+Google sets the limits of the free tier for each project and shows them
+[in AI Studio](https://aistudio.google.com/rate-limit). For our project it showed
+5 requests a minute and 20 a day for Gemini 3.8 Flash on 2026-12-22. Google's
+page gives no such number and does not guarantee the limits
+([rate limits](https://aistudio.google.com/docs/rate-limits), read 2026-12-22).
+
+We tested the steps of the sign-in with a stand-in for Google
+([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)). In the
+acceptance run a real account on Google AI Pro was signed in. We did not record
+the screen that asks for a plan, and we did not try other plans.
 
 Setup downloads Antigravity 1.5.32 from `github.com` and reads its release
 record from `api.github.com`. A later start does the same when its files are
 missing.
 
 Antigravity can replace itself with a newer version while you use it. We saw
-1.5.32 become 1.6.1 on 2026-12-22. kaoiro does not stop this. When you run
-setup again, it says that the program has changed and uses it as it is. It
-cannot tell an update from another change of the same form. We tested the
-newer version only up to the sign-in, not in a conversation.
+1.5.32 become 1.6.1, and in another run 1.6.2, on 2026-12-22. kaoiro does not
+stop this. When you run setup again, it says that the program has changed and
+uses it as it is. It cannot tell an update from another change of the same form.
+In the acceptance run setup went on with 1.6.2, and a conversation worked after
+that. The tables below are from 1.5.32 only.
+
+## When Google is busy
+
+When Google answers that it is overloaded (503) or that a limit is reached (429),
+Antigravity sends the request again without telling kaoiro. The agent stays at
+`sending`, and nothing new appears. With a fake model it tried 9 times and gave up
+after about 140 to 150 seconds. In the acceptance run it took 4 minutes 27
+seconds. The error then appears as the agent's answer, and the dashboard shows
+`Reply complete` ([issue #1854](https://github.com/sakuraiyuta/kaoiro/issues/1854)).
+
+You do not have to wait. Interrupt the agent and send the message again later. In
+our test with a fake model Antigravity stopped at once when it was cancelled, also
+while it was trying again. We did not try the dashboard's button in this state.
 
 ## Trial setting
 
@@ -257,3 +282,9 @@ Not known from these tests:
 - WSL 2, and signing in or a conversation on macOS with arm64. There we checked
   only the download, the printed version and the first answer to kaoiro
   ([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7912445583)).
+
+In an acceptance run on Linux x64 on 2026-12-22, a signed-in account (Google AI
+Pro) and an API key with billing each got replies. With each of them a refused
+`touch` left no file and an allowed one created it. With the account, one agent
+asked another and passed on the answer. The sign-in was kept when the trial was
+changed to a later test build. This run did not cover billing.

@@ -78,6 +78,10 @@ For more detail, read the [Codex page](../../trial-engines/codex.md).
   launch an agent, because the default model is not in the free tier. On the free
   tier, Google uses what you send to improve its products
   ([prices and free tier](https://aistudio.google.com/docs/pricing)).
+- The free tier allows only a few requests. Our screen showed 5 a minute and 20 a day
+  for Gemini 3.8 Flash (2026-12-22). One message can use several of them. See your own
+  limits [in AI Studio](https://aistudio.google.com/rate-limit)
+  ([about the limits](https://aistudio.google.com/docs/rate-limits)).
 
 For more detail, read the [Antigravity page](../../trial-engines/antigravity.md).
 
@@ -85,10 +89,13 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 
 - You sign in with your own account
   ([plans](https://docs.grok.com/x-subscription/pricing)).
-- The "Model" list also has Auto and models of other companies. These may use
+- The "Model" list also has models of other companies. These may use
   prepaid credit instead of what your plan includes. It depends on your plan, so
   read the [official page](https://docs.grok.com/x-subscription/extra-usage). If you
   are not sure, leave the default.
+- When you switch the model of a running agent, the list also has Auto. If you choose
+  it, the `model` line shows `default`, but it is not the "Default" of the launch
+  screen. We have not checked which allowance Auto uses.
 - If you deny an action, the answer ends there and the dashboard shows "Ended with
   an error". Nothing is broken. Send your next message to go on.
 
@@ -119,7 +126,10 @@ For Antigravity, Grok and Muse, we have not checked these yet.
 - Whether they work on Windows (WSL).
 - Signing in and talking to an agent on a Mac with Apple silicon. We have checked
   the download and the start there.
-- Conversations with Antigravity with a real account or API key.
+- Antigravity with plans other than Google AI Pro, and the screen that asks for a
+  plan while you sign in.
+- An answer from Antigravity with an API key of the free tier. When we tried, Google
+  was too busy to answer.
 
 ---
 

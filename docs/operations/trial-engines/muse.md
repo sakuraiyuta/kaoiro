@@ -263,4 +263,7 @@ Not known from these tests:
 
 In an acceptance run on Linux x64 on 2026-12-22, a signed-in account got replies.
 With the judge off, refusing and allowing a call of kaoiro's `set_status_line`
-worked. This run did not cover billing.
+worked. One agent asked another and passed on the answer. During that exchange
+each of the two asked for permission many times, about seven or eight as the
+operator remembers it. The sign-in was kept when the trial was changed to a later
+test build. This run did not cover billing.

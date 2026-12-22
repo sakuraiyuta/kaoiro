@@ -65,7 +65,7 @@ carried out. With some engines, Deny also ends the answer. Send your next messag
 to go on. Grok then shows "Ended with an error", but nothing is broken.
 
 An agent may also go ahead without asking, because the engine decides whether to
-ask.
+ask. Muse may ask many times in a row. Read and answer each request.
 
 `Two` may ask for permission as well. When the number of "Action needed" at the
 top goes up (6 in the picture), choose it and open the agent that is waiting.

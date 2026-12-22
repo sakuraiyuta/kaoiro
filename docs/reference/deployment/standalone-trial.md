@@ -233,7 +233,8 @@ answer counts as signed in: an allowance object with no reason, or no
 allowance with the reason `no_allowance` or `server_sent_no_usage`. Any
 other answer or a failed command is shown as unknown, never as signed out,
 and setup cannot finish until the check succeeds. The account answers come
-from the CLI and are not yet measured with a real account.
+from the CLI. In an acceptance run on 2026-12-22 setup accepted a real account;
+which of these answers it gave was not recorded.
 
 Antigravity has two methods. The wizard asks whether to sign in with the
 user's own Google account and, after a no, whether to use a Gemini API key

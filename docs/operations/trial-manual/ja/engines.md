@@ -79,6 +79,10 @@ last_updated: 2026-12-22
   選びます。「既定」のモデルは、無料枠に入っていないからです。無料枠では、送った内容が
   Google の製品の改善に使われます
   ([料金と無料枠 (英語)](https://aistudio.google.com/docs/pricing))。
+- 無料枠は、使える回数が少なめです。私たちの画面では、Gemini 3.8 Flash は 1 分に 5 回、
+  1 日に 20 回まででした (2026-12-22)。頼みごと 1 つで、何回か使うことがあります。
+  自分の枠は、[AI Studio の画面](https://aistudio.google.com/rate-limit) で見てください
+  ([枠の説明 (英語)](https://aistudio.google.com/docs/rate-limits))。
 
 もっと詳しい説明は、[Antigravity のページ (英語)](../../trial-engines/antigravity.md) に
 あります。
@@ -87,10 +91,13 @@ last_updated: 2026-12-22
 
 - 自分のアカウントでログインして使います
   ([Grok のプラン (英語)](https://docs.grok.com/x-subscription/pricing))。
-- 「モデル」の一覧には、Auto や、ほかの会社のモデルも並びます。選ぶと、プランの枠では
+- 「モデル」の一覧には、ほかの会社のモデルも並びます。選ぶと、プランの枠では
   なく、前払いの残高を使うことがあります。契約によって違うので、
   [公式の説明 (英語)](https://docs.grok.com/x-subscription/extra-usage) を見てください。
   迷ったら、「既定」のままで構いません。
+- 起動した後にモデルを切り替えるときは、候補に Auto も出ます。選ぶと、`model` の行には
+  `default` と出ますが、起動の画面の「既定」とは別のものです。
+  Auto がどの枠を使うかは、確かめていません。
 - 操作を拒否すると、返事がそこで終わり、「エラーで終了」と出ます。故障ではありません。
   次の文を送れば続けられます。
 
@@ -119,7 +126,9 @@ Antigravity、Grok、Muse については、次のことをまだ確かめてい
 
 - Windows (WSL) で動くか。
 - Apple シリコンの Mac での、ログインと会話。ダウンロードと起動までは確かめました。
-- Antigravity の、本物のアカウントと API キーでの会話。
+- Antigravity の、Google AI Pro 以外のプランと、ログインの途中でプランを選ぶ画面。
+- Antigravity の、無料枠の API キーでの返事。試したときは、Google が混み合っていて、
+  返事を受け取れませんでした。
 
 ---
 

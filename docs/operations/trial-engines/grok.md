@@ -54,12 +54,19 @@ Setup opens Grok's own sign-in in your terminal.
 
 ## Models and cost
 
-The model list comes from Grok. After the sign-in it can also hold Auto and
-models of other companies. Grok's page says that third-party models are not
+The model list comes from Grok. After the sign-in it can also hold models of
+other companies. Grok's page says that third-party models are not
 included in a plan and are paid from prepaid credit from the first use, and that
 an account that has not switched to The X Subscription keeps its current billing
 ([extra usage](https://docs.grok.com/x-subscription/extra-usage), read
 2026-12-22). We did not measure billing. If you are not sure, leave `Default`.
+
+Auto is not that default. With `Default`, Grok starts on a model of its own
+choice. Auto is offered only when you switch the model of a running agent. Grok
+lists it with the id `default`, so the `model` line shows `default` after you
+choose it ([issue #1853](https://github.com/sakuraiyuta/kaoiro/issues/1853)).
+Grok's pages on [plans](https://docs.grok.com/x-subscription/pricing) and extra
+usage do not mention Auto (read 2026-12-22), and we did not check what it uses.
 
 ## When you deny a request
 
@@ -316,4 +323,7 @@ Not known from these tests:
 
 In an acceptance run on Linux x64 on 2026-12-22, a signed-in account got replies.
 A refused Write left no file, an allowed one created it, and one agent asked
-another and passed on the answer. This run did not cover billing.
+another and passed on the answer. The sign-in was kept when the trial was changed
+to a later test build. In that build the launch dialog listed Grok's models.
+Switching a running agent to Auto and back to `grok-4.7` worked. We did not test a
+reply from Auto. This run did not cover billing.
