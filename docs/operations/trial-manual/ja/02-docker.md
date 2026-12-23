@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # 2. Docker を用意する
@@ -87,8 +87,18 @@ Windows の中で Linux を動かす WSL という道具と、その中で動く
 2. スタートメニューから Ubuntu を開く。この画面が、Linux のターミナルです。
 3. その画面で、上の「Linux の場合」の 1 と 2 を行う。Linux の種類は Ubuntu です。
 
-Windows で確かめたのは、`trial-v2026.12.18.1` を始める、止める、消すところまでです。
-ログインとエージェントの起動、Docker Desktop を使う方法は、まだ確かめていません。
+3 の代わりに、Docker Desktop
+([公式のページ (英語)](https://docs.docker.com/desktop/setup/install/windows-install/))
+を使うこともできます。両方を入れるのは避けてください。
+
+- Docker Desktop の設定の WSL integration で、Ubuntu を使えるようにします。
+- WSL のネットワークの設定は、はじめのまま変えないでください。`mirrored` という設定に
+  すると、始められても、ダッシュボードが開きませんでした。その設定を使いたい人は、
+  Docker Engine を選んでください。
+- 無料で使える条件は、「Mac の場合」に書いたものと同じです。
+
+Windows で確かめたのは、どちらの方法でも、`trial-v2026.12.18.1` を始める、止める、
+消すところまでです。ログインとエージェントの起動は、まだ確かめていません。
 
 ## 3. Docker が使えるかを確かめる
 
@@ -115,7 +125,8 @@ docker compose up --help | grep -- '--wait '
 - 番号が `28` より小さいか、`--wait` の行が出ないときは、
   上の公式のページの手順で、Docker を新しくしてください。
 - 番号が出ないときは、Docker が起動しているかを確かめてください。
-  Mac なら、Applications フォルダの Docker を開きます。
+  Mac なら、Applications フォルダの Docker を開きます。Windows で Docker Desktop を
+  使うなら、スタートメニューから開き、WSL integration で Ubuntu が入っているかも見ます。
 - Linux で `permission denied` と出るときは、「Linux の場合」の 2 を確かめ、
   一度ログアウトしてから、もう一度試してください。
 

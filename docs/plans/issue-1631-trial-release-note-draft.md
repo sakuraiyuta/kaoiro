@@ -2,7 +2,7 @@
 title: Release note draft for offering five engines in the standalone trial
 description: Text for the trial's release page, and the part for the production release note.
 status: draft
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Release note draft for offering five engines in the standalone trial
@@ -67,7 +67,7 @@ Your sign-ins and conversations are kept. To add engines, then
 | --- | --- |
 | Linux (x64) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing. We could not check an answer with a key of the free tier |
 | Mac (Apple silicon) | We signed in to Claude Code and Codex and had conversations. For the other three, only the download and the start. TODO(2): replace with the results of seat 3 |
-| Windows (WSL 2) | Starting, stopping and removing the version before this one. TODO(3): replace with the results for Docker Desktop and the candidate |
+| Windows (WSL 2) | Starting, stopping and removing the version before this one, both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). TODO(3): replace with the results for the candidate |
 
 **Known limits**
 

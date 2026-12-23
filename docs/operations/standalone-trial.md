@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 related: [deployment]
 ---
 
@@ -139,7 +139,11 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
      published `trial-v2026.12.18.1`, which offers only Claude Code, was
      checked this way, without signing in or launching an agent.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
-     turned on for your distribution. The trial was not checked this way yet.
+     turned on for your distribution. The same version was checked this way, to
+     the same extent. Keep the default network of WSL: with
+     `networkingMode=mirrored` in `.wslconfig`, the trial started without an
+     error, but the dashboard did not open in Windows. To use mirrored
+     networking, choose Docker Engine inside the distribution.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
    trial, and also change an earlier one to it. The last line must be `OK`.
 
@@ -375,7 +379,7 @@ These stay behind:
 | Message | What to do |
 | --- | --- |
 | `Cannot reach Docker.` | Start Docker and run the command again. |
-| `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
+| `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL with Docker Desktop, check that Docker Desktop is running and that its WSL integration is turned on for your distribution. Otherwise, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
 | `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
 | `Server start failed.` | If another program uses port 4000, stop it. Then run the command again. |
 | `Could not prepare the trial. The download may have failed.` | Read any message from Docker above it and check your network, then run the same command again. |
@@ -386,7 +390,7 @@ These stay behind:
 | `Cannot resolve a private path for the shared folder check.` | The trial could not find out where a private folder is, so it refuses the shared folder. If you chose a folder on a Windows drive in WSL, run `sh ./kaoiro-trial setup` and choose one inside WSL, such as `~/kaoiro-workspace`. |
 | `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
 | `The trial could not start in WSL.` | Read the message above it and check the steps in [Windows and WSL](#windows-and-wsl). WSL needs a distribution and must be able to open this folder. |
-| The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. |
+| The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
 

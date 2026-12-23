@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # If something goes wrong
@@ -12,6 +12,7 @@ Look for the message or for what is happening in this table.
 | What you see | What to do |
 | --- | --- |
 | `Cannot reach Docker.` | Start Docker and try again. On Linux, also [check](02-docker.md#on-linux) that you can run `docker` without `sudo` |
+| `Cannot determine the Docker endpoint.` | Start Docker and try again. If you use Docker Desktop on Windows, also check that [WSL integration](02-docker.md#on-windows) is on for Ubuntu |
 | `No such file` | [Go to the trial's folder](09-stop-and-start.md#go-to-the-trials-folder) and try again |
 | `Could not prepare the trial.` | Check any message from Docker above it and your internet connection, then run the same command again |
 | `Server start failed.` | Another program may be using port 4000, a numbered entrance for connections. Stop that program and try again. If you do not know which one it is, restart the computer and then try |
@@ -25,7 +26,7 @@ Look for the message or for what is happening in this table.
 | The agents are missing after a new start | [Bring them back](09-stop-and-start.md#bring-back-your-agents) with **Restore previous state** at the bottom of the screen |
 | `The trial could not start in WSL.` on Windows | Read the message above it and check that [WSL and Docker](02-docker.md#on-windows) are ready |
 | The dashboard loses its connection after a while on Windows | [Keep the window open](09-stop-and-start.md#on-windows) and start the trial again |
-| The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again |
+| The dashboard does not open on Windows | Choose a default browser in the Windows settings and start the trial again. If the browser opens but cannot connect, and you use Docker Desktop, check the [network setting of WSL](02-docker.md#on-windows) |
 | An agent does not answer | Look at "Action needed" at the top. It may be waiting for your [permission](08-first-conversation.md#3-answer-the-requests-for-permission). If the number is 0, see whether the other agent [asks in its text](08-first-conversation.md#if-something-goes-wrong) |
 | Antigravity stays at `sending` for minutes | Google may be busy. You do not have to wait: choose **Interrupt**, and send your message again later |
 | The answer from Antigravity says `Error 503` | This appears when Google is busy. Send your message again later |

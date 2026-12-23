@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # 2. Prepare Docker
@@ -92,9 +92,18 @@ Use WSL, which runs Linux inside Windows, and Docker Engine inside it.
 3. In that window, do steps 1 and 2 of "On Linux" above. Your kind of Linux is
    Ubuntu.
 
-On Windows, we have checked that `trial-v2026.12.18.1` starts, stops and can be
-removed. We have not yet checked signing in, launching agents, or Docker Desktop
-there.
+Instead of step 3, you can use Docker Desktop
+([official page](https://docs.docker.com/desktop/setup/install/windows-install/)).
+Do not install both.
+
+- In the settings of Docker Desktop, turn on WSL integration for Ubuntu.
+- Leave the network setting of WSL as it was at first. With the setting
+  `mirrored`, the trial started, but the dashboard did not open. If you want that
+  setting, choose Docker Engine.
+- The terms for free use are the same as in "On a Mac" above.
+
+On Windows, we have checked in both ways that `trial-v2026.12.18.1` starts, stops
+and can be removed. We have not yet checked signing in or launching agents there.
 
 ## 3. Check that Docker works
 
@@ -121,7 +130,8 @@ You are ready if you see both of these.
 - If the number is lower than `28` or there is no `--wait` line, update Docker
   with the steps on the official page above.
 - If you see no number, check that Docker is running. On a Mac, open Docker in
-  the Applications folder.
+  the Applications folder. If you use Docker Desktop on Windows, open it from the
+  Start menu, and check that WSL integration is on for Ubuntu.
 - If Linux shows `permission denied`, check step 2 of "On Linux". Then log out
   of your computer, log in again and try once more.
 
