@@ -17,8 +17,7 @@ are two texts:
 - [For the production release note](#for-the-production-release-note): copy it
   into the note of the release that the trial is built from.
 
-Fill every `TODO` from the acceptance results first. Delete this file once both
-texts are in place.
+Delete this file once both texts are in place.
 
 ## For the trial's release page
 
@@ -67,7 +66,7 @@ Your sign-ins and conversations are kept. To add engines, then
 | --- | --- |
 | Linux (x64) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing. We could not check an answer with a key of the free tier |
 | Mac (Apple silicon) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing |
-| Windows (WSL 2) | Starting, stopping and removing the version before this one, both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). TODO(3): replace with the results for the candidate |
+| Windows (WSL 2) | Only starting, stopping and removing the version before this one, which has just Claude Code. We did this both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not yet checked signing in or having a conversation on Windows |
 
 **Known limits**
 
@@ -78,6 +77,10 @@ Your sign-ins and conversations are kept. To add engines, then
   inside itself. Those actions are refused
   ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
 - In our tests, Muse could not run shell commands.
+- On Windows with Docker Desktop, the dashboard does not open if the network of
+  WSL is set to `mirrored`, although the start shows no error. Keep the default
+  network, or use Docker Engine inside WSL
+  ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
 
 If something goes wrong, read
 [this page](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/troubleshooting.md).
