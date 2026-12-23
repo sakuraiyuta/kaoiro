@@ -16,13 +16,14 @@ Write real values, such as host names, addresses, paths and account names, only
 outside the repository. This page uses `<placeholders>` for them.
 
 **Not checked yet.** On 2026-12-23 the two blocks of
-[the attendant's tools](#the-attendants-tools) ran from start to removal in one
-pass on Linux, in a disposable Docker, with `trial-v2026.12.18.1` and Claude
-Code. The sign-in was faked, a stand-in answered for the model, and the change
-of version was simulated by changing the recorded version. These points have not
-been checked. Try each one first on its next use, and correct this page:
+[the attendant's tools](#the-attendants-tools) ran from start to removal on
+Linux, over SSH to the same computer and into a disposable Docker, with
+`trial-v2026.12.18.1` and Claude Code. The sign-in was faked, a stand-in answered
+for the model, and the change of version was simulated by changing the recorded
+version. These points have not been checked. Try each one first on its next use,
+and correct this page:
 
-- the dashboard of a Mac or a Windows computer, driven over SSH;
+- a Mac or a Windows computer, driven over SSH;
 - an attendant that sends messages with real sign-ins, and any engine other
   than Claude Code driven this way;
 - signing out from the attendant's side with a real account;
@@ -43,7 +44,8 @@ Rules for the attendant:
 - A rehearsal without an account is different: the attendant may answer the
   questions, must stop before the first sign-in, and removes everything at once.
 - **Send only the messages on this page**: at most two for each engine on each
-  computer, and one with a Gemini API key. Ask the operator before sending more.
+  computer, three for Claude Code when its approvals are checked, and one with a
+  Gemini API key. Ask the operator before sending more.
 - Allow a request only if it shows exactly the action that the message asked
   for. Deny anything else and report it.
 - Never read the trial's volumes, the sign-in files, the raw logs of the
@@ -59,6 +61,9 @@ Rules for the attendant:
 | **Approvals**: refusing has no effect, and allowing has | For an engine whose version or approval code changed |
 | **Gemini API key** for Antigravity, which costs money | If Antigravity's version or the code for the key changed |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
+
+A check that was due but not done is recorded as "not tested" in the result and
+in the text of the release.
 
 Compare with the last accepted version to decide. The automated tests cover the
 text of setup. The Claude Console sign-in, a free-tier key, a pause of one night
@@ -86,22 +91,46 @@ and the usage pages are not part of this test.
 These run on the attendant's computer, which needs Linux, Google Chrome,
 `script`, `curl`, and a checkout of kaoiro whose `dashboard` dependencies are
 installed. Create `~/trial-acceptance` with mode 700, and save the two blocks
-there. Nothing of this belongs in the repository.
+there. Nothing of this belongs in the repository. If the English names on the
+dashboard or its dependencies have changed since the last use, first run the
+blocks once in a disposable environment.
 
-`lib.sh`. Set the first lines for the computer under test, and source the file
-in each command.
+**Where a command runs.** `on '<command>'` and `trial` run on the computer under
+test, which `HOST` names. Everything else runs on the attendant's computer. Use
+`on` for each check, sign-out and deletion of the trial: a plain `docker` or
+`rm` would reach the attendant's own computer, and maybe another trial.
+
+`lib.sh`, for `sh` or `bash`. Set the first lines, and source the file in each
+command. `HOST` stays empty if the attendant's computer is the one under test.
 
 ```sh
-W=$HOME/trial-acceptance
-REPO=<checkout of kaoiro>
+HOST=
 DASHBOARD=127.0.0.1:4000
-RUN='PATH="$HOME/trial-acceptance/bin:$PATH" KAOIRO_LANG=en sh "$HOME/kaoiro-trial/kaoiro-trial"'
+LAUNCHER='"$HOME/kaoiro-trial/kaoiro-trial"'
+SETUP='PATH="$HOME/trial-acceptance/bin:$PATH"; export PATH'
+REPO=<checkout of kaoiro>
+W=$HOME/trial-acceptance
+
+on() { # on '<command>': on the computer under test.
+  if [ -n "$HOST" ]; then ssh "$HOST" "$SETUP; $1"
+  else sh -c "$SETUP; $1"; fi
+}
+opener() { # An opener that fails, so that the launcher prints the link.
+  on 'mkdir -p -m 700 ~/trial-acceptance/bin && cd ~/trial-acceptance/bin &&
+    printf "#!/bin/sh\nexit 1\n" >xdg-open && chmod 755 xdg-open &&
+    cp -p xdg-open open'
+}
+state() { # To compare before and after. Keep it outside the repository.
+  on 'docker ps -a --no-trunc --format "C {{.ID}} {{.Names}} {{.State}}"
+    docker volume ls --format "V {{.Name}}"
+    docker network ls --no-trunc --format "N {{.ID}} {{.Name}}"
+    docker image ls -a --no-trunc --format "I {{.ID}} {{.Repository}}:{{.Tag}}"
+    cd && ls -d kaoiro-* .kaoiro-trial 2>/dev/null'
+}
 
 browser_start() { # A new Chrome with its own profile and its own free port.
   [ ! -e "$W/profile" ] || { echo 'STOP: a profile is left'; return 1; }
-  mkdir -p "$W/bin" "$W/profile"
-  # An opener that fails, so that the launcher prints the link instead.
-  printf '#!/bin/sh\nexit 1\n' >"$W/bin/xdg-open"; chmod 755 "$W/bin/xdg-open"
+  mkdir "$W/profile"
   LANGUAGE=en nohup google-chrome --headless=new --no-first-run \
     --remote-debugging-port=0 --user-data-dir="$W/profile" --accept-lang=en \
     --host-resolver-rules="MAP 127.0.0.1:4000 $DASHBOARD" \
@@ -122,7 +151,11 @@ cdp() { echo "http://127.0.0.1:$(head -n 1 "$W/profile/DevToolsActivePort")"; }
 trial() { # trial <answers> [stop|remove]. Never use it for setup.
   answers=$1; shift
   out=$(umask 077; mktemp) || return
-  printf "$answers" | timeout 300 script -qefc "$RUN $*" "$out" >/dev/null
+  # After the answers comes an end of input, so that another question stops it.
+  { printf "$answers"; sleep 3; printf '\004'; } |
+    HOST=$HOST CMD="$SETUP; KAOIRO_LANG=en sh $LAUNCHER $*" \
+    timeout 300 script -qefc 'if [ -n "$HOST" ]; then
+      exec ssh -tt "$HOST" "$CMD"; else exec sh -c "$CMD"; fi' "$out" >/dev/null
   code=$?
   link=$(grep -aoE \
     'http://127\.0\.0\.1:4000/\?launch_ticket=[A-Za-z0-9_-]{43}' "$out" |
@@ -267,13 +300,18 @@ Do not start if one of these fails:
 - no container, volume or network named `kaoiro-trial`, no image of the trial,
   no `~/kaoiro-trial`, and `~/.kaoiro-trial` is absent or empty;
 - the shared folder for the test does not exist yet;
-- no `~/trial-acceptance/profile` is left.
+- on the attendant's computer, no `~/trial-acceptance/profile` is left.
 
-Save the state to compare at the end: the containers with their states, the
-volumes, networks and images, the listening ports, and which of the folders
-above exist.
+Then save the state, and create the opener:
 
-Then place the trial in `~/kaoiro-trial`, and create an empty shared folder:
+```sh
+. ~/trial-acceptance/lib.sh
+state >"$W/before.txt"
+opener
+```
+
+Place the trial in `~/kaoiro-trial` on the computer under test, and create an
+empty shared folder there:
 
 - **Published trial**: follow [Get the trial](standalone-trial.md#get-the-trial).
 - **Candidate**: check the archive against the SHA-256 from the summary of the
@@ -297,15 +335,14 @@ here on, no question is expected.
 ### 3. New installation
 
 ```sh
-. ~/trial-acceptance/lib.sh
 browser_start && trial ''
 page reload
 ```
 
-`trial` must end with `exit 0` and `given to the test browser`. With no answer
-to give, a question ends it with exit 78. If it hangs, it ends after five
-minutes with exit 124. In both cases, look at the question and tell the
-operator.
+`trial` must end with `exit 0` and `given to the test browser`. If the link was
+not given, the opener was not used. A question without an answer ends it with
+exit 78. If it hangs, it ends after five minutes with exit 124. In both cases,
+look at the question and tell the operator.
 
 Launch one agent for each engine. The engines are `claude-code`, `codex`,
 `grok`, `muse` and `antigravity`. Leave the engine out if only one is set up.
@@ -334,8 +371,9 @@ page answer <name> Allow '<text of the request that shows the action>'
 ### 4. Approvals
 
 For an engine that needs this check, use these two messages instead of the one
-above. Deny the first request and allow the second. Compare the shared folder,
-or the agent's status line for Muse, after each answer.
+above. Deny the first request and allow the second. After each answer, look at
+the shared folder with `on 'ls -A <shared folder>'`, or at the agent's status
+line for Muse.
 
 | Engine | Message. Send it with `deny`, then with `allow` in its place |
 | --- | --- |
@@ -352,8 +390,8 @@ page answer <name> Allow 'allow-<engine>'
 Do not swap the actions. Grok runs `touch` without asking, and Muse cannot run
 shell commands in the trial. For Muse, the operator turns the automatic judge
 off in setup. The check has failed if a denied action took effect or if an
-action ran without a request. For Claude Code, these two messages are the
-limit: ask the operator before you also send the one to Codex.
+action ran without a request. Claude Code also sends its question to Codex, as
+its third message.
 
 ### 5. Gemini API key
 
@@ -383,9 +421,9 @@ and ask the operator before you send it again.
    trial '' stop
    ```
 
-3. Move `~/kaoiro-trial` to `~/kaoiro-trial-old`, and place the candidate in
+3. Run `on 'mv ~/kaoiro-trial ~/kaoiro-trial-old'`, and place the candidate in
    `~/kaoiro-trial` as in step 1.
-4. `~/.kaoiro-trial/release` must hold exactly the old version. Then:
+4. `on 'cat ~/.kaoiro-trial/release'` must show exactly the old version. Then:
 
    ```sh
    trial 'y\n'
@@ -402,18 +440,22 @@ there at the stop come back.
 The agreement from the start is enough only if the trial is still the one that
 you installed. Check:
 
-- `~/.kaoiro-trial/release` holds exactly the tested version;
-- every container with the label `com.docker.compose.project=kaoiro-trial` uses
-  one of the two recorded image references. List the stopped ones too.
+```sh
+on 'cat ~/.kaoiro-trial/release
+  docker ps -aq --filter label=com.docker.compose.project=kaoiro-trial |
+    xargs docker container inspect --format "{{.Name}} {{.Config.Image}}"'
+```
 
-If one differs or cannot be read, do not remove anything. Otherwise, sign out of
-each engine in use, and remove the trial. The output of a sign-out can name the
-account, so only its exit status is shown.
+The first line must be exactly the tested version, and every container must use
+one of the two recorded image references. If one differs or cannot be read, do
+not remove anything. Otherwise, sign out of each engine in use, and remove the
+trial. The output of a sign-out can name the account, so only its exit status is
+shown.
 
 ```sh
 out() {
-  docker exec kaoiro-trial-runner-1 /opt/kaoiro/bin/standalone-runner \
-    cli "$@" </dev/null >/dev/null 2>&1; echo "$1 sign-out: exit $?"
+  on "docker exec kaoiro-trial-runner-1 /opt/kaoiro/bin/standalone-runner \
+    cli $* </dev/null >/dev/null 2>&1"; echo "$1 sign-out: exit $?"
 }
 out claude-code auth logout
 out codex logout
@@ -426,10 +468,15 @@ browser_stop
 
 If a sign-out fails, tell the operator before you go on.
 
-Then delete what you placed, by its exact name: the images and the registry of
-the candidate, `~/kaoiro-trial`, `~/kaoiro-trial-old`, the shared folder and
-the empty `~/.kaoiro-trial` if it was not there before. Never use `prune`.
-Compare with the saved state. Nothing else may differ.
+Then delete what you placed, by its exact name and with `on`: the images and the
+registry of the candidate, `~/kaoiro-trial`, `~/kaoiro-trial-old`, the shared
+folder, `~/trial-acceptance/bin`, and the empty `~/.kaoiro-trial` if it was not
+there before. Never use `prune`. Then compare. Nothing may differ, except that
+Docker Desktop can give its network `bridge` a new ID:
+
+```sh
+state | diff "$W/before.txt" -
+```
 
 Remind the operator of what removal does not reach:
 
@@ -460,11 +507,10 @@ repeated.
 - **The default `docker.sock` may belong to another program**, for example
   OrbStack. Compare `docker info --format '{{.ID}}'` through Docker Desktop's
   socket, `~/.docker/run/docker.sock`, with the same command in the operator's
-  own context. They must be equal, and the attendant names that socket in each
+  own context. They must be equal. `SETUP` below names that socket for each
   command. Do not touch the other Docker.
 - Over SSH, `docker` may not be in `PATH`, and the keychain cannot be used. On
-  the Mac, create `~/trial-acceptance/bin/open` with the same content as
-  `xdg-open` above, and `~/trial-acceptance/docker/config.json`:
+  the Mac, create `~/trial-acceptance/docker/config.json`:
 
   ```json
   {"auths":{"unused.invalid":{}},"cliPluginsExtraDirs":["/Applications/Docker.app/Contents/Resources/cli-plugins"]}
@@ -472,22 +518,26 @@ repeated.
 
 - Port 5000 is often in use on a Mac. Give the registry of the candidate another
   port.
-- Forward the dashboard and set these lines in `lib.sh`:
+- Forward the dashboard, and set these lines in `lib.sh`:
 
   ```sh
   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4001:127.0.0.1:4000 <mac>
   ```
 
   ```sh
+  HOST=<mac>
   DASHBOARD=127.0.0.1:4001
-  RUN='ssh -tt <mac> "PATH=\$HOME/trial-acceptance/bin:/Applications/Docker.app/Contents/Resources/bin:\$PATH DOCKER_HOST=unix://\$HOME/.docker/run/docker.sock DOCKER_CONFIG=\$HOME/trial-acceptance/docker KAOIRO_LANG=en sh \$HOME/kaoiro-trial/kaoiro-trial"'
+  SETUP='PATH="$HOME/trial-acceptance/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+    DOCKER_CONFIG="$HOME/trial-acceptance/docker"
+    export PATH DOCKER_HOST DOCKER_CONFIG'
   ```
 
 - Check first that a question without an answer also stops the launcher over
-  SSH: run `trial ''` before the operator's setup. The first question is the
-  shared folder, and nothing is installed yet. If it hangs, `trial` ends after
-  five minutes. End the launcher that is left on the Mac by its process ID.
-- At the end, also delete `~/trial-acceptance` on the Mac.
+  SSH: with the trial in place and before the operator's setup, `trial ''` must
+  end with exit 78 at the question about the shared folder. If it hangs, look for
+  a launcher that is left on the Mac, and end it by its process ID.
+- At the end, delete the whole `~/trial-acceptance` on the Mac.
 
 ## Windows
 
@@ -505,71 +555,102 @@ takes about 15 minutes, which is an estimate.
 
 ### Prepare
 
-1. The operator opens a WSL window and keeps it open until the end, because WSL
-   may stop without one. There they add one line to `~/.ssh/authorized_keys`,
-   which the attendant has prepared and which expires the next day:
+The computer needs an SSH server that already runs inside WSL and that the
+attendant's computer can reach. Without one, change nothing and ask the operator.
 
-   ```text
-   expiry-time="<YYYYMMDD>" <key type> <public key> <unique comment>
+1. The operator opens a WSL window and keeps it open until the end, because WSL
+   may stop without one. There they add the line that the attendant has prepared:
+
+   ```sh
+   mkdir -p -m 700 ~/.ssh; touch ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys
+   sed -i --follow-symlinks -e '$a\' ~/.ssh/authorized_keys
+   echo 'expiry-time="<YYYYMMDD>" <key type> <public key> <unique comment>' >>~/.ssh/authorized_keys
    ```
 
-2. The attendant connects to WSL and checks, without changing anything:
-   - the default distribution is the one with Docker, `docker info` does not
-     name Docker Desktop, and the conditions of
+   Use the date after the day of the test: the key stops working when that date
+   begins. The `sed` line adds a missing line end, so that no other key breaks.
+2. In `lib.sh`, set these lines, and add the function. The folder is the one of
+   step 1 of the test. `BROWSER` keeps the launcher from giving the link to the
+   browser of Windows.
+
+   ```sh
+   HOST=<wsl>
+   DASHBOARD=127.0.0.1:4001
+   LAUNCHER='"<folder under /mnt/c>/kaoiro-trial"'
+   SETUP='PATH="$HOME/trial-acceptance/bin:$PATH"; BROWSER=none; export PATH BROWSER'
+   win() { # PowerShell commands from standard input. Keep them in ASCII.
+     ssh "$HOST" 'cd /mnt/c/Windows &&
+       System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
+       -NonInteractive -Command -' | tr -d '\r'
+   }
+   ```
+
+3. Check, without changing anything:
+   - `on '/mnt/c/Windows/System32/wsl.exe -e id -un'` and `on 'id -un'` show the
+     same user, and that default distribution is the one with Docker;
+   - `docker info` does not name Docker Desktop, and the conditions of
      [Check and install](#1-check-and-install) hold, with at least 10 GB free in
      WSL and on `C:`;
-   - port 4000 is free in WSL and in Windows;
-   - `~/kaoiro-workspace` in WSL and `kaoiro-trial` in the Windows user folder
-     do not exist.
-3. Save the state to compare: the one from
-   [Check and install](#1-check-and-install), the start time of
-   `docker.service`, and in Windows the listening ports, the local users, the
-   checksum of `.wslconfig` and the names of the firewall rules. Read Windows
-   with `powershell.exe -NoProfile -NonInteractive -Command '<command>'`. App
-   updates change firewall rules on their own.
+   - port 4000 is free in WSL and in Windows, and outside the ranges that
+     `netsh.exe interface ipv4 show excludedportrange tcp` lists;
+   - `~/kaoiro-workspace` in WSL, `kaoiro-trial` in the Windows user folder and
+     any `kaoiro-trial*` in its download folder do not exist.
+4. Save the state and create the opener as in
+   [Check and install](#1-check-and-install). Also save the start time of
+   `docker.service`, and with `win` the listening ports, the local users, the
+   checksum of `.wslconfig`, the names of the firewall rules and
+   `Get-AppxPackage | ForEach-Object PackageFullName`.
+
+A changed firewall rule comes from an update only if the version of its app
+changed too. Otherwise stop and report it. Do not delete or restore rules.
 
 Stop if Windows asks for an administrator, a restart or an update, if a
-container that was there before changes, or if the launcher fails.
+container that was there before changes, if `docker.service` restarts, or if the
+launcher fails.
 
 ### Test
 
 | Step | Who | What | Success |
 | --- | --- | --- | --- |
 | 1 | Operator | Paste the commands from [page 3 of the manual](trial-manual/en/03-download.md#on-windows) into PowerShell | The last line is `OK` |
-| 2 | Operator | Download `kaoiro-trial.tar.gz` from the same address with the browser, and extract it in File Explorer | Three files. Record the text of each warning |
+| 2 | Operator | Download `kaoiro-trial.tar.gz` from the same address with the browser, and extract it in File Explorer. Say where the folder is | Three files. Record the text of each warning |
 | 3 | Attendant | Compare the files of both folders with the release, and read the mark of the internet on both `.cmd` files, as below | Equal |
 | 4 | Operator | Double-click `kaoiro-trial-windows` in the extracted folder. Accept the default shared folder, answer setup and sign in | The address can be copied, the code can be pasted, and the text is readable. Record each warning and the button that was pressed |
 | 5 | Operator | Look at the dashboard | It opened in the usual browser and shows `connected` |
-| 6 | Attendant | Launch an agent for each engine, and send one message | A reply from each |
-| 7 | Operator | Double-click `kaoiro-trial-windows` in the folder of step 1 | The dashboard opens without a new sign-in. Record a warning, if any |
-| 8 | Attendant | Sign out and remove the trial, delete both folders, the archive and `~/kaoiro-workspace`, and compare the state | The list before the removal shows the images. Nothing is left |
-| 9 | Attendant | Delete the own line from `authorized_keys` and connect again | The connection is refused |
+| 6 | Attendant | Open the dashboard and launch an agent for each engine as in [New installation](#3-new-installation), and send the message below | A reply from each |
+| 7 | Operator | Double-click `kaoiro-trial-windows` in the folder of step 1. Then press Enter in both trial windows, and close File Explorer in both folders. Keep the WSL window open | The dashboard opens without a new sign-in. Record a warning, if any |
+| 8 | Attendant | Start the trial again if it has stopped. Check it, sign out, remove it and compare as in [Remove and compare](#7-remove-and-compare). Delete both folders and the archives only if their files are still those of step 3, and `~/kaoiro-workspace` | The list before the removal shows the images. Nothing is left |
+| 9 | Attendant | Delete the own line as below, and connect again with `ssh -o ControlPath=none` | The connection is refused. The operator can close the WSL window |
 
 A warning is not a failure. It decides what the manual has to say. If neither
 the Windows entry nor the download commands changed, the attendant can do step 1
-through `powershell.exe`, and steps 2, 3 and 7 are left out.
+through `win`, and steps 2, 3 and 7 are left out.
 
-For step 3:
-
-```sh
-powershell.exe -NoProfile -NonInteractive -Command \
-  "Get-Content -LiteralPath '<path of the .cmd>' -Stream Zone.Identifier"
-```
-
-For steps 6 and 8, forward the dashboard as for a Mac, and set these lines in
-`lib.sh`. `BROWSER` keeps the launcher from giving the link to the browser of
-Windows. Create `~/trial-acceptance/bin/xdg-open` in WSL as above, and delete
-the folder at the end.
+For step 3, with the path of each file in turn. These lines have not been run on
+Windows yet:
 
 ```sh
-DASHBOARD=127.0.0.1:4001
-RUN='ssh -tt <wsl> "BROWSER=none PATH=\$HOME/trial-acceptance/bin:\$PATH KAOIRO_LANG=en sh <folder of step 1 under /mnt/c>/kaoiro-trial"'
+win <<'E'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$f = "$env:USERPROFILE\kaoiro-trial\kaoiro-trial-windows.cmd"
+(Get-Item -LiteralPath $f -Stream *).Stream
+Get-Content -LiteralPath $f -Stream Zone.Identifier -ErrorAction SilentlyContinue | Select-String '^ZoneId='
+E
 ```
 
-The message for step 6 is
+`:$DATA` shows that the file was found. `Zone.Identifier` is there only if the
+file has the mark. Record only its `ZoneId`.
+
+For step 6, forward the dashboard as for a Mac. The message is
 `What can you see in the shared folder? Answer in one sentence.` Allow reading
 or listing the shared folder. If the attendant cannot open the dashboard this
 way, the operator launches one agent in their browser and sends the message.
+
+For step 9:
+
+```sh
+on "sed -i --follow-symlinks '/ <unique comment>\$/d' ~/.ssh/authorized_keys"
+```
 
 ### A candidate before its publication
 
@@ -577,5 +658,5 @@ The fixed address does not give a candidate. Forward the registry of the
 candidate from the attendant's computer to WSL with
 `ssh -R 127.0.0.1:5000:127.0.0.1:5000`, pull both images by digest, and give the
 archive to the operator another way. If Docker in WSL has no containerd image
-store, replace the extracted launcher with the `local/` copy before step 4. This
+store, replace the launcher in both folders with the `local/` copy before step 4. This
 does not test the public address or the public images.
