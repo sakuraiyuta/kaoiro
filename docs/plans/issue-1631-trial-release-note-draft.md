@@ -27,6 +27,11 @@ kaoiro runs several AI agents at the same time and shows how each one is doing
 as the expression of a character. The trial runs inside one computer, yours. If
 you do not like it, one command removes it.
 
+This trial is an early version, and it will change. We plan to keep improving it
+based on your feedback. Please send it in a
+[new GitHub issue](https://github.com/sakuraiyuta/kaoiro/issues/new). You need a
+GitHub account, and anyone can read the issue.
+
 **What you can do**
 
 - Choose from Claude Code, Codex, Antigravity, Grok and Muse. One is enough to

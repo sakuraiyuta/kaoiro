@@ -30,6 +30,11 @@ it, one command removes it. It is made for one person who wants to try kaoiro
 before using it seriously. For daily work, look at the
 [regular version](versions.md).
 
+The trial is an early version, and it will change. We plan to keep improving it
+based on your feedback. Please write it in a GitHub issue, a public post on the
+project's page ([write a new one](https://github.com/sakuraiyuta/kaoiro/issues/new)).
+You need a GitHub account. Leave out passwords and personal information.
+
 ## The whole map
 
 ![Map of the trial. Your computer holds the terminal, the browser, the shared folder and a Docker box with the trial inside. The AI providers are outside, on the internet.](../../../images/trial-manual/map/en-overview.svg)

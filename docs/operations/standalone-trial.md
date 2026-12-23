@@ -13,6 +13,9 @@ The standalone trial runs kaoiro in Docker with one folder that you share
 with the agents. Setup lists each engine as available or not supported in
 this version.
 
+The trial is an early version that we plan to keep improving based on feedback;
+send yours in a [new GitHub issue](https://github.com/sakuraiyuta/kaoiro/issues/new).
+
 If you are new to computers, start with the
 [trial manual](trial-manual/en/README.md) ([日本語](trial-manual/ja/README.md)).
 It explains each step in plain words.

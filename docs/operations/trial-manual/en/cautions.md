@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Points to note
@@ -57,6 +57,12 @@ Note that there is more than the shared folder.
   or delete files in the shared folder and inside the trial. Use a new, empty
   folder and leave important files out of it.
 - [Engines and sign-in](engines.md) explains how the engines differ.
+
+## The answers of the AI
+
+- With every engine, the answers can be wrong, incomplete or out of date, even
+  when they sound certain. Do not rely on facts in them without checking them
+  yourself.
 
 ## Costs
 
