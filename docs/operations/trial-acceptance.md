@@ -150,20 +150,20 @@ browser_start() { # A new Chrome with its own profile and its own free port.
     sleep 0.5
   done
 }
-browser_stop() { # Keeps the profile while the browser may still run.
+browser_stop() { # After a STOP the profile and the PID stay: look, then decide.
   pid=$(cat "$W/browser.pid") || return
-  # Chrome separates its arguments here by spaces, other programs by NUL.
-  args() { { tr '\0' ' ' <"/proc/$pid/cmdline"; } 2>/dev/null; }
-  if [ -n "$(args)" ]; then
-    args | grep -qF -- " --user-data-dir=$W/profile " ||
-      { echo "STOP: process $pid is another program"; return 1; }
-    kill "$pid" || return
-    n=0; while [ -n "$(args)" ]; do
+  if [ -e "/proc/$pid" ]; then
+    # Chrome separates its arguments here by spaces, other programs by NUL.
+    tr '\0' ' ' <"/proc/$pid/cmdline" |
+      grep -qF -- " --user-data-dir=$W/profile " ||
+      { echo "STOP: process $pid may not be this browser"; return 1; }
+    kill "$pid" || { echo 'STOP: it was not stopped'; return 1; }
+    n=0; while [ -e "/proc/$pid" ]; do
       n=$((n + 1)); [ $n -lt 20 ] || { echo 'STOP: it still runs'; return 1; }
       sleep 0.5
     done
   fi
-  rm -rf "$W/profile" "$W/browser.pid"
+  rm -rf "$W/profile" && rm "$W/browser.pid"
 }
 # Chrome writes the port into its own profile, so this is never another Chrome.
 cdp() { echo "http://127.0.0.1:$(head -n 1 "$W/profile/DevToolsActivePort")"; }
