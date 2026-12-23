@@ -134,7 +134,8 @@ state() { # To compare before and after. Keep it outside the repository.
     docker volume ls --format "V {{.Name}}"
     docker network ls --no-trunc --format "N {{.ID}} {{.Name}}"
     docker image ls -a --no-trunc --format "I {{.ID}} {{.Repository}}:{{.Tag}}"
-    cd; ls -A | grep -E "^[.]?kaoiro-" || :'
+    cd; names=$(ls -A)
+    printf "%s\n" "$names" | grep -E "^[.]?kaoiro-" || :'
 }
 
 browser_start() { # A new Chrome with its own profile and its own free port.
@@ -149,11 +150,18 @@ browser_start() { # A new Chrome with its own profile and its own free port.
     sleep 0.5
   done
 }
-browser_stop() {
+browser_stop() { # Keeps the profile while the browser may still run.
   pid=$(cat "$W/browser.pid") || return
-  # The number may belong to another program by now.
-  if grep -qaF -- "--user-data-dir=$W/profile" "/proc/$pid/cmdline"; then
-    kill "$pid"; sleep 2
+  # Chrome separates its arguments here by spaces, other programs by NUL.
+  args() { { tr '\0' ' ' <"/proc/$pid/cmdline"; } 2>/dev/null; }
+  if [ -n "$(args)" ]; then
+    args | grep -qF -- " --user-data-dir=$W/profile " ||
+      { echo "STOP: process $pid is another program"; return 1; }
+    kill "$pid" || return
+    n=0; while [ -n "$(args)" ]; do
+      n=$((n + 1)); [ $n -lt 20 ] || { echo 'STOP: it still runs'; return 1; }
+      sleep 0.5
+    done
   fi
   rm -rf "$W/profile" "$W/browser.pid"
 }
@@ -207,17 +215,30 @@ const text = async () => {
   return all.slice(all.indexOf('button "Terminate agent"') + 1);
 };
 const stop = why => { console.log("STOP: " + why); process.exit(1); };
+// Fields that only name or explain a request. If there is nothing else, or a
+// wrapper marks its input as not shown, the action itself is not on the page.
+const notes = new RegExp("^(tool_call_id|item_id|approval_id|cwd|kind|reason|" +
+  "description|grant_root|inactivity_limit_ms)$");
+const marks = /^(kaoiro_input|changes_unavailable)/;
+const shows = json => {
+  try {
+    const input = JSON.parse(json), keys = Object.keys(input);
+    return input.kind !== "writeStdin" && !keys.some(k => marks.test(k)) &&
+      keys.some(k => !notes.test(k));
+  } catch { return false; }
+};
 // The whole request as the page holds it, and a name for exactly this one.
 const frame = "xpath=ancestor::div[contains(@class, 'permission-scroll')]";
 const request = async () => {
   const box = button("Allow").locator(frame);
   if (await box.count() !== 1) stop("not one request");
   const body = await box.evaluate(e => e.textContent);
-  const full = await box.locator("pre").count() === 1;
+  const pre = box.locator("pre");
+  const full = await pre.count() === 1 && shows(await pre.textContent());
   const id = createHash("sha256").update(name + "\n" + body).digest("hex")
     .slice(0, 12);
   return { body, full, id, print: body + (full ? "\nrequest " + id
-    : "\nThe input is not shown in full. Deny it.") };
+    : "\nThe action is not shown. Deny it.") };
 };
 // The dashboard can start with the agent that was open before.
 const grid = async () => {
@@ -282,7 +303,8 @@ const steps = {
     await grid();
     page.on("dialog", d => {
       console.log(d.message());
-      return d.message().startsWith("This restores ") ? d.accept() : d.dismiss();
+      return /^This restores \d+ offline agents? in bulk\. Continue\?$/
+        .test(d.message()) ? d.accept() : d.dismiss();
     });
     await button("Restore previous state").click();
     await button("Restore previous state").waitFor({ state: "detached" });
@@ -435,7 +457,9 @@ page answer <name> Allow <request>
 ```
 
 Allow only the one action on `allow-<engine>`, or the status line `allow-muse`.
-A command with anything added is another action.
+A command with anything added is another action. `page` refuses a request only if
+it can see that the action is missing. Whether the input states the whole action
+is for you to read. If it does not, deny it.
 
 Do not swap the actions. Grok runs `touch` without asking, and Muse cannot run
 shell commands in the trial. For Muse, the operator turns the automatic judge
@@ -490,17 +514,19 @@ The agreement from the start is enough only if the trial is still the one that
 you installed. Check:
 
 ```sh
-on 'cat ~/.kaoiro-trial/release
-  docker ps -aq --filter label=com.docker.compose.project=kaoiro-trial |
+on 'cat ~/.kaoiro-trial/release &&
+  ids=$(docker ps -aq --filter label=com.docker.compose.project=kaoiro-trial) &&
+  printf "%s\n" "$ids" |
     xargs docker container inspect --format "{{.Name}} {{.Config.Image}}"'
 ```
 
-The first line must be exactly the tested version, and every container must use
-one of the two recorded image references. If one differs or cannot be read, or
-no container is listed, do not remove anything. Otherwise, sign out of each
-engine in use, and remove the trial. The output of a sign-out can name the
-account, so only its exit status is shown. Leave out the lines of engines that
-are not in use. The first failure ends the block, and nothing after it runs.
+It must end with exit 0. The first line must be exactly the tested version, and
+every container must use one of the two recorded image references. If one
+differs or cannot be read, or no container is listed, do not remove anything.
+Otherwise, sign out of each engine in use, and remove the trial. The output of
+a sign-out can name the account, so only its exit status is shown. Leave out
+the lines of engines that are not in use. The first failure ends the block, and
+nothing after it runs.
 
 ```sh
 out() {
@@ -527,7 +553,8 @@ folder, which did not exist before this test. Remove `~/.kaoiro-trial` with
 may differ, except that Docker Desktop can give its network `bridge` a new ID:
 
 ```sh
-tools_gone && state | diff "$W/before.txt" - && rm "$W/before.txt"
+tools_gone && state >"$W/after.txt" &&
+diff "$W/before.txt" "$W/after.txt" && rm "$W/before.txt" "$W/after.txt"
 ```
 
 Remind the operator of what removal does not reach:
@@ -705,16 +732,16 @@ For step 6, forward the dashboard as for a Mac. The message is
 or listing the shared folder. If the attendant cannot open the dashboard this
 way, the operator launches one agent in their browser and sends the message.
 
-For step 9. It removes the line only if exactly this line is there once, and it
-keeps every other line:
+For step 9. It removes the line only if exactly this line is there once. `sed`
+writes a new file and then puts it in place, so a failure keeps the old one:
 
 ```sh
 on 'f=~/.ssh/authorized_keys; IFS= read -r line && [ -n "$line" ] &&
-  [ "$(grep -cxF -- "$line" "$f")" = 1 ] && t=$(mktemp) &&
-  { grep -vxF -- "$line" "$f" >"$t" || [ $? = 1 ]; } &&
-  [ "$(($(wc -l <"$t") + 1))" = "$(wc -l <"$f")" ] &&
-  cat "$t" >"$f" && cmp "$t" "$f" && rm "$t" && echo REMOVED' \
-  <"$W/key-line"
+  [ "$(grep -cxF -- "$line" "$f")" = 1 ] && all=$(wc -l <"$f") &&
+  at=$(grep -nxF -- "$line" "$f") &&
+  sed -i --follow-symlinks "${at%%:*}d" "$f" &&
+  [ "$(grep -cxF -- "$line" "$f")" = 0 ] &&
+  [ "$(wc -l <"$f")" = "$((all - 1))" ] && echo REMOVED' <"$W/key-line"
 ```
 
 Without `REMOVED`, stop and tell the operator.
