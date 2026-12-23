@@ -12,7 +12,7 @@ last_updated: 2026-12-23
 | 画面の表示や症状 | すること |
 | --- | --- |
 | `Docker に接続できません。` | Docker を起動して、もう一度試す。Linux では、`sudo` なしで `docker` を使えるかも [確かめる](02-docker.md#linux-の場合) |
-| `Docker の接続先を判定できません。` | Docker を起動して、もう一度試す。Windows で Docker Desktop を使うなら、[WSL integration](02-docker.md#windows-の場合) で Ubuntu が入っているかも確かめる |
+| `Docker の接続先を判定できません。` | Docker を起動して、もう一度試す。Windows で Docker Desktop を使うなら、[WSL integration](02-docker.md#windows-の場合) で Ubuntu の連携が有効になっているかも確かめる |
 | `No such file` や「そのようなファイルやディレクトリはありません」 | お試し版の [フォルダへ移って](09-stop-and-start.md#お試し版のフォルダへ移る) から、もう一度試す |
 | `お試し版を用意できませんでした。` | 上に Docker の文が出ていれば確かめ、インターネットの接続も確かめて、同じコマンドをもう一度動かす |
 | `server の起動に失敗しました。` | 4000 番のポート (通信の入り口) を、ほかのプログラムが使っているかもしれません。それを止めて、もう一度試す。分からなければ、コンピューターを再起動してから試す |

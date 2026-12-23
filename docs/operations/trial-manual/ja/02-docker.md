@@ -126,7 +126,8 @@ docker compose up --help | grep -- '--wait '
   上の公式のページの手順で、Docker を新しくしてください。
 - 番号が出ないときは、Docker が起動しているかを確かめてください。
   Mac なら、Applications フォルダの Docker を開きます。Windows で Docker Desktop を
-  使うなら、スタートメニューから開き、WSL integration で Ubuntu が入っているかも見ます。
+  使うなら、スタートメニューから開き、設定の WSL integration で、Ubuntu の連携が
+  有効になっているかも見ます。
 - Linux で `permission denied` と出るときは、「Linux の場合」の 2 を確かめ、
   一度ログアウトしてから、もう一度試してください。
 
