@@ -2,7 +2,7 @@
 title: Antigravity in the standalone trial
 description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 related: [standalone-trial, antigravity-tools-permissions]
 ---
 
@@ -281,12 +281,17 @@ Not known from these tests:
   such as those of subagents;
 - Grok, Muse and Antigravity selected together; carrying out a restore, a
   switch or a reset;
-- WSL 2, and signing in or a conversation on macOS with arm64. There we checked
-  only the download, the printed version and the first answer to kaoiro
-  ([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7912445583)).
+- WSL 2.
 
 In an acceptance run on Linux x64 on 2026-12-22, a signed-in account (Google AI
 Pro) and an API key with billing each got replies. With each of them a refused
 `touch` left no file and an allowed one created it. With the account, one agent
 asked another and passed on the answer. The sign-in was kept when the trial was
 changed to a later test build. This run did not cover billing.
+
+On 2026-12-23 the candidate for version 2026.12.22.1 ran with Docker Desktop on
+macOS with arm64. A signed-in account got a reply. After setup was repeated, an
+API key with billing got one too, with Gemini 3.8 Flash (Low). The sign-in asked
+only for consent to connect the app. No list of plans appeared, and we did not
+confirm the account's plan on a screen
+([record](https://github.com/sakuraiyuta/kaoiro/issues/1637#issuecomment-7983664234)).

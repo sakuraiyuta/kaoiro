@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # エンジンと認証
@@ -125,7 +125,6 @@ last_updated: 2026-12-22
 Antigravity、Grok、Muse については、次のことをまだ確かめていません。
 
 - Windows (WSL) で動くか。
-- Apple シリコンの Mac での、ログインと会話。ダウンロードと起動までは確かめました。
 - Antigravity の、Google AI Pro 以外のプランと、ログインの途中でプランを選ぶ画面。
 - Antigravity の、無料枠の API キーでの返事。試しましたが、受け取れませんでした
   ([詳しい記録 (英語)](../../trial-engines/antigravity.md#sign-in-or-api-key))。

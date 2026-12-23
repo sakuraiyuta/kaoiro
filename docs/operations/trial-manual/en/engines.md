@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Engines and sign-in
@@ -124,8 +124,6 @@ For more detail, read the [Muse page](../../trial-engines/muse.md).
 For Antigravity, Grok and Muse, we have not checked these yet.
 
 - Whether they work on Windows (WSL).
-- Signing in and talking to an agent on a Mac with Apple silicon. We have checked
-  the download and the start there.
 - Antigravity with plans other than Google AI Pro, and the screen that asks for a
   plan while you sign in.
 - An answer from Antigravity with an API key of the free tier. We tried, but got none

@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 related: [standalone-trial, muse-acp]
 ---
 
@@ -257,9 +257,7 @@ Not known from these tests:
 - through kaoiro, the operations of the direct test that we did not repeat;
 - Grok, Muse and Antigravity selected together; carrying out a restore, a
   switch or a reset;
-- WSL 2, and signing in or a conversation on macOS with arm64. There we checked
-  only the download, the printed version and the first answer to kaoiro
-  ([record](https://github.com/sakuraiyuta/kaoiro/issues/1752#issuecomment-7912445583)).
+- WSL 2.
 
 In an acceptance run on Linux x64 on 2026-12-22, a signed-in account got replies.
 With the judge off, refusing and allowing a call of kaoiro's `set_status_line`
@@ -267,3 +265,8 @@ worked. One agent asked another and passed on the answer. During that exchange
 each of the two asked for permission many times, about seven or eight as the
 operator remembers it. The sign-in was kept when the trial was changed to a later
 test build. This run did not cover billing.
+
+On 2026-12-23 the candidate for version 2026.12.22.1 ran with Docker Desktop on
+macOS with arm64. A signed-in account got a reply. We recorded only the sign-in
+and the reply there
+([record](https://github.com/sakuraiyuta/kaoiro/issues/1637#issuecomment-7983664234)).
