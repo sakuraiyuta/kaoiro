@@ -90,9 +90,10 @@ Docker Engine を使います。
 
 1 で新しく入れた人は、はじめから WSL 2 です。前から WSL を使っている人は、2 に進む前に、
 PowerShell で `wsl -l -v` を動かしてください。Ubuntu の行の最後の数字 (VERSION) が
-`2` なら、そのまま進めます。`1` なら、
-[公式の説明](https://learn.microsoft.com/ja-jp/windows/wsl/install) を読んでから、
-`wsl --set-version Ubuntu 2` で替えます。`Ubuntu` の所は、一覧に出た名前にします。
+`2` なら、そのまま進めます。`1` なら、`wsl --set-version Ubuntu 2` で替えます。
+`Ubuntu` の所は、一覧に出た名前にします。時間がかかることや、失敗することがあるので、
+Ubuntu の中の大事なファイルを、先にバックアップしてください
+([公式の説明](https://learn.microsoft.com/ja-jp/windows/wsl/basic-commands#set-wsl-version-to-1-or-2))。
 
 3 の代わりに、Docker Desktop
 ([公式のページ (英語)](https://docs.docker.com/desktop/setup/install/windows-install/))

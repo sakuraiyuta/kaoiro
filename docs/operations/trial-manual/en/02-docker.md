@@ -95,9 +95,10 @@ inside it.
 
 If you have just installed WSL in step 1, you have WSL 2. If you already used WSL
 before, run `wsl -l -v` in PowerShell before step 2. If the last number in the line
-of Ubuntu (VERSION) is `2`, go on. If it is `1`, read the
-[official page](https://learn.microsoft.com/en-us/windows/wsl/install) first, then
-change it with `wsl --set-version Ubuntu 2`. For `Ubuntu`, use the name in the list.
+of Ubuntu (VERSION) is `2`, go on. If it is `1`, change it with
+`wsl --set-version Ubuntu 2`. For `Ubuntu`, use the name in the list. This can take
+a long time or fail, so first back up the important files inside Ubuntu
+([official page](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#set-wsl-version-to-1-or-2)).
 
 Instead of step 3, you can use Docker Desktop
 ([official page](https://docs.docker.com/desktop/setup/install/windows-install/)).
