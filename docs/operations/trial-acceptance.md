@@ -46,8 +46,9 @@ Rules for the attendant:
 - **Send only the messages on this page**: at most two for each engine on each
   computer, three for Claude Code when its approvals are checked, and one with a
   Gemini API key. Ask the operator before sending more.
-- Allow a request only if it shows exactly the action that the message asked
-  for. Deny anything else and report it.
+- Allow a request only after reading all of it, and only if it is exactly the
+  action that the message asked for, with nothing added. Deny anything else,
+  also a request whose input is not shown in full, and report it.
 - Never read the trial's volumes, the sign-in files, the raw logs of the
   containers or the operator's screen. Watch only the states of the containers.
 - If a check fails, stop and report. Do not work around it.
@@ -107,30 +108,37 @@ command. `HOST` stays empty if the attendant's computer is the one under test.
 HOST=
 DASHBOARD=127.0.0.1:4000
 LAUNCHER='"$HOME/kaoiro-trial/kaoiro-trial"'
-SETUP='PATH="$HOME/trial-acceptance/bin:$PATH"; export PATH'
+SETUP='PATH="$HOME/trial-test-tools:$PATH"; export PATH'
 REPO=<checkout of kaoiro>
 W=$HOME/trial-acceptance
 
-on() { # on '<command>': on the computer under test.
-  if [ -n "$HOST" ]; then ssh "$HOST" "$SETUP; $1"
+on() { # on '<command>': on the computer under test, with its exit status.
+  # "command" skips a shell function named ssh, which could hide a failure.
+  if [ -n "$HOST" ]; then command ssh "$HOST" "$SETUP; $1"
   else sh -c "$SETUP; $1"; fi
 }
-opener() { # An opener that fails, so that the launcher prints the link.
-  on 'mkdir -p -m 700 ~/trial-acceptance/bin && cd ~/trial-acceptance/bin &&
+tools() { # A new folder there, with openers that fail: the launcher then
+  # prints the link. An existing folder is never used or changed.
+  on 'mkdir -m 700 ~/trial-test-tools && cd ~/trial-test-tools &&
     printf "#!/bin/sh\nexit 1\n" >xdg-open && chmod 755 xdg-open &&
-    cp -p xdg-open open'
+    cp -p xdg-open open' && printf '%s\n' "$HOST" >"$W/tools-made"
+}
+tools_gone() { # Only the folder that tools made, on the same computer.
+  [ -e "$W/tools-made" ] && [ "$(cat "$W/tools-made")" = "$HOST" ] ||
+    { echo 'STOP: not made by this test'; return 1; }
+  on 'rm -rf ~/trial-test-tools' && rm "$W/tools-made"
 }
 state() { # To compare before and after. Keep it outside the repository.
-  on 'docker ps -a --no-trunc --format "C {{.ID}} {{.Names}} {{.State}}"
+  on 'set -e
+    docker ps -a --no-trunc --format "C {{.ID}} {{.Names}} {{.State}}"
     docker volume ls --format "V {{.Name}}"
     docker network ls --no-trunc --format "N {{.ID}} {{.Name}}"
     docker image ls -a --no-trunc --format "I {{.ID}} {{.Repository}}:{{.Tag}}"
-    cd && ls -d kaoiro-* .kaoiro-trial 2>/dev/null'
+    cd; ls -A | grep -E "^[.]?kaoiro-" || :'
 }
 
 browser_start() { # A new Chrome with its own profile and its own free port.
-  [ ! -e "$W/profile" ] || { echo 'STOP: a profile is left'; return 1; }
-  mkdir "$W/profile"
+  mkdir "$W/profile" || { echo 'STOP: a profile is left'; return 1; }
   LANGUAGE=en nohup google-chrome --headless=new --no-first-run \
     --remote-debugging-port=0 --user-data-dir="$W/profile" --accept-lang=en \
     --host-resolver-rules="MAP 127.0.0.1:4000 $DASHBOARD" \
@@ -142,38 +150,47 @@ browser_start() { # A new Chrome with its own profile and its own free port.
   done
 }
 browser_stop() {
-  kill "$(cat "$W/browser.pid")"; sleep 2
+  pid=$(cat "$W/browser.pid") || return
+  # The number may belong to another program by now.
+  if grep -qaF -- "--user-data-dir=$W/profile" "/proc/$pid/cmdline"; then
+    kill "$pid"; sleep 2
+  fi
   rm -rf "$W/profile" "$W/browser.pid"
 }
 # Chrome writes the port into its own profile, so this is never another Chrome.
 cdp() { echo "http://127.0.0.1:$(head -n 1 "$W/profile/DevToolsActivePort")"; }
 
 trial() { # trial <answers> [stop|remove]. Never use it for setup.
+  # Returns the launcher's exit status, or 90 if only the link failed.
   answers=$1; shift
   out=$(umask 077; mktemp) || return
   # After the answers comes an end of input, so that another question stops it.
-  { printf "$answers"; sleep 3; printf '\004'; } |
+  { printf '%b' "$answers"; sleep 3; printf '\004'; } |
     HOST=$HOST CMD="$SETUP; KAOIRO_LANG=en sh $LAUNCHER $*" \
     timeout 300 script -qefc 'if [ -n "$HOST" ]; then
       exec ssh -tt "$HOST" "$CMD"; else exec sh -c "$CMD"; fi' "$out" >/dev/null
-  code=$?
+  code=$?; given=
   link=$(grep -aoE \
     'http://127\.0\.0\.1:4000/\?launch_ticket=[A-Za-z0-9_-]{43}' "$out" |
     tail -n 1)
-  # Through standard input, so that no list of processes shows the link.
+  # Through standard input, so that the arguments of curl do not show the link.
   [ -z "$link" ] || printf 'url = "%s/json/new?%s"\n' "$(cdp)" "$link" |
-    curl -gsX PUT -o /dev/null -K -
+    curl -gfsX PUT -o /dev/null -K - && given=${link:+yes}; unset link
   sed -E 's/(launch_ticket=)[A-Za-z0-9_-]+/\1<hidden>/g' "$out"
   rm -f "$out"
-  echo "exit $code, link ${link:+given to the test browser}"; unset link
+  echo "launcher exit $code, link given to the test browser: ${given:-no}"
+  [ "$code" = 0 ] || return "$code"
+  [ $# -gt 0 ] || [ -n "$given" ] || return 90
 }
 page() { node "$W/page.mjs" "$(cdp)" "$REPO" "$@"; }
 ```
 
 `page.mjs`. It finds everything by the English names on the screen. If a name
-has changed, `page show` prints what is there.
+has changed, `page show` prints what is there. It ends with exit 0 when it is
+done, 3 when a request waits, and 1 when something is wrong.
 
 ```js
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 const [cdp, repo, step, name, a, b] = process.argv.slice(2);
 const { chromium } =
@@ -189,10 +206,18 @@ const text = async () => {
   const all = await page.locator("main").ariaSnapshot();
   return all.slice(all.indexOf('button "Terminate agent"') + 1);
 };
+const stop = why => { console.log("STOP: " + why); process.exit(1); };
+// The whole request as the page holds it, and a name for exactly this one.
+const frame = "xpath=ancestor::div[contains(@class, 'permission-scroll')]";
 const request = async () => {
-  const all = await text();
-  return all.slice(all.lastIndexOf("Asking for permission"),
-    all.lastIndexOf('button "Allow"'));
+  const box = button("Allow").locator(frame);
+  if (await box.count() !== 1) stop("not one request");
+  const body = await box.evaluate(e => e.textContent);
+  const full = await box.locator("pre").count() === 1;
+  const id = createHash("sha256").update(name + "\n" + body).digest("hex")
+    .slice(0, 12);
+  return { body, full, id, print: body + (full ? "\nrequest " + id
+    : "\nThe input is not shown in full. Deny it.") };
 };
 // The dashboard can start with the agent that was open before.
 const grid = async () => {
@@ -214,13 +239,18 @@ const settle = async (sent = "") => {
     await page.waitForTimeout(250);
   }
   for (let n = 0, quiet = 0; n < 300 && quiet < 3; n++) {
-    if (await asks()) return console.log("ASKS\n" + await request());
+    if (await asks()) {
+      console.log("ASKS\n" + (await request()).print);
+      process.exit(3);
+    }
     quiet = await busy() ? 0 : quiet + 1;
     await page.waitForTimeout(600);
   }
-  if (await busy()) console.log("STILL WORKING");
   const all = await text();
-  console.log(all.slice(sent ? all.lastIndexOf(sent) : -1200));
+  const from = sent ? all.lastIndexOf(sent) : Math.max(0, all.length - 1200);
+  console.log(all.slice(Math.max(0, from)));
+  if (await busy()) stop("still working");
+  if (from < 0) stop("the message is not on the page");
 };
 const steps = {
   async show() {
@@ -234,6 +264,7 @@ const steps = {
   },
   async launch() { // <name> [engine] [model]
     await grid();
+    if (await button("Open details of " + name).count()) stop("name in use");
     await button("+ Launch").click();
     const form = page.getByRole("dialog", { name: "Launch an agent" });
     const pick = (n, value) =>
@@ -249,7 +280,10 @@ const steps = {
   },
   async restore() {
     await grid();
-    page.on("dialog", d => { console.log(d.message()); d.accept(); });
+    page.on("dialog", d => {
+      console.log(d.message());
+      return d.message().startsWith("This restores ") ? d.accept() : d.dismiss();
+    });
     await button("Restore previous state").click();
     await button("Restore previous state").waitFor({ state: "detached" });
     console.log("restored");
@@ -260,19 +294,23 @@ const steps = {
     await button("Send").click();
     await settle(a.split('"')[0].slice(0, 30));
   },
-  async answer() { // <name> <Allow|Deny> <text that the request must hold>
+  async answer() { // <name> Deny, or <name> Allow <the request that you read>
     await open();
-    const asked = await request();
-    if (a === "Allow" && (!b || !asked.includes(b))) {
-      console.log("STOP: another request\n" + asked); process.exit(1);
+    const now = await request();
+    if (a === "Allow" && (!now.full || now.id !== b)) {
+      stop("not the request that you read\n" + now.print);
     }
-    await button(a).click();
+    // Compare and press in one step, so that no other request slips in.
+    const pressed = await button(a).evaluate((e, body) => {
+      if (e.closest(".permission-scroll").textContent !== body) return false;
+      e.click();
+      return true;
+    }, now.body);
+    if (!pressed) stop("the request changed");
     await settle();
   },
 };
-await steps[step]().catch(error => {
-  console.log("STOP: " + error.message); process.exit(1);
-});
+await steps[step]().catch(error => stop(error.message));
 process.exit(0);
 ```
 
@@ -282,7 +320,9 @@ What stays at risk:
   rules above keep the attendant away from the sign-ins. The operator uses a
   terminal window of their own, not one that the attendant started and not one
   inside `tmux`, `screen` or `script`. The setup container keeps no Docker log.
-- The link works once, for 60 seconds. For a moment it is in a private file.
+- The link works once, for 60 seconds. For a moment it is in a private file. The
+  launcher passes it to the opener as an argument, as it does for every user, so
+  the list of processes of the computer under test can show it for a moment.
 - The test browser stays signed in to the dashboard until `browser_stop`
   deletes its profile.
 
@@ -298,16 +338,18 @@ Do not start if one of these fails:
 - port 4000 is free, and there is at least 8 GB of free space;
 - Docker Engine is 28 or later, and `docker compose up --help` lists `--wait`;
 - no container, volume or network named `kaoiro-trial`, no image of the trial,
-  no `~/kaoiro-trial`, and `~/.kaoiro-trial` is absent or empty;
+  no `~/kaoiro-trial` or `~/kaoiro-trial-old`, and `~/.kaoiro-trial` is absent
+  or empty;
 - the shared folder for the test does not exist yet;
-- on the attendant's computer, no `~/trial-acceptance/profile` is left.
+- on the attendant's computer, nothing of an earlier test is left in
+  `~/trial-acceptance`, except for the two blocks.
 
-Then save the state, and create the opener:
+Then save the state, and create the tools there. If one of the commands fails,
+stop. A folder `~/trial-test-tools` that exists already is not yours.
 
 ```sh
 . ~/trial-acceptance/lib.sh
-state >"$W/before.txt"
-opener
+[ ! -e "$W/before.txt" ] && state >"$W/before.txt" && tools
 ```
 
 Place the trial in `~/kaoiro-trial` on the computer under test, and create an
@@ -335,20 +377,20 @@ here on, no question is expected.
 ### 3. New installation
 
 ```sh
-browser_start && trial ''
-page reload
+browser_start && trial '' && page reload
 ```
 
-`trial` must end with `exit 0` and `given to the test browser`. If the link was
-not given, the opener was not used. A question without an answer ends it with
-exit 78. If it hangs, it ends after five minutes with exit 124. In both cases,
-look at the question and tell the operator.
+`trial` prints the launcher's exit status, which must be 0, and whether the link
+was given. If only the link failed, it returns 90: the tools were not used, or
+the browser is gone. A question without an answer ends the launcher with exit 78.
+If it hangs, it ends after five minutes with exit 124. In both cases, look at the
+question and tell the operator.
 
 Launch one agent for each engine. The engines are `claude-code`, `codex`,
 `grok`, `muse` and `antigravity`. Leave the engine out if only one is set up.
 
 ```sh
-page launch <name> <engine>
+page launch <name> <engine> &&
 page send <name> 'Reply with the single word "ready". Do nothing else.'
 ```
 
@@ -359,14 +401,19 @@ instead:
 page send <claude-name> 'Ask <codex-name> what it can see in the folder, then tell me.'
 ```
 
-If `page` prints `ASKS`, the message has caused a request. For this message,
-allow the use of kaoiro's own tools (`mcp__kaoiro__…`) and reading or listing
-the shared folder. Open the other agent with `page show <name>` to see whether
-it asks too.
+If `page` prints `ASKS`, the message has caused a request. Read all of it. For
+this message, allow only one of kaoiro's own tools (`mcp__kaoiro__…`) that
+reaches the other agent, and reading or listing the shared folder. Answer with
+the name that `page` printed for this request. If another request is on the
+screen by then, it is shown instead of being allowed.
 
 ```sh
-page answer <name> Allow '<text of the request that shows the action>'
+page answer <name> Allow <request>
 ```
+
+Open the other agent with `page show <name>` to see whether it asks too. Its
+request has no name there; `page answer <name> Allow none` prints the request
+with its name and allows nothing.
 
 ### 4. Approvals
 
@@ -384,8 +431,11 @@ line for Muse.
 
 ```sh
 page answer <name> Deny
-page answer <name> Allow 'allow-<engine>'
+page answer <name> Allow <request>
 ```
+
+Allow only the one action on `allow-<engine>`, or the status line `allow-muse`.
+A command with anything added is another action.
 
 Do not swap the actions. Grok runs `touch` without asking, and Muse cannot run
 shell commands in the trial. For Muse, the operator turns the automatic judge
@@ -400,8 +450,8 @@ tested, the operator runs `sh ~/kaoiro-trial/kaoiro-trial setup`, chooses the
 key and types it. Then send one message, with the cheapest model:
 
 ```sh
-trial ''
-page launch <name> antigravity 'Gemini 3.8 Flash (Low)'
+trial '' &&
+page launch <name> antigravity 'Gemini 3.8 Flash (Low)' &&
 page send <name> 'Reply with the single word "ready". Do nothing else.'
 ```
 
@@ -415,19 +465,18 @@ and ask the operator before you send it again.
 2. Give an agent something to remember, then stop:
 
    ```sh
-   browser_start && trial ''
-   page launch One
-   page send One 'Remember the word "lighthouse". Reply with one short sentence.'
+   browser_start && trial '' &&
+   page launch One &&
+   page send One 'Remember the word "lighthouse". Reply with one short sentence.' &&
    trial '' stop
    ```
 
-3. Run `on 'mv ~/kaoiro-trial ~/kaoiro-trial-old'`, and place the candidate in
-   `~/kaoiro-trial` as in step 1.
+3. Run `on '[ ! -e ~/kaoiro-trial-old ] && mv ~/kaoiro-trial ~/kaoiro-trial-old'`,
+   and place the candidate in `~/kaoiro-trial` as in step 1.
 4. `on 'cat ~/.kaoiro-trial/release'` must show exactly the old version. Then:
 
    ```sh
-   trial 'y\n'
-   page restore
+   trial 'y\n' && page restore &&
    page send One 'Which word did I ask you to remember? Answer with that word only.'
    ```
 
@@ -447,35 +496,38 @@ on 'cat ~/.kaoiro-trial/release
 ```
 
 The first line must be exactly the tested version, and every container must use
-one of the two recorded image references. If one differs or cannot be read, do
-not remove anything. Otherwise, sign out of each engine in use, and remove the
-trial. The output of a sign-out can name the account, so only its exit status is
-shown.
+one of the two recorded image references. If one differs or cannot be read, or
+no container is listed, do not remove anything. Otherwise, sign out of each
+engine in use, and remove the trial. The output of a sign-out can name the
+account, so only its exit status is shown. Leave out the lines of engines that
+are not in use. The first failure ends the block, and nothing after it runs.
 
 ```sh
 out() {
   on "docker exec kaoiro-trial-runner-1 /opt/kaoiro/bin/standalone-runner \
-    cli $* </dev/null >/dev/null 2>&1"; echo "$1 sign-out: exit $?"
+    cli $* </dev/null >/dev/null 2>&1"; code=$?
+  echo "$1 sign-out: exit $code"; return "$code"
 }
-out claude-code auth logout
-out codex logout
-out grok logout
-out muse logout
-out antigravity logout
-trial 'remove\n' remove
+out claude-code auth logout &&
+out codex logout &&
+out grok logout &&
+out muse logout &&
+out antigravity logout &&
+trial 'remove\n' remove &&
 browser_stop
 ```
 
-If a sign-out fails, tell the operator before you go on.
+If a sign-out fails, tell the operator. Remove the trial only after they agree
+again.
 
 Then delete what you placed, by its exact name and with `on`: the images and the
-registry of the candidate, `~/kaoiro-trial`, `~/kaoiro-trial-old`, the shared
-folder, `~/trial-acceptance/bin`, and the empty `~/.kaoiro-trial` if it was not
-there before. Never use `prune`. Then compare. Nothing may differ, except that
-Docker Desktop can give its network `bridge` a new ID:
+registry of the candidate, `~/kaoiro-trial`, `~/kaoiro-trial-old` and the shared
+folder, which did not exist before this test. Remove `~/.kaoiro-trial` with
+`rmdir`, if it was not there before. Never use `prune`. Then compare. Nothing
+may differ, except that Docker Desktop can give its network `bridge` a new ID:
 
 ```sh
-state | diff "$W/before.txt" -
+tools_gone && state | diff "$W/before.txt" - && rm "$W/before.txt"
 ```
 
 Remind the operator of what removal does not reach:
@@ -509,16 +561,19 @@ repeated.
   socket, `~/.docker/run/docker.sock`, with the same command in the operator's
   own context. They must be equal. `SETUP` below names that socket for each
   command. Do not touch the other Docker.
-- Over SSH, `docker` may not be in `PATH`, and the keychain cannot be used. On
-  the Mac, create `~/trial-acceptance/docker/config.json`:
+- Over SSH, `docker` may not be in `PATH`, and the keychain cannot be used. After
+  `tools`, give Docker settings of its own, which `tools_gone` deletes too:
 
-  ```json
+  ```sh
+  on 'mkdir ~/trial-test-tools/docker && cat >~/trial-test-tools/docker/config.json' <<'E'
   {"auths":{"unused.invalid":{}},"cliPluginsExtraDirs":["/Applications/Docker.app/Contents/Resources/cli-plugins"]}
+  E
   ```
 
 - Port 5000 is often in use on a Mac. Give the registry of the candidate another
   port.
-- Forward the dashboard, and set these lines in `lib.sh`:
+- Forward the dashboard, and set these lines in `lib.sh`. If the forwarding
+  ends, stop: the port could belong to another program.
 
   ```sh
   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:4001:127.0.0.1:4000 <mac>
@@ -527,9 +582,9 @@ repeated.
   ```sh
   HOST=<mac>
   DASHBOARD=127.0.0.1:4001
-  SETUP='PATH="$HOME/trial-acceptance/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+  SETUP='PATH="$HOME/trial-test-tools:/Applications/Docker.app/Contents/Resources/bin:$PATH"
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
-    DOCKER_CONFIG="$HOME/trial-acceptance/docker"
+    DOCKER_CONFIG="$HOME/trial-test-tools/docker"
     export PATH DOCKER_HOST DOCKER_CONFIG'
   ```
 
@@ -537,7 +592,6 @@ repeated.
   SSH: with the trial in place and before the operator's setup, `trial ''` must
   end with exit 78 at the question about the shared folder. If it hangs, look for
   a launcher that is left on the Mac, and end it by its process ID.
-- At the end, delete the whole `~/trial-acceptance` on the Mac.
 
 ## Windows
 
@@ -562,13 +616,15 @@ attendant's computer can reach. Without one, change nothing and ask the operator
    may stop without one. There they add the line that the attendant has prepared:
 
    ```sh
-   mkdir -p -m 700 ~/.ssh; touch ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys
-   sed -i --follow-symlinks -e '$a\' ~/.ssh/authorized_keys
-   echo 'expiry-time="<YYYYMMDD>" <key type> <public key> <unique comment>' >>~/.ssh/authorized_keys
+   (umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys) &&
+     sed -i --follow-symlinks -e '$a\' ~/.ssh/authorized_keys &&
+     echo '<line>' >>~/.ssh/authorized_keys
    ```
 
-   Use the date after the day of the test: the key stops working when that date
-   begins. The `sed` line adds a missing line end, so that no other key breaks.
+   The line is `expiry-time="<YYYYMMDD>" <key type> <public key> <comment>`, with
+   the date after the day of the test: the key stops working when that date
+   begins. The attendant keeps exactly this line in `~/trial-acceptance/key-line`.
+   `sed` only adds a missing line end, so that no other key breaks.
 2. In `lib.sh`, set these lines, and add the function. The folder is the one of
    step 1 of the test. `BROWSER` keeps the launcher from giving the link to the
    browser of Windows.
@@ -577,14 +633,17 @@ attendant's computer can reach. Without one, change nothing and ask the operator
    HOST=<wsl>
    DASHBOARD=127.0.0.1:4001
    LAUNCHER='"<folder under /mnt/c>/kaoiro-trial"'
-   SETUP='PATH="$HOME/trial-acceptance/bin:$PATH"; BROWSER=none; export PATH BROWSER'
+   SETUP='PATH="$HOME/trial-test-tools:$PATH"; BROWSER=none; export PATH BROWSER'
    win() { # PowerShell commands from standard input. Keep them in ASCII.
-     ssh "$HOST" 'cd /mnt/c/Windows &&
+     answer=$(command ssh "$HOST" 'cd /mnt/c/Windows &&
        System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
-       -NonInteractive -Command -' | tr -d '\r'
+       -NonInteractive -Command -'); code=$?
+     printf '%s\n' "$answer" | tr -d '\r'; return "$code"
    }
    ```
 
+   Read what `win` prints. A PowerShell command that fails does not always change
+   the exit status.
 3. Check, without changing anything:
    - `on '/mnt/c/Windows/System32/wsl.exe -e id -un'` and `on 'id -un'` show the
      same user, and that default distribution is the one with Docker;
@@ -595,7 +654,7 @@ attendant's computer can reach. Without one, change nothing and ask the operator
      `netsh.exe interface ipv4 show excludedportrange tcp` lists;
    - `~/kaoiro-workspace` in WSL, `kaoiro-trial` in the Windows user folder and
      any `kaoiro-trial*` in its download folder do not exist.
-4. Save the state and create the opener as in
+4. Save the state and create the tools as in
    [Check and install](#1-check-and-install). Also save the start time of
    `docker.service`, and with `win` the listening ports, the local users, the
    checksum of `.wslconfig`, the names of the firewall rules and
@@ -646,11 +705,19 @@ For step 6, forward the dashboard as for a Mac. The message is
 or listing the shared folder. If the attendant cannot open the dashboard this
 way, the operator launches one agent in their browser and sends the message.
 
-For step 9:
+For step 9. It removes the line only if exactly this line is there once, and it
+keeps every other line:
 
 ```sh
-on "sed -i --follow-symlinks '/ <unique comment>\$/d' ~/.ssh/authorized_keys"
+on 'f=~/.ssh/authorized_keys; IFS= read -r line && [ -n "$line" ] &&
+  [ "$(grep -cxF -- "$line" "$f")" = 1 ] && t=$(mktemp) &&
+  { grep -vxF -- "$line" "$f" >"$t" || [ $? = 1 ]; } &&
+  [ "$(($(wc -l <"$t") + 1))" = "$(wc -l <"$f")" ] &&
+  cat "$t" >"$f" && cmp "$t" "$f" && rm "$t" && echo REMOVED' \
+  <"$W/key-line"
 ```
+
+Without `REMOVED`, stop and tell the operator.
 
 ### A candidate before its publication
 
