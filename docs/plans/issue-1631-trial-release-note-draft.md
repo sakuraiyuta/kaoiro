@@ -66,7 +66,7 @@ Your sign-ins and conversations are kept. To add engines, then
 | --- | --- |
 | Linux (x64) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing. We could not check an answer with a key of the free tier |
 | Mac (Apple silicon) | We signed in to all five engines and had conversations. Antigravity also worked with a Gemini API key that has billing |
-| Windows (WSL 2) | Only starting, stopping and removing the version before this one, which has just Claude Code. We did this both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not yet checked signing in or having a conversation on Windows |
+| Windows (WSL 2) | We used the start-up files of this version together with the programs of the version before it (Claude Code only), and checked starting, stopping and removing. We did this both with Docker Engine inside WSL and with Docker Desktop (with the default network of WSL). We have not yet run the programs of this version on Windows, or signed in or had a conversation there |
 
 **Known limits**
 

@@ -110,8 +110,10 @@ Do not install both.
   setting, choose Docker Engine.
 - The terms for free use are the same as in "On a Mac" above.
 
-On Windows, we have checked in both ways that `trial-v2026.12.18.1` starts, stops
-and can be removed. We have not yet checked signing in or launching agents there.
+On Windows, we have checked in both ways that the trial starts, stops and can be
+removed. We used the start-up files of version `2026.12.22.1` together with the
+programs of `trial-v2026.12.18.1` (Claude Code only). We have not yet run the
+programs of `2026.12.22.1`, signed in or launched an agent there.
 
 ## 3. Check that Docker works
 

@@ -135,15 +135,18 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    distribution, for example Ubuntu.
 2. Set up Docker in one of these ways, not both, because the two
    [can conflict](https://docs.docker.com/desktop/features/wsl/):
-   - Docker Engine with the Compose plugin inside the distribution. The
-     published `trial-v2026.12.18.1`, which offers only Claude Code, was
-     checked this way, without signing in or launching an agent.
+   - Docker Engine with the Compose plugin inside the distribution.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
-     turned on for your distribution. The same version was checked this way, to
-     the same extent. Keep the default network of WSL: with
+     turned on for your distribution. Keep the default network of WSL: with
      `networkingMode=mirrored` in `.wslconfig`, the trial started without an
      error, but the dashboard did not open in Windows. To use mirrored
      networking, choose Docker Engine inside the distribution.
+
+   Starting, stopping and removing were checked in both ways, with the launcher,
+   `compose.yaml` and Windows entry of version `2026.12.22.1` and the images of
+   `trial-v2026.12.18.1`, which offer only Claude Code. The images of
+   `2026.12.22.1`, signing in and launching an agent have not been checked on
+   Windows.
 3. Paste these commands into PowerShell. They get, check and unpack the newest
    trial, and also change an earlier one to it. The last line must be `OK`.
 
