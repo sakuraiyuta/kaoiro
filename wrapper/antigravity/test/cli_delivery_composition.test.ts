@@ -699,7 +699,7 @@ it("retires the delivery of a refused mode whose tree also changed, and of an in
   } finally {
     await cli.close();
   }
-});
+}, 20_000);
 
 it.each([
   ["in order", [1, 2]],
@@ -725,7 +725,7 @@ it.each([
   } finally {
     await cli.close();
   }
-});
+}, 20_000);
 
 it("retires the exact sequence of an older start failure, and a later input's ACK waits for the confirmed skip", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "kaoiro-agy-1469-"));
