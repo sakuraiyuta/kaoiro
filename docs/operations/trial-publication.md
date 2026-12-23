@@ -2,7 +2,7 @@
 title: Publish a standalone trial
 description: Build, accept and publish the standalone trial candidate.
 status: implemented
-last_updated: 2026-12-21
+last_updated: 2026-12-23
 ---
 
 # Publish a standalone trial
@@ -16,8 +16,8 @@ then dispatch `publish-trial.yml` on `develop` with that regular release tag.
 The workflow builds native amd64 and arm64 candidates. The per-architecture
 registry artifacts are retained for 3 days; the combined registry and launcher
 archive are retained for 30 days. Use the same run and its exact archive and
-image digests for the acceptance in
-[issue #1637](https://github.com/sakuraiyuta/kaoiro/issues/1637).
+image digests for the
+[acceptance](trial-acceptance.md).
 Do not rebuild between acceptance and publication.
 
 The image scan stops on any unregistered finding. Its only exceptions are
@@ -124,18 +124,11 @@ about the published images: those are built again, with another identity. The
 operator therefore also checks the candidate itself. The scripts that build
 and start a preview are disposable and stay out of the repository.
 
-The tests take three seats, each a sitting of the operator at one computer:
-
-| Seat | Computer | Build | What to check |
-| --- | --- | --- | --- |
-| 1 | First | Preview build | Every engine and every sign-in method, before the change lands |
-| 2 | First, after seat 1 | Publication candidate, through the launcher's version change | The sign-ins are kept, and each engine answers once |
-| 3 | Second | Publication candidate | Sign-in and one answer for each engine and method |
-
-Leave an engine that fails out of the release, or fix it and repeat the seat.
-Before seat 2, read the whole source difference between the preview's commit
-and the candidate's, including the root dependencies and the workflows, and
-record it.
+Test every engine and every sign-in method that the change touches, with the
+steps of [Accept a standalone trial](trial-acceptance.md). Leave an engine that
+fails out of the release, or fix it and repeat its check. Before you accept the
+candidate, read the whole source difference between the preview's commit and the
+candidate's, including the root dependencies and the workflows, and record it.
 
 ### Build and start
 
