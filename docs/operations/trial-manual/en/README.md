@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # kaoiro trial manual
@@ -53,7 +53,7 @@ means that number. The version in the pictures differs from the one on your scre
 | Mac with Apple silicon | Yes |
 | Mac with an Intel processor | No |
 | Linux (x64) | Yes |
-| Windows (x64) | Yes. You first install [WSL](02-docker.md#on-windows) |
+| Windows (x64) | Yes. You first install [WSL 2](02-docker.md#on-windows) |
 
 To see which Mac you have, open the Apple menu in the corner of the screen and
 choose About This Mac. "Chip" means Apple silicon and "Processor" means Intel

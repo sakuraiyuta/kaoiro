@@ -83,7 +83,8 @@ computer of your own, but do not do it on one you share.
 
 ### On Windows
 
-Use WSL, which runs Linux inside Windows, and Docker Engine inside it.
+Use version 2 of WSL (WSL 2), which runs Linux inside Windows, and Docker Engine
+inside it.
 
 1. Follow the [official page](https://learn.microsoft.com/en-us/windows/wsl/install)
    to install WSL and Ubuntu, a kind of Linux. You have to restart the computer
@@ -91,6 +92,12 @@ Use WSL, which runs Linux inside Windows, and Docker Engine inside it.
 2. Open Ubuntu from the Start menu. This window is the terminal of Linux.
 3. In that window, do steps 1 and 2 of "On Linux" above. Your kind of Linux is
    Ubuntu.
+
+If you have just installed WSL in step 1, you have WSL 2. If you already used WSL
+before, run `wsl -l -v` in PowerShell before step 2. If the last number in the line
+of Ubuntu (VERSION) is `2`, go on. If it is `1`, read the
+[official page](https://learn.microsoft.com/en-us/windows/wsl/install) first, then
+change it with `wsl --set-version Ubuntu 2`. For `Ubuntu`, use the name in the list.
 
 Instead of step 3, you can use Docker Desktop
 ([official page](https://docs.docker.com/desktop/setup/install/windows-install/)).

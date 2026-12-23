@@ -79,13 +79,20 @@ Docker Engine を使います。
 
 ### Windows の場合
 
-Windows の中で Linux を動かす WSL という道具と、その中で動く Docker Engine を使います。
+Windows の中で Linux を動かす WSL という道具の版 2 (WSL 2) と、その中で動く
+Docker Engine を使います。
 
 1. [公式のページ](https://learn.microsoft.com/ja-jp/windows/wsl/install) の手順で、
    WSL と Ubuntu (Linux の一種) を入れる。途中で、再起動と、Ubuntu で使う名前と
    パスワードを決めることを求められます。
 2. スタートメニューから Ubuntu を開く。この画面が、Linux のターミナルです。
 3. その画面で、上の「Linux の場合」の 1 と 2 を行う。Linux の種類は Ubuntu です。
+
+1 で新しく入れた人は、はじめから WSL 2 です。前から WSL を使っている人は、2 に進む前に、
+PowerShell で `wsl -l -v` を動かしてください。Ubuntu の行の最後の数字 (VERSION) が
+`2` なら、そのまま進めます。`1` なら、
+[公式の説明](https://learn.microsoft.com/ja-jp/windows/wsl/install) を読んでから、
+`wsl --set-version Ubuntu 2` で替えます。`Ubuntu` の所は、一覧に出た名前にします。
 
 3 の代わりに、Docker Desktop
 ([公式のページ (英語)](https://docs.docker.com/desktop/setup/install/windows-install/))
