@@ -104,6 +104,14 @@ settings inside the shared folder can override your sign-in. Check those
 settings if the folder is not new. Setup shows which Codex sign-in is saved.
 The trial checks neither the account nor where requests go.
 
+### Also keep in mind
+
+- **The answers of the AI can be wrong**, with every engine. Do not rely on
+  facts in them without checking them yourself.
+- **Your own agreement with an engine's provider applies** when you use that
+  engine, together with the provider's terms. kaoiro does not pay for your use,
+  and it is not affiliated with or endorsed by any provider.
+
 ### What the trial sends and stores
 
 - **Storage.** The trial keeps its data on this computer, in its Docker

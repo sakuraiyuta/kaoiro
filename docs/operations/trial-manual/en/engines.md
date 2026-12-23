@@ -39,6 +39,13 @@ What you use follows the limits and fees of your own plan.
 Your sign-ins are saved only inside the trial. If you already use an engine, the
 trial does not read or change those settings and sign-ins.
 
+## Your agreement with each provider
+
+When you use an engine, your own agreement with the company behind it and that
+company's terms apply, and kaoiro does not pay for your use. kaoiro has no
+function that sends your sign-ins or keys to its developers. kaoiro is not
+affiliated with or endorsed by any of these companies.
+
 ## Claude Code
 
 - You need a Pro, Max, Ultra, Team or Enterprise plan. The free plan does not

@@ -60,6 +60,12 @@ Agents use your network and the folder that you choose. Before you start, read
 and
 [SECURITY.md](https://github.com/sakuraiyuta/kaoiro/blob/develop/SECURITY.md#trying-kaoiro-on-your-own-machine).
 
+The answers of the AI can be wrong, so check the facts in them yourself. When
+you use an engine, your own agreement with its provider and that provider's
+terms apply. kaoiro does not pay for your use, and it is not affiliated with or
+endorsed by any provider
+([more](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/engines.md#your-agreement-with-each-provider)).
+
 If you have the version before this one, you can
 [change to the new version](https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/09-stop-and-start.md#change-to-a-new-version).
 Your sign-ins and conversations are kept. To add engines, then
