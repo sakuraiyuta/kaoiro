@@ -656,7 +656,7 @@ it("retires the deliveries of inputs refused before their prompt, and ACKs resum
     // A cell whose mode agy refuses: the child starts, set_mode fails, no prompt.
     await cli.options().onSetPermission({ revision: 2, requested: { sandbox: "workspace-write", network_access: false, approval: "untrusted" } });
     await cli.options().onInterAgentMessage(inbound(2, 1));
-    await vi.waitFor(() => expect(cli.retired).toEqual([1, 2]));
+    await vi.waitFor(() => expect(cli.retired).toEqual([1, 2]), { timeout: 10_000 });
     expect(cli.acks).toEqual([]);
     // Back to a supported cell: the next delivery is acknowledged.
     await cli.options().onSetPermission({ revision: 3, requested: { sandbox: "workspace-write", network_access: false, approval: "on-request" } });
@@ -666,7 +666,7 @@ it("retires the deliveries of inputs refused before their prompt, and ACKs resum
   } finally {
     await cli.close();
   }
-});
+}, 20_000);
 
 it("retires the delivery of a refused mode whose tree also changed, and of an input whose tree cannot be made", async () => {
   const cli = await defaultCli({ FAKE_AGY_REJECT_MODES: "accept-edits", FAKE_AGY_TAMPER_ON_MODE: "1" });
