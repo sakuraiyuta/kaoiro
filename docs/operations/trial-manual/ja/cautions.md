@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # 注意点

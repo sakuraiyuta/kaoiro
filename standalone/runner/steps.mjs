@@ -1,7 +1,7 @@
 // The numbered steps of one setup (issue #1806). This list is the one
 // definition of what the wizard counts. The launcher prints the number of its
 // own folder question before any image exists, so it keeps a fixed
-// `setup_steps` in kaoiro-trial; the wizard test requires that number to be
+// `setup_steps` in kaoiro-trial; the launcher test requires that number to be
 // 1 + initialSteps(offered).length.
 //
 // A number is the place of a step in the list. Going back to the engines shows

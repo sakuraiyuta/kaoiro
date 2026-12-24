@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 ---
 
 # Authentication and authorization
@@ -223,8 +223,17 @@ the server's published loopback port before issuance. Open
 `http://127.0.0.1:4000/?launch_ticket=CODE` once. The browser may keep
 the URL. Someone who learns an unused code can redeem it first.
 
+The trial launcher shows the URL on its terminal at every start, before it
+opens the browser. A valid code is therefore on that terminal until the browser
+redeems it, also when everything works, and a screen recording or a shared
+screen can show it. The single use does not prevent this. If the browser never
+opens, the code stays valid for up to 180 seconds after its issue. The trust in
+the user's terminal
+([ADR-0085](../../adr/0085-standalone-trial.md#single-use-dashboard-entry))
+covers both.
+
 Issuance replaces the previous digest in memory. The code expires after
-60 seconds or on server restart. The root redirect consumes a matching
+180 seconds or on server restart. The root redirect consumes a matching
 code once, including when the browser already has a session. A failed
 exchange cannot fall back to a token in that URL. The redirect uses
 `Cache-Control: no-store` and drops the query. The resulting session

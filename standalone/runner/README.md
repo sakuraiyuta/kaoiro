@@ -48,14 +48,14 @@ collect its output, but the caller still receives it.
   this command. Only it, never `engines`, `cli` or `run`, checks a build
   that is already placed. `cli` and `run` fetch none of the three engines.
 - `wizard` guides consent, engine selection, download and sign-in on the
-  terminal. Only this command records setup completion, with one answer for
-  each accepted engine. `KAOIRO_LANG=ja` shows its text in Japanese.
+  terminal. Only this command records setup completion, with one line for each
+  accepted engine and one for each answer that a start needs. `KAOIRO_LANG=ja`
+  shows its text in Japanese, and `KAOIRO_COLOR=1` adds color.
   `KAOIRO_STEPS_DONE=1` says that the launcher numbered its folder question
   already; any other value is 0. Each step starts with its number, such as
-  `(2/11)`, from [`steps.mjs`](steps.mjs). It also
-  asks for the terms and sign-ins of Codex, Grok and Muse, Muse's choice about
-  its automatic judge, Muse's workspace trust, Antigravity's Google sign-in or
-  Gemini API key and the acceptance of the one setting Antigravity runs in
+  `(2/10)`, from [`steps.mjs`](steps.mjs). The questions are in
+  [`ask.mjs`](ask.mjs), the look is in [`screen.mjs`](screen.mjs) and the
+  pages are in `messages/`
   ([setup wizard](../../docs/reference/deployment/standalone-trial.md#setup-wizard)).
 - `antigravity-key` replaces or removes the saved Gemini API key for
   Antigravity, asking for y and Enter before saving. It changes only the key
@@ -80,10 +80,11 @@ collect its output, but the caller still receives it.
   runner launch script only after completed setup. It then sets
   `KAOIRO_STANDALONE=true`, which fixes how Codex, Antigravity and Grok run.
   With Muse, the setup record must trust the exact shared folder path and hold
-  one answer about Muse's automatic judge, or nothing starts. `run` then sets
-  `KAOIRO_MUSE_TRUST_WORKSPACE=on`, and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
+  one answer about Muse's automatic judge and one about its Contributor mode, or
+  nothing starts. `run` then sets `KAOIRO_MUSE_TRUST_WORKSPACE=on`,
+  `MUSE_CONTRIBUTOR_MODE` to `0` or `1`, and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
   when the user turned the judge off ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
-  Every command removes an inherited value of either variable first.
+  Every command removes an inherited value of these variables first.
 
 [`engines.mjs`](engines.mjs) lists which engines this version offers. The
 wizard and the runtime filter both use it. Select at least one of them to run

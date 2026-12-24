@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 related: [deployment]
 ---
 
@@ -64,9 +64,9 @@ kernel release (`uname -r`). It then differs from Linux in two ways:
 
 - **Browser**: it opens the default browser of Windows if `powershell.exe` is
   in `PATH` and `BROWSER` is empty. The link goes through standard input,
-  because the Windows event log keeps the arguments of PowerShell. If this
-  fails, the launcher prints the link on the terminal. Windows can also report
-  success without showing the page, for example while it asks for an app.
+  because the Windows event log keeps the arguments of PowerShell. Windows can
+  report success without showing the page, for example while it asks for an app.
+  The link is then still [on the terminal](#dashboard-link).
 - **Shared folder**: a folder that comes from Windows must not overlap the
   user's Windows profile either. The launcher refuses the profile, every
   folder above it, and its `.ssh` and `.docker`, also where these are links.
@@ -141,14 +141,30 @@ The runner uses `ws://server:4000/runner`.
 
 ## Setup wizard
 
-Run it after `provision` with the runner stopped. As a preamble it shows the
-trial's section of the
-[security policy](../../../SECURITY.md#trying-kaoiro-on-your-own-machine); the
-Japanese text is a translation that links to it. It then asks for consent to
-both risks, lets you choose engines, downloads them and opens each official
-CLI for sign-in. The terms of Codex, Grok, Muse and Antigravity each link to
-that engine's page. Without a terminal it exits with code 1 and changes
-nothing.
+Run it after `provision` with the runner stopped. Without a terminal it exits
+with code 1 and changes nothing. It goes through these steps
+([issue #1868](https://github.com/sakuraiyuta/kaoiro/issues/1868)):
+
+| Step | What it shows | Question, with the answer of Enter |
+| --- | --- | --- |
+| `notice` | The notes that hold for every engine, the same as the trial's section of the [security policy](../../../SECURITY.md#trying-kaoiro-on-your-own-machine) | Accept? No, which stops setup |
+| `engines` | What each engine needs, then the notes of each offered engine on its own page | Use it? No. After a yes, the engine's [numbered questions](#numbered-questions): the first choice |
+| `review` | The choices, and what the download needs | Go on? Yes. A no goes back to `engines` |
+| `signin:<engine>`, once for each chosen engine | The steps of the [sign-in](#sign-in-in-the-wizard), or of entering the [Gemini API key](#gemini-api-key-for-antigravity) | Use this sign-in? Yes |
+| `done` | The engines that can be used and what to try first | None |
+
+Until the user goes on at `review`, the wizard saves no choice, fetches no
+engine and opens no sign-in. Going back forgets every answer about the engines,
+and a choice of none goes back as well. What comes before is not part of
+this: the wizard has removed the earlier completion record, and the launcher
+has created and recorded the shared folder, fetched the images, handled a
+version change, started the server and paired the runner.
+
+A question takes `y`, `yes`, `n` or `no`, in either case, or a listed number,
+also in full-width digits. Any other input is asked again. Ctrl-C and the end
+of the input stop setup at every question. So does Ctrl-C while an engine's own
+program runs, unless the program reads the key itself and goes on or fails. The
+wizard says that setup stopped and exits with code 130.
 
 The wizard shows its text in Japanese when `KAOIRO_LANG` starts with `ja`
 and in English otherwise; it does not read the container's locale. The
@@ -157,26 +173,28 @@ wizard's run only ([language](../../operations/standalone-trial.md#language)).
 A message missing from the Japanese catalog is shown in English. The
 diagnostics on stderr stay English.
 
+The launcher also decides about color and passes the answer as `KAOIRO_COLOR`:
+`1` if its stderr is a terminal, `NO_COLOR` is empty and `TERM` is neither empty
+nor `dumb`. With any other value the wizard shows the same text without color.
+The container could not decide this itself, because `docker compose run` passes
+neither variable of the host.
+
 Each step starts with its number and the total in parentheses
-([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)): the two
-risks, the choice of engines, the download, one sign-in for each chosen engine
-and the start, which runs until the dashboard opens. The first total assumes
-that every offered engine is chosen. Once the choice is made, the sign-ins of
-the engines left out are dropped from the count, so the number never goes back
-and the total never grows. [`steps.mjs`](../../../standalone/runner/steps.mjs)
-holds the list of steps; the wizard takes each number from it as it prints the
-step's heading. The retry of a download or a sign-in stays in its step and
-prints no new number. The launcher passes `KAOIRO_STEPS_DONE` to the wizard's
-run. Only `1`, which says that the launcher numbered its folder question
-already, starts at the second number. Any other value, or none, is `0`: the
-wizard starts at 1 and ends its intro with a sentence about what the total
-means. The key operation (`antigravity-key`) prints no number.
+([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)).
+[`steps.mjs`](../../../standalone/runner/steps.mjs) holds the list of steps, and
+a number is the place in it. The total assumes that every offered engine is
+chosen until the user goes on at `review`; then the sign-ins of the others are
+dropped. Going back to the engines shows their number again. The pages of single
+engines and a repeated download or sign-in have no number of their own.
+The launcher passes `KAOIRO_STEPS_DONE` to the wizard's run. Only `1`, which
+says that the launcher numbered its folder question already, starts at the
+second number. Any other value, or none, is `0`. The key operation
+(`antigravity-key`) prints no number.
 
 The launcher numbers its own folder question `(1/N)`, where `N` is its fixed
 `setup_steps`: 1 plus the steps of the wizard when every offered engine is
-chosen. The wizard test requires the two to agree. Before the question it
-prints the same sentence about the total. It asks for the folder when none is
-saved, when the saved one cannot be used, and on `setup`, and it always
+chosen. The launcher test requires the two to agree. It asks for the folder when
+none is saved, when the saved one cannot be used, and on `setup`, and it always
 numbers the question and then passes `KAOIRO_STEPS_DONE=1`. When the check then
 finds setup complete, no wizard follows and only the start is left: the
 launcher prints `Setup is already complete.` and `(2/2) Starting kaoiro`, then
@@ -185,69 +203,80 @@ itself, and a wizard that follows begins at `(1/N-1)`. The question about a
 version change, the image download, the server start and the pairing carry no
 number.
 
-After `Use Codex?` it shows the terms of running Codex without its command
-sandbox ([ADR-0085](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox))
-and asks again, with no as the default. Declining leaves only Codex out.
-Codex signs in with a device code because the container has no browser.
+Before the folder question, or before the wizard if the folder is not asked
+for, the launcher shows once what kaoiro, the engines and the user each take
+care of. This page has no number. A wizard started with Compose directly does
+not show it.
+
+### Numbered questions
+
+| Engine | Question | Choices |
+| --- | --- | --- |
+| Claude Code | How to sign in ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)) | A Claude plan, or a Console account, which is billed by use |
+| Antigravity | How to use it ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803), [issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)) | The user's own Google account, or a Gemini API key |
+| Muse Code | Whether Meta may train on the content, Muse Code's Contributor mode ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) | No, or yes |
+| Muse Code | Whether Meta's automatic judge may decide on permissions ([issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)) | Yes, or no |
+
+The answers are part of the [completion record](#engine-selection).
+
+Three pages include a further acceptance. A yes to Codex accepts running it
+[without its command sandbox](../../adr/0085-standalone-trial.md#codex-without-its-command-sandbox).
+A yes to Antigravity accepts its [one setting](#antigravitys-one-setting). A yes
+to Muse Code lets it trust the shared folder at its current host path. Muse then
+gets `--trust-workspace` on each start, so it loads the rules and skills saved
+in the folder and turns on its tools, including kaoiro's
+([Muse engine](../engines/muse-acp.md)). Without a usable host path the wizard
+leaves Muse Code out. The trust that Muse saves when you open it yourself is
+described on
+[its page](../../operations/trial-engines/muse.md#trial-settings-and-trust).
+
+### Sign-in in the wizard
+
+For each engine the wizard first asks the official CLI for its status, without
+showing the answer. A saved sign-in is used only after a yes. Otherwise the
+wizard shows the steps, waits for Enter and opens the CLI on the terminal, then
+asks for the status again. Setup cannot finish until the status is one that
+counts as signed in:
+
+| Engine | Status command | Signed in | Sign-in command |
+| --- | --- | --- | --- |
+| Claude Code | `auth status --json` | The kind that the user chose, see below | `auth login --claudeai` or `--console` |
+| Codex | `login status` | Exit code 0 | `login --device-auth`, because the container has no browser |
+| Antigravity | `login --status` | Exit code 0 ([details](#google-account-for-antigravity)) | `login --no-browser` |
+| Grok | `whoami --format json` | Exit code 0 and a boolean `isAuthenticated` of `true` ([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774)) | `login --device-auth` |
+| Muse Code | `usage --json` | An account's answer: an allowance object with no reason, or no allowance with the reason `no_allowance` or `server_sent_no_usage` ([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778)) | `login` |
+
+An API key also passes Muse's command and reports the reason `api_key`, which
+does not count. The account answers come from the CLI. In an acceptance run on
+2026-12-22 setup accepted a real account; which of these answers it gave was not
+recorded. For Claude Code and Codex, a status command that ends with a code
+other than 0 or 1 stops setup and shows the reason. The status output, account
+names and token fields reach no file or log. Only for a saved Claude Code
+sign-in does the wizard also show the CLI's own `auth status --text`, so that
+the user can recognize the account.
+
+For Claude Code the kind of the sign-in has to match the choice:
+
+| `loggedIn` | `authMethod` | `apiKeySource` | Kind |
+| --- | --- | --- | --- |
+| `true` | `claude.ai` | Any | Plan |
+| `true` | `api_key` | `/login managed key` | Console |
+| `true` | Any other combination | | Another method |
+| `false` | | | None |
+
+These values were measured with Claude Code 2.1.354 and made-up credentials. No
+real Console sign-in has been measured. Anything that does not fit the table
+counts as not confirmed. Both kinds can be saved at once, and Claude Code then
+uses the plan. A sign-in of another kind therefore has to go first: the wizard
+names it and asks whether to remove it, with no as the default. A yes runs
+`auth logout`, which removes both kinds. A no keeps the sign-in and stops setup.
 
 The user controls
 [billing and the destination](../../operations/standalone-trial.md#risks).
-The wizard shows the CLI's own status and uses only its exit code, as a sign
-that a sign-in is saved. It requires one to finish. Signing out later keeps
-the user's choice. Never pass credentials on the command line.
+Signing out later keeps the user's choice, and a start does not check the kind
+of the sign-in again. Never pass credentials on the command line.
 
-Grok has its own terms and sign-in path
-([issue #1774](https://github.com/sakuraiyuta/kaoiro/issues/1774),
-[issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
-`Use Grok?` the wizard shows its terms with a link to
-[its page](../../operations/trial-engines/grok.md) and asks again, with no as
-the default. Declining leaves only Grok out. The sign-in opens
-`grok login --device-auth` on the terminal and checks
-`grok whoami --format json` without showing its output. Only a successful
-exit with a boolean `isAuthenticated` of `true` counts as signed in, and a
-valid `false` as signed out. Other output or a failed command is shown as
-unknown, never as signed out, and setup cannot finish until the check
-succeeds. The completion record keeps only that judgment; the status output,
-account name and token fields reach no file or log. Only the selected
-engines' conditions decide completion.
-
-Muse has its own terms, a choice about its automatic judge, a workspace trust
-question and a sign-in path
-([issue #1778](https://github.com/sakuraiyuta/kaoiro/issues/1778),
-[issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). After
-its terms ([details](../../operations/trial-engines/muse.md)), the
-wizard explains Muse's automatic approval judge and asks whether to turn it
-off, with no as the default. Muse stays selected with either answer, and the
-answer is recorded. The wizard then shows the
-shared folder's host path and asks whether Muse may trust the folder, with
-no as the default. The trust that Muse saves when you open it yourself is
-described on
-[its page](../../operations/trial-engines/muse.md#trial-settings-and-trust).
-Trust passes `--trust-workspace` on each start, so Muse loads the rules and
-skills saved in the folder and turns on its tools, including kaoiro's
-([Muse engine](../engines/muse-acp.md)). Declining, or a missing host
-path, leaves Muse out. The wizard opens `muse login` on the terminal and
-checks `muse usage --json` without showing its output. An API key also
-passes that command and reports the reason `api_key`, so only an account's
-answer counts as signed in: an allowance object with no reason, or no
-allowance with the reason `no_allowance` or `server_sent_no_usage`. Any
-other answer or a failed command is shown as unknown, never as signed out,
-and setup cannot finish until the check succeeds. The account answers come
-from the CLI. In an acceptance run on 2026-12-22 setup accepted a real account;
-which of these answers it gave was not recorded.
-
-Antigravity has two methods. The wizard asks whether to sign in with the
-user's own Google account and, after a no, whether to use a Gemini API key
-instead. Both default to yes; two noes leave Antigravity out. It then shows the terms of the chosen method only. See
-[Google account for Antigravity](#google-account-for-antigravity)
-([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)) and
-[Gemini API key for Antigravity](#gemini-api-key-for-antigravity)
-([issue #1781](https://github.com/sakuraiyuta/kaoiro/issues/1781)). After
-the terms, the wizard shows the one setting that Antigravity runs in here
-([details](../../operations/trial-engines/antigravity.md#trial-setting)) and asks
-whether to run it, with no as the default. Declining leaves Antigravity out;
-no other setting takes its place
-([issue #1753](https://github.com/sakuraiyuta/kaoiro/issues/1753)).
+### Completion
 
 The wizard clears the completion record before the first question and writes
 it after the last one. If you decline, press Ctrl-C or close the terminal,
@@ -282,8 +311,8 @@ supported.
 | Exit code | `wizard` | `check` |
 | --- | --- | --- |
 | 0 | Complete | Complete. Start the stack |
-| 78 | You declined, or no engine is ready | Incomplete. Run `provision` and the wizard |
-| 130 | Interrupted, or input ended | |
+| 78 | You declined the notes or a repeated download, kept a Claude Code sign-in of another kind, or entered no key | Incomplete. Run `provision` and the wizard |
+| 130 | Interrupted, or input ended. The wizard says so | |
 | 75 | Another setup, key change or runner holds the lock. Nothing changed | |
 | 1 | Failed. The reason is on the screen | The private files are damaged. Stop and recover |
 
@@ -331,14 +360,14 @@ model may still work.
 
 In this method the unmodified program does the sign-in
 ([issue #1803](https://github.com/sakuraiyuta/kaoiro/issues/1803)). The wizard first runs
-`agy login --status` and reads only its exit code: 0 is signed in, 1 is signed
-out and anything else is unknown. Its output contains the account's e-mail
+`agy login --status` and reads only its exit code: 0 is signed in, and anything
+else opens the page with the steps. Its output contains the account's e-mail
 address, so the wizard discards it. A saved sign-in is used only after a yes.
 Otherwise the wizard opens `agy login --no-browser` on the terminal.
 
 Only exit code 0 of that login counts as a new sign-in. A failed or cancelled
 login exits with 1 and keeps an earlier sign-in, so the wizard does not ask
-the status again: it offers to open the login again, and a no stops setup.
+the status again: it offers to start the login again.
 Ctrl-C either ends setup or counts as a failed login, depending on how the
 program reads it. Neither completes setup.
 
@@ -360,8 +389,7 @@ its own files in `/state/home/.gemini/antigravity-cli/log/`, which stay after
 
 ### Gemini API key for Antigravity
 
-After Antigravity's terms and its setting are accepted and it is downloaded,
-the wizard reads one Gemini API key from the terminal with echo off and saves
+After the download, the wizard reads one Gemini API key from the terminal with echo off and saves
 it only after a line that is exactly `y`.
 Empty lines are ignored; any other line, or a whitespace-only, NUL or
 over-4096-byte key, is refused, and echo stays off: `y` asks again, `n` stops
@@ -388,8 +416,8 @@ every other key, and does not set `cli_path`. The runner then reads the key
 for each turn as described in the
 [runner configuration](../configuration/runner.md#antigravity-configuration). When a key is
 already saved, setup asks whether to keep it (the default), replace it, or
-remove it (no is the default). Removing stops setup. Declining Antigravity's
-terms or its setting leaves the engine out and keeps a saved key.
+remove it (no is the default). Removing stops setup. Leaving Antigravity out
+keeps a saved key.
 
 To replace or remove the key without repeating setup, stop the runner and
 use the one-off setup service with the Compose arguments
@@ -431,8 +459,8 @@ in one setting: the sandbox `danger-full-access`, the approval `on-request`
 and network access on, which starts agy without `--sandbox` in its `default`
 mode ([permission mapping](../engines/antigravity-tools-permissions.md#the-standalone-trial)).
 The runner fills an omitted axis with this setting only when the start found
-the user's acceptance of it ([engine selection](#engine-selection)), and
-refuses the launch otherwise. A value other than this setting is refused,
+the user's acceptance of it, the yes to Antigravity's page
+([engine selection](#engine-selection)), and refuses the launch otherwise. A value other than this setting is refused,
 never rewritten: at a new launch, in a restore record, a session switch or a
 reset, before an agent is started or the running one is stopped. A record
 is checked as it arrived, so an unknown value or a record that is not an
@@ -459,7 +487,7 @@ The runner fills an omitted axis with this setting. It
 refuses any other value, and a record it cannot read, at the same points as
 for [Antigravity](#antigravitys-one-setting), before an agent is started or
 the running one is stopped. There is no separate acceptance to record: the
-runner does not start unless the setup record holds the `grok` line for a
+runner does not start unless the setup record holds the `grok-v2` line for a
 selected Grok.
 
 The dashboard offers no permission choice for Grok here, and the server
@@ -504,19 +532,54 @@ writes. It holds one line for each engine that the user accepted:
 
 | Engine | ID in `capabilities` | Line |
 | --- | --- | --- |
-| Claude Code | `claude-code` | `manual` |
-| Codex | `codex` | `codex` |
-| Antigravity | `antigravity` | `antigravity` |
-| Grok | `grok` | `grok` |
-| Muse | `muse` | `muse` |
+| Claude Code | `claude-code` | `claude-code-v2` |
+| Codex | `codex` | `codex-v2` |
+| Antigravity | `antigravity` | `antigravity-v2` |
+| Grok | `grok` | `grok-v2` |
+| Muse Code | `muse` | `muse-v2` |
 
 An existing sign-in alone does not
 count. If the record is missing, invalid or lacks a selected engine, startup
-exits with code 78. Repeat setup to recover. A changed consent text does not
-make the check stop by itself, because a line names the engine and not the
-text: when a change needs consent again, the line's name in `engines.mjs`
-changes with it, as the versioned lines of Muse's judge and Antigravity's
-setting do.
+exits with code 78. Repeat setup to recover. Each line stands for the pages
+that the user accepted with it: the notes for every engine, the engine's own
+page and, for an answer, its question. A changed text does not make the check
+stop by itself, so the line's name in `engines.mjs` changes with the text. The
+wizard test binds the names to the texts and fails if only one of them changes.
+A record with the names of an earlier version, such as `manual` or `codex`,
+therefore exits with code 78, and setup asks again. Saved sign-ins and keys
+stay.
+
+The record also holds the answer to each [numbered
+question](#numbered-questions) of a selected engine, as exactly one of these
+lines:
+
+| Line | Answer | What the start passes on |
+| --- | --- | --- |
+| `claude-code-method-plan-v1` | A Claude plan | Nothing |
+| `claude-code-method-console-v1` | A Console account | Nothing |
+| `muse-contributor-mode-off-v1` | Meta may not train on the content | `MUSE_CONTRIBUTOR_MODE=0` |
+| `muse-contributor-mode-on-v1` | Meta may train on it | `MUSE_CONTRIBUTOR_MODE=1` |
+| `muse-approval-judge-enabled-v3` | Leave the judge on | Nothing, which leaves Muse's own default |
+| `muse-approval-judge-disabled-v3` | Turn it off | `MUSE_DISABLE_APPROVAL_JUDGE=1` |
+
+The wizard writes them in the same replacement as the others. No line, more
+than one, or any other line with the same beginning, such as the former
+`muse-approval-judge-disabled-v2`, exits with code 78 and setup asks again. A
+missing answer is never read as either one. Every command first removes both
+variables from its environment. Only `run`, with Muse Code selected, reads the
+two answers again after the check (`state.mjs answer <question>`). If it cannot
+read one, the runner does not start. The runner passes its environment on
+unchanged, so every engine's process in that start, not only Muse's, sees the
+values. The Claude Code, Codex and Grok programs measured for this trial do not
+contain the name of the judge's variable.
+
+A start with Muse Code always sets `MUSE_CONTRIBUTOR_MODE`. In a measurement with
+the pinned Muse Code 1.5.0-R11039.1 and a stand-in for Meta, `muse acp` followed
+`0` and `1` and ignored every other value that was tried. `0` also won against a
+saved setting that turned the mode on. Without the variable it turned the mode on by itself once a settings file without an answer
+existed. The measurement ends at the requests that Muse sends; how Meta treats
+them was not measured. Muse opened by hand in the container follows its own
+settings.
 
 With Antigravity the record also holds the line of the chosen method, and
 startup requires that the configuration agrees with it:
@@ -531,7 +594,7 @@ setup asks again. In key mode an unexpected type, owner or mode of the key file
 exits with 1. The wizard writes the line in the same replacement as the others,
 after it has checked the configuration and, for the key, the file.
 
-With Muse the record also holds `muse-trust=` and the exact host path that
+With Muse Code the record also holds `muse-v2-trust=` and the exact host path that
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a
 string, without resolving either path. A missing, malformed, older or
 different entry exits with code 78, and setup asks again. Only then does
@@ -539,29 +602,10 @@ different entry exits with code 78, and setup asks again. Only then does
 inherited value and does not pass the host path on to the runner. Changes to
 the folder's contents at the same path are not detected.
 
-With Muse the record must also hold the user's answer about its automatic
-judge, as exactly one of these lines:
-
-| Line | Answer | `MUSE_DISABLE_APPROVAL_JUDGE` at the start |
-| --- | --- | --- |
-| `muse-approval-judge-enabled-v2` | Leave it on | Not set, which leaves Muse's own default |
-| `muse-approval-judge-disabled-v2` | Turn it off | `1` |
-
-The wizard writes the line in the same replacement as the others. No line,
-more than one, or any other line that starts with `muse-approval-judge-`,
-such as the former `muse-approval-judge-disabled-v1`, exits with code 78 and
-setup asks again. A missing answer is never read as either one. A changed
-notice gets new versions, so that the user chooses again. Every command first
-removes an inherited `MUSE_DISABLE_APPROVAL_JUDGE`. Only `run`, with Muse
-selected, reads the answer again after that check. If it cannot read one, the
-runner does not start. The runner passes its environment on unchanged, so
-every engine's process in that start, not only Muse's, sees the value. The Claude Code, Codex and Grok programs measured
-for this trial do not contain its name.
-
 With Antigravity the record must also hold the exact line
-`antigravity-dn-consent-v1`. The wizard writes it, in the same replacement
-as the other lines, only after the user accepted
-[Antigravity's one setting](#antigravitys-one-setting). A missing line, or
+`antigravity-dn-consent-v2`. The wizard writes it, in the same replacement
+as the other lines, for a yes to Antigravity's page, which accepts
+[its one setting](#antigravitys-one-setting). A missing line, or
 any other text, exits with code 78 and setup asks again. A changed notice gets
 a new version of the line. Every command first removes an inherited
 `KAOIRO_TRIAL_ANTIGRAVITY_DN`. Only `run`, after that check, with Antigravity
@@ -610,6 +654,16 @@ The two browser origins are `http://localhost:4000` and
 `http://127.0.0.1:4000`. Use the
 [single-use dashboard exchange](../security/authentication-authorization.md#standalone-dashboard-entry).
 Neither service has an automatic restart policy.
+
+### Dashboard link
+
+At the end of every start, the launcher gets a new single-use link, shows it on
+its terminal and then opens it in the browser. It shows the link first and
+always, because an opener can succeed without a window
+([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The link
+goes to `/dev/tty` and to the opener, never to the launcher's standard output or
+error, a log, the runner or the wizard. If there is no terminal and the browser
+does not open, the launcher exits with code 69.
 
 | Source | Destination | Lifetime |
 | --- | --- | --- |

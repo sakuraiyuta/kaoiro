@@ -2,7 +2,7 @@
 title: A standalone trial with a separate server and one shared workspace
 status: accepted
 date: 2026-12-16
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 related_adrs: [11, 13, 18, 23, 24, 64, 75, 86]
 ---
 
@@ -135,8 +135,18 @@ Enable the exchange only for the single-server trial, off by default.
 
 Generate a fresh unpredictable code from 32 random bytes. Keep at most
 one pending code, storing only its digest and expiry. It expires after
-60 seconds or upon replacement or server restart, whichever comes first.
+180 seconds or upon replacement or server restart, whichever comes first.
 Leave the storage and coordination mechanism to the server design.
+
+On 2026-12-24 the operator
+[decided](https://github.com/sakuraiyuta/kaoiro/issues/1868#issuecomment-8036895492)
+to show the URL on the launcher's terminal at every start and to raise the
+expiry from 60 to 180 seconds, because an opener can succeed without a window
+([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). This has two
+effects. An unused, valid code is on the terminal at every start until the
+browser redeems it, not only when no browser opens. And a code that is never used
+stays valid for up to 180 seconds. Both rest on the trusted terminal, launcher
+and browser of this edition.
 
 Open `http://127.0.0.1:4000/?launch_ticket=…` in the trusted browser.
 The name matches the existing [log filter](../../server/config/config.exs).
@@ -196,7 +206,9 @@ services, even with a loopback publication.
 Explain the full shared-state and network risks in the guide and obtain
 the user's consent before the first sign-in and when running setup again
 over existing state. Ordinary starts do not repeat the wizard.
-Stop setup if the user declines either risk.
+Stop setup if the user declines. Since 2026-12-24 one page and one answer
+cover both risks, and each engine has a page of its own
+([issue #1868](https://github.com/sakuraiyuta/kaoiro/issues/1868)).
 
 Use the existing installer, launch shim and engine acquisition without
 systemd. Ship no engine binaries. Keep API keys private (0600) and pass
@@ -207,7 +219,10 @@ same-user processes. File layout and key handling belong to
 For Claude Code use direct sign-in by the user in the official
 unmodified CLI. The wizard may start it with the user's terminal and check
 success. It must never ask for, capture, copy, relay or display subscription
-credentials or collect a setup token. Keep the API key alternative.
+credentials or collect a setup token. Keep the API key alternative: since
+2026-12-24 the wizard also offers the CLI's own Claude Console sign-in, which
+is billed by use, and builds no key entry of its own
+([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)).
 For Codex the wizard opens the device code sign-in of its official CLI in the
 same way.
 

@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Muse ACP engine
@@ -44,12 +44,17 @@ truthy value (`1` / `true` / `yes` / `on`) in the wrapper's environment.
 Muse does not start MCP servers in untrusted workspaces. To use kaoiro's
 tools, opt in for a workspace you trust; this also loads its own skills and
 rules. If configured in `runner.env`, restart the runner and affected wrappers.
-The standalone trial asks during setup and sets it only for the exact folder
-the user trusted ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
-The trial also asks whether to turn off Muse's automatic approval judge. It
-sets Muse's own `MUSE_DISABLE_APPROVAL_JUDGE=1` only when the user turns it
-off, and otherwise leaves the variable unset. The wrapper passes the variable
-to `muse acp` unchanged, as measured through the trial's runner
+The standalone trial sets it only for the exact folder that the user accepted
+with Muse Code in setup
+([standalone trial](../deployment/standalone-trial.md#engine-selection)).
+The trial also asks whether Meta may train on the content (Contributor mode) and
+passes the answer as Muse's own `MUSE_CONTRIBUTOR_MODE`, `0` or `1`
+([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)). It also asks
+whether to leave permissions to Muse's automatic approval judge, and sets
+Muse's own `MUSE_DISABLE_APPROVAL_JUDGE=1` only when the user turns it off, and
+otherwise leaves the variable unset. The wrapper passes its environment to
+`muse acp` unchanged. For the judge's variable this was measured through the
+trial's runner
 ([issue #1782](https://github.com/sakuraiyuta/kaoiro/issues/1782)). What
 Muse then does without asking is in the
 [Muse page of the trial guide](../../operations/trial-engines/muse.md#observations).

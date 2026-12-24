@@ -2,7 +2,7 @@
 title: Antigravity in the standalone trial
 description: Antigravity's sign-in, API key and one setting in the trial, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 related: [standalone-trial, antigravity-tools-permissions]
 ---
 
@@ -12,11 +12,11 @@ related: [standalone-trial, antigravity-tools-permissions]
 
 ## Sign-in or API key
 
-Setup asks how you want to use Antigravity: signed in with your own Google
-account, or with your own Gemini API key. It shows the terms of the way you
-choose, then the one setting Antigravity runs in here. The sign-in or the
-question for the key comes after you accept both and Antigravity is
-downloaded. The trial uses only the way you chose last. To change it, run
+Setup shows one page of notes for Antigravity. Your yes to it also accepts the
+[one setting](#trial-setting) Antigravity runs in here. Then setup asks how you
+want to use it: signed in with your own Google account, or with your own Gemini
+API key. The sign-in or the question for the key comes after the download. The
+trial uses only the way you chose last. To change it, run
 setup again. A saved sign-in or key of the other way stays, but is not used.
 
 **Google account.** Antigravity's own program signs you in and shows what to
@@ -91,7 +91,8 @@ run inside the container without that isolation. kaoiro offers no other
 setting for Antigravity here and refuses a narrower one, which would name a
 protection that does not exist here
 ([how the setting is applied](../../reference/deployment/standalone-trial.md#antigravitys-one-setting)).
-If you decline, Antigravity is not selected.
+Setup does not name these settings on its page and links here instead. Your yes
+to Antigravity accepts them.
 
 Antigravity decides when to ask. We do not promise that an action asks first.
 All engines here share one HOME, and settings in it can remove the requests.

@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # 1. アカウントを用意する
@@ -28,11 +28,11 @@ last_updated: 2026-12-22
 
 | エンジン | 提供する会社 | 要るもの |
 | --- | --- | --- |
-| Claude Code | Anthropic | Claude の Pro、Max、Ultra、Team、Enterprise のどれかのプラン |
+| Claude Code | Anthropic | Claude の Pro、Max、Ultra、Team、Enterprise のどれかのプラン。または、使った分だけ払う Claude Console のアカウント |
 | Codex | OpenAI | ChatGPT の Plus、Pro、Business、Enterprise、Education のどれかのプラン |
 | Antigravity | Google | 個人の Google アカウント。または Gemini API キー |
 | Grok | SpaceXSI | Grok のアカウント |
-| Muse | Meta | Meta アカウントと、Muse Code の契約 |
+| Muse Code | Meta | Meta アカウントと、Muse Code の契約 |
 
 送った内容の扱い (学習に使われるかなど) は、[エンジンや契約で違います](engines.md)。
 
@@ -40,6 +40,7 @@ last_updated: 2026-12-22
 ほかのエンジンは、[後から足せます](09-stop-and-start.md#フォルダやエンジンを選び直す)。
 
 Claude Code は、無料プランでは使えません。
+Claude Console が何か分からないときは、プランの方を選んでください。
 ChatGPT の Free と Go では、Codex はデスクトップアプリで使うものと案内されています。
 お試し版が使う Codex の CLI (文字の画面で使う形) は、上の表のプランに含まれます。
 
@@ -54,7 +55,7 @@ ChatGPT の Free と Go では、Codex はデスクトップアプリで使う�
   [Codex を含むプランの表 (英語)](https://learn.chatgpt.com/docs/pricing)
 - Antigravity: [プランの説明 (英語)](https://antigravity.google/docs/plans)
 - Grok: [Grok のプラン (英語)](https://docs.grok.com/x-subscription/pricing)
-- Muse: [Muse Code の契約 (英語)](https://dev.meta.ai/docs/muse-code/subscriptions)
+- Muse Code: [契約の説明 (英語)](https://dev.meta.ai/docs/muse-code/subscriptions)
 
 料金やプランの中身は変わることがあります。
 新しく契約するときは、先に公式のページで確かめてください。

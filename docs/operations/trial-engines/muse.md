@@ -2,7 +2,7 @@
 title: Muse in the standalone trial
 description: Muse's settings and folder trust in the trial, its data use, what we measured and the limits of those tests.
 status: provisional
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 related: [standalone-trial, muse-acp]
 ---
 
@@ -15,8 +15,8 @@ related: [standalone-trial, muse-acp]
 - Muse decides when to ask. We do not promise that an action asks first.
 - kaoiro starts Muse in the mode `promptUnmatched`.
 - Muse's provider has an automatic judge that can approve or refuse an action
-  in your place. Setup asks whether to turn it off. No, or Enter, leaves it
-  on. You can use Muse with either answer.
+  in your place. Setup asks whether to leave permissions to it. 1, or Enter,
+  leaves it on, and 2 turns it off. You can use Muse with either answer.
   - Left on: the judge can let an action go ahead, or refuse it, without a
     request to you. We cannot list in advance what it approves, and what it
     approves can change without a new version of Muse. We tested with a fake
@@ -43,8 +43,8 @@ related: [standalone-trial, muse-acp]
 - Setup downloads Muse 1.5.0-R11039.1 from `lookaside.facebook.com`. A later
   start downloads it again from there when its files are missing.
 
-Trust for the shared folder is a separate question. If you decline it, Muse is
-not selected. With trust, Muse loads the rules and skills saved in the folder
+Muse Code needs trust in the shared folder. Your yes to its page in setup gives
+it. With trust, Muse loads the rules and skills saved in the folder
 and turns on its tools, including kaoiro's
 ([setup wizard](../../reference/deployment/standalone-trial.md#setup-wizard)).
 kaoiro does not check what the folder holds, now or later. If you choose
@@ -57,10 +57,17 @@ agent's child process.
 
 ## Data use
 
-Muse subscriptions default to Contributor mode, which may use content for
-training. The trial's HOME does not inherit your usual settings. We have not
-verified the setting in effect for `muse acp`: use only content you are
-willing to send, and choose before you send anything.
+Muse subscriptions default to Contributor mode, which lets Meta use content for
+training and gives more usage. The trial's HOME does not inherit your usual
+settings, so setup asks whether Meta may use what you send. 1, or Enter, means
+no ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)). To change
+the answer, run setup again.
+
+kaoiro passes the answer to Muse at every start as `MUSE_CONTRIBUTOR_MODE`. With
+Muse 1.5.0-R11039.1 and a stand-in for Meta, the requests of `muse acp` carried
+the mode that this variable named. We did not measure what Meta does with it, and
+no real subscription has been checked yet. If you open Muse yourself in the
+container, its own setting applies.
 
 With the automatic judge on, each request to the judge held the whole
 conversation: the system prompt, earlier messages, and tool calls with their

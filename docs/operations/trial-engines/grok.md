@@ -2,7 +2,7 @@
 title: Grok in the standalone trial
 description: Grok's settings in the trial, what we measured, the vendor terms and the limits of those tests.
 status: provisional
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 related: [standalone-trial, grok-acp]
 ---
 
@@ -39,7 +39,7 @@ also be exposed; we did not test that.
 
 ## Signing in
 
-Setup opens Grok's own sign-in in your terminal.
+Setup shows the steps and opens Grok's own sign-in in your terminal.
 
 - Grok may ask `Choose a sign-in method` there. `Sign in with Cursor` is marked at
   first. To use a Grok account, press the down arrow key and then Enter to choose

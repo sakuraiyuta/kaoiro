@@ -648,7 +648,7 @@ protected_workspace() {
 
 # The numbered steps of a setup that starts with the folder question: the
 # folder, then the wizard's steps when every offered engine is chosen. The
-# number is printed before any image exists, so it is fixed here. The wizard
+# number is printed before any image exists, so it is fixed here. The launcher
 # test requires it to equal 1 + the length of the list in
 # standalone/runner/steps.mjs (issue #1806).
 setup_steps=10

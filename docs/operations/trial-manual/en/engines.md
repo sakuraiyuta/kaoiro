@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # Engines and sign-in
@@ -24,11 +24,11 @@ to. There are two ways.
 
 | Engine | How you get access | What you need | Disk space |
 | --- | --- | --- | --- |
-| Claude Code | Sign in | A paid Claude plan | About 0.3 GB |
+| Claude Code | Sign in | A paid Claude plan, or a Claude Console account | About 0.3 GB |
 | Codex | Sign in | A ChatGPT plan that includes the Codex CLI | About 0.6 GB |
 | Antigravity | Sign in, or an API key | A personal Google account, or a Gemini API key | About 0.5 GB |
 | Grok | Sign in | A Grok account | About 1.1 GB |
-| Muse | Sign in | A Meta account and a Muse Code subscription | About 1.1 GB |
+| Muse Code | Sign in | A Meta account and a Muse Code subscription | About 1.1 GB |
 
 We measured the disk space on Linux after one start. It grows as you use the
 engine. The trial itself needs about 0.8 GB more.
@@ -48,11 +48,13 @@ affiliated with or endorsed by any of these companies.
 
 ## Claude Code
 
-- You need a Pro, Max, Ultra, Team or Enterprise plan. The free plan does not
-  include it ([official page](https://code.claude.com/docs/en/setup)).
+- The setup asks which of two ways you want to sign in.
+  - A Claude plan: Pro, Max, Ultra, Team or Enterprise. The free plan does not
+    include Claude Code ([official page](https://code.claude.com/docs/en/setup)).
+  - A Claude Console account: you pay for what you use.
 - You sign in with the official program, which opens during the setup. The
   setup has no place to enter an API key.
-- We have not checked whether you can sign in with a Claude Console account.
+- We have not tried it with a real Claude Console account yet.
 
 ## Codex
 
@@ -107,20 +109,21 @@ For more detail, read the [Antigravity page](../../trial-engines/antigravity.md)
 
 For more detail, read the [Grok page](../../trial-engines/grok.md).
 
-## Muse
+## Muse Code
 
 - You sign in with a Meta account that has a Muse Code subscription
   ([about subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
 - Muse's provider has an automatic judge that can allow or refuse an action in
-  your place. The setup asks whether to turn it off. You can use Muse with either
-  answer.
-- If you leave it on, actions may go ahead or be refused without asking you, and
+  your place. The setup asks whether to leave permissions to it. You can use Muse
+  with either answer.
+- If you do, actions may go ahead or be refused without asking you, and
   the dashboard does not show it. The whole conversation so far is sent to the
   judge.
 - Even with the judge off, some reads and writes happen without asking.
-- With the default setting of the subscription, the provider may use what you send
-  to train its models. We have not checked which setting applies in the trial, so
-  send only what may be used in this way.
+- The setup asks whether the provider may use what you send to train its AI. If you
+  press only Enter, the answer is no. If you say yes, you get a higher usage limit.
+  kaoiro passes your answer to Muse Code at every start. We have not checked what
+  the provider then does with it.
 - In our tests, Muse could not run shell commands here, even when allowed.
 
 For more detail, read the [Muse page](../../trial-engines/muse.md).

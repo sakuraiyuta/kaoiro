@@ -2,7 +2,7 @@
 title: Try kaoiro with Docker
 description: Get, start, use, update and remove the standalone trial.
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 related: [deployment]
 ---
 
@@ -33,9 +33,11 @@ It explains each step in plain words.
   Larger organizations need a paid subscription.
 - An account for each engine that you want to use. You can use
   any engine that setup lists as available.
-  - Claude Code needs a Claude plan that includes it. The free plan does not.
-    See [Claude Code's setup page](https://code.claude.com/docs/en/setup).
-    Sign-in with a Claude Console account has not been checked for this trial.
+  - Claude Code needs a Claude plan that includes it, which the free plan does
+    not ([Claude Code's setup page](https://code.claude.com/docs/en/setup)), or
+    a Claude Console account, which is billed by use. No real Console account
+    has been tried with this trial yet
+    ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)).
   - Codex needs a ChatGPT plan that
     [includes it](https://learn.chatgpt.com/docs/pricing). First turn on
     [device code login](https://learn.chatgpt.com/docs/auth) in your ChatGPT
@@ -56,15 +58,16 @@ It explains each step in plain words.
   | Codex | 0.6 GB |
   | Antigravity | 0.5 GB |
   | Grok | 1.1 GB |
-  | Muse | 1.1 GB |
+  | Muse Code | 1.1 GB |
 
 ## Risks
 
 Use this trial only on a computer you trust, with a folder you can afford
 to expose. See the [trust boundary](../adr/0085-standalone-trial.md) for the
-reasons. Setup first shows the section
+reasons. Setup shows the notes of the section
 [Trying kaoiro on your own machine](../../SECURITY.md#trying-kaoiro-on-your-own-machine)
-of the security policy, then asks you to accept two risks.
+of the security policy on one page and goes on only if you accept them. What
+concerns only one engine is on that engine's own page.
 
 **Agents share access.** They run as one user and can run commands.
 
@@ -101,8 +104,10 @@ judges this necessary for its work. kaoiro does not encourage sending it.
 
 **You control billing and the destination.** A key or address in the Claude
 settings inside the shared folder can override your sign-in. Check those
-settings if the folder is not new. Setup shows which Codex sign-in is saved.
-The trial checks neither the account nor where requests go.
+settings if the folder is not new. For Claude Code, setup shows the saved
+sign-in and checks only that it is of the kind you chose, a plan or a Console
+account. The trial checks neither the account, nor who pays, nor where requests
+go.
 
 ### Also keep in mind
 
@@ -242,42 +247,48 @@ On Linux and macOS, run this in `~/kaoiro-trial`.
 sh ./kaoiro-trial
 ```
 
-Each step of setup starts with its number and the total in parentheses
-([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). They depend
-on how many engines you use, so the list below names the steps without them.
-The first total assumes that you use every available engine; it goes down when
-you leave one out and never goes up. The download of the images, the question
-about a version change and the start of the server have no number.
+A short introduction says what kaoiro, the engines and you each take care of.
+Then each step starts with its number and the total in parentheses
+([issue #1806](https://github.com/sakuraiyuta/kaoiro/issues/1806)). The total
+depends on how many engines you use, so the list below names the steps without
+the numbers. At first it assumes every engine; when you confirm your choices, it
+goes down by those you left out. The download of the images, the question about a
+version change and the start of the server have no number.
 
-1. `Shared folder [...]:` Press Enter to use `~/kaoiro-workspace`, which is
+1. `Shared folder`: Press Enter to use `~/kaoiro-workspace`, which is
    created for you, or type a folder that already exists. Agents can read and
    change everything in it. The trial refuses your home folder, folders that
    contain it, and folders that overlap the trial's own files, `~/.ssh`,
    `~/.docker` or the host's control sockets listed under the risks above.
    If the folder is not empty, it asks `Use this folder? [y/N]`.
 2. Docker downloads the images. This can take a while.
-3. Read the two risks. Type `y` to accept each one.
-4. `Engines`: Setup asks about each available engine, for example
-   `Use Claude Code? [Y/n]`. Press Enter for each engine that you want, or
-   type `n`. Every engine except Claude Code then shows terms of its own. Read
-   them and type `y` to accept. Enter alone leaves that engine out. Then the
-   engines are downloaded (`Download the engines`). After that, each engine
-   that you chose has a sign-in step. The next steps show those of Claude Code
-   and Codex; for the others, see
-   [Grok, Muse and Antigravity](#grok-muse-and-antigravity).
-5. `Sign in to Claude Code`: `Open the Claude Code sign-in now? [Y/n]`
-   Press Enter. The official Claude
-   Code program runs in your terminal. If no browser opens, open the address
-   it shows. If it gives you a code, paste the code into the terminal.
-6. `Use this sign-in? [Y/n]` Press Enter.
-   `Use Claude Code on these terms? [y/N]` Type `y`.
-7. `Sign in to Codex`: `Open the Codex sign-in now? [Y/n]` Press Enter. The official Codex
-   program shows an address and a code. Open the address in your browser,
-   sign in and enter the code. Then `Use this sign-in? [Y/n]` Press Enter.
-8. `Starting kaoiro`: The dashboard opens in your browser, already
-   signed in. If the terminal shows
-   `Open this link on this computer within 60 seconds:`, open that link and do
-   not share it.
+3. `Notes for every engine`: Read them and type `y` to accept. Enter alone
+   stops setup.
+4. `Choose the engines`: Setup lists the engines and what each one needs. Then
+   it shows the notes of one engine at a time and asks, for example,
+   `Use Claude Code? [y/N]`. Type `y` for each engine that you want. Enter alone
+   leaves it out. After a `y`, some engines ask for a number. Enter alone
+   takes 1.
+
+   | Engine | Question | Choices |
+   | --- | --- | --- |
+   | Claude Code | How to sign in | 1. Claude plan, 2. Console account |
+   | Antigravity | How to use it | 1. Personal Google account, 2. Gemini API key |
+   | Muse Code | May Meta use what you send to train its AI? | 1. No, 2. Yes |
+   | Muse Code | Leave permissions to Meta's automatic judge? | 1. Yes, 2. No |
+
+5. `Check your choices and download`: Press Enter to go on, and the engines are
+   downloaded. An `n` goes back to the engines and forgets your answers about
+   them. Until you go on, setup saves none of these choices.
+6. `Sign in to ...`, once for each engine: Setup shows the steps. Press Enter,
+   and the official program of the engine runs in your terminal and guides you.
+   Then `Use this sign-in? [Y/n]` Press Enter. If you chose an API key for
+   Antigravity, setup asks for the key instead. If Claude Code is already signed
+   in the other way, setup asks whether to remove that sign-in. Enter alone
+   keeps it and stops setup.
+7. `Setup is complete`: The dashboard opens in your browser, already signed in.
+   The terminal shows the link as well. If the browser does not open, open the
+   link on the same computer within 3 minutes. It works once. Do not share it.
 
 Press Ctrl-C to stop setup. The next start asks the questions again and keeps
 a finished sign-in. The folder is already saved then, so the start does not ask
@@ -308,7 +319,7 @@ KAOIRO_LANG=en sh ./kaoiro-trial
 
 Japanese text is printed in UTF-8. If it looks garbled, your terminal uses
 another encoding; run with `KAOIRO_LANG=en`. Your answers are the same in
-both languages: `y`, `n` or Enter, and `remove`.
+both languages: `y`, `n`, a number or Enter, and `remove`.
 Output from Docker, from the engines' own sign-in programs and lines that
 start with `standalone-runner:` stay in English. This guide is in English
 only; the [trial manual](trial-manual/ja/README.md) is also in Japanese. The
@@ -360,16 +371,16 @@ The trial does not start by itself after the computer or WSL restarts.
 3. The trial asks `Start <new> over <old>?` and `Continue? [y/N]`. Type `y`.
 
 It downloads the new images, stops the old trial, and downloads the engines
-again. Your sign-ins and saved data are kept. If it asks the setup questions,
-answer them again. A later start also downloads an engine again, without
-asking you again, when its files are missing: after a download that failed
-part way, or after the engine cache was removed. This concerns Grok, Muse and
-Antigravity, where this version offers them. The download is about 0.33 GB for
-Grok, 0.50 GB for Muse and 0.13 GB for Antigravity on x64, and a little less on
-arm64. To add an engine to an earlier trial, run
-`sh ./kaoiro-trial setup` after the change. An older version may not open data that a newer one wrote,
-and going back does not restore your data. Old images stay on disk until you
-remove the trial.
+again. Your sign-ins and saved data are kept. If the pages of setup changed
+after your version, it asks its questions again. A later start also downloads
+an engine again, without asking you again, when its files are missing: after a
+download that failed part way, or after the engine cache was removed. This
+concerns Grok, Muse and Antigravity, where this version offers them. The
+download is about 0.33 GB for Grok, 0.50 GB for Muse and 0.13 GB for
+Antigravity on x64, and a little less on arm64. To add an engine to an earlier
+trial, run `sh ./kaoiro-trial setup` after the change. An older version may not
+open data that a newer one wrote, and going back does not restore your data.
+Old images stay on disk until you remove the trial.
 
 ## Remove the trial
 
@@ -403,7 +414,7 @@ These stay behind:
 | `Cannot resolve a private path for the shared folder check.` | The trial could not find out where a private folder is, so it refuses the shared folder. If you chose a folder on a Windows drive in WSL, run `sh ./kaoiro-trial setup` and choose one inside WSL, such as `~/kaoiro-workspace`. |
 | `Start <new> over an unknown version?` | This Docker has data of a trial, but there is no record of its version here. If you set it up in another WSL distribution, type `n` and start the trial there. |
 | `The trial could not start in WSL.` | Read the message above it and check the steps in [Windows and WSL](#windows-and-wsl). WSL needs a distribution and must be able to open this folder. |
-| The dashboard does not open on Windows | Windows may be asking which app to use. Choose a default browser in the Windows settings, then run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
+| The dashboard does not open on Windows | Windows may be asking which app to use. Open the link in the terminal, or choose a default browser in the Windows settings and run `sh ./kaoiro-trial` again. If the browser opens but cannot connect, and you use Docker Desktop, check the network of WSL as described in [Windows and WSL](#windows-and-wsl). |
 | `Trial runner did not register.` | Run the `docker logs` command it prints to read the error, then run `sh ./kaoiro-trial setup`. |
 | `Could not prepare the trial engines.` | Read the error above it. If a download failed, check the network and retry. If it says to repeat setup, or you want to drop an engine that cannot be downloaded, run `sh ./kaoiro-trial setup`. If the saved settings are damaged, remove the trial and start again. |
 

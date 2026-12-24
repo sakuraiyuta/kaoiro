@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # 1. Get an account
@@ -27,11 +27,11 @@ enough to begin.
 
 | Engine | Provider | What you need |
 | --- | --- | --- |
-| Claude Code | Anthropic | A Claude plan: Pro, Max, Ultra, Team or Enterprise |
+| Claude Code | Anthropic | A Claude plan: Pro, Max, Ultra, Team or Enterprise. Or a Claude Console account, which you pay by use |
 | Codex | OpenAI | A ChatGPT plan: Plus, Pro, Business, Enterprise or Education |
 | Antigravity | Google | A personal Google account, or a Gemini API key |
 | Grok | SpaceXSI | A Grok account |
-| Muse | Meta | A Meta account and a Muse Code subscription |
+| Muse Code | Meta | A Meta account and a Muse Code subscription |
 
 What happens to the content you send, such as whether it is used for training,
 [depends on the engine and the plan](engines.md).
@@ -39,7 +39,8 @@ What happens to the content you send, such as whether it is used for training,
 If you already have one of these, start with that engine. You can
 [add others later](09-stop-and-start.md#choose-the-folder-or-engines-again).
 
-Claude Code does not work with the free plan. For ChatGPT Free and Go, the
+Claude Code does not work with the free plan. If you do not know what a Claude
+Console account is, choose a plan. For ChatGPT Free and Go, the
 official page offers Codex in the desktop app. The trial uses the Codex CLI, the
 form used in a text window, and the plans in the table include it.
 
@@ -54,7 +55,7 @@ the table above says you need.
   [the plans that include Codex](https://learn.chatgpt.com/docs/pricing)
 - Antigravity: [plans](https://antigravity.google/docs/plans)
 - Grok: [plans](https://docs.grok.com/x-subscription/pricing)
-- Muse: [Muse Code subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)
+- Muse Code: [subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)
 
 Prices and plans change. Check the official pages before you pay for anything.
 

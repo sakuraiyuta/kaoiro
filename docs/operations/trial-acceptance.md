@@ -2,7 +2,7 @@
 title: Accept a standalone trial
 description: Test a trial candidate or a published trial, with an agent doing everything except the sign-ins.
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # Accept a standalone trial
@@ -61,14 +61,16 @@ Rules for the attendant:
 | **New installation**: each engine signs in and replies once, one agent asks another, and removal leaves nothing | Every candidate, on a Mac. On Linux instead if only the amd64 images changed |
 | **Approvals**: refusing has no effect, and allowing has | For an engine whose version or approval code changed |
 | **Gemini API key** for Antigravity, which costs money | If Antigravity's version or the code for the key changed |
+| **Claude Console sign-in**, which costs money: the operator chooses it in setup, an agent replies once, the sign-in is still there after the containers were created again, the use shows up in the Console and not in a plan, and signing out works | Once. It must pass before a release offers this choice ([issue #1869](https://github.com/sakuraiyuta/kaoiro/issues/1869)). If it fails, stop: the operator decides again |
+| **Muse Code's Contributor mode**: what Muse Code shows as its state for each of the two answers, with a signed-in subscription | Once, before the first release that asks for it ([issue #1873](https://github.com/sakuraiyuta/kaoiro/issues/1873)) |
 | **Windows** | If the launcher, `compose.yaml`, the Windows entry or the download commands changed. Best with the published trial |
 
 A check that was due but not done is recorded as "not tested" in the result and
 in the text of the release.
 
 Compare with the last accepted version to decide. The automated tests cover the
-text of setup. The Claude Console sign-in, a free-tier key, a pause of one night
-and the usage pages are not part of this test.
+text of setup. A free-tier key, a pause of one night and the usage pages of the
+other engines are not part of this test.
 
 ## Before the day
 
@@ -117,8 +119,8 @@ on() { # on '<command>': on the computer under test, with its exit status.
   if [ -n "$HOST" ]; then command ssh "$HOST" "$SETUP; $1"
   else sh -c "$SETUP; $1"; fi
 }
-tools() { # A new folder there, with openers that fail: the launcher then
-  # prints the link. An existing folder is never used or changed.
+tools() { # A new folder there, with openers that fail, so that no browser
+  # there takes the link. An existing folder is never used or changed.
   on 'mkdir -m 700 ~/trial-test-tools && cd ~/trial-test-tools &&
     printf "#!/bin/sh\nexit 1\n" >xdg-open && chmod 755 xdg-open &&
     cp -p xdg-open open' && printf '%s\n' "$HOST" >"$W/tools-made"
@@ -342,9 +344,11 @@ What stays at risk:
   rules above keep the attendant away from the sign-ins. The operator uses a
   terminal window of their own, not one that the attendant started and not one
   inside `tmux`, `screen` or `script`. The setup container keeps no Docker log.
-- The link works once, for 60 seconds. For a moment it is in a private file. The
-  launcher passes it to the opener as an argument, as it does for every user, so
-  the list of processes of the computer under test can show it for a moment.
+- The link works once, for up to 3 minutes. The launcher shows it on its terminal
+  at every start; `trial` hides it in its output. For a moment it is in a private
+  file. The launcher passes it to the opener as an argument, as it does for every
+  user, so the list of processes of the computer under test can show it for a
+  moment.
 - The test browser stays signed in to the dashboard until `browser_stop`
   deletes its profile.
 
@@ -503,6 +507,12 @@ and ask the operator before you send it again.
    trial 'y\n' && page restore &&
    page send One 'Which word did I ask you to remember? Answer with that word only.'
    ```
+
+If the pages of setup have changed since the old version, as they have since
+every version up to `2026.12.22.1`, this start asks the questions of setup again. Then the operator
+runs `sh ~/kaoiro-trial/kaoiro-trial` in their own terminal instead, answers `y`
+and the questions, keeps each saved sign-in and closes the dashboard. The
+attendant goes on with `trial ''` in place of `trial 'y\n'`.
 
 The output shows `Start <new> over <old>?` with the two versions. The answer
 must be `lighthouse`, and nobody signed in again. Only the agents that were
