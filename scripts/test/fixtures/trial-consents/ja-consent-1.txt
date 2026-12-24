@@ -1,8 +1,0 @@
-お試し版ではエージェントがアクセスを共有します
-
-エージェントは同じユーザーとして動き、共有フォルダ、お試し版の
-ログイン情報、鍵、設定、runner のファイルを読み取り、変更できます。
-コマンドも実行できます。断ると setup は止まります。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
-
-同意しますか? [y/N]

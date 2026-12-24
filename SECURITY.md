@@ -9,12 +9,31 @@ may take time or may not arrive. Deploy it with that in mind (see
 
 ## Trying kaoiro on your own machine
 
-In the trial, agents share access to the shared folder and the trial's
-stored sign-ins, keys and settings. They can run commands and use the
-network. An agent may send information it can read to an external service
-when it decides this is needed for its work. kaoiro does not encourage
-sending it. Review the choices in setup and use accounts and information
-that you are willing to use in this environment.
+These notes apply whichever engine you use.
+
+### What agents can do
+
+- Read, change and delete files in the shared folder
+- Read and change the sign-ins, keys and settings saved in the trial,
+  including those of other engines
+- Run commands
+- Connect to the internet, to devices on the same network and to
+  services on this computer
+
+### What you should know first
+
+- Agents may go ahead without asking you.
+- They may send out information that they judge necessary for their
+  work. kaoiro does not prompt them to do so.
+- The answers of the AI can be wrong.
+- Whether what you send is used to train AI depends on your contract and
+  settings with each company.
+- Your own contract and its prices apply to each engine (a service or
+  tool of a company you use).
+
+Use only accounts and information that you are willing to use here.
+Details:
+<https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks>
 
 ## Reporting a vulnerability
 

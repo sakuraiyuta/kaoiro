@@ -1,5 +1,11 @@
-確認するかは Muse が決め、確認なしで進む操作もあります。お試し版で試した
-shell のコマンドは、許可しても実行できませんでした。利用は自分のプランの
-枠と料金に従います。断ると Muse は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
-この条件で Muse を使いますか? [y/N]
+Muse Code (Meta)
+
+  - 共有フォルダを信頼し、中のルールとスキルを読み込みます。
+    新しいフォルダでない場合は、先に中身を確かめてください。
+  - シェルのコマンドは、試した範囲では、許可しても
+    動きませんでした。
+
+詳しく (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
+
+Muse Code を使いますか? [y/N]

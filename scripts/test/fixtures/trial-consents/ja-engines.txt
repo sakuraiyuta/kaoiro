@@ -1,0 +1,23 @@
+エンジンを選ぶ
+
+使うエンジンを選びます。
+
+  Claude Code   Anthropic   Claude の有料プラン
+  Codex         OpenAI      Codex CLI を使える
+                            ChatGPT のプラン
+  Antigravity   Google      個人の Google アカウント、または
+                            Gemini API キー (従量課金。
+                            無料枠は未確認)
+  Grok          SpaceXSI    Grok のアカウント
+  Muse Code     Meta        Meta アカウントと
+                            Muse Code の契約
+
+Codex、Grok、Muse Code の API キーには、今後対応する
+予定です。
+
+使いたいものだけで構いません。1 つでも始められます。
+これから 1 つずつ、そのエンジンだけの注意をお見せし、
+使うかどうかを伺います。
+
+ログインは、お試し版の中だけに保存します。ふだんお使いの
+エンジンの設定とログインは、読まず、変更もしません。

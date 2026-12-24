@@ -1,9 +1,0 @@
-エージェントはあなたのネットワークを使えます
-
-エージェントはインターネット、ローカルネットワーク上のほかの機器、
-このコンピューターのサービスに接続できます。作業に必要と判断したとき、
-読み取れる情報を外部サービスへ送ることがあります。kaoiro が送信を促す
-ことはありません。断ると setup は止まります。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
-
-同意しますか? [y/N]

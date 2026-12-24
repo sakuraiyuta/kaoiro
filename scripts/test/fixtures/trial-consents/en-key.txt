@@ -1,0 +1,16 @@
+Gemini API key for Antigravity
+
+If you have no key, you can create one on Google's page:
+https://aistudio.google.com/docs/api-key
+
+  1. Paste the key and press Enter.
+  2. Then type y and press Enter to save it.
+
+Nothing you type is shown, not even the y.
+
+The key is saved inside the trial only. Agents in the trial
+can read the saved key.
+
+(Press Ctrl-C to stop. The key is then not saved.)
+
+Gemini API key:

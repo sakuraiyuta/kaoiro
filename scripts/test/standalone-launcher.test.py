@@ -1537,6 +1537,21 @@ class CatalogTests(unittest.TestCase):
     def test_formats_are_the_listed_keys(self):
         self.assertEqual(called_keys(r"\bmsgf ([a-z0-9_]+)"), FORMAT_KEYS)
 
+    def test_the_pages_fit_60_columns(self):
+        for language in ("en", "ja"):
+            values = catalog(language)
+            for key in ("intro_heading", "intro", "folder_heading",
+                        "folder_page", "open_link"):
+                for line in values[key].split("\n"):
+                    # A mark belongs to one line, for the sake of sed.
+                    self.assertEqual(line.count("{{"), line.count("}}"), key)
+                    line = line.replace("{{", "").replace("}}", "")
+                    self.assertNotRegex(
+                        line, r"[^\x20-\x7e\u3000-\u303f\u3041-\u30ff"
+                        r"\u4e00-\u9fff]")
+                    width = len(line) + sum(char > "~" for char in line)
+                    self.assertLessEqual(width, 60, (key, line))
+
     def test_japanese_covers_english(self):
         self.assertEqual(catalog("en").keys() - catalog("ja").keys(), set())
 

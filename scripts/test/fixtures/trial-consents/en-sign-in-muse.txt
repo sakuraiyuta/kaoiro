@@ -1,0 +1,13 @@
+Sign in to Muse Code
+
+From here, the official Muse Code program guides you.
+kaoiro does not read what it shows or what you type.
+
+The steps from here
+  1. The screen shows an address and a code.
+  2. Open the address in your browser, check that it shows
+     the same code, and sign in.
+  3. Back here, setup asks whether to use that sign-in.
+
+Press Enter to start.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)

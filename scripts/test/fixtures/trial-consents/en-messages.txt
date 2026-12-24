@@ -1,0 +1,48 @@
+Please answer y or n.
+
+Please enter a number from 1 to 2.
+
+No engine is selected. Choose at least one.
+Back to the choice of engines. (Press Ctrl-C to stop.)
+
+Back to the choice of engines. Your earlier answers are
+cleared, so please answer them again.
+
+  Codex         Sign in with a ChatGPT plan
+  Antigravity   Sign in with a Google account
+  Antigravity   Gemini API key
+  Grok          Sign in with a Grok account
+  Grok          Not used
+
+Grok will be used.
+
+Grok will not be used.
+
+Downloading. Please wait.
+
+The sign-in could not be confirmed.
+
+Press Enter to start the sign-in again.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)
+
+Grok is signed in.
+
+Use this sign-in? [Y/n]
+
+Setup was stopped before the end. Finished sign-ins are
+kept. Start kaoiro again to continue.
+
+Setup stopped. Start kaoiro again to continue.
+
+You did not accept, so setup stopped. No agent can start.
+Start kaoiro again if you change your mind.
+
+kaoiro cannot tell which folder Muse Code would trust,
+so it does not use Muse Code.
+
+The download did not finish. The error above is from the
+download. Check your internet connection.
+
+Try again? [Y/n]
+
+Type y and press Enter to save this key:

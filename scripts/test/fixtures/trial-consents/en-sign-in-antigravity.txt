@@ -1,0 +1,14 @@
+Sign in to Antigravity
+
+From here, the official Antigravity program guides you.
+kaoiro does not read what it shows or what you type.
+
+The steps from here
+  1. Open the address on the screen in your browser.
+  2. Sign in with your own Google account.
+  3. If the browser shows a code, copy it, paste it here and
+     press Enter.
+  4. If you are asked for a plan, choose your own.
+
+Press Enter to start.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)

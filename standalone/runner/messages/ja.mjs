@@ -1,182 +1,272 @@
-// Japanese setup wizard text. A key missing here falls back to English.
-
-// The operator approves the exact bytes of these screens, as in en.mjs.
-const develop = "https://github.com/sakuraiyuta/kaoiro/blob/develop/";
-const risks = develop + "docs/operations/standalone-trial.md#risks";
-const engineDocs = develop + "docs/operations/trial-engines/";
+// Japanese setup wizard text. A key left out here falls back to English.
+// The rules at the top of en.mjs apply here too.
+const guide =
+  "https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/";
+const risks = `詳しく (英語):\n${guide}standalone-trial.md#risks`;
+const details = id => `詳しく (英語):\n${guide}trial-engines/${id}.md`;
 
 export const ja = {
-  intro: count => `kaoiro お試し版の setup
+  // Between the names of engines.
+  separator: "、",
+  noticeHeading: "共通の注意",
+  noticePage: `どのエンジンを使う場合にも当てはまる注意です。
 
-始める前に、${count} つの危険を読んで同意してください。
-Ctrl-C でいつでも止められます。その場合、次回はここから setup を始め直し、
-済んだログインは残ります。`,
+## エージェントができること
+  - 共有フォルダのファイルを読み、変更し、削除する
+  - お試し版に保存した{{ログイン情報、鍵、設定を読み、
+    変更する}} (ほかのエンジンの分も含む)
+  - コマンドを実行する
+  - インターネット、同じネットワークの機器、この
+    コンピューターのサービスに接続する
 
-  stepsNote: "総数は、すべてのエンジンを使う場合の数で、" +
-    "使わない分だけ段階も減ります。",
+## あらかじめ知っておいてほしいこと
+  - エージェントは、{{確認なしで操作を進める}}ことがあります。
+  - 作業に必要と判断した情報を、{{外部へ送る}}ことがあります。
+    kaoiro が送信を促すことはありません。
+  - AI の答えは、誤っていることがあります。
+  - 送った内容が AI の学習に使われるかどうかは、各社との
+    契約と設定によって異なります。
+  - 各エンジン (あなたが使う各社のサービスやツール) には、
+    あなた自身が契約した内容と料金が適用されます。
 
-  preamble: `このコンピューターで kaoiro を試す
+使っても問題ないアカウントと情報だけを使ってください。
+${risks}
 
-お試し版のエージェントは、共有フォルダと、お試し版に保存された
-ログイン情報、鍵、設定を共有します。コマンドを実行し、ネットワークを
-使えます。エージェントは、作業に必要と判断したとき、読み取れる情報を
-外部サービスへ送ることがあります。kaoiro が送信を促すことはありません。
-setup で選択肢を確認し、この環境で使ってもかまわないアカウントと
-情報だけを使ってください。
+同意しない場合、setup はここで終わります。`,
+  noticeQuestion: "同意して進みますか?",
+  consentDeclined: `同意しなかったので、setup を止めました。エージェントは
+起動できません。気が変わったら、kaoiro をもう一度起動して
+ください。`,
 
-正本 (英語): ${develop}SECURITY.md`,
+  enginesHeading: "エンジンを選ぶ",
+  enginesPage: `使うエンジンを選びます。
 
-  consentSharedTitle: "お試し版ではエージェントがアクセスを共有します",
-  consentSharedText: `エージェントは同じユーザーとして動き、共有フォルダ、お試し版の
-ログイン情報、鍵、設定、runner のファイルを読み取り、変更できます。
-コマンドも実行できます。断ると setup は止まります。
-詳細: ${risks}`,
-  consentNetworkTitle: "エージェントはあなたのネットワークを使えます",
-  consentNetworkText: `エージェントはインターネット、ローカルネットワーク上のほかの機器、
-このコンピューターのサービスに接続できます。作業に必要と判断したとき、
-読み取れる情報を外部サービスへ送ることがあります。kaoiro が送信を促す
-ことはありません。断ると setup は止まります。
-詳細: ${risks}`,
-  consentQuestion: "同意しますか?",
-  codexTerms: `このお試し版では Codex のコマンド用サンドボックスを使いません。
-確認するかは Codex が決め、確認なしで進む操作もあります。
-断ると Codex は選択されません。
-詳細: ${engineDocs}codex.md`,
-  codexQuestion: "この条件で Codex を使いますか?",
-  grokTerms: `お試し版では Grok 自身のサンドボックスは使えません。"ask" 設定で動きます。
-確認するかは Grok が決め、確認なしで進む操作もあります。利用は自分の
-プランの枠と料金に従います。断ると Grok は選択されません。
-詳細: ${engineDocs}grok.md`,
-  grokQuestion: "この条件で Grok を使いますか?",
-  museTerms: `確認するかは Muse が決め、確認なしで進む操作もあります。お試し版で試した
-shell のコマンドは、許可しても実行できませんでした。利用は自分のプランの
-枠と料金に従います。断ると Muse は選択されません。
-詳細: ${engineDocs}muse.md`,
-  museQuestion: "この条件で Muse を使いますか?",
-  museJudgeTerms: `提供元の自動判定は、あなたに聞かずに操作を許可・拒否することがあります。
-何が許可されるかは事前に分からず、許可された操作は後から断れません。
-止めても、確認なしの読み書きは残ります。
-どちらでも Muse を使えます。
-n または Enter では、自動判定を止めません。`,
-  museJudgeQuestion: "自動判定を止めますか?",
+  Claude Code   Anthropic   Claude の有料プラン
+  Codex         OpenAI      Codex CLI を使える
+                            ChatGPT のプラン
+  Antigravity   Google      個人の Google アカウント、または
+                            Gemini API キー (従量課金。
+                            無料枠は未確認)
+  Grok          SpaceXSI    Grok のアカウント
+  Muse Code     Meta        Meta アカウントと
+                            Muse Code の契約
+
+Codex、Grok、Muse Code の API キーには、今後対応する
+予定です。
+
+使いたいものだけで構いません。1 つでも始められます。
+これから 1 つずつ、そのエンジンだけの注意をお見せし、
+使うかどうかを伺います。
+
+ログインは、お試し版の中だけに保存します。ふだんお使いの
+エンジンの設定とログインは、読まず、変更もしません。`,
+  engineUnavailable: "この版のお試し版では使えません",
+  engineHeading: (name, maker) => `${name} (${maker})`,
+  engineQuestion: name => `${name} を使いますか?`,
+  engineUsed: name => `${name} を使います。`,
+  engineSkipped: name => `${name} は使いません。`,
+  noEngineYet: `エンジンが 1 つも選ばれていません。1 つは選んでください。
+エンジンを選ぶ所に戻ります。(やめる場合は Ctrl-C)`,
+
+  claudePage: `  - 共有フォルダに Claude Code の設定があると、次のことが
+    起こる場合があります。
+      設定にある鍵や接続先が、{{ログインより優先される}}
+      設定に書かれたコマンドが、{{確認なしで実行される}}
+    新しいフォルダでない場合は、先に .claude/ と .mcp.json
+    を確かめてください。
+  - どのアカウントでログインし、誰に料金がかかるかを、
+    kaoiro は確かめません。
+
+${risks}`,
+  chooseNumber: "番号を入力してください",
+
+  codexPage: `  - 技術的な理由により、お試し版では Codex のサンドボックス
+    機能ではなく、Docker で動ける範囲を限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - 共有フォルダに Codex の設定があると、設定に書かれた
+    コマンドが、{{確認なしで実行される}}場合があります。
+    新しいフォルダでない場合は、先に .codex/ を確かめて
+    ください。
+
+${details("codex")}
+
+y と答えた場合は、後のログインの前に、ChatGPT の
+セキュリティ設定で「デバイスコードでのログイン」を有効に
+していただきます。手順は、ログインの画面で案内します。`,
+
+  antigravityPage: `  - 技術的な理由により、お試し版では Antigravity の
+    サンドボックス機能ではなく、Docker で動ける範囲を
+    限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - 個人向けプランは、契約したご本人だけが使えます。
+  - 無料枠の Gemini API キーでは、返事が来ることをまだ
+    確かめられていません。
+
+${details("antigravity")}
+
+y と答えた場合は、次に Google アカウントと API キーの
+どちらを使うかをお伺いします。`,
+  antigravityMethod: `## 使い方を選んでください。
+  1. 個人の Google アカウント
+     (ご自身のプランの枠と料金に従います)
+  2. Gemini API キー
+     (キーの持ち主に{{料金がかかることがあります}})
+
+2 を選んだ場合は、ダウンロードの後にキーを入力して
+いただきます。`,
+
+  grokPage: `  - 技術的な理由により、お試し版では Grok のサンドボックス
+    機能ではなく、Docker で動ける範囲を限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - ログインのとき、Grok と Cursor のどちらのアカウントを
+    使うかを聞かれることがあります。両者は契約と料金が
+    異なる場合があります。{{最初に選ばれているのは Cursor
+    です。}}Grok の契約で使う場合は、「Sign in with Grok」を
+    選んでください。
+  - モデルの一覧に、他社のモデルが出ることがあります。
+    選ぶと、プランの枠ではなく、{{前払いの残高が使われる}}
+    ことがあります。迷ったら「既定」のままにしてください。
+
+${details("grok")}`,
+
+  musePage: `  - 共有フォルダを信頼し、中のルールとスキルを読み込みます。
+    新しいフォルダでない場合は、先に中身を確かめてください。
+  - シェルのコマンドは、試した範囲では、許可しても
+    動きませんでした。
+
+${details("muse")}`,
+  museJudge: `## 操作の許可を、Meta の自動判定に任せますか?
+
+  1. 任せる (確認が少なくなります。{{あなたに聞かずに、
+     許可や拒否が決まる}}ことがあります)
+  2. 任せない (確認が続けて何度も出ることがあります)
+
+1 を選ぶと、何が許可されるかは事前に分からず、許可された
+操作は後から断れません。
+2 を選んでも、確認なしで進む読み書きは残ります。`,
+  trustUnavailable: name => `${name} が信頼するフォルダを確かめられないので、
+kaoiro は ${name} を使いません。`,
 
   yesNoOnly: "y か n を、半角で入力してください。",
-  chooseNumber: "番号を入力してください",
   numberOnly: count => `1 から ${count} の番号を入力してください。`,
+
+  reviewHeading: "内容の確認とダウンロード",
+  reviewIntro: "お選びの内容を確認してください。",
+  notUsed: "使わない",
+  claudePlan: "Claude のプランでログイン",
+  codexUse: "ChatGPT のプランでログイン",
+  antigravityAccount: "Google アカウントでログイン",
+  antigravityKey: "Gemini API キー",
+  grokUse: "Grok アカウントでログイン",
+  museUse: judge => `自動判定に${judge ? "任せる" : "任せない"}`,
+  reviewPage: `使うエンジンを、各社の配布元からダウンロードします。
+数分かかることがあります。エンジン 1 つにつき、0.3 から
+1.1 GB ほどの空き容量が要ります。既にある物は、もう一度
+ダウンロードしません。
+
+ダウンロードの後、使うエンジンごとに、ログインか API キーの
+入力をお願いします。
+
+n と答えた場合は、エンジンを選ぶ所からやり直せます。`,
+  reviewQuestion: "この内容で進みますか?",
+  reviewBack: `エンジンを選ぶ所に戻ります。前の答えは消したので、
+もう一度 1 つずつお答えください。`,
+  downloadStarted: "ダウンロードしています。そのままお待ちください。",
+  downloadFailed: `ダウンロードが終わりませんでした。上のエラーはダウンロードの
+ものです。インターネットの接続を確かめてください。`,
+  retry: "もう一度試しますか?",
+  stopped: `setup を止めました。続けるには、kaoiro をもう一度起動して
+ください。`,
   interrupted: `setup を途中で止めました。済んだログインは残っています。
 続けるには、kaoiro をもう一度起動してください。`,
-  consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。
-気が変わったら、kaoiro をもう一度起動してください。`,
-  enginesHeading: "エンジン",
-  engineAvailable: "使えます",
-  engineUnavailable: "この版のお試し版では使えません",
-  useEngine: name => `${name} を使いますか?`,
-  noEngine: "エンジンが選ばれなかったので、setup を止めました。" +
-    "選ぶには、kaoiro をもう一度起動してください。",
-  downloadHeading: "エンジンのダウンロード",
-  downloading: names => `${names} を、それぞれの配布元から取得します。
-ダウンロードには数分かかることがあります。エンジンごとに 0.3 から 1.1 GB ほどの
-ディスク容量が要ります。既にあるものは再利用します。`,
-  antigravityUpdated:
-    `Antigravity のプログラムが、setup でダウンロードしたものから変わっています。
-Antigravity が自分で更新することがあります。このまま使います。`,
-  downloadFailed: `ダウンロードが終わりませんでした。上のエラーはダウンロードのものです。
-インターネットの接続を確かめてください。`,
-  retry: "もう一度試しますか?",
-  stopped: "setup を止めました。続けるには、kaoiro をもう一度起動してください。",
 
   signInHeading: name => `${name} にログイン`,
-  signInBody: name => `この端末でのログインは、公式の ${name} のプログラムが行います。
-kaoiro は、その表示もあなたの入力も読みません。`,
-  useSignIn: "このログインを使いますか?",
-  openSignIn: name => `${name} のログインを今開きますか?`,
-  notSignedIn: name => `${name} にログインしていないので、setup を止めました。` +
-    "続けるには、kaoiro をもう一度起動してください。",
-  codexSignInHint: `表示されたアドレスをブラウザーで開き、ログインしてコードを入力してください。
-先に ChatGPT のセキュリティ設定で、デバイスコードでのログインを有効にする
-必要があります。管理者がアカウントを管理している場合は、workspace の権限で
-有効にします。`,
-  claudeSignInHint: `ブラウザーが開かない場合は、表示されたアドレスを開いてください。
-コードが表示された場合は、ここに貼り付けてください。`,
-  grokSignInHint: "表示されたアドレスをブラウザーで開き、" +
-    "その案内に従ってください。",
+  signInBody: name => `ここからは、公式の ${name} のプログラムが案内します。
+kaoiro は、その表示も、あなたの入力も読みません。`,
+  stepsHeading: "## この後の手順",
+  claudeSteps: `  1. 画面に出るアドレスを、ブラウザーで開きます。
+  2. 案内に沿ってログインします。
+  3. ブラウザーにコードが出たら、コピーしてこの画面に
+     貼り付け、Enter を押します。
+  4. ここに戻ったら、そのログインを使うかをお伺いします。`,
+  codexSteps: `  1. ChatGPT のセキュリティ設定で、デバイスコードでの
+     ログインを有効にします。会社や学校のアカウントでは、
+     管理者の設定が要ることがあります。
+  2. 画面に出るアドレスを、ブラウザーで開いてログイン
+     します。
+  3. 画面に出るコードを、ブラウザーに入力します。
+  4. ここに戻ったら、そのログインを使うかをお伺いします。`,
+  antigravitySteps: `  1. 画面に出るアドレスを、ブラウザーで開きます。
+  2. 自分の Google アカウントでログインします。
+  3. ブラウザーにコードが出たら、コピーしてこの画面に
+     貼り付け、Enter を押します。
+  4. プランを聞かれたら、自分のプランを選びます。`,
+  grokSteps: `  1. 「Choose a sign-in method」と出たら、下向きの矢印キーで
+     「Sign in with Grok」を選び、Enter を押します。
+     {{最初に選ばれているのは Cursor です。}}
+  2. 画面に出るアドレスを、ブラウザーで開いてログイン
+     します。
+     ページに Cursor の名前が出ることがありますが、そのまま
+     進めて構いません。
+  3. ここに戻ったら、そのログインを使うかをお伺いします。
+     選び間違えた場合は、n と答えるとやり直せます。`,
+  museSteps: `  1. 画面に、アドレスとコードが出ます。
+  2. アドレスをブラウザーで開き、同じコードが出ていることを
+     確かめて、ログインします。
+  3. ここに戻ったら、そのログインを使うかをお伺いします。`,
+  signInStart: `Enter を押すと始まります。
+(やめる場合は Ctrl-C。済んだログインは残ります)`,
   signedIn: name => `${name} にログインしています。`,
-  signedOut: name => `${name} にログインしていません。`,
-  statusUnknown: name => `${name} にログインしているかどうかを` +
-    "確かめられませんでした。",
-  signInUnknown: name => `${name} のログインを確かめられなかったので、` +
-    "setup を止めました。" +
-    "続けるには、kaoiro をもう一度起動してください。",
-  museSignInHint: "表示されたページをブラウザーで開き、" +
-    "そこに出るコードが一致することを確かめてください。",
-  antigravitySignInHint: `表示されたアドレスをブラウザーで開き、その案内に従ってください。
-コードを求められたら、ここに入力してください。
-進まないときは Ctrl-C で止めてください。`,
+  useSignIn: "このログインを使いますか?",
+  signInAgain: `Enter を押すと、ログインをもう一度始めます。
+(やめる場合は Ctrl-C。済んだログインは残ります)`,
   signInFailed: "ログインを確かめられませんでした。",
-  signInFailedStop: "ログインを確かめられなかったので、setup を止めました。",
-  trustTerms: (name, folder) => `${name} はこの共有フォルダを信頼し、ルールとスキルを読み込みます:
-  ${folder}
-断ると ${name} は選択されません。
-詳細: ${engineDocs}muse.md`,
-  trustQuestion: name => `${name} にこのフォルダを信頼させますか?`,
-  trustUnavailable: name => `${name} が信頼するフォルダを確かめられないので、` +
-    `kaoiro は ${name} を使いません。`,
-  antigravityAccountQuestion: "自分の Google アカウントで Antigravity に" +
-    "ログインしますか?",
-  antigravityKeyQuestion: "代わりに Gemini API キーを使いますか?",
-  antigravityAccountTerms: `Antigravity は自分の Google アカウントでログインして使います。
-個人向けのプランは、契約した本人だけが使えます。
-利用は自分のプランの枠と料金に従います。
-お試し版のエージェントは、保存したログイン情報を読めます。
-断ると Antigravity は選択されません。
-詳細: ${engineDocs}antigravity.md`,
-  antigravityTerms: `Antigravity はあなたの Gemini API キーを使い、Google からキーの持ち主に
-料金がかかる場合があります。キーの入力は表示されません。入力後の保存の
-確認で y を入力すると保存します。お試し版のエージェントは、保存したキーを
-読めます。断ると Antigravity は選択されません。
-詳細: ${engineDocs}antigravity.md`,
-  antigravityQuestion: "この条件で Antigravity を使いますか?",
-  // 上の条件の後に表示する。
-  antigravitySettingTerms: `Antigravity は "default" mode、"danger-full-access"、承認設定 "on-request"、
-ネットワーク接続ありで動きます。確認するかは Antigravity が決め、
-確認なしで進む操作もあります。モデルの呼び出しに料金がかかる場合が
-あります。断ると Antigravity は選択されません。
-詳細: ${engineDocs}antigravity.md`,
-  antigravityJudgeQuestion: "この設定で Antigravity を動かしますか?",
+
   keyHeading: "Antigravity の Gemini API キー",
-  keyBody: `キーを貼り付けるか入力して Enter を押してください。入力した字は、
-確認の返事も含めて表示されません。続けて y を入力して Enter を押すと保存します。
-kaoiro はキーを、お試し版の非公開の保存場所にだけ保存します。`,
-  keyPrompt: "Gemini API キー: ",
-  keyConfirm: "このキーを保存するには y を入力して Enter を押してください: ",
-  keyInvalid: "このキーは保存していません。空白だけか、NUL 文字を含むか、" +
-    "4096 バイトを超えているか、次の行が y ではありませんでした。",
-  keyRetryHidden: "もう一度キーを入力するには y、止めるには n を入力して " +
-    "Enter を押してください。入力した字は表示されません。",
-  keyNotSaved: "キーを保存しなかったので、setup を止めました。" +
-    "続けるには kaoiro をもう一度起動してください。",
+  keyPage: `キーを持っていない場合は、Google の公式ページで作れます。
+https://aistudio.google.com/docs/api-key
+
+  1. キーを貼り付けて、Enter を押します。
+  2. 続けて y と Enter を押すと、保存します。
+
+入力した文字は、y も含めて、画面に表示されません。
+
+キーは、お試し版の中だけに保存します。お試し版の
+エージェントは、保存したキーを読むことができます。
+
+(やめる場合は Ctrl-C。キーは保存されません)`,
+  keyPrompt: "Gemini API キー:",
+  keyConfirm: "保存するには y を入力して Enter を押してください:",
+  keyInvalid: `このキーは保存していません。空白だけか、NUL 文字を含むか、
+4096 バイトを超えているか、次の行が y ではありませんでした。`,
+  keyRetryHidden: `もう一度キーを入力するには y、止めるには n を入力して
+Enter を押してください。入力した字は表示されません。`,
+  keyNotSaved: `キーを保存しなかったので、setup を止めました。
+続けるには kaoiro をもう一度起動してください。`,
   keySaved: "Antigravity の Gemini API キーが保存されています。",
   keyKeep: "保存したキーを使い続けますか?",
   keyReplace: "新しいキーに置き換えますか?",
   keyRemove: "保存したキーを削除しますか?",
-  keyRemoved: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
-写しも消えません。Antigravity を設定するには kaoiro をもう一度起動してください。`,
-  keyRemovedAccount: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
-写しも消えません。Antigravity は、引き続き Google アカウントでログインします。`,
-  keyRemovedUnused: `保存したキーを削除しました。Google でキーは取り消されず、バックアップなどの
-写しも消えません。`,
-  keyUnchanged: "保存したキーは変えず、setup を止めました。" +
-    "続けるには kaoiro をもう一度起動してください。",
+  keyRemoved: `保存したキーを削除しました。Google でキーは取り消されず、
+バックアップなどの写しも消えません。Antigravity を設定する
+には kaoiro をもう一度起動してください。`,
+  keyRemovedAccount: `保存したキーを削除しました。Google でキーは取り消されず、
+バックアップなどの写しも消えません。Antigravity は、引き続き
+Google アカウントでログインします。`,
+  keyRemovedUnused: `保存したキーを削除しました。Google でキーは取り消されず、
+バックアップなどの写しも消えません。`,
+  keyUnchanged: `保存したキーは変えず、setup を止めました。
+続けるには kaoiro をもう一度起動してください。`,
   keyKept: "保存したキーは変えていません。",
   keyReplaced: "新しいキーを保存しました。",
-  keyReplacedAccount: `新しいキーを保存しました。今は Google アカウントでログインする設定なので、
-このキーは使われません。`,
-  keyReplacedUnused: `新しいキーを保存しました。今は Antigravity のキーを使う設定ではないので、
-このキーは使われません。`,
-  keyNone: "Antigravity の Gemini API キーは保存されていません。" +
-    "setup で追加してください。",
-  keySaveFailed: "キーを保存できませんでした。前に保存したキーは" +
-    "変わっていません。setup を止めました。",
+  keyReplacedAccount: `新しいキーを保存しました。今は Google アカウントでログイン
+する設定なので、このキーは使われません。`,
+  keyReplacedUnused: `新しいキーを保存しました。今は Antigravity のキーを使う設定
+ではないので、このキーは使われません。`,
+  keyNone: `Antigravity の Gemini API キーは保存されていません。
+setup で追加してください。`,
+  keySaveFailed: `キーを保存できませんでした。前に保存したキーは変わって
+いません。setup を止めました。`,
   keyUnsafe: path => `次の file は、このユーザーの非公開の file ではないので、
 kaoiro は使わず、変えていません:
   ${path}
@@ -184,22 +274,47 @@ kaoiro は使わず、変えていません:
   keyLeftover: path => `中断した変更の一時的なキーの file が残っています:
   ${path}
 キーが入っていることがあるので、ご自身で削除してください。`,
-  manualTerms: `Claude Code はあなた自身が管理します
 
-kaoiro は、どのアカウントが使われるか、誰が支払うか、要求がどこへ
-送られるかを確かめません。共有フォルダ内の Claude の設定にある鍵や
-アドレスは、このログインより優先されることがあります。新しいフォルダで
-ない場合は、先にその設定を確かめてください。`,
-  manualQuestion: "この条件で Claude Code を使いますか?",
-  manualDeclined: "同意しなかったので、setup を止めました。ログインは残ります。",
+  doneHeading: "setup が終わりました",
+  // Many names do not fit on the line of the label.
+  donePage: (names, many) => `使えるエンジン:${many ? "\n  " : " "}${names}
 
-  startHeading: "kaoiro を起動します",
-  complete: names => `setup が終わりました。使えるエンジン: ${names}。
+これから kaoiro を起動し、ブラウザーでダッシュボードを
+開きます。開かない場合は、この画面に出るリンクを
+{{3 分以内}}に開いてください。リンクは、{{ほかの人に
+教えないで}}ください。
 
-ダッシュボードが開いたら、2 つのエージェントで最初のやり取りを試してください:
-  1. "+ 起動" (英語の表示では "+ Launch") を選び、One という名前の
-     エージェントを起動します。
-  2. 2 つ目のエージェントを、Two という名前で起動します。
-  3. One に「Two にフォルダの中に何が見えるか聞いて、教えて」と伝えます。
-  4. 表示される確認を承認します。`,
+## 最初に試すこと
+  1. 「+ 起動」を選びます。
+  2. お好みのペルソナを選んで、エージェントを起動します。
+     ペルソナは、エージェントの見た目と話し方です。
+  3. 「フォルダの中に何が見えるか教えて」と送ります。
+  4. 確認が出たら、内容を読んで「許可」か「拒否」を
+     選びます。
+
+## 慣れてきたら、こんなこともできます
+  2 人以上のエージェントを起動して、相談や分担をさせる。
+  Claude Code と Codex のように、別の会社の AI どうしでも
+  やり取りできます。
+  1 人を director (まとめ役) に決めて、仕事の割り振りと
+  結果の取りまとめを任せる。あなたは、director とだけ
+  やり取りすれば済みます。
+  ルームを作って、仕事やチームごとにエージェントを分ける。
+  やり取りは、同じルームの中だけで行われます。
+https://sakuraiyuta.github.io/kaoiro/ja/features.html#collaboration
+
+使い方、止め方、設定の変え方、消し方:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/ja/README.md
+
+それでは、kaoiro をお楽しみください。`,
+
+  // Before a start fetches an engine again, and from the fetch itself.
+  downloading: names => `${names} を、
+それぞれの配布元から取得します。
+ダウンロードには数分かかることがあります。エンジンごとに
+0.3 から 1.1 GB ほどのディスク容量が要ります。既にあるものは
+再利用します。`,
+  antigravityUpdated: `Antigravity のプログラムが、setup でダウンロードしたもの
+から変わっています。Antigravity が自分で更新することが
+あります。このまま使います。`,
 };

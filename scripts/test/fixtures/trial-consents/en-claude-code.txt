@@ -1,0 +1,15 @@
+Claude Code (Anthropic)
+
+  - If the shared folder holds Claude Code settings, this
+    can happen:
+      A key or address in them overrides your sign-in
+      Commands in them run without asking you
+    If the folder is not new, check .claude/ and .mcp.json
+    first.
+  - kaoiro does not check which account you sign in with or
+    who pays.
+
+Details:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
+
+Use Claude Code? [y/N]

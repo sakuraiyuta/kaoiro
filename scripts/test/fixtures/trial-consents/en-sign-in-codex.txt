@@ -1,0 +1,16 @@
+Sign in to Codex
+
+From here, the official Codex program guides you.
+kaoiro does not read what it shows or what you type.
+
+The steps from here
+  1. Turn on device code login in your ChatGPT security
+     settings. For a company or school account, an
+     administrator may have to allow it.
+  2. Open the address on the screen in your browser and sign
+     in.
+  3. Enter the code on the screen in the browser.
+  4. Back here, setup asks whether to use that sign-in.
+
+Press Enter to start.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)

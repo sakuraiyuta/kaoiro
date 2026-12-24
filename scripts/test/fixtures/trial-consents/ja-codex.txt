@@ -1,5 +1,18 @@
-このお試し版では Codex のコマンド用サンドボックスを使いません。
-確認するかは Codex が決め、確認なしで進む操作もあります。
-断ると Codex は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
-この条件で Codex を使いますか? [y/N]
+Codex (OpenAI)
+
+  - 技術的な理由により、お試し版では Codex のサンドボックス
+    機能ではなく、Docker で動ける範囲を限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - 共有フォルダに Codex の設定があると、設定に書かれた
+    コマンドが、確認なしで実行される場合があります。
+    新しいフォルダでない場合は、先に .codex/ を確かめて
+    ください。
+
+詳しく (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
+
+y と答えた場合は、後のログインの前に、ChatGPT の
+セキュリティ設定で「デバイスコードでのログイン」を有効に
+していただきます。手順は、ログインの画面で案内します。
+
+Codex を使いますか? [y/N]

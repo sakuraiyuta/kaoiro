@@ -4,15 +4,15 @@
 // `setup_steps` in kaoiro-trial; the wizard test requires that number to be
 // 1 + initialSteps(offered).length.
 //
-// The list only shrinks. next() takes the first step and keep() drops the
-// sign-in of every engine that was not chosen, so the number never goes back
-// and the total never grows.
+// A number is the place of a step in the list. Going back to the engines shows
+// their number again, and the total shrinks once, when the user goes on with a
+// choice (issue #1868).
 
-const before = ["risk-shared", "risk-network", "engines", "download"];
+const before = ["notice", "engines", "review"];
 
 // Every offered engine is assumed to be chosen until keep() says otherwise.
 export const initialSteps = offered => [
-  ...before, ...offered.map(engine => "signin:" + engine.id), "start",
+  ...before, ...offered.map(engine => "signin:" + engine.id), "done",
 ];
 
 // KAOIRO_STEPS_DONE is 1 when the launcher already numbered its folder
@@ -21,23 +21,17 @@ export const stepsDone = (env = process.env) =>
   env.KAOIRO_STEPS_DONE === "1" ? 1 : 0;
 
 export function createSteps(done, offered) {
-  let remaining = initialSteps(offered);
-  let shown = done;
+  let steps = initialSteps(offered);
   return {
-    // Take the next step, which must be `id`, and return its label, such as
-    // "(2/8)". A mismatch means the wizard and this list disagree.
-    next(id) {
-      if (remaining[0] !== id) {
-        throw new Error(`step ${id} is not next (${remaining[0]})`);
-      }
-      remaining = remaining.slice(1);
-      shown += 1;
-      return `(${shown}/${shown + remaining.length})`;
+    // The label of a step, such as "(2/8)". An unknown one is a mistake.
+    label(id) {
+      const index = steps.indexOf(id);
+      if (index < 0) throw new Error(`no such step: ${id}`);
+      return `(${done + index + 1}/${done + steps.length})`;
     },
-    // Drop the sign-in of each engine that is not in `chosenIds`. Call it once,
-    // as soon as the choice is known.
+    // Drop the sign-in of each engine that is not in `chosenIds`.
     keep(chosenIds) {
-      remaining = remaining.filter(
+      steps = steps.filter(
         id => !id.startsWith("signin:") || chosenIds.includes(id.slice(7)));
     },
   };

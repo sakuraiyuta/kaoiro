@@ -11,10 +11,12 @@ export function interrupted() {
 
 // `read` returns the answer of a line, or undefined, after saying why, to ask
 // again. The interface is closed after each answer so that a child owns the
-// terminal.
-async function ask(text, read) {
+// terminal. `intro` is shown once the interface has the terminal: before that,
+// the terminal itself would echo a key.
+async function ask(text, read, intro) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   rl.once("close", interrupted);
+  if (intro) show(intro);
   for (;;) {
     const answer = read((await rl.question(text)).trim());
     if (answer === undefined) continue;
@@ -52,10 +54,9 @@ export function choose(count) {
 
 // Only an empty line goes on, so that an "n" never starts a sign-in.
 export function enter(text) {
-  show(text);
   return ask("", line => {
     if (line === "") return true;
     show(text);
     return undefined;
-  });
+  }, text);
 }

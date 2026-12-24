@@ -1,9 +1,13 @@
 // The wizard and the runtime filter both read this list. Setup fetches an
-// `acquire` engine with acquire.mjs instead of the regular installer. The
-// wizard asks for `consent`, the prefix of a message pair, before an engine
-// is selected, then for the `judge` setting, after its own terms when the
-// engine has `setting`, and for `trust` in the shared folder. Declining any of
-// them leaves the engine out. Muse's judge question below is different.
+// `acquire` engine with acquire.mjs instead of the regular installer. `text`
+// starts the names of the engine's messages.
+//
+// `record` is the line that a yes to the engine's page writes. A page includes
+// what else the engine needs: `trust` in the shared folder, and `judge`, the
+// line of the trial's one Antigravity setting, without which the runner
+// refuses to fill that setting in. A changed page needs a new name for every
+// line that stands for it, so that the user is asked again; the wizard test
+// binds the names to the texts (issue #1868).
 export const unavailable = "not supported in this version of the trial";
 
 // The launcher passes the host path of the shared folder. Setup records
@@ -14,16 +18,27 @@ export function sharedFolder(env = process.env) {
     !/[\0-\x1f\x7f]/.test(path) ? path : undefined;
 }
 
-// Whether the user turned off Muse's automatic approval judge. Either answer
-// keeps Muse, and the record always holds one of the two lines: a missing one
-// is never read as an answer. Any other line with the prefix, such as the
-// former muse-approval-judge-disabled-v1, is refused. A changed notice needs a
-// new version of both, so that the user chooses again.
-export const museJudge = {
-  prefix: "muse-approval-judge-",
-  enabled: "muse-approval-judge-enabled-v2",
-  disabled: "muse-approval-judge-disabled-v2",
-};
+// The numbered questions whose answer a start needs. `text` names the message
+// and `words` are the answers in its order, so the first is the default. The
+// record of a selected engine holds exactly one line for each question: a
+// missing one is never read as an answer, and any other line with the prefix,
+// such as one of an earlier version, is refused.
+export const choices = [
+  { name: "muse-approval-judge", engine: "muse", text: "museJudge",
+    words: ["enabled", "disabled"], version: 3 },
+];
+
+export const choiceLine = (choice, word) =>
+  `${choice.name}-${word}-v${choice.version}`;
+
+// The recorded word, or undefined unless exactly one line has the prefix and
+// it is one of the answers.
+export function recorded(choice, lines) {
+  const found = lines.filter(line => line.startsWith(choice.name + "-"));
+  return found.length === 1
+    ? choice.words.find(word => choiceLine(choice, word) === found[0])
+    : undefined;
+}
 
 // The two ways to use Antigravity here: `antigravity.auth` in the runner's
 // configuration, and the line of the completion record for each. A start
@@ -34,24 +49,15 @@ export const antigravityMethods = {
 };
 
 export const engines = [
-  { id: "claude-code", name: "Claude Code", methods: ["manual"],
-    record: "manual" },
-  { id: "codex", name: "Codex", methods: ["codex"], record: "codex",
-    consent: "codex" },
-  // The operator approved the exact bytes of the Antigravity texts in both
-  // message catalogs (issues #1788 and #1803). A changed byte needs a new
-  // approval. The wizard shows the terms of the chosen method. `judge`
-  // records acceptance of the trial's one Antigravity setting; without it the
-  // runner refuses to fill that setting in. A changed notice needs a new
-  // version.
-  { id: "antigravity", name: "Antigravity", acquire: true,
-    methods: ["antigravity"], record: "antigravity", consent: "antigravity",
-    setting: true, judge: "antigravity-dn-consent-v1" },
-  // The operator approved the exact bytes of the Grok and Muse texts in both
-  // message catalogs (issues #1788 and #1805). A changed byte needs a new
-  // approval.
-  { id: "grok", name: "Grok", acquire: true, methods: ["grok"],
-    record: "grok", consent: "grok" },
-  { id: "muse", name: "Muse", acquire: true, methods: ["muse"],
-    record: "muse", trust: true, consent: "muse" },
+  { id: "claude-code", name: "Claude Code", maker: "Anthropic",
+    text: "claude", record: "claude-code-v2" },
+  { id: "codex", name: "Codex", maker: "OpenAI", text: "codex",
+    record: "codex-v2" },
+  { id: "antigravity", name: "Antigravity", maker: "Google",
+    text: "antigravity", acquire: true, record: "antigravity-v2",
+    judge: "antigravity-dn-consent-v2" },
+  { id: "grok", name: "Grok", maker: "SpaceXSI", text: "grok", acquire: true,
+    record: "grok-v2" },
+  { id: "muse", name: "Muse Code", maker: "Meta", text: "muse", acquire: true,
+    record: "muse-v2", trust: true },
 ];

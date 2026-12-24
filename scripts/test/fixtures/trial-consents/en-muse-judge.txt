@@ -1,0 +1,11 @@
+Leave permissions to Meta's automatic judge?
+
+  1. Yes (you are asked less often; it may allow or refuse
+     without asking you)
+  2. No (you may be asked many times in a row)
+
+With 1, you cannot know in advance what it allows, and you
+cannot refuse an action after it is allowed.
+With 2, some reads and writes still happen without asking.
+
+Enter a number [1]:

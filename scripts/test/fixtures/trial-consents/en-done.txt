@@ -1,0 +1,31 @@
+Setup is complete
+
+Engines you can use: Claude Code, Antigravity
+
+kaoiro now starts and opens the dashboard in your browser.
+If it does not open, open the link that appears on this
+screen within 3 minutes. Do not share the link with
+anyone.
+
+Try this first
+  1. Select "+ Launch".
+  2. Choose a persona you like and launch an agent.
+     A persona is how an agent looks and talks.
+  3. Send "Tell me what you can see in the folder."
+  4. When a request appears, read it and select "Allow" or
+     "Deny".
+
+Once you are used to it, you can also
+  Launch two or more agents and let them discuss and share
+  work. AIs of different companies, such as Claude Code and
+  Codex, can talk to each other too.
+  Make one agent the director. It hands out the work and
+  collects the results, and you only need to talk to it.
+  Create rooms to separate agents by task or team. Agents
+  exchange messages only within the same room.
+https://sakuraiyuta.github.io/kaoiro/features.html#collaboration
+
+How to use, stop, change and remove the trial:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md
+
+Enjoy kaoiro!

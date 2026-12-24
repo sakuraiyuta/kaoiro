@@ -1,0 +1,16 @@
+Sign in to Grok
+
+From here, the official Grok program guides you.
+kaoiro does not read what it shows or what you type.
+
+The steps from here
+  1. If you see "Choose a sign-in method", choose "Sign in
+     with Grok" with the down arrow key and press Enter.
+     Cursor is selected at first.
+  2. Open the address on the screen in your browser and sign
+     in. The page may show the name Cursor. You can go on.
+  3. Back here, setup asks whether to use that sign-in.
+     If you chose the wrong one, answer n to try again.
+
+Press Enter to start.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)

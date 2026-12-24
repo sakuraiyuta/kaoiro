@@ -1,0 +1,9 @@
+Choose how to use it.
+  1. Personal Google account
+     (your plan's limits and fees apply)
+  2. Gemini API key
+     (the owner of the key may be charged)
+
+If you choose 2, you enter the key after the download.
+
+Enter a number [1]:

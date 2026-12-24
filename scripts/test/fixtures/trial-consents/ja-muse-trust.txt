@@ -1,5 +1,0 @@
-Muse はこの共有フォルダを信頼し、ルールとスキルを読み込みます:
-  /host/shared folder
-断ると Muse は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
-Muse にこのフォルダを信頼させますか? [y/N]

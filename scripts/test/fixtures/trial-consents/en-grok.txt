@@ -1,5 +1,19 @@
-Grok's own sandbox is not available in this trial. Grok uses its "ask" setting.
-Grok decides when to ask; some actions may run without asking. Use follows
-your plan's limits and fees. If you decline, Grok is not selected.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
-Use Grok on these terms? [y/N]
+Grok (SpaceXSI)
+
+  - For technical reasons, the trial uses Docker, not the
+    sandbox of Grok, to limit what Grok can
+    reach. Files outside the shared folder are not passed to
+    the trial.
+  - At the sign-in, you may be asked whether to use a Grok
+    or a Cursor account. Their contracts and prices can
+    differ.
+    Cursor is selected at first. To use your Grok contract,
+    choose "Sign in with Grok".
+  - The list of models can include models of other
+    companies. Choosing one may use prepaid credit instead
+    of your plan. If you are not sure, keep "Default".
+
+Details:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
+
+Use Grok? [y/N]

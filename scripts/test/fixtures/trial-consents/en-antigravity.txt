@@ -1,6 +1,17 @@
-Antigravity uses your Gemini API key; Google may charge its owner.
-Setup hides key input. After entering it, type y at the save prompt to save.
-Agents in this trial can read the saved key.
-If you decline, Antigravity is not selected.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
-Use Antigravity on these terms? [y/N]
+Antigravity (Google)
+
+  - For technical reasons, the trial uses Docker, not the
+    sandbox of Antigravity, to limit what Antigravity can
+    reach. Files outside the shared folder are not passed to
+    the trial.
+  - Only the person who holds an individual plan may use it.
+  - We have not yet been able to confirm that a free-tier
+    Gemini API key gets a reply.
+
+Details:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
+
+If you answer y, setup next asks whether to use a Google
+account or an API key.
+
+Use Antigravity? [y/N]

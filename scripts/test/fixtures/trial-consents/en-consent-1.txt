@@ -1,8 +1,0 @@
-Agents share access in this trial
-
-Agents run as the same user and can read and change the shared folder,
-trial sign-ins, keys, settings and runner files. They can run commands.
-If you decline, setup stops.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
-
-Do you accept this? [y/N]

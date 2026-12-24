@@ -5,21 +5,20 @@ import { fileURLToPath } from "node:url";
 import {
   inspect, keyPath, leftovers, publish, readHidden, remove, UnsafeKeyFile,
 } from "./apikey.mjs";
-import { confirm, interrupted } from "./ask.mjs";
+import { choose, confirm, enter, interrupted } from "./ask.mjs";
 import {
-  antigravityMethods, engines, museJudge, sharedFolder,
+  antigravityMethods, choiceLine, choices, engines, sharedFolder,
 } from "./engines.mjs";
 import { t } from "./i18n.mjs";
-import { say } from "./screen.mjs";
+import { heading, question, say, show } from "./screen.mjs";
 import { createSteps, stepsDone } from "./steps.mjs";
 
 const entry = fileURLToPath(new URL("./standalone-runner", import.meta.url));
 const state = fileURLToPath(new URL("./state.mjs", import.meta.url));
 
-const consents = [
-  { title: t("consentSharedTitle"), text: t("consentSharedText") },
-  { title: t("consentNetworkTitle"), text: t("consentNetworkText") },
-];
+function open(title) {
+  say("\n" + heading(title) + "\n");
+}
 
 function stop(text) {
   say("\n" + text);
@@ -75,39 +74,27 @@ async function official(...args) {
   return child.status;
 }
 
-async function signIn(id, name, hint, statusArgs, loginArgs) {
-  say("\n" + t("signInBody", name) + "\n" + hint + "\n");
-  const status = () => run([0, 1], entry, ["cli", id, ...statusArgs]) === 0;
-  for (;;) {
-    if (status()) {
-      if (await confirm(t("useSignIn"), true)) return;
-    } else if (!await confirm(t("openSignIn", name), true)) {
-      stop(t("notSignedIn", name));
-    }
-    // Its own status cannot tell whether a sign-in was saved.
-    await official(id, ...loginArgs);
-  }
-}
-
-// The container has no browser, so the usual sign-in page cannot open.
-const codex = () => signIn("codex", "Codex", t("codexSignInHint"),
-  ["login", "status"], ["login", "--device-auth"]);
-
-async function manual() {
-  await signIn("claude-code", "Claude Code", t("claudeSignInHint"),
-    ["auth", "status", "--text"], ["auth", "login"]);
-  say("\n" + t("manualTerms") + "\n");
-  if (!await confirm(t("manualQuestion"), false)) {
-    stop(t("manualDeclined"));
-  }
-}
-
-// The output can name the account, so it never reaches the terminal, a file
-// or a log. Only the JSON of a successful exit is read.
-function quietJson(id, ...args) {
-  const child = spawnSync(entry, ["cli", id, ...args],
+// Ask an engine's own program for its status. The answer can name the
+// account, so it never reaches the terminal, a file or a log.
+function quiet(...args) {
+  const child = spawnSync(entry, ["cli", ...args],
     { stdio: ["ignore", "pipe", "pipe"] });
   if (child.status === 130 || child.signal === "SIGINT") interrupted();
+  return child;
+}
+
+// Exit 0 is a sign-in and 1 is none. The program explains any other status.
+function exitStatus(...args) {
+  const child = quiet(...args);
+  if (child.status === 0) return "in";
+  if (child.status === 1) return "out";
+  process.stderr.write(Buffer.concat([child.stdout, child.stderr]));
+  process.exit(1);
+}
+
+// Only the JSON of a successful exit is read.
+function quietJson(...args) {
+  const child = quiet(...args);
   if (child.status !== 0) return undefined;
   try {
     return JSON.parse(String(child.stdout));
@@ -137,56 +124,63 @@ function museStatus() {
     (museAccount.includes(reason) && allowance === null) ? "in" : "unknown";
 }
 
-// `login --status` prints the account's e-mail address, so its output goes
-// nowhere. Only the exit status is read.
+// `login --status` prints the account's e-mail address. Only the exit status
+// is read.
 function antigravityStatus() {
-  const child = spawnSync(entry, ["cli", "antigravity", "login", "--status"],
-    { stdio: "ignore" });
-  if (child.status === 130 || child.signal === "SIGINT") interrupted();
-  return child.status === 0 ? "in" : child.status === 1 ? "out" : "unknown";
+  const { status } = quiet("antigravity", "login", "--status");
+  return status === 0 ? "in" : status === 1 ? "out" : "unknown";
 }
 
-// Not signIn: an exit status alone cannot tell signed out from unknown.
-// With `byExit`, the login's own exit status decides. A failed login can leave
-// an earlier sign-in in place, so the status is not asked again after it.
-async function accountSignIn(id, name, hint, status, loginArgs,
-  byExit = false) {
-  say("\n" + t("signInBody", name) + "\n" + hint + "\n");
-  for (let failed = false; ;) {
-    const current = failed ? "failed" : status();
-    if (current === "failed") {
-      say(t("signInFailed"));
-      if (!await confirm(t("openSignIn", name), true)) {
-        stop(t("signInFailedStop"));
-      }
-    } else if (current === "in") {
-      say(t("signedIn", name));
+// One sign-in (issue #1868). Only the status "in" offers to keep what is
+// saved. The page with the steps comes once; after that a short text starts
+// the sign-in again. With `byExit`, the login's own exit status decides: a
+// failed login can leave an earlier sign-in in place, so the status is not
+// asked again after it. `account` shows whose sign-in it is.
+async function signIn(engine, { status, login, byExit = false, account }) {
+  let text = t("signInBody", engine.name) + "\n\n" + t("stepsHeading") +
+    "\n" + t(engine.text + "Steps") + "\n\n" + t("signInStart");
+  for (let current = status(); ;) {
+    if (current === "in") {
+      account?.();
+      say(t("signedIn", engine.name));
       if (await confirm(t("useSignIn"), true)) return;
-    } else {
-      const out = current === "out";
-      say(t(out ? "signedOut" : "statusUnknown", name));
-      if (!await confirm(t("openSignIn", name), true)) {
-        stop(t(out ? "notSignedIn" : "signInUnknown", name));
-      }
+      say("");
     }
-    const result = await official(id, ...loginArgs);
+    await enter(text);
+    const result = await official(engine.id, ...login);
     if (byExit && result === 0) return;
-    failed = byExit;
+    say("");
+    current = byExit ? "failed" : status();
+    text = (current === "in" ? "" : t("signInFailed") + "\n\n") +
+      t("signInAgain");
   }
 }
 
-const grok = () => accountSignIn("grok", "Grok", t("grokSignInHint"),
-  grokStatus, ["login", "--device-auth"]);
-const muse = () => accountSignIn("muse", "Muse", t("museSignInHint"),
-  museStatus, ["login"]);
-
-// A saved key stays, but the configuration no longer names it.
-async function antigravityAccount() {
-  await accountSignIn("antigravity", "Antigravity",
-    t("antigravitySignInHint"), antigravityStatus,
-    ["login", "--no-browser"], true);
-  update("account-set");
-}
+const signIns = {
+  "claude-code": engine => signIn(engine, {
+    status: () => exitStatus("claude-code", "auth", "status", "--text"),
+    account: () => run([0], entry,
+      ["cli", "claude-code", "auth", "status", "--text"]),
+    login: ["auth", "login"],
+  }),
+  // The container has no browser, so the usual sign-in page cannot open.
+  codex: engine => signIn(engine, {
+    status: () => exitStatus("codex", "login", "status"),
+    login: ["login", "--device-auth"],
+  }),
+  grok: engine => signIn(engine,
+    { status: grokStatus, login: ["login", "--device-auth"] }),
+  muse: engine => signIn(engine, { status: museStatus, login: ["login"] }),
+  async antigravity(engine, { antigravityMethod }) {
+    if (antigravityMethod === "gemini-api-key") return antigravityKey();
+    await signIn(engine, {
+      status: antigravityStatus, login: ["login", "--no-browser"],
+      byExit: true,
+    });
+    // A saved key stays, but the configuration no longer names it.
+    return update("account-set");
+  },
+};
 
 // The Gemini API key for Antigravity (issue #1781). The key never reaches
 // argv, the environment, a log or the screen. Nothing checks it with Google.
@@ -203,20 +197,19 @@ function reportLeftovers() {
 
 // Read a confirmed key. A rejected key is asked for again, still hidden,
 // so that lines pasted after it are never shown. EOF and Ctrl-C stop like a
-// question. In setup the step's numbered heading is already on the screen
-// (issue #1806); the key operation prints its own, without a number.
-async function enterKey(inSetup = false) {
-  const heading = inSetup ? "" : "\n" + t("keyHeading") + "\n";
-  say(heading + "\n" + t("keyBody"));
-  process.stdout.write(t("keyPrompt"));
+// question.
+async function enterKey() {
+  show(t("keyPage") + "\n");
+  const key = question(t("keyPrompt")) + " ";
+  process.stdout.write(key);
   const result = await readHidden({
-    key: t("keyPrompt"), confirm: t("keyConfirm"),
+    key, confirm: question(t("keyConfirm")) + " ",
     invalid: t("keyInvalid"), retry: t("keyRetryHidden"),
   });
   say("");
   if (result.status === "line") return result.bytes;
   if (result.status === "stop") stop(t("keyNotSaved"));
-  interrupted();
+  return interrupted();
 }
 
 function publishKey(bytes) {
@@ -238,13 +231,13 @@ function saveKey(bytes) {
   update("key-set");
 }
 
-async function antigravity() {
+async function antigravityKey() {
   reportLeftovers();
   const path = keyPath(home);
   const found = inspect(path);
   if (found === "unsafe") unsafeKey(path);
   if (found === "file") {
-    say("\n" + t("keySaved"));
+    say(t("keySaved"));
     if (await confirm(t("keyKeep"), true)) {
       update("key-set");
       return;
@@ -256,11 +249,10 @@ async function antigravity() {
       }
       stop(t("keyUnchanged"));
     }
+    say("");
   }
-  saveKey(await enterKey(true));
+  saveKey(await enterKey());
 }
-
-const methods = { manual, codex, grok, muse, antigravity, antigravityAccount };
 
 // What the saved key is for now: "key", "account" or "none".
 function keyUse() {
@@ -286,6 +278,8 @@ async function keyOperation() {
   if (found === "absent") stop(t("keyNone"));
   say(t("keySaved"));
   if (await confirm(t("keyReplace"), false)) {
+    // In setup the heading has the number of the step.
+    open(t("keyHeading"));
     const bytes = await enterKey();
     if (use === "key") {
       saveKey(bytes);
@@ -316,16 +310,75 @@ async function keyOperation() {
   process.exit(0);
 }
 
-// Trust covers only the folder path that the launcher passed. Without one,
-// the engine cannot be used.
-async function trust(engine) {
-  const folder = sharedFolder();
-  if (!folder) {
-    say("\n" + t("trustUnavailable", engine.name));
-    return false;
+// The numbered questions that follow a yes. The method of Antigravity is not
+// in `choices`, because its record must also match the configuration.
+const numbered = engine => [
+  ...choices.filter(choice => choice.engine === engine.id),
+  ...(engine.id === "antigravity" ? [{ text: "antigravityMethod",
+    words: Object.keys(antigravityMethods) }] : []),
+];
+
+// Show each engine's page and ask whether to use it. The answers live only in
+// the returned list, so going back forgets them.
+async function chooseEngines(offered) {
+  const chosen = [];
+  for (const engine of offered) {
+    // The page asks for trust in the folder that the launcher passed.
+    if (engine.trust && !sharedFolder()) {
+      say("\n" + t("trustUnavailable", engine.name));
+      continue;
+    }
+    open(t("engineHeading", engine.name, engine.maker));
+    show(t(engine.text + "Page") + "\n");
+    const use = await confirm(t("engineQuestion", engine.name), false);
+    say(t(use ? "engineUsed" : "engineSkipped", engine.name));
+    if (!use) continue;
+    const answers = {};
+    for (const { text, words } of numbered(engine)) {
+      show("\n" + t(text) + "\n");
+      answers[text] = words[await choose(words.length) - 1];
+    }
+    chosen.push({ engine, answers });
   }
-  say("\n" + t("trustTerms", engine.name, folder));
-  return confirm(t("trustQuestion", engine.name), false);
+  return chosen;
+}
+
+// How the last check names each choice.
+const summary = {
+  "claude-code": () => t("claudePlan"),
+  codex: () => t("codexUse"),
+  antigravity: ({ antigravityMethod }) => t(
+    antigravityMethod === "gemini-api-key" ? "antigravityKey"
+      : "antigravityAccount"),
+  grok: () => t("grokUse"),
+  muse: ({ museJudge }) => t("museUse", museJudge === "enabled"),
+};
+
+// Repeat the choice until at least one engine is chosen and the user goes on
+// with it. Nothing about the choice is saved before that (issue #1868).
+async function decide(steps, offered) {
+  for (;;) {
+    open(steps.label("engines") + " " + t("enginesHeading"));
+    show(t("enginesPage"));
+    for (const { name, unavailable } of engines) {
+      if (unavailable) say(`\n${name}: ${t("engineUnavailable")}`);
+    }
+    const chosen = await chooseEngines(offered);
+    if (!chosen.length) {
+      say("\n" + t("noEngineYet"));
+      continue;
+    }
+    open(steps.label("review") + " " + t("reviewHeading"));
+    say(t("reviewIntro") + "\n");
+    for (const { id, name } of offered) {
+      const found = chosen.find(({ engine }) => engine.id === id);
+      say("  " + name.padEnd(14) +
+        (found ? summary[id](found.answers) : t("notUsed")));
+    }
+    show("\n" + t("reviewPage") + "\n");
+    if (await confirm(t("reviewQuestion"), true)) return chosen;
+    say("\n" + t("reviewBack"));
+  }
 }
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -336,96 +389,42 @@ process.on("SIGINT", interrupted);
 if (process.argv[2] === "antigravity-key") await keyOperation();
 update("begin");
 
-// Each step starts with its number (issue #1806). The launcher numbers its
-// folder question and passes the count; without it, numbering starts at 1 and
-// the intro says what the total means.
 const offered = engines.filter(engine => !engine.unavailable);
-const done = stepsDone();
-const steps = createSteps(done, offered);
+const steps = createSteps(stepsDone(), offered);
 
-say(t("intro", consents.length) + (done ? "" : "\n" + t("stepsNote")));
-say("\n" + t("preamble"));
-for (const [index, { title, text }] of consents.entries()) {
-  const header = steps.next(index ? "risk-network" : "risk-shared") + " " +
-    title;
-  say("\n" + header + "\n\n" + text + "\n");
-  if (!await confirm(t("consentQuestion"), false)) {
-    stop(t("consentDeclined"));
-  }
-}
+open(steps.label("notice") + " " + t("noticeHeading"));
+show(t("noticePage"));
+if (!await confirm(t("noticeQuestion"), false)) stop(t("consentDeclined"));
 
-say("\n" + steps.next("engines") + " " + t("enginesHeading") + "\n");
-for (const { name, unavailable } of engines) {
-  const status = unavailable ? t("engineUnavailable") : t("engineAvailable");
-  say("  " + name.padEnd(14) + status);
-}
-say("");
-const chosen = [];
-let museAnswer;
-let antigravityAuth;
-for (const engine of offered) {
-  if (!await confirm(t("useEngine", engine.name), true)) continue;
-  let terms = engine.consent + "Terms";
-  if (engine.id === "antigravity") {
-    if (await confirm(t("antigravityAccountQuestion"), true)) {
-      antigravityAuth = "personal-sign-in";
-      terms = "antigravityAccountTerms";
-    } else if (await confirm(t("antigravityKeyQuestion"), true)) {
-      antigravityAuth = "gemini-api-key";
-    } else {
-      continue;
-    }
-  }
-  if (engine.consent) {
-    say("\n" + t(terms));
-    if (!await confirm(t(engine.consent + "Question"), false)) continue;
-  }
-  // The terms explain the setting. Declining leaves the engine out, with no
-  // other setting in its place.
-  if (engine.setting) say("\n" + t(engine.id + "SettingTerms"));
-  if (engine.judge &&
-      !await confirm(t(engine.id + "JudgeQuestion"), false)) continue;
-  // Either answer keeps Muse.
-  if (engine.id === "muse") {
-    say("\n" + t("museJudgeTerms") + "\n");
-    museAnswer = await confirm(t("museJudgeQuestion"), false)
-      ? museJudge.disabled : museJudge.enabled;
-  }
-  if (engine.trust && !await trust(engine)) continue;
-  chosen.push(engine);
-}
-if (!chosen.length) {
-  stop(t("noEngine"));
-}
-update("select", ...chosen.map(engine => engine.id));
-// Whatever path left an engine out, only the engines chosen keep a sign-in.
-steps.keep(chosen.map(engine => engine.id));
-const names = chosen.map(engine => engine.name).join(", ");
-
-say("\n" + steps.next("download") + " " + t("downloadHeading") + "\n\n" +
-  t("downloading", names));
+const chosen = await decide(steps, offered);
+const ids = chosen.map(({ engine }) => engine.id);
+update("select", ...ids);
+steps.keep(ids);
+say("\n" + t("downloadStarted"));
 while (run([0, 1], entry, ["acquire"]) !== 0) {
   say("\n" + t("downloadFailed"));
-  if (!await confirm(t("retry"), true)) {
-    stop(t("stopped"));
-  }
+  if (!await confirm(t("retry"), true)) stop(t("stopped"));
 }
 
 // The heading and number come from here, so every path of an engine's step
 // shows them once, including a saved key that is kept.
-for (const engine of chosen) {
-  const byKey = engine.id === "antigravity" &&
-    antigravityAuth === "gemini-api-key";
-  const byAccount = engine.id === "antigravity" && !byKey;
-  const heading = byKey ? t("keyHeading") : t("signInHeading", engine.name);
-  say("\n" + steps.next("signin:" + engine.id) + " " + heading);
-  await methods[byAccount ? "antigravityAccount" : engine.methods[0]]();
+for (const { engine, answers } of chosen) {
+  open(steps.label("signin:" + engine.id) + " " +
+    (answers.antigravityMethod === "gemini-api-key" ? t("keyHeading")
+      : t("signInHeading", engine.name)));
+  await signIns[engine.id](engine, answers);
 }
-update("manual", ...chosen.filter(engine => engine.trust).map(e => e.id),
-  ...chosen.filter(engine => engine.judge).map(e => e.judge),
-  ...chosen.filter(engine => engine.id === "muse").map(() => museAnswer),
-  ...chosen.filter(engine => engine.id === "antigravity")
-    .map(() => antigravityMethods[antigravityAuth]));
 
-say("\n" + steps.next("start") + " " + t("startHeading") + "\n\n" +
-  t("complete", names));
+// The names of what each yes and each answer stands for, in one replacement.
+update("manual", ...chosen.flatMap(({ engine, answers }) => [
+  ...(engine.trust ? [engine.id] : []),
+  ...(engine.judge ? [engine.judge] : []),
+  ...choices.filter(choice => choice.engine === engine.id)
+    .map(choice => choiceLine(choice, answers[choice.text])),
+  ...(engine.id === "antigravity"
+    ? [antigravityMethods[answers.antigravityMethod]] : []),
+]));
+
+open(steps.label("done") + " " + t("doneHeading"));
+show(t("donePage", chosen.map(({ engine }) => engine.name)
+  .join(t("separator")), chosen.length > 3));

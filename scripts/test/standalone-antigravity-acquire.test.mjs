@@ -298,8 +298,9 @@ const leftoverModes = {".new": [0o755, 0o700], ".new.tar.gz": [0o644, 0o600],
 const changed = {
   en: "Antigravity's program has changed since setup downloaded it.\n" +
     "Antigravity can update itself. It is used as it is.\n",
-  ja: "Antigravity のプログラムが、setup でダウンロードしたものから変わっています。\n" +
-    "Antigravity が自分で更新することがあります。このまま使います。\n",
+  ja: "Antigravity のプログラムが、setup でダウンロードしたもの\n" +
+    "から変わっています。Antigravity が自分で更新することが\n" +
+    "あります。このまま使います。\n",
 };
 
 function put(path, content, mode) {

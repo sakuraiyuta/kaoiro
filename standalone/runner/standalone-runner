@@ -180,7 +180,7 @@ case "$1" in
       export KAOIRO_MUSE_TRUST_WORKSPACE=on
     fi
     # A failed query ends the start here, never as the answer "enabled".
-    answer=$(node "$state" muse-judge)
+    answer=$(node "$state" answer muse-approval-judge)
     case "$answer" in
       disabled) export MUSE_DISABLE_APPROVAL_JUDGE=1 ;;
       enabled|unselected) ;;

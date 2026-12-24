@@ -1,0 +1,23 @@
+Choose the engines
+
+Choose the engines that you want to use.
+
+  Claude Code   Anthropic   A paid Claude plan
+  Codex         OpenAI      A ChatGPT plan that includes the
+                            Codex CLI
+  Antigravity   Google      A personal Google account, or a
+                            Gemini API key (pay as you
+                            go; free tier not confirmed)
+  Grok          SpaceXSI    A Grok account
+  Muse Code     Meta        A Meta account and a Muse Code
+                            subscription
+
+We plan to support API keys for Codex, Grok and Muse Code.
+
+Choose only the ones you want. One is enough to start.
+Setup now shows the notes of each engine, one at a time, and
+asks whether you want to use it.
+
+Sign-ins are saved inside the trial only. The trial neither
+reads nor changes the settings and sign-ins of the engines
+that you normally use.

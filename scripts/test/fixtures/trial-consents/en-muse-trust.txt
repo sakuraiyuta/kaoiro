@@ -1,5 +1,0 @@
-Muse will trust this shared folder and load its rules and skills:
-  /host/shared folder
-If you decline, Muse is not selected.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
-Let Muse trust this folder? [y/N]

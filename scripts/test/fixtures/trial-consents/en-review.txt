@@ -1,0 +1,17 @@
+Check your choices and download
+
+Check what you chose.
+
+<choices>
+
+Setup downloads the engines you use from the download sites
+of their companies. This can take several minutes. Each
+engine needs about 0.3 to 1.1 GB of free space. What is
+already there is not downloaded again.
+
+After the download, you sign in or enter an API key for each
+engine you use.
+
+If you answer n, you choose the engines again.
+
+Continue with these choices? [Y/n]

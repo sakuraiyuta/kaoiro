@@ -1,0 +1,15 @@
+Claude Code (Anthropic)
+
+  - 共有フォルダに Claude Code の設定があると、次のことが
+    起こる場合があります。
+      設定にある鍵や接続先が、ログインより優先される
+      設定に書かれたコマンドが、確認なしで実行される
+    新しいフォルダでない場合は、先に .claude/ と .mcp.json
+    を確かめてください。
+  - どのアカウントでログインし、誰に料金がかかるかを、
+    kaoiro は確かめません。
+
+詳しく (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
+
+Claude Code を使いますか? [y/N]

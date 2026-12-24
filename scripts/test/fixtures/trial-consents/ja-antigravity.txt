@@ -1,6 +1,17 @@
-Antigravity はあなたの Gemini API キーを使い、Google からキーの持ち主に
-料金がかかる場合があります。キーの入力は表示されません。入力後の保存の
-確認で y を入力すると保存します。お試し版のエージェントは、保存したキーを
-読めます。断ると Antigravity は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
-この条件で Antigravity を使いますか? [y/N]
+Antigravity (Google)
+
+  - 技術的な理由により、お試し版では Antigravity の
+    サンドボックス機能ではなく、Docker で動ける範囲を
+    限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - 個人向けプランは、契約したご本人だけが使えます。
+  - 無料枠の Gemini API キーでは、返事が来ることをまだ
+    確かめられていません。
+
+詳しく (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
+
+y と答えた場合は、次に Google アカウントと API キーの
+どちらを使うかをお伺いします。
+
+Antigravity を使いますか? [y/N]

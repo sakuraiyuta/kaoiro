@@ -2,211 +2,320 @@
 // The wizard's diagnostics on stderr stay English and are not listed here.
 import { unavailable } from "../engines.mjs";
 
-// The operator approves the exact bytes of the preamble, both consents and
-// each engine's screens (issue #1788). Change them only with a new approval:
-// the wizard test compares every screen with its fixture and says which
-// bytes are approved.
-const develop = "https://github.com/sakuraiyuta/kaoiro/blob/develop/";
-const risks = develop + "docs/operations/standalone-trial.md#risks";
-const engineDocs = develop + "docs/operations/trial-engines/";
+// The operator approves the exact bytes of every page (issue #1868). Change
+// them only with a new approval: the wizard test compares the pages with
+// their fixtures and binds those to the lines that setup records.
+//
+// Lines are broken by hand at 60 columns, and an address stands alone on its
+// line. The marks {{...}}, "## " and https: are described in screen.mjs.
+const guide =
+  "https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/";
+const risks = `Details:\n${guide}standalone-trial.md#risks`;
+const details = id => `Details:\n${guide}trial-engines/${id}.md`;
+const docker = name => `  - For technical reasons, the trial uses Docker, not the
+    sandbox of ${name}, to limit what ${name} can
+    reach. Files outside the shared folder are not passed to
+    the trial.`;
 
 export const en = {
-  intro: count => `kaoiro trial setup
+  // Between the names of engines.
+  separator: ", ",
+  noticeHeading: "Notes for every engine",
+  noticePage: `These notes apply whichever engine you use.
 
-Before you start, please read and accept ${count} risks.
-Press Ctrl-C at any time to stop. Setup then starts again from here,
-and sign-ins you already completed are kept.`,
+## What agents can do
+  - Read, change and delete files in the shared folder
+  - {{Read and change the sign-ins, keys and settings}} saved
+    in the trial, including those of other engines
+  - Run commands
+  - Connect to the internet, to devices on the same network
+    and to services on this computer
 
-  // What the total in "(n/N)" means. The launcher prints the same sentence
-  // when it numbers the folder question; the intro prints it otherwise.
-  stepsNote: "The step total assumes you use every engine; fewer engines " +
-    "mean fewer steps.",
+## What you should know first
+  - Agents may {{go ahead without asking you}}.
+  - They may {{send out information}} that they judge necessary
+    for their work. kaoiro does not prompt them to do so.
+  - The answers of the AI can be wrong.
+  - Whether what you send is used to train AI depends on
+    your contract and settings with each company.
+  - Your own contract and its prices apply to each engine (a
+    service or tool of a company you use).
 
-  // The same text as this section of SECURITY.md; the wizard test
-  // compares the two.
-  preamble: `Trying kaoiro on your own machine
+Use only accounts and information that you are willing to
+use here.
+${risks}
 
-In the trial, agents share access to the shared folder and the trial's
-stored sign-ins, keys and settings. They can run commands and use the
-network. An agent may send information it can read to an external service
-when it decides this is needed for its work. kaoiro does not encourage
-sending it. Review the choices in setup and use accounts and information
-that you are willing to use in this environment.`,
-
-  consentSharedTitle: "Agents share access in this trial",
-  consentSharedText: `Agents run as the same user and can read and change the shared folder,
-trial sign-ins, keys, settings and runner files. They can run commands.
-If you decline, setup stops.
-Details: ${risks}`,
-  consentNetworkTitle: "Agents can use your network",
-  consentNetworkText: `Agents can reach the internet, other devices on your local network and services
-on this computer. An agent may send information it can read to an external
-service when it judges this necessary for its work. kaoiro does not encourage
-sending it. If you decline, setup stops.
-Details: ${risks}`,
-  consentQuestion: "Do you accept this?",
-  codexTerms: `Codex runs without its command sandbox in this trial.
-Codex decides when to ask; some actions may run without asking.
-If you decline, Codex is not selected.
-Details: ${engineDocs}codex.md`,
-  codexQuestion: "Use Codex on these terms?",
-  grokTerms: `Grok's own sandbox is not available in this trial. Grok uses its "ask" setting.
-Grok decides when to ask; some actions may run without asking. Use follows
-your plan's limits and fees. If you decline, Grok is not selected.
-Details: ${engineDocs}grok.md`,
-  grokQuestion: "Use Grok on these terms?",
-  museTerms: `Muse decides when to ask; some actions may run without asking. In our test,
-Muse could not run a shell command here, even when allowed. Use follows your
-plan's limits and fees. Declining leaves Muse out.
-Details: ${engineDocs}muse.md`,
-  museQuestion: "Use Muse on these terms?",
-  museJudgeTerms: `The provider's automatic judge may allow or refuse without asking you.
-What it allows is not known in advance; an approved action cannot be refused.
-Even with it off, some reads and writes happen without asking.
-You can use Muse either way.
-No or Enter leaves the automatic judge on.`,
-  museJudgeQuestion: "Turn off the automatic judge?",
-
-  yesNoOnly: "Please answer y or n.",
-  chooseNumber: "Enter a number",
-  numberOnly: count => `Please enter a number from 1 to ${count}.`,
-  interrupted: `Setup was stopped before the end. Finished sign-ins are
-kept. Start kaoiro again to continue.`,
+If you do not accept, setup ends here.`,
+  noticeQuestion: "Do you accept and continue?",
   consentDeclined: `You did not accept, so setup stopped. No agent can start.
 Start kaoiro again if you change your mind.`,
-  enginesHeading: "Engines",
-  engineAvailable: "available",
+
+  enginesHeading: "Choose the engines",
+  enginesPage: `Choose the engines that you want to use.
+
+  Claude Code   Anthropic   A paid Claude plan
+  Codex         OpenAI      A ChatGPT plan that includes the
+                            Codex CLI
+  Antigravity   Google      A personal Google account, or a
+                            Gemini API key (pay as you
+                            go; free tier not confirmed)
+  Grok          SpaceXSI    A Grok account
+  Muse Code     Meta        A Meta account and a Muse Code
+                            subscription
+
+We plan to support API keys for Codex, Grok and Muse Code.
+
+Choose only the ones you want. One is enough to start.
+Setup now shows the notes of each engine, one at a time, and
+asks whether you want to use it.
+
+Sign-ins are saved inside the trial only. The trial neither
+reads nor changes the settings and sign-ins of the engines
+that you normally use.`,
   // The same constant as the runtime filter's diagnostic, never a copy.
   engineUnavailable: unavailable,
-  useEngine: name => `Use ${name}?`,
-  noEngine: "No engine selected, so setup stopped. " +
-    "Start kaoiro again to choose one.",
-  downloadHeading: "Download the engines",
-  downloading: names => `Getting ${names} from their download sites.
-The download can take several minutes. Each engine needs about 0.3 to
-1.1 GB of disk space. An existing copy is reused.`,
-  antigravityUpdated:
-    `Antigravity's program has changed since setup downloaded it.
-Antigravity can update itself. It is used as it is.`,
-  downloadFailed: `The download did not finish. The error above is from the download.
-Check your internet connection.`,
+  engineHeading: (name, maker) => `${name} (${maker})`,
+  engineQuestion: name => `Use ${name}?`,
+  engineUsed: name => `${name} will be used.`,
+  engineSkipped: name => `${name} will not be used.`,
+  noEngineYet: `No engine is selected. Choose at least one.
+Back to the choice of engines. (Press Ctrl-C to stop.)`,
+
+  claudePage: `  - If the shared folder holds Claude Code settings, this
+    can happen:
+      A key or address in them {{overrides your sign-in}}
+      Commands in them {{run without asking you}}
+    If the folder is not new, check .claude/ and .mcp.json
+    first.
+  - kaoiro does not check which account you sign in with or
+    who pays.
+
+${risks}`,
+  chooseNumber: "Enter a number",
+
+  codexPage: `${docker("Codex")}
+  - If the shared folder holds Codex settings, commands in
+    them may {{run without asking you}}.
+    If the folder is not new, check .codex/ first.
+
+${details("codex")}
+
+If you answer y, you need to turn on device code login in
+your ChatGPT security settings before you sign in later. The
+sign-in screen shows you the steps.`,
+
+  antigravityPage: `${docker("Antigravity")}
+  - Only the person who holds an individual plan may use it.
+  - We have not yet been able to confirm that a free-tier
+    Gemini API key gets a reply.
+
+${details("antigravity")}
+
+If you answer y, setup next asks whether to use a Google
+account or an API key.`,
+  antigravityMethod: `## Choose how to use it.
+  1. Personal Google account
+     (your plan's limits and fees apply)
+  2. Gemini API key
+     ({{the owner of the key may be charged}})
+
+If you choose 2, you enter the key after the download.`,
+
+  grokPage: `${docker("Grok")}
+  - At the sign-in, you may be asked whether to use a Grok
+    or a Cursor account. Their contracts and prices can
+    differ.
+    {{Cursor is selected at first.}} To use your Grok contract,
+    choose "Sign in with Grok".
+  - The list of models can include models of other
+    companies. Choosing one may {{use prepaid credit}} instead
+    of your plan. If you are not sure, keep "Default".
+
+${details("grok")}`,
+
+  musePage: `  - Muse Code trusts the shared folder and loads the rules
+    and skills in it. If the folder is not new, check its
+    contents first.
+  - In our tests, shell commands did not work, even when we
+    allowed them.
+
+${details("muse")}`,
+  museJudge: `## Leave permissions to Meta's automatic judge?
+
+  1. Yes (you are asked less often; it may {{allow or refuse
+     without asking you}})
+  2. No (you may be asked many times in a row)
+
+With 1, you cannot know in advance what it allows, and you
+cannot refuse an action after it is allowed.
+With 2, some reads and writes still happen without asking.`,
+  trustUnavailable: name => `kaoiro cannot tell which folder ${name} would trust,
+so it does not use ${name}.`,
+
+  yesNoOnly: "Please answer y or n.",
+  numberOnly: count => `Please enter a number from 1 to ${count}.`,
+
+  reviewHeading: "Check your choices and download",
+  reviewIntro: "Check what you chose.",
+  notUsed: "Not used",
+  claudePlan: "Sign in with a Claude plan",
+  codexUse: "Sign in with a ChatGPT plan",
+  antigravityAccount: "Sign in with a Google account",
+  antigravityKey: "Gemini API key",
+  grokUse: "Sign in with a Grok account",
+  museUse: judge => `Automatic judge: ${judge ? "yes" : "no"}`,
+  reviewPage: `Setup downloads the engines you use from the download sites
+of their companies. This can take several minutes. Each
+engine needs about 0.3 to 1.1 GB of free space. What is
+already there is not downloaded again.
+
+After the download, you sign in or enter an API key for each
+engine you use.
+
+If you answer n, you choose the engines again.`,
+  reviewQuestion: "Continue with these choices?",
+  reviewBack: `Back to the choice of engines. Your earlier answers are
+cleared, so please answer them again.`,
+  downloadStarted: "Downloading. Please wait.",
+  downloadFailed: `The download did not finish. The error above is from the
+download. Check your internet connection.`,
   retry: "Try again?",
   stopped: "Setup stopped. Start kaoiro again to continue.",
+  interrupted: `Setup was stopped before the end. Finished sign-ins are
+kept. Start kaoiro again to continue.`,
 
   signInHeading: name => `Sign in to ${name}`,
-  signInBody: name => `The official ${name} program handles sign-in in this terminal.
-kaoiro does not read what it shows or what you type into it.`,
-  useSignIn: "Use this sign-in?",
-  openSignIn: name => `Open the ${name} sign-in now?`,
-  notSignedIn: name => `${name} is not signed in, so setup stopped. ` +
-    "Start kaoiro again to continue.",
-  codexSignInHint: `Open the address it shows in your browser, sign in and enter the code.
-Device code login must first be turned on in your ChatGPT security settings,
-or in the workspace permissions if an administrator manages your account.`,
-  claudeSignInHint: `If no browser opens, open the address it shows. If it gives you a code,
-paste the code here.`,
-  grokSignInHint: "Open the address it shows in your browser and follow " +
-    "the steps there.",
+  signInBody: name => `From here, the official ${name} program guides you.
+kaoiro does not read what it shows or what you type.`,
+  stepsHeading: "## The steps from here",
+  claudeSteps: `  1. Open the address on the screen in your browser.
+  2. Follow the steps there to sign in.
+  3. If the browser shows a code, copy it, paste it here and
+     press Enter.
+  4. Back here, setup asks whether to use that sign-in.`,
+  codexSteps: `  1. Turn on device code login in your ChatGPT security
+     settings. For a company or school account, an
+     administrator may have to allow it.
+  2. Open the address on the screen in your browser and sign
+     in.
+  3. Enter the code on the screen in the browser.
+  4. Back here, setup asks whether to use that sign-in.`,
+  antigravitySteps: `  1. Open the address on the screen in your browser.
+  2. Sign in with your own Google account.
+  3. If the browser shows a code, copy it, paste it here and
+     press Enter.
+  4. If you are asked for a plan, choose your own.`,
+  grokSteps: `  1. If you see "Choose a sign-in method", choose "Sign in
+     with Grok" with the down arrow key and press Enter.
+     {{Cursor is selected at first.}}
+  2. Open the address on the screen in your browser and sign
+     in. The page may show the name Cursor. You can go on.
+  3. Back here, setup asks whether to use that sign-in.
+     If you chose the wrong one, answer n to try again.`,
+  museSteps: `  1. The screen shows an address and a code.
+  2. Open the address in your browser, check that it shows
+     the same code, and sign in.
+  3. Back here, setup asks whether to use that sign-in.`,
+  signInStart: `Press Enter to start.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)`,
   signedIn: name => `${name} is signed in.`,
-  signedOut: name => `${name} is not signed in.`,
-  statusUnknown: name => `kaoiro could not tell whether ${name} is signed in.`,
-  signInUnknown: name => `kaoiro could not confirm the ${name} sign-in, ` +
-    "so setup stopped. Start kaoiro again to continue.",
-  museSignInHint: "Open the page it shows in your browser and check that " +
-    "the code there matches.",
-  antigravitySignInHint: `Open the address it shows in your browser and follow the steps there.
-If it asks for a code, enter it here.
-If nothing happens, press Ctrl-C to stop.`,
-  // After a login that failed, was cancelled or ended unexpectedly.
+  useSignIn: "Use this sign-in?",
+  signInAgain: `Press Enter to start the sign-in again.
+(Press Ctrl-C to stop. Finished sign-ins are kept.)`,
   signInFailed: "The sign-in could not be confirmed.",
-  signInFailedStop: "The sign-in could not be confirmed, so setup stopped.",
-  // Only Muse asks for trust.
-  trustTerms: (name, folder) => `${name} will trust this shared folder and load its rules and skills:
-  ${folder}
-If you decline, ${name} is not selected.
-Details: ${engineDocs}muse.md`,
-  trustQuestion: name => `Let ${name} trust this folder?`,
-  trustUnavailable: name => `kaoiro cannot tell which folder ${name} ` +
-    `would trust, so it does not use ${name}.`,
-  antigravityAccountQuestion: "Sign in to Antigravity with your own " +
-    "Google account?",
-  antigravityKeyQuestion: "Use a Gemini API key instead?",
-  antigravityAccountTerms: `Sign in to Antigravity with your own Google account.
-An individual plan is for its holder only.
-Use follows your plan's limits and fees.
-Agents in this trial can read the saved sign-in credentials.
-If you decline, Antigravity is not selected.
-Details: ${engineDocs}antigravity.md`,
-  antigravityTerms: `Antigravity uses your Gemini API key; Google may charge its owner.
-Setup hides key input. After entering it, type y at the save prompt to save.
-Agents in this trial can read the saved key.
-If you decline, Antigravity is not selected.
-Details: ${engineDocs}antigravity.md`,
-  antigravityQuestion: "Use Antigravity on these terms?",
-  // Shown after the terms above.
-  antigravitySettingTerms: `Antigravity runs in "default" mode with "danger-full-access",
-"on-request" approval and network access. It decides when to ask; some
-actions may run without asking. Model calls may incur charges.
-If you decline, Antigravity is not selected.
-Details: ${engineDocs}antigravity.md`,
-  antigravityJudgeQuestion: "Run Antigravity in this setting?",
+
   keyHeading: "Gemini API key for Antigravity",
-  keyBody: `Paste or type the key and press Enter. Nothing you type is shown,
-not even the confirmation. Then type y and press Enter to save it.
-kaoiro saves it in the trial's private storage only.`,
-  keyPrompt: "Gemini API key: ",
-  keyConfirm: "Type y and press Enter to save this key: ",
-  keyInvalid: "This key was not saved. It is whitespace only, contains a " +
-    "NUL character or is longer than 4096 bytes, or the next line was not y.",
-  keyRetryHidden: "Type y and press Enter to enter the key again, or n " +
-    "and press Enter to stop. Nothing you type is shown.",
-  keyNotSaved: "No key was saved, so setup stopped. " +
-    "Start kaoiro again to continue.",
+  keyPage: `If you have no key, you can create one on Google's page:
+https://aistudio.google.com/docs/api-key
+
+  1. Paste the key and press Enter.
+  2. Then type y and press Enter to save it.
+
+Nothing you type is shown, not even the y.
+
+The key is saved inside the trial only. Agents in the trial
+can read the saved key.
+
+(Press Ctrl-C to stop. The key is then not saved.)`,
+  keyPrompt: "Gemini API key:",
+  keyConfirm: "Type y and press Enter to save this key:",
+  keyInvalid: `This key was not saved. It is whitespace only, contains a
+NUL character or is longer than 4096 bytes, or the next line
+was not y.`,
+  keyRetryHidden: `Type y and press Enter to enter the key again, or n and
+press Enter to stop. Nothing you type is shown.`,
+  keyNotSaved: `No key was saved, so setup stopped.
+Start kaoiro again to continue.`,
   keySaved: "A Gemini API key for Antigravity is saved.",
   keyKeep: "Keep using the saved key?",
   keyReplace: "Replace it with a new key?",
   keyRemove: "Remove the saved key?",
   keyRemoved: `The saved key was removed. This does not revoke it at Google
-or erase copies, such as backups. Start kaoiro again to set up Antigravity.`,
-  // The key operation, when the start does not use the saved key.
+or erase copies, such as backups. Start kaoiro again to set
+up Antigravity.`,
   keyRemovedAccount: `The saved key was removed. This does not revoke it at Google
-or erase copies, such as backups. Antigravity still signs in with your
-Google account.`,
+or erase copies, such as backups. Antigravity still signs in
+with your Google account.`,
   keyRemovedUnused: `The saved key was removed. This does not revoke it at Google
 or erase copies, such as backups.`,
-  keyUnchanged: "The saved key was not changed, and setup stopped. " +
-    "Start kaoiro again to continue.",
+  keyUnchanged: `The saved key was not changed, and setup stopped.
+Start kaoiro again to continue.`,
   keyKept: "The saved key was not changed.",
   keyReplaced: "The new key is saved.",
-  keyReplacedAccount: `The new key is saved. It is not used, because Antigravity is set to sign in
-with your Google account.`,
-  keyReplacedUnused: `The new key is saved. It is not used, because Antigravity is not set to use
-a key.`,
-  keyNone: "No Gemini API key for Antigravity is saved. " +
-    "Add one in setup.",
-  keySaveFailed: "The key could not be saved. A key saved before is " +
-    "unchanged, and setup stopped.",
-  keyUnsafe: path => `kaoiro did not use or change this file, because it is
-not a private file of this user:
+  keyReplacedAccount: `The new key is saved. It is not used, because Antigravity is
+set to sign in with your Google account.`,
+  keyReplacedUnused: `The new key is saved. It is not used, because Antigravity is
+not set to use a key.`,
+  keyNone: `No Gemini API key for Antigravity is saved.
+Add one in setup.`,
+  keySaveFailed: `The key could not be saved. A key saved before is unchanged,
+and setup stopped.`,
+  keyUnsafe: path => `kaoiro did not use or change this file, because it is not a
+private file of this user:
   ${path}
 Check or remove it, then start kaoiro again.`,
   keyLeftover: path => `A temporary key file from an interrupted change remains:
   ${path}
 Remove it yourself; it may hold a key.`,
-  manualTerms: `You manage Claude Code yourself
 
-kaoiro does not check which account is used, who pays or where requests go.
-A key or address in the Claude settings inside your shared folder can
-override this sign-in. Check those settings first if the folder is not new.`,
-  manualQuestion: "Use Claude Code on these terms?",
-  manualDeclined: "You did not accept, so setup stopped. Your sign-in is kept.",
+  doneHeading: "Setup is complete",
+  // Many names do not fit on the line of the label.
+  donePage: (names, many) => `Engines you can use:${many ? "\n  " : " "}${names}
 
-  startHeading: "Starting kaoiro",
-  complete: names => `Setup is complete. Ready to use: ${names}.
+kaoiro now starts and opens the dashboard in your browser.
+If it does not open, open the link that appears on this
+screen {{within 3 minutes}}. {{Do not share}} the link with
+anyone.
 
-Try a first exchange between two agents when the dashboard opens:
-  1. Select "+ Launch" ("+ 起動" in Japanese) and start an agent named One.
-  2. Start a second agent named Two.
-  3. Tell One: "Ask Two what it can see in the folder, then tell me."
-  4. Approve the requests that appear.`,
+## Try this first
+  1. Select "+ Launch".
+  2. Choose a persona you like and launch an agent.
+     A persona is how an agent looks and talks.
+  3. Send "Tell me what you can see in the folder."
+  4. When a request appears, read it and select "Allow" or
+     "Deny".
+
+## Once you are used to it, you can also
+  Launch two or more agents and let them discuss and share
+  work. AIs of different companies, such as Claude Code and
+  Codex, can talk to each other too.
+  Make one agent the director. It hands out the work and
+  collects the results, and you only need to talk to it.
+  Create rooms to separate agents by task or team. Agents
+  exchange messages only within the same room.
+https://sakuraiyuta.github.io/kaoiro/features.html#collaboration
+
+How to use, stop, change and remove the trial:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-manual/en/README.md
+
+Enjoy kaoiro!`,
+
+  // Before a start fetches an engine again, and from the fetch itself.
+  downloading: names => `Getting ${names}
+from their download sites.
+The download can take several minutes. Each engine needs
+about 0.3 to 1.1 GB of disk space. An existing copy is
+reused.`,
+  antigravityUpdated: `Antigravity's program has changed since setup downloaded it.
+Antigravity can update itself. It is used as it is.`,
 };

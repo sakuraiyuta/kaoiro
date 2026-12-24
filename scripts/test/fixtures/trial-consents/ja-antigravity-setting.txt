@@ -1,6 +1,0 @@
-Antigravity は "default" mode、"danger-full-access"、承認設定 "on-request"、
-ネットワーク接続ありで動きます。確認するかは Antigravity が決め、
-確認なしで進む操作もあります。モデルの呼び出しに料金がかかる場合が
-あります。断ると Antigravity は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
-この設定で Antigravity を動かしますか? [y/N]

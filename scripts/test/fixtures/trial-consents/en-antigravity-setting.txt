@@ -1,6 +1,0 @@
-Antigravity runs in "default" mode with "danger-full-access",
-"on-request" approval and network access. It decides when to ask; some
-actions may run without asking. Model calls may incur charges.
-If you decline, Antigravity is not selected.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/antigravity.md
-Run Antigravity in this setting? [y/N]

@@ -1,5 +1,18 @@
-Codex runs without its command sandbox in this trial.
-Codex decides when to ask; some actions may run without asking.
-If you decline, Codex is not selected.
-Details: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
-Use Codex on these terms? [y/N]
+Codex (OpenAI)
+
+  - For technical reasons, the trial uses Docker, not the
+    sandbox of Codex, to limit what Codex can
+    reach. Files outside the shared folder are not passed to
+    the trial.
+  - If the shared folder holds Codex settings, commands in
+    them may run without asking you.
+    If the folder is not new, check .codex/ first.
+
+Details:
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/codex.md
+
+If you answer y, you need to turn on device code login in
+your ChatGPT security settings before you sign in later. The
+sign-in screen shows you the steps.
+
+Use Codex? [y/N]

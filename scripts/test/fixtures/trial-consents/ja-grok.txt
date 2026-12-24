@@ -1,5 +1,18 @@
-お試し版では Grok 自身のサンドボックスは使えません。"ask" 設定で動きます。
-確認するかは Grok が決め、確認なしで進む操作もあります。利用は自分の
-プランの枠と料金に従います。断ると Grok は選択されません。
-詳細: https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
-この条件で Grok を使いますか? [y/N]
+Grok (SpaceXSI)
+
+  - 技術的な理由により、お試し版では Grok のサンドボックス
+    機能ではなく、Docker で動ける範囲を限っています。
+    共有フォルダの外のファイルは、お試し版に渡していません。
+  - ログインのとき、Grok と Cursor のどちらのアカウントを
+    使うかを聞かれることがあります。両者は契約と料金が
+    異なる場合があります。最初に選ばれているのは Cursor
+    です。Grok の契約で使う場合は、「Sign in with Grok」を
+    選んでください。
+  - モデルの一覧に、他社のモデルが出ることがあります。
+    選ぶと、プランの枠ではなく、前払いの残高が使われる
+    ことがあります。迷ったら「既定」のままにしてください。
+
+詳しく (英語):
+https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/grok.md
+
+Grok を使いますか? [y/N]

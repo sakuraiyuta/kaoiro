@@ -8,7 +8,7 @@ import {
   inspect, keyPath, keyRecord, remove, usable as usableKey,
 } from "./apikey.mjs";
 import {
-  antigravityMethods, engines, museJudge, sharedFolder,
+  antigravityMethods, choiceLine, choices, engines, recorded, sharedFolder,
 } from "./engines.mjs";
 
 const [command, ...args] = process.argv.slice(2);
@@ -88,13 +88,8 @@ function trusted(usable, answers) {
 // The fixed line of a setting that the user chose, never a value from them.
 const judging = ids => engines.filter(e => e.judge && ids.includes(e.id));
 
-// The user's answer about Muse's automatic judge, or undefined unless the
-// record holds exactly one line with the prefix and it is one of the two.
-function museAnswer(answers) {
-  const found = answers.filter(line => line.startsWith(museJudge.prefix));
-  if (found.length !== 1) return undefined;
-  return ["enabled", "disabled"].find(value => museJudge[value] === found[0]);
-}
+// The numbered questions of the engines in use.
+const asked = ids => choices.filter(choice => ids.includes(choice.engine));
 
 // Never use, replace or remove a key file that is not a private file.
 function refuseUnsafeKey(path) {
@@ -139,9 +134,8 @@ function checkChoice(config, usable) {
       "Repeat setup.");
   }
   if (!judging(usable).every(engine => answers.includes(engine.judge)) ||
-      (usable.includes("muse") && !museAnswer(answers))) {
-    refuse("the setup answers lack the approval setting you chose. " +
-      "Repeat setup.");
+      !asked(usable).every(choice => recorded(choice, answers))) {
+    refuse("the setup answers lack a setting you chose. Repeat setup.");
   }
   if (usable.includes("antigravity") &&
       !(methodReady(config) && methodRecorded(config, answers))) {
@@ -382,33 +376,34 @@ if (command === "provision") {
   const engine = judging(usable).find(e => e.id === args[0]);
   process.exit(args.length === 1 && engine &&
     readAnswers().includes(engine.judge) ? 0 : 1);
-} else if (command === "muse-judge") {
-  // Prints the recorded answer about Muse's automatic judge. It writes
-  // nothing. Success always comes with one of three words, so that the start
-  // cannot take a failure or an unusable record for an answer.
+} else if (command === "answer") {
+  // Prints the recorded answer to one numbered question. It writes nothing.
+  // Success always comes with one of the question's words or "unselected", so
+  // that the start cannot take a failure or an unusable record for an answer.
+  const choice = choices.find(({ name }) => name === args[0]);
+  if (args.length !== 1 || !choice) refuse("expected the name of a question");
   const { usable } = readSelection();
-  const answer = usable.includes("muse") ? museAnswer(readAnswers())
-    : "unselected";
+  const answer = usable.includes(choice.engine)
+    ? recorded(choice, readAnswers()) : "unselected";
   if (!answer) {
-    refuse("the setup answers lack the approval setting you chose. " +
-      "Repeat setup.");
+    refuse("the setup answers lack a setting you chose. Repeat setup.");
   }
   process.stdout.write(answer + "\n");
 } else if (command === "manual") {
   // The wizard names each engine whose trust the user accepted, the line of
-  // each setting the user chose and, with Muse, the line of the answer about
-  // its judge and, with Antigravity, the line of its configured method. Every
+  // each setting the user chose, the line of the answer to each numbered
+  // question and, with Antigravity, the line of its configured method. Every
   // line is written in this one replacement.
   const { config, usable } = readSelection();
   requireUsable(usable);
   const path = sharedFolder();
   const granted = trusting(usable).filter(engine => args.includes(engine.id));
   const chosen = judging(usable).filter(engine => args.includes(engine.judge));
-  const answered = args.filter(arg => usable.includes("muse") &&
-    [museJudge.enabled, museJudge.disabled].includes(arg));
-  if (usable.includes("muse") && answered.length !== 1) {
-    refuse("expected one answer about Muse's automatic judge");
-  }
+  const answered = asked(usable).map(choice => {
+    const word = recorded(choice, args);
+    if (!word) refuse("expected one answer to " + choice.name);
+    return choiceLine(choice, word);
+  });
   const method = args.filter(arg => usable.includes("antigravity") &&
     Object.values(antigravityMethods).includes(arg));
   if (usable.includes("antigravity") && !(method.length === 1 &&
