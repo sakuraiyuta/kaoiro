@@ -60,6 +60,11 @@ shell のコマンドは、許可しても実行できませんでした。利�
 n または Enter では、自動判定を止めません。`,
   museJudgeQuestion: "自動判定を止めますか?",
 
+  yesNoOnly: "y か n を、半角で入力してください。",
+  chooseNumber: "番号を入力してください",
+  numberOnly: count => `1 から ${count} の番号を入力してください。`,
+  interrupted: `setup を途中で止めました。済んだログインは残っています。
+続けるには、kaoiro をもう一度起動してください。`,
   consentDeclined: `同意しなかったので、setup を止めました。エージェントは起動できません。
 気が変わったら、kaoiro をもう一度起動してください。`,
   enginesHeading: "エンジン",

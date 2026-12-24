@@ -11,7 +11,7 @@ defmodule KaoiroServer.LaunchTicket do
 
   @directory "/var/lib/kaoiro/standalone"
   @timeout 5_000
-  @lifetime 60_000
+  @lifetime 180_000
 
   def enabled?, do: Application.get_env(:kaoiro_server, :standalone) == true
 

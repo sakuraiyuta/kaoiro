@@ -25,7 +25,8 @@ export LC_ALL=C
 # Message catalogs. Values are printed as bytes, so UTF-8 text survives
 # LC_ALL=C. Only the keys passed to msgf are printf formats, and their one
 # conversion is %s; every other value is printed as a %s argument. A value
-# never contains a backslash. The launcher test checks these rules.
+# never contains a backslash. The launcher test checks these rules. {{ and }}
+# mark what a page must stress, within one line.
 msg_en() {
   case $1 in
     lock_busy) printf '%s' 'Another trial operation may be active. Wait and retry.' ;;
@@ -61,7 +62,29 @@ msg_en() {
     saved_folder_moved) printf '%s' 'The saved shared folder now points elsewhere. Run setup to choose again.' ;;
     saved_folder_private) printf '%s' 'The saved folder overlaps a private path. Run setup to choose another.' ;;
     folder_terminal) printf '%s' 'Choose the shared folder from a terminal.' ;;
-    shared_folder_prompt) printf '%s' 'Shared folder [%s]: ' ;;
+    intro_heading) printf '%s' 'kaoiro trial setup' ;;
+    intro) printf '%s' 'kaoiro runs AI agents from several companies on one screen.
+The AI itself comes from an "engine", a program from one of
+these companies, for example Claude Code.
+
+  kaoiro   Starts agents, shows and passes on conversations,
+           and shows you the requests of the engines
+  Engine   The answers and actions of the AI, when to ask
+           you, the sign-in and the cost
+  You      The folder to share, the engines to use, and the
+           answers to requests
+
+You will see the notes for each engine one at a time, when
+you decide whether to use it.
+
+Press Ctrl-C at any time to stop. Finished sign-ins are
+kept.' ;;
+    folder_heading) printf '%s' 'Shared folder' ;;
+    folder_page) printf '%s' 'Choose one folder that agents can read and write. It is the
+only folder on this computer that is passed to the trial.
+We recommend a folder where {{it would not matter if files}}
+{{were deleted or sent elsewhere}}.' ;;
+    shared_folder_prompt) printf '%s' 'Shared folder [%s]:' ;;
     folder_control_char) printf '%s' 'The shared folder name contains a control character.' ;;
     folder_missing) printf '%s' 'Choose an existing shared folder.' ;;
     folder_private) printf '%s' 'Choose a dedicated folder outside the trial and private settings.' ;;
@@ -94,11 +117,11 @@ again. Removal deletes saved sign-ins.' ;;
     ticket_issue) printf '%s' 'Cannot issue a dashboard link. Run the trial again.' ;;
     ticket_invalid) printf '%s' 'The server returned an invalid dashboard link.' ;;
     open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
-    open_link) printf '%s' 'Open this link on this computer within 60 seconds:' ;;
+    open_link) printf '%s' 'The dashboard opens in your browser. If it does not, open
+this link on this computer {{within 3 minutes}}:' ;;
     keep_window) printf '%s' 'Keep this window open while you use the trial.
 The trial may stop when you close it.
 When you are done, press Enter.' ;;
-    steps_note) printf '%s' 'The step total assumes you use every engine; fewer engines mean fewer steps.' ;;
     setup_already) printf '%s' 'Setup is already complete.' ;;
     start_heading) printf '%s' 'Starting kaoiro' ;;
     *) return 1 ;;
@@ -145,7 +168,28 @@ setup を実行して選び直してください。' ;;
     saved_folder_private) printf '%s' '保存したフォルダが、非公開のパスと重なっています。
 setup を実行して、別のフォルダを選んでください。' ;;
     folder_terminal) printf '%s' '共有フォルダは、端末から選んでください。' ;;
-    shared_folder_prompt) printf '%s' '共有フォルダ [%s]: ' ;;
+    intro_heading) printf '%s' 'kaoiro お試し版の setup' ;;
+    intro) printf '%s' 'kaoiro は、各社の AI エージェントを 1 つの画面で動かす
+ソフトです。AI の部分は「エンジン」(Claude Code など、
+各社のプログラム) が受け持ちます。
+
+  kaoiro    エージェントの起動、会話の表示と受け渡し、
+            エンジンからの確認の表示
+  エンジン  AI の答えと操作、いつ確認を求めるか、
+            ログインと料金
+  あなた    見せるフォルダ、使うエンジン、確認への答え
+
+エンジンごとの注意は、そのエンジンを使うかどうかを
+決めるときに、改めて 1 つずつお見せします。
+
+Ctrl-C でいつでも止められます。済んだログインは残ります。' ;;
+    folder_heading) printf '%s' '共有フォルダ' ;;
+    folder_page) printf '%s' 'エージェントが読み書きできるフォルダを 1 つ決めます。
+このコンピューターのフォルダのうち、お試し版に渡すのは
+ここだけです。
+万一、{{削除や外部への送信が行われても問題ないフォルダ}}に
+することを推奨します。' ;;
+    shared_folder_prompt) printf '%s' '共有フォルダ [%s]:' ;;
     folder_control_char) printf '%s' '共有フォルダの名前に、制御文字が含まれています。' ;;
     folder_missing) printf '%s' '既にあるフォルダを、共有フォルダに選んでください。' ;;
     folder_private) printf '%s' 'お試し版と非公開の設定の外にある、専用のフォルダを選んでください。' ;;
@@ -179,11 +223,12 @@ setup を実行して、別のフォルダを選んでください。' ;;
     ticket_issue) printf '%s' 'ダッシュボードのリンクを発行できません。もう一度起動してください。' ;;
     ticket_invalid) printf '%s' 'server が、正しくないダッシュボードのリンクを返しました。' ;;
     open_terminal) printf '%s' 'このコンピューターの端末から、お試し版を開いてください。' ;;
-    open_link) printf '%s' 'このコンピューターで、60 秒以内にこのリンクを開いてください:' ;;
+    open_link) printf '%s' 'ブラウザーでダッシュボードを開きます。開かない場合は、
+このコンピューターで、{{3 分以内}}にこのリンクを開いて
+ください:' ;;
     keep_window) printf '%s' 'お試し版を使う間は、この窓を開いたままにしてください。
 閉じると、お試し版が止まることがあります。
 使い終わったら、Enter を押してください。' ;;
-    steps_note) printf '%s' '総数は、すべてのエンジンを使う場合の数で、使わない分だけ段階も減ります。' ;;
     setup_already) printf '%s' 'setup は済んでいます。' ;;
     start_heading) printf '%s' 'kaoiro を起動します' ;;
     *) return 1 ;;
@@ -199,13 +244,52 @@ msgf() {
   printf "$(msg "$key")" "$@"
 }
 
+# How setup looks (issue #1868). There is color only on a terminal whose user
+# did not turn it off. The setup container sees neither NO_COLOR nor this
+# TERM, so the wizard gets the answer. Its screen.mjs writes the same bytes.
+color=0
+if [ -t 2 ] && [ -z "${NO_COLOR-}" ]; then
+  case ${TERM-} in ''|dumb) ;; *) color=1 ;; esac
+fi
+esc=$(printf '\033')
+paint() {
+  if [ "$color" = 1 ]; then
+    printf '%s[%sm%s%s[0m' "$esc" "$1" "$2" "$esc"
+  else
+    printf '%s' "$2"
+  fi
+}
+heading() {
+  [ "$color" = 0 ] || set -- "$1${esc}[K"
+  paint '1;38;5;231;48;5;25' "$1"
+  printf '\n\n'
+}
+question() { paint '1;38;5;16;48;5;153' "$1"; printf ' '; }
+link() { paint 4 "$1"; printf '\n'; }
+page() {
+  stress=
+  plain=
+  if [ "$color" = 1 ]; then
+    stress="${esc}[1;38;5;166m"
+    plain="${esc}[0m"
+  fi
+  printf '%s\n' "$1" | sed -e "s/{{/$stress/g" -e "s/}}/$plain/g"
+}
+# Who does what, once, before the first question of a setup.
+introduced=
+introduce() {
+  [ -z "$introduced" ] || return 0
+  introduced=yes
+  { heading "$(msg intro_heading)"; page "$(msg intro)"; } >&2
+}
+
 fail() { printf '%s\n' "$2" >&2; exit "$1"; }
 retry() {
   printf '%s\n' "$(msg lock_busy)" >&2
   fail 75 "$(msgf lock_persist "$lock")"
 }
 confirm() {
-  printf '%s ' "$1" >&2
+  question "$1" >&2
   IFS= read -r answer <&3 && [ "$answer" = "$2" ]
 }
 physical() (CDPATH=; cd -P "$1" && pwd -P)
@@ -587,10 +671,16 @@ else
     [ "$(physical "$workspace_from_state")" = "$workspace_from_state" ]; then
     default_workspace=$workspace_from_state
   fi
+  introduce
   # A folder question always starts the numbering.
-  printf '%s\n(1/%s) ' "$(msg steps_note)" "$setup_steps" >&2
   steps_done=1
-  msgf shared_folder_prompt "$default_workspace" >&2
+  {
+    echo
+    heading "(1/$setup_steps) $(msg folder_heading)"
+    page "$(msg folder_page)"
+    echo
+    question "$(msgf shared_folder_prompt "$default_workspace")"
+  } >&2
   IFS= read -r folder <&3 || exit 78
   folder=${folder:-$default_workspace}
   case $folder in
@@ -692,7 +782,7 @@ esac
 # The folder was numbered but setup is complete, so no wizard follows. What is
 # left is the start, which the wizard would have counted as its last step.
 if [ "$steps_done" = 1 ] && [ "$action" != setup ]; then
-  printf '%s\n(2/2) %s\n' "$(msg setup_already)" "$(msg start_heading)" >&2
+  { page "$(msg setup_already)"; heading "(2/2) $(msg start_heading)"; } >&2
 fi
 if [ "$action" = setup ] && [ -z "$orphans" ]; then down || docker_failed; fi
 
@@ -730,7 +820,8 @@ if [ "$action" = setup ]; then
     ! printf '%s\n' "$pairing" | grep -qx 'receiver=0'; then
     fail 69 "$(msg pairing)"
   fi
-  dc run --rm --no-deps -e "KAOIRO_LANG=$lang" \
+  introduce
+  dc run --rm --no-deps -e "KAOIRO_LANG=$lang" -e "KAOIRO_COLOR=$color" \
     -e "KAOIRO_STEPS_DONE=$steps_done" setup wizard <&3 ||
     exit "$?"
 fi
@@ -783,6 +874,13 @@ case $code in
   *[!A-Za-z0-9_-]*) fail 69 "$(msg ticket_invalid)" ;;
 esac
 url="http://127.0.0.1:4000/?launch_ticket=$code"
+# Show the link before the browser opens: an opener can succeed without a
+# window (issue #1858). It goes to the terminal only, never to a stream that a
+# caller may keep.
+shown=
+if [ -t 3 ] && { echo; page "$(msg open_link)"; link "$url"; } \
+  2>/dev/null >/dev/tty; then shown=yes; fi
+opened=
 case $(uname -s) in Darwin) opener=open ;; *) opener=xdg-open ;; esac
 if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
   command -v powershell.exe >/dev/null 2>&1; then
@@ -791,15 +889,14 @@ if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
   cleanup
   if printf '%s\n' "$url" | powershell.exe -NoProfile -NonInteractive \
     -Command 'Start-Process ([Console]::In.ReadLine())' >/dev/null 2>&1
-  then exit 0; fi
+  then opened=yes; fi
 elif command -v "$opener" >/dev/null 2>&1; then
   (trap '' HUP; exec "$opener" "$url") </dev/null >/dev/null 2>&1 3<&- &
   browser=$!
   cleanup
   sleep 2
-  if kill -0 "$browser" 2>/dev/null || wait "$browser"; then exit 0; fi
+  if kill -0 "$browser" 2>/dev/null || wait "$browser"; then opened=yes; fi
 else
   cleanup
 fi
-[ -t 3 ] || fail 69 "$(msg open_terminal)"
-printf '%s\n%s\n' "$(msg open_link)" "$url" >/dev/tty
+[ -n "$opened$shown" ] || fail 69 "$(msg open_terminal)"

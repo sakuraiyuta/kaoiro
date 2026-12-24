@@ -1,0 +1,8 @@
+Shared folder
+
+Choose one folder that agents can read and write. It is the
+only folder on this computer that is passed to the trial.
+We recommend a folder where it would not matter if files
+were deleted or sent elsewhere.
+
+Shared folder [/home/you/kaoiro-workspace]:

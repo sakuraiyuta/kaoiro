@@ -10,8 +10,8 @@ RUN --mount=from=deploy,target=/deploy \
     /deploy/kaoiro-runner-switch.sh "$id" --install-dir /opt/kaoiro; \
     mkdir -m 1777 /state /opt/kaoiro/engines
 
-COPY acquire.mjs acquire-pins.mjs apikey.mjs engines.mjs i18n.mjs notice.mjs \
-  state.mjs steps.mjs wizard.mjs standalone-runner \
+COPY acquire.mjs acquire-pins.mjs apikey.mjs ask.mjs engines.mjs i18n.mjs \
+  notice.mjs screen.mjs state.mjs steps.mjs wizard.mjs standalone-runner \
   /opt/kaoiro/bin/
 COPY messages/en.mjs messages/ja.mjs /opt/kaoiro/bin/messages/
 # A private build umask can leave the root-owned code at 0600/0700.

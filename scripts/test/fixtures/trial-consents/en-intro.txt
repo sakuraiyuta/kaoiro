@@ -1,0 +1,18 @@
+kaoiro trial setup
+
+kaoiro runs AI agents from several companies on one screen.
+The AI itself comes from an "engine", a program from one of
+these companies, for example Claude Code.
+
+  kaoiro   Starts agents, shows and passes on conversations,
+           and shows you the requests of the engines
+  Engine   The answers and actions of the AI, when to ask
+           you, the sign-in and the cost
+  You      The folder to share, the engines to use, and the
+           answers to requests
+
+You will see the notes for each engine one at a time, when
+you decide whether to use it.
+
+Press Ctrl-C at any time to stop. Finished sign-ins are
+kept.

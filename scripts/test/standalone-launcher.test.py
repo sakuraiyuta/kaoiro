@@ -24,16 +24,11 @@ OLD_DIGEST = "sha256:" + "0" * 64
 OLD_REF = f"{SERVER_IMAGE}@{OLD_DIGEST}"
 CODE = "A" * 43
 RUNNER = SOURCE.parent / "runner"
-# The sentences and lines that the operator approved for issue #1806: the
-# step total, and the two lines when the folder was numbered but setup is
-# already complete.
-STEPS_TEXT = {
-    "en": ("The step total assumes you use every engine; fewer engines mean "
-           "fewer steps.", "Setup is already complete.",
-           "(2/2) Starting kaoiro"),
-    "ja": ("総数は、すべてのエンジンを使う場合の数で、"
-           "使わない分だけ段階も減ります。",
-           "setup は済んでいます。", "(2/2) kaoiro を起動します"),
+# The two lines that the operator approved for a numbered folder question when
+# setup is already complete (issue #1806).
+ALREADY = {
+    "en": ("Setup is already complete.", "(2/2) Starting kaoiro"),
+    "ja": ("setup は済んでいます。", "(2/2) kaoiro を起動します"),
 }
 STEP_LINE = re.compile(r"\(\d+/\d+\)")
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
@@ -63,6 +58,23 @@ KEEP_WINDOW = {
     "en": "232809bd995e54af1f75b6d0739d9b3d699d198ae8157ff801ca0da6e86959eb",
     "ja": "e17a04e00ed194c6d892144da5541baed1ba0935a509009d411fd529c988f9c0",
 }
+
+
+def approved(language, name):
+    """A page that the operator approved (issue #1868). The wizard test binds
+    the files to their hash."""
+    return (CONSENTS / f"{language}-{name}.txt").read_text()
+
+
+def styled(text):
+    """What screen.mjs writes with color for an expression on its exports."""
+    return subprocess.run(
+        ["node", "--input-type=module", "-e",
+         "const { heading, page, question } = await import(process.argv[1]);"
+         "const text = process.argv[2];"
+         f"process.stdout.write({text});", (RUNNER / "screen.mjs").as_uri()],
+        env=os.environ | {"KAOIRO_COLOR": "1"}, capture_output=True,
+        text=True, check=True).stdout
 
 
 def folder_step():
@@ -207,6 +219,7 @@ def fake_docker():
             (fixture / "engines").touch()
         if args[0] == "run" and args[-1] == "wizard":
             assert sys.stdin.isatty()
+            print("fixture: wizard", flush=True)
             if scenario == "hang":
                 signal.signal(signal.SIGHUP, signal.SIG_IGN)
                 signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -287,10 +300,16 @@ class LauncherTests(unittest.TestCase):
             timeout=12, cwd=self.root)
 
     def terminal_launcher(self, scenario, *args, answers=b"", disconnect=False,
-                          readonly_stdin=False):
+                          readonly_stdin=False, streams=False):
+        """Run the launcher in a terminal and return its status and output.
+        With `streams`, its standard output and error go to files instead."""
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(self.root)
+            for number, name in enumerate(("stdout", "stderr"), 1):
+                if streams:
+                    with open(self.root / name, "wb") as stream:
+                        os.dup2(stream.fileno(), number)
             if readonly_stdin:
                 with open(os.ttyname(0), "rb") as terminal:
                     os.dup2(terminal.fileno(), 0)
@@ -400,6 +419,117 @@ class LauncherTests(unittest.TestCase):
         return [value for flag, value in zip(row, row[1:])
                 if flag == "-e" and value.startswith("KAOIRO_STEPS_DONE=")]
 
+    def intros(self, text, language="en"):
+        return text.count(approved(language, "intro"))
+
+    def test_a_first_start_shows_the_approved_pages(self):
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                self.setUp()
+                (self.state / "workspace").unlink()
+                self.env["KAOIRO_LANG"] = language
+                status, output = self.terminal_launcher("first", answers=b"\n")
+                self.assertEqual(status, 0, output)
+                text = output.decode().replace("\r", "")
+                folder = approved(language, "folder").rstrip("\n").replace(
+                    "/home/you", str(self.root))
+                # The answer, an empty line, was echoed before the first page.
+                self.assertIn(
+                    approved(language, "intro") + "\n" + folder_step() + " " +
+                    folder + " ", text)
+                self.assertIn(
+                    "\n" + approved(language, "link") +
+                    f"http://127.0.0.1:4000/?launch_ticket={CODE}\n", text)
+
+    def test_the_pages_have_the_look_of_the_wizard(self):
+        (self.state / "workspace").unlink()
+        self.env["TERM"] = "xterm-256color"
+        status, output = self.terminal_launcher("first", answers=b"\n")
+        self.assertEqual(status, 0, output)
+        text = output.decode().replace("\r", "")
+        catalogs = catalog("en")
+        prompt = catalogs["shared_folder_prompt"] % (
+            self.root / "kaoiro-workspace")
+        for wanted in (
+            styled(f"heading({json.dumps(catalogs['intro_heading'])})"),
+            styled(f"page({json.dumps(catalogs['intro'])})"),
+            styled(f"heading({json.dumps(folder_step() + ' Shared folder')})"),
+            styled(f"page({json.dumps(catalogs['folder_page'])})"),
+            styled(f"question({json.dumps(prompt)}) + ' '"),
+            styled(f"page({json.dumps(catalogs['open_link'])})"),
+        ):
+            self.assertIn(wanted, text)
+        self.assertIn("\x1b[1;38;5;166mit would not matter if files\x1b[0m",
+                      text)
+        link = f"http://127.0.0.1:4000/?launch_ticket={CODE}"
+        self.assertIn(f"\x1b[4m{link}\x1b[0m\n", text)
+        plain = re.sub(r"\x1b\[[0-9;]*[mK]", "", text)
+        self.assertNotIn("\x1b", plain)
+        for page in ("intro", "link"):
+            self.assertIn(approved("en", page), plain)
+
+    def test_only_a_terminal_that_wants_color_gets_it(self):
+        for variables, streams, color in (
+            ({"TERM": "xterm"}, False, "1"),
+            ({"TERM": "xterm", "NO_COLOR": ""}, False, "1"),
+            ({"TERM": "xterm", "NO_COLOR": "1"}, False, "0"),
+            ({"TERM": "dumb"}, False, "0"), ({}, False, "0"),
+            ({"TERM": "xterm"}, True, "0"),
+        ):
+            with self.subTest(**variables, streams=streams):
+                self.setUp()
+                self.env |= variables
+                status, output = self.terminal_launcher("first",
+                                                        streams=streams)
+                self.assertEqual(status, 0, output)
+                row, = self.wizard_rows()
+                self.assertIn(f"KAOIRO_COLOR={color}", row)
+                shown = output
+                if streams:
+                    shown += (self.root / "stderr").read_bytes()
+                self.assertEqual(b"\x1b[" in shown, color == "1", shown)
+
+    def test_the_link_goes_to_the_terminal_before_the_browser_opens(self):
+        link = approved("en", "link") + \
+            f"http://127.0.0.1:4000/?launch_ticket={CODE}\n"
+        for case, terminal, status in (
+            ("opens", True, 0), ("fails", True, 0), ("missing", True, 0),
+            ("opens", False, 0), ("fails", False, 69), ("missing", False, 69),
+        ):
+            with self.subTest(case=case, terminal=terminal):
+                self.setUp()
+                opener = self.root / "xdg-open"
+                opener.write_text(
+                    "#!/bin/sh\n: > \"$TRIAL_TEST_ROOT/opener\"\n"
+                    "echo opener ran 2>/dev/null >/dev/tty\n"
+                    f"exit {int(case == 'fails')}\n")
+                if case == "missing":
+                    script = self.entry.read_text()
+                    self.assertEqual(script.count("opener=xdg-open"), 1)
+                    self.entry.write_text(script.replace(
+                        "opener=xdg-open", "opener=no-such-opener"))
+                if terminal:
+                    code, output = self.terminal_launcher("", streams=True)
+                    text = output.decode().replace("\r", "")
+                    streams = "".join((self.root / name).read_text()
+                                      for name in ("stdout", "stderr"))
+                    self.assertEqual(text.count(link), 1, text)
+                    if case != "missing":
+                        self.assertLess(text.index(CODE),
+                                        text.index("opener ran"))
+                else:
+                    # A new session has no terminal to fall back to.
+                    run = subprocess.run(
+                        ["/bin/sh", str(self.entry)], env=self.env,
+                        stdin=subprocess.DEVNULL, capture_output=True,
+                        text=True, timeout=12, cwd=self.root,
+                        start_new_session=True)
+                    code, streams = run.returncode, run.stdout + run.stderr
+                self.assertEqual(code, status, streams)
+                self.assertNotIn(CODE, streams)
+                self.assertEqual((self.root / "opener").exists(),
+                                 case != "missing")
+
     def test_a_numbered_folder_question_with_setup_complete_ends_on_the_start(
             self):
         # Review path 1 of issue #1806: the saved folder is gone, setup is
@@ -413,11 +543,9 @@ class LauncherTests(unittest.TestCase):
                 status, output = self.terminal_launcher("", answers=b"\n")
                 self.assertEqual(status, 0, output)
                 text = output.decode().replace("\r", "")
-                note, already, start = STEPS_TEXT[language]
-                self.assertEqual(text.count(note), 1, text)
-                self.assertIn(folder_step() + " ", text)
+                already, start = ALREADY[language]
+                self.assertEqual(self.intros(text, language), 1, text)
                 self.assertIn(already + "\n" + start + "\n", text)
-                self.assertLess(text.index(note), text.index(folder_step()))
                 self.assertLess(text.index(folder_step()), text.index(already))
                 # The start itself is unchanged and comes after the lines.
                 self.assertLess(text.index(start),
@@ -436,9 +564,9 @@ class LauncherTests(unittest.TestCase):
         status, output = self.terminal_launcher("first", answers=b"\n")
         self.assertEqual(status, 0, output)
         text = output.decode().replace("\r", "")
-        self.assertEqual(text.count(STEPS_TEXT["en"][0]), 1, text)
+        self.assertEqual(self.intros(text), 1, text)
         self.assertEqual(STEP_LINE.findall(text), [folder_step()])
-        self.assertNotIn(STEPS_TEXT["en"][1], text)
+        self.assertNotIn(ALREADY["en"][0], text)
         rows = self.wizard_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=1"])
@@ -449,8 +577,9 @@ class LauncherTests(unittest.TestCase):
         status, output = self.terminal_launcher("", "setup", answers=b"\n")
         self.assertEqual(status, 0, output)
         text = output.decode().replace("\r", "")
+        self.assertEqual(self.intros(text), 1, text)
         self.assertEqual(STEP_LINE.findall(text), [folder_step()])
-        self.assertNotIn(STEPS_TEXT["en"][1], text)
+        self.assertNotIn(ALREADY["en"][0], text)
         rows = self.wizard_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=1"])
@@ -461,11 +590,14 @@ class LauncherTests(unittest.TestCase):
         status, output = self.terminal_launcher("first")
         self.assertEqual(status, 0, output)
         self.assertEqual(STEP_LINE.findall(output.decode()), [])
-        self.assertNotIn(STEPS_TEXT["en"][0], output.decode())
+        # Without the folder question, the introduction comes before the wizard.
+        self.assertEqual(self.intros(output.decode().replace("\r", "")), 1)
+        self.assertLess(output.index(b"kaoiro trial setup"),
+                        output.index(b"fixture: wizard"))
         rows = self.wizard_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(self.steps_done(rows[0]), ["KAOIRO_STEPS_DONE=0"])
-        # A start, a stop and a removal show no number and no line.
+        # A start, a stop and a removal show no number and no page.
         (self.root / "calls").unlink()
         run = self.run_launcher()
         self.assertEqual(run.returncode, 0, run)
@@ -477,7 +609,8 @@ class LauncherTests(unittest.TestCase):
         shown = run.stdout + run.stderr + stop.stdout + stop.stderr + \
             removed.decode()
         self.assertEqual(STEP_LINE.findall(shown), [])
-        for text in STEPS_TEXT["en"]:
+        self.assertEqual(self.intros(shown), 0)
+        for text in ALREADY["en"]:
             self.assertNotIn(text, shown)
         self.assertEqual(self.wizard_rows(), [])
 
@@ -809,6 +942,7 @@ esac
                 self.use_wsl(kernel)
                 run = self.run_launcher()
                 self.assertEqual(run.returncode, 0, run)
+                self.assertNotIn(CODE, run.stdout + run.stderr)
                 url = f"http://127.0.0.1:4000/?launch_ticket={CODE}\n"
                 self.assertEqual(
                     (self.root / "windows-opener").read_text(), url)
@@ -816,13 +950,15 @@ esac
                 self.assertNotIn(CODE, (self.root / "powershell").read_text())
                 self.assertFalse((self.root / "opener").exists())
 
-    def test_wsl_shows_the_link_when_windows_cannot_open_it(self):
+    def test_wsl_shows_the_link_whether_windows_opens_it_or_not(self):
         self.use_wsl()
-        self.env["TRIAL_TEST_OPEN"] = "1"
-        status, output = self.terminal_launcher("")
-        self.assertEqual(status, 0, output)
-        self.assertIn(f"launch_ticket={CODE}".encode(), output)
-        self.assertFalse((self.root / "opener").exists())
+        for answer in ("0", "1"):
+            with self.subTest(answer=answer):
+                self.env["TRIAL_TEST_OPEN"] = answer
+                status, output = self.terminal_launcher("")
+                self.assertEqual(status, 0, output)
+                self.assertIn(f"launch_ticket={CODE}".encode(), output)
+                self.assertFalse((self.root / "opener").exists())
 
     def test_wsl_keeps_the_linux_browser_when_asked_or_without_windows(self):
         for case in ("BROWSER", "no powershell.exe"):

@@ -29,6 +29,7 @@ CODEX = "Use Codex?"
 CODEX_TERMS = "Use Codex on these terms?"
 CODEX_OPEN = "Open the Codex sign-in now?"
 COMPLETE = "Setup is complete. Ready to use: "
+STOPPED_EARLY = "Setup was stopped before the end. Finished sign-ins are\nkept."
 PROMPT = re.compile(r"([^\n]*\?) \[([yY])/([nN])\] ")
 
 COUNTER = re.compile(r"^\((\d+)/(\d+)\) (.+)$", re.MULTILINE)
@@ -155,7 +156,9 @@ class WizardTest(unittest.TestCase):
         ):
             path.write_text(text)
             path.chmod(0o755)
+        # The pages are read without their color, which every test turns on.
         self.env = {**os.environ, "TMPDIR": temp.name, "TERM": "xterm",
+                    "KAOIRO_COLOR": "1",
                     "KAOIRO_TRIAL_STATE": temp.name,
                     "KAOIRO_TRIAL_ROOT": temp.name}
         self.env.pop("KAOIRO_LANG", None)
@@ -278,6 +281,7 @@ class WizardTest(unittest.TestCase):
                     status, screen = self.wizard(
                         *path[:index], (question, answer))
                     self.assertEqual(status, expected, screen)
+                    self.assertEqual(STOPPED_EARLY in screen, expected == 130)
                     self.assertNotIn(COMPLETE, screen)
                     self.assertFalse(self.choice.exists())
                     if index < 5:
@@ -1212,12 +1216,16 @@ class LanguageTest(unittest.TestCase):
         self.assertIn(message("en", "intro", 2), screen)
 
     def test_only_listed_answers_are_accepted(self):
+        # An object of JavaScript has names like the last two from the start.
+        refused = ("はい", "ｙ", "ye", "yess", "constructor", "__proto__")
         status, screen = self.wizard(
-            *[(message("ja", "consentQuestion"), answer)
-              for answer in ("はい\r", "ｙ\r", "n\r")],
+            *[(message("ja", "consentQuestion"), answer + "\r")
+              for answer in (*refused, "n")],
             env=self.language_env("ja"))
         self.assertEqual(status, 78, screen)
-        self.assertEqual(len(self.prompts), 3)
+        self.assertEqual(len(self.prompts), len(refused) + 1)
+        self.assertEqual(screen.count(message("ja", "yesNoOnly")),
+                         len(refused))
         self.assertEqual(self.command("check"), 78)
 
 
@@ -2516,7 +2524,8 @@ class AntigravityAccountTest(unittest.TestCase):
         prompt = AGY_CODE.removesuffix(" [y/N]")
         self.result.write_text("cooked")
         status, screen = self.drive(*opened, (prompt, "\x03"))
-        self.assertEqual(status, -signal.SIGINT, screen)
+        self.assertEqual(status, 130, screen)
+        self.assertIn(STOPPED_EARLY, screen)
         self.never_complete()
         self.result.write_text("raw")
         status, screen = self.drive(*opened, (prompt, "\x03"),

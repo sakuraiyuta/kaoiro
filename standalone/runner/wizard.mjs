@@ -1,15 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { fstatSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
   inspect, keyPath, leftovers, publish, readHidden, remove, UnsafeKeyFile,
 } from "./apikey.mjs";
+import { confirm, interrupted } from "./ask.mjs";
 import {
   antigravityMethods, engines, museJudge, sharedFolder,
 } from "./engines.mjs";
 import { t } from "./i18n.mjs";
+import { say } from "./screen.mjs";
 import { createSteps, stepsDone } from "./steps.mjs";
 
 const entry = fileURLToPath(new URL("./standalone-runner", import.meta.url));
@@ -20,37 +21,15 @@ const consents = [
   { title: t("consentNetworkTitle"), text: t("consentNetworkText") },
 ];
 
-function say(text) {
-  process.stdout.write(text + "\n");
-}
-
 function stop(text) {
   say("\n" + text);
   process.exit(78);
 }
 
-// Close the interface after each answer so that a child owns the terminal.
-async function confirm(question, fallback) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const interrupted = () => {
-    say("");
-    process.exit(130);
-  };
-  rl.once("close", interrupted);
-  for (;;) {
-    const hint = fallback ? " [Y/n] " : " [y/N] ";
-    const answer = (await rl.question(question + hint)).trim().toLowerCase();
-    if (!["", "y", "yes", "n", "no"].includes(answer)) continue;
-    rl.off("close", interrupted);
-    rl.close();
-    return answer ? answer.startsWith("y") : fallback;
-  }
-}
-
 // Return only statuses the caller can act on. The child explains the others.
 function run(expected, file, args, stdio = "inherit") {
   const child = spawnSync(file, args, { stdio });
-  if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
+  if (child.status === 130 || child.signal === "SIGINT") interrupted();
   if (!expected.includes(child.status)) process.exit(1);
   return child.status;
 }
@@ -85,6 +64,17 @@ function update(...args) {
   return run([0], process.execPath, [state, ...args], withLock);
 }
 
+// Run an engine's own program in this terminal and return its status. Ctrl-C
+// reaches this process too. Some programs then only report a failure, so let
+// the waiting signal stop setup before the status is read. The first turn of
+// the event loop can already be past its signals; the second is a whole one.
+async function official(...args) {
+  const child = spawnSync(entry, ["cli", ...args], { stdio: "inherit" });
+  if (child.status === 130 || child.signal === "SIGINT") interrupted();
+  for (let turn = 0; turn < 2; turn += 1) await new Promise(setImmediate);
+  return child.status;
+}
+
 async function signIn(id, name, hint, statusArgs, loginArgs) {
   say("\n" + t("signInBody", name) + "\n" + hint + "\n");
   const status = () => run([0, 1], entry, ["cli", id, ...statusArgs]) === 0;
@@ -95,9 +85,7 @@ async function signIn(id, name, hint, statusArgs, loginArgs) {
       stop(t("notSignedIn", name));
     }
     // Its own status cannot tell whether a sign-in was saved.
-    const login = spawnSync(entry, ["cli", id, ...loginArgs],
-      { stdio: "inherit" });
-    if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
+    await official(id, ...loginArgs);
   }
 }
 
@@ -119,7 +107,7 @@ async function manual() {
 function quietJson(id, ...args) {
   const child = spawnSync(entry, ["cli", id, ...args],
     { stdio: ["ignore", "pipe", "pipe"] });
-  if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
+  if (child.status === 130 || child.signal === "SIGINT") interrupted();
   if (child.status !== 0) return undefined;
   try {
     return JSON.parse(String(child.stdout));
@@ -154,7 +142,7 @@ function museStatus() {
 function antigravityStatus() {
   const child = spawnSync(entry, ["cli", "antigravity", "login", "--status"],
     { stdio: "ignore" });
-  if (child.status === 130 || child.signal === "SIGINT") process.exit(130);
+  if (child.status === 130 || child.signal === "SIGINT") interrupted();
   return child.status === 0 ? "in" : child.status === 1 ? "out" : "unknown";
 }
 
@@ -181,10 +169,8 @@ async function accountSignIn(id, name, hint, status, loginArgs,
         stop(t(out ? "notSignedIn" : "signInUnknown", name));
       }
     }
-    const login = spawnSync(entry, ["cli", id, ...loginArgs],
-      { stdio: "inherit" });
-    if (login.status === 130 || login.signal === "SIGINT") process.exit(130);
-    if (byExit && login.status === 0) return;
+    const result = await official(id, ...loginArgs);
+    if (byExit && result === 0) return;
     failed = byExit;
   }
 }
@@ -230,7 +216,7 @@ async function enterKey(inSetup = false) {
   say("");
   if (result.status === "line") return result.bytes;
   if (result.status === "stop") stop(t("keyNotSaved"));
-  process.exit(130);
+  interrupted();
 }
 
 function publishKey(bytes) {
@@ -346,6 +332,7 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
   console.error("standalone-runner: setup needs an interactive terminal");
   process.exit(1);
 }
+process.on("SIGINT", interrupted);
 if (process.argv[2] === "antigravity-key") await keyOperation();
 update("begin");
 

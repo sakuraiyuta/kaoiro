@@ -106,9 +106,15 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     refused(redeem(old))
     assert [{:pending, digest, deadline}] = :ets.tab2list(LaunchTicket)
     assert digest == :crypto.hash(:sha256, code)
-    assert deadline >= before + 60_000
-    assert deadline <= System.monotonic_time(:millisecond) + 60_000
-    :ets.update_element(LaunchTicket, :pending, {3, before})
+    # The link says 3 minutes.
+    assert deadline >= before + 180_000
+    assert deadline <= System.monotonic_time(:millisecond) + 180_000
+    :ets.update_element(LaunchTicket, :pending, {3, System.monotonic_time(:millisecond)})
+    refused(redeem(code))
+
+    code = issue(dir)
+    :ets.update_element(LaunchTicket, :pending, {3, System.monotonic_time(:millisecond) + 1_000})
+    assert get_session(redeem(code), "client_token") == "fixture"
     refused(redeem(code))
   end
 

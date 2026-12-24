@@ -67,6 +67,11 @@ You can use Muse either way.
 No or Enter leaves the automatic judge on.`,
   museJudgeQuestion: "Turn off the automatic judge?",
 
+  yesNoOnly: "Please answer y or n.",
+  chooseNumber: "Enter a number",
+  numberOnly: count => `Please enter a number from 1 to ${count}.`,
+  interrupted: `Setup was stopped before the end. Finished sign-ins are
+kept. Start kaoiro again to continue.`,
   consentDeclined: `You did not accept, so setup stopped. No agent can start.
 Start kaoiro again if you change your mind.`,
   enginesHeading: "Engines",
