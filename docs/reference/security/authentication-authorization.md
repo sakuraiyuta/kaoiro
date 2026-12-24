@@ -230,7 +230,8 @@ screen can show it. The single use does not prevent this. If the browser never
 opens, the code stays valid for up to 180 seconds after its issue. The trust in
 the user's terminal
 ([ADR-0085](../../adr/0085-standalone-trial.md#single-use-dashboard-entry))
-covers both.
+covers both. On Linux and macOS the launcher passes the URL to `xdg-open` or
+`open` as an argument, so the computer's process list can show it too.
 
 Issuance replaces the previous digest in memory. The code expires after
 180 seconds or on server restart. The root redirect consumes a matching

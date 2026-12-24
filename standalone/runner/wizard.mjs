@@ -75,7 +75,7 @@ async function official(...args) {
 }
 
 // Ask an engine's own program for its status. The answer can name the
-// account, so it never reaches the terminal, a file or a log.
+// account, so it reaches no file or log, and the terminal only in `explain`.
 function quiet(...args) {
   const child = spawnSync(entry, ["cli", ...args],
     { stdio: ["ignore", "pipe", "pipe"] });

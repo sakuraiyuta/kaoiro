@@ -1,5 +1,6 @@
 // The questions of setup (issue #1868). Ctrl-C and the end of the input stop
 // setup at every one of them.
+import { closeSync, constants, openSync, readSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { t } from "./i18n.mjs";
 import { question, say, show } from "./screen.mjs";
@@ -9,13 +10,29 @@ export function interrupted() {
   process.exit(130);
 }
 
+// Drop what was typed before a question, also a line without its Enter, so
+// that only a key pressed after the text counts. The terminal is in raw mode
+// here, so every byte is readable, and a Ctrl-C among them still stops setup.
+// The second descriptor is non-blocking; the terminal's own one stays as it is.
+function discardTyped() {
+  const fd = openSync("/dev/tty", constants.O_RDONLY | constants.O_NONBLOCK);
+  const bytes = Buffer.alloc(4096);
+  try {
+    while (readSync(fd, bytes) > 0) if (bytes.includes(3)) interrupted();
+  } catch (error) {
+    if (error.code !== "EAGAIN") throw error;
+  }
+  closeSync(fd);
+}
+
 // `read` returns the answer of a line, or undefined, after saying why, to ask
 // again. The interface is closed after each answer so that a child owns the
 // terminal. `intro` is shown once the interface has the terminal: before that,
 // the terminal itself would echo a key.
-async function ask(text, read, intro) {
+async function ask(text, read, { intro, fresh } = {}) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   rl.once("close", interrupted);
+  if (fresh) discardTyped();
   if (intro) show(intro);
   for (;;) {
     const answer = read((await rl.question(text)).trim());
@@ -36,7 +53,7 @@ export function confirm(text, fallback) {
     if (word === "n" || word === "no") return false;
     say(t("yesNoOnly"));
     return undefined;
-  });
+  }, { fresh: !fallback });
 }
 
 // One of `count` numbered choices. Enter takes the first. Full-width digits
@@ -58,5 +75,5 @@ export function enter(text) {
     if (line === "") return true;
     show(text);
     return undefined;
-  }, text);
+  }, { intro: text });
 }

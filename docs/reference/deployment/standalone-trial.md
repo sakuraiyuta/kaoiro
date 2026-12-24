@@ -164,7 +164,9 @@ A question takes `y`, `yes`, `n` or `no`, in either case, or a listed number,
 also in full-width digits. Any other input is asked again. Ctrl-C and the end
 of the input stop setup at every question. So does Ctrl-C while an engine's own
 program runs, unless the program reads the key itself and goes on or fails. The
-wizard says that setup stopped and exits with code 130.
+wizard says that setup stopped and exits with code 130. Before a question whose
+default is no, the wizard drops what was typed earlier: a `y` typed during the
+download accepts nothing and removes nothing. A Ctrl-C among it stops setup.
 
 The wizard shows its text in Japanese when `KAOIRO_LANG` starts with `ja`
 and in English otherwise; it does not read the container's locale. The
@@ -253,7 +255,8 @@ recorded. For Claude Code and Codex, a status command that ends with a code
 other than 0 or 1 stops setup and shows the reason. The status output, account
 names and token fields reach no file or log. Only for a saved Claude Code
 sign-in does the wizard also show the CLI's own `auth status --text`, so that
-the user can recognize the account.
+the user can recognize the account. For Codex, setup neither checks nor shows
+whether the sign-in is ChatGPT or an API key; `codex login status` tells it.
 
 For Claude Code the kind of the sign-in has to match the choice:
 

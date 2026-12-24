@@ -85,6 +85,13 @@ def assert_counters(test, screen, chosen=None, done=0):
 
 INSTALL = """#!/bin/sh
 echo install >> "$KAOIRO_TRIAL_ROOT/calls"
+wait=$KAOIRO_TRIAL_ROOT/wait
+if [ -f "$wait" ]; then
+  stty "$(cat "$wait")"
+  printf 'Fake download? [y/N] '
+  while [ -f "$wait" ]; do sleep 0.01; done
+  stty sane
+fi
 if [ -f "$KAOIRO_TRIAL_ROOT/offline" ]; then
   rm "$KAOIRO_TRIAL_ROOT/offline"
   if [ -f "$KAOIRO_TRIAL_ROOT/damage" ]; then
@@ -467,20 +474,22 @@ class Setup(unittest.TestCase):
         return [(ACCEPT, "y\r"), *self.choose(*wanted, numbers=numbers),
                 (GO, "\r")]
 
-    def wizard(self, *steps, args=("wizard",), env=None):
+    def wizard(self, *steps, args=("wizard",), env=None, ahead=b""):
         """Answer the expected prompts. Return the status and the screen
-        without its color, which self.raw keeps.
+        without its color, which self.raw keeps. `ahead` is typed before the
+        wizard starts.
 
         An answer is text, bytes, a signal to send to the wizard, a function
         that returns one of these, or a list of parts written one by one:
-        bytes, a pause in seconds, or "echo" to record in self.later whether
-        echo is on at that point. self.echo lists whether echo went off at
-        each hidden prompt.
+        bytes, a pause in seconds, a function to call, or "echo" to record in
+        self.later whether echo is on at that point. self.echo lists whether
+        echo went off at each hidden prompt.
         """
         self.echo, self.later, self.raw = [], [], ""
         pid, terminal = pty.fork()
         if pid == 0:
             os.execve(self.entry, [str(self.entry), *args], env or self.env)
+        os.write(terminal, ahead)
         status = None
         # A read can end inside a character or a sequence.
         decoder = codecs.getincrementaldecoder("utf-8")()
@@ -524,6 +533,8 @@ class Setup(unittest.TestCase):
                             termios.tcgetattr(terminal)[3] & termios.ECHO))
                     elif isinstance(part, float):
                         time.sleep(part)
+                    elif callable(part):
+                        part()
                     else:
                         os.write(terminal, part if isinstance(part, bytes)
                                  else part.encode())
@@ -643,6 +654,11 @@ class WizardTest(Setup):
                        (KEEP, "\r"))
         self.assertEqual(
             self.called().count("auth login --claudeai shown"), 2)
+
+    def test_a_y_typed_before_setup_starts_accepts_nothing(self):
+        for ahead in (b"y\r", b"y"):
+            with self.subTest(ahead=ahead):
+                self.stops(78, (ACCEPT, "\r"), ahead=ahead)
 
     def test_only_an_empty_line_starts_a_sign_in(self):
         screen = self.completes(
@@ -810,6 +826,27 @@ class ConsoleTest(Setup):
                 self.assertEqual(self.records(), ["claude-code-v2", line])
                 self.calls.unlink()
                 self.choice.unlink()
+
+    def test_a_y_typed_during_the_download_removes_nothing(self):
+        """Such keys wait in the terminal. None of them answers the question
+        that follows, and a Ctrl-C among them still stops setup."""
+        self.login.write_text("plan\n")
+        wait = self.root / "wait"
+        for mode, typed, rest, expected in (
+                ("sane", "y\r", [(REMOVE, "\r")], 78),
+                ("sane", "y", [(REMOVE, "\r")], 78),
+                ("raw", "\x03", [], 130)):
+            with self.subTest(typed=typed):
+                wait.write_text(mode)
+                self.stops(expected, *self.start("console"),
+                           ("Fake download?", [typed, wait.unlink]), *rest)
+                self.assertEqual(self.logins(), [])
+        wait.write_text("sane")
+        self.completes(
+            *self.start("console"), ("Fake download?", ["n\r", wait.unlink]),
+            (REMOVE, "y\r"), (START, "\r"), (KEEP, "\r"))
+        self.assertEqual(self.logins(), [
+            "auth logout shown", "auth login --console shown"])
 
     def test_a_failed_removal_stops_before_a_new_sign_in(self):
         self.login.write_text("plan\n")
