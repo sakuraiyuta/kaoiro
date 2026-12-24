@@ -12,4 +12,6 @@ Claude Code (Anthropic)
 Details:
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
 
+If you answer y, setup next asks how you want to sign in.
+
 Use Claude Code? [y/N]

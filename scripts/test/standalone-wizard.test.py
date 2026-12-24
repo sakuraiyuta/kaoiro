@@ -23,7 +23,7 @@ ENGINE_IDS = ["claude-code", "codex", "antigravity", "grok", "muse"]
 NAMES = dict(zip(ENGINE_IDS, (
     "Claude Code", "Codex", "Antigravity", "Grok", "Muse Code")))
 # How many numbered questions follow a yes.
-NUMBERS = {"antigravity": 1, "muse": 1}
+NUMBERS = {"claude-code": 1, "antigravity": 1, "muse": 1}
 
 ACCEPT = "Do you accept and continue?"
 GO = "Continue with these choices?"
@@ -115,14 +115,26 @@ streams() {
 CLI = "#!/bin/sh\n" + STREAMS + """
 if test -t 1; then shown=" shown"; else shown=; fi
 echo "$*$shown" >> "$root/calls"
-case "$2" in
-  status)
+saved=$(cat "$HOME/login" 2>/dev/null || true)
+case "$2 $3" in
+  "status --json")
+    streams none claude-status
     if [ -f "$root/status" ]; then
       echo "the reason" >&2; exit "$(cat "$root/status")"
     fi
-    if [ -f "$HOME/login" ]; then echo "signed in"; exit 0; fi
-    echo "signed out"; exit 1 ;;
-  login)
+    if [ -f "$root/claude-json" ]; then cat "$root/claude-json"; exit 0; fi
+    case "$saved" in
+      "") echo '{"loggedIn":false,"authMethod":"none"}'; exit 1 ;;
+      console*) echo '{"loggedIn":true,"authMethod":"api_key",' \\
+        '"apiKeySource":"/login managed key","email":"secret-account"}' ;;
+      *) echo '{"loggedIn":true,"authMethod":"claude.ai",' \\
+        '"email":"secret-account"}' ;;
+    esac ;;
+  "status --text") echo "signed in" ;;
+  "logout ")
+    if [ -f "$root/logout" ]; then echo "logout error" >&2; exit 1; fi
+    rm -f "$HOME/login" ;;
+  "login "*)
     streams terminal login
     stty raw -echo
     printf 'private-terminal-output\\r\\n'
@@ -130,7 +142,13 @@ case "$2" in
       result=$(cat "$root/login"); rm "$root/login"
       printf 'provider error\\r\\n'; exit "$result"
     fi
-    test -f "$HOME/login" || echo account > "$HOME/login" ;;
+    # A new sign-in stays beside one of the other kind.
+    case "$3 $saved" in
+      "--claudeai ") echo plan > "$HOME/login" ;;
+      "--console ") echo console > "$HOME/login" ;;
+      "--claudeai console"*) echo "plan console" > "$HOME/login" ;;
+    esac ;;
+  *) exit 2 ;;
 esac
 """
 CODEX_CLI = "#!/bin/sh\n" + STREAMS + """
@@ -561,7 +579,7 @@ class WizardTest(Setup):
     engines = ["claude-code", "codex"]
 
     def signed_in(self):
-        (self.home / "login").write_text("account\n")
+        (self.home / "login").write_text("plan\n")
 
     def test_failed_sign_in_starts_again_before_completion(self):
         (self.root / "login").write_text("5")
@@ -571,10 +589,11 @@ class WizardTest(Setup):
         self.assertIn(COMPLETE + " Claude Code\n", screen)
         # The status stays off the screen until there is a sign-in to keep.
         self.assertEqual(self.called(), [
-            "auth status --text", "auth login shown", "auth status --text",
-            "auth login shown", "auth status --text",
-            "auth status --text shown"])
-        self.assertNotIn("signed out", screen)
+            "auth status --json", "auth login --claudeai shown",
+            "auth status --json", "auth login --claudeai shown",
+            "auth status --json", "auth status --text shown"])
+        self.assertNotIn("loggedIn", screen)
+        self.assertNotIn("secret-account", screen)
         self.assertLess(screen.index("provider error"),
                         screen.index(NOT_CONFIRMED + "\n" + AGAIN))
         # The terminal content must not reach the private state.
@@ -604,7 +623,7 @@ class WizardTest(Setup):
                     screen = self.stops(expected, *path[:index],
                                         (question, answer))
                     assert_counters(self, screen)
-                    if index < 4:
+                    if index < 5:
                         self.assertEqual(self.called(), [])
                     else:
                         settings["capabilities"] = ["claude-code", "codex"]
@@ -621,7 +640,8 @@ class WizardTest(Setup):
         self.completes(*self.begin("claude-code"), (KEEP, "n\r"),
                        (START, "\r"), (KEEP, "n\r"), (AGAIN, "\r"),
                        (KEEP, "\r"))
-        self.assertEqual(self.called().count("auth login shown"), 2)
+        self.assertEqual(
+            self.called().count("auth login --claudeai shown"), 2)
 
     def test_only_an_empty_line_starts_a_sign_in(self):
         screen = self.completes(
@@ -678,14 +698,15 @@ class WizardTest(Setup):
         for answer in ("n\r", "\r"):
             with self.subTest(answer=answer):
                 self.assertEqual(self.records(),
-                                 ["claude-code-v2", "codex-v2"])
+                                 ["claude-code-v2", "codex-v2", PLAN])
                 self.assertEqual(self.selected(), ["claude-code", "codex"])
                 self.calls.unlink()
                 screen = self.completes(
                     (ACCEPT, "y\r"), (use("claude-code"), "y\r"),
-                    (use("codex"), answer), (GO, "\r"), (KEEP, "\r"))
+                    (NUMBER, "\r"), (use("codex"), answer), (GO, "\r"),
+                    (KEEP, "\r"))
                 self.assertIn(COMPLETE + " Claude Code\n", screen)
-                self.assertEqual(self.records(), ["claude-code-v2"])
+                self.assertEqual(self.records(), ["claude-code-v2", PLAN])
                 self.assertEqual(self.selected(), ["claude-code"])
                 self.assertEqual(self.called("codex"), [])
                 # Leaving an engine out keeps what it saved.
@@ -693,7 +714,7 @@ class WizardTest(Setup):
                 self.completes(*both, (KEEP, "\r"))
 
     def test_setup_without_a_terminal_changes_nothing(self):
-        self.choice.write_text("claude-code-v2\n")
+        self.choice.write_text(f"claude-code-v2\n{PLAN}\n")
         self.choice.chmod(0o600)
         self.assertEqual(self.command("wizard", "y\ny\n"), 1)
         self.assertEqual(self.command("check"), 0)
@@ -725,6 +746,123 @@ class WizardTest(Setup):
         self.assertIn(message("ja", "engineSkipped", "Claude Code"), screen)
 
 
+PLAN = "claude-code-method-plan-v1"
+CONSOLE = "claude-code-method-console-v1"
+REMOVE = "Remove the current sign-in?"
+
+
+class ConsoleTest(Setup):
+    """The two ways to sign in to Claude Code (issue #1869)."""
+
+    engines = ["claude-code"]
+    methods = {"plan": ("", PLAN, "--claudeai", "a Claude plan"),
+               "console": ("2", CONSOLE, "--console", "a Console account")}
+
+    def setUp(self):
+        super().setUp()
+        self.login = self.home / "login"
+        self.json = self.root / "claude-json"
+
+    def start(self, method):
+        return self.begin("claude-code",
+                          numbers={"claude-code": [self.methods[method][0]]})
+
+    def logins(self):
+        return [line for line in self.called() if "status" not in line]
+
+    def test_each_method_signs_in_and_is_recorded(self):
+        for method, (_, line, flag, _) in self.methods.items():
+            with self.subTest(method=method):
+                self.login.unlink(missing_ok=True)
+                self.calls.unlink(missing_ok=True)
+                screen = self.completes(*self.start(method), (START, "\r"),
+                                        (KEEP, "\r"))
+                self.assertEqual(self.logins(), [f"auth login {flag} shown"])
+                self.assertEqual(self.records(), ["claude-code-v2", line])
+                self.assertNotIn("secret-account", screen)
+                # The same sign-in is offered the next time.
+                self.completes(*self.start(method), (KEEP, "\r"))
+                self.assertEqual(len(self.logins()), 1)
+
+    def test_another_sign_in_goes_only_after_a_yes(self):
+        for saved, wanted in (("plan", "console"), ("console", "plan"),
+                              ("plan console", "console")):
+            _, line, flag, name = self.methods[wanted]
+            now = self.methods[saved.split()[0]][3]
+            keeps = {"\r": 78, "n\r": 78, "\x03": 130, "\x04": 130}
+            for answer, expected in keeps.items():
+                with self.subTest(saved=saved, answer=answer):
+                    self.login.write_text(saved + "\n")
+                    screen = self.stops(
+                        expected, *self.start(wanted), (REMOVE, "yess\r"),
+                        (REMOVE, "constructor\r"), (REMOVE, answer))
+                    self.assertIn(f"You are signed in with {now} now.\n"
+                                  f"To use your choice ({name})", screen)
+                    self.assertEqual(self.logins(), [])
+                    self.assertEqual(self.login.read_text(), saved + "\n")
+            with self.subTest(saved=saved, answer="y"):
+                self.completes(*self.start(wanted), (REMOVE, "y\r"),
+                               (START, "\r"), (KEEP, "\r"))
+                self.assertEqual(self.logins(), [
+                    "auth logout shown", f"auth login {flag} shown"])
+                self.assertEqual(self.login.read_text(), wanted + "\n")
+                self.assertEqual(self.records(), ["claude-code-v2", line])
+                self.calls.unlink()
+                self.choice.unlink()
+
+    def test_a_failed_removal_stops_before_a_new_sign_in(self):
+        self.login.write_text("plan\n")
+        (self.root / "logout").touch()
+        status, screen = self.wizard(*self.start("console"), (REMOVE, "y\r"))
+        self.assertEqual(status, 1, screen)
+        self.assertIn("logout error", screen)
+        self.assertEqual(self.logins(), ["auth logout shown"])
+        self.assertFalse(self.choice.exists())
+
+    def test_only_the_known_answers_count(self):
+        """What the pinned version says, and near misses. An answer that does
+        not fit never completes either method."""
+        plan = {"loggedIn": True, "authMethod": "claude.ai"}
+        key = {"loggedIn": True, "authMethod": "api_key",
+               "apiKeySource": "/login managed key"}
+        other = "You are signed in with another method now."
+        for answer, shown in (
+            (plan | {"apiKeySource": "/login managed key"}, "a Claude plan"),
+            (key | {"apiKeySource": "ANTHROPIC_API_KEY"}, other),
+            (key | {"apiKeySource": None}, other),
+            (plan | {"authMethod": "constructor"}, other),
+            (plan | {"authMethod": "Claude.ai"}, other),
+            (plan | {"authMethod": None}, other),
+            ({"loggedIn": True}, other),
+            (key | {"loggedIn": "true"}, None), (key | {"loggedIn": 1}, None),
+            ({"authMethod": "claude.ai"}, None), ({"loggedIn": False}, None),
+            ([], None), (None, None), ("", None),
+        ):
+            with self.subTest(answer=answer):
+                self.json.write_text(
+                    json.dumps(answer) if answer != "" else "{")
+                if shown:
+                    screen = self.stops(78, *self.start("console"),
+                                        (REMOVE, "\r"))
+                    self.assertIn(shown, screen)
+                    continue
+                for method in self.methods:
+                    screen = self.stops(130, *self.start(method),
+                                        (START, "\r"), (AGAIN, "\x03"))
+                    self.assertIn(NOT_CONFIRMED, screen)
+                    self.assertNotIn("is signed in", screen)
+
+    def test_the_kind_is_checked_again_after_the_sign_in(self):
+        """The user can choose the other account in the browser."""
+        self.json.write_text('{"loggedIn":true,"authMethod":"claude.ai"}')
+        path = [*self.start("console"), (REMOVE, "y\r"), (START, "\r")]
+        screen = self.stops(78, *path, (REMOVE, "n\r"))
+        self.assertEqual(screen.count(NAMES["claude-code"] + " is signed in"),
+                         0)
+        self.assertEqual(self.logins(), [
+            "auth logout shown", "auth login --console shown"])
+
+
 class ChoiceTest(Setup):
     """Choosing with all five engines, going back, and the numbers."""
 
@@ -751,8 +889,9 @@ class ChoiceTest(Setup):
         self.assertEqual(self.config.read_bytes(), config)
 
     def test_going_back_keeps_none_of_the_earlier_answers(self):
-        first = self.choose("antigravity", "grok", "muse",
-                            numbers={"antigravity": ["2"], "muse": ["2"]})
+        first = self.choose("claude-code", "antigravity", "grok", "muse",
+                            numbers={"claude-code": ["2"],
+                                     "antigravity": ["2"], "muse": ["2"]})
         second = self.choose("claude-code", "antigravity", "muse")
         none = self.choose()
         screen = self.completes(
@@ -765,7 +904,7 @@ class ChoiceTest(Setup):
                          ["claude-code", "antigravity", "muse"])
         self.assertEqual(self.records(), [
             "claude-code-v2", "antigravity-v2", "muse-v2",
-            f"muse-v2-trust={FOLDER}", DN, JUDGE_ON, ACCOUNT_RECORD])
+            f"muse-v2-trust={FOLDER}", DN, PLAN, JUDGE_ON, ACCOUNT_RECORD])
         self.assertEqual(json.loads(self.config.read_text())["antigravity"],
                          {"auth": "personal-sign-in"})
         self.assertEqual(self.called("grok"), [])
@@ -851,15 +990,15 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # (issue #1752). Each is one digest over the names and hashes of a language's
 # files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "4476d0d3b9ab3f7789942f3c1339ce8f4ba5edce703ba3f1dd02642ec21dbbd8",
-    "ja": "1fc6437f2f489114750c970f0cfe3dcef587dfcd530af443dd668d039fdf2fb0",
+    "en": "3707fc6bffd010527100c9c396f3c512bc11b5d1f05412e83e5ff685ad52c160",
+    "ja": "068f31493a1fbee25f7b7b76a4b415d68983b5922a8ffe54e40ded94d7478b74",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
 # line together with its text, so that every user is asked again.
 BOUND = {
     "claude-code-v2":
-        "5eace52129c5cd42ab8e35cb79afcdf8aac1e891528a9aad97b9c194bddc9d4f",
+        "c8f2f864ebceca5ca6ae0188f823505b2622b81d8accc390e1867b000b4e9f60",
     "codex-v2":
         "d3fb75cb0406c63a55a1383b7445711a8cbff5117ae2ae5b289f565a8029c684",
     "antigravity-v2":
@@ -870,6 +1009,10 @@ BOUND = {
         "346254c3f6f6b139461667a993b2b34078908ee6a464e036bb967d08e67aecca",
     "antigravity-dn-consent-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
+    "claude-code-method-plan-v1":
+        "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
+    "claude-code-method-console-v1":
+        "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
     "muse-approval-judge-enabled-v3":
         "a24f5381a4ad7dc6a52dceebda6261e5e4665a81b47860ed3106b571fc309e7b",
     "muse-approval-judge-disabled-v3":
@@ -926,7 +1069,8 @@ class PageTest(Setup):
             "  ...choices.flatMap(c => c.words.map(w =>"
             "    [choiceLine(c, w), [c.engine, c.text]]))]));",
             (RUNNER / "engines.mjs").as_uri())
-        question = {"museJudge": "muse-judge"}
+        question = {"claudeMethod": "claude-code-method",
+                    "museJudge": "muse-judge"}
         found = {}
         for line, (engine, *text) in lines:
             pages = ["notice", engine, *(question[name] for name in text)]
@@ -941,7 +1085,8 @@ class PageTest(Setup):
             label = f"({number}) " if number else ""
             return "\n" + label + approved(language, name).rstrip("\n") + text
         say = lambda key, *args: message(language, key, *args) + "\n"
-        answered = {"antigravity": [("antigravity-method", "2")],
+        answered = {"claude-code": [("claude-code-method", "2")],
+                    "antigravity": [("antigravity-method", "2")],
                     "muse": [("muse-judge", "")]}
         early, late = f"/{done + 9}", f"/{done + 9}"
         screen = page("notice", f"{done + 1}{early}", " y\n")
@@ -950,7 +1095,7 @@ class PageTest(Setup):
             screen += page(id, text=" y\n") + say("engineUsed", NAMES[id])
             for name, number in answered.get(id, []):
                 screen += page(name, text=f" {number}\n")
-        rows = zip(ENGINE_IDS, (("claudePlan",), ("codexUse",),
+        rows = zip(ENGINE_IDS, (("claudeConsole",), ("codexUse",),
                                 ("antigravityKey",), ("grokUse",),
                                 ("museUse", 1)))
         screen += page("review", f"{done + 3}{early}", " \n").replace(
@@ -991,7 +1136,8 @@ class PageTest(Setup):
                 keep = (ask("useSignIn"), "\r")
                 uses = {id: [(ask("engineQuestion", NAMES[id]), "y\r")]
                         for id in ENGINE_IDS}
-                uses["antigravity"].append((number[0], "2\r"))
+                for id in ("claude-code", "antigravity"):
+                    uses[id].append((number[0], "2\r"))
                 uses["muse"].append(number)
                 steps = [(ask("noticeQuestion"), "y\r"),
                          *(step for id in ENGINE_IDS for step in uses[id]),
@@ -1078,6 +1224,9 @@ class PageTest(Setup):
             "    downloading: sets.map(s => [s.join(', ')]),"
             "    engineHeading: [['Claude Code', 'Anthropic']],"
             "    museUse: [[true], [false]], numberOnly: [[2]],"
+            "    claudeChange: [t.claudePlanShort, t.claudeConsoleShort,"
+            "      t.claudeOtherShort].flatMap((now, _, all) =>"
+            "      all.map(wanted => [now, wanted])),"
             "    keyUnsafe: [['/x']], keyLeftover: [['/x']] };"
             "  for (const [key, value] of Object.entries(t)) {"
             "    if (typeof value === 'string')"
@@ -1149,7 +1298,8 @@ class GrokTest(Setup):
                                     (KEEP, "\r"))
             self.assertIn(f"{COMPLETE} {NAMES[engine]}\n", screen)
             assert_counters(self, screen, chosen=1)
-            self.assertEqual(self.records(), [engine + "-v2"])
+            self.assertEqual(self.records()[0], engine + "-v2")
+            self.assertEqual(len(self.records()), 1 + NUMBERS.get(engine, 0))
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("grok", self.calls.read_text())
 
@@ -1168,7 +1318,7 @@ class GrokTest(Setup):
         self.assertNotIn("stream", self.calls.read_text())
 
     def test_a_failing_grok_blocks_completion_of_every_engine(self):
-        (self.home / "login").write_text("account\n")
+        (self.home / "login").write_text("plan\n")
         self.status.write_text("string")
         path = [*self.begin("claude-code", "grok"), (KEEP, "\r"),
                 (START, "\r")]
@@ -1178,7 +1328,7 @@ class GrokTest(Setup):
         (self.home / "grok-login").unlink()
         screen = self.completes(*path, (KEEP, "\r"))
         self.assertIn(COMPLETE + " Claude Code, Grok\n", screen)
-        self.assertEqual(self.records(), ["claude-code-v2", "grok-v2"])
+        self.assertEqual(self.records(), ["claude-code-v2", "grok-v2", PLAN])
 
     def test_eof_interrupt_and_cancelled_login_never_complete(self):
         path = [*self.begin("grok"), (START, "\r"), (KEEP, None)]
@@ -1250,8 +1400,8 @@ class MuseTest(Setup):
         for engine in ("claude-code", "codex"):
             screen = self.completes(*self.begin(engine), (START, "\r"),
                                     (KEEP, "\r"))
-            self.assertNotIn(NUMBER, screen)
-            self.assertEqual(self.records(), [engine + "-v2"])
+            self.assertEqual(self.records()[0], engine + "-v2")
+            self.assertEqual(len(self.records()), 1 + NUMBERS.get(engine, 0))
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("muse", self.calls.read_text())
 
@@ -1347,7 +1497,7 @@ class MuseTest(Setup):
         self.assertIn(f'"{workspace}":{{"decision":"trusted"}}'.encode(),
                       before)
         self.completes(*self.begin("claude-code"), (START, "\r"), (KEEP, "\r"))
-        self.assertEqual(self.records(), ["claude-code-v2"])
+        self.assertEqual(self.records(), ["claude-code-v2", PLAN])
         self.assertEqual(self.called("muse "), ["muse --provider echo"])
         # Accepting records kaoiro's own answer for the launcher's path.
         self.completes(*self.muse, (START, "\r"), (KEEP, "\r"))
@@ -1357,7 +1507,7 @@ class MuseTest(Setup):
                          (before, stamp))
 
     def test_a_failing_muse_blocks_completion_of_every_engine(self):
-        (self.home / "login").write_text("account\n")
+        (self.home / "login").write_text("plan\n")
         self.status.write_text("api_key")
         path = [*self.begin("claude-code", "muse", numbers={"muse": ["2"]}),
                 (KEEP, "\r")]
@@ -1366,7 +1516,8 @@ class MuseTest(Setup):
         self.status.unlink()
         screen = self.completes(*path, (START, "\r"), (KEEP, "\r"))
         self.assertIn(COMPLETE + " Claude Code, Muse Code\n", screen)
-        self.assertEqual(self.records(), ["claude-code-v2", *self.trusted])
+        self.assertEqual(self.records(), [
+            "claude-code-v2", *self.trusted[:2], PLAN, self.trusted[2]])
 
     def test_eof_interrupt_and_cancelled_login_never_complete(self):
         path = [*self.muse, (START, "\r"), (KEEP, None)]
@@ -2153,7 +2304,7 @@ class AntigravityAccountTest(Antigravity):
         self.login.touch()
         account = [*self.account, (KEEP, "\r")]
         claude = [*self.begin("claude-code"), (KEEP, "\r")]
-        (self.home / "login").write_text("account\n")
+        (self.home / "login").write_text("plan\n")
         self.save_key()
         signs_in = "Antigravity still signs in\nwith your Google account."
         # Leaving Antigravity out keeps the earlier method in the

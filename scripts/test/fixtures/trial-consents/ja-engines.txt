@@ -2,7 +2,8 @@
 
 使うエンジンを選びます。
 
-  Claude Code   Anthropic   Claude の有料プラン
+  Claude Code   Anthropic   Claude の有料プラン、または
+                            Console アカウント (従量課金)
   Codex         OpenAI      Codex CLI を使える
                             ChatGPT のプラン
   Antigravity   Google      個人の Google アカウント、または

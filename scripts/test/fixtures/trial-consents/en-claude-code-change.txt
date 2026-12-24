@@ -1,0 +1,7 @@
+You are signed in with a Claude plan now.
+To use your choice (a Console account), setup has to
+remove the current sign-in and start a new one.
+
+If you answer n, setup keeps the current sign-in and stops.
+
+Remove the current sign-in? [y/N]

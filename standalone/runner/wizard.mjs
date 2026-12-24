@@ -83,13 +83,17 @@ function quiet(...args) {
   return child;
 }
 
-// Exit 0 is a sign-in and 1 is none. The program explains any other status.
-function exitStatus(...args) {
-  const child = quiet(...args);
-  if (child.status === 0) return "in";
-  if (child.status === 1) return "out";
+// The program explains a status that is not one of its answers.
+function explain(child) {
   process.stderr.write(Buffer.concat([child.stdout, child.stderr]));
   process.exit(1);
+}
+
+// Exit 0 is a sign-in and 1 is none.
+function exitStatus(...args) {
+  const child = quiet(...args);
+  if (child.status !== 0 && child.status !== 1) explain(child);
+  return child.status === 0 ? "in" : "out";
 }
 
 // Only the JSON of a successful exit is read.
@@ -131,15 +135,48 @@ function antigravityStatus() {
   return status === 0 ? "in" : status === 1 ? "out" : "unknown";
 }
 
+// How Claude Code is signed in (issue #1869): "plan", "console", "other" or
+// "none", and "unknown" for any answer that does not fit. The exact values are
+// those of the pinned version. With both sign-ins saved, it uses the plan.
+function claudeSignIn() {
+  const child = quiet("claude-code", "auth", "status", "--json");
+  if (child.status !== 0 && child.status !== 1) explain(child);
+  let answer;
+  try {
+    answer = JSON.parse(String(child.stdout));
+  } catch {
+    return "unknown";
+  }
+  if (answer?.loggedIn === false) return "none";
+  if (answer?.loggedIn !== true || child.status !== 0) return "unknown";
+  const { authMethod, apiKeySource } = answer;
+  if (authMethod === "claude.ai") return "plan";
+  return authMethod === "api_key" && apiKeySource === "/login managed key"
+    ? "console" : "other";
+}
+
+const claudeNames = {
+  plan: "claudePlanShort", console: "claudeConsoleShort",
+  other: "claudeOtherShort",
+};
+
 // One sign-in (issue #1868). Only the status "in" offers to keep what is
-// saved. The page with the steps comes once; after that a short text starts
-// the sign-in again. With `byExit`, the login's own exit status decides: a
-// failed login can leave an earlier sign-in in place, so the status is not
-// asked again after it. `account` shows whose sign-in it is.
-async function signIn(engine, { status, login, byExit = false, account }) {
-  let text = t("signInBody", engine.name) + "\n\n" + t("stepsHeading") +
+// saved, and "other" is a sign-in that `replace` must remove first. The page
+// with the steps comes once, and again after a removal; otherwise a short text
+// starts the sign-in again. With `byExit`, the login's own exit status
+// decides: a failed login can leave an earlier sign-in in place, so the status
+// is not asked again after it. `account` shows whose sign-in it is.
+async function signIn(engine,
+  { status, login, byExit = false, account, replace }) {
+  const page = t("signInBody", engine.name) + "\n\n" + t("stepsHeading") +
     "\n" + t(engine.text + "Steps") + "\n\n" + t("signInStart");
+  let text = page;
   for (let current = status(); ;) {
+    if (current === "other") {
+      await replace();
+      say("");
+      text = page;
+    }
     if (current === "in") {
       account?.();
       say(t("signedIn", engine.name));
@@ -157,12 +194,26 @@ async function signIn(engine, { status, login, byExit = false, account }) {
 }
 
 const signIns = {
-  "claude-code": engine => signIn(engine, {
-    status: () => exitStatus("claude-code", "auth", "status", "--text"),
-    account: () => run([0], entry,
-      ["cli", "claude-code", "auth", "status", "--text"]),
-    login: ["auth", "login"],
-  }),
+  "claude-code"(engine, { claudeMethod: wanted }) {
+    let now;
+    return signIn(engine, {
+      status() {
+        now = claudeSignIn();
+        if (now === wanted) return "in";
+        return Object.hasOwn(claudeNames, now) ? "other" : "out";
+      },
+      account: () => run([0], entry,
+        ["cli", "claude-code", "auth", "status", "--text"]),
+      login: ["auth", "login",
+        wanted === "console" ? "--console" : "--claudeai"],
+      async replace() {
+        show(t("claudeChange", t(claudeNames[now]), t(claudeNames[wanted])) +
+          "\n");
+        if (!await confirm(t("claudeRemove"), false)) stop(t("stopped"));
+        run([0], entry, ["cli", "claude-code", "auth", "logout"]);
+      },
+    });
+  },
   // The container has no browser, so the usual sign-in page cannot open.
   codex: engine => signIn(engine, {
     status: () => exitStatus("codex", "login", "status"),
@@ -345,7 +396,8 @@ async function chooseEngines(offered) {
 
 // How the last check names each choice.
 const summary = {
-  "claude-code": () => t("claudePlan"),
+  "claude-code": ({ claudeMethod }) => t(
+    claudeMethod === "console" ? "claudeConsole" : "claudePlan"),
   codex: () => t("codexUse"),
   antigravity: ({ antigravityMethod }) => t(
     antigravityMethod === "gemini-api-key" ? "antigravityKey"

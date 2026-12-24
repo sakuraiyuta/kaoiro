@@ -41,7 +41,8 @@ ${risks}
   enginesHeading: "エンジンを選ぶ",
   enginesPage: `使うエンジンを選びます。
 
-  Claude Code   Anthropic   Claude の有料プラン
+  Claude Code   Anthropic   Claude の有料プラン、または
+                            Console アカウント (従量課金)
   Codex         OpenAI      Codex CLI を使える
                             ChatGPT のプラン
   Antigravity   Google      個人の Google アカウント、または
@@ -77,7 +78,12 @@ Codex、Grok、Muse Code の API キーには、今後対応する
   - どのアカウントでログインし、誰に料金がかかるかを、
     kaoiro は確かめません。
 
-${risks}`,
+${risks}
+
+y と答えた場合は、次にログインの方法についてお伺いします。`,
+  claudeMethod: `## ログインの方法を選んでください。
+  1. Claude のプラン (Pro、Max など)
+  2. Console アカウント (使った分だけ料金がかかります)`,
   chooseNumber: "番号を入力してください",
 
   codexPage: `  - 技術的な理由により、お試し版では Codex のサンドボックス
@@ -154,6 +160,7 @@ kaoiro は ${name} を使いません。`,
   reviewIntro: "お選びの内容を確認してください。",
   notUsed: "使わない",
   claudePlan: "Claude のプランでログイン",
+  claudeConsole: "Console アカウントでログイン",
   codexUse: "ChatGPT のプランでログイン",
   antigravityAccount: "Google アカウントでログイン",
   antigravityKey: "Gemini API キー",
@@ -221,6 +228,15 @@ kaoiro は、その表示も、あなたの入力も読みません。`,
   signInAgain: `Enter を押すと、ログインをもう一度始めます。
 (やめる場合は Ctrl-C。済んだログインは残ります)`,
   signInFailed: "ログインを確かめられませんでした。",
+  claudePlanShort: "Claude のプラン",
+  claudeConsoleShort: "Console アカウント",
+  claudeOtherShort: "ほかの方法",
+  claudeChange: (now, wanted) => `今は、${now}でログインしています。
+お選びの方法 (${wanted}) で使うには、
+{{今のログインを消して}}、ログインし直す必要があります。
+
+n と答えた場合は、今のログインを残して、setup を止めます。`,
+  claudeRemove: "今のログインを消しますか?",
 
   keyHeading: "Antigravity の Gemini API キー",
   keyPage: `キーを持っていない場合は、Google の公式ページで作れます。

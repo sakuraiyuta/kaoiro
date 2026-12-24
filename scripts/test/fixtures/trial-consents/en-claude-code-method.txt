@@ -1,0 +1,5 @@
+Choose how to sign in.
+  1. Claude plan (Pro, Max and others)
+  2. Console account (you pay for what you use)
+
+Enter a number [1]:

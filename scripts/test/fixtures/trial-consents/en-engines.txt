@@ -2,7 +2,8 @@ Choose the engines
 
 Choose the engines that you want to use.
 
-  Claude Code   Anthropic   A paid Claude plan
+  Claude Code   Anthropic   A paid Claude plan, or a Console
+                            account (pay as you go)
   Codex         OpenAI      A ChatGPT plan that includes the
                             Codex CLI
   Antigravity   Google      A personal Google account, or a

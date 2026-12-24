@@ -24,6 +24,8 @@ export function sharedFolder(env = process.env) {
 // missing one is never read as an answer, and any other line with the prefix,
 // such as one of an earlier version, is refused.
 export const choices = [
+  { name: "claude-code-method", engine: "claude-code", text: "claudeMethod",
+    words: ["plan", "console"], version: 1 },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
     words: ["enabled", "disabled"], version: 3 },
 ];

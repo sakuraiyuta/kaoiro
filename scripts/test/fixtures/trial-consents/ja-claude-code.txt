@@ -12,4 +12,6 @@ Claude Code (Anthropic)
 詳しく (英語):
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/standalone-trial.md#risks
 
+y と答えた場合は、次にログインの方法についてお伺いします。
+
 Claude Code を使いますか? [y/N]

@@ -53,7 +53,8 @@ Start kaoiro again if you change your mind.`,
   enginesHeading: "Choose the engines",
   enginesPage: `Choose the engines that you want to use.
 
-  Claude Code   Anthropic   A paid Claude plan
+  Claude Code   Anthropic   A paid Claude plan, or a Console
+                            account (pay as you go)
   Codex         OpenAI      A ChatGPT plan that includes the
                             Codex CLI
   Antigravity   Google      A personal Google account, or a
@@ -90,7 +91,12 @@ Back to the choice of engines. (Press Ctrl-C to stop.)`,
   - kaoiro does not check which account you sign in with or
     who pays.
 
-${risks}`,
+${risks}
+
+If you answer y, setup next asks how you want to sign in.`,
+  claudeMethod: `## Choose how to sign in.
+  1. Claude plan (Pro, Max and others)
+  2. Console account (you pay for what you use)`,
   chooseNumber: "Enter a number",
 
   codexPage: `${docker("Codex")}
@@ -159,6 +165,7 @@ so it does not use ${name}.`,
   reviewIntro: "Check what you chose.",
   notUsed: "Not used",
   claudePlan: "Sign in with a Claude plan",
+  claudeConsole: "Sign in with a Console account",
   codexUse: "Sign in with a ChatGPT plan",
   antigravityAccount: "Sign in with a Google account",
   antigravityKey: "Gemini API key",
@@ -223,6 +230,15 @@ kaoiro does not read what it shows or what you type.`,
   signInAgain: `Press Enter to start the sign-in again.
 (Press Ctrl-C to stop. Finished sign-ins are kept.)`,
   signInFailed: "The sign-in could not be confirmed.",
+  claudePlanShort: "a Claude plan",
+  claudeConsoleShort: "a Console account",
+  claudeOtherShort: "another method",
+  claudeChange: (now, wanted) => `You are signed in with ${now} now.
+To use your choice (${wanted}), setup has to
+{{remove the current sign-in}} and start a new one.
+
+If you answer n, setup keeps the current sign-in and stops.`,
+  claudeRemove: "Remove the current sign-in?",
 
   keyHeading: "Gemini API key for Antigravity",
   keyPage: `If you have no key, you can create one on Google's page:
