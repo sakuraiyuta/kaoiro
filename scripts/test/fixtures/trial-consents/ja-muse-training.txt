@@ -1,0 +1,10 @@
+送った内容を、Meta の AI の学習に使わせますか?
+(Muse Code の Contributor mode)
+
+  1. 使わせない
+  2. 使わせる (利用枠が増えます)
+
+詳しい説明 (Meta の公式ページ、英語):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
+
+番号を入力してください [1]:

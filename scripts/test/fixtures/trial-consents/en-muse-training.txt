@@ -1,0 +1,10 @@
+May Meta use what you send to train its AI?
+(Contributor mode of Muse Code)
+
+  1. No
+  2. Yes (you get a higher usage limit)
+
+Details (Meta's official page):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode
+
+Enter a number [1]:

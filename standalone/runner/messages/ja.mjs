@@ -140,7 +140,19 @@ ${details("grok")}`,
   - シェルのコマンドは、試した範囲では、許可しても
     動きませんでした。
 
-${details("muse")}`,
+${details("muse")}
+
+y と答えた場合は、次の 2 つについてお伺いします。
+  1. 送った内容を、Meta の AI の学習に使わせるか
+  2. 操作の許可を、Meta の自動判定に任せるか`,
+  museTraining: `## 送った内容を、Meta の AI の学習に使わせますか?
+(Muse Code の Contributor mode)
+
+  1. 使わせない
+  2. {{使わせる}} (利用枠が増えます)
+
+詳しい説明 (Meta の公式ページ、英語):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode`,
   museJudge: `## 操作の許可を、Meta の自動判定に任せますか?
 
   1. 任せる (確認が少なくなります。{{あなたに聞かずに、
@@ -165,7 +177,8 @@ kaoiro は ${name} を使いません。`,
   antigravityAccount: "Google アカウントでログイン",
   antigravityKey: "Gemini API キー",
   grokUse: "Grok アカウントでログイン",
-  museUse: judge => `自動判定に${judge ? "任せる" : "任せない"}`,
+  museUse: (training, judge) => `学習に${training ? "使わせる" : "使わせない"}、` +
+    `自動判定に${judge ? "任せる" : "任せない"}`,
   reviewPage: `使うエンジンを、各社の配布元からダウンロードします。
 数分かかることがあります。エンジン 1 つにつき、0.3 から
 1.1 GB ほどの空き容量が要ります。既にある物は、もう一度

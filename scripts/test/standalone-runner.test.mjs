@@ -70,6 +70,7 @@ function fixture(t) {
   writeFileSync(install, `#!/bin/sh
 test -z "$KAOIRO_RUNNER_ENV$KAOIRO_NODE$KAOIRO_STANDALONE" || exit 2
 test -z "\${MUSE_DISABLE_APPROVAL_JUDGE+set}" || exit 2
+test -z "\${MUSE_CONTRIBUTOR_MODE+set}" || exit 2
 test -z "\${KAOIRO_TRIAL_ANTIGRAVITY_DN+set}" || exit 2
 test "$KAOIRO_RUNNER_CONFIG" = "$HOME/runner.effective.json" || exit 2
 echo "$@" >> "$KAOIRO_TRIAL_ROOT/calls"
@@ -81,6 +82,8 @@ echo "trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
   "judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
   "folder=\${KAOIRO_TRIAL_HOST_FOLDER-unset}" > "$KAOIRO_TRIAL_ROOT/launch-env"
 echo "dn=\${KAOIRO_TRIAL_ANTIGRAVITY_DN-unset}" > "$KAOIRO_TRIAL_ROOT/launch-dn"
+echo "training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
+  > "$KAOIRO_TRIAL_ROOT/launch-training"
 `, { mode: 0o755 });
 
   function run(args, input = "", status = 0, extra = {}) {
@@ -689,6 +692,9 @@ const folder = "/host/shared folder";
 // The wizard always passes one of these two lines with Muse.
 const judgeOn = "muse-approval-judge-enabled-v3";
 const judge = "muse-approval-judge-disabled-v3";
+// And one of these two about Contributor mode.
+const trainOn = "muse-contributor-mode-on-v1";
+const train = "muse-contributor-mode-off-v1";
 // And this one after the user accepted Antigravity's one setting.
 const dn = "antigravity-dn-consent-v2";
 // And one of these two with Antigravity, for the configured method.
@@ -736,7 +742,7 @@ test("the runner and cli never fetch the three engines", linux, t => {
   fx.run(["provision"], pair);
   step("select", ...acquired);
   step("account-set");
-  step("manual", "muse", judge, dn, accountRecord);
+  step("manual", "muse", train, judge, dn, accountRecord);
   const install = "install --install-dir " + fx.root + "\n";
   run(["run"], 0, mount);
   assert.equal(calls(), install + launched);
@@ -777,7 +783,7 @@ function started(t, ids = acquired, base = ["claude-code"]) {
   tools.step("select", ...base, ...ids);
   if (ids.includes("antigravity")) tools.step("account-set");
   tools.step("manual", ...(base.includes("claude-code") ? [plan] : []),
-    ...(ids.includes("muse") ? ["muse", judge] : []),
+    ...(ids.includes("muse") ? ["muse", train, judge] : []),
     ...(ids.includes("antigravity") ? [dn, accountRecord] : []));
   return {
     fx, ...tools, store: join(fx.root, "engines"),
@@ -994,7 +1000,7 @@ test("setup records trust only for a selected engine and a usable path",
       [["muse-approval-judge-disabled-v2"], {}],
       [[judge + "=1"], {}],
     ]) {
-      const result = state(["manual", ...args, plan, judge], extra);
+      const result = state(["manual", ...args, plan, train, judge], extra);
       assert.equal(result.status, 78, JSON.stringify([args, extra]));
       assert.match(result.stderr, /expected (trust|one answer)/);
       assert.ok(!existsSync(choice));
@@ -1004,27 +1010,27 @@ test("setup records trust only for a selected engine and a usable path",
       [], [judge, judge], [judgeOn, judgeOn], [judgeOn, judge],
       ["muse-approval-judge-disabled-v2"], [judgeOn + "\n"],
     ]) {
-      const result = state(["manual", plan, "muse", ...args]);
+      const result = state(["manual", plan, train, "muse", ...args]);
       assert.equal(result.status, 78, JSON.stringify(args));
       assert.match(result.stderr, /expected one answer to muse-approval-judge/);
       assert.ok(!existsSync(choice));
     }
     for (const answer of [judge, judgeOn]) {
-      step("manual", plan, "muse", answer);
+      step("manual", plan, "muse", train, answer);
       assert.equal(read(choice), "claude-code-v2\nmuse-v2\n" +
-        `muse-v2-trust=${folder}\n${plan}\n${answer}\n`);
+        `muse-v2-trust=${folder}\n${plan}\n${train}\n${answer}\n`);
       assert.equal(mode(choice), 0o600);
       // The answer needs no folder. Without trust it completes no start.
-      assert.equal(state(["manual", plan, answer],
+      assert.equal(state(["manual", plan, train, answer],
         { KAOIRO_TRIAL_HOST_FOLDER: undefined }).status, 0);
       assert.equal(read(choice),
-        `claude-code-v2\nmuse-v2\n${plan}\n${answer}\n`);
+        `claude-code-v2\nmuse-v2\n${plan}\n${train}\n${answer}\n`);
       assert.equal(state(["check"]).status, 78);
     }
     // Neither can outlive the engine's selection.
     step("select", "claude-code");
     assert.equal(state(["manual", plan, "muse"]).status, 78);
-    assert.equal(state(["manual", plan, judge]).status, 78);
+    assert.equal(state(["manual", plan, train, judge]).status, 78);
     assert.equal(state(["manual", plan, judgeOn]).status, 78);
   });
 
@@ -1046,7 +1052,7 @@ test("only a record for this exact folder turns on Muse's trust", linux,
     };
     fx.run(["provision"], pair);
     step("select", "claude-code", "muse");
-    step("manual", plan, "muse", judge);
+    step("manual", plan, "muse", train, judge);
     // Only this start receives the flag, and agents never see the path.
     started({ KAOIRO_MUSE_TRUST_WORKSPACE: "off" },
       "trust=on judge=1 folder=unset\n");
@@ -1129,7 +1135,7 @@ printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
   const before = stamp();
   assert.match(before[0], /"\/dev\/shm":\{"decision":"trusted"\}/);
   step("select", "claude-code", "muse");
-  step("manual", plan, "muse", judge);
+  step("manual", plan, "muse", train, judge);
   // Another shared folder still stops the start.
   assert.match(run(["run"], 78, { ...mount, KAOIRO_TRIAL_HOST_FOLDER: "/x" }),
     /not the one trusted in setup/);
@@ -1158,7 +1164,8 @@ test("a checked start of Muse follows the recorded answer about its judge",
     const choice = join(fx.home, "claude-choice");
     const launch = join(fx.root, "launch-env");
     const trusted =
-      `claude-code-v2\nmuse-v2\nmuse-v2-trust=${folder}\n${plan}\n`;
+      "claude-code-v2\nmuse-v2\n" +
+      `muse-v2-trust=${folder}\n${plan}\n${train}\n`;
     const inherit = { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: "1" };
     const inherited = [undefined, "1", "0", "yes", ""];
     const query = () => {
@@ -1171,7 +1178,7 @@ test("a checked start of Muse follows the recorded answer about its judge",
     for (const [answer, word, value] of [
       [judge, "disabled", "1"], [judgeOn, "enabled", "unset"],
     ]) {
-      step("manual", plan, "muse", answer);
+      step("manual", plan, "muse", train, answer);
       assert.deepEqual(query(), [0, word + "\n"]);
       for (const before of inherited) {
         run(["run"], 0, { ...mount, MUSE_DISABLE_APPROVAL_JUDGE: before });
@@ -1218,7 +1225,7 @@ test("a checked start of Muse follows the recorded answer about its judge",
     // Other commands never pass an inherited value on: the fake install
     // step refuses it, and the CLI reports what it received.
     step("select", "claude-code", "muse");
-    step("manual", plan, "muse", judge);
+    step("manual", plan, "muse", train, judge);
     run(["engines"], 0, inherit);
     run(["acquire"], 0, inherit);
     const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
@@ -1231,12 +1238,76 @@ echo "cli judge=\${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
     assert.match(calls(), /^cli judge=unset$/m);
   });
 
+// Without the variable Muse can turn the mode on by itself, and it ignores
+// every value but 0 and 1 (measured with the pinned version, issue #1873).
+test("every start of Muse passes the recorded answer about training on",
+  linux, t => {
+    const fx = fixture(t);
+    const { bin, run, state, step, calls } = offer(t, fx);
+    const choice = join(fx.home, "claude-choice");
+    const launch = join(fx.root, "launch-training");
+    const query = () => {
+      const { status, stdout } = state(["answer", "muse-contributor-mode"]);
+      return [status, stdout];
+    };
+    const inherited = [undefined, "1", "0", "on", ""];
+    fx.run(["provision"], pair);
+    step("select", "muse");
+    for (const [line, word, value] of [
+      [train, "off", "0"], [trainOn, "on", "1"],
+    ]) {
+      step("manual", "muse", line, judge);
+      assert.deepEqual(query(), [0, word + "\n"]);
+      for (const before of inherited) {
+        run(["run"], 0, { ...mount, MUSE_CONTRIBUTOR_MODE: before });
+        assert.equal(read(launch), `training=${value}\n`, line + before);
+        unlinkSync(launch);
+      }
+    }
+    const trusted = `muse-v2\nmuse-v2-trust=${folder}\n${judge}\n`;
+    for (const lines of [
+      [], [train, trainOn], [train, train], ["muse-contributor-mode-off-v2"],
+      ["muse-contributor-mode-"], [train + " "], ["MUSE_CONTRIBUTOR_MODE=0"],
+    ]) {
+      writeFileSync(choice, trusted + lines.map(l => l + "\n").join(""));
+      assert.match(run(["run"], 78, { ...mount, MUSE_CONTRIBUTOR_MODE: "0" }),
+        /lack a setting you chose/, JSON.stringify(lines));
+      assert.deepEqual(query(), [78, ""]);
+    }
+    // An answer that cannot be read after the check starts nothing either.
+    step("manual", "muse", train, judge);
+    const file = join(bin, "state.mjs");
+    const source = read(file);
+    const marker = "const home = process.env.HOME;\n";
+    for (const code of ["process.exit(1);", "process.exit(0);",
+      'console.log("0"); process.exit(0);']) {
+      writeFileSync(file, source.replace(marker, marker +
+        `if (args[0] === "muse-contributor-mode") { ${code} }\n`));
+      run(["run"], code === "process.exit(1);" ? 1 : 78, mount);
+    }
+    writeFileSync(file, source);
+    assert.ok(!existsSync(launch));
+    // Without Muse, and in every other command, nothing is passed on.
+    step("select", "codex");
+    step("manual");
+    run(["run"], 0, { ...mount, MUSE_CONTRIBUTOR_MODE: "1" });
+    assert.equal(read(launch), "training=unset\n");
+    const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
+      ["payload", "bin", "muse"]);
+    writeFileSync(binary, `#!/bin/sh
+echo "cli training=\${MUSE_CONTRIBUTOR_MODE-unset}" \
+  >> "$KAOIRO_TRIAL_ROOT/calls"
+`);
+    run(["cli", "muse", "usage"], 0, { MUSE_CONTRIBUTOR_MODE: "1" });
+    assert.match(calls(), /^cli training=unset$/m);
+  });
+
 test("only the name of a question asks for an answer", t => {
   const fx = fixture(t);
   const { state, step } = offer(t, fx);
   fx.run(["provision"], pair);
   step("select", "muse");
-  step("manual", "muse", judge);
+  step("manual", "muse", train, judge);
   // An object of JavaScript has names like these two from the start.
   for (const args of [
     [], ["constructor"], ["__proto__"], ["muse"], ["muse-approval-judge-"],
@@ -1303,7 +1374,7 @@ test("a record of an earlier trial version needs setup again", linux, t => {
   }
   assert.doesNotMatch(calls(), /launch/);
   // The new record of the same choice starts.
-  step("manual", plan, "muse", judge, dn, accountRecord);
+  step("manual", plan, "muse", train, judge, dn, accountRecord);
   run(["run"], 0, mount);
 });
 
@@ -1333,7 +1404,7 @@ test("a start stops when the answer about Muse's judge cannot be read",
         [print("1\n", 0), 78, /cannot read the answer/],
         [print("enabled\ndisabled\n", 0), 78, /cannot read the answer/],
       ]) {
-        step("manual", plan, "muse", answer);
+        step("manual", plan, "muse", train, answer);
         fault(code);
         assert.match(run(["run"], status, mount), reason, code);
         assert.ok(!existsSync(launch), code);
@@ -1341,7 +1412,7 @@ test("a start stops when the answer about Muse's judge cannot be read",
       }
       // The same start without a fault reaches the runner.
       writeFileSync(file, source);
-      step("manual", plan, "muse", answer);
+      step("manual", plan, "muse", train, answer);
       run(["run"], 0, mount);
       assert.ok(existsSync(launch));
       unlinkSync(launch);

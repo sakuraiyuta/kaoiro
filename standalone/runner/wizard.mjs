@@ -403,7 +403,8 @@ const summary = {
     antigravityMethod === "gemini-api-key" ? "antigravityKey"
       : "antigravityAccount"),
   grok: () => t("grokUse"),
-  muse: ({ museJudge }) => t("museUse", museJudge === "enabled"),
+  muse: ({ museTraining, museJudge }) => t("museUse",
+    museTraining === "on", museJudge === "enabled"),
 };
 
 // Repeat the choice until at least one engine is chosen and the user goes on

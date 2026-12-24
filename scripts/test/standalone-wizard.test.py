@@ -23,7 +23,7 @@ ENGINE_IDS = ["claude-code", "codex", "antigravity", "grok", "muse"]
 NAMES = dict(zip(ENGINE_IDS, (
     "Claude Code", "Codex", "Antigravity", "Grok", "Muse Code")))
 # How many numbered questions follow a yes.
-NUMBERS = {"claude-code": 1, "antigravity": 1, "muse": 1}
+NUMBERS = {"claude-code": 1, "antigravity": 1, "muse": 2}
 
 ACCEPT = "Do you accept and continue?"
 GO = "Continue with these choices?"
@@ -209,7 +209,8 @@ MUSE_SECRET = re.compile(r"secret-account|api_key|allowance|"
 # the user's trust in its working directory to trust.json.
 MUSE_CLI = "#!/bin/sh\n" + STREAMS + """
 echo "muse $*" >> "$root/calls"
-echo "judge=${MUSE_DISABLE_APPROVAL_JUDGE-unset}" >> "$root/muse-env"
+echo "judge=${MUSE_DISABLE_APPROVAL_JUDGE-unset}" \\
+  "training=${MUSE_CONTRIBUTOR_MODE-unset}" >> "$root/muse-env"
 account='"hint":null,"schemaVersion":1,"user":"secret-account"'
 key=$HOME/.config/muse/auth-key
 case "$*" in
@@ -891,7 +892,8 @@ class ChoiceTest(Setup):
     def test_going_back_keeps_none_of_the_earlier_answers(self):
         first = self.choose("claude-code", "antigravity", "grok", "muse",
                             numbers={"claude-code": ["2"],
-                                     "antigravity": ["2"], "muse": ["2"]})
+                                     "antigravity": ["2"],
+                                     "muse": ["2", "2"]})
         second = self.choose("claude-code", "antigravity", "muse")
         none = self.choose()
         screen = self.completes(
@@ -904,7 +906,8 @@ class ChoiceTest(Setup):
                          ["claude-code", "antigravity", "muse"])
         self.assertEqual(self.records(), [
             "claude-code-v2", "antigravity-v2", "muse-v2",
-            f"muse-v2-trust={FOLDER}", DN, PLAN, JUDGE_ON, ACCOUNT_RECORD])
+            f"muse-v2-trust={FOLDER}", DN, PLAN, TRAINING_OFF, JUDGE_ON,
+            ACCOUNT_RECORD])
         self.assertEqual(json.loads(self.config.read_text())["antigravity"],
                          {"auth": "personal-sign-in"})
         self.assertEqual(self.called("grok"), [])
@@ -919,16 +922,18 @@ class ChoiceTest(Setup):
         only = message("en", "numberOnly", 2)
         wrong = ("0", "3", "12", "a", "y", "②", "-1", "1.0", "１２",
                  "constructor", "__proto__")
-        for answer, line in (("", JUDGE_ON), ("1", JUDGE_ON),
-                             ("2", JUDGE_OFF), ("２", JUDGE_OFF),
-                             (" 2 ", JUDGE_OFF)):
+        for answer, *lines in (
+                ("", TRAINING_OFF, JUDGE_ON), ("1", TRAINING_OFF, JUDGE_ON),
+                ("2", TRAINING_ON, JUDGE_OFF), ("２", TRAINING_ON, JUDGE_OFF),
+                (" 2 ", TRAINING_ON, JUDGE_OFF)):
             with self.subTest(answer=answer):
                 (self.home / "muse-login").touch()
                 screen = self.completes(
-                    *self.begin("muse", numbers={"muse": [*wrong, answer]}),
+                    *self.begin("muse", numbers={
+                        "muse": [*wrong, answer, *wrong, answer]}),
                     (KEEP, "\r"))
-                self.assertEqual(screen.count(only), len(wrong))
-                self.assertIn(line, self.records())
+                self.assertEqual(screen.count(only), 2 * len(wrong))
+                self.assertEqual(self.records()[2:], lines)
 
     def test_every_selection_keeps_the_numbers_honest(self):
         found = node_json(
@@ -990,8 +995,8 @@ CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # (issue #1752). Each is one digest over the names and hashes of a language's
 # files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "3707fc6bffd010527100c9c396f3c512bc11b5d1f05412e83e5ff685ad52c160",
-    "ja": "068f31493a1fbee25f7b7b76a4b415d68983b5922a8ffe54e40ded94d7478b74",
+    "en": "90b35347fd61bba460b8f7a8d4613e8d5ccb346931b7defaa4f935d6329acfa1",
+    "ja": "9dabf5afc0bb9ac3fc0a26bf02ce31580b0d3f3a370d1c23ab5427f4277f2f53",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
@@ -1006,17 +1011,21 @@ BOUND = {
     "grok-v2":
         "be1bd78a3da9c0e56eaa75a8993e515bafe3603d893368c7e03bb0415780d230",
     "muse-v2":
-        "346254c3f6f6b139461667a993b2b34078908ee6a464e036bb967d08e67aecca",
+        "ab07b43145d4dfe6422c4dd7e099d4998dba5159009595db5cdb835a37f62475",
     "antigravity-dn-consent-v2":
         "45a90d68db2a91e629717eb304f1e5d029db679881f6fdf74ea39711cf7d32ce",
     "claude-code-method-plan-v1":
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
     "claude-code-method-console-v1":
         "927fb19e9a2d2b6ac693b4b98b3a1b661c70f35308e3794306aa418b049110a5",
+    "muse-contributor-mode-off-v1":
+        "ae1af4b09748492975eddd24a5fe56e8ac5d22452254c2164b59e0e2e4a6341b",
+    "muse-contributor-mode-on-v1":
+        "ae1af4b09748492975eddd24a5fe56e8ac5d22452254c2164b59e0e2e4a6341b",
     "muse-approval-judge-enabled-v3":
-        "a24f5381a4ad7dc6a52dceebda6261e5e4665a81b47860ed3106b571fc309e7b",
+        "2758adb368c221685527e7a308a4b8bfafcda93105fe9d8e708e038e0e9b7b1e",
     "muse-approval-judge-disabled-v3":
-        "a24f5381a4ad7dc6a52dceebda6261e5e4665a81b47860ed3106b571fc309e7b",
+        "2758adb368c221685527e7a308a4b8bfafcda93105fe9d8e708e038e0e9b7b1e",
 }
 
 
@@ -1070,6 +1079,7 @@ class PageTest(Setup):
             "    [choiceLine(c, w), [c.engine, c.text]]))]));",
             (RUNNER / "engines.mjs").as_uri())
         question = {"claudeMethod": "claude-code-method",
+                    "museTraining": "muse-training",
                     "museJudge": "muse-judge"}
         found = {}
         for line, (engine, *text) in lines:
@@ -1087,7 +1097,7 @@ class PageTest(Setup):
         say = lambda key, *args: message(language, key, *args) + "\n"
         answered = {"claude-code": [("claude-code-method", "2")],
                     "antigravity": [("antigravity-method", "2")],
-                    "muse": [("muse-judge", "")]}
+                    "muse": [("muse-training", ""), ("muse-judge", "")]}
         early, late = f"/{done + 9}", f"/{done + 9}"
         screen = page("notice", f"{done + 1}{early}", " y\n")
         screen += page("engines", f"{done + 2}{early}", "\n")
@@ -1097,7 +1107,7 @@ class PageTest(Setup):
                 screen += page(name, text=f" {number}\n")
         rows = zip(ENGINE_IDS, (("claudeConsole",), ("codexUse",),
                                 ("antigravityKey",), ("grokUse",),
-                                ("museUse", 1)))
+                                ("museUse", 0, 1)))
         screen += page("review", f"{done + 3}{early}", " \n").replace(
             "<choices>", "\n".join(
                 "  " + NAMES[id].ljust(14) + message(language, *row)
@@ -1138,7 +1148,7 @@ class PageTest(Setup):
                         for id in ENGINE_IDS}
                 for id in ("claude-code", "antigravity"):
                     uses[id].append((number[0], "2\r"))
-                uses["muse"].append(number)
+                uses["muse"] += [number] * 2
                 steps = [(ask("noticeQuestion"), "y\r"),
                          *(step for id in ENGINE_IDS for step in uses[id]),
                          (ask("reviewQuestion"), "\r"), start, keep, start,
@@ -1223,7 +1233,8 @@ class PageTest(Setup):
             "      [s.join(t.separator), s.length > 3]),"
             "    downloading: sets.map(s => [s.join(', ')]),"
             "    engineHeading: [['Claude Code', 'Anthropic']],"
-            "    museUse: [[true], [false]], numberOnly: [[2]],"
+            "    museUse: [[true, true], [true, false], [false, true],"
+            "      [false, false]], numberOnly: [[2]],"
             "    claudeChange: [t.claudePlanShort, t.claudeConsoleShort,"
             "      t.claudeOtherShort].flatMap((now, _, all) =>"
             "      all.map(wanted => [now, wanted])),"
@@ -1359,17 +1370,19 @@ class GrokTest(Setup):
 
 JUDGE_ON = "muse-approval-judge-enabled-v3"
 JUDGE_OFF = "muse-approval-judge-disabled-v3"
+TRAINING_OFF = "muse-contributor-mode-off-v1"
+TRAINING_ON = "muse-contributor-mode-on-v1"
 
 
 class MuseTest(Setup):
     engines = ["claude-code", "codex", "muse"]
     # What `muse`, which turns the judge off, records.
-    trusted = ["muse-v2", f"muse-v2-trust={FOLDER}", JUDGE_OFF]
+    trusted = ["muse-v2", f"muse-v2-trust={FOLDER}", TRAINING_OFF, JUDGE_OFF]
 
     def setUp(self):
         super().setUp()
         self.status = self.root / "muse-status"
-        self.muse = self.begin("muse", numbers={"muse": ["2"]})
+        self.muse = self.begin("muse", numbers={"muse": ["", "2"]})
 
     def check(self, folder=FOLDER):
         return self.command("check", env={
@@ -1405,20 +1418,27 @@ class MuseTest(Setup):
             self.assertEqual(self.selected(), [engine])
         self.assertNotIn("muse", self.calls.read_text())
 
-    def test_each_setup_replaces_the_answer_about_the_judge(self):
+    def test_each_setup_replaces_both_answers(self):
         """Neither the wizard nor its sign-in passes an inherited value on."""
         env = {**self.env, "MUSE_DISABLE_APPROVAL_JUDGE": "1",
+               "MUSE_CONTRIBUTOR_MODE": "1",
                "KAOIRO_MUSE_TRUST_WORKSPACE": "on"}
         (self.home / "muse-login").touch()
-        for answer, line in (("2", JUDGE_OFF), ("1", JUDGE_ON),
-                             ("2", JUDGE_OFF), ("", JUDGE_ON)):
-            with self.subTest(answer=answer):
-                self.completes(
-                    *self.begin("muse", numbers={"muse": [answer]}),
+        rows = {"": ("no", "yes"), "1": ("no", "yes"), "2": ("yes", "no")}
+        for training, judge, *lines in (
+                ("2", "2", TRAINING_ON, JUDGE_OFF),
+                ("1", "1", TRAINING_OFF, JUDGE_ON),
+                ("2", "", TRAINING_ON, JUDGE_ON),
+                ("", "2", TRAINING_OFF, JUDGE_OFF)):
+            with self.subTest(training=training, judge=judge):
+                screen = self.completes(
+                    *self.begin("muse", numbers={"muse": [training, judge]}),
                     (KEEP, "\r"), env=env)
-                self.assertEqual(self.records(), [*self.trusted[:2], line])
+                self.assertEqual(self.records(), [*self.trusted[:2], *lines])
+                self.assertIn(f"Training: {rows[training][0]}. "
+                              f"Automatic judge: {rows[judge][1]}\n", screen)
         env_lines = (self.root / "muse-env").read_text().splitlines()
-        self.assertEqual(set(env_lines), {"judge=unset"})
+        self.assertEqual(set(env_lines), {"judge=unset training=unset"})
         self.assertEqual(len(env_lines), len(self.called("muse ")))
 
     def test_without_a_usable_folder_muse_is_left_out(self):
@@ -1509,7 +1529,7 @@ class MuseTest(Setup):
     def test_a_failing_muse_blocks_completion_of_every_engine(self):
         (self.home / "login").write_text("plan\n")
         self.status.write_text("api_key")
-        path = [*self.begin("claude-code", "muse", numbers={"muse": ["2"]}),
+        path = [*self.begin("claude-code", "muse", numbers={"muse": ["", "2"]}),
                 (KEEP, "\r")]
         self.stops(130, *path, (START, "\x03"))
         self.assertEqual(self.selected(), ["claude-code", "muse"])
@@ -1517,7 +1537,7 @@ class MuseTest(Setup):
         screen = self.completes(*path, (START, "\r"), (KEEP, "\r"))
         self.assertIn(COMPLETE + " Claude Code, Muse Code\n", screen)
         self.assertEqual(self.records(), [
-            "claude-code-v2", *self.trusted[:2], PLAN, self.trusted[2]])
+            "claude-code-v2", *self.trusted[:2], PLAN, *self.trusted[2:]])
 
     def test_eof_interrupt_and_cancelled_login_never_complete(self):
         path = [*self.muse, (START, "\r"), (KEEP, None)]

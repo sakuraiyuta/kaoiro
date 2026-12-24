@@ -9,4 +9,8 @@ Muse Code (Meta)
 Details:
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
 
+If you answer y, setup next asks you two things:
+  1. Whether Meta may use what you send to train its AI
+  2. Whether to leave permissions to Meta's automatic judge
+
 Use Muse Code? [y/N]

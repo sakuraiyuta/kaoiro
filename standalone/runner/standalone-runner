@@ -20,6 +20,9 @@ unset KAOIRO_MUSE_TRUST_WORKSPACE
 # Only a checked start of a selected Muse whose user turned off its automatic
 # judge sets this. Otherwise it stays unset, which leaves Muse's own default.
 unset MUSE_DISABLE_APPROVAL_JUDGE
+# Only a checked start of a selected Muse sets this, always to 0 or 1: without
+# it, Muse can let Meta train on the content (issue #1873).
+unset MUSE_CONTRIBUTOR_MODE
 # Only a checked start whose user accepted Antigravity's one setting sets
 # this. Without it the runner does not fill that setting in (issue #1753).
 unset KAOIRO_TRIAL_ANTIGRAVITY_DN
@@ -185,6 +188,14 @@ case "$1" in
       disabled) export MUSE_DISABLE_APPROVAL_JUDGE=1 ;;
       enabled|unselected) ;;
       *) die "cannot read the answer about Muse's automatic judge" ;;
+    esac
+    # Muse takes only 0 and 1 here. It ignores words such as "off".
+    answer=$(node "$state" answer muse-contributor-mode)
+    case "$answer" in
+      off) export MUSE_CONTRIBUTOR_MODE=0 ;;
+      on) export MUSE_CONTRIBUTOR_MODE=1 ;;
+      unselected) ;;
+      *) die "cannot read the answer about Muse's Contributor mode" ;;
     esac
     if node "$state" judged antigravity; then
       export KAOIRO_TRIAL_ANTIGRAVITY_DN=1

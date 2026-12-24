@@ -145,7 +145,19 @@ ${details("grok")}`,
   - In our tests, shell commands did not work, even when we
     allowed them.
 
-${details("muse")}`,
+${details("muse")}
+
+If you answer y, setup next asks you two things:
+  1. Whether Meta may use what you send to train its AI
+  2. Whether to leave permissions to Meta's automatic judge`,
+  museTraining: `## May Meta use what you send to train its AI?
+(Contributor mode of Muse Code)
+
+  1. No
+  2. {{Yes}} (you get a higher usage limit)
+
+Details (Meta's official page):
+https://dev.meta.ai/docs/muse-code/subscriptions#contributor-mode`,
   museJudge: `## Leave permissions to Meta's automatic judge?
 
   1. Yes (you are asked less often; it may {{allow or refuse
@@ -170,7 +182,8 @@ so it does not use ${name}.`,
   antigravityAccount: "Sign in with a Google account",
   antigravityKey: "Gemini API key",
   grokUse: "Sign in with a Grok account",
-  museUse: judge => `Automatic judge: ${judge ? "yes" : "no"}`,
+  museUse: (training, judge) => `Training: ${training ? "yes" : "no"}. ` +
+    `Automatic judge: ${judge ? "yes" : "no"}`,
   reviewPage: `Setup downloads the engines you use from the download sites
 of their companies. This can take several minutes. Each
 engine needs about 0.3 to 1.1 GB of free space. What is

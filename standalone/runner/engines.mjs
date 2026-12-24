@@ -26,6 +26,8 @@ export function sharedFolder(env = process.env) {
 export const choices = [
   { name: "claude-code-method", engine: "claude-code", text: "claudeMethod",
     words: ["plan", "console"], version: 1 },
+  { name: "muse-contributor-mode", engine: "muse", text: "museTraining",
+    words: ["off", "on"], version: 1 },
   { name: "muse-approval-judge", engine: "muse", text: "museJudge",
     words: ["enabled", "disabled"], version: 3 },
 ];

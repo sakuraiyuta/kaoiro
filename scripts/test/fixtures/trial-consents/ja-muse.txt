@@ -8,4 +8,8 @@ Muse Code (Meta)
 詳しく (英語):
 https://github.com/sakuraiyuta/kaoiro/blob/develop/docs/operations/trial-engines/muse.md
 
+y と答えた場合は、次の 2 つについてお伺いします。
+  1. 送った内容を、Meta の AI の学習に使わせるか
+  2. 操作の許可を、Meta の自動判定に任せるか
+
 Muse Code を使いますか? [y/N]
