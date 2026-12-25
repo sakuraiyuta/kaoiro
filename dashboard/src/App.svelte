@@ -2784,22 +2784,22 @@
                     timelineScrollTarget = null;
                     selected = envelope.agent_id;
                   }}
-                  onInterrupt={connection
+                  onInterrupt={connection && isOperator
                     ? () => connection!.sendInterrupt(envelope.agent_id)
                     : undefined}
-                  onStop={connection
+                  onStop={connection && isOperator
                     ? () =>
                         connection!
                           .stop(envelope.agent_id)
                           .catch((e) => notifyActionError("terminate", e))
                     : undefined}
-                  onRestore={connection
+                  onRestore={connection && isOperator
                     ? () =>
                         connection!
                           .restore(envelope.agent_id)
                           .catch((e) => notifyActionError("restore", e))
                     : undefined}
-                  onDelete={connection
+                  onDelete={connection && isOperator
                     ? () => connection!.deleteAgent(envelope.agent_id)
                     : undefined}
                   onMove={canManageRooms && showRoomControls ? () => openRoomMove(envelope.agent_id) : undefined}

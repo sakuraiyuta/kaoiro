@@ -233,3 +233,49 @@ describe("App detail operator actions", () => {
     }
   });
 });
+
+describe("App grid card operator actions (issue 1922)", () => {
+  const card = (selector: string) => document.querySelector(`.card ${selector}`);
+  const running = { ...switchCapableEnvelope(), state: "thinking" };
+  const offline = { ...switchCapableEnvelope(), agent_id: "host-a.q", state: "disconnected" };
+  const agents = { [running.agent_id]: running, [offline.agent_id]: offline };
+
+  function expectOperatorButtons(shown: boolean): void {
+    for (const selector of [".terminate", ".stop", ".restore", ".remove"]) {
+      expect(!!card(selector), selector).toBe(shown);
+    }
+  }
+
+  it("shows an operator the card buttons, live and offline", async () => {
+    const h = await mountApp();
+    h.onHosts?.([], false);
+    h.onSnapshot(agents);
+    await tick();
+    expectOperatorButtons(true);
+  });
+
+  it("shows a viewer none of them", async () => {
+    const h = await mountApp();
+    h.onSnapshot(agents);
+    await tick();
+    expect(document.querySelector(".card")).not.toBeNull();
+    expectOperatorButtons(false);
+  });
+
+  it("follows a role change on a live connection", async () => {
+    const h = await mountApp();
+    h.onHosts?.([], false);
+    h.onSnapshot(agents);
+    await tick();
+    expectOperatorButtons(true);
+
+    h.onJoined?.();
+    h.onSnapshot(agents);
+    await tick();
+    expectOperatorButtons(false);
+
+    h.onHosts?.([], false);
+    await tick();
+    expectOperatorButtons(true);
+  });
+});
