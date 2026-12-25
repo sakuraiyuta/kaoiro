@@ -34,8 +34,19 @@ export const config: WrapperConfig = {
 };
 const hosts: GrokHost[] = [];
 const scratch: string[] = [];
+// When set, the ACP request handler first waits for it. The SDK may run that
+// handler after later text, and one test needs this order every time.
+const late = vi.hoisted(() => ({ until: undefined as (() => Promise<unknown>) | undefined }));
+vi.mock("../src/acp/connection.js", async (original) => {
+  const real = await original<typeof import("../src/acp/connection.js")>();
+  const connectAcp: typeof real.connectAcp = (child, handlers, extension) => real.connectAcp(child, {
+    ...handlers, permission: (...args) => late.until
+      ? late.until().then(() => handlers.permission(...args)) : handlers.permission(...args) }, extension);
+  return { ...real, connectAcp };
+});
 afterEach(async () => {
   vi.useRealTimers();
+  late.until = undefined;
   for (const host of hosts.splice(0)) {
     host.close();
     await host.closed;
@@ -1307,6 +1318,13 @@ describe("log order around permission requests (issue 899)", () => {
     if (payload.kind === "system") return text.startsWith("Refused") ? "refused" : "system";
     return [...new Set(text.match(/[a-z](?=\d)/g))].map((n) => n + (text.split(n).length - 1)).join("+");
   };
+  // A wait for one chunk; call it before the turn that sends the chunk.
+  const arrival = (chunk: string) => {
+    const received = vi.spyOn(events, "updateEvents");
+    return () => vi.waitFor(() => expect(received.mock.calls.some(([{ update }]) =>
+      update.sessionUpdate === "agent_message_chunk" &&
+      update.content.type === "text" && update.content.text === chunk)).toBe(true));
+  };
   async function wired(decide?: GrokHostOptions["decidePermission"]) {
     const envelopes: Envelope[] = [];
     let host!: GrokHost;
@@ -1328,11 +1346,9 @@ describe("log order around permission requests (issue 899)", () => {
       ["assistant", "system", "tool_use"].includes(String(e.payload.kind))).map(summary);
     // A wait raised over MCP reaches the host through this callback alone.
     const cutsAtNextWait = async (scene: string) => {
-      const received = vi.spyOn(events, "updateEvents");
+      const arrived = arrival("c19,");
       const turn = host.send(scene);
-      await vi.waitFor(() => expect(received.mock.calls.some(([{ update }]) =>
-        update.sessionUpdate === "agent_message_chunk" &&
-        update.content.type === "text" && update.content.text === "c19,")).toBe(true));
+      await arrived();
       expect(lines()).not.toContain("c20");
       host.setPendingPermission({ request_id: "mcp", tool_name: "reset", ts: "2026-10-14T00:00:00Z" });
       expect(lines()).toContain("c20");
@@ -1362,6 +1378,15 @@ describe("log order around permission requests (issue 899)", () => {
     await answer(2);
     await turn;
     expect(lines()).toEqual(["tool", "a20", "tool", "b20+c20"]);
+  });
+
+  it("keeps the text whole when the request handler runs after it", async () => {
+    const { host, answer, lines } = await wired();
+    late.until = arrival("b19,");
+    const turn = host.send("wire:call:t1 a ask:t1 b await:t1 b");
+    await answer(1);
+    await turn;
+    expect(lines()).toEqual(["tool", "a20", "b40"]);
   });
 
   it("writes a self-started turn's refusal where the request arrived", async () => {
