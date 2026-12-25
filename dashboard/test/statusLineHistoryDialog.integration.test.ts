@@ -328,4 +328,37 @@ describe("StatusLineHistoryDialog", () => {
       expect(items(target)).toHaveLength(0);
     } finally { spy.mockRestore(); }
   });
+
+  it("ignores double press and stale in-flight clear replies after agent switch or close", async () => {
+    const defer = () => { let ok!: () => void, no!: (e: Error) => void; return { p: new Promise<void>((a, b) => { ok = a; no = b; }), ok, no }; };
+    const spy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      const d1 = defer(); const onClear1 = vi.fn(() => d1.p);
+      const { target: t1 } = await open(async () => log(2), { onClear: onClear1 });
+      const b1 = t1.querySelector<HTMLButtonElement>(".clear")!;
+      b1.click(); b1.click(); b1.dispatchEvent(new MouseEvent("click")); await tick();
+      expect(b1.disabled).toBe(true); b1.click();
+      expect(onClear1).toHaveBeenCalledTimes(1); expect(spy).toHaveBeenCalledTimes(1);
+      d1.ok(); await vi.waitFor(() => expect(b1.disabled).toBe(false));
+
+      for (const how of ["ok", "fail"] as const) {
+        const d = defer(); const onClear = vi.fn(() => d.p); let reads = 0;
+        const { target, state } = await open(async (id) => { reads += 1; return [entry(id === "a.one" ? 1 : 5, `text of ${id}`)]; }, { onClear });
+        const b = target.querySelector<HTMLButtonElement>(".clear")!;
+        b.click(); await tick(); state.agentId = "a.two";
+        await vi.waitFor(() => expect(target.textContent).toContain("text of a.two"));
+        expect(b.disabled).toBe(false); const before = reads;
+        if (how === "ok") d.ok(); else d.no(new Error("forbidden"));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(target.textContent).toContain("text of a.two"); expect(target.querySelector(".notice")).toBeNull();
+        expect(reads).toBe(before); expect(onClear.mock.calls).toEqual([["a.one"]]);
+      }
+
+      const d3 = defer(); let reads3 = 0;
+      const { target: t3 } = await open(async () => { reads3 += 1; return log(2); }, { onClear: () => d3.p });
+      t3.querySelector<HTMLButtonElement>(".clear")!.click(); await tick();
+      await unmount(mounted.pop()!); d3.ok(); await new Promise((r) => setTimeout(r, 20));
+      expect(reads3).toBe(1);
+    } finally { spy.mockRestore(); }
+  });
 });

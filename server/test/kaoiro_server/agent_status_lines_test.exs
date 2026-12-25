@@ -279,7 +279,7 @@ defmodule KaoiroServer.AgentStatusLinesTest do
     test "no-ops when absent and latches without mutating ETS on sync failure" do
       {:ok, fail} = Agent.start_link(fn -> false end)
       sync = fn t -> if Agent.get(fail, & &1), do: {:error, :eio}, else: :dets.sync(t) end
-      ctx = Fixture.start_store(sync_fun: sync)
+      ctx = Fixture.start_store(sync_fun: sync, broadcast: Fixture.forward_broadcast(self()))
       assert {:ok, :noop} = AgentStatusLines.clear_all("a.none", ctx.name)
       refute_receive {:broadcast, _, _}
       assert {:ok, nil} = latest(ctx, "a.none")
@@ -288,6 +288,7 @@ defmodule KaoiroServer.AgentStatusLinesTest do
       flush_broadcasts()
       Agent.update(fail, fn _ -> true end)
       assert {:error, :status_line_unavailable} = AgentStatusLines.clear_all("a.one", ctx.name)
+      Agent.update(fail, fn _ -> false end)
       assert {:error, :status_line_unavailable} = AgentStatusLines.clear_all("a.one", ctx.name)
       assert {:ok, %{entry: %{text: "keep"}}} = AgentStatusLines.read_latest("a.one", ctx.table)
       refute_receive {:broadcast, _, _}
