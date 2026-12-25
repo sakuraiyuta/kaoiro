@@ -75,6 +75,7 @@ describe("admit decision list", () => {
     { rule: 4, state: "rejected", label: "no owner", input: { request: request(), facts: facts({ owner: undefined }) } },
     { rule: 5, state: "dropped", label: "owner aborted", input: { request: request(), facts: facts({ owner: owner({ aborted: true }) }) } },
     { rule: 6, state: "dropped", label: "owner terminal", input: { request: request(), facts: facts({ owner: owner({ terminal: true }) }) } },
+    { rule: 6, state: "rejected", label: "known child after terminal", input: { request: request({ threadId: "child" }), facts: facts({ owner: owner({ terminal: true, children: new Set(["child"]) }) }) } },
     { rule: 7, state: "held", label: "start not set", input: { request: request(), facts: facts({ owner: owner({ start: undefined }) }) } },
     { rule: 8, state: "rejected", label: "start failed", input: { request: request(), facts: facts({ owner: owner({ start: { kind: "failed" } }) }) } },
     { rule: 8, state: "rejected", label: "started another turn", input: { request: request(), facts: facts({ owner: owner({ start: { kind: "started", turnId: "t2" } }) }) } },

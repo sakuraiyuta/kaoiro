@@ -657,7 +657,7 @@ export class AppServerTransport {
     if (!event.method.startsWith("item/")) return;
     const item = event.params.item;
     const turnId = notificationTurnId(event);
-    // Only the owner's named turn can be asked about, so the bound is per turn.
+    // Parent and child snapshots have separate budgets for each parent turn.
     const threadId = event.params.threadId;
     const child = typeof threadId === "string" && active.owner.children.has(threadId);
     if (!rpcObject(item) || item.type !== "fileChange" || typeof item.id !== "string" || item.changes === undefined ||
