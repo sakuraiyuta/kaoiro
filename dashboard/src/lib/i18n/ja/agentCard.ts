@@ -7,8 +7,8 @@ export const agentCard = {
     `保存された persona / session ポインタ / permission_mode も破棄され、` +
     `以後この agent_id は復元できなくなります。よろしいですか?`,
   offline: "オフライン",
-  restoreFailed: "復元失敗",
-  restoreFailedTitle: (p: { reason: string }) => `復元失敗: ${p.reason}`,
+  restoreFailed: "復帰失敗",
+  restoreFailedTitle: (p: { reason: string }) => `復帰失敗: ${p.reason}`,
   restoreHeldTitle: "復帰失敗: 古いプロセスが残っているか、起動の途中です",
   needsAttention: "要対応",
   openDetail: (p: { name: string }) => `${p.name} の詳細を開く`,
