@@ -118,7 +118,7 @@ describe("AgentDetail -> PersonaFace preset wiring", () => {
     mounted.push(component);
     await tick();
 
-    const face = target.querySelector(".face");
+    const face = target.querySelector(".portrait .face");
     expect(face?.getAttribute("data-size")).toBe("detail");
     expect(face?.getAttribute("role")).toBe("img");
     expect(face?.getAttribute("aria-label")).toBe("idle");
@@ -139,7 +139,7 @@ describe("AgentDetail -> PersonaFace preset wiring", () => {
     mounted.push(component);
     await tick();
 
-    const img = target.querySelector("img.portrait-sprite");
+    const img = target.querySelector(".portrait img.portrait-sprite");
     expect(img?.getAttribute("data-size")).toBe("detail");
     expect(img?.getAttribute("alt")).toBe("idle");
   });
