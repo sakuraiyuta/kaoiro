@@ -3144,6 +3144,7 @@ export interface KaoiroConnection {
    *  server's bounds. The effective value comes back as a
    *  `status_line_settings` push, so every open dashboard agrees. */
   setStatusLineRetention: (retention: number) => Promise<void>;
+  clearStatusLine: (agentId: string) => Promise<void>;
   /** Requests a sandbox / network_access change for the agent's NEXT
    *  execution (issue #305); the running turn keeps its own configuration.
    *  Rejects with a `SetPermissionErrorReason` message on server refusal.
@@ -5598,6 +5599,7 @@ export function connectKaoiro(
     },
     setStatusLineRetention: (retention) =>
       pushAsync(channel, "set_status_line_retention", { retention }),
+    clearStatusLine: (agentId) => pushAsync(channel, "clear_status_line", { agent_id: agentId }),
     setPermission: async (agentId, patch) =>
       setPermissionAckOf(
         await pushAsyncReply(channel, "set_permission", {

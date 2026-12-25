@@ -58,7 +58,7 @@ function log(n: number, text = (seq: number) => `entry ${seq}`): StatusLineHisto
 
 async function open(
   fetchHistory: (agentId: string) => Promise<StatusLineHistoryEntry[]>,
-  props: { refreshKey?: string | null } = {},
+  props: { refreshKey?: string | null; onClear?: (agentId: string) => Promise<void> } = {},
 ) {
   const state = reactiveObject({ agentId: "a.one", refreshKey: props.refreshKey ?? "k0" });
   const target = document.createElement("div");
@@ -71,6 +71,7 @@ async function open(
         label: "あお",
         fetchHistory,
         get refreshKey() { return state.refreshKey; },
+        onClear: props.onClear,
         onClose: () => {},
       },
     }),
@@ -289,5 +290,42 @@ describe("StatusLineHistoryDialog", () => {
     await Promise.resolve();
 
     expect(items(target)).toHaveLength(2);
+  });
+
+  it("hides clear without onClear, confirms before calling it, and reloads cleared log", async () => {
+    expect((await open(async () => log(2))).target.querySelector(".clear")).toBeNull();
+    let current = log(2);
+    const onClear = vi.fn(async () => { current = [entry(3, null)]; });
+    const spy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      const { target } = await open(async () => current, { onClear });
+      const btn = target.querySelector<HTMLButtonElement>(".clear")!;
+      btn.click(); await tick();
+      expect(onClear).not.toHaveBeenCalled();
+      btn.click();
+      await vi.waitFor(() => expect(items(target)).toHaveLength(1));
+      expect(spy.mock.calls[0]![0]).toMatch(/会話の記録.*無効/s);
+      expect(onClear).toHaveBeenCalledWith("a.one");
+      expect(items(target)[0]!.querySelector(".cleared")?.textContent).toBe("(クリア)");
+      expect(btn.disabled).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("drops text on clear even if reload fails, and distinguishes error notices", async () => {
+    let failRead = false, clearErr: Error | null = null;
+    const spy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      const { target } = await open(
+        async () => { if (failRead) throw new Error("status_line_unavailable"); return [entry(1, "secret")]; },
+        { onClear: async () => { if (clearErr) throw clearErr; failRead = true; } },
+      );
+      const btn = target.querySelector<HTMLButtonElement>(".clear")!;
+      for (const [err, want] of [[new Error("status_line_unavailable"), "消去を確認できませんでした"], [new Error("forbidden"), "消去されていません（forbidden）"], [new Error("timeout"), "消去を確認できませんでした"], [null, "履歴を一時的に取得できません"]] as const) {
+        clearErr = err; btn.click();
+        await vi.waitFor(() => { expect(target.querySelector(".notice")?.textContent).toContain(want); if (err) expect(btn.disabled).toBe(false); });
+      }
+      expect(target.textContent).not.toContain("secret");
+      expect(items(target)).toHaveLength(0);
+    } finally { spy.mockRestore(); }
   });
 });

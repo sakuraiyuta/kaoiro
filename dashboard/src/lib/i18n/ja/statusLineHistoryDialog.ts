@@ -7,4 +7,9 @@ export const statusLineHistoryDialog = {
   cleared: "(クリア)",
   collapse: "折りたたむ",
   expand: "展開",
+  clearButton: "消去",
+  clearing: "消去中...",
+  clearConfirm: (p: { label: string }) => `${p.label} の現在の状況表示と変更履歴をすべて消去します。元に戻せません。\n会話の記録や他のエージェントが読んだ内容には残ります。秘密が書かれた場合は、その秘密を無効にしてください。`,
+  clearUnconfirmed: "消去を確認できませんでした。古い内容が残っている場合があります。画面を再読み込みして確かめ、残っていればもう一度消去してください。続くときは、server 側で状況表示の保存の復旧が必要です",
+  clearFailed: (p: { reason: string }) => `消去されていません（${p.reason}）`,
 };

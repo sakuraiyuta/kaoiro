@@ -154,6 +154,16 @@ defmodule KaoiroServer.AgentStatusLines do
     end
   end
 
+  @doc "Replaces an agent's log with one stamped clear row; `:noop` when absent."
+  @spec clear_all(String.t(), GenServer.server()) ::
+          {:ok, :noop | map()} | {:error, :status_line_unavailable}
+  def clear_all(agent_id, server \\ __MODULE__) when is_binary(agent_id) do
+    case call_owner(server, {:clear_all, agent_id}) do
+      :unavailable -> {:error, :status_line_unavailable}
+      reply -> reply
+    end
+  end
+
   @doc """
   Stores the operator's retention pick and prunes every agent to it at once.
   """
@@ -551,6 +561,17 @@ defmodule KaoiroServer.AgentStatusLines do
     end
   end
 
+  def handle_call({:clear_all, _agent_id}, _from, %{dirty: true} = state),
+    do: {:reply, {:error, :status_line_unavailable}, state}
+
+  def handle_call({:clear_all, agent_id}, _from, state) do
+    case persist(state, :clear_all, agent_id, fn -> clear_dets(state, agent_id) end) do
+      {:ok, :noop} -> {:reply, {:ok, :noop}, state}
+      {:ok, entry} -> publish_committed(state, agent_id, entry)
+      {:latched, state} -> {:reply, {:error, :status_line_unavailable}, state}
+    end
+  end
+
   def handle_call({:set_retention, _value}, _from, %{dirty: true} = state),
     do: {:reply, {:error, :status_line_unavailable}, state}
 
@@ -601,6 +622,27 @@ defmodule KaoiroServer.AgentStatusLines do
   def terminate(_reason, state), do: :dets.close(state.name)
 
   ## Mutations
+
+  defp clear_dets(state, agent_id) do
+    case lookup_entries(state, agent_id) do
+      [] ->
+        :noop
+
+      [prev | _] ->
+        entry = %{seq: prev.seq + 1, text: nil, updated_at: next_stamp(state.clock, prev)}
+        dets!(:dets.insert(state.name, {{:agent, agent_id}, [entry]}))
+        dets!(state.sync_fun.(state.name))
+        entry
+    end
+  end
+
+  defp publish_committed(state, agent_id, entry) do
+    {^agent_id, _, head, truncated, bytes} = row = row_tuple(agent_id, entry)
+    :ets.insert(state.ets, row)
+    published = %{entry: entry, head: head, truncated: truncated, bytes: bytes}
+    broadcast(state, "status_line", StatusLineWire.live_payload(agent_id, published))
+    {:reply, {:ok, put_reply(published)}, state}
+  end
 
   defp commit_put(state, agent_id, change) do
     result =
