@@ -137,7 +137,9 @@ staging="$root/.staging.install.$$"
 cleanup() {
   rm -rf "$staging"
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
+  links_held=no
   [ "$update_owned" = no ] || kaoiro_lock_release "$update_lock"
+  update_owned=no
   kaoiro_lock_release "$lock"
 }
 trap cleanup EXIT INT TERM
