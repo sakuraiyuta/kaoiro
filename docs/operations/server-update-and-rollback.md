@@ -1060,8 +1060,7 @@ stop that deploys the fix still meets the old builds.
   refused with `already_running`, Terminate, wait about 10 seconds and Restore
   again ([held process](../reference/protocol/runner-control.md#recovering-an-offline-agent-whose-process-is-still-held)).
   If the process is still there after that, kill it on the host (SIGKILL) and
-  Restore: the runner does not relaunch a wrapper it was asked to stop. (One
-  that was never asked to stop is relaunched after a SIGTERM.)
+  Restore: the runner does not relaunch a wrapper it was asked to stop.
 - **Recover a runner.** Restart its service unit.
 - **Reload the dashboard.** A page opened before the fix for
   [issue #1879](https://github.com/sakuraiyuta/kaoiro/issues/1879) can stay
