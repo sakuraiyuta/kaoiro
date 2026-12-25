@@ -52,6 +52,10 @@ defmodule KaoiroServerWeb.SessionCredential do
     if login_current?(session["login_at"], now), do: authorized(session)
   end
 
+  @doc "When the login of a session that `resolve/1` accepted ends (Unix seconds)."
+  @spec login_ends_at(Plug.Conn.t()) :: integer()
+  def login_ends_at(conn), do: get_session(conn, "login_at") + @login_lifetime
+
   @doc """
   Whether only the login time ends this session, while its credential is
   still authorized. That is no revocation: other sessions of the same

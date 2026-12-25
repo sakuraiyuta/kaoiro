@@ -56,8 +56,8 @@ defmodule KaoiroServerWeb.SessionController do
   # along belongs to whoever else uses this browser, not to the bearer.
   def ticket(conn, _params) do
     case SessionCredential.resolve_request(conn) do
-      {:bearer, {:ok, %{identity: identity}}} ->
-        json(conn, %{ticket: Phoenix.Token.encrypt(conn, @ws_ticket_salt, identity)})
+      {:bearer, {:ok, %{identity: identity, issued_at: issued_at}}} ->
+        send_ticket(conn, identity, DeviceAccessToken.ends_at(issued_at))
 
       {:bearer, {:error, reason}} ->
         SessionCredential.reject_bearer(conn, reason, %{error: "unauthorized"})
@@ -65,7 +65,7 @@ defmodule KaoiroServerWeb.SessionController do
       {:cookie, credential} ->
         case credential(credential) do
           {:ok, payload} ->
-            json(conn, %{ticket: Phoenix.Token.encrypt(conn, @ws_ticket_salt, payload)})
+            send_ticket(conn, payload, SessionCredential.login_ends_at(conn))
 
           :error ->
             conn
@@ -74,6 +74,11 @@ defmodule KaoiroServerWeb.SessionController do
             |> json(%{error: "unauthorized"})
         end
     end
+  end
+
+  defp send_ticket(conn, credential, ends_at) do
+    ticket = %{credential: credential, login_ends_at: ends_at}
+    json(conn, %{ticket: Phoenix.Token.encrypt(conn, @ws_ticket_salt, ticket)})
   end
 
   # Token read from the request body (not the query string) so it stays out

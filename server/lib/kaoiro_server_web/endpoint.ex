@@ -20,9 +20,7 @@ defmodule KaoiroServerWeb.Endpoint do
   ]
 
   # Wrapper ingest and client fan-out ride separate sockets so their
-  # auth paths can diverge in Phase 3 (wrapper token vs user stub). The
-  # client socket reads the session cookie at the WS handshake so a
-  # reloaded tab re-authenticates from the cookie (ADR-0013).
+  # auth paths can diverge in Phase 3 (wrapper token vs user stub).
   # max_frame_size caps the per-frame DoS surface for the file-upload wire
   # (file-upload spec / ADR-0025): the default `:infinity` would let a 128
   # MB chunk land in one receive buffer. 8 MB matches the protocol's
@@ -43,10 +41,7 @@ defmodule KaoiroServerWeb.Endpoint do
     longpoll: false
 
   socket "/client", KaoiroServerWeb.ClientSocket,
-    websocket: [
-      connect_info: [session: @session_options],
-      max_frame_size: TransportLimits.max_frame_bytes()
-    ],
+    websocket: [max_frame_size: TransportLimits.max_frame_bytes()],
     longpoll: false
 
   # CSP and the other browser hardening headers (issue #145). Must stay

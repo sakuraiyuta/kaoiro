@@ -129,7 +129,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
     assert %{"ticket" => ticket} = json_response(conn, 200)
     assert is_binary(ticket) and ticket != ""
 
-    assert {:ok, "tok-op"} =
+    assert {:ok, %{credential: "tok-op"}} =
              Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, "client_ws", ticket, max_age: 30)
   end
 
@@ -240,7 +240,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       assert %{"ticket" => ticket} = json_response(conn, 200)
 
-      assert {:ok, %{provider: "nextcloud", uid: "ao"}} =
+      assert {:ok, %{credential: %{provider: "nextcloud", uid: "ao"}}} =
                Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, "client_ws", ticket, max_age: 30)
     end
 
