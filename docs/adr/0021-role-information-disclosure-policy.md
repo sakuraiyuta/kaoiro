@@ -1,7 +1,7 @@
 ---
 title: Information disclosure policy for viewer / operator roles — allow-list approach and per-envelope matrix
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 date: 2026-06-22
 opened: 2026-06-22
 supersedes: []
@@ -72,6 +72,8 @@ Define viewer visibility for events (including envelopes) delivered on the `agen
 Regarding synthetic replacement of the `permission_request` envelope: on transition to `waiting_permission`, the wrapper also emits `state_change(waiting_permission)` (`host.ts:#apply({kind: "permission_request"})`). Viewers therefore already know the state through `state_change`. However, a snapshot returns the **single latest envelope**, and `permission_request` can overwrite it later; synthetic replacement is needed so that a viewer does not lose the agent from the snapshot.
 
 > **Addition (operator decisions of 2026-10-08 and 2026-12-25, issue #536).** Viewers also receive `open_conversations_snapshot`: which visible agents have an open conversation, with turns, tokens and the start time. The message text stays operator-only, with no switch to show it. The current contract is in [enforcement boundaries](../reference/security/enforcement-boundaries.md#constraints).
+
+> **Addition (2026-12-26, [issue #2013](https://github.com/sakuraiyuta/kaoiro/issues/2013)).** The implementation removed only `ext`, so the outer `session_id` still reached viewers. It now follows F2 for the outer envelope keys too: only listed keys are delivered. The decision does not change. The current list is in the [output gate](../reference/security/authentication-authorization.md#role-based-output-gate-adr-0021).
 
 ### F4: Keep the role gate for input direction (client → server) unchanged
 

@@ -1,6 +1,11 @@
 defmodule KaoiroServerWeb.ViewerAgentProjection do
   @moduledoc "Shared viewer envelope allowlist for channels and persona delivery."
 
+  # The outer envelope keys a viewer may receive (ADR-0021 F2). A key outside
+  # this list, `session_id` included, stays operator-only. `ext` is left out on
+  # purpose: `policy_only/1` rebuilds the one part of it that viewers see.
+  @viewer_keys ~w(version agent_id persona display_name ts seq type state payload)
+
   # state_change is the viewer's only direct grid signal; `ext` carries
   # cwd / model / context / rate_limits / slash_commands and any future
   # additions, all operator-only.
@@ -46,8 +51,8 @@ defmodule KaoiroServerWeb.ViewerAgentProjection do
 
     {:ok,
      envelope
-     |> Map.put("payload", safe_payload)
-     |> Map.delete("ext")}
+     |> Map.take(@viewer_keys)
+     |> Map.put("payload", safe_payload)}
   end
 
   # inter_agent_message is operator-only by spec (docs/architecture/inter-agent-messaging.md);
@@ -58,7 +63,7 @@ defmodule KaoiroServerWeb.ViewerAgentProjection do
   def sanitize(_envelope), do: :drop
 
   defp policy_only(envelope) do
-    stripped = Map.delete(envelope, "ext")
+    stripped = Map.take(envelope, @viewer_keys)
 
     policy =
       case Map.get(envelope, "ext") do

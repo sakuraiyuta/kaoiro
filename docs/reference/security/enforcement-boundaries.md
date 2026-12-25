@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Security enforcement boundaries
@@ -22,6 +22,11 @@ Related security topics: [Security boundaries](../../architecture/security-bound
   revision, confirmed, pending, wrapper support and the three mechanism
   enums; `ViewerAgentProjection.policy_only/1`), which viewers see without
   action controls ([delivery controls](../ui/delivery-controls.md)).
+- MUST: Send a viewer only the listed outer envelope keys
+  ([output gate](authentication-authorization.md#role-based-output-gate-adr-0021)).
+  `session_id` is not one of them, and a new outer key is operator-only until it
+  is added to the list
+  ([issue #2013](https://github.com/sakuraiyuta/kaoiro/issues/2013)).
 - MUST: Viewer delivery uses an **allow-list model**. Of `agents:lobby` events
   / envelope.types, only those explicitly declared for viewer delivery reach
   viewers. Undeclared types are removed completely for viewers (fail closed;
