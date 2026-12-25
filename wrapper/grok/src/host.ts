@@ -190,6 +190,8 @@ interface Generation {
   models: GrokModel[];
   rateLimitsReader: GrokRateLimitReader;
   subagents: SubagentObserver;
+  /** Requests whose refusal line was written where they arrived. */
+  refusalsLogged: Set<unknown>;
 }
 class SwitchTimeout extends Error {
   constructor() { super("grok configuration request timed out"); }
@@ -254,6 +256,8 @@ export class GrokHost implements EngineAdapter {
   #starting = false;
   #pendingPermission: PendingPermissionExt | null = null;
   #pendingQuestion: PendingQuestionExt | null = null;
+  /** Set while an ACP request opens its wait: the log is already cut. */
+  #openingAcpWait = false;
   #text = "";
   #assistantText = "";
   #publishedState: string | undefined;
@@ -655,8 +659,8 @@ export class GrokHost implements EngineAdapter {
       void failed.catch(() => {});
       const connection = connectAcp<GrokWireMetadata>(childProcess.child, {
         update: (notification) => { if (generation?.role === "current") this.#update(notification); },
-        permission: (request, requestSignal) => generation?.role === "current"
-          ? this.#permission(request, requestSignal)
+        permission: (request, requestSignal, id) => generation?.role === "current"
+          ? this.#permission(request, requestSignal, generation.refusalsLogged.delete(id))
           : Promise.resolve({ outcome: { outcome: "cancelled" as const } }),
         metadata: (metadata) => {
           if (generation?.role === "current") this.#options.onMetadata?.(metadata);
@@ -666,10 +670,13 @@ export class GrokHost implements EngineAdapter {
         (notification) => { if (generation?.role === "current") this.#vendor(notification, generation); },
         (params) => { if (generation?.role === "current") this.#queueChanged(params); },
         (params) => { if (generation?.role === "current") this.#taskBackgrounded(params); },
+        (params, id) => {
+          if (generation?.role === "current" && this.#cutAtRequest(params)) generation.refusalsLogged.add(id);
+        },
       ));
       generation = { role: "loading", process: childProcess, session: new AcpSession(connection), toolHost,
         profile, policy, ownTools: new Set(), failed, fail, held: [], heldDropped: 0, models: [],
-        subagents: new SubagentObserver(),
+        subagents: new SubagentObserver(), refusalsLogged: new Set(),
         rateLimitsReader: new GrokRateLimitReader({
           request: (cancellationSignal) => connection.agent.request(
             "_x.ai/billing", {}, { cancellationSignal },
@@ -1341,17 +1348,37 @@ export class GrokHost implements EngineAdapter {
     if (max === undefined) return;
     this.#context = { generation: this.#contextGeneration, used: tokens, max };
   }
+  // Cuts the log where a request arrived; true if its refusal line is written.
+  #cutAtRequest(params: Record<string, unknown>): boolean {
+    const call = params.toolCall as acp.ToolCallUpdate | undefined;
+    if (params.sessionId !== this.#sessionId || typeof call?.toolCallId !== "string") return false;
+    if (this.#ownership.permissionIsOwn(call.toolCallId)) {
+      this.#flushAssistantLog();
+      return false;
+    }
+    // A call another prompt announced never becomes own, so this is final. An
+    // unannounced one still can: #permission decides and writes its line.
+    if (this.#ownership.promptOfCall(call.toolCallId) === undefined) return false;
+    this.#flushAssistantLog();
+    this.#flushForeignText();
+    this.#logRefusal(call.title);
+    return true;
+  }
+  #logRefusal(title: string | null | undefined) {
+    this.#systemLog(`Refused a permission request from a turn Grok started on its own: ${title ?? "grok tool"}`);
+  }
   async #permission(
     request: acp.RequestPermissionRequest,
     signal: AbortSignal,
+    refusalLogged: boolean,
   ): Promise<acp.RequestPermissionResponse> {
     const toolCallId = request.toolCall.toolCallId;
     if (!this.#ownership.permissionIsOwn(toolCallId)) {
       // A request no own tool_call accounts for never reaches the operator,
       // and a refused call is never allowed later.
       this.#ownership.refuse(toolCallId);
-      if (request.sessionId === this.#sessionId)
-        this.#systemLog(`Refused a permission request from a turn Grok started on its own: ${request.toolCall.title ?? "grok tool"}`);
+      if (!refusalLogged && request.sessionId === this.#sessionId)
+        this.#logRefusal(request.toolCall.title);
       return { outcome: { outcome: "cancelled" } };
     }
     if (!this.#active || request.sessionId !== this.#sessionId) {
@@ -1370,11 +1397,19 @@ export class GrokHost implements EngineAdapter {
       typeof raw === "object" && raw !== null && !Array.isArray(raw)
         ? (raw as Record<string, unknown>)
         : {};
-    const decision = await this.#options.decidePermission(
-      request.toolCall.title ?? "grok tool",
-      { ...input, tool_call_id: request.toolCall.toolCallId },
-      alive,
-    );
+    // The broker reports the wait inside decide(): mark that call, not the await.
+    let answer: ReturnType<GrokHostOptions["decidePermission"]>;
+    this.#openingAcpWait = true;
+    try {
+      answer = this.#options.decidePermission(
+        request.toolCall.title ?? "grok tool",
+        { ...input, tool_call_id: request.toolCall.toolCallId },
+        alive,
+      );
+    } finally {
+      this.#openingAcpWait = false;
+    }
+    const decision = await answer;
     const kind = decision.allow ? "allow_once" : "reject_once";
     const option = request.options.find((o) => o.kind === kind);
     if (option && !decision.allow && decision.cause === "operator" &&
@@ -1735,7 +1770,8 @@ export class GrokHost implements EngineAdapter {
     throw new Error("grok permission mode is unsupported");
   }
   setPendingPermission(pending: PendingPermissionExt | null) {
-    if (pending) this.#flushAssistantLog();
+    // Cut when a wait opens; an ACP request already cut at #cutAtRequest.
+    if (pending && !this.#pendingPermission && !this.#openingAcpWait) this.#flushAssistantLog();
     this.#pendingPermission = pending;
     if (pending) {
       clearTimeout(this.#timer);

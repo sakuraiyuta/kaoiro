@@ -1299,3 +1299,91 @@ describe("GrokHost prepareInput", () => {
     expect(h.starts).toEqual(["operator"]);
   });
 });
+
+describe("log order around permission requests (issue 899)", () => {
+  const summary = ({ payload }: Envelope) => {
+    if (payload.kind === "tool_use") return "tool";
+    const text = String(payload.text);
+    if (payload.kind === "system") return text.startsWith("Refused") ? "refused" : "system";
+    return [...new Set(text.match(/[a-z](?=\d)/g))].map((n) => n + (text.split(n).length - 1)).join("+");
+  };
+  async function wired(decide?: GrokHostOptions["decidePermission"]) {
+    const envelopes: Envelope[] = [];
+    let host!: GrokHost;
+    const broker = new PermissionBroker({ config, send: (e) => envelopes.push(e),
+      onPendingChange: (pending) => host.setPendingPermission(pending) });
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-grok-order-"));
+    scratch.push(dir);
+    const ready = join(dir, "ready");
+    ({ host } = await started({ send: (e) => envelopes.push(e),
+      env: { ...process.env, KAOIRO_TEST_GROK_BROKER_READY_FILE: ready },
+      decidePermission: decide ?? ((...args) => broker.decide(...args)) }));
+    const answer = async (count: number) => {
+      const requests = () => envelopes.filter((e) => e.type === "permission_request");
+      await vi.waitFor(() => expect(requests()).toHaveLength(count));
+      for (const { payload } of requests())
+        broker.resolve({ request_id: String(payload.request_id), allow: true });
+    };
+    const lines = () => envelopes.filter((e) => e.type === "log" &&
+      ["assistant", "system", "tool_use"].includes(String(e.payload.kind))).map(summary);
+    // A wait raised over MCP reaches the host through this callback alone.
+    const cutsAtNextWait = async (scene: string) => {
+      const received = vi.spyOn(events, "updateEvents");
+      const turn = host.send(scene);
+      await vi.waitFor(() => expect(received.mock.calls.some(([{ update }]) =>
+        update.sessionUpdate === "agent_message_chunk" &&
+        update.content.type === "text" && update.content.text === "c19,")).toBe(true));
+      expect(lines()).not.toContain("c20");
+      host.setPendingPermission({ request_id: "mcp", tool_name: "reset", ts: "2026-10-14T00:00:00Z" });
+      expect(lines()).toContain("c20");
+      host.setPendingPermission(null);
+      writeFileSync(ready, "ready");
+      await turn;
+    };
+    return { host, answer, lines, cutsAtNextWait };
+  }
+
+  it.each([
+    ["call:t1 ask:t1 b", ["tool", "b20"]],
+    ["call:t1 a ask:t1 b", ["tool", "a20", "b20"]],
+    ["call:t1 | a | ask:t1 | b", ["tool", "a20", "b20"]],
+    ["a call:t1 ask:t1 b", ["a20", "tool", "b20"]],
+  ])("cuts where the request arrived: %s", async (scene, expected) => {
+    const { host, answer, lines } = await wired();
+    const turn = host.send(`wire:${scene}`);
+    await answer(1);
+    await turn;
+    expect(lines()).toEqual(expected);
+  });
+
+  it("does not cut again while a second request waits", async () => {
+    const { host, answer, lines } = await wired();
+    const turn = host.send("wire:call:t1 a ask:t1 call:t2 ask:t2 b await:t1 c");
+    await answer(2);
+    await turn;
+    expect(lines()).toEqual(["tool", "a20", "tool", "b20+c20"]);
+  });
+
+  it("writes a self-started turn's refusal where the request arrived", async () => {
+    const { host, lines } = await wired();
+    await host.send("wire:foreign call:f1 x ask:f1 y call:f2 ask:t9");
+    expect(lines()).toEqual(["system", "tool", "x20", "refused", "y20", "tool", "refused", "system"]);
+  });
+
+  it.each<[string, GrokHostOptions["decidePermission"]]>([
+    ["a throw", () => { throw new Error("decide failed"); }],
+    ["an allow", async () => ({ allow: true })], ["a denial", async () => ({ allow: false })],
+  ])("still cuts at the next wait outside ACP after %s", async (_name, decide) => {
+    const { cutsAtNextWait } = await wired(decide);
+    await cutsAtNextWait("wire:call:t1 ask:t1 await:t1 c hold");
+  });
+
+  it("still cuts at the next wait in the turn after an interrupt", async () => {
+    const { host, cutsAtNextWait } = await wired();
+    const turn = host.send("wire:call:t1 ask:t1 await:t1");
+    await vi.waitFor(() => expect(host.state).toBe("waiting_permission"));
+    await host.interrupt();
+    await turn;
+    await cutsAtNextWait("wire:c hold");
+  });
+});
