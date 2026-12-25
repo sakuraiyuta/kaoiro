@@ -10,7 +10,7 @@ type PushReceivers = Map<string, (payload: unknown) => void>;
 // `lastChannelParams` exposes the join params the channel was opened with,
 // so a test can assert what rides the handshake (persona_id / transition_id).
 // `handlers` maps an event to EVERY callback registered for it, not just the
-// last one. Phoenix 1.8.8's Channel.on appends and its trigger invokes all of
+// last one. Phoenix 1.8.19's Channel.on appends and its trigger invokes all of
 // them; a Map<string, callback> silently collapsed duplicates, which hid a
 // raw `channel.on` added on top of an already-bound event (ふじ #208 レビュー
 // MF-4 — the structural meta-test below could not see it).

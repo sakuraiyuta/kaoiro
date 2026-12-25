@@ -1,4 +1,6 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
+import { once } from "node:events";
+import { connect } from "node:net";
 import { expect, it } from "vitest";
 import { phoenixLoopback } from "./fixtures/phoenix_loopback.js";
 
@@ -45,3 +47,18 @@ it("decodes 125-128 byte WebSocket frames (including 127-byte extended length) a
     await server.close();
   }
 }, 10_000);
+
+it("closes while a client is still in its opening handshake", async () => {
+  const server = await phoenixLoopback();
+  const client = connect(Number(new URL(server.url).port), "127.0.0.1");
+  client.on("error", () => {});
+  try {
+    await once(client, "connect");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    client.end("GET /wrapper HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n" +
+      "Connection: Upgrade\r\nSec-WebSocket-Key: x\r\n\r\n");
+    const closed = server.close().then(() => "closed");
+    const late = new Promise((resolve) => setTimeout(resolve, 2_000, "still open"));
+    expect(await Promise.race([closed, late])).toBe("closed");
+  } finally { client.destroy(); }
+});

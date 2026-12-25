@@ -64,6 +64,12 @@ export async function phoenixLoopback(
       joined.socket.write(Buffer.from([0x88, 0x02, 0x03, 0xe8]));
     },
     drop() { joined?.socket.destroy(); },
-    async close() { for (const socket of sockets) socket.destroy();await new Promise<void>(resolve => server.close(() => resolve())); },
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      // A reconnect may still be shaking hands; its later upgrade would
+      // otherwise keep the server open for good.
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    },
   };
 }

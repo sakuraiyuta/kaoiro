@@ -63,7 +63,7 @@ describe("runner reconnect boundaries", () => {
       link.close();
       await outage;
       await delay(1_300);
-      expect(server.count("phx_join")).toBe(1);
+      expect(server.connections()).toBe(1);
     }));
 
   // The channel fails first, then the server ends the socket normally

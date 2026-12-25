@@ -55,6 +55,12 @@ export async function phoenixLoopback(
       frame(joined.socket, [joined.ref, null, joined.topic, event, payload]);
     },
     drop() { joined?.socket.destroy(); },
-    async close() { for (const socket of sockets) socket.destroy();await new Promise<void>(resolve => server.close(() => resolve())); },
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      // A reconnect may still be shaking hands; its later upgrade would
+      // otherwise keep the server open for good.
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    },
   };
 }

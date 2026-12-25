@@ -189,7 +189,7 @@ test("N2: a pnpm other than the pinned one stops at the toolchain stage", { skip
 });
 
 test("N3: a dependency range changed without the lockfile fails the frozen install", { skip }, async () => {
-  const seen = await runGate(commitMutation("wrapper/core/package.json", (text) => text.replace('"phoenix": "^1.8.7"', '"phoenix": "^1.8.8"')));
+  const seen = await runGate(commitMutation("wrapper/core/package.json", (text) => text.replace(/"phoenix": "[^"]+"/, '"phoenix": "^1.8.0"')));
   assert.equal(seen.gate.stage_failed, "install");
   assert.equal(seen.gate.failure.kind, "step_exit");
   assert.equal(seen.runs.length, 0);
