@@ -70,13 +70,22 @@ defmodule KaoiroServer.FooterAssetsTest do
   # tool description in the wrapper carries the same points in English.
   test "built-in default tells agents how to write the status line (set_status_line)" do
     footer = FooterAssets.built_in_system_footer()
-    assert footer =~ "When you start and when you finish work"
+    assert footer =~ "Keep your work state at the start"
+    assert footer =~ "when your work state changes"
     assert footer =~ "`set_status_line`"
     assert footer =~ "markdown"
-    assert footer =~ "put the key point at the start"
+    assert footer =~ "<token> | <target, as an issue link>"
+    assert footer =~ "<director name or none>"
+    assert footer =~ "next: <next action>"
+    assert footer =~ "`IDLE` no assignment and free to take work"
+    assert footer =~ "`WORKING` progressing on an assignment"
+    assert footer =~ "`WAITING: <what>` holding an assignment"
+    assert footer =~ "`BLOCKED: <reason>` unable to proceed until someone acts"
+    assert footer =~ "`DONE: <result>` result returned, assignment not closed yet"
+    assert footer =~ "`COORDINATING` directing delegated work"
     assert footer =~ "16,384 bytes of UTF-8"
     assert footer =~ "Do not write secrets, credentials or personal information"
-    assert footer =~ "clear it with an empty string"
+    refute footer =~ "clear it with an empty string"
   end
 
   # issue 1369: every agent is told to raise an action-needed marker when it

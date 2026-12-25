@@ -58,8 +58,9 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   (`wrapper/claude-code/src/cli.ts`), so a peer whose config lists tools gets
   none of the entries above automatically, the status line tools included.
   Without `mcp__kaoiro__set_status_line` in that list, every status update
-  asks the operator for approval, and the common footer asks for one at the
-  start and end of every piece of work. Add `mcp__kaoiro__set_status_line` and
+  asks the operator for approval. The common footer guides updates to the
+  [work-state status line](../inter-agent/status-line.md#writing-a-line).
+  Add `mcp__kaoiro__set_status_line` and
   `mcp__kaoiro__read_status_line` to such lists. Keep
   `mcp__kaoiro__list_agents`, `mcp__kaoiro__list_conversations`, and
   `mcp__kaoiro__whoami` there to use those tools without a prompt. For work

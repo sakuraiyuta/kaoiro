@@ -138,6 +138,9 @@ state label, and is hidden for disconnected/directory-only entries.
 
 ## Overview
 
+Card and detail also show a localized work-state badge from the agent's
+[status line](../inter-agent/status-line.md#writing-a-line), outside its body clamp.
+
 **Lab control-board tone meets character chrome.** The dashboard is an operator console for monitoring multiple CLI AI agents side by side. It uses a near-monochrome foundation where **only state (the agent's “face color”) carries saturation**. As the project name “kaoiro = face color” suggests, saturation signals state rather than decorating the UI.
 
 The base uses only deep indigo-black (`{colors.bg}`) and a body color slightly grayer than paper (`{colors.fg}`). All visual noise (borders, card boundaries, subtle text differences) stays within **three gray steps between bg and fg**. Only when an accent is needed—an agent starts thinking, requests permission, or stops with an error—does its state color appear simultaneously on the card outline, lamp, and text accent.

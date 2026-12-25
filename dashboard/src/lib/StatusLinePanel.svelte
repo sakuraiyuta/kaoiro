@@ -8,7 +8,9 @@
   // here, so links are real http(s) links.
   import { intlTag, msg } from "./i18n/index.svelte";
   import { formatRelative } from "./relativeTime";
-  import { headOmitted, headOmittedText, type StatusLineView } from "./statusLine";
+  import {
+    headOmitted, headOmittedText, parseWorkStatus, type StatusLineView,
+  } from "./statusLine";
   import UntrustedMarkdown from "./UntrustedMarkdown.svelte";
 
   let {
@@ -31,6 +33,9 @@
     bodyEl?: HTMLDivElement | null;
   } = $props();
 
+  const workStatus = $derived(
+    view.kind === "set" ? parseWorkStatus(view.head) : null,
+  );
   const more = $derived(
     view.kind === "set" && view.truncated
       ? msg().statusLine.moreAvailable({ kb: (view.bytes / 1024).toFixed(1) })
@@ -58,6 +63,9 @@
       {/if}
     </header>
     {#if view.kind === "set"}
+      {#if workStatus !== null}
+        <span class="work-status">{msg().statusLine.workState[workStatus]}</span>
+      {/if}
       {#if headOmitted(view)}
         <p class="omitted">{headOmittedText()}</p>
       {:else}
@@ -116,6 +124,15 @@
   .more {
     font-size: var(--fs-micro);
     opacity: 0.75;
+  }
+
+  .work-status {
+    display: inline-block;
+    margin-top: 0.3rem;
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: 0.3rem;
+    font-size: var(--fs-caption);
   }
 
   .body {

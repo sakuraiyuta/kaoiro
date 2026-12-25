@@ -2,6 +2,7 @@ import "./isolation.setup";
 import { describe, expect, it, vi } from "vitest";
 import {
   headOmitted,
+  parseWorkStatus,
   isNewer,
   parseStatusLine,
   parseStatusLineHistory,
@@ -10,6 +11,8 @@ import {
   parseStatusLineSnapshot,
   type StatusLineRow,
 } from "../src/lib/statusLine";
+import { en } from "../src/lib/i18n/en";
+import { ja } from "../src/lib/i18n/ja";
 import { StatusLines } from "../src/lib/statusLines.svelte";
 import { trimIncompleteMarkdown } from "../src/lib/truncatedMarkdown";
 
@@ -277,4 +280,38 @@ describe("StatusLines", () => {
 
     expect(lines.stampOf("a")).toBe("t2#2");
   });
+});
+
+// The token and labels are the public work-state vocabulary, not runtime state.
+it.each([
+  ["IDLE", "IDLE", "割り当てなし", "No assignment"],
+  ["WORKING", "WORKING", "作業中", "In progress"],
+  ["WAITING: other", "WAITING", "何かを待っている", "Waiting on something"],
+  ["WAITING: reply", "reply", "返事を待っている", "Awaiting reply"],
+  ["WAITING: review", "review", "レビューを待っている", "Awaiting review"],
+  ["WAITING: CI", "CI", "CI を待っている", "Awaiting CI"],
+  ["WAITING: operator", "operator",
+    "operator の対応を待っている", "Awaiting operator"],
+  ["WAITING: quota", "quota", "利用枠の回復を待っている", "Awaiting quota"],
+  ["BLOCKED: failure", "BLOCKED", "進められない", "Blocked"],
+  ["DONE: result", "DONE", "結果を返した", "Result returned"],
+  ["COORDINATING", "COORDINATING", "分担を取りまとめ中", "Coordinating"],
+] as const)("recognizes work state %s and its labels", (head, key, japanese, english) => {
+  expect(parseWorkStatus(head)).toBe(key);
+  expect(parseWorkStatus(`${head}\ndetails`)).toBe(key);
+  expect(parseWorkStatus(`${head} | target\ndetails`)).toBe(key);
+  expect(ja.statusLine.workState[key]).toBe(japanese);
+  expect(en.statusLine.workState[key]).toBe(english);
+});
+
+it.each(["", "WORKIN", "WORKINGS", "WORKING extra", "working", "**WORKING**",
+  " WORKING", "text WORKING", "text\nWORKING", "text WAITING: reply",
+  "WAITING:", "WAITING: ",
+  "BLOCKED:  ", "DONE: "])("keeps unknown work state %j as plain text", head => {
+  expect(parseWorkStatus(head)).toBeNull();
+});
+
+it("keeps a partial waiting qualifier generic", () => {
+  expect(parseWorkStatus("WAITING: re")).toBe("WAITING");
+  expect(parseWorkStatus("WAITING: oper")).toBe("WAITING");
 });

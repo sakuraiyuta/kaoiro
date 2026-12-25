@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StatusLinePanel from "../src/lib/StatusLinePanel.svelte";
 import { headOmittedText, type StatusLineView } from "../src/lib/statusLine";
 
+import { msg, setLocale } from "../src/lib/i18n/index.svelte";
+
 const HEAD_OMITTED = headOmittedText();
 
 const mounted: object[] = [];
 
 beforeEach(() => {
+  setLocale("ja");
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-03T12:30:00Z"));
 });
@@ -21,6 +24,7 @@ afterEach(async () => {
   for (const component of mounted.splice(0)) await unmount(component);
   document.body.innerHTML = "";
   vi.useRealTimers();
+  setLocale("ja");
 });
 
 function setLine(overrides: Partial<Extract<StatusLineView, { kind: "set" }>> = {}): StatusLineView {
@@ -177,4 +181,27 @@ describe("StatusLinePanel", () => {
       expect(target.querySelector(".body")?.textContent).toContain(HEAD_OMITTED);
     });
   });
+});
+
+it.each([
+  ["IDLE", "IDLE"], ["WORKING", "WORKING"],
+  ["WAITING: other", "WAITING"], ["WAITING: reply", "reply"],
+  ["WAITING: review", "review"], ["WAITING: CI", "CI"],
+  ["WAITING: operator", "operator"], ["WAITING: quota", "quota"],
+  ["BLOCKED: reason", "BLOCKED"], ["DONE: result", "DONE"],
+  ["COORDINATING", "COORDINATING"],
+] as const)("shows the localized work badge for %s", async (head, key) => {
+  const target = await render(setLine({ head }));
+  for (const locale of ["ja", "en"] as const) {
+    setLocale(locale); await tick();
+    expect(target.querySelector(".work-status")?.textContent)
+      .toBe(msg().statusLine.workState[key]);
+  }
+  expect(target.querySelector(".body")?.textContent?.trim()).toBe(head);
+  expect(target.querySelector(".body .work-status")).toBeNull();
+});
+
+it("keeps a legacy status line unchanged without a badge", async () => {
+  const target = await render(setLine());
+  expect(target.querySelector(".work-status")).toBeNull();
 });
