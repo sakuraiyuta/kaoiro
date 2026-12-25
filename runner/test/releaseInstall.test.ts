@@ -10,7 +10,7 @@ import "../../scripts/test/fixtures/test-isolation.mjs";
 // still lands inside the release it was started from (2026-08-16). That is
 // what makes "prepare while running" safe, and also why replacing the files
 // under a live release is refused below.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -697,14 +697,15 @@ exec /bin/rm "$@"`, { mode: 0o755 });
     expect(existsSync(join(root, ".lock.links"))).toBe(false);
   });
 
-  it("does not release another operation's locks after a signal", () => {
+  it.each([["INT", 130], ["TERM", 143]])(
+    "does not release another operation's locks after %s", (signal, exit) => {
     const revision = revisionOf("signal-cleanup");
     const archive = makeReleaseTarball(work, revision, { dirty: true });
     expect(install(archive).status).toBe(0);
     const target = join(root, "releases", `${revision}-dirty`);
     const marker = join(dir, "signal-sent");
     writeFileSync(join(dir, "rm"), `#!/bin/sh
-if [ "$2" = "${target}" ]; then echo sent > "${marker}"; kill -TERM "$PPID"; fi
+if [ "$2" = "${target}" ]; then echo sent > "${marker}"; kill -${signal} "$PPID"; fi
 exec /bin/rm "$@"
 `, { mode: 0o755 });
     writeFileSync(join(dir, "rmdir"), `#!/bin/sh
@@ -713,18 +714,37 @@ case "$2" in
   *".lock.update"|*".lock.links"|*".lock.install")
     name=$(basename "$2")
     if [ ! -e "${dir}/seen-$name" ]; then
-      touch "${dir}/seen-$name"
-      mkdir "$2"
-    fi ;;
+      touch "${dir}/seen-$name"; mkdir "$2"; fi ;;
 esac
 `, { mode: 0o755 });
-    const result = runScript(installScript,
-      [archive, "--install-dir", root, "--allow-dirty"],
-      { PATH: dir + ":" + process.env.PATH });
-    expect(result.status, result.stderr).toBe(143);
+    const result = spawnSync(installScript, [archive, "--install-dir", root,
+      "--allow-dirty"], { encoding: "utf8", env: { ...process.env,
+      PATH: dir + ":" + process.env.PATH } });
+    expect(result.status).toBe(exit); expect(result.signal).toBeNull();
     expect(readFileSync(marker, "utf8").trim()).toBe("sent");
     for (const name of [".lock.update", ".lock.links", ".lock.install"])
       expect(existsSync(join(root, name))).toBe(true);
+  });
+
+  it("finishes cleanup after a second different signal", () => {
+    const revision = revisionOf("two-signals"), archive =
+      makeReleaseTarball(work, revision, { dirty: true });
+    expect(install(archive).status).toBe(0);
+    const target = join(root, "releases", `${revision}-dirty`);
+    const first = join(dir, "first-signal"), second = join(dir, "second-signal");
+    writeFileSync(join(dir, "rm"), `#!/bin/sh
+if [ "$2" = "${target}" ]; then echo sent > "${first}"; kill -TERM "$PPID"
+elif [ -e "${first}" ] && [ ! -e "${second}" ]; then
+  echo sent > "${second}"; kill -INT "$PPID"; fi
+exec /bin/rm "$@"
+`, { mode: 0o755 });
+    const result = spawnSync(installScript, [archive, "--install-dir", root,
+      "--allow-dirty"], { encoding: "utf8", env: { ...process.env,
+      PATH: dir + ":" + process.env.PATH } });
+    expect(result.status).toBe(143); expect(result.signal).toBeNull();
+    expect(readFileSync(second, "utf8").trim()).toBe("sent");
+    for (const name of [".lock.update", ".lock.links", ".lock.install"])
+      expect(existsSync(join(root, name))).toBe(false);
   });
 
   it("--allow-dirty でも current / previous が指す release は置き換えない", () => {

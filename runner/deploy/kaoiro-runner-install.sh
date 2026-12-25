@@ -135,6 +135,8 @@ kaoiro_gc_staging "$root" ".staging.install"
 staging="$root/.staging.install.$$"
 
 cleanup() {
+  # Finish cleanup even if another termination signal arrives.
+  trap '' INT TERM
   rm -rf "$staging"
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
   [ "$update_owned" = no ] || kaoiro_lock_release "$update_lock"
