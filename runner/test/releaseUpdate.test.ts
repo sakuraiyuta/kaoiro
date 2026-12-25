@@ -42,6 +42,7 @@ import { createServer } from "node:http";
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1050,6 +1051,49 @@ await import("./cli.js");
     expect(readCalls()).toEqual([]);
     expect(existsSync(join(root, "releases", B))).toBe(false);
     expect(readlinkSync(join(root, "current"))).toBe(`releases/${A}`);
+  });
+
+  it("refuses replacement while an update holds its lock", () => {
+    const chosenDir = join(work, "chosen");
+    const rivalDir = join(work, "rival");
+    mkdirSync(chosenDir);
+    mkdirSync(rivalDir);
+    const marker = join(dir, "rival-ran");
+    const lockAfter = join(dir, "lock-after");
+    const resultFile = join(dir, "rival-status");
+    const chosen = makeReleaseTarball(chosenDir, B, { dirty: true });
+    const rival = makeReleaseTarball(rivalDir, B, {
+      dirty: true,
+      extraFiles: {
+        "deploy/kaoiro-runner-engines.sh":
+          `#!/bin/sh\nprintf 'rival' > ${JSON.stringify(marker)}\nexit 0\n`,
+      },
+    });
+    const installer = resolve(updateScript, "../kaoiro-runner-install.sh");
+    expect(runScript(installer, [chosen, "--install-dir", root]).status).toBe(0);
+    const deploy = join(dir, "instrumented-deploy");
+    cpSync(resolve(updateScript, ".."), deploy, { recursive: true });
+    const instrumented = join(deploy, "kaoiro-runner-update.sh");
+    const original = readFileSync(instrumented, "utf8");
+    const boundary = 'id=$("$deploy_dir/kaoiro-runner-install.sh" "$@")';
+    expect(original.split(boundary)).toHaveLength(2);
+    const probe = `${boundary}\n` +
+      `test -d ${JSON.stringify(join(root, ".lock.update"))} && ` +
+      `printf held > ${JSON.stringify(lockAfter)}\n` +
+      `"$deploy_dir/kaoiro-runner-install.sh" ${JSON.stringify(rival)} ` +
+      `--install-dir ${JSON.stringify(root)} --allow-dirty >/dev/null 2>&1 ` +
+      `&& status=0 || status=$?\nprintf '%s' "$status" > ` +
+      `${JSON.stringify(resultFile)}`;
+    writeFileSync(instrumented, original.replace(boundary, probe));
+    const result = runScript(instrumented,
+      ["--install-dir", root, "--service", SERVICE, "--tarball", chosen,
+        "--allow-dirty"],
+      { KAOIRO_SYSTEMCTL: systemctlStub({ execStart: goodExecStart() }) });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(lockAfter, "utf8")).toBe("held");
+    expect(readFileSync(resultFile, "utf8"),
+      `rival script ran: ${existsSync(marker)}`).toBe("75");
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("dirty な release の activation は、停止する前に拒否する", () => {

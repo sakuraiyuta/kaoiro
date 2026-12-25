@@ -566,6 +566,61 @@ describe("kaoiro-runner-install.sh (issue #219)", () => {
     expect(existsSync(marker)).toBe(true);
   });
 
+  it("leaves the release and foreign update lock intact on conflict", () => {
+    const revision = revisionOf("update-conflict");
+    const archive = makeReleaseTarball(work, revision, { dirty: true });
+    expect(install(archive).status).toBe(0);
+    const target = join(root, "releases", `${revision}-dirty`);
+    const before = treeDigest(target);
+    for (const name of ["current", "previous"]) {
+      symlinkSync(`releases/${revisionOf(name)}`, join(root, name));
+    }
+    mkdirSync(join(root, ".lock.update"));
+    const result = install(archive, "--allow-dirty");
+    expect(result.status, result.stderr).toBe(75);
+    expect(treeDigest(target)).toBe(before);
+    for (const name of ["current", "previous"]) {
+      expect(readlinkSync(join(root, name))).toBe(`releases/${revisionOf(name)}`);
+    }
+    expect(existsSync(join(root, ".lock.update"))).toBe(true);
+    expect(existsSync(join(root, ".lock.install"))).toBe(false);
+    expect(readdirSync(root).filter(x => x.startsWith(".staging.install")))
+      .toEqual([]);
+  });
+
+  it("requires an existing update lock for the internal option", () => {
+    const archive = makeReleaseTarball(work, revisionOf("internal"),
+      { dirty: true });
+    expect(install(archive, "--update-lock-held").status).toBe(64);
+    mkdirSync(join(root, ".lock.update"));
+    expect(install(archive, "--update-lock-held").status).toBe(0);
+    expect(install(archive, "--allow-dirty", "--update-lock-held").status)
+      .toBe(0);
+    expect(existsSync(join(root, ".lock.update"))).toBe(true);
+  });
+
+  it("holds the update lock through dirty replacement", () => {
+    const revision = revisionOf("update-exclusion");
+    const archive = makeReleaseTarball(work, revision, { dirty: true });
+    expect(install(archive).status).toBe(0);
+    const resultFile = join(dir, "update-status");
+    const update = fileURLToPath(
+      new URL("../deploy/kaoiro-runner-update.sh", import.meta.url),
+    );
+    writeFileSync(join(dir, "mv"), `#!/bin/sh
+"${update}" --tarball "${archive}" --install-dir "${root}" \
+  >/dev/null 2>&1 && status=0 || status=$?
+printf '%s' "$status" > "${resultFile}"
+exec /bin/mv "$@"
+`, { mode: 0o755 });
+    const result = runScript(installScript,
+      [archive, "--install-dir", root, "--allow-dirty"],
+      { PATH: dir + ":" + process.env.PATH });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(resultFile, "utf8")).toBe("75");
+    expect(existsSync(join(root, ".lock.update"))).toBe(false);
+  });
+
   it("dirty な id の再インストールは --allow-dirty を要求する", () => {
     const revision = revisionOf("dirty");
     const archive = makeReleaseTarball(work, revision, { dirty: true });

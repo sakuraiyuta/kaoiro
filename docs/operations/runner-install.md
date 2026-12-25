@@ -60,7 +60,9 @@ On development hosts, `kaoiro-runner-install.sh --allow-dirty` checks
 both protected links
 before replacing an existing dirty or unknown release. An unreadable or
 malformed link (expected `releases/<id>`) stops replacement with 70.
-A protected target is refused with 78.
+A protected target is refused with 78. A concurrent update prevents replacement
+with exit 75; a concurrent update started during replacement also exits 75.
+The internal `--update-lock-held` option is for the updater only.
 
 The individual scripts below support manual installation. Bootstrap is for
 initial installation only.

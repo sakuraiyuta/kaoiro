@@ -395,7 +395,7 @@ elif [ -n "$repo" ]; then
 fi
 
 printf '%s: installing %s\n' "$prog" "$tarball" >&2
-set -- "$tarball" --install-dir "$root"
+set -- "$tarball" --install-dir "$root" --update-lock-held
 [ "$allow_dirty" = no ] || set -- "$@" --allow-dirty
 [ -z "$release_version" ] || set -- "$@" --expect-version "$release_version"
 id=$("$deploy_dir/kaoiro-runner-install.sh" "$@")

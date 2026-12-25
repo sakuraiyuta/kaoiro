@@ -29,7 +29,8 @@
 # release breaks a spawn that has not happened yet.
 #
 # THAT CHECK IS A SNAPSHOT, AND ITS SCOPE IS WORTH STATING PLAINLY.
-# `.lock.install` excludes other installs and nothing else. The check below
+# `.lock.install` excludes other installs. Dirty replacement also holds
+# `.lock.update` to exclude updates. The check below
 # and the `rm -rf` that follows it are additionally guarded by `.lock.links`
 # (issue #243) — the SAME lock kaoiro-runner-switch.sh takes around its own
 # current/previous swap, and kaoiro-runner-update.sh around its own prune.
@@ -57,6 +58,7 @@ tarball=
 root=
 allow_dirty=no
 expected_version=
+update_lock_held=no
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -68,6 +70,10 @@ while [ $# -gt 0 ]; do
       ;;
     --allow-dirty)
       allow_dirty=yes
+      shift
+      ;;
+    --update-lock-held)
+      update_lock_held=yes
       shift
       ;;
     --expect-version)
@@ -96,6 +102,8 @@ done
 [ -n "$tarball" ] || kaoiro_die "usage: $prog <tarball> [--install-dir <dir>] [--allow-dirty]" 64
 [ -f "$tarball" ] || kaoiro_die "tarball not found: $tarball" 78
 [ -n "$root" ] || root=$(kaoiro_install_root)
+[ "$update_lock_held" = no ] || [ -d "$root/.lock.update" ] ||
+  kaoiro_die "internal update lock is not held" 64
 
 command -v tar >/dev/null 2>&1 || kaoiro_die "tar not found in PATH" 78
 
@@ -112,6 +120,8 @@ kaoiro_lock_acquire "$lock"
 # lock dir out from under it.
 links_lock="$root/.lock.links"
 links_held=no
+update_lock="$root/.lock.update"
+update_owned=no
 
 # Under the lock, and before this run makes its own. ONLY this script's own
 # prefix: an update in progress keeps its build dir under the same root and
@@ -127,6 +137,7 @@ staging="$root/.staging.install.$$"
 cleanup() {
   rm -rf "$staging"
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
+  [ "$update_owned" = no ] || kaoiro_lock_release "$update_lock"
   kaoiro_lock_release "$lock"
 }
 trap cleanup EXIT INT TERM
@@ -198,6 +209,11 @@ if [ -e "$target" ]; then
   [ "$allow_dirty" = yes ] ||
     kaoiro_die "release $id is already installed and its id does not identify its content — pass --allow-dirty to replace it (development only)" 78
 
+  if [ "$update_lock_held" = no ]; then
+    kaoiro_lock_acquire "$update_lock"
+    update_owned=yes
+  fi
+
   # Even then, refuse while the release is reachable as `current` or
   # `previous`: the runner resolves the codex wrapper lazily, so replacing
   # the files under a running release breaks a spawn that has not happened
@@ -240,6 +256,10 @@ EOF
 fi
 
 mv "$tree" "$target"
+if [ "$update_owned" = yes ]; then
+  kaoiro_lock_release "$update_lock"
+  update_owned=no
+fi
 
 # Stamp the install time. rename(2) does not touch the directory's own mtime,
 # and tar restores the mtime the BUILD host recorded, so without this the
