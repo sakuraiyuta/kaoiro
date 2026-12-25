@@ -186,8 +186,8 @@ connect its MCP servers when a turn starts. The wrapper therefore tracks
 the ToolHost's first authenticated `tools/list` instead of assuming it,
 and if no `tools/list` has arrived by the end of the first turn it
 publishes a system log line saying the agent is running without the
-kaoiro tools and explaining the trust opt-in. Other MCP failures can also
-cause this warning.
+kaoiro tools and whether kaoiro passed folder trust to Muse. Only if it did
+not, the line also says how to change that.
 
 ## Inter-agent messages
 

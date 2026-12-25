@@ -189,7 +189,7 @@ warning. Set it in the service's `runner.env`; after a change, restart the runne
 then the Muse agents. For `scripts/dev.sh` and `scripts/dogfood.sh`, export it:
 their `runner/runner.env` holds only the token.
 The service launcher reads `runner.env` each time it starts the runner.
-The standalone trial sets it only for a start whose setup record trusts the
+The standalone trial turns it on only for a start whose setup record trusts the
 exact shared folder ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
 
 Behaviour settings of the runner and its wrappers live in `runner.config.json`

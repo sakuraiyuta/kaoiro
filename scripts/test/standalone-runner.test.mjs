@@ -1079,7 +1079,7 @@ test("only a record for this exact folder turns on Muse's trust", linux,
     writeFileSync(choice, "claude-code-v2\nmuse-v2\nmuse-v2-trust=undefined\n");
     refused({ KAOIRO_TRIAL_HOST_FOLDER: undefined });
     // Without Muse, an earlier trust answer does nothing and an inherited
-    // flag is removed, also for a CLI session.
+    // flag is turned off, also for a CLI session.
     writeFileSync(choice,
       `claude-code-v2\nmuse-v2\nmuse-v2-trust=${folder}\n${plan}\n`);
     step("select", "claude-code");
