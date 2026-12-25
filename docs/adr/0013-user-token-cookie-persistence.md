@@ -151,5 +151,17 @@ the age of a cookie, so a copied one had no end at all.
 - An older server ignores the time and keeps it in the session, so a rollback
   signs nobody out, and it removes the limit until the next update.
 
+### Connected WebSockets (issue #942, 2026-12-25)
+
+The thirty days first applied to requests only. By operator decision
+([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)) they now also end
+the connections of the login, for the browser and for a device access token.
+
+- The ticket carries the end of the login, and each connection watches its own.
+  The disconnect broadcast was not used: it addresses every connection of the
+  person, including those of a newer login.
+- The session path of `connect/3` (decision 5) is removed. Phoenix's CSRF check
+  dropped the session, so such a connection was always refused.
+
 The current rules are in
 [Cookie / ticket sessions](../reference/security/authentication-authorization.md#cookie--ticket-sessions-adr-0013).

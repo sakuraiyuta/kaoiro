@@ -2,7 +2,7 @@
 title: Device authorization grant
 description: The HTTP contract a native client (kaoiro-client.nvim) follows to log in through the browser and use a device access token.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-25
 related_adrs: [70, 13, 42]
 ---
 
@@ -174,6 +174,10 @@ time over. `expires_in` is always the remaining lifetime,
 29 gets about one day. Refresh once half of `expires_in` has passed; when
 `expires_in` drops below twelve hours, tell the user a browser approval will
 be needed soon, then run the flow again once refresh answers 401.
+
+The server closes a WebSocket opened with the token thirty days after the first
+issue, whatever refreshes happened since. It does not close it at the three days.
+After the close, ticket and refresh answer 401 and a new approval is needed.
 
 Responses of the native endpoints, `GET /device`, the approval API, ticket and
 refresh carry `Cache-Control: no-store` and `Pragma: no-cache`, except the

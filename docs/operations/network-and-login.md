@@ -200,8 +200,8 @@ into the allowlist can be read from the log.
 ### When the dashboard asks for a login again
 
 Each browser logs in again thirty days after its last login, also when the
-dashboard stays open, and once after the update to the first version with this
-limit ([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)). The login
+dashboard stays open and in use, and once after the update to the first version
+with this limit ([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)). The login
 form then says that the login has ended. Send or copy a half-written instruction
 before you update the server: the text box is empty after the login. Agents keep
 running. Rolling back to an older version asks nobody to log in and removes the
