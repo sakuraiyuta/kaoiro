@@ -268,12 +268,23 @@ neither shared-token validation nor the role of an existing session.
 - An open dashboard returns to the login form, with one line that says the login
   has ended, when it handles a 401: when the server ends its connection at the
   thirty days, at its next periodic refresh (every twelve hours), at a reconnect,
-  or when it reloads the persona list. An unsent instruction in the text box is
-  lost, and so is the notice that the result of a sent one is unknown
-  ([issue #1927](https://github.com/sakuraiyuta/kaoiro/issues/1927)). A
+  or when it reloads the persona list. The next item covers unsent text. A
   permission request that the server still holds is shown again after the login;
   its absence does not prove that an answer arrived. Files of an unfinished
   upload have to be selected again.
+- **The unsent text comes back for the same OAuth user only**
+  ([issue #1927](https://github.com/sakuraiyuta/kaoiro/issues/1927)). At that
+  401 the page writes the text, its agent, whether files were attached and which
+  agents left an instruction unanswered to the tab's `sessionStorage`. The next
+  ticket removes the entry before anything is shown, and the page uses it only
+  if the ticket names the same `user`. `GET /session/ticket` adds that value for
+  an OAuth cookie login: an HMAC-SHA256 of provider and uid, keyed with
+  `secret_key_base`. A page keeps the user of its first ticket, and stores
+  nothing once a later ticket names another one. A logout removes the entry, in
+  the other tabs too. Until then, somebody with access to the tab can read the
+  text with the developer tools; the login form does not show it.
+- After a login with a shared token, which includes the trial, the text and the
+  notice are lost: different people can hold the same token, so it names no user.
 - **The thirty days also end the login's WebSockets**
   ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)). The ticket
   carries the end of the login, and a refresh does not move it. `ClientSocket`

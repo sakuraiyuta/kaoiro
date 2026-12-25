@@ -276,6 +276,8 @@ export const agentDetail = {
   sendingNote: "送信中… 応答待ち",
   sendingNoteAntigravity:
     "送信中… 応答待ち。数分かかることがあります。待っても、中断しても構いません。",
+  attachmentsLost:
+    "ログインし直したため、添付ファイルは残っていません。必要なら、送る前に選び直してください",
   sendUnconfirmed:
     "サーバから返事がなく、指示が届いたか確かめられませんでした。すでに届いている場合があります。送り直す前に、上のログで届いているかを確かめてください",
   sendNotConnected:
