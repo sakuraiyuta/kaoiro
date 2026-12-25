@@ -1,7 +1,7 @@
 ---
 title: Security boundaries
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-25
 ---
 
 # Security boundaries
