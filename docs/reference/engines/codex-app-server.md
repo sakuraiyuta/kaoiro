@@ -306,30 +306,33 @@ because the buffer is the source of the terminal fact.
 
 The shared `PermissionBroker` shows a pending record in the single
 `pending_permission` slot ([ADR-0022](../../adr/0022-pending-permission-authoritative-source.md))
-with `tool_name` `codex:command_execution` or `codex:file_change`. The input
-is `{command, cwd, kind, reason?, command_actions?, network?, approval_id?}`
-or `{item_id, reason?, grant_root?, changes? | changes_unavailable}`, plus
-`inactivity_limit_ms`. `changes` comes from the latest `fileChange` item
-snapshot keyed by `(threadId, turnId, itemId)` of the request itself: an item
+with `tool_name` `codex:command_execution` or `codex:file_change`, or
+`codex:subagent:command_execution` or `codex:subagent:file_change` for a
+direct child. The input is `{command, cwd, kind, reason?, command_actions?, network?, approval_id?}`
+or `{item_id, reason?, grant_root?, changes? | changes_unavailable}`. Parent
+requests may also include `inactivity_limit_ms`. `changes` comes from the latest
+`fileChange` item snapshot keyed by `(threadId, turnId, itemId)` of the request itself: an item
 id is not assumed unique across turns, so a late item of another turn, before
-or after the start response, never supplies or overwrites it. Only the named
-turn's items are stored, at most 256 per turn: items received in the
-reservation window are taken from the bounded window buffer when the start
-response names the turn, and later items at wire receipt. Items of other turns
-therefore never take that budget. Without a matching snapshot the input says
+or after the start response, never supplies or overwrites it. The named parent
+turn's items have a limit of 256; direct children share a separate limit of 256
+per parent turn. Parent items received in the reservation window are taken from the bounded window buffer when the start
+response names the turn, and later items at wire receipt. Other parent turns
+never take that budget. Without a matching snapshot the input says
 `changes_unavailable`.
 The 16 KB rule applies.
 
 The broker's settle runs the record's callback before the slot changes and
 reports the cause: an operator allow writes `accept`, a deny `decline`, a
-deadline `decline`; an abort or close writes nothing. `decline` carries no
-message. Command approvals on the pinned CLI (0.177.4) carry an
+deadline `decline`; a broker abort or close writes nothing. On parent interrupt
+or completion, the router writes `decline` for each pending child request.
+`decline` carries no message. Command approvals on the pinned CLI (0.177.4) carry an
 `availableDecisions` list
 that is not in the generated schema and omits `decline`; `decline` was
 measured to be honoured, and that capture is pinned in a test with the Codex
 pin. There is no deadline unless `permission_timeout_ms` is configured. The
 turn watchdog stays active, so an unanswered request ends with its turn at the
-configured general inactivity limit. The dialog states that limit.
+configured general inactivity limit. The parent request dialog states that
+limit when supplied.
 See [watchdog progress and protected work](codex-app-server-events.md#watchdog-progress-and-protected-work).
 
 Not offered: `acceptForSession`, policy amendments, `cancel`,
