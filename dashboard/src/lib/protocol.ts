@@ -2816,6 +2816,10 @@ export interface KaoiroHandlers {
    *  reports the TRANSPORT: a socket can open before the channel joins, and
    *  the buffer's window is the channel's, not the socket's. */
   onJoined?: () => void;
+  /** The lobby join in use has ended or is about to be replaced: socket or
+   *  channel down, a rebuild, or a new join reply (before onJoined). What
+   *  was answered on it no longer describes the present. */
+  onJoinEnded?: () => void;
   onDeliveryPolicyControl?: (available: boolean) => void;
   onDeliveryPolicyChanged?: (agentId: string, view: DeliveryPolicyView) => void;
   /** Full re-sync; replaces all known agents (last-write-wins). */
@@ -4671,6 +4675,7 @@ export function connectKaoiro(
     for (const reject of policyPending) reject(new DeliveryPolicyError("disconnected", undefined, undefined, true));
     policyPending.clear();
     handlers.onDeliveryPolicyControl?.(false);
+    handlers.onJoinEnded?.();
   }
   function policyRequest(event: string, payload: Record<string, unknown>): Promise<unknown> {
     if (!policyReady || channel.state !== "joined" || !socket.isConnected()) {

@@ -260,10 +260,34 @@ describe("offline tile of an agent whose process is still held (issue #1880)", (
     // The agent comes back while this dashboard is away.
     handlers().onStatus("disconnected");
     handlers().onStatus("connected");
+    handlers().onJoinEnded?.();
     handlers().onJoined?.();
     handlers().onHosts?.([], false);
     handlers().onSnapshot({ [LOST]: agent(LOST, "idle") });
     await settle();
+    await live(LOST, "disconnected");
+
+    expect(chip("べに", "terminate")).toBeNull();
+    expect(chip("べに", "restore")).not.toBeNull();
+  });
+
+  it("offers nothing between the socket opening and the next join", async () => {
+    await mountApp();
+    await refuse(LOST);
+    handlers().onJoinEnded?.();
+    handlers().onStatus("disconnected");
+    handlers().onStatus("connected");
+    await settle();
+
+    expect(chip("べに", "terminate")).toBeNull();
+    expect(chip("べに", "restore")).not.toBeNull();
+  });
+
+  it("ignores already_running that arrives after the agent is back", async () => {
+    await mountApp();
+    await live(LOST, "idle");
+    await refuse(LOST);
+    expect(notice()).toContain("起動に失敗");
     await live(LOST, "disconnected");
 
     expect(chip("べに", "terminate")).toBeNull();

@@ -1059,7 +1059,9 @@ stop that deploys the fix still meets the old builds.
   clears the state. Without an update, Restore in the dashboard; when that is
   refused with `already_running`, Terminate, wait about 10 seconds and Restore
   again ([held process](../reference/protocol/runner-control.md#recovering-an-offline-agent-whose-process-is-still-held)).
-  If that fails, SIGTERM the process: the runner relaunches its session.
+  If the process is still there after that, kill it on the host (SIGKILL) and
+  Restore: the runner does not relaunch a wrapper it was asked to stop. (One
+  that was never asked to stop is relaunched after a SIGTERM.)
 - **Recover a runner.** Restart its service unit.
 
 ### 4.6 Status line store recovery
