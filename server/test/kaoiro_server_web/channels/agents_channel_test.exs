@@ -6506,6 +6506,36 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       end
     end
 
+    # issue #1880: the dashboard ends the process a runner still holds for a
+    # disconnected agent, so the relay must not depend on the agent's state.
+    test "operator stop is relayed for a disconnected agent" do
+      host_id = "lab-pc-held-stop"
+      agent_id = host_id <> ".a"
+      register_host(host_id)
+
+      :ok =
+        AgentStates.put(
+          %{
+            "version" => "0",
+            "agent_id" => agent_id,
+            "ts" => "2026-12-25T00:00:00Z",
+            "type" => "state_change",
+            "state" => "idle"
+          },
+          owner: self()
+        )
+
+      assert {:ok, %{"state" => "disconnected"}} =
+               AgentStates.disconnect(agent_id, self(), "2026-12-25T00:00:01Z")
+
+      @endpoint.subscribe("runner:" <> host_id)
+      socket = join_as(:operator)
+
+      ref = push(socket, "stop", %{"host_id" => host_id, "agent_id" => agent_id})
+      assert_reply ref, :ok
+      assert_broadcast "stop", %{"agent_id" => ^agent_id}
+    end
+
     test "operator stop records the highest-precedence disconnect intent before relay" do
       host_id = "lab-pc-stop-origin"
       agent_id = host_id <> ".a"

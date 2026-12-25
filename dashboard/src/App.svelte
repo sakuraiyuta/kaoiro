@@ -104,6 +104,7 @@
     createTranscriptIdentityIndex,
     activeTaskCountForDetail,
     mergeLiveTranscriptEntry,
+    isProcessHeld,
   } from "./lib/protocol";
   import {
     isWaitTransition,
@@ -690,13 +691,17 @@
   // アクションへの直接応答なので)。
   const spawnNoticeText = $derived.by<string | null>(() => {
     if (pendingSpawnResult !== null) {
-      const label = formatAgentLabel(agents, pendingSpawnResult.agent_id);
-      return pendingSpawnResult.ok
-        ? msg().app.spawnStarted({ label })
-        : msg().app.spawnFailed({
-            label,
-            reason: pendingSpawnResult.reason ?? "error",
-          });
+      const { agent_id: id, ok, reason } = pendingSpawnResult;
+      const label = formatAgentLabel(agents, id);
+      if (ok) return msg().app.spawnStarted({ label });
+      // Only an agent already listed as offline: a launch the operator has
+      // just started is in neither list, and keeps the ordinary wording.
+      const offline = offlineEntries.find((tile) => tile.id === id);
+      return offline && isProcessHeld(offline.envelope.state, reason)
+        ? msg().app.restoreHeld({
+            label: formatAgentLabel(agents, id, directory),
+          })
+        : msg().app.spawnFailed({ label, reason: reason ?? "error" });
     }
     return spawnNotice;
   });
@@ -710,6 +715,26 @@
         ? msg().app.terminateFailed({ reason })
         : msg().app.restoreFailed({ reason }),
     );
+  }
+
+  // Ends the process a runner still holds for an offline agent (issue #1880).
+  // Once the stop is relayed, the refusal that offered it is stale, so Restore
+  // comes back. A relayed stop is not proof that the process has exited.
+  async function terminateHeld(agentId: string): Promise<void> {
+    if (connection === null) return;
+    // The operator is acting on the refusal; let what follows show.
+    pendingSpawnResult = null;
+    try {
+      await connection.stop(agentId);
+    } catch (error) {
+      notifyActionError("terminate", error);
+      return;
+    }
+    const { [agentId]: _drop, ...rest } = spawnErrors;
+    spawnErrors = rest;
+    showNotice(msg().app.heldTerminateRequested({
+      label: formatAgentLabel(agents, agentId, directory),
+    }));
   }
 
   // Login form (案A): shown when there is no live session — first load with
@@ -2626,6 +2651,8 @@
           }}
           onRename={isOperator && connection ? connection.renameAgent : undefined}
           onRestart={isOperator && status === "connected" ? restartAgent : undefined}
+          spawnError={spawnErrors[selectedEnvelope.agent_id] ?? null}
+          onTerminateHeld={isOperator && status === "connected" ? terminateHeld : undefined}
           restartPending={restartPending.has(selectedEnvelope.agent_id)}
           restartUnconfirmed={restartUnconfirmed.has(selectedEnvelope.agent_id)}
           onOpenSessionLifecycle={isOperator && connection ? (id) => (sessionLifecycleAgentId = id) : undefined}
@@ -2841,6 +2868,9 @@
                       : undefined}
                     onDelete={connection
                       ? () => connection!.deleteAgent(tile.id)
+                      : undefined}
+                    onStop={connection
+                      ? () => terminateHeld(tile.id)
                       : undefined}
                     onMove={canManageRooms && showRoomControls ? () => openRoomMove(tile.id) : undefined}
                     statusLine={statusLines.view(tile.id)}

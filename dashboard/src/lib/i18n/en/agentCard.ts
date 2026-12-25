@@ -11,6 +11,8 @@ export const agentCard = {
   offline: "Offline",
   restoreFailed: "Restore failed",
   restoreFailedTitle: ({ reason }) => `Restore failed: ${reason}`,
+  restoreHeldTitle:
+    "Restore failed: the old process is still there, or a launch is in progress",
   needsAttention: "Needs attention",
   openDetail: ({ name }) => `Open details of ${name}`,
   offlineName: ({ name }) => `${name} (offline)`,

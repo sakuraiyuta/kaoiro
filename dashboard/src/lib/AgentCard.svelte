@@ -19,6 +19,7 @@
     RUNNING_STATES,
     scopedWeeklyWindows,
     STOP_SAFE_STATES,
+    isProcessHeld,
   } from "./protocol";
   import type { Envelope, PersonaManifest } from "./protocol";
   import type { ActionMarker } from "@kaoiro/protocol";
@@ -449,9 +450,11 @@
 
   // Terminate button for any connected agent (#22): ends the wrapper process
   // (distinct from interrupt, which only stops the current turn). Hidden once
-  // disconnected — there is nothing left to terminate (delete handles those).
+  // disconnected, unless the runner still holds the old process (issue #1880):
+  // then it takes the Restore button's place.
+  const processHeld = $derived(isProcessHeld(envelope.state, spawnError));
   const canStop = $derived(
-    onStop !== undefined && envelope.state !== "disconnected",
+    onStop !== undefined && (envelope.state !== "disconnected" || processHeld),
   );
 
   let stopping = $state(false);
@@ -468,7 +471,9 @@
       // stale state in the warning.
       const liveLabel = expressionFor(envelope.state).label;
       const ok = window.confirm(
-        msg().agentCard.terminateConfirm({ name, state: liveLabel }),
+        processHeld
+          ? msg().app.terminateHeldConfirm({ name })
+          : msg().agentCard.terminateConfirm({ name, state: liveLabel }),
       );
       if (!ok) return;
     }
@@ -548,7 +553,7 @@
       <span class="offline-label" aria-label={msg().agentCard.offline}>offline</span>
     {/if}
     {#if spawnError}
-      <span class="error-icon" title={msg().agentCard.restoreFailedTitle({ reason: spawnError })} aria-label={msg().agentCard.restoreFailed}>⚠</span>
+      <span class="error-icon" title={processHeld ? msg().agentCard.restoreHeldTitle : msg().agentCard.restoreFailedTitle({ reason: spawnError })} aria-label={msg().agentCard.restoreFailed}>⚠</span>
     {/if}
     {#if attention}
       <span class="badge" data-state={expression.variant}>{msg().agentCard.needsAttention}</span>
