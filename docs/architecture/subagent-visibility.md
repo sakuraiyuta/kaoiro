@@ -17,7 +17,7 @@ limits of each engine.
 
 For Claude, the ring counts subagents and workflows, not background commands,
 watchers, backgrounded MCP calls, memory consolidation or housekeeping (same
-page). The commands are in the list below.
+page). All of these but housekeeping are in the list below.
 
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they
