@@ -285,6 +285,7 @@ neither shared-token validation nor the role of an existing session.
   text with the developer tools; the login form does not show it.
 - After a login with a shared token, which includes the trial, the text and the
   notice are lost: different people can hold the same token, so it names no user.
+  A device access token names none either.
 - **The thirty days also end the login's WebSockets**
   ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)). The ticket
   carries the end of the login, and a refresh does not move it. `ClientSocket`
