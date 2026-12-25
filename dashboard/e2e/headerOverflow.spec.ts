@@ -48,7 +48,6 @@ for (const locale of locales) {
         for (const width of widths) {
           await page.setViewportSize({ width, height: 800 });
           const result = await measure(page);
-          console.log("HEADER1908", JSON.stringify({ locale, role, view, width, ...result }));
           expect(result.sideways, `sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
           expect(result.offscreen, `controls outside at ${width}px`).toEqual([]);
         }
@@ -56,3 +55,21 @@ for (const locale of locales) {
     }
   }
 }
+
+// Many agents in the detail view, with a room folder opened and closed: the
+// strip grows and squeezes the controls unless the session keeps its width.
+test("header stays inside the viewport with many agents and a room folder at 1280px", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/e2e/harness/index.html?view=app&rooms=1&live=90&stripScenario=");
+  await page.locator(".live-dashboard .agents button.open").first().click();
+  await expect(page.locator(".agent-strip")).toBeVisible();
+  const group = page.locator('[data-strip-key="room:r-review"]');
+  const folder = group.locator(".room-toggle");
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await folder.click();
+  await expect(group.locator(".strip-reveal")).toBeHidden();
+  const result = await measure(page);
+  expect(result.sideways, "sideways scroll at 1280px").toBeLessThanOrEqual(0);
+  expect(result.offscreen, "controls outside at 1280px").toEqual([]);
+});

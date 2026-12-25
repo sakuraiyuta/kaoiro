@@ -3387,17 +3387,20 @@
 
   /* Connection badge + logout grouped at the header's right edge so
      space-between keeps the title left and this cluster right. */
+  /* flex-shrink 0: when the strip is too wide, the strip gives up the room,
+     not the controls (issue 1908). */
   .session {
     display: flex;
     align-items: center;
     gap: 0.8rem;
+    flex-shrink: 0;
   }
 
   /* issue 1908: below 1100 px the header wraps its items onto more rows
      instead of running past the viewport. The brand's flex basis is zero
      (its minimum width still counts), so it shares a row with the session
-     from about 375 px, and the session's gaps tighten there. 1100 px and
-     wider keep the desktop layout. Keep this after the base rules above. */
+     from about 375 px, and the session's gaps tighten there. Keep this after
+     the base rules above. */
   @media (max-width: 1099px) {
     header {
       flex-wrap: wrap;
