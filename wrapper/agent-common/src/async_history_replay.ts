@@ -53,7 +53,9 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
   }
 
   sendLiveLog(envelope: Envelope): void {
-    if (this.#closed) return;
+    // A caller that holds from the verdict routes every live envelope through
+    // here, and its host still publishes after replay has stopped.
+    if (this.#closed && !this.#options.holdFromVerdict) return;
     if (this.#holding && envelope.type === "log" && envelope.payload.kind === "user") {
       this.#users.push(envelope);
       if (this.#users.length > this.#options.limit) this.#users.shift();
