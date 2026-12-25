@@ -115,7 +115,7 @@ it("uses same-request tool/question text and legacy labels", () => {
       ext: { [`pending_${kind}`]: payload } };
     expect(p.observe(pending)).toBe(h);
     expect(h.current(pending)).toBe(true);
-    expect(h.current(e("thinking"))).toBe(false);
+    expect(h.current({ ...request, state: "thinking" })).toBe(false);
     expect(h.current({ ...request,
       payload: { ...payload, request_id: "different" } })).toBe(false);
     p.observe({ ...request, payload: { ...payload, request_id: "two" } });
