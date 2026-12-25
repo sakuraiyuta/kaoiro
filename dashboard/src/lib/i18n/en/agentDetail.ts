@@ -283,6 +283,8 @@ export const agentDetail = {
   sendingNote: "Sending… awaiting the reply",
   sendingNoteAntigravity:
     "Sending… awaiting the reply. It can take several minutes; you can wait or interrupt.",
+  attachmentsLost:
+    "The attached files were lost when you logged in again. Pick them again before sending if you need them",
   sendUnconfirmed:
     "No reply from the server, so delivery is unconfirmed. The instruction may already have reached the agent: check the log above before sending it again",
   sendNotConnected:

@@ -712,6 +712,11 @@ attachments upload: the attachment tray is shared by every agent's composer
   `/new`, `/clear`) or until the detail closes.
 - At most one line shows under the composer: an action error, if any, else
   that notice.
+- After a 401 and a new login by the same OAuth user, the agent's detail opens
+  with the text and that notice, also for an instruction whose reply was still
+  awaited. If files were attached, one more line, in place of the attachment
+  tray, says that they are gone, until the next submit or picked file
+  ([rules](../security/authentication-authorization.md)).
 
 ### Turn error row
 
