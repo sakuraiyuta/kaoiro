@@ -163,6 +163,8 @@ for an agent it can see (above). The same events from a viewer are rejected with
 the role with `ClientSocket.role_for/1` for every operation rather than using a
 snapshot (OAuth section, #148, below).
 
+An event name that no `handle_in` clause handles replies `unknown_event` (agents: `missing_agent_id` for a non-map payload) and runs nothing ([channels](../protocol/channels.md)). A viewer can therefore tell such a name from a handled one, and most operator-only names reply `forbidden`; operation names are in the public source, so this discloses no secret.
+
 ## Authenticated persona HTTP delivery
 
 `GET /api/personas` and `GET /personas/:sprite_set/:file` use

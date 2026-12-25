@@ -206,6 +206,12 @@ defmodule KaoiroServerWeb.RunnerChannel do
     end
   end
 
+  def handle_in(event, _payload, socket) do
+    Logger.warning("unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
+
+    {:reply, {:error, %{reason: "unknown_event"}}, socket}
+  end
+
   # ADR-0024 D3 allocates every agent_id under the host as
   # `<host_id>.<rand>`. Enforce that binding here so a runner cannot
   # release another host's reset lock (or cause its detach), or abort another

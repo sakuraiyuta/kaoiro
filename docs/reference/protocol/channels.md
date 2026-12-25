@@ -12,6 +12,8 @@ description: Wrapper/server/client/runner channel events by direction, and the c
 Channel event names and contents. Topics are `wrapper:<agent_id>` for wrappers and
 `agents:lobby` for clients.
 
+An inbound name or payload shape that no clause accepts replies `{reason: "unknown_event"}`, runs nothing, and keeps the channel joined (agents: `missing_agent_id` for a non-map payload, which logs nothing). Each push that reaches the last clause logs one warning, never with the payload and with no rate limit; that clause has no role check, so a viewer's push logs too ([issue #146](https://github.com/sakuraiyuta/kaoiro/issues/146)).
+
 **For the client → server, server → wrapper, and server → runner rows completed in stage 1,
 `version` is a common flat outer key and is not repeated in each payload column**
 ([ADR-0015](../../adr/0015-protocol-version-stamping.md)); this is the same treatment as not
