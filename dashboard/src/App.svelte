@@ -1324,7 +1324,8 @@
         },
         onEnvelope: (envelope) => {
           const handoff = notificationPreviews.observe(envelope,
-            isTimelineReplayEnvelope(activeTimelineReplays, envelope), isOperator);
+            isTimelineReplayEnvelope(activeTimelineReplays, envelope),
+            isOperator);
 
           // Subagent/workflow task lifecycle (ADR-0019/0047, issue #170):
           // neither a transcript reply line nor a parent state_change, so

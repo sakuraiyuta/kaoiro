@@ -69,10 +69,14 @@ it("wires gates, invalidation, role and generation", async () => {
       h.onHistory?.({}, {}, "epoch-two", false); },
   ]) {
     h.onHistoryReplayComplete?.("a", "replay");
-    const pending = handoff(); invalidate();
+    const pending = handoff();
+    const cleared = vi.spyOn(NotificationPreviews.prototype, "invalidate");
+    invalidate(); expect(cleared).toHaveBeenCalled(); cleared.mockRestore();
     expect(pending.current()).toBe(false);
   }
-  const old = handoff(); h.onJoined?.();
+  const old = handoff();
+  const joined = vi.spyOn(NotificationPreviews.prototype, "invalidate");
+  h.onJoined?.(); expect(joined).toHaveBeenCalled(); joined.mockRestore();
   expect([old.current(), old.preview()]).toEqual([false, undefined]);
   h.onSnapshot({}); await settle(); const viewer = handoff();
   expect(viewer.preview()).toBeUndefined();
@@ -92,7 +96,8 @@ it("wires gates, invalidation, role and generation", async () => {
   await settle();
   const input = document.querySelector<HTMLInputElement>(
     'input[type="password"]')!;
-  input.value = "test"; input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.value = "test";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
   await tick(); document.querySelector("form")!.dispatchEvent(
     new Event("submit", { bubbles: true, cancelable: true }));
   await settle();
@@ -102,6 +107,8 @@ it("wires gates, invalidation, role and generation", async () => {
   expect(JSON.stringify(storage.mock.calls)).not.toContain("private preview");
   expect(JSON.stringify(consoleText.map(spy => spy.mock.calls)))
     .not.toContain("private preview");
-  const ending = handoff(); await unmount(app); app = null!;
+  const ending = handoff();
+  const ended = vi.spyOn(NotificationPreviews.prototype, "invalidate");
+  await unmount(app); app = null!; expect(ended).toHaveBeenCalled();
   expect(ending.current()).toBe(false);
 });
