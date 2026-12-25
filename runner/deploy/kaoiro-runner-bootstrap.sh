@@ -64,7 +64,8 @@
 #
 # Exit 64 (EX_USAGE) bad arguments, 78 (EX_CONFIG) misconfiguration or an
 # unsupported OS, 70 (EX_SOFTWARE) includes render and compare failures
-# (after switch on a real run), 75 (EX_TEMPFAIL) a lock failure.
+# (after switch on a real run), 75 (EX_TEMPFAIL) a lock failure, 130 and 143
+# an INT or TERM.
 set -eu
 
 prog=kaoiro-runner-bootstrap
@@ -392,8 +393,12 @@ fi
 # atomic mkdir that acquires the lock.
 mkdir -p -- "$root"
 lock="$root/.lock.bootstrap"
+# No signal may end the run between taking the lock and the EXIT trap.
+trap '' INT TERM
 kaoiro_lock_acquire "$lock"
-trap 'kaoiro_lock_release "$lock"' EXIT INT TERM
+trap 'trap "" INT TERM; kaoiro_lock_release "$lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "$run_wizard" = yes ]; then
   if [ "$reconfigure" = yes ] && [ "$config_exists" = yes ]; then

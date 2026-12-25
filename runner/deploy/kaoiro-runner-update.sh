@@ -62,6 +62,8 @@
 # Exit 64 for invalid input, 78 for misconfiguration, 70 for a failed
 # check or recovery. Exit 75 covers lock failures and post-start prune
 # failures (possibly partial cleanup). Check live state before recovery.
+# INT and TERM end the run with 130 and 143 until the runner is stopped, and
+# are ignored from there on.
 set -eu
 
 prog=kaoiro-runner-update
@@ -286,6 +288,8 @@ fi
 KAOIRO_RUNNER_DIR=$config_dir
 export KAOIRO_RUNNER_DIR
 lock="$root/.lock.update"
+# No signal may end the run between taking the lock and the EXIT trap.
+trap '' INT TERM
 kaoiro_lock_acquire "$lock"
 
 # Shared with kaoiro-runner-switch.sh and kaoiro-runner-install.sh (issue
@@ -303,6 +307,7 @@ links_held=no
 
 build_dir=
 cleanup() {
+  trap '' INT TERM
   _cleanup_status=0
   [ -z "$build_dir" ] || rm -rf -- "$build_dir" || _cleanup_status=1
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
@@ -311,7 +316,9 @@ cleanup() {
   fi
   return "$_cleanup_status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 kaoiro_gc_staging "$root" ".staging.build"
 
 # The unit has to launch through `current` for a switch to mean anything. A
@@ -425,7 +432,12 @@ kaoiro_codex_state guard "$root" "$id" "$native_accept" ||
   kaoiro_die "Codex native check refused $id before stopping the runner; pass --codex-native-change to cross a native change; see docs/operations/runner-update-and-rollback.md#codex-native-changes" 78
 kaoiro_preflight_build_format "$root/releases/$id" "$allow_dirty" ||
   kaoiro_die "Target build format refused before stopping the runner" 78
-printf '%s: stopping %s\n' "$prog" "$service" >&2
+# From here to the end the run finishes or reports: ending it between the stop
+# and the start would leave the runner down. PIPE too, because Ctrl-C also ends
+# a `tee` that reads this output. Node children still end on a signal, which
+# the checks below handle as a failure.
+trap '' INT TERM PIPE
+printf '%s: stopping %s (INT and TERM are ignored from here)\n' "$prog" "$service" >&2 || :
 "$systemctl_bin" --user stop -- "$service"
 set -- "$id" --install-dir "$root"
 [ "$allow_dirty" = no ] || set -- "$@" --allow-dirty
@@ -438,7 +450,7 @@ if ! "$deploy_dir/kaoiro-runner-switch.sh" "$@" >/dev/null; then
   fi
   kaoiro_die "switch to $id failed; $recovery" 70
 fi
-printf '%s: starting %s\n' "$prog" "$service" >&2
+printf '%s: starting %s\n' "$prog" "$service" >&2 || :
 if ! "$systemctl_bin" --user start -- "$service" ||
     ! running=$(kaoiro_read_machine_identity "$root/current" \
       "${id%-dirty}" "$allow_dirty" 2>/dev/null) ||

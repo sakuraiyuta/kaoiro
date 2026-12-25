@@ -104,7 +104,7 @@ kaoiro_lock_acquire() {
 }
 
 kaoiro_lock_release() {
-  # A signal trap may already have removed the lock before EXIT.
+  # An operator may already have removed the lock as a stale one.
   rmdir -- "$1" 2>/dev/null ||
     [ ! -e "$1" ] ||
     printf '%s: could not release lock %s\n' "$prog" "$1" >&2

@@ -697,15 +697,17 @@ exec /bin/rm "$@"`, { mode: 0o755 });
     expect(existsSync(join(root, ".lock.links"))).toBe(false);
   });
 
-  it.each([["INT", 130], ["TERM", 143]])(
-    "does not release another operation's locks after %s", (signal, exit) => {
+  it.each([["INT", "rm"], ["TERM", "rm"], ["TERM", ".lock.links"],
+    ["TERM", ".lock.update"]])(
+    "does not release another operation's locks: %s at %s", (signal, at) => {
     const revision = revisionOf("signal-cleanup");
     const archive = makeReleaseTarball(work, revision, { dirty: true });
     expect(install(archive).status).toBe(0);
     const target = join(root, "releases", `${revision}-dirty`);
     const marker = join(dir, "signal-sent");
     writeFileSync(join(dir, "rm"), `#!/bin/sh
-if [ "$2" = "${target}" ]; then echo sent > "${marker}"; kill -${signal} "$PPID"; fi
+if [ "${at}" = rm ] && [ "$2" = "${target}" ]; then
+  echo sent > "${marker}"; kill -${signal} "$PPID"; fi
 exec /bin/rm "$@"
 `, { mode: 0o755 });
     writeFileSync(join(dir, "rmdir"), `#!/bin/sh
@@ -714,37 +716,43 @@ case "$2" in
   *".lock.update"|*".lock.links"|*".lock.install")
     name=$(basename "$2")
     if [ ! -e "${dir}/seen-$name" ]; then
-      touch "${dir}/seen-$name"; mkdir "$2"; fi ;;
+      touch "${dir}/seen-$name"; mkdir "$2"
+      if [ "$name" = "${at}" ]; then
+        echo sent > "${marker}"; kill -${signal} "$PPID"; fi
+    fi ;;
 esac
 `, { mode: 0o755 });
     const result = spawnSync(installScript, [archive, "--install-dir", root,
       "--allow-dirty"], { encoding: "utf8", env: { ...process.env,
       PATH: dir + ":" + process.env.PATH } });
-    expect(result.status).toBe(exit); expect(result.signal).toBeNull();
     expect(readFileSync(marker, "utf8").trim()).toBe("sent");
     for (const name of [".lock.update", ".lock.links", ".lock.install"])
       expect(existsSync(join(root, name))).toBe(true);
+    // The replacement ignores both signals and finishes.
+    expect(result.status).toBe(0); expect(result.signal).toBeNull();
+    expect(existsSync(join(target, "dist", "cli.js"))).toBe(true);
   });
 
   it("finishes cleanup after a second different signal", () => {
     const revision = revisionOf("two-signals"), archive =
-      makeReleaseTarball(work, revision, { dirty: true });
-    expect(install(archive).status).toBe(0);
-    const target = join(root, "releases", `${revision}-dirty`);
+      makeReleaseTarball(work, revision);
     const first = join(dir, "first-signal"), second = join(dir, "second-signal");
+    writeFileSync(join(dir, "mkdir"), `#!/bin/sh
+/bin/mkdir "$@" || exit
+case "$1" in *"/.staging.install"*)
+  echo sent > "${first}"; kill -TERM "$PPID" ;; esac
+`, { mode: 0o755 });
     writeFileSync(join(dir, "rm"), `#!/bin/sh
-if [ "$2" = "${target}" ]; then echo sent > "${first}"; kill -TERM "$PPID"
-elif [ -e "${first}" ] && [ ! -e "${second}" ]; then
+if [ -e "${first}" ] && [ ! -e "${second}" ]; then
   echo sent > "${second}"; kill -INT "$PPID"; fi
 exec /bin/rm "$@"
 `, { mode: 0o755 });
-    const result = spawnSync(installScript, [archive, "--install-dir", root,
-      "--allow-dirty"], { encoding: "utf8", env: { ...process.env,
+    const result = spawnSync(installScript, [archive, "--install-dir", root],
+      { encoding: "utf8", env: { ...process.env,
       PATH: dir + ":" + process.env.PATH } });
     expect(result.status).toBe(143); expect(result.signal).toBeNull();
     expect(readFileSync(second, "utf8").trim()).toBe("sent");
-    for (const name of [".lock.update", ".lock.links", ".lock.install"])
-      expect(existsSync(join(root, name))).toBe(false);
+    expect(readdirSync(root)).toEqual(["releases"]);
   });
 
   it("--allow-dirty でも current / previous が指す release は置き換えない", () => {
