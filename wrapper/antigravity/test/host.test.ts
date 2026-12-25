@@ -3,7 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InterAgentTool, classifyInterAgentError, type Envelope, type WhoamiSnapshot, type WrapperConfig } from "@kaoiro/agent-common";
+import {
+  InterAgentTool,
+  MAX_LOG_BYTES,
+  classifyInterAgentError,
+  type Envelope,
+  type WhoamiSnapshot,
+  type WrapperConfig,
+} from "@kaoiro/agent-common";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
 import { contextUsage } from "../src/acp_events.js";
 import { nonInteractiveToolEnv } from "../src/tool_child_env.js";
@@ -363,6 +370,46 @@ describe("AntigravityHost over ACP: the window (L5)", () => {
     expect(r.outOfTurn).toEqual([{ eventKind: "tool_call", callId: "c9" }]);
     await expect(agy.stop(false)).rejects.toThrow();
     expect(r.logs.length).toBe(logsBefore);
+  });
+
+  it("shows resource-link titles in tool results through the log cap", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    const complete = (id: string, fields: Record<string, unknown>) => {
+      agy.toolCall(id, "mcp_tool", {});
+      agy.update({
+        sessionUpdate: "tool_call_update", toolCallId: id, name: "mcp_tool",
+        status: "completed", ...fields,
+      });
+    };
+    complete("c1", {
+      rawOutput: { output: "fallback" }, content: [
+        { type: "content", content: { type: "text", text: "before" } },
+        { type: "content", content: {
+          type: "resource_link", name: "output",
+          title: "Output stored at a file", uri: "file:///fixture/output",
+        } },
+        { type: "content", content: { type: "text", text: "after" } },
+      ],
+    });
+    complete("c2", { rawOutput: { output: "raw output" } });
+    complete("c3", { content: [{ type: "content", content: {
+      type: "resource_link", name: "output",
+      title: `Output stored at ${"x".repeat(MAX_LOG_BYTES)}`,
+      uri: "file:///fixture/large-output",
+    } }] });
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    const results = r.logs
+      .filter(e => e.type === "log" &&
+        (e.payload as { kind?: string }).kind === "tool_result")
+      .map(e => e.payload as { output: string; truncated?: boolean });
+    expect(results).toHaveLength(3);
+    expect(results[0]?.output).toBe("before\nOutput stored at a file\nafter");
+    expect(results[1]?.output).toBe("raw output");
+    expect(results[2]).toMatchObject({ truncated: true });
+    expect(results[2]?.output).toHaveLength(MAX_LOG_BYTES);
   });
 
   it("before the prompt is written, an ask is cancelled without the broker and a Stop is answered stop (L5, review r13)", async () => {
