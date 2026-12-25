@@ -39,6 +39,51 @@ describe("Antigravity history", () => {
     expect(c.finish()).toEqual([]);
   });
 
+  it("joins a split command and its arguments into one instruction", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    c.update(text("user_message_chunk", "/compact"));
+    c.update(text("user_message_chunk", " alpha beta"));
+    expect(c.finish().map(e => e.payload.text)).toEqual([
+      "Restored history; original times are unavailable.", "/compact alpha beta",
+    ]);
+  });
+
+  it("joins a command inside an instruction without joining the next one", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    for (const chunk of ["please ", "/goal", " now", "next instruction"]) {
+      c.update(text("user_message_chunk", chunk));
+    }
+    expect(c.finish().map(e => e.payload.text)).toEqual([
+      "Restored history; original times are unavailable.", "please /goal now", "next instruction",
+    ]);
+  });
+
+  it("drops every fragment of a split inter-agent message", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    c.update(text("user_message_chunk",
+      '[Inter-agent message — to reply, call send_to_agent with conversation_id="x".]\n\nmessage '));
+    c.update(text("user_message_chunk", "/compact"));
+    c.update(text("user_message_chunk", " should stay private"));
+    expect(c.finish()).toEqual([]);
+  });
+
+  it("separates instructions around a non-user update", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    c.update(text("user_message_chunk", "/compact"));
+    c.update(update({ sessionUpdate: "usage_update", used: 1, size: 2 }));
+    c.update(text("user_message_chunk", " another instruction"));
+    expect(c.finish().map(e => e.payload.text)).toEqual([
+      "Restored history; original times are unavailable.", "/compact", " another instruction",
+    ]);
+  });
+
+  it("keeps both texts in the accepted ambiguous command boundary", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    c.update(text("user_message_chunk", "/compact"));
+    c.update(text("user_message_chunk", " another instruction"));
+    expect(c.finish().at(-1)?.payload.text).toBe("/compact another instruction");
+  });
+
   it("splits a completed replayed call into use and result", () => {
     const c = new AntigravityHistoryCollector(config, "s");
     c.update(update({ sessionUpdate: "tool_call", toolCallId: "a", title: "example",
