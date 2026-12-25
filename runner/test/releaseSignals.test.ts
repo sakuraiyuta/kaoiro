@@ -113,11 +113,16 @@ esac`);
       expect(locks()).toEqual([]);
     });
 
-  it.each([["update", "engines"], ["update", "stop"], ["switch", "current"]])(
-    "%s finishes after its reader ends in %s", async (kind, phase) => {
-      const hold = once(`*"${phase} "*`, `: > "${dir}/hold"
+  // The rmdir comes after the last output of the switch inside an update.
+  it.each([["update", "node", '*"engines "*'],
+    ["update", "systemctl", '*"stop "*'], ["update", "rmdir", "*/.lock.links"],
+    ["switch", "node", '*"current "*'],
+  ])("%s finishes after its reader ends in %s %s",
+    async (kind, name, pattern) => {
+      const hold = once(pattern, `: > "${dir}/hold"
         while [ ! -e "${dir}/reader-gone" ]; do sleep 0.02; done`);
-      if (phase === "stop") systemctl(hold); else stub("node", hold + node);
+      if (name === "systemctl") systemctl(hold);
+      else stub(name, hold + (name === "node" ? node : 'exec /bin/rmdir "$@"'));
       if (kind === "switch") writeReleaseTree(join(root, "releases", B), B);
       const status = await run(kind,
         ...(kind === "switch" ? [B] : ["--tarball", tarball()]));
