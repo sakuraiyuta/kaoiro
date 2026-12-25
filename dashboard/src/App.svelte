@@ -107,6 +107,7 @@
     computeActiveTaskCountByAgent,
     createTranscriptIdentityIndex,
     activeTaskCountForDetail,
+    runningTasksForDetail,
     mergeLiveTranscriptEntry,
     isProcessHeld,
   } from "./lib/protocol";
@@ -2703,6 +2704,7 @@
             selectedEnvelope,
             activeTaskCountByAgent,
           )}
+          runningTasks={runningTasksForDetail(selectedEnvelope, tasks)}
           deliveryStatus={deliveries[selectedEnvelope.agent_id] ?? null}
           wrapperBuildInfo={wrapperBuildInfos[selectedEnvelope.agent_id] ?? null}
           statusLine={statusLines.view(selectedEnvelope.agent_id)}

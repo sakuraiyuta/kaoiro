@@ -11,6 +11,7 @@
     detailEnvelope,
     detailLogs,
     detailManifest,
+    detailRunningTasks,
     stubConnection,
     type DetailScenario,
   } from "./fixtures";
@@ -127,6 +128,7 @@
         origin={scenario.expandFromOrigin ? { x: 120, y: 120 } : null}
         {scrollToEntryKey}
         activeTaskCount={scenario.taskRing ?? 0}
+        runningTasks={detailRunningTasks(scenario)}
         wrapperBuildInfo={scenario.wrapperBuildInfo
           ? {
               build_version: "2026.9.0",

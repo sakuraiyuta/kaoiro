@@ -22,6 +22,7 @@
   import PersonaFace from "./PersonaFace.svelte";
   import { personaForAgent } from "./personaName";
   import TaskRing from "./TaskRing.svelte";
+  import RunningTasks from "./RunningTasks.svelte";
   import AgentPinnedStatus from "./AgentPinnedStatus.svelte";
   import type { StatusLineView } from "./statusLine";
   import type { ActionMarker } from "@kaoiro/protocol";
@@ -81,6 +82,7 @@
     PermissionControlStatus,
     PermissionGate,
     RunnerSessions,
+    RunningTask,
     SessionResetMode,
     SetPermissionAck,
     SetPermissionPatch,
@@ -108,6 +110,7 @@
     origin = null,
     scrollToEntryKey = null,
     activeTaskCount = 0,
+    runningTasks = [],
     deliveryStatus = null,
     wrapperBuildInfo = null,
     statusLine = { kind: "none" },
@@ -172,6 +175,9 @@
      *  through — クロエ 2026-08-10); this component does not re-derive
      *  that guard itself. */
     activeTaskCount?: number;
+    /** What the agent runs now (issue #805), from `runningTasksForDetail`,
+     *  which applies the same disconnected guard. */
+    runningTasks?: RunningTask[];
     deliveryStatus?: InterAgentDeliveryStatus | null;
     wrapperBuildInfo?: WrapperBuildInfo | null;
     /** What the agent wrote about itself (issue 514), as App's `StatusLines`
@@ -3823,6 +3829,7 @@
            above stays pinned. (Inner content is intentionally left at its
            original indentation to keep this a 2-line structural wrap.) -->
       <div class="status-scroll">
+      <RunningTasks tasks={runningTasks} />
       {#if detailTabsShown}
         <div class="detail-tabs" role="tablist" aria-label={msg().agentDetail.detailTabsLabel}>
           {#each DETAIL_TABS as tab (tab)}

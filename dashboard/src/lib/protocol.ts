@@ -1749,6 +1749,23 @@ export function purgeTasksForAgent(tasks: TaskTable, agentId: string): TaskTable
   return next;
 }
 
+/** An active task with its narrowed payload. */
+export interface RunningTask {
+  envelope: Envelope;
+  task: TaskPayload;
+}
+
+/** What an operator is shown as running under one agent: every active task but
+ *  housekeeping (`skip_transcript`). The overhead ring and the list in
+ *  AgentDetail both start here; the ring alone then leaves out
+ *  NON_AGENT_TASK_TYPES (issue #805). */
+function shownTasks(agentTasks: Record<string, Envelope>): RunningTask[] {
+  return Object.values(agentTasks).flatMap((envelope) => {
+    const task = taskOf(envelope);
+    return task === null || task.skip_transcript === true ? [] : [{ envelope, task }];
+  });
+}
+
 /** Task types that are not a subagent or workflow. Every other value, unknown
  *  ones included, is counted (ADR-0047 F4). */
 const NON_AGENT_TASK_TYPES: ReadonlySet<string> = new Set([
@@ -1776,10 +1793,9 @@ export function computeActiveTaskCountByAgent(
 ): Record<string, number> {
   const counts: Record<string, number> = Object.create(null);
   for (const [agentId, agentTasks] of Object.entries(tasks)) {
-    counts[agentId] = Object.values(agentTasks).filter((envelope) => {
-      const task = taskOf(envelope);
-      return task !== null && !NON_AGENT_TASK_TYPES.has(task.task_type);
-    }).length;
+    counts[agentId] = shownTasks(agentTasks).filter(
+      ({ task }) => !NON_AGENT_TASK_TYPES.has(task.task_type),
+    ).length;
   }
   return counts;
 }
@@ -1810,6 +1826,14 @@ export function activeTaskCountForDetail(
 ): number {
   if (envelope.state === "disconnected") return 0;
   return activeTaskCountByAgent[envelope.agent_id] ?? 0;
+}
+
+/** The tasks AgentDetail lists for the selected envelope. None while the agent
+ *  is disconnected, for the reasons given at activeTaskCountForDetail. (An id
+ *  that names an inherited member reads an object without entries.) */
+export function runningTasksForDetail(envelope: Envelope, tasks: TaskTable): RunningTask[] {
+  if (envelope.state === "disconnected") return [];
+  return shownTasks(tasks[envelope.agent_id] ?? {});
 }
 
 /** Locate the user prompt (log kind="user") that produced the errored result
