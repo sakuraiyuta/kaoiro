@@ -184,7 +184,10 @@ export type CodexSendSource = "operator" | "synthetic" | "reset_notice";
 export interface CodexSendOptions {
   source?: CodexSendSource;
   intent?: "early" | "normal";
+  pendingRow?: PendingUserRow;
 }
+/** `waiting` says that the row's input has not started and still will. */
+export interface PendingUserRow { row: Envelope; waiting: boolean; }
 
 type QueuedTurn = {
   input: string | Array<{ type: "text"; text: string } | { type: "local_image"; path: string }>;
@@ -193,6 +196,7 @@ type QueuedTurn = {
   turnToken?: string;
   source?: CodexSendSource;
   arrival?: number;
+  pendingRow?: PendingUserRow | undefined;
   /** A precondition-rejected steer holds its receive-order slot until its
    * fallback decision is known. Dispatch must never consume the placeholder. */
   placeholder?: true;
@@ -205,6 +209,7 @@ interface ActiveSteer {
   text: string;
   arrival: number;
   placeholder?: QueuedTurn;
+  pendingRow?: PendingUserRow;
   ia?: CodexInterAgentSteerHooks;
   response?: SteerResponse;
   writeState?: () => RpcWriteState;
@@ -803,12 +808,14 @@ export class CodexHost implements EngineAdapter {
     interAgentTurnToken?: string,
     options: CodexSendOptions = {},
   ): Promise<void> {
+    const { pendingRow } = options;
+    try {
     if (this.#closed) return;
     const arrival = ++this.#arrivalSeq;
     const source = interAgentConversationIds === undefined ? options.source ?? "synthetic" : undefined;
     if (source === "operator" && options.intent === "early" && this.#options.operatorSteer !== undefined && this.#appRuntime !== null) {
       const reason = attachmentIds !== undefined && attachmentIds.length > 0
-        ? "attachments_not_steerable" : await this.#steerOperatorInput(text, arrival);
+        ? "attachments_not_steerable" : await this.#steerOperatorInput(text, arrival, pendingRow);
       if (reason === null || this.#closed) return;
       if (reason !== "idle") this.#systemLog(`Operator input queued for the next turn (${reason}).`);
     }
@@ -866,6 +873,7 @@ export class CodexHost implements EngineAdapter {
       input,
       ...(source === undefined ? {} : { source }),
       arrival,
+      pendingRow,
       ...(tempDir === undefined ? {} : { tempDir }),
       ...(interAgentConversationIds === undefined
         ? {}
@@ -875,6 +883,10 @@ export class CodexHost implements EngineAdapter {
         : { turnToken: interAgentTurnToken }),
     });
     this.#wake?.();
+    } finally {
+      // Refused, cancelled and steered inputs end here without a queue entry.
+      if (pendingRow && !this.#queue.some(turn => turn.pendingRow === pendingRow)) pendingRow.waiting = false;
+    }
   }
 
   /** Turn ownership capability consumed by InterAgentTool. It is intentionally
@@ -1326,6 +1338,7 @@ export class CodexHost implements EngineAdapter {
           this.#wake = null;
           continue;
         }
+        if (turn.pendingRow) turn.pendingRow.waiting = false;
         await this.#runAppServerTurn(turn.input, turn.tempDir, turn.conversationIds ?? [], turn.turnToken ?? randomUUID());
       }
     } finally {
@@ -1606,8 +1619,9 @@ export class CodexHost implements EngineAdapter {
   async #dropQueuedTempTurns(): Promise<void> {
     const dirs: string[] = [];
     for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
-      const dir = this.#queue[index]!.tempDir;
+      const { tempDir: dir, pendingRow } = this.#queue[index]!;
       if (dir === undefined) continue;
+      if (pendingRow) pendingRow.waiting = false;
       this.#queue.splice(index, 1);
       dirs.push(dir);
     }
@@ -1769,7 +1783,7 @@ export class CodexHost implements EngineAdapter {
 
   /** Returns null when the input was steered into the running turn, or the
    * reason it goes to the queue ("idle": no live turn, nothing to report). */
-  async #steerOperatorInput(text: string, arrival: number): Promise<string | null> {
+  async #steerOperatorInput(text: string, arrival: number, pendingRow?: PendingUserRow): Promise<string | null> {
     for (let waited = false; ; waited = true) {
       const runtime = this.#appRuntime, token = this.#appTurnToken;
       if (runtime === null || token === null || this.#closed) return "idle";
@@ -1783,6 +1797,8 @@ export class CodexHost implements EngineAdapter {
       }
       if (attempt.kind === "refused") return attempt.reason;
       if (attempt.kind === "declined") return attempt.reason;
+      const steer = this.#steers.get(id);
+      if (steer && pendingRow) { steer.pendingRow = pendingRow;pendingRow.waiting = false; }
       this.#steers.get(id)?.record.respond(await attempt.response);
       return null;
     }
@@ -1900,7 +1916,7 @@ export class CodexHost implements EngineAdapter {
     if (response.kind !== "P") return;
     // The placeholder is created here, in the precondition rejection's
     // synchronous section; settlement only resolves or removes it.
-    const placeholder: QueuedTurn = { input: steer.text, source: "operator", arrival: steer.arrival, placeholder: true };
+    const placeholder: QueuedTurn = { input: steer.text, source: "operator", arrival: steer.arrival, placeholder: true, pendingRow: steer.pendingRow };
     const index = this.#queue.findIndex(turn => (turn.arrival ?? 0) > steer.arrival);
     this.#queue.splice(index === -1 ? this.#queue.length : index, 0, placeholder);
     steer.placeholder = placeholder;
@@ -1923,7 +1939,7 @@ export class CodexHost implements EngineAdapter {
       if (outcome.kind !== "requeued" || this.#closed) {
         const index = this.#queue.indexOf(placeholder);
         if (index !== -1) this.#queue.splice(index, 1);
-      }
+      } else if (placeholder.pendingRow) placeholder.pendingRow.waiting = true;
     }
     switch (outcome.kind) {
       case "included":

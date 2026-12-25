@@ -607,3 +607,28 @@ it("G-a: an operator input arriving while an interrupt is in flight is queued as
   await vi.waitFor(() => expect(f.byMethod("turn/start")).toHaveLength(2));
   expect(f.texts("turn/start")).toEqual(["BASE", "AFTER INTERRUPT"]);
 });
+
+const pendingRow = () => ({ row: {} as Envelope, waiting: true });
+const sendRow = (f: ReturnType<typeof fixture>, text: string, row: ReturnType<typeof pendingRow>, intent: "early" | "normal", ids?: string[]) =>
+  f.host.send(text, ids, undefined, undefined, { source: "operator", intent, pendingRow: row });
+
+it("a row waits through an interrupt until its own turn starts; a refused input's row does not", async () => {
+  const f = fixture(), rows = [pendingRow(), pendingRow(), pendingRow()] as const;await running(f);
+  await sendRow(f, "SAME", rows[0], "normal");await sendRow(f, "SAME", rows[1], "normal");
+  await sendRow(f, "REFUSED", rows[2], "normal", ["unknown"]);
+  expect(rows.map(row => row.waiting)).toEqual([true, true, false]);
+  await f.host.interrupt();await vi.waitFor(() => expect(f.byMethod("turn/start")).toHaveLength(2));
+  expect(rows.map(row => row.waiting)).toEqual([false, true, false]);
+});
+
+it("a steered row stops waiting at the write, and waits again only when the input is requeued", async () => {
+  const f = fixture(), taken = pendingRow(), requeued = pendingRow(), atReplay: boolean[] = [];await running(f);
+  await sendRow(f, "TAKEN", taken, "early");
+  let refuse!: () => void;
+  f.onSteer = (request, reply, error) => { refuse = () => turnChanged(request, reply, error); };
+  const sending = sendRow(f, "REQUEUED", requeued, "early");
+  await vi.waitFor(() => expect(f.byMethod("turn/steer")).toHaveLength(2));expect(requeued.waiting).toBe(false);
+  refuse();await sending;f.host.scheduleHistoryReplay(async () => { atReplay.push(taken.waiting, requeued.waiting); });
+  f.terminal();await vi.waitFor(() => expect(f.texts("turn/start")).toEqual(["BASE", "REQUEUED"]));
+  expect(atReplay).toEqual([false, true]);expect(requeued.waiting).toBe(false);
+});

@@ -15,6 +15,7 @@ import { resolveDelivery } from "@kaoiro/agent-common";
 // Usage: kaoiro wrapper codex run <launch file>
 
 import { CodexHistoryReplay } from "./app_server_replay.js";
+import { MAX_HISTORY } from "./history.js";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type {
@@ -328,6 +329,8 @@ export async function runCodexCli(
   let interAgent: InterAgentTool | null = null;
   let replyBasisMode: "v1" | "legacy" | "pending" = "pending";
   let instructionChain: Promise<void> = Promise.resolve();
+  // Bounded by age only: a refused steer can set `waiting` again.
+  const pendingRows: { row: Envelope; waiting: boolean }[] = [];
   let priorityChain: Promise<void> = Promise.resolve();
   let watchdogFailStopped = false;
   // Keep the batch range through terminal drain. onTurnEnd settles the
@@ -672,6 +675,7 @@ export async function runCodexCli(
   // Constructed before the link: the join reply can arrive before `host`
   // exists, so the verdict has to be held until markReady() (ADR-0051 D2).
   const replayer = new CodexHistoryReplay({
+    pendingUsers: () => pendingRows.filter(({ waiting }) => waiting).map(({ row }) => row),
     schedule: job => host.scheduleHistoryReplay(job),
     captureFence: () => link?.captureHistoryReplayFence?.() ?? (() => false),
     seedState: () =>
@@ -929,15 +933,14 @@ export async function runCodexCli(
         ? `instruction(+${attachmentIds.length})`
         : "instruction";
       process.stdout.write(`  ${tag}: ${text}\n`);
-      onLog(
-        makeLog(config, host.state, new Date().toISOString(), {
-          kind: "user",
-          text,
-        }),
-      );
+      const row = makeLog(config, host.state, new Date().toISOString(), { kind: "user", text });
+      const pendingRow = { row, waiting: true };
+      pendingRows.push(pendingRow);
+      if (pendingRows.length > MAX_HISTORY) pendingRows.shift();
+      onLog(row);
       instructionChain = instructionChain.then(() =>
         host.send(text, attachmentIds, undefined, undefined, {
-          source: "operator", intent: deliveryIntent === "early" ? "early" : "normal",
+          source: "operator", intent: deliveryIntent === "early" ? "early" : "normal", pendingRow,
         }).catch((err: unknown) => {
           writeRedactedStderr(`send failed: ${String(err)}\n`);
         }),

@@ -16,6 +16,8 @@ export interface AsyncHistoryReplayOptions<S extends AsyncHistorySnapshot> exten
   onError: (error: unknown, warn: (reason: string) => void) => void;
   holdFromVerdict?: boolean;
   completeWithoutReset?: boolean;
+  /** Rows shown live whose input has not started. Each reset repeats them. */
+  pendingUsers?: () => Envelope[];
 }
 type Request = { verdict: HydrationVerdict | null; current: () => boolean };
 
@@ -117,7 +119,15 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
           return;
         }
         // full and tail both finish the bounded display window, not an archive.
-        const replay = new HistoryReplayer({ ...this.#options, readTranscript: () => snapshot.logs });
+        const pending = this.#options.pendingUsers?.() ?? [];
+        this.#users = this.#users.filter(user => !pending.includes(user));
+        // The server orders history by time, so an added row must not look older.
+        let after = Math.max(0, ...snapshot.logs.map(e => Date.parse(e.ts) || 0));
+        const rows = [...snapshot.logs, ...pending.map(e => ({ ...e,
+          ts: new Date(after = Math.max(after + 1, Date.parse(e.ts) || 0)).toISOString() }))];
+        const replay = new HistoryReplayer({ ...this.#options, readTranscript: () => rows,
+          // Without a session the replayer would skip the pending rows too.
+          ...(pending.length > 0 ? { sessionId: () => "" } : {}) });
         replay.onVerdict(verdict);replay.markReady();
         if (this.#options.holdFromVerdict) {
           lastHistoryTime = Math.max(Date.now(), ...snapshot.logs.map(e => Date.parse(e.ts) || 0));
