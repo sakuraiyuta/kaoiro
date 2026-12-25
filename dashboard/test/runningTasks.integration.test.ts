@@ -81,7 +81,7 @@ it("lists every kind with its own facts, oldest first, above the tabs", async ()
   await send("b", "local_bash", 720, { description: "wait for CI", last_tool_name: "Bash" });
   await send("a", "local_agent", 180, { description: "review", subagent_type: "general-purpose", last_tool_name: "Bash" });
   await send("c", "local_agent", 30, { description: 5, subagent_type: null });
-  await send("o", "constructor", 120, { subagent_type: "x" });
+  await send("o", "constructor", 120, { subagent_type: "x", description: " \n" });
 
   expect(rows()).toEqual([
     "command | wait for CI | 12 分前",
@@ -147,7 +147,7 @@ it("shows housekeeping neither here nor on the ring, and a command only here", a
   expect([list(), document.querySelector(".task-ring")]).toEqual([null, null]);
   await send("b", "local_bash", 60);
   expect([rows().length, document.querySelector(".task-ring")]).toEqual([1, null]);
-  await send("a", "local_agent", 60);
+  await send("a", "local_agent", 60, { skip_transcript: "false" }); // not the flag
   expect([rows().length, document.querySelectorAll(".task-ring").length]).toEqual([2, 1]);
 });
 
