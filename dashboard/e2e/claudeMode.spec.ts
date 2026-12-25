@@ -140,7 +140,8 @@ test("Codex sandbox menu remains absolutely positioned", async ({ page }) => {
 // issue 1853: the model popover keeps one width for the full list and zero matches.
 const longList = Array.from({ length: 57 }, (_, i) => ({
   value: i === 0 ? "default" : `grok-m${i}`,
-  display_name: i === 0 ? "Auto" : `Model ${i}`,
+  // One name wider than the 16rem popover, so a content-sized width would grow.
+  display_name: i === 0 ? "Auto" : i === 5 ? "A very long model display name that exceeds sixteen rems" : `Model ${i}`,
 }));
 
 for (const locale of ["ja-JP", "en-US"]) {
