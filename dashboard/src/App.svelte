@@ -815,9 +815,8 @@
 
   // Asked once by each new detail view, so an open one never receives it.
   function takeKept(agentId: string): KeptComposer | null {
-    if (kept?.agentId !== agentId) return null;
-    const mine = kept;
-    kept = null;
+    const mine = kept?.agentId === agentId ? kept : null;
+    if (mine) kept = null;
     return mine;
   }
   // Timestamp when the tab last went hidden (issue #119). shouldForceReconnectOnVisible
@@ -1299,7 +1298,7 @@
         onSnapshot: (next) => {
           policyStore.snapshot(next);
           agents = next;
-          if (firstSnapshot && kept && next[kept.agentId]) selected ??= kept.agentId;
+          if (firstSnapshot && kept && next[kept.agentId]) selected = kept.agentId;
           firstSnapshot = false;
           awaitingSnapshot = false;
           refreshPersonasForAgents();
