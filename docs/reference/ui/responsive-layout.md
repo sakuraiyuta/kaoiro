@@ -91,8 +91,11 @@ insets (for example, three columns at 844px and one at 390px with inset 0).
 Below 1100 px the app header uses `flex-wrap`, so its items move to more rows
 instead of overflowing the viewport. Every header control stays inside the
 viewport at 320 px and wider, for both roles, in both locales, in the lobby and
-in the agent detail (issue 1908). The rule is scoped to `max-width: 1099px`;
-the header layout at 1100 px and wider does not change.
+in the agent detail (issue 1908). The wrap rule is scoped to `max-width: 1099px`.
+The control cluster keeps its width at every width, so a too-wide agent strip
+shrinks instead of the controls overflowing. See the header rules in
+`responsive-reachability.md`, app chrome, for the exact effect at 1100 px and
+wider.
 
 ### `short` override
 
