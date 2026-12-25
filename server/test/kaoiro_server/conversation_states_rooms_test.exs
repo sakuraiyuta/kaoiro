@@ -130,6 +130,7 @@ defmodule KaoiroServer.ConversationStatesRoomsTest do
     assert status(ctx.cs, "ab") == :open
 
     :ok = :sys.resume(ctx.rooms)
+    _ = :sys.get_state(ctx.rooms, 10_000)
     assert record(ctx.cs, "ab", "b", "a", 2, false) == :ok
   end
 
@@ -147,7 +148,10 @@ defmodule KaoiroServer.ConversationStatesRoomsTest do
     # Answered while Rooms is still suspended: the tracker is not stuck.
     assert status(ctx.cs, "ab") == :open
 
+    # The timed-out save is applied after the resume and may take a while on a
+    # slow disk; wait for it to be handled before the read's short limit applies.
     :ok = :sys.resume(ctx.rooms)
+    _ = :sys.get_state(ctx.rooms, 10_000)
     assert {:ok, %{members: %{"a" => blue}}} = Rooms.snapshot(ctx.rooms)
     assert blue == ctx.blue
     assert status(ctx.cs, "ab") == :open
