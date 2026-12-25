@@ -66,6 +66,7 @@ it("gives the text back to the same user, once", async () => {
   await end401(); expect(document.body.innerHTML).not.toContain("draft");
   await load("u1"); expect([seen(), kept()]).toEqual([["b", "draft"], null]);
   await load("u1"); expect(seen()).toBeNull();
+  await open("b"); await end401(); expect(kept()).toBeNull();
 });
 
 it.each([["another user", "u2"], ["a shared token", undefined]])("gives %s nothing, and removes it", async (_name, as) => {
@@ -110,9 +111,11 @@ it.each([["waiting for its reply", never], ["timed out", async () => { throw new
 });
 
 it("says that files are gone, and nothing about delivery while they were uploading", async () => {
-  link.upload = never; await pick(); await send(); await end401();
-  await load("u1"); expect(seen()).toEqual(["b", "draft", text.attachmentsLost]);
+  link.upload = never; await pick(); await send();
+  for (let i = 0; i < 2; i++) { await end401(); await load("u1"); expect(seen()).toEqual(["b", "draft", text.attachmentsLost]); }
   await pick(); expect(seen()).toEqual(["b", "draft"]);
+  await end401(); await load("u1"); await send(); expect(seen()).toEqual(["b", ""]);
+  await end401(); expect(kept()).toBeNull();
 });
 
 it("shows the login form when storage refuses, and the grid when it holds something else", async () => {

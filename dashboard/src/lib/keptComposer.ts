@@ -27,7 +27,7 @@ export function takeComposer(user: string | null | undefined): KeptComposer | nu
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
-    if (raw === null || !user) return null;
+    if (raw === null) return null;
     const { user: owner, ...kept } = JSON.parse(raw) as KeptComposer & { user: string };
     return owner === user && typeof kept.text === "string" ? kept : null;
   } catch {
