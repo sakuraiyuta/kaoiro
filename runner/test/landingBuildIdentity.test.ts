@@ -82,9 +82,10 @@ describe("exact landing identity", () => {
     // changed); the regular transport reads complete objects only.
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
     git(["remote", "add", "origin", remote]);
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 })).toThrow(/completed exact landing/);
+    // Waits out its whole budget before throwing, so keep it under the Vitest test timeout (5 s).
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 3000 })).toThrow(/completed exact landing/);
     publish(); git(["push", "-q", "origin", "--tags"]);
-    expect(requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 }).version).toBe("2026.10.09.1");
+    expect(requireTaggedIdentity(repo, { target: revision }).version).toBe("2026.10.09.1");
     const shallow = join(dir, "shallow");
     git(["clone", "-q", "--depth", "1", `file://${repo}`, shallow], dir);
     expect(computeBuildIdentity(shallow).degraded).toBe(true);
@@ -96,7 +97,7 @@ describe("exact landing identity", () => {
     publish();
     if (missing === "public") git(["push", "-q", "origin", `refs/tags/identity/landing/${revision}`]);
     if (missing === "claim") git(["push", "-q", "origin", "refs/tags/v2026.10.09.1"]);
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 })).toThrow(/from origin/);
+    expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/from origin/);
     expect(git(["ls-remote", "--tags", "--refs", "origin"]).split("\n").filter(Boolean)).toHaveLength(missing === "both" ? 0 : 1);
   });
   it("production rejects an unpublished local pair even when the selected HEAD pair is remote", () => {
@@ -109,7 +110,7 @@ describe("exact landing identity", () => {
     git(["-c", "tag.gpgSign=false", "tag", "-a", "v2026.10.09.2", other, "--cleanup=verbatim", "-m", JSON.stringify(record)]);
     git(["update-ref", `refs/tags/identity/landing/${other}`, git(["rev-parse", "v2026.10.09.2"])]);
     expect(computeBuildIdentity(repo).version).toBe("2026.10.09.1");
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 })).toThrow(/inventory.*differs from origin/);
+    expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/inventory.*differs from origin/);
   });
   it("production re-reads the selected remote pair after the inventory observation", () => {
     const remote = join(dir, "origin.git");
@@ -137,7 +138,7 @@ describe("exact landing identity", () => {
     const restore = installChildFixture(shim);
     try {
       process.env.PATH = `${shim}:${previousPath}`;
-      expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 })).toThrow(/selected landing tag and claim differ from origin read-back/);
+      expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/selected landing tag and claim differ from origin read-back/);
     } finally { restore(); process.env.PATH = previousPath; }
     expect(git(["rev-parse", "refs/tags/v2026.10.09.1"])).toBe(original);
     expect(git(["rev-parse", "refs/tags/v2026.10.09.1"], remote)).toBe(replacement);
