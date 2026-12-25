@@ -241,7 +241,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # Anything outside this set is a bug or a future internal value (a
   # tuple, an internal path, a stack fragment) and must not leak through
   # `to_string/1`; `safe_reason/1` logs it and returns "internal_error".
-  @safe_reasons ~w(forbidden unknown_agent not_disconnected noop
+  @safe_reasons ~w(forbidden unknown_event unknown_agent not_disconnected noop
                    payload_too_large missing_agent_id invalid_agent_id
                    already_running missing_host_id invalid_host_id
                    unknown_host unknown_persona invalid_persona
@@ -1995,6 +1995,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end
+  end
+
+  def handle_in(event, _payload, socket) do
+    Logger.warning("unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
+
+    {:reply, {:error, %{reason: safe_reason(:unknown_event)}}, socket}
   end
 
   # Removes the agent from every server-side store, in the order the

@@ -1548,6 +1548,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
+  defp handle_wrapper_in(event, _payload, socket) do
+    Logger.warning("unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
+
+    {:reply, {:error, %{reason: "unknown_event"}}, socket}
+  end
+
   defp read_directory_stores(fun) do
     {:ok, fun.()}
   catch
