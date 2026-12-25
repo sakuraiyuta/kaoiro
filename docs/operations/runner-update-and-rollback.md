@@ -37,7 +37,7 @@ unreadable or invalid file fails the operation. An acquisition failure leaves
 the current release running, and a later update can retry. An already acquired
 pin needs no network request; a missing pin requires access to the npm registry.
 Acquisition has no timeout: if the registry stalls, update waits before
-stopping the runner; interrupt the update to stop waiting.
+stopping the runner; [end the update](#ending-an-update-early) to stop waiting.
 
 Managed engine behavior depends on the release and operation.
 
@@ -307,6 +307,31 @@ what to do. Record only verified rollback targets on the recovery card.
 Before startup, exit 75 can also indicate a lock acquisition failure.
 Use the operation and lock name in stderr to distinguish the stages.
 See [Stale operation locks](#stale-operation-locks).
+
+#### Ending an update early
+
+Ctrl-C, `kill <pid>` and `systemctl --user stop <service>-update.service` end
+the update only until it prints `stopping <service>`. It then exits 130
+(`INT`) or 143 (`TERM`); the runner keeps running and its locks are released.
+`kill <pid>` waits for the current step, such as a download, to end.
+
+From that line on the update ignores `INT` and `TERM`, because the runner is
+down, and goes to its end. Node restores the default for both signals, so
+Ctrl-C can still end a Node step: during the switch the update starts the
+service again and exits 70, as for any failed switch. A manual switch also
+ignores both signals, but never starts the service.
+
+If the update hangs after that line, for example because the service
+manager never finishes a stop or start job, only `kill -9` ends it. A stop
+of the detached unit does the same after its stop timeout, 90 seconds
+unless the service manager is configured otherwise. Then check in order:
+
+1. No child of the update is left, and `systemctl --user list-jobs` shows no
+   job for the service. Both can outlive the update.
+2. Both links, the releases they name, the service state and the registered
+   identity. Start the service, or [roll back](#463-rollback), if needed.
+3. Which locks belong to the ended update. Remove only those, as in
+   [Stale operation locks](#stale-operation-locks).
 
 Use a single-line install root and configuration directory, including when
 set through environment variables. Neither may start with `-`.
@@ -692,6 +717,8 @@ Update acquires `.lock.update` before its nested `.lock.install`; standalone
 dirty replacement acquires `.lock.install`, then `.lock.update`. Both acquire
 `.lock.links` when needed. Acquisition never waits: a conflicting update or
 replacement exits 75. Bootstrap acquires `.lock.bootstrap` before install.
+`INT` and `TERM` do not leave a lock behind; `HUP`, `KILL` or a failure to
+remove or report a lock during cleanup can.
 A held lock is never stolen. After worker death or boot, inspect the exact
 worker/unit and paths before removing only its stale locks. Confirm that no
 update/install/switch you started remains alive and that the detached

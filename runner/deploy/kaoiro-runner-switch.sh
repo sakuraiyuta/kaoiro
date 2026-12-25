@@ -43,6 +43,7 @@
 #
 # Exit 78 (EX_CONFIG) marks a misconfiguration, 70 (EX_SOFTWARE) an
 # incomplete release tree, 75 (EX_TEMPFAIL) a lock acquisition failure.
+# INT and TERM are ignored; a Node child that one ends fails this run.
 set -eu
 
 prog=kaoiro-runner-switch
@@ -105,13 +106,16 @@ done
 # current/previous, and each acquires the lock itself around its own
 # read-then-write — release() and exit here happen close enough together
 # (both fall straight through to this script's own exit) that a single
-# EXIT/INT/TERM trap is enough; neither path does anything else afterward.
+# EXIT trap is enough; neither path does anything else afterward.
 links_lock="$root/.lock.links"
 links_held=no
 cleanup() {
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# Finish or fail as one: the run takes seconds, and stopping it halfway leaves
+# only one of the two links moved. Node children still end on a signal.
+trap '' INT TERM PIPE
 
 # `previous` is written BEFORE `current` on a forward switch: if the run dies
 # between the two, both point at the old release — consistent, and a rollback

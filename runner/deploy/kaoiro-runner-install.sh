@@ -44,7 +44,8 @@
 # so a caller can use `id=$(kaoiro-runner-install.sh ...)`.
 #
 # Exit 78 (EX_CONFIG) marks a misconfiguration, 70 (EX_SOFTWARE) a broken
-# archive or unreadable/malformed protected link, 75 a lock failure.
+# archive or unreadable/malformed protected link, 75 a lock failure, 130 and 143
+# an INT or TERM. Replacing a dirty release ignores both and finishes.
 set -eu
 
 prog=kaoiro-runner-install
@@ -110,6 +111,8 @@ command -v tar >/dev/null 2>&1 || kaoiro_die "tar not found in PATH" 78
 mkdir -p "$root/releases"
 
 lock="$root/.lock.install"
+# No signal may end the run between taking the lock and the EXIT trap.
+trap '' INT TERM
 kaoiro_lock_acquire "$lock"
 
 # Shared with kaoiro-runner-switch.sh and kaoiro-runner-update.sh (issue
@@ -122,11 +125,6 @@ links_lock="$root/.lock.links"
 links_held=no
 update_lock="$root/.lock.update"
 update_owned=no
-
-# Under the lock, and before this run makes its own. ONLY this script's own
-# prefix: an update in progress keeps its build dir under the same root and
-# holds a different lock, so it is not ours to judge abandoned.
-kaoiro_gc_staging "$root" ".staging.install"
 
 # The staging dir sits INSIDE the install root so the final `mv` is a rename
 # within one filesystem, which is what makes it atomic. A staging dir under
@@ -146,6 +144,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# Under the lock, and before this run makes its own. ONLY this script's own
+# prefix: an update in progress keeps its build dir under the same root and
+# holds a different lock, so it is not ours to judge abandoned.
+kaoiro_gc_staging "$root" ".staging.install"
 
 rm -rf "$staging"
 mkdir "$staging"
@@ -214,6 +217,9 @@ if [ -e "$target" ]; then
   [ "$allow_dirty" = yes ] ||
     kaoiro_die "release $id is already installed and its id does not identify its content — pass --allow-dirty to replace it (development only)" 78
 
+  # From here to the end the replacement finishes: a signal after the delete
+  # would leave no release, and one next to a lock step a wrong record of it.
+  trap '' INT TERM
   if [ "$update_lock_held" = no ]; then
     kaoiro_lock_acquire "$update_lock"
     update_owned=yes
