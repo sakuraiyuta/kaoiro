@@ -2,6 +2,7 @@
 // but has a different role belongs to its own area (docs/contributing/
 // dashboard-strings.md).
 export const common = {
+  compacting: "圧縮中",
   permissionModeNote:
     "permission mode は、操作をそのまま実行するか、確認するか、拒否するかの基準です。" +
     "許可した操作の書込先を OS で制限する設定ではありません。",

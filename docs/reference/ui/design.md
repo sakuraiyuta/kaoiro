@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -129,6 +129,12 @@ components:
 > This file follows the [DESIGN.md format](https://github.com/google/design.md) (alpha). The YAML frontmatter is the canonical token set; prose explains **why** each value exists and how to apply it. Read both together to understand the intent.
 >
 > [personas.md](../../specs/personas.md) is canonical for persona portraits and expression acting. This document covers the dashboard UI only.
+
+AgentCard and AgentDetail display **Compacting** (Japanese **圧縮中**)
+beside the state label for the current live envelope's literal-true
+[compaction marker](../protocol/envelope.md#advisory-compaction-marker).
+It follows the current envelope immediately, independently of the delayed
+state label, and is hidden for disconnected/directory-only entries.
 
 ## Overview
 

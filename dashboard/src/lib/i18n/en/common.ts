@@ -1,6 +1,7 @@
 import type { Messages } from "../ja";
 
 export const common = {
+  compacting: "Compacting",
   permissionModeNote:
     "Permission mode sets the baseline for what runs, what asks first and " +
     "what is refused. It is not an OS limit on where an allowed action can write.",
