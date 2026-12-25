@@ -2,7 +2,8 @@
 // through CDP; test/flick.test.ts holds the finer cases of the flick itself.
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
-test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 },
+  contextOptions: { reducedMotion: "reduce" } }); // no box is read mid-expansion
 const SMALL = "| a |\n|---|\n| 1 |";
 const WIDE = ["c", "---", "value"].map((cell) => `|${`${cell}|`.repeat(16)}`).join("\n");
 const TEXTS = [...Array(9).fill("a long reply. ".repeat(20)), `${SMALL}\n\n${SMALL}`, WIDE,
@@ -21,7 +22,6 @@ async function open(page: Page, live = 3): Promise<void> {
     payload: { kind: "assistant", text } })) } });
   await expect(page.locator(".log .table-scroll")).toHaveCount(3);
 }
-
 const box = (page: Page, selector: string): Promise<DOMRect> =>
   page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
 
