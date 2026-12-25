@@ -2,6 +2,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
   use KaoiroServerWeb.ConnCase, async: false
 
   alias KaoiroServer.{Push, PushSender, TestTimeouts}
+  import ExUnit.CaptureLog
   import KaoiroServer.StatusLinesFixture, only: [eventually: 1, wait_dets_closed: 1]
 
   @root KaoiroServer.Supervisor
@@ -10,7 +11,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
   @path "/api/push"
 
   setup do
-    keys = [:client_tokens, :push_vapid, :push_subscriptions_path]
+    keys = [:client_tokens, :push_vapid, :push_subscriptions_path, :standalone]
     original = Enum.map(keys, &{&1, Application.fetch_env(:kaoiro_server, &1)})
     req = Req.default_options()
 
@@ -39,6 +40,10 @@ defmodule KaoiroServerWeb.PushControllerTest do
   test "cookie ownership, quotas and bounds through the HTTP routes", %{tmp_dir: dir} do
     enable(dir)
     a = signed_in(@cookie)
+    Application.put_env(:kaoiro_server, :standalone, true)
+    assert json_response(get(conn(a), @path), 200) == %{"state" => "disabled"}
+    Application.put_env(:kaoiro_server, :standalone, false)
+
     next = signed_in(@cookie, 2)
     b = signed_in(%{"client_token" => "push-other"})
     id = Push.digest(@endpoint_url)
@@ -99,10 +104,18 @@ defmodule KaoiroServerWeb.PushControllerTest do
     assert Process.whereis(@root) == root
     assert status(a)["expires_at"] == a["login_at"] + 30 * 86_400
     [{id, row}] = :dets.lookup(Push, Push.digest(@endpoint_url))
+    other_url = @endpoint_url <> "-another-login"
+    assert enroll(signed_in(@cookie), %{"endpoint" => other_url}).status == 204
+    other_id = Push.digest(other_url)
+    [{^other_id, other}] = :dets.lookup(Push, other_id)
+    assert_in_delta other.expires, System.system_time(:second) + 259_200, 2
+    earlier = %{other | expires: System.system_time(:second) + 60}
+    :ok = :dets.insert(Push, {other_id, earlier})
     :ok = :dets.insert(Push, {id, %{row | expires: System.system_time(:second) + 10}})
     assert get(conn(a), "/session/refresh").status == 204
     assert status(a)["expires_at"] == a["login_at"] + 30 * 86_400
 
+    assert :dets.lookup(Push, other_id) == [{other_id, earlier}]
     :ok = :sys.suspend(Push)
 
     try do
@@ -113,11 +126,15 @@ defmodule KaoiroServerWeb.PushControllerTest do
                204
 
       assert get(conn(a), @path).status == 503
+      assert enroll(a).status == 503
+      for _ <- 1..129, do: Push.session({:refresh, :unmatched, 0})
+      assert Process.info(Process.whereis(Push), :message_queue_len) == {:message_queue_len, 128}
     after
       :ok = :sys.resume(Push)
     end
 
     assert status(a)["expires_at"] == nil
+    assert :dets.lookup(Push, other_id) == [{other_id, earlier}]
     :ok = :dets.insert(Push, {id, %{row | expires: System.system_time(:second) - 1}})
     assert get(conn(a), "/session/refresh").status == 204
     assert status(a)["expires_at"] == nil
@@ -183,6 +200,79 @@ defmodule KaoiroServerWeb.PushControllerTest do
     send(sender, {:finish, 410})
     assert Task.await(task) == {:error, :gone}
     assert status(a)["expires_at"] == nil
+  end
+
+  @tag :tmp_dir
+  test "opens a dirty DETS snapshot and restores the synced registration", %{tmp_dir: dir} do
+    path = enable(dir)
+    session = signed_in(@cookie)
+    assert enroll(session).status == 204
+    expiry = status(session)["expires_at"]
+    [{_, row}] = :dets.lookup(Push, Push.digest(@endpoint_url))
+    :ok = :dets.insert(Push, {:unsynced, row})
+    snapshot = Path.join(dir, "dirty.dets")
+    File.cp!(path, snapshot)
+
+    assert {:error, {:needs_repair, _}} =
+             :dets.open_file(:push_dirty_probe, file: to_charlist(snapshot), repair: false)
+
+    :ok = Supervisor.terminate_child(@root, Push)
+    wait_dets_closed(Push)
+    File.rename!(snapshot, path)
+    assert {:ok, _} = Supervisor.start_child(@root, Push)
+    assert status(session)["expires_at"] == expiry
+    assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+  end
+
+  @tag :tmp_dir
+  test "store and sender failures redact subscription data", %{tmp_dir: dir} do
+    enable(dir)
+    session = signed_in(@cookie)
+    assert enroll(session).status == 204
+    id = Push.digest(@endpoint_url)
+    token = "synthetic-vapid-for-log-test"
+
+    log =
+      capture_log(fn ->
+        for abort <- [&exit/1, &throw/1] do
+          Req.default_options(
+            adapter: fn request ->
+              abort.(
+                {URI.to_string(request.url), Req.Request.get_header(request, "authorization")}
+              )
+            end
+          )
+
+          assert PushSender.post(@endpoint_url, token) == {:error, :transport}
+        end
+
+        :ok = :dets.insert(Push, {id, %{endpoint: @endpoint_url}})
+        request = put_req_header(conn(session), "x-push-device", id)
+        assert get(request, @path).status == 503
+      end)
+
+    assert log =~ "terminating"
+    leaked? = Enum.any?([@endpoint_url, token, "PRIVATE KEY"], &String.contains?(log, &1))
+    refute leaked?
+  end
+
+  test "stops a stalled Req request at the sender deadline" do
+    parent = self()
+
+    Req.default_options(
+      adapter: fn _request ->
+        send(parent, {:request_started, self()})
+        Process.sleep(:infinity)
+      end
+    )
+
+    start = System.monotonic_time(:millisecond)
+    task = Task.async(fn -> PushSender.post(@endpoint_url, "test-vapid") end)
+    assert_receive {:request_started, worker}, TestTimeouts.slow_path()
+    ref = Process.monitor(worker)
+    assert Task.await(task, 12_000) == {:error, :transport}
+    assert_in_delta System.monotonic_time(:millisecond) - start, 8_000, 1_500
+    assert_receive {:DOWN, ^ref, :process, ^worker, _}, TestTimeouts.out_of_band()
   end
 
   defp conn(session),

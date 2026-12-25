@@ -76,9 +76,9 @@ Mount the key read-only at the configured path in Compose. Generate it with
 it up privately. Key loss or rotation requires browsers to enroll again.
 
 Keep `KAOIRO_PUSH_SUBSCRIPTIONS_PATH` on the private state volume included in
-backups. If opening the store fails at startup, correct the cause and restart
-the server. Web Push stays unavailable until then to avoid repeatedly opening
-a damaged or inaccessible file. On first deployment, use the new-store acceptance procedure in
+backups. DETS repairs an unclean close on startup. If the store still cannot
+be opened, Web Push stays unavailable until the cause is corrected and the
+server restarts. On first deployment, use the new-store acceptance procedure in
 [server update and rollback](../../operations/server-update-and-rollback.md).
 `GET /api/push` exposes the public key and enrollment status, and JSON PUT
 and DELETE manage enrollment. They require a live operator or admin session

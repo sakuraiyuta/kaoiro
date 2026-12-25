@@ -115,7 +115,7 @@ defmodule KaoiroServer.Push do
   defp open(path) do
     DetsStorePath.prepare_parent!(path)
 
-    with {:ok, table} <- :dets.open_file(__MODULE__, file: to_charlist(path), repair: false) do
+    with {:ok, table} <- :dets.open_file(__MODULE__, file: to_charlist(path)) do
       case File.chmod(path, 0o600) do
         :ok ->
           :ok

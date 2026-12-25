@@ -42,6 +42,23 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
     end
   end
 
+  test "a blank VAPID key path leaves Web Push disabled" do
+    env = "KAOIRO_PUSH_VAPID_KEY_PATH"
+    previous = System.get_env(env)
+
+    on_exit(fn ->
+      if previous, do: System.put_env(env, previous), else: System.delete_env(env)
+    end)
+
+    System.put_env(env, "")
+    refute Config.Reader.read!(@runtime_exs, env: :test)[:kaoiro_server][:push_vapid]
+
+    System.put_env(env, "/test/vapid.pem")
+
+    assert {"/test/vapid.pem", _} =
+             Config.Reader.read!(@runtime_exs, env: :test)[:kaoiro_server][:push_vapid]
+  end
+
   describe "KAOIRO_BIND_IP (issue #134)" do
     setup do
       System.put_env("SECRET_KEY_BASE", @valid_secret)

@@ -106,6 +106,8 @@ defmodule KaoiroServer.PushSender do
     end
   rescue
     _ -> {:error, :transport}
+  catch
+    _, _ -> {:error, :transport}
   end
 
   defp discard({:data, data}, {request, response}) do
