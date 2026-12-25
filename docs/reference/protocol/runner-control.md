@@ -156,8 +156,9 @@ power loss and restoration after runner restart; the last belongs to
 
 The runner reconnects after every socket close it did not start, whatever the
 close code. It uses the same [shared transport](../../architecture/system-overview.md#reconnecting-to-the-server)
-and retry schedule as the wrappers, and registers its latest payload after each successful channel join. It does not reconnect after its own `close()`, and does not
-join again after a wire `phx_close`.
+and retry schedule as the wrappers, and registers its latest payload after each
+successful channel join. It does not reconnect after its own `close()`, and
+does not join again after a wire `phx_close`.
 
 This also covers a paused runner that receives a channel error and close 1000
 after a server VM restart. It does not clear the old VM's Registry refusal,
