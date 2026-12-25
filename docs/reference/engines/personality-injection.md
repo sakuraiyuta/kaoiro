@@ -36,7 +36,7 @@ See the [app-server session contract](codex-app-server-session.md).
 **Antigravity**: Pass the same string as `_meta.antigravity.systemPrompt.append`
 on the ACP `session/new` request (`wrapper/antigravity/src/generation.ts`),
 followed by the wrapper's own lines: how to call kaoiro's tools and the
-per-tool deadline
+limit on waiting
 ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection)).
 `session/resume` does not resend it; a resumed session keeps the prompt it was
 created with. The per-agent customization directory carries only the hook

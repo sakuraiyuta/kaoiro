@@ -217,7 +217,7 @@ runner invocation.
 | `codex.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Codex wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_inactivity_ms` | integer | 60000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.turn_watchdog_abort_grace_ms` | integer | 1..2147483647 | 60000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
-| `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | 1800000 | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
+| `antigravity.tool_timeout_ms` | integer | 1000..2147483647 | none | Antigravity wrapper (`resolveTurnWatchdogSettings`) |
 | `antigravity.epoch_idle_ms` | integer | 1000..2147483647 | none | none: obsolete, accepted and ignored |
 | `permission_timeout_ms` | integer | 1..2147483647 | consumer-specific (see below) | every wrapper (`parseConfig`) |
 | `codex.approval_axis` | boolean | `true` / `false` | `false` | Codex wrapper |
@@ -265,9 +265,11 @@ to the operator also wait without a deadline until answered, cancelled or
 closed.
 
 `antigravity.tool_timeout_ms` is the absolute bound on one Antigravity tool
-step. A new Antigravity session is told the value when it is created. After a
-change and a runner restart the watchdog uses the new value at once, but a
-resumed session still states the value it was created with until the agent
+step. Without it, no step ends for its length alone, and the inactivity
+timeout still applies. Set `1800000` to keep the former default. A new
+Antigravity session is told the limit that applies when it is created. After a
+change and a runner restart the watchdog uses the current setting at once, but a
+resumed session still states the limit resolved when it was created until the agent
 starts a new session, for example a new agent or a session reset with mode
 `new` ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection)).
 `antigravity.epoch_idle_ms` is obsolete: the runner still checks the key

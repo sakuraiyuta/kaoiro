@@ -1,13 +1,13 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_TOOL_TIMEOUT_MS,
   DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
   DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
   TurnWatchdog,
   readTurnWatchdogSettings,
   resolveTurnWatchdogSettings,
   type TurnWatchdogInterruptCause,
+  type TurnWatchdogSettings,
   type TurnWatchdogWarning,
 } from "../src/turn_watchdog.js";
 
@@ -140,7 +140,7 @@ describe("Antigravity TurnWatchdog", () => {
     expect(readTurnWatchdogSettings((message) => warnings.push(message))).toEqual({
       inactivityMs: DEFAULT_TURN_WATCHDOG_INACTIVITY_MS,
       abortGraceMs: DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
-      toolTimeoutMs: DEFAULT_TOOL_TIMEOUT_MS,
+      toolTimeoutMs: null,
     });
     expect(readTurnWatchdogSettings((message) => warnings.push(message), {
       turn_watchdog_inactivity_ms: 60_000,
@@ -152,10 +152,9 @@ describe("Antigravity TurnWatchdog", () => {
       toolTimeoutMs: 1_000,
     });
     expect(warnings).toHaveLength(1);
-    expect(DEFAULT_TOOL_TIMEOUT_MS).toBe(1_800_000);
   });
 
-  function toolHarness(settings = { inactivityMs: 1_000, abortGraceMs: 60, toolTimeoutMs: 10_000 }) {
+  function toolHarness(settings: TurnWatchdogSettings = { inactivityMs: 1_000, abortGraceMs: 60, toolTimeoutMs: 10_000 }) {
     const timers = new FakeTimers();
     const warnings: TurnWatchdogWarning[] = [];
     const interrupts: Array<{ token: string; cause: TurnWatchdogInterruptCause }> = [];
@@ -208,10 +207,8 @@ describe("Antigravity TurnWatchdog", () => {
     expect(interrupts).toHaveLength(1);
   });
 
-  it.each([undefined, 600_000])("uses the resolved deadline %s", (override) => {
-    const settings = resolveTurnWatchdogSettings(() => {}, override === undefined
-      ? undefined : { antigravity_tool_timeout_ms: override }).settings;
-    const deadline = override ?? 1_800_000;
+  it.each([1_800_000, 600_000])("uses the configured deadline %s", (deadline) => {
+    const settings = resolveTurnWatchdogSettings(() => {}, { antigravity_tool_timeout_ms: deadline }).settings;
     const { timers, interrupts, watchdog } = toolHarness(settings);
     watchdog.start("turn-a");
     watchdog.toolStart("turn-a", 1, "run_command");
@@ -223,6 +220,40 @@ describe("Antigravity TurnWatchdog", () => {
       kind: "tool_timeout", stepIndex: 1, toolName: "run_command",
       elapsedMs: deadline, toolTimeoutMs: deadline,
     } }]);
+  });
+
+  it("applies no deadline to a tool by default while progress arrives, and keeps the inactivity bound", () => {
+    const { timers, interrupts, watchdog } = toolHarness(resolveTurnWatchdogSettings(() => {}).settings);
+    watchdog.start("turn-a");
+    watchdog.toolStart("turn-a", 1, "run_command");
+    for (let step = 0; step < 4; step += 1) {
+      timers.advance(1_799_999);
+      watchdog.progress("turn-a");
+    }
+    timers.advance(1_799_999);
+    expect(interrupts).toEqual([]);
+    timers.advance(1);
+    expect(interrupts).toEqual([{ token: "turn-a", cause: { kind: "inactivity", idleMs: 1_800_000 } }]);
+  });
+
+  it("keeps the abort grace running without a tool deadline, whatever arrives after the cancel", () => {
+    const { timers, interrupts, failStops, watchdog } = toolHarness({
+      inactivityMs: 1_000, abortGraceMs: 60, toolTimeoutMs: null,
+    });
+    watchdog.start("turn-a");
+    watchdog.toolStart("turn-a", 1, "run_command");
+    timers.advance(1_000);
+    expect(interrupts).toHaveLength(1);
+    timers.advance(30);
+    watchdog.progress("turn-a");
+    watchdog.toolStart("turn-a", 2, "view_file");
+    watchdog.toolEnd("turn-a", 1);
+    timers.advance(29);
+    expect(failStops).toEqual([]);
+    timers.advance(1);
+    timers.advance(10_000);
+    expect(failStops).toEqual(["turn-a"]);
+    expect(interrupts).toHaveLength(1);
   });
 
   it("selects inactivity when progress precedes a silent tool start", () => {
@@ -241,7 +272,7 @@ describe("Antigravity TurnWatchdog", () => {
   });
 
   it("selects the tool deadline when both deadlines have elapsed", () => {
-    const settings = resolveTurnWatchdogSettings(() => {}).settings;
+    const settings = resolveTurnWatchdogSettings(() => {}, { antigravity_tool_timeout_ms: 1_800_000 }).settings;
     const { timers, interrupts, watchdog } = toolHarness(settings);
     watchdog.start("turn-a");
     watchdog.progress("turn-a");
@@ -330,7 +361,7 @@ describe("resolveTurnWatchdogSettings (issue #469, #1483)", () => {
         settings: {
           inactivityMs: 1_800_000,
           abortGraceMs: 60_000,
-          toolTimeoutMs: 1_800_000,
+          toolTimeoutMs: null,
         },
         sources: { inactivityMs: "default", abortGraceMs: "default", toolTimeoutMs: "default" },
       });

@@ -210,7 +210,7 @@ export interface WrapperConfig {
    *  reading its own environment variable). */
   turn_watchdog_abort_grace_ms?: number;
   /** Antigravity absolute bound on one tool step. Relayed to Antigravity
-   *  wrappers only; omitted = 30 minutes. */
+   *  wrappers only; omitted = no such bound. */
   antigravity_tool_timeout_ms?: number;
   /** Obsolete Antigravity idle-epoch lifetime. Relayed to Antigravity
    *  wrappers only, which accept and ignore it. */

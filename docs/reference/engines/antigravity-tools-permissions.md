@@ -397,37 +397,44 @@ A tool child of `agy` owns a PTY, so an interactive prompt inside a tool
   `SSH_AUTH_SOCK` is set and `LC_ALL=C ssh-add -l` exits 1 with
   `The agent has no identities.`, the CLI warns once on stderr; a missing
   `ssh-add`, a dead socket, a timeout or identities present stay silent.
-- **Absolute tool deadline.** The turn watchdog
+- **Absolute tool deadline, only when configured.** The turn watchdog
   (`wrapper/antigravity/src/turn_watchdog.ts`) starts at the ACK. Every turn
   carries a watchdog token: an inter-agent delivery its own, an operator
   instruction one the host creates. Each ACP tool call in the window is
-  tracked from its first update to its `completed` or `failed` update; the
-  oldest open call is bounded by `antigravity.tool_timeout_ms` in the runner
-  configuration (default 1800000 ms, minimum 1000), and progress never
-  extends that bound.
+  tracked from its first update to its `completed` or `failed` update. When
+  `antigravity.tool_timeout_ms` is set in the runner configuration (no
+  default, minimum 1000), it bounds the oldest open call, and progress never
+  extends that bound. When it is not set, no call ends for its length alone.
   On expiry the wrapper logs `[kaoiro] antigravity turn watchdog tool
   timeout: … step=<n> tool=<name> elapsed=<ms> threshold=<ms>` and a
   `tool_timeout` lifecycle record (step index in order of first sight and
   tool name only), then stops the input through the `watchdog` route. The
   turn ends with `error_detail: tool_timeout`, and an inter-agent sender
-  gets `peer_error.code = "timeout"`. A new session is told this deadline
-  in its appended instructions
+  gets `peer_error.code = "timeout"`. A new session is told the limit
+  that applies, this deadline or else the inactivity timeout, in its appended
+  instructions
   ([system-prompt equivalent](../../architecture/antigravity-adapter.md#system-prompt-equivalent-persona-personality-injection));
   the watchdog remains the enforcement.
-- **Inactivity.** With no progress (activity or control updates in the
-  window) for the inactivity timeout (default 30 min), the
+- **Inactivity.** With no progress (activity or control updates that arrive
+  in the window) for the inactivity timeout (default 30 min), the
   watchdog stops the input the same way. After the watchdog's cancel,
   progress does not resume monitoring; if the input has not settled when the
   abort grace ends, the watchdog fail-stops the host
   ([stop routes](antigravity-events.md#stopping-an-input)).
-  Inactivity can stop a silent tool call before its absolute deadline,
+  Inactivity can stop a silent tool call before a configured deadline,
   including when both settings are 30 minutes. In that case the result follows
   the cancellation path, not `tool_timeout`; a waiting peer may see `api_error`.
   If both deadlines have elapsed when checked, the tool deadline takes priority.
 
-The deadline is the last safety net, not a scheduler: a background command
-keeps its call open, so healthy work past the deadline is also cut with the
-turn.
+Do not rely on a command's output as progress. In the
+[measured case](../../evidence/antigravity/agy-1.6.4-open-tool-calls-2026-12-25.md),
+`agy` 1.6.4 sent no update for the output of a background command until it
+ended, so a turn that only waited for it was stopped by inactivity. For longer
+waits, raise `antigravity.turn_watchdog_inactivity_ms`. Conversely, without a
+configured deadline a turn whose model stays active is not stopped, even while
+a command it started waits for input; the operator can interrupt it. A
+background command keeps its call open, so a configured deadline also cuts
+healthy work with the turn.
 
 ## kaoiro tools
 
