@@ -1,3 +1,4 @@
+import "./isolation.setup";
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
 import { expect, test, vi } from "vitest";

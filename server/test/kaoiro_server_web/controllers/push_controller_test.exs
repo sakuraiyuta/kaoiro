@@ -285,7 +285,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
     a = signed_in(@cookie)
     id = Push.digest(@endpoint_url)
     assert enroll(a, %{"language" => "ja"}).status == 204
-    for n <- 1..4, do: assert(enroll(a, %{"endpoint" => @endpoint_url <> "/#{n}"}).status == 204)
+    for n <- 1..4, do: assert(enroll(a, %{"endpoint" => @endpoint_url <> "-#{n}"}).status == 204)
     parent = self()
 
     Req.default_options(
@@ -300,6 +300,8 @@ defmodule KaoiroServerWeb.PushControllerTest do
     agent_state(first, agent, "waiting_input")
     refute_receive {:provider, _, _}
     agent_state(first, agent, "sending")
+    # Simulate the registry handoff before the old channel finishes terminating.
+    assert :ok = AgentStates.put(AgentStates.snapshot()[agent], owner: nil)
     second = join(agent, "second")
     agent_state(second, agent, "waiting_question")
     refute_receive {:provider, _, _}
