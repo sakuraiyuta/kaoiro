@@ -137,6 +137,7 @@ describe("live notification kinds", () => {
     const h = await mountApp();
     settings.notifyTurnEnds = enabled;
     h.onSnapshot({ a: agent("a", "A", "waiting_question") });
+    h.onHistoryReset?.("a", "replay");
     expect(page).not.toHaveBeenCalled();
     for (const state of ["waiting_permission", "waiting_question"]) {
       h.onEnvelope(agent("a", "A"));
@@ -177,7 +178,6 @@ describe("live notification kinds", () => {
     expect(page).toHaveBeenCalledWith("操作依頼 - A", {
       body: "エージェントが判断を求めています",
     });
-    h.onHistoryReplayComplete?.("a", "replay");
     h.onEnvelope(agent("a", "A", "waiting_input"));
     expect(page).toHaveBeenLastCalledWith("ターン終了 - A", expect.anything());
     expect(play).toHaveBeenCalledTimes(3);
