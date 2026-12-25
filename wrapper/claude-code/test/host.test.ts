@@ -4435,7 +4435,7 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
     ]);
   });
 
-  it("workflow_name / description / summary / skip_transcript を中継する", async () => {
+  it("workflow_name / description / skip_transcript を中継し、summary は送らない", async () => {
     const tasks: Envelope[] = [];
     const host = new AgentHost(config, {
       onState: () => {},
@@ -4462,8 +4462,79 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
     expect(tasks[1]!.payload).toMatchObject({
       task_type: "local_workflow",
       workflow_name: "spec",
-      summary: "workflow finished",
     });
+    expect(tasks[1]!.payload).not.toHaveProperty("summary");
+  });
+
+  const call = (id: string, name: string, input: unknown, session = "s"): SDKMessage =>
+    msg({ type: "assistant", session_id: session, message: { content: [{ type: "tool_use", id, name, input }] } });
+  const command = (taskId: string, callId: string, extra: Record<string, unknown> = {}): SDKMessage =>
+    taskStarted(taskId, { task_type: "local_bash", tool_use_id: callId, description: "cat SECRET-CMD", ...extra });
+  const payloads = async (...messages: SDKMessage[]): Promise<Array<Record<string, unknown>>> => {
+    const tasks: Envelope[] = [];
+    const host = new AgentHost(config, {
+      onState: () => {},
+      onTask: (e) => tasks.push(e),
+      queryFn: scriptedQuery([...messages, result("success", { result: "" })]),
+      now: () => "T",
+    });
+    await host.run();
+    return tasks.map((t) => t.payload as Record<string, unknown>);
+  };
+
+  it("never sends a command line or the text of progress and terminal messages (issue #805)", async () => {
+    const sent = await payloads(
+      call("c1", "Bash", { command: "cat SECRET-CMD" }),
+      command("t1", "c1"),
+      taskNotification("t1", { summary: "cat SECRET-CMD" }),
+      taskStarted("t2", { description: "child work" }),
+      taskProgress("t2", { description: "Running SECRET-CHILD", summary: "SECRET-PROGRESS" }),
+      taskNotification("t2", { summary: "SECRET-END" }),
+    );
+    expect(sent).toHaveLength(5);
+    expect(JSON.stringify(sent)).not.toContain("SECRET");
+    expect(sent[0]).not.toHaveProperty("description");
+    expect(sent[3]).toMatchObject({ kind: "updated", description: "child work" });
+  });
+
+  it("titles a command with the description the agent wrote on its Bash or Monitor call", async () => {
+    const sent = await payloads(
+      call("c1", "Bash", { command: "x", description: "wait for CI" }),
+      command("t1", "c1"),
+      call("c2", "Monitor", { command: "x", description: "watch the log" }),
+      command("t2", "c2"),
+      msg({ type: "assistant", parent_tool_use_id: "agent", message: {
+        content: [{ type: "tool_use", id: "c3", name: "Bash", input: { description: "inner" } }] } }),
+      command("t3", "c3"),
+    );
+    expect(sent.map((p) => p.description)).toEqual(["wait for CI", "watch the log", "inner"]);
+  });
+
+  it.each([
+    ["no call was seen", [command("t1", "unknown")]],
+    ["the task type is unknown", [command("t1", "c1", { task_type: "local_mystery" })]],
+    ["the description is blank", [call("c1", "Bash", { description: "  " }), command("t1", "c1")]],
+    ["the call is another tool", [call("c1", "Read", { description: "read" }), command("t1", "c1")]],
+    ["the result arrived first", [call("c1", "Bash", { description: "old" }),
+      user([{ type: "tool_result", tool_use_id: "c1" }]), command("t1", "c1")]],
+    ["the description was already used", [call("c1", "Bash", { description: "once" }),
+      command("t0", "c1"), command("t1", "c1")]],
+    ["the session changed", [call("c1", "Bash", { description: "old" }, "s1"),
+      msg({ type: "system", subtype: "init", session_id: "s2" }), command("t1", "c1")]],
+  ] as Array<[string, SDKMessage[]]>)("sends no description for a command when %s", async (_why, messages) => {
+    const sent = await payloads(...messages);
+    expect(sent.at(-1)).toMatchObject({ task_id: "t1", kind: "started" });
+    expect(sent.at(-1)).not.toHaveProperty("description");
+  });
+
+  it("keeps the title and the housekeeping mark decided at task_started until the end", async () => {
+    const sent = await payloads(
+      taskStarted("t1", { ambient: true }),
+      taskProgress("t1", { description: "Running something else" }),
+      taskNotification("t1", { skip_transcript: false }),
+    );
+    expect(sent.map((p) => p.skip_transcript)).toEqual([true, true, true]);
+    expect(sent.map((p) => p.description)).toEqual(["Summarize README", "Summarize README", undefined]);
   });
 
   it("onTask 未指定なら task envelope は静かに無視される(他の onXxx と同じ既定)", async () => {
