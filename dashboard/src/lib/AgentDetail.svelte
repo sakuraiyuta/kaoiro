@@ -6,6 +6,7 @@
   import type { DeliveryPolicyStore } from "./deliveryPolicyStore.svelte";
   import type { DeliveryPolicy } from "./deliveryPolicy";
   import BottomSheet from "./BottomSheet.svelte";
+  import type { KeptComposer } from "./keptComposer";
   import { conversationEntryKey } from "./conversationTimeline";
   import {
     contextUsageSupportFrom,
@@ -122,6 +123,7 @@
     restartPending = false,
     restartUnconfirmed = false,
     onOpenPersonaDetail,
+    takeKept,
     onSetPermission,
     spawnError = null,
     onTerminateHeld,
@@ -226,6 +228,8 @@
      *  persona; pass undefined to disable the portrait's click affordance
      *  (e.g. no resolved persona id). */
     onOpenPersonaDetail?: ((personaId: string) => void) | undefined;
+    /** Hands over, once, what this agent's composer held before a 401. */
+    takeKept?: (agentId: string) => KeptComposer | null;
     /** Requests a sandbox / network_access change for this agent's next
      *  execution (issue #305). Undefined hides the picker entirely — a
      *  viewer session never gets this prop (App.svelte gates it on
@@ -1254,7 +1258,10 @@
         : "waiting_question",
   );
 
-  let instruction = $state("");
+  const kept = untrack(() => takeKept?.(envelope.agent_id));
+  let instruction = $state(kept?.text ?? "");
+  // The files of the kept composer are gone; said until the next submit or pick.
+  let attachmentsLost = $state(kept?.attachments ?? false);
   let actionError = $state("");
   // Staged files for the next send (file-upload spec / ADR-0025 F12: lazy
   // upload — picker only holds the File references; bytes traverse the wire
@@ -1280,7 +1287,19 @@
   // Agents whose last pushed instruction got no reply in time, so its
   // delivery is unknown. The notice survives state changes (unlike
   // actionError) until the next composer submit to that agent.
-  let unconfirmedAgents = $state<ReadonlySet<string>>(new Set());
+  let unconfirmedAgents = $state<ReadonlySet<string>>(new Set(kept?.unconfirmed));
+  // Agents whose instruction is pushed and not answered yet. Unlike
+  // sendingAgents, an attachment upload is not in it: nothing was sent then.
+  const pushedAgents = new Set<string>();
+
+  export function composerState(): KeptComposer {
+    return {
+      agentId: envelope.agent_id,
+      text: instruction,
+      attachments: attachmentsLost || stagedFiles.length > 0,
+      unconfirmed: [...unconfirmedAgents, ...pushedAgents],
+    };
+  }
   // Per-instruction attachment cap (file-upload spec / ADR-0025 F6). Kept
   // in sync with the wrapper's MAX_ATTACHMENTS_PER_INSTRUCTION; reading
   // it from a shared constant would mean importing from @kaoiro/protocol
@@ -2933,6 +2952,7 @@
       next.delete(agentId);
       unconfirmedAgents = next;
     }
+    attachmentsLost = false;
     actionError = "";
   }
 
@@ -3019,6 +3039,7 @@
       }
       try {
         const files = attachmentIds.length > 0 ? attachmentIds : undefined;
+        pushedAgents.add(agentId);
         await connection.sendInstruction(agentId, text, files);
       } catch (error) {
         const reason = error instanceof Error ? error.message : undefined;
@@ -3032,6 +3053,8 @@
           throw new Error(msg().agentDetail.sendNotConnected);
         }
         throw error;
+      } finally {
+        pushedAgents.delete(agentId);
       }
       instruction = "";
       stagedFiles = [];
@@ -3092,6 +3115,7 @@
       next.push({ id: randomUUID(), file: f, progress: 0 });
     }
     stagedFiles = next;
+    if (next.length > 0) attachmentsLost = false;
     if (dropped > 0) {
       actionError = msg().agentDetail.attachmentLimit({
         max: MAX_STAGED,
@@ -5170,6 +5194,10 @@
                 : msg().agentDetail.send}</button
             >
           </form>
+
+          {#if attachmentsLost}
+            <p class="composer-notice" role="status">{msg().agentDetail.attachmentsLost}</p>
+          {/if}
 
           {#if stagedFiles.length > 0}
             <div class="tray">

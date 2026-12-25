@@ -37,6 +37,7 @@
   import { copyRoomView, roomCleanupTargets, sameRoomSnapshot, sameRoomTargets, type RoomCleanupTargets } from "./lib/roomCleanup";
   import { LOBBY_ID, roomName, type Room, type RoomRequest } from "./lib/rooms";
   import { adjacentAgentId } from "./lib/agentNavigation";
+  import { keepComposer, takeComposer, type KeptComposer } from "./lib/keptComposer";
   import { flick } from "./lib/flick";
   import {
     conversationEntryKey,
@@ -798,6 +799,27 @@
   // Counts the sign-ins this page started, from the token request on. Only the
   // newest may change the login form or open the connection.
   let connectAttempt = 0;
+  // The user the server names in this page's first ticket (issue 1927). Null
+  // when it names none, and for good once a later ticket names another one.
+  let pageUser: string | null | undefined;
+  let kept: KeptComposer | null = null;
+  let firstSnapshot = true;
+  let detail = $state<ReturnType<typeof AgentDetail> | null>(null);
+
+  function noteUser(user: string | null = null): void {
+    if (pageUser === undefined) pageUser = user;
+    if (pageUser === user) return;
+    pageUser = null;
+    kept = null;
+  }
+
+  // Asked once by each new detail view, so an open one never receives it.
+  function takeKept(agentId: string): KeptComposer | null {
+    if (kept?.agentId !== agentId) return null;
+    const mine = kept;
+    kept = null;
+    return mine;
+  }
   // Timestamp when the tab last went hidden (issue #119). shouldForceReconnectOnVisible
   // (protocol.ts) decides on visible-resume whether the gap crossed the
   // heartbeat-horizon threshold and a full socket rebuild is warranted.
@@ -1188,10 +1210,11 @@
               if (!res.ok) {
                 throw new Error(`ticket refresh failed (${res.status})`);
               }
-              const body = (await res.json()) as { ticket?: string };
+              const body = (await res.json()) as { ticket?: string; user?: string };
               if (typeof body.ticket !== "string" || body.ticket === "") {
                 throw new Error("ticket refresh returned no ticket");
               }
+              noteUser(body.user);
               return { kind: "ok", ticket: body.ticket };
             },
             onTicketRefreshUnauthorized: (): void => {
@@ -1276,6 +1299,8 @@
         onSnapshot: (next) => {
           policyStore.snapshot(next);
           agents = next;
+          if (firstSnapshot && kept && next[kept.agentId]) selected ??= kept.agentId;
+          firstSnapshot = false;
           awaitingSnapshot = false;
           refreshPersonasForAgents();
         },
@@ -2045,9 +2070,12 @@
     try {
       const res = await fetch("/session/ticket");
       if (res.ok) {
-        const body = (await res.json()) as { ticket?: string };
+        const body = (await res.json()) as { ticket?: string; user?: string };
         if (typeof body.ticket === "string") {
-          if (!stale()) startSession({ ticket: body.ticket }, true);
+          if (stale()) return;
+          noteUser(body.user);
+          kept = takeComposer(pageUser);
+          startSession({ ticket: body.ticket }, true);
           return;
         }
       }
@@ -2115,12 +2143,15 @@
   // days old (issue #941) or the credential was revoked. The answer does not
   // say which, so the text must fit both.
   function sessionEnded(): void {
+    keepComposer(pageUser, detail?.composerState() ?? kept);
     endSession();
     loginError = msg().app.loginSessionEnded;
     needLogin = true;
   }
 
   function leaveSession(): void {
+    takeComposer(null);
+    kept = null;
     endSession();
     // Don't keep the previous session's data behind the login form.
     agents = {};
@@ -2188,6 +2219,7 @@
     if (typeof BroadcastChannel !== "undefined") {
       logoutChannel = new BroadcastChannel("kaoiro-logout");
       logoutChannel.onmessage = () => {
+        takeComposer(null);
         if (!needLogin) leaveSession();
       };
     }
@@ -2640,6 +2672,8 @@
         }}
       >
         <AgentDetail
+          bind:this={detail}
+          {takeKept}
           {policyStore}
           policyConnected={status === "connected"}
           onDeliveryPolicyChange={isOperator && status === "connected" ? (id, policy) => {
