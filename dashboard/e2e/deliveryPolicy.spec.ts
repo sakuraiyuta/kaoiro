@@ -70,6 +70,7 @@ for (const [width, height] of [[1440, 1000], [844, 900], [390, 844]]) {
       () => loop.frames.filter(f => f[3] === "set_delivery_policy").length,
     ).toBe(1);
     await expect(control.getByRole("status")).toContainText("wrapper 確認待ち");
+    expect(loop.frames.filter(f => f[3] === "set_delivery_policy")).toHaveLength(1);
     const box = await checkbox.boundingBox(); expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
     loop.state.policy = { ...deliveryView, revision: 3, applied_revision: 3, mechanisms: { operator_early: "none", inter_agent_early: "none", inter_agent_yield: "none" } };
