@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 ---
 
 # Grok Build ACP engine
@@ -609,9 +609,9 @@ the option of kind `allow_once`, when all of these hold
 Any other request in the operator's turn goes to the operator, and
 [one outside it](#turns-grok-starts-on-its-own) is still refused.
 `request_session_reset` shows its own dialog after this answer.
-`close_conversation` first checks whether the conversation is known to be
-active; otherwise it asks through the shared broker. A message to another
-agent is therefore sent without a
+After this answer, `close_conversation` first checks whether the conversation
+is known to be active; otherwise it asks through the shared broker. A message
+to another agent is therefore sent without a
 confirmation, and the dashboard shows it afterwards. kaoiro keeps no record of
 these answers.
 

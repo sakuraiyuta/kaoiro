@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 related: [protocol, inter-agent-messaging]
 ---
 

@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 ---
 
 # Inter-agent tool authorization
@@ -100,9 +100,10 @@ A configured `allowed_tools` list continues to replace the defaults.
 Across the five bundled engines, `close_conversation` checks the open list
 before asking the shared operator broker. A complete valid matching row with
 `close_basis: null` returns `conversation_active`; an eligible or inconclusive
-lookup asks the broker. The server rechecks after approval. Muse, unmeasured
-Grok builds, and Antigravity calls not recognized as own tools can ask at the
-engine before this lookup. Denied and retired calls send no close RPC. See
+lookup asks the broker. The server rechecks after approval. Muse when its judge
+is off or defers to the operator, unmeasured Grok builds, and Antigravity calls
+not recognized as own tools can ask at the engine before this lookup. Denied
+and retired calls send no close RPC. See
 [conversation tools](../inter-agent/conversations.md#agent-conversation-tools-issue-382).
 
 ## MCP (`mcp__kaoiro__send_to_agent`)
