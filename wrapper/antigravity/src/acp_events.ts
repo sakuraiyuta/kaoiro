@@ -65,11 +65,13 @@ export function callIdentity(update: unknown): CallIdentity {
 
 function outputText(update: Record<string, unknown>): string {
   const content = update.content;
+  const parts: string[] = [];
+  let hasText = false;
   if (Array.isArray(content)) {
-    const parts: string[] = [];
     for (const item of content) {
       const inner = isRecord(item) && isRecord(item.content) ? item.content : undefined;
       if (inner?.type === "text" && typeof inner.text === "string") {
+        hasText = true;
         parts.push(inner.text);
       } else if (
         inner?.type === "resource_link" && typeof inner.title === "string"
@@ -77,10 +79,13 @@ function outputText(update: Record<string, unknown>): string {
         parts.push(inner.title);
       }
     }
-    if (parts.length > 0) return parts.join("\n");
   }
+  if (hasText) return parts.join("\n");
   const raw = update.rawOutput;
-  if (isRecord(raw) && typeof raw.output === "string") return raw.output;
+  if (isRecord(raw) && typeof raw.output === "string" && raw.output.length > 0) {
+    return raw.output;
+  }
+  if (parts.length > 0) return parts.join("\n");
   return "";
 }
 
