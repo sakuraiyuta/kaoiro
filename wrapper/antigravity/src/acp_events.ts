@@ -69,7 +69,13 @@ function outputText(update: Record<string, unknown>): string {
     const parts: string[] = [];
     for (const item of content) {
       const inner = isRecord(item) && isRecord(item.content) ? item.content : undefined;
-      if (inner?.type === "text" && typeof inner.text === "string") parts.push(inner.text);
+      if (inner?.type === "text" && typeof inner.text === "string") {
+        parts.push(inner.text);
+      } else if (
+        inner?.type === "resource_link" && typeof inner.title === "string"
+      ) {
+        parts.push(inner.title);
+      }
     }
     if (parts.length > 0) return parts.join("\n");
   }
