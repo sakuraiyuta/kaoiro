@@ -39,6 +39,16 @@ export const app = {
   spawnFailed: ({ label, reason }) => `Launch failed: ${label} (${launchReason(reason)})`,
   terminateFailed: ({ reason }) => `Cannot terminate (${reason})`,
   restoreFailed: ({ reason }) => `Cannot restore (${launchReason(reason)})`,
+  terminateHeldConfirm: ({ name }) =>
+    `"${name}" is disconnected. This ends its old process if one is left. ` +
+    "If it is starting or reconnecting, it may come back by itself. " +
+    "Work in progress and queued instructions are lost. Terminate?",
+  restoreHeld: ({ label }) =>
+    `"${label}" was not started: its old process is still there, or a launch ` +
+    "is in progress. If it does not come back, terminate it, then restore it.",
+  heldTerminateRequested: ({ label }) =>
+    `Termination of "${label}" requested. Wait about 10 seconds, then press ` +
+    "Restore.",
   attachRejected: ({ uploadId, reason, detail }) =>
     `Attachment rejected: ${uploadId} (${reason}${detail !== null ? ` — ${detail}` : ""})`,
   instructionRejected: ({ reason, detail }) =>

@@ -37,6 +37,15 @@ export const app = {
     `起動に失敗: ${p.label} (${launchReason(p.reason)})`,
   terminateFailed: (p: { reason: string }) => `終了できません (${p.reason})`,
   restoreFailed: (p: { reason: string }) => `復帰できません (${launchReason(p.reason)})`,
+  terminateHeldConfirm: (p: { name: string }) =>
+    `「${p.name}」は切断中です。古いプロセスが残っていれば終了します。` +
+    "起動や再接続の途中なら、待てば戻ることがあります。" +
+    "進行中の作業と待機中の指示は失われます。終了しますか?",
+  restoreHeld: (p: { label: string }) =>
+    `「${p.label}」は起動を断られました。古いプロセスが残っているか、` +
+    "起動の途中です。戻らない場合は「終了」してから「復帰」してください",
+  heldTerminateRequested: (p: { label: string }) =>
+    `「${p.label}」の終了を依頼しました。10 秒ほど待ってから「復帰」を押してください`,
   attachRejected: (p: {
     uploadId: string;
     reason: string;

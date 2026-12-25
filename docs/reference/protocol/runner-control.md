@@ -248,6 +248,30 @@ reason, which closes the planned window. See
 [Wrapper-exit session recovery](#wrapper-exit-session-recovery) for when
 recovery is refused.
 
+### Recovering an offline agent whose process is still held
+
+A wrapper can lose its connection and keep running. The runner still holds it,
+so a restore answers `already_running`. The dashboard then offers Terminate in
+place of Restore for that agent, on its offline tile and in its detail view,
+and asks before it sends the ordinary `stop`
+([#1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)). The runner ends
+the process and does not relaunch it; Restore then works.
+
+While disconnected, ending takes about 10 seconds: the wrapper first tells the
+server why it is closing and waits for a reply that cannot arrive, until the
+push times out (the Phoenix default of 10 seconds).
+
+Limits:
+
+- A session id that had not reached the server when the connection dropped is
+  not carried over.
+- A wrapper that does not exit on SIGTERM stays up, because `stop` does not
+  escalate ([launch contract](launch-contract.md)).
+- If another agent holds the same session, the runner holds no process for
+  this one and Terminate does nothing.
+- `already_running` also covers a launch still in progress; the confirmation
+  says the agent may still come back.
+
 ### Client → server launch control (#22, [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md))
 
 Launch-UI requests from the dashboard operator are relayed by the server to

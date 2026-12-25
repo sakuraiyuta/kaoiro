@@ -68,6 +68,7 @@
     shouldInterceptAsSessionReset,
     STOP_SAFE_STATES,
     userInputDialogAvailability,
+    isProcessHeld,
   } from "./protocol";
   import type {
     DirectoryEntry, HostInfo,
@@ -121,6 +122,8 @@
     restartUnconfirmed = false,
     onOpenPersonaDetail,
     onSetPermission,
+    spawnError = null,
+    onTerminateHeld,
   }: {
     envelope: Envelope;
     operator?: boolean;
@@ -211,6 +214,12 @@
     restartPending?: boolean;
     /** An earlier restart request got no reply and may have run. */
     restartUnconfirmed?: boolean;
+    /** This agent's last launch refusal (spawn_result reason), if any. */
+    spawnError?: string | null;
+    /** Ends the process a runner still holds for this offline agent
+     *  (issue #1880); App passes it to a connected operator only and reports
+     *  the outcome. */
+    onTerminateHeld?: ((agentId: string) => Promise<void>) | undefined;
     onOpenSessionLifecycle?: ((agentId: string) => void) | undefined;
     /** Opens the persona pack detail modal (issue #232) for this agent's
      *  persona; pass undefined to disable the portrait's click affordance
@@ -1292,8 +1301,11 @@
 
   // Terminate ends the wrapper process (#22), distinct from interrupt (which
   // only stops the current turn). Offered for any connected agent; hidden once
-  // disconnected (nothing left to terminate — delete handles those).
-  const canStop = $derived(envelope.state !== "disconnected");
+  // disconnected, unless the runner still holds the old process (issue #1880).
+  const processHeld = $derived(
+    onTerminateHeld !== undefined && isProcessHeld(envelope.state, spawnError),
+  );
+  const canStop = $derived(envelope.state !== "disconnected" || processHeld);
   let stopping = $state(false);
 
   // Retry button (#124 round 2 must-fix 3): in-flight guard for the per-turn
@@ -3360,20 +3372,25 @@
   // / done are safe and skip the confirm.
   function stopAgent(): void {
     if (!connection || stopping) return;
+    const endHeld = processHeld ? onTerminateHeld : undefined;
     if (!STOP_SAFE_STATES.has(envelope.state)) {
       // Use the LIVE state for the label so it matches the gate above; the
       // detail's `expression` is display-lagged (StatusQueue) and could name a
       // stale state in the warning.
       const liveLabel = expressionFor(envelope.state).label;
       const ok = window.confirm(
-        msg().agentDetail.terminateConfirm({ name, state: liveLabel }),
+        endHeld !== undefined
+          ? msg().app.terminateHeldConfirm({ name })
+          : msg().agentDetail.terminateConfirm({ name, state: liveLabel }),
       );
       if (!ok) return;
     }
     void run(async () => {
       stopping = true;
       try {
-        await connection.stop(envelope.agent_id);
+        await (endHeld !== undefined
+          ? endHeld(envelope.agent_id)
+          : connection.stop(envelope.agent_id));
       } finally {
         stopping = false;
       }
@@ -4329,7 +4346,7 @@
         </div>
       {/if}
 
-      {#if onRestart && canStop}
+      {#if onRestart && envelope.state !== "disconnected"}
         <button
           type="button"
           class="restart"
