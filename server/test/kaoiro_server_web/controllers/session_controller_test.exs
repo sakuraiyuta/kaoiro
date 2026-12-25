@@ -123,7 +123,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
     conn =
       conn
-      |> init_test_session(%{"client_token" => "tok-op"})
+      |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
       |> get("/session/ticket")
 
     assert %{"ticket" => ticket} = json_response(conn, 200)
@@ -147,7 +147,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
     conn =
       conn
-      |> init_test_session(%{"client_token" => "tok-op"})
+      |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
       |> get("/session/refresh")
 
     assert conn.status == 204
@@ -170,7 +170,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
     conn =
       conn
-      |> init_test_session(%{"client_token" => "revoked"})
+      |> init_test_session(signed_in(%{"client_token" => "revoked"}))
       |> get("/session/refresh")
 
     assert conn.status == 401
@@ -186,7 +186,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-op"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
         |> delete("/session")
 
       assert conn.status == 204
@@ -235,7 +235,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> get("/session/ticket")
 
       assert %{"ticket" => ticket} = json_response(conn, 200)
@@ -249,7 +249,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> get("/session/ticket")
 
       assert conn.status == 401
@@ -260,7 +260,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> get("/session/refresh")
 
       assert conn.status == 204
@@ -274,7 +274,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> get("/session/refresh")
 
       assert conn.status == 401
@@ -289,7 +289,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> delete("/session")
 
       assert conn.status == 204
@@ -303,7 +303,7 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"oauth_identity" => identity()})
+        |> init_test_session(signed_in(%{"oauth_identity" => identity()}))
         |> json_req()
         |> post("/session/new", %{token: "tok-op"})
 

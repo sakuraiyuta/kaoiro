@@ -27,7 +27,7 @@ defmodule KaoiroServerWeb.PersonaCollisionTest do
     Application.put_env(:kaoiro_server, :persona_dir, dir)
     Application.put_env(:kaoiro_server, :persona_cache_dir, Path.join(tmp, "cache"))
     Application.put_env(:kaoiro_server, :client_tokens, "test:operator")
-    conn = init_test_session(conn, %{"client_token" => "test"})
+    conn = init_test_session(conn, signed_in(%{"client_token" => "test"}))
 
     b =
       PersonaPackFixture.write!(dir, "b.zip", "b", "shared",

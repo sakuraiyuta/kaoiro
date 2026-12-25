@@ -315,7 +315,7 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
     test "(c) JSON to the approval API is parsed as before", %{conn: conn} do
       resp =
         conn
-        |> init_test_session(%{"oauth_identity" => @ao})
+        |> init_test_session(signed_in(%{"oauth_identity" => @ao}))
         |> put_req_header("content-type", "application/json")
         |> post("/session/device/lookup", ~s({"user_code":"BBB-BBB-BBB"}))
 
@@ -356,7 +356,7 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
       test "#{label}" do
         request = fn scheme, path ->
           build_conn()
-          |> init_test_session(%{"oauth_identity" => @ao})
+          |> init_test_session(signed_in(%{"oauth_identity" => @ao}))
           |> put_req_header("content-type", unquote(type))
           |> post("#{scheme}://www.example.com#{path}#{unquote(query)}", unquote(body))
         end
@@ -384,7 +384,7 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
 
     test "on the native endpoints, the verification URI, ticket and refresh", %{conn: conn} do
       put_allowlist("nextcloud:ao:operator\n")
-      session = init_test_session(conn, %{"oauth_identity" => @ao})
+      session = init_test_session(conn, signed_in(%{"oauth_identity" => @ao}))
 
       for resp <- [
             form(conn, "/oauth/device", "client_id=x"),

@@ -6,6 +6,7 @@ defmodule KaoiroServerWeb.DeviceFlowTest do
   use ExUnit.Case, async: false
 
   import KaoiroServer.OAuthAllowlistFixture
+  import KaoiroServerWeb.ConnCase, only: [signed_in: 1]
 
   alias KaoiroServer.DeviceAuth
   alias KaoiroServerWeb.Endpoint
@@ -146,7 +147,7 @@ defmodule KaoiroServerWeb.DeviceFlowTest do
   defp session_cookie(identity) do
     conn =
       Phoenix.ConnTest.build_conn()
-      |> Plug.Test.init_test_session(%{"oauth_identity" => identity})
+      |> Plug.Test.init_test_session(signed_in(%{"oauth_identity" => identity}))
       |> Phoenix.ConnTest.dispatch(Endpoint, :get, "/session/refresh")
 
     [set_cookie | _] = Plug.Conn.get_resp_header(conn, "set-cookie")

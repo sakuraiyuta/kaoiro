@@ -8,6 +8,7 @@ defmodule KaoiroServerWeb.RootRedirect do
   @behaviour Plug
 
   alias KaoiroServer.{Auth, LaunchTicket}
+  alias KaoiroServerWeb.SessionCredential
 
   @impl true
   def init(opts), do: opts
@@ -34,11 +35,12 @@ defmodule KaoiroServerWeb.RootRedirect do
     if LaunchTicket.enabled?() and Map.has_key?(conn.query_params, "launch_ticket") do
       conn = Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
 
-      # Redeem even when the current browser already has an identity.
+      # Redeem even when the current browser already has a working session,
+      # which stays. One that no longer works (issue #941) is replaced, or
+      # the user would have to run the launcher twice.
       # A failed exchange never falls through to shared-token login.
       if LaunchTicket.consume(conn.query_params["launch_ticket"]) and
-           is_nil(Plug.Conn.get_session(conn, "oauth_identity")) and
-           is_nil(Plug.Conn.get_session(conn, "client_token")) do
+           is_nil(SessionCredential.resolve(conn)) do
         store_token(conn, Auth.standalone_admin())
       else
         conn
@@ -67,7 +69,7 @@ defmodule KaoiroServerWeb.RootRedirect do
 
   defp store_token(conn, token) when is_binary(token) and token != "" do
     case Auth.client_role(token) do
-      {:ok, _role} -> Plug.Conn.put_session(conn, "client_token", token)
+      {:ok, _role} -> SessionCredential.put_login(conn, {:token, token})
       {:error, _reason} -> conn
     end
   end

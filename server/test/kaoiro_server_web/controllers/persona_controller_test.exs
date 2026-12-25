@@ -17,7 +17,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
           else: Application.delete_env(:kaoiro_server, :client_tokens)
       end)
 
-      {:ok, conn: init_test_session(conn, %{"client_token" => "persona-test"})}
+      {:ok, conn: init_test_session(conn, signed_in(%{"client_token" => "persona-test"}))}
     end
 
     test "マニフェスト JSON を返す", %{conn: conn} do
@@ -175,7 +175,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-op"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
         |> get("/api/personas/fuji")
 
       assert %{
@@ -200,7 +200,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-admin"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-admin"}))
         |> get("/api/personas/fuji")
 
       assert conn.status == 200
@@ -211,7 +211,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-view"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-view"}))
         |> get("/api/personas/fuji")
 
       assert json_response(conn, 403) == %{"error" => "forbidden"}
@@ -230,7 +230,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "revoked-token"})
+        |> init_test_session(signed_in(%{"client_token" => "revoked-token"}))
         |> get("/api/personas/fuji")
 
       assert json_response(conn, 401) == %{"error" => "unauthorized"}
@@ -249,7 +249,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
     test "同じ session credential でも config から revoke されれば次 request で 401 (live revalidate)",
          %{conn: conn} do
       Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
-      session_conn = init_test_session(conn, %{"client_token" => "tok-op"})
+      session_conn = init_test_session(conn, signed_in(%{"client_token" => "tok-op"}))
 
       first = get(session_conn, "/api/personas/fuji")
       assert first.status == 200
@@ -265,7 +265,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-op"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
         |> get("/api/personas/nope")
 
       assert json_response(conn, 404) == %{"error" => "not_found"}
@@ -276,7 +276,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-op"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
         |> get("/api/personas/default")
 
       assert json_response(conn, 404) == %{"error" => "not_found"}
@@ -294,7 +294,7 @@ defmodule KaoiroServerWeb.PersonaControllerTest do
           else: Application.delete_env(:kaoiro_server, :client_tokens)
       end)
 
-      {:ok, conn: init_test_session(conn, %{"client_token" => "persona-test"})}
+      {:ok, conn: init_test_session(conn, signed_in(%{"client_token" => "persona-test"}))}
     end
 
     test "マニフェスト掲載のスプライトを PNG で返す", %{conn: conn} do

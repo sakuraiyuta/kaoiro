@@ -8,11 +8,12 @@ defmodule KaoiroServerWeb.SessionController do
     prod `RootRedirect` exchange); the SPA calls it via the Vite proxy so
     a reload re-authenticates from the cookie.
   - `refresh` (`GET /session/refresh`): the open SPA calls it periodically
-    to re-emit the cookie with a fresh max_age, so a tab that stays open
-    never lapses while a closed tab expires max_age after its last
-    refresh. Both re-validate the token, so a revoked token stops
-    authenticating (and the stale session is dropped) immediately; on a
-    revoked token it also force-disconnects the live socket (issue #47).
+    to re-emit the cookie with a fresh max_age, so an open tab lasts until
+    the login is thirty days old (issue #941) while a closed tab expires
+    max_age after its last refresh. Both re-validate the token, so a
+    revoked token stops authenticating (and the stale session is dropped)
+    immediately; on a revoked token it also force-disconnects the live
+    socket (issue #47).
   - `delete` (`DELETE /session`): explicit logout — empties the cookie and
     force-disconnects the user's live socket(s) (issue #47).
   - `auth_methods` (`GET /session/auth-methods`): tells the login screen
@@ -126,10 +127,8 @@ defmodule KaoiroServerWeb.SessionController do
         end
 
         conn
-        # One credential per session, mirroring AuthController: a token
-        # login supersedes any OAuth identity the same browser held.
-        |> delete_session("oauth_identity")
-        |> put_session("client_token", token)
+        # A token login supersedes any OAuth identity the browser held.
+        |> SessionCredential.put_login({:token, token})
         |> send_resp(:no_content, "")
 
       {:error, _reason} ->
@@ -258,14 +257,17 @@ defmodule KaoiroServerWeb.SessionController do
   # Broadcasts the Phoenix "disconnect" control event to the socket id of
   # whichever credential the session holds, so ClientSocket drops every
   # connection bound to it (issue #47). An empty session addresses
-  # nothing.
+  # nothing. Neither does a login that only got too old (issue #941): the
+  # id is shared by every session of the identity, and a newer one is valid.
   defp disconnect_sockets(conn) do
-    [
-      Auth.socket_id(get_session(conn, "client_token")),
-      identity_socket_id(get_session(conn, "oauth_identity"))
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.each(&KaoiroServerWeb.Endpoint.broadcast(&1, "disconnect", %{}))
+    unless SessionCredential.login_expired?(conn) do
+      [
+        Auth.socket_id(get_session(conn, "client_token")),
+        identity_socket_id(get_session(conn, "oauth_identity"))
+      ]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.each(&KaoiroServerWeb.Endpoint.broadcast(&1, "disconnect", %{}))
+    end
   end
 
   defp identity_socket_id(%{provider: provider, uid: uid}),

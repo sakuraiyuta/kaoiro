@@ -3,9 +3,12 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
 
   import ExUnit.CaptureIO
   import ExUnit.CaptureLog
+  import KaoiroServer.OAuthAllowlistFixture
 
   alias KaoiroServer.{Auth, LaunchTicket}
   alias KaoiroServerWeb.ClientSocket
+
+  @day 86_400
 
   setup do
     # ExUnit includes the test name in tmp_dir, too long for a Unix socket.
@@ -42,7 +45,8 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     code
   end
 
-  defp redeem(code), do: get(build_conn(), "/?launch_ticket=" <> code)
+  defp redeem(code, session \\ %{}),
+    do: build_conn() |> init_test_session(session) |> get("/?launch_ticket=" <> code)
 
   defp refused(conn) do
     assert redirected_to(conn) == "/index.html"
@@ -128,25 +132,36 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     assert get_session(redeem(issue(dir)), "client_token") == "fixture"
   end
 
-  test "existing identities survive success and rejection", %{tmp_dir: dir} do
+  test "a working session survives success and rejection", %{tmp_dir: dir} do
+    start(dir)
+    put_allowlist("github:a:operator")
+
+    for credential <- [
+          %{"client_token" => "fixture"},
+          %{"oauth_identity" => %{provider: "github", uid: "a"}}
+        ],
+        input <- [issue(dir), "wrong"] do
+      session = signed_in(credential, @day)
+      assert get_session(redeem(input, session)) == session
+    end
+  end
+
+  test "one link replaces a session that no longer works", %{tmp_dir: dir} do
     start(dir)
 
-    for {key, value} <- [
-          {"client_token", "fixture"},
-          {"client_token", "stale"},
-          {"oauth_identity", %{uid: "a"}}
+    for session <- [
+          signed_in(%{"client_token" => "fixture"}, 30 * @day),
+          %{"client_token" => "fixture"},
+          signed_in(%{"client_token" => "stale"}),
+          signed_in(%{"oauth_identity" => %{provider: "github", uid: "a"}})
         ] do
+      assert get_session(redeem("wrong", session)) == session
+
       code = issue(dir)
-
-      for input <- [code, "wrong"] do
-        conn =
-          build_conn()
-          |> init_test_session(%{key => value})
-          |> get("/?launch_ticket=" <> input)
-
-        assert get_session(conn) == %{key => value}
-      end
-
+      conn = redeem(code, session)
+      assert %{"client_token" => "fixture", "login_at" => _} = get_session(conn)
+      refute get_session(conn, "oauth_identity")
+      assert conn |> recycle() |> get("/session/ticket") |> json_response(200)
       refused(redeem(code))
     end
   end

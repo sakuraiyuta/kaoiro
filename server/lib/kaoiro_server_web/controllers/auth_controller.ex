@@ -25,9 +25,9 @@ defmodule KaoiroServerWeb.AuthController do
 
   alias KaoiroServer.OAuth
   alias KaoiroServer.OAuthAllowlist
+  alias KaoiroServerWeb.SessionCredential
 
   @state_key "oauth_session_params"
-  @identity_key "oauth_identity"
 
   def request(conn, %{"provider" => provider}) do
     if OAuth.enabled?(provider) do
@@ -138,8 +138,7 @@ defmodule KaoiroServerWeb.AuthController do
         # shared token the same browser had exchanged earlier. The
         # session keeps only provider/uid — display_name is not
         # re-derived from it (Users is the SoT after creation).
-        |> delete_session("client_token")
-        |> put_session(@identity_key, %{provider: provider, uid: uid})
+        |> SessionCredential.put_login({:oauth, %{provider: provider, uid: uid}})
         |> redirect(to: "/index.html")
     end
   end

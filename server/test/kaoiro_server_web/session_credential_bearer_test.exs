@@ -61,7 +61,7 @@ defmodule KaoiroServerWeb.SessionCredentialBearerTest do
   defp cookie_conn(identity) do
     conn =
       build_conn()
-      |> init_test_session(%{"oauth_identity" => identity})
+      |> init_test_session(signed_in(%{"oauth_identity" => identity}))
       |> get("/session/refresh")
 
     assert conn.status == 204

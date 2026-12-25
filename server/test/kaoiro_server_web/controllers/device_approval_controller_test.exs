@@ -28,7 +28,7 @@ defmodule KaoiroServerWeb.DeviceApprovalControllerTest do
   end
 
   defp oauth(identity \\ @ao),
-    do: init_test_session(build_conn(), %{"oauth_identity" => identity})
+    do: init_test_session(build_conn(), signed_in(%{"oauth_identity" => identity}))
 
   defp call(conn, action, body, type \\ "application/json") do
     conn
@@ -176,7 +176,7 @@ defmodule KaoiroServerWeb.DeviceApprovalControllerTest do
                }
 
         assert build_conn()
-               |> init_test_session(%{"client_token" => "tok-op"})
+               |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
                |> call(@action, body)
                |> json_response(403) == %{"error" => "oauth_session_required"}
 

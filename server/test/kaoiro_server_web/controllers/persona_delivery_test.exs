@@ -512,9 +512,10 @@ defmodule KaoiroServerWeb.PersonaDeliveryTest do
     path = KaoiroServer.OAuthAllowlistFixture.put_allowlist("nextcloud:persona-viewer:viewer")
 
     conn =
-      init_test_session(build_conn(), %{
-        "oauth_identity" => %{provider: "nextcloud", uid: "persona-viewer"}
-      })
+      init_test_session(
+        build_conn(),
+        signed_in(%{"oauth_identity" => %{provider: "nextcloud", uid: "persona-viewer"}})
+      )
 
     assert body(conn)["personas"]["unique"]
     assert get(conn, "/personas/unique/idle.png").status == 200
@@ -543,8 +544,8 @@ defmodule KaoiroServerWeb.PersonaDeliveryTest do
         ],
         conn <- [
           put_req_cookie(build_conn(), "_kaoiro_server_key", "corrupt"),
-          init_test_session(build_conn(), %{"client_token" => "unknown"}),
-          init_test_session(build_conn(), %{"client_token" => %{}})
+          init_test_session(build_conn(), signed_in(%{"client_token" => "unknown"})),
+          init_test_session(build_conn(), signed_in(%{"client_token" => %{}}))
         ] do
       denied = get(conn, path)
       assert response(denied, 401)
