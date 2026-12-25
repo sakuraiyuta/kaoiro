@@ -82,13 +82,22 @@ describe("exact landing identity", () => {
     // changed); the regular transport reads complete objects only.
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
     git(["remote", "add", "origin", remote]);
-    // Waits out its whole budget before throwing, so the wait stays explicit.
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 10_000 })).toThrow(/completed exact landing/);
+    // Waits out its whole budget before throwing, so the budget sets its duration.
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 })).toThrow(/completed exact landing/);
     publish(); git(["push", "-q", "origin", "--tags"]);
     expect(requireTaggedIdentity(repo, { target: revision }).version).toBe("2026.10.09.1");
     const shallow = join(dir, "shallow");
     git(["clone", "-q", "--depth", "1", `file://${repo}`, shallow], dir);
     expect(computeBuildIdentity(shallow).degraded).toBe(true);
+  }, 30_000);
+  it("a spent budget still fetches: complete tags return the identity, a missing one is named", () => {
+    const remote = join(dir, "origin.git");
+    git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
+    git(["remote", "add", "origin", remote]);
+    // A 1 ms budget leaves the first attempt no time left, so it must still fetch.
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1 })).toThrow(/completed exact landing tag\/claim or release tag/);
+    publish(); git(["push", "-q", "origin", "--tags"]);
+    expect(requireTaggedIdentity(repo, { target: revision, timeoutMs: 1 }).version).toBe("2026.10.09.1");
   }, 30_000);
   it.each(["both", "public", "claim"])("production rejects a local-only landing %s ref", (missing) => {
     const remote = join(dir, "origin.git");

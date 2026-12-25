@@ -187,7 +187,8 @@ export function requireTaggedIdentity(cwd = repoRoot, options = {}) {
   const deadline = Date.now() + (options.timeoutMs ?? 10_000);
   let identity;
   do {
-    execChildSync("git", "git", ["fetch", "--tags", "origin"], { cwd, stdio: "pipe", timeout: Math.max(1, deadline - Date.now()) });
+    // The deadline only decides whether another attempt starts; each fetch gets the usual git limit.
+    execChildSync("git", "git", ["fetch", "--tags", "origin"], { cwd, stdio: "pipe", timeout: 10_000 });
     const remote = gitOutput(["ls-remote", "--tags", "--refs", "origin"], cwd);
     const local = gitOutput(["for-each-ref", "--format=%(objectname)\t%(refname)", "refs/tags"], cwd);
     if (remote === null || local === null) throw new Error("cannot prove complete remote tag inventory");
