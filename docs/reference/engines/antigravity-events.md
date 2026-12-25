@@ -130,7 +130,7 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
 | `agent_message_chunk` with text | `thinking`; the text accumulates into an `assistant` log entry, flushed before the next tool entry and at settlement |
 | `agent_thought_chunk` | `thinking`; no text is logged |
 | `tool_call` | `tool_running`; a `tool_use` log entry with the call ID, the vendor's `name` (else the ACP `title`) and `rawInput`; the call's per-tool deadline starts when one is configured |
-| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; a `tool_result` log entry with the text content (else `rawOutput.output`); the call's per-tool deadline, if any, ends |
+| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; text and resource-link titles form its output in arrival order; when neither exists, it uses `rawOutput.output`; linked files are not opened; the call's per-tool deadline, if any, ends |
 | A relayed `agy` ask or a kaoiro tool approval waits for the operator | `waiting_permission` with `ext.pending_permission` while at least one wait is open; `tool_running` after the last one ends |
 | `ask_user_question` waits for the operator | `waiting_question` with `ext.pending_question` |
 | A Stop hook request | answered by [the Stop answer](antigravity-tools-permissions.md#the-stop-hook-answer); no event |
@@ -420,8 +420,8 @@ This engine applies a switch by starting the next generation with it:
 - When the server requests display history, a separate short-lived `agy`
   process uses `session/load` between turns. The latest 199 display rows follow
   a marker that their original times are unavailable. Missing sessions, empty
-  results and load failures leave existing rows intact. A raw tool result that
-  `agy` returns as a file link has no body, as on the live path; it is not read.
+  results and load failures leave existing rows intact. File-link results show
+  their titles, as on the live path; linked files are not read.
   Past peer messages are not restored; a peer message received just before
   replay can disappear from the display, though its delivery is unchanged.
   After a server-first update, the first wrapper restart can also replace peer

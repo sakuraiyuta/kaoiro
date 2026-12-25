@@ -107,13 +107,14 @@ describe("Antigravity history", () => {
     const c = new AntigravityHistoryCollector(config, "s");
     c.update(update({ sessionUpdate: "tool_call", toolCallId: "a", title: "example",
       status: "completed", rawInput: { text: "x".repeat(20_000) },
-      rawOutput: "file:///tmp/output", content: [{ type: "content", content: {
-        type: "resource_link", uri: "file:///tmp/output", name: "output",
+      rawOutput: "file:///fixture/output", content: [{ type: "content", content: {
+        type: "resource_link", uri: "file:///fixture/output", name: "output",
+        title: "Output saved in a file",
       } }] }));
     const rows = c.finish().map(e => e.payload);
     expect(rows[1]).toMatchObject({ kind: "tool_use", truncated: true });
     expect(rows[1]).not.toHaveProperty("input");
-    expect(rows[2]).toMatchObject({ kind: "tool_result", output: "" });
+    expect(rows[2]?.output).toBe("Output saved in a file");
   });
 
   it("keeps the marker and bounded tail; drops an orphan result", () => {
