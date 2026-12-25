@@ -330,11 +330,10 @@ it.each(["origin", "handler"] as const)(
 );
 
 for (const outcome of ["accepted", "rejected", "unknown", "accepted_failure"] as const) {
-  const check = outcome === "accepted_failure" ? it.fails : it;
   const name = outcome === "accepted_failure"
     ? "does not send a failure notice while acceptance is pending"
     : `does not retry a ${outcome} push after retirement`;
-  check(name, async () => {
+  it(name, async () => {
   let release!: (value: Record<string, unknown>) => void;
   const ack = new Promise<Record<string, unknown>>(resolve => { release = resolve; });
   const wire = await phoenixLoopback(
