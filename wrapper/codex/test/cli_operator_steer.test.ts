@@ -22,7 +22,7 @@ afterEach(() => {
 interface Legacy { flag?: string; list?: string; fileKey?: boolean; ceiling?: boolean }
 
 async function compose(backend: "app-server", legacy: Legacy = {}, echoed: unknown = null,
-  during: (linkOptions: Record<string, any>) => void = () => {}) {
+  during: (...parts: Record<string, any>[]) => unknown = () => {}) {
   delete process.env[flag];
   delete process.env[list];
   if (legacy.flag !== undefined) process.env[flag] = legacy.flag;
@@ -39,7 +39,7 @@ async function compose(backend: "app-server", legacy: Legacy = {}, echoed: unkno
     linkOptions.onInstruction("STEER ME", undefined, "early");
     linkOptions.onInstruction("QUEUE ME", undefined, "normal");
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    during(linkOptions);
+    await during(linkOptions, link, host);
   } };
   await runCodexCli({
     parseCliArgs: () => ({ configPath: "test" }),
@@ -69,8 +69,8 @@ describe("operator steer without an opt-in", () => {
     expect(on.hostOptions.permissionSyncPending()).toBe(true);
     expect(on.hostOptions.liveInputBlocked()).toBe(false);
     expect(on.send.mock.calls).toEqual([
-      ["STEER ME", undefined, undefined, undefined, { source: "operator", intent: "early" }],
-      ["QUEUE ME", undefined, undefined, undefined, { source: "operator", intent: "normal" }],
+      ["STEER ME", undefined, undefined, undefined, { source: "operator", intent: "early", pendingRow: expect.objectContaining({ waiting: true }) }],
+      ["QUEUE ME", undefined, undefined, undefined, { source: "operator", intent: "normal", pendingRow: expect.objectContaining({ waiting: true }) }],
     ]);
     expect(on.stderr).toContain("codex: operator_steer=on\n");
     expect(on.warnings).toEqual([]);
@@ -82,6 +82,22 @@ describe("operator steer without an opt-in", () => {
       expect(on.linkOptions.operatorInputModes, JSON.stringify(legacy)).toEqual({ version: "v1", early: "steer" });
       expect(on.hostOptions.operatorSteer.available(), JSON.stringify(legacy)).toBe(true);
     }
+  });
+
+  it("replays the newest waiting rows, also one whose steer was refused after later inputs", async () => {
+    const texts: unknown[] = [];
+    await compose("app-server", {}, null, async (options, link, host) => {
+      const { pendingRow } = host.send.mock.calls[1][4];
+      pendingRow.waiting = false;
+      for (let n = 1; n < 200; n += 1) options.onInstruction(`LATER ${n}`, undefined, "normal");
+      pendingRow.waiting = true;
+      let replayed;
+      host.scheduleHistoryReplay = (job: any) => { replayed = job(async () => ({ coverage: "full", logs: [] })); };
+      Object.assign(link, { captureHistoryReplayFence: () => () => true, sendHistoryReplayComplete: () => {},
+        sendHistoryReset: () => { link.send = (e: any) => texts.push(e.payload.text); } });
+      options.onHydration({ replay_required: true, replay_id: "r" });await replayed;
+    });
+    expect(texts).toEqual(["QUEUE ME", ...Array.from({ length: 199 }, (_, n) => `LATER ${n + 1}`)]);
   });
 
   it("reports unavailability on a join without the echo", async () => {

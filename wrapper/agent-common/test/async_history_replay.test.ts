@@ -1,13 +1,13 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import { makeLog, type WrapperConfig, type SidecarRecord } from "../src/index.js";
-import { AsyncHistoryReplay, type AsyncHistoryJob, type AsyncHistorySnapshot } from "../src/async_history_replay.js";
+import { AsyncHistoryReplay, type AsyncHistoryJob, type AsyncHistoryReplayOptions, type AsyncHistorySnapshot } from "../src/async_history_replay.js";
 const MAX_HISTORY = 200;
 
 const config: WrapperConfig = { agent_id: "history", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: "ws://unused" };
 const row = (text: string, kind: "assistant" | "user" = "assistant") => makeLog(config, "idle", "T", { kind, text });
 function deferred() { let resolve!: () => void;const promise = new Promise<void>(r => { resolve = r; });return { promise, resolve }; }
-function fixture(resume = true, antigravity = false) {
+function fixture(resume = true, antigravity = false, extra: Partial<AsyncHistoryReplayOptions<AsyncHistorySnapshot>> = {}) {
   const events: unknown[] = [], jobs: AsyncHistoryJob<AsyncHistorySnapshot>[] = [];
   let connected = true, generation = 1;
   const readSidecar = vi.fn((): SidecarRecord[] => []), warn = vi.fn();
@@ -17,7 +17,7 @@ function fixture(resume = true, antigravity = false) {
     seedState: () => events.push("state"), sessionId: () => "thread", readSidecar,
     sendHistoryReset: id => events.push(["reset", id]), sendEnvelope: e => events.push(e),
     sendReplayIa: id => events.push(["ia", id]), sendHistoryReplayComplete: id => events.push(["complete", id]),
-    ...(resume ? { legacyResumeSessionId: "thread" } : {}), warn });
+    ...(resume ? { legacyResumeSessionId: "thread" } : {}), warn, ...extra });
   const verdict = (id: string) => replay.onVerdict({ replay_required: true, replay_id: id });
   return { replay, events, jobs, readSidecar, warn, verdict,
     disconnect: () => { connected = false; }, rejoin: () => { generation += 1;connected = true; } };
@@ -176,4 +176,32 @@ it("does not replace an in-flight read with the same verdict", async () => {
 it("rejects a replay request without an id without reading or resetting", () => {
   const f = fixture();f.replay.markReady();f.replay.onVerdict({ replay_required: true });
   expect(f.jobs).toHaveLength(0);expect(f.events).toEqual([]);expect(f.warn).toHaveBeenCalledTimes(1);
+});
+
+it.each(["thread", null])("repeats waiting rows once before each completion, with session %s", async session => {
+  const history = { ...row("old"), ts: "2026-01-02T00:00:00.000Z" }, at = (ms: number) => ({ ...row("same", "user"), ts: `2026-01-02T00:00:00.00${ms}Z` });
+  const before = row("same", "user"), during = row("same", "user"), steered = row("same", "user");
+  let pending = [before];
+  const f = fixture(true, false, { sessionId: () => session, pendingUsers: () => pending }), gate = deferred();
+  f.replay.markReady();f.verdict("r1");f.replay.sendLiveLog(before);
+  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [history] }; });
+  f.replay.sendLiveLog(steered);f.replay.sendLiveLog(during);pending = [before, during];gate.resolve();await job;
+  expect(f.events).toEqual([before, "state", ["reset", "r1"], history, at(1), at(2), ["complete", "r1"], steered]);
+  // The connection broke before that completion; one input has started since.
+  f.events.length = 0;f.disconnect();f.rejoin();pending = [during];f.verdict("r2");
+  await f.jobs[1]!(async () => ({ coverage: "full", logs: [history] }));
+  expect(f.events).toEqual(["state", ["reset", "r2"], history, at(1), ["complete", "r2"]]);
+});
+
+it("adds no waiting row without a reset, and keeps a held one for the next replay", async () => {
+  const held = row("held", "user"), f = fixture(true, false, { pendingUsers: () => [held], onError: () => {} });
+  const read = async (id: string, result: () => AsyncHistorySnapshot) => {
+    f.events.length = 0;f.verdict(id);const job = f.jobs.at(-1)!(async () => result());f.replay.sendLiveLog(held);await job;
+  };
+  f.replay.markReady();f.replay.onVerdict({ replay_required: false });expect(f.events).toEqual([]);
+  await read("r1", () => ({ coverage: "incomplete", logs: [] }));expect(f.events).toEqual([held]);
+  await read("r2", () => { throw new Error("read failed"); });expect(f.events).toEqual([held]);
+  await read("r3", () => { f.disconnect();return { coverage: "full", logs: [] }; });expect(f.events).toEqual([]);
+  f.rejoin();f.verdict("r4");await f.jobs.at(-1)!(async () => ({ coverage: "full", logs: [] }));
+  expect(f.events).toEqual(["state", ["reset", "r4"], { ...held, ts: "1970-01-01T00:00:00.001Z" }, ["complete", "r4"]]);
 });
