@@ -233,6 +233,10 @@ export interface TurnBoundary {
   why?: string;
 }
 
+/** Starts every notice the coordinator hands to the model as a root input;
+ *  history restoration recognizes them by it. */
+export const SESSION_RESET_NOTICE_PREFIX = "[kaoiro] The session reset you ";
+
 /** Holds an approved reset until the wrapper's own turn boundary, then sends
  *  it (ADR-0043 D3).
  *
@@ -367,10 +371,10 @@ export class SessionResetCoordinator {
     this.#options.log(`session reset (${mode}) reservation cancelled: ${why}`);
     const text =
       outcome === "unchanged"
-        ? `[kaoiro] The session reset you reserved (mode: ${mode}) was cancelled: ${why}. ` +
+        ? `${SESSION_RESET_NOTICE_PREFIX}reserved (mode: ${mode}) was cancelled: ${why}. ` +
           "Your context is unchanged, so continue as you were. You may request it " +
           "again at a better moment; the engine and approval policy determine whether the operator must approve it again."
-        : `[kaoiro] The session reset you reserved (mode: ${mode}) was cancelled: ${why}. ` +
+        : `${SESSION_RESET_NOTICE_PREFIX}reserved (mode: ${mode}) was cancelled: ${why}. ` +
           "Only this later reservation was dropped; the earlier reset request is " +
           "still being carried out and its outcome is not known yet. Do not request " +
           "another reset, and keep anything you still need written somewhere durable " +
@@ -454,12 +458,12 @@ export class SessionResetCoordinator {
     // operator-visible lifecycle event — neither of which this notice can
     // promise.
     const text = unconfirmed
-      ? `[kaoiro] The session reset you requested (mode: ${mode}) could not be confirmed: ${reason}. ` +
+      ? `${SESSION_RESET_NOTICE_PREFIX}requested (mode: ${mode}) could not be confirmed: ${reason}. ` +
         "This does NOT mean it was cancelled — the request may have reached the server and a reset " +
         "may still be running. Do not assume your context is about to be replaced, and do not assume " +
         "it is safe either. Do not request another reset. Keep working in a way that is safe under " +
         "both outcomes: make sure anything you still need is written somewhere durable."
-      : `[kaoiro] The session reset you requested (mode: ${mode}) was not carried out. ` +
+      : `${SESSION_RESET_NOTICE_PREFIX}requested (mode: ${mode}) was not carried out. ` +
         `The server refused it: ${reason}. Your context is unchanged, so continue as you were. ` +
         "You may request it again at a better moment; the engine and approval policy determine whether the operator must approve it again.";
     await this.#options.notify(text).catch((err: unknown) => {

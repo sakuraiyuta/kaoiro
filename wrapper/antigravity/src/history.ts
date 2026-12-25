@@ -1,7 +1,7 @@
 import type { SessionNotification } from "@agentclientprotocol/sdk";
 import {
   clipText, isFormattedInterAgentMessage, logEntryToPayload, makeLog,
-  PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX,
+  PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX, SESSION_RESET_NOTICE_PREFIX,
   type Envelope, type LogEntry, type LogPayload, type WrapperConfig,
 } from "@kaoiro/agent-common";
 import { activityProjection } from "./acp_events.js";
@@ -94,7 +94,7 @@ export class AntigravityHistoryCollector {
     this.#userLastWhitespace = false;
     this.#userLastCommand = false;
     if (!text.trim() || isFormattedInterAgentMessage(text) ||
-        [WORK_NOTICE_PREFIX, PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX]
+        [WORK_NOTICE_PREFIX, PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX, SESSION_RESET_NOTICE_PREFIX]
           .some(prefix => text.startsWith(prefix))) return;
     this.#add({ kind: "user", text, ...(truncated ? { truncated: true } : {}) });
   }

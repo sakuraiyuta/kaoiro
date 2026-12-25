@@ -123,7 +123,8 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
           lastHistoryTime = Math.max(Date.now(), ...snapshot.logs.map(e => Date.parse(e.ts) || 0));
         }
       } catch (error) {
-        if (this.#options.completeWithoutReset && verdict?.replay_id && request.current()) {
+        if (this.#options.completeWithoutReset && verdict?.replay_id &&
+            !this.#closed && this.#current === request && request.current()) {
           this.#options.sendHistoryReplayComplete(verdict.replay_id);
         }
         this.#options.onError(error, reason => this.#warn(reason));

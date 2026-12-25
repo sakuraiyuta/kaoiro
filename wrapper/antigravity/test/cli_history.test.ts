@@ -19,7 +19,7 @@ async function waitFor(done: () => boolean, what: string): Promise<void> {
 /** The production CLI and host on the fake `agy`, resuming session `s`. */
 async function withCli(
   onHostCreated: (cli: { options: Record<string, any>; tools: ToolDescriptor[]; events: unknown[] }) => void,
-  exercise: (cli: { host: AntigravityHost; events: unknown[] }) => Promise<void>,
+  exercise: (cli: { host: AntigravityHost; options: Record<string, any>; events: unknown[] }) => Promise<void>,
 ): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-385-cli-"));
   let host: AntigravityHost | undefined;
@@ -63,7 +63,7 @@ async function withCli(
       },
     });
     await waitFor(() => host !== undefined, "host");
-    await exercise({ host: host!, events });
+    await exercise({ host: host!, options, events });
   } finally {
     await host?.close();
     await running?.catch(() => {});
@@ -98,15 +98,19 @@ it("restores a resumed session before publishing a queued instruction", async ()
   });
 });
 
-it("still publishes what the host sends after a fail-stop has closed the replay", async () => {
-  await withCli(({ options }) => options.onInstruction("HANGTOOL run_command {}"), async ({ host, events }) => {
+it.each(["close", "fail-stop"])("still publishes the partial answer after a %s", async how => {
+  await withCli(({ options }) => options.onInstruction("HANGTOOL run_command {}"), async ({ host, options, events }) => {
     // The turn runs before the replay, so its instruction row is still held.
     await waitFor(() => envelopes(events, "state_change").some(e => e.state === "thinking"), "answer text");
     expect(envelopes(events, "log").some(row => row.payload.kind === "user")).toBe(false);
     const before = events.length;
-    expect(host.failStopForWatchdogAttributionUnknown()).toBe(true);
     const later = () => envelopes(events.slice(before), "log").map(row => row.payload.kind);
+    if (how === "close") void host.close();
+    else expect(host.failStopForWatchdogAttributionUnknown()).toBe(true);
     await waitFor(() => later().includes("assistant"), "the partial answer");
     expect(later()).toEqual(["user", "assistant"]);
+    if (how === "close") return;
+    options.onInstruction("after the stop");
+    expect(envelopes(events, "log").at(-1)?.payload.text).toBe("after the stop");
   });
 });

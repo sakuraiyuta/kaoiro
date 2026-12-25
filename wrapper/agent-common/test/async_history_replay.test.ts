@@ -77,6 +77,15 @@ it("completes a failed read without resetting and preserves timestamps", async (
   expect(f.events).toEqual([["complete", "r"], user]);
 });
 
+it.each(["close", "supersede"])("does not complete a read that fails after %s", async how => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const gate = deferred();
+  const job = f.jobs[0]!(async () => { await gate.promise;throw new Error("aborted"); });
+  if (how === "close") f.replay.close();else f.verdict("r2");
+  gate.resolve();await expect(job).rejects.toThrow("aborted");
+  expect(f.events).toEqual([]);
+});
+
 it("releases held rows when the queued job has lost its fence", async () => {
   const f = fixture(true, true);f.replay.markReady();f.verdict("r");
   const user = row("new", "user");f.replay.sendLiveLog(user);f.disconnect();
