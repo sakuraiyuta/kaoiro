@@ -69,8 +69,8 @@ describe("operator steer without an opt-in", () => {
     expect(on.hostOptions.permissionSyncPending()).toBe(true);
     expect(on.hostOptions.liveInputBlocked()).toBe(false);
     expect(on.send.mock.calls).toEqual([
-      ["STEER ME", undefined, undefined, undefined, { source: "operator", intent: "early", pendingRow: expect.objectContaining({ waiting: true }) }],
-      ["QUEUE ME", undefined, undefined, undefined, { source: "operator", intent: "normal", pendingRow: expect.objectContaining({ waiting: true }) }],
+      ["STEER ME", undefined, undefined, undefined, { source: "operator", intent: "early", pendingRow: on.hostOptions.pendingRows[0] }],
+      ["QUEUE ME", undefined, undefined, undefined, { source: "operator", intent: "normal", pendingRow: on.hostOptions.pendingRows[1] }],
     ]);
     expect(on.stderr).toContain("codex: operator_steer=on\n");
     expect(on.warnings).toEqual([]);
@@ -86,18 +86,18 @@ describe("operator steer without an opt-in", () => {
 
   it("replays the newest rows that wait, also one whose steer was refused after later inputs", async () => {
     const texts: unknown[] = [];
-    await compose("app-server", {}, null, async (options, link, host) => {
+    const { hostOptions } = await compose("app-server", {}, null, async (options, link, host) => {
       const { pendingRow } = host.send.mock.calls[1][4];
       pendingRow.waiting = false;
-      for (let n = 1; n < 200; n += 1) options.onInstruction(`LATER ${n}`, undefined, "normal");
+      for (let n = 1; n < 200; n += 1) options.onInstruction(`LATER ${n}`, n === 199 ? ["image"] : undefined, "normal");
       pendingRow.waiting = true;
       await vi.waitFor(() => expect(host.send).toHaveBeenCalledTimes(201));host.send.mock.calls[2][4].pendingRow.waiting = false;
-      let replayed;
-      host.scheduleHistoryReplay = (job: any) => { replayed = job(async () => ({ coverage: "full", logs: [] })); };
+      host.scheduleHistoryReplay = (job: any) => { host.replayed = job(async () => ({ coverage: "full", logs: [] })); };
       Object.assign(link, { captureHistoryReplayFence: () => () => true, sendHistoryReplayComplete: () => {},
         sendHistoryReset: () => { link.send = (e: any) => texts.push(e.payload.text); } });
-      options.onHydration({ replay_required: true, replay_id: "r" });await replayed;
+      options.onHydration({ replay_required: true, replay_id: "r" });await host.replayed;
     });
+    expect(hostOptions.pendingRows.filter((pending: { images: boolean }) => pending.images)).toEqual([hostOptions.pendingRows[199]]);
     expect(texts).toEqual(["QUEUE ME", ...Array.from({ length: 198 }, (_, n) => `LATER ${n + 2}`)]);
   });
 

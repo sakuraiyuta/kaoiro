@@ -72,6 +72,7 @@ import {
   CODEX_APPROVAL_TIMEOUT_MS,
   CodexHost,
   type CodexLifecycleEvent,
+  type PendingUserRow,
   type TurnAbandonment,
 } from "./host.js";
 import type { SteerResponse } from "./app_server_steer.js";
@@ -330,7 +331,7 @@ export async function runCodexCli(
   let replyBasisMode: "v1" | "legacy" | "pending" = "pending";
   let instructionChain: Promise<void> = Promise.resolve();
   // Bounded by age only: a refused steer can set `waiting` again.
-  const pendingRows: { row: Envelope; waiting: boolean }[] = [];
+  const pendingRows: PendingUserRow[] = [];
   let priorityChain: Promise<void> = Promise.resolve();
   let watchdogFailStopped = false;
   // Keep the batch range through terminal drain. onTurnEnd settles the
@@ -934,7 +935,7 @@ export async function runCodexCli(
         : "instruction";
       process.stdout.write(`  ${tag}: ${text}\n`);
       const row = makeLog(config, host.state, new Date().toISOString(), { kind: "user", text });
-      const pendingRow = { row, waiting: true };
+      const pendingRow = { row, images: (attachmentIds?.length ?? 0) > 0, waiting: true };
       pendingRows.push(pendingRow);
       if (pendingRows.length > MAX_HISTORY) pendingRows.shift();
       onLog(row);
@@ -1100,6 +1101,7 @@ export async function runCodexCli(
     onState,
     onTask: envelope => link?.send(envelope),
     onLog,
+    pendingRows,
     prepareInput: (turnToken) => {
       const prepared = interAgentTurns.prepareInput(turnToken);
       if (prepared === undefined) return undefined;

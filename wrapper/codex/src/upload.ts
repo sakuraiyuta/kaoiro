@@ -35,6 +35,8 @@ export interface MaterializeLifecycle {
   cancelled: () => boolean;
   onDirectoryCreated: (dir: string) => void;
   onDirectoryDisposed: (dir: string) => void;
+  /** Runs before the disposal, which takes time. */
+  onFailed?: () => void;
 }
 
 /** Codex supports the protocol's image capability only. Format validation is
@@ -82,6 +84,7 @@ export async function materializeLocalImages(
     if (lifecycle?.cancelled()) throw new Error("local_image materialization cancelled");
     return { dir, paths };
   } catch (error) {
+    lifecycle?.onFailed?.();
     await dispose();
     throw error;
   }

@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { WrapperConfig } from "@kaoiro/agent-common";
+import { AsyncHistoryReplay, makeLog, type AsyncHistorySnapshot, type WrapperConfig } from "@kaoiro/agent-common";
 import { CodexHost } from "../src/host.js";
 import { appServerHostFixture } from "./fixtures/host_app_server.js";
 
@@ -96,12 +96,9 @@ beforeEach(() => {
 describe("CodexHost.interrupt while a queued image turn's cleanup is pending", () => {
   it("keeps a text turn enqueued during the cleanup", async () => {
     const { host, ran } = build();
-    const pendingRow = { row: {} as never, waiting: true };
-    await sendImage(host, "a", { pendingRow });
-    expect(pendingRow.waiting).toBe(true);
+    await sendImage(host, "a");
     const release = holdCleanup();
     const interrupting = host.interrupt();
-    expect(pendingRow.waiting).toBe(false);
     try {
       await vi.waitFor(() => expect(cleanup.dirs).toEqual([dirOf("a")]));
       await host.send("late");
@@ -237,4 +234,26 @@ describe("CodexHost.interrupt while a queued image turn's cleanup is pending", (
       await running;
     }
   });
+});
+
+it.each([["nothing", ["preparing", "later image", "text"]], ["interrupt", ["text"]],
+  ["failure", ["later image", "text"]]])("a replay before the image cleanup ends repeats only what can still run, after %s", async (cause, expected) => {
+  const [swept, entered, release, completed] = [deferred(), deferred(), deferred(), deferred()], shown: unknown[] = [];
+  const pendingRows = ["preparing", "later image", "text"].map(text => ({ images: text !== "text", waiting: true,
+    row: makeLog(CONFIG, "idle", new Date().toISOString(), { kind: "user", text }) }));
+  const { host } = appServerHostFixture({ appendSystemPrompt: "p", pendingRows, sweepImages: async () => { swept.resolve(); },
+    materializeImages: async (_agentId, _uploads, lifecycle) => {
+      entered.resolve();if (cause === "failure") lifecycle.onFailed?.();
+      await release.promise;throw new Error("no image");
+    } }, CONFIG, false, { autoRun: false });
+  const replay = new AsyncHistoryReplay<AsyncHistorySnapshot>({ limit: 200, warningPrefix: "t", onError: error => { throw error; },
+    schedule: job => host.scheduleHistoryReplay(job as never), captureFence: () => () => true, seedState: () => {}, sessionId: () => null,
+    readSidecar: () => [], pendingUsers: () => pendingRows.filter(({ waiting }) => waiting).map(({ row }) => row), sendHistoryReset: () => {},
+    sendEnvelope: e => shown.push((e.payload as { text: string }).text), sendReplayIa: () => {}, sendHistoryReplayComplete: () => completed.resolve() });
+  const running = host.run();await swept.promise;
+  const sending = sendImage(host, "a", { pendingRow: pendingRows[0] });await entered.promise;
+  if (cause === "interrupt") await host.interrupt();
+  replay.markReady();replay.onVerdict({ replay_required: true, replay_id: "r" });await completed.promise;
+  expect(shown).toEqual(expected);
+  release.resolve();await sending;host.close();await running;
 });

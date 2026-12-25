@@ -608,7 +608,7 @@ it("G-a: an operator input arriving while an interrupt is in flight is queued as
   expect(f.texts("turn/start")).toEqual(["BASE", "AFTER INTERRUPT"]);
 });
 
-const pendingRow = () => ({ row: {} as Envelope, waiting: true });
+const pendingRow = () => ({ row: {} as Envelope, images: false, waiting: true });
 const sendRow = (f: ReturnType<typeof fixture>, text: string, row: ReturnType<typeof pendingRow>, intent: "early" | "normal", ids?: string[]) =>
   f.host.send(text, ids, undefined, undefined, { source: "operator", intent, pendingRow: row });
 
@@ -623,8 +623,7 @@ it("a row waits through an interrupt until its own turn starts; a refused input'
 
 it("a steered row stops waiting at the write, and waits again only when the input is requeued", async () => {
   const f = fixture(), taken = pendingRow(), requeued = pendingRow(), atReplay: boolean[] = [];await running(f);
-  await sendRow(f, "TAKEN", taken, "early");
-  let refuse!: () => void;
+  await sendRow(f, "TAKEN", taken, "early");let refuse!: () => void;
   f.onSteer = (request, reply, error) => { refuse = () => turnChanged(request, reply, error); };
   const sending = sendRow(f, "REQUEUED", requeued, "early");
   await vi.waitFor(() => expect(f.byMethod("turn/steer")).toHaveLength(2));expect(requeued.waiting).toBe(false);

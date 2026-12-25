@@ -75,9 +75,8 @@ history. Child failure remains a connection failure and closes admission.
 must still belong to the joined, connected socket generation before publication;
 obsolete results never enter Phoenix's disconnected push buffer. User logs
 received during the read-to-publication window are retained separately, capped
-by `MAX_HISTORY`, then sent after completion (or after incomplete diagnosis
+by `MAX_HISTORY`; those the reset did not add follow completion (or a diagnosis
 without a reset). Console output and Host instruction admission continue. A
-superseded read passes these rows to the replacement job. Each reset also adds,
-once and before completion, the rows of instructions that have not started, with
-times just after the last restored row. When the 200-row window is full, the
-oldest restored rows drop out first.
+superseded read passes these rows to the replacement job. Each reset adds, once
+and before completion, the rows of instructions that can still start, timed just
+after the last restored row; a full window drops the oldest restored rows first.

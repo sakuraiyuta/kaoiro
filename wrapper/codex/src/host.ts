@@ -187,7 +187,7 @@ export interface CodexSendOptions {
   pendingRow?: PendingUserRow;
 }
 /** `waiting` says that the row's input has not started and still will. */
-export interface PendingUserRow { row: Envelope; waiting: boolean; }
+export interface PendingUserRow { row: Envelope; images: boolean; waiting: boolean; }
 
 type QueuedTurn = {
   input: string | Array<{ type: "text"; text: string } | { type: "local_image"; path: string }>;
@@ -234,6 +234,8 @@ export interface CodexInterAgentSteerHooks {
 }
 
 export interface CodexHostOptions {
+  /** Every shown instruction, also one that `send()` has not received yet. */
+  pendingRows?: readonly PendingUserRow[];
   recovery?: RecoveryReporter;
   deliveryPolicy?: DeliveryPolicyController;
   appServerSessionFactory?: AppServerHostRuntimeOptions["createSession"];
@@ -840,6 +842,7 @@ export class CodexHost implements EngineAdapter {
         cancelled: () => this.#closed || generation !== this.#lifecycleGeneration,
         onDirectoryCreated: (dir) => this.#activeTempDirs.add(dir),
         onDirectoryDisposed: (dir) => this.#activeTempDirs.delete(dir),
+        onFailed: () => { if (pendingRow) pendingRow.waiting = false; },
       };
       try {
         const materialize = this.#options.materializeImages ?? materializeLocalImages;
@@ -918,6 +921,8 @@ export class CodexHost implements EngineAdapter {
     const abort = this.#abort;
     this.#abandonTurn("operator_interrupt");
     this.#lifecycleGeneration += 1;
+    // Queued, in preparation or not received yet: no image input survives this.
+    for (const pending of this.#options.pendingRows ?? []) if (pending.images) pending.waiting = false;
     this.#permissionCloseWake?.();
     this.#permissionDispatchWake?.();
     this.#dropPendingUploads("interrupted");
@@ -1619,9 +1624,8 @@ export class CodexHost implements EngineAdapter {
   async #dropQueuedTempTurns(): Promise<void> {
     const dirs: string[] = [];
     for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
-      const { tempDir: dir, pendingRow } = this.#queue[index]!;
+      const dir = this.#queue[index]!.tempDir;
       if (dir === undefined) continue;
-      if (pendingRow) pendingRow.waiting = false;
       this.#queue.splice(index, 1);
       dirs.push(dir);
     }
