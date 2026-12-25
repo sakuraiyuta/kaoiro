@@ -55,6 +55,9 @@ test.describe("status line change log renders untrusted markdown (issue 482)", (
   }) => {
     await openLog(page);
 
+    await expect(
+      newest(page).locator('[data-markdown-state="html"]'),
+    ).toHaveCount(1);
     const anchors = newest(page).locator("a");
     const hrefs = await anchors.evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("href")),
@@ -83,8 +86,9 @@ test.describe("status line change log renders untrusted markdown (issue 482)", (
     await expect(deep.locator(".untrusted-markdown:not(.inline)")).toHaveCount(0);
     await deep.getByRole("button", { name: "展開" }).click();
 
-    await expect(deep.locator(".untrusted-markdown-note")).toBeVisible();
-    await expect(deep.locator(".untrusted-markdown.plain:not(.inline)")).toContainText(
+    await expect(deep.locator('[data-markdown-state="plain"]')).toHaveCount(1);
+    await expect(deep.locator(".markdown-note")).toBeVisible();
+    await expect(deep.locator(".markdown-source")).toContainText(
       `${">".repeat(40)} nested past the limit`,
     );
     await expect(deep.locator("blockquote")).toHaveCount(0);
