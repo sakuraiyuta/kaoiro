@@ -1055,10 +1055,12 @@ stop that deploys the fix still meets the old builds.
 - **Check.** After the start, look for agents shown as `disconnected` whose
   wrapper process is still running, and for a missing `runner: registered`
   line in the runner journal.
-- **Recover a wrapper.** Updating the runner relaunches every wrapper and
-  clears the state. Without an update, send SIGTERM to that wrapper's process:
-  the runner relaunches it with its recorded session. The dashboard cannot do
-  this ([issue #1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)).
+- **Recover a wrapper.** In the dashboard, press Restore; when it is refused
+  with `already_running`, Terminate the agent, wait about 10 seconds, then
+  Restore it ([recovering a held process](../reference/protocol/runner-control.md#recovering-an-offline-agent-whose-process-is-still-held)).
+  Updating the runner also clears the state. If the dashboard cannot recover
+  it, send SIGTERM to that wrapper's process: the runner relaunches it with
+  its recorded session.
 - **Recover a runner.** Restart its service unit.
 - **Reload the dashboard.** A page opened before the fix for
   [issue #1879](https://github.com/sakuraiyuta/kaoiro/issues/1879) can stay
