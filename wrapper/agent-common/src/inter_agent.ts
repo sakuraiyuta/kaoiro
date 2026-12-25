@@ -990,6 +990,17 @@ interface PendingSteerInjection extends DeliveryCoverage {
   replied: boolean;
 }
 
+/** One conversation's unanswered input, taken out of the turn's records once
+ *  the turn has ended and its steers are settled. */
+interface FailureGroup {
+  cid: string;
+  from: string;
+  /** null: the turn succeeded, so only an uncertain steer owes a notice. */
+  error: InterAgentErrorPayload | null;
+  root?: PendingInjection;
+  steers?: PendingSteerInjection[];
+}
+
 export interface InterAgentToolOptions {
   noticeAttributionMode?: () => "v1" | "legacy" | "pending";
   replyTicketClock?: () => number;
@@ -1851,79 +1862,84 @@ export class InterAgentTool {
     const error = this.#steerTerminals.get(turnToken);
     this.#steerTerminals.delete(turnToken);
     for (const [ticket, coverage] of this.#steerTicketCoverage) if (coverage.token === turnToken) this.#steerTicketCoverage.delete(ticket);
-    const groups = new Map<string, { from: string; cid: string; entries: PendingSteerInjection[]; root?: PendingInjection }>();
-    for (const record of records.values()) {
-      const key = JSON.stringify([record.conversationId, record.from]);
-      const group = groups.get(key) ?? { cid: record.conversationId, from: record.from, entries: [] };
-      group.entries.push(record);
+    const groups = new Map<string, FailureGroup & { steers: PendingSteerInjection[] }>();
+    const groupFor = (cid: string, from: string) => {
+      const key = JSON.stringify([cid, from]);
+      const group = groups.get(key) ?? { cid, from, error: error ?? null, steers: [] };
       groups.set(key, group);
-    }
+      return group;
+    };
+    for (const record of records.values()) groupFor(record.conversationId, record.from).steers.push(record);
     for (const cid of this.#steeredTurnRoots.get(turnToken) ?? []) {
       const root = this.#pendingInjections.get(cid);
       if (root?.turnToken !== turnToken) continue;
       this.#pendingInjections.delete(cid);
-      const key = JSON.stringify([cid, root.from]);
-      const group = groups.get(key) ?? { cid, from: root.from, entries: [] };
-      group.root = root;
-      groups.set(key, group);
+      groupFor(cid, root.from).root = root;
     }
     this.#steeredTurnRoots.delete(turnToken);
-    const notices: Envelope[] = [];
-    for (const group of groups.values()) {
-      const unresolved = group.entries.filter(record => !record.replied);
-      const rootEntries = group.root?.coverage ?? [];
-      const legacyRoot = group.root !== undefined && group.root.coverage === undefined;
-      const attributed = !legacyRoot && [...group.entries, ...rootEntries].every(record => record.attributed) &&
-        this.#options.noticeAttributionMode?.() === "v1";
-      const uncertain = unresolved.filter(record => record.result === "uncertain");
-      const classified = [...rootEntries, ...unresolved.filter(record => record.result === "corroborated")];
-      const noticeGroups: Array<{ entries: DeliveryCoverage[]; error: InterAgentErrorPayload }> = attributed
-        ? [
-            ...(error === null || error === undefined || classified.length === 0 ? [] : [{ entries: classified, error }]),
-            ...(uncertain.length === 0 ? [] : [{ entries: uncertain, error: { code: "timeout", message: messageForCode("timeout") } }]),
-          ]
-        : !(group.root !== undefined || unresolved.length > 0) ? [] : [{ entries: [...rootEntries, ...unresolved], error: uncertain.length > 0
-            ? { code: "timeout", message: messageForCode("timeout") }
-            : error ?? { code: "timeout", message: messageForCode("timeout") } }];
-      for (const noticeGroup of noticeGroups) {
-        if (!attributed && uncertain.length === 0 && error == null) continue;
-        const partitions = new Map<string, DeliveryCoverage[]>();
-        for (const entry of noticeGroup.entries) {
-          const key = JSON.stringify([entry.incarnation ?? null, entry.generation ?? null]);
-          const partition = partitions.get(key) ?? [];
-          partition.push(entry); partitions.set(key, partition);
-        }
-        const slices: DeliveryCoverage[][] = [];
-        if (!attributed) slices.push(noticeGroup.entries);
-        else for (const partition of partitions.values()) {
-          let slice: DeliveryCoverage[] = [];
-          for (const entry of [...partition].sort((a, b) => a.deliverySeq - b.deliverySeq)) {
-            if (slice.length === 16 || (slice.length > 0 && entry.deliverySeq <= slice.at(-1)!.deliverySeq)) {
-              slices.push(slice); slice = [];
-            }
-            slice.push(entry);
-          }
-          if (slice.length > 0) slices.push(slice);
-        }
-        for (const slice of slices) {
-          const noticeError: InterAgentErrorPayload = attributed
-            ? { ...noticeGroup.error, affected_deliveries: slice.map(record => ({ delivery_seq: record.deliverySeq,
-                peer_turn_number: record.peerTurnNumber, batch_id: record.batchId })) }
-            : noticeGroup.error;
-          const track = this.#getTrack(group.cid);
-          track.turnNumber += 1;
-          notices.push(makeInterAgentMessage(this.#options.config, this.#options.getState(), this.#now(), {
-            to: group.from, conversation_id: group.cid, turn_number: track.turnNumber,
-            kind: "inform", body: `peer error (${noticeError.code}): ${noticeError.message}`,
-            meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" },
-            new_conversation: false,
-            ...(this.#options.replyBasisMode?.() === "v1" ? { notice_type: "turn_failure" as const } : {}),
-            error: noticeError,
-          }));
-        }
-      }
+    return [...groups.values()].flatMap(group => this.#failureNotices(group));
+  }
+
+  #failureNotices(group: FailureGroup): Envelope[] {
+    return this.#failureErrors(group).map(error => this.#failureNotice(group, error));
+  }
+
+  /** One error per notice the group still owes. */
+  #failureErrors(group: FailureGroup): InterAgentErrorPayload[] {
+    const { root, steers, error } = group;
+    if (steers === undefined) return root === undefined || error === null ? [] : [error];
+    const timeout: InterAgentErrorPayload = { code: "timeout", message: messageForCode("timeout") };
+    const unresolved = steers.filter(record => !record.replied);
+    const rootEntries = root?.coverage ?? [];
+    const uncertain = unresolved.filter(record => record.result === "uncertain");
+    const attributed = !(root !== undefined && root.coverage === undefined) &&
+      [...steers, ...rootEntries].every(record => record.attributed) &&
+      this.#options.noticeAttributionMode?.() === "v1";
+    if (!attributed) {
+      if (root === undefined && unresolved.length === 0) return [];
+      return uncertain.length > 0 ? [timeout] : error === null ? [] : [error];
     }
-    return notices;
+    const classified = [...rootEntries, ...unresolved.filter(record => record.result === "corroborated")];
+    return [
+      ...(error === null ? [] : [{ entries: classified, error }]),
+      { entries: uncertain, error: timeout },
+    ].flatMap(notice => {
+      const partitions = new Map<string, DeliveryCoverage[]>();
+      for (const entry of notice.entries) {
+        const key = JSON.stringify([entry.incarnation ?? null, entry.generation ?? null]);
+        const partition = partitions.get(key) ?? [];
+        partition.push(entry); partitions.set(key, partition);
+      }
+      const slices: DeliveryCoverage[][] = [];
+      for (const partition of partitions.values()) {
+        let slice: DeliveryCoverage[] = [];
+        for (const entry of [...partition].sort((a, b) => a.deliverySeq - b.deliverySeq)) {
+          if (slice.length === 16 || (slice.length > 0 && entry.deliverySeq <= slice.at(-1)!.deliverySeq)) {
+            slices.push(slice); slice = [];
+          }
+          slice.push(entry);
+        }
+        if (slice.length > 0) slices.push(slice);
+      }
+      return slices.map(slice => ({ ...notice.error, affected_deliveries: slice.map(record => ({
+        delivery_seq: record.deliverySeq, peer_turn_number: record.peerTurnNumber, batch_id: record.batchId })) }));
+    });
+  }
+
+  /** Allocates the transport turn number, so a caller that must keep the
+   *  number order pushes the result without yielding first. */
+  #failureNotice(group: FailureGroup, error: InterAgentErrorPayload): Envelope {
+    const track = this.#getTrack(group.cid);
+    track.turnNumber += 1;
+    return makeInterAgentMessage(this.#options.config, this.#options.getState(), this.#now(), {
+      to: group.from, conversation_id: group.cid, turn_number: track.turnNumber,
+      kind: "inform", body: `peer error (${error.code}): ${error.message}`,
+      meta: { done: false, propose_next: "" }, owner: { kind: "user", id: "operator" },
+      // The wrapper already holds an unanswered input of this conversation.
+      new_conversation: false,
+      ...(this.#options.replyBasisMode?.() === "v1" ? { notice_type: "turn_failure" as const } : {}),
+      error,
+    });
   }
 
   /** Called by cli.ts once per SDK turn boundary (success or error), with the
@@ -1974,33 +1990,14 @@ export class InterAgentTool {
       if (injection.turnToken !== turnToken) continue;
       this.#pendingInjections.delete(conversationId);
       if (!error) continue;
-
-      const track = this.#getTrack(conversationId);
-      track.turnNumber += 1;
-      const payload: InterAgentMessagePayload = {
-        to: injection.from,
-        conversation_id: conversationId,
-        turn_number: track.turnNumber,
-        kind: "inform",
-        body: `peer error (${error.code}): ${error.message}`,
-        meta: { done: false, propose_next: "" },
-        owner: { kind: "user", id: "operator" },
-        // A turn-failure notice always replies within a conversation this
-        // wrapper already holds a pending injection for — never a fresh id.
-        new_conversation: false,
-        ...(this.#options.replyBasisMode?.() === "v1" ? { notice_type: "turn_failure" as const } : {}),
-        error,
-      };
-      notices.push(
-        makeInterAgentMessage(
-          this.#options.config,
-          this.#options.getState(),
-          this.#now(),
-          payload,
-        ),
-      );
+      notices.push(...this.#failureNotices(
+        { cid: conversationId, from: injection.from, root: injection, error }));
     }
     return notices;
+  }
+
+  #diagnose(event: Record<string, unknown>): void {
+    this.#options.onReplyDiagnostic?.(event);
   }
 
   #withReplyAdvice(result: InterAgentToolResult, reserve = false): InterAgentToolResult {
@@ -2009,14 +2006,29 @@ export class InterAgentTool {
   }
 
   sendInternalNotice(envelope: Envelope): void {
+    if (this.#options.replyBasisMode?.() !== "pending") { this.#pushInternalNotice(envelope); return; }
+    const { conversation_id, turn_number } = envelope.payload;
+    void this.#awaitNoticeBasis({ conversation_id, turn_number })
+      .then(ready => { if (ready) this.#pushInternalNotice(envelope); });
+  }
+
+  /** Waits for a pending negotiation; false when the notice cannot be sent. */
+  async #awaitNoticeBasis(notice: Record<string, unknown>): Promise<boolean> {
+    try {
+      const waited = await this.#options.waitReplyBasisMode?.();
+      if (waited !== "closed" && waited !== "pending") return true;
+      this.#diagnose({ event: "internal_notice_rejected", ...notice, disposition: "rejected",
+        reason: `reply_basis_${waited}`, send_not_attempted: true });
+    } catch {
+      this.#diagnose({ event: "internal_notice_rejected", ...notice, disposition: "unknown" });
+    }
+    return false;
+  }
+
+  /** Dispatches before it first yields. Never throws. */
+  #pushInternalNotice(envelope: Envelope): void {
     void (async () => {
       try {
-        const waited = this.#options.replyBasisMode?.() === "pending" ? await this.#options.waitReplyBasisMode?.() : undefined;
-        if (waited === "closed" || waited === "pending") {
-          this.#options.onReplyDiagnostic?.({ event: "internal_notice_rejected", conversation_id: envelope.payload.conversation_id,
-            turn_number: envelope.payload.turn_number, disposition: "rejected", reason: `reply_basis_${waited}`, send_not_attempted: true });
-          return;
-        }
         const mode = this.#options.replyBasisMode?.() ?? "legacy";
         const generation = this.#options.replyBasisGeneration?.();
         if (mode === "pending") throw Error("reply_basis_pending");
@@ -2024,9 +2036,9 @@ export class InterAgentTool {
         if (mode === "v1") payload.notice_type = (payload.error as { code?: string } | undefined)?.code === "stale_turn" ? "stale_delivery" : "turn_failure";
         else delete payload.notice_type;
         const result = await this.#dispatch({ ...envelope, payload }, generation);
-        if (result.kind !== "accepted") this.#options.onReplyDiagnostic?.({ event: "internal_notice_rejected", conversation_id: payload.conversation_id, turn_number: payload.turn_number, disposition: result.kind, reason: result.reason });
+        if (result.kind !== "accepted") this.#diagnose({ event: "internal_notice_rejected", conversation_id: payload.conversation_id, turn_number: payload.turn_number, disposition: result.kind, reason: result.reason });
       } catch {
-        this.#options.onReplyDiagnostic?.({ event: "internal_notice_rejected", conversation_id: envelope.payload.conversation_id, turn_number: envelope.payload.turn_number, disposition: "unknown" });
+        this.#diagnose({ event: "internal_notice_rejected", conversation_id: envelope.payload.conversation_id, turn_number: envelope.payload.turn_number, disposition: "unknown" });
       }
     })();
   }
