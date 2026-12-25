@@ -9,6 +9,8 @@ import AgentCard from "../src/lib/AgentCard.svelte";
 import type { Envelope } from "../src/lib/protocol";
 import { headOmittedText, type StatusLineView } from "../src/lib/statusLine";
 
+import { msg, setLocale } from "../src/lib/i18n/index.svelte";
+
 const HEAD_OMITTED = headOmittedText();
 import { renderUntrustedInline } from "../src/lib/untrustedMarkdown";
 import { reactiveObject } from "./reactiveObject.svelte";
@@ -22,6 +24,7 @@ vi.mock("../src/lib/untrustedMarkdown", async (importOriginal) => {
 const mounted: object[] = [];
 
 beforeEach(() => {
+  setLocale("ja");
   vi.mocked(renderUntrustedInline).mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-03T12:30:00Z"));
@@ -31,6 +34,7 @@ afterEach(async () => {
   for (const component of mounted.splice(0)) await unmount(component);
   document.body.innerHTML = "";
   vi.useRealTimers();
+  setLocale("ja");
 });
 
 function envelope(): Envelope {
@@ -269,4 +273,37 @@ describe("AgentCard status line row", () => {
   it("is disabled when nothing can open the log", async () => {
     expect(row(await render(setLine()))?.disabled).toBe(true);
   });
+});
+
+it.each([
+  ["IDLE", "IDLE"], ["WORKING", "WORKING"],
+  ["WAITING: other", "WAITING"], ["WAITING: reply", "reply"],
+  ["WAITING: review", "review"], ["WAITING: CI", "CI"],
+  ["WAITING: operator", "operator"], ["WAITING: quota", "quota"],
+  ["BLOCKED: reason", "BLOCKED"], ["DONE: result", "DONE"],
+  ["COORDINATING", "COORDINATING"],
+] as const)("shows the localized work badge for %s", async (head, key) => {
+  const target = await render(setLine({ head }));
+  for (const locale of ["ja", "en"] as const) {
+    setLocale(locale); await tick();
+    expect(target.querySelector(".work-status")?.textContent)
+      .toBe(msg().statusLine.workState[key]);
+  }
+  expect(target.querySelector(".status-text")?.textContent?.trim()).toBe(head);
+  expect(target.querySelector(".status-text .work-status")).toBeNull();
+});
+
+it("keeps a legacy status line unchanged without a badge", async () => {
+  const target = await render(setLine());
+  expect(target.querySelector(".work-status")).toBeNull();
+});
+
+it("keeps the action-needed reason beside the work badge", async () => {
+  const target = await render(setLine({ head: "IDLE" }), { actionMarkers: [
+    { id: "m", reason: "manual response", updated_at: "2026-12-25T00:00:00Z" },
+  ] });
+  expect(target.querySelector(".action-markers")?.textContent)
+    .toContain("manual response");
+  expect(target.querySelector(".work-status")?.parentElement)
+    .toBe(target.querySelector("button.status-line"));
 });

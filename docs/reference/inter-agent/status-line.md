@@ -2,7 +2,7 @@
 title: Agent status line
 description: The self-reported status line of each agent - writing and reading it, the wire forms, the change log and its retention, the store and its failure model, and what the dashboard shows.
 status: provisional
-last_updated: 2026-12-06
+last_updated: 2026-12-25
 related: [directory, messages]
 ---
 
@@ -52,9 +52,32 @@ The wrapper checks its connection and that join capability before pushing
   channel. A disconnect clears the cached capability until the next join reply
   advertises it again.
 
-The common footer ([personality](../configuration/personality.md)) tells every
-agent to write a line when it starts and when it finishes work, to put the gist
-first, and to leave out secrets, credentials and personal information.
+The common footer ([personality](../configuration/personality.md)) asks for a
+work state, distinct from runtime state, at the start of the line:
+`<token> | <target, as an issue link> | work: <director name or none> | next: <next action>`.
+Keep that first line within the 512-byte head; shorter first lines leave room
+for later lines too. Put markdown details and links on later lines. Omit secrets,
+credentials and personal information. Update on work-state changes, including
+assignment, coordinating, wait start/end, becoming blocked, returning a result
+and becoming idle, rather than on every turn.
+
+| Token | Work state |
+| --- | --- |
+| `IDLE` | No assignment; available for work. Prefer this to clearing the line. |
+| `WORKING` | Progressing on an assignment. |
+| `WAITING: <what>` | Holding an assignment while waiting for reply, review, CI, operator, or quota that resets by itself. |
+| `BLOCKED: <reason>` | Unable to proceed until someone acts. |
+| `DONE: <result>` | Result returned; assignment not closed yet. |
+| `COORDINATING` | Directing delegated work. |
+
+This is guidance, not server validation. Empty text still clears the line.
+Card and detail show a small localized badge for an exact uppercase plain token
+in the first ` | ` segment. `WAITING` translates only the five exact qualifiers;
+others get a generic badge. Unknown, lowercase, decorated or partial tokens get
+no badge. A partial qualifier such as `WAITING: re` gets the generic waiting
+badge. The original head, including the token, is rendered unchanged, and the
+history stays in its original form. Badges sit outside the body's three-line
+clamp and do not replace action-needed markers. No directory field is added.
 
 ## Reading a line
 

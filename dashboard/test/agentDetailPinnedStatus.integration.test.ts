@@ -300,3 +300,9 @@ describe("AgentDetail pinned area (issue 1074)", () => {
     expect(main.dataset.open).toBe("false");
   });
 });
+
+it("shows the work badge through both pinned placements", async () => {
+  const { target } = await render({ statusLine: line("IDLE | target") });
+  expect([...target.querySelectorAll(".work-status")].map(el => el.textContent))
+    .toEqual(["割り当てなし", "割り当てなし"]);
+});

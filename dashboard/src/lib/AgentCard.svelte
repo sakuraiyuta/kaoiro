@@ -25,7 +25,9 @@
   import { intlTag, msg } from "./i18n/index.svelte";
   import { formatRelative } from "./relativeTime";
   import { settings } from "./settings.svelte";
-  import { headOmitted, headOmittedText, type StatusLineView } from "./statusLine";
+  import {
+    headOmitted, headOmittedText, parseWorkStatus, type StatusLineView,
+  } from "./statusLine";
   import UntrustedMarkdown from "./UntrustedMarkdown.svelte";
 
   let {
@@ -143,6 +145,9 @@
   // blank source line is not one), and the size is the server's, not
   // recomputed here.
   let statusLineLines = $state(0);
+  const workStatus = $derived(
+    statusLine.kind === "set" ? parseWorkStatus(statusLine.head) : null,
+  );
   const statusLineMore = $derived(
     statusLine.kind === "set" && (statusLine.truncated || statusLineLines > 3)
       ? msg().statusLine.moreAvailable({
@@ -698,6 +703,9 @@
       aria-label={msg().agentCard.openStatusHistory({ name })}
     >
       {#if statusLine.kind === "set"}
+        {#if workStatus !== null}
+          <span class="work-status">{msg().statusLine.workState[workStatus]}</span>
+        {/if}
         <span class="status-text">
           {#if headOmitted(statusLine)}
             <span class="status-omitted">{headOmittedText()}</span>
@@ -1218,6 +1226,15 @@
   .status-line:hover:not(:disabled),
   .status-line:focus-visible {
     border-color: var(--tone);
+  }
+
+  .work-status {
+    display: inline-block;
+    margin-bottom: 0.2rem;
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: 0.3rem;
+    font-size: var(--fs-caption);
   }
 
   .status-text {

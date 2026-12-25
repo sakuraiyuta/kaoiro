@@ -8,6 +8,27 @@
 
 import { msg } from "./i18n/index.svelte";
 
+/** Recognizes only the first plain work-state segment; the body stays intact. */
+export function parseWorkStatus(
+  head: string,
+): keyof ReturnType<typeof msg>["statusLine"]["workState"] | null {
+  const token = head.split("\n", 1)[0]!.split(" | ", 1)[0]!;
+  if (token === "IDLE" || token === "WORKING" || token === "COORDINATING") {
+    return token;
+  }
+  const state = /^(WAITING|BLOCKED|DONE): (\S.*)$/.exec(token);
+  if (state === null) return null;
+  if (state[1] === "BLOCKED" || state[1] === "DONE") return state[1];
+  switch (state[2]) {
+    case "reply": return "reply";
+    case "review": return "review";
+    case "CI": return "CI";
+    case "operator": return "operator";
+    case "quota": return "quota";
+    default: return "WAITING";
+  }
+}
+
 /** One agent's latest line as the join snapshot and the live event carry it.
  *  A clear is a row too: the stamp lets the ordering rule reject an older line
  *  that arrives after it. */
