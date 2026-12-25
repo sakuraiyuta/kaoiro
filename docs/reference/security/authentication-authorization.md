@@ -248,6 +248,29 @@ neither shared-token validation nor the role of an existing session.
 
 - Initial authentication exchanges `?token=...` in a **POST body** (avoiding URL
   log leakage) for an httpOnly, encrypted session cookie (three-day sliding).
+- **A login ends thirty days after it was made**, however often it is refreshed
+  ([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)). OAuth login,
+  token login and the standalone launch link write the server's time into the
+  session as `login_at` (Unix seconds); nothing else changes it.
+  `SessionCredential.resolve_session/2` refuses a session when `login_at` is
+  2,592,000 seconds old or older, more than 60 seconds ahead, missing, or not an
+  integer, for persona HTTP, the ticket, the refresh, device approval and a
+  session on the WS handshake. A session from before this rule has no `login_at`,
+  so each browser logs in once after the update.
+- The three days are the cookie's `max_age`. Only the browser applies them; the
+  server checks the credential and `login_at`.
+- A login that is only too old gets the same 401 as a revoked one, and its cookie
+  is cleared. It disconnects no socket, on refresh or on logout: the same person
+  can have a newer login elsewhere. A revoked credential disconnects them at any
+  age.
+- An open dashboard returns to the login form, with one line that says the login
+  has ended, when it handles a 401: at its next periodic refresh (every twelve
+  hours), at a reconnect, or when it reloads the persona list. An unsent
+  instruction in the text box is lost.
+- What the thirty days do not end: a connected WebSocket
+  ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)), and a device
+  access token that the login approved, which has its own thirty days from its
+  issue. The limit follows the server's clock, so a clock set back extends it.
 - WS reconnect obtains a 30-second Phoenix.Token via GET `/session/ticket` and
   connects with it in the WS query (Vite dev proxy cannot forward cookies to a WS
   upgrade).
@@ -275,9 +298,10 @@ neither shared-token validation nor the role of an existing session.
   replace a logged-in operator's session with an auto-submit form. Cross-site HTML
   forms cannot send JSON content-type and cross-origin `fetch` stops at preflight.
   `GET /?token=` is a plain navigation that sends cookies, so it instead checks
-  the session and ignores the token when `oauth_identity` is present.
+  the session and ignores the token when `oauth_identity` is present, even if
+  that login is too old.
   A standalone `GET /?launch_ticket=` requires a locally issued single-use
-  code and preserves either credential if already present in the session.
+  code. It preserves a session that still works and replaces one that does not.
 - `GET /session/ticket` and `GET /session/refresh` also accept a device access
   token. A request with an `Authorization` header is judged on it alone and
   **never falls back to the cookie**; a bearer failure leaves the session and

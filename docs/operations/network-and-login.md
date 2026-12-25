@@ -2,7 +2,7 @@
 title: Network and login runbook
 description: nginx reverse proxy, the direct-VPN deployment alternative, and configuring OAuth login.
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-25
 related: [deployment]
 ---
 
@@ -196,6 +196,17 @@ re-resolving the role from the credential on every HTTP request
 (`AgentsChannel.require_operator_role/1`), rather than caching it at connect
 time. Rejection WARN logs include `provider:uid`, so the identifier to copy
 into the allowlist can be read from the log.
+
+### When the dashboard asks for a login again
+
+Each browser logs in again thirty days after its last login, also when the
+dashboard stays open, and once after the update to the first version with this
+limit ([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)). The login
+form then says that the login has ended. Send or copy a half-written instruction
+before you update the server: the text box is empty after the login. Agents keep
+running. Rolling back to an older version asks nobody to log in and removes the
+limit; as long as the server's clock is not set back, a later update never makes
+a login last longer than thirty days, but it can end one early.
 
 ### Logging in a native client (device authorization grant)
 
