@@ -1,7 +1,7 @@
 ---
 title: Security threat model
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 ---
 
 # Security threat model
@@ -91,6 +91,35 @@ records threats and mitigations before full operation or external release
 | The startup-instruction UI (#22) does not present arbitrary cwd / arbitrary repository clones; restrict selectable cwd to the runner-config allowlist to bound the RCE surface (scope=medium, T1/T5) | Implemented in Phase 4 (4-8) ([ADR-0023](../adr/0023-host-runner-architecture.md)) |
 | Consolidate spawn authentication through runner startup (daemon or one shot); authenticate with per-host runner tokens + server-issued per-agent tokens (secrets remain in the server and do not reach operators/clients). **Do not adopt** a wildcard shared token whose leakage affects the entire scope (consideration deferred to #71) | Implemented in Phase 4 (4-10) ([ADR-0024](../adr/0024-agent-instance-identity-and-spawn-auth.md) D2/D4). Revocation uses an agent_id-scoped denylist ([#72](https://github.com/sakuraiyuta/kaoiro/issues/72)) |
 | For `antigravity`, run `agy`'s own permission controls: map the cell onto `agy`'s mode and `--sandbox`, refuse cells with no native counterpart before any process starts, and answer `agy`'s permission asks only for a live call of the open prompt window, relaying them to the operator. The mode and sandbox are `agy`'s rules, not a boundary against the model (`auto` may approve a sandbox bypass by itself), and the model can plant hook files; kaoiro detects changes only to its own Stop-only customization tree | Implemented ([ADR-0080](../adr/0080-antigravity-native-permissions.md), [issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)); the residual risks are listed in [enforcement boundaries](../reference/security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide) |
+
+## Runner release artifacts
+
+Published runner releases are not signed (operator decision, 2026-11-18,
+[issue #140](https://github.com/sakuraiyuta/kaoiro/issues/140#issuecomment-6953619958)
+R9). What is checked:
+
+- The publish workflow writes a `.sha256` file beside each archive, and
+  compares the digests that GitHub reports for the uploaded files with the ones
+  it built before it publishes the release.
+- `kaoiro-runner-update.sh --release <tag>` downloads the archive and that file
+  from the same GitHub release over HTTPS and stops if they do not match. For a
+  manual install you compare them yourself
+  ([installation](../operations/runner-install.md#installation-on-the-target-host));
+  the install script does not.
+- Install and switch compare each file listed in the release's `MANIFEST.json`
+  with its recorded hash. A service start does not compare hashes.
+
+These catch a build mistake and a damaged or partly changed copy. They do not
+show who made the release: someone who can replace both the archive and its
+`.sha256` where they are published, or rewrite the files together with the
+manifest, passes them.
+
+That risk is accepted
+([issue #247](https://github.com/sakuraiyuta/kaoiro/issues/247)): a single
+operator runs kaoiro on their own hosts, and signing keys or a digest kept
+elsewhere are more machinery than that needs. Look at it again when anyone else
+installs runner releases, when more accounts can write to the repository or its
+releases, or when an update can start without an operator choosing the release.
 
 ## Open Questions
 
