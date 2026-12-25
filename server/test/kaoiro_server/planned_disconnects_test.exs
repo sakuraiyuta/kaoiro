@@ -234,6 +234,9 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
                name
              )
 
+    # The timer keeps running for the tracked intent.
+    timer = :sys.get_state(name).pending["agent.timeout"].timer_ref
+    assert is_integer(Process.read_timer(timer))
     expire(name, "agent.timeout", "tr-timeout")
 
     assert_received {:timeout, "agent.timeout", "tr-timeout",
@@ -250,8 +253,8 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
 
     assert :ok = PlannedDisconnects.begin("agent.success", "tr-success", :restart, name)
     timer = :sys.get_state(name).pending["agent.success"].timer_ref
-    assert is_integer(Process.read_timer(timer))
     assert {:planned, _} = PlannedDisconnects.disconnect("agent.success", name)
+    assert is_integer(Process.read_timer(timer))
 
     assert {:reconnected, _} =
              PlannedDisconnects.confirm_connection("agent.success", "tr-success", name)

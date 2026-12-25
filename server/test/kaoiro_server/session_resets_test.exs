@@ -624,13 +624,16 @@ defmodule KaoiroServer.SessionResetsTest do
       waiter =
         Task.async(fn -> SessionResets.confirm_connection(agent_id, nil, request_id, sr) end)
 
-      # A join that arrives after the timeout also gets :noop.
+      # A join that arrives after the timeout also gets :noop. The timer has to
+      # keep running while the join waits.
       assert_waiter_stashed(sr, agent_id, waiter.pid)
+      assert is_integer(Process.read_timer(:sys.get_state(sr).pending[agent_id].timer_ref))
       send(sr, {:timeout, agent_id, request_id})
       assert :noop = Task.await(waiter)
       refute SessionResets.pending?(agent_id, sr)
 
       assert_receive %Phoenix.Socket.Broadcast{
+        topic: "agents:lobby",
         event: "session_reset_failed",
         payload: %{"agent_id" => ^agent_id, "request_id" => ^request_id, "reason" => "timeout"}
       }
