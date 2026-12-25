@@ -18,7 +18,7 @@ beforeEach(() => {
   [narrow, scale] = [true, 1];
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: narrow && q === "(max-width: 939px)" }));
   vi.stubGlobal("visualViewport", { get scale() { return scale; } });
-  document.body.innerHTML = `<header></header><main><i class="bar"></i>
+  document.body.innerHTML = `<header class="log"></header><main><i class="bar"></i>
     <div class="log"><p>text</p><pre style="overflow-x: auto"></pre></div>
     <i class="pinned-slot-main"></i><i class="composer"></i></main>`;
   action = flick(one("main"), { agentId: "a", onFlick });
