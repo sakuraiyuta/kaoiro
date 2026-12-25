@@ -13,7 +13,6 @@ it.each([
 let narrow: boolean, scale: number, action: ReturnType<typeof flick>;
 const onFlick = vi.fn();
 const one = (selector: string) => document.querySelector<HTMLElement>(selector)!;
-
 beforeEach(() => {
   [narrow, scale] = [true, 1];
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: narrow && q === "(max-width: 939px)" }));
@@ -23,15 +22,12 @@ beforeEach(() => {
     <i class="pinned-slot-main"></i><i class="composer"></i></main>`;
   action = flick(one("main"), { agentId: "a", onFlick });
 });
-
 afterEach(() => { action.destroy(); onFlick.mockReset(); vi.unstubAllGlobals(); });
-
 function touch(type: string, on: string, touches: number, clientX = 0): void {
   const finger = { clientX, clientY: 0 };
   one(on).dispatchEvent(Object.assign(new Event(type, { bubbles: true }),
     { touches: Array(touches).fill(finger), changedTouches: [finger] }));
 }
-
 const wide = (px: number) => Object.defineProperty(one("pre"), "scrollWidth", { value: px });
 
 type Step = (() => unknown) | undefined;
