@@ -291,11 +291,10 @@ defmodule KaoiroServerWeb.AuthControllerTest do
         assert log =~ context.logged
         refute log =~ @provider_token
 
-        rows =
-          inspect(:dets.match_object(Users, :_), limit: :infinity, printable_limit: :infinity)
-
-        assert rows =~ uid == (context.target == "")
-        refute rows =~ @provider_token
+        rows = :dets.match_object(Users, :_)
+        stored? = Enum.any?(rows, fn {_id, user} -> user.source == {:oauth, "nextcloud", uid} end)
+        assert stored? == (context.target == "")
+        refute inspect(rows, limit: :infinity, printable_limit: :infinity) =~ @provider_token
 
         if failure do
           params = %{"code" => "auth-code", "state" => "s"}
