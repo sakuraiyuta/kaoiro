@@ -311,6 +311,9 @@ neither shared-token validation nor the role of an existing session.
   before the request and again when it succeeds (`BroadcastChannel`). The second
   notice also ends a tab that logged in again in between. In most cases the
   answer removed that tab's new cookie too; if not, a reload brings it back.
+  Logout requests removal of Web Push registrations for that login without
+  waiting. If Push storage is unavailable, the registrations can remain until
+  they expire.
 - What logout does not end: another browser or device with its own cookie, which
   reconnects by itself; any tab after a reload if `DELETE /session` failed; and,
   in a browser without `BroadcastChannel`, a tab that gets a ticket before the
