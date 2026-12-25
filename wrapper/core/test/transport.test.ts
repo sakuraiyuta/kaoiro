@@ -2394,6 +2394,22 @@ describe("ServerLink — requestDirectory (protocol-inter-agent companion)", () 
     }
   });
 
+  it("accepts only a literal compaction marker on a live row", async () => {
+    const flag = { compacting: true };
+    expect((await narrowOne(flag)).compacting).toBe(true);
+
+    for (const entry of [
+      {},
+      { ...flag, state: "disconnected" },
+      { ...flag, directory_only: true },
+      ...[false, null, 1, "true", [], {}].map((value) => ({
+        compacting: value,
+      })),
+    ]) {
+      expect(await narrowOne(entry)).not.toHaveProperty("compacting");
+    }
+  });
+
   describe("own row and effective permission (issue #1440)", () => {
     it("keeps the self mark only as a literal true on this wrapper's own id", async () => {
       expect((await narrowOne({ agent_id: "a.agent", self: true })).self).toBe(true);

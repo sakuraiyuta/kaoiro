@@ -1127,6 +1127,7 @@ export interface DisconnectExt {
  *  forward-compatible extension space while making established wire fields
  *  first-class to producers and consumers. */
 export interface EnvelopeExt extends Record<string, unknown> {
+  compacting?: true;
   disconnect?: DisconnectExt;
   permission_control?: PermissionControlExt;
   /** Operator-only; present only while a permission gate blocks dispatch
@@ -1511,6 +1512,8 @@ export interface DirectoryEntry {
   /** A retained running report for a subagent or workflow. It may be
    * stale. Absence means unknown, including on reporting engines. */
   has_running_subagents?: true;
+  /** Known active compaction; absence means unknown. */
+  compacting?: true;
   /** Present only on the caller's own row. */
   self?: true;
 }

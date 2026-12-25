@@ -1247,6 +1247,8 @@ function directoryEntryFrom(value: unknown, ownId: string): DirectoryEntry | nul
   ) {
     entry.has_running_subagents = true;
   }
+  if (v.compacting === true && entry.state !== "disconnected" &&
+      !entry.directory_only) entry.compacting = true;
   if (v["self"] === true && v.agent_id === ownId) entry["self"] = true;
   return entry;
 }

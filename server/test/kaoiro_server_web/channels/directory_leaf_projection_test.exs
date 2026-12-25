@@ -60,6 +60,38 @@ defmodule KaoiroServerWeb.DirectoryLeafProjectionTest do
     %{observer: observer}
   end
 
+  test "compacting is literal true, live only, and survives logs", ctx do
+    id = "compact175"
+    socket = join_wrapper(id)
+    publish(socket, id, "thinking", %{"compacting" => true})
+    assert entry(ctx.observer, id)["compacting"] == true
+    publish(socket, id, "thinking", %{}, @persona, %{"type" => "log"})
+    assert entry(ctx.observer, id)["compacting"] == true
+
+    for ext <- [
+          %{},
+          %{"compacting" => false},
+          %{"compacting" => nil},
+          %{"compacting" => "true"},
+          %{"compacting" => 1},
+          %{"compacting" => []},
+          %{"compacting" => %{}}
+        ] do
+      publish(socket, id, "thinking", ext)
+      refute Map.has_key?(entry(ctx.observer, id), "compacting")
+    end
+
+    publish(socket, id, "thinking", %{"compacting" => true}, @persona, %{"type" => "log"})
+    refute Map.has_key?(entry(ctx.observer, id), "compacting")
+    publish(socket, id, "disconnected", %{"compacting" => true})
+    refute Map.has_key?(entry(ctx.observer, id), "compacting")
+    AgentDirectory.record(id, "default", "Compact")
+    on_exit(fn -> AgentDirectory.delete(id) end)
+    :ok = AgentStates.delete(id)
+    assert entry(ctx.observer, id)["directory_only"] == true
+    refute Map.has_key?(entry(ctx.observer, id), "compacting")
+  end
+
   describe "persona (live row)" do
     test "keeps exactly the three string leaves", ctx do
       id = "leaf1439.persona-extra"
