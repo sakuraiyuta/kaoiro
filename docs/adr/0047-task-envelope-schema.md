@@ -169,3 +169,22 @@ implementation before this decision. It continues to apply to `task_updated`
 
 **Origin**: kaoiro issue #170 external-review response (あお, 2026-08-09,
 ふじ round1 M2).
+
+## Addendum ([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805), 2026-12-26): the content is decided at the start
+
+A `task` envelope could carry a command line. The SDK titles a `Bash` call
+without a description with the command, rewrites a subagent's description to
+`Running <command>` on progress, and repeats the command in the terminal
+`summary`
+([measurement](../evidence/claude/task-content-2026-12-26.md)).
+
+**Decision** (Claude Code wrapper): decide the title and the housekeeping mark
+once, at `task_started`, and reuse them; send no `summary`; title a command
+only with the description the agent wrote. This replaces the `summary` part of
+ADR-0019 F5. The fields stay optional and no field is added. The current
+contract is in
+[tasks](../reference/protocol/tasks.md#content-of-a-claude-code-task-envelope).
+
+**Rejected**: masking secrets in the text (it cannot be complete and would
+suggest that the text is safe), and changing only the dashboard (the command
+line would stay on the wire).

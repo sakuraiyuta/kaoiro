@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -159,9 +159,9 @@ into subagent/workflow notifications ([tasks](../protocol/tasks.md),
 
 | subtype | Main fields |
 |---|---|
-| task_started | task_id, description, subagent_type, task_type, workflow_name, tool_use_id, skip_transcript, **prompt** (undocumented; unwired) |
-| task_progress | subagent_type, usage{total_tokens,tool_uses,duration_ms}, last_tool_name, summary |
-| task_notification | status(completed/failed/stopped), summary, usage, **output_file** (undocumented; used for origin correlation, not emitted on the task envelope) |
+| task_started | task_id, description, subagent_type, task_type, workflow_name, tool_use_id, skip_transcript, ambient, **prompt** (undocumented; unwired) |
+| task_progress | description and summary (both not read for the task envelope), subagent_type, usage{total_tokens,tool_uses,duration_ms}, last_tool_name |
+| task_notification | status(completed/failed/stopped), summary (read for notification admission only), usage, **output_file** (undocumented; used for origin correlation, not emitted on the task envelope) |
 | task_updated | task_id, run_id, patch{status(pending/running/completed/failed/killed/paused — broader than F3's four values), is_backgrounded, …}; read only for notification admission (below), not for the task envelope |
 
 `task_started.prompt` (the complete instruction to the started subagent) and
@@ -173,6 +173,10 @@ the coarse four-value lifecycle of [ADR-0019](../../adr/0019-subagent-workflow-e
 F3, and is outside v1 scope for the task envelope (that ADR's addendum); the
 host still logs it as an unrecognized `task_*` subtype. Only its
 `patch.is_backgrounded` is used, for notification admission.
+
+For what of these reaches the task envelope, including the `Bash` /
+`Monitor` call description, see
+[content](../protocol/tasks.md#content-of-a-claude-code-task-envelope).
 
 These do **not enter** `KaoiroState` (they do not change the parent state).
 They are derived separately into the dedicated `task` envelope
