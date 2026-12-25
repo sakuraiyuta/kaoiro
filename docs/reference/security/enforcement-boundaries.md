@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-25
 ---
 
 # Security enforcement boundaries
@@ -26,6 +26,15 @@ Related security topics: [Security boundaries](../../architecture/security-bound
   / envelope.types, only those explicitly declared for viewer delivery reach
   viewers. Undeclared types are removed completely for viewers (fail closed;
   [ADR-0021](../../adr/0021-role-information-disclosure-policy.md)).
+- MUST: Send a viewer an open conversation only when every participant is an
+  agent that `rooms_snapshot` lists for it, and only as `participants`, `turns`,
+  `tokens` and `started_at`: never the text, title, `conversation_id`, work, end
+  reason or last speaker ([issue #536](https://github.com/sakuraiyuta/kaoiro/issues/536)).
+  An unchanged view sends nothing. That an agent or a conversation exists is not
+  treated as a secret: a viewer may infer hidden activity from exact timing or
+  from a delay during a fault. Hiding rooms from viewers
+  ([issue #1073](https://github.com/sakuraiyuta/kaoiro/issues/1073)) has to
+  decide this again.
 - MUST: Remove the `permission_request` envelope completely for viewers.
   Deliver a synthetic `state_change(waiting_permission)` (`payload={}`, no
   `ext` beyond that delivery-policy projection) to viewers in its place for

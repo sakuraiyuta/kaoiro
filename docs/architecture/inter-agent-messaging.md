@@ -1,7 +1,7 @@
 ---
 title: Inter-agent messaging
 status: provisional
-last_updated: 2026-12-07
+last_updated: 2026-12-25
 description: Inter-agent messaging and its boundaries.
 ---
 
@@ -52,6 +52,13 @@ These mechanical checks do not decide whether an agent agrees with the body.
 The server also broadcasts each `inter_agent_message` envelope to
 `agents:lobby`, but, like `log` and `result`, delivery is **operator-only**
 ([ADR-0021](../adr/0021-role-information-disclosure-policy.md)).
+
+Who has an open conversation with whom takes a separate path that every role
+may read: each client channel compares the tracked conversations with the agents
+its role may see once a second, and pushes `open_conversations_snapshot` when
+the result changed ([channels](../reference/protocol/channels.md)). It reads the
+state instead of following envelopes, because visibility and a store that went
+down can change with no envelope at all.
 
 On receipt, the dashboard displays the message in the log panes of both
 `agent_id` (sender) and `payload.to` (recipient). The client defines the exact

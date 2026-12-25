@@ -86,7 +86,7 @@ for the field contract and per-engine stamping.
 | **Runner-less wrapper auth** | A static `KAOIRO_WRAPPER_TOKENS` pair authenticates a wrapper from any address; the server does not check the source address | Leave `KAOIRO_WRAPPER_TOKENS` unset in `:prod` so only spawn-minted signed tokens authenticate | [#71](https://github.com/sakuraiyuta/kaoiro/issues/71) |
 | **Device access token revocation** | A device access token cannot be revoked on its own; it is valid until its three-day sliding or thirty-day absolute lifetime ends ([ADR-0070](../adr/0070-device-authorization-grant.md)) | Removing the identity from the OAuth allowlist refuses its next request, and the allowlist watcher disconnects its sockets. Already connected WebSockets are not ended by the thirty days | [issue #801](https://github.com/sakuraiyuta/kaoiro/issues/801) |
 | **Device code availability** | Unauthenticated `POST /oauth/device` requests can hold all 20 pending codes (10 per minute), refusing legitimate devices for ten minutes | Codes expire in ten minutes; a restart clears them. Wrong user-code guesses are capped per identity and in total, which bounds a guess to about 2^-30 per code | [issue #801](https://github.com/sakuraiyuta/kaoiro/issues/801) |
-| **conversation_id confidentiality** | Observable by every dashboard operator | `participants_mismatch` guard rejects third-party reuse | [#17](https://github.com/sakuraiyuta/kaoiro/issues/17), intentional Phase 1 choice |
+| **conversation_id confidentiality** | Observable by every dashboard operator; a viewer sees who has an open conversation, never the id | `participants_mismatch` guard rejects third-party reuse | [#17](https://github.com/sakuraiyuta/kaoiro/issues/17), intentional Phase 1 choice |
 
 ## See Also
 

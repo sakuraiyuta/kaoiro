@@ -393,6 +393,14 @@ If the capability is absent, calls return `conversation_tools_unsupported`.
   See [close errors](errors.md#conversation-tool-errors) for refusals and
   outcomes that need a follow-up lookup.
 
+## What a dashboard shows
+
+Operators and viewers see the open conversations on the main view
+([design](../ui/design.md#open-conversations)). "Open" means not closed yet: a
+conversation stays open after its last message until both sides are done, a hard
+limit, a room change or the lifetime (24 hours by default) ends it, or someone
+closes it.
+
 ## Related inter-agent topics
 
 - [Inter-agent messaging](../../architecture/inter-agent-messaging.md).

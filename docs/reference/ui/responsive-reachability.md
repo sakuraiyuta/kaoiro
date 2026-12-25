@@ -2,7 +2,7 @@
 title: Responsive reachability-path inventory
 description: Exhaustive display conditions, size-specific reachability paths, and scroll owners for each UI element.
 status: provisional
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 related: [responsive-layout, design]
 ---
 
@@ -78,10 +78,12 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Card state display | Always | Always | Always |
 | Card attention display | Live `waiting_permission` / `waiting_question` / `error`, unacknowledged error, or valid pending permission / question record | Always | Always |
 | Card stats display | At least one usable `ext` value for stats and `settings.agentCardStatsEnabled` | Always | Always |
+| Card conversation partners | Live card whose agent has an open conversation; operator or viewer | Always (one line) | Same |
 | Card stop / restore | Agent state + connection | On card | Same |
 | Card interrupt / delete | Agent state + connection | On card | Same |
 | Room display-order buttons | Rooms snapshot received; confirmed rooms in live grid; operator or viewer; `settings.gridRoomControlsEnabled` | On each confirmed room separator; end buttons disabled | Same |
 | Room cleanup | Connected operator; confirmed room in live grid; `settings.gridRoomControlsEnabled` | Room separator → confirmation dialog | Same |
+| Open conversations list | An open conversation exists, or rows are missing; operator or viewer | Grid's first row → expand disclosure; own scroll | Same |
 | Response timeline | Operator | Always (right pane) | handle → sheet |
 | Timeline read operation | Operator and a readable entry exists | Always | Within sheet |
 | Offline list (`details.offline`) | Operator and offline agents exist | Expand disclosure | Same |
