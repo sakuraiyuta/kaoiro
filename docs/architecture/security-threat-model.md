@@ -95,7 +95,7 @@ records threats and mitigations before full operation or external release
 ## Runner release artifacts
 
 Published runner releases are not signed (operator decision, 2026-11-18,
-[issue #140](https://github.com/sakuraiyuta/kaoiro/issues/140#issuecomment-6953619958)
+[issue #140](https://github.com/sakuraiyuta/kaoiro/issues/140#issuecomment-6957556228)
 R9). What is checked:
 
 - The publish workflow writes a `.sha256` file beside each archive, and
