@@ -3,6 +3,7 @@ import { retirePermissionSyncInput } from "@kaoiro/agent-common";
 import { fileURLToPath } from "node:url";
 import {
   linkActionMarkers,
+  AsyncHistoryReplay,
   linkWorkTools,
   askUserQuestionDescriptor,
   classifyInterAgentError,
@@ -46,6 +47,7 @@ import { nonInteractiveToolEnv } from "./tool_child_env.js";
 import { resolveTurnWatchdogSettings, TurnWatchdog } from "./turn_watchdog.js";
 import { antigravityTranscriptPath } from "./transcript_path.js";
 import type { TurnWatchdogWarning } from "./turn_watchdog.js";
+import { WORK_NOTICE_PREFIX } from "./history.js";
 
 const PERSONA_PROMPT_TIMEOUT_MS = 10_000;
 
@@ -216,7 +218,7 @@ export async function runAntigravityCli(
     resolvePersona = resolvePrompt;
     rejectPersona = rejectPrompt;
   });
-  const send = (envelope: Envelope): void => {
+  const dispatch = (envelope: Envelope): void => {
     const control = envelope.ext.permission_control;
     if (control?.revision === 0 && control.status === "applied") {
       const { permission_control, ...ext } = envelope.ext;
@@ -225,6 +227,24 @@ export async function runAntigravityCli(
       link?.send(envelope);
     }
   };
+  const replayer = new AsyncHistoryReplay({
+    limit: 200, warningPrefix: "antigravity", holdFromVerdict: true,
+    completeWithoutReset: true,
+    onError: (_error, warn) => warn("load_failed"),
+    schedule: job => host?.scheduleHistoryReplay(job),
+    captureFence: () => link?.captureHistoryReplayFence?.() ?? (() => false),
+    seedState: () => {
+      if (host) dispatch(makeStateChange(config, host.state, new Date().toISOString(), {}, host.statusExtSnapshot()));
+    },
+    sessionId: () => replySessionId ?? null,
+    readSidecar: () => [],
+    sendHistoryReset: id => link?.sendHistoryReset(id),
+    sendEnvelope: dispatch,
+    sendReplayIa: (id, items) => link?.sendReplayIa(id, items),
+    sendHistoryReplayComplete: id => link?.sendHistoryReplayComplete(id),
+    ...(resumeSessionId ? { legacyResumeSessionId: resumeSessionId } : {}),
+  });
+  const send = (envelope: Envelope): void => replayer.sendLiveLog(envelope);
   const permissionBroker = new PermissionBroker({
     config,
     send,
@@ -451,6 +471,7 @@ export async function runAntigravityCli(
   };
   const buildInfo = loadBuildInfo(fileURLToPath(new URL("../dist/build-info.json", import.meta.url)));
   link = createServerLink(config.server_url, config.agent_id, deliveryAcknowledgementRuntime.withServerLinkOptions<Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">>({
+    onHydration: verdict => replayer.onVerdict(verdict),
     interAgentReplyBasis: "v1",
     onReplyBasisMode: mode => { replyBasisMode = mode; },
     noticeAttribution: "v1",
@@ -460,7 +481,7 @@ export async function runAntigravityCli(
     buildInfo,
     workControl: "v1",
     onWorkNotice: notice => {
-      const text = `Work notice: ${JSON.stringify(notice)}`;
+      const text = `${WORK_NOTICE_PREFIX} ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
       else instructionChain = instructionChain.then(() => host!.send(text)).catch(() => {});
     },
@@ -579,6 +600,7 @@ export async function runAntigravityCli(
     questionBroker,
     onState: send,
     onLog: send,
+    onHistoryStopped: () => replayer.close(),
     prepareInput: (turnToken) => {
       const prepared = interAgentTurns.prepareInput(turnToken);
       if (prepared === undefined) {
@@ -846,6 +868,7 @@ export async function runAntigravityCli(
     host.renameDisplayName(pendingDisplayNameSync.displayName, pendingDisplayNameSync.revision);
   }
   dependencies.onHostCreated?.(host);
+  replayer.markReady();
   // issue #359 M1: apply a permission_sync that arrived before the host existed.
   if (pendingPermissionSync !== undefined) {
     host.applyPermissionSync(pendingPermissionSync);
@@ -885,6 +908,7 @@ export async function runAntigravityCli(
     disconnectReason = "crash";
     throw error;
   } finally {
+    replayer.close();
     // Remove this invocation's own listener once `run()` settles -- this
     // process only ever runs one `runAntigravityCli()` in production, but
     // leaving the listener registered would accumulate a stale one per

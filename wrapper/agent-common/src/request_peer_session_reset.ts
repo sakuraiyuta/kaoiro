@@ -263,6 +263,9 @@ function refusalText(err: unknown): string {
 /** The root input handed to the model for a result no call was waiting for
  *  (`wait: false`, or one that arrived after the call gave up). Same shape of
  *  hand-off as `Work notice: <json>`. */
+export const PEER_RESET_COMPLETED_PREFIX = "Peer session reset completed:";
+export const PEER_RESET_FAILED_PREFIX = "Peer session reset failed:";
+
 export function peerSessionResetRootInput(
   notice: PeerSessionResetNotice,
 ): string {
@@ -275,7 +278,8 @@ export function peerSessionResetRootInput(
       ? { to_session_id: notice.toSessionId ?? null }
       : { reason: notice.reason }),
   };
-  return `Peer session reset ${notice.ok ? "completed" : "failed"}: ${JSON.stringify(body)}`;
+  const prefix = notice.ok ? PEER_RESET_COMPLETED_PREFIX : PEER_RESET_FAILED_PREFIX;
+  return `${prefix} ${JSON.stringify(body)}`;
 }
 
 function errorResult(text: string): ToolResult {

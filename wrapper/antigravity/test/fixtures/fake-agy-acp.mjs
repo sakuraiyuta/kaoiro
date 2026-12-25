@@ -251,6 +251,12 @@ function acp() {
           }
           send({ id: message.id, result: {} });
           break;
+        case "session/load":
+          sessionId = params.sessionId;
+          update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "past input" } });
+          update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "past answer" } });
+          send({ id: message.id, result: {} });
+          break;
         case "session/new":
         case "session/resume": {
           const server = params.mcpServers?.[0];
