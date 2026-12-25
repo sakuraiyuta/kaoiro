@@ -2,9 +2,11 @@ import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const LEGACY_CHILD_CALLS = {
+const EXEMPT_CHILD_CALLS = {
   "scripts/check-github-issue-import.mjs": 1,
   "scripts/github-issue-import.mjs": 1,
+  // Compose interpolates the inherited environment; all Docker calls must
+  // share it so they select the same daemon.
   "server/deploy/kaoiro-deploy-docker.mjs": 1,
 };
 const nativeCalls = /\b(?:execFileSync|execFile|execSync|spawnSync|spawn|fork)\s*\(/g;
@@ -62,7 +64,7 @@ export function checkReleaseChildEnvironments(root, read = readFileSync) {
     const source = read(resolve(root, path), "utf8");
     const native = [...source.matchAll(nativeCalls)].length;
     if (native || /(?:from\s*|import\s*\(|require\s*\()\s*["'](?:node:)?child_process["']/.test(source)) {
-      if (!Object.hasOwn(LEGACY_CHILD_CALLS, path) || native !== LEGACY_CHILD_CALLS[path]) {
+      if (!Object.hasOwn(EXEMPT_CHILD_CALLS, path) || native !== EXEMPT_CHILD_CALLS[path]) {
         throw new Error("unmanaged child process: " + path);
       }
     }
@@ -75,7 +77,7 @@ export function checkReleaseChildEnvironments(root, read = readFileSync) {
     calls += count;
   }
   return { files: CHILD_ENVIRONMENT_SCOPE.length, calls, closure_files: sources.length,
-    unchanged_legacy_calls: Object.values(LEGACY_CHILD_CALLS).reduce((a, b) => a + b, 0) };
+    unchanged_legacy_calls: Object.values(EXEMPT_CHILD_CALLS).reduce((a, b) => a + b, 0) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

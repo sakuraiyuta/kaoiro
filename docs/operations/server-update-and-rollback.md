@@ -189,6 +189,16 @@ have both be the same machine).
 node server/deploy/kaoiro-server-deploy.mjs <command> [flags...]
 ```
 
+The deploy CLI passes its shell environment unchanged to Docker and Compose.
+`DOCKER_HOST` and `DOCKER_CONTEXT` affect the daemon selection; Compose also
+reads variables referenced by its files from that environment. Before deployment,
+check the connected daemon from the same shell with this read-only command and
+confirm its name is the intended one:
+
+```sh
+docker info --format '{{.Name}}'
+```
+
 Deploy CLI `--config` keys are documented in [Server deploy configuration](../reference/configuration/server-deploy.md).
 The config file is optional but required for anything other than the built-in
 defaults: a `0600` JSON file owned by the user that runs the CLI, passed as
