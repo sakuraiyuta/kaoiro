@@ -21,6 +21,9 @@ export const settingsDrawer = {
   }) =>
     `一括操作: 会話を ${p.closed} 件 close (skip ${p.closeSkipped})、セッションを ${p.accepted} 件 reset 受付 (skip ${p.resetSkipped}、結果不明 ${p.resetUnknown})`,
   notifyTurnEnds: "ターン終了を通知する",
+  notificationSummary: "通知に内容のプレビューを表示する",
+  notificationSummaryWarning:
+    "ロック画面にも表示されることがあります。伏せ字は既知の認証情報の形式だけが対象です。表示済みの通知は取り消せません。",
   agentTurnEnds: "エージェント別のターン終了通知",
   agentTurnEndsHint:
     "全体のターン終了通知がオンのときに有効です。",

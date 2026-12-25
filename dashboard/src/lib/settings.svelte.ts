@@ -3,6 +3,7 @@ import type { LocaleSetting } from "./i18n/index.svelte";
 
 export interface Settings {
   notifyTurnEnds: boolean;
+  notificationSummaryEnabled: boolean;
   notificationSoundEnabled: boolean;
   notificationSoundVolume: number;
   /** AgentCard の engine・model・effort / ctx・5h・7day 追加表示 (issue #183)。
@@ -71,6 +72,7 @@ export function setAgentTurnEnds(id: string, enabled: boolean | undefined) {
 
 export const DEFAULT_SETTINGS: Settings = {
   notifyTurnEnds: true,
+  notificationSummaryEnabled: true,
   notificationSoundEnabled: true,
   notificationSoundVolume: 0.7,
   agentCardStatsEnabled: true,
@@ -127,6 +129,7 @@ export function loadSettings(): Settings {
         : DEFAULT_SETTINGS.gridRoomControlsEnabled;
     return {
       notifyTurnEnds: parsed.notifyTurnEnds !== false,
+      notificationSummaryEnabled: parsed.notificationSummaryEnabled !== false,
       notificationSoundEnabled: enabled,
       notificationSoundVolume: volume,
       agentCardStatsEnabled,
@@ -157,6 +160,9 @@ export const settings = $state<Settings>(loadSettings());
 
 /** Applies a partial update (clamping volume), then persists the result. */
 export function updateSettings(patch: Partial<Settings>): void {
+  if (patch.notificationSummaryEnabled !== undefined) {
+    settings.notificationSummaryEnabled = patch.notificationSummaryEnabled;
+  }
   if (patch.notifyTurnEnds !== undefined) {
     settings.notifyTurnEnds = patch.notifyTurnEnds;
   }

@@ -121,6 +121,17 @@ function checkboxByLabel(
 }
 
 describe("SettingsDrawer", () => {
+  it("persists preview opt-out beside the lock-screen warning", async () => {
+    const { target } = await renderDrawer();
+    const checkbox = checkboxByLabel(target, "通知に内容のプレビュー");
+    expect(checkbox.checked).toBe(true);
+    expect(target.textContent).toContain("表示済みの通知は取り消せません");
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!)
+      .notificationSummaryEnabled).toBe(false);
+  });
   it("現在の設定値を反映して表示する", async () => {
     updateSettings({ notificationSoundEnabled: false, notificationSoundVolume: 0.25 });
     const { target } = await renderDrawer();

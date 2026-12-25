@@ -60,13 +60,13 @@ function activeRegistration(): Promise<ServiceWorkerRegistration | null> {
 
 async function showWorkerNotification(
   title: string,
-  options: NotificationOptions,
+  options: () => NotificationOptions,
   current: () => boolean = () => true,
 ): Promise<void> {
   try {
     const active = await activeRegistration();
     if (!active) throw new Error("notification worker unavailable");
-    if (current()) await active.showNotification(title, options);
+    if (current()) await active.showNotification(title, options());
   } catch {
     if (!warned) {
       warned = true;
@@ -154,13 +154,17 @@ function playWaitSound(state: string): void {
 export function notifyWait(
   envelope: Envelope,
   current: () => boolean = () => true,
+  preview: () => string | undefined = () => undefined,
 ): void {
   const enabled = () =>
     envelope.state !== "waiting_input" ||
     (settings.notifyTurnEnds && agentTurnEnds(envelope.agent_id));
   if (!enabled()) return;
   const { title, body } = waitNotificationContent(envelope);
-  showNotification(title, { body, tag: `kaoiro:${envelope.agent_id}` },
+  showNotification(title, () => ({
+    body: settings.notificationSummaryEnabled ? preview() ?? body : body,
+    tag: `kaoiro:${envelope.agent_id}`,
+  }),
     () => current() && enabled());
   playWaitSound(envelope.state);
 }
@@ -188,17 +192,18 @@ export function notifyActionMarker(
 
 function showNotification(
   title: string,
-  options: NotificationOptions,
-  current?: () => boolean,
+  options: NotificationOptions | (() => NotificationOptions),
+  current: () => boolean = () => true,
 ): void {
+  const resolve = typeof options === "function" ? options : () => options;
   if (
     typeof Notification !== "undefined" &&
     Notification.permission === "granted"
   ) {
     try {
-      new Notification(title, options);
+      if (current()) new Notification(title, resolve());
     } catch {
-      void showWorkerNotification(title, options, current);
+      void showWorkerNotification(title, resolve, current);
     }
   }
 }

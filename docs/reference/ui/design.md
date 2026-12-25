@@ -629,6 +629,34 @@ agents. Both switches default to on. The worker checks both again before
 delayed delivery. Requests and action markers keep their alerts. The
 sound switch and volume affect audio only.
 
+**Show a content preview in notifications** defaults to on per device
+(`notificationSummaryEnabled`). It uses the last live assistant log of an
+activity, the tool name for permission, or the first question. Missing,
+empty or unsafe sources use the state label. Previews can appear on the
+lock screen; masking covers known credential patterns only, and displayed
+notifications cannot be recalled. Preview text is never persisted.
+
+Mask the complete source before selecting its first nonblank physical line.
+Keep Markdown and cap it at 120 UTF-16 units at grapheme boundaries, including
+an ellipsis for a length cut or later nonblank lines. Reject clipped sources
+and sources of 16,381 UTF-8 bytes or more. Permission `truncated` marks input,
+not the tool name. A lone surrogate anywhere after masking, even on a later
+line, or unavailable segmentation uses the label.
+
+Only a live busy state opens an empty activity slot; a wait consumes and
+closes it even when alerts are muted. History, snapshots, marked replay and
+result text never fill it. Resets and projection discard invalidate pending
+alerts. At actual display, both APIs recheck the connection generation, wait,
+setting and operator role; viewers receive labels. Unmarked live replay can
+show an older same-agent line, and log loss can yield an earlier line or a
+label. Claude thinking rows can be selected; OpenCode concatenates the turn
+and omits its clipping flag (the byte bound catches its clipped prefixes).
+OpenCode has no question path, so its question waits use labels.
+
+The pure filter lives in `wrapper/core/src/credential_redaction.ts` and has a
+byte-identical dashboard copy. The CI dashboard test compares both files in
+the full checkout; the built image reads only its local copy.
+
 The list shows current agents, including disconnected entries. Connected
 operators also see agents in the directory. The browser stores a mute as
 `1` under `kaoiro:turn-end-muted:v1:<agent_id>` in localStorage.
