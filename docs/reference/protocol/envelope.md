@@ -1,7 +1,7 @@
 ---
 title: Envelope contract
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-25
 description: The common envelope's outer frame keys, wire shape, and the ext.engine identifier.
 ---
 
@@ -85,6 +85,22 @@ Engine identifier attached to `state_change`:
 **Note**: Use `ext.engine` only for display (engine badge) and log/telemetry
 identity. **Never infer feature availability from the engine name** ([ADR-0034](../../adr/0034-session-capabilities-advertisement.md) F3); use
 `ext.session_capabilities` for add/remove decisions.
+
+## Advisory compaction marker
+
+`ext.compacting` is present only as literal `true` for a known active
+compaction. Absence means unknown, not supported idle or available. Claude
+Code and Codex app-server publish start and end state changes, clear at
+failure, reset, session/thread replacement, turn end and host shutdown,
+and never create the marker from transcript replay. Disconnected and
+retained directory-only rows omit it. It does not change the agent state.
+
+This advisory display has no uninterrupted-presence or delivery guarantee.
+Permission/question requests and attach/instruction rejections can hide it
+until the next state change; dashboard model-catalog refresh can too.
+Logs/results do not overwrite it. Rejoin can briefly replay an old start
+before the cached end. Overlapping items can hide each other early; the
+owning turn's end clears the marker. Other engines omit it.
 
 ## Constraints
 

@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 ---
 
 # Peer directory
@@ -558,6 +558,14 @@ value peers read through `list_agents`.
   internal log output; it has not been measured in a raw terminal stream event.
   Only the observed compact `h`/`m`/`s` reset format is accepted. If a raw event
   demonstrates another format, replace this grammar using that evidence.
+
+## Compaction hint
+
+Live directory rows may carry literal `compacting: true`, following the
+[envelope marker contract](../protocol/envelope.md#advisory-compaction-marker).
+`list_agents` preserves only literal true on live rows; malformed values,
+disconnected rows and directory-only rows omit it. Absence means unknown.
+Use it as an observation, never as an admission or availability decision.
 
 ## Related topics
 

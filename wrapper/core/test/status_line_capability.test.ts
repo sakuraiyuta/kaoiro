@@ -11,6 +11,41 @@ const until = async (check: () => boolean, timeoutMs = 5_000): Promise<void> => 
   }
 };
 
+it("replays offline compaction start/end before reannouncing the cached end", async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let latest: Record<string, unknown> = {};
+  const wire = await phoenixLoopback(async count => {
+    if (count === 2) await held;
+    return {};
+  }, (event, payload) => {
+    if (event === "envelope") latest = payload;
+    return event === "directory_request" ? { agents: [{
+      agent_id: "compact.peer", persona: { id: "p" }, state: "thinking",
+      compacting: (latest.ext as Record<string, unknown>)?.compacting,
+    }], users: [] } : {};
+  });
+  let joins = 0;
+  const link = new ServerLink(wire.url, "compact.peer", {
+    personaId: "p", onHydration: () => { joins++; },
+  });
+  try {
+    await until(() => joins === 1);
+    wire.push("phx_error", {});await until(() => wire.joins === 2);
+    const base = { version: "0", agent_id: "compact.peer", ts: "T",
+      type: "state_change", state: "thinking", payload: {},
+      persona: { id: "p", name: "P", sprite_set: "p" },
+      display_name: "P" } as const;
+    link.send({ ...base, ext: { compacting: true } });
+    link.send({ ...base, ext: {} });release();
+    await until(() => joins === 2 && wire.received.filter(x => x.event === "envelope").length >= 3);
+    const ext = wire.received.filter(x => x.event === "envelope")
+      .map(x => (x.payload.ext as Record<string, unknown>).compacting);
+    expect(ext).toEqual([true, undefined, undefined]);
+    expect((await link.requestDirectory()).agents[0]).not.toHaveProperty("compacting");
+  } finally { release();link.close();await wire.close(); }
+});
+
 describe("ServerLink status_line capability on real Phoenix WebSocket (issue 1347)", () => {
   it("fails immediately mid-join, blocks pushes on an unsupported/rolled-back server, and allows pushes when status_line v1 is advertised", async () => {
     let releaseFirstJoin!: () => void;

@@ -2159,6 +2159,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
     entry
     |> put_activity_fields(id, envelope, activity)
     |> maybe_put_optional_field("inter_agent_delivery", delivery)
+    |> maybe_put_optional_field(
+      "compacting",
+      if(state != "disconnected" and ext["compacting"] === true, do: true)
+    )
   end
 
   defp maybe_put_build_identity(
