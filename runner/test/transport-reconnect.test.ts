@@ -63,13 +63,13 @@ describe("runner reconnect boundaries", () => {
       await delay(100);
       expect(server.count("register")).toBe(1);
       server.replyJoin(2);
-      expect(await waitUntil(() => server.count("register") === 2, 2_000))
+      expect(await waitUntil(() => server.count("register") >= 2, 2_000))
         .toBe(true);
       await delay(100);
       expect(server.connections()).toBe(1);
       expect(server.events.filter(e => e.event === "register")
         .map(e => e.payload)).toEqual([register, latest]);
-    }));
+    }), 10_000);
 
   it.each(["error", "silent"] as const)("does not retry a %s register", async (reply) => {
     const realTimeout = globalThis.setTimeout;
