@@ -487,6 +487,19 @@ describe("AntigravityHost over ACP: delivery ACK (L7)", () => {
     expect(r.acks).toEqual(["t1"]);
   });
 
+  it("reports a tool's intermediate update and a control update as turn progress", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    agy.toolCall("c1", "run_command", {});
+    await waitFor(() => r.progress.length === 1);
+    agy.update({ sessionUpdate: "tool_call_update", toolCallId: "c1", name: "run_command", status: "in_progress" });
+    await waitFor(() => r.progress.length === 2);
+    agy.update({ sessionUpdate: "usage_update", used: 1, size: 2 });
+    await waitFor(() => r.progress.length === 3);
+    expect(r.progress).toEqual(["t1", "t1", "t1"]);
+  });
+
   it("an error response confirms delivery: one ACK, and the turn fails with the API error", async () => {
     const r = setup();
     r.test.onSpawn = (agy) => { agy.holdPromptWrite = true; };

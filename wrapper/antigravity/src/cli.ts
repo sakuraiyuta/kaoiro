@@ -124,6 +124,20 @@ export function toolDeadlineLine(toolTimeoutMs: number): string {
   );
 }
 
+/** The line sent instead when no per-tool deadline is configured: only the
+ *  inactivity timeout then ends a wait, and `agy` need not report a running
+ *  command's output (issue #1706). */
+export function inactivityLine(inactivityMs: number): string {
+  return (
+    `kaoiro cancels a turn when no activity reaches it for ${inactivityMs} ms. ` +
+    "Do not count on a running command's output to reset that time: it may not reach kaoiro, and a command moved " +
+    "to the background can keep the turn open while it runs. " +
+    "Do not start a command or a wait that can stay silent that long, such as watching a CI run, waiting for a free " +
+    "slot, or a polling loop. Check the state once; if the work is not finished, report its identifier and who " +
+    "should resume it, then end your turn."
+  );
+}
+
 export async function runAntigravityCli(
   dependencies: AntigravityCliDependencies = {},
   argv: string[] = process.argv.slice(2),
@@ -521,8 +535,9 @@ export async function runAntigravityCli(
   const timer = setTimeout(() => rejectPersona(new Error("timed out waiting for persona_prompt")), PERSONA_PROMPT_TIMEOUT_MS);
   let appendSystemPrompt: string;
   try {
-    appendSystemPrompt =
-      `${withKaoiroToolNames(await personaPrompt)}\n\n${toolDeadlineLine(turnWatchdogSettings.toolTimeoutMs)}`;
+    const { toolTimeoutMs, inactivityMs } = turnWatchdogSettings;
+    const waitLine = toolTimeoutMs === null ? inactivityLine(inactivityMs) : toolDeadlineLine(toolTimeoutMs);
+    appendSystemPrompt = `${withKaoiroToolNames(await personaPrompt)}\n\n${waitLine}`;
   } finally {
     clearTimeout(timer);
   }

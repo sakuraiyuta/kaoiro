@@ -79,11 +79,12 @@ not rewrite the persona prompt. Persona packs stay engine-independent
 it: through `call_mcp_tool` with ServerName `kaoiro`, or as
 `mcp_kaoiro_<name>` where that tool is absent, since `agy` 1.5.26 shows only
 the first form and 1.5.25 only the second. A second line states the
-per-tool deadline, the resolved `antigravity.tool_timeout_ms` in
-milliseconds, and asks the model to check a long-running state once and hand
-off unfinished work instead of waiting until the deadline
+limit on waiting in milliseconds, the per-tool deadline when
+`antigravity.tool_timeout_ms` is set and the inactivity timeout otherwise, and
+asks the model to check a long-running state once and hand
+off unfinished work instead of waiting until the limit
 ([issue #1595](https://github.com/sakuraiyuta/kaoiro/issues/1595)). It is
-guidance; the turn watchdog enforces the deadline
+guidance; the turn watchdog enforces the limit
 ([absolute tool deadline](../reference/engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)).
 Like the persona prompt, both lines are sent with `session/new` only: a
 resumed session keeps the value it was created with, and a changed value

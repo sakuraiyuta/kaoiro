@@ -242,7 +242,7 @@ it.
 | 3 | An operator interrupt targeted the input | `interrupted` |
 | 4 | The start failed | Error with the start-failure detail (below); `permission_sync_timeout` has its own result |
 | 5 | Delivery was never confirmed | Error `antigravity_delivery_unconfirmed` |
-| 6 | The per-tool deadline expired | Error `tool_timeout` |
+| 6 | The per-tool deadline expired, when one is configured | Error `tool_timeout` |
 | 7 | The child process reported an error | Error `antigravity_cli_process_error: <detail>` |
 | 8 | The connection closed, or the input was stopped, with no response | Error `agy_exit_without_result` |
 | 9 | A JSON-RPC error answered the prompt | Error `antigravity_auth_required` for the captured `-32000` "Authentication required", else `antigravity_api_error: <message>` |

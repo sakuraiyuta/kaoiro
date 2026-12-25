@@ -6,7 +6,6 @@ import {
 
 export const DEFAULT_TURN_WATCHDOG_INACTIVITY_MS = 30 * 60 * 1_000;
 export const DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS = 60 * 1_000;
-export const DEFAULT_TOOL_TIMEOUT_MS = 30 * 60 * 1_000;
 export const MIN_TURN_WATCHDOG_INACTIVITY_MS = 60 * 1_000;
 export const MIN_TOOL_TIMEOUT_MS = 1_000;
 export const MAX_TURN_WATCHDOG_DELAY_MS = 2_147_483_647;
@@ -15,8 +14,8 @@ export interface TurnWatchdogSettings {
   inactivityMs: number;
   abortGraceMs: number;
   /** Absolute wall-clock bound from a tool step's ACTIVE to its DONE/ERROR.
-   *  Stream progress never extends it. */
-  toolTimeoutMs: number;
+   *  Stream progress never extends it. `null` applies no such bound. */
+  toolTimeoutMs: number | null;
 }
 
 /** The runner-relayed values (WrapperConfig fields), when present. */
@@ -49,10 +48,7 @@ export function resolveTurnWatchdogSettings(
     config?.turn_watchdog_abort_grace_ms,
     DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS,
   );
-  const toolTimeout = resolveConfigMs(
-    config?.antigravity_tool_timeout_ms,
-    DEFAULT_TOOL_TIMEOUT_MS,
-  );
+  const toolTimeoutMs = config?.antigravity_tool_timeout_ms ?? null;
   if (inactivity.value < DEFAULT_TURN_WATCHDOG_INACTIVITY_MS) {
     warn(
       `[kaoiro] turn_watchdog_inactivity_ms=${inactivity.value}ms is below ` +
@@ -63,12 +59,12 @@ export function resolveTurnWatchdogSettings(
     settings: {
       inactivityMs: inactivity.value,
       abortGraceMs: abortGrace.value,
-      toolTimeoutMs: toolTimeout.value,
+      toolTimeoutMs,
     },
     sources: {
       inactivityMs: inactivity.source,
       abortGraceMs: abortGrace.source,
-      toolTimeoutMs: toolTimeout.source,
+      toolTimeoutMs: toolTimeoutMs === null ? "default" : "config",
     },
   };
 }
@@ -221,9 +217,10 @@ export class TurnWatchdog {
   #armMonitoring(watched: WatchedTurn): void {
     const now = this.#nowMs();
     let delayMs = this.#settings.inactivityMs - (now - watched.lastProgressAtMs);
+    const { toolTimeoutMs } = this.#settings;
     const oldest = this.#oldestTool(watched);
-    if (oldest !== null) {
-      delayMs = Math.min(delayMs, this.#settings.toolTimeoutMs - (now - oldest.startedAtMs));
+    if (oldest !== null && toolTimeoutMs !== null) {
+      delayMs = Math.min(delayMs, toolTimeoutMs - (now - oldest.startedAtMs));
     }
     this.#arm(Math.max(0, delayMs));
   }
@@ -245,16 +242,17 @@ export class TurnWatchdog {
     if (watched === null || watched.phase === "failed") return;
     if (watched.phase === "monitoring") {
       const now = this.#nowMs();
+      const { toolTimeoutMs } = this.#settings;
       const oldest = this.#oldestTool(watched);
       const idleMs = now - watched.lastProgressAtMs;
       let cause: TurnWatchdogInterruptCause;
-      if (oldest !== null && now - oldest.startedAtMs >= this.#settings.toolTimeoutMs) {
+      if (oldest !== null && toolTimeoutMs !== null && now - oldest.startedAtMs >= toolTimeoutMs) {
         cause = {
           kind: "tool_timeout",
           stepIndex: oldest.stepIndex,
           toolName: oldest.toolName,
           elapsedMs: now - oldest.startedAtMs,
-          toolTimeoutMs: this.#settings.toolTimeoutMs,
+          toolTimeoutMs,
         };
         this.#onWarning({ ...cause, turnToken: watched.turnToken });
       } else if (idleMs >= this.#settings.inactivityMs) {

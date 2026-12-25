@@ -113,8 +113,9 @@ export function formatTurnWatchdogLine(
     sources: { inactivityMs: SettingSource; abortGraceMs: SettingSource };
   },
   permissionTimeoutMs: number | undefined,
-  /** Engine-specific values with their sources, appended after the common ones. */
-  extra: ReadonlyArray<readonly [name: string, resolved: ResolvedMs]> = [],
+  /** Engine-specific values with their sources, appended after the common ones.
+   *  A `null` value means no limit. */
+  extra: ReadonlyArray<readonly [name: string, resolved: { value: number | null; source: SettingSource }]> = [],
 ): string {
   const { settings, sources } = resolved;
   return (
@@ -123,7 +124,7 @@ export function formatTurnWatchdogLine(
     `turn_watchdog_abort_grace_ms=${settings.abortGraceMs}(${sources.abortGraceMs}) ` +
     `permission_timeout_ms=${permissionTimeoutMs ?? "none"}` +
     extra
-      .map(([name, { value, source }]) => ` ${name}=${value}(${source})`)
+      .map(([name, { value, source }]) => ` ${name}=${value ?? "none"}(${source})`)
       .join("") +
     "\n"
   );

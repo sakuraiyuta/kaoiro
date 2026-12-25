@@ -43,6 +43,8 @@ describe("antigravity.epoch_idle_ms (accepted and ignored)", () => {
       // an observation.
       expect(lines.filter((line) => line.includes("tool_timeout_ms="))).toHaveLength(2);
       expect(lines.filter((line) => line.includes("epoch"))).toEqual([]);
+      expect(lines.join("")).toContain(" tool_timeout_ms=none(default)\n");
+      expect(lines.join("")).toContain(" tool_timeout_ms=none host_abort_grace_ms=");
     } finally {
       stderr.mockRestore();
       if (previous === undefined) delete process.env[EPOCH_IDLE_MS_ENV];
@@ -61,7 +63,7 @@ describe("tool timeout setting (issue #469, #1483)", () => {
     const previous = process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS;
     try {
       process.env.KAOIRO_ANTIGRAVITY_TOOL_TIMEOUT_MS = "2000";
-      expect(sourceOf().settings.toolTimeoutMs).toBe(1_800_000);
+      expect(sourceOf().settings.toolTimeoutMs).toBeNull();
       expect(sourceOf().sources.toolTimeoutMs).toBe("default");
       expect(sourceOf(3000).settings.toolTimeoutMs).toBe(3000);
       expect(sourceOf(3000).sources.toolTimeoutMs).toBe("config");

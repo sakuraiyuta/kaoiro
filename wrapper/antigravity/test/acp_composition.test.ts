@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
-import { KAOIRO_TOOL_NAMES_LINE, runAntigravityCli, toolDeadlineLine } from "../src/cli.js";
+import { KAOIRO_TOOL_NAMES_LINE, runAntigravityCli } from "../src/cli.js";
 import { AntigravityHost } from "../src/host.js";
 import { writeFakeAgy } from "./fake_agy_executable.js";
 
@@ -232,12 +232,22 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.results()[0]?.is_error).not.toBe(true);
   });
 
-  // The deadline comes from the resolved setting the watchdog is given:
-  // the default when the config has none, else the configured value.
+  // Only the limit that applies is stated: the configured tool deadline, else
+  // the inactivity timeout. Both texts are written out in full.
   it.each([
-    ["the default", {}, 1_800_000],
-    ["a configured", { antigravity_tool_timeout_ms: 600_000 }, 600_000],
-  ] as const)("appends kaoiro's tool names and %s tool deadline to the persona prompt of a new session", async (_label, overrides, toolTimeoutMs) => {
+    ["the inactivity timeout", {},
+      "kaoiro cancels a turn when no activity reaches it for 1800000 ms. " +
+      "Do not count on a running command's output to reset that time: it may not reach kaoiro, " +
+      "and a command moved to the background can keep the turn open while it runs. " +
+      "Do not start a command or a wait that can stay silent that long, such as watching a CI run, " +
+      "waiting for a free slot, or a polling loop. "],
+    ["a configured tool deadline", { antigravity_tool_timeout_ms: 600_000 },
+      "kaoiro limits each tool call to 600000 ms, counted from the call's start until it completes. " +
+      "Output does not extend the limit, and a command moved to the background can keep its call open while it runs. " +
+      "When a call reaches the limit, kaoiro cancels the turn with the error `tool_timeout`. " +
+      "Do not start a command or a wait that can run that long, such as watching a CI run, " +
+      "waiting for a free slot, or a polling loop. "],
+  ] as const)("appends kaoiro's tool names and %s to the persona prompt of a new session", async (_label, overrides, limit) => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-meta-"));
     const log = join(root, "new.jsonl");
     try {
@@ -246,9 +256,9 @@ describe("Antigravity over ACP through the production CLI", () => {
       await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
       const meta = JSON.parse(readFileSync(log, "utf8").trim()) as { antigravity: { systemPrompt: { append: string } } };
       expect(meta.antigravity.systemPrompt.append).toBe(
-        `persona\n\n${KAOIRO_TOOL_NAMES_LINE}\n\n${toolDeadlineLine(toolTimeoutMs)}`,
+        `persona\n\n${KAOIRO_TOOL_NAMES_LINE}\n\n${limit}` +
+          "Check the state once; if the work is not finished, report its identifier and who should resume it, then end your turn.",
       );
-      expect(meta.antigravity.systemPrompt.append).toContain(` ${toolTimeoutMs} ms,`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
