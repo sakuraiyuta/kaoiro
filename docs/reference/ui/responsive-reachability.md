@@ -54,6 +54,13 @@ marker, current owner and supported mechanisms additionally gate activation.
 | Settings (`button.settings-toggle`) | Authenticated | Always | Always |
 | Launch (`button.launch`) | Authenticated, operator, and connected | Always | Always |
 | Bulk close + session reset | Authenticated, operator, and connected; within the Operations tab of SettingsDrawer | Always in drawer | Always in drawer |
+
+Below 1100 px the app header wraps its items onto more rows instead of running
+past the viewport (issue 1908). The title and the control cluster share the
+first row when they fit; the agent strip takes a row of its own in the detail
+view and keeps its horizontal scroll. The header is therefore taller in the
+detail view at narrow widths. At 1100 px and wider the header layout is
+unchanged.
 | Per-agent turn-end alerts | Authenticated operator or viewer in SettingsDrawer, Notifications tab. Directory-only agents require a connected operator | Always in drawer | Always in drawer |
 | Room controls display setting | Authenticated; within the Display tab of SettingsDrawer; operator or viewer | Always in drawer | Always in drawer |
 | Logout (`button.logout`) | Authenticated | Always | May move into SettingsDrawer (below the tab panels, outside every tab) |
