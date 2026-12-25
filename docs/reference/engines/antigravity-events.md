@@ -246,15 +246,23 @@ it.
 | 7 | The child process reported an error | Error `antigravity_cli_process_error: <detail>` |
 | 8 | The connection closed, or the input was stopped, with no response | Error `agy_exit_without_result` |
 | 9 | A JSON-RPC error answered the prompt | Error `antigravity_auth_required` for the captured `-32000` "Authentication required", else `antigravity_api_error: <message>` |
-| 10 | The response's stop reason is `end_turn` | Success |
-| 11 | Any other stop reason | Error `antigravity_stop_reason:<reason>` |
+| 10 | The stop reason is `end_turn`, and the session's last Stop in the prompt's window said `ERROR` | Error `antigravity_turn_failed: <message>`, or without the message when it has no text |
+| 11 | The stop reason is `end_turn` | Success |
+| 12 | Any other stop reason | Error `antigravity_stop_reason:<reason>` |
 
 A relayed denial or a native rejection ends `agy`'s turn with `end_turn`
-(row 10), not with an error.
+(row 11), not with an error.
+
+`agy` also answers `end_turn` when its loop failed: after its own retries of a
+503 or 429, on another API or connection error, a safety block or an exceeded
+output limit. The error is then in the reply text, and only the Stop hook says
+that it is one ([measurements](../../evidence/antigravity/agy-1.5.32-loop-errors-2026-12-25.md)).
+A subagent's Stop does not count, nor does a text that quotes an error. If the
+hook fails or times out, the turn is shown as completed.
 
 A waiting inter-agent sender gets `interrupted` for row 3, `receipt_unknown`
 for row 5 when the line's write began (whatever its size), `timeout` for row
-6, and `api_error` for row 9 and for a row 4 failure caused by a JSON-RPC
+6, and `api_error` for rows 9 and 10 and for a row 4 failure caused by a JSON-RPC
 error, whatever the message says. A start failure keeps the errors it wraps
 (a model switch keeps its own and its restore's, a refused resume its
 response), and those decide: the captured "Authentication required" error
@@ -488,8 +496,9 @@ This engine applies a switch by starting the next generation with it:
     vendor ([measurements](../../evidence/antigravity/agy-1.5.27-usage-read-2026-12-09.md)).
 
   A `usage_update` is a control update and is not projected. How `agy` reports
-  a rate limit over ACP is not measured, so nothing is classified as one: a
-  JSON-RPC error, during the start or as the prompt's answer, reaches the
+  a real rate limit over ACP is not measured, and no field names one, so nothing
+  is classified as one: a JSON-RPC error, during the start or as the prompt's
+  answer, and an error that the Stop hook reports reach the
   operator as `error_detail` and a peer as `api_error`, also when its message
   mentions 429.
 
@@ -508,7 +517,8 @@ This engine applies a switch by starting the next generation with it:
   `authenticate`, `agy` exports the key to the commands, hooks and MCP servers it
   starts
   ([warning](../../operations/runner-install.md#antigravity-authentication)).
-- With that method, the wrapper replaces the key with `<REDACTED>` in error text
+- With that method, the wrapper replaces the key with `<REDACTED>` in error text,
+  the Stop hook's included,
   from `agy` before it publishes it as `error_detail` or
   `ext.switch_error.reason`. Conversation text and tool output are not masked.
 - A start or prompt answered with the captured `-32000` "Authentication

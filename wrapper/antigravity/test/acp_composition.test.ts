@@ -271,6 +271,14 @@ describe("Antigravity over ACP through the production CLI", () => {
     expect(item.results()[0]).toMatchObject({ text: "held" });
   });
 
+  it("reports the error agy gives its Stop hook as a failed turn", async () => {
+    requireBuiltRunner();
+    const item = await start({}, {}, true);
+    item.options.onInstruction("FAILSTOP");
+    await waitFor(() => item.results().length === 1, () => item.sent.map((e) => e.type));
+    expect(item.results()[0]).toMatchObject({ is_error: true, error_detail: "antigravity_turn_failed: Error 503" });
+  });
+
   it("a call agy runs without asking completes, and later input runs", async () => {
     const item = await start({}, {}, true);
     item.options.onInstruction("UNHOOKED run_command");

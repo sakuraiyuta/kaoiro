@@ -165,6 +165,13 @@ async function leaveUnconfirmed(
 }
 
 describe("AgentDetail composer while a send is pending (issue #1107)", () => {
+  it.each([["antigravity", true], ["claude", false]])("the sending note of %s says that waiting is fine: %s", async (engine, long) => {
+    const { target, props } = await render(fakeConnection().conn);
+    props.envelope = { ...envelope("host-a.a", "sending"), ext: { ...CAPS, engine } } as Envelope;
+    await settle();
+    expect(target.querySelector(".sending-note")?.textContent?.includes("中断しても構いません")).toBe(long);
+  });
+
   it("T1: Ctrl+Enter, /new and click are ignored while the agent's send is pending", async () => {
     const harness = fakeConnection();
     const { target } = await render(harness.conn);

@@ -2578,6 +2578,100 @@ describe("AntigravityHost gemini-api-key authentication (issue #1333)", () => {
   });
 });
 
+describe("AntigravityHost over ACP: a loop that stopped with an error (issue #1854)", () => {
+  const QUOTED = "\n⚠ agent executor error: generating and executing: Error 503\n";
+  const ERROR = (agy: FakeAgy, error: unknown = "boom", session?: string) => agy.stop(true, session, "ERROR", error);
+
+  it.each<[string, boolean, (agy: FakeAgy) => Promise<unknown>]>([
+    ["ERROR", true, (agy) => ERROR(agy)],
+    ["a normal stop, with a reply that quotes the error", false, async (agy) => { await agy.stop(true); agy.message(QUOTED); }],
+    ["MAX_TURNS with an error text", false, (agy) => agy.stop(true, undefined, "MAX_TURNS", "boom")],
+    ["USER_CANCELED with an error text", false, (agy) => agy.stop(true, undefined, "USER_CANCELED", "boom")],
+    ["a subagent's ERROR", false, (agy) => ERROR(agy, "boom", "session-sub")],
+    ["ERROR, then a normal stop", false, async (agy) => { await ERROR(agy); await agy.stop(true); }],
+    ["a continued stop, then ERROR", true, async (agy) => { await agy.stop(false); await ERROR(agy); }],
+  ])("after %s, end_turn failed: %s", async (_label, failed, stops) => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    await stops(agy);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]!.terminal).toBe(true);
+    expect(r.ends[0]!.error).toEqual(failed ? { detail: "antigravity_turn_failed: boom", reason: "api_error" } : undefined);
+    expect(r.results()[0]!.is_error === true).toBe(failed);
+    expect(r.states.some((e) => e.state === "error")).toBe(failed);
+    expect(r.states.some((e) => e.state === "done")).toBe(!failed);
+  });
+
+  it("ignores an ERROR before the prompt, and one of the turn before", async () => {
+    const r = setup();
+    r.test.onSpawn = (agy) => { if (r.test.agys.length < 2) agy.hold.add("session/set_mode"); };
+    await r.test.host.send("one", undefined, undefined, "t1");
+    await waitFor(() => r.test.agys[0]?.requests.some((q) => q.method === "session/set_mode") === true);
+    await ERROR(r.test.agys[0]!);
+    r.test.agys[0]!.release("session/set_mode");
+    (await prompted(r, 1)).respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    await r.test.host.send("two", undefined, undefined, "t2");
+    const failing = await prompted(r, 2);
+    await ERROR(failing);
+    failing.respond("end_turn");
+    await waitFor(() => r.ends.length === 2);
+    await r.test.host.send("three", undefined, undefined, "t3");
+    (await prompted(r, 3)).respond("end_turn");
+    await waitFor(() => r.ends.length === 3);
+    expect(r.ends.map((end) => end.error?.detail)).toEqual([undefined, "antigravity_turn_failed: boom", undefined]);
+  });
+
+  it.each<[string, (r: Recorded, agy: FakeAgy) => void, Record<string, unknown>]>([
+    ["an interrupt", (r) => { void r.test.host.interrupt(); }, { reason: "interrupted" }],
+    ["the tool deadline", (r) => {
+      r.test.host.requestInterruptForTurn("t1", { kind: "tool_timeout", stepIndex: 1, toolName: "x", elapsedMs: 1, toolTimeoutMs: 1 });
+    }, { reason: "timeout" }],
+    ["a process error", (_r, agy) => { agy.emit("error", new Error("EPIPE")); }, { detail: "antigravity_cli_process_error: EPIPE" }],
+  ])("%s outranks the ERROR", async (_label, cause, error) => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    agy.hold.add("session/cancel");
+    await ERROR(agy);
+    cause(r, agy);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]!.error).toEqual(error);
+  });
+
+  // Longer than the prefix, so that a key cut by the clip of the text would
+  // still show in the published detail.
+  const key = Array.from({ length: 50 }, (_, i) => `K${String(i).padStart(3, "0")}`).join("");
+  it.each<[string, unknown, string]>([
+    ["null", null, ""], ["a number", 123, ""], ["an object", {}, ""], ["blanks", " \n", ""], ["nothing", undefined, ""],
+    ["a rate limit", "Error 429, rate limit", ": Error 429, rate limit"],
+    ["a token limit", "exceeded the output token limit", ": exceeded the output token limit"],
+    ["the API key", `bad ${key}`, ": bad <REDACTED>"],
+    ["the API key across the clip", `${"x".repeat(16_384 - 150)}${key}`, `: ${"x".repeat(16_384 - 150)}<REDACTED>`],
+  ])("shows %s and gives a peer api_error", async (_label, error, shown) => {
+    const dir = mkdtempSync(join(tmpdir(), "kaoiro-host-loop-error-"));
+    try {
+      writeFileSync(join(dir, "gemini.key"), `${key}\n`, { mode: 0o600 });
+      const r = setup({ antigravity_api_key_file: join(dir, "gemini.key") });
+      await r.test.host.send("one", undefined, undefined, "t1");
+      const agy = await prompted(r, 1);
+      await agy.stop(true, undefined, "ERROR", error);
+      agy.respond("end_turn");
+      await waitFor(() => r.ends.length === 1);
+      expect(classifyInterAgentError(r.ends[0]!.error!).code).toBe("api_error");
+      const detail = r.results()[0]!.error_detail as string;
+      expect(detail).toBe(`antigravity_turn_failed${shown}`);
+      const published = JSON.stringify([r.states, r.logs, r.ends]);
+      for (let i = 0; i + 8 <= key.length; i += 1) expect(published).not.toContain(key.slice(i, i + 8));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("AntigravityHost in the standalone trial (issue #1753)", () => {
   const DN = { sandbox: "danger-full-access", approval: "on-request", network_access: true } as const;
   const DN_MAX = { max_sandbox: "danger-full-access", max_approval: "on-request", max_network_access: true };

@@ -94,6 +94,7 @@ export class HookGateServer {
       conversationId: request.conversationId,
       terminationReason: request.terminationReason,
       fullyIdle: request.fullyIdle,
+      error: request.error,
     }));
   }
 }

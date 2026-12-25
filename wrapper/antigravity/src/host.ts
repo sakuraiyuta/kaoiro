@@ -97,6 +97,7 @@ const MCP_NAME_TAKEN = "antigravity_mcp_name_taken";
 const PRE_DISPATCH_REFUSALS: ReadonlySet<string> = new Set([UNSUPPORTED_CELL, CUSTOMIZATION_UNAVAILABLE, MODE_UNAVAILABLE, MCP_NAME_TAKEN]);
 const DELIVERY_UNCONFIRMED = "antigravity_delivery_unconfirmed";
 const AUTH_REQUIRED = "antigravity_auth_required";
+const TURN_FAILED = "antigravity_turn_failed";
 
 /** The identifying fields of the "Authentication required" error captured
  *  from `agy` 1.5.14 without credentials. */
@@ -172,6 +173,9 @@ interface Active {
   termination: GraceTerminationHandle | null;
   toolTimeout: boolean;
   processError: string | null;
+  /** The error, without the API key, with which the prompt's own loop last
+   *  stopped; null while its last Stop was no error. */
+  loopError: string | null;
   policy: Required<PermissionConfiguration>;
   /** How `agy` runs `policy`; set at capture, which refuses another cell. */
   mapping: Extract<CellMapping, { refused: false }> | null;
@@ -829,6 +833,7 @@ export class AntigravityHost implements EngineAdapter {
       termination: null,
       toolTimeout: false,
       processError: null,
+      loopError: null,
       policy: this.#currentCell(),
       mapping: null,
       submission: null,
@@ -1347,6 +1352,11 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   #answerStop(active: Active, request: StopRequest): { decision: "continue"; reason: string } | { decision: "stop" } {
+    // Also after a stop was latched: a late error must not pass as a reply.
+    if (request.conversationId === active.sessionId && this.#inWindow(active)) {
+      const text = typeof request.error === "string" ? request.error.trim() : "";
+      active.loopError = request.terminationReason === "ERROR" ? this.#maskApiKey(active, text) : null;
+    }
     const answer = answerStop(request, {
       sessionId: active.sessionId,
       windowOpen: this.#inWindow(active),
@@ -1540,7 +1550,14 @@ export class AntigravityHost implements EngineAdapter {
       return { kind: "error", detail, classify: { detail, reason: "api_error" } };
     }
     const stopReason = settlement.response.stopReason;
-    if (stopReason === "end_turn") return { kind: "result" };
+    if (stopReason === "end_turn") {
+      if (active.loopError === null) return { kind: "result" };
+      // `agy` also answers `end_turn` when its loop failed; only the Stop
+      // hook says so. The text decides no class, as for P's error response.
+      const text = boundErrorDetail(active.loopError);
+      const detail = text === "" ? TURN_FAILED : `${TURN_FAILED}: ${text}`;
+      return { kind: "error", detail, classify: { detail, reason: "api_error" }, terminal: true };
+    }
     // The SDK passes any value through, so this is `agy` text too.
     const detail = this.#maskApiKey(active, `antigravity_stop_reason:${stopReason}`);
     return { kind: "error", detail, classify: { detail }, terminal: true };

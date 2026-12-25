@@ -9,6 +9,7 @@
 //   KAOIRO <tool> <json> a kaoiro tool call that asks, then runs through the
 //                    MCP host when allowed
 //   HOLDSTOP         ask the Stop hook while a background task runs
+//   FAILSTOP         tell the Stop hook that the loop ended with an error
 //   HANGTOOL <name> <json> a tool that never ends, with a message chunk
 //                    every 100 ms until the prompt is cancelled
 //   RELEASED         a manage_task that ends 100 ms after it starts;
@@ -165,7 +166,7 @@ function acp() {
   const run = async (text) => {
     // An inter-agent batch wraps the body in a header, so the first marker
     // word anywhere decides, up to the end of its line.
-    const line = /\b(?:BLOCK|EXIT|TOOL|KAOIRO|UNHOOKED|HOLDSTOP|HANGTOOL|RELEASED|SUBTREE|ECHO)\b[^\n]*/.exec(text)?.[0].trim() ?? "";
+    const line = /\b(?:BLOCK|EXIT|TOOL|KAOIRO|UNHOOKED|HOLDSTOP|FAILSTOP|HANGTOOL|RELEASED|SUBTREE|ECHO)\b[^\n]*/.exec(text)?.[0].trim() ?? "";
     const [, word, first, rest] = /^(\S+)(?:\s+(\S+))?(?:\s+([\s\S]*))?$/.exec(line) ?? [];
     if (word === "BLOCK") return;
     if (word === "SUBTREE") {
@@ -209,6 +210,9 @@ function acp() {
     } else if (word === "HOLDSTOP") {
       const stop = await runStopHook({ conversationId: sessionId, terminationReason: "NO_TOOL_CALL", fullyIdle: false, executionNum: 1, continuationActive: false });
       update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: stop?.decision === "continue" ? "held" : "released" } });
+    } else if (word === "FAILSTOP") {
+      await runStopHook({ conversationId: sessionId, terminationReason: "ERROR", fullyIdle: true, error: "Error 503", executionNum: 0, continuationActive: false });
+      update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "⚠ Error 503" } });
     } else if (word === "ECHO") {
       update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: [first, rest].filter(Boolean).join(" ") } });
     } else {

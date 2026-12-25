@@ -12,6 +12,8 @@ export interface StopRequest {
   conversationId: string;
   terminationReason: unknown;
   fullyIdle: unknown;
+  /** `agy`'s error text beside the reason `ERROR`; otherwise empty. */
+  error?: unknown;
 }
 
 /** What the host knows when a Stop hook request arrives. */

@@ -326,7 +326,7 @@ Measure again whenever `agy`'s version changes.
 ```jsonc
 // Stop request, from agy on stdin
 {"hookEventName":"Stop","conversationId":"<session id>",
- "terminationReason":"NO_TOOL_CALL","fullyIdle":false}
+ "terminationReason":"NO_TOOL_CALL","fullyIdle":false,"error":""}
 // answers printed on stdout
 {"decision":"continue","reason":"..."}
 {}                                      // let agy's loop end
@@ -379,6 +379,9 @@ until the command ends. Answering `continue` while `fullyIdle` was false kept
 the prompt open until the output was in the reply (4 of 4 runs, measured).
 The conditions and costs of this hold are listed under
 [known limitations](#known-limitations).
+
+The session's last Stop also decides whether an `end_turn` was a failure
+([turn outcome](antigravity-events.md#turn-outcome)).
 
 ## Tool children: prompts disabled, absolute tool deadline (issue #350)
 
