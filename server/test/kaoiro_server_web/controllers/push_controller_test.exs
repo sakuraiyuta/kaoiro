@@ -334,9 +334,10 @@ defmodule KaoiroServerWeb.PushControllerTest do
     agent_state(second, agent, "waiting_input")
     assert :sys.get_state(PushWaits).timer == nil
     agent_state(second, agent, "waiting_permission")
-    state = :sys.get_state(PushWaits)
-    assert :erlang.read_timer(state.timer) in 28_000..30_000
+    timer = :sys.get_state(PushWaits).timer
+    remaining = timer && :erlang.read_timer(timer)
     refute_receive {:provider, _, _}
+    assert remaining in 28_000..30_000
     expire_cooldown()
     drain_wave()
     assert json_response(wait(a, id), 200)["wait"]["kind"] == "waiting_permission"
