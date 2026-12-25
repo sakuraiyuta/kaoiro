@@ -130,7 +130,6 @@ defmodule KaoiroServer.ConversationStatesRoomsTest do
     assert status(ctx.cs, "ab") == :open
 
     :ok = :sys.resume(ctx.rooms)
-    _ = :sys.get_state(ctx.rooms, 10_000)
     assert record(ctx.cs, "ab", "b", "a", 2, false) == :ok
   end
 
