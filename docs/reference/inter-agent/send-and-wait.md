@@ -1,7 +1,7 @@
 ---
 title: Send and wait
 status: provisional
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 description: Send and wait contracts and compatibility.
 ---
 
@@ -175,7 +175,10 @@ list. A notice for an earlier steer sharing the CID is delivered separately
 to the model, with its covered turns and sequences visible. A matching
 uncertain steer notice tells the sender to wait and inspect delivery status;
 it never grants an automatic retry. Legacy unscoped failure notices preserve
-this conservative guidance.
+this conservative guidance. For `api_error`, check `list_agents` first. If
+the peer is `waiting_input`, a short new inquiry about completed work is
+permitted even before the failed input is identified. Do not resend inputs
+from the failed turn. See [API error advice](errors.md#receiver-handling).
 
 - Default is `false`; existing fire-and-forget and next-turn injection are
   unchanged.

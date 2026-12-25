@@ -306,8 +306,10 @@ values are `turn_start_timeout`, `turn_start_disconnected` and
 turn that was being started carries it: inputs still queued behind it were never
 written and settle with `failed_before_handoff`. The asynchronous peer notice for
 an unknown outcome carries the `timeout` code ("the peer may still be mid-turn,
-wait before retrying"), not `api_error`, so the sender is not told to retry an
-input that may already have been processed.
+wait before retrying"). This identifies uncertain handoff, rather than an
+engine failure. It does not establish that the input was unprocessed;
+`api_error` likewise does not authorize resending a failed turn's input
+([API error advice](errors.md#receiver-handling)).
 
 The server rejects an unknown `handoff` value with `invalid_delivery_stage`, and
 the wrapper keeps a rejected report pending until the delivery identity changes.

@@ -61,7 +61,7 @@ a received unknown code retains its value and receives generic guidance.
 | `delivery_lost` | server explicitly retired an undelivered message or unrecoverable synthetic notice | Confirm current peer/conversation state before retrying; duplicate loss IDs do not require another action. |
 | `rate_limit` | usage or quota exceeded | Immediate retry is futile; wait or escalate. |
 | `context_overflow` | context length exceeded | Retry with the same content is futile; summarize/split or escalate. |
-| `api_error` | engine/API error or classification fallback | One retry is allowed; escalate if it repeats. |
+| `api_error` | engine/API error or classification fallback | May be temporary, not proof of a broken session. Do not resend the failed input: work may already have run. Check `list_agents`. If the peer is `waiting_input`, ask briefly what was completed. If that inquiry fails, tell the operator. Do not request a reset based on this notice alone. |
 | `receipt_unknown` | the input was written and the peer may already have read it | Do not send this input again. |
 | `timeout` | peer processing timed out (Antigravity: a tool step past the absolute `antigravity.tool_timeout_ms` deadline ended the turn with `error_detail: tool_timeout`, [antigravity tools and permissions](../engines/antigravity-tools-permissions.md#tool-children-prompts-disabled-absolute-tool-deadline-issue-350)) | Wait, then retry. |
 | `permission_gate_blocked` | peer reached the permission dispatch deadline before an execution started | Ask the operator to reapply the same permission values (allocating a new revision), then resend. Never retry automatically. |
@@ -71,8 +71,8 @@ a received unknown code retains its value and receives generic guidance.
 | `disconnected` | peer wrapper disconnected; optional `origin` / `reason` identifies the terminal cause | Retry is futile until it returns; escalate. |
 | `stale_turn` | receiver discarded a message whose turn_number was at or below its known maximum (AC9) | Send using a new conversation_id. |
 
-`receipt_unknown` is not a sub-code of issue 600. Issue 600 remains a
-separate proposal. `ERROR_CODE_GUIDANCE_SUMMARY` is interpolated into
+`receipt_unknown` is separate from `api_error`; neither has a sub-code.
+`ERROR_CODE_GUIDANCE_SUMMARY` is interpolated into
 `TOOL_DESCRIPTION`, so every engine's `send_to_agent` description gains
 the guidance line.
 
@@ -274,6 +274,11 @@ notice the sender sees.
 
 ### Receiver handling
 
+- For `api_error`, the receiving wrapper adds the fixed advice above as
+  local `peer_error.guidance` in synchronous results and uses the same advice
+  in asynchronous text, including unattributed failures. Wire message/body
+  and the unattributed warning stay unchanged. This is receiver advice,
+  not an additional envelope field.
 - When a `wait_for_response: true` waiter receives an envelope with `error`,
   return it as the reply in the same tool result. The sender distinguishes it
   from `reply_pending` by the presence of `error.code`.
