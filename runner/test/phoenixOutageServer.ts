@@ -56,6 +56,7 @@ function takeFrame(
 
 export async function startPhoenixOutageServer(
   joinReply: (topic: string) => Record<string, unknown> = () => ({}),
+  registerReply: "ok" | "error" | "silent" = "ok",
 ) {
   const server = createServer((_request, response) => {
     response.writeHead(404);
@@ -67,6 +68,8 @@ export async function startPhoenixOutageServer(
   const joined = new Map<Duplex, string | null>();
   const muted = new Set<Duplex>();
   let rejectJoins = false;
+  let holdJoins = false;
+  const joinReplies: Array<{ socket: Duplex; frame: string }> = [];
   let connections = 0;
   let down: OutageMode | null = null;
 
@@ -115,11 +118,14 @@ export async function startPhoenixOutageServer(
         events.push({ topic, event, payload });
         if (event === "phx_join") joined.set(socket, joinRef);
         if (event === "heartbeat" && muted.has(socket)) continue;
+        if (event === "register" && registerReply === "silent") continue;
         if (ref !== null) {
           const response = event === "phx_join" ? joinReply(topic) : {};
-          const status = event === "phx_join" && rejectJoins
-            ? "error" : "ok";
-          socket.write(encodeText(JSON.stringify([joinRef, ref, topic, "phx_reply", { status, response }])));
+          const status = (event === "phx_join" && rejectJoins) ||
+            (event === "register" && registerReply === "error") ? "error" : "ok";
+          const frame = JSON.stringify([joinRef, ref, topic, "phx_reply", { status, response }]);
+          if (event === "phx_join") joinReplies.push({ socket, frame });
+          if (event !== "phx_join" || !holdJoins) socket.write(encodeText(frame));
         }
       }
     });
@@ -151,6 +157,11 @@ export async function startPhoenixOutageServer(
       }
     },
     rejectJoins() { rejectJoins = true; },
+    holdJoins() { holdJoins = true; },
+    replyJoin(index: number) {
+      const reply = joinReplies[index]!;
+      reply.socket.write(encodeText(reply.frame));
+    },
     connections: () => connections,
     silenceCurrentHeartbeats() {
       for (const socket of live) muted.add(socket);

@@ -391,24 +391,6 @@ export class RunnerLink {
       );
     });
 
-    // Re-register on every socket (re)open: the server holds host state in
-    // memory, so a reconnect after a deploy must re-announce. The push is
-    // buffered by the client until the channel rejoins (mirrors the wrapper's
-    // ServerLink re-announce). Reads `this.#register` on every open so a
-    // mid-connection updateRegister rides the next re-announce too.
-    socket.onOpen(() => {
-      channel
-        .push("register", this.#register)
-        .receive("ok", () => {
-          process.stderr.write(`runner: registered host=${this.#hostId}\n`);
-        })
-        .receive("error", (reason: unknown) => {
-          process.stderr.write(
-            `runner: register rejected: ${JSON.stringify(reason)}\n`,
-          );
-        });
-    });
-
     // Operator lifecycle control, relayed by the server onto this topic
     // (ADR-0023). Payloads are forwarded opaquely to the supervisor, which
     // validates them — but the ADR-0015 version check runs for all of them
@@ -417,6 +399,18 @@ export class RunnerLink {
 
     channel
       .join()
+      .receive("ok", () => {
+        channel
+          .push("register", this.#register)
+          .receive("ok", () => {
+            process.stderr.write(`runner: registered host=${this.#hostId}\n`);
+          })
+          .receive("error", (reason: unknown) => {
+            process.stderr.write(
+              `runner: register rejected: ${JSON.stringify(reason)}\n`,
+            );
+          });
+      })
       .receive("error", (reason: unknown) => {
         process.stderr.write(
           `RunnerLink join error: ${JSON.stringify(reason)}\n`,
@@ -467,7 +461,7 @@ export class RunnerLink {
    *  latest register even if the socket was down at refresh time. */
   updateRegister(register: RunnerRegister): void {
     this.#register = register;
-    if (this.#socket.isConnected()) {
+    if (this.#socket.isConnected() && this.#channel.state === "joined") {
       this.#channel
         .push("register", register)
         .receive("ok", () => {

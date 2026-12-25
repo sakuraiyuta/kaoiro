@@ -45,6 +45,54 @@ async function withRunner(
 }
 
 describe("runner reconnect boundaries", () => {
+  it("registers current settings once after a channel-only rejoin", async () =>
+    withRunner(async (server, link) => {
+      server.holdJoins();
+      server.send("runner:outage-host", "phx_error");
+      expect(await waitUntil(() => server.count("phx_join") === 2, 3_000))
+        .toBe(true);
+      const first = { ...register, cwd_allowlist: ["/first"] };
+      const latest = { ...register, cwd_allowlist: ["/latest"] };
+      link.updateRegister(first);
+      link.updateRegister(latest);
+      server.send("runner:outage-host", "phx_error");
+      expect(await waitUntil(() => server.count("phx_join") === 3, 3_000))
+        .toBe(true);
+      link.updateRegister(latest);
+      server.replyJoin(1);
+      await delay(100);
+      expect(server.count("register")).toBe(1);
+      server.replyJoin(2);
+      expect(await waitUntil(() => server.count("register") === 2, 2_000))
+        .toBe(true);
+      await delay(100);
+      expect(server.connections()).toBe(1);
+      expect(server.events.filter(e => e.event === "register")
+        .map(e => e.payload)).toEqual([register, latest]);
+    }));
+
+  it.each(["error", "silent"] as const)("does not retry a %s register", async (reply) => {
+    const realTimeout = globalThis.setTimeout;
+    const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(
+      ((callback: Parameters<typeof setTimeout>[0], ms?: number, ...args: unknown[]) =>
+        Reflect.apply(realTimeout, globalThis, [callback, ms === 10_000 ? 150 : ms, ...args])) as typeof setTimeout,
+    );
+    const output = vi.spyOn(process.stderr, "write");
+    const server = await startPhoenixOutageServer(() => ({}), reply);
+    const link = new RunnerLink(server.url("/runner"), register.host_id, {
+      register, heartbeatMs: 60_000, logHeartbeats: () => false,
+    });
+    try {
+      expect(await waitUntil(() => server.count("register") === 1, 2_000)).toBe(true);
+      await delay(400);
+      expect(timer.mock.calls.filter(([, ms]) => ms === 10_000).length)
+        .toBeGreaterThanOrEqual(2);
+      expect(server.count("register")).toBe(1);
+      expect(output.mock.calls.some(([line]) =>
+        String(line).includes("runner: register rejected:"))).toBe(reply === "error");
+    } finally { link.close(); await server.close(); timer.mockRestore(); output.mockRestore(); }
+  });
+
   it("does not register again after the server closed its channel", async () =>
     withRunner(async (server) => {
       server.send("runner:outage-host", "phx_close");
