@@ -49,6 +49,11 @@ function openTab() {
 const settle = async () => { for (let i = 0; i < 10; i++) { await Promise.resolve(); await tick(); } await new Promise((r) => setTimeout(r, 0)); await tick(); };
 const atLogin = (tab: { root: HTMLElement }) => tab.root.querySelector('input[type="password"]') !== null;
 const clickLogout = (tab: { root: HTMLElement }) => tab.root.querySelector<HTMLButtonElement>("header button.logout")!.click();
+async function submitLogin(tab: { root: HTMLElement }) {
+  const input = tab.root.querySelector<HTMLInputElement>('input[type="password"]')!;
+  input.value = "token"; input.dispatchEvent(new Event("input", { bubbles: true })); await tick();
+  tab.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await settle();
+}
 function held() {
   let release!: (a: Answer) => void;
   const promise = new Promise<Answer>((r) => { release = r; });
@@ -118,10 +123,7 @@ it("an old ticket answer does not open a second connection after a new login", a
   const old = held(); onTicket = () => old.promise;
   const tab = openTab(); await settle();
   clickLogout(own); await settle();
-  onTicket = ticket;
-  const input = tab.root.querySelector<HTMLInputElement>('input[type="password"]')!;
-  input.value = "token"; input.dispatchEvent(new Event("input", { bubbles: true })); await tick();
-  tab.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await settle();
+  onTicket = ticket; await submitLogin(tab);
   expect(links.length).toBe(2);
   old.release(ticket()); await settle();
   expect(links.length).toBe(2);
@@ -136,6 +138,44 @@ it("a tab opened with ?token= during a logout connects once its login succeeds",
   expect([atLogin(own), links.length]).toEqual([true, 1]);
   hold.release(answer()); await settle();
   expect([atLogin(tab), links.length, links[1]?.closed]).toEqual([false, 2, false]);
+});
+
+// A logout notice shows the form while the ?token= request is on its way, and
+// the operator logs in there before that request is answered.
+async function twoLogins(urlOutcome = answer) {
+  const own = openTab(); await settle();
+  const url = held(); onNew = () => url.promise.then(() => urlOutcome());
+  history.replaceState(null, "", "/?token=t");
+  const tab = openTab(); await settle();
+  clickLogout(own); await settle();
+  const form = held(); onNew = () => form.promise;
+  await submitLogin(tab);
+  return { tab, url, form };
+}
+
+it("a newer login replaces a ?token= login, and logout leaves no connection", async () => {
+  const { tab, url, form } = await twoLogins();
+  url.release(answer()); await settle();
+  expect([links.length, atLogin(tab)]).toEqual([1, true]);
+  form.release(answer()); await settle();
+  expect([links.map((l) => l.closed), atLogin(tab)]).toEqual([[true, false], false]);
+  [...Channel.open][0]!.postMessage(); await settle();
+  expect([links.map((l) => l.closed), atLogin(tab)]).toEqual([[true, true], true]);
+});
+
+it.each([
+  ["no answer", () => { throw new Error("offline"); }],
+  ["HTTP 401", () => answer({}, 401)],
+])("a replaced ?token= login that fails late (%s) does not touch the newer one", async (_name, outcome) => {
+  for (const formFirst of [false, true]) {
+    links.length = 0;
+    const { tab, url, form } = await twoLogins(outcome);
+    if (formFirst) { form.release(answer()); await settle(); }
+    url.release(answer()); await settle();
+    expect(tab.root.querySelector(".login-error")).toBeNull();
+    if (!formFirst) { form.release(answer()); await settle(); }
+    expect([links.map((l) => l.closed), atLogin(tab)]).toEqual([[true, false], false]);
+  }
 });
 
 it("works without BroadcastChannel and closes the channel on unmount", async () => {

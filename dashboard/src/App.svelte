@@ -761,6 +761,8 @@
   let wakeHandler: (() => void) | undefined;
   let visibilityHandler: (() => void) | undefined;
   let logoutChannel: BroadcastChannel | undefined;
+  // Counts the sign-ins this page started, from the token request on. Only the
+  // newest may change the login form or open the connection.
   let connectAttempt = 0;
   // Timestamp when the tab last went hidden (issue #119). shouldForceReconnectOnVisible
   // (protocol.ts) decides on visible-resume whether the gap crossed the
@@ -1980,10 +1982,9 @@
   // by the reload path and post-login: both already hold a valid cookie and
   // must connect via the ticket so the reusable token never rides the WS
   // upgrade URL / access logs (ADR-0013).
-  async function connectFromCookie(): Promise<void> {
+  async function connectFromCookie(attempt = ++connectAttempt): Promise<void> {
     // A logout notice can land while the ticket is on its way. Connecting
     // then would leave a live socket behind the login form.
-    const attempt = ++connectAttempt;
     const stale = () => destroyed || needLogin || attempt !== connectAttempt;
     try {
       const res = await fetch("/session/ticket");
@@ -2005,6 +2006,7 @@
     event.preventDefault();
     const token = loginToken.trim();
     if (token === "" || loginBusy) return;
+    const attempt = ++connectAttempt;
     loginBusy = true;
     loginError = null;
     try {
@@ -2029,7 +2031,7 @@
     // Connect via a ticket minted from the just-set cookie, not the raw
     // token, so the shared secret never rides the WS upgrade URL / access
     // logs — same as the reload path (ADR-0013).
-    await connectFromCookie();
+    await connectFromCookie(attempt);
     if (!destroyed) openDeviceApprovalIfStarted();
   }
 
@@ -2163,6 +2165,9 @@
         const scrubbed = new URL(location.href);
         scrubbed.searchParams.delete("token");
         history.replaceState(null, "", scrubbed);
+        const attempt = ++connectAttempt;
+        // A logout notice shows the form, where a newer login can start.
+        const current = () => !destroyed && attempt === connectAttempt;
         try {
           const result = await fetch("/session/new", {
             method: "POST",
@@ -2170,18 +2175,17 @@
             body: JSON.stringify({ token: urlToken }),
           });
           if (!result.ok) {
-            if (!destroyed) {
+            if (current()) {
               needLogin = true;
               loginError = msg().app.loginTokenInvalid;
             }
-          } else if (!destroyed) {
-            // A logout notice during the request showed the form; as in
-            // login(), this token's session is newer.
+          } else if (current()) {
+            // As in login(): this token's session is newer than the notice.
             needLogin = false;
-            await connectFromCookie();
+            await connectFromCookie(attempt);
           }
         } catch {
-          if (!destroyed) {
+          if (current()) {
             needLogin = true;
             loginError = msg().app.loginServerUnreachable;
           }
