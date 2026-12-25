@@ -749,6 +749,15 @@
     </label>
 
     <label class="row">
+      <input type="checkbox" checked={settings.notificationSummaryEnabled}
+        onchange={(e) => updateSettings({
+          notificationSummaryEnabled: e.currentTarget.checked,
+        })} />
+      {msg().settingsDrawer.notificationSummary}
+    </label>
+    <p class="hint">{msg().settingsDrawer.notificationSummaryWarning}</p>
+
+    <label class="row">
       <input
         type="checkbox"
         checked={settings.notificationSoundEnabled}
