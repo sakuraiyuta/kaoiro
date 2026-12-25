@@ -2143,7 +2143,7 @@
     // they would reconnect with it (issue #1879).
     logoutChannel?.postMessage(null);
     try {
-      const res = await fetch("/session", { method: "DELETE" });
+      const res = await fetch("/session", { method: "DELETE", keepalive: true });
       // Again for a tab that opened in between: the cookie is gone now.
       if (res.ok) logoutChannel?.postMessage(null);
     } catch {
@@ -2158,7 +2158,7 @@
   // say which, so the text must fit both.
   function sessionEnded(): void {
     keepComposer(pageUser, detail?.composerState() ?? kept);
-    pushDevice.stop();
+    pushDevice.reset();
     pushUser = undefined;
     endSession();
     loginError = msg().app.loginSessionEnded;
@@ -2166,7 +2166,7 @@
   }
 
   function leaveSession(): void {
-    pushDevice.stop();
+    pushDevice.reset();
     pushUser = undefined;
     endSession();
     // Don't keep the previous session's data behind the login form.
@@ -2589,7 +2589,7 @@
     initialNotifications={showPushSettings}
     pushDevice={isOperator && pushUser !== undefined ? pushDevice : undefined}
     onOpenSessionLifecycle={isOperator && status === "connected" && connection
-      ? (id) => { showSettings = false; sessionLifecycleAgentId = id; }
+      ? (id) => { showPushSettings = showSettings = false; sessionLifecycleAgentId = id; }
       : undefined}
     onLogout={logout}
     connection={

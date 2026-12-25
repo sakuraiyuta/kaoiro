@@ -645,6 +645,10 @@ Logging out stops delivery. Only the same OAuth account can resume a prior
 opt-in automatically. These notifications show the agent name and wait kind
 on the lock screen without message previews. The existing turn-end choices
 also apply when the dashboard is closed.
+The server retires the login's enrollment on logout. If the signing-out
+tab closes before browser cleanup, the next dashboard open clears a
+subscription without a valid enrollment. After disabling notifications in
+one tab, other tabs show the previous setting until they reload.
 
 Mask the complete source before selecting its first nonblank physical line.
 Keep Markdown and cap it at 120 UTF-16 units at grapheme boundaries, including

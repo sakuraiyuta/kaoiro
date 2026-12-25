@@ -29,7 +29,7 @@ defmodule KaoiroServer.PushWaits do
   end
 
   @impl true
-  def init(nil), do: {:ok, %{agents: %{}, sent: %{}, tasks: %{}, timer: nil}}
+  def init(nil), do: {:ok, %{agents: %{}, sent: %{}, tasks: %{}, timer: nil, pending: false}}
 
   @impl true
   def handle_cast({owner, id, kind, name}, state) do
@@ -50,7 +50,15 @@ defmodule KaoiroServer.PushWaits do
       end
 
     state = %{state | agents: agents}
-    {:noreply, if(ticket && ticket != number, do: dispatch(state), else: state)}
+
+    next =
+      cond do
+        ticket && ticket != number -> dispatch(%{state | pending: true})
+        number && !ticket -> dispatch(state)
+        true -> state
+      end
+
+    {:noreply, next}
   end
 
   defp transition(kind, number, kind), do: {kind, number}
@@ -96,47 +104,63 @@ defmodule KaoiroServer.PushWaits do
   def handle_info({:DOWN, ref, :process, _pid, _reason}, state),
     do: {:noreply, dispatch(%{state | tasks: Map.delete(state.tasks, ref)})}
 
+  defp dispatch(%{pending: false} = state), do: state
+
   defp dispatch(state) do
     if state.timer, do: Process.cancel_timer(state.timer)
     now = System.monotonic_time(:millisecond)
 
-    with {:ok, devices} <- Push.call(:devices),
+    with true <-
+           Enum.any?(state.agents, fn {_, {owner, _, ticket, _}} ->
+             ticket && Process.alive?(owner)
+           end),
+         {:ok, devices} <- Push.call(:devices),
          {:ok, live} <- snapshot() do
       sent =
         Map.filter(state.sent, fn {id, {_, due}} -> due > now or Map.has_key?(devices, id) end)
 
       {state, wake} =
-        Enum.reduce(devices, {%{state | sent: sent}, nil}, &send_if_due(&1, &2, now, live))
+        Enum.reduce(
+          devices,
+          {%{state | sent: sent, pending: false}, nil},
+          &send_if_due(&1, &2, now, live)
+        )
 
       timer = if wake, do: :erlang.start_timer(max(0, wake - now), self(), :dispatch)
       %{state | timer: timer}
     else
-      _ -> %{state | timer: nil}
+      false -> %{state | timer: nil, pending: false}
+      {:error, :disabled} -> %{state | timer: nil, pending: false}
+      _ -> %{state | timer: :erlang.start_timer(1_000, self(), :dispatch)}
     end
   end
 
   defp send_if_due({id, device}, {state, wake}, now, live) do
     {last, due} = Map.get(state.sent, id, {0, now})
 
-    with true <- map_size(state.tasks) < 4 and id not in Map.values(state.tasks),
-         {number, _, _, _} when number > last <- newest(state.agents, live, device) do
-      if now < due do
-        {state, min(wake || due, due)}
-      else
-        task =
-          Task.Supervisor.async_nolink(PushSender.Tasks, fn ->
-            Push.deliver(id, device.revision)
-          end)
+    with {number, _, _, _} when number > last <- newest(state.agents, live, device) do
+      cond do
+        now < due ->
+          {%{state | pending: true}, min(wake || due, due)}
 
-        stamp = System.unique_integer([:positive, :monotonic])
+        map_size(state.tasks) < 4 and id not in Map.values(state.tasks) ->
+          task =
+            Task.Supervisor.async_nolink(PushSender.Tasks, fn ->
+              Push.deliver(id, device.revision)
+            end)
 
-        state = %{
-          state
-          | tasks: Map.put(state.tasks, task.ref, id),
-            sent: Map.put(state.sent, id, {stamp, now + 30_000})
-        }
+          stamp = System.unique_integer([:positive, :monotonic])
 
-        {state, wake}
+          state = %{
+            state
+            | tasks: Map.put(state.tasks, task.ref, id),
+              sent: Map.put(state.sent, id, {stamp, now + 30_000})
+          }
+
+          {state, wake}
+
+        true ->
+          {%{state | pending: true}, wake}
       end
     else
       _ -> {state, wake}

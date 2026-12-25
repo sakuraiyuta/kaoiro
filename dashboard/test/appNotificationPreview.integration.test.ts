@@ -5,14 +5,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
 import { DEFAULT_SETTINGS, settings } from "../src/lib/settings.svelte";
 import { NotificationPreviews } from "../src/lib/notificationPreview";
+import { PushDevice } from "../src/lib/push.svelte";
 const live = vi.hoisted(() => ({ h: null as KaoiroHandlers | null }));
 const alerts = vi.hoisted(() => [] as {
-  current: () => boolean; preview: () => string | undefined;
+  current: () => boolean; preview: () => string | undefined; push: boolean;
 }[]);
 vi.mock("../src/lib/notify", async original => ({
   ...(await original<typeof import("../src/lib/notify")>()),
   notifyWait: (_e: Envelope, current: () => boolean,
-    preview: () => string | undefined) => alerts.push({ current, preview }),
+    preview: () => string | undefined, push: boolean) => alerts.push({ current, preview, push }),
 }));
 vi.mock("../src/lib/protocol", async original => ({
   ...(await original<typeof import("../src/lib/protocol")>()),
@@ -34,6 +35,9 @@ afterEach(async () => {
 });
 it("wires gates, invalidation, role and generation", async () => {
   Object.assign(settings, DEFAULT_SETTINGS, { locale: "en" });
+  vi.spyOn(PushDevice.prototype, "open").mockImplementation(function (this: PushDevice) {
+    this.enabled = true;
+  });
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200,
     json: async () => ({ ticket: "test" }) })));
   Object.defineProperty(window, "matchMedia", { configurable: true,
@@ -55,6 +59,7 @@ it("wires gates, invalidation, role and generation", async () => {
     .map(kind => vi.spyOn(console, kind).mockImplementation(() => {}));
   const a = handoff(); expect([a.current(), a.preview()])
     .toEqual([true, "private preview"]);
+  expect(a.push).toBe(true);
   send("waiting_input"); expect(alerts.at(-1)).toBe(a);
   for (const invalidate of [
     () => h.onHistoryReset?.("a"), () => h.onHistoryReset?.("a", "replay"),
@@ -80,6 +85,7 @@ it("wires gates, invalidation, role and generation", async () => {
   expect([old.current(), old.preview()]).toEqual([false, undefined]);
   h.onSnapshot({}); await settle(); const viewer = handoff();
   expect(viewer.preview()).toBeUndefined();
+  expect(viewer.push).toBe(false);
   h.onWrapperBuildInfoSnapshot?.({}, false); await settle();
   const noClear = vi.spyOn(NotificationPreviews.prototype, "invalidate")
     .mockImplementation(() => {});

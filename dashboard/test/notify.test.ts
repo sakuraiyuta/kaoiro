@@ -1,5 +1,5 @@
 import "./isolation.setup";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isWaitTransition,
   notifyWait,
@@ -76,6 +76,16 @@ describe("soundUrlFor", () => {
 });
 
 describe("notifyWait / requestNotificationPermission", () => {
+  it("uses the constructor for an enrolled device without a worker", async () => {
+    const notification = vi.fn(function () {});
+    vi.stubGlobal("Notification", Object.assign(notification, { permission: "granted" }));
+    try {
+      notifyWait(envelope(), () => true, () => "private preview", true);
+      await vi.waitFor(() => expect(notification).toHaveBeenCalledWith(
+        "ターン終了 - a1", { tag: "kaoiro:wait", body: "your turn" }));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("Notification/Audio 不在環境でも例外を投げない(fail-soft)", () => {
     expect(() => requestNotificationPermission()).not.toThrow();
     expect(() => notifyWait(envelope())).not.toThrow();

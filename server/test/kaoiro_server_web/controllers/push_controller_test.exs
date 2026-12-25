@@ -345,6 +345,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
     agent_state(second, agent, "tool_running")
     agent_state(second, agent, "waiting_question")
     agent_state(second, agent, "idle")
+    assert :sys.get_state(PushWaits).timer == nil
     expire_cooldown()
     refute_receive {:provider, _, _}
     assert json_response(wait(a, id), 200)["wait"] == nil
@@ -379,6 +380,89 @@ defmodule KaoiroServerWeb.PushControllerTest do
     close(first)
   end
 
+  @tag :tmp_dir
+  test "applies device choices and serializes sends to a device", %{tmp_dir: dir} do
+    Process.flag(:trap_exit, true)
+    enable(dir)
+    session = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:sent, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    agent = "test.push-choice"
+    wrapper = join(agent, "choice")
+
+    for {turn_ends, excluded} <- [{false, []}, {true, [agent]}] do
+      assert enroll(session, %{"turn_ends" => turn_ends, "excluded" => excluded}).status == 204
+      agent_state(wrapper, agent, "thinking")
+      agent_state(wrapper, agent, "waiting_input")
+      refute_receive {:sent, _}
+      assert json_response(wait(session, id), 200)["wait"] == nil
+    end
+
+    assert enroll(session).status == 204
+    older = join("test.push-older", "older")
+    agent_state(older, "test.push-older", "thinking")
+    agent_state(older, "test.push-older", "waiting_input")
+    assert_receive {:sent, first}, TestTimeouts.slow_path()
+    agent_state(wrapper, agent, "waiting_permission", String.duplicate("名", 90))
+
+    assert json_response(wait(session, id), 200)["wait"] ==
+             %{"name" => String.duplicate("名", 80), "kind" => "waiting_permission"}
+
+    expire_cooldown()
+    refute_receive {:sent, _}
+    send(first, :finish)
+    assert_receive {:sent, second}, TestTimeouts.slow_path()
+    send(second, :finish)
+    close(older)
+    close(wrapper)
+  end
+
+  for dependency <- [AgentStates, Push] do
+    @tag :tmp_dir
+    test "retries a wait after #{inspect(dependency)} stalls", %{tmp_dir: dir} do
+      Process.flag(:trap_exit, true)
+      enable(dir)
+      assert enroll(signed_in(@cookie)).status == 204
+      parent = self()
+
+      Req.default_options(
+        adapter: fn request ->
+          send(parent, :sent)
+          {request, Req.Response.new(status: 201)}
+        end
+      )
+
+      agent = "test.push-stall"
+      wrapper = join(agent, "stall")
+      agent_state(wrapper, agent, "thinking")
+      :ok = :sys.suspend(PushWaits)
+      agent_state(wrapper, agent, "waiting_input")
+      for _ <- 1..129, do: PushWaits.observe(%{"agent_id" => "test.push-queue"})
+      queue = Process.info(Process.whereis(PushWaits), :message_queue_len)
+      dependency = unquote(dependency)
+      :ok = :sys.suspend(dependency)
+      :ok = :sys.resume(PushWaits)
+
+      try do
+        assert queue == {:message_queue_len, 128}
+        eventually(fn -> is_reference(:sys.get_state(PushWaits).timer) end)
+      after
+        :ok = :sys.resume(dependency)
+      end
+
+      assert_receive :sent, TestTimeouts.store_step()
+      close(wrapper)
+    end
+  end
+
   defp join(agent, generation) do
     {:ok, _, socket} =
       subscribe_and_join(socket(WrapperSocket), WrapperChannel, "wrapper:" <> agent, %{
@@ -391,7 +475,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
     socket
   end
 
-  defp agent_state(socket, agent, state) do
+  defp agent_state(socket, agent, state, name \\ "") do
     ref =
       ChannelTest.push(socket, "envelope", %{
         "version" => "0",
@@ -399,6 +483,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
         "ts" => DateTime.to_iso8601(DateTime.utc_now()),
         "type" => "state_change",
         "state" => state,
+        "display_name" => name,
         "payload" => %{},
         "ext" => %{}
       })
