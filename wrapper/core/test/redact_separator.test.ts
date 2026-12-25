@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import { redactCredentials } from "../src/redact.js";
 
@@ -21,7 +22,8 @@ it("preserves positions and captures on short separator normal forms", () => {
     let forms = [""];
     for (let n = 0; n <= 3; n++) {
       for (const sep of forms) {
-        const text = ` ${required ? "api_key" : "Authorization"}${sep}abcd1234 tail`;
+        const key = required ? "api_key" : "Authorization";
+        const text = ` ${key}${sep}abcd1234 tail`;
         const matches = (re: RegExp) => [...text.matchAll(re)]
           .map(m => [m.index, ...m]);
         expect(matches(current)).toEqual(matches(old));

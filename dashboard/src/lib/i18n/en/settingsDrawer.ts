@@ -19,6 +19,11 @@ export const settingsDrawer = {
   bulkSummary: ({ closed, closeSkipped, accepted, resetSkipped, resetUnknown }) =>
     `Bulk operation: closed ${plural(closed, "conversation", "conversations")} (skipped ${closeSkipped}), accepted reset for ${plural(accepted, "session", "sessions")} (skipped ${resetSkipped}, unknown ${resetUnknown})`,
   notifyTurnEnds: "Notify when a turn ends",
+  notificationSummary: "Show a content preview in notifications",
+  notificationSummaryWarning:
+    "Previews can appear on the lock screen. " +
+    "Masking covers only known credential patterns. " +
+    "Shown notifications cannot be recalled.",
   agentTurnEnds: "Turn-end alerts by agent",
   agentTurnEndsHint:
     "These choices apply when turn-end alerts are on.",

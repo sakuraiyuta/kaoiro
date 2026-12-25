@@ -102,6 +102,44 @@ describe("hand-wait notification worker", () => {
     expect(s.play).toHaveBeenCalledOnce();
   });
 
+  it.each([false, true])("resolves summaries at actual display (worker=%s)", async (worker) => {
+    const s = await setup({ constructorThrows: worker });
+    s.settings.notificationSummaryEnabled = true;
+    let operator = true, current = true;
+    const notify = () => s.mod.notifyWait(envelope, () => current,
+      () => operator ? "masked preview" : undefined);
+    notify();
+    expect(s.create).toHaveBeenLastCalledWith("Turn ended - Agent",
+      { body: "masked preview", tag: "kaoiro:a1" });
+    if (worker) {
+      await flush(); s.settings.notificationSummaryEnabled = false;
+      s.reg.active = s.worker; s.worker.setState("activated"); await flush();
+      expect(s.show).toHaveBeenLastCalledWith("Turn ended - Agent",
+        { body: "your turn", tag: "kaoiro:a1" });
+    }
+    s.settings.notificationSummaryEnabled = false; notify(); await flush();
+    expect((worker ? s.show : s.create).mock.lastCall?.[1].body).toBe("your turn");
+    s.settings.notificationSummaryEnabled = true; operator = false;
+    notify(); await flush();
+    expect((worker ? s.show : s.create).mock.lastCall?.[1].body).toBe("your turn");
+    const count = (worker ? s.show : s.create).mock.calls.length;
+    current = false; notify(); await flush();
+    expect((worker ? s.show : s.create).mock.calls.length).toBe(count);
+  });
+
+  it.each(["role", "wait"])("rechecks delayed %s changes", async (change) => {
+    const s = await setup();
+    let operator = true, current = true;
+    s.settings.notificationSummaryEnabled = true;
+    s.mod.notifyWait(envelope, () => current,
+      () => operator ? "preview" : undefined);
+    await flush();
+    if (change === "role") operator = false; else current = false;
+    s.reg.active = s.worker; s.worker.setState("activated"); await flush();
+    if (change === "wait") expect(s.show).not.toHaveBeenCalled();
+    else expect(s.show.mock.lastCall?.[1].body).toBe("your turn");
+  });
+
   it("waits without blocking sound, then uses the same notification data", async () => {
     const s = await setup();
     expect(s.mod.notifyWait(envelope)).toBeUndefined();

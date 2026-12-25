@@ -114,6 +114,7 @@
     notifyActionMarker,
     requestNotificationPermission,
   } from "./lib/notify";
+  import { NotificationPreviews } from "./lib/notificationPreview";
   import { RELATIVE_TIME_TICK_MS } from "./lib/relativeTime";
   import { sortAgents } from "./lib/gridSort";
   import { currentLocale, msg } from "./lib/i18n/index.svelte";
@@ -430,6 +431,8 @@
   let hosts = $state<HostInfo[]>([]);
   let ingestWarnings = $state<string[] | null>(null);
   let isOperator = $state(false);
+  const notificationPreviews = new NotificationPreviews();
+  $effect(() => { if (!isOperator) notificationPreviews.clearSpeech(); });
   const policyStore = new DeliveryPolicyStore(() => ({ connection, operator: isOperator, connected: status === "connected" }));
   let showLaunch = $state(false);
   // Client-side settings drawer (#85, operator- and viewer-visible: it only
@@ -1201,8 +1204,11 @@
         onDeliveryPolicyChanged: (id, view) => policyStore.event(id, view),
         // issue #1880: a launch refusal offers Terminate, and one kept past
         // its join may describe an agent that has since returned.
-        onJoinEnded: () => { spawnErrors = {}; },
+        onJoinEnded: () => {
+          notificationPreviews.invalidate(); spawnErrors = {};
+        },
         onJoined: () => {
+          notificationPreviews.invalidate();
           sessionLifecycleAgentId = null;
           sessionLifecycleRefreshSeq = 0;
           policyStore.reset();
@@ -1314,6 +1320,9 @@
           }
         },
         onEnvelope: (envelope) => {
+          const handoff = notificationPreviews.observe(envelope,
+            isTimelineReplayEnvelope(activeTimelineReplays, envelope), isOperator);
+
           // Subagent/workflow task lifecycle (ADR-0019/0047, issue #170):
           // neither a transcript reply line nor a parent state_change, so
           // it gets its own accumulator BEFORE the isReplyEnvelope branch
@@ -1489,9 +1498,13 @@
               spawnErrors = rest;
             }
             // Alert the operator the moment an agent needs them (#7).
-            if (isWaitTransition(prevState, envelope.state)) {
+            if (handoff && isWaitTransition(prevState, envelope.state)) {
               const session = connection;
-              notifyWait(envelope, () => connection === session);
+              const generation = connectionGeneration;
+              notifyWait(envelope, () => connection === session &&
+                connectionGeneration === generation &&
+                handoff?.current(agents[envelope.agent_id]) === true,
+              () => isOperator ? handoff?.text : undefined);
             }
           }
         },
@@ -1519,6 +1532,7 @@
             sinceJoin: liveSinceJoin,
           });
           if (applied.discarded) {
+            notificationPreviews.invalidate();
             // Everything else derived from the discarded history goes with
             // it: the read / new timeline keys and the replay markers of
             // PREVIOUS connections now point at rows that no longer exist.
@@ -1550,6 +1564,7 @@
           else historyIncomplete = false;
         },
         onHistoryCleared: (agentId, sessionId, watermark) => {
+          notificationPreviews.invalidate(agentId);
           // An operator purged past-session lines (#48); keep only the
           // surviving session's transcript to match the server buffer.
           //
@@ -1589,6 +1604,7 @@
           );
         },
         onHistoryReset: (agentId, replayId) => {
+          notificationPreviews.invalidate(agentId);
           // history_reset is resume replay only; /new and /clear preserve
           // the existing display projection (#106). The pane is cleared
           // whole: the replay restores inter-agent rows through replay_ia.
@@ -1644,6 +1660,7 @@
           );
         },
         onAgentDeleted: (agentId) => {
+          notificationPreviews.invalidate(agentId);
           setAgentTurnEnds(agentId, undefined);
           policyStore.remove(agentId);
           statusLines.remove(agentId);
@@ -1767,6 +1784,7 @@
         // unsupported_session_reset / session_reset_pending /
         // runner_unavailable / spawn_failed / rollback_failed / timeout).
         onSessionResetStarted: (payload) => {
+          notificationPreviews.invalidate(payload.agent_id);
           if (payload.agent_id === sessionLifecycleAgentId) sessionLifecycleRefreshSeq += 1;
           sessionResets = {
             ...sessionResets,
@@ -1777,6 +1795,7 @@
           };
         },
         onSessionResetCompleted: (payload) => {
+          notificationPreviews.invalidate(payload.agent_id);
           if (payload.agent_id === sessionLifecycleAgentId) sessionLifecycleRefreshSeq += 1;
           const { [payload.agent_id]: _drop, ...rest } = sessionResets;
           void _drop;
@@ -1908,6 +1927,7 @@
   // Tears down the live socket and its slide timer without touching the
   // cookie; the caller decides what to show next.
   function endSession(): void {
+    notificationPreviews.invalidate();
     personaSessionActive = false;
     personaMembership = null;
     invalidatePersonas();

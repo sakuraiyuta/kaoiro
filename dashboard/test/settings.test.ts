@@ -70,6 +70,7 @@ describe("loadSettings", () => {
     saveSettings({
       notificationSoundEnabled: false,
       notifyTurnEnds: false,
+      notificationSummaryEnabled: false,
       notificationSoundVolume: 0.3,
       agentCardStatsEnabled: false,
       hideNonMessageLogEntries: true,
@@ -81,6 +82,7 @@ describe("loadSettings", () => {
     expect(loadSettings()).toEqual({
       notificationSoundEnabled: false,
       notifyTurnEnds: false,
+      notificationSummaryEnabled: false,
       notificationSoundVolume: 0.3,
       agentCardStatsEnabled: false,
       hideNonMessageLogEntries: true,
