@@ -76,7 +76,9 @@ defmodule KaoiroServerWeb.SessionCredentialBearerTest do
   end
 
   defp decrypt_ticket(conn) do
-    %{"ticket" => ticket} = json_response(conn, 200)
+    # No `user`: only a cookie login names one (issue #1927).
+    assert %{"ticket" => ticket} = body = json_response(conn, 200)
+    assert map_size(body) == 1
 
     {:ok, %{credential: payload}} =
       Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, "client_ws", ticket, max_age: 30)

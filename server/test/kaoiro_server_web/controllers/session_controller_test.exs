@@ -126,7 +126,9 @@ defmodule KaoiroServerWeb.SessionControllerTest do
       |> init_test_session(signed_in(%{"client_token" => "tok-op"}))
       |> get("/session/ticket")
 
-    assert %{"ticket" => ticket} = json_response(conn, 200)
+    # A shared token names no user (issue #1927).
+    assert %{"ticket" => ticket} = body = json_response(conn, 200)
+    assert map_size(body) == 1
     assert is_binary(ticket) and ticket != ""
 
     assert {:ok, %{credential: "tok-op"}} =
@@ -242,6 +244,18 @@ defmodule KaoiroServerWeb.SessionControllerTest do
 
       assert {:ok, %{credential: %{provider: "nextcloud", uid: "ao"}}} =
                Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, "client_ws", ticket, max_age: 30)
+    end
+
+    test "ticket: user is a keyed hash of provider and uid (issue #1927)", %{conn: conn} do
+      put_allowlist("nextcloud:ao:operator\ngithub:mio:viewer")
+      key = KaoiroServerWeb.Endpoint.config(:secret_key_base)
+
+      for {provider, uid} <- [{"nextcloud", "ao"}, {"github", "mio"}] do
+        session = signed_in(%{"oauth_identity" => %{provider: provider, uid: uid}})
+        body = conn |> init_test_session(session) |> get("/session/ticket") |> json_response(200)
+        mac = :crypto.mac(:hmac, :sha256, key, "page_user:#{provider}\0#{uid}")
+        assert Base.url_decode64(body["user"], padding: false) == {:ok, mac}
+      end
     end
 
     test "ticket: 許可リストから消えた identity は 401", %{conn: conn} do

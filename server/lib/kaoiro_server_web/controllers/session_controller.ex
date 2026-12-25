@@ -65,7 +65,8 @@ defmodule KaoiroServerWeb.SessionController do
       {:cookie, credential} ->
         case credential(credential) do
           {:ok, payload} ->
-            send_ticket(conn, payload, SessionCredential.login_ends_at(conn))
+            ends_at = SessionCredential.login_ends_at(conn)
+            send_ticket(conn, payload, ends_at, page_user(conn, payload))
 
           :error ->
             conn
@@ -76,10 +77,20 @@ defmodule KaoiroServerWeb.SessionController do
     end
   end
 
-  defp send_ticket(conn, credential, ends_at) do
+  defp send_ticket(conn, credential, ends_at, extra \\ %{}) do
     ticket = %{credential: credential, login_ends_at: ends_at}
-    json(conn, %{ticket: Phoenix.Token.encrypt(conn, @ws_ticket_salt, ticket)})
+    json(conn, Map.put(extra, :ticket, Phoenix.Token.encrypt(conn, @ws_ticket_salt, ticket)))
   end
+
+  # Lets the page tell whether the next login is the same person (issue 1927).
+  # Keyed, because a plain hash of an address can be guessed. A shared token
+  # gets none: different people can hold it.
+  defp page_user(conn, %{provider: provider, uid: uid}) do
+    mac = :crypto.mac(:hmac, :sha256, conn.secret_key_base, ["page_user:", provider, 0, uid])
+    %{user: Base.url_encode64(mac, padding: false)}
+  end
+
+  defp page_user(_conn, _token), do: %{}
 
   # Token read from the request body (not the query string) so it stays out
   # of access logs.
