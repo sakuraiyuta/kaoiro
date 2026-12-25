@@ -3839,6 +3839,12 @@
                           onkeydown={(event) => {
                             // Escape stops here: the sheet must not see it.
                             if (event.key !== "Escape") return;
+                            // During IME composition the key cancels the composition: keep
+                            // the query and the menu, and keep it away from the sheet.
+                            if (event.isComposing) {
+                              event.stopPropagation();
+                              return;
+                            }
                             event.preventDefault();
                             if (modelFilter !== "") modelFilter = "";
                             else modelMenuOpen = false;
@@ -3863,7 +3869,7 @@
                                 aria-selected={activeModel?.value === m.value}
                                 title={m.description}
                                 onclick={() => chooseModel(m.value)}
-                              >{m.display_name}{#if m.resolved_model}{" "}({m.value} → {m.resolved_model}){:else if m.value === "default"}{" "}(default){/if}</button>
+                              >{m.display_name}{#if m.resolved_model}{" "}({m.value} → {m.resolved_model}){:else if m.value === "default" && m.display_name.toLowerCase() !== "default"}{" "}(default){/if}</button>
                             </li>
                           {/each}
                         </ul>
