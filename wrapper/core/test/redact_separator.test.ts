@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import { redactCredentials } from "../src/redact.js";
 
-it("preserves positions and captures on short separator normal forms", () => {
+it("preserves captures and bounds repaired separators", () => {
   const patterns: RegExp[] = [];
   const replace = String.prototype.replace;
   const spy = vi.spyOn(String.prototype, "replace");
@@ -32,9 +32,7 @@ it("preserves positions and captures on short separator normal forms", () => {
         .map(c => s + c));
     }
   }
-});
-
-it("bounds repaired filtering on a near-cap whitespace input", () => {
+  // Run the large input only after proving the repaired patterns above.
   const text = `Authorization${" ".repeat(8000)}"${" ".repeat(8000)}`;
   const start = performance.now();
   expect(redactCredentials(text)).toBe(text);
