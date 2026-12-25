@@ -9,6 +9,11 @@ related: [protocol, plugin-model, architecture, subagent-tasks]
 
 # Claude events
 
+The live compaction notice sets the advisory
+[compaction marker](../protocol/envelope.md#advisory-compaction-marker).
+Boundary or failed compaction clears it; success status alone waits for
+its boundary. Transcript replay never sets it.
+
 ## Purpose
 
 Establishes the **actual message/callback specification** of the TypeScript

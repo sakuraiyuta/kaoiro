@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server events and telemetry"
 status: implemented
-last_updated: 2026-12-14
+last_updated: 2026-12-25
 ---
 
 # Codex app-server events and telemetry
@@ -11,6 +11,12 @@ Current implementation contracts, extracted from the package README. The
 [ADR-0058](../../adr/0058-codex-app-server-turn-steer.md) retains the decisions and staged authorization.
 Measured coverage and limits are in the [projection evidence](../../evidence/codex-app-server/projection-and-history.md)
 and [rate-limit refresh evidence](../../evidence/codex-app-server/rate-limit-refresh-2026-10-02.md).
+
+The advisory [compaction marker](../protocol/envelope.md#advisory-compaction-marker)
+uses raw item start/completion for the current owned native turn; item
+completion clears it immediately, independently of the delayed successful
+projection below. Pre-handoff observations are adopted only after their
+thread and turn identity match the accepted handoff.
 
 ## Direct child tasks
 

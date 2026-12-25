@@ -413,6 +413,21 @@ export class CodexHost implements EngineAdapter {
   readonly #options: CodexHostOptions;
   readonly #deliveryPolicy: DeliveryPolicyController;
   readonly #contextMeter = new AppServerContextMeter();
+  #compacting = false;
+  #compactOwner: { threadId: string; turnId: string } | null = null;
+  #pendingCompact: { threadId: string; turnId: string; active: boolean }
+    | null = null;
+
+  #setCompacting(active: boolean): void {
+    if (this.#compacting === active) return;
+    this.#compacting = active;
+    this.#emitState(this.#machine.state);
+  }
+
+  #clearCompacting(): void {
+    this.#compactOwner = this.#pendingCompact = null;
+    this.#setCompacting(false);
+  }
   #appRuntime: AppServerHostRuntime | null = null;
   #appTurnToken: string | null = null;
   #appFirstDispatch = true;
@@ -959,6 +974,7 @@ export class CodexHost implements EngineAdapter {
   #failStopForWatchdog(
     attribution: "exact" | "unattributed",
   ): boolean {
+    this.#clearCompacting();
     this.#watchdogFailStopped = true;
     this.#contextMeter.close();
     this.#closed = true;
@@ -1016,6 +1032,7 @@ export class CodexHost implements EngineAdapter {
   }
 
   close(): void {
+    this.#clearCompacting();
     this.#contextMeter.close();
     this.#closed = true;
     this.#startupRateLimitAbort.abort();
@@ -1358,6 +1375,17 @@ export class CodexHost implements EngineAdapter {
       },
       onRateLimits: (account) => this.#applyAppServerRateLimits(account),
       onContext: event => {
+        if (this.#closed) return;
+        if (event.kind === "bound") this.#clearCompacting();
+        if (event.kind === "compaction" && this.#appTurnToken !== null) {
+          const active = event.phase === "started";
+          if (this.#compactOwner === null) {
+            this.#pendingCompact = { ...event, active };
+          } else if (event.threadId === this.#compactOwner.threadId &&
+              event.turnId === this.#compactOwner.turnId) {
+            this.#setCompacting(active);
+          }
+        }
         if (!this.#closed && this.#contextMeter.observe(event)) this.#emitState(this.#machine.state);
       },
     });
@@ -1398,6 +1426,7 @@ export class CodexHost implements EngineAdapter {
     const endBoundary = () => {
       if (boundary) return;
       boundary = true;
+      this.#clearCompacting();
       this.#appServerWaitChanged = undefined;
       this.#appTurnToken = null;this.#endTurnScope();
       if (started && !this.#watchdogFailStopped) this.#options.onTurnBoundary?.({ turnToken });
@@ -1452,6 +1481,13 @@ export class CodexHost implements EngineAdapter {
         // unexpected error.
         onHandoff: identity => {
           this.#contextMeter.handoff(identity);
+          this.#compactOwner = identity;
+          const pendingCompact = this.#pendingCompact;
+          this.#pendingCompact = null;
+          if (!this.#closed && pendingCompact?.threadId === identity.threadId &&
+              pendingCompact.turnId === identity.turnId) {
+            this.#setCompacting(pendingCompact.active);
+          }
           acknowledged = true;
           this.#appServerWaitChanged?.();
           try { this.#options.onInputHandedOff?.({ turnToken, handoff: "turn_start_accepted" }); }
@@ -2117,6 +2153,7 @@ export class CodexHost implements EngineAdapter {
         this.#options.standalone,
       ),
       ...effectiveStatusEnvelopeFields(effectiveStatus),
+      ...(this.#compacting ? { compacting: true } : {}),
     };
     // Effective resolved settings this run (ADR-0014 F1 追補, phase-15 D8).
     // Rides every state_change so the D8 drift audit and any downstream

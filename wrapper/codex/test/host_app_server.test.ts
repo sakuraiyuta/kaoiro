@@ -560,6 +560,81 @@ it("does not mark the outcome unknown when turn/start is rejected, skipped or su
   expect(ok.ends.mock.calls[0]![0]).not.toHaveProperty("handoff");
 });
 
+it.each(["item", "completed", "failed", "interrupted", "exit", "close",
+  "fail-stop"])("clears the compaction marker at %s before any next turn", async end => {
+  const f = fixture();await f.host.send("compact");await f.until(1);
+  const compact = (phase: string, turn = "turn-1") => contextFact(f,
+    `item/${phase}`, { item: { id: "c", type: "contextCompaction" } }, turn);
+  compact("started");
+  await vi.waitFor(() => expect(f.states.at(-1)?.ext?.compacting).toBe(true));
+  expect(f.host.statusExtSnapshot().compacting).toBe(true);
+  const n = f.states.length;compact("started");
+  await new Promise(resolve => setImmediate(resolve));expect(f.states).toHaveLength(n);
+  if (end === "item") compact("completed");
+  else if (end === "exit") f.exit();
+  else if (end === "close") f.host.close();
+  else if (end === "fail-stop") f.host.failStopForWatchdogAttributionUnknown();
+  else f.terminal(end);
+  if (end === "close" || end === "fail-stop") {
+    expect(f.host.statusExtSnapshot()).not.toHaveProperty("compacting");
+  }
+  await vi.waitFor(() => expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting"));
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("compacting");
+  if (end === "item") {
+    expect(f.finals).not.toHaveBeenCalled();f.terminal();
+    await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+    compact("started", "foreign");
+    await new Promise(resolve => setImmediate(resolve));
+    expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting");
+  }
+});
+it.each([false, true])("adopts only the latest owned pre-reply compaction (completed=%s)", async completed => {
+  const f = fixture();await f.host.send("first");await f.until(1);f.terminal();
+  await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(1));
+  f.startReply = "held";await f.host.send("compact");await f.until(2);
+  const item = { id: "c", type: "contextCompaction" };
+  contextFact(f, "item/started", { item }, "turn-2");
+  if (completed) contextFact(f, "item/completed", { item }, "turn-2");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting");
+  f.releaseReply();
+  await vi.waitFor(() => expect(f.host.activeInterAgentTurnToken()).not.toBeNull());
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.host.statusExtSnapshot().compacting).toBe(completed ? undefined : true);
+  contextFact(f, "item/started", { item }, "foreign");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.host.statusExtSnapshot().compacting).toBe(completed ? undefined : true);
+  contextFact(f, "item/completed", { item }, "foreign");
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.host.statusExtSnapshot().compacting).toBe(completed ? undefined : true);
+  f.terminal();await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
+  expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting");
+});
+
+it("clears compaction on a rebound thread, without a context reading", async () => {
+  const f = fixture();await f.host.send("compact");await f.until(1);
+  contextFact(f, "item/started", { item: { id: "c", type: "contextCompaction" } });
+  await vi.waitFor(() => expect(f.host.statusExtSnapshot().compacting).toBe(true));
+  f.createSession.mock.calls[0]![0].onContext?.({ kind: "bound", threadId: "new" });
+  expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting");
+});
+
+it.each(["thread", "turn"])("rejects mismatched pre-handoff %s and live-thread compaction", async mismatch => {
+  const f = fixture();f.startReply = "held";
+  await f.host.send("compact");await f.until(1);
+  const observe = f.createSession.mock.calls[0]![0].onContext!;
+  const event = { kind: "compaction" as const, threadId: "thread", turnId: "foreign",
+    itemId: "c", phase: "started" as const, sequence: 1 };
+  observe({ ...event, threadId: mismatch === "thread" ? "other" : "thread",
+    turnId: mismatch === "thread" ? "turn-1" : "foreign" });f.releaseReply();
+  await vi.waitFor(() => expect(f.host.activeInterAgentTurnToken()).not.toBeNull());
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("compacting");
+  observe({ ...event, turnId: "turn-1", threadId: "other" });
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("compacting");
+  f.terminal();
+});
+
 const contextCounts = { inputTokens: 23955, cachedInputTokens: 100, outputTokens: 263, reasoningOutputTokens: 252, totalTokens: 24218 };
 const contextUsage = (window: number | null = 258400) => ({ last: contextCounts, total: { ...contextCounts, totalTokens: 900000 }, modelContextWindow: window });
 const contextOf = (f: ReturnType<typeof fixture>) => f.states.at(-1)?.ext?.context;

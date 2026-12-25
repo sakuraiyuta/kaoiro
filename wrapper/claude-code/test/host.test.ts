@@ -683,6 +683,42 @@ function scriptedQuery(messages: SDKMessage[]): QueryFn {
   });
 }
 
+describe("compaction marker", () => {
+  it.each(["boundary", "failed", "reset", "session", "result", "eof",
+    "close", "fail-stop"])("publishes omission at %s without a context reading", async end => {
+    const states: Envelope[] = [];
+    let host!: AgentHost;
+    const queryFn = makeQueryFn(() => asQuery((async function* () {
+      yield msg({ type: "system", subtype: "init", session_id: "s" });
+      yield msg({ type: "system", subtype: "status", status: "compacting" });
+      expect(host.statusExtSnapshot().compacting).toBe(true);
+      const n = states.length;
+      yield msg({ type: "system", subtype: "status", status: "compacting" });
+      expect(states).toHaveLength(n);
+      yield msg({ type: "system", subtype: "status", compact_result: "success" });
+      expect(host.statusExtSnapshot().compacting).toBe(true);
+      if (end === "boundary") yield msg({ type: "system", subtype: "compact_boundary" });
+      if (end === "failed") yield msg({ type: "system", subtype: "status", compact_result: "failed" });
+      if (end === "reset") yield msg({ type: "conversation_reset" });
+      if (end === "session") yield msg({ type: "system", subtype: "init", session_id: "new" });
+      if (end === "result") yield result("success", { result: "done" });
+      if (end === "close") await host.close();
+      if (end === "fail-stop") host.failStopForWatchdogAttributionUnknown();
+      if (end === "close" || end === "fail-stop") {
+        yield msg({ type: "system", subtype: "status", status: "compacting" });
+      }
+      if (end !== "eof") expect(states.at(-1)?.ext).not.toHaveProperty("compacting");
+    })()));
+    host = new AgentHost(config, { onState: e => states.push(e), queryFn });
+    try {
+      await host.run();
+      expect(states.some(e => e.ext?.compacting === true)).toBe(true);
+      expect(states.at(-1)?.ext).not.toHaveProperty("compacting");
+      expect(host.statusExtSnapshot()).not.toHaveProperty("compacting");
+    } finally { await host.close(); }
+  });
+});
+
 describe("AgentHost — query injection", () => {
   it("onState で1ターンの状態遷移を辿る", async () => {
     const states: string[] = [];
