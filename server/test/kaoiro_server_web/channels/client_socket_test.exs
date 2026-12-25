@@ -4,7 +4,11 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
   import KaoiroServer.OAuthAllowlistFixture
 
+  alias KaoiroServer.TestTimeouts
   alias KaoiroServerWeb.ClientSocket
+
+  # The tests below use logins that end in up to two seconds.
+  @login_end_timeout 2_000 + TestTimeouts.slow_path()
 
   setup do
     clear_env()
@@ -191,7 +195,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
       {:ok, state} = ClientSocket.init({%{}, %{socket | id: nil}})
       ends_at = socket.assigns.login_ends_at
       refute_receive {:login_check, _ends_at}, 500
-      assert_receive {:login_check, ^ends_at} = check, 5_000
+      assert_receive {:login_check, ^ends_at} = check, @login_end_timeout
       assert now() >= ends_at
       assert {:stop, {:shutdown, :disconnected}, ^state} = ClientSocket.handle_info(check, state)
       refute_received %Phoenix.Socket.Broadcast{event: "disconnect"}
@@ -200,7 +204,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
     test "a check that comes too early waits again, at most ten minutes" do
       ends_at = now() + 2
       assert {:ok, :state} = ClientSocket.handle_info({:login_check, ends_at}, :state)
-      assert_receive {:login_check, ^ends_at}, 5_000
+      assert_receive {:login_check, ^ends_at}, @login_end_timeout
 
       waits =
         for left <- [2_592_000, 601, 600, 599, 1, 0, -5], do: ClientSocket.login_check_ms(left, 0)
@@ -216,7 +220,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
       assert old_id == new_id
 
       ref = Process.monitor(old)
-      assert_receive {:DOWN, ^ref, :process, ^old, {:shutdown, :disconnected}}, 5_000
+      assert_receive {:DOWN, ^ref, :process, ^old, {:shutdown, :disconnected}}, @login_end_timeout
       assert ask(new) == new_id
     end
 
@@ -269,7 +273,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
   defp ask(socket) do
     send(socket, {:ask, self()})
-    assert_receive {:answer, ^socket, reply, id}
+    assert_receive {:answer, ^socket, reply, id}, TestTimeouts.out_of_band()
     assert reply =~ ~s("status":"ok")
     id
   end
