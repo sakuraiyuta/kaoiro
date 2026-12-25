@@ -76,7 +76,7 @@ export function conversationToolDescriptors(
 ): ToolDescriptor[] {
   const gatedClose = operatorApprovalGated({
     name: "close_conversation",
-    description: "Ask the operator to close your conversation after a peer's final done and confirmed delivery of its ordinary messages. An unconfirmed write requires checking the retained row before retrying.",
+    description: "Close requires the peer's last ordinary message to have done=true; list_conversations shows close_basis. Otherwise use the regular done exchange. Eligible or inconclusive calls ask the operator, and confirmed delivery is still required. Check retained rows before retrying an unconfirmed close.",
     inputSchema: z.toJSONSchema(closeInput, { io: "input" }),
     handler: async (input, context) => {
       const cid = input.conversation_id as string;
@@ -132,11 +132,30 @@ export function conversationToolDescriptors(
     },
     {
       ...gatedClose,
-      handler: (input, context) => {
+      handler: async (input, context) => {
         const link = options?.link();
         const unavailable = link ? link.conversationToolsUnavailable() : "not_connected";
-        if (unavailable) return Promise.resolve(failure(unavailable));
-        if (!context?.signal) return Promise.resolve(failure("stale_tool_call"));
+        if (unavailable) return failure(unavailable);
+        if (!context?.signal) return failure("stale_tool_call");
+        if (!validateCloseConversationInput(input).ok || context.signal.aborted) {
+          return gatedClose.handler(input, context);
+        }
+        try {
+          const reply = await link!.requestConversations(false);
+          if (context.signal.aborted) return gatedClose.handler(input, context);
+          if (!Object.hasOwn(reply, "error") &&
+              (reply[incomplete] === undefined || reply[incomplete] === false) &&
+              Array.isArray(reply.conversations)) {
+            const rows = z.array(rowSchema).safeParse(reply.conversations);
+            if (rows.success) {
+              const matches = rows.data.filter(row => row.conversation_id === input.conversation_id);
+              if (matches.length === 1 && matches[0]?.status === "open" &&
+                  matches[0].close_basis === null) return failure("conversation_active");
+            }
+          }
+        } catch {
+          // A failed lookup cannot establish eligibility.
+        }
         return gatedClose.handler(input, context);
       },
     },

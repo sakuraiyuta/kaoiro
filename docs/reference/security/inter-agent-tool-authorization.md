@@ -97,11 +97,13 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
 
 Claude Code adds `mcp__kaoiro__list_conversations` to its default allow set.
 A configured `allowed_tools` list continues to replace the defaults.
-Across the five bundled engines, `close_conversation` asks through the
-operator broker for each call. Claude performs this at the SDK tool
-handler using the host's permission path, including when SDK policy
-automatically allows invocation. On the other engines the bridge or HTTP
-tool handler applies the broker. Denied and retired calls send no close RPC.
+Across the five bundled engines, `close_conversation` checks the open list
+before asking the shared operator broker. A complete valid matching row with
+`close_basis: null` returns `conversation_active`; an eligible or inconclusive
+lookup asks the broker. The server rechecks after approval. Muse, unmeasured
+Grok builds, and Antigravity calls not recognized as own tools can ask at the
+engine before this lookup. Denied and retired calls send no close RPC. See
+[conversation tools](../inter-agent/conversations.md#agent-conversation-tools-issue-382).
 
 ## MCP (`mcp__kaoiro__send_to_agent`)
 

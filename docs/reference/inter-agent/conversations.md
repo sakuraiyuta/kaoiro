@@ -364,8 +364,15 @@ If the capability is absent, calls return `conversation_tools_unsupported`.
   delivery. Closed rows add `close_reason`. The transport and model output
   budgets can omit rows. An incomplete result has
   `conversations_incomplete: true` and cannot establish absence.
-- `close_conversation({conversation_id, reason?: string})` asks the operator
-  every time. An optional reason is plain approval context, at most 256
+- `close_conversation({conversation_id, reason?: string})` checks the open
+  list before the shared approval. A complete, valid list with one matching
+  open row whose `close_basis` is null returns `conversation_active` without
+  asking the shared broker. An incomplete, invalid, missing or unavailable
+  list falls back to shared approval. Eligible calls also ask the shared
+  broker each time; the server checks eligibility again after approval.
+  Muse, unmeasured Grok builds, and Antigravity calls not recognized as own
+  tools can also ask at the engine before this check. An optional reason is
+  plain approval context, at most 256
   UTF-8 bytes with no Unicode control or format characters. In an open
   two-party conversation, the last accepted ordinary message must be a
   peer's `done=true` and

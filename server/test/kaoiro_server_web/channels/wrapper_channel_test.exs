@@ -10711,6 +10711,38 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       %{a: a, b: b, c: c, cid: "conversation-tool-#{suffix}"}
     end
 
+    test "active list row encodes null and the same snapshot cannot close", %{
+      a: {_a_id, a_socket, _} = a,
+      b: b,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, false)
+
+      assert_reply push(a_socket, "conversation_list_request", %{"version" => "0"}),
+                   :ok, %{"conversations" => rows}
+
+      row = Enum.find(rows, &(&1["conversation_id"] == cid))
+      assert %{"status" => "open", "close_basis" => nil} =
+               row |> Jason.encode!() |> Jason.decode!()
+
+      assert_reply close_request(a_socket, cid), :error, %{reason: "conversation_active"}
+    end
+
+    test "a new peer message after an eligible snapshot prevents close", %{
+      a: {_a_id, a_socket, _} = a,
+      b: b,
+      cid: cid
+    } do
+      send_for_close(b, a, cid, 1, true)
+      assert_reply push(a_socket, "conversation_list_request", %{"version" => "0"}),
+                   :ok, %{"conversations" => [%{"close_basis" => "peer_done"}]}
+
+      send_for_close(b, a, cid, 2, false)
+      assert_reply close_request(a_socket, cid), :error, %{reason: "conversation_active"}
+      assert_reply push(a_socket, "conversation_list_request", %{"version" => "0"}),
+                   :ok, %{"conversations" => [%{"status" => "open"}]}
+    end
+
     @tag :issue_382
     test "scopes list and close and returns a single peer_closed tombstone", %{
       a: {a_id, a_socket, _} = a,
