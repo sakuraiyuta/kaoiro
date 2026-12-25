@@ -23,9 +23,26 @@ it is not automatically retried.
 Across Claude, Codex and Antigravity, an internal turn-failure notice waits
 for pending negotiation. If the link closes terminally, a join is refused or
 times out, or negotiation remains pending for 10 seconds, the notice is not
-sent and is not retried.
-Improving that behavior is tracked in
-[issue #1589](https://github.com/sakuraiyuta/kaoiro/issues/1589).
+sent and is not retried. A rejoin accepted at once still delivers it; a server
+that still holds the old connection refuses the join (`already_connected`),
+so a short outage can also lose the notice. This is an accepted limitation
+([issue #1589](https://github.com/sakuraiyuta/kaoiro/issues/1589)).
+
+When a notice is lost this way, the peer normally learns of the outage
+instead: the server sends `disconnected` or `reconnecting` before it accepts
+the rejoin ([rules](errors.md#server-synthesized-reconnecting--reconnected--disconnected-rules)).
+That notice does not say that an accepted input failed, or why. A peer
+that is still waiting gets no notice at all in three cases:
+
+- the connection drops again before the agent has spoken in that conversation
+  since the last `disconnected`;
+- the conversation is beyond the cap of 50 notices for one disconnect;
+- the server restarted: it no longer has the conversation, and would refuse a
+  late notice.
+
+An agent that waits for a reply after an outage should check the peer's state
+with `list_agents`. If the peer is idle, ask in the same conversation what
+became of the input before sending the work again: part of it may be done.
 
 On every engine, a reply whose acceptance is still pending when its turn ends
 decides whether the peer gets a turn-failure notice
