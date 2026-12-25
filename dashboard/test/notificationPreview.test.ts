@@ -80,7 +80,9 @@ it.each(["claude", "codex", "antigravity", "grok", "muse", "opencode"])(
     p.observe(e()); expect(handoff.current(wait)).toBe(false);
     p.observe(log("new")); p.observe(log("", { truncated: true }));
     expect(p.observe(wait)?.text).toBeUndefined();
-    p.observe(e(), true); p.observe(log("replay"), true);
+    p.observe(e(), true); p.observe(log("foreign"));
+    expect(p.observe(wait)?.text).toBeUndefined(); p.observe(e());
+    p.observe({ ...log("replay"), state: "waiting_input" }, true);
     expect(p.observe(wait)?.text).toBeUndefined();
   });
 

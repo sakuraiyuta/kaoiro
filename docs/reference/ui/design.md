@@ -643,9 +643,9 @@ and sources of 16,381 UTF-8 bytes or more. Permission `truncated` marks input,
 not the tool name. A lone surrogate anywhere after masking, even on a later
 line, or unavailable segmentation uses the label.
 
-Only a live busy state opens an empty activity slot; a wait consumes and
-closes it even when alerts are muted. History, snapshots, marked replay and
-result text never fill it. Resets and projection discard invalidate pending
+Live busy states open empty speech slots; waits close them even if muted.
+History, snapshots, replay and results never fill them. Live waits still
+notify during replay. Resets and projection discard invalidate pending
 alerts. At actual display, both APIs recheck the connection generation, wait,
 setting and operator role; viewers receive labels. Unmarked live replay can
 show an older same-agent line, and log loss can yield an earlier line or a
