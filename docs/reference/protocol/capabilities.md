@@ -1,7 +1,7 @@
 ---
 title: Session capabilities contract
 status: accepted
-last_updated: 2026-12-12
+last_updated: 2026-12-25
 description: The ext.session_capabilities shape, stamp timing, and per-engine advertised values.
 ---
 
@@ -33,7 +33,7 @@ cannot represent.
   - **absent** — the wrapper did not stamp a capability; hide the context row rather than treating it as unsupported.
   - **explicit `false`** — adapter cannot provide a context snapshot; show “unsupported”.
   - **explicit `true`** — adapter promises to stamp `ext.context`; show a meter when it arrives and a loading placeholder before then.
-- Claude is `true`: SDK `getContextUsage()` can return exact `totalTokens`/`maxTokens`/`percentage` (best-effort even immediately after init; failures leave “loading”). Codex app-server is `true`: it publishes a qualified native response snapshot and omits `ext.context` while the reading is unknown. See [app-server events](../engines/codex-app-server-events.md).
+- Claude is `true`: SDK `getContextUsage()` can return exact `totalTokens`/`maxTokens`/`percentage` (best-effort even immediately after init; failures leave “loading”). Codex app-server is `true`: it publishes a qualified native response snapshot and omits `ext.context` while the reading is unknown. See [app-server events](../engines/codex-app-server-events.md). Antigravity is `true`: see [its context usage](../engines/antigravity-events.md#context-usage).
 
 - **Stamp timing**: **from the first state_change** directly after spawn (do not
   wait for a session_init-equivalent event). Codex stamps static capabilities

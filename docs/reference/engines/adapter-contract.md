@@ -2,7 +2,7 @@
 title: Engine adapter contract
 description: Exact common lifecycle, control, pending-state, and Tool-conversion contract implemented by concrete engine adapters.
 status: accepted
-last_updated: 2026-12-03
+last_updated: 2026-12-25
 related: [extensions, protocol]
 ---
 
@@ -59,8 +59,7 @@ or a new wrapper, and review new adapters against it.
   turn; Antigravity reports rate limits only for a personal sign-in launch
   ([#1340](https://github.com/sakuraiyuta/kaoiro/issues/1340)), and for a peer
   on the account default only after its first turn starts
-  ([events reference](antigravity-events.md)); it does not report context
-  usage ([#388](https://github.com/sakuraiyuta/kaoiro/issues/388)).
+  ([events reference](antigravity-events.md)).
 
 ## SIGTERM handling and process-termination timing
 
