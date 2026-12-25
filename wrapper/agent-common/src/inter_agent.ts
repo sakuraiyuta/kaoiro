@@ -1001,6 +1001,9 @@ interface FailureGroup {
   steers?: PendingSteerInjection[];
 }
 
+const replyAttemptKey = (turnToken: string, conversationId: string): string =>
+  JSON.stringify([turnToken, conversationId]);
+
 export interface InterAgentToolOptions {
   noticeAttributionMode?: () => "v1" | "legacy" | "pending";
   replyTicketClock?: () => number;
@@ -1205,6 +1208,12 @@ export class InterAgentTool {
   readonly #steerTerminals = new Map<string, InterAgentErrorPayload | null>();
   readonly #steeredTurnRoots = new Map<string, readonly string[]>();
   readonly #steerTicketCoverage = new Map<string, { token: string; deliveryKey: string }>();
+  /** Undecided `invoke()` calls per turn and conversation. */
+  readonly #replyAttempts = new Map<string, number>();
+  /** Failure groups waiting only for such a call to be decided. They have
+   *  left the maps above, so they block neither the peer's next turn nor a
+   *  later owner of the conversation. */
+  readonly #heldFailures = new Map<string, FailureGroup[]>();
   /** Per-conversation_id serialization for `invoke()`'s turn-allocation-
    *  through-acceptance-handling segment (issue #167 review M1). Holds the
    *  tail promise of the current lock chain for a conversation_id; absent
@@ -1877,10 +1886,17 @@ export class InterAgentTool {
       groupFor(cid, root.from).root = root;
     }
     this.#steeredTurnRoots.delete(turnToken);
-    return [...groups.values()].flatMap(group => this.#failureNotices(group));
+    return [...groups.values()].flatMap(group => this.#settleFailure(turnToken, group));
   }
 
-  #failureNotices(group: FailureGroup): Envelope[] {
+  /** Builds the group's notices now, or holds the group while a send of the
+   *  same turn and conversation is undecided: that send may be the reply. */
+  #settleFailure(turnToken: string, group: FailureGroup): Envelope[] {
+    const key = replyAttemptKey(turnToken, group.cid);
+    if (this.#replyAttempts.has(key)) {
+      this.#heldFailures.set(key, [...this.#heldFailures.get(key) ?? [], group]);
+      return [];
+    }
     return this.#failureErrors(group).map(error => this.#failureNotice(group, error));
   }
 
@@ -1974,7 +1990,10 @@ export class InterAgentTool {
    *  false (ending the conversation is the sender's call), payload.error
    *  set. Callers push each result straight through ServerLink#send: these
    *  notices did not come from a model tool call (the turn just failed to
-   *  produce one), so they bypass the broker entirely. */
+   *  produce one), so they bypass the broker entirely.
+   *
+   *  While a send of the same turn and conversation is undecided, its notice
+   *  is held instead of returned; the end of that send settles it. */
   resolveTurnEnd(
     turnToken: string,
     conversationIds: readonly string[],
@@ -1990,14 +2009,80 @@ export class InterAgentTool {
       if (injection.turnToken !== turnToken) continue;
       this.#pendingInjections.delete(conversationId);
       if (!error) continue;
-      notices.push(...this.#failureNotices(
+      notices.push(...this.#settleFailure(turnToken,
         { cid: conversationId, from: injection.from, root: injection, error }));
     }
     return notices;
   }
 
+  /** Failure groups held for an undecided send; for tests. */
+  get heldFailureCount(): number {
+    return [...this.#heldFailures.values()].reduce((count, groups) => count + groups.length, 0);
+  }
+
+  /** Runs `fn` under the conversation lock as one send attempt of the turn.
+   *  It counts from here, before the lock is granted: a queued send can still
+   *  become the turn's reply. */
+  #withReplyAttempt<T>(turnToken: string | null, conversationId: string, fn: () => Promise<T>): Promise<T> {
+    if (turnToken === null) return this.#withCidLock(conversationId, fn);
+    const key = replyAttemptKey(turnToken, conversationId);
+    this.#replyAttempts.set(key, (this.#replyAttempts.get(key) ?? 0) + 1);
+    return this.#withCidLock(conversationId, async () => {
+      try {
+        return await fn();
+      } finally {
+        const left = this.#replyAttempts.get(key)! - 1;
+        if (left > 0) this.#replyAttempts.set(key, left);
+        else {
+          this.#replyAttempts.delete(key);
+          const held = this.#heldFailures.get(key) ?? [];
+          this.#heldFailures.delete(key);
+          await this.#sendHeldFailures(conversationId, held);
+        }
+      }
+    });
+  }
+
+  /** The turn's input that a delivered, or possibly delivered, reply answers
+   *  owes no failure notice any more. */
+  #dischargeReply(turnToken: string | null, conversationId: string, steered: PendingSteerInjection | undefined, unknown: boolean): void {
+    if (turnToken === null) return;
+    let discharged = false;
+    if (this.#pendingInjections.get(conversationId)?.turnToken === turnToken) {
+      discharged = this.#pendingInjections.delete(conversationId);
+    }
+    for (const group of this.#heldFailures.get(replyAttemptKey(turnToken, conversationId)) ?? []) {
+      if (group.root !== undefined) { delete group.root; discharged = true; }
+    }
+    if (steered !== undefined) { steered.replied = true; discharged = true; }
+    if (unknown && discharged) {
+      this.#diagnose({ event: "internal_notice_dropped", conversation_id: conversationId, reason: "reply_outcome_unknown" });
+    }
+  }
+
+  /** Runs inside the conversation lock. Each notice takes its number and is
+   *  pushed without yielding, so a later send cannot overtake it. */
+  async #sendHeldFailures(conversationId: string, groups: readonly FailureGroup[]): Promise<void> {
+    const owed = groups.filter(group => this.#failureErrors(group).length > 0);
+    const dropped = (): boolean => {
+      const track = this.#conversations.get(conversationId);
+      if (track !== undefined && !track.closed) return false;
+      this.#diagnose({ event: "internal_notice_dropped", conversation_id: conversationId,
+        reason: track === undefined ? "conversation_untracked" : "conversation_closed" });
+      return true;
+    };
+    if (owed.length === 0 || dropped()) return;
+    if (this.#options.replyBasisMode?.() === "pending") {
+      if (!await this.#awaitNoticeBasis({ conversation_id: conversationId }) || dropped()) return;
+    }
+    for (const group of owed) {
+      for (const error of this.#failureErrors(group)) this.#pushInternalNotice(this.#failureNotice(group, error));
+    }
+  }
+
+  /** A diagnostic must not change the outcome it reports. */
   #diagnose(event: Record<string, unknown>): void {
-    this.#options.onReplyDiagnostic?.(event);
+    try { this.#options.onReplyDiagnostic?.(event); } catch { /* reporting only */ }
   }
 
   #withReplyAdvice(result: InterAgentToolResult, reserve = false): InterAgentToolResult {
@@ -2327,6 +2412,15 @@ export class InterAgentTool {
       return this.#localReplyError(captured, guidance);
     }
 
+    // Read once, before any await: by the time the server answers, the turn
+    // may have ended and its steer records may be gone.
+    const activeTurnToken = captured?.origin.token ??
+      this.#options.getActiveInterAgentTurnToken?.() ?? null;
+    const coverage = captured?.ticket && args.reply_ticket !== undefined
+      ? this.#steerTicketCoverage.get(args.reply_ticket) : undefined;
+    const ticketed = coverage !== undefined && coverage.token === activeTurnToken
+      ? this.#steerInjections.get(coverage.token)?.get(coverage.deliveryKey) : undefined;
+    const steered = ticketed?.conversationId === conversationId && ticketed.from === args.to ? ticketed : undefined;
 
     // issue #167 review M1: the turn-allocation-through-acceptance-handling
     // segment below is serialized per conversation_id via #withCidLock —
@@ -2341,7 +2435,8 @@ export class InterAgentTool {
     // (accepted) mutation and silently erases it. See the M1 review
     // finding for the concrete repro (two concurrent done=true sends, one
     // rejected, one accepted, same conversation_id).
-    const outcome = await this.#withCidLock(
+    const outcome = await this.#withReplyAttempt(
+      activeTurnToken,
       conversationId,
       async (): Promise<InvokeLockOutcome> => {
         const waited = this.#options.replyBasisMode?.() === "pending"
@@ -2611,9 +2706,17 @@ export class InterAgentTool {
             : requiresSignal && signal?.aborted !== false
             ? "stale_tool_call"
             : proofError || (captured && this.replyBasis.beforeSend(captured));
-          const acceptance: InterAgentAcceptance = originError
-            ? { kind: "rejected", reason: originError }
-            : await this.#dispatch(envelope, generation, signal);
+          let acceptance: InterAgentAcceptance;
+          if (originError) acceptance = { kind: "rejected", reason: originError };
+          else {
+            try {
+              acceptance = await this.#dispatch(envelope, generation, signal);
+            } catch (error) {
+              // The sink's type does not prove that nothing was pushed.
+              this.#dischargeReply(activeTurnToken, conversationId, steered, true);
+              throw error;
+            }
+          }
 
           // issue #127 / ふじ 30-10 R2: this wrapper stops owing an error
           // notice for the inbound it was injected to answer only once
@@ -2623,22 +2726,8 @@ export class InterAgentTool {
           // still clears it: the message may well have been delivered,
           // and layering an error notice on top of a delivered reply
           // would read to the peer as two contradictory answers.
-          const activeTurnToken = captured?.origin.token ??
-            this.#options.getActiveInterAgentTurnToken?.() ?? null;
-          const pending = this.#pendingInjections.get(conversationId);
-          if (
-            acceptance.kind !== "rejected" &&
-            activeTurnToken !== null &&
-            pending?.turnToken === activeTurnToken
-          ) {
-            this.#pendingInjections.delete(conversationId);
-          }
-          if (acceptance.kind !== "rejected" && captured?.ticket && args.reply_ticket !== undefined) {
-            const coverage = this.#steerTicketCoverage.get(args.reply_ticket);
-            if (coverage?.token === captured.origin.token) {
-              const steered = this.#steerInjections.get(coverage.token)?.get(coverage.deliveryKey);
-              if (steered?.conversationId === conversationId && steered.from === args.to) steered.replied = true;
-            }
+          if (acceptance.kind !== "rejected") {
+            this.#dischargeReply(activeTurnToken, conversationId, steered, acceptance.kind === "unknown");
           }
 
           // issue #165 review round 4 (ふじ design-review approve, #201

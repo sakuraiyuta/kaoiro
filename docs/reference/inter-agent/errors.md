@@ -2,7 +2,7 @@
 title: Inter-agent error notices
 description: Error notices, their sources, stale-turn resynchronization, and server-synthesized reachability rules.
 status: provisional
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 related: [protocol, inter-agent-messaging]
 ---
 
@@ -89,6 +89,36 @@ An incoming envelope with a non-null `payload.error` is a notice. A matching
 waiter can consume it, or it can reach the model through normal delivery.
 Processing or discarding that notice creates no wrapper failure obligation.
 Ordinary inputs in the same turn can still produce their own failure notices.
+
+### A reply in flight when the turn ends
+
+A turn-failure notice is built only when all three conditions hold, whether the
+turn succeeded or failed
+([issue #1588](https://github.com/sakuraiyuta/kaoiro/issues/1588)):
+
+1. the turn has ended;
+2. every early-steered input of the turn has a result;
+3. no `send_to_agent` call of that turn is undecided in that conversation. A
+   call counts from its entry, including its wait for an earlier send.
+
+The outcome of each send then decides which inputs still owe a notice:
+
+| Send outcome | Effect on the inputs it answers |
+|---|---|
+| Accepted | No notice. |
+| Unknown: no acknowledgement, or the send threw | No notice. The wrapper logs `internal_notice_dropped` with `reply_outcome_unknown`. |
+| Rejected, or never sent | The notice is still owed: the turn's error, or `timeout` for a steer whose delivery is uncertain. |
+
+A send answers the turn's ordinary input in that conversation, and a send with
+a reply ticket also answers the steer the ticket names. Each remaining input is
+covered by at most one notice. Holding a notice does not delay the peer's next
+turn. A held notice is dropped, with a logged reason, when the conversation has
+closed or is no longer tracked by then.
+
+After an unknown outcome the reply may not have arrived. A synchronous wait
+then ends at its own timeout with `reply_pending=true`; an asynchronous sender
+must check the state itself. A `disconnected` notice is possible but not
+guaranteed.
 
 ### `stale_turn` notice structure (issue #212 defect 3)
 

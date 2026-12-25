@@ -1,7 +1,7 @@
 ---
 title: Inter-agent delivery
 status: provisional
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 description: Inter-agent delivery contracts and compatibility.
 ---
 
@@ -383,7 +383,9 @@ is never resent automatically. A completed item before the RPC response is
 retained until that response or a bounded timeout. A valid response after
 terminal can reconcile delivery, but cannot activate a ticket. The wrapper
 retains ordinary root failure obligations until every steer response or bounded
-timeout is reconciled, then resolves the remaining obligations together.
+timeout is reconciled, then resolves the remaining obligations together. A
+conversation with an [undecided send](errors.md#a-reply-in-flight-when-the-turn-ends)
+of that turn resolves when the send is decided.
 An incoming error notice can still run as a root and contributes no failure
 obligation. Failure notices
 from a negotiated sender identify the affected delivery sequences and peer
