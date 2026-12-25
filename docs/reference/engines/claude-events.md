@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -50,6 +50,27 @@ type SDKMessage =
 
 Tool results are returned not as separate messages but as **`SDKUserMessage`
 (a tool_result block in content)**.
+
+#### Progress updates in thinking blocks
+
+Some Claude models return the longer notes they write before a tool call as
+[progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference)
+inside `thinking` blocks, not as `text` blocks. The wrapper logs a `thinking`
+block with non-blank text as `kind: "assistant"`, unchanged and in block order.
+Empty blocks and `redacted_thinking` blocks are not logged
+([issue #202](https://github.com/sakuraiyuta/kaoiro/issues/202)).
+
+- The text is a summary from the provider, not the model's exact words.
+- The dashboard treats it as any other assistant line: it counts as a new
+  arrival, can be the pane's preview, and uses one of the 200 retained lines.
+- Restoring a session applies the same rule to its transcript, so notes that
+  an older wrapper hid can appear then.
+- With Claude Code's `showThinkingSummaries` setting, reasoning summaries have
+  the same shape and are logged too. Turning the setting off later does not
+  hide summaries already in a transcript.
+- The rule does not look at `parent_tool_use_id`. The wrapper does not set
+  `forwardSubagentText`, and SDK 0.3.354 then forwards no subagent text or
+  thinking.
 
 ### Account rate limits before the first turn
 

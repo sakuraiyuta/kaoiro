@@ -5238,6 +5238,47 @@ describe("AgentHost — question (AskUserQuestion, ADR-0027)", () => {
     });
   });
 
+  // The order of the SDK frames below is the one measured for issue #202: the
+  // parent's note arrives as its own message before the question is asked.
+  it("質問の前の途中経過は waiting_question より先に log に出る", async () => {
+    const seen: string[] = [];
+    const queryFn = makeQueryFn((args: QueryArgs) => {
+      async function* gen(): AsyncGenerator<SDKMessage, void> {
+        yield assistant([{ type: "thinking", thinking: "途中経過" }]);
+        yield assistant([
+          {
+            type: "tool_use",
+            id: "tu_1",
+            name: "AskUserQuestion",
+            input: { questions },
+          },
+        ]);
+        await args.options.canUseTool!(
+          "AskUserQuestion",
+          { questions },
+          {} as never,
+        );
+        yield result("success", { result: "ok" });
+      }
+      return asQuery(gen());
+    });
+
+    const host = new AgentHost(config, {
+      onState: (e) => seen.push(e.state),
+      onLog: (e) => {
+        if (e.type === "log") seen.push(`${e.payload.kind}:${e.payload.text ?? ""}`);
+      },
+      decideQuestion: () => ({ cancelled: false, answers: { "どれ?": "A" } }),
+      queryFn,
+      now: () => "T",
+    });
+    await host.run();
+
+    expect(
+      seen.filter((item) => item === "waiting_question" || item.includes(":")),
+    ).toEqual(["assistant:途中経過", "tool_use:", "waiting_question"]);
+  });
+
   it("cancelled は deny を返す", async () => {
     let behavior = "";
     const queryFn = makeQueryFn((args: QueryArgs) => {

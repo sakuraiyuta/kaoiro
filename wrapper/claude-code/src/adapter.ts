@@ -226,21 +226,29 @@ function toolResultText(content: unknown): string {
   return parts.join("\n");
 }
 
-/** Assistant content -> log entries: text speech and tool_use calls
- *  (thinking is not relayed, protocol.md log.kind). */
+/** Assistant content -> log entries: text speech and tool_use calls. Claude
+ *  returns longer notes before a tool call as non-empty thinking blocks, so
+ *  those are speech too (docs/reference/engines/claude-events.md). */
 function assistantLogs(content: unknown): LogEntry[] {
   if (!Array.isArray(content)) return [];
   const entries: LogEntry[] = [];
   for (const block of content) {
-    const { type, text, id, name, input } = block as {
+    const { type, text, thinking, id, name, input } = block as {
       type?: unknown;
       text?: unknown;
+      thinking?: unknown;
       id?: unknown;
       name?: unknown;
       input?: unknown;
     };
     if (type === "text" && typeof text === "string") {
       entries.push({ kind: "assistant", text });
+    } else if (
+      type === "thinking" &&
+      typeof thinking === "string" &&
+      thinking.trim() !== ""
+    ) {
+      entries.push({ kind: "assistant", text: thinking });
     } else if (
       (type === "tool_use" ||
         type === "server_tool_use" ||

@@ -72,7 +72,8 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
         message: {
           role: "assistant",
           content: [
-            { type: "thinking", thinking: "…" },
+            { type: "thinking", thinking: "", signature: "s" },
+            { type: "thinking", thinking: "途中経過" },
             { type: "text", text: "読みます" },
             { type: "tool_use", id: "tu1", name: "Read", input: { file: "a" } },
           ],
@@ -96,6 +97,7 @@ describe("reconstructHistory — JSONL transcript -> log envelopes", () => {
 
     expect(envelopes.map((e) => e.payload)).toEqual([
       { kind: "user", text: "src/a.ts を読んで" },
+      { kind: "assistant", text: "途中経過" },
       { kind: "assistant", text: "読みます" },
       { kind: "tool_use", tool_name: "Read", tool_use_id: "tu1", input: { file: "a" } },
       { kind: "tool_result", output: "中身", tool_use_id: "tu1", tool_name: "Read" },

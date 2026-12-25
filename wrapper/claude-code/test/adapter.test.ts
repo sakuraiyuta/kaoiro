@@ -143,15 +143,35 @@ describe("sdkMessageToEvents", () => {
 });
 
 describe("sdkMessageToLogs", () => {
-  it("assistant の text は assistant ログ、thinking は出さない", () => {
+  it.each([
+    ["空", { type: "thinking", thinking: "", signature: "s" }],
+    ["空白だけ", { type: "thinking", thinking: " \n" }],
+    ["値なし", { type: "thinking" }],
+    ["string でない値", { type: "thinking", thinking: ["note"] }],
+    ["redacted", { type: "redacted_thinking", data: "x", thinking: "note" }],
+  ])("assistant の text は assistant ログ、%s の thinking は出さない", (_name, block) => {
+    expect(
+      sdkMessageToLogs(assistant([block, { type: "text", text: "やります" }])),
+    ).toEqual([{ kind: "assistant", text: "やります" }]);
+  });
+
+  it("中身のある thinking は本文を変えず、並びの順に assistant ログになる", () => {
     expect(
       sdkMessageToLogs(
         assistant([
-          { type: "thinking", thinking: "secret" },
-          { type: "text", text: "やります" },
+          { type: "text", text: "短い文" },
+          { type: "thinking", thinking: "", signature: "s" },
+          { type: "thinking", thinking: " 途中経過\n\n" },
+          { type: "tool_use", id: "tu_1", name: "Bash", input: {} },
+          { type: "text", text: "終わり" },
         ]),
       ),
-    ).toEqual([{ kind: "assistant", text: "やります" }]);
+    ).toEqual([
+      { kind: "assistant", text: "短い文" },
+      { kind: "assistant", text: " 途中経過\n\n" },
+      { kind: "tool_use", tool_use_id: "tu_1", tool_name: "Bash", input: {} },
+      { kind: "assistant", text: "終わり" },
+    ]);
   });
 
   it("tool_use は tool_name/input/id を保持", () => {
@@ -629,8 +649,8 @@ describe("adapter + state machine", () => {
       "waiting_input",
     ]);
     expect(
-      sdkMessageToLogs(assistant([{ type: "thinking", thinking: "internal" }])),
-    ).toEqual([]);
+      sdkMessageToLogs(assistant([{ type: "thinking", thinking: "note" }])),
+    ).toEqual([{ kind: "assistant", text: "note" }]);
   });
 
   it("並列ツールターン: 全 tool_result が揃うまで tool_running を維持する", () => {
