@@ -7,11 +7,12 @@ const MAX_HISTORY = 200;
 const config: WrapperConfig = { agent_id: "history", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: "ws://unused" };
 const row = (text: string, kind: "assistant" | "user" = "assistant") => makeLog(config, "idle", "T", { kind, text });
 function deferred() { let resolve!: () => void;const promise = new Promise<void>(r => { resolve = r; });return { promise, resolve }; }
-function fixture(resume = true) {
+function fixture(resume = true, antigravity = false) {
   const events: unknown[] = [], jobs: AsyncHistoryJob<AsyncHistorySnapshot>[] = [];
   let connected = true, generation = 1;
   const readSidecar = vi.fn((): SidecarRecord[] => []), warn = vi.fn();
   const replay = new AsyncHistoryReplay<AsyncHistorySnapshot>({ limit: MAX_HISTORY, warningPrefix: "test", onError: error => { throw error; }, schedule: job => jobs.push(job),
+    ...(antigravity ? { holdFromVerdict: true, completeWithoutReset: true } : {}),
     captureFence: () => { const captured = generation;return () => connected && captured === generation; },
     seedState: () => events.push("state"), sessionId: () => "thread", readSidecar,
     sendHistoryReset: id => events.push(["reset", id]), sendEnvelope: e => events.push(e),
@@ -29,6 +30,56 @@ it.each(["full", "tail"] as const)("publishes %s in bounded display order only a
   expect(f.events).toEqual([]);gate.resolve();await job;
   expect(f.events).toEqual(["state", ["reset", "r1"], ...logs, ["complete", "r1"]]);
   expect(f.readSidecar).toHaveBeenCalledTimes(1);
+});
+
+it("preserves default immediate user delivery before the scheduled job", () => {
+  const f = fixture();f.replay.markReady();f.verdict("r");
+  f.replay.sendLiveLog(row("new", "user"));
+  expect(f.events).toEqual([row("new", "user")]);
+});
+
+it("holds user rows from verdict through reset and orders them after history", async () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = { ...row("new", "user"), ts: "2026-01-01T00:00:00.000Z" };
+  const history = { ...row("old"), ts: "2026-01-02T00:00:00.000Z" };
+  f.replay.sendLiveLog(user);expect(f.events).toEqual([]);
+  await f.jobs[0]!(async () => ({ coverage: "full", logs: [history] }));
+  expect(f.events.slice(0, 4)).toEqual(["state", ["reset", "r"], history, ["complete", "r"]]);
+  expect(Date.parse((f.events[4] as typeof user).ts)).toBeGreaterThan(Date.parse(history.ts));
+});
+
+it("closes an empty attempt without resetting or changing user timestamps", async () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = row("new", "user");f.replay.sendLiveLog(user);
+  await f.jobs[0]!(async () => ({ coverage: "full", logs: [] }));
+  expect(f.events).toEqual([["complete", "r"], user]);
+});
+
+it("releases held rows on close when the scheduled job never runs", () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = row("new", "user");f.replay.sendLiveLog(user);f.replay.close();
+  expect(f.events).toEqual([user]);
+});
+
+it("completes a failed read without resetting and preserves timestamps", async () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = row("new", "user");f.replay.sendLiveLog(user);
+  await expect(f.jobs[0]!(async () => { throw new Error("failed"); })).rejects.toThrow("failed");
+  expect(f.events).toEqual([["complete", "r"], user]);
+});
+
+it("releases held rows when the queued job has lost its fence", async () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = row("new", "user");f.replay.sendLiveLog(user);f.disconnect();
+  await f.jobs[0]!(async () => ({ coverage: "full", logs: [] }));
+  expect(f.events).toEqual([user]);
+});
+
+it("does not resume holding after an already completed verdict is repeated", async () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  await f.jobs[0]!(async () => ({ coverage: "full", logs: [] }));
+  f.verdict("r");f.replay.sendLiveLog(row("new", "user"));
+  expect(f.events).toEqual([["complete", "r"], row("new", "user")]);
 });
 
 it("leaves the projection intact on incomplete history and retries only a new modern replay id", async () => {

@@ -176,6 +176,12 @@ export class FakeAgy extends EventEmitter {
       case "authenticate":
         this.#send({ id, result: {} });
         return;
+      case "session/load":
+        this.sessionId = String(params.sessionId);
+        this.#send({ method: "session/update", params: { sessionId: this.sessionId,
+          update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "previous" } } } });
+        this.#send({ id, result: {} });
+        return;
       case "session/new":
       case "session/resume": {
         if (method === "session/resume" && this.rejectResume) {

@@ -406,8 +406,8 @@ This engine applies a switch by starting the next generation with it:
 
 - The first input of a new agent creates the session with `session/new`.
   Every later input, and the first input of a wrapper launched with a
-  resume session ID, attaches with `session/resume`; `session/load` is not
-  used. A resume answered `-32603` fails the start and refuses the launch at
+  resume session ID, attaches with `session/resume`. A resume answered
+  `-32603` fails the start and refuses the launch at
   the recovery checkpoint.
 - With `agy` 1.5.14, `session/resume` echoes the session ID, keeps the
   persona sent at `session/new`, and resets the model to the account
@@ -417,6 +417,16 @@ This engine applies a switch by starting the next generation with it:
   ([measured](../../evidence/antigravity/agy-1.5.25-native-permissions-2026-12-08.md)).
   The host therefore applies the model and the mode at every start, and an
   echo naming another session fails the start.
+- When the server requests display history, a separate short-lived `agy`
+  process uses `session/load` between turns. The latest 199 display rows follow
+  a marker that their original times are unavailable. Missing sessions, empty
+  results and load failures leave existing rows intact. A raw tool result that
+  `agy` returns as a file link has no body, as on the live path; it is not read.
+  Past peer messages are not restored; a peer message received just before
+  replay can disappear from the display, though its delivery is unchanged.
+  After a server-first update, the first wrapper restart can also replace peer
+  lines accumulated in the interval. Some vendor-generated user text cannot be
+  distinguished from instructions.
 - `agy` keeps its conversations in its own data directory under the user's
   home; the wrapper does not enumerate them. The transcript path printed at
   session start is built by `wrapper/antigravity/src/transcript_path.ts`.

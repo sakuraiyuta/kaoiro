@@ -130,6 +130,8 @@ export {
   REQUEST_PEER_SESSION_RESET_INPUT_SHAPE,
   REQUEST_PEER_SESSION_RESET_TOOL_FQN,
   peerSessionResetRootInput,
+  PEER_RESET_COMPLETED_PREFIX,
+  PEER_RESET_FAILED_PREFIX,
   requestPeerSessionResetDescriptor,
   validateRequestPeerSessionResetInput,
 } from "./request_peer_session_reset.js";

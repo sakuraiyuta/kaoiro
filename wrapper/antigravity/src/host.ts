@@ -36,6 +36,8 @@ import {
   type QuestionBroker,
   type ToolDescriptor,
   type WrapperConfig,
+  type AsyncHistoryJob,
+  type AsyncHistorySnapshot,
 } from "@kaoiro/agent-common";
 import type { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
 import { MCP_NOT_CONNECTED, ToolHost, type ToolHostOptions } from "@kaoiro/agent-common/dist/toolhost.js";
@@ -82,6 +84,7 @@ import { nonInteractiveToolEnv } from "./tool_child_env.js";
 import { UsageReader, type UsageSpawn } from "./usage_reader.js";
 import type { TurnWatchdogInterruptCause } from "./turn_watchdog.js";
 import { DEFAULT_TURN_WATCHDOG_ABORT_GRACE_MS, DEFAULT_TURN_WATCHDOG_INACTIVITY_MS } from "./turn_watchdog.js";
+import { AntigravityHistoryCollector } from "./history.js";
 
 /** Below the runner's reset-relaunch grace (5 s), which can SIGKILL this
  *  wrapper while a close is pending. */
@@ -250,6 +253,7 @@ export interface AntigravityHostOptions {
   onState: (envelope: Envelope) => void;
   onLog?: (envelope: Envelope) => void;
   onSessionId?: (sessionId: string) => void;
+  onHistoryStopped?: () => void;
   onPermissionLifecycle?: (event: WrapperPermissionLifecycleMessage) => void;
   /** The delivery acknowledgement: fired once per prompt, after delivery is
    *  confirmed (design L7). */
@@ -399,6 +403,9 @@ export class AntigravityHost implements EngineAdapter {
   #closed = false;
   #failStopped = false;
   #queue: Input[] = [];
+  #historyJobs: AsyncHistoryJob<AsyncHistorySnapshot>[] = [];
+  #historyAbort: AbortController | null = null;
+  #historyRunning: Promise<void> | null = null;
   #draining = false;
   #active: Active | null = null;
   #previousExit: Promise<unknown> = Promise.resolve();
@@ -552,6 +559,7 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   async interrupt(): Promise<void> {
+    this.#historyAbort?.abort();
     const active = this.#active;
     this.#options.permissionBroker.close();
     this.#options.questionBroker?.close();
@@ -592,6 +600,8 @@ export class AntigravityHost implements EngineAdapter {
   close(): Promise<void> {
     if (this.#closePromise !== null) return this.#closePromise;
     this.#closed = true;
+    this.#historyAbort?.abort();
+    this.#options.onHistoryStopped?.();
     for (const input of this.#queue.splice(0)) this.#rejectInput(input, "closed");
     this.#options.permissionBroker.close();
     this.#options.questionBroker?.close();
@@ -601,6 +611,7 @@ export class AntigravityHost implements EngineAdapter {
     const usage = this.#usage?.retire();
     this.#closePromise = (async () => {
       await this.#running?.catch(() => {});
+      await this.#historyRunning?.catch(() => {});
       await this.#previousExit.catch(() => {});
       await usage;
     })();
@@ -794,12 +805,76 @@ export class AntigravityHost implements EngineAdapter {
 
   // --- input lifecycle ---------------------------------------------------
 
+  scheduleHistoryReplay(job: AsyncHistoryJob<AsyncHistorySnapshot>): void {
+    if (this.#closed || this.#failStopped) return;
+    this.#historyJobs.push(job);
+    void this.#drain();
+  }
+
+  async #readHistory(): Promise<AsyncHistorySnapshot> {
+    const sessionId = this.#sessionId;
+    if (sessionId === null) return { logs: [], coverage: "full" };
+    if (!this.#agyExecutable.ok) throw new Error("history executable unavailable");
+    const abort = new AbortController();
+    this.#historyAbort = abort;
+    const timer = this.#setTimer(() => abort.abort(), 30_000);
+    const collector = new AntigravityHistoryCollector(this.#config, sessionId);
+    let permission = false;
+    let generation: Generation | undefined;
+    try {
+      const child = (this.#options.spawn ?? this.#defaultSpawn)(
+        this.#agyExecutable.path, ["acp"], { cwd: this.#options.cwd, env: this.#safeChildEnv() },
+      );
+      generation = new Generation(++this.#serial, child, {
+        update: n => collector.update(n),
+        permission: async () => { permission = true; abort.abort(); return { outcome: { outcome: "cancelled" } }; },
+        confirmPermission: (_id, response) => response,
+        write: () => {}, promptAttempted: () => {}, error: () => abort.abort(), inbound: () => {},
+      });
+      const session = generation.session;
+      const cancelled = new Promise<never>((_, reject) => {
+        if (abort.signal.aborted) reject(new Error("history cancelled"));
+        else abort.signal.addEventListener("abort", () => reject(new Error("history cancelled")), { once: true });
+      });
+      await Promise.race([(async () => {
+        await session.initialize();
+        if (this.#config.antigravity_api_key_file !== undefined) {
+          const key = readAntigravityApiKey(this.#config.antigravity_api_key_file);
+          if (!key.ok) throw new Error("history authentication unavailable");
+          await session.authenticate("gemini-api-key", { apiKey: key.apiKey });
+        }
+        await session.load(sessionId, this.#options.cwd, []);
+      })(), cancelled]);
+      if (permission || abort.signal.aborted || sessionId !== this.#sessionId) throw new Error("history unavailable");
+      return { logs: collector.finish(), coverage: "full" };
+    } finally {
+      this.#clearTimer(timer);
+      if (generation !== undefined) {
+        generation.closeOutput();
+        const termination = terminateWithGrace(generation.child, {
+          graceMs: this.#closeGraceMs, signalTarget: this.#signalTarget,
+          setTimer: this.#setTimer, clearTimer: this.#clearTimer, nowMs: this.#nowMs,
+        });
+        await generation.exited;
+        termination.cancel();
+      }
+      if (this.#historyAbort === abort) this.#historyAbort = null;
+    }
+  }
+
   async #drain(): Promise<void> {
     if (this.#draining) return;
     this.#draining = true;
     try {
       for (;;) {
         if (this.#closed || this.#failStopped) return;
+        const job = this.#historyJobs.shift();
+        if (job !== undefined) {
+          this.#historyRunning = job(() => this.#readHistory());
+          await this.#historyRunning;
+          this.#historyRunning = null;
+          continue;
+        }
         const input = this.#queue.shift();
         if (input === undefined) return;
         this.#running = this.#runInput(input);
@@ -1462,6 +1537,8 @@ export class AntigravityHost implements EngineAdapter {
   #failStop(attribution: "exact" | "unattributed"): boolean {
     this.#failStopped = true;
     this.#closed = true;
+    this.#historyAbort?.abort();
+    this.#options.onHistoryStopped?.();
     const active = this.#active;
     this.#options.permissionBroker.close();
     this.#options.questionBroker?.close();

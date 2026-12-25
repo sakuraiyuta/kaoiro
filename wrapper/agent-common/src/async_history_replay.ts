@@ -14,6 +14,8 @@ export interface AsyncHistoryReplayOptions<S extends AsyncHistorySnapshot> exten
   limit: number;
   warningPrefix: string;
   onError: (error: unknown, warn: (reason: string) => void) => void;
+  holdFromVerdict?: boolean;
+  completeWithoutReset?: boolean;
 }
 type Request = { verdict: HydrationVerdict | null; current: () => boolean };
 
@@ -35,7 +37,12 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
 
   onVerdict(verdict: HydrationVerdict | null): void {
     if (this.#closed) return;
+    if (verdict === null ? this.#legacyHandled :
+        !!verdict.replay_id && verdict.replay_id === this.#lastReplayId) return;
     this.#latest = { verdict, current: this.#options.captureFence() };
+    if (this.#options.holdFromVerdict &&
+        (verdict === null ? !!this.#options.legacyResumeSessionId :
+          verdict.replay_required && !!verdict.replay_id)) this.#holding = true;
     if (this.#ready) this.#schedule(this.#latest);
   }
 
@@ -54,15 +61,21 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
   }
 
   close(): void {
+    if (this.#options.holdFromVerdict) this.#releaseUsers();
     this.#closed = true;
     this.#current = undefined;
     this.#users = [];
   }
 
-  #releaseUsers(): void {
+  #releaseUsers(after?: number): void {
     this.#holding = false;
     const users = this.#users;this.#users = [];
-    for (const envelope of users) this.#options.sendEnvelope(envelope);
+    for (const envelope of users) {
+      if (after !== undefined) {
+        after = Math.max(after + 1, Date.parse(envelope.ts) || 0);
+        this.#options.sendEnvelope({ ...envelope, ts: new Date(after).toISOString() });
+      } else this.#options.sendEnvelope(envelope);
+    }
   }
 
   #schedule(request: Request): void {
@@ -81,22 +94,41 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
     }
     this.#current = request;
     this.#options.schedule(async read => {
-      if (this.#closed || this.#current !== request || !request.current()) return;
+      if (this.#closed || this.#current !== request) return;
+      if (!request.current()) {
+        if (this.#options.holdFromVerdict) this.#releaseUsers();
+        return;
+      }
       this.#holding = true;
+      let lastHistoryTime: number | undefined;
       try {
         const snapshot = await read();
         if (this.#closed || this.#current !== request || !request.current()) return;
         if (snapshot.coverage === "incomplete") {
+          if (this.#options.completeWithoutReset && verdict?.replay_id) {
+            this.#options.sendHistoryReplayComplete(verdict.replay_id);
+          }
           this.#warn(snapshot.reason ?? "invalid_response");return;
+        }
+        if (this.#options.completeWithoutReset && snapshot.logs.length === 0) {
+          if (verdict?.replay_id) this.#options.sendHistoryReplayComplete(verdict.replay_id);
+          return;
         }
         // full and tail both finish the bounded display window, not an archive.
         const replay = new HistoryReplayer({ ...this.#options, readTranscript: () => snapshot.logs });
         replay.onVerdict(verdict);replay.markReady();
+        if (this.#options.holdFromVerdict) {
+          lastHistoryTime = Math.max(Date.now(), ...snapshot.logs.map(e => Date.parse(e.ts) || 0));
+        }
       } catch (error) {
+        if (this.#options.completeWithoutReset && verdict?.replay_id && request.current()) {
+          this.#options.sendHistoryReplayComplete(verdict.replay_id);
+        }
         this.#options.onError(error, reason => this.#warn(reason));
       } finally {
         // A superseding read inherits user rows that its reset would otherwise erase.
-        if (!this.#closed && this.#current === request && request.current()) this.#releaseUsers();
+        if (!this.#closed && this.#current === request &&
+            (request.current() || this.#options.holdFromVerdict)) this.#releaseUsers(lastHistoryTime);
       }
     });
   }

@@ -813,7 +813,9 @@ Since 2026-12-25 `supports_context_usage` is `true`
 [contract](../reference/engines/antigravity-events.md#context-usage)).
 Session enumeration
 (Stage B3) reads `~/.gemini/antigravity-cli/conversations/*.db`; history
-replay is Stage B2. Stage A ships with enumeration returning an empty list.
+replay uses ACP `session/load` in Stage B2
+([contract](../reference/engines/antigravity-events.md#session--conversation-resume-and-enumeration)).
+Stage A ships with enumeration returning an empty list.
 
 `supports_session_reset: true` / `session_reset_modes: ["new", "clear"]`
 (issue #381): the agy CLI surface has no primitive that distinguishes the
