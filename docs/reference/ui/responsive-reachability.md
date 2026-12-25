@@ -110,10 +110,11 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Element | Display condition | desktop | tablet | smartphone |
 |---|---|---|---|---|
 | Back to grid (`button.back`) | Always | Always | Always | Always |
-| Blind-spot indicator (`button.blindspot`) | Another agent has a live waiting/error state or valid pending permission / question record; excludes the selected agent | Always | Always | Always (below) |
-| Previous/next agent switch | Two or more agents | Always | Always | Always |
+| Blind-spot indicator (`button.blindspot`) | Another agent has a live waiting/error state or valid pending permission / question record; excludes the selected agent | Always | Always | Always, on one row with the face; the name gives way (also below) |
+| Previous/next agent switch | Two or more agents | Always | Always | Always (floating below the composer), or a sideways flick |
+| Name and face (`.who`, [#1077](https://github.com/sakuraiyuta/kaoiro/issues/1077)) | Always; a button while the pinned area has something to show | Within the status panel | Within the status sheet | Always (right end of the back-to-grid row) |
 | Status panel (left sidebar / sheet) | Always | Always (left sidebar) | handle → sheet | handle → sheet |
-| Pinned area: context / rate-limit meters and status line ([#1074](https://github.com/sakuraiyuta/kaoiro/issues/1074)) | Each item as before: meters while the status meta panel is open (ctx by capability), status line while one is set or cleared | Always (under the agent ID; above the log when 699px high or less) | Always (above the log) | Disclosure above the log, collapsed by default |
+| Pinned area: context / rate-limit meters and status line ([#1074](https://github.com/sakuraiyuta/kaoiro/issues/1074)) | Each item as before: meters while the status meta panel is open (ctx by capability), status line while one is set or cleared | Always (under the agent ID; above the log when 699px high or less) | Always (above the log) | Tap the name and face; opens above the log, collapsed by default |
 | Pinned status line expand / collapse | The drawn head overflows three lines, or is expanded | Within pinned area | Within pinned area | Within pinned area (after opening) |
 | Detail tabs: engine / kaoiro ([#1075](https://github.com/sakuraiyuta/kaoiro/issues/1075)) | Connected; the last opened tab is one global setting (engine by default). Without a connection there is no tab bar and both panels are shown | Top of the left sidebar below the pinned area | Top of the sheet | Top of the sheet |
 | Engine tab: status rows (model, effort, switch notice, execution cwd and restore cwd for operators and admins, engine, grok policy, resume drift, permission mode and explanation or write scope, permission switches and requests, fast) | Each row as before | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
@@ -188,7 +189,13 @@ same layer as the element that opened it.
 What is prohibited is **nesting the page's principal vertical scrolling areas**.
 Local scrolling with a height limit, such as tool-output `pre`, anchor menus,
 scrolling within `question-dock`, and an expanded pinned status line, is not
-covered.
+covered. At 939px and narrower a wide Markdown table in the conversation
+scrolls sideways in its own box; a table written as raw HTML has no such box.
+
+A sideways flick switches the agent only from the conversation, the top row and
+the open pinned area: 60px or more and at least twice the vertical movement.
+What can scroll sideways keeps the gesture, and a second finger, a zoomed page
+or selected text drops it.
 
 On a landscape screen 390px high or lower, the log can shrink to zero height
 while the pinned area is open with its status line expanded; collapsing it gives

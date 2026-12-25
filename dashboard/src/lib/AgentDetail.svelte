@@ -3511,8 +3511,6 @@
       : undefined}
     expanded={pinnedExpanded}
     onToggleExpanded={() => (pinnedExpanded = !pinnedExpanded)}
-    open={pinnedOpen}
-    onToggleOpen={() => (pinnedOpen = !pinnedOpen)}
   />
 {/snippet}
 
@@ -3592,6 +3590,15 @@
   </dl>
 {/snippet}
 
+{#snippet who()}
+  <span class="who-name">{name}</span>
+  <span class="who-face">
+    <PersonaFace sprite={spriteUrl} variant={expression.variant}
+      label={expression.label} size="chip"
+      imgAltLabelled={!pinnedVisible} faceLabelled={!pinnedVisible} />
+  </span>
+{/snippet}
+
 <section class="detail" data-state={expression.variant} in:expandFrom={{ origin }}>
   <div class="bar">
     <button class="back" onclick={onClose}>{msg().agentDetail.backToGrid}</button>
@@ -3604,6 +3611,21 @@
       >
         {msg().agentDetail.attentionOthers({ count: attention.length })}
       </button>
+    {/if}
+    {#if pinnedVisible}
+      <button
+        type="button"
+        class="who"
+        aria-expanded={pinnedOpen}
+        aria-controls="pinned-status-region-main"
+        aria-label={msg().agentDetail.pinnedToggleAria({ name })}
+        onclick={() => (pinnedOpen = !pinnedOpen)}
+      >
+        {@render who()}
+        <span class="who-mark" aria-hidden="true">{pinnedOpen ? "▴" : "▾"}</span>
+      </button>
+    {:else}
+      <div class="who">{@render who()}</div>
     {/if}
   </div>
 
@@ -4533,7 +4555,7 @@
 
     <div class="main">
       {#if pinnedVisible}
-        <div class="pinned-slot pinned-slot-main">
+        <div class="pinned-slot pinned-slot-main" class:closed={!pinnedOpen}>
           {@render pinnedArea("main")}
         </div>
       {/if}
@@ -5657,7 +5679,7 @@
     50% { opacity: 0.45; }
   }
 
-  /* Pinned area (issue 1074), mounted twice; CSS shows exactly one copy:
+  /* Pinned area (issue 1074), mounted twice; CSS shows at most one copy:
      under the agent ID from 1199px wide and 700px high, above the log
      otherwise. */
   .pinned-slot {
@@ -5694,6 +5716,56 @@
       --status-line-expanded-max: max(calc(1.4em * 3), calc(100dvh - 30rem));
       padding-bottom: 0.6rem;
       border-bottom: 1px solid var(--line);
+    }
+  }
+
+  /* Name and face of the agent in view; opens the pinned area (issue 1077). */
+  .who {
+    display: none;
+  }
+
+  @media (max-width: 939px) {
+    .msg :global(.table-scroll) {
+      overflow-x: auto;
+    }
+
+    .pinned-slot-main.closed {
+      display: none;
+    }
+
+    .bar {
+      gap: 0.5rem;
+    }
+
+    .who {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      /* The name gives way before the buttons; the face never does. */
+      flex: 0 1000 auto;
+      min-width: 4rem;
+      margin-left: auto;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--fg);
+      font: inherit;
+    }
+
+    .who-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .blindspot ~ .who .who-name {
+      display: none;
+    }
+
+    .who-face {
+      flex: none;
+      width: 3.125rem;
+      height: 3.125rem;
     }
   }
 
@@ -6386,6 +6458,12 @@
   .msg :global(table) {
     margin: 0.4rem 0;
     border-collapse: collapse;
+  }
+
+  /* The table is the only child of its box, so the box carries the margin;
+     :where leaves the first / last child rules above in charge. */
+  .msg :global(:where(.table-scroll)) {
+    margin: 0.4rem 0;
   }
 
   .msg :global(th),

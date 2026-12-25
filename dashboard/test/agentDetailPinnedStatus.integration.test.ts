@@ -283,21 +283,30 @@ describe("AgentDetail pinned area (issue 1074)", () => {
     expect(observers.every((o) => o.disconnected)).toBe(true);
   });
 
-  it("toggles the narrow-layout disclosure on click only", async () => {
-    const { target } = await render({ statusLine: line(SHORT) });
-    const main = copy(target, "main");
-    const disclosure = main.querySelector<HTMLButtonElement>("button.disclosure")!;
+  it("opens from the name and face, and stays open across agents", async () => {
+    const { target, props } = await render({ statusLine: line(SHORT) });
+    const who = target.querySelector<HTMLButtonElement>(".bar button.who")!;
+    const slot = target.querySelector(".pinned-slot-main")!;
+    const state = () => [who.getAttribute("aria-expanded"), slot.classList.contains("closed")];
 
-    expect(main.dataset.open).toBe("false");
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure.getAttribute("aria-controls")).toBe(main.querySelector(".pinned-body")?.id);
-    disclosure.click();
+    expect(who.getAttribute("aria-label")).toBe("host-a.p のゲージと状況");
+    expect(who.getAttribute("aria-controls")).toBe(slot.querySelector(".pinned-body")?.id);
+    expect(state()).toEqual(["false", true]);
+    who.click();
     await settle();
-    expect(main.dataset.open).toBe("true");
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    disclosure.click();
+    props.envelope = envelope("host-b.q", GAUGE_EXT);
     await settle();
-    expect(main.dataset.open).toBe("false");
+    expect(state()).toEqual(["true", false]);
+    who.click();
+    await settle();
+    expect(state()).toEqual(["false", true]);
+  });
+
+  it("shows a name and face that cannot be pressed when nothing is pinned", async () => {
+    const { target } = await render({ ext: {}, withConnection: false });
+    const who = target.querySelector(".bar .who")!;
+    expect([who.tagName, who.querySelector(".who-name")?.textContent, who.querySelector(".who-mark")])
+      .toEqual(["DIV", "host-a.p", null]);
   });
 });
 

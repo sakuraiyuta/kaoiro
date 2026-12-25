@@ -3,7 +3,8 @@ import "./isolation.setup";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderMarkdown, sanitizeMermaidSvg } from "../src/lib/markdown";
+import { renderMarkdown, renderMarkdownTokens, sanitizeMermaidSvg } from "../src/lib/markdown";
+import { lexMarkdown } from "../src/lib/markdownTokens";
 import { MAX_NESTING_DEPTH } from "../src/lib/untrustedMarkdown";
 
 describe("renderMarkdown", () => {
@@ -106,7 +107,17 @@ describe("renderMarkdown output for ordinary input", () => {
   // Passing marked's lexer and parser only { breaks: true } drops its defaults
   // (gfm among them); 8 of these 24 inputs then differ.
   it.each(Object.entries(ORDINARY))("is unchanged for %s", (_name, text) => {
-    expect(renderMarkdown(text)).toBe(previousRender(text));
+    // Only a table differs: it sits in a box of its own (issue 1077).
+    expect(renderMarkdown(text)).toBe(previousRender(text)
+      .replace(/<table>[^]*<\/table>\n/, '<div class="table-scroll">$&</div>'));
+  });
+
+  it("sanitizes a boxed table on the worker's token path", () => {
+    const lexed = lexMarkdown('| a |\n|---|\n| <script>x()</script><b style="top:0" onclick="x()">ok</b> |');
+    if (lexed.kind !== "tokens") throw new Error(lexed.reason);
+    const html = renderMarkdownTokens(lexed.tokens);
+    expect(html).toMatch(/^<div class="table-scroll"><table>[^]*<b>ok<\/b>/);
+    expect(html).not.toMatch(/script|style|onclick/);
   });
 });
 

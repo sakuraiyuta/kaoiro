@@ -3,7 +3,7 @@
   // rate-limit gauges and the status line, kept in view without scrolling.
   // AgentDetail mounts it twice at fixed places — under the agent ID
   // (placement "head") and above the log (placement "main") — and CSS shows
-  // exactly one per width (ADR-0052 F6 and its 2026-11-10 amendment). The
+  // at most one per width (ADR-0052 F6 and its 2026-11-10 amendment). The
   // gauge rows come from AgentDetail as a snippet, so their values, gating
   // and styles stay where they are computed.
   import type { Snippet } from "svelte";
@@ -18,8 +18,6 @@
     onOpenHistory,
     expanded,
     onToggleExpanded,
-    open,
-    onToggleOpen,
   }: {
     placement: "head" | "main";
     /** The gauge rows; undefined when AgentDetail draws none. */
@@ -29,9 +27,6 @@
     /** Status line expanded in place; shared by both placements. */
     expanded: boolean;
     onToggleExpanded: () => void;
-    /** Narrow-layout disclosure; only CSS at 939px and narrower reads it. */
-    open: boolean;
-    onToggleOpen: () => void;
   } = $props();
 
   const bodyId = $derived(`pinned-status-body-${placement}`);
@@ -65,16 +60,8 @@
   <section
     class="pinned"
     data-placement={placement}
-    data-open={open ? "true" : "false"}
     aria-label={msg().agentDetail.pinnedLabel}
   >
-    <button
-      type="button"
-      class="disclosure"
-      aria-expanded={open}
-      aria-controls={regionId}
-      onclick={onToggleOpen}
-    >{msg().agentDetail.pinnedDisclosure}</button>
     <div class="pinned-body" id={regionId}>
       {#if gauges !== undefined}{@render gauges()}{/if}
       <StatusLinePanel
@@ -115,11 +102,6 @@
     margin: 0;
   }
 
-  .disclosure {
-    display: none;
-  }
-
-  .disclosure,
   .expand {
     align-self: flex-start;
     border: none;
@@ -133,32 +115,8 @@
     cursor: pointer;
   }
 
-  .disclosure:hover,
-  .disclosure:focus-visible,
   .expand:hover,
   .expand:focus-visible {
     opacity: 1;
-  }
-
-  .disclosure::before {
-    content: "▸ ";
-  }
-
-  .pinned[data-open="true"] .disclosure::before {
-    content: "▾ ";
-  }
-
-  @media (max-width: 939px) {
-    .pinned[data-placement="main"] .disclosure {
-      display: inline-block;
-    }
-
-    .pinned[data-placement="main"]:not([data-open="true"]) .pinned-body {
-      display: none;
-    }
-
-    .pinned[data-placement="main"][data-open="true"] .pinned-body {
-      margin-top: 0.4rem;
-    }
   }
 </style>

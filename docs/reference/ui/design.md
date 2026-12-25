@@ -455,7 +455,7 @@ on a smartphone.
   browser's display order only: the order is a list of room ids in localStorage
   (`kaoiro.roomOrder.v1`), never sent to the server and not shared between devices.
   The grid, the offline section and the detail view's previous and next buttons
-  all follow it. The offline section has no reorder buttons. A room the saved
+  and flick all follow it. The offline section has no reorder buttons. A room the saved
   list does not name goes last, and an id the server no longer lists is ignored.
   The lobby can move too. With nothing saved, the order is the server's.
 - Each live-grid room header has a disclosure for viewers and operators,
