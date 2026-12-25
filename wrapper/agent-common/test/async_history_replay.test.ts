@@ -61,6 +61,15 @@ it("releases held rows on close when the scheduled job never runs", () => {
   expect(f.events).toEqual([user]);
 });
 
+it("holds only user rows, and drops nothing after close", () => {
+  const f = fixture(true, true);f.replay.markReady();f.verdict("r");
+  const user = row("new", "user"), request = { ...row("ask"), type: "permission_request" as const };
+  const late = row("late", "user"), state = { ...row("stopped"), type: "state_change" as const };
+  f.replay.sendLiveLog(user);f.replay.sendLiveLog(request);expect(f.events).toEqual([request]);
+  f.replay.close();f.replay.sendLiveLog(late);f.replay.sendLiveLog(state);
+  expect(f.events).toEqual([request, user, late, state]);
+});
+
 it("completes a failed read without resetting and preserves timestamps", async () => {
   const f = fixture(true, true);f.replay.markReady();f.verdict("r");
   const user = row("new", "user");f.replay.sendLiveLog(user);

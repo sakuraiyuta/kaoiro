@@ -3,13 +3,25 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runAntigravityCli } from "../src/cli.js";
-import type { AntigravityHost } from "../src/host.js";
+import { AntigravityHost } from "../src/host.js";
 import { writeFakeAgy } from "./fake_agy_executable.js";
 
-it("restores a resumed session before publishing a queued instruction", async () => {
-  const root = mkdtempSync(join(tmpdir(), "momo-385-cli-"));
+async function waitFor(done: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 4_000;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
+    await new Promise(r => setTimeout(r, 10));
+  }
+}
+
+/** The production CLI and host on the fake `agy`, resuming session `s`. */
+async function withCli(
+  onHostCreated: (cli: { options: Record<string, any>; tools: ToolDescriptor[]; events: unknown[] }) => void,
+  exercise: (cli: { host: AntigravityHost; events: unknown[] }) => Promise<void>,
+): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-385-cli-"));
   let host: AntigravityHost | undefined;
   let running: Promise<void> | undefined;
   try {
@@ -23,10 +35,15 @@ it("restores a resumed session before publishing a queued instruction", async ()
     writeFileSync(path, JSON.stringify(config));
     const events: unknown[] = [];
     let options: Record<string, any> = {};
+    let tools: ToolDescriptor[] = [];
     running = runAntigravityCli({
       parseCliArgs: () => ({ configPath: path }),
       probeSshAgentIdentities: async () => "unknown",
-      onHostCreated: value => { host = value; options.onInstruction("ECHO queued"); },
+      createHost: (value, hostOptions) => {
+        tools = hostOptions.toolDescriptors as ToolDescriptor[];
+        return new AntigravityHost(value, hostOptions);
+      },
+      onHostCreated: value => { host = value; onHostCreated({ options, tools, events }); },
       createServerLink: (_url, _id, value) => {
         options = value as unknown as Record<string, any>;
         queueMicrotask(() => {
@@ -45,13 +62,31 @@ it("restores a resumed session before publishing a queued instruction", async ()
         } as never;
       },
     });
-    const deadline = Date.now() + 10_000;
-    while (!events.some(e => Array.isArray(e) && e[0] === "complete")) {
-      if (Date.now() > deadline) throw new Error("history did not complete");
-      await new Promise(r => setTimeout(r, 10));
-    }
-    const rows = events.filter((e): e is Envelope => !!e && !Array.isArray(e) &&
-      typeof e === "object" && (e as Envelope).type === "log");
+    await waitFor(() => host !== undefined, "host");
+    await exercise({ host: host!, events });
+  } finally {
+    await host?.close();
+    await running?.catch(() => {});
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const completed = (events: unknown[]) => events.some(e => Array.isArray(e) && e[0] === "complete");
+const envelopes = (events: unknown[], type: string) => events.filter((e): e is Envelope =>
+  !!e && !Array.isArray(e) && typeof e === "object" && (e as Envelope).type === type);
+
+it("restores a resumed session before publishing a queued instruction", async () => {
+  await withCli(({ options, tools, events }) => {
+    options.onInstruction("ECHO queued");
+    // Only the instruction row is held; the approval request goes out at once.
+    void tools.find(tool => tool.name === "request_session_reset")!.handler({ mode: "new" });
+    const [request] = envelopes(events, "permission_request");
+    expect(request).toBeDefined();
+    expect(envelopes(events, "log")).toEqual([]);
+    options.onPermissionDecision({ request_id: request!.payload.request_id, allow: false });
+  }, async ({ events }) => {
+    await waitFor(() => completed(events), "history");
+    const rows = envelopes(events, "log");
     expect(rows.map(row => row.payload.text)).toEqual(expect.arrayContaining([
       "Restored history; original times are unavailable.", "past input", "past answer", "ECHO queued",
     ]));
@@ -60,9 +95,18 @@ it("restores a resumed session before publishing a queued instruction", async ()
     expect(Date.parse(rows.find(row => row.payload.text === "ECHO queued")!.ts))
       .toBeGreaterThan(Date.parse(rows.find(row => row.payload.text === "past answer")!.ts));
     expect(events.some(e => Array.isArray(e) && e[0] === "reset")).toBe(true);
-  } finally {
-    await host?.close();
-    await running?.catch(() => {});
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
+});
+
+it("still publishes what the host sends after a fail-stop has closed the replay", async () => {
+  await withCli(({ options }) => options.onInstruction("HANGTOOL run_command {}"), async ({ host, events }) => {
+    // The turn runs before the replay, so its instruction row is still held.
+    await waitFor(() => envelopes(events, "state_change").some(e => e.state === "thinking"), "answer text");
+    expect(envelopes(events, "log").some(row => row.payload.kind === "user")).toBe(false);
+    const before = events.length;
+    expect(host.failStopForWatchdogAttributionUnknown()).toBe(true);
+    const later = () => envelopes(events.slice(before), "log").map(row => row.payload.kind);
+    await waitFor(() => later().includes("assistant"), "the partial answer");
+    expect(later()).toEqual(["user", "assistant"]);
+  });
 });
