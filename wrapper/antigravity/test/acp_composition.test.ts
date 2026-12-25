@@ -112,7 +112,7 @@ describe("Antigravity over ACP through the production CLI", () => {
     const base = {
       supports_attachments: false, supports_user_input_dialog: true,
       supports_model_switch: true, supports_effort_switch: false,
-      supports_context_usage: false, supports_permission_mode_switch: false,
+      supports_context_usage: true, supports_permission_mode_switch: false,
       supports_permission_switch: false, supports_session_reset: false,
     };
     expect(latest()?.session_capabilities).toEqual(base);

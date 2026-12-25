@@ -2,7 +2,7 @@
 title: Adding an engine
 description: Contributor guide for adding a new AI engine to kaoiro as an external engine or as a bundled in-repo wrapper.
 status: accepted
-last_updated: 2026-12-17
+last_updated: 2026-12-25
 related: [extensions, protocol, deployment]
 ---
 
@@ -105,7 +105,7 @@ and the engine page.
 |---|---|---|---|---|
 | [Claude Code](../reference/engines/claude-events.md) | Bundled | Peer tools; `early` and `yield`; native resume, enumeration, and live catalog refresh; the legacy six-value permission mode; rate limits and context; subagent tasks | Runtime engine-neutral `set_permission` | Workflow children on the current SDK ([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805)) |
 | [Codex](../reference/engines/codex-app-server.md) | Bundled | Peer tools; `early`; native resume and enumeration; live catalog refresh with ChatGPT sign-in; launch sandbox and network, runtime approval switch; rate limits and context; subagent tasks | Receiving `yield`; the legacy permission mode | Whether `spawn_agent` arguments reach the wrapper ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |
-| [Antigravity](../reference/engines/antigravity-tools-permissions.md) | Bundled | Peer tools; native resume and enumeration; `agy`'s own permission modes chosen from the sandbox and approval axes (advisory), with a runtime switch after negotiation; rate limits under the conditions on its page | In-flight delivery; context usage; subagent tasks; live catalog refresh | Permission asks from nested sub-agents and `swarm` |
+| [Antigravity](../reference/engines/antigravity-tools-permissions.md) | Bundled | Peer tools; native resume and enumeration; `agy`'s own permission modes chosen from the sandbox and approval axes (advisory), with a runtime switch after negotiation; rate limits under the conditions on its page; context usage from the first turn | In-flight delivery; subagent tasks; live catalog refresh | Permission asks from nested sub-agents and `swarm` |
 | [Grok Build](../reference/engines/grok-acp.md) | Bundled | Peer tools; cold resume and session picker; launch sandbox, runtime switch on Linux; weekly allowance; context when Grok lists its options; subagent tasks | Receiving `early` or `yield`; live catalog refresh | Subagent failure status; workflow and scheduler children |
 | [Muse](../reference/engines/muse-acp.md) | Bundled | Peer tools; cold resume when advertised, and enumeration; weekly allowance; context | In-flight delivery; engine-neutral permission axes and switches (fixed native approval mode); subagent tasks; live catalog refresh | Real-provider tool calls under workspace trust; approval enforcement during tool execution; MCP after cold resume |
 | [OpenCode](../reference/engines/opencode-acp.md) | External | `send_to_agent`, `list_agents`, and `whoami` only; native per-tool approval through the permission dialog; subagent tasks | What an external engine cannot declare (resume, enumeration, catalog refresh, permission axes, in-flight delivery); rate limits and context | Child titles and grandchildren ([issue #1539](https://github.com/sakuraiyuta/kaoiro/issues/1539)) |

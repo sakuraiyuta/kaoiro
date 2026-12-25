@@ -41,6 +41,7 @@ import type { AcpSession } from "@kaoiro/agent-common/dist/acp/session.js";
 import { MCP_NOT_CONNECTED, ToolHost, type ToolHostOptions } from "@kaoiro/agent-common/dist/toolhost.js";
 import { PermissionSyncTimeoutError } from "@kaoiro/wrapper-core";
 import type {
+  DirectoryContext,
   EngineModelInfo,
   ModelSource,
   PermissionAxesExt,
@@ -57,7 +58,7 @@ import {
   ANTIGRAVITY_API_KEY_PROBE_SETTINGS,
   readAntigravityApiKey,
 } from "./api_key.js";
-import { activityProjection, callIdentity, classifyUpdate, toolName, type CallIdentity } from "./acp_events.js";
+import { activityProjection, callIdentity, classifyUpdate, contextUsage, toolName, type CallIdentity } from "./acp_events.js";
 import { antigravityCatalogSnapshot, parseAgyModelsOutput } from "./catalog.js";
 import { DEFAULT_AGY_PROBE_TIMEOUT_MS, resolveAgyExecutable, type AgyExecutableResolution } from "./cli-path.js";
 import { cellMapping, type AntigravityLaunchConfig, type CellMapping } from "./cell_mapping.js";
@@ -354,7 +355,7 @@ export function initialStatusExt(
     supports_user_input_dialog: true,
     supports_model_switch: true,
     supports_effort_switch: false,
-    supports_context_usage: false,
+    supports_context_usage: true,
     supports_permission_mode_switch: false,
     supports_permission_switch: switchable,
     supports_session_reset: resetSupported,
@@ -428,6 +429,8 @@ export class AntigravityHost implements EngineAdapter {
   /** The base model `agy` reported at the last start while the account default
    *  was in effect. */
   #reportedModel: string | undefined;
+  /** The last reading of the current session; undefined means unknown. */
+  #context: DirectoryContext | undefined;
 
   constructor(config: WrapperConfig, options: AntigravityHostOptions) {
     this.#config = config as AntigravityLaunchConfig;
@@ -769,6 +772,7 @@ export class AntigravityHost implements EngineAdapter {
       ...(ext.model_source === undefined ? {} : { model_source: ext.model_source }),
       cwd: ext.cwd,
       ...(ext.rate_limits === undefined ? {} : { rate_limits: ext.rate_limits }),
+      ...(ext.context === undefined ? {} : { context: ext.context }),
       ...(this.#sessionId === null ? {} : { session_id: this.#sessionId }),
       ...(observed === null ? {} : {
         permission: observed.permission,
@@ -1246,7 +1250,13 @@ export class AntigravityHost implements EngineAdapter {
       firstSeen = this.#trackCall(active, callId, callIdentity(update), update.status, inWindow);
     }
     if (kind === "control") {
-      if (inWindow) this.#options.onTurnProgress?.({ turnToken: active.token });
+      if (!inWindow) return;
+      if (update.sessionUpdate === "usage_update") {
+        // `/compact` alone ends on the summary call's count, which is the size
+        // before the compaction; the next model call reports the new one.
+        this.#context = active.text.trim() === "/compact" ? undefined : contextUsage(update);
+      }
+      this.#options.onTurnProgress?.({ turnToken: active.token });
       return;
     }
     if (!inWindow) {
@@ -1924,6 +1934,7 @@ export class AntigravityHost implements EngineAdapter {
     if (reported !== undefined && reported !== "") this.#reportedModel = reported;
 
     if (outcome.kind === "commit") {
+      if (model !== committed) this.#context = undefined;
       this.#config.model = model;
       this.#config.model_source = source;
       if (this.#pendingModel === model) {
@@ -2127,6 +2138,7 @@ export class AntigravityHost implements EngineAdapter {
     if (this.#pendingQuestion !== null) ext.pending_question = this.#pendingQuestion;
     const rateLimits = this.#usage?.snapshot(this.#usageModel());
     if (rateLimits !== undefined) ext.rate_limits = rateLimits;
+    if (this.#context !== undefined) ext.context = this.#context;
     ext.cwd = this.#options.cwd;
     return ext;
   }

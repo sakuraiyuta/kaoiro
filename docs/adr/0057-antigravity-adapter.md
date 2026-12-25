@@ -808,6 +808,9 @@ register.
 "Claude and GPT models" when the active slug starts with `claude-` or
 `gpt-`, otherwise "Gemini Models" (unknown slugs and the account default
 fall into the Gemini group, which is where the account default lives).
+Since 2026-12-25 `supports_context_usage` is `true`
+([#388](https://github.com/sakuraiyuta/kaoiro/issues/388),
+[contract](../reference/engines/antigravity-events.md#context-usage)).
 Session enumeration
 (Stage B3) reads `~/.gemini/antigravity-cli/conversations/*.db`; history
 replay is Stage B2. Stage A ships with enumeration returning an empty list.

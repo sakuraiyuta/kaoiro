@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InterAgentTool, classifyInterAgentError, type Envelope, type WhoamiSnapshot, type WrapperConfig } from "@kaoiro/agent-common";
 import { ToolHost } from "@kaoiro/agent-common/dist/toolhost.js";
+import { contextUsage } from "../src/acp_events.js";
 import { nonInteractiveToolEnv } from "../src/tool_child_env.js";
 import { createTestHost, fakeHookList, hookGroups, type FakeAgy, type TestHost } from "./acp_fake.js";
 
@@ -2778,5 +2779,89 @@ describe("AntigravityHost in the standalone trial (issue #1753)", () => {
     const regular = switching({ ...DN, ...DN_MAX } as Partial<WrapperConfig>);
     await regular.r.test.host.setPermission({ revision: 2, requested: NOT_DN[0] });
     expect(regular.control()).toMatchObject({ revision: 2, status: "pending" });
+  });
+});
+
+describe("AntigravityHost over ACP: context usage (issue #388)", () => {
+  const SIZE = 1_048_576;
+  const published = (r: Recorded) => {
+    const context = (r.states.at(-1)!.ext as Record<string, any>).context;
+    expect(r.test.host.statusSnapshot().context).toEqual(context);
+    return context;
+  };
+  const used = (tokens: number, size = SIZE) => (agy: FakeAgy) =>
+    agy.update({ sessionUpdate: "usage_update", used: tokens, size });
+  /** One turn whose updates arrive in order; returns what it leaves published. */
+  async function turn(r: Recorded, text: string, ...updates: ((agy: FakeAgy) => void)[]) {
+    const count = r.ends.length + 1;
+    await r.test.host.send(text, undefined, undefined, `t${count}`);
+    const agy = await prompted(r, count);
+    for (const update of updates) update(agy);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === count && r.states.at(-1)!.state === "waiting_input");
+    return published(r);
+  }
+
+  it("publishes the last model call's count, not the turn's sum, to peers and to whoami", async () => {
+    const r = setup();
+    const step = (tokens: number, totalTokens: number) => (agy: FakeAgy) => agy.update({
+      sessionUpdate: "usage_update", used: tokens, size: SIZE,
+      _meta: { antigravity: { turnUsage: { totalTokens } } },
+    });
+    expect(await turn(r, "one", used(0), step(9_699, 9_699), step(9_899, 19_598))).toEqual({
+      used_tokens: 9_899, max_tokens: SIZE, used_percentage: (100 * 9_899) / SIZE,
+    });
+    expect(await turn(r, "a turn without a reading")).toMatchObject({ used_tokens: 9_899 });
+    expect(await turn(r, "over the window", used(1_200_005))).toMatchObject({ used_tokens: 1_200_005 });
+  });
+
+  it("omits an unusable reading and withdraws the one before it", async () => {
+    const r = setup();
+    expect(await turn(r, "a new session's zero", used(0))).toBeUndefined();
+    for (const bad of [used(0), used(5, 0), used(Number.MAX_SAFE_INTEGER, 1)]) {
+      expect(await turn(r, "good", used(100))).toMatchObject({ used_tokens: 100 });
+      expect(await turn(r, "bad", bad)).toBeUndefined();
+    }
+  });
+
+  it("ignores another session's reading and one outside the prompt", async () => {
+    const r = setup();
+    await turn(r, "one", used(100), (agy) =>
+      agy.update({ sessionUpdate: "usage_update", used: 777, size: SIZE }, "session-other"));
+    expect(published(r)).toMatchObject({ used_tokens: 100 });
+    r.test.onSpawn = (agy) => { agy.hold.add("session/set_mode"); };
+    await r.test.host.send("two", undefined, undefined, "t2");
+    await waitFor(() => r.test.agys[1]?.count("session/set_mode") === 1);
+    used(888)(r.test.agys[1]!);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(r.test.host.statusSnapshot().context).toMatchObject({ used_tokens: 100 });
+    r.test.agys[1]!.hold.delete("session/set_mode");
+    r.test.agys[1]!.release("session/set_mode");
+    (await prompted(r, 2)).respond("end_turn");
+    await waitFor(() => r.ends.length === 2);
+  });
+
+  it("withdraws the reading when another model is committed, not when the same one is", async () => {
+    const r = setup();
+    await turn(r, "one", used(100));
+    await r.test.host.setModel("gemini-4-neon");
+    expect(await turn(r, "switched")).toBeUndefined();
+    await turn(r, "three", used(200));
+    await r.test.host.setModel("gemini-4-neon");
+    expect(await turn(r, "same model")).toMatchObject({ used_tokens: 200 });
+  });
+
+  it("withdraws the reading after `/compact` alone, and only when agy reported a call", async () => {
+    const r = setup();
+    await turn(r, "one", used(30_000));
+    expect(await turn(r, "/compact")).toMatchObject({ used_tokens: 30_000 });
+    expect(await turn(r, "/compact go on", used(31_000), used(15_000))).toMatchObject({ used_tokens: 15_000 });
+    expect(await turn(r, " /compact ", used(0), used(16_000))).toBeUndefined();
+    expect(await turn(r, "next", used(14_000))).toMatchObject({ used_tokens: 14_000 });
+  });
+
+  it.each([[-1, 10], [1, -10], [NaN, 10], [Infinity, 10], ["5", 10], [5, null], [undefined, 10],
+    [2 ** 53, 2 ** 53 - 1], [1, 2 ** 53]])("reads nothing from used %s and size %s", (value, size) => {
+    expect(contextUsage({ used: value, size })).toBeUndefined();
   });
 });

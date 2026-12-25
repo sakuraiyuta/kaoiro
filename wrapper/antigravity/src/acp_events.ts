@@ -1,5 +1,6 @@
 import type { SessionNotification } from "@agentclientprotocol/sdk";
 import type { AdapterEvent, LogEntry } from "@kaoiro/agent-common";
+import type { DirectoryContext } from "@kaoiro/protocol";
 
 /** The input classes of the design (section 4.0) for one `session/update`. */
 export type UpdateClass = "control" | "activity" | "other";
@@ -22,6 +23,18 @@ export function classifyUpdate(notification: SessionNotification, sessionId: str
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The context reading of a `usage_update`, or undefined when a value is not
+ *  one the server accepts. `used` is the last model call's whole count, not
+ *  the turn's sum; a new session first reports 0, which is no reading. */
+export function contextUsage(update: { used: unknown; size: unknown }): DirectoryContext | undefined {
+  const used_tokens = update.used as number;
+  const max_tokens = update.size as number;
+  const context = { used_tokens, max_tokens, used_percentage: (100 * used_tokens) / max_tokens };
+  const valid = Object.values(context).every((value) =>
+    Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER);
+  return valid ? context : undefined;
 }
 
 /** The vendor's tool name; `agy` sends it beside the ACP fields. */

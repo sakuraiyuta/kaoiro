@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-17
+last_updated: 2026-12-25
 related: [protocol, antigravity-adapter]
 ---
 
@@ -102,7 +102,7 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
 | Class | Updates | Handling |
 |---|---|---|
 | activity | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update` of the generation's session | In the window: projected (below) and counted as watchdog progress. Outside: an `out_of_turn_event` record with the kind and call ID only |
-| control | `available_commands_update`, `usage_update`, `config_option_update`, `current_mode_update`, `session_info_update` | Never projected; in the window, counted as watchdog progress |
+| control | `available_commands_update`, `usage_update`, `config_option_update`, `current_mode_update`, `session_info_update` | In the window, counted as watchdog progress. A `usage_update` there also sets the [context usage](#context-usage); the others are never projected |
 | other | any other variant, and any update whose `sessionId` is not the generation's session | An `out_of_turn_event` record `other:<variant>`; never projected |
 
 - Tool updates of the generation's own session also record each call for
@@ -495,12 +495,38 @@ This engine applies a switch by starting the next generation with it:
     log file of about 14 KB that `agy` does not rotate, and one request to the
     vendor ([measurements](../../evidence/antigravity/agy-1.5.27-usage-read-2026-12-09.md)).
 
-  A `usage_update` is a control update and is not projected. How `agy` reports
+  How `agy` reports
   a real rate limit over ACP is not measured, and no field names one, so nothing
   is classified as one: a JSON-RPC error, during the start or as the prompt's
   answer, and an error that the Stop hook reports reach the
   operator as `error_detail` and a peer as `api_error`, also when its message
   mentions 429.
+
+### Context usage
+
+`ext.context` and `whoami` carry `{ used_tokens, max_tokens, used_percentage }`
+from the last `usage_update` of the current prompt's session
+([measurements](../../evidence/antigravity/agy-1.6.4-context-usage-2026-12-25.md)).
+`used_tokens` is `used`, the whole count of the last model call: about what the
+next prompt starts from, not the turn's sum. `max_tokens` is `size`, the
+model's window.
+
+- It rides the next `state_change`; an update alone sends none. A turn without
+  one keeps the last reading.
+- Unknown means absent, never zero: before the first turn, after a restart
+  (`session/resume` reports nothing until a model call), after a value that is
+  not a positive number the server accepts, and when another model is committed.
+  A count above the window is published as it is.
+- **Compaction.** An automatic one ends the turn on the new, smaller count.
+  `/compact` alone ends on the count from before it, so the host withdraws the
+  reading until the next model call. When the reply after a summary fails or is
+  interrupted, automatic or `/compact <text>`, the summary call's count stays
+  until the next one.
+- With an API key and no server settings, `agy` 1.6.4 compacted at about 30% of
+  the window (between 310,000 and 320,000 tokens on `gemini-3.8-flash`), so the
+  percentage stays low. An account sign-in may differ; that is not measured.
+- Token totals are not published. The input `/usage` returns the conversation's
+  totals without a model call.
 
 ### Authentication and host requirements
 
@@ -529,7 +555,6 @@ This engine applies a switch by starting the next generation with it:
 ## Constraints
 
 - No attachments: `send()` rejects them.
-- No context usage is published.
 - No effort switch; the level is part of the model slug.
 - `approval: on-failure` is refused when the host is created.
 
