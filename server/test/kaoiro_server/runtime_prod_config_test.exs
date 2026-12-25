@@ -42,6 +42,36 @@ defmodule KaoiroServer.RuntimeProdConfigTest do
     assert endpoint[:url][:host] == "release-eval.invalid"
   end
 
+  describe "SECRET_KEY_BASE length (issue #2014)" do
+    setup do
+      System.put_env("PHX_HOST", "example.invalid")
+    end
+
+    test "an empty or short value is refused, and neither it nor its length is shown" do
+      for command <- ["start", "eval"], key <- ["", String.duplicate("k", 63)] do
+        System.put_env("RELEASE_COMMAND", command)
+        System.put_env("SECRET_KEY_BASE", key)
+
+        %{message: message} = assert_raise RuntimeError, &read_prod_config/0
+
+        # The whole text, so a value or a measured length cannot slip in.
+        assert message == """
+               environment variable SECRET_KEY_BASE is shorter than 64 bytes.
+               You can generate one by calling: mix phx.gen.secret
+               """
+      end
+    end
+
+    test "64 bytes are enough, counted as bytes" do
+      for key <- [String.duplicate("k", 64), String.duplicate("é", 32)] do
+        System.put_env("SECRET_KEY_BASE", key)
+
+        assert read_prod_config()[:kaoiro_server][KaoiroServerWeb.Endpoint][:secret_key_base] ==
+                 key
+      end
+    end
+  end
+
   describe "KAOIRO_STATUS_LINE_RETENTION" do
     setup do
       System.put_env("RELEASE_COMMAND", "eval")

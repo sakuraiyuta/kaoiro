@@ -213,6 +213,15 @@ if config_env() == :prod do
         You can generate one by calling: mix phx.gen.secret
         """
 
+      # Plug's cookie store refuses a shorter key on each request, but token
+      # signing does not check it. The message is fixed text: it must not show
+      # the value or its length.
+      value when byte_size(value) < 64 ->
+        raise """
+        environment variable SECRET_KEY_BASE is shorter than 64 bytes.
+        You can generate one by calling: mix phx.gen.secret
+        """
+
       value ->
         value
     end

@@ -2,7 +2,7 @@
 title: Server configuration
 description: The server's .env variables, DETS persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
-last_updated: 2026-12-21
+last_updated: 2026-12-26
 related: [deployment]
 ---
 
@@ -10,7 +10,7 @@ related: [deployment]
 
 | env | Required | Meaning |
 |---|---|---|
-| `SECRET_KEY_BASE` | Required | Generate with `mix phx.gen.secret` (64 characters); `openssl rand -hex 32` is too short |
+| `SECRET_KEY_BASE` | Required | At least 64 bytes. Unset, empty or shorter raises at startup (fail-fast, [issue #2014](https://github.com/sakuraiyuta/kaoiro/issues/2014)). Generate with `mix phx.gen.secret` (64 characters) |
 | `PHX_HOST` | Required | Public hostname. Unset raises at startup (fail-fast, issue #134) |
 | `PORT` | Optional | Defaults to 4000 |
 | `KAOIRO_BIND_IP` | Optional | Effective only in :prod; defaults to all interfaces, which is normally fine (issue #134) |

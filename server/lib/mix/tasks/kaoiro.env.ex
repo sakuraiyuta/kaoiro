@@ -62,8 +62,8 @@ defmodule Mix.Tasks.Kaoiro.Env do
 
   @doc """
   64-character base64 secret, generated exactly like `mix phx.gen.secret`
-  (64 random bytes, base64, truncated to 64 chars). A 32-byte hex token is
-  too short for `SECRET_KEY_BASE`.
+  (64 random bytes, base64, truncated to 64 chars), the shortest key a
+  production server starts with.
   """
   def generate_secret do
     64 |> :crypto.strong_rand_bytes() |> Base.encode64() |> binary_part(0, 64)

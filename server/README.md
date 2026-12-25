@@ -172,7 +172,8 @@ mix kaoiro.env        # SECRET_KEY_BASE 生成・token 3 種の組み立てま�
 cd server
 cp .env.example .env
 # .env を編集:
-#   SECRET_KEY_BASE       … `mix phx.gen.secret` で生成
+#   SECRET_KEY_BASE       … `mix phx.gen.secret` で生成(64 バイト未満や空だと
+#                           起動しない)
 #   KAOIRO_CLIENT_TOKENS  … 必須(未設定だとダッシュボードが接続拒否される)
 #   KAOIRO_WRAPPER_TOKENS … 手動起動のラッパーを使うなら必須(未設定だと
 #                           runner が発行する署名トークン以外を拒否)
