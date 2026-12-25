@@ -2,7 +2,7 @@
 title: Child task envelopes
 description: Child task lifecycle envelopes, operator-only delivery, and legacy checklist compatibility.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-26
 related: [protocol]
 ---
 
@@ -23,7 +23,7 @@ stream. See [Claude Code SDK events](../engines/claude-events.md).
 | Message | type/subtype | Main fields |
 |---|---|---|
 | Start | system / task_started | `task_id`, `description`, `subagent_type`, `task_type`, `workflow_name`, `tool_use_id`, `skip_transcript` |
-| Progress | system / task_progress | `subagent_type`, `usage{total_tokens,tool_uses,duration_ms}`, `last_tool_name`, `summary` |
+| Progress | system / task_progress | `description`, `subagent_type`, `usage{total_tokens,tool_uses,duration_ms}`, `last_tool_name`, `summary` |
 | End | system / task_notification | `status` (completed/failed/stopped), `summary`, `usage` |
 
 `sdkMessageToTask` in `wrapper/claude-code/src/adapter.ts` derives these into a
@@ -66,6 +66,39 @@ change (`MIN_TASK_UPDATE_INTERVAL_MS` /
 always emitted immediately regardless of both interval and threshold (the
 cold-start branch of `#shouldEmitTaskUpdate`), so the operator does not wait the
 first three seconds for progress immediately after launch.
+
+### Content of a Claude Code task envelope
+
+The Claude Code wrapper decides what may be sent about a task once, at
+`task_started`, and builds the later envelopes from that ([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805),
+[ADR-0047 addendum](../../adr/0047-task-envelope-schema.md)).
+
+| `kind` | Content besides the required fields |
+|---|---|
+| `started` | `description`, `subagent_type`, `workflow_name`, `skip_transcript` |
+| `updated` | the same, plus `usage` and `last_tool_name` |
+| `completed` | the same without `description`, plus `usage` |
+
+- `summary` is not sent, and the `description` and `summary` of progress and
+  terminal messages are not read for the envelope.
+- A command line is not sent. `local_agent` and `local_workflow` keep the
+  engine's `description`. Every other type gets the `description` that the
+  agent wrote on the `Bash` or `Monitor` call with the same `tool_use_id`, or
+  none. A command inside a workflow child has no visible call and gets none.
+- `skip_transcript` is `true` when the SDK marks the task `skip_transcript` or
+  `ambient`.
+- A description is the agent's own text; nothing masks secrets in it.
+
+Known limits:
+
+- A task whose terminal message never arrives stays until the wrapper
+  disconnects. None was lost while the CLI was alive in the
+  [measured runs](../../evidence/claude/task-content-2026-12-26.md), but the
+  SDK documentation allows it.
+- A session ID change inside one wrapper keeps the running tasks.
+- A directly killed server channel process leaves stale tasks after reconnect.
+- A force-killed CLI can leave a command running that is not listed, and a
+  process detached with `nohup … &` is never reported.
 
 ### Reserved legacy checklist pair
 
