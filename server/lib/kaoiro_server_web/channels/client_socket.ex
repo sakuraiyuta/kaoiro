@@ -34,6 +34,7 @@ defmodule KaoiroServerWeb.ClientSocket do
 
   alias KaoiroServer.Auth
   alias KaoiroServer.OAuthAllowlist
+  alias KaoiroServerWeb.SessionCredential
 
   # Matches the salt used by SessionController.ticket/2.
   @ws_ticket_salt "client_ws"
@@ -128,7 +129,7 @@ defmodule KaoiroServerWeb.ClientSocket do
   # The session cookie rides the handshake only for a same-origin connection
   # (prod); connect_info carries it when present, nil otherwise.
   defp session_credential(%{session: %{} = session}),
-    do: credential(session["oauth_identity"]) || credential(session["client_token"])
+    do: SessionCredential.resolve_session(session, System.system_time(:second))
 
   defp session_credential(_connect_info), do: nil
 

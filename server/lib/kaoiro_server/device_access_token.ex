@@ -11,8 +11,8 @@ defmodule KaoiroServer.DeviceAccessToken do
   `Phoenix.Token.decrypt/4`. The absolute lifetime runs from `iat`, the
   time of the first issue, which a refresh carries over unchanged, so a
   stolen token cannot be kept alive by refreshing it forever. The browser
-  cookie has no absolute lifetime (ADR-0013); these constants are kept
-  apart from the cookie's max_age on purpose.
+  login has the same absolute lifetime in `KaoiroServerWeb.SessionCredential`;
+  the constants are kept apart on purpose.
   """
 
   @salt "device_access"

@@ -3,6 +3,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
   use ExUnit.Case, async: false
 
   import KaoiroServer.OAuthAllowlistFixture
+  import KaoiroServerWeb.ConnCase, only: [signed_in: 1]
 
   alias KaoiroServerWeb.ClientSocket
 
@@ -18,7 +19,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
   test "session cookie の token で認証する (ADR-0013)" do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
-    info = %{session: %{"client_token" => "tok-op"}}
+    info = %{session: signed_in(%{"client_token" => "tok-op"})}
 
     assert {:ok, socket} = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
     assert socket.assigns.role == :operator
@@ -71,7 +72,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
   test "認証成功で token 由来の socket id を割り当て id/1 で公開する (#47)" do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
-    info = %{session: %{"client_token" => "tok-op"}}
+    info = %{session: signed_in(%{"client_token" => "tok-op"})}
 
     assert {:ok, socket} = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
     assert socket.assigns.socket_id == KaoiroServer.Auth.socket_id("tok-op")
@@ -82,7 +83,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
   describe "OAuth identity (ADR-0042)" do
     test "session cookie の identity を許可リストで role に解決する" do
       put_allowlist("nextcloud:ao:operator")
-      info = %{session: %{"oauth_identity" => identity()}}
+      info = %{session: signed_in(%{"oauth_identity" => identity()})}
 
       assert {:ok, socket} = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
       assert socket.assigns.role == :operator
@@ -91,7 +92,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
     test "role 省略のエントリは viewer になる" do
       put_allowlist("nextcloud:ao")
-      info = %{session: %{"oauth_identity" => identity()}}
+      info = %{session: signed_in(%{"oauth_identity" => identity()})}
 
       assert {:ok, socket} = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
       assert socket.assigns.role == :viewer
@@ -108,13 +109,13 @@ defmodule KaoiroServerWeb.ClientSocketTest do
 
     test "許可リストに無い identity は拒否する (毎回再照合)" do
       put_allowlist("nextcloud:kuroe:operator")
-      info = %{session: %{"oauth_identity" => identity()}}
+      info = %{session: signed_in(%{"oauth_identity" => identity()})}
 
       assert :error = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
     end
 
     test "許可リスト未設定なら identity でも拒否する (fail-closed)" do
-      info = %{session: %{"oauth_identity" => identity()}}
+      info = %{session: signed_in(%{"oauth_identity" => identity()})}
 
       assert :error = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
     end
@@ -122,7 +123,7 @@ defmodule KaoiroServerWeb.ClientSocketTest do
     test "identity は token 認証の設定に依存しない" do
       # :client_tokens 未設定 (token 認証は fail-closed) でも OAuth は通る。
       put_allowlist("nextcloud:ao:operator")
-      info = %{session: %{"oauth_identity" => identity()}}
+      info = %{session: signed_in(%{"oauth_identity" => identity()})}
 
       assert {:ok, socket} = ClientSocket.connect(%{}, %Phoenix.Socket{}, info)
       assert socket.assigns.role == :operator

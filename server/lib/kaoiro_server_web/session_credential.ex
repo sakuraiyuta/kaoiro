@@ -13,6 +13,12 @@ defmodule KaoiroServerWeb.SessionCredential do
   that needs a role can hand the result straight to `ClientSocket.role_for/1`
   instead of re-deriving one.
 
+  A cookie login also ends thirty days after it was made (issue #941):
+  `put_login/2` writes its time into the session, a refresh leaves that
+  time alone, and `resolve/1` refuses a session whose time is too old,
+  missing or unusable. A device access token has its own bound in
+  `KaoiroServer.DeviceAccessToken`.
+
   `resolve/1` reads the cookie only. `resolve_request/1` adds the device
   access token (`Authorization: Bearer`, issue 801) for the endpoints that
   accept it, and reports which source answered so a bearer failure never
@@ -25,19 +31,58 @@ defmodule KaoiroServerWeb.SessionCredential do
   alias KaoiroServer.DeviceAccessToken
   alias KaoiroServer.OAuthAllowlist
 
+  @login_lifetime 2_592_000
+  @login_skew 60
+
   @doc """
   Resolves `conn`'s session to a credential, or `nil` when it holds
   nothing usable — no credential at all, a token no configured entry
-  matches (revoked/unknown), or an OAuth identity no longer on the
-  allow-list. The OAuth identity is checked first: `SessionController`'s
-  write paths always clear the other key, so at most one is ever set,
+  matches (revoked/unknown), an OAuth identity no longer on the
+  allow-list, or a login that is too old. The OAuth identity is checked
+  first: `put_login/2` always clears the other key, so at most one is ever set,
   but checking both means a corrupt session with both keys still
   resolves deterministically.
   """
   @spec resolve(Plug.Conn.t()) :: {:token, String.t()} | {:oauth, map()} | nil
-  def resolve(conn) do
-    identity = get_session(conn, "oauth_identity")
-    token = get_session(conn, "client_token")
+  def resolve(conn), do: resolve_session(get_session(conn), System.system_time(:second))
+
+  @doc "`resolve/1` for a decoded session map at `now` (Unix seconds)."
+  @spec resolve_session(map(), integer()) :: {:token, String.t()} | {:oauth, map()} | nil
+  def resolve_session(session, now) do
+    if login_current?(session["login_at"], now), do: authorized(session)
+  end
+
+  @doc """
+  Whether only the login time ends this session, while its credential is
+  still authorized. That is no revocation: other sessions of the same
+  identity stay valid, so their sockets must not be dropped for it.
+  """
+  @spec login_expired?(Plug.Conn.t()) :: boolean()
+  def login_expired?(conn), do: resolve(conn) == nil and authorized(get_session(conn)) != nil
+
+  @doc """
+  Writes a completed login: one credential, replacing any other, and the
+  current time. Call it only where the user has just proved the credential
+  (OAuth callback, shared token, launch ticket). A cookie alone must never
+  get here, or a copied cookie could renew itself.
+  """
+  @spec put_login(Plug.Conn.t(), {:token, String.t()} | {:oauth, map()}) :: Plug.Conn.t()
+  def put_login(conn, credential) do
+    {key, other, value} =
+      case credential do
+        {:oauth, identity} -> {"oauth_identity", "client_token", identity}
+        {:token, token} -> {"client_token", "oauth_identity", token}
+      end
+
+    conn
+    |> delete_session(other)
+    |> put_session(key, value)
+    |> put_session("login_at", System.system_time(:second))
+  end
+
+  defp authorized(session) do
+    identity = session["oauth_identity"]
+    token = session["client_token"]
 
     cond do
       valid_identity?(identity) -> {:oauth, identity}
@@ -45,6 +90,13 @@ defmodule KaoiroServerWeb.SessionCredential do
       true -> nil
     end
   end
+
+  # The bounds of `DeviceAccessToken`: exactly thirty days is too old, and
+  # the clock may have stepped back a little since the login.
+  defp login_current?(at, now) when is_integer(at),
+    do: at <= now + @login_skew and now - at < @login_lifetime
+
+  defp login_current?(_at, _now), do: false
 
   @doc """
   Resolves the credential a request presents (issue 801). An

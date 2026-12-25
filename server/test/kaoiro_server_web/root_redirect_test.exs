@@ -37,7 +37,7 @@ defmodule KaoiroServerWeb.RootRedirectTest do
 
     conn =
       conn
-      |> init_test_session(%{"oauth_identity" => identity})
+      |> init_test_session(signed_in(%{"oauth_identity" => identity}))
       |> get("/?token=tok-op")
 
     assert redirected_to(conn, 302) == "/index.html"

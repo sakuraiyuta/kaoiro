@@ -31,6 +31,10 @@ defmodule KaoiroServerWeb.ConnCase do
     end
   end
 
+  @doc "`session` as a login `age` seconds ago wrote it (issue #941)."
+  def signed_in(session, age \\ 0),
+    do: Map.put(session, "login_at", System.system_time(:second) - age)
+
   setup _tags do
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end

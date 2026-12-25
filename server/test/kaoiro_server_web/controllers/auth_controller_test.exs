@@ -138,11 +138,12 @@ defmodule KaoiroServerWeb.AuthControllerTest do
 
       conn =
         conn
-        |> init_test_session(%{"client_token" => "tok-op"})
+        |> init_test_session(signed_in(%{"client_token" => "tok-op"}, 2_592_000))
         |> callback()
 
       assert get_session(conn, "client_token") == nil
       assert get_session(conn, "oauth_identity") == %{provider: "nextcloud", uid: "ao"}
+      assert conn |> recycle() |> get("/session/ticket") |> json_response(200)
     end
 
     test "許可リスト外は not_allowed で拒否する (fail-closed)", %{conn: conn} do
