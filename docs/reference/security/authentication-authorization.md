@@ -257,8 +257,7 @@ neither shared-token validation nor the role of an existing session.
   session as `login_at` (Unix seconds); nothing else changes it.
   `SessionCredential.resolve_session/2` refuses a session when `login_at` is
   2,592,000 seconds old or older, more than 60 seconds ahead, missing, or not an
-  integer, for persona HTTP, the ticket, the refresh, device approval and a
-  session on the WS handshake. A session from before this rule has no `login_at`,
+  integer, for persona HTTP, the ticket, the refresh and device approval. A session from before this rule has no `login_at`,
   so each browser logs in once after the update.
 - The three days are the cookie's `max_age`. Only the browser applies them; the
   server checks the credential and `login_at`.
@@ -267,13 +266,27 @@ neither shared-token validation nor the role of an existing session.
   can have a newer login elsewhere. A revoked credential disconnects them at any
   age.
 - An open dashboard returns to the login form, with one line that says the login
-  has ended, when it handles a 401: at its next periodic refresh (every twelve
-  hours), at a reconnect, or when it reloads the persona list. An unsent
-  instruction in the text box is lost.
-- What the thirty days do not end: a connected WebSocket
-  ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)), and a device
-  access token that the login approved, which has its own thirty days from its
-  issue. The limit follows the server's clock, so a clock set back extends it.
+  has ended, when it handles a 401: when the server ends its connection at the
+  thirty days, at its next periodic refresh (every twelve hours), at a reconnect,
+  or when it reloads the persona list. An unsent instruction in the text box is
+  lost, and so is the notice that the result of a sent one is unknown
+  ([issue #1927](https://github.com/sakuraiyuta/kaoiro/issues/1927)). A
+  permission request that the server still holds is shown again after the login;
+  its absence does not prove that an answer arrived. Files of an unfinished
+  upload have to be selected again.
+- **The thirty days also end the login's WebSockets**
+  ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)). The ticket
+  carries the end of the login, and a refresh does not move it. `ClientSocket`
+  refuses a ticket from that time on, and an open connection stops itself. It
+  stops alone: a connection of a newer login of the same person stays. The
+  connection compares the end with the server's clock at least every ten minutes
+  of running time, so after a suspend or a clock step it can be that much late.
+- What the thirty days do not end: a device access token that the login approved,
+  which has its own thirty days from its issue, and a connection made with a raw
+  shared token (`token` param), which has no login. The limit follows the server's
+  clock, so a clock set back extends it.
+- The WS handshake does not read the session cookie; a connection needs a ticket
+  or a raw shared token.
 - WS reconnect obtains a 30-second Phoenix.Token via GET `/session/ticket` and
   connects with it in the WS query (Vite dev proxy cannot forward cookies to a WS
   upgrade).
@@ -381,7 +394,8 @@ contract is [device authorization grant](../protocol/device-authorization.md).
   no more than 60 seconds ahead), a sliding three-day lifetime from the
   token's signing time and an absolute thirty-day lifetime from `iat`. A
   refresh keeps `iat`, so refreshing cannot extend a stolen token past thirty
-  days. The thirty days do not end an already connected WebSocket.
+  days. A WebSocket opened with the token ends at the same thirty days, not at
+  the three: a client that stays connected does not refresh its token.
 - **Where it is accepted.** Persona HTTP, `GET /session/ticket` and
   `GET /session/refresh`, in the `Authorization` header only (RFC 6750 §2.1).
   `DELETE /session` and the approval API never read it; the approval API
