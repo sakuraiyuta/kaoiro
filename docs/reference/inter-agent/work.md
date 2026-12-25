@@ -1,7 +1,7 @@
 ---
 title: Work authority and operations
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-25
 description: Basic work authority, durable receipts, and conversation links.
 ---
 
@@ -29,6 +29,14 @@ U1 and U2 are released together, using the coordinated
 | `decline` | Assignee | `nominated` | `declined` |
 | `complete` | Director or operator | `active` | `completed`, revision advances |
 | `cancel` | Director or operator | Non-terminal | `cancelled`, revision advances |
+
+To find work you direct, call `work_status()` without a `work_id` and select
+records whose `director` is you; the list also includes work assigned to you.
+Call `send_to_agent` with `work_control.op` set to `complete` for active work
+or `cancel` for non-terminal work, its `work_id`, and the assignee as recipient.
+If necessary, start a new conversation with that assignee; the operation links
+it to the work. Check the returned outcome, then list again to confirm it is no
+longer non-terminal. Close the conversation with mutual `done` as described below.
 
 `revision` is a server-maintained state version. The server ignores supplied
 `expected_revision`, `basis_revision`, and `subject_hash`; completion does not
