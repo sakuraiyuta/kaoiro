@@ -2,7 +2,7 @@
 title: Issue 407 reconnect generation and permanent adapter controls
 date: 2026-09-26
 status: pending-review
-last_updated: 2026-09-26
+last_updated: 2026-12-25
 ---
 
 # Reconnect generation and adapter controls
@@ -64,9 +64,8 @@ callbacks cannot resurrect it. No automatic send retry is introduced.
 | Initial join success, v1 or legacy | Ready; generation advances | Waiters receive negotiated mode; queued sends use current generation/input snapshot | Initial join only |
 | `phx_error` | Recoverable pending; generation advances | Wait until successful rejoin, failure, abort, or fixed deadline; then send or definite local no-send | Schedules channel rejoin when socket connected; socket-open also rejoins errored channels |
 | `phx_close` | Terminal closed, published pending; generation advances | Existing and future waits return closed; CID queue drains to `reply_basis_closed`, `send_not_attempted: true` | No: removes channel and resets its rejoin timer |
-| Abnormal socket close, e.g. 1006 | Recoverable pending; generation advances (including associated channel error) | Same bounded recovery wait as `phx_error` | Socket reconnect scheduled unless clean; errored channel rejoins on open |
-| Normal socket close, code 1000 | Terminal closed, published pending; generation advances | Existing/future waits return closed; local no-send | No socket reconnect under Phoenix's normal-close rule |
-| Socket error | Recoverable pending; generation advances | Bounded wait; success sends, otherwise local no-send | Error callback itself does not reconnect socket; channel error schedules rejoin only when connected; a later abnormal close may reconnect |
+| Socket close with any code, e.g. 1006 or 1000 | Recoverable pending; generation advances (including associated channel error) | Same bounded recovery wait as `phx_error` | Socket reconnect scheduled for every close code, 1000 included ([issue #1877](https://github.com/sakuraiyuta/kaoiro/issues/1877)); errored channel rejoins on open |
+| Socket error | Recoverable pending; generation advances | Bounded wait; success sends, otherwise local no-send | Error callback itself does not reconnect socket; channel error schedules rejoin only when connected; a later socket close reconnects |
 | Join reply error | Recoverable pending; generation advances | Current negotiation waiters receive pending immediately; queued/future calls may wait for a later attempt, bounded; no send on failed wait | Schedules channel rejoin if connected |
 | Join timeout | Recoverable pending; generation advances | Same failed-wait rule as join error | Sends `phx_leave`, resets join push, schedules rejoin if connected |
 | Phoenix `Channel.leave()` | Terminal through `phx_close`; generation advances | Closed/local no-send, including CID queue | No; resets timer, then leave ack/timeout triggers close |
