@@ -26,7 +26,9 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
       },
     };
     const child = task("child", "local_agent");
-    loop.state.tasks = { "host.p": { tasklist: legacy, child } };
+    // A background command never adds a dot.
+    const shell = task("shell", "local_bash");
+    loop.state.tasks = { "host.p": { tasklist: legacy, child, shell } };
     await page.setViewportSize({ width, height });
     await page.goto(loop.url);
     await expect(page.locator(".card .task-ring")).toHaveCount(1);

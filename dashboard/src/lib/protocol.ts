@@ -1749,6 +1749,12 @@ export function purgeTasksForAgent(tasks: TaskTable, agentId: string): TaskTable
   return next;
 }
 
+/** Task types that are not a subagent or workflow. Every other value, unknown
+ *  ones included, is counted (ADR-0047 F4). */
+const NON_AGENT_TASK_TYPES: ReadonlySet<string> = new Set([
+  "local_bash", "monitor_ws", "monitor_mcp", "mcp_task", "dream",
+]);
+
 /** Per-agent active-task tally (ADR-0019 F4 concurrency), driving
  *  AgentCard's 頭上リング (issue #170; issue #233: the active dot COUNT,
  *  not an on/off flag — no separate numeric text display, こはく scoping).
@@ -1770,7 +1776,10 @@ export function computeActiveTaskCountByAgent(
 ): Record<string, number> {
   const counts: Record<string, number> = Object.create(null);
   for (const [agentId, agentTasks] of Object.entries(tasks)) {
-    counts[agentId] = Object.keys(agentTasks).length;
+    counts[agentId] = Object.values(agentTasks).filter((envelope) => {
+      const task = taskOf(envelope);
+      return task !== null && !NON_AGENT_TASK_TYPES.has(task.task_type);
+    }).length;
   }
   return counts;
 }

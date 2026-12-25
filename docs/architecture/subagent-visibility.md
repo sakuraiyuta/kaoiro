@@ -15,6 +15,9 @@ Grok, and OpenCode wrappers. See
 [child task envelopes](../reference/protocol/tasks.md) for the observation
 limits of each engine.
 
+For Claude, the ring counts subagents and workflows, not background commands,
+watchers, backgrounded MCP calls or memory consolidation (same page).
+
 The wrapper detects SDK messages about activities of subagents and local
 workflows launched by the wrapped Claude Code through its Task tool—whether they
 launched, their concurrency, running type/name, and state—and notifies clients.
@@ -48,7 +51,7 @@ Measurement: [Subagent workflow detection evidence](../evidence/claude/subagent-
 **Claude policy (the root=1 compromise)**: children inside workflows are not
 “unobservable”; they are observable in an undocumented progress field but are
 intentionally excluded from kaoiro's stable task-event source of truth. The
-overhead ring (TaskRing) has one dot per root task and does not distinguish the
+overhead ring (TaskRing) has one dot per counted root task and does not distinguish the
 number of internal child agents (whether a 16-way fan-out or one subagent). This
 is a known semantic compromise, not a claim that children are completely
 unobservable. Rerun this probe when the SDK is upgraded. Once stable child

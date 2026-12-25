@@ -77,6 +77,21 @@ describe("AgentCard 頭上リング (issue #170)", () => {
     expect(target.querySelector(".task-ring")).toBeNull();
   });
 
+  it("draws no ring for a command, and one dot when a subagent joins it", async () => {
+    const parent = envelope();
+    const task = (task_id: string, task_type: string) => ({
+      ...parent, type: "task",
+      payload: { agent_id: parent.agent_id, task_id, task_type,
+        kind: "started", status: "running" },
+    } as Envelope);
+    const dots = async (table: Parameters<typeof applyTaskEnvelope>[0]) =>
+      (await render(computeActiveTaskCountByAgent(table)[parent.agent_id] ?? 0))
+        .querySelectorAll(".task-ring").length;
+    const command = applyTaskEnvelope({}, task("c1", "local_bash"));
+    expect(await dots(command)).toBe(0);
+    expect(await dots(applyTaskEnvelope(command, task("a1", "local_agent")))).toBe(1);
+  });
+
   it("production task 集計では親自身の tasklist だけで AgentCard のリングを出さない (issue #178)", async () => {
     const parent = envelope();
     const tasklist = {

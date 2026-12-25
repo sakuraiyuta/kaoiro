@@ -1058,6 +1058,21 @@ describe("taskOf / parseTasks (ADR-0019/0047/0048, issue #170)", () => {
       expect(computeActiveTaskCountByAgent({})).toEqual({});
     });
 
+    // Literal counts: deriving them from the excluded set would keep passing
+    // after a type fell out of it.
+    it.each([
+      ["local_agent", 1], ["local_workflow", 1], ["remote_agent", 1],
+      ["in_process_teammate", 1], ["local_bash", 0], ["monitor_ws", 0],
+      ["monitor_mcp", 0], ["mcp_task", 0], ["dream", 0],
+      ["a_type_from_a_later_cli", 1],
+    ])("counts a %s task as %i", (taskType, expected) => {
+      const payload = { ...validPayload, task_type: taskType };
+      const tasks = applyTaskEnvelope({}, { ...base, payload });
+      expect(computeActiveTaskCountByAgent(tasks)).toEqual({
+        [base.agent_id]: expected,
+      });
+    });
+
     // M2 の本体: agent_id="__proto__" は plain {} 上の bracket 代入
     // (counts[agentId] = n) では own property にならず、count が消える
     // (リングが点かない) — Object.create(null) でないと再発する。
