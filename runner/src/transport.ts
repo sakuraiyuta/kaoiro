@@ -400,6 +400,7 @@ export class RunnerLink {
     channel
       .join()
       .receive("ok", () => {
+        // On every join, not on socket open: a channel can rejoin alone.
         channel
           .push("register", this.#register)
           .receive("ok", () => {

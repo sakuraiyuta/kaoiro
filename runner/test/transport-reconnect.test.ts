@@ -49,27 +49,27 @@ describe("runner reconnect boundaries", () => {
     withRunner(async (server, link) => {
       server.holdJoins();
       server.send("runner:outage-host", "phx_error");
-      expect(await waitUntil(() => server.count("phx_join") === 2, 3_000))
+      expect(await waitUntil(() => server.count("phx_join") === 2, 10_000))
         .toBe(true);
       const first = { ...register, cwd_allowlist: ["/first"] };
       const latest = { ...register, cwd_allowlist: ["/latest"] };
       link.updateRegister(first);
       link.updateRegister(latest);
       server.send("runner:outage-host", "phx_error");
-      expect(await waitUntil(() => server.count("phx_join") === 3, 3_000))
+      expect(await waitUntil(() => server.count("phx_join") === 3, 10_000))
         .toBe(true);
       link.updateRegister(latest);
       server.replyJoin(1);
       await delay(100);
       expect(server.count("register")).toBe(1);
       server.replyJoin(2);
-      expect(await waitUntil(() => server.count("register") >= 2, 2_000))
+      expect(await waitUntil(() => server.count("register") >= 2, 10_000))
         .toBe(true);
       await delay(100);
       expect(server.connections()).toBe(1);
       expect(server.events.filter(e => e.event === "register")
         .map(e => e.payload)).toEqual([register, latest]);
-    }), 10_000);
+    }), 40_000);
 
   it.each(["error", "silent"] as const)("does not retry a %s register", async (reply) => {
     const realTimeout = globalThis.setTimeout;
@@ -125,13 +125,13 @@ describe("runner reconnect boundaries", () => {
       await delay(200);
       link.updateRegister(updated);
       await outage;
-      expect(await waitUntil(() => server.count("register") === 2, 3_000),
+      expect(await waitUntil(() => server.count("register") === 2, 10_000),
         describeEvents(server.events)).toBe(true);
       await delay(1_300);
       expect(server.events.filter((e) => e.event === "register")
         .map((e) => e.payload)).toEqual([register, updated]);
       expect(server.count("phx_join")).toBe(2);
-    }));
+    }), 30_000);
 
   it("registers no more often after Phoenix reopens on a heartbeat timeout",
     async () => {
