@@ -419,6 +419,7 @@ export class CodexHost implements EngineAdapter {
     | null = null;
 
   #setCompacting(active: boolean): void {
+    // Do not refresh duplicate notices after the state dedup's 30s window.
     if (this.#compacting === active) return;
     this.#compacting = active;
     this.#emitState(this.#machine.state);
@@ -1377,7 +1378,7 @@ export class CodexHost implements EngineAdapter {
       onContext: event => {
         if (this.#closed) return;
         if (event.kind === "bound") this.#clearCompacting();
-        if (event.kind === "compaction" && this.#appTurnToken !== null) {
+        if (event.kind === "compaction") {
           const active = event.phase === "started";
           if (this.#compactOwner === null) {
             this.#pendingCompact = { ...event, active };

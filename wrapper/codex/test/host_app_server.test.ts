@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SessionResetCoordinator, type WrapperConfig } from "@kaoiro/agent-common";
 import { appServerHostFixture } from "./fixtures/host_app_server.js";
 import * as turnDiagnostics from "../src/turn_diagnostics.js";
+import * as appRuntime from "../src/app_server_host_runtime.js";
 
 const config: WrapperConfig = { agent_id: "host-app", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P",
   server_url: "ws://unused", model: "gpt-5.6-sol", effort: "high", codex_auth_mode: "chatgpt", codex_chatgpt_plan: "plus" };
@@ -609,6 +610,23 @@ it.each([false, true])("adopts only the latest owned pre-reply compaction (compl
   expect(f.host.statusExtSnapshot().compacting).toBe(completed ? undefined : true);
   f.terminal();await vi.waitFor(() => expect(f.finals).toHaveBeenCalledTimes(2));
   expect(f.states.at(-1)?.ext).not.toHaveProperty("compacting");
+});
+
+it("ignores a late compaction start after close and handoff", async () => {
+  const Runtime = appRuntime.AppServerHostRuntime;
+  const create = vi.spyOn(appRuntime, "AppServerHostRuntime")
+    .mockImplementation(options => new Runtime(options));
+  const run = vi.spyOn(Runtime.prototype, "run");
+  const f = fixture();await f.host.send("compact");await f.until(1);
+  const observe = create.mock.calls[0]![0].onContext!;
+  const identity = { threadId: "thread", turnId: "turn-1",
+    hostTurnToken: "A", requestId: 1 };
+  f.host.close();run.mock.calls[0]![1].onHandoff!(identity);
+  const n = f.states.length;
+  observe({ ...identity, kind: "compaction", itemId: "late",
+    phase: "started", sequence: 1 });
+  expect(f.states).toHaveLength(n);
+  expect(f.host.statusExtSnapshot()).not.toHaveProperty("compacting");
 });
 
 it("clears compaction on a rebound thread, without a context reading", async () => {
