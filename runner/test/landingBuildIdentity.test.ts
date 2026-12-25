@@ -82,8 +82,8 @@ describe("exact landing identity", () => {
     // changed); the regular transport reads complete objects only.
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
     git(["remote", "add", "origin", remote]);
-    // Waits out its whole budget before throwing: pass a short value explicitly.
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 3000 })).toThrow(/completed exact landing/);
+    // Waits out its whole budget before throwing, so the wait stays explicit.
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 10_000 })).toThrow(/completed exact landing/);
     publish(); git(["push", "-q", "origin", "--tags"]);
     expect(requireTaggedIdentity(repo, { target: revision }).version).toBe("2026.10.09.1");
     const shallow = join(dir, "shallow");
