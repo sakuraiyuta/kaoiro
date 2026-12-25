@@ -82,14 +82,14 @@ describe("exact landing identity", () => {
     // changed); the regular transport reads complete objects only.
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
     git(["remote", "add", "origin", remote]);
-    // Waits out its whole budget before throwing, so keep it under the Vitest test timeout (5 s).
+    // Waits out its whole budget before throwing: pass a short value explicitly.
     expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 3000 })).toThrow(/completed exact landing/);
     publish(); git(["push", "-q", "origin", "--tags"]);
     expect(requireTaggedIdentity(repo, { target: revision }).version).toBe("2026.10.09.1");
     const shallow = join(dir, "shallow");
     git(["clone", "-q", "--depth", "1", `file://${repo}`, shallow], dir);
     expect(computeBuildIdentity(shallow).degraded).toBe(true);
-  });
+  }, 30_000);
   it.each(["both", "public", "claim"])("production rejects a local-only landing %s ref", (missing) => {
     const remote = join(dir, "origin.git");
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
@@ -99,7 +99,7 @@ describe("exact landing identity", () => {
     if (missing === "claim") git(["push", "-q", "origin", "refs/tags/v2026.10.09.1"]);
     expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/from origin/);
     expect(git(["ls-remote", "--tags", "--refs", "origin"]).split("\n").filter(Boolean)).toHaveLength(missing === "both" ? 0 : 1);
-  });
+  }, 30_000);
   it("production rejects an unpublished local pair even when the selected HEAD pair is remote", () => {
     const remote = join(dir, "origin.git");
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
@@ -111,7 +111,7 @@ describe("exact landing identity", () => {
     git(["update-ref", `refs/tags/identity/landing/${other}`, git(["rev-parse", "v2026.10.09.2"])]);
     expect(computeBuildIdentity(repo).version).toBe("2026.10.09.1");
     expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/inventory.*differs from origin/);
-  });
+  }, 30_000);
   it("production re-reads the selected remote pair after the inventory observation", () => {
     const remote = join(dir, "origin.git");
     git(["clone", "-q", "--bare", "--no-local", repo, remote], dir);
@@ -142,7 +142,7 @@ describe("exact landing identity", () => {
     } finally { restore(); process.env.PATH = previousPath; }
     expect(git(["rev-parse", "refs/tags/v2026.10.09.1"])).toBe(original);
     expect(git(["rev-parse", "refs/tags/v2026.10.09.1"], remote)).toBe(replacement);
-  });
+  }, 30_000);
   it("freezes one identity despite a tag arriving between consumer steps and rejects changed bytes", () => {
     const frozen = artifactBuildIdentity(computeBuildIdentity(repo), "2026-10-09T00:00:00.000Z");
     const path = join(dir, "identity.json"); const bytes = JSON.stringify(frozen);

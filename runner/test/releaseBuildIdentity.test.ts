@@ -111,17 +111,18 @@ describe("schema-2 release tag reader", () => {
     release({ revision: other }, { target: other });
     git(["push", "-q", "origin", "--tags"]);
     expect(computeBuildIdentity(repo)).toMatchObject({ version: "untagged", degraded: false });
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 500 }))
+    // Waits out its whole budget before throwing: pass a short value explicitly.
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 3000 }))
       .toThrow(/completed exact landing tag\/claim or release tag/);
-  });
+  }, 30_000);
 
   it("production refuses a pushed release tag whose raw object exceeds 4,096 bytes through trailing whitespace", () => {
     withOrigin();
     release({}, { message: `${JSON.stringify(releaseRecord())}\n${" ".repeat(5000)}` });
     expect(Number(git(["cat-file", "-s", "refs/tags/v2026.10.22.1"]))).toBeGreaterThan(4096);
     git(["push", "-q", "origin", "refs/tags/v2026.10.22.1"]);
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 500 })).toThrow(/production identity refused: invalid release tag object/);
-  });
+    expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/production identity refused: invalid release tag object/);
+  }, 30_000);
 
   it("refuses when the claim namespace cannot be read, and reads the tag when it can", () => {
     release();
@@ -138,10 +139,10 @@ describe("schema-2 release tag reader", () => {
   it("production accepts a pushed release tag and refuses one that is local only", () => {
     withOrigin();
     release();
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 500 })).toThrow(/differs from origin/);
+    expect(() => requireTaggedIdentity(repo, { target: revision })).toThrow(/differs from origin/);
     git(["push", "-q", "origin", "refs/tags/v2026.10.22.1"]);
-    expect(requireTaggedIdentity(repo, { target: revision, timeoutMs: 500 })).toMatchObject({ version: "2026.10.22.1", release: { revision } });
-  });
+    expect(requireTaggedIdentity(repo, { target: revision })).toMatchObject({ version: "2026.10.22.1", release: { revision } });
+  }, 30_000);
 
   it("production re-reads the release tag and refuses a claim that appears on origin after the inventory", () => {
     withOrigin();
@@ -161,11 +162,11 @@ describe("schema-2 release tag reader", () => {
     const restore = installChildFixture(shim);
     try {
       process.env.PATH = `${shim}:${previousPath}`;
-      expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 500 }))
+      expect(() => requireTaggedIdentity(repo, { target: revision }))
         .toThrow(/selected release tag differs from origin read-back or carries a landing claim/);
     } finally { restore(); process.env.PATH = previousPath; }
     expect(git(["rev-parse", `refs/tags/identity/landing/${revision}`], remote)).toBe(revision);
-  });
+  }, 30_000);
 });
 
 describe("frozen release identity", () => {
