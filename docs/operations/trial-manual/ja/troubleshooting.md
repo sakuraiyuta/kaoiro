@@ -1,6 +1,6 @@
 ---
 status: implemented
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # 困ったとき
@@ -32,6 +32,7 @@ last_updated: 2026-12-23
 | Windows で `The trial could not start in WSL.` (WSL でお試し版を始められませんでした) と出る | 上に出ている文を読み、[WSL と Docker の用意](02-docker.md#windows-の場合) を確かめる |
 | Windows で `Extract the whole downloaded archive first.` (先に、ダウンロードしたファイルをすべて展開してください) と出る | すべて展開してから、展開したフォルダの中の `kaoiro-trial-windows` を開く |
 | Windows で、しばらくするとダッシュボードがつながらなくなる | [始めた窓を開いたままにして](09-stop-and-start.md#windows-の場合)、もう一度始める |
+| Windows で `お試し版は起動しましたが、Windows からダッシュボードに届きません。` と出る | 先に [止める](09-stop-and-start.md#止める) (Windows では [`.\kaoiro-trial-windows.cmd stop`](09-stop-and-start.md#windows-の場合))。その後、[WSL のネットワークの設定](02-docker.md#windows-の場合) をはじめに戻すか、Ubuntu の中の Docker Engine を使う |
 | Windows で、ダッシュボードが開かない | Windows の設定で既定のブラウザーを選び、もう一度始める。ブラウザーが開いてもつながらず、Docker Desktop を使っているなら、[WSL のネットワークの設定](02-docker.md#windows-の場合) を確かめる |
 | 日本語が読めない文字になる | `KAOIRO_LANG=en sh ./kaoiro-trial` で、英語の表示にする |
 
