@@ -80,7 +80,7 @@ it("lists every kind with its own facts, oldest first, above the tabs", async ()
   await send("w", "local_workflow", 60, { description: "two agents", workflow_name: "demo", last_tool_name: "child" });
   await send("b", "local_bash", 720, { description: "wait for CI", last_tool_name: "Bash" });
   await send("a", "local_agent", 180, { description: "review", subagent_type: "general-purpose", last_tool_name: "Bash" });
-  await send("c", "local_agent", 30);
+  await send("c", "local_agent", 30, { description: 5, subagent_type: null });
   await send("o", "constructor", 120, { subagent_type: "x" });
 
   expect(rows()).toEqual([
@@ -156,6 +156,7 @@ it("shows a description as it is written", async () => {
   await send("a", "local_agent", 0, { description });
   expect(rows()).toEqual([`subagent | ${description} | たった今`]);
   expect(list()!.querySelector("li :is(img, strong, code)")).toBeNull();
+  expect(list()!.querySelector(".description")!.getAttribute("title")).toBe(description);
 });
 
 it("stays while the dashboard is cut off, and goes with the agent", async () => {
