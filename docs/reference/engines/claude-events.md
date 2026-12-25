@@ -2,12 +2,17 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
 
 # Claude events
+
+The live compaction notice sets the advisory
+[compaction marker](../protocol/envelope.md#advisory-compaction-marker).
+Boundary or failed compaction clears it; success status alone waits for
+its boundary. Transcript replay never sets it.
 
 ## Purpose
 

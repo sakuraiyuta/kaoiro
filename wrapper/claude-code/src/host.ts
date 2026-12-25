@@ -1946,6 +1946,7 @@ export class AgentHost implements EngineAdapter {
    *  Clears the TTL GC interval so the host does not keep the Node event
    *  loop alive after the session has settled. */
   close(): Promise<void> {
+    this.#setCompacting(false);
     this.#cancelResumeReceipt("close");
     this.#terminalReduction?.finish();
     this.#invalidateNative();
@@ -2217,6 +2218,7 @@ export class AgentHost implements EngineAdapter {
     this.#cancelResumeReceipt("admission_fail_stop");
     this.#terminalReduction?.finish();
     this.#invalidateNative();
+    this.#setCompacting(false);
     this.#admissionFailStopped = true;
     this.#closed = true;
     this.#wakeReceiptWaiters();
@@ -3490,6 +3492,7 @@ export class AgentHost implements EngineAdapter {
           const hadPriorSession = this.#sessionId !== null;
           if (this.#nativeRegistry && this.#nativeRegistry.sessionId !== id) this.#invalidateNative();
           if (hadPriorSession) {
+            this.#setCompacting(false);
             if (this.#pendingPushedReceipt !== null) {
               this.#resolvePushedReceipt(this.#pendingPushedReceipt, "unknown", "session_changed");
               if (this.#admissionFailStopped) continue;
@@ -3609,6 +3612,7 @@ export class AgentHost implements EngineAdapter {
         // these are live-session observations, not transcript content.
         const compact = sdkMessageToCompactNotice(message);
         if (compact) {
+          this.#setCompacting(compact.kind === "compacting");
           this.#emitLog({ kind: "system", text: compact.text });
           // A boundary or a reset ENDS the context epoch the current reading
           // belongs to; `compacting` / a failed `compact_result` do not (nothing
@@ -4088,10 +4092,20 @@ export class AgentHost implements EngineAdapter {
    *  omitted so an envelope only carries what the SDK has surfaced so far.
    *  pending_permission is the authoritative pending-record (ADR-0022)
    *  carried while waiting_permission is in flight. */
+  #compacting = false;
+
+  #setCompacting(active: boolean): void {
+    if (active && this.#closed) return;
+    if (this.#compacting === active) return;
+    this.#compacting = active;
+    this.#emitState(this.#machine.state);
+  }
+
   #statusExt(consumeOneShot = false): Record<string, unknown> {
     const effectiveStatus = this.#effectiveStatusSnapshot();
     const ext: Record<string, unknown> = {
       ...initialStatusExt(),
+      ...(this.#compacting ? { compacting: true } : {}),
       ...effectiveStatusEnvelopeFields(effectiveStatus),
     };
     // Session capabilities (ADR-0034 F1/F4, phase-15 15-14): advertised
@@ -5624,6 +5638,7 @@ export class AgentHost implements EngineAdapter {
       started: boolean;
     },
   ): void {
+    this.#setCompacting(false);
     const turn = this.#activeTurn;
     // The SDK has stopped waiting on this turn's tool calls, so its open
     // permission/question waits are dead too. Withdraw them here rather than
@@ -5726,6 +5741,7 @@ export class AgentHost implements EngineAdapter {
    * inter-agent batch outside #queue (issue #236). */
   #finishHost(kind: "stream_eof" | "closed_before_query"): void {
     if (this.#hostEnded) return;
+    this.#setCompacting(false);
     this.#hostEnded = true;
     const error = {
       detail:
