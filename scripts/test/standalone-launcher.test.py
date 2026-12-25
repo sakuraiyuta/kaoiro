@@ -43,6 +43,17 @@ IMAGE_UNCONFIRMED = {
     "en": "64092cc7a46ed220bf88ec2f180a9f01fda8964e9d38141c69f6bf6181ecbe10",
     "ja": "730c59a97d11eb05a50a5223dcd83a5c4ec9032c3ea1bb6acb8a91dfe2bff610",
 }
+# The texts for a dashboard that Windows cannot reach (issue #1858), likewise.
+WINDOWS_UNREACHABLE = {
+    "en-windows-unreachable":
+        "27ec4a80544616cee2254e709cc0d0305f19c41d59c409e1a93ab6da65d3cc4e",
+    "en-windows-unreachable-link":
+        "1ade178957260ec5a4829fd6381aa78c1b42f43bde3520492c389da2a12059f2",
+    "ja-windows-unreachable":
+        "0a0d23890849c66510d80dedd223c355c2649ef43520875320322b20c1a231c8",
+    "ja-windows-unreachable-link":
+        "261bbd78904aa3a07d580be840bbba651a87255c0efcd7678cb629f4863cc330",
+}
 # The Windows entry, its texts and the text of the launcher's window action,
 # as the operator approved them (issue #1638).
 ENTRY = SOURCE.with_name("kaoiro-trial-windows.cmd")
@@ -861,6 +872,12 @@ class LauncherTests(unittest.TestCase):
             "powershell.exe": r"""
 printf '%s\n' "$*" >> "$TRIAL_TEST_ROOT/powershell"
 case $* in
+  *api/health*)
+    head -n 1 >> "$TRIAL_TEST_ROOT/health-stdin"
+    grep -c LaunchTicket "$TRIAL_TEST_ROOT/calls" \
+      >> "$TRIAL_TEST_ROOT/health-after-ticket"
+    printf %b "${TRIAL_TEST_HEALTH-}"
+    exit "${TRIAL_TEST_HEALTH_CODE-0}" ;;
   *Start-Process*)
     cat >> "$TRIAL_TEST_ROOT/windows-opener"
     exit "${TRIAL_TEST_OPEN-0}" ;;
@@ -889,6 +906,83 @@ esac
             tool = self.root / name
             tool.write_text("#!/bin/sh" + body)
             tool.chmod(0o755)
+
+    def use_windows(self, health=r"unreachable\r\n", code="0", language="en"):
+        """A WSL whose PowerShell answers the health check as told."""
+        self.setUp()
+        self.use_wsl()
+        self.env |= {"TRIAL_TEST_HEALTH": health,
+                     "TRIAL_TEST_HEALTH_CODE": code, "KAOIRO_LANG": language}
+
+    def assert_ticket_kept_on_the_terminal(self, *texts):
+        for name in ("calls", "powershell"):
+            self.assertNotIn(CODE, (self.root / name).read_text(), name)
+        for text in texts:
+            self.assertNotIn(CODE, text)
+
+    def test_wsl_stops_when_windows_cannot_reach_the_dashboard(self):
+        link = f"http://127.0.0.1:4000/?launch_ticket={CODE}"
+        for language in ("en", "ja"):
+            with self.subTest(language=language):
+                self.use_windows(language=language)
+                status, output = self.terminal_launcher(
+                    "", answers=b"typed\n", streams=True)
+                self.assertEqual(status, 69, output)
+                text = output.decode().replace("\r", "")
+                self.assertIn(
+                    "\n" + approved(language, "windows-unreachable-link") +
+                    link + "\n", text)
+                errors = (self.root / "stderr").read_text()
+                self.assertIn(approved(language, "windows-unreachable"),
+                              errors)
+                self.assert_ticket_kept_on_the_terminal(
+                    errors, (self.root / "stdout").read_text())
+                self.assertFalse((self.root / "windows-opener").exists())
+                self.assertFalse((self.root / "opener").exists())
+                # Asked before the ticket, without reading what was typed.
+                self.assertEqual(
+                    (self.root / "health-after-ticket").read_text(), "0\n")
+                self.assertEqual(
+                    (self.root / "health-stdin").read_text(), "")
+
+    def test_wsl_stops_without_a_terminal_and_shows_no_link(self):
+        self.use_windows()
+        run = subprocess.run(
+            ["/bin/sh", str(self.entry)], env=self.env,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=12, cwd=self.root, start_new_session=True)
+        self.assertEqual(run.returncode, 69, run)
+        self.assertIn(approved("en", "windows-unreachable"), run.stderr)
+        self.assert_ticket_kept_on_the_terminal(run.stdout, run.stderr)
+
+    def test_wsl_stops_only_on_the_exact_answer(self):
+        url = f"http://127.0.0.1:4000/?launch_ticket={CODE}\n"
+        for health, code, stops in (
+            (r"unreachable\r\n", "0", True), (r"unreachable\n", "0", True),
+            (r"unreachable\r\n", "1", False), ("", "0", False),
+            ("", "1", False), (r"unknown\r\n", "0", False),
+            (r"note\r\nunreachable\r\n", "0", False),
+            (r"unreachable elsewhere\r\n", "0", False),
+        ):
+            with self.subTest(health=health, code=code):
+                self.use_windows(health, code)
+                run = self.run_launcher()
+                self.assertEqual(run.returncode, 69 if stops else 0, run)
+                self.assertEqual(
+                    (self.root / "windows-opener").exists(), not stops)
+                if not stops:
+                    self.assertEqual(
+                        (self.root / "windows-opener").read_text(), url)
+                self.assert_ticket_kept_on_the_terminal(run.stdout, run.stderr)
+
+    def test_wsl_starts_again_and_stops_after_an_unreachable_dashboard(self):
+        self.use_windows()
+        self.assertEqual(self.run_launcher().returncode, 69)
+        self.assertFalse((self.state / "lock").is_symlink())
+        self.env["TRIAL_TEST_HEALTH"] = ""
+        self.assertEqual(self.run_launcher().returncode, 0)
+        self.assertEqual(self.run_launcher("", "stop").returncode, 0)
+        self.assertEqual(self.calls()[-1][-1], "stop")
 
     def test_wsl_refuses_the_windows_profile(self):
         self.use_wsl()
@@ -965,6 +1059,8 @@ esac
             with self.subTest(case=case):
                 self.setUp()
                 self.use_wsl()
+                # A check here would stop the launcher.
+                self.env["TRIAL_TEST_HEALTH"] = r"unreachable\r\n"
                 if case == "BROWSER":
                     self.env["BROWSER"] = "firefox"
                 else:
@@ -1409,6 +1505,19 @@ class LanguageTests(unittest.TestCase):
                 text = catalog(language)["image_unconfirmed"]
                 self.assertEqual((text + "\n").encode(), data)
 
+    def test_windows_unreachable_texts_are_the_approved_ones(self):
+        marks = {"en": "{{within 3 minutes}}", "ja": "{{3 分以内}}"}
+        for name, digest in WINDOWS_UNREACHABLE.items():
+            with self.subTest(name=name):
+                language, key = name.split("-", 1)
+                data = (CONSENTS / f"{name}.txt").read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+                text = catalog(language)[key.replace("-", "_")]
+                if key.endswith("-link"):
+                    self.assertIn(marks[language], text)
+                    text = text.replace("{{", "").replace("}}", "")
+                self.assertEqual((text + "\n").encode(), data)
+
     def test_missing_japanese_message_falls_back_to_english(self):
         source = self.entry.read_text()
         line = "    usage) printf '%s' '" + USAGE_JA + "' ;;\n"
@@ -1541,7 +1650,8 @@ class CatalogTests(unittest.TestCase):
         for language in ("en", "ja"):
             values = catalog(language)
             for key in ("intro_heading", "intro", "folder_heading",
-                        "folder_page", "open_link"):
+                        "folder_page", "open_link", "windows_unreachable",
+                        "windows_unreachable_link"):
                 for line in values[key].split("\n"):
                     # A mark belongs to one line, for the sake of sed.
                     self.assertEqual(line.count("{{"), line.count("}}"), key)

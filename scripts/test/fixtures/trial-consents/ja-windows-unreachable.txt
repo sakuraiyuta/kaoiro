@@ -1,0 +1,5 @@
+お試し版は起動しましたが、Windows からダッシュボードに
+届きません。ブラウザーは開きませんでした。
+Docker Desktop で、.wslconfig に networkingMode=mirrored が
+あるときに起きた例があります。WSL のネットワークを既定に
+戻すか、WSL の中の Docker Engine を使ってください。

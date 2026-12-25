@@ -60,13 +60,22 @@ credentials. All agents share the workspace and runner account.
 ## WSL 2
 
 The launcher recognizes WSL by `microsoft`, `Microsoft` or `WSL` in the
-kernel release (`uname -r`). It then differs from Linux in two ways:
+kernel release (`uname -r`). It then differs from Linux in three ways:
 
 - **Browser**: it opens the default browser of Windows if `powershell.exe` is
   in `PATH` and `BROWSER` is empty. The link goes through standard input,
   because the Windows event log keeps the arguments of PowerShell. Windows can
   report success without showing the page, for example while it asks for an app.
   The link is then still [on the terminal](#dashboard-link).
+- **Reachability**: on the same path, before it issues the link, the launcher
+  has Windows PowerShell ask for `/api/health` on `127.0.0.1:4000`, up to three
+  times, 5 seconds each, 1 second apart. The script turns the default proxy
+  off. It reports "unreachable" only when all three requests fail to connect or
+  to get an answer in time, and only an exit code of 0 with that word counts
+  ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The launcher then
+  says so, shows the link, opens no browser and exits with code 69. Any other
+  outcome goes on as before. The request carries no link. A real Windows has
+  not run this check yet.
 - **Shared folder**: a folder that comes from Windows must not overlap the
   user's Windows profile either. The launcher refuses the profile, every
   folder above it, and its `.ssh` and `.docker`, also where these are links.
@@ -666,7 +675,9 @@ always, because an opener can succeed without a window
 ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The link
 goes to `/dev/tty` and to the opener, never to the launcher's standard output or
 error, a log, the runner or the wizard. If there is no terminal and the browser
-does not open, the launcher exits with code 69.
+does not open, the launcher exits with code 69. In WSL, when Windows
+[cannot reach the dashboard](#wsl-2), it opens no browser and exits with code
+69 even with a terminal, and the terminal shows the link.
 
 | Source | Destination | Lifetime |
 | --- | --- | --- |

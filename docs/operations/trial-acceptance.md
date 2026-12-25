@@ -640,8 +640,16 @@ takes about 15 minutes, which is an estimate.
   also deleted 243 firewall rules of the everyday user's apps.
 - Docker Desktop does not open the dashboard when WSL uses
   `networkingMode=mirrored`
-  ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). Docker
-  Engine inside WSL works with it.
+  ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The
+  launcher reports it and opens no browser. Docker Engine inside WSL works with
+  it.
+- The launcher's check that Windows can reach the dashboard has not run on a
+  real Windows ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
+  Steps 4 and 7 start through the Windows entry and so run it: the browser must
+  open, and no message about Windows getting no answer may appear. Record
+  whether the computer uses a proxy or a security product that limits
+  PowerShell. A message on one start and not on the next points to a delay in
+  the forwarding of the port.
 - Change no settings of Windows, WSL or Docker, and restart none of them.
 
 ### Prepare
@@ -664,7 +672,8 @@ attendant's computer can reach. Without one, change nothing and ask the operator
    `sed` only adds a missing line end, so that no other key breaks.
 2. In `lib.sh`, set these lines, and add the function. The folder is the one of
    step 1 of the test. `BROWSER` keeps the launcher from giving the link to the
-   browser of Windows.
+   browser of Windows. It also skips the check that Windows can reach the
+   dashboard, so the attendant's commands do not test it.
 
    ```sh
    HOST=<wsl>

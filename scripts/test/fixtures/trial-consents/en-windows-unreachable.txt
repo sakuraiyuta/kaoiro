@@ -1,0 +1,5 @@
+The trial started, but Windows got no answer from the
+dashboard, so your browser was not opened. This has happened
+with Docker Desktop when .wslconfig sets
+networkingMode=mirrored. Use the default network of WSL, or
+Docker Engine inside your WSL distribution.

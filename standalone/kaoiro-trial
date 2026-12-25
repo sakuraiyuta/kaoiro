@@ -119,6 +119,13 @@ again. Removal deletes saved sign-ins.' ;;
     open_terminal) printf '%s' 'Open the trial from a terminal on this computer.' ;;
     open_link) printf '%s' 'The dashboard opens in your browser. If it does not, open
 this link on this computer {{within 3 minutes}}:' ;;
+    windows_unreachable) printf '%s' 'The trial started, but Windows got no answer from the
+dashboard, so your browser was not opened. This has happened
+with Docker Desktop when .wslconfig sets
+networkingMode=mirrored. Use the default network of WSL, or
+Docker Engine inside your WSL distribution.' ;;
+    windows_unreachable_link) printf '%s' 'To try it anyway, open this link on this computer
+{{within 3 minutes}}:' ;;
     keep_window) printf '%s' 'Keep this window open while you use the trial.
 The trial may stop when you close it.
 When you are done, press Enter.' ;;
@@ -226,6 +233,13 @@ Ctrl-C でいつでも止められます。済んだログインは残ります�
     open_link) printf '%s' 'ブラウザーでダッシュボードを開きます。開かない場合は、
 このコンピューターで、{{3 分以内}}にこのリンクを開いて
 ください:' ;;
+    windows_unreachable) printf '%s' 'お試し版は起動しましたが、Windows からダッシュボードに
+届きません。ブラウザーは開きませんでした。
+Docker Desktop で、.wslconfig に networkingMode=mirrored が
+あるときに起きた例があります。WSL のネットワークを既定に
+戻すか、WSL の中の Docker Engine を使ってください。' ;;
+    windows_unreachable_link) printf '%s' 'それでも試す場合は、このコンピューターで、{{3 分以内}}に
+このリンクを開いてください:' ;;
     keep_window) printf '%s' 'お試し版を使う間は、この窓を開いたままにしてください。
 閉じると、お試し版が止まることがあります。
 使い終わったら、Enter を押してください。' ;;
@@ -612,6 +626,30 @@ windows_home() {
     </dev/null 2>/dev/null) && [ -n "$answer" ] || return 1
   answer=$(wslpath -u "$answer" 2>/dev/null) && physical "$answer" 2>/dev/null
 }
+# Whether Windows cannot connect to the dashboard. Only PowerShell exiting with
+# 0 and printing the word below counts; anything else goes on as before (issue
+# #1858). The request carries no link, so the Windows event log gets nothing
+# secret.
+windows_cannot_reach() {
+  # shellcheck disable=SC2016
+  ask='try { [System.Net.WebRequest]::DefaultWebProxy = $null } '
+  # shellcheck disable=SC2016
+  ask=$ask'catch { exit 1 }; $ProgressPreference = 0; '
+  # shellcheck disable=SC2016
+  ask=$ask'foreach ($n in 1, 2, 3) { try { '
+  # shellcheck disable=SC2016
+  ask=$ask'$null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 '
+  ask=$ask'-ErrorAction Stop http://127.0.0.1:4000/api/health; exit } '
+  # shellcheck disable=SC2016
+  ask=$ask'catch [System.Net.WebException] { switch ($_.Exception.Status) '
+  ask=$ask'{ ConnectFailure {} Timeout {} default { exit } }; '
+  # shellcheck disable=SC2016
+  ask=$ask'if ($n -lt 3) { Start-Sleep 1 } } }; Write-Output unreachable'
+  reply=$(powershell.exe -NoProfile -NonInteractive -Command "$ask" \
+    </dev/null 2>/dev/null) || return 1
+  cr=$(printf '\r')
+  [ "${reply%"$cr"}" = unreachable ]
+}
 protected_workspace() {
   contains "$1" "$home" && return 0
   # The walk down to these two also meets the profile and all above it.
@@ -861,6 +899,15 @@ if [ -z "$running" ]; then
   done
 fi
 
+# The browser of Windows is used only on this path (issue #1858).
+windows_browser=
+if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
+  command -v powershell.exe >/dev/null 2>&1; then windows_browser=yes; fi
+# Ask before issuing the link: the check can take a while, and a link lives only
+# 3 minutes.
+unreachable=
+if [ -n "$windows_browser" ] && windows_cannot_reach; then unreachable=yes; fi
+
 response=$(compose exec -T server /app/bin/kaoiro_server eval \
   'KaoiroServer.LaunchTicket.print!()' 2>/dev/null && printf '.') ||
   fail 69 "$(msg ticket_issue)"
@@ -874,6 +921,14 @@ case $code in
   *[!A-Za-z0-9_-]*) fail 69 "$(msg ticket_invalid)" ;;
 esac
 url="http://127.0.0.1:4000/?launch_ticket=$code"
+if [ -n "$unreachable" ]; then
+  # Its browser would show an error page, so none opens. The link still goes to
+  # the terminal, in case the check is wrong or the user has a browser in WSL.
+  printf '%s\n' "$(msg windows_unreachable)" >&2
+  [ ! -t 3 ] || { echo; page "$(msg windows_unreachable_link)"; link "$url"; } \
+    2>/dev/null >/dev/tty || :
+  exit 69
+fi
 # Show the link before the browser opens: an opener can succeed without a
 # window (issue #1858). It goes to the terminal only, never to a stream that a
 # caller may keep.
@@ -882,8 +937,7 @@ if [ -t 3 ] && { echo; page "$(msg open_link)"; link "$url"; } \
   2>/dev/null >/dev/tty; then shown=yes; fi
 opened=
 case $(uname -s) in Darwin) opener=open ;; *) opener=xdg-open ;; esac
-if [ -n "$wsl" ] && [ -z "${BROWSER-}" ] &&
-  command -v powershell.exe >/dev/null 2>&1; then
+if [ -n "$windows_browser" ]; then
   # Open the browser of Windows. The link goes through standard input because
   # the Windows event log keeps the arguments of PowerShell.
   cleanup

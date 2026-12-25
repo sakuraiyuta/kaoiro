@@ -1027,13 +1027,13 @@ GUIDE = RUNNER.parents[1] / "docs/operations/standalone-trial.md"
 SECURITY = RUNNER.parents[1] / "SECURITY.md"
 CONSENTS = Path(__file__).resolve().parent / "fixtures/trial-consents"
 # The operator approved every byte of these pages (issue #1868), of
-# *-engines-failed.txt (issue #1819), *-image-unconfirmed.txt (issue #1827)
-# and en-help.txt, the guide's section on the engines that setup acquires
-# (issue #1752). Each is one digest over the names and hashes of a language's
-# files. A changed byte needs a new approval.
+# *-engines-failed.txt (issue #1819), *-image-unconfirmed.txt (issue #1827),
+# *-windows-unreachable*.txt (issue #1858) and en-help.txt, the guide's section
+# on the engines that setup acquires (issue #1752). Each is one digest over the
+# names and hashes of a language's files. A changed byte needs a new approval.
 APPROVED = {
-    "en": "90b35347fd61bba460b8f7a8d4613e8d5ccb346931b7defaa4f935d6329acfa1",
-    "ja": "9dabf5afc0bb9ac3fc0a26bf02ce31580b0d3f3a370d1c23ab5427f4277f2f53",
+    "en": "0431212c05471e0d13002c709a998c999c3a092a3d9091c7f193ca732fdf415b",
+    "ja": "b4bfeedb528ce352d0f9b3d77fb86a734a8d2723ca9e23b9417135b66e87bd38",
 }
 # The line that setup records for a yes or an answer, and a digest over the
 # pages that the user then has read, in both languages. Change the name of the
