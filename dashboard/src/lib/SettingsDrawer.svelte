@@ -759,7 +759,7 @@
       <label class="row">
         <input type="checkbox" checked={pushDevice.enabled}
           disabled={!pushDevice.available || pushDevice.busy}
-          onchange={() => pushDevice?.toggle()} />
+          onclick={(event) => { event.preventDefault(); pushDevice?.toggle(); }} />
         {msg().settingsDrawer.pushLabel}
       </label>
       {#if !pushDevice.busy}
