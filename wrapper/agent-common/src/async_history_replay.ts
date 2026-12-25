@@ -16,6 +16,7 @@ export interface AsyncHistoryReplayOptions<S extends AsyncHistorySnapshot> exten
   onError: (error: unknown, warn: (reason: string) => void) => void;
   holdFromVerdict?: boolean;
   completeWithoutReset?: boolean;
+  pendingUsers?: () => Envelope[];
 }
 type Request = { verdict: HydrationVerdict | null; current: () => boolean };
 
@@ -117,7 +118,13 @@ export class AsyncHistoryReplay<S extends AsyncHistorySnapshot> {
           return;
         }
         // full and tail both finish the bounded display window, not an archive.
-        const replay = new HistoryReplayer({ ...this.#options, readTranscript: () => snapshot.logs });
+        const pending = this.#options.pendingUsers?.() ?? [];
+        let after = Math.max(0, ...snapshot.logs.map(e => Date.parse(e.ts) || 0));
+        const rows = [...snapshot.logs, ...pending.map(e => ({ ...e,
+          ts: new Date(after = Math.max(after + 1, Date.parse(e.ts) || 0)).toISOString() }))];
+        this.#users = this.#users.filter(user => !pending.includes(user));
+        const replay = new HistoryReplayer({ ...this.#options, readTranscript: () => rows,
+          ...(pending.length > 0 ? { sessionId: () => "" } : {}) });
         replay.onVerdict(verdict);replay.markReady();
         if (this.#options.holdFromVerdict) {
           lastHistoryTime = Math.max(Date.now(), ...snapshot.logs.map(e => Date.parse(e.ts) || 0));

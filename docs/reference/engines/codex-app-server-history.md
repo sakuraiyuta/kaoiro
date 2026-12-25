@@ -77,6 +77,7 @@ obsolete results never enter Phoenix's disconnected push buffer. User logs
 received during the read-to-publication window are retained separately, capped
 by `MAX_HISTORY`, then sent after completion (or after incomplete diagnosis
 without a reset). Console output and Host instruction admission continue. A
-superseded read passes these rows to the replacement job. Instructions logged
-before this window but not yet executed are not in the transcript and are not
-restored by this buffer; solving that wider queued-instruction case is deferred.
+superseded read passes these rows to the replacement job. Normal instructions
+still waiting to start are appended to the restored rows before completion.
+Their displayed times are reassigned at replay; if the 200-row window fills,
+the oldest restored rows are dropped first.

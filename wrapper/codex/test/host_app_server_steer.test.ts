@@ -607,3 +607,26 @@ it("G-a: an operator input arriving while an interrupt is in flight is queued as
   await vi.waitFor(() => expect(f.byMethod("turn/start")).toHaveLength(2));
   expect(f.texts("turn/start")).toEqual(["BASE", "AFTER INTERRUPT"]);
 });
+
+it("tracks queued, dispatched, rejected and interrupted pending rows", async () => {
+  const f = fixture();await running(f);
+  const marker = () => ({ row: {} as Envelope, waiting: true });
+  const queued = marker(), rejected = marker();
+  await f.host.send("QUEUED", undefined, undefined, undefined, { source: "operator", pendingRow: queued });
+  expect(queued.waiting).toBe(true);
+  await f.host.send("BAD", Array(21).fill("bad"), undefined, undefined, { source: "operator", pendingRow: rejected });
+  expect(rejected.waiting).toBe(false);
+  await f.host.interrupt();expect(queued.waiting).toBe(true);
+  await vi.waitFor(() => expect(f.texts("turn/start")).toContain("QUEUED"));
+  expect(queued.waiting).toBe(false);
+});
+
+it("tracks admitted and requeued early inputs", async () => {
+  const f = fixture();await running(f);
+  const pendingRow = { row: {} as Envelope, waiting: true };
+  f.onSteer = turnChanged;
+  await f.host.send("EARLY", undefined, undefined, undefined, { source: "operator", intent: "early", pendingRow });
+  expect(pendingRow.waiting).toBe(true);
+  f.terminal();await vi.waitFor(() => expect(f.texts("turn/start")).toContain("EARLY"));
+  expect(pendingRow.waiting).toBe(false);
+});

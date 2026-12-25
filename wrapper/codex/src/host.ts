@@ -181,12 +181,15 @@ function initialStatusExtFromCatalog(
 
 /** Who produced a `send()`; only operator input may be steered. */
 export type CodexSendSource = "operator" | "synthetic" | "reset_notice";
+export type PendingUserRow = { row: Envelope; waiting: boolean };
 export interface CodexSendOptions {
   source?: CodexSendSource;
   intent?: "early" | "normal";
+  pendingRow?: PendingUserRow;
 }
 
 type QueuedTurn = {
+  pendingRow?: PendingUserRow;
   input: string | Array<{ type: "text"; text: string } | { type: "local_image"; path: string }>;
   tempDir?: string;
   conversationIds?: readonly string[];
@@ -199,6 +202,7 @@ type QueuedTurn = {
 };
 
 interface ActiveSteer {
+  pendingRow?: PendingUserRow;
   record: SteerRecord;
   token: string;
   turnId: string;
@@ -803,13 +807,16 @@ export class CodexHost implements EngineAdapter {
     interAgentTurnToken?: string,
     options: CodexSendOptions = {},
   ): Promise<void> {
+    let transferred = false;
+    try {
     if (this.#closed) return;
     const arrival = ++this.#arrivalSeq;
     const source = interAgentConversationIds === undefined ? options.source ?? "synthetic" : undefined;
     if (source === "operator" && options.intent === "early" && this.#options.operatorSteer !== undefined && this.#appRuntime !== null) {
       const reason = attachmentIds !== undefined && attachmentIds.length > 0
-        ? "attachments_not_steerable" : await this.#steerOperatorInput(text, arrival);
-      if (reason === null || this.#closed) return;
+        ? "attachments_not_steerable" : await this.#steerOperatorInput(text, arrival, options.pendingRow);
+      if (reason === null) { transferred = true; return; }
+      if (this.#closed) return;
       if (reason !== "idle") this.#systemLog(`Operator input queued for the next turn (${reason}).`);
     }
     if (
@@ -864,6 +871,7 @@ export class CodexHost implements EngineAdapter {
     this.#apply({ kind: "user_send" });
     this.#queue.push({
       input,
+      pendingRow: options.pendingRow,
       ...(source === undefined ? {} : { source }),
       arrival,
       ...(tempDir === undefined ? {} : { tempDir }),
@@ -874,7 +882,11 @@ export class CodexHost implements EngineAdapter {
         ? {}
         : { turnToken: interAgentTurnToken }),
     });
+    transferred = true;
     this.#wake?.();
+    } finally {
+      if (!transferred && options.pendingRow) options.pendingRow.waiting = false;
+    }
   }
 
   /** Turn ownership capability consumed by InterAgentTool. It is intentionally
@@ -1326,6 +1338,7 @@ export class CodexHost implements EngineAdapter {
           this.#wake = null;
           continue;
         }
+        if (turn.pendingRow) turn.pendingRow.waiting = false;
         await this.#runAppServerTurn(turn.input, turn.tempDir, turn.conversationIds ?? [], turn.turnToken ?? randomUUID());
       }
     } finally {
@@ -1608,6 +1621,8 @@ export class CodexHost implements EngineAdapter {
     for (let index = this.#queue.length - 1; index >= 0; index -= 1) {
       const dir = this.#queue[index]!.tempDir;
       if (dir === undefined) continue;
+      const pendingRow = this.#queue[index]!.pendingRow;
+      if (pendingRow) pendingRow.waiting = false;
       this.#queue.splice(index, 1);
       dirs.push(dir);
     }
@@ -1769,13 +1784,13 @@ export class CodexHost implements EngineAdapter {
 
   /** Returns null when the input was steered into the running turn, or the
    * reason it goes to the queue ("idle": no live turn, nothing to report). */
-  async #steerOperatorInput(text: string, arrival: number): Promise<string | null> {
+  async #steerOperatorInput(text: string, arrival: number, pendingRow?: PendingUserRow): Promise<string | null> {
     for (let waited = false; ; waited = true) {
       const runtime = this.#appRuntime, token = this.#appTurnToken;
       if (runtime === null || token === null || this.#closed) return "idle";
       const id = `kaoiro-steer:${randomUUID()}`;
       const attempt = runtime.steer({ hostTurnToken: token, input: text, clientUserMessageId: id,
-        admit: turnId => this.#admitSteer(turnId, token, id, text, arrival) });
+        admit: turnId => this.#admitSteer(turnId, token, id, text, arrival, undefined, pendingRow) });
       if (attempt.kind === "starting") {
         if (waited) return "turn_starting";
         await attempt.ready;
@@ -1850,7 +1865,7 @@ export class CodexHost implements EngineAdapter {
    * section as the `turn/steer` write, and is the only place the admission
    * guards decide. Creating the record here means it exists before the write. */
   #admitSteer(turnId: string, token: string, id: string, text: string, arrival: number,
-    ia?: CodexInterAgentSteerHooks): string | null {
+    ia?: CodexInterAgentSteerHooks, pendingRow?: PendingUserRow): string | null {
     if (ia === undefined && this.#options.operatorSteer?.available() !== true) return "operator_steer_unavailable";
     if (ia !== undefined && this.#options.interAgentSteer?.available() !== true) return "inter_agent_steer_unavailable";
     if (this.#pendingIaPreconditions.size > 0) return "behind_earlier_input";
@@ -1877,7 +1892,8 @@ export class CodexHost implements EngineAdapter {
       onResponse: response => this.#onSteerResponse(id, response),
       onSettle: outcome => this.#onSteerSettled(id, outcome),
     });
-    this.#steers.set(id, { record, token, turnId, text, arrival, ...(ia === undefined ? {} : { ia }) });
+    if (pendingRow) pendingRow.waiting = false;
+    this.#steers.set(id, { record, token, turnId, text, arrival, pendingRow, ...(ia === undefined ? {} : { ia }) });
     this.#steerWritesByToken.set(token, (this.#steerWritesByToken.get(token) ?? 0) + 1);
     if (ia !== undefined) this.#iaSteerWritesByToken.set(token, (this.#iaSteerWritesByToken.get(token) ?? 0) + 1);
     if (overtakes) this.#iaOvertakesByToken.set(token, (this.#iaOvertakesByToken.get(token) ?? 0) + 1);
@@ -1900,7 +1916,8 @@ export class CodexHost implements EngineAdapter {
     if (response.kind !== "P") return;
     // The placeholder is created here, in the precondition rejection's
     // synchronous section; settlement only resolves or removes it.
-    const placeholder: QueuedTurn = { input: steer.text, source: "operator", arrival: steer.arrival, placeholder: true };
+    if (steer.pendingRow) steer.pendingRow.waiting = true;
+    const placeholder: QueuedTurn = { input: steer.text, source: "operator", arrival: steer.arrival, placeholder: true, pendingRow: steer.pendingRow };
     const index = this.#queue.findIndex(turn => (turn.arrival ?? 0) > steer.arrival);
     this.#queue.splice(index === -1 ? this.#queue.length : index, 0, placeholder);
     steer.placeholder = placeholder;
@@ -1921,6 +1938,7 @@ export class CodexHost implements EngineAdapter {
     if (placeholder !== undefined) {
       delete placeholder.placeholder;
       if (outcome.kind !== "requeued" || this.#closed) {
+        if (steer.pendingRow) steer.pendingRow.waiting = false;
         const index = this.#queue.indexOf(placeholder);
         if (index !== -1) this.#queue.splice(index, 1);
       }

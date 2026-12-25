@@ -72,6 +72,7 @@ import {
   CodexHost,
   type CodexLifecycleEvent,
   type TurnAbandonment,
+  type PendingUserRow,
 } from "./host.js";
 import type { SteerResponse } from "./app_server_steer.js";
 import { handleInterAgentMessage } from "./inter_agent_message_handler.js";
@@ -328,6 +329,7 @@ export async function runCodexCli(
   let interAgent: InterAgentTool | null = null;
   let replyBasisMode: "v1" | "legacy" | "pending" = "pending";
   let instructionChain: Promise<void> = Promise.resolve();
+  let pendingRows: PendingUserRow[] = [];
   let priorityChain: Promise<void> = Promise.resolve();
   let watchdogFailStopped = false;
   // Keep the batch range through terminal drain. onTurnEnd settles the
@@ -672,6 +674,7 @@ export async function runCodexCli(
   // Constructed before the link: the join reply can arrive before `host`
   // exists, so the verdict has to be held until markReady() (ADR-0051 D2).
   const replayer = new CodexHistoryReplay({
+    pendingUsers: () => pendingRows.filter(p => p.waiting).map(p => p.row),
     schedule: job => host.scheduleHistoryReplay(job),
     captureFence: () => link?.captureHistoryReplayFence?.() ?? (() => false),
     seedState: () =>
@@ -929,15 +932,13 @@ export async function runCodexCli(
         ? `instruction(+${attachmentIds.length})`
         : "instruction";
       process.stdout.write(`  ${tag}: ${text}\n`);
-      onLog(
-        makeLog(config, host.state, new Date().toISOString(), {
-          kind: "user",
-          text,
-        }),
-      );
+      const pendingRow: PendingUserRow = { waiting: true, row:
+        makeLog(config, host.state, new Date().toISOString(), { kind: "user", text }) };
+      pendingRows = [...pendingRows.filter(p => p.waiting).slice(-199), pendingRow];
+      onLog(pendingRow.row);
       instructionChain = instructionChain.then(() =>
         host.send(text, attachmentIds, undefined, undefined, {
-          source: "operator", intent: deliveryIntent === "early" ? "early" : "normal",
+          source: "operator", intent: deliveryIntent === "early" ? "early" : "normal", pendingRow,
         }).catch((err: unknown) => {
           writeRedactedStderr(`send failed: ${String(err)}\n`);
         }),

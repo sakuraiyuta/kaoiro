@@ -7,14 +7,14 @@ const MAX_HISTORY = 200;
 const config: WrapperConfig = { agent_id: "history", persona: { id: "p", name: "P", sprite_set: "p" }, display_name: "P", server_url: "ws://unused" };
 const row = (text: string, kind: "assistant" | "user" = "assistant") => makeLog(config, "idle", "T", { kind, text });
 function deferred() { let resolve!: () => void;const promise = new Promise<void>(r => { resolve = r; });return { promise, resolve }; }
-function fixture(resume = true, antigravity = false) {
+function fixture(resume = true, antigravity = false, pending?: () => ReturnType<typeof row>[], session = "thread") {
   const events: unknown[] = [], jobs: AsyncHistoryJob<AsyncHistorySnapshot>[] = [];
   let connected = true, generation = 1;
   const readSidecar = vi.fn((): SidecarRecord[] => []), warn = vi.fn();
   const replay = new AsyncHistoryReplay<AsyncHistorySnapshot>({ limit: MAX_HISTORY, warningPrefix: "test", onError: error => { throw error; }, schedule: job => jobs.push(job),
     ...(antigravity ? { holdFromVerdict: true, completeWithoutReset: true } : {}),
     captureFence: () => { const captured = generation;return () => connected && captured === generation; },
-    seedState: () => events.push("state"), sessionId: () => "thread", readSidecar,
+    seedState: () => events.push("state"), sessionId: () => session || null, readSidecar, pendingUsers: pending,
     sendHistoryReset: id => events.push(["reset", id]), sendEnvelope: e => events.push(e),
     sendReplayIa: id => events.push(["ia", id]), sendHistoryReplayComplete: id => events.push(["complete", id]),
     ...(resume ? { legacyResumeSessionId: "thread" } : {}), warn });
@@ -176,4 +176,38 @@ it("does not replace an in-flight read with the same verdict", async () => {
 it("rejects a replay request without an id without reading or resetting", () => {
   const f = fixture();f.replay.markReady();f.replay.onVerdict({ replay_required: true });
   expect(f.jobs).toHaveLength(0);expect(f.events).toEqual([]);expect(f.warn).toHaveBeenCalledTimes(1);
+});
+
+it.each(["thread", ""]) ("replays pending rows before completion with session %s", async session => {
+  const pending = [row("before", "user")], f = fixture(true, false, () => pending, session);
+  f.replay.sendLiveLog(pending[0]!);f.replay.markReady();f.verdict("r");
+  const gate = deferred();
+  const job = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [row("old")] }; });
+  const during = { ...row("during", "user"), ts: "2001-01-01T00:00:00.000Z" };
+  pending.push(during);f.replay.sendLiveLog(during);gate.resolve();await job;
+  const reset = f.events.findIndex(e => Array.isArray(e) && e[0] === "reset");
+  const complete = f.events.findIndex(e => Array.isArray(e) && e[0] === "complete");
+  const after = f.events.slice(reset + 1, complete) as ReturnType<typeof row>[];
+  expect(after.map(e => e.payload.text)).toEqual(["old", "before", "during"]);
+  expect(Date.parse(after[2]!.ts)).toBeGreaterThan(Date.parse(after[1]!.ts));
+  expect(f.events.slice(complete + 1)).toEqual([]);
+});
+
+it("never appends pending rows without a reset", async () => {
+  const pending = [row("queued", "user")], f = fixture(true, false, () => pending);
+  f.replay.markReady();f.replay.onVerdict({ replay_required: false });
+  expect(f.events).toEqual([]);f.verdict("incomplete");
+  await f.jobs[0]!(async () => ({ coverage: "incomplete", logs: [] }));
+  expect(f.events).toEqual([]);
+});
+
+it("replays pending rows again after a disconnect before completion", async () => {
+  const pending = [row("waiting", "user")], f = fixture(true, false, () => pending);
+  f.replay.markReady();f.verdict("old");const gate = deferred();
+  const old = f.jobs[0]!(async () => { await gate.promise;return { coverage: "full", logs: [] }; });
+  f.disconnect();f.rejoin();f.verdict("new");gate.resolve();await old;
+  await f.jobs[1]!(async () => ({ coverage: "full", logs: [] }));
+  expect(f.events.filter(e => typeof e === "object" && !Array.isArray(e) &&
+    (e as ReturnType<typeof row>).payload.text === "waiting")).toHaveLength(1);
+  expect(f.events.filter(e => Array.isArray(e) && e[0] === "complete")).toEqual([["complete", "new"]]);
 });
