@@ -406,6 +406,7 @@ defmodule KaoiroServer.RoomsTest do
 
     # The timed-out save was not cancelled: it is applied once the store runs.
     :ok = :sys.resume(pid)
+    _ = :sys.get_state(pid, 10_000)
     assert {:ok, %{members: %{"a" => ^blue}}} = Rooms.snapshot(ctx.name)
   end
 
