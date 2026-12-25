@@ -688,7 +688,7 @@
             <option value="">{msg().launchDialog.defaultOption}</option>
             {#each engineModels as m (m.value)}
               {#if engine !== "muse" || m.value !== "default"}
-                <option value={m.value}>{m.display_name}</option>
+                <option value={m.value}>{engine === "grok" && m.value === "default" ? msg().agentDetail.accountDefault : m.display_name}</option>
               {/if}
             {/each}
           </select>

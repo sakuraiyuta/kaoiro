@@ -81,7 +81,7 @@ function connection(overrides: Partial<KaoiroConnection> = {}): KaoiroConnection
   } as unknown as KaoiroConnection;
 }
 
-function host(models: ModelOption[], engine: "claude-code" | "codex" | "muse" = "codex"): HostInfo {
+function host(models: ModelOption[], engine: "claude-code" | "codex" | "muse" | "grok" = "codex"): HostInfo {
   return {
     host_id: "host-a",
     personas: [{ id: "fuji", name: "藤", sprite_set: "fuji" }],
@@ -94,7 +94,7 @@ function host(models: ModelOption[], engine: "claude-code" | "codex" | "muse" = 
 async function renderLaunch(
   models: ModelOption[],
   conn = connection(),
-  engine: "claude-code" | "codex" | "muse" = "codex",
+  engine: "claude-code" | "codex" | "muse" | "grok" = "codex",
 ) {
   const target = document.createElement("div");
   document.body.append(target);
@@ -1801,5 +1801,237 @@ describe("effort choices follow engine catalog rules", () => {
     // sol の effort_levels = ["high", "xhigh"] を tier 1 でそのまま提示
     // (intersection ["high"] にも default fallback にも落ちない)。
     expect(options).toEqual(["high", "xhigh"]);
+  });
+});
+
+// issue 1853: the model menu's filter field and the Grok launch label (B1 to B13).
+describe("issue 1853: model menu filter", () => {
+  const menuModels = (count: number): ModelOption[] => [
+    { value: "default", display_name: "Auto" },
+    { value: "grok-x", display_name: "Grok X" },
+    ...Array.from({ length: count - 2 }, (_, i) => ({
+      value: `grok-m${i}`,
+      display_name: `Model ${i}`,
+    })),
+  ];
+
+  function menuEnvelope(models: ModelOption[], model = "grok-x"): Envelope {
+    return switchEnvelope({
+      engine: "grok",
+      model,
+      models,
+      session_capabilities: {
+        supports_attachments: true,
+        supports_user_input_dialog: true,
+        supports_model_switch: true,
+      },
+    });
+  }
+
+  function mountMenu(models: ModelOption[], conn = connection(), model = "grok-x") {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const props = makeReactiveAgentDetailProps({
+      envelope: menuEnvelope(models, model),
+      connection: conn,
+      onClose: vi.fn(),
+    });
+    mounted.push(mount(AgentDetail, { target, props }));
+    return { target, props, conn };
+  }
+
+  const toggleButton = (target: Element) =>
+    target.querySelector<HTMLButtonElement>('[title="モデルを切替"]')!;
+  const filterInput = (target: Element) =>
+    target.querySelector<HTMLInputElement>('input[type="search"]');
+  const optionTexts = (target: Element) =>
+    [...target.querySelectorAll<HTMLButtonElement>('[role="option"]')].map(
+      (n) => n.textContent?.trim(),
+    );
+
+  async function openMenu(target: Element) {
+    toggleButton(target).click();
+    await tick();
+  }
+
+  async function typeQuery(input: HTMLInputElement, query: string) {
+    input.value = query;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+  }
+
+  it("B1: the field is shown only above ten entries, live; LaunchDialog has none", async () => {
+    const { target, props } = mountMenu(menuModels(10));
+    await openMenu(target);
+    expect(filterInput(target)).toBeNull();
+    props.envelope = menuEnvelope(menuModels(11));
+    await tick();
+    expect(filterInput(target)).not.toBeNull();
+    await typeQuery(filterInput(target)!, "xyz");
+    expect(optionTexts(target)).toEqual([]);
+    props.envelope = menuEnvelope(menuModels(10));
+    await tick();
+    expect(filterInput(target)).toBeNull();
+    expect(optionTexts(target)).toHaveLength(10);
+    props.envelope = menuEnvelope(menuModels(11));
+    await tick();
+    expect(filterInput(target)!.value).toBe("xyz");
+    expect(optionTexts(target)).toEqual([]);
+    const launch = await renderLaunch(menuModels(11), connection(), "codex");
+    expect(launch.target.querySelector('input[type="search"]')).toBeNull();
+  });
+
+  it("B4: a query with no match shows the status line and no option", async () => {
+    const { target } = mountMenu(menuModels(11));
+    await openMenu(target);
+    await typeQuery(filterInput(target)!, "zzz");
+    expect(target.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      "一致するモデルがありません",
+    );
+    expect(optionTexts(target)).toEqual([]);
+    expect(filterInput(target)).not.toBeNull();
+  });
+
+  it("B5: the default row reads (default) only without resolved_model", async () => {
+    const { target } = mountMenu([
+      { value: "default", display_name: "Auto" },
+      { value: "grok-big", display_name: "Big", resolved_model: "grok-big-2" },
+      { value: "grok-plain", display_name: "Plain" },
+    ]);
+    await openMenu(target);
+    expect(optionTexts(target)).toEqual([
+      "Auto (default)",
+      "Big (grok-big → grok-big-2)",
+      "Plain",
+    ]);
+    const resolved = mountMenu([
+      { value: "default", display_name: "Auto", resolved_model: "grok-auto" },
+    ]);
+    await openMenu(resolved.target);
+    expect(optionTexts(resolved.target)).toEqual(["Auto (default → grok-auto)"]);
+  });
+
+  it("B6: opening focuses the field; a click in it keeps the menu; a click outside closes it", async () => {
+    const { target } = mountMenu(menuModels(11));
+    await openMenu(target);
+    expect(document.activeElement).toBe(filterInput(target));
+    filterInput(target)!.click();
+    await tick();
+    expect(filterInput(target)).not.toBeNull();
+    document.body.click();
+    await tick();
+    expect(filterInput(target)).toBeNull();
+    // Every opening focuses the field, not only the first one.
+    await openMenu(target);
+    expect(document.activeElement).toBe(filterInput(target));
+  });
+
+  it("B7: the query is cleared when the menu reopens", async () => {
+    const { target } = mountMenu(menuModels(11));
+    await openMenu(target);
+    await typeQuery(filterInput(target)!, "xyz");
+    await openMenu(target); // closes
+    await openMenu(target); // reopens
+    expect(filterInput(target)!.value).toBe("");
+    expect(optionTexts(target)).toHaveLength(11);
+  });
+
+  it("B8: the Grok default option reads Account default in each UI language", async () => {
+    const grok = await renderLaunch(
+      [
+        { value: "default", display_name: "Account default" },
+        { value: "grok-x", display_name: "Grok X" },
+      ],
+      connection(),
+      "grok",
+    );
+    const claude = await renderLaunch(
+      [{ value: "default", display_name: "Default (recommended)" }],
+      connection(),
+      "claude-code",
+    );
+    const texts = (target: Element, label: string) =>
+      [...selectFor(target, label).options].map((o) => o.textContent?.trim());
+    expect(texts(grok.target, "モデル")).toEqual(["既定", "アカウント既定", "Grok X"]);
+    expect(texts(claude.target, "モデル")).toEqual(["既定", "Default (recommended)"]);
+    setLocale("en");
+    await tick();
+    expect(texts(grok.target, "Model")).toEqual(["Default", "Account default", "Grok X"]);
+    expect(texts(claude.target, "Model")).toEqual(["Default", "Default (recommended)"]);
+  });
+
+  it("B9: a filtered row keeps aria-selected and sends its value", async () => {
+    const conn = connection();
+    const { target } = mountMenu(menuModels(11), conn, "grok-x");
+    await openMenu(target);
+    await typeQuery(filterInput(target)!, "x");
+    expect(optionTexts(target)).toEqual(["Grok X"]);
+    expect(target.querySelector('[role="option"]')!.getAttribute("aria-selected")).toBe("true");
+    await typeQuery(filterInput(target)!, "auto");
+    expect(optionTexts(target)).toEqual(["Auto (default)"]);
+    (target.querySelector('[role="option"]') as HTMLButtonElement).click();
+    await tick();
+    expect(conn.setModel).toHaveBeenLastCalledWith("host-a.fuji", "default");
+  });
+
+  it("B10: launch sends the same model values for Grok's default and no-request rows", async () => {
+    const options = [
+      { value: "default", display_name: "Account default" },
+      { value: "grok-x", display_name: "Grok X" },
+    ];
+    const first = connection();
+    const picked = await renderLaunch(options, first, "grok");
+    const model = selectFor(picked.target, "モデル");
+    model.value = "default";
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    picked.target.querySelector("form")!.requestSubmit();
+    await tick();
+    expect(first.spawn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ engine: "grok", model: "default" }),
+    );
+    const none = connection();
+    const blank = await renderLaunch(options, none, "grok");
+    blank.target.querySelector("form")!.requestSubmit();
+    await tick();
+    const [payload] = vi.mocked(none.spawn).mock.calls[0]!;
+    expect(payload).not.toHaveProperty("model");
+  });
+
+  it("B11: a list that grows to eleven while the menu is open does not take focus", async () => {
+    const { target, props } = mountMenu(menuModels(10));
+    const toggle = toggleButton(target);
+    await openMenu(target);
+    expect(filterInput(target)).toBeNull();
+    // Focus is on the body when the list grows. Svelte's autofocus takes focus
+    // only from the body, so an autofocus attribute would move it here.
+    toggle.blur();
+    expect(document.activeElement).toBe(document.body);
+    props.envelope = menuEnvelope(menuModels(11));
+    await tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(filterInput(target)).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("B13: Escape clears the query first, then closes the menu, and never closes the detail", async () => {
+    const { target, props } = mountMenu(menuModels(11));
+    const onClose = props.onClose;
+    await openMenu(target);
+    const input = filterInput(target)!;
+    await typeQuery(input, "xyz");
+    const first = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    input.dispatchEvent(first);
+    await tick();
+    // The window listener of the sheet ignores an Escape that was already prevented.
+    expect(first.defaultPrevented).toBe(true);
+    expect(filterInput(target)!.value).toBe("");
+    expect(filterInput(target)).not.toBeNull();
+    const second = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    filterInput(target)!.dispatchEvent(second);
+    await tick();
+    expect(second.defaultPrevented).toBe(true);
+    expect(filterInput(target)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

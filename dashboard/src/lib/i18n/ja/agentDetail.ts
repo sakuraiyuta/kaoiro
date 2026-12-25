@@ -112,6 +112,8 @@ export const agentDetail = {
   modelsRefreshFailingTitle: "モデル一覧の取得に失敗中。クリックで再取得",
   modelsRefreshTitle: "モデル一覧を再取得",
   modelMenuAria: "モデル候補",
+  modelFilter: "モデル名で絞り込む",
+  modelFilterEmpty: "一致するモデルがありません",
   fallbackModelHint: "設定とは別の model で動作中 (設定は保持し、次回の起動で再試行)",
   heldEffortHint: (p: { running: string }) =>
     `実際は ${p.running} で動作中 (設定は保持し、次回の起動で再試行)`,
