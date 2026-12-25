@@ -58,14 +58,18 @@ for (const [width, height] of [[1440, 1000], [844, 900], [390, 844]]) {
     await page.setViewportSize({ width, height }); await page.goto(loop.url);
     await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
     if (width < 1199) await page.locator(".sheet .handle .toggle").click();
+    await page.getByRole("tab", { name: "kaoiro" }).click();
     const control = page.getByRole("region", { name: "実行中の割込配送" });
     await expect(control).toContainText("on（確認済み）");
     await expect(control).toContainText("あなたから: none / エージェント間: steer");
     const checkbox = control.getByRole("checkbox", { name: "割込配送を許可する" });
     await checkbox.scrollIntoViewIfNeeded(); await checkbox.focus(); await expect(checkbox).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath(`delivery-${width}.png`) });
-    await checkbox.uncheck(); await expect(control.getByRole("status")).toContainText("wrapper 確認待ち");
-    expect(loop.frames.filter(f => f[3] === "set_delivery_policy")).toHaveLength(1);
+    await checkbox.uncheck();
+    await expect.poll(
+      () => loop.frames.filter(f => f[3] === "set_delivery_policy").length,
+    ).toBe(1);
+    await expect(control.getByRole("status")).toContainText("wrapper 確認待ち");
     const box = await checkbox.boundingBox(); expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
     loop.state.policy = { ...deliveryView, revision: 3, applied_revision: 3, mechanisms: { operator_early: "none", inter_agent_early: "none", inter_agent_yield: "none" } };
@@ -80,6 +84,7 @@ test("production App clears the marker and open launch dialog on viewer rejoin",
   loop.state.operator = false; loop.state.marker = false; loop.send("phx_error", {});
   await expect(dialog).toBeHidden();
   await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
+  await page.getByRole("tab", { name: "kaoiro" }).click();
   await expect(page.getByRole("region", { name: "実行中の割込配送" })).toContainText("この server の操作 API は未確認");
   await expect(page.getByRole("checkbox", { name: "割込配送を許可する" })).toHaveCount(0);
   expect(loop.frames.filter(f => ["set_delivery_policy", "spawn"].includes(f[3] as string))).toHaveLength(0);
@@ -105,6 +110,7 @@ test("default App fresh read repairs an unknown view without a write; reconnect 
   loop.state.automatic = false;
   await page.goto(loop.url);
   await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
+  await page.getByRole("tab", { name: "kaoiro" }).click();
   await expect.poll(() => loop.frames.filter(f => f[3] === "get_delivery_policy").length).toBe(1);
   const read = loop.frames.find(f => f[3] === "get_delivery_policy")!;
   loop.state.policy = { ...deliveryView, policy: "off" };
@@ -112,6 +118,7 @@ test("default App fresh read repairs an unknown view without a write; reconnect 
   await expect(page.getByRole("region", { name: "実行中の割込配送" })).toContainText("off（新しい割込配送を停止）");
   await page.reload();
   await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
+  await page.getByRole("tab", { name: "kaoiro" }).click();
   await expect(page.getByRole("region", { name: "実行中の割込配送" })).toContainText("保存設定: off");
   expect(loop.frames.filter(f => ["set_delivery_policy", "spawn"].includes(f[3] as string))).toHaveLength(0);
 });
@@ -125,7 +132,10 @@ test("launch target resets choice, model does not, and persona override disables
   loop.state.hosts = { host, second: host } as typeof loop.state.hosts;
   await page.goto(loop.url); await page.getByRole("button", { name: "+ 起動" }).click();
   const dialog = page.getByRole("dialog"); const checkbox = dialog.getByRole("checkbox", { name: "実行中の割込配送" });
-  await checkbox.check(); await dialog.getByLabel(/^モデル/).selectOption("sample");
+  await checkbox.check();
+  await dialog
+    .getByRole("combobox", { name: /^モデル/ })
+    .selectOption("sample");
   await expect(checkbox).toBeChecked();
   await dialog.getByLabel(/^ペルソナ/).selectOption("q"); await expect(checkbox).toBeDisabled();
   await dialog.getByLabel(/^ペルソナ/).selectOption("p"); await expect(checkbox).toBeEnabled();
@@ -165,6 +175,7 @@ for (const scenario of ["on", "omitted", "malformed", "ceiling", "none", "invali
 test("built conflict announcement requires a deliberate new choice", async ({ page }) => {
   await page.goto(loop.url);
   await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
+  await page.getByRole("tab", { name: "kaoiro" }).click();
   const control = page.getByRole("region", { name: "実行中の割込配送" });
   const checkbox = control.getByRole("checkbox", { name: "割込配送を許可する" });
   await expect(checkbox).toBeEnabled();
@@ -181,6 +192,7 @@ test("built conflict announcement requires a deliberate new choice", async ({ pa
 test("a rejected write returns the checkbox to the saved setting", async ({ page }) => {
   await page.goto(loop.url);
   await page.locator('button[aria-label$="の詳細を開く"]').first().dispatchEvent("click");
+  await page.getByRole("tab", { name: "kaoiro" }).click();
   const control = page.getByRole("region", { name: "実行中の割込配送" });
   const checkbox = control.getByRole("checkbox", { name: "割込配送を許可する" });
   await expect(checkbox).toBeChecked(); loop.state.automatic = false;

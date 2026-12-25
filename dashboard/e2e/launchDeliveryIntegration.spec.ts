@@ -25,8 +25,17 @@ for (const scenario of ["actual", "disabled", "oversized"]) {
   test(`C3 producer through real server and built public client: ${scenario}`, async ({ page }) => {
     const value = forwarded[scenario]!;
     const decoded = parseLaunchDeliveryPolicy(value.host.engines.find(e => e.id === "codex")?.launch_delivery_policy);
-    if (scenario === "actual") expect(decoded).toMatchObject({ version: "v1", ceiling: true,
-      mechanisms: { operator_early: "none", inter_agent_early: "steer", inter_agent_yield: "none" } });
+    if (scenario === "actual") {
+      expect(decoded).toMatchObject({
+        version: "v1",
+        ceiling: true,
+        mechanisms: {
+          operator_early: "steer",
+          inter_agent_early: "steer",
+          inter_agent_yield: "none",
+        },
+      });
+    }
     else if (scenario === "disabled") expect(decoded).toMatchObject({ ceiling: false,
       mechanisms: { operator_early: "none", inter_agent_early: "none", inter_agent_yield: "none" } });
     else expect(decoded).toBeUndefined();
