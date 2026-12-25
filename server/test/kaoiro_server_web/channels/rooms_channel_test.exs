@@ -709,6 +709,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     assert_reply ref, :error, %{reason: "room_change_unconfirmed"}, slow()
 
     :ok = :sys.resume(Rooms)
+    _ = :sys.get_state(Rooms, 10_000)
     {ref, _cid} = send_ia(sa, ctx.a, ctx.b)
     assert_reply ref, :ok
   end
@@ -1236,6 +1237,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
       # Observed, not assumed: the save the server gave up on lands anyway.
       :sys.resume(rooms)
+      _ = :sys.get_state(rooms, 10_000)
       agent_id = await_member(room_id)
       assert [{^agent_id, _entry}] = recorded_of(ctx.host_id)
 
