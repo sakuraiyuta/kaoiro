@@ -2642,6 +2642,18 @@ describe("AntigravityHost over ACP: a loop that stopped with an error (issue #18
     expect(r.ends[0]!.error).toEqual(error);
   });
 
+  it("still fails when the ERROR arrives after the watchdog asked for a stop", async () => {
+    const r = setup();
+    await r.test.host.send("one", undefined, undefined, "t1");
+    const agy = await prompted(r, 1);
+    agy.hold.add("session/cancel");
+    expect(r.test.host.requestInterruptForTurn("t1", { kind: "inactivity", idleMs: 1 })).toBe(true);
+    await ERROR(agy);
+    agy.respond("end_turn");
+    await waitFor(() => r.ends.length === 1);
+    expect(r.ends[0]!.error).toEqual({ detail: "antigravity_turn_failed: boom", reason: "api_error" });
+  });
+
   // Longer than the prefix, so that a key cut by the clip of the text would
   // still show in the published detail.
   const key = Array.from({ length: 50 }, (_, i) => `K${String(i).padStart(3, "0")}`).join("");
