@@ -390,6 +390,7 @@ kaoiro's wrapper.
 | 2026-11-28, 1.4.25 | Direct, trusted workspace | A turn used an MCP tool of the probe ([issue #1304][m-fresh]). In another run, a turn did so after the process was ended and the session resumed ([issue #1305][m-resume]) |
 | 2026-11-28, 1.4.25 | Direct, `MUSE_DISABLE_APPROVAL_JUDGE=1` | `promptUnmatched` sent `session/request_permission`, and `reject_once` stopped the call ([issue #1279][m-modes]) |
 | 2026-11-28, 1.4.25 | Direct | Muse's automatic judge approved under `promptUnmatched` and `onRequest` ([issue #1279][m-modes]) |
+| 2026-11-28, 1.4.25 | Direct, `muse acp --model <id>` | The ACP `model` value became the chosen ID for `muse-wonder-1.0`, `muse-ember-1.0` and `muse-spark-1.2`. One Ember turn completed, and the session log recorded `muse-ember-1.0` ([issue #1279][m-modes]) |
 | 2026-12-22, 1.5.0-R11039.1 (the trial's download) | [Standalone trial](../../operations/trial-engines/muse.md#limits), Linux x64, judge off | Refusing and allowing kaoiro's `set_status_line` worked, and one agent asked another |
 
 Still unmeasured with a real provider:
