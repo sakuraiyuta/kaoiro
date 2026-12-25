@@ -191,6 +191,10 @@ moment, for example with the history replay after a restart, gets 1000
 The opt-in OpenCode wrapper is the exception: it ends its process as soon as it
 loses the server, whatever the code.
 
+The dashboard also reconnects after any close code. It asks for a new ticket
+first, and a 401 answer to that request is what ends the link and shows the
+login form ([Cookie / ticket sessions](../reference/security/authentication-authorization.md#cookie--ticket-sessions-adr-0013)).
+
 Retries use Phoenix's schedule: 10, 50, 100, 150, 200, 250, 500, 1000 and
 2000 ms, then every 5 s, without jitter. An opened socket resets it.
 Known limit: a peer that accepts the socket and closes it at once is

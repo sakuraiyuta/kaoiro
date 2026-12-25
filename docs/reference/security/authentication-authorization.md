@@ -251,6 +251,19 @@ neither shared-token validation nor the role of an existing session.
 - WS reconnect obtains a 30-second Phoenix.Token via GET `/session/ticket` and
   connects with it in the WS query (Vite dev proxy cannot forward cookies to a WS
   upgrade).
+- After a forced disconnect the dashboard asks for a new ticket, as after any
+  other close. A revoked credential gets 401 and the login form; a changed role
+  reconnects with the new role.
+- Logout ends one browser's session, and the server keeps no list of sessions.
+  The cookie works until the browser handles the answer to `DELETE /session`,
+  so the page tells the other tabs of that browser to return to the login form,
+  before the request and again when it succeeds (`BroadcastChannel`). The second
+  notice also ends a tab that logged in again in between. In most cases the
+  answer removed that tab's new cookie too; if not, a reload brings it back.
+- What logout does not end: another browser or device with its own cookie, which
+  reconnects by itself; any tab after a reload if `DELETE /session` failed; and,
+  in a browser without `BroadcastChannel`, a tab that gets a ticket before the
+  answer arrives.
 - Socket IDs are SHA-256 hashes from `Auth.socket_id/1` (IDs for revoke; raw
   tokens are never retained).
 - A session always holds exactly one credential. Token login (`POST /session/new`)

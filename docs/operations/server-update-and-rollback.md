@@ -1060,6 +1060,9 @@ stop that deploys the fix still meets the old builds.
   the runner relaunches it with its recorded session. The dashboard cannot do
   this ([issue #1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)).
 - **Recover a runner.** Restart its service unit.
+- **Reload the dashboard.** A page opened before the fix for
+  [issue #1879](https://github.com/sakuraiyuta/kaoiro/issues/1879) can stay
+  `disconnected` in the same way until it is reloaded.
 
 ### 4.6 Status line store recovery
 
