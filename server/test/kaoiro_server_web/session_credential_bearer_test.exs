@@ -238,7 +238,10 @@ defmodule KaoiroServerWeb.SessionCredentialBearerTest do
 
     test "iat beyond the clock skew is refused", %{conn: conn} do
       now = now()
-      token = DeviceAccessToken.encrypt(@ao, now + 61, now)
+      # 120 s, well past the 60 s skew: the clock can tick between issuing
+      # the token and the request. The 61 s refusal is pinned with a fixed
+      # clock in DeviceAccessTokenTest.
+      token = DeviceAccessToken.encrypt(@ao, now + 120, now)
 
       assert (conn |> bearer(token) |> get("/session/refresh")).status == 401
     end
