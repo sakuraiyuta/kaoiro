@@ -23,6 +23,9 @@ const newest = (page: Page) => page.locator('li[data-seq="3"]');
 test.describe("status line change log renders untrusted markdown (issue 482)", () => {
   test("raw HTML is shown as text and nothing in it runs", async ({ page }) => {
     await openLog(page);
+    await expect(
+      newest(page).locator('[data-markdown-state="html"]'),
+    ).toHaveCount(1);
 
     await expect(newest(page)).toContainText(
       '<script>window.__pwned = "script"</script>',
