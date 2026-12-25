@@ -106,8 +106,10 @@ Do not install both.
 
 - In the settings of Docker Desktop, turn on WSL integration for Ubuntu.
 - Leave the network setting of WSL as it was at first. With the setting
-  `mirrored`, the dashboard did not open; the trial then says so and does not
-  open the browser. If you want that setting, choose Docker Engine.
+  `mirrored`, the trial started, but the dashboard did not open. When Windows
+  gets no answer from the dashboard, the trial tells you so and does not open
+  the browser; we have not tried this check on a real Windows computer yet. If
+  you want that setting, choose Docker Engine.
 - The terms for free use are the same as in "On a Mac" above.
 
 On Windows, we have checked in both ways that the trial starts, stops and can be
