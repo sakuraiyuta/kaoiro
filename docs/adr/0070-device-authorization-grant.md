@@ -94,8 +94,9 @@ OAuth 2.0 device authorization grant
 - Follow-ups: an absolute lifetime for the cookie, and a lifetime for an
   already connected WebSocket.
 
-Both follow-ups landed in ADR-0013's
-[addendum](0013-user-token-cookie-persistence.md#addendum-issue-941-2026-12-25-thirty-days-from-the-login).
+Both follow-ups landed in ADR-0013: the
+[thirty days](0013-user-token-cookie-persistence.md#addendum-issue-941-2026-12-25-thirty-days-from-the-login)
+and the [connected WebSockets](0013-user-token-cookie-persistence.md#connected-websockets-issue-942-2026-12-25).
 A connection ends at the thirty days only. The client refreshes its token when
 it connects, so ending connections at the three days would ask everyone who
 stays connected for a new approval
