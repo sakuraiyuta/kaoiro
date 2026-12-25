@@ -369,6 +369,8 @@ describe("conversation tool contract", () => {
       { conversations: [row, row] },
       { conversations: [{ ...row, close_basis: undefined }] },
       { error: "conversation_list_unavailable" },
+      { error: "partial", conversations: [row] },
+      { conversations: [row], conversations_incomplete: "true" },
     ]) {
       const { approve, requestConversations, close } = compose();
       requestConversations.mockResolvedValueOnce(reply as never);
@@ -392,6 +394,16 @@ describe("conversation tool contract", () => {
     });
     const result = await close.handler({ conversation_id: "cid" }, { signal: controller.signal });
     expect(text(result)).toContain("was cancelled");
+    expect(approve).not.toHaveBeenCalled();
+    expect(requestConversationClose).not.toHaveBeenCalled();
+  });
+
+  it("does not request the list for an already cancelled call", async () => {
+    const { approve, requestConversations, requestConversationClose, close } = compose();
+    const controller = new AbortController();
+    controller.abort();
+    await close.handler({ conversation_id: "cid" }, { signal: controller.signal });
+    expect(requestConversations).not.toHaveBeenCalled();
     expect(approve).not.toHaveBeenCalled();
     expect(requestConversationClose).not.toHaveBeenCalled();
   });

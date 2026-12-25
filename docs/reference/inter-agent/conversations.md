@@ -1,7 +1,7 @@
 ---
 title: Inter-agent conversation contract
 status: provisional
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 description: Inter-agent conversation contract and its boundaries.
 ---
 
@@ -370,8 +370,9 @@ If the capability is absent, calls return `conversation_tools_unsupported`.
   asking the shared broker. An incomplete, invalid, missing or unavailable
   list falls back to shared approval. Eligible calls also ask the shared
   broker each time; the server checks eligibility again after approval.
-  Muse, unmeasured Grok builds, and Antigravity calls not recognized as own
-  tools can also ask at the engine before this check. An optional reason is
+  Muse when its judge is off or defers to the operator, unmeasured Grok builds,
+  and Antigravity calls not recognized as own tools can also ask at the engine
+  before this check. An optional reason is
   plain approval context, at most 256
   UTF-8 bytes with no Unicode control or format characters. In an open
   two-party conversation, the last accepted ordinary message must be a
