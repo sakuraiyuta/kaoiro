@@ -662,6 +662,16 @@ export async function runCodexCli(
     resolveSessionPath: (sessionId) => codexSidecarPath(sessionId),
   });
 
+  const retrySidecarBind = (): void => {
+    const id = replySessionId ?? resumeSessionId;
+    if (id === undefined) return;
+    try {
+      sidecar.bind(id);
+    } catch {
+      // Even a failed sidecar diagnostic must leave the turn and cleanup live.
+    }
+  };
+
   const recordInboundIa = (envelope: Envelope): void => {
     const stamp = (envelope as { ingress_stamp?: unknown }).ingress_stamp;
     if (!isIngressStamp(stamp)) {
@@ -1154,6 +1164,7 @@ export async function runCodexCli(
       );
     },
     onInputHandedOff: ({ turnToken, handoff }) => {
+      retrySidecarBind();
       deliveryStages.submitted(turnToken, handoff);
       interAgentTurns.retireSteeredBeforeConfirmed(interAgentTurns.deliveryEnvelopesForTurn(turnToken));
     },
@@ -1174,6 +1185,7 @@ export async function runCodexCli(
       abandoned,
       handoff,
     }) => {
+      retrySidecarBind();
       // A conversation the turn took through receive_held_input or recovery
       // is pending under this token without being in the host's list
       // (issue #971), so the turn's end resolves both.
@@ -1284,10 +1296,9 @@ export async function runCodexCli(
       // stdout into its own (systemd) journal, so one line here is the
       // operator's only way to find this agent's engine-side transcript
       // after the fact. A fresh thread's rollout file may not exist yet
-      // when this fires (no SDK contract guarantees it precedes
-      // thread.started, and onSessionId never fires again for the same
-      // id) — silence here would defeat the whole point, so an unresolved
-      // path falls back to the search pattern instead of staying silent.
+      // at first dispatch, before turn/start is sent. The sidecar can
+      // retry later, but this one-time diagnostic needs a search pattern
+      // if the rollout is not yet available.
       const path =
         rolloutPathIn(codexRolloutsRoot(), id) ??
         `${codexRolloutsRoot()}/**/rollout-*-${id}.jsonl`;
@@ -1441,6 +1452,7 @@ export async function runCodexCli(
     disconnectReason = "crash";
     throw error;
   } finally {
+    retrySidecarBind();
     // issue #391: this process only ever runs one production CLI invocation,
     // but leaving the listener registered would accumulate a stale one per
     // invocation for any caller (tests included) that runs it more than

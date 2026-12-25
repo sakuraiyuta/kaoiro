@@ -91,9 +91,10 @@ host**, not the server (`InterAgentHistory` DETS is retired).
     interval can still lose its append. The runner's single-writer invariant is
     what excludes that residual TOCTOU window in supported operation.
 - **Session lifecycle**: before a session_id is assigned, append to a pending
-  journal namespaced by `{agent_id, reset_generation}`; once the session_id is
-  known, bind it to that session's sidecar (rename, or append when the target
-  already exists). Pending journals cannot live in the transcript directory:
+  journal namespaced by `{agent_id, reset_generation}`; once the session_id and
+  transcript directory are known, bind it to that session's sidecar (rename,
+  or append when the target already exists). Pending journals cannot live in
+  the transcript directory:
   codex rollout paths are date-nested and cannot be resolved before the
   session_id exists. Use
   `${KAOIRO_IA_PENDING_DIR:-~/.kaoiro/ia-pending}/<agent_id>__<generation>.ia.jsonl`,
@@ -107,6 +108,14 @@ host**, not the server (`InterAgentHistory` DETS is retired).
   generation immediately and switch to the new one; only reset rollback returns
   to the old generation. Agent deletion leaves host-local artifacts
   (transcript/sidecar) in place.
+  - **Codex**: the first session ID can arrive before the rollout exists.
+    The wrapper retries binding the current launch's journal when Codex
+    accepts a turn, at turn end, and during orderly shutdown. If the process
+    exits before any retry finds the rollout, the next launch discards the
+    still-unbound journal. Journals from earlier launches are ineligible for
+    recovery, including on the first launch after an upgrade.
+    If moving the journal fails (for example, when a rename crosses
+    filesystems), subsequent binds for that session do not retry the move.
 - **Restore**: a wrapper instructed to replay by the hydration verdict reads
   its sidecar and reprojects its pane's display rows through the `replay_ia`
   event ([events](../protocol/events.md) event table). No routing or SDK
