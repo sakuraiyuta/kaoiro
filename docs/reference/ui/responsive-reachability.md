@@ -103,7 +103,7 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Resume (session resume) | Connected | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
 | Restart ([#176](https://github.com/sakuraiyuta/kaoiro/issues/176)) | Connected operator + agent not disconnected; always confirmed | Engine tab (left sidebar), above stop | Engine tab (sheet) | Engine tab (sheet) |
 | Restart without a reply | A restart request got no reply; until a later one is acknowledged or the detail closes, also while the button is hidden | Engine tab (left sidebar), in the restart position | Engine tab (sheet) | Engine tab (sheet) |
-| Stop / restore | Connected + mutually exclusive by agent state | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
+| Stop / restore | Connected + mutually exclusive by agent state; a disconnected agent whose restore answered `already_running` shows stop ([#1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)) | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
 | Delete | Connected + disconnected agent | Engine tab (left sidebar), below restore | Engine tab (sheet) | Engine tab (sheet) |
 | Clear history | Connected | Kaoiro tab (left sidebar) | Kaoiro tab (sheet) | Kaoiro tab (sheet) |
 | Resume-session candidates (`ul.resume-menu`) | During resume operation | Within sidebar | Within sheet | Within sheet |

@@ -2332,6 +2332,17 @@ export const STOP_SAFE_STATES: ReadonlySet<string> = new Set([
   "done",
 ]);
 
+/** True when a disconnected agent's last launch was refused with
+ *  `already_running`: its runner may still hold the old process, so the
+ *  operator may end it (issue #1880). A launch still in progress answers the
+ *  same, so the confirmation must not claim more. */
+export function isProcessHeld(
+  state: string,
+  spawnError: string | null | undefined,
+): boolean {
+  return state === "disconnected" && spawnError === "already_running";
+}
+
 /** Recovers the owning host_id from a server-allocated agent_id
  *  (`<host_id>.<rand>`, ADR-0024 D3) so the operator can address `stop` to the
  *  right runner without the dashboard tracking host membership. The random

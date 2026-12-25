@@ -9,6 +9,7 @@ export const agentCard = {
   offline: "オフライン",
   restoreFailed: "復元失敗",
   restoreFailedTitle: (p: { reason: string }) => `復元失敗: ${p.reason}`,
+  restoreHeldTitle: "復帰失敗: 古いプロセスが残っているか、起動の途中です",
   needsAttention: "要対応",
   openDetail: (p: { name: string }) => `${p.name} の詳細を開く`,
   offlineName: (p: { name: string }) => `${p.name} (オフライン)`,

@@ -446,8 +446,10 @@ What it does not cover:
    Partial success is not a restored fleet. Inspect each failed peer's error and
    runner/server evidence; the operator decides whether to resolve its cause
    and retry that peer or use the prepared rollback. Do not delete a peer or its
-   session to clear an error. Record the update and restoration results in the
-   change tracker.
+   session to clear an error. A tile whose restore answered `already_running`
+   offers Terminate: terminate it, wait about 10 seconds, then restore it
+   ([recovering a held process](../reference/protocol/runner-control.md#recovering-an-offline-agent-whose-process-is-still-held)).
+   Record the update and restoration results in the change tracker.
 
 The operator observes errors or aborts in the first actual turns. If an engine
 fails, record the engine and affected peers; the operator decides whether to
