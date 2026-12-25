@@ -135,7 +135,7 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
 | `agent_message_chunk` with text | `thinking`; the text accumulates into an `assistant` log entry, flushed before the next tool entry and at settlement |
 | `agent_thought_chunk` | `thinking`; no text is logged |
 | `tool_call` | `tool_running`; a `tool_use` log entry with the call ID, the vendor's `name` (else the ACP `title`) and `rawInput`; the call's per-tool deadline starts when one is configured |
-| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; text and resource-link titles form its output in arrival order; when neither exists, it uses `rawOutput.output`; linked files are not opened; the call's per-tool deadline, if any, ends |
+| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; text and resource-link titles form its output in arrival order; without text parts, a non-empty `rawOutput.output` takes precedence over resource-link titles; linked files are not opened; the call's per-tool deadline, if any, ends |
 | A relayed `agy` ask or a kaoiro tool approval waits for the operator | `waiting_permission` with `ext.pending_permission` while at least one wait is open; `tool_running` after the last one ends |
 | `ask_user_question` waits for the operator | `waiting_question` with `ext.pending_question` |
 | A Stop hook request | answered by [the Stop answer](antigravity-tools-permissions.md#the-stop-hook-answer); no event |

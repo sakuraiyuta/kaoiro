@@ -399,17 +399,26 @@ describe("AntigravityHost over ACP: the window (L5)", () => {
       title: `Output stored at ${"x".repeat(MAX_LOG_BYTES)}`,
       uri: "file:///fixture/large-output",
     } }] });
+    complete("c4", {
+      rawOutput: { output: "raw output with a link" },
+      content: [{ type: "content", content: {
+        type: "resource_link", name: "output",
+        title: "Output stored at a file",
+        uri: "file:///fixture/output-with-raw-text",
+      } }],
+    });
     agy.respond("end_turn");
     await waitFor(() => r.ends.length === 1);
     const results = r.logs
       .filter(e => e.type === "log" &&
         (e.payload as { kind?: string }).kind === "tool_result")
       .map(e => e.payload as { output: string; truncated?: boolean });
-    expect(results).toHaveLength(3);
+    expect(results).toHaveLength(4);
     expect(results[0]?.output).toBe("before\nOutput stored at a file\nafter");
     expect(results[1]?.output).toBe("raw output");
     expect(results[2]).toMatchObject({ truncated: true });
     expect(results[2]?.output).toHaveLength(MAX_LOG_BYTES);
+    expect(results[3]?.output).toBe("raw output with a link");
   });
 
   it("before the prompt is written, an ask is cancelled without the broker and a Stop is answered stop (L5, review r13)", async () => {
