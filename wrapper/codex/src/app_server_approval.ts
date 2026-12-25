@@ -41,6 +41,8 @@ export interface ApprovalOwner {
    * known to be unique across turns, and a dialog must never show another
    * turn's edit. */
   readonly fileChanges: Map<string, unknown>;
+  readonly childFileChanges: Map<string, unknown>;
+  readonly children: Set<string>;
 }
 
 export function fileChangeKey(threadId: string, turnId: string, itemId: string): string {
@@ -48,7 +50,8 @@ export function fileChangeKey(threadId: string, turnId: string, itemId: string):
 }
 
 export function createApprovalOwner(threadId: string): ApprovalOwner {
-  return { threadId, aborted: false, terminal: false, fileChanges: new Map() };
+  return { threadId, aborted: false, terminal: false, fileChanges: new Map(),
+    childFileChanges: new Map(), children: new Set() };
 }
 
 /** The connection a request arrived on; its answer goes back the same way. */
@@ -91,7 +94,7 @@ export interface AdmitFacts {
 }
 
 export type Admission =
-  | { state: "rejected"; rule: 1 | 3 | 4 | 8 | 9 }
+  | { state: "rejected"; rule: 1 | 3 | 4 | 5 | 6 | 8 | 9 }
   | { state: "dropped"; rule: 2 | 5 | 6 }
   | { state: "held"; rule: 7 }
   | { state: "pending"; rule: 10 };
@@ -107,13 +110,14 @@ export function approvalGate(enabled: boolean, policy: ApprovalPolicy | undefine
 export function admit(request: ParsedApproval | null, facts: AdmitFacts): Admission {
   if (request === null) return { state: "rejected", rule: 1 };
   if (facts.rpcFailed) return { state: "dropped", rule: 2 };
-  if (request.threadId !== facts.boundThreadId) return { state: "rejected", rule: 3 };
   const owner = facts.owner;
+  const child = request.threadId !== facts.boundThreadId;
+  if (child && !owner?.children.has(request.threadId)) return { state: "rejected", rule: 3 };
   if (owner === undefined) return { state: "rejected", rule: 4 };
-  if (owner.aborted) return { state: "dropped", rule: 5 };
-  if (owner.terminal) return { state: "dropped", rule: 6 };
+  if (owner.aborted) return child ? { state: "rejected", rule: 5 } : { state: "dropped", rule: 5 };
+  if (owner.terminal) return child ? { state: "rejected", rule: 6 } : { state: "dropped", rule: 6 };
   if (owner.start === undefined) return { state: "held", rule: 7 };
-  if (owner.start.kind === "failed" || owner.start.turnId !== request.turnId) return { state: "rejected", rule: 8 };
+  if (owner.start.kind === "failed" || (!child && owner.start.turnId !== request.turnId)) return { state: "rejected", rule: 8 };
   if (!approvalGate(facts.enabled, owner.approvalPolicy, request.method)) return { state: "rejected", rule: 9 };
   return { state: "pending", rule: 10 };
 }
@@ -177,7 +181,8 @@ function dialogInput(request: ParsedApproval, owner: ApprovalOwner, inactivityLi
       ["approval_id", p.approvalId],
     ]);
   }
-  const changes = owner.fileChanges.get(fileChangeKey(request.threadId, request.turnId, request.itemId));
+  const snapshots = request.threadId === owner.threadId ? owner.fileChanges : owner.childFileChanges;
+  const changes = snapshots.get(fileChangeKey(request.threadId, request.turnId, request.itemId));
   return present([
     ["item_id", request.itemId], ["reason", p.reason], ["grant_root", p.grantRoot],
     ["changes", changes], ["changes_unavailable", changes === undefined ? true : undefined],
@@ -240,7 +245,10 @@ export class ApprovalRouter {
   }
 
   #drop(record: ApprovalRecord, event: ApprovalEvent): void {
-    this.#transition(record, event, "dropped");
+    if ((event === "A" || event === "T") && record.state === "pending" &&
+        record.request?.threadId !== record.owner?.threadId) {
+      this.#answer(record, event, "decline");
+    } else this.#transition(record, event, "dropped");
     // After the record is final, so the broker's "aborted" settle is ignored.
     record.abort?.abort();
   }
@@ -268,7 +276,9 @@ export class ApprovalRouter {
     const request = record.request!;
     const abort = new AbortController();
     record.abort = abort;
-    void this.#options.decide!(APPROVAL_TOOL_NAMES[request.method], dialogInput(request, record.owner!, this.#options.inactivityLimitMs), abort.signal, {
+    const child = request.threadId !== record.owner!.threadId;
+    const tool = APPROVAL_TOOL_NAMES[request.method].replace("codex:", child ? "codex:subagent:" : "codex:");
+    void this.#options.decide!(tool, dialogInput(request, record.owner!, child ? undefined : this.#options.inactivityLimitMs), abort.signal, {
       deadlineMs: this.#options.deadlineMs ?? null,
       onSettled: decision => {
         if (decision.cause === "operator") this.#answer(record, "D", decision.allow ? "accept" : "decline");
@@ -277,7 +287,7 @@ export class ApprovalRouter {
     }).catch(error => this.#options.onDiagnostic?.(`codex: approval broker failed: ${String(error)}\n`));
   }
 
-  #answer(record: ApprovalRecord, event: "D" | "X", decision: "accept" | "decline"): void {
+  #answer(record: ApprovalRecord, event: "D" | "X" | "A" | "T", decision: "accept" | "decline"): void {
     if (record.state !== "pending") {
       this.#options.onTransition?.({ key: record.key, from: record.state, event, to: record.state });
       return;

@@ -32,9 +32,11 @@ The structural type for permission configurations is `PermissionConfiguration` i
   ([ADR-0064](../../adr/0064-codex-app-server-approval-requests.md)), the
   operator may select `untrusted` or `on-request`; Codex's command and
   file-change approval requests then reach the same broker as an
-  operator-only dialog (`codex:command_execution` / `codex:file_change`), and
-  only an operator decision or a configured deadline writes an answer. An
-  accepted request is a one-off escalation, not a policy change.
+  operator-only dialog (`codex:command_execution` / `codex:file_change`). A
+  direct child's request uses `codex:subagent:command_execution` or
+  `codex:subagent:file_change`; parent completion or abort declines a pending
+  child request. Operator decisions and configured deadlines also write answers.
+  An accepted request is a one-off escalation, not a policy change.
   Antigravity Stage B0 permission switching was implemented on 2026-09-18
   (`f1356d96`, permission sync in `9e1d9960`, reconnect ceiling check in
   `15cfd94a`). With all three launch ceilings and permission-sync support,

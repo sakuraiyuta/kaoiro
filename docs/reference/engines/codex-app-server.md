@@ -238,14 +238,21 @@ bottom at receipt and again when the reservation's start is set:
 |---|---|---|
 | 1 | method is not `item/commandExecution/requestApproval` or `item/fileChange/requestApproval`, or params are invalid | rejected (`-32601` if writable) |
 | 2 | the connection has failed | dropped |
-| 3 | `threadId` is not the bound thread | rejected |
+| 3 | `threadId` is neither the bound thread nor a direct child launched in the current parent turn | rejected |
 | 4 | no turn reservation at receipt | rejected |
-| 5 | the reservation was aborted by the host | dropped |
-| 6 | the reservation's own turn completed | dropped |
+| 5 | the reservation was aborted by the host | parent dropped; child rejected |
+| 6 | the reservation's own turn completed | parent dropped; child rejected |
 | 7 | the `turn/start` response has not arrived | held |
-| 8 | the start failed, or named another turn | rejected |
+| 8 | the start failed, or a parent request names another turn | rejected |
 | 9 | gate closed: no opt-in, or the turn's policy is `never` | rejected |
 | 10 | otherwise | pending: shown to the operator |
+
+A direct child is identified only by the current parent turn's native spawn
+notification. Requests from grandchildren, children launched in earlier parent
+turns, or requests received before identification or after the parent ends are
+rejected. Child dialogs use `codex:subagent:command_execution` or
+`codex:subagent:file_change`, and omit the inactivity estimate. Child change
+snapshots have a separate allowance from the parent's snapshots.
 
 The reservation's facts only accumulate: `aborted` is set by the host before
 it aborts the turn (operator interrupt, watchdog interrupt or fail-stop,
@@ -264,10 +271,10 @@ decision, `X` deadline. The first event that leaves a live state wins.
 |---|---|---|---|---|---|---|---|---|
 | absent | admission | fact only | ignored | fact only | fact only | fact only | cannot happen | cannot happen |
 | held | cannot happen | admission | dropped | cannot happen: a named start re-admits held records first | dropped | dropped | cannot happen | cannot happen |
-| pending | cannot happen | cannot happen: the start is set once | dropped | dropped | dropped | dropped | replied (`accept` / `decline`) | replied (`decline`) |
+| pending | cannot happen | cannot happen: the start is set once | dropped | parent dropped; child replied (`decline`) | dropped | parent dropped; child replied (`decline`) | replied (`accept` / `decline`) | replied (`decline`) |
 | replied, dropped, rejected | cannot happen | ignored | ignored | ignored | ignored | ignored | ignored | ignored |
 
-A write happens only on `D`, `X` or a rejection. A pending record that is
+A write happens on `D`, `X`, a rejection, or `T` / `A` for a pending child. A pending record that is
 dropped aborts its broker request, which clears the dialog. The measured
 0.156.1 order after an interrupt is the terminal, then `serverRequest/resolved`
 ([Stage 3 evidence](../../evidence/codex-app-server/stage3-approval-probes-2026-09-30.md)),

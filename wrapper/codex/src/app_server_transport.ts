@@ -613,6 +613,10 @@ export class AppServerTransport {
     if (turnId !== undefined && isTurnEvidence(event) && typeof event.params.threadId === "string") {
       this.#turnEvidence(event.params.threadId, turnId);
     }
+    if (active && event.params.threadId !== active.threadId &&
+        typeof event.params.threadId === "string" && active.owner.children.has(event.params.threadId)) {
+      this.#fileChangeSnapshot(active, event);
+    }
     if (!active || event.params.threadId !== active.threadId) return;
     if (active.turnId === undefined) {
       if (active.beforeResponse.length >= this.#maxBeforeResponse) {
@@ -654,10 +658,13 @@ export class AppServerTransport {
     const item = event.params.item;
     const turnId = notificationTurnId(event);
     // Only the owner's named turn can be asked about, so the bound is per turn.
+    const threadId = event.params.threadId;
+    const child = typeof threadId === "string" && active.owner.children.has(threadId);
     if (!rpcObject(item) || item.type !== "fileChange" || typeof item.id !== "string" || item.changes === undefined ||
-        active.turnId === undefined || turnId !== active.turnId) return;
-    const snapshots = active.owner.fileChanges;
-    const key = fileChangeKey(active.threadId, turnId, item.id);
+        typeof threadId !== "string" || turnId === undefined || active.turnId === undefined ||
+        active.owner.aborted || active.owner.terminal || (!child && turnId !== active.turnId)) return;
+    const snapshots = child ? active.owner.childFileChanges : active.owner.fileChanges;
+    const key = fileChangeKey(threadId, turnId, item.id);
     if (!snapshots.has(key) && snapshots.size >= MAX_FILE_CHANGE_SNAPSHOTS) return;
     snapshots.set(key, item.changes);
   }
@@ -683,6 +690,15 @@ export class AppServerTransport {
     const nested = event.params.turn;
     const turnId = event.params.turnId ?? (rpcObject(nested) ? nested.id : undefined);
     if (turnId !== active.turnId) return;
+    const item = event.params.item;
+    if (!active.owner.aborted && !active.owner.terminal && rpcObject(item)) {
+      const v1 = event.method === "item/completed" && item.type === "collabAgentToolCall" &&
+        item.tool === "spawnAgent" && item.status === "completed" && item.senderThreadId === active.threadId &&
+        Array.isArray(item.receiverThreadIds) && item.receiverThreadIds.length === 1;
+      const v2 = event.method === "item/started" && item.type === "subAgentActivity" && item.kind === "started";
+      const child = v1 ? (item.receiverThreadIds as unknown[])[0] : v2 ? item.agentThreadId : undefined;
+      if (typeof child === "string" && child.length > 0 && child !== active.threadId) active.owner.children.add(child);
+    }
     const sequence = this.#contextSequences.get(event);
     if (sequence !== undefined && !this.#failure && active.threadId === this.#boundThreadId) {
       const identity = { threadId: active.threadId, turnId: active.turnId!, hostTurnToken: active.hostTurnToken };
