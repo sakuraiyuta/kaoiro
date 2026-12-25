@@ -21,8 +21,8 @@ importers:
         specifier: ^11.15.0
         version: 11.15.0
       phoenix:
-        specifier: ^1.8.9
-        version: 1.8.9
+        specifier: ^1.8.19
+        version: 1.8.19
     devDependencies:
       '@playwright/test':
         specifier: ^1.62.1
@@ -900,8 +900,8 @@ packages:
   pathe@2.0.3:
     resolution: {integrity: sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==}
 
-  phoenix@1.8.9:
-    resolution: {integrity: sha512-/2qzAZB3P2s08fFAYaG65lqaNFmVXUSlXdY4/JDdDKIC81y2cFWkPwI8gycy4VLpv197JwZ5PpBf3VhoG32yGA==}
+  phoenix@1.8.19:
+    resolution: {integrity: sha512-sHm1ecGxB5nLTPWy4/zpuN/HIhr5cgRpclPLhw2FARqaH1elLMpG5zzb897zVaSqik5jMeMfsXy/qxu7OHQf+A==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -2007,7 +2007,7 @@ snapshots:
 
   pathe@2.0.3: {}
 
-  phoenix@1.8.9: {}
+  phoenix@1.8.19: {}
 
   picocolors@1.1.1: {}
 

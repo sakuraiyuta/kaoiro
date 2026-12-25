@@ -5333,8 +5333,8 @@ export function connectKaoiro(
   let channel = subscribeChannel(socket);
 
   // Phoenix 1.8.7 internal-API accessor for cycle bookkeeping. clearHeartbeats()
-  // is on the Socket prototype (phoenix.js:1424); reconnectTimer is a Timer
-  // instance with reset() (phoenix.js:1163). Both are private fields but we
+  // is on the Socket prototype; reconnectTimer is a Timer
+  // instance with reset(). Both are private fields but we
   // need them to defuse the self-resurrection path documented above — Phoenix
   // itself only clears them via onConnClose(), which stuck transports skip.
   // typeof guard makes a future Phoenix upgrade that removes/renames them

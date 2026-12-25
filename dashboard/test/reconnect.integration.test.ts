@@ -24,6 +24,7 @@ import {
   decideWakeAction,
   dispatchOnlineWake,
   shouldForceReconnectOnVisible,
+  type TicketRefreshResult,
 } from "../src/lib/protocol";
 
 // open-then-stuck fake (ふじ round 3 must-fix 1): constructor で次 tick に
@@ -566,6 +567,73 @@ describe("connectKaoiro reconnect against real Phoenix (issue #119 round 3+4)", 
     expect(refreshTicket).toHaveBeenCalledTimes(1);
   });
 
+  // Issue #1879: a stopping server and a proxy also close with 1000, so only a
+  // refused ticket may end the connection.
+  async function closedByServer(
+    code: number,
+    refreshTicket: () => Promise<TicketRefreshResult>,
+  ) {
+    const onTicketRefreshUnauthorized = vi.fn();
+    const conn = connectKaoiro("ws://test/client", makeHandlers(), {
+      ticket: "expired-ticket",
+      refreshTicket,
+      onTicketRefreshUnauthorized,
+      transport: FakeWebSocket as unknown,
+    });
+    await vi.advanceTimersByTimeAsync(1); // WS 1 open
+    const ws = FakeWebSocket.instances[0]!;
+    ws.readyState = FakeWebSocket.CLOSED;
+    ws.onclose?.({ code, reason: "", wasClean: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    return { conn, onTicketRefreshUnauthorized };
+  }
+
+  it.each([1000, 1012])(
+    "a server close with code %i reconnects once, with a new ticket",
+    async (code) => {
+      const refreshTicket = vi
+        .fn()
+        .mockResolvedValue({ kind: "ok" as const, ticket: "new-ticket" });
+      const { conn } = await closedByServer(code, refreshTicket);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(FakeWebSocket.instances.length).toBe(2);
+      expect(FakeWebSocket.instances[1]?.url).toContain("ticket=new-ticket");
+
+      conn.disconnect();
+      await vi.advanceTimersByTimeAsync(500);
+    },
+  );
+
+  it("a refused ticket after a close with code 1000 ends the connection", async () => {
+    const refreshTicket = vi
+      .fn()
+      .mockResolvedValue({ kind: "unauthorized" as const });
+    const { onTicketRefreshUnauthorized } = await closedByServer(
+      1000,
+      refreshTicket,
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(refreshTicket).toHaveBeenCalledTimes(1);
+    expect(onTicketRefreshUnauthorized).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances.length).toBe(1);
+  });
+
+  it("disconnect() during the ticket request after a close with code 1000 opens nothing", async () => {
+    const pending = deferred<TicketRefreshResult>();
+    const refreshTicket = vi.fn(() => pending.promise);
+    const { conn } = await closedByServer(1000, refreshTicket);
+    expect(refreshTicket).toHaveBeenCalledTimes(1);
+
+    conn.disconnect();
+    pending.resolve({ kind: "ok", ticket: "late-ticket" });
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(refreshTicket).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances.length).toBe(1);
+  });
+
   it("(A) reconnect() 後、open-then-stuck transport の heartbeatTimeout でも 3 本目 transport が生えない", async () => {
     const handlers = makeHandlers();
     const conn = connectKaoiro("ws://test/client", handlers, {
@@ -783,25 +851,39 @@ describe("connectKaoiro reconnect against real Phoenix (issue #119 round 3+4)", 
     // 「完走した reconnect() が baseline を戻した後に、旧世代 chain の
     // scheduleTimeout が発火する」ケースを区別できない。arm-time
     // provenance (teardown 呼び出し時点の cycleGeneration を closure
-    // capture) が chain 出自で block することを pin。
+    // capture) が chain 出自で block する。
     //
-    // Phoenix teardown の reason で 2 chain の遅延を独立制御:
-    //   reason="heartbeat timeout" → 6000ms 遅延 (stuck transport の chain)
-    //   それ以外                    → 遅延なし (reconnect() 側の chain)
+    // The caller tells the two chains apart (phoenix.js 1.8.19 passes no
+    // reason): a teardown started inside heartbeatTimeout(), the stuck
+    // transport's chain, completes 6000 ms late, and reconnect()'s at once.
+    // phoenix.js 1.8.19 also drops a stale chain itself, so this test pins the
+    // transport count and does not notice the loss of the teardownGen check in
+    // protocol.ts alone.
     // これにより stuck chain の完了と reconnect の rebuild を時間的に分離
     // できる。前実装 (fedbb9f, round 6) ではこの scenario で transports が
     // 3 本に膨らむ (レビュー実測)。
     const teardownProto = Socket.prototype as unknown as {
       teardown: (cb: () => void, code?: number, reason?: string) => void;
+      heartbeatTimeout: () => void;
     };
     const originalTeardown = teardownProto.teardown;
+    const originalHeartbeatTimeout = teardownProto.heartbeatTimeout;
+    let inHeartbeatTimeout = false;
+    teardownProto.heartbeatTimeout = function (this: Socket) {
+      inHeartbeatTimeout = true;
+      try {
+        originalHeartbeatTimeout.call(this);
+      } finally {
+        inHeartbeatTimeout = false;
+      }
+    };
     teardownProto.teardown = function (
       this: Socket,
       callback: () => void,
       code?: number,
       reason?: string,
     ) {
-      const delayMs = reason === "heartbeat timeout" ? 6000 : 0;
+      const delayMs = inHeartbeatTimeout ? 6000 : 0;
       return originalTeardown.call(
         this,
         delayMs > 0 ? () => setTimeout(callback, delayMs) : callback,
@@ -818,10 +900,10 @@ describe("connectKaoiro reconnect against real Phoenix (issue #119 round 3+4)", 
       await vi.advanceTimersByTimeAsync(1); // WS 1 onopen
       expect(FakeWebSocket.instances.length).toBe(1);
 
-      // heartbeat push t=101 → timeout t=201 → teardown(reason="heartbeat
-      // timeout") → 6000ms 遅延 → 旧 chain の scheduleTimeoutFn 発火予定
-      // が t≈6201。t=300 で reconnect() を投げる: reason=undefined の
-      // teardown は遅延なし → 即 cbR → rebuild → WS 2 が生える。
+      // heartbeat push t=101 → timeout t=201 → teardown → 6000ms 遅延 →
+      // 旧 chain の scheduleTimeoutFn 発火予定が t≈6201。t=300 で
+      // reconnect() を投げる: この teardown は遅延なし → 即 cbR →
+      // rebuild → WS 2 が生える。
       // rebuild 後の WS 2 の自 heartbeat cycle は
       //   push t=400 → timeout t=500 → teardown(heartbeat, 6000ms 遅延)
       //   → 正規 self-heal scheduleTimeoutFn は t≈6500 →
@@ -842,13 +924,13 @@ describe("connectKaoiro reconnect against real Phoenix (issue #119 round 3+4)", 
       await vi.advanceTimersByTimeAsync(6100); // t=6400
       expect(FakeWebSocket.instances.length).toBe(2);
 
-      // Cleanup: 以降の WS 2 正規 self-heal / 累積 heartbeat cycle を止める
-      // (transport 数の後続断定は F test の責務、この test は round 7 の
-      // arm-time guard そのものを pin する)。
+      // Cleanup: stop WS 2's own self-heal and later heartbeat cycles, whose
+      // transport count test F covers.
       conn.disconnect();
       await vi.advanceTimersByTimeAsync(2000);
     } finally {
       teardownProto.teardown = originalTeardown;
+      teardownProto.heartbeatTimeout = originalHeartbeatTimeout;
     }
   });
 
@@ -871,7 +953,7 @@ describe("connectKaoiro reconnect against real Phoenix (issue #119 round 3+4)", 
     // Phoenix 標準タイムライン (heartbeatIntervalMs=100,
     // socketWaitTimeoutMs=0 相当, timerCalc(1)=10):
     //   t=101: heartbeat push (未返信)
-    //   t=201: heartbeat timeout → teardown(reason="heartbeat timeout")
+    //   t=201: heartbeat timeout → teardown
     //   t=201+ε: waitForSocketClosed → scheduleTimeoutFn
     //   t=~211: Timer callback → teardown → connect() → WS 2 生成
     await vi.advanceTimersByTimeAsync(300); // t=301

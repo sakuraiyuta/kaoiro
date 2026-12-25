@@ -760,6 +760,8 @@
   // the exact function references addEventListener registered.
   let wakeHandler: (() => void) | undefined;
   let visibilityHandler: (() => void) | undefined;
+  let logoutChannel: BroadcastChannel | undefined;
+  let connectAttempt = 0;
   // Timestamp when the tab last went hidden (issue #119). shouldForceReconnectOnVisible
   // (protocol.ts) decides on visible-resume whether the gap crossed the
   // heartbeat-horizon threshold and a full socket rebuild is warranted.
@@ -1979,19 +1981,23 @@
   // must connect via the ticket so the reusable token never rides the WS
   // upgrade URL / access logs (ADR-0013).
   async function connectFromCookie(): Promise<void> {
+    // A logout notice can land while the ticket is on its way. Connecting
+    // then would leave a live socket behind the login form.
+    const attempt = ++connectAttempt;
+    const stale = () => destroyed || needLogin || attempt !== connectAttempt;
     try {
       const res = await fetch("/session/ticket");
       if (res.ok) {
         const body = (await res.json()) as { ticket?: string };
         if (typeof body.ticket === "string") {
-          if (!destroyed) startSession({ ticket: body.ticket }, true);
+          if (!stale()) startSession({ ticket: body.ticket }, true);
           return;
         }
       }
     } catch {
       // No cookie / network error: fall through to the login form.
     }
-    if (!destroyed) needLogin = true;
+    if (!stale()) needLogin = true;
   }
 
   // Login form submit: exchange the typed token for the cookie, then connect.
@@ -2032,12 +2038,22 @@
   // accounts yet — issue #65), so confirm to avoid an accidental logout.
   async function logout(): Promise<void> {
     if (!confirm(msg().app.logoutConfirm)) return;
+    // The other tabs share the cookie, and it lasts until the answer below
+    // arrives. The server drops their sockets before that, so on their own
+    // they would reconnect with it (issue #1879).
+    logoutChannel?.postMessage(null);
     try {
-      await fetch("/session", { method: "DELETE" });
+      const res = await fetch("/session", { method: "DELETE" });
+      // Again for a tab that opened in between: the cookie is gone now.
+      if (res.ok) logoutChannel?.postMessage(null);
     } catch {
       // Drop the local session even if the request fails, so the operator
       // is never stuck on a dead or forbidden socket.
     }
+    leaveSession();
+  }
+
+  function leaveSession(): void {
     endSession();
     // Don't keep the previous session's data behind the login form.
     agents = {};
@@ -2101,6 +2117,14 @@
     // Ask once so wait-state hand-offs can raise a desktop notification (#7).
     requestNotificationPermission();
 
+    // Before the first ticket request, so no connected tab misses a notice.
+    if (typeof BroadcastChannel !== "undefined") {
+      logoutChannel = new BroadcastChannel("kaoiro-logout");
+      logoutChannel.onmessage = () => {
+        if (!needLogin) leaveSession();
+      };
+    }
+
     void (async () => {
       // Auth (ADR-0011/0013). A `?token=` in the URL is the first load (dev
       // Vite, or a direct link): establish the cookie before minting a ticket.
@@ -2150,7 +2174,12 @@
               needLogin = true;
               loginError = msg().app.loginTokenInvalid;
             }
-          } else if (!destroyed) await connectFromCookie();
+          } else if (!destroyed) {
+            // A logout notice during the request showed the form; as in
+            // login(), this token's session is newer.
+            needLogin = false;
+            await connectFromCookie();
+          }
         } catch {
           if (!destroyed) {
             needLogin = true;
@@ -2187,6 +2216,7 @@
       if (nowTimer !== undefined) clearInterval(nowTimer);
       nowTimer = undefined;
       destroyed = true;
+      logoutChannel?.close();
       endSession();
     };
   });
