@@ -97,8 +97,8 @@ it("opens the agent only for the first list, and fills only a detail opened for 
   await end401(); await load("u1", ["a", "c"]); expect(seen()).toBeNull();
   handlers().onSnapshot?.(list("a", "b", "c")); await settle(); expect(seen()).toBeNull();
   await open("a"); $<HTMLButtonElement>("button.agent-switch.next")!.click(); await settle(); expect(seen()).toEqual(["b", ""]);
-  $<HTMLButtonElement>(".detail .back")!.click(); await settle();
-  await open("b"); expect(seen()).toEqual(["b", "draft"]);
+  const reopen = async () => { $<HTMLButtonElement>(".detail .back")!.click(); await settle(); await open("b"); return seen(); };
+  expect(await reopen()).toEqual(["b", "draft"]); expect(await reopen()).toEqual(["b", ""]);
 });
 
 it("keeps it through a second 401 before the list", async () => {
