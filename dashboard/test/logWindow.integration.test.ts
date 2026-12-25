@@ -105,8 +105,7 @@ function state(agentId: string): Envelope {
 // calendar day regardless of the test runner's local timezone (test 6
 // relies on there being NO real day change anywhere in the array). Real
 // Date arithmetic (not a hand-rolled "00:MM:SS" template) so this never
-// silently overflows into an Invalid Date past minute 59 (ふじ round-2 N1
-// caught the same pattern in bench/harness.ts).
+// silently overflows into an Invalid Date past minute 59.
 const BASE_TS_MS = Date.parse("2026-07-01T00:00:00Z");
 function tsFor(seq: number): string {
   return new Date(BASE_TS_MS + seq * 1000).toISOString();
