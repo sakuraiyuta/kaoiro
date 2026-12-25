@@ -582,6 +582,25 @@ describe("parseSpawn / resolveWrapperConfig", () => {
     expect("allowed_tools" in config).toBe(false);
   });
 
+  const resume_snapshot = { permission_mode: "plan" };
+  it.each([
+    ["a new agent", { model: "m" }, { model: "m" }],
+    ["a new agent with a snapshot", { resume_snapshot }, { resume_snapshot }],
+    ["a resume", { resume_snapshot, resume_session_id: "s" }, resume_snapshot],
+  ])("ignores allowed_tools in the spawn request of %s", (_name, request, reaches) => {
+    const launched = (spawn: object) => {
+      const h = harness({ exists: true });
+      h.sup.handleSpawn({ ...spawnMsg, ...spawn });
+      return h.configs;
+    };
+    const allowed_tools = ["Bash"];
+    const asked = { ...request, allowed_tools,
+      ...("resume_snapshot" in request && {
+        resume_snapshot: { ...resume_snapshot, allowed_tools } }) };
+    expect(launched(request)).toMatchObject([reaches]);
+    expect(launched(asked)).toEqual(launched(request));
+  });
+
   it("context_work_budget_percent を runner から wrapper config へ透過する", () => {
     const parsed = parseSpawn(spawnMsg)!;
     expect(

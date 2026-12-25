@@ -2,9 +2,10 @@ defmodule KaoiroServerWeb.AuthControllerTest do
   # Mutates the :oauth_* config and stubs assent's HTTP adapter (ADR-0042).
   use KaoiroServerWeb.ConnCase, async: false
 
+  import ExUnit.CaptureLog
   import KaoiroServer.OAuthAllowlistFixture
 
-  alias KaoiroServer.OAuthTestAdapter
+  alias KaoiroServer.{OAuth, OAuthTestAdapter, Users}
 
   @provider_token "secret-provider-access-token"
 
@@ -92,8 +93,6 @@ defmodule KaoiroServerWeb.AuthControllerTest do
     # so a Users outage must not turn an allow-listed login into a
     # failure.
     test "Users store が落ちていても許可済み OAuth login は成立する", %{conn: conn} do
-      import ExUnit.CaptureLog
-
       configure_nextcloud()
       put_allowlist("nextcloud:ao:operator")
       stub_provider()
@@ -261,6 +260,52 @@ defmodule KaoiroServerWeb.AuthControllerTest do
     end
   end
 
+  # A canned error page with the same made-up token, so the error the controller
+  # gets carries it. The stub does not read the request.
+  @error_page %{"request" => "Authorization: Bearer #{@provider_token}"}
+
+  describe "the provider access token" do
+    setup do
+      level = Logger.level()
+      on_exit(fn -> Logger.configure(level: level) end)
+      # The test build hides lines that production writes.
+      Logger.configure(level: :debug)
+      configure_nextcloud()
+      %{uid: "token-probe-#{System.unique_integer([:positive])}"}
+    end
+
+    for {login, allowed, failure, target, line} <- [
+          {"accepted", true, nil, "", "OAuth login: user_id="},
+          {"refused", false, nil, "?auth_error=not_allowed", "OAuth login rejected"},
+          {"failed", true, @error_page, "?auth_error=provider_error", "OAuth callback failed"}
+        ] do
+      @tag allowed: allowed, failure: failure, target: target, logged: line
+      test "is in neither the log nor the users store when a login is #{login}",
+           %{conn: conn, uid: uid, failure: failure} = context do
+        put_allowlist(if context.allowed, do: "nextcloud:#{uid}:operator", else: "")
+        stub_provider(uid, failure)
+
+        {conn, log} = with_log(fn -> callback(conn) end)
+
+        assert redirected_to(conn) == "/index.html" <> context.target
+        assert log =~ context.logged
+        refute log =~ @provider_token
+
+        rows =
+          inspect(:dets.match_object(Users, :_), limit: :infinity, printable_limit: :infinity)
+
+        assert rows =~ uid == (context.target == "")
+        refute rows =~ @provider_token
+
+        if failure do
+          params = %{"code" => "auth-code", "state" => "s"}
+          assert {:error, error} = OAuth.callback("nextcloud", params, %{state: "s"})
+          assert inspect(error) =~ @provider_token
+        end
+      end
+    end
+  end
+
   # Runs the whole flow: start it to mint the state, then hand that state
   # back on the callback the way the provider would.
   defp callback(conn) do
@@ -272,17 +317,18 @@ defmodule KaoiroServerWeb.AuthControllerTest do
 
   defp start_flow(conn), do: get(conn, "/auth/nextcloud")
 
-  defp stub_provider do
+  defp stub_provider(uid \\ "ao", failure \\ nil) do
     OAuthTestAdapter.install([
       {"/apps/oauth2/api/v1/token", 200,
        %{"access_token" => @provider_token, "token_type" => "bearer"}},
-      {"/ocs/v2.php/cloud/user", 200,
-       %{
-         "ocs" => %{
-           "meta" => %{"status" => "ok", "statuscode" => 200},
-           "data" => %{"id" => "ao", "display-name" => "ao", "email" => "ao@example.com"}
-         }
-       }}
+      {"/ocs/v2.php/cloud/user", if(failure, do: 500, else: 200),
+       failure ||
+         %{
+           "ocs" => %{
+             "meta" => %{"status" => "ok", "statuscode" => 200},
+             "data" => %{"id" => uid, "display-name" => uid, "email" => "ao@example.com"}
+           }
+         }}
     ])
   end
 

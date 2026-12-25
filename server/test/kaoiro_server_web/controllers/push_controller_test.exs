@@ -94,6 +94,29 @@ defmodule KaoiroServerWeb.PushControllerTest do
   end
 
   @tag :tmp_dir
+  test "enrolling and removing are refused without a login and for a viewer", %{tmp_dir: dir} do
+    enable(dir)
+    operator = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(operator).status == 204
+    rows = :dets.match_object(Push, :_)
+    new_url = @endpoint_url <> "-new"
+
+    for {session, status} <- [{%{}, 401}, {signed_in(%{"client_token" => "push-view"}), 403}] do
+      assert enroll(session, %{"endpoint" => new_url}).status == status
+      assert :dets.match_object(Push, :_) == rows
+      assert write(session, :delete, %{"device" => id}).status == status
+      assert :dets.match_object(Push, :_) == rows
+    end
+
+    # The same two requests are valid from the operator.
+    assert enroll(operator, %{"endpoint" => new_url}).status == 204
+    assert [_new] = :dets.lookup(Push, Push.digest(new_url))
+    assert write(operator, :delete, %{"device" => id}).status == 204
+    assert :dets.lookup(Push, id) == []
+  end
+
+  @tag :tmp_dir
   test "expiry, refresh, logout and slow or unavailable push", %{tmp_dir: dir} do
     a = signed_in(@cookie, 29 * 86_400)
     assert json_response(get(conn(a), @path), 200) == %{"state" => "disabled"}

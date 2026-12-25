@@ -37,6 +37,47 @@ defmodule KaoiroServerWeb.SessionControllerTest do
     assert get_session(conn, "client_token") == "tok-op"
   end
 
+  # `secure` is fixed when the endpoint is compiled, and the test build has it
+  # off. This compiles the same source under another name, with the value a
+  # production build reads through config/config.exs.
+  test "create: a production build's cookie is Secure, HttpOnly and SameSite=Lax" do
+    endpoint = KaoiroServerWeb.ProductionCookieEndpoint
+    keys = [:session_secure, endpoint]
+    saved = :kaoiro_server |> Application.get_all_env() |> Keyword.take(keys)
+    plain_http = System.get_env("KAOIRO_PLAIN_HTTP")
+
+    on_exit(fn ->
+      if plain_http, do: System.put_env("KAOIRO_PLAIN_HTTP", plain_http)
+      Enum.each(keys, &Application.delete_env(:kaoiro_server, &1))
+      Application.put_all_env(kaoiro_server: saved)
+    end)
+
+    System.delete_env("KAOIRO_PLAIN_HTTP")
+    prod = Config.Reader.read!("config/config.exs", env: :prod)[:kaoiro_server]
+    settings = Application.fetch_env!(:kaoiro_server, KaoiroServerWeb.Endpoint)
+    Application.put_env(:kaoiro_server, :session_secure, prod[:session_secure])
+    Application.put_env(:kaoiro_server, endpoint, Keyword.put(settings, :server, false))
+    Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
+
+    path = "lib/kaoiro_server_web/endpoint.ex"
+
+    source =
+      String.replace(File.read!(path), "KaoiroServerWeb.Endpoint do", "#{inspect(endpoint)} do")
+
+    # Compiled under its own name, it would replace the running endpoint.
+    assert {:defmodule, _, [{:__aliases__, _, name}, _]} = Code.string_to_quoted!(source)
+    assert Module.concat(name) == endpoint
+    Code.compile_string(source, path)
+    start_supervised!(endpoint)
+
+    conn =
+      dispatch(json_req(build_conn()), endpoint, :post, "/session/new", ~s({"token":"tok-op"}))
+
+    assert conn.status == 204
+    assert [cookie] = get_resp_header(conn, "set-cookie")
+    assert ["secure", "HttpOnly", "SameSite=Lax"] -- String.split(cookie, "; ") == []
+  end
+
   test "create: 不正な token は 401 で session に入らない", %{conn: conn} do
     Application.put_env(:kaoiro_server, :client_tokens, "tok-op:operator")
 

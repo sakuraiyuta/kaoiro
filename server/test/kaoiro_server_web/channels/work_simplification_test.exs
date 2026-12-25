@@ -57,7 +57,7 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
 
   defp operator_socket do
     previous = Application.fetch_env(:kaoiro_server, :client_tokens)
-    Application.put_env(:kaoiro_server, :client_tokens, "u1-operator:operator")
+    Application.put_env(:kaoiro_server, :client_tokens, "u1-operator:operator,u1-viewer:viewer")
 
     on_exit(fn ->
       case previous do
@@ -969,6 +969,50 @@ defmodule KaoiroServerWeb.WorkSimplificationTest do
                context
                | conversation_id: hd(before.links)
              })
+  end
+
+  test "work events reach an operator and never a viewer" do
+    operator = operator_socket()
+    {:ok, client} = connect(KaoiroServerWeb.ClientSocket, %{"token" => "u1-viewer"})
+    {:ok, _, viewer} = subscribe_and_join(client, AgentsChannel, "agents:lobby")
+
+    for _ <- 1..2 do
+      operation = %{
+        "op" => "assign",
+        "operation_id" => opid(),
+        "title" => "Overlapping work",
+        "director" => agent("director"),
+        "assignee" => "assignee",
+        "resource_scope" => ["work-events"]
+      }
+
+      assert_reply push(operator, "work_control", %{"work_control" => operation}), :ok
+    end
+
+    # Sent to both roles, after every event above.
+    last = %{"agent_id" => "work-events-last"}
+    KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "agent_deleted", last)
+
+    for %{join_ref: ref} <- [operator, viewer] do
+      assert_receive %Phoenix.Socket.Message{
+                       event: "agent_deleted",
+                       join_ref: ^ref,
+                       payload: %{"agent_id" => "work-events-last"}
+                     },
+                     TestTimeouts.out_of_band()
+    end
+
+    # An event that is not intercepted arrives without a join_ref.
+    {:messages, messages} = Process.info(self(), :messages)
+
+    assert for(
+             %Phoenix.Socket.Message{event: "work_" <> _} = m <- messages,
+             do: {m.event, m.join_ref}
+           ) == [
+             {"work_changed", operator.join_ref},
+             {"work_changed", operator.join_ref},
+             {"work_scope_overlap", operator.join_ref}
+           ]
   end
 
   test "operator retries of removed operations return their existing receipts" do
