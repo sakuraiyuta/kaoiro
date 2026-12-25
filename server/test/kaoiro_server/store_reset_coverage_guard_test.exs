@@ -32,6 +32,8 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
     # Ignored on ordinary test startup. Standalone tests start their own
     # supervised issuer, whose ETS table dies with the test process tree.
     KaoiroServer.LaunchTicket,
+    # Push tests own an isolated store; ordinary startup leaves it closed.
+    KaoiroServer.Push,
     # Stateless poller; TestStores.reset!/0 stops and restarts it around resets.
     KaoiroServerWeb.DeliveryLossDispatcher,
     # Asset caches / warm rebuild lock: FooterAssets keeps its :persistent_term
@@ -119,6 +121,7 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
   test "the reset list matches the deployment manifest of persisted stores" do
     manifest =
       PersistencePaths.manifest()
+      |> Enum.reject(&(&1.store == "push_subscriptions"))
       |> Enum.map(&Module.concat(KaoiroServer, Macro.camelize(&1.store)))
       |> Enum.sort()
 

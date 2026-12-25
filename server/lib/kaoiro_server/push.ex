@@ -1,0 +1,258 @@
+defmodule KaoiroServer.Push do
+  @moduledoc false
+  use GenServer
+  require Logger
+
+  @timeout 500
+
+  alias KaoiroServer.{DetsStorePath, PushSender, Users}
+
+  def child_spec(_) do
+    children = [
+      %{id: __MODULE__, start: {__MODULE__, :start_link, [[]]}},
+      {Task.Supervisor, name: PushSender.Tasks}
+    ]
+
+    %{
+      id: __MODULE__,
+      start: {Supervisor, :start_link, [children, [strategy: :one_for_one]]},
+      type: :supervisor,
+      restart: :temporary
+    }
+  end
+
+  def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  def configured? do
+    not Application.get_env(:kaoiro_server, :standalone, false) and
+      not is_nil(Application.get_env(:kaoiro_server, :push_vapid))
+  end
+
+  def digest(endpoint), do: Base.encode16(:crypto.hash(:sha256, endpoint), case: :lower)
+
+  def call(message) do
+    if configured?() do
+      GenServer.call(
+        __MODULE__,
+        {System.monotonic_time(:millisecond) + @timeout, message},
+        @timeout
+      )
+    else
+      {:error, :disabled}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
+  def session(message) do
+    if pid = Process.whereis(__MODULE__) do
+      case Process.info(pid, :message_queue_len) do
+        {:message_queue_len, count} when count < 128 -> GenServer.cast(pid, message)
+        _ -> :ok
+      end
+    end
+  end
+
+  # B selects an eligible device and controls concurrency; A rechecks the grant.
+  def deliver(id) do
+    with {:ok, row, header} <- call({:dispatch, id}),
+         true <- operator?(row.owner) do
+      case PushSender.post(row.endpoint, header) do
+        {:ok, status} when status in [404, 410] ->
+          GenServer.cast(__MODULE__, {:gone, id, row.revision})
+          {:error, :gone}
+
+        {:ok, status} when status in 200..299 ->
+          :ok
+
+        _ ->
+          Logger.warning("Web Push delivery failed")
+          {:error, :delivery_failed}
+      end
+    else
+      _ -> {:error, :ineligible}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
+  defp operator?(owner) do
+    Enum.any?(Users.all_with_role(), &(&1.id == owner and &1.role in [:operator, :admin]))
+  end
+
+  @impl true
+  def init(nil), do: {:ok, nil, {:continue, :open}}
+
+  @impl true
+  def handle_continue(:open, nil) do
+    if configured?() do
+      with {:ok, key} <- PushSender.load(Application.fetch_env!(:kaoiro_server, :push_vapid)),
+           :ok <- open(path()) do
+        {:noreply, %{key: key, tokens: %{}}}
+      else
+        _ -> unavailable()
+      end
+    else
+      {:noreply, nil}
+    end
+  rescue
+    _ -> unavailable()
+  end
+
+  defp unavailable do
+    Logger.warning("Web Push storage or configuration unavailable")
+    {:noreply, nil}
+  end
+
+  defp path do
+    Application.get_env(
+      :kaoiro_server,
+      :push_subscriptions_path,
+      DetsStorePath.default_path("push_subscriptions.dets")
+    )
+  end
+
+  defp open(path) do
+    DetsStorePath.prepare_parent!(path)
+
+    with {:ok, table} <- :dets.open_file(__MODULE__, file: to_charlist(path), repair: false) do
+      case File.chmod(path, 0o600) do
+        :ok ->
+          :ok
+
+        {:error, reason} ->
+          :dets.close(table)
+          {:error, reason}
+      end
+    end
+  end
+
+  @impl true
+  def format_status(status) do
+    Map.merge(status, %{state: :redacted, message: :redacted, log: [], reason: :redacted})
+  end
+
+  @impl true
+  def handle_call({deadline, message}, _from, state) do
+    if state && deadline > System.monotonic_time(:millisecond) do
+      {reply, next} = handle_request(message, state, System.system_time(:second))
+      {:reply, reply, next}
+    else
+      {:reply, {:error, :unavailable}, state}
+    end
+  end
+
+  defp handle_request({:status, id, session}, state, now) do
+    row = active(state, id, now)
+    expires = if owned?(row, session), do: row.expires
+    {{:ok, %{public_key: state.key.public, expires_at: expires}}, state}
+  end
+
+  defp handle_request({:put, row}, state, now) do
+    id = digest(row.endpoint)
+
+    rows =
+      Enum.flat_map(rows(), fn {key, existing} ->
+        cond do
+          not active?(state, existing, now) ->
+            :ok = :dets.delete(__MODULE__, key)
+            []
+
+          key == id ->
+            []
+
+          true ->
+            [existing]
+        end
+      end)
+
+    result =
+      if row.expires > now and length(rows) < 100 and
+           Enum.count(rows, &(&1.owner == row.owner)) < 10 do
+        row = Map.merge(row, %{revision: :crypto.strong_rand_bytes(16), key_id: state.key.id})
+        save(:dets.insert(__MODULE__, {id, row}))
+      else
+        {:error, :limit}
+      end
+
+    {result, state}
+  end
+
+  defp handle_request({:delete, id, session}, state, now) do
+    result =
+      if owned?(active(state, id, now), session),
+        do: save(:dets.delete(__MODULE__, id)),
+        else: :ok
+
+    {result, state}
+  end
+
+  defp handle_request({:dispatch, id}, state, now) do
+    with %{} = row <- active(state, id, now),
+         {:ok, origin} <- PushSender.origin(row.endpoint) do
+      {header, tokens} = PushSender.authorization(state.key, state.tokens, origin, now)
+      {{:ok, row, header}, %{state | tokens: tokens}}
+    else
+      _ -> {{:error, :ineligible}, state}
+    end
+  end
+
+  @impl true
+  def handle_cast(_, nil), do: {:noreply, nil}
+
+  def handle_cast({:logout, lease}, state) do
+    for {id, %{lease: ^lease}} <- rows(), do: :ok = :dets.delete(__MODULE__, id)
+    save(:ok)
+    {:noreply, state}
+  end
+
+  def handle_cast({:refresh, lease, expires}, state) do
+    now = System.system_time(:second)
+
+    renewed =
+      for {id, %{lease: ^lease} = row} <- rows(),
+          active?(state, row, now) and expires > row.expires,
+          do: {id, %{row | expires: expires}}
+
+    if renewed != [], do: save(:dets.insert(__MODULE__, renewed))
+    {:noreply, state}
+  end
+
+  def handle_cast({:gone, id, revision}, state) do
+    now = System.system_time(:second)
+
+    if match?(%{revision: ^revision}, active(state, id, now)),
+      do: save(:dets.delete(__MODULE__, id))
+
+    {:noreply, state}
+  end
+
+  defp active(state, id, now) do
+    case :dets.lookup(__MODULE__, id) do
+      [{_, row}] -> if active?(state, row, now), do: row
+      [] -> nil
+      {:error, _} -> exit(:push_storage_error)
+    end
+  end
+
+  defp active?(state, row, now), do: row.expires > now and row.key_id == state.key.id
+
+  defp owned?(row, session),
+    do: not is_nil(row) and row.owner == session.owner and row.lease == session.lease
+
+  defp rows do
+    case :dets.match_object(__MODULE__, :_) do
+      {:error, _} -> exit(:push_storage_error)
+      rows -> rows
+    end
+  end
+
+  defp save(:ok) do
+    case :dets.sync(__MODULE__) do
+      :ok -> :ok
+      {:error, _} -> exit(:push_storage_error)
+    end
+  end
+
+  defp save({:error, _}), do: exit(:push_storage_error)
+end

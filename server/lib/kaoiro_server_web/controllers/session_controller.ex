@@ -203,6 +203,7 @@ defmodule KaoiroServerWeb.SessionController do
         # the window).
         conn
         |> put_credential(payload)
+        |> KaoiroServerWeb.PushController.refresh(credential)
         |> send_resp(:no_content, "")
 
       :error ->
@@ -227,6 +228,7 @@ defmodule KaoiroServerWeb.SessionController do
     disconnect_sockets(conn)
 
     conn
+    |> KaoiroServerWeb.PushController.logout()
     |> clear_session()
     |> send_resp(:no_content, "")
   end

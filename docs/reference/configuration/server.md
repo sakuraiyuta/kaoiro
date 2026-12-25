@@ -66,6 +66,24 @@ to this required persistence set: the bundled `docker-compose.yaml` sets it, and
 paths. Keep raw requested settings in this file; `session_pointers.dets` continues
 to hold observed effective snapshots.
 
+### Web Push
+
+Web Push is off by default and unavailable in standalone mode. Set
+`KAOIRO_PUSH_VAPID_KEY_PATH` to a dedicated P-256 PEM file readable by the server
+and `KAOIRO_PUSH_CONTACT` to a public HTTPS or mailto contact URI.
+Mount the key read-only at the configured path in Compose. Generate it with
+`openssl ecparam -name prime256v1 -genkey -noout` under a `077` umask, and back
+it up privately. Key loss or rotation requires browsers to enroll again.
+
+Keep `KAOIRO_PUSH_SUBSCRIPTIONS_PATH` on the private state volume included in
+backups. If opening the store fails at startup, correct the cause and restart
+the server. Web Push stays unavailable until then to avoid repeatedly opening
+a damaged or inaccessible file. On first deployment, use the new-store acceptance procedure in
+[server update and rollback](../../operations/server-update-and-rollback.md).
+`GET /api/push` exposes the public key and enrollment status, and JSON PUT
+and DELETE manage enrollment. They require a live operator or admin session
+cookie. The server sends empty HTTPS requests and stores no payload keys.
+
 `SESSION_LIFECYCLE_MAX_EVENTS_PER_AGENT` (unprefixed, ADR-0055 phase-33
 Stage B) caps the per-agent event count the `session_lifecycle` DETS
 retains, oldest discarded first. Unset defaults to 10000.

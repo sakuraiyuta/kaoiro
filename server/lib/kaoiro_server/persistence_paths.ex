@@ -148,6 +148,12 @@ defmodule KaoiroServer.PersistencePaths do
       config_key: :rooms_path,
       env: "KAOIRO_ROOMS_PATH",
       default_file: "rooms.dets"
+    },
+    %{
+      store: "push_subscriptions",
+      config_key: :push_subscriptions_path,
+      env: "KAOIRO_PUSH_SUBSCRIPTIONS_PATH",
+      default_file: "push_subscriptions.dets"
     }
   ]
 

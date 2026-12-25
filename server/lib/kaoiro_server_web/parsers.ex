@@ -23,5 +23,7 @@ defmodule KaoiroServerWeb.Parsers do
       when endpoint in ["device", "token"],
       do: NativeOAuthInput.call(conn)
 
+  def call(%Plug.Conn{path_info: ["api", "push"]} = conn, _opts), do: conn
+
   def call(conn, opts), do: Plug.Parsers.call(conn, opts)
 end
