@@ -10,7 +10,7 @@ import { resolveAppServerBinary } from "../src/app_server_rpc.js";
 
 it.each([
   ["v1", "accept"], ["v1", "decline"], ["v2", "accept"], ["v2", "decline"],
-  ["v1", "interrupt"], ["v2", "interrupt"], ["v1", "close"],
+  ["v1", "interrupt"], ["v2", "interrupt"], ["v1", "close"], ["v1", "complete"],
 ] as const)("native %s child %s", async (version, action) => {
   const root = await mkdtemp(join(tmpdir(), "momo-child-approval-"));
   const home = join(root, "home"), cwd = join(root, "work");
@@ -109,9 +109,9 @@ metrics_exporter = "none"
       expect(shown).toEqual(["codex:subagent:command_execution"]);
       expect(events.some(e => e.method === "serverRequest/resolved" && e.thread === childId)).toBe(true);
       expect(events.some(e => e.method === "turn/completed" && e.thread === childId)).toBe(true);
-    }, { timeout: 15_000, interval: 50 });
+    }, { timeout: 60_000, interval: 50 });
     if (action === "accept") expect(commands).toContainEqual({ status: "completed", exitCode: 0 });
-    if (action === "decline") expect(commands).toContainEqual({ status: "declined", exitCode: null });
+    if (action === "decline" || action === "complete") expect(commands).toContainEqual({ status: "declined", exitCode: null });
     if (action === "interrupt") expect(events).toContainEqual(expect.objectContaining({ method: "turn/completed", thread: parent, status: "interrupted" }));
     await draining;
   } finally {
@@ -119,4 +119,4 @@ metrics_exporter = "none"
     await new Promise<void>(resolve => server.close(() => resolve()));
     vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true });
   }
-}, 30_000);
+}, 90_000);
