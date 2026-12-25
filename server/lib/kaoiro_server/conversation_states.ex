@@ -330,6 +330,12 @@ defmodule KaoiroServer.ConversationStates do
     GenServer.call(server, :list_for_operator)
   end
 
+  @doc "The open rows of `list_for_operator/1`, waiting at most `timeout` ms."
+  def list_open(timeout, server \\ __MODULE__) do
+    for %{"status" => "open"} = row <- GenServer.call(server, :list_for_operator, timeout),
+        do: row
+  end
+
   @doc """
   Manually closes an OPEN conversation on operator request (issue #276
   decision: reuse the existing tombstone mechanism, no new termination
