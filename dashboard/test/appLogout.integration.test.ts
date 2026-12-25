@@ -6,10 +6,13 @@ import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { KaoiroHandlers } from "../src/lib/protocol";
 
+const refused = vi.hoisted(() => ({ last: undefined as (() => void) | undefined }));
+const unauthorized = () => refused.last!();
 const links = vi.hoisted(() => [] as Array<{ closed: boolean }>);
 vi.mock("../src/lib/protocol", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/protocol")>()),
-  connectKaoiro: (_url: string, _handlers: KaoiroHandlers) => {
+  connectKaoiro: (_url: string, _handlers: KaoiroHandlers, options: { onTicketRefreshUnauthorized?: () => void }) => {
+    refused.last = options.onTicketRefreshUnauthorized;
     const link = { closed: false };
     links.push(link);
     return { disconnect: () => { link.closed = true; }, reconnect: () => {}, notifyOnline: () => {} };
@@ -37,6 +40,7 @@ const ticket = () => answer({ ticket: "t" });
 let onTicket: () => Answer | Promise<Answer>;
 let onDelete: () => Answer | Promise<Answer>;
 let onNew: () => Answer | Promise<Answer>;
+let onRefresh: () => Answer;
 let deletes: number;
 const tabs: Array<{ app: object; root: HTMLElement }> = [];
 
@@ -62,12 +66,13 @@ function held() {
 
 beforeEach(() => {
   links.length = 0; Channel.open.clear(); Channel.posts = 0; deletes = 0;
-  onTicket = ticket; onDelete = () => answer({}, 204); onNew = answer;
+  onTicket = ticket; onDelete = () => answer({}, 204); onNew = answer; onRefresh = answer;
   vi.stubGlobal("BroadcastChannel", Channel);
   vi.stubGlobal("confirm", () => true);
   vi.stubGlobal("fetch", vi.fn(async (input: unknown, init?: { method?: string }) => {
     if (init?.method === "DELETE") { deletes++; return onDelete(); }
     if (String(input) === "/session/new") return onNew();
+    if (String(input) === "/session/refresh") return onRefresh();
     return String(input).includes("/session/ticket") ? onTicket() : answer();
   }));
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
@@ -185,4 +190,14 @@ it("works without BroadcastChannel and closes the channel on unmount", async () 
   const own = openTab(); await settle();
   clickLogout(own); await settle();
   expect([atLogin(own), deletes]).toEqual([true, 1]); void tab;
+});
+
+it.each(["/session/refresh", "a reconnect"])("a login refused at %s says why the form is back", async (entry) => {
+  const tab = openTab(); await settle();
+  expect(tab.root.querySelector(".login-error")).toBeNull();
+  if (entry === "a reconnect") unauthorized();
+  else { onRefresh = () => answer({}, 401); openTab(); }
+  await settle();
+  const root = tabs.at(-1)!.root;
+  expect([atLogin({ root }), root.querySelector(".login-error")?.textContent]).toEqual([true, "ログインが終了しました。もう一度ログインしてください。"]);
 });

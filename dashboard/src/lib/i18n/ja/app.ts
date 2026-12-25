@@ -68,6 +68,7 @@ export const app = {
   deleteAllFailed: (p: { failed: number }) =>
     `${p.failed} 体を削除できませんでした`,
   loginTokenInvalid: "トークンが無効です。",
+  loginSessionEnded: "ログインが終了しました。もう一度ログインしてください。",
   loginServerUnreachable: "サーバに接続できませんでした。",
   logoutConfirm: "ログアウトしますか?",
   authErrorProvider: "認証プロバイダでのログインに失敗しました。",
