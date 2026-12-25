@@ -189,7 +189,8 @@ have both be the same machine).
 node server/deploy/kaoiro-server-deploy.mjs <command> [flags...]
 ```
 
-The deploy CLI passes its shell environment unchanged to Docker and Compose.
+The deploy CLI passes its shell environment to Docker and Compose, overriding
+build identity `KAOIRO_BUILD_*` values with its own when building an image.
 `DOCKER_HOST` and `DOCKER_CONTEXT` affect the daemon selection; Compose also
 reads variables referenced by its files from that environment. Before deployment,
 check the connected daemon from the same shell with this read-only command and
