@@ -63,6 +63,7 @@ export const app = {
   deleteAllFailed: ({ failed }) =>
     `Could not delete ${plural(failed, "agent", "agents")}`,
   loginTokenInvalid: "The token is invalid.",
+  loginSessionEnded: "Your login has ended. Log in again.",
   loginServerUnreachable: "Could not connect to the server.",
   logoutConfirm: "Log out?",
   authErrorProvider: "Login with the authentication provider failed.",

@@ -395,10 +395,7 @@
       void fetchPersonaManifest("", personaRequest.signal).then(result => {
         if (destroyed || !personaSessionActive || generation !== personaGeneration) return;
         if (result.kind === "ok") manifest = result.manifest;
-        else if (result.kind === "unauthorized") {
-          endSession();
-          needLogin = true;
-        }
+        else if (result.kind === "unauthorized") sessionEnded();
       });
     });
   }
@@ -1187,10 +1184,7 @@
               return { kind: "ok", ticket: body.ticket };
             },
             onTicketRefreshUnauthorized: (): void => {
-              if (!destroyed) {
-                endSession();
-                needLogin = true;
-              }
+              if (!destroyed) sessionEnded();
             },
           };
     connection = connectKaoiro(
@@ -1849,10 +1843,7 @@
       void fetch("/session/refresh").then(
         (r) => {
           // Guard against an in-flight refresh resolving after teardown.
-          if (r.status === 401 && !destroyed) {
-            endSession();
-            needLogin = true;
-          }
+          if (r.status === 401 && !destroyed) sessionEnded();
         },
         () => {},
       );
@@ -2086,6 +2077,15 @@
       // is never stuck on a dead or forbidden socket.
     }
     leaveSession();
+  }
+
+  // The server refused the cookie of a running session: the login is thirty
+  // days old (issue #941) or the credential was revoked. The answer does not
+  // say which, so the text must fit both.
+  function sessionEnded(): void {
+    endSession();
+    loginError = msg().app.loginSessionEnded;
+    needLogin = true;
   }
 
   function leaveSession(): void {
