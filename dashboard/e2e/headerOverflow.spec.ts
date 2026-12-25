@@ -56,20 +56,30 @@ for (const locale of locales) {
   }
 }
 
-// Many agents in the detail view, with a room folder opened and closed: the
+// Many agents in the detail view with a room folder opened or closed: the
 // strip grows and squeezes the controls unless the session keeps its width.
-test("header stays inside the viewport with many agents and a room folder at 1280px", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/e2e/harness/index.html?view=app&rooms=1&live=90&stripScenario=");
-  await page.locator(".live-dashboard .agents button.open").first().click();
-  await expect(page.locator(".agent-strip")).toBeVisible();
-  const group = page.locator('[data-strip-key="room:r-review"]');
-  const folder = group.locator(".room-toggle");
-  await folder.click();
-  await expect(folder).toHaveAttribute("aria-expanded", "true");
-  await folder.click();
-  await expect(group.locator(".strip-reveal")).toBeHidden();
-  const result = await measure(page);
-  expect(result.sideways, "sideways scroll at 1280px").toBeLessThanOrEqual(0);
-  expect(result.offscreen, "controls outside at 1280px").toEqual([]);
-});
+for (const locale of locales) {
+  for (const folderOpen of [true, false]) {
+    test(`header stays inside the viewport with many agents at 1280px: ${locale} ${folderOpen ? "folder open" : "folder closed"}`, async ({ page }) => {
+      await page.addInitScript(
+        (l) => localStorage.setItem("kaoiro:settings:v1", JSON.stringify({ locale: l })),
+        locale,
+      );
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto("/e2e/harness/index.html?view=app&rooms=1&live=90&stripScenario=");
+      await page.locator(".live-dashboard .agents button.open").first().click();
+      await expect(page.locator(".agent-strip")).toBeVisible();
+      const group = page.locator('[data-strip-key="room:r-review"]');
+      const folder = group.locator(".room-toggle");
+      await folder.click();
+      await expect(folder).toHaveAttribute("aria-expanded", "true");
+      if (!folderOpen) {
+        await folder.click();
+        await expect(group.locator(".strip-reveal")).toBeHidden();
+      }
+      const result = await measure(page);
+      expect(result.sideways, "sideways scroll at 1280px").toBeLessThanOrEqual(0);
+      expect(result.offscreen, "controls outside at 1280px").toEqual([]);
+    });
+  }
+}
