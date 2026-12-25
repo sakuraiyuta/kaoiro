@@ -1,4 +1,9 @@
 export const settingsDrawer = {
+  pushLabel: "ダッシュボードを閉じていてもこの端末に通知する",
+  pushHint: "ロック画面にエージェント名が出ることがあります。ダッシュボードを 3 日間開かないと通知は止まります。パソコンでは、ブラウザーを起動しておいてください。",
+  pushUnavailable: "この端末では使えません。サーバーに通知用の鍵が無いか、ブラウザーが対応していません。iPhone と iPad では、ホーム画面に追加してから開いてください。",
+  pushUntil: "登録の有効期限",
+  pushStopped: "この端末のバックグラウンド通知は止まっています。",
   title: "設定",
   tabsAria: "設定の区分",
   tabDisplay: "表示",

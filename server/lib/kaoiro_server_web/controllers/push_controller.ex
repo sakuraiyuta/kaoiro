@@ -1,9 +1,10 @@
 defmodule KaoiroServerWeb.PushController do
   use KaoiroServerWeb, :controller
 
-  alias KaoiroServer.{Auth, Push, PushSender, Users}
+  alias KaoiroServer.{Auth, Push, PushSender, PushWaits, Users}
   alias KaoiroServerWeb.{ClientSocket, SessionCredential}
 
+  def wait(conn, _), do: respond(conn, :wait)
   def status(conn, _), do: respond(conn, :status)
   def put(conn, _), do: respond(conn, :put)
   def delete(conn, _), do: respond(conn, :delete)
@@ -56,6 +57,17 @@ defmodule KaoiroServerWeb.PushController do
 
       _ ->
         {:error, :invalid}
+    end
+  end
+
+  defp perform(conn, :wait, session) do
+    with [id] <- get_req_header(conn, "x-push-device"),
+         true <- valid_digest?(id),
+         {:ok, device} <- Push.call({:device, id, session}) do
+      PushWaits.lookup(device)
+    else
+      {:error, reason} -> {:error, reason}
+      _ -> {:error, :forbidden}
     end
   end
 

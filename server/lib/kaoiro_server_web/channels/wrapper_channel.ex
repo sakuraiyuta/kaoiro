@@ -1712,6 +1712,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
         # consume an AgentActivity entry merely because it reached the
         # channel.
         record_accepted_envelope(envelope, agent_id, received_at, socket)
+
+        if envelope["type"] == "state_change" and is_nil(socket.assigns[:activity_replay_id]),
+          do: KaoiroServer.PushWaits.observe(envelope)
+
         # The full envelope (incl. operator-only log/result tool I/O)
         # goes onto agents:lobby unfiltered; role gating is per-
         # subscriber in AgentsChannel.handle_out. Invariant: ONLY
@@ -2907,6 +2911,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     case AgentStates.disconnect(agent_id, self(), ts, opts) do
       {:ok, envelope} ->
+        KaoiroServer.PushWaits.observe(envelope)
         # ADR-0048 F1: the parent's departure discards its tasks. Piggy-
         # backs on AgentStates.disconnect/3's own owner check succeeding
         # (this terminate really did belong to the live connection) rather

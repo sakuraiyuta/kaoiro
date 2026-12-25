@@ -47,6 +47,7 @@ defmodule KaoiroServerWeb.Router do
   scope "/api/push", KaoiroServerWeb do
     pipe_through [:browser, :api]
     get "/", PushController, :status
+    get "/wait", PushController, :wait
     put "/", PushController, :put
     delete "/", PushController, :delete
   end
