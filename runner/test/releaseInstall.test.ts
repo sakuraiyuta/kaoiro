@@ -709,12 +709,21 @@ exec /bin/rm "$@"
 `, { mode: 0o755 });
     writeFileSync(join(dir, "rmdir"), `#!/bin/sh
 /bin/rmdir "$@" || exit $?
-case "$*" in *".lock.update"|*".lock.links") mkdir "$2" ;; esac
+case "$2" in
+  *".lock.update"|*".lock.links"|*".lock.install")
+    name=$(basename "$2")
+    if [ ! -e "${dir}/seen-$name" ]; then
+      touch "${dir}/seen-$name"
+      mkdir "$2"
+    fi ;;
+esac
 `, { mode: 0o755 });
-    runScript(installScript, [archive, "--install-dir", root, "--allow-dirty"],
+    const result = runScript(installScript,
+      [archive, "--install-dir", root, "--allow-dirty"],
       { PATH: dir + ":" + process.env.PATH });
+    expect(result.status, result.stderr).toBe(143);
     expect(readFileSync(marker, "utf8").trim()).toBe("sent");
-    for (const name of [".lock.update", ".lock.links"])
+    for (const name of [".lock.update", ".lock.links", ".lock.install"])
       expect(existsSync(join(root, name))).toBe(true);
   });
 

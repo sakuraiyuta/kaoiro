@@ -137,12 +137,13 @@ staging="$root/.staging.install.$$"
 cleanup() {
   rm -rf "$staging"
   [ "$links_held" = no ] || kaoiro_lock_release "$links_lock"
-  links_held=no
   [ "$update_owned" = no ] || kaoiro_lock_release "$update_lock"
-  update_owned=no
   kaoiro_lock_release "$lock"
 }
-trap cleanup EXIT INT TERM
+# Exit on signals so EXIT cleanup cannot run twice while the script continues.
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 rm -rf "$staging"
 mkdir "$staging"
