@@ -1203,6 +1203,12 @@
     display: none;
   }
 
+  #settings-panel-notifications .hint {
+    margin: 0;
+    font-size: var(--fs-body-sm);
+    color: var(--fg-dim);
+  }
+
   .session-lifecycle form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
   .session-lifecycle form label { grid-column: 1 / -1; }
   .session-lifecycle input { min-width: 0; }
