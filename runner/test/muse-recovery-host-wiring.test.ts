@@ -34,10 +34,10 @@ function expectPersonaArgs(args: string[], persona: string, trusted = true) {
   expect(args.includes("--trust-workspace")).toBe(trusted);
 }
 
-it.each<[string, string | undefined, number, string?]>([
-  ["spawn", "low", 1], ["spawn", undefined, 0],
-  ["resume", "low", 0], ["resume", undefined, 0],
-  ["fresh-restore", "low", 0], ["spawn", undefined, 0, ""],
+it.each([
+  ["spawn", "low", 1, undefined], ["spawn", undefined, 0, undefined],
+  ["resume", "low", 0, undefined], ["resume", undefined, 0, undefined],
+  ["fresh-restore", "low", 0, undefined], ["spawn", undefined, 0, ""],
 ])("starts %s with effort %s and %i warning, trust %j", async (operation, effort, warnings, trust) => {
   vi.stubEnv("KAOIRO_MUSE_TRUST_WORKSPACE", trust);
   expect(process.env.HOME).toBe(settingsRoot);
