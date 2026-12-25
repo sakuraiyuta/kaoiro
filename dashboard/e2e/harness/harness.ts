@@ -9,10 +9,12 @@
 //     [&statusLine=hostile|unset|cleared|cutlink|omitted|heading]
 //   ?view=overlay&overlay=dialog|drawer|persona|dialog-triggered|drawer-triggered
 //     |status-line-history
-//   ?view=app[&offline=N][&live=M][&rooms=1] — real App.svelte behind fetch mocks
-//     (header chrome); with offline or live, behind a Phoenix-wire stand-in that
-//     joins as an operator and hands over M live agents and N offline directory
-//     entries; rooms=1 adds a complete rooms_snapshot over four rooms
+//   ?view=app[&offline=N][&live=M][&rooms=1][&role=operator|viewer] — real
+//     App.svelte behind fetch mocks (header chrome); with offline or live,
+//     behind a Phoenix-wire stand-in that joins with the role from the query
+//     (operator by default; a viewer join gets no operator-only pushes) and
+//     hands over M live agents and N offline directory entries; rooms=1 adds
+//     a complete rooms_snapshot over four rooms
 import { mount } from "svelte";
 import "../../src/app.css";
 import App from "../../src/App.svelte";

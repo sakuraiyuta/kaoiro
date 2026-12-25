@@ -61,15 +61,20 @@ marker, current owner and supported mechanisms additionally gate activation.
 | Login screen | Unauthenticated | Always | Always (one vertical column) |
 
 Below 1100 px the app header wraps its items onto more rows instead of running
-past the viewport (issue 1908). The title and the control cluster share the
-first row when they fit; the agent strip takes a row of its own in the detail
-view and keeps its horizontal scroll. The header is therefore taller in the
-detail view at narrow widths. At every width the control cluster keeps its own
-width (`flex-shrink: 0`), so a strip that is too wide shrinks and wraps inside
-its row instead of pushing the controls past the viewport. At 1100 px and wider
-this changes the look only where the header was already squeezed. For example,
-the detail view with eight agents at 1100 and 1200 px now shows the launch label
-on one line, and the strip is about 20 px narrower.
+past the viewport (issue 1908). Items that do not fit move to the next row, so
+the detail view can be taller at narrow widths. The agent strip behaves by range:
+
+- 939 px and narrower: the strip does not wrap; it keeps its horizontal scroll
+  (`flex-wrap: nowrap`, `overflow-x: auto`).
+- 940 px to 1099 px: the strip wraps its chips inside its row and has no
+  horizontal scroll.
+
+At every width the control cluster keeps its own width (`flex-shrink: 0`), so a
+strip that is too wide shrinks instead of pushing the controls past the
+viewport. At 1100 px and wider this changes the look only where the header was
+already squeezed. For example, the detail view with eight agents at 1100 and
+1200 px now shows the launch label on one line, and the strip is about 20 px
+narrower.
 
 ### lobby
 
