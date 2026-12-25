@@ -251,6 +251,7 @@ describe("Antigravity TurnWatchdog", () => {
     timers.advance(29);
     expect(failStops).toEqual([]);
     timers.advance(1);
+    expect(failStops).toEqual(["turn-a"]);
     timers.advance(10_000);
     expect(failStops).toEqual(["turn-a"]);
     expect(interrupts).toHaveLength(1);
