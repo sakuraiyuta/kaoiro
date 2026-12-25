@@ -6,7 +6,8 @@ defmodule KaoiroServerWeb.SessionLifetimeTest do
   import KaoiroServer.OAuthAllowlistFixture
 
   alias KaoiroServer.Auth
-  alias KaoiroServerWeb.{ClientSocket, Endpoint, SessionCredential}
+  alias KaoiroServer.DeviceAccessToken
+  alias KaoiroServerWeb.{Endpoint, SessionCredential}
 
   @limit 2_592_000
   @ao %{provider: "nextcloud", uid: "ao"}
@@ -63,10 +64,10 @@ defmodule KaoiroServerWeb.SessionLifetimeTest do
     for {label, credential} <- [token: @token, oauth: @oauth] do
       test "#{label}" do
         credential = unquote(Macro.escape(credential))
-        assert entries(signed_in(credential, @alive)) == [200, 200, 204, :ok]
+        assert entries(signed_in(credential, @alive)) == [200, 200, 204]
 
         for old <- [signed_in(credential, @limit), credential] do
-          assert entries(old) == [401, 401, 401, :error]
+          assert entries(old) == [401, 401, 401]
         end
       end
     end
@@ -83,13 +84,31 @@ defmodule KaoiroServerWeb.SessionLifetimeTest do
     end
 
     defp entries(session) do
-      http =
-        for path <- ["/api/personas", "/session/ticket", "/session/refresh"],
-            do: get(session(session), path).status
+      for path <- ["/api/personas", "/session/ticket", "/session/refresh"],
+          do: get(session(session), path).status
+    end
 
-      socket = %Phoenix.Socket{endpoint: Endpoint}
-      socket = ClientSocket.connect(%{}, socket, %{session: session})
-      http ++ [if(socket == :error, do: :error, else: elem(socket, 0))]
+    test "a ticket carries the end of the login, not of a refresh" do
+      now = System.system_time(:second)
+      first = now - 5 * 86_400
+
+      for credential <- [@token, @oauth] do
+        conn = get(session(Map.put(credential, "login_at", first)), "/session/refresh")
+        assert ends_at(get(recycle(conn), "/session/ticket")) == first + @limit
+      end
+
+      bearer = &put_req_header(build_conn(), "authorization", "Bearer " <> &1)
+      token = DeviceAccessToken.encrypt(@ao, first, now - 86_400)
+      new = json_response(get(bearer.(token), "/session/refresh"), 200)["access_token"]
+
+      for t <- [token, new],
+          do: assert(ends_at(get(bearer.(t), "/session/ticket")) == first + @limit)
+    end
+
+    defp ends_at(conn) do
+      ticket = json_response(conn, 200)["ticket"]
+      {:ok, payload} = Phoenix.Token.decrypt(Endpoint, "client_ws", ticket, max_age: 30)
+      payload.login_ends_at
     end
   end
 

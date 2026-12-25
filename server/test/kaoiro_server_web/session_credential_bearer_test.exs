@@ -78,7 +78,7 @@ defmodule KaoiroServerWeb.SessionCredentialBearerTest do
   defp decrypt_ticket(conn) do
     %{"ticket" => ticket} = json_response(conn, 200)
 
-    {:ok, payload} =
+    {:ok, %{credential: payload}} =
       Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, "client_ws", ticket, max_age: 30)
 
     payload

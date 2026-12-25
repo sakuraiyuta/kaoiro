@@ -86,7 +86,10 @@ defmodule KaoiroServerWeb.LaunchTicketTest do
     assert redirected_to(winner) == "/index.html"
     assert get_resp_header(winner, "cache-control") == ["no-store"]
     response = winner |> recycle() |> get("/session/ticket") |> json_response(200)
-    assert {:ok, token} = Phoenix.Token.decrypt(winner, "client_ws", response["ticket"])
+
+    assert {:ok, %{credential: token}} =
+             Phoenix.Token.decrypt(winner, "client_ws", response["ticket"])
+
     assert :admin = ClientSocket.role_for({:token, token})
   end
 

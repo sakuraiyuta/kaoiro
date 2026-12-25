@@ -50,6 +50,10 @@ defmodule KaoiroServer.DeviceAccessToken do
     end
   end
 
+  @doc "When a token first issued at `issued_at` ends for good, however often it is refreshed."
+  @spec ends_at(integer()) :: integer()
+  def ends_at(issued_at), do: issued_at + @absolute
+
   @doc """
   Seconds left for a token first issued at `issued_at`, at `now`:
   `min(now + sliding, issued_at + absolute) - now`. Zero or less means

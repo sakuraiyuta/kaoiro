@@ -7,8 +7,13 @@ defmodule KaoiroServerWeb.ClientSocket do
   concrete) or an OAuth identity checked against the allow-list
   (ADR-0042). Either one is resolved, in order, from: a short-lived
   `ticket` param (the reload path — the SPA mints it from the httpOnly
-  cookie via GET /session/ticket, ADR-0013), a `token` param (first load
-  with `?token=`), or the session cookie if one rode the handshake.
+  cookie via GET /session/ticket, ADR-0013) or a `token` param (a raw
+  shared token). The session cookie itself is not read here.
+
+  A ticket carries the end of the login it was issued for (issue #942):
+  thirty days after the browser login, or after the first issue of the
+  device access token. No connection starts after that end, and an open
+  one stops itself. A raw shared token has no login and no end.
 
   The role is resolved here on every connect, never carried in the
   credential: with no client tokens configured a token connection is
@@ -34,21 +39,60 @@ defmodule KaoiroServerWeb.ClientSocket do
 
   alias KaoiroServer.Auth
   alias KaoiroServer.OAuthAllowlist
-  alias KaoiroServerWeb.SessionCredential
 
   # Matches the salt used by SessionController.ticket/2.
   @ws_ticket_salt "client_ws"
   @ws_ticket_max_age 30
 
+  # An open socket compares the login's end with the wall clock at least this
+  # often: a timer alone runs late after a suspend or a clock step.
+  @login_check_seconds 600
+
   channel "agents:*", KaoiroServerWeb.AgentsChannel
 
-  @impl true
-  def connect(params, socket, connect_info) do
-    credential =
-      ticket_credential(socket, params["ticket"]) || credential(params["token"]) ||
-        session_credential(connect_info)
+  defoverridable init: 1, handle_info: 2
 
-    case role_for(credential) do
+  # The transport process, not `connect/3`, owns the timer.
+  @impl Phoenix.Socket.Transport
+  def init({_state, %Phoenix.Socket{assigns: assigns}} = state) do
+    schedule_login_check(assigns.login_ends_at)
+    super(state)
+  end
+
+  # Ends this socket alone. The "disconnect" broadcast addresses every socket
+  # of the identity, including those of a newer login.
+  @impl Phoenix.Socket.Transport
+  def handle_info({:login_check, ends_at}, state) do
+    if login_ended?(ends_at) do
+      {:stop, {:shutdown, :disconnected}, state}
+    else
+      schedule_login_check(ends_at)
+      {:ok, state}
+    end
+  end
+
+  def handle_info(message, state), do: super(message, state)
+
+  defp schedule_login_check(nil), do: :ok
+
+  defp schedule_login_check(ends_at) do
+    wait = login_check_ms(ends_at, System.system_time(:second))
+    Process.send_after(self(), {:login_check, ends_at}, wait)
+  end
+
+  @doc false
+  def login_check_ms(ends_at, now),
+    do: (ends_at - now) |> max(0) |> min(@login_check_seconds) |> Kernel.*(1000)
+
+  defp login_ended?(nil), do: false
+  defp login_ended?(ends_at), do: System.system_time(:second) >= ends_at
+
+  @impl true
+  def connect(params, socket, _connect_info) do
+    {credential, ends_at} =
+      ticket_credential(socket, params["ticket"]) || {credential(params["token"]), nil}
+
+    case if(login_ended?(ends_at), do: nil, else: role_for(credential)) do
       nil ->
         :error
 
@@ -60,6 +104,7 @@ defmodule KaoiroServerWeb.ClientSocket do
          socket
          |> assign(:role, role)
          |> assign(:credential, re_resolvable(credential))
+         |> assign(:login_ends_at, ends_at)
          |> assign(:socket_id, socket_id(credential))}
     end
   end
@@ -111,8 +156,11 @@ defmodule KaoiroServerWeb.ClientSocket do
 
   defp ticket_credential(socket, ticket) do
     case Phoenix.Token.decrypt(socket, @ws_ticket_salt, ticket, max_age: @ws_ticket_max_age) do
-      {:ok, payload} -> credential(payload)
-      {:error, _reason} -> nil
+      {:ok, %{credential: payload, login_ends_at: ends_at}} when is_integer(ends_at) ->
+        {credential(payload), ends_at}
+
+      _expired_forged_or_older ->
+        nil
     end
   end
 
@@ -125,13 +173,6 @@ defmodule KaoiroServerWeb.ClientSocket do
        do: {:oauth, %{provider: provider, uid: uid}}
 
   defp credential(_payload), do: nil
-
-  # The session cookie rides the handshake only for a same-origin connection
-  # (prod); connect_info carries it when present, nil otherwise.
-  defp session_credential(%{session: %{} = session}),
-    do: SessionCredential.resolve_session(session, System.system_time(:second))
-
-  defp session_credential(_connect_info), do: nil
 
   # Credential-derived id (issue #47): lets the server force-disconnect
   # this socket on logout / revocation. connect/3 only succeeds with a
