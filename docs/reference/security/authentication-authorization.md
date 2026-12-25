@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Authentication and authorization
@@ -203,6 +203,7 @@ credential is a bearer.
 | endpoint | Reason |
 |---|---|
 | `GET /api/personas/:id` | Returns all manifest.json metadata and the full personality.md. A custom pack's personality.md is a system prompt and may contain proprietary operating instructions, so ADR-0021 F7's fail-closed default applies (new output surfaces are operator-only; viewer disclosure requires an explicit decision). |
+| `GET /api/push`, `GET /api/push/wait`, `PUT` and `DELETE /api/push` | Web Push enrollment and the waiting agent's name for the signed-in operator or admin ([Web Push](../configuration/server.md#web-push)). `PushController` checks the role itself, not this plug: it reads the session cookie only, so a request with an `Authorization` header gets 401, a missing or invalid session 401 and a viewer 403. |
 
 ## Standalone dashboard entry
 
@@ -257,7 +258,8 @@ neither shared-token validation nor the role of an existing session.
   session as `login_at` (Unix seconds); nothing else changes it.
   `SessionCredential.resolve_session/2` refuses a session when `login_at` is
   2,592,000 seconds old or older, more than 60 seconds ahead, missing, or not an
-  integer, for persona HTTP, the ticket, the refresh and device approval. A session from before this rule has no `login_at`,
+  integer, for persona HTTP, the ticket, the refresh, device approval and
+  `/api/push`. A session from before this rule has no `login_at`,
   so each browser logs in once after the update.
 - The three days are the cookie's `max_age`. Only the browser applies them; the
   server checks the credential and `login_at`.
@@ -312,8 +314,11 @@ neither shared-token validation nor the role of an existing session.
   notice also ends a tab that logged in again in between. In most cases the
   answer removed that tab's new cookie too; if not, a reload brings it back.
   Logout requests removal of Web Push registrations for that login without
-  waiting. If Push storage is unavailable, the registrations can remain until
-  they expire.
+  waiting. A registration can remain until it expires, at most three days, if
+  Push storage is unavailable, if the push process already has 128 messages
+  queued (the removal is then dropped without a log), or if a registration
+  request of that login, for example from another tab, is handled after the
+  removal. Its push carries no content.
 - What logout does not end: another browser or device with its own cookie, which
   reconnects by itself; any tab after a reload if `DELETE /session` failed; and,
   in a browser without `BroadcastChannel`, a tab that gets a ticket before the
@@ -389,8 +394,10 @@ neither shared-token validation nor the role of an existing session.
   have full access). Because Assent exceptions may render
   `Authorization: Bearer …` through response structs, `AuthController` logs
   **only the exception type name**; a failure that is not an exception struct
-  (the atoms `:unknown_provider` and `:no_identity`, which kaoiro itself
-  returns) is logged as it is.
+  is logged as it is: the atoms `:unknown_provider` and `:no_identity`, which
+  kaoiro returns, and error strings of the Nextcloud strategy and of Assent's
+  OIDC checks. In the pinned Assent 0.3.2 those strings name values such as a
+  key ID, an issuer or an audience, not a token.
 - Google requires an HTTPS redirect URI outside localhost, so Google login is
   unavailable when deployed with `KAOIRO_PLAIN_HTTP=true` (GitHub / Nextcloud
   permit HTTP).

@@ -83,6 +83,8 @@ screenshots show the Japanese interface.
   between agents is a first-class message, grouped into conversations the
   operator can list and close
   ([inter-agent conversations](docs/reference/inter-agent/conversations.md)).
+  A message body can carry instructions written by another agent
+  ([threat model](docs/architecture/security-threat-model.md#threats)).
 - **One merged timeline** — every agent's replies and their messages to each
   other in a single time-ordered pane, with unread marks and click-through to
   the full transcript.

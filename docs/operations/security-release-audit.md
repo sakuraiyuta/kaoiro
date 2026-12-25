@@ -1,7 +1,7 @@
 ---
 title: Security release audit
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Security release audit
@@ -24,8 +24,10 @@ and keep this checklist synchronized with the issue checklist.
 - [ ] The `AgentsChannel.handle_out` allow-list does not leak new envelopes
   (complete `sanitize_envelope_for` coverage + tests).
 - [ ] No operator-only inbound event omits `require_operator/1` (grep + tests).
-- [ ] The operator-only HTTP endpoint (`RequireOperatorPlug`) is covered by tests
-  for anonymous 401 / viewer 403 / operator and admin 200 (issue #232).
+- [ ] Every operator-only HTTP route is covered by tests for anonymous 401 /
+  viewer 403 / operator and admin success (issue #232): the routes behind
+  `RequireOperatorPlug`, and the four `/api/push` routes, whose role check is in
+  `PushController`.
 - [ ] Dev fallback risk is assessed (`:prod` fails closed when tokens are unset,
   covered by tests; issue #133).
 - [ ] No secret appears in logs (check Logger for token / cookie / signed token).
@@ -37,10 +39,11 @@ and keep this checklist synchronized with the issue checklist.
 - [ ] A conversation row of `open_conversations_snapshot` still has exactly four
   fields, and only visible participants for a viewer (tests).
 - [ ] Inter-agent body prompt-injection risk is documented in README / threat model.
-- [ ] Server / client have no path to override the wrapper `allowedTools` ceiling
-  (tests).
-- [ ] Antigravity: with the hook removed, the registration check and the
-  completed-tool correlation invariant both fail closed (phase-34).
+- [ ] Server / client have no path to extend the wrapper `allowedTools` list, the
+  tools that run without asking (tests).
+- [ ] Antigravity: a missing, changed or foreign Stop hook registration refuses
+  the start, and the permission relay answers `cancelled` for any ask that is not
+  a live call of the open prompt window.
 - [ ] `scripts/dev.sh` logs contain no secrets (grep `tmp/dev-logs/*.log`).
 - [ ] Scan `git log --all -p` for token / .env / cookie / signed-token strings;
   none may enter commits intended for publication.

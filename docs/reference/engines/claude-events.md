@@ -589,8 +589,8 @@ canUseTool → PostToolUse.
 >   and asks Bash to write outside the sandbox (`touch ~/...`); it fires and
 >   the denial message is reflected in tool_result.
 >
-> **Implications**: (1) The primary defense limiting tools remains
-> `allowedTools` (a local ceiling; [threat-model](../../architecture/security-threat-model.md)).
+> **Implications**: (1) `allowedTools` is a local list of tools that run without
+> asking, not a limit on the others ([threat-model](../../architecture/security-threat-model.md)).
 > (2) `waiting_permission` is driven in practice only by dangerous operations
 > that cannot be resolved automatically or occur outside the sandbox, so the
 > approval UI (Phase 3) operates only where human approval is required — as

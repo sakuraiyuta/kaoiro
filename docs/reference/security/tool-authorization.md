@@ -1,7 +1,7 @@
 ---
 title: Tool authorization
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-26
 ---
 
 # Tool authorization
@@ -12,8 +12,10 @@ The structural type for permission configurations is `PermissionConfiguration` i
 
 ## Tool authorization — canUseTool / PermissionBroker
 
-- The wrapper's `Options.allowedTools` (`allowed_tools` in config) is the **ceiling**
-  for SDK tool execution; server / client cannot extend it.
+- The wrapper's `Options.allowedTools` (`allowed_tools` in config) lists the tools
+  that run **without asking**; server / client cannot extend it. It is not a
+  limit on what may run: other tools go to `canUseTool`, which autonomous
+  permission modes approve automatically.
 
 - Other tools flow through SDK `canUseTool` → `PermissionBroker.decide/2` → a
   `permission_request` envelope to the dashboard (operator-only), then an
@@ -23,7 +25,7 @@ The structural type for permission configurations is `PermissionConfiguration` i
   indefinitely (SDK default), avoiding accidental denial when no operator is
   present ([ADR-0022](../../adr/0022-pending-permission-authoritative-source.md)).
 
-- Claude's tool ceiling remains `allowedTools` / `canUseTool`. Codex's selected
+- Claude's tool gate remains `allowedTools` / `canUseTool`. Codex's selected
   sandbox/network policy may change through the operator-only `set_permission`
   control; approval stays `never` on a non-opted-in app-server
   persona. Selection is not an immutable launch-time

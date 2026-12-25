@@ -1,7 +1,7 @@
 ---
 title: Security threat model
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Security threat model
@@ -67,6 +67,14 @@ records threats and mitigations before full operation or external release
    retracted either. See
    [persona delivery](../reference/protocol/persona-delivery.md) for the cache
    rule, snapshot, marker and collision limitations.
+
+7. **Instructions from another agent**: the body of an inter-agent message is
+   text that the receiving model reads, so it can carry instructions written by
+   another agent, or taken from content that agent read. The server does not
+   inspect bodies (size cap only), and the receiving agent acts under its own
+   permission settings, which in an autonomous mode ask no operator. See message
+   inspection and the inter-agent ACL in the
+   [known gaps](security-boundaries.md#known-gaps-design-choices-and-not-yet-addressed).
 
 ### Mitigations
 
