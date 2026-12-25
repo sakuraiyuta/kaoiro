@@ -81,8 +81,17 @@ export function grokExtension(
   onSessionNotification: (notification: Record<string, unknown>) => void,
   onQueueChanged: (params: Record<string, unknown>) => void = () => {},
   onTaskBackgrounded: (params: Record<string, unknown>) => void = () => {},
+  onPermissionRequest: (params: Record<string, unknown>, id: unknown) => void = () => {},
 ): AcpExtension<GrokWireMetadata> {
   return {
+    // The SDK reaches its request handler a few steps after it has handled the
+    // updates that follow the request, so its place is only known here.
+    projectInbound: (message) => {
+      if ("method" in message && message.method === "session/request_permission")
+        onPermissionRequest((message.params ?? {}) as Record<string, unknown>,
+          "id" in message ? message.id : undefined);
+      return message;
+    },
     notifications: [
       notification(
         GROK_SESSION_NOTIFICATION,

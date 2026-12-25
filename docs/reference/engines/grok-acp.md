@@ -1027,6 +1027,17 @@ server rejects an envelope over 65,536 bytes without a reply the wrapper reads,
 which would lose the whole result envelope. Nothing reads `result.text`; the
 reply text reaches the dashboard through the assistant logs.
 
+## Log order
+
+Around a permission request, assistant text, tool rows and refusal lines keep
+the order Grok sent them on ACP, both in the operator's turn and, for a call
+that already has a `tool_call`, in a self-started one: the running text is cut
+where the request arrives. Text that arrives while a request is pending stays
+in one row until the next cut: a tool row, a request for an announced call, a
+question or the end of the turn. Not promised: waits raised over MCP (questions, session reset
+approval), which have no position on ACP; the refusal line of a call without a
+`tool_call`, which can be late; and the pending dock and the `state` on rows.
+
 ## State publication
 
 The host sends a `state_change` envelope only when it differs from the last

@@ -458,6 +458,38 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         turnCalls = 0;
         turnModel = process.env.KAOIRO_TEST_GROK_REPORT_MODEL ?? model;
         const text = msg.params.prompt[0].text;
+        // Wire order spelled in the prompt (issue 899): a letter is 20 chunks,
+        // "|" ends a write, "foreign" starts a turn of Grok's own.
+        if (text.startsWith("wire:")) {
+          let from;
+          const asked = new Map();
+          const send = (data) => notification("session/update",
+            { sessionId: sid, _meta: { promptId: from ?? promptIds.get(msg.id) }, update: data });
+          process.stdout.cork();
+          for (const [op, id] of text.slice(5).split(" ").map((step) => step.split(":"))) {
+            if (op === "call") send({ sessionUpdate: "tool_call", toolCallId: id, title: id, status: "in_progress", kind: "edit" });
+            else if (op === "ask") {
+              asked.set(id, awaitResponse(id));
+              process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, method: "session/request_permission",
+                params: { sessionId: sid, toolCall: { toolCallId: id, title: id },
+                  options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] } }) + "\n");
+            } else if (op === "foreign") from = "task-completed-p";
+            else if (op === "|" || op === "await" || op === "hold") {
+              process.stdout.uncork();
+              await (op === "await" ? asked.get(id) : new Promise((resolve) => setImmediate(resolve)));
+              while (op === "hold" && !existsSync(process.env.KAOIRO_TEST_GROK_BROKER_READY_FILE))
+                await new Promise((resolve) => setTimeout(resolve, 5));
+              process.stdout.cork();
+            } else for (let i = 0; i < 20; i++)
+              send({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `${op}${i},` } });
+          }
+          process.stdout.uncork();
+          await Promise.all(asked.values());
+          if (from) notification("_x.ai/session_notification",
+            { sessionId: sid, update: { sessionUpdate: "turn_completed", prompt_id: from } });
+          if (promptIds.has(msg.id)) finish(msg.id, "");
+          break;
+        }
         // Tool calls Grok moves to the background (issue 594); `task/kill`
         // below answers per KAOIRO_TEST_GROK_KILL.
         const backgrounded = (call, task, session = sid) => {
