@@ -1,7 +1,7 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionNotification } from "@agentclientprotocol/sdk";
-import type { WrapperConfig } from "@kaoiro/agent-common";
+import { SessionResetCoordinator, type WrapperConfig } from "@kaoiro/agent-common";
 import { AntigravityHistoryCollector } from "../src/history.js";
 
 const config: WrapperConfig = {
@@ -28,12 +28,20 @@ describe("Antigravity history", () => {
     expect(Date.parse(logs[0]!.ts)).toBeLessThan(Date.parse(logs[1]!.ts));
   });
 
-  it("omits injected messages, thinking and internal notices", () => {
+  it("omits injected messages, thinking and internal notices", async () => {
+    const notices: string[] = [];
+    const reset = new SessionResetCoordinator({
+      request: async () => { throw new Error("refused"); }, sleep: async () => {},
+      notify: async value => { notices.push(value); }, log: () => {},
+    });
+    reset.reserve("new");reset.onTurnEnd();
+    reset.reserve("new");reset.onTurnEnd({ turnToken: "t", authoritative: false });
+    await vi.waitFor(() => expect(notices).toHaveLength(2));
     const c = new AntigravityHistoryCollector(config, "s");
     for (const value of [
       '[Inter-agent message — to reply, call send_to_agent with conversation_id="x".]',
       'Work notice: {"op":"assign"}', 'Peer session reset completed: {}',
-      'Peer session reset failed: {}',
+      'Peer session reset failed: {}', ...notices,
     ]) c.update(text("user_message_chunk", value));
     c.update(text("agent_thought_chunk", "private"));
     expect(c.finish()).toEqual([]);
