@@ -29,6 +29,7 @@
   import { randomUUID } from "./uuid";
   import { formatBuildIdentity } from "./buildIdentity";
   import { deliveryPolicyNotice } from "./deliveryPolicyLabel";
+  import { filterModels, MODEL_FILTER_MIN } from "./modelFilter";
   import {
     bundledEngine, externalCatalog,
     engineFrom,
@@ -1440,6 +1441,14 @@
   // cannot be read off ext like the model (ext.model). It is client-side and
   // shows "既定" until the operator first chooses one.
   let modelMenuOpen = $state(false);
+  // Model menu filter query (issue 1853); cleared on open and on agent switch.
+  let modelFilter = $state("");
+  let modelFilterInput = $state<HTMLInputElement | undefined>();
+  // Shown only above MODEL_FILTER_MIN entries; a shrink removes the field.
+  const modelFilterActive = $derived(models.length > MODEL_FILTER_MIN);
+  const filteredModels = $derived(
+    modelFilterActive ? filterModels(models, modelFilter) : models,
+  );
   let effortMenuOpen = $state(false);
   let permMenuOpen = $state(false);
   // issue #305: sibling popover / request state for the sandbox-network
@@ -1651,6 +1660,7 @@
       pendingModel = null;
       pendingPerm = null;
       modelMenuOpen = false;
+      modelFilter = "";
       effortMenuOpen = false;
       permMenuOpen = false;
       renameMenuOpen = false;
@@ -1693,6 +1703,10 @@
     permMenuOpen = false;
     renameMenuOpen = false;
     modelMenuOpen = !modelMenuOpen;
+    if (!modelMenuOpen) return;
+    modelFilter = "";
+    // Focus only on open, never when the list grows; bind:this guards unmount.
+    void tick().then(() => modelFilterInput?.focus());
   }
   function toggleEffortMenu(): void {
     modelMenuOpen = false;
@@ -3810,23 +3824,51 @@
                     >↻</button>
                   {/if}
                   {#if modelMenuOpen && canOperate() && modelSwitchSupported}
-                    <ul
-                      class="switch-menu"
-                      role="listbox"
-                      aria-label={msg().agentDetail.modelMenuAria}
+                    <div
+                      class="switch-popover"
+                      class:switch-popover-filter={modelFilterActive}
                     >
-                      {#each models as m (m.value)}
-                        <li>
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={activeModel?.value === m.value}
-                            title={m.description}
-                            onclick={() => chooseModel(m.value)}
-                          >{m.display_name}{#if m.resolved_model}{" "}({m.value} → {m.resolved_model}){/if}</button>
-                        </li>
-                      {/each}
-                    </ul>
+                      {#if modelFilterActive}
+                        <input
+                          type="search"
+                          class="switch-filter"
+                          bind:value={modelFilter}
+                          bind:this={modelFilterInput}
+                          aria-label={msg().agentDetail.modelFilter}
+                          placeholder={msg().agentDetail.modelFilter}
+                          onkeydown={(event) => {
+                            // Escape stops here: the sheet must not see it.
+                            if (event.key !== "Escape") return;
+                            event.preventDefault();
+                            if (modelFilter !== "") modelFilter = "";
+                            else modelMenuOpen = false;
+                          }}
+                        />
+                      {/if}
+                      {#if modelFilterActive && filteredModels.length === 0}
+                        <p class="switch-empty" role="status">
+                          {msg().agentDetail.modelFilterEmpty}
+                        </p>
+                      {:else}
+                        <ul
+                          class="switch-menu"
+                          role="listbox"
+                          aria-label={msg().agentDetail.modelMenuAria}
+                        >
+                          {#each filteredModels as m (m.value)}
+                            <li>
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={activeModel?.value === m.value}
+                                title={m.description}
+                                onclick={() => chooseModel(m.value)}
+                              >{m.display_name}{#if m.resolved_model}{" "}({m.value} → {m.resolved_model}){:else if m.value === "default"}{" "}(default){/if}</button>
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </div>
                   {/if}
                 </div>
                 {#if isFallbackModel}
@@ -6006,6 +6048,73 @@
     border-radius: 0.4rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     z-index: 5;
+  }
+
+  /* Model menu with the filter field (issue 1853). The popover takes the
+     box that .switch-menu has; the list inside keeps the scroll and the
+     listbox role, so the field stays outside the ul. */
+  .switch-popover {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    min-width: 8rem;
+    max-width: 16rem;
+    max-height: 12rem;
+    margin: 0.3rem 0 0;
+    padding: 0.25rem;
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    z-index: 5;
+  }
+
+  /* A fixed width while the field is shown, so the popover does not change
+     between the full list and zero matches. */
+  /* 16rem, but never wider than the switch box (the sheet and the status
+     column are narrower than 16rem on desktop). The box width is fixed per
+     layout, so the full list and zero matches keep the same width. */
+  .switch-popover-filter {
+    width: min(16rem, 100%);
+    min-width: 0;
+    max-width: none;
+  }
+
+  .switch-popover .switch-menu {
+    position: static;
+    top: auto;
+    left: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    z-index: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .switch-filter {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 0.25rem;
+  }
+
+  .switch-empty {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0.25rem 0.5rem;
   }
 
   .cc-perm-switchbox:has(.mode-menu) {
