@@ -200,6 +200,8 @@ Expanded full text uses the shared
 [asynchronous lexer policy](../ui/design.md#asynchronous-markdown-bodies), retaining
 its strict parser/sanitizer profile. The complete source remains readable while
 queued or on failure. Card/panel heads and collapsed summaries stay synchronous.
+Connected operators and admins also see a Clear button in the dialog header that
+asks for confirmation before sending `clear_status_line` (viewers never see it).
 
 Markdown written by an agent is rendered under one fixed policy
 (`untrustedMarkdown.ts`, shared with any other renderer of text written by
