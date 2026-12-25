@@ -112,12 +112,13 @@ enabled = false
     wire.drop();await vi.waitFor(() => expect(wire.joins).toBe(2), { timeout: 10_000 });
     wire.push("instruction", { version: "0", text: "AFTER" });
     await vi.waitFor(() => expect(scheduled).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(queued).toHaveBeenCalledWith("AFTER", undefined, undefined, undefined, { source: "operator", intent: "normal" }));
+    await vi.waitFor(() => expect(queued).toHaveBeenCalledWith("AFTER", undefined, undefined, undefined, expect.objectContaining({ source: "operator", intent: "normal" })));
     await (sent.mock.contexts[0] as ServerLink).requestDirectory();
     expect(completes()).toHaveLength(1);expect(starts).toHaveLength(1);
     release();await vi.waitFor(() => expect(completes()).toHaveLength(2), { timeout: 25_000 });
-    expect(window("r2").map(e => e.payload)).toEqual(Array.from({ length: MAX_HISTORY }, (_, n) => ({ kind: "assistant", text: `ANSWER_2_${n + 5}` })));
-    expect(window("r2").every(e => e.type === "log" && e.session_id === threadId)).toBe(true);
+    expect(window("r2").map(e => e.payload)).toEqual([
+      ...Array.from({ length: MAX_HISTORY }, (_, n) => ({ kind: "assistant", text: `ANSWER_2_${n + 5}` })), { kind: "user", text: "AFTER" }]);
+    expect(window("r2").slice(0, MAX_HISTORY).every(e => e.type === "log" && e.session_id === threadId)).toBe(true);
     // Finalization is local; deliberately leave the wire receiver behind it.
     resumeWire = wire.pauseInbound();responses.get(3)!.release();
     await vi.waitFor(() => expect(finals).toHaveLength(2), { timeout: 25_000 });
@@ -155,9 +156,8 @@ enabled = false
       expect(results()).toHaveLength(2);
       const receivedThird = waitForResults(3);
       resumeWire();resumeWire = undefined;await receivedThird;
-      const complete = wire.received.findIndex(e => e.event === "history_replay_complete" && e.payload.replay_id === "r3");
-      const user = wire.received.findIndex(e => e.event === "envelope" && (e.payload.payload as { text?: string })?.text === "DURING_READ");
-      expect(complete).toBeGreaterThan(-1);expect(user).toBeGreaterThan(complete);expect(calls).toBe(4);
+      expect(window("r3").at(-1)?.payload).toEqual({ kind: "user", text: "DURING_READ" });expect(calls).toBe(4);
+      expect(wire.received.filter(e => JSON.stringify(e.payload).includes("DURING_READ"))).toHaveLength(1);
     } finally { unblock();reader.mockRestore();output.mockRestore(); }
   } finally {
     resumeWire?.();for (const response of responses.values()) response.release();

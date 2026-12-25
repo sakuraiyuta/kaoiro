@@ -61,7 +61,7 @@ function build(holds: ReadonlyArray<Promise<void>> = []) {
 }
 
 /** Sends a text + one-image turn whose temp dir is dirOf(id). */
-async function sendImage(host: CodexHost, id: string): Promise<void> {
+async function sendImage(host: CodexHost, id: string, options = {}): Promise<void> {
   host.attachOpen({
     upload_id: id, filename: "i.png", mime: "image/png", size: 1, chunks: 1,
   });
@@ -71,7 +71,7 @@ async function sendImage(host: CodexHost, id: string): Promise<void> {
   chunk.writeUInt32BE(0, 4 + id.length);
   host.attachChunk(chunk);
   host.attachClose(id);
-  await host.send(`img-${id}`, [id]);
+  await host.send(`img-${id}`, [id], undefined, undefined, options);
 }
 
 async function drain(
@@ -96,9 +96,12 @@ beforeEach(() => {
 describe("CodexHost.interrupt while a queued image turn's cleanup is pending", () => {
   it("keeps a text turn enqueued during the cleanup", async () => {
     const { host, ran } = build();
-    await sendImage(host, "a");
+    const pendingRow = { row: {} as never, waiting: true };
+    await sendImage(host, "a", { pendingRow });
+    expect(pendingRow.waiting).toBe(true);
     const release = holdCleanup();
     const interrupting = host.interrupt();
+    expect(pendingRow.waiting).toBe(false);
     try {
       await vi.waitFor(() => expect(cleanup.dirs).toEqual([dirOf("a")]));
       await host.send("late");
