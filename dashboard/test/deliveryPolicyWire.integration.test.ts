@@ -10,12 +10,19 @@ let conn: KaoiroConnection | undefined;
 afterEach(async () => { conn?.disconnect(); await loop?.close(); });
 async function connect() {
   loop = await deliveryLoopback();
-  const changed = vi.fn(); const marker = vi.fn();
+  const changed = vi.fn(); const marker = vi.fn(); const ended = vi.fn();
   conn = connectKaoiro(loop.url.replace("http", "ws") + "/client", { onStatus: vi.fn(), onSnapshot: vi.fn(), onEnvelope: vi.fn(),
-    onDeliveryPolicyChanged: changed, onDeliveryPolicyControl: marker }, { transport: LoopbackWebSocket as unknown as typeof WebSocket });
+    onDeliveryPolicyChanged: changed, onDeliveryPolicyControl: marker, onJoinEnded: ended }, { transport: LoopbackWebSocket as unknown as typeof WebSocket });
   await vi.waitFor(() => expect(marker).toHaveBeenLastCalledWith(true));
-  return { changed, marker };
+  return { changed, marker, ended };
 }
+it("reports the end of a join on a channel error and on a rebuild", async () => {
+  const { ended } = await connect();
+  ended.mockClear(); loop.send("phx_error", {});
+  await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+  ended.mockClear(); conn!.reconnect();
+  expect(ended).toHaveBeenCalled();
+});
 it("uses the real Phoenix client for exact read/write, checked events and rich conflicts", async () => {
   const { changed } = await connect();
   await expect(conn!.getDeliveryPolicy("host.p")).resolves.toMatchObject(deliveryView);

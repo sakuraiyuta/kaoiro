@@ -1199,6 +1199,9 @@
         onStatus: (next) => { status = next; if (next !== "connected") policyStore.disconnect(); },
         onDeliveryPolicyControl: (available) => { policyStore.available = available; if (!available) policyStore.disconnect(); },
         onDeliveryPolicyChanged: (id, view) => policyStore.event(id, view),
+        // issue #1880: a launch refusal offers Terminate, and one kept past
+        // its join may describe an agent that has since returned.
+        onJoinEnded: () => { spawnErrors = {}; },
         onJoined: () => {
           sessionLifecycleAgentId = null;
           sessionLifecycleRefreshSeq = 0;
@@ -1215,9 +1218,6 @@
           runnerSessions = null;
           connectionGeneration += 1;
           agents = {};
-          // issue #1880: a refusal may be out of date after a rejoin, and it
-          // is what offers Terminate. Restore asks the runner again.
-          spawnErrors = {};
           tasks = {};
           deliveries = {};
           wrapperBuildInfos = {};
@@ -1722,7 +1722,11 @@
           // Track failed restore/spawn per agent so the tile can show a
           // sticky error icon (ADR-0030 D8). A subsequent success or a live
           // envelope clears it above.
-          if (!result.ok) {
+          // issue #1880: already_running for an agent that is back is not
+          // about a disconnection; kept, it would offer Terminate at the next.
+          const late = result.reason === "already_running" &&
+            (agents[result.agent_id]?.state ?? "disconnected") !== "disconnected";
+          if (!result.ok && !late) {
             spawnErrors = {
               ...spawnErrors,
               [result.agent_id]: result.reason ?? "error",
