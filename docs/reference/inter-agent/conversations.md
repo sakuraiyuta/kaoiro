@@ -226,10 +226,13 @@ The wrapper (`agent-common`) keeps corresponding local state
   **Two exceptions** (issue #212 phase-2 advisory 2, Fujino): this accept-gated
   contract applies only to normal sends through `send_to_agent` (`invoke()`).
   `stale_turn` notices (defect 3) and existing `resolveTurnEnd()` peer_error
-  notices (issue #127) call `ServerLink#send()` directly in fire-and-forget paths
-  and observe no ack. Their numbers therefore cannot be tied to server
+  notices (issue #127) are pushed once and never retried; an ack only produces a
+  diagnostic. Their numbers therefore are not tied to server
   acceptance and are always treated as consumed. This residual asymmetry of
-  pre-send numbering is an accepted permanent limit.
+  pre-send numbering is an accepted permanent limit. A failure notice
+  [settled by the end of a send](errors.md#a-reply-in-flight-when-the-turn-ends)
+  takes its number inside the conversation's send lock and is pushed before any
+  send queued later. Other notices take theirs outside the lock.
 - **Rollback `turnNumber` on reject** (issue #212 defect 1): the
   `invoke()` reject branch decrements the tentatively assigned `turnNumber`
   by one only when no inbound activity (`receiveInbound()` /
