@@ -368,6 +368,9 @@ defmodule KaoiroServer.AgentStates do
     GenServer.call(server, :snapshot)
   end
 
+  @doc false
+  def push_snapshot, do: GenServer.call(__MODULE__, :push_snapshot, 200)
+
   @doc """
   The envelope map plus whether `owner` itself reported the current entry of
   `agent_id`, with a state other than `disconnected`.
@@ -1022,6 +1025,15 @@ defmodule KaoiroServer.AgentStates do
 
   def handle_call(:snapshot, _from, state) do
     {:reply, envelopes(state), state}
+  end
+
+  def handle_call(:push_snapshot, _from, state) do
+    live =
+      Map.new(state.agents, fn {id, entry} ->
+        {id, {entry.owner, entry.envelope["state"]}}
+      end)
+
+    {:reply, live, state}
   end
 
   def handle_call({:directory_snapshot, agent_id, owner}, _from, state) do

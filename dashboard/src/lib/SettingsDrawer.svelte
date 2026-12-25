@@ -19,6 +19,7 @@
   import { msg } from "./i18n/index.svelte";
   import LanguageSelect from "./LanguageSelect.svelte";
   import Modal from "./Modal.svelte";
+  import type { PushDevice } from "./push.svelte";
 
   import { executeBulkCleanup } from "./bulkCleanup";
 
@@ -36,6 +37,8 @@
     tryBeginBulkReset = () => null,
     endBulkReset = (_token: number) => {},
     onBulkResetSummary = () => {},
+    initialNotifications = false,
+    pushDevice,
   }: {
     onClose: () => void;
     onOpenSessionLifecycle?: ((agentId: string) => void) | undefined;
@@ -60,6 +63,8 @@
     tryBeginBulkReset?: () => number | null;
     endBulkReset?: (token: number) => void;
     onBulkResetSummary?: (message: string) => void;
+    initialNotifications?: boolean;
+    pushDevice?: PushDevice | undefined;
     /** Change-log retention in force (issue 482), or null before the first
      *  push. Owned by App.svelte so a change made elsewhere is reflected
      *  here without the drawer holding its own copy. */
@@ -89,6 +94,9 @@
   });
   const visibleTabs = $derived(TAB_ORDER.filter((id) => tabVisible[id]));
   let selectedTab = $state<TabId>("display");
+  $effect.pre(() => {
+    if (initialNotifications) selectedTab = "notifications";
+  });
   const activeTab = $derived(
     visibleTabs.includes(selectedTab) ? selectedTab : visibleTabs[0],
   );
@@ -747,6 +755,23 @@
       />
       {msg().settingsDrawer.notifyTurnEnds}
     </label>
+    {#if pushDevice}
+      <label class="row">
+        <input type="checkbox" checked={pushDevice.enabled}
+          disabled={!pushDevice.available || pushDevice.busy}
+          onchange={() => pushDevice?.toggle()} />
+        {msg().settingsDrawer.pushLabel}
+      </label>
+      {#if !pushDevice.busy}
+        <p class="hint">{pushDevice.available
+          ? msg().settingsDrawer.pushHint
+          : msg().settingsDrawer.pushUnavailable}</p>
+      {/if}
+      {#if pushDevice.expires}
+        <p class="hint">{msg().settingsDrawer.pushUntil}
+          {new Date(pushDevice.expires * 1000).toLocaleString()}</p>
+      {/if}
+    {/if}
 
     <label class="row">
       <input type="checkbox" checked={settings.notificationSummaryEnabled}

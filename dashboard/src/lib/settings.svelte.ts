@@ -43,7 +43,18 @@ export const SETTINGS_STORAGE_KEY = "kaoiro:settings:v1";
 // Per-ID keys let a stale tab change one agent without rewriting others.
 // Only choices made in this tab override storage, including a failed removal.
 const turnEndChoices = new SvelteMap<string, boolean>();
-const muteKey = (id: string) => `kaoiro:turn-end-muted:v1:${id}`;
+const mutePrefix = "kaoiro:turn-end-muted:v1:";
+const muteKey = (id: string) => mutePrefix + id;
+
+export function mutedTurnEnds(): string[] {
+  const ids = new Set(turnEndChoices.keys());
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(mutePrefix)) ids.add(key.slice(mutePrefix.length));
+    }
+  } catch { /* Use this tab's choices when storage is unavailable. */ }
+  return [...ids].filter((id) => id && !agentTurnEnds(id)).sort();
+}
 
 export function agentTurnEnds(id: string): boolean {
   const choice = turnEndChoices.get(id);

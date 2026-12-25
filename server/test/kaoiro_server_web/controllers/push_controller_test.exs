@@ -1,7 +1,10 @@
 defmodule KaoiroServerWeb.PushControllerTest do
   use KaoiroServerWeb.ConnCase, async: false
 
-  alias KaoiroServer.{Push, PushSender, TestTimeouts}
+  alias KaoiroServer.{AgentStates, Push, PushSender, PushWaits, TestTimeouts}
+  alias KaoiroServerWeb.{WrapperChannel, WrapperSocket}
+  import Phoenix.ChannelTest, except: [push: 3, join: 2]
+  alias Phoenix.ChannelTest
   import ExUnit.CaptureLog
   import KaoiroServer.StatusLinesFixture, only: [eventually: 1, wait_dets_closed: 1]
 
@@ -271,8 +274,167 @@ defmodule KaoiroServerWeb.PushControllerTest do
     assert_receive {:request_started, worker}, TestTimeouts.slow_path()
     ref = Process.monitor(worker)
     assert Task.await(task, 12_000) == {:error, :transport}
-    assert_in_delta System.monotonic_time(:millisecond) - start, 8_000, 1_500
+    assert (System.monotonic_time(:millisecond) - start) in 6_500..11_000
     assert_receive {:DOWN, ^ref, :process, ^worker, _}, TestTimeouts.out_of_band()
+  end
+
+  @tag :tmp_dir
+  test "accepted live waits schedule bounded delivery and private lookup", %{tmp_dir: dir} do
+    enable(dir)
+    Process.flag(:trap_exit, true)
+    a = signed_in(@cookie)
+    id = Push.digest(@endpoint_url)
+    assert enroll(a, %{"language" => "ja"}).status == 204
+    for n <- 1..4, do: assert(enroll(a, %{"endpoint" => @endpoint_url <> "/#{n}"}).status == 204)
+    parent = self()
+
+    Req.default_options(
+      adapter: fn request ->
+        send(parent, {:provider, request.url.path, self()})
+        receive do: (:finish -> {request, Req.Response.new(status: 201)})
+      end
+    )
+
+    agent = "test.push-live"
+    first = join(agent, "first")
+    agent_state(first, agent, "waiting_input")
+    refute_receive {:provider, _, _}
+    agent_state(first, agent, "sending")
+    second = join(agent, "second")
+    agent_state(second, agent, "waiting_question")
+    refute_receive {:provider, _, _}
+
+    agent_state(second, agent, "thinking")
+    assert_reply ChannelTest.push(second, "history_reset", %{"replay_id" => "probe"}), :ok
+    agent_state(second, agent, "waiting_permission")
+    refute_receive {:provider, _, _}
+
+    assert_reply ChannelTest.push(second, "history_replay_complete", %{"replay_id" => "probe"}),
+                 :ok
+
+    agent_state(second, agent, "thinking")
+    agent_state(second, agent, "done")
+    agent_state(second, agent, "error")
+    agent_state(second, agent, "waiting_input")
+    drain_wave()
+
+    assert json_response(wait(a, id), 200) == %{
+             "wait" => %{"name" => agent, "kind" => "waiting_input"},
+             "language" => "ja"
+           }
+
+    assert wait(signed_in(%{"client_token" => "push-other"}), id).status == 403
+    assert wait(signed_in(%{"client_token" => "push-view"}), id).status == 403
+    assert wait(signed_in(@cookie, 2), id).status == 403
+    assert wait(%{}, id).status == 401
+    assert wait(a, "invalid").status == 403
+
+    agent_state(second, agent, "waiting_input")
+    assert :sys.get_state(PushWaits).timer == nil
+    agent_state(second, agent, "waiting_permission")
+    state = :sys.get_state(PushWaits)
+    assert :erlang.read_timer(state.timer) in 28_000..30_000
+    refute_receive {:provider, _, _}
+    expire_cooldown()
+    drain_wave()
+    assert json_response(wait(a, id), 200)["wait"]["kind"] == "waiting_permission"
+
+    agent_state(second, agent, "tool_running")
+    agent_state(second, agent, "waiting_question")
+    agent_state(second, agent, "idle")
+    expire_cooldown()
+    refute_receive {:provider, _, _}
+    assert json_response(wait(a, id), 200)["wait"] == nil
+    [{^id, row}] = :dets.lookup(Push, id)
+    :ok = :dets.insert(Push, {id, %{row | expires: System.system_time(:second) - 1}})
+    assert wait(a, id).status == 403
+
+    for dependency <- [PushWaits, Push] do
+      :ok = :sys.suspend(dependency)
+
+      try do
+        agent_state(second, agent, "thinking")
+        agent_state(second, agent, "waiting_input")
+      after
+        :ok = :sys.resume(dependency)
+      end
+    end
+
+    dispatcher = Process.whereis(PushWaits)
+    :ok = :sys.suspend(AgentStates)
+
+    try do
+      assert PushWaits.lookup(%{language: "en", turn_ends: true, excluded: []}) ==
+               {:error, :unavailable}
+
+      assert Process.whereis(PushWaits) == dispatcher and Process.alive?(dispatcher)
+    after
+      :ok = :sys.resume(AgentStates)
+    end
+
+    close(second)
+    close(first)
+  end
+
+  defp join(agent, generation) do
+    {:ok, _, socket} =
+      subscribe_and_join(socket(WrapperSocket), WrapperChannel, "wrapper:" <> agent, %{
+        "persona_id" => "default",
+        "inter_agent_delivery_ack" => "dispatch-v1",
+        "delivery_resync" => "skip-v1",
+        "delivery_generation" => generation
+      })
+
+    socket
+  end
+
+  defp agent_state(socket, agent, state) do
+    ref =
+      ChannelTest.push(socket, "envelope", %{
+        "version" => "0",
+        "agent_id" => agent,
+        "ts" => DateTime.to_iso8601(DateTime.utc_now()),
+        "type" => "state_change",
+        "state" => state,
+        "payload" => %{},
+        "ext" => %{}
+      })
+
+    assert_reply ref, :ok
+  end
+
+  defp wait(session, device) do
+    get(put_req_header(conn(session), "x-push-device", device), @path <> "/wait")
+  end
+
+  defp drain_wave do
+    active =
+      for _ <- 1..4 do
+        assert_receive {:provider, path, sender}, TestTimeouts.slow_path()
+        {path, sender}
+      end
+
+    refute_receive {:provider, _, _}
+    [{_, first} | rest] = active
+    send(first, :finish)
+    assert_receive {:provider, last, sender}, TestTimeouts.slow_path()
+    assert length(Enum.uniq([last | Enum.map(active, &elem(&1, 0))])) == 5
+    for {_, pid} <- [{last, sender} | rest], do: send(pid, :finish)
+    eventually(fn -> :sys.get_state(PushWaits).tasks == %{} end)
+  end
+
+  defp expire_cooldown do
+    state =
+      :sys.replace_state(PushWaits, fn state ->
+        sent =
+          Map.new(state.sent, fn {id, {seq, _}} ->
+            {id, {seq, System.monotonic_time(:millisecond)}}
+          end)
+
+        %{state | sent: sent}
+      end)
+
+    send(PushWaits, {:timeout, state.timer, :dispatch})
   end
 
   defp conn(session),

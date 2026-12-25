@@ -10,6 +10,7 @@
   import AgentDetail from "./lib/AgentDetail.svelte";
   import AgentGridShell from "./lib/AgentGridShell.svelte";
   import DeviceApproval from "./lib/DeviceApproval.svelte";
+  import { PushDevice } from "./lib/push.svelte";
   import {
     captureDeviceEntry,
     clearDeviceEntry,
@@ -432,6 +433,13 @@
   let hosts = $state<HostInfo[]>([]);
   let ingestWarnings = $state<string[] | null>(null);
   let isOperator = $state(false);
+  const pushDevice = new PushDevice();
+  let pushUser = $state<string>();
+  let showPushSettings = $state(false);
+  $effect(() => {
+    if (isOperator && pushUser !== undefined) pushDevice.open(pushUser);
+  });
+  $effect(() => pushDevice.sync());
   const notificationPreviews = new NotificationPreviews();
   $effect(() => { if (!isOperator) notificationPreviews.clearSpeech(); });
   const policyStore = new DeliveryPolicyStore(() => ({ connection, operator: isOperator, connected: status === "connected" }));
@@ -1214,6 +1222,7 @@
                 throw new Error("ticket refresh returned no ticket");
               }
               noteUser(body.user);
+              pushUser = body.user ?? "";
               return { kind: "ok", ticket: body.ticket };
             },
             onTicketRefreshUnauthorized: (): void => {
@@ -1533,7 +1542,8 @@
               notifyWait(envelope, () => connection === session &&
                 connectionGeneration === generation &&
                 handoff?.current(agents[envelope.agent_id]) === true,
-              () => isOperator ? handoff?.text : undefined);
+              () => isOperator ? handoff?.text : undefined,
+              isOperator && pushDevice.enabled);
             }
           }
         },
@@ -2073,6 +2083,7 @@
         if (typeof body.ticket === "string") {
           if (stale()) return;
           noteUser(body.user);
+          pushUser = body.user ?? "";
           kept = takeComposer(pageUser);
           startSession({ ticket: body.ticket }, true);
           return;
@@ -2110,6 +2121,7 @@
       loginBusy = false;
     }
     loginToken = "";
+    pushDevice.stop(true);
     needLogin = false;
     // Connect via a ticket minted from the just-set cookie, not the raw
     // token, so the shared secret never rides the WS upgrade URL / access
@@ -2123,6 +2135,7 @@
   // accounts yet — issue #65), so confirm to avoid an accidental logout.
   async function logout(): Promise<void> {
     if (!confirm(msg().app.logoutConfirm)) return;
+    pushDevice.stop();
     // A 401 can come before the answer, and must not keep the text then.
     noteUser(null);
     // The other tabs share the cookie, and it lasts until the answer below
@@ -2145,12 +2158,16 @@
   // say which, so the text must fit both.
   function sessionEnded(): void {
     keepComposer(pageUser, detail?.composerState() ?? kept);
+    pushDevice.stop();
+    pushUser = undefined;
     endSession();
     loginError = msg().app.loginSessionEnded;
     needLogin = true;
   }
 
   function leaveSession(): void {
+    pushDevice.stop();
+    pushUser = undefined;
     endSession();
     // Don't keep the previous session's data behind the login form.
     agents = {};
@@ -2278,6 +2295,7 @@
             }
           } else if (current()) {
             // As in login(): this token's session is newer than the notice.
+            pushDevice.stop(true);
             needLogin = false;
             await connectFromCookie(attempt);
           }
@@ -2495,6 +2513,15 @@
 {#if spawnNoticeText}
   <p class="spawn-notice" role="status">{spawnNoticeText}</p>
 {/if}
+{#if isOperator && pushDevice.warning}
+  <p class="spawn-notice" role="status">
+    {msg().settingsDrawer.pushStopped}
+    <button type="button" onclick={() => {
+      pushDevice.warning = false;
+      showPushSettings = showSettings = true;
+    }}>{msg().settingsDrawer.tabNotifications}</button>
+  </p>
+{/if}
 
 {#if
   snapshotIncomplete ||
@@ -2558,7 +2585,9 @@
 
 {#if showSettings}
   <SettingsDrawer
-    onClose={() => (showSettings = false)}
+    onClose={() => (showPushSettings = showSettings = false)}
+    initialNotifications={showPushSettings}
+    pushDevice={isOperator && pushUser !== undefined ? pushDevice : undefined}
     onOpenSessionLifecycle={isOperator && status === "connected" && connection
       ? (id) => { showSettings = false; sessionLifecycleAgentId = id; }
       : undefined}

@@ -5,17 +5,18 @@ defmodule KaoiroServer.Push do
 
   @timeout 500
 
-  alias KaoiroServer.{DetsStorePath, PushSender, Users}
+  alias KaoiroServer.{DetsStorePath, PushSender, PushWaits, Users}
 
   def child_spec(_) do
     children = [
       %{id: __MODULE__, start: {__MODULE__, :start_link, [[]]}},
+      PushWaits,
       {Task.Supervisor, name: PushSender.Tasks}
     ]
 
     %{
       id: __MODULE__,
-      start: {Supervisor, :start_link, [children, [strategy: :one_for_one]]},
+      start: {Supervisor, :start_link, [children, [strategy: :rest_for_one]]},
       type: :supervisor,
       restart: :temporary
     }
@@ -54,8 +55,8 @@ defmodule KaoiroServer.Push do
   end
 
   # B selects an eligible device and controls concurrency; A rechecks the grant.
-  def deliver(id) do
-    with {:ok, row, header} <- call({:dispatch, id}),
+  def deliver(id, revision \\ nil) do
+    with {:ok, row, header} <- call({:dispatch, id, revision}),
          true <- operator?(row.owner) do
       case PushSender.post(row.endpoint, header) do
         {:ok, status} when status in [404, 410] ->
@@ -148,6 +149,27 @@ defmodule KaoiroServer.Push do
     {{:ok, %{public_key: state.key.public, expires_at: expires}}, state}
   end
 
+  defp handle_request(:devices, state, now) do
+    devices =
+      for {id, row} <- rows(),
+          active?(state, row, now),
+          into: %{},
+          do: {id, Map.take(row, [:revision, :turn_ends, :excluded])}
+
+    {{:ok, devices}, state}
+  end
+
+  defp handle_request({:device, id, session}, state, now) do
+    row = active(state, id, now)
+
+    reply =
+      if owned?(row, session),
+        do: {:ok, Map.take(row, [:turn_ends, :excluded, :language])},
+        else: {:error, :forbidden}
+
+    {reply, state}
+  end
+
   defp handle_request({:put, row}, state, now) do
     id = digest(row.endpoint)
 
@@ -187,8 +209,9 @@ defmodule KaoiroServer.Push do
     {result, state}
   end
 
-  defp handle_request({:dispatch, id}, state, now) do
+  defp handle_request({:dispatch, id, revision}, state, now) do
     with %{} = row <- active(state, id, now),
+         true <- is_nil(revision) or row.revision == revision,
          {:ok, origin} <- PushSender.origin(row.endpoint) do
       {header, tokens} = PushSender.authorization(state.key, state.tokens, origin, now)
       {{:ok, row, header}, %{state | tokens: tokens}}

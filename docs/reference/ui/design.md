@@ -636,6 +636,16 @@ empty or unsafe sources use the state label. Previews can appear on the
 lock screen; masking covers known credential patterns only, and displayed
 notifications cannot be recalled. Preview text is never persisted.
 
+**Notify this device when the dashboard is closed** is off by default.
+Enable it under **Settings > Notifications** on a compatible device and
+server. On iPhone or iPad, open the dashboard from the Home Screen. On a
+computer, keep the browser running. A registration expires after three
+days without opening the dashboard, or when the login expires if sooner.
+Logging out stops delivery. Only the same OAuth account can resume a prior
+opt-in automatically. These notifications show the agent name and wait kind
+on the lock screen without message previews. The existing turn-end choices
+also apply when the dashboard is closed.
+
 Mask the complete source before selecting its first nonblank physical line.
 Keep Markdown and cap it at 120 UTF-16 units at grapheme boundaries, including
 an ellipsis for a length cut or later nonblank lines. Reject clipped sources
