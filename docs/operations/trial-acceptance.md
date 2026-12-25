@@ -638,18 +638,18 @@ takes about 15 minutes, which is an estimate.
 
 - **Do not create a Windows user for the test.** Deleting one on 2026-12-23
   also deleted 243 firewall rules of the everyday user's apps.
-- Docker Desktop does not open the dashboard when WSL uses
+- Docker Desktop did not open the dashboard when WSL used
   `networkingMode=mirrored`
   ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)). The
-  launcher reports it and opens no browser. Docker Engine inside WSL works with
-  it.
+  launcher is expected to report it and to open no browser, but this has not
+  been seen on a real Windows yet. Docker Engine inside WSL works with it.
 - The launcher's check that Windows can reach the dashboard has not run on a
   real Windows ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
   Steps 4 and 7 start through the Windows entry and so run it: the browser must
   open, and no message about Windows getting no answer may appear. Record
   whether the computer uses a proxy or a security product that limits
-  PowerShell. A message on one start and not on the next points to a delay in
-  the forwarding of the port.
+  PowerShell. A message on one start and not on the next may point to a delay
+  in the forwarding of the port.
 - Change no settings of Windows, WSL or Docker, and restart none of them.
 
 ### Prepare

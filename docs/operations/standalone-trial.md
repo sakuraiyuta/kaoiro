@@ -154,9 +154,11 @@ prefer a terminal of your WSL distribution, use the commands for Linux there.
    - Docker Engine with the Compose plugin inside the distribution.
    - Docker Desktop with its WSL 2 based engine, and with its WSL integration
      turned on for your distribution. Keep the default network of WSL: with
-     `networkingMode=mirrored` in `.wslconfig`, the dashboard did not open in
-     Windows. When Windows cannot reach the dashboard, the launcher says so and
-     does not open the browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858)).
+     `networkingMode=mirrored` in `.wslconfig`, the trial started without an
+     error, but the dashboard did not open in Windows. When Windows gets no
+     answer from the dashboard, the launcher says so and does not open the
+     browser ([issue #1858](https://github.com/sakuraiyuta/kaoiro/issues/1858));
+     this check has not been tried on a real Windows computer yet.
      To use mirrored networking, choose Docker Engine inside the distribution.
 
    Starting, stopping and removing were checked in both ways, with the launcher,
@@ -203,9 +205,10 @@ These points differ from Linux:
   terminal there and name it, for example `BROWSER=firefox sh ./kaoiro-trial`.
   Before it opens the browser of Windows, the launcher asks Windows to reach
   the dashboard. If Windows cannot connect to it, or gets no answer in time,
-  the launcher says so, shows the link and ends with an error. With Docker
-  Engine in the distribution, WSL then stops the trial about 15 seconds later,
-  so the link can stop working before its 3 minutes are over.
+  the launcher says so, shows the link on the terminal if there is one, and
+  ends with an error. With Docker Engine in the distribution, WSL then stops
+  the trial about 15 seconds later, so the link can stop working before its
+  3 minutes are over.
 - **Share a folder inside WSL.** The default, `~/kaoiro-workspace`, is one. To
   find it in File Explorer, enter `\\wsl$` in the address bar. You can also
   share a folder on a Windows drive, such as one under `/mnt/c`, but programs
@@ -412,7 +415,7 @@ These stay behind:
 | `Cannot determine the Docker endpoint.` | Check that `docker version` works in this terminal. In WSL with Docker Desktop, check that Docker Desktop is running and that its WSL integration is turned on for your distribution. Otherwise, set up Docker as described in [Windows and WSL](#windows-and-wsl). |
 | `This trial needs Docker on this computer.` | Your Docker points to another computer. Switch it to the local one. |
 | `Server start failed.` | If another program uses port 4000, stop it. Then run the command again. |
-| `The trial started, but Windows got no answer from the dashboard` | Run `stop` first: with Docker Desktop, the trial keeps port 4000. Then use the default network of WSL, or Docker Engine inside the distribution ([Windows and WSL](#windows-and-wsl)). The link that it shows is for the case that the check is wrong. |
+| `The trial started, but Windows got no answer from the dashboard` | The trial is still running, so run `stop` first. Then use the default network of WSL, or Docker Engine inside the distribution ([Windows and WSL](#windows-and-wsl)). The link that it shows is for the case that the check is wrong. |
 | `Could not prepare the trial. The download may have failed.` | Read any message from Docker above it and check your network, then run the same command again. |
 | `Trial interrupted.` | Run the same command again. It cleans up what was left. |
 | `Another trial operation may be active.` | Wait. If no other trial command is running, remove the lock file that the message names. |
