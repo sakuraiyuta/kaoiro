@@ -56,11 +56,11 @@ export class NotificationPreviews {
   }
   observe(e: Envelope, replay = false, operator = true) {
     if (e.type === "session_boundary") this.invalidate(e.agent_id);
-    if (replay) return;
+    if (replay && !waits.has(e.state)) return;
     const a = this.agents.get(e.agent_id) ?? { open: false };
     if (e.type === "log") {
       const log = logOf(e);
-      if (a.open && operator && log?.kind === "assistant") {
+      if (!replay && a.open && operator && log?.kind === "assistant") {
         a.text = notificationPreview(log.text, log.truncated);
       }
       return;
