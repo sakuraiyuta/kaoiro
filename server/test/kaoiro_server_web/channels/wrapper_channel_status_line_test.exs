@@ -168,19 +168,13 @@ defmodule KaoiroServerWeb.WrapperChannelStatusLineTest do
       assert_reply set_line(socket, "back"), :ok
     end
 
-    test "negative control: an unimplemented event exits the channel with :function_clause",
+    test "negative control: an unimplemented event replies unknown_event and keeps the channel",
          %{prefix: prefix} do
       socket = join_wrapper("#{prefix}.unknown")
-      pid = socket.channel_pid
-      Process.unlink(pid)
-      monitor = Process.monitor(pid)
+      ref = push(socket, "status_line_set_absent", %{"version" => "0", "text" => "working"})
 
-      capture_log(fn ->
-        push(socket, "status_line_set_absent", %{"version" => "0", "text" => "working"})
-
-        assert_receive {:DOWN, ^monitor, :process, ^pid, {:function_clause, _}},
-                       TestTimeouts.out_of_band()
-      end)
+      capture_log(fn -> assert_reply ref, :error, %{reason: "unknown_event"} end)
+      assert Process.alive?(socket.channel_pid)
     end
   end
 
