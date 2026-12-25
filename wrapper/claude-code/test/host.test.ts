@@ -4506,8 +4506,21 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
       msg({ type: "assistant", parent_tool_use_id: "agent", message: {
         content: [{ type: "tool_use", id: "c3", name: "Bash", input: { description: "inner" } }] } }),
       command("t3", "c3"),
+      call("c4", "Bash", { description: "new kind" }),
+      command("t4", "c4", { task_type: "local_mystery" }),
     );
-    expect(sent.map((p) => p.description)).toEqual(["wait for CI", "watch the log", "inner"]);
+    expect(sent.map((p) => p.description)).toEqual(["wait for CI", "watch the log", "inner", "new kind"]);
+  });
+
+  it("gives each command only the description of its own call", async () => {
+    const sent = await payloads(
+      call("c1", "Bash", { description: "first" }),
+      call("c2", "Bash", { description: "second" }),
+      command("t1", "unknown"),
+      command("t2", "c2"),
+      command("t3", "c1"),
+    );
+    expect(sent.map((p) => p.description)).toEqual([undefined, "second", "first"]);
   });
 
   it.each([
@@ -4517,6 +4530,9 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
     ["the call is another tool", [call("c1", "Read", { description: "read" }), command("t1", "c1")]],
     ["the result arrived first", [call("c1", "Bash", { description: "old" }),
       user([{ type: "tool_result", tool_use_id: "c1" }]), command("t1", "c1")]],
+    ["a subagent's result arrived first", [call("c1", "Bash", { description: "old" }),
+      msg({ type: "user", parent_tool_use_id: "agent", message: {
+        content: [{ type: "tool_result", tool_use_id: "c1" }] } }), command("t1", "c1")]],
     ["the description was already used", [call("c1", "Bash", { description: "once" }),
       command("t0", "c1"), command("t1", "c1")]],
     ["the session changed", [call("c1", "Bash", { description: "old" }, "s1"),
@@ -4529,12 +4545,21 @@ describe("AgentHost — subagent/workflow task envelopes (issue #170)", () => {
 
   it("keeps the title and the housekeeping mark decided at task_started until the end", async () => {
     const sent = await payloads(
-      taskStarted("t1", { ambient: true }),
+      taskStarted("t1", { ambient: true, skip_transcript: false }),
       taskProgress("t1", { description: "Running something else" }),
       taskNotification("t1", { skip_transcript: false }),
     );
     expect(sent.map((p) => p.skip_transcript)).toEqual([true, true, true]);
     expect(sent.map((p) => p.description)).toEqual(["Summarize README", "Summarize README", undefined]);
+  });
+
+  it("keeps what a running task sends when the session ID changes", async () => {
+    const sent = await payloads(
+      taskStarted("t1", { session_id: "s1", ambient: true }),
+      msg({ type: "system", subtype: "init", session_id: "s2" }),
+      taskProgress("t1", { session_id: "s2" }),
+    );
+    expect(sent.at(-1)).toMatchObject({ kind: "updated", description: "Summarize README", skip_transcript: true });
   });
 
   it("onTask 未指定なら task envelope は静かに無視される(他の onXxx と同じ既定)", async () => {

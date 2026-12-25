@@ -71,7 +71,9 @@ first three seconds for progress immediately after launch.
 
 The Claude Code wrapper decides what may be sent about a task once, at
 `task_started`, and builds the later envelopes from that ([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805),
-[ADR-0047 addendum](../../adr/0047-task-envelope-schema.md)).
+[ADR-0047 addendum](../../adr/0047-task-envelope-schema.md)). Each further
+`task_started` for the task decides it again, so a repeated start can change
+or drop the title.
 
 | `kind` | Content besides the required fields |
 |---|---|

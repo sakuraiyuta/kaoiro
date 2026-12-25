@@ -179,7 +179,7 @@ without a description with the command, rewrites a subagent's description to
 ([measurement](../evidence/claude/task-content-2026-12-26.md)).
 
 **Decision** (Claude Code wrapper): decide the title and the housekeeping mark
-once, at `task_started`, and reuse them; send no `summary`; title a command
+at each `task_started`, and reuse them until the next one; send no `summary`; title a command
 only with the description the agent wrote. This replaces the `summary` part of
 ADR-0019 F5. The fields stay optional and no field is added. The current
 contract is in

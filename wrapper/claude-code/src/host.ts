@@ -1010,7 +1010,7 @@ export class AgentHost implements EngineAdapter {
   readonly #toolNames = new Map<string, string>();
   readonly #warn: (message: string) => void;
 
-  /** task_id -> what may be sent about the task, decided once at
+  /** task_id -> what may be sent about the task, decided at each
    *  `task_started` (issue #170, issue #805, ADR-0047 F2). `task_progress` /
    *  `task_notification` SDK messages
    *  have no `task_type` of their own (verified against the installed
@@ -1027,7 +1027,8 @@ export class AgentHost implements EngineAdapter {
     Pick<TaskPayload, "task_type" | "subagent_type" | "workflow_name" | "description" | "skip_transcript">
   >();
   /** tool_use_id -> the description the agent wrote on a Bash or Monitor call,
-   *  kept until its `task_started` or its tool result (issue #805). */
+   *  kept until a `task_started` uses it or its tool result arrives
+   *  (issue #805). */
   readonly #taskCallDescriptions = new Map<string, string>();
   /** task_id -> the last EMITTED `updated` envelope's throttle inputs
    *  (issue #170, ADR-0048 F2). Absent entry = no `updated` has been
