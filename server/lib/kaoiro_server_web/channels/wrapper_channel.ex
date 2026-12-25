@@ -963,6 +963,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp handle_wrapper_in("work_status_request", payload, socket) do
     with :ok <- require_work_control(socket),
+         true <- is_map(payload) || {:error, :invalid_payload},
          {:ok, result} <- WorkStore.status(work_principal(socket), payload["work_id"]) do
       {:reply, {:ok, result}, socket}
     else

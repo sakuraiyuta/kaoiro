@@ -2,7 +2,7 @@ defmodule KaoiroServerWeb.UnknownEventTest do
   # Issue 146 item 5. A name, or a payload shape, that no clause accepts gets
   # `unknown_event` and runs nothing (agents: `missing_agent_id` for a non-map
   # payload, which the earlier clause keeps). A known name does not crash in the
-  # probed shapes (not with a work_control join: that path is a separate issue).
+  # probed shapes, with or without a work_control join (issue 1952).
   use KaoiroServerWeb.ChannelCase, async: false
 
   import ExUnit.CaptureLog
@@ -76,16 +76,24 @@ defmodule KaoiroServerWeb.UnknownEventTest do
     socket
   end
 
-  defp fresh(:wrapper, _arg) do
+  defp fresh(:wrapper, arg) do
+    params = %{
+      "persona_id" => "default",
+      "inter_agent_delivery_ack" => "dispatch-v1",
+      "delivery_resync" => "skip-v1",
+      "delivery_generation" => "repro-146-generation"
+    }
+
+    params = if arg == :work_control, do: Map.put(params, "work_control", "v1"), else: params
+
     {:ok, _reply, socket} =
       KaoiroServerWeb.WrapperSocket
       |> socket(nil, %{})
-      |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:repro.146-w" <> unique(), %{
-        "persona_id" => "default",
-        "inter_agent_delivery_ack" => "dispatch-v1",
-        "delivery_resync" => "skip-v1",
-        "delivery_generation" => "repro-146-generation"
-      })
+      |> subscribe_and_join(
+        KaoiroServerWeb.WrapperChannel,
+        "wrapper:repro.146-w" <> unique(),
+        params
+      )
 
     socket
   end
@@ -131,11 +139,28 @@ defmodule KaoiroServerWeb.UnknownEventTest do
   end
 
   test "a known name never crashes its channel in the probed payload shapes" do
-    for {channel, names} <- @names, name <- names, {label, payload} <- @shapes do
-      {alive?, reply} = probe(fresh(channel), name, payload)
-      assert alive?, "#{name} crashed on #{label}"
+    joins = [{:agents, nil}, {:runner, nil}, {:wrapper, nil}, {:wrapper, :work_control}]
+
+    for {channel, arg} <- joins, name <- @names[channel], {label, payload} <- @shapes do
+      {alive?, reply} = probe(fresh(channel, arg), name, payload)
+      assert alive?, "#{name} crashed on #{label} (#{inspect(arg)})"
       refute reply_reason?(reply, "unknown_event"), "#{name} fell through on #{label}"
     end
+  end
+
+  test "wrapper: work_status_request checks the payload shape" do
+    socket = fresh(:wrapper, :work_control)
+
+    for payload <- [nil, "not-a-map", 5, [1, 2], {:binary, <<1>>}] do
+      {alive?, reply} = probe(socket, "work_status_request", payload)
+      assert alive?, "crashed on #{inspect(payload)}"
+      assert reply_reason?(reply, "invalid_payload"), "#{inspect(payload)}: #{inspect(reply)}"
+    end
+
+    assert {true, %Phoenix.Socket.Reply{status: :ok}} = probe(socket, "work_status_request", %{})
+
+    assert {true, reply} = probe(fresh(:wrapper), "work_status_request", nil)
+    assert reply_reason?(reply, "work_control_unavailable")
   end
 
   test "the same connection keeps working after an unknown name" do
