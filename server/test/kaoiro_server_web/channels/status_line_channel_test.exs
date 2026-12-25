@@ -610,6 +610,52 @@ defmodule KaoiroServerWeb.StatusLineChannelTest do
     end
   end
 
+  describe "clear_status_line" do
+    test "forbids viewers and lets operator/admin erase visible and hidden", %{prefix: p} do
+      {vis, hid} = {"#{p}.vis", "#{p}.hid"}
+      ws_v = join_wrapper(vis, :visible)
+      for t <- ["old", "secret"], do: set_line(ws_v, t)
+      set_line(join_wrapper(hid, :hidden), "hidden")
+      {viewer, op, admin} = {join_as(:viewer), join_as(:operator), join_as(:admin)}
+      call = &push(&1, "clear_status_line", Map.put(&2, "version", "0"))
+      drain_pushes()
+
+      assert_reply call.(viewer, %{}), :error, %{reason: "forbidden"}
+      assert {:ok, [%{seq: 2} | _]} = AgentStatusLines.history(vis)
+
+      assert_reply call.(op, %{"agent_id" => vis}), :ok
+
+      for _ <- 1..3,
+          do: assert_push("status_line", %{"agent_id" => ^vis, "seq" => 3, "cleared" => true})
+
+      assert_reply history(op, vis), :ok, %{"entries" => [%{"seq" => 3, "text" => nil}]}
+      assert {:ok, row} = AgentStatusLines.read_latest(vis)
+      assert StatusLineWire.directory_field(row) == nil
+      assert StatusLineWire.get_reply(vis, row) == %{"agent_id" => vis, "status_line" => nil}
+
+      assert_reply call.(admin, %{"agent_id" => hid}), :ok
+
+      for _ <- 1..2,
+          do: assert_push("status_line", %{"agent_id" => ^hid, "seq" => 2, "cleared" => true})
+
+      refute_push "status_line", %{"agent_id" => ^hid}
+    end
+
+    test "validates id, accepts directory-only, and handles stopped store", %{prefix: p} do
+      op = join_as(:operator)
+      dir = "#{p}.dir"
+      AgentDirectory.record(dir, "ao", "あお")
+      call = &push(op, "clear_status_line", Map.put(&1, "version", "0"))
+
+      assert_reply call.(%{}), :error, %{reason: "missing_agent_id"}
+      assert_reply call.(%{"agent_id" => "bad id"}), :error, %{reason: "invalid_agent_id"}
+      assert_reply call.(%{"agent_id" => "#{p}.nope"}), :error, %{reason: "unknown_agent"}
+      assert_reply call.(%{"agent_id" => dir}), :ok
+      stop_store()
+      assert_reply call.(%{"agent_id" => dir}), :error, %{reason: "status_line_unavailable"}
+    end
+  end
+
   ## a store that goes away in the middle of a call
 
   describe "an owner that dies while a call from a channel is queued" do

@@ -270,6 +270,11 @@ describe("StatusLines", () => {
     lines.applySnapshot({ a: row(5, "前 **別の太字") }, false);
     lines.view("a");
     expect(trimIncompleteMarkdown).toHaveBeenCalledTimes(6);
+
+    lines.applyLive("a", { cleared: true, seq: 6, updatedAt: "t6" });
+    lines.applyLive("a", row(7, "前 **別の太字"));
+    lines.view("a");
+    expect(trimIncompleteMarkdown).toHaveBeenCalledTimes(7);
   });
 
   it("names the stamp of the held row so a dialog can notice a new line", () => {

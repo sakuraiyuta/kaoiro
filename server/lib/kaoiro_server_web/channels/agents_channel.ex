@@ -1997,6 +1997,17 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
+  def handle_in("clear_status_line", payload, socket) do
+    with :ok <- require_operator(socket, payload, "clear_status_line"),
+         {:ok, agent_id} <- fetch_status_line_agent_id(payload),
+         {:ok, outcome} <- AgentStatusLines.clear_all(agent_id),
+         :ok <- require_known_clear(outcome, agent_id) do
+      {:reply, :ok, socket}
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
   def handle_in(event, _payload, socket) do
     Logger.warning("unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
 
@@ -3657,6 +3668,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
       do: :ok,
       else: {:error, :unknown_agent}
   end
+
+  defp require_known_clear(:noop, agent_id), do: require_known_history(:operator, agent_id, [])
+  defp require_known_clear(_cleared, _agent_id), do: :ok
 
   defp work_error({:work_capacity, capacity}),
     do: %{reason: safe_reason(:work_capacity), details: %{capacity: capacity}}

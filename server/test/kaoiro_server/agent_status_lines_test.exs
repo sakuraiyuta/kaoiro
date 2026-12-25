@@ -249,6 +249,51 @@ defmodule KaoiroServer.AgentStatusLinesTest do
     end
   end
 
+  describe "clear_all" do
+    test "erases one agent, leaves others intact, and survives restart", %{ctx: ctx} do
+      put(ctx, "a.one", "first")
+      {:ok, %{updated_at: prev}} = put(ctx, "a.one", "secret")
+      put(ctx, "a.two", "keep")
+      flush_broadcasts()
+
+      assert {:ok, %{status: :clear, seq: 3, updated_at: at}} =
+               AgentStatusLines.clear_all("a.one", ctx.name)
+
+      assert at > prev
+      assert {:ok, [%{seq: 3, text: nil, updated_at: ^at}]} = history(ctx, "a.one")
+      assert {:ok, %{entry: %{seq: 3, text: nil}, head: "", bytes: 0}} = latest(ctx, "a.one")
+      assert {:ok, [%{seq: 1, text: "keep"}]} = history(ctx, "a.two")
+      expected = %{"agent_id" => "a.one", "seq" => 3, "cleared" => true, "updated_at" => at}
+      assert_receive {:broadcast, "status_line", ^expected}
+
+      Fixture.stop_store(ctx)
+      again = Fixture.start_store(path: ctx.path, fallback: %{retention: 20, source: :default})
+      assert {:ok, [%{seq: 3, text: nil}]} = AgentStatusLines.history("a.one", again.name)
+      assert {:ok, [%{seq: 1, text: "keep"}]} = AgentStatusLines.history("a.two", again.name)
+      assert {:ok, %{seq: 4}} = AgentStatusLines.put("a.one", "again", again.name)
+
+      assert {:ok, [%{seq: 4}, %{seq: 3, text: nil}]} =
+               AgentStatusLines.history("a.one", again.name)
+    end
+
+    test "no-ops when absent and latches without mutating ETS on sync failure" do
+      {:ok, fail} = Agent.start_link(fn -> false end)
+      sync = fn t -> if Agent.get(fail, & &1), do: {:error, :eio}, else: :dets.sync(t) end
+      ctx = Fixture.start_store(sync_fun: sync)
+      assert {:ok, :noop} = AgentStatusLines.clear_all("a.none", ctx.name)
+      refute_receive {:broadcast, _, _}
+      assert {:ok, nil} = latest(ctx, "a.none")
+
+      put(ctx, "a.one", "keep")
+      flush_broadcasts()
+      Agent.update(fail, fn _ -> true end)
+      assert {:error, :status_line_unavailable} = AgentStatusLines.clear_all("a.one", ctx.name)
+      assert {:error, :status_line_unavailable} = AgentStatusLines.clear_all("a.one", ctx.name)
+      assert {:ok, %{entry: %{text: "keep"}}} = AgentStatusLines.read_latest("a.one", ctx.table)
+      refute_receive {:broadcast, _, _}
+    end
+  end
+
   describe "restart" do
     test "reloads lines, settings and the sequence from disk", %{ctx: ctx} do
       put(ctx, "a.one", "one")

@@ -290,6 +290,11 @@ const PUSH_CASES: ReadonlyArray<{
     fire: (c) => c.setStatusLineRetention(10),
   },
   {
+    method: "clearStatusLine",
+    event: "clear_status_line",
+    fire: (c) => c.clearStatusLine(AGENT_ID),
+  },
+  {
     method: "renameAgent",
     event: "rename_agent",
     fire: (c) => c.renameAgent(AGENT_ID, "あお"),
