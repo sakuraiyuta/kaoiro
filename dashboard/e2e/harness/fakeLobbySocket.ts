@@ -13,8 +13,6 @@ export interface LobbyScenario {
    *  rooms (one of them empty, one with a long name). */
   rooms?: boolean;
   stripScenario?: string;
-  /** Join as a viewer: no hosts and no directory arrive. */
-  viewer?: boolean;
 }
 
 function roomsSnapshot(live: number, mode = ""): unknown {
@@ -72,6 +70,7 @@ function liveAgents(count: number, mode = ""): Record<string, unknown> {
 
 export function installFakeLobbySocket(scenario: LobbyScenario): void {
   const topic = "agents:lobby";
+  const viewer = new URLSearchParams(location.search).get("role") === "viewer";
 
   class FakeLobbySocket {
     static readonly CONNECTING = 0;
@@ -121,14 +120,15 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
         ref,
         frameTopic,
         "phx_reply",
-        { status: "ok", response: preview ? { closing_count: 2, member_count: 1 } : {} },
+        { status: "ok", response: preview ? { closing_count: 2, member_count: 1 } : event === "phx_join" && !viewer ? { action_marker: "v1", action_marker_clear: "v1" } : {} },
       ]);
       if (event !== "phx_join" || frameTopic !== topic) return;
-      if (!scenario.viewer) this.push("hosts", {
+      if (!viewer) this.push("hosts", {
         hosts: { "e2e-host": { personas: [], cwd_allowlist: [] } },
       });
       this.push("snapshot", { agents: liveAgents(scenario.live ?? 0, scenario.stripScenario) });
-      if (!scenario.viewer) this.push("directory", {
+      if (!viewer) this.push("action_marker_snapshot", { agents: {}, requests: {} });
+      if (!viewer) this.push("directory", {
         entries: directoryEntries(scenario.offline),
         directory_incomplete: false,
       });
