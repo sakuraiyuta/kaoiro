@@ -800,7 +800,7 @@
   // newest may change the login form or open the connection.
   let connectAttempt = 0;
   // The user the server names in this page's first ticket (issue 1927). Null
-  // when it names none, and for good once a later ticket names another one.
+  // when it names none, and for good after a logout or a ticket of another one.
   let pageUser: string | null | undefined;
   let kept: KeptComposer | null = null;
   let firstSnapshot = true;
@@ -1897,7 +1897,7 @@
       void fetch("/session/refresh").then(
         (r) => {
           // Guard against an in-flight refresh resolving after teardown.
-          if (r.status === 401 && !destroyed) sessionEnded();
+          if (r.status === 401 && !destroyed && !needLogin) sessionEnded();
         },
         () => {},
       );
@@ -2123,6 +2123,8 @@
   // accounts yet — issue #65), so confirm to avoid an accidental logout.
   async function logout(): Promise<void> {
     if (!confirm(msg().app.logoutConfirm)) return;
+    // A 401 can come before the answer, and must not keep the text then.
+    noteUser(null);
     // The other tabs share the cookie, and it lasts until the answer below
     // arrives. The server drops their sockets before that, so on their own
     // they would reconnect with it (issue #1879).
@@ -2149,8 +2151,6 @@
   }
 
   function leaveSession(): void {
-    takeComposer(null);
-    kept = null;
     endSession();
     // Don't keep the previous session's data behind the login form.
     agents = {};
@@ -2218,6 +2218,7 @@
     if (typeof BroadcastChannel !== "undefined") {
       logoutChannel = new BroadcastChannel("kaoiro-logout");
       logoutChannel.onmessage = () => {
+        noteUser(null);
         takeComposer(null);
         if (!needLogin) leaveSession();
       };

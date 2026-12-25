@@ -31,6 +31,7 @@ const list = (...ids: string[]) => Object.fromEntries(ids.map((id): [string, Env
 const handlers = () => link.handlers as KaoiroHandlers;
 let app: object | null = null;
 let user: string | undefined;
+let hold: string | undefined, release: (status: number) => void; // one request waits for its answer
 
 async function load(as: string | undefined, agents = ["a", "b"]) {
   if (app) await unmount(app);
@@ -48,15 +49,19 @@ async function pick() {
   input.dispatchEvent(new Event("change", { bubbles: true })); await settle();
 }
 async function end401() { (link.options as Options).onTicketRefreshUnauthorized(); await settle(); expect($("main.login")).not.toBeNull(); }
+async function logoutElsewhere() { const tab = new BroadcastChannel("kaoiro-logout"); tab.postMessage(null); await vi.waitFor(() => expect(kept()).toBeNull(), { timeout: 10_000 }); tab.close(); }
 const refresh = (as: string) => { user = as; return (link.options as Options).refreshTicket(new AbortController().signal); };
 /** The open agent, its text, and the notices under it; null on the grid. */
 const seen = () => area() && [area()!.getAttribute("aria-label")!.replace("instruction for ", ""), area()!.value,
   ...[...document.querySelectorAll(".composer-notice")].map((n) => n.textContent)];
 
 beforeEach(async () => {
-  sessionStorage.clear(); link.send = async () => {}; link.upload = async () => "up";
+  sessionStorage.clear(); hold = undefined; link.send = async () => {}; link.upload = async () => "up";
   vi.stubGlobal("confirm", () => true);
-  vi.stubGlobal("fetch", vi.fn(async (input: unknown) => ({ ok: true, status: 200, json: async () => (String(input) === "/session/ticket" ? { ticket: "t", user } : {}) })));
+  vi.stubGlobal("fetch", vi.fn(async (input: unknown, init?: RequestInit) => {
+    const status = `${init?.method ?? "GET"} ${input}` === hold ? await new Promise<number>((r) => { release = r; }) : 200;
+    return { ok: status < 300, status, json: async () => (String(input) === "/session/ticket" ? { ticket: "t", user } : {}) };
+  }));
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
   await load("u1"); await open("b"); await type("draft");
 });
@@ -83,14 +88,17 @@ it("keeps nothing once another user's ticket arrived, also when the first user r
   await type("theirs"); await end401(); expect(kept()).toBeNull();
 });
 
-it("drops it on a logout here, whether a 401 comes before or after, and on a notice from another tab", async () => {
-  const logout = () => $<HTMLButtonElement>("header button.logout")!.click();
-  logout(); await end401(); expect(kept()).toBeNull();
+it("drops it on a logout here, also when a 401 comes before the answer, and on a logout in another tab", async () => {
+  hold = "DELETE /session"; $<HTMLButtonElement>("header button.logout")!.click(); await end401(); expect(kept()).toBeNull();
+  release(204); await settle(); await end401(); expect(kept()).toBeNull();
+  await load("u1"); await open("b"); await type("draft"); await end401(); expect(kept()).not.toBeNull(); await logoutElsewhere();
+}, 20_000);
+
+it("a refused refresh that arrives at the login form keeps nothing after a logout, and replaces no newer text", async () => {
+  hold = "GET /session/refresh"; await end401(); await load("u1", ["a"]); await end401(); await logoutElsewhere();
+  release(401); await settle(); expect(kept()).toBeNull(); await end401(); expect(kept()).toBeNull();
   await load("u1"); await open("b"); await type("draft"); await end401(); await load("u1", ["a"]);
-  logout(); await settle(); await end401(); expect(kept()).toBeNull();
-  await load("u1"); await open("b"); await type("draft"); await end401(); expect(kept()).not.toBeNull();
-  const other = new BroadcastChannel("kaoiro-logout"); other.postMessage(null);
-  await vi.waitFor(() => expect(kept()).toBeNull(), { timeout: 10_000 }); other.close();
+  await open("a"); await type("newer"); await end401(); release(401); await settle(); expect(kept()).toContain("newer");
 }, 20_000);
 
 it("opens the agent only for the first list, and fills only a detail opened for it", async () => {
