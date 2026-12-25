@@ -17,6 +17,7 @@ import type {
   UserSummary,
 } from "../src/lib/protocol";
 import { makeReactiveSettingsDrawerProps } from "./reactiveProps.svelte";
+import { PushDevice } from "../src/lib/push.svelte";
 
 // jsdom does not implement HTMLDialogElement.showModal/close (measured
 // 2026-08-28, jsdom 29.1.1; same polyfill as modal.integration.test.ts).
@@ -64,6 +65,7 @@ async function renderDrawer(
   identity: {
     agents?: Record<string, Envelope>;
     directory?: Record<string, DirectoryEntry>;
+    pushDevice?: PushDevice;
   } = {},
 ) {
   const target = document.createElement("div");
@@ -121,6 +123,16 @@ function checkboxByLabel(
 }
 
 describe("SettingsDrawer", () => {
+  it("disables device notifications and explains unavailable push", async () => {
+    const { target } = await renderDrawer(undefined, undefined, {
+      pushDevice: new PushDevice(),
+    });
+    target.querySelector<HTMLButtonElement>("#settings-tab-notifications")!.click();
+    await tick();
+    expect(checkboxByLabel(target, "この端末に通知").disabled).toBe(true);
+    expect(target.textContent).toContain("この端末では使えません");
+  });
+
   it("persists preview opt-out beside the lock-screen warning", async () => {
     const { target } = await renderDrawer();
     const checkbox = checkboxByLabel(target, "通知に内容のプレビュー");

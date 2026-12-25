@@ -83,6 +83,8 @@ server restarts. On first deployment, use the new-store acceptance procedure in
 `GET /api/push` exposes the public key and enrollment status, and JSON PUT
 and DELETE manage enrollment. They require a live operator or admin session
 cookie. The server sends empty HTTPS requests and stores no payload keys.
+`GET /api/push/wait` also requires a current subscription for that device
+and login. It returns the latest eligible wait's name and kind, and the device language.
 
 `SESSION_LIFECYCLE_MAX_EVENTS_PER_AGENT` (unprefixed, ADR-0055 phase-33
 Stage B) caps the per-agent event count the `session_lifecycle` DETS

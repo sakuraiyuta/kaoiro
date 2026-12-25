@@ -1,57 +1,153 @@
 import "./isolation.setup";
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PushDevice } from "../src/lib/push.svelte";
-import { setLocale } from "../src/lib/i18n/index.svelte";
+import { DEFAULT_SETTINGS, setAgentTurnEnds, updateSettings } from "../src/lib/settings.svelte";
 
-const browser = vi.hoisted(() => {
-  let subscription: object | null = null;
-  const unsubscribe = vi.fn(async () => { subscription = null; return true; });
-  const subscribe = vi.fn(async () =>
-    (subscription = { endpoint: "https://example.invalid/push", unsubscribe }));
-  return { subscribe, unsubscribe, getSubscription: async () => subscription };
-});
+const consent = "kaoiro:push-consent:v1";
+let subscription: { endpoint: string; unsubscribe: typeof unsubscribe } | null;
+let registered: boolean;
+let status: number;
+let gate: Promise<void> | undefined;
+const unsubscribe = vi.fn(async () => { subscription = null; return true; });
+const browser = {
+  getSubscription: async () => subscription,
+  subscribe: async () => {
+    await gate;
+    return (subscription = { endpoint: "https://example.invalid/device", unsubscribe });
+  },
+};
 vi.mock("../src/lib/notify", () => ({
   activeRegistration: async () => ({ pushManager: browser }),
 }));
-test("consent stays with the OAuth user and preferences follow the device", async () => {
-  const consent = "kaoiro:push-consent:v1";
-  let expires_at: number | null = null;
-  const fetch = vi.fn(async (_url, options: RequestInit) => {
-    if (options.method === "PUT") {
-      expires_at = 100;
-      return new Response(null, { status: 204 });
-    }
-    const registered = new Headers(options.headers).has("x-push-device");
-    return Response.json({ public_key: "test", expires_at: registered ? expires_at : null });
-  });
-  vi.stubGlobal("fetch", fetch);
+const write = vi.fn(async (_url: string, options: RequestInit) => {
+  if (options.method === "PUT" || options.method === "DELETE") {
+    registered = options.method === "PUT";
+    return new Response(null, { status: 204 });
+  }
+  if (status === 503) return new Response(null, { status });
+  if (status === 0) return Response.json({ state: "disabled" });
+  const expiry = registered && new Headers(options.headers).has("x-push-device");
+  return Response.json({ public_key: "key", expires_at: expiry ? 100 : null });
+});
+beforeEach(() => {
+  subscription = null;
+  registered = false;
+  gate = undefined;
+  status = 200;
+  updateSettings({ ...DEFAULT_SETTINGS, locale: "en" });
+  unsubscribe.mockClear();
+  write.mockClear();
+  localStorage.clear();
+  vi.stubGlobal("fetch", write);
   vi.stubGlobal("crypto", webcrypto);
-  const device = new PushDevice();
-  device.open("first");
-  await vi.waitFor(() => expect(device.available && !device.busy).toBe(true));
-  expect(device.enabled).toBe(false);
-  device.toggle();
-  await vi.waitFor(() => expect(device.enabled).toBe(true));
-  setLocale("ja");
-  device.sync();
-  await vi.waitFor(() => expect(fetch.mock.calls.some(([, options]) =>
-    String(options.body).includes('"language":"ja"'))).toBe(true));
-  device.stop();
-  expires_at = null;
-  device.open("first");
-  await vi.waitFor(() => expect(device.enabled).toBe(true));
-  expect(browser.subscribe).toHaveBeenCalledTimes(2);
-  expect(localStorage.getItem(consent)).toBe("first");
-  device.open("second");
-  await vi.waitFor(() => expect(device.busy).toBe(false));
-  expect(device.enabled).toBe(false);
-  expect(browser.unsubscribe).toHaveBeenCalledTimes(2);
-  expect(localStorage.getItem(consent)).toBeNull();
-  device.open("first");
-  await vi.waitFor(() => expect(device.busy).toBe(false));
-  expect(device.enabled).toBe(false);
-  expect(browser.subscribe).toHaveBeenCalledTimes(2);
+});
+afterEach(() => {
+  setAgentTurnEnds("test.agent", true);
+  updateSettings({ notifyTurnEnds: true });
   vi.unstubAllGlobals();
+});
+
+const idle = (device: PushDevice) => vi.waitFor(() => expect(device.busy).toBe(false));
+async function open(enable = true) {
+  const device = new PushDevice();
+  device.open("operator");
+  await idle(device);
+  if (enable) {
+    device.toggle();
+    await idle(device);
+    expect(device.enabled).toBe(true);
+  }
+  return device;
+}
+
+test.each([false, true])("opt-out removes consent and the row, unsubscribe failure=%s", async (fails) => {
+  const device = await open();
+  if (fails) unsubscribe.mockRejectedValueOnce(new Error("browser unavailable"));
+  device.toggle();
+  await idle(device);
+  expect(device.enabled).toBe(false);
+  expect(localStorage.getItem(consent)).toBeNull();
+  expect(registered).toBe(false);
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(Boolean(subscription)).toBe(fails);
+});
+
+test("logout removes the subscription and a new token login clears consent", async () => {
+  const device = await open();
+  device.stop();
+  await vi.waitFor(() => expect(subscription).toBeNull());
+  expect(localStorage.getItem(consent)).toBe("operator");
+  device.stop(true);
+  expect(localStorage.getItem(consent)).toBeNull();
+});
+
+test("an enrollment overtaken by logout sends no registration", async () => {
+  const device = await open(false);
+  let resolve!: () => void;
+  gate = new Promise<void>((done) => { resolve = done; });
+  device.toggle();
+  await Promise.resolve();
+  device.stop();
+  resolve();
+  await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
+  expect(registered).toBe(false);
+});
+
+test("a subscription left when the logout tab closes is removed on open", async () => {
+  const receivingTab = await open();
+  receivingTab.reset();
+  expect(receivingTab.enabled).toBe(false);
+  expect(subscription).not.toBeNull();
+  registered = false; // The server handled logout before the browser unsubscribed.
+  const next = new PushDevice();
+  next.open("another-operator");
+  await idle(next);
+  expect(subscription).toBeNull();
+  expect(next.enabled).toBe(false);
+  expect(registered).toBe(false);
+});
+
+test.each([0, 503])("status %s preserves the subscription and warns only with consent", async (code) => {
+  await open();
+  status = code;
+  expect((await open(false)).warning).toBe(true);
+  expect(unsubscribe).not.toHaveBeenCalled();
+  localStorage.removeItem(consent);
+  expect((await open(false)).warning).toBe(false);
+});
+
+test("turn-end choices reach the server", async () => {
+  const device = await open();
+  updateSettings({ notifyTurnEnds: false });
+  setAgentTurnEnds("test.agent", false);
+  device.sync();
+  await idle(device);
+  expect(JSON.parse(write.mock.calls.filter(([, req]) => req.method === "PUT").at(-1)![1].body as string))
+    .toMatchObject({ turn_ends: false, excluded: ["test.agent"] });
+});
+
+test("only the same OAuth user can restore consent, and language changes sync", async () => {
+  const device = await open();
+  updateSettings({ locale: "ja" });
+  device.sync();
+  await idle(device);
+  expect(write.mock.calls.some(([, req]) =>
+    req.method === "PUT" && String(req.body).includes('"language":"ja"'))).toBe(true);
+  device.stop();
+  registered = false;
+  device.open("operator");
+  await idle(device);
+  expect(device.enabled).toBe(true);
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem(consent)).toBe("operator");
+  device.open("another-operator");
+  await idle(device);
+  expect(localStorage.getItem(consent)).toBeNull();
+  device.open("operator");
+  await idle(device);
+  expect(device.enabled).toBe(false);
+  expect(unsubscribe).toHaveBeenCalledTimes(2);
+  expect(write.mock.calls.filter(([, req]) => req.method === "PUT")).toHaveLength(3);
 });

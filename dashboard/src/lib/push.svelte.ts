@@ -73,11 +73,15 @@ export class PushDevice {
     }, ++this.#session, true);
   }
 
-  stop(clear = false): void {
-    if (!clear && this.#user === undefined) return;
+  reset(): void {
     ++this.#session;
     this.#user = undefined;
     this.enabled = this.warning = this.available = this.busy = false;
+  }
+
+  stop(clear = false): void {
+    if (!clear && this.#user === undefined) return;
+    this.reset();
     if (clear) {
       try { localStorage.removeItem(consent); } catch { /* Storage disabled. */ }
     }
@@ -98,8 +102,11 @@ export class PushDevice {
         this.#subscription = undefined;
         if (!subscription) return;
         const id = await deviceId(subscription);
-        await subscription.unsubscribe();
-        if (current()) await write("DELETE", JSON.stringify({ device: id }));
+        try {
+          await subscription.unsubscribe();
+        } finally {
+          if (current()) await write("DELETE", JSON.stringify({ device: id }));
+        }
       });
     } else {
       const subscription = this.#subscribe().catch(() => null);

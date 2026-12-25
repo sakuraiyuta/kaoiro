@@ -5,6 +5,7 @@ import "./isolation.setup";
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { KaoiroHandlers } from "../src/lib/protocol";
+import { PushDevice } from "../src/lib/push.svelte";
 
 const refused = vi.hoisted(() => ({ last: undefined as (() => void) | undefined }));
 const unauthorized = () => refused.last!();
@@ -80,16 +81,21 @@ beforeEach(() => {
 afterEach(async () => {
   for (const { app } of tabs.splice(0)) await unmount(app);
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 it("ends the other tabs before the logout is answered, and they send nothing", async () => {
+  const stop = vi.spyOn(PushDevice.prototype, "stop");
   const [own, other] = [openTab(), openTab()]; await settle();
   const hold = held(); onDelete = () => hold.promise;
   clickLogout(own); await settle();
   expect([atLogin(other), links[1]!.closed, atLogin(own)]).toEqual([true, true, false]);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith("/session", { method: "DELETE", keepalive: true });
   hold.release(answer({}, 204)); await settle();
   expect([atLogin(own), links[0]!.closed, deletes, Channel.posts, links.length]).toEqual([true, true, 1, 2, 2]);
+  expect(stop).toHaveBeenCalledTimes(1);
 });
 
 it("stops a tab whose ticket is still on its way", async () => {

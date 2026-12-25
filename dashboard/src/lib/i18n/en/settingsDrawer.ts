@@ -3,7 +3,7 @@ import { plural } from "./plural";
 
 export const settingsDrawer = {
   pushLabel: "Notify this device when the dashboard is closed",
-  pushHint: "Agent names can appear on the lock screen. Notifications stop after three days without opening the dashboard. On a computer, keep the browser running.",
+  pushHint: "Agent names can appear on the lock screen without content previews. Notifications stop after three days without opening the dashboard. On a computer, keep the browser running.",
   pushUnavailable: "Not available on this device. The server has no notification keys, or the browser does not support it. On an iPhone or iPad, add the dashboard to the Home Screen and open it from there.",
   pushUntil: "Registration expires",
   pushStopped: "Background notifications on this device are paused.",
