@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-12-14
+last_updated: 2026-12-26
 ---
 
 # Codex app-server transport
@@ -109,6 +109,21 @@ behind the rejected one instead of being steered ahead of it.
 Precondition rejections are classified from `error.data.codexErrorInfo.activeTurnNotSteerable`
 and from the two measured `-32600` messages for an expected-turn mismatch and
 no active turn; see the [Stage 2 probes](../../evidence/codex-app-server/stage2-steer-probes-2026-09-30.md).
+
+## Skill mentions in a message
+
+Codex reads a dollar sign followed by the name of an installed skill as a
+request for that skill, anywhere in the prompt text. The text of a message from
+another agent is part of the prompt. So a message that names a skill this way
+adds that skill's instructions to the receiving agent's turn, even when the
+sender only wrote about the skill.
+
+kaoiro passes the text unchanged, because naming a skill is also how one agent
+asks another to use it. Only skills installed for the receiving agent are
+found. To write about a skill without this, leave out the dollar sign.
+
+This was measured on `codex` 0.177.4 against a fake API: once each at the start
+of the prompt, at the start of a line and in the middle of a line.
 
 ## Inter-agent early steering (ADR-0063 phase 3)
 
