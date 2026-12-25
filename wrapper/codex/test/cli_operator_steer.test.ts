@@ -84,20 +84,21 @@ describe("operator steer without an opt-in", () => {
     }
   });
 
-  it("replays the newest waiting rows, also one whose steer was refused after later inputs", async () => {
+  it("replays the newest rows that wait, also one whose steer was refused after later inputs", async () => {
     const texts: unknown[] = [];
     await compose("app-server", {}, null, async (options, link, host) => {
       const { pendingRow } = host.send.mock.calls[1][4];
       pendingRow.waiting = false;
       for (let n = 1; n < 200; n += 1) options.onInstruction(`LATER ${n}`, undefined, "normal");
       pendingRow.waiting = true;
+      await vi.waitFor(() => expect(host.send).toHaveBeenCalledTimes(201));host.send.mock.calls[2][4].pendingRow.waiting = false;
       let replayed;
       host.scheduleHistoryReplay = (job: any) => { replayed = job(async () => ({ coverage: "full", logs: [] })); };
       Object.assign(link, { captureHistoryReplayFence: () => () => true, sendHistoryReplayComplete: () => {},
         sendHistoryReset: () => { link.send = (e: any) => texts.push(e.payload.text); } });
       options.onHydration({ replay_required: true, replay_id: "r" });await replayed;
     });
-    expect(texts).toEqual(["QUEUE ME", ...Array.from({ length: 199 }, (_, n) => `LATER ${n + 1}`)]);
+    expect(texts).toEqual(["QUEUE ME", ...Array.from({ length: 198 }, (_, n) => `LATER ${n + 2}`)]);
   });
 
   it("reports unavailability on a join without the echo", async () => {
