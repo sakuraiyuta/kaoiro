@@ -27,8 +27,9 @@ Related security topics: [Security boundaries](../../architecture/security-bound
   viewers. Undeclared types are removed completely for viewers (fail closed;
   [ADR-0021](../../adr/0021-role-information-disclosure-policy.md)).
 - MUST: Send a viewer an open conversation only when every participant is an
-  agent that `rooms_snapshot` lists for it, and only as `participants`, `turns`,
-  `tokens` and `started_at`: never the text, title, `conversation_id`, work, end
+  agent it may see (the set `rooms_snapshot` is built from, before the frame
+  budget cuts it), and only as `participants`, `turns`, `tokens` and
+  `started_at`: never the text, title, `conversation_id`, work, end
   reason or last speaker ([issue #536](https://github.com/sakuraiyuta/kaoiro/issues/536)).
   An unchanged view sends nothing. That an agent or a conversation exists is not
   treated as a secret: a viewer may infer hidden activity from exact timing or

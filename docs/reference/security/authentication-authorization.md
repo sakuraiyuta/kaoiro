@@ -86,7 +86,7 @@ The runner keeps its token out of the processes it starts; see
 - `session_boundary` (payload trimmed to `{mode}`)
 - `delivery_policy_changed` (only for an agent in the viewer's own role-filtered snapshot)
 - `rooms_snapshot` (projected per role: every room's name, memberships only for the agents in the viewer's own snapshot)
-- `open_conversations_snapshot` (participants, turns, tokens and start time of the open conversations whose participants are all agents of that `rooms_snapshot`; see [enforcement boundaries](enforcement-boundaries.md#constraints))
+- `open_conversations_snapshot` (participants, turns, tokens and start time of the open conversations whose participants are all agents this viewer may see, the set `rooms_snapshot` is built from before its size limit; see [enforcement boundaries](enforcement-boundaries.md#constraints))
 
 All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
 `spawn_result` / `hosts` / `directory` / `catalog_result` / `history_cleared` /
