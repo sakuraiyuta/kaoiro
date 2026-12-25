@@ -113,7 +113,7 @@ export function admit(request: ParsedApproval | null, facts: AdmitFacts): Admiss
   if (request === null) return { state: "rejected", rule: 1 };
   if (facts.rpcFailed) return { state: "dropped", rule: 2 };
   const owner = facts.owner;
-  const child = request.threadId !== (owner?.threadId ?? facts.boundThreadId);
+  const child = request.threadId !== facts.boundThreadId;
   if (child && !owner?.children.has(request.threadId)) return { state: "rejected", rule: 3 };
   if (owner === undefined) return { state: "rejected", rule: 4 };
   if (owner.aborted) return child ? { state: "rejected", rule: 5 } : { state: "dropped", rule: 5 };
