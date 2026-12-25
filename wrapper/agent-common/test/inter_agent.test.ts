@@ -563,9 +563,10 @@ describe("InterAgentTool", () => {
       });
       expect(notice!.payload.body).toBe(
         "peer error (api_error): the peer reported an unspecified error");
+      const error = notice!.payload.error as InterAgentErrorPayload;
       if (mode !== "legacy") notice!.payload.notice_type = "turn_failure";
-      if (mode === "empty") notice!.payload.error!.affected_deliveries = [];
-      if (mode === "attributed") notice!.payload.error!.affected_deliveries = [
+      if (mode === "empty") error.affected_deliveries = [];
+      if (mode === "attributed") error.affected_deliveries = [
         { delivery_seq: 1, peer_turn_number: 1, batch_id: "batch" }];
       const text = formatInboundMessage(notice!);
       expect(text).toContain(` — ${API_ERROR_GUIDANCE}.`);
@@ -584,7 +585,8 @@ describe("InterAgentTool", () => {
   ])("preserves unscoped non-API %s advice", (code, guidance) => {
     for (const coverage of [undefined, []]) {
       const notice = inboundEnvelope("cid-control", "inform", { code,
-        message: "fixed", affected_deliveries: coverage });
+        message: "fixed", ...(coverage === undefined
+          ? {} : { affected_deliveries: coverage }) });
       notice.payload.notice_type = "turn_failure";
       const expected = coverage === undefined
         ? "wait and do not retry until the affected input is identified"
