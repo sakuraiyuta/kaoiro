@@ -426,7 +426,8 @@ This engine applies a switch by starting the next generation with it:
   replay can disappear from the display, though its delivery is unchanged.
   After a server-first update, the first wrapper restart can also replace peer
   lines accumulated in the interval. Some vendor-generated user text cannot be
-  distinguished from instructions.
+  distinguished from instructions. A command-only instruction followed by an
+  instruction beginning with whitespace can be displayed as one line.
 - `agy` keeps its conversations in its own data directory under the user's
   home; the wrapper does not enumerate them. The transcript path printed at
   session start is built by `wrapper/antigravity/src/transcript_path.ts`.

@@ -8,6 +8,7 @@ import { activityProjection } from "./acp_events.js";
 
 export const WORK_NOTICE_PREFIX = "Work notice:";
 const LIMIT = 199;
+const COMMAND = /^\/[A-Za-z][\w-]*$/;
 
 export class AntigravityHistoryCollector {
   readonly #config: WrapperConfig;
@@ -17,6 +18,10 @@ export class AntigravityHistoryCollector {
   #text = "";
   #truncated = false;
   #messageId: string | undefined;
+  #user = "";
+  #userTruncated = false;
+  #userLastWhitespace = false;
+  #userLastCommand = false;
 
   constructor(config: WrapperConfig, sessionId: string) {
     this.#config = config;
@@ -26,6 +31,12 @@ export class AntigravityHistoryCollector {
   update(notification: SessionNotification): void {
     if (notification.sessionId !== this.#sessionId) return;
     const u = notification.update;
+    if (u.sessionUpdate === "user_message_chunk" && u.content.type === "text") {
+      this.#flush();
+      this.#userChunk(u.content.text);
+      return;
+    }
+    this.#flushUser();
     if (u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") {
       const id = (u as { messageId?: string }).messageId;
       if (this.#text && id !== this.#messageId) this.#flush();
@@ -36,14 +47,7 @@ export class AntigravityHistoryCollector {
       return;
     }
     this.#flush();
-    if (u.sessionUpdate === "user_message_chunk" && u.content.type === "text") {
-      const text = u.content.text;
-      if (!text.trim() || isFormattedInterAgentMessage(text) ||
-          [WORK_NOTICE_PREFIX, PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX]
-            .some(prefix => text.startsWith(prefix))) return;
-      const clipped = clipText(text);
-      this.#add({ kind: "user", text: clipped.text, ...(clipped.truncated ? { truncated: true } : {}) });
-    } else if (u.sessionUpdate === "tool_call") {
+    if (u.sessionUpdate === "tool_call") {
       const projection = activityProjection(notification);
       if (projection.log) this.#addEntry(projection.log);
       if (u.status === "completed" || u.status === "failed") {
@@ -58,6 +62,7 @@ export class AntigravityHistoryCollector {
 
   finish(): Envelope[] {
     this.#flush();
+    this.#flushUser();
     while (this.#logs[0]?.payload.kind === "tool_result") this.#logs.shift();
     if (this.#logs.length === 0) return [];
     const markerTime = new Date(Date.parse(this.#logs[0]!.ts) - 1).toISOString();
@@ -66,6 +71,32 @@ export class AntigravityHistoryCollector {
     });
     marker.session_id = this.#sessionId;
     return [marker, ...this.#logs];
+  }
+
+  #userChunk(text: string): void {
+    const command = COMMAND.test(text);
+    // A command-only instruction followed by a whitespace-prefixed one can merge.
+    const joins = (this.#userLastWhitespace && command) ||
+      (this.#userLastCommand && /^\s/.test(text));
+    if (!joins) this.#flushUser();
+    const clipped = clipText(this.#user + text);
+    this.#user = clipped.text;
+    this.#userTruncated ||= clipped.truncated;
+    this.#userLastWhitespace = /\s$/.test(text);
+    this.#userLastCommand = command;
+  }
+
+  #flushUser(): void {
+    const text = this.#user;
+    const truncated = this.#userTruncated;
+    this.#user = "";
+    this.#userTruncated = false;
+    this.#userLastWhitespace = false;
+    this.#userLastCommand = false;
+    if (!text.trim() || isFormattedInterAgentMessage(text) ||
+        [WORK_NOTICE_PREFIX, PEER_RESET_COMPLETED_PREFIX, PEER_RESET_FAILED_PREFIX]
+          .some(prefix => text.startsWith(prefix))) return;
+    this.#add({ kind: "user", text, ...(truncated ? { truncated: true } : {}) });
   }
 
   #flush(): void {
