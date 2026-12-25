@@ -120,8 +120,8 @@ snapshot. `status_line_snapshot`, `status_line` and `status_line_history` all go
 through the one visibility predicate (a live entry that the viewer projection
 does not drop), so a hidden or directory-only agent's line never reaches a
 viewer, and a hidden id and a nonexistent id answer the history request alike
-(`unknown_agent`). `status_line_settings` and `set_status_line_retention` are
-operator-capable only. See [status line](../inter-agent/status-line.md).
+(`unknown_agent`). `status_line_settings`, `set_status_line_retention` and
+`clear_status_line` are operator-capable only. See [status line](../inter-agent/status-line.md).
 
 ## Agent conversation tools
 
@@ -148,7 +148,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `session_reset`
 - `clear_history` / `delete_agent` / `revoke_wrapper_token`
 - `attach_open` / `attach_chunk` / `attach_close`
-- `set_status_line_retention`
+- `set_status_line_retention` / `clear_status_line`
 - `create_room` / `rename_room` / `delete_room` / `move_agent` /
   `preview_room_move` / `preview_room_delete`
 - `work_control` / `work_yield_status`

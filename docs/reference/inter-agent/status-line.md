@@ -122,6 +122,7 @@ at the next start of the store.
 | server to client | `status_line_settings` | `{retention, source, min, max}` | operator, admin |
 | client to server | `status_line_history` | `{agent_id}`; reply `{entries: [...]}` newest first, each entry with the full `text` (or `null` for a clear), `seq`, `bytes`, `updated_at` | viewer, operator, admin |
 | client to server | `set_status_line_retention` | `{retention}`; reply is the settings payload | operator, admin |
+| client to server | `clear_status_line` | `{agent_id}`; reply `:ok`. Clears the current line and erases the change log | operator, admin |
 
 A set row is `{seq, head, truncated, bytes, updated_at}`. A cleared row is
 `{seq, cleared: true, updated_at}`: a clear is a stamped row so a client can
@@ -143,6 +144,12 @@ A reply that would not fit the transport budget is refused with
 in range only; an out-of-range value, a non-integer or an absent key returns
 `invalid_status_line_retention`. All of these events follow
 [versioning](../protocol/versioning.md).
+
+### Operator erase
+
+`clear_status_line` ([issue #519](https://github.com/sakuraiyuta/kaoiro/issues/519)) checks operator/admin role (`forbidden`), payload/`agent_id` (`missing_agent_id`/`invalid_agent_id`), then the store. If entries exist, it replaces the DETS record with one stamped clear entry (`seq + 1`, `text: nil`, monotonic `updated_at`), syncs, updates ETS, and broadcasts `status_line` (`cleared: true`). Existing `(updated_at, seq)` ordering drops delayed pre-erase events; connected dashboards clear cards, panels, `#trims` and refetch open history dialogs (another client's dialog keeps old text only if refetch fails). Empty logs are a no-op for known agents and `unknown_agent` otherwise. It never runs automatically or notifies the agent, and serializes with `set_status_line`.
+
+A failed write or sync latches the store dirty and stops writes, reads and history for all agents until recovered ([runbook](../../operations/server-update-and-rollback.md#46-status-line-store-recovery)); after recovery, check whether old text remains and erase again if so. Not erased: (1) the agent's own conversation log (`set_status_line` tool input in detail view and host logs; `clear_history` drops only prior sessions, leaving the current session on screen), (2) copies read by other agents and their logs, (3) external backups, (4) freed DETS bytes in `agent_status_lines.dets`, (5) `agent_status_lines.dets.corrupt-<UTC>-<n>` quarantine files, and (6) disconnected dashboards until reconnect (or existing screenshots/copies). Revoke or rotate any leaked secret.
 
 ### Visibility
 

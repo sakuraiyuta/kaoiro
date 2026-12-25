@@ -12,7 +12,7 @@ defmodule KaoiroServerWeb.UnknownEventTest do
 
   @names %{
     agents: ~w(attach_chunk attach_close attach_open clear_action_marker clear_history
-        close_conversation create_room delete_agent delete_room enumerate_sessions
+        clear_status_line close_conversation create_room delete_agent delete_room enumerate_sessions
         get_delivery_policy get_restore_cwd instruction interrupt launch_defaults
         list_conversations list_session_events list_users move_agent
         permission_decision preview_room_delete preview_room_move question_response

@@ -34,6 +34,7 @@ export class StatusLines {
   applyLive(agentId: string, row: StatusLineRow): void {
     const held = this.#rows[agentId];
     if (held !== undefined && !isNewer(row, held)) return;
+    if (row.cleared) this.#trims.delete(agentId);
     this.#rows = { ...this.#rows, [agentId]: row };
   }
 

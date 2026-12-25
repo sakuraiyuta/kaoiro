@@ -2613,6 +2613,7 @@
     label={agentDisplayName(statusHistoryAgentId)}
     fetchHistory={connection.fetchStatusLineHistory}
     refreshKey={statusLines.stampOf(statusHistoryAgentId)}
+    onClear={isOperator && status === "connected" ? connection.clearStatusLine : undefined}
     onClose={() => (statusHistoryAgentId = null)}
   />
 {/if}

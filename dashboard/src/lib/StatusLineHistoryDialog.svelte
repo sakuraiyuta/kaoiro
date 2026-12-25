@@ -17,6 +17,7 @@
     label,
     fetchHistory,
     refreshKey,
+    onClear,
     onClose,
   }: {
     agentId: string;
@@ -26,12 +27,16 @@
     /** Changes whenever the agent's latest line changes, so the log is read
      *  again. */
     refreshKey: string | null;
+    onClear?: ((agentId: string) => Promise<void>) | undefined;
     onClose: () => void;
   } = $props();
 
   let entries = $state<StatusLineHistoryEntry[] | null>(null);
   let notice = $state<string | null>(null);
   let expanded = $state<Record<string, true>>({});
+  let clearing = $state(false), reloadTick = $state(0), clearGen = 0;
+  const canClear = $derived(entries !== null && entries.length > 0 && !(entries.length === 1 && entries[0]!.text === null));
+  $effect(() => { void agentId; clearGen += 1; clearing = false; return () => { clearGen += 1; }; });
 
   // Identity of an entry: stable, because entries never change.
   function keyOf(entry: StatusLineHistoryEntry): string {
@@ -66,6 +71,7 @@
   $effect(() => {
     const id = agentId;
     void refreshKey;
+    void reloadTick;
     let cancelled = false;
     fetchHistory(id).then(
       (next) => {
@@ -106,12 +112,36 @@
       expanded = { ...expanded, [key]: true };
     }
   }
+
+  async function clearAll(): Promise<void> {
+    if (onClear === undefined || clearing || !canClear) return;
+    if (!window.confirm(msg().statusLineHistoryDialog.clearConfirm({ label }))) return;
+    const id = agentId, gen = clearGen;
+    clearing = true;
+    try {
+      await onClear(id);
+      if (gen !== clearGen) return;
+      entries = null; expanded = {}; notice = null; reloadTick += 1;
+    } catch (err: unknown) {
+      if (gen !== clearGen) return;
+      const reason = err instanceof Error ? err.message : "error";
+      notice = reason === "status_line_unavailable" || reason === "timeout" || reason === "error"
+        ? msg().statusLineHistoryDialog.clearUnconfirmed : msg().statusLineHistoryDialog.clearFailed({ reason });
+    } finally { if (gen === clearGen) clearing = false; }
+  }
 </script>
 
 <Modal ariaLabel={msg().statusLineHistoryDialog.ariaLabel({ label })} {onClose} contentClass="status-line-history">
   <header class="head">
     <h2>{msg().statusLineHistoryDialog.title({ label })}</h2>
-    <button type="button" class="close" onclick={onClose} aria-label={msg().common.close}>✕</button>
+    <div class="head-actions">
+      {#if onClear !== undefined}
+        <button type="button" class="clear" disabled={clearing || !canClear} onclick={clearAll}>
+          {clearing ? msg().statusLineHistoryDialog.clearing : msg().statusLineHistoryDialog.clearButton}
+        </button>
+      {/if}
+      <button type="button" class="close" onclick={onClose} aria-label={msg().common.close}>✕</button>
+    </div>
   </header>
 
   {#if notice !== null}
@@ -176,6 +206,10 @@
     color: inherit;
     cursor: pointer;
   }
+
+  .head-actions { display: flex; align-items: center; gap: 0.4rem; }
+  .clear { padding: 0.15rem 0.5rem; border: 1px solid var(--c-error); border-radius: 0.25rem; background: none; font: inherit; font-size: var(--fs-caption); color: var(--c-error); cursor: pointer; }
+  .clear:disabled { opacity: 0.45; cursor: default; }
 
   .notice,
   .loading,
