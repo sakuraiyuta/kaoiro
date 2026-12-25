@@ -722,8 +722,9 @@
   // comes back. A relayed stop is not proof that the process has exited.
   async function terminateHeld(agentId: string): Promise<void> {
     if (connection === null) return;
-    // The operator is acting on the refusal; let what follows show.
-    pendingSpawnResult = null;
+    // The operator is acting on this agent's refusal; let what follows show.
+    // Another agent's result stays.
+    if (pendingSpawnResult?.agent_id === agentId) pendingSpawnResult = null;
     try {
       await connection.stop(agentId);
     } catch (error) {
@@ -1214,6 +1215,9 @@
           runnerSessions = null;
           connectionGeneration += 1;
           agents = {};
+          // issue #1880: a refusal may be out of date after a rejoin, and it
+          // is what offers Terminate. Restore asks the runner again.
+          spawnErrors = {};
           tasks = {};
           deliveries = {};
           wrapperBuildInfos = {};
@@ -2869,7 +2873,7 @@
                     onDelete={connection
                       ? () => connection!.deleteAgent(tile.id)
                       : undefined}
-                    onStop={connection
+                    onStop={connection && status === "connected"
                       ? () => terminateHeld(tile.id)
                       : undefined}
                     onMove={canManageRooms && showRoomControls ? () => openRoomMove(tile.id) : undefined}

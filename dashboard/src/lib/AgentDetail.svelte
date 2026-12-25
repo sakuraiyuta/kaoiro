@@ -3387,6 +3387,7 @@
   function stopAgent(): void {
     if (!connection || stopping) return;
     const endHeld = processHeld ? onTerminateHeld : undefined;
+    const agentId = envelope.agent_id;
     if (!STOP_SAFE_STATES.has(envelope.state)) {
       // Use the LIVE state for the label so it matches the gate above; the
       // detail's `expression` is display-lagged (StatusQueue) and could name a
@@ -3403,8 +3404,8 @@
       stopping = true;
       try {
         await (endHeld !== undefined
-          ? endHeld(envelope.agent_id)
-          : connection.stop(envelope.agent_id));
+          ? endHeld(agentId)
+          : connection.stop(agentId));
       } finally {
         stopping = false;
       }

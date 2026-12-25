@@ -271,6 +271,8 @@ Limits:
   this one and Terminate does nothing.
 - `already_running` also covers a launch still in progress; the confirmation
   says the agent may still come back.
+- An agent that reconnects while the confirmation is open is still stopped if
+  the operator confirms.
 
 ### Client → server launch control (#22, [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md))
 
