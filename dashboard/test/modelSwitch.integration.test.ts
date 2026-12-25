@@ -1909,6 +1909,10 @@ describe("issue 1853: model menu filter", () => {
     ]);
     await openMenu(resolved.target);
     expect(optionTexts(resolved.target)).toEqual(["Auto (default → grok-auto)"]);
+    // A row whose display name is the id (ignoring case) gets no suffix.
+    const named = mountMenu([{ value: "default", display_name: "Default" }]);
+    await openMenu(named.target);
+    expect(optionTexts(named.target)).toEqual(["Default"]);
   });
 
   it("B6: opening focuses the field; a click in it keeps the menu; a click outside closes it", async () => {
@@ -2032,6 +2036,18 @@ describe("issue 1853: model menu filter", () => {
     await tick();
     expect(second.defaultPrevented).toBe(true);
     expect(filterInput(target)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // During IME composition, Escape keeps the query and the menu, and the sheet never sees it.
+    await openMenu(target);
+    await typeQuery(filterInput(target)!, "xyz");
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    const composing = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true });
+    filterInput(target)!.dispatchEvent(composing);
+    await tick();
+    window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
+    expect(filterInput(target)!.value).toBe("xyz");
     expect(onClose).not.toHaveBeenCalled();
   });
 });
