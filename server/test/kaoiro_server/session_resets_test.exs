@@ -273,7 +273,10 @@ defmodule KaoiroServer.SessionResetsTest do
       }
     end
 
-    test "failure and timeout push ok=false to the requester; operator locks push nothing" do
+    test "failure and timeout push ok=false to the requester; operator locks push nothing",
+         %{resets: held} do
+      # Only the lock that is left to time out is taken here. The others are
+      # taken on `held`, which has the default timeout.
       sr = :"sr_dir_fail_#{System.unique_integer([:positive])}"
       {:ok, pid} = SessionResets.start_link(name: sr, timeout_ms: 20)
       on_exit(fn -> stop_quietly(pid) end)
@@ -287,10 +290,10 @@ defmodule KaoiroServer.SessionResetsTest do
                  nil,
                  :director,
                  @attribution,
-                 sr
+                 held
                )
 
-      :ok = SessionResets.resolve("a.dir.fail", failed_id, false, "spawn_failed", nil, nil, sr)
+      :ok = SessionResets.resolve("a.dir.fail", failed_id, false, "spawn_failed", nil, nil, held)
 
       assert_receive %Phoenix.Socket.Broadcast{
         topic: "wrapper:host.director",
@@ -316,9 +319,9 @@ defmodule KaoiroServer.SessionResetsTest do
       }
 
       assert {:ok, op_id, _} =
-               SessionResets.check_and_acquire("a.dir.op-fail", "new", "idle", nil, sr)
+               SessionResets.check_and_acquire("a.dir.op-fail", "new", "idle", nil, held)
 
-      :ok = SessionResets.resolve("a.dir.op-fail", op_id, false, "spawn_failed", nil, nil, sr)
+      :ok = SessionResets.resolve("a.dir.op-fail", op_id, false, "spawn_failed", nil, nil, held)
 
       refute_receive %Phoenix.Socket.Broadcast{
         event: "peer_session_reset_result",
@@ -355,7 +358,7 @@ defmodule KaoiroServer.SessionResetsTest do
 
       name = :"sr_callback_#{System.unique_integer([:positive])}"
 
-      start_supervised!({SessionResets, name: name, timeout_ms: 20, on_failure: callback})
+      start_supervised!({SessionResets, name: name, on_failure: callback})
 
       assert {:ok, failed_id, _} =
                SessionResets.check_and_acquire("a.failed", "new", "idle", nil, name)
@@ -366,6 +369,8 @@ defmodule KaoiroServer.SessionResetsTest do
       assert {:ok, timeout_id, _} =
                SessionResets.check_and_acquire("a.timeout", "new", "idle", nil, name)
 
+      # The message the timer sends.
+      send(name, {:timeout, "a.timeout", timeout_id})
       assert_receive {:reset_failure, "a.timeout", ^timeout_id, "timeout"}
     end
 
@@ -607,12 +612,8 @@ defmodule KaoiroServer.SessionResetsTest do
       refute_receive %Phoenix.Socket.Broadcast{event: "session_reset_completed"}
     end
 
-    test "reset timeout は deferred waiter を :noop で解除して failed を broadcast する" do
-      sr = :"sr_timeout_#{System.unique_integer([:positive])}"
-      {:ok, pid} = SessionResets.start_link(name: sr, timeout_ms: 20)
-      # setup と同じ teardown race に晒されるので同じ扱いにする
-      # (#159 はこの 1 箇所を取りこぼしていた)。
-      on_exit(fn -> stop_quietly(pid) end)
+    test "reset timeout は deferred waiter を :noop で解除して failed を broadcast する",
+         %{resets: sr} do
       agent_id = "a.timeout-waiter-#{System.unique_integer([:positive])}"
       KaoiroServerWeb.Endpoint.subscribe("agents:lobby")
       KaoiroServerWeb.Endpoint.subscribe("wrapper:#{agent_id}")
@@ -623,6 +624,9 @@ defmodule KaoiroServer.SessionResetsTest do
       waiter =
         Task.async(fn -> SessionResets.confirm_connection(agent_id, nil, request_id, sr) end)
 
+      # A join that arrives after the timeout also gets :noop.
+      assert_waiter_stashed(sr, agent_id, waiter.pid)
+      send(sr, {:timeout, agent_id, request_id})
       assert :noop = Task.await(waiter)
       refute SessionResets.pending?(agent_id, sr)
 

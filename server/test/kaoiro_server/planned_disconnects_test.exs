@@ -1,7 +1,7 @@
 defmodule KaoiroServer.PlannedDisconnectsTest do
   use ExUnit.Case, async: true
 
-  alias KaoiroServer.PlannedDisconnects
+  alias KaoiroServer.{PlannedDisconnects, TestTimeouts}
 
   defp start_tracker(name, opts \\ []) do
     start_supervised!({PlannedDisconnects, Keyword.put(opts, :name, name)})
@@ -195,14 +195,34 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
     assert :noop = PlannedDisconnects.confirm_connection("agent.order", "tr-order", name)
   end
 
-  test "timeout consumes once and a matching join cancels its callback" do
-    owner = self()
-
-    callback = fn agent_id, transition_id, intent ->
+  defp report_to(owner) do
+    fn agent_id, transition_id, intent ->
       send(owner, {:timeout, agent_id, transition_id, intent})
     end
+  end
 
-    name = start_tracker(:pd_timeout, timeout_ms: 20, on_timeout: callback)
+  # Delivers the message the timer sends, and waits until it has been handled.
+  defp expire(name, agent_id, transition_id) do
+    send(name, {:timeout, agent_id, transition_id})
+    :sys.get_state(name)
+  end
+
+  # No other call has to finish before this timer fires.
+  test "the timer consumes its intent and reports it once" do
+    name = start_tracker(:pd_timer, timeout_ms: 20, on_timeout: report_to(self()))
+
+    assert :ok = PlannedDisconnects.begin("agent.timer", "tr-timer", :restart, name)
+
+    assert_receive {:timeout, "agent.timer", "tr-timer", %{targets: []}},
+                   TestTimeouts.out_of_band()
+
+    refute PlannedDisconnects.active?("agent.timer", name)
+    refute_received {:timeout, _agent_id, _transition_id, _intent}
+  end
+
+  # The default timeout keeps the timer out of the next two tests.
+  test "a timeout reports the tracked targets, and a second one finds nothing to consume" do
+    name = start_tracker(:pd_timeout, on_timeout: report_to(self()))
 
     assert :ok = PlannedDisconnects.begin("agent.timeout", "tr-timeout", :restart, name)
 
@@ -214,18 +234,31 @@ defmodule KaoiroServer.PlannedDisconnectsTest do
                name
              )
 
-    assert_receive {:timeout, "agent.timeout", "tr-timeout",
-                    %{targets: [{"cid-timeout", ["peer.timeout"]}]}}
+    expire(name, "agent.timeout", "tr-timeout")
+
+    assert_received {:timeout, "agent.timeout", "tr-timeout",
+                     %{targets: [{"cid-timeout", ["peer.timeout"]}]}}
 
     refute PlannedDisconnects.active?("agent.timeout", name)
 
+    expire(name, "agent.timeout", "tr-timeout")
+    refute_received {:timeout, _agent_id, _transition_id, _intent}
+  end
+
+  test "a matching join cancels the timer, and a timeout already sent reports nothing" do
+    name = start_tracker(:pd_join, on_timeout: report_to(self()))
+
     assert :ok = PlannedDisconnects.begin("agent.success", "tr-success", :restart, name)
+    timer = :sys.get_state(name).pending["agent.success"].timer_ref
+    assert is_integer(Process.read_timer(timer))
     assert {:planned, _} = PlannedDisconnects.disconnect("agent.success", name)
 
     assert {:reconnected, _} =
              PlannedDisconnects.confirm_connection("agent.success", "tr-success", name)
 
-    refute_receive {:timeout, "agent.success", "tr-success", _intent}, 50
+    refute Process.read_timer(timer)
+    expire(name, "agent.success", "tr-success")
+    refute_received {:timeout, _agent_id, _transition_id, _intent}
   end
 
   test "every explicit cancel returns the same tracked target union and exact cancel is CAS" do
