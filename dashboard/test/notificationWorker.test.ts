@@ -102,7 +102,7 @@ describe("hand-wait notification worker", () => {
     expect(s.play).toHaveBeenCalledOnce();
   });
 
-  it.each([false, true])("resolves summaries at actual display (worker=%s)", async (worker) => {
+  it.each([false, true])("rechecks preview at display (%s)", async (worker) => {
     const s = await setup({ constructorThrows: worker });
     s.settings.notificationSummaryEnabled = true;
     let operator = true, current = true;
@@ -118,10 +118,12 @@ describe("hand-wait notification worker", () => {
         { body: "your turn", tag: "kaoiro:a1" });
     }
     s.settings.notificationSummaryEnabled = false; notify(); await flush();
-    expect((worker ? s.show : s.create).mock.lastCall?.[1].body).toBe("your turn");
+    expect((worker ? s.show : s.create).mock.lastCall?.[1].body)
+      .toBe("your turn");
     s.settings.notificationSummaryEnabled = true; operator = false;
     notify(); await flush();
-    expect((worker ? s.show : s.create).mock.lastCall?.[1].body).toBe("your turn");
+    expect((worker ? s.show : s.create).mock.lastCall?.[1].body)
+      .toBe("your turn");
     const count = (worker ? s.show : s.create).mock.calls.length;
     current = false; notify(); await flush();
     expect((worker ? s.show : s.create).mock.calls.length).toBe(count);
