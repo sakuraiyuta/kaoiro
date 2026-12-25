@@ -37,6 +37,7 @@
   import { copyRoomView, roomCleanupTargets, sameRoomSnapshot, sameRoomTargets, type RoomCleanupTargets } from "./lib/roomCleanup";
   import { LOBBY_ID, roomName, type Room, type RoomRequest } from "./lib/rooms";
   import { adjacentAgentId } from "./lib/agentNavigation";
+  import { flick } from "./lib/flick";
   import {
     conversationEntryKey,
     isTimelineArrival,
@@ -2608,7 +2609,14 @@
           onclick={() => selectAdjacentAgent(previousAgentId)}
         >◀</button>
       {/if}
-      <div class="detail-stage">
+      <div
+        class="detail-stage"
+        use:flick={{
+          agentId: selected,
+          onFlick: (direction) =>
+            selectAdjacentAgent(direction === 1 ? nextAgentId : previousAgentId),
+        }}
+      >
         <AgentDetail
           {policyStore}
           policyConnected={status === "connected"}
@@ -3220,13 +3228,30 @@
      breakpoint tokens). */
   @media (max-width: 939px) {
     .detail-navigation.with-switchers {
-      grid-template-columns: 1.75rem minmax(0, 1fr) 1.75rem;
-      gap: 0.25rem;
+      display: block;
     }
 
     .agent-switch {
-      border-radius: 0.35rem;
+      position: fixed;
+      bottom: max(0.25rem, env(safe-area-inset-bottom));
+      width: 3.5rem;
+      height: 2.5rem;
+      min-height: 0;
       font-size: var(--fs-body-sm);
+    }
+
+    .agent-switch.previous {
+      left: max(0.5rem, env(safe-area-inset-left));
+    }
+
+    .agent-switch.next {
+      right: max(0.5rem, env(safe-area-inset-right));
+    }
+  }
+
+  @media (max-width: 939px) and (max-height: 500px) {
+    .agent-switch {
+      height: 2.25rem;
     }
   }
 

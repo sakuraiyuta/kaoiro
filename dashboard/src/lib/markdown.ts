@@ -7,7 +7,7 @@
 // Full chat bodies use worker tokens. The synchronous entry is retained for
 // reference tests; it is never the unavailable-worker fallback.
 
-import { marked, type TokensList } from "marked";
+import { marked, Renderer, type Tokens, type TokensList } from "marked";
 import DOMPurify from "dompurify";
 import { escapeHtml } from "./untrustedMarkdown";
 import { lexMarkdown, LEXER_OPTIONS } from "./markdownTokens";
@@ -47,10 +47,20 @@ export function renderMarkdown(text: string): string {
   }
 }
 
+/** Chat tables get their own box to scroll sideways in: a wide table would
+ *  otherwise make the whole conversation scroll (issue 1077). */
+class ChatRenderer extends Renderer {
+  override table(token: Tokens.Table): string {
+    return `<div class="table-scroll">${super.table(token)}</div>`;
+  }
+}
+
 /** Parse and sanitize worker tokens; callers retain source on failure. */
 export function renderMarkdownTokens(tokens: TokensList): string {
   return DOMPurify.sanitize(
-    marked.parser(tokens, { ...marked.defaults, ...LEXER_OPTIONS }),
+    marked.parser(tokens, {
+      ...marked.defaults, ...LEXER_OPTIONS, renderer: new ChatRenderer(),
+    }),
     MARKDOWN_SANITIZER_POLICY,
   );
 }

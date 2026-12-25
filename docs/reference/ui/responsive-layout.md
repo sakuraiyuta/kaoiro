@@ -2,7 +2,7 @@
 title: Responsive layout specification
 description: Breakpoint definitions, area-specific layout rules, sheet mechanism, and safe-area handling that make the dashboard equally viable at PC, tablet, and smartphone sizes.
 status: provisional
-last_updated: 2026-11-24
+last_updated: 2026-12-25
 related: [design, protocol, responsive-reachability]
 ---
 
@@ -69,7 +69,7 @@ sprite alone, so it does not fit.
 | Lobby grid | Depends on role as below | Same | Same |
 | Response timeline | Side-by-side right pane | Side-by-side right pane | Bottom sheet |
 | AgentDetail status | Left sidebar | Bottom sheet | Bottom sheet |
-| AgentDetail pinned area (ctx / rate-limit gauges, status line) | Under the agent ID; above the log when 699px high or less | Above the log, always open | Above the log, collapsed until opened |
+| AgentDetail pinned area (ctx / rate-limit gauges, status line) | Under the agent ID; above the log when 699px high or less | Above the log, always open | Above the log, collapsed until opened from the name and face |
 | In-flow docks | Unchanged | Same | Same |
 
 Lobby-grid columns depend on role and timeline placement. **Fix columns only
@@ -108,6 +108,7 @@ already determined those and the horizontal layout remains viable when short.
 |---|---|
 | Header | Reduce vertical padding. |
 | Composer | Start at one-line height and expand only on focus. |
+| Floating previous / next buttons (smartphone) | 36px high instead of 40px. |
 | In-flow docks | Set a height cap and scroll internally. Do not change expansion state. |
 | Global dialog / drawer | Vertical scroll owner at all heights whenever content exceeds available height (also under `short`). |
 | Lobby grid / timeline / status / sheet maximum height | Unchanged. |
@@ -164,8 +165,8 @@ Sheet contract:
 
 Because standalone PWA launch is the primary use, incorporate
 `env(safe-area-inset-*)`. Besides header and composer, this includes **bottom
-insets for the sheet and handle**, left/right insets in landscape, and
-fixed-position drawers/dialogs.
+insets for the sheet, the handle and the floating previous / next buttons**,
+left/right insets in landscape, and fixed-position drawers/dialogs.
 
 Do **not add** an inset to existing edge spacing; use it as a floor:
 `max(<the element's existing edge padding>, env(safe-area-inset-*))`. For main
@@ -202,7 +203,7 @@ both.
 - **MUST**: Follow the override table above under `short`.
 - **MUST NOT**: Add or change screen-transition or navigation structure.
   Opening/closing within the same screen, such as tabs, accordions, and bottom
-  sheets, does not count.
+  sheets, does not count. Nor does the flick, a second input for previous / next.
 - **MUST NOT**: Change the design tokens established by design.md (ten state
   colors / typography / spacing scale).
 

@@ -90,7 +90,7 @@ export const agentDetail = {
     `${plural(count, "other agent needs", "other agents need")} attention (click for the list)`,
   statusSheetLabel: "Status",
   pinnedLabel: "Gauges and status line",
-  pinnedDisclosure: "Gauges and status",
+  pinnedToggleAria: ({ name }) => `Gauges and status of ${name}`,
   pinnedShowAll: "Show all",
   pinnedShowLess: "Show less",
   detailTabsLabel: "Details",
