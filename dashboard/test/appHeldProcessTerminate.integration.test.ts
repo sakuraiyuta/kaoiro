@@ -231,7 +231,7 @@ describe("offline tile of an agent whose process is still held (issue #1880)", (
     expect(chip("くろ", "terminate")).toBeNull();
     expect(chip("くろ", "restore")).not.toBeNull();
     expect(card("くろ")!.querySelector(".error-icon")!.getAttribute("title"))
-      .toBe("復元失敗: error");
+      .toBe("復帰失敗: error");
     expect(notice()).toContain("起動に失敗");
     expect(notice()).not.toContain(HELD_NOTICE);
   });
@@ -252,6 +252,60 @@ describe("offline tile of an agent whose process is still held (issue #1880)", (
 
     expect(chip("べに", "terminate")).toBeNull();
     expect(chip("べに", "restore")).not.toBeNull();
+  });
+
+  it("forgets the refusal at a rejoin that skips the live state", async () => {
+    await mountApp();
+    await refuse(LOST);
+    // The agent comes back while this dashboard is away.
+    handlers().onStatus("disconnected");
+    handlers().onStatus("connected");
+    handlers().onJoined?.();
+    handlers().onHosts?.([], false);
+    handlers().onSnapshot({ [LOST]: agent(LOST, "idle") });
+    await settle();
+    await live(LOST, "disconnected");
+
+    expect(chip("べに", "terminate")).toBeNull();
+    expect(chip("べに", "restore")).not.toBeNull();
+  });
+
+  it.each(["card", "detail"])(
+    "offers no Terminate on the %s while the dashboard is disconnected",
+    async (where) => {
+      await mountApp();
+      if (where === "detail") await open(LOST);
+      await refuse(LOST);
+      const terminate = () => where === "card"
+        ? chip("べに", "terminate")
+        : detailButton("terminate");
+      expect(terminate()).not.toBeNull();
+
+      handlers().onStatus("disconnected");
+      await settle();
+      expect(terminate()).toBeNull();
+    },
+  );
+
+  it.each([
+    ["success", true, "起動しました"],
+    ["failure", false, "起動に失敗"],
+  ])("keeps another agent's %s notice", async (_kind, ok, text) => {
+    await mountApp();
+    await refuse(OLD);
+    handlers().onSpawnResult?.({
+      host_id: "host-a",
+      agent_id: NEW,
+      ok,
+      ...(ok ? {} : { reason: "error" }),
+    });
+    await settle();
+
+    await press(chip("くろ", "terminate"));
+    await answerStop(0, "timeout");
+
+    expect(captured.stops).toHaveLength(1);
+    expect(notice()).toContain(text);
   });
 });
 
