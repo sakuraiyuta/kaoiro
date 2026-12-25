@@ -118,7 +118,7 @@ enabled = false
     release();await vi.waitFor(() => expect(completes()).toHaveLength(2), { timeout: 25_000 });
     expect(window("r2").map(e => e.payload)).toEqual([
       ...Array.from({ length: MAX_HISTORY }, (_, n) => ({ kind: "assistant", text: `ANSWER_2_${n + 5}` })), { kind: "user", text: "AFTER" }]);
-    expect(window("r2").slice(0, MAX_HISTORY).every(e => e.type === "log" && e.session_id === threadId)).toBe(true);
+    expect(window("r2").every(e => e.type === "log" && e.session_id === threadId)).toBe(true);
     // Finalization is local; deliberately leave the wire receiver behind it.
     resumeWire = wire.pauseInbound();responses.get(3)!.release();
     await vi.waitFor(() => expect(finals).toHaveLength(2), { timeout: 25_000 });
