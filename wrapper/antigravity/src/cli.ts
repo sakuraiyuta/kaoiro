@@ -109,7 +109,7 @@ export function withKaoiroToolNames(personaPrompt: string): string {
   return personaPrompt === "" ? KAOIRO_TOOL_NAMES_LINE : `${personaPrompt}\n\n${KAOIRO_TOOL_NAMES_LINE}`;
 }
 
-/** The model is otherwise never told the per-tool deadline and starts waits
+/** The model is otherwise never told a configured per-tool deadline and starts waits
  *  that reach it (issue #1595). Guidance only: the turn watchdog enforces it.
  *  It is sent with `session/new` only, so a resumed session keeps the value
  *  it was created with. */

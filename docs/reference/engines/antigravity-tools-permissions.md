@@ -545,8 +545,9 @@ healthy work with the turn.
     prompt up to the cap.
   - A Stop hook that fails or times out ends `agy`'s loop, and with it the
     hold.
-  - Commands longer than a few minutes are not measured. The per-tool
-    deadline still ends the turn while the command's call is open.
+  - Commands longer than a few minutes are not measured. Inactivity or
+    a configured per-tool deadline can end the turn while the command's call
+    is open.
   - Held prompts used 126k to 286k tokens per prompt (5 runs) against 17.8k
     for the same prompt without the hook; the extra tokens are not metered.
 - **Another Stop hook.** `agy` runs every enabled Stop hook it finds (the

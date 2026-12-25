@@ -129,8 +129,8 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
 | `send()` accepts input while the agent is at rest | `sending` |
 | `agent_message_chunk` with text | `thinking`; the text accumulates into an `assistant` log entry, flushed before the next tool entry and at settlement |
 | `agent_thought_chunk` | `thinking`; no text is logged |
-| `tool_call` | `tool_running`; a `tool_use` log entry with the call ID, the vendor's `name` (else the ACP `title`) and `rawInput`; the call's per-tool deadline starts |
-| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; a `tool_result` log entry with the text content (else `rawOutput.output`); the per-tool deadline ends |
+| `tool_call` | `tool_running`; a `tool_use` log entry with the call ID, the vendor's `name` (else the ACP `title`) and `rawInput`; the call's per-tool deadline starts when one is configured |
+| `tool_call_update` `completed` or `failed` | `tool_result`, back to `thinking` once no call is pending; a `tool_result` log entry with the text content (else `rawOutput.output`); the call's per-tool deadline, if any, ends |
 | A relayed `agy` ask or a kaoiro tool approval waits for the operator | `waiting_permission` with `ext.pending_permission` while at least one wait is open; `tool_running` after the last one ends |
 | `ask_user_question` waits for the operator | `waiting_question` with `ext.pending_question` |
 | A Stop hook request | answered by [the Stop answer](antigravity-tools-permissions.md#the-stop-hook-answer); no event |
@@ -307,7 +307,7 @@ and writes no record.
 | Route | Trigger | With the prompt open | Before the prompt is written |
 |---|---|---|---|
 | `interrupt` | Operator interrupt | `session/cancel`; SIGKILL to the process group if the prompt has not settled when the abort grace ends | SIGTERM, SIGKILL after the abort grace; no cancel; a handed prompt settles at once |
-| `watchdog` | Inactivity timeout or per-tool deadline | `session/cancel`; the watchdog owns the grace and fail-stops when it ends | Not reachable: the watchdog starts at the ACK |
+| `watchdog` | Inactivity timeout or a configured per-tool deadline | `session/cancel`; the watchdog owns the grace and fail-stops when it ends | Not reachable: the watchdog starts at the ACK |
 | `close` | Host close, including the wrapper's SIGTERM | SIGTERM, SIGKILL after the close grace; the input settles at once | SIGTERM, SIGKILL after the close grace; a handed prompt settles at once |
 | `pre_ack` | The pre-ACK bound | As `close` | As `close`, for a prompt queued behind an earlier write |
 | `fail_stop` | The watchdog's abort grace ended | SIGKILL to the process group; the input settles at once | Same |

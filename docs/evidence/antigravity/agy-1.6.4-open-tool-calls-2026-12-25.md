@@ -11,7 +11,8 @@ related: [antigravity-tools-permissions, antigravity-events]
 For [issue #1706](https://github.com/sakuraiyuta/kaoiro/issues/1706). `agy`
 1.6.4 (SHA-256 `043f28fe…2c9b9`, Linux x64) under kaoiro's CLI entry, host and
 Stop hook, with a fake Gemini API, a fake key and no network. Inactivity was
-60 seconds. One run each, with a build that applied no deadline unless stated.
+60 seconds. One run each, with a design-stage prototype build (not the landed
+one) that applied no deadline unless stated.
 Each command ran through `run_command` and moved to the background after 10
 seconds. Seconds count from the probe's start; each call opened at about 2.
 
