@@ -13,7 +13,17 @@ for (const expiry of [false, true]) {
     let held: { upstream: NodeJS.ReadableStream; response: ServerResponse } | undefined;
     let requested!: () => void;
     const workerRequested = new Promise<void>((resolve) => { requested = resolve; });
+    let wait: { name: string; kind: string } | null = {
+      name: "Test agent", kind: "waiting_input",
+    };
     const proxy = createServer((incoming, response) => {
+      if (incoming.url === "/api/push/wait") {
+        const authorized = !!incoming.headers.cookie &&
+          /^[a-f0-9]{64}$/.test(String(incoming.headers["x-push-device"]));
+        response.writeHead(authorized ? 200 : 403, { "content-type": "application/json" });
+        response.end(JSON.stringify(authorized ? { wait, language: "ja" } : {}));
+        return;
+      }
       const upstream = request(new URL(incoming.url!, phoenix), { method: incoming.method, headers: { ...incoming.headers, host: new URL(phoenix!).host } }, (res) => {
         response.writeHead(res.statusCode!, res.headers);
         if (incoming.url === "/notification-worker/sw.js" && !held) {
@@ -98,8 +108,36 @@ for (const expiry of [false, true]) {
         const document = await page.reload();
         expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
         expect(document?.status()).toBe(404);
-        const workerResponse = await page.request.get(`${origin}/notification-worker/sw.js`);
-        expect(await workerResponse.text()).toBe("");
+        const worker = context.serviceWorkers()[0]!;
+        await context.addCookies([{ name: "push-test", value: "1", url: origin }]);
+        const reg = await page.evaluateHandle(() => navigator.serviceWorker.getRegistration());
+        await reg.evaluate((registration) => registration!.active!.postMessage({
+          type: "kaoiro:wait", wait: { name: "Test agent", kind: "waiting_input" },
+          language: "ja",
+        }));
+        const named = "ターン終了 - Test agent";
+        await expect.poll(() => reg.evaluate(async (registration) =>
+          (await registration!.getNotifications({ tag: "kaoiro:wait" }))[0]?.title,
+        )).toBe(named);
+        for (const [title, body] of [[named, "入力待ち"],
+          ["Kaoiro", "待ちは終了したようです"], ["Kaoiro", "An agent may need your attention."]]) {
+          if (body === "An agent may need your attention.") await context.clearCookies();
+          const result = await worker.evaluate(async () => {
+            const sw = globalThis as any;
+            sw.registration.pushManager.getSubscription = async () =>
+              ({ endpoint: "https://example.invalid/fixture" });
+            let done: Promise<void> | undefined;
+            sw.dispatchEvent(Object.assign(new Event("push"), {
+              waitUntil: (promise: Promise<void>) => { done = promise; },
+            }));
+            await done;
+            const [n] = await sw.registration.getNotifications({ tag: "kaoiro:wait" });
+            return { title: n.title, body: n.body, renotify: n.renotify };
+          });
+          expect(result).toEqual({ title, body,
+            renotify: body === "An agent may need your attention." });
+          wait = null;
+        }
       }
     } finally {
       held?.response.destroy();

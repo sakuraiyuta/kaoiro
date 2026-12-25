@@ -3,7 +3,7 @@
 // notification plus a short, per-state cue sound. Mobile browsers can use
 // the registered service worker when the page constructor is unavailable.
 
-import { msg } from "./i18n/index.svelte";
+import { currentLocale, msg } from "./i18n/index.svelte";
 import { expressionFor } from "./expression";
 import type { Envelope } from "./protocol";
 import { agentTurnEnds, settings } from "./settings.svelte";
@@ -30,7 +30,7 @@ export function registerNotificationWorker(): void {
   }
 }
 
-function activeRegistration(): Promise<ServiceWorkerRegistration | null> {
+export function activeRegistration(): Promise<ServiceWorkerRegistration | null> {
   return new Promise((resolve) => {
     let finished = false;
     let worker: ServiceWorker | undefined;
@@ -155,17 +155,33 @@ export function notifyWait(
   envelope: Envelope,
   current: () => boolean = () => true,
   preview: () => string | undefined = () => undefined,
+  push = false,
 ): void {
   const enabled = () =>
     envelope.state !== "waiting_input" ||
     (settings.notifyTurnEnds && agentTurnEnds(envelope.agent_id));
   if (!enabled()) return;
   const { title, body } = waitNotificationContent(envelope);
-  showNotification(title, () => ({
-    body: settings.notificationSummaryEnabled ? preview() ?? body : body,
-    tag: `kaoiro:${envelope.agent_id}`,
-  }),
-    () => current() && enabled());
+  const valid = () => current() && enabled();
+  if (push && typeof Notification !== "undefined" &&
+      Notification.permission === "granted") {
+    const language = currentLocale();
+    const wait = { name: envelope.display_name || envelope.agent_id,
+      kind: envelope.state };
+    void activeRegistration().then((active) => {
+      if (!valid()) return;
+      if (active?.active) {
+        active.active.postMessage({ type: "kaoiro:wait", wait, language });
+      } else {
+        showNotification(title, { body, tag: "kaoiro:wait" }, valid);
+      }
+    });
+  } else {
+    showNotification(title, () => ({
+      body: settings.notificationSummaryEnabled ? preview() ?? body : body,
+      tag: `kaoiro:${envelope.agent_id}`,
+    }), valid);
+  }
   playWaitSound(envelope.state);
 }
 
