@@ -188,6 +188,8 @@ each channel to close its socket with 1012, does not wait for the answer, and
 closes the sockets that are left with 1000. A channel that is busy at that
 moment, for example with the history replay after a restart, gets 1000
 ([issue #1877](https://github.com/sakuraiyuta/kaoiro/issues/1877)).
+The opt-in OpenCode wrapper is the exception: it ends its process as soon as it
+loses the server, whatever the code.
 
 Retries use Phoenix's schedule: 10, 50, 100, 150, 200, 250, 500, 1000 and
 2000 ms, then every 5 s, without jitter. An opened socket resets it.
