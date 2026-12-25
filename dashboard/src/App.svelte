@@ -2793,13 +2793,13 @@
                           .stop(envelope.agent_id)
                           .catch((e) => notifyActionError("terminate", e))
                     : undefined}
-                  onRestore={connection && isOperator
+                  onRestore={connection
                     ? () =>
                         connection!
                           .restore(envelope.agent_id)
                           .catch((e) => notifyActionError("restore", e))
                     : undefined}
-                  onDelete={connection && isOperator
+                  onDelete={connection
                     ? () => connection!.deleteAgent(envelope.agent_id)
                     : undefined}
                   onMove={canManageRooms && showRoomControls ? () => openRoomMove(envelope.agent_id) : undefined}
