@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 related: [protocol, antigravity-adapter]
 ---
 
@@ -77,7 +77,12 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
   7. run the inter-agent `prepareInput` check, which may skip the input
      (no prompt, no result);
   8. hand one `session/prompt` with the input text, unchanged, to the ACP
-     client; the prompt's window opens when its line's write begins.
+     client; the prompt's window opens when its line's write begins. Unless
+     the text is the operator's, a block of one space goes before it: `agy`
+     searches only the first text block for its own commands, so a message
+     from another agent or a notice does not start one
+     ([measured](../../evidence/antigravity/agy-1.6.4-prompt-blocks-2026-12-26.md);
+     a later `agy` may search more).
 - **One prompt at a time.** Inputs are drained in order; the next prompt is
   written only after the previous input settled. A `send()` with
   attachments is rejected (`attachments_unsupported`).

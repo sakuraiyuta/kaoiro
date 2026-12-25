@@ -47,6 +47,15 @@ describe("Antigravity history", () => {
     expect(c.finish()).toEqual([]);
   });
 
+  it("omits an injected message that follows its blank block", () => {
+    const c = new AntigravityHistoryCollector(config, "s");
+    for (const value of ["before", " ", 'Work notice: {"text":"a /goal b"}', " ",
+      '[Inter-agent message — to reply, call send_to_agent with conversation_id="x".]\n/goal b', "after"]) {
+      c.update(text("user_message_chunk", value));
+    }
+    expect(c.finish().slice(1).map(e => e.payload.text)).toEqual(["before", "after"]);
+  });
+
   it("joins a split command and its arguments into one instruction", () => {
     const c = new AntigravityHistoryCollector(config, "s");
     c.update(text("user_message_chunk", "/compact"));

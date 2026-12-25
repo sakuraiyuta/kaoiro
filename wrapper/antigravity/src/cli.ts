@@ -512,7 +512,7 @@ export async function runAntigravityCli(
     onPersonaPrompt: resolvePersona,
     onInstruction: (text) => {
       if (host === undefined) return;
-      relayAntigravityInstruction(config, host.state, send, (instruction) => host!.send(instruction), text);
+      relayAntigravityInstruction(config, host.state, send, (instruction) => host!.send(instruction, undefined, undefined, undefined, true), text);
     },
     onPermissionDecision: (decision) => permissionBroker.resolve(decision),
     onQuestionResponse: (response) => questionBroker.resolve(response),

@@ -118,6 +118,7 @@ interface Input {
   text: string;
   conversationIds?: readonly string[];
   turnToken?: string;
+  operator: boolean;
 }
 
 /** Why the prompt's wait ended. */
@@ -148,6 +149,8 @@ type ModelOutcome =
 interface Active {
   token: string;
   conversationIds: readonly string[];
+  /** The operator wrote the text, so a command in it is meant. */
+  readonly operator: boolean;
   /** The input's ownership of its start (design 4.4). Aborted, with its
    *  reason, by the first stop, by the readiness bound and by settlement; a
    *  start step, its continuation and the hand-off act only before that. */
@@ -489,7 +492,7 @@ export class AntigravityHost implements EngineAdapter {
   }
 
   async run(prompt?: string): Promise<void> {
-    if (prompt !== undefined) await this.send(prompt);
+    if (prompt !== undefined) await this.send(prompt, undefined, undefined, undefined, true);
     await new Promise<void>((resolve) => {
       const timer = setInterval(() => {
         if (this.#closed) {
@@ -500,7 +503,9 @@ export class AntigravityHost implements EngineAdapter {
     });
   }
 
-  async send(text: string, attachmentIds?: string[], conversationIds?: readonly string[], turnToken?: string): Promise<void> {
+  /** Only the caller that relays the operator's own words sets `operator`:
+   *  any other text never starts a command of `agy` (see `#prompt`). */
+  async send(text: string, attachmentIds?: string[], conversationIds?: readonly string[], turnToken?: string, operator = false): Promise<void> {
     const reject = (reason: "closed" | "watchdog_fail_stopped" | "attachments_unsupported"): void =>
       this.#notifySendRejected({
         ...(turnToken === undefined ? {} : { turnToken }),
@@ -518,6 +523,7 @@ export class AntigravityHost implements EngineAdapter {
       text,
       ...(conversationIds === undefined || conversationIds.length === 0 ? {} : { conversationIds }),
       ...(turnToken === undefined ? {} : { turnToken }),
+      operator,
     });
     void this.#drain();
   }
@@ -890,6 +896,7 @@ export class AntigravityHost implements EngineAdapter {
     const active: Active = {
       token: input.turnToken ?? randomUUID(),
       conversationIds: input.conversationIds ?? [],
+      operator: input.operator,
       owner: new AbortController(),
       stop: null,
       interruptedAt: null,
@@ -1263,7 +1270,10 @@ export class AntigravityHost implements EngineAdapter {
         active.preAckTimer = null;
         if (!active.acked && !active.resolved) this.#stopActive(active, "pre_ack");
       }, this.#preAckBoundMs);
-      generation.session.prompt(active.text).then(
+      // agy looks for its commands in the first text block only, at any
+      // position; a blank one keeps it off text the operator did not write.
+      generation.session.prompt(active.operator ? active.text
+        : [{ type: "text", text: " " }, { type: "text", text: active.text }]).then(
         (response) => {
           this.#confirmDelivery(active);
           this.#evidence(active);

@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { writeFakeAgy } from "./fake_agy_executable.js";
 import { runAntigravityCli } from "../src/cli.js";
+import { AntigravityHost } from "../src/host.js";
 
 const config: WrapperConfig = {
   agent_id: "self.agent",
@@ -571,7 +572,7 @@ it("retires a sync-failed batch without ACK or peer notice and resumes ACKs at t
 
 /** The production default CLI and host over a fake agy executable, with a
  *  stand-in server link that records ACKs, retirements and results. */
-async function defaultCli(env: Record<string, string> = {}, holdRetirement = false) {
+async function defaultCli(env: Record<string, string> = {}, holdRetirement = false, extra: Partial<WrapperConfig> = {}) {
   const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-cli-cells-"));
   const record = join(root, "argv.jsonl");
   const executable = writeFakeAgy(root, { record, env });
@@ -586,6 +587,7 @@ async function defaultCli(env: Record<string, string> = {}, holdRetirement = fal
     max_sandbox: "danger-full-access",
     max_approval: "never",
     max_network_access: true,
+    ...extra,
   }));
   const acks: number[] = [];
   const retired: number[] = [];
@@ -593,10 +595,15 @@ async function defaultCli(env: Record<string, string> = {}, holdRetirement = fal
   const states: Envelope[] = [];
   const systemLines: string[] = [];
   let options!: Record<string, any>;
+  let tools: ToolDescriptor[] = [];
   let host: { close(): void } | undefined;
   const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   const run = runAntigravityCli({
     parseCliArgs: () => ({ configPath }),
+    createHost: (value, hostOptions) => {
+      tools = hostOptions.toolDescriptors as ToolDescriptor[];
+      return new AntigravityHost(value, hostOptions);
+    },
     onHostCreated: (created) => { host = created; },
     createServerLink: (_url, _agentId, createdOptions) => {
       options = createdOptions as unknown as Record<string, any>;
@@ -619,7 +626,11 @@ async function defaultCli(env: Record<string, string> = {}, holdRetirement = fal
           if (!holdRetirement) options.onInterAgentDeliveryStatus({ issued_seq: retired.at(-1), acked_seq: retired.at(-1) });
           return true;
         },
+        requestSessionReset: async () => { throw new Error("timeout"); },
         send: (envelope: Envelope) => {
+          if (envelope.type === "permission_request") {
+            queueMicrotask(() => options.onPermissionDecision({ request_id: envelope.payload.request_id, allow: true }));
+          }
           if (envelope.type === "inter_agent_message") notices.push(envelope);
           if (envelope.type === "state_change") states.push(envelope);
           const payload = envelope.payload as { kind?: string; text?: string } | undefined;
@@ -642,7 +653,7 @@ async function defaultCli(env: Record<string, string> = {}, holdRetirement = fal
     stderr.mockRestore();
     rmSync(root, { force: true, recursive: true });
   };
-  return { options: () => options, acks, retired, notices, states, systemLines, spawnedArgs, close };
+  return { options: () => options, tools: () => tools, acks, retired, notices, states, systemLines, spawnedArgs, close };
 }
 
 it("retires the deliveries of inputs refused before their prompt, and ACKs resume once a supported cell runs", async () => {
@@ -756,6 +767,36 @@ it("retires the exact sequence of an older start failure, and a later input's AC
     cli.options().onInterAgentDeliveryStatus({ issued_seq: 2, acked_seq: 0, skipped_ranges: [[1, 1]] });
     await vi.waitFor(() => expect(cli.acks).toEqual([2]));
     expect(cli.retired).toEqual([1]);
+  } finally {
+    await cli.close();
+    rmSync(scratch, { force: true, recursive: true });
+  }
+}, 20_000);
+
+it("puts a blank block before every text the operator did not write, and none before the operator's", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "kaoiro-agy-1976-"));
+  const promptLog = join(scratch, "prompts.jsonl");
+  const cli = await defaultCli({ FAKE_AGY_PROMPT_LOG: promptLog }, false, { initial_prompt: "ECHO launch" });
+  try {
+    const options = cli.options();
+    await cli.tools().find((tool) => tool.name === "request_session_reset")!.handler({ mode: "new" });
+    options.onInstruction("ECHO operator");
+    options.onWorkNotice({ op: "assign" });
+    options.onPeerSessionResetResult({ requestId: "r", agentId: "peer", mode: "new", workId: "w", ok: false, reason: "timeout" });
+    // The first one runs alone; the next two wait and share a turn.
+    for (const sequence of [1, 2, 3]) await options.onInterAgentMessage(inbound(sequence, 1));
+    const prompts = (): string[][] => (existsSync(promptLog) ? readFileSync(promptLog, "utf8").trim().split("\n") : [])
+      .map((line) => (JSON.parse(line) as { text: string }[]).map((block) => block.text));
+    await vi.waitFor(() => expect(prompts()).toHaveLength(7), { timeout: 10_000 });
+    const alone = prompts().filter((blocks) => blocks.length === 1).flat();
+    expect(alone.sort()).toEqual(["ECHO launch", "ECHO operator"]);
+    const guarded = prompts().filter((blocks) => blocks.length !== 1);
+    expect(guarded.map((blocks) => blocks[0])).toEqual([" ", " ", " ", " ", " "]);
+    expect(guarded.map((blocks) => blocks[1]!.split(/["\n:(]/, 1)[0]!.trim()).sort()).toEqual([
+      "Peer session reset failed", "Work notice", ...Array(2).fill('[Inter-agent message — to reply, call send_to_agent with conversation_id='),
+      "[kaoiro] The session reset you requested",
+    ]);
+    expect(guarded.some((blocks) => blocks[1]!.includes("2 pending inter-agent messages"))).toBe(true);
   } finally {
     await cli.close();
     rmSync(scratch, { force: true, recursive: true });

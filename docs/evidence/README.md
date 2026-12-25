@@ -20,6 +20,7 @@ Antigravity (`agy` CLI) adapter measurements.
 - [agy-1.5.32-loop-errors-2026-12-25.md](antigravity/agy-1.5.32-loop-errors-2026-12-25.md) — what the Stop hook says when a turn ends with an error (issue #1854)
 - [agy-1.6.4-context-usage-2026-12-25.md](antigravity/agy-1.6.4-context-usage-2026-12-25.md) — what `usage_update` counts across turns, compaction and resume (issues #388 and #486)
 - [agy-1.6.4-open-tool-calls-2026-12-25.md](antigravity/agy-1.6.4-open-tool-calls-2026-12-25.md) — which updates arrive while a command runs, and what ends the turn (issue #1706)
+- [agy-1.6.4-prompt-blocks-2026-12-26.md](antigravity/agy-1.6.4-prompt-blocks-2026-12-26.md) — which part of a prompt `agy` searches for its own commands (issue #1976)
 - [agy-1.5.25-subagent-admission-measurements-2026-12-07.md](antigravity/agy-1.5.25-subagent-admission-measurements-2026-12-07.md) — sub-agent calls, `run_workflow` and file effects on both launch shapes (issue #1092)
 
 ## claude/
