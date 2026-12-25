@@ -113,6 +113,8 @@ export const agentDetail = {
     "Loading the model list is failing. Click to reload",
   modelsRefreshTitle: "Reload the model list",
   modelMenuAria: "Model choices",
+  modelFilter: "Filter by model name",
+  modelFilterEmpty: "No model matches",
   fallbackModelHint:
     "Running a different model from the setting (the setting is kept and retried on the next start)",
   heldEffortHint: ({ running }) =>

@@ -2,8 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 const modes = ["default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"];
 
-async function useFixture(page: Page, engine: "claude-code" | "codex"): Promise<void> {
-  await page.addInitScript((engine) => {
+async function useFixture(
+  page: Page,
+  engine: "claude-code" | "codex",
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  await page.addInitScript(({ engine, extra }) => {
     let socket = window.WebSocket;
     Object.defineProperty(window, "WebSocket", {
       configurable: true,
@@ -33,6 +37,7 @@ async function useFixture(page: Page, engine: "claude-code" | "codex"): Promise<
                         supports_user_input_dialog: true,
                         supports_permission_mode_switch: true },
                     };
+                    agent.ext = { ...agent.ext, ...extra };
                   }
                 }
                 return handler?.({ ...event, data: JSON.stringify(frame) } as MessageEvent);
@@ -43,7 +48,7 @@ async function useFixture(page: Page, engine: "claude-code" | "codex"): Promise<
         } as typeof WebSocket;
       },
     });
-  }, engine);
+  }, { engine, extra });
 }
 
 for (const locale of ["ja-JP", "en-US"]) {
@@ -131,3 +136,57 @@ test("Codex sandbox menu remains absolutely positioned", async ({ page }) => {
   await row.locator("button").click();
   await expect(row.locator('[role="listbox"]')).toHaveCSS("position", "absolute");
 });
+
+// issue 1853: the model popover keeps one width for the full list and zero matches.
+const longList = Array.from({ length: 57 }, (_, i) => ({
+  value: i === 0 ? "default" : `grok-m${i}`,
+  display_name: i === 0 ? "Auto" : `Model ${i}`,
+}));
+
+for (const locale of ["ja-JP", "en-US"]) {
+  test.describe(`model filter popover, ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 1024, 1280]) {
+      test(`popover keeps one width at ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await useFixture(page, "claude-code", {
+          model: "grok-m1",
+          models: longList,
+          session_capabilities: {
+            supports_attachments: true,
+            supports_user_input_dialog: true,
+            supports_model_switch: true,
+          },
+        });
+        await page.goto("/e2e/harness/index.html?view=app&live=2");
+        await page.locator(".card").first().click();
+        if (width < 1199) await page.locator(".sheet .handle .toggle").click();
+        const row = page.locator(".cc-row").filter({
+          has: page.locator("dt").getByText("model", { exact: true }),
+        });
+        await row.locator(".cc-switch").click();
+        const popover = page.locator(".switch-popover");
+        const field = popover.locator('input[type="search"]');
+        await expect(field).toBeVisible();
+        const full = (await popover.boundingBox())!;
+        await field.fill("zzz");
+        await expect(popover.locator('[role="status"]')).toBeVisible();
+        const empty = (await popover.boundingBox())!;
+        expect(empty.width).toBeCloseTo(full.width, 0);
+        expect(full.x).toBeGreaterThanOrEqual(0);
+        expect(full.x + full.width).toBeLessThanOrEqual(width);
+        expect(empty.x + empty.width).toBeLessThanOrEqual(width);
+        // Each opening focuses the field, including the second one.
+        await row.locator(".cc-switch").click();
+        await expect(popover).toHaveCount(0);
+        await row.locator(".cc-switch").click();
+        await expect(field).toBeFocused();
+        // The popover stays inside the status column on desktop widths.
+        const column = await page.locator(".status-scroll").first().boundingBox();
+        if (column && width >= 1199) {
+          expect(full.x + full.width).toBeLessThanOrEqual(column.x + column.width + 1);
+        }
+      });
+    }
+  });
+}
