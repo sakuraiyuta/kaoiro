@@ -235,6 +235,7 @@ describe("updateSettings", () => {
     expect(settings.notificationSoundEnabled).toBe(false);
     expect(settings.notificationSoundVolume).toBe(0.2);
     expect(loadSettings()).toEqual({
+      notificationSummaryEnabled: true,
       notificationSoundEnabled: false,
       notificationSoundVolume: 0.2,
       agentCardStatsEnabled: true,
