@@ -207,8 +207,11 @@ defmodule KaoiroServerWeb.AgentsChannel do
     envelope spawn_result runner_sessions catalog_result wrapper_build_info
     status_line_snapshot status_line status_line_settings delivery_policy_changed
     action_marker_snapshot action_marker_changed
-    rooms_snapshot
+    rooms_snapshot open_conversations_snapshot
   ))
+
+  @open_conversations_interval_ms 1_000
+  @open_conversations_max 200
 
   @join_snapshot_events [
     {"snapshot", "agents"},
@@ -475,7 +478,25 @@ defmodule KaoiroServerWeb.AgentsChannel do
       end
     end
 
-    {:noreply, socket}
+    {:noreply, refresh_open_conversations(socket)}
+  end
+
+  def handle_info(:refresh_open_conversations, socket),
+    do: {:noreply, refresh_open_conversations(socket)}
+
+  # Re-reads on beats fixed at join: a slow read skips the beats it missed and
+  # does not shift the later ones. An unchanged view sends nothing.
+  defp refresh_open_conversations(socket) do
+    due = socket.assigns[:open_conversations_due] || System.monotonic_time(:millisecond)
+    payload = open_conversations_payload(socket.assigns[:role])
+
+    if payload != socket.assigns[:open_conversations],
+      do: push_versioned(socket, "open_conversations_snapshot", payload)
+
+    missed = div(System.monotonic_time(:millisecond) - due, @open_conversations_interval_ms)
+    next = due + (missed + 1) * @open_conversations_interval_ms
+    Process.send_after(self(), :refresh_open_conversations, next, abs: true)
+    assign(socket, open_conversations: payload, open_conversations_due: next)
   end
 
   @impl true
@@ -2325,6 +2346,42 @@ defmodule KaoiroServerWeb.AgentsChannel do
     static
     |> Map.put("memberships", projected)
     |> maybe_drop_incomplete("snapshot_incomplete", map_size(projected) < map_size(memberships))
+  end
+
+  # The open conversations this role may see, newest first (issue #536).
+  # Visibility is read last, so an agent hidden in between is left out, and
+  # always, so a store that is down answers the same with or without rows.
+  defp open_conversations_payload(role) do
+    rows = ConversationStates.list_open(1_000)
+    visible = MapSet.new(room_visible_agents(role))
+
+    seen =
+      rows
+      |> Enum.filter(fn row -> Enum.all?(row["participants"], &MapSet.member?(visible, &1)) end)
+      |> Enum.sort_by(&{&1["started_at"], &1["conversation_id"]}, :desc)
+
+    # A literal map: a field added to the operator list never rides along.
+    entries =
+      for row <- Enum.take(seen, @open_conversations_max) do
+        %{
+          "participants" => row["participants"],
+          "turns" => row["turns"],
+          "tokens" => row["tokens"],
+          "started_at" => row["started_at"]
+        }
+      end
+
+    static = %{"conversations" => [], "snapshot_incomplete" => true}
+
+    budget =
+      TransportLimits.push_payload_budget("agents:lobby", "open_conversations_snapshot", static)
+
+    kept = TransportLimits.bounded_list(entries, budget)
+
+    %{static | "conversations" => kept}
+    |> maybe_drop_incomplete("snapshot_incomplete", length(kept) < length(seen))
+  catch
+    :exit, _ -> %{"conversations" => [], "snapshot_incomplete" => true}
   end
 
   defp room_visible_agents(role) when role in @operator_capable_roles,
