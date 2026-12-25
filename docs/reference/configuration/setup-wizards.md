@@ -2,7 +2,7 @@
 title: Setup wizards (configuration / env generation)
 description: Exact contract for the interactive wizards that generate the server .env and runner configuration (runner.config.json / runner.env).
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-26
 related: [deployment]
 ---
 
@@ -18,7 +18,7 @@ snippet, to avoid two sources of truth).
 
 | Item | env | Required | Notes |
 |---|---|---|---|
-| Secret key | `SECRET_KEY_BASE` | Required in production | 64-character base64. Same generation as `mix phx.gen.secret` (32-byte hex is too short). |
+| Secret key | `SECRET_KEY_BASE` | Required in production | 64-character base64. Same generation as `mix phx.gen.secret`. A value shorter than 64 bytes raises on start; the wizard does not check one typed by hand. |
 | Hostname | `PHX_HOST` | Required in production | Missing value raises on start (fail-fast, issue #134). |
 | Port | `PORT` | Optional | Default: 4000. |
 | Bind IP | `KAOIRO_BIND_IP` | Optional | `:prod` (release) only. Default: all interfaces. Dev always fixes loopback (issue #134). |
