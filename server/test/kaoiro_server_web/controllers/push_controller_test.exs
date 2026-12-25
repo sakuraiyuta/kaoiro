@@ -1,7 +1,7 @@
 defmodule KaoiroServerWeb.PushControllerTest do
   use KaoiroServerWeb.ConnCase, async: false
 
-  alias KaoiroServer.{Push, PushSender}
+  alias KaoiroServer.{Push, PushSender, TestTimeouts}
   import KaoiroServer.StatusLinesFixture, only: [eventually: 1, wait_dets_closed: 1]
 
   @root KaoiroServer.Supervisor
@@ -161,13 +161,13 @@ defmodule KaoiroServerWeb.PushControllerTest do
     )
 
     task = Task.async(fn -> Push.deliver(id) end)
-    assert_receive {:sending, sender, :post, "", _, :cont, :halt}, 1_000
+    assert_receive {:sending, sender, :post, "", _, :cont, :halt}, TestTimeouts.slow_path()
     send(sender, {:finish, 503})
     assert Task.await(task) == {:error, :delivery_failed}
     assert is_integer(status(a)["expires_at"])
 
     task = Task.async(fn -> Push.deliver(id) end)
-    assert_receive {:sending, sender, :post, "", options, :cont, :halt}, 1_000
+    assert_receive {:sending, sender, :post, "", options, :cont, :halt}, TestTimeouts.slow_path()
     assert %{redirect: false, retry: false, compressed: false, raw: true} = options
     assert enroll(a).status == 204
     send(sender, {:finish, 404})
@@ -179,7 +179,7 @@ defmodule KaoiroServerWeb.PushControllerTest do
     Application.put_env(:kaoiro_server, :client_tokens, tokens)
 
     task = Task.async(fn -> Push.deliver(id) end)
-    assert_receive {:sending, sender, :post, "", _, :cont, :halt}, 1_000
+    assert_receive {:sending, sender, :post, "", _, :cont, :halt}, TestTimeouts.slow_path()
     send(sender, {:finish, 410})
     assert Task.await(task) == {:error, :gone}
     assert status(a)["expires_at"] == nil

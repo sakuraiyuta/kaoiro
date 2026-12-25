@@ -214,7 +214,8 @@ defmodule KaoiroServer.Push do
           active?(state, row, now) and expires > row.expires,
           do: {id, %{row | expires: expires}}
 
-    if renewed != [], do: save(:dets.insert(__MODULE__, renewed))
+    for {id, row} <- renewed, do: :ok = :dets.insert(__MODULE__, {id, row})
+    if renewed != [], do: save(:ok)
     {:noreply, state}
   end
 
