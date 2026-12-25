@@ -697,6 +697,27 @@ exec /bin/rm "$@"`, { mode: 0o755 });
     expect(existsSync(join(root, ".lock.links"))).toBe(false);
   });
 
+  it("does not release another operation's locks after a signal", () => {
+    const revision = revisionOf("signal-cleanup");
+    const archive = makeReleaseTarball(work, revision, { dirty: true });
+    expect(install(archive).status).toBe(0);
+    const target = join(root, "releases", `${revision}-dirty`);
+    const marker = join(dir, "signal-sent");
+    writeFileSync(join(dir, "rm"), `#!/bin/sh
+if [ "$2" = "${target}" ]; then echo sent > "${marker}"; kill -TERM "$PPID"; fi
+exec /bin/rm "$@"
+`, { mode: 0o755 });
+    writeFileSync(join(dir, "rmdir"), `#!/bin/sh
+/bin/rmdir "$@" || exit $?
+case "$*" in *".lock.update"|*".lock.links") mkdir "$2" ;; esac
+`, { mode: 0o755 });
+    runScript(installScript, [archive, "--install-dir", root, "--allow-dirty"],
+      { PATH: dir + ":" + process.env.PATH });
+    expect(readFileSync(marker, "utf8").trim()).toBe("sent");
+    for (const name of [".lock.update", ".lock.links"])
+      expect(existsSync(join(root, name))).toBe(true);
+  });
+
   it("--allow-dirty でも current / previous が指す release は置き換えない", () => {
     const revision = revisionOf("live-force");
     const archive = makeReleaseTarball(work, revision, { dirty: true });
@@ -708,6 +729,7 @@ exec /bin/rm "$@"`, { mode: 0o755 });
 
     expect(forced.status).not.toBe(0);
     expect(forced.stderr).toContain("current points at it");
+    expect(existsSync(join(root, ".lock.update"))).toBe(false);
     expect(existsSync(join(root, "releases", id, "dist", "cli.js"))).toBe(true);
   });
 
