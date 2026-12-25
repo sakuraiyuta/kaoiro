@@ -44,6 +44,13 @@ defmodule KaoiroServerWeb.Router do
     get "/health", HealthController, :status
   end
 
+  scope "/api/push", KaoiroServerWeb do
+    pipe_through [:browser, :api]
+    get "/", PushController, :status
+    put "/", PushController, :put
+    delete "/", PushController, :delete
+  end
+
   scope "/api", KaoiroServerWeb do
     pipe_through [:api, :operator_only]
 

@@ -78,6 +78,10 @@ end
 
 config :kaoiro_server, :standalone, System.get_env("KAOIRO_STANDALONE") == "true"
 
+if path = System.get_env("KAOIRO_PUSH_VAPID_KEY_PATH") do
+  config :kaoiro_server, :push_vapid, {path, System.get_env("KAOIRO_PUSH_CONTACT")}
+end
+
 if v = System.get_env("KAOIRO_CLIENT_TOKENS") do
   config :kaoiro_server, :client_tokens, v
 end

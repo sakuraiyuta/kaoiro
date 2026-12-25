@@ -129,6 +129,10 @@ config :kaoiro_server,
        :rooms_path,
        Path.join(test_dets_dir, "kaoiro_test_rooms_#{run_nonce}.dets")
 
+config :kaoiro_server,
+       :push_subscriptions_path,
+       Path.join(test_dets_dir, "kaoiro_test_push_subscriptions_#{run_nonce}.dets")
+
 # Per-run throwaway DETS file for the IngressOrder allocator (ふじ
 # R5 must-fix, 2026-07-23) and its A4 advisory (2026-07-23, 3rd
 # review): without this, the app-started singleton wrote the shared
