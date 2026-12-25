@@ -281,6 +281,8 @@ export const agentDetail = {
   removeAttachmentAria: "Remove the attachment",
   uploadProgressAria: "Upload progress",
   sendingNote: "Sending… awaiting the reply",
+  sendingNoteAntigravity:
+    "Sending… awaiting the reply. It can take several minutes; you can wait or interrupt.",
   sendUnconfirmed:
     "No reply from the server, so delivery is unconfirmed. The instruction may already have reached the agent: check the log above before sending it again",
   sendNotConnected:

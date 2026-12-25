@@ -74,7 +74,9 @@ Antigravity sends the request again without telling kaoiro. The agent stays at
 `sending`, and nothing new appears. With a fake model it tried 9 times and gave up
 after about 140 to 150 seconds. In the acceptance run it took 4 minutes 27
 seconds. The error then appears as the agent's answer, and the dashboard shows
-`Reply complete` ([issue #1854](https://github.com/sakuraiyuta/kaoiro/issues/1854)).
+that the turn ended with an error
+([issue #1854](https://github.com/sakuraiyuta/kaoiro/issues/1854)). When your own
+quota was used up, a fake model's error ended the turn at once instead.
 
 While the agent is at `sending` you do not have to wait: interrupt it and send the
 message again later. Once the error has appeared, the turn is over and there is

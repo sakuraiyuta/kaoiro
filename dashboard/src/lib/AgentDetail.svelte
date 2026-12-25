@@ -5184,7 +5184,9 @@
           {/if}
 
           {#if display.shown === "sending"}
-            <p class="sending-note">{msg().agentDetail.sendingNote}</p>
+            <p class="sending-note">{agentEngine === "antigravity"
+              ? msg().agentDetail.sendingNoteAntigravity
+              : msg().agentDetail.sendingNote}</p>
           {/if}
 
           {#if composerNotice}

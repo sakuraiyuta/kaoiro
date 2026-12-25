@@ -329,9 +329,9 @@ export class FakeAgy extends EventEmitter {
     return answered;
   }
 
-  stop(fullyIdle: boolean, conversationId = this.sessionId, terminationReason = "NO_TOOL_CALL"): Promise<HookDecision> {
+  stop(fullyIdle: boolean, conversationId = this.sessionId, terminationReason = "NO_TOOL_CALL", error: unknown = ""): Promise<HookDecision> {
     return askGate(this.env.KAOIRO_GATE_SOCKET!, this.env.KAOIRO_GATE_NONCE!, {
-      hookEventName: "Stop", conversationId, terminationReason, fullyIdle, executionNum: 1, continuationActive: false,
+      hookEventName: "Stop", conversationId, terminationReason, fullyIdle, error, executionNum: 1, continuationActive: false,
     }, 2_000);
   }
 

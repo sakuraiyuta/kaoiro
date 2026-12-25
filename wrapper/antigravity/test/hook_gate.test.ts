@@ -53,10 +53,10 @@ describe("HookGateServer: Stop", () => {
       return answers.shift()!;
     });
     await expect(askGate(server.socketPath, server.nonce, stopBody(), 1_000)).resolves.toEqual({ decision: "continue", reason: STOP_CONTINUE_REASON });
-    await expect(askGate(server.socketPath, server.nonce, stopBody(), 1_000)).resolves.toEqual({ decision: "stop" });
+    await expect(askGate(server.socketPath, server.nonce, stopBody({ error: "boom" }), 1_000)).resolves.toEqual({ decision: "stop" });
     expect(requests).toEqual([
       { conversationId: SESSION, terminationReason: "NO_TOOL_CALL", fullyIdle: false },
-      { conversationId: SESSION, terminationReason: "NO_TOOL_CALL", fullyIdle: false },
+      { conversationId: SESSION, terminationReason: "NO_TOOL_CALL", fullyIdle: false, error: "boom" },
     ]);
   });
 });
