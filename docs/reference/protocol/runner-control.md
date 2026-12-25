@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-12-16
+last_updated: 2026-12-25
 related: [protocol, architecture]
 ---
 
@@ -154,18 +154,13 @@ must check for remaining owned work. Guarantees exclude `tsx watch`, host
 power loss and restoration after runner restart; the last belongs to
 [issue #530](https://github.com/sakuraiyuta/kaoiro/issues/530).
 
-Runner transport recovery is local to the runner, not the wrapper adapter.
-A wire `phx_error` on the current runner topic followed by socket close 1000
-allows one delayed socket replacement. A successful channel join, socket
-open, or wire `phx_close` clears that evidence and cancels a pending recovery.
-Other topics and Phoenix's synthetic channel errors do not qualify; plain
-1000 remains terminal. Other close codes retain Phoenix's retry policy.
-Automatic replacements wait 1 second, then 2 seconds, then 5 seconds each;
-successful registration does not reset this progression. An explicit
-configuration reconnect resets it. Intentional close and configuration
-replacement retire the old connection and cancel its recovery first.
+The runner reconnects after every socket close it did not start, whatever the
+close code. It uses the same [shared transport](../../architecture/system-overview.md#reconnecting-to-the-server)
+and retry schedule as the wrappers, and registers its latest payload each time
+the socket opens. It does not reconnect after its own `close()`, and does not
+join again after a wire `phx_close`.
 
-This also covers a paused runner that receives the channel error and 1000
+This also covers a paused runner that receives a channel error and close 1000
 after a server VM restart. It does not clear the old VM's Registry refusal,
 replay missed lifecycle broadcasts, or establish a successful observation.
 The manual VM recovery procedure and its registration/observation checks

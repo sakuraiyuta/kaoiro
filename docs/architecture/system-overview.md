@@ -2,7 +2,7 @@
 title: Architecture
 description: A three-layer structure of wrapper (TS/engine SDK), server (Elixir/Phoenix), and client (Web), with a host-resident runner, and its data flow.
 status: accepted
-last_updated: 2026-12-08
+last_updated: 2026-12-25
 related: [plugin-model, protocol, antigravity-adapter, codex-backends]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -176,6 +176,29 @@ delivers one `close` for every connection attempt and bounds the opening
 handshake at 10 s. Phoenix schedules reconnects only on `close`, and Node 22's
 built-in WebSocket reports a failed handshake with `error` alone, so without
 it a host stops reconnecting after a server restart.
+
+#### Reconnecting to the server
+
+A runner or wrapper retries until it joins again, whatever code the socket
+closed with. Two things end a link for good: its own `close()`, and a
+`phx_close` from the server, which is how a deleted agent or a revoked token
+is refused. A close code cannot carry that meaning, because a stopping server
+and the proxies in front of it use 1000 (normal closure) too: the server asks
+each channel to close its socket with 1012, does not wait for the answer, and
+closes the sockets that are left with 1000. A channel that is busy at that
+moment, for example with the history replay after a restart, gets 1000
+([issue #1877](https://github.com/sakuraiyuta/kaoiro/issues/1877)).
+
+Retries use Phoenix's schedule: 10, 50, 100, 150, 200, 250, 500, 1000 and
+2000 ms, then every 5 s, without jitter. An opened socket resets it.
+Known limit: a peer that accepts the socket and closes it at once is
+therefore retried without a growing delay, about 26 times a second per link
+in a loopback measurement.
+
+A wrapper writes to its log when it loses the server, with the close code; when
+it has not joined for 60 s and every 10 minutes after that, with the number of
+finished attempts; and when it joins again. The number stops growing if the
+link has stopped trying. The runner logs every socket close and error.
 
 ### Access control
 

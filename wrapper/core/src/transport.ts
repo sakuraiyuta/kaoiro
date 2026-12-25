@@ -65,6 +65,7 @@ import {
 import { writeRedactedStderr } from "./redact.js";
 import { clipUtf16Head } from "./utf8_clip.js";
 import { DeliveryRecovery, type DeliveryResyncRequest, type DeliveryResyncReply } from "./delivery_recovery.js";
+import { ConnectionLog } from "./connection_log.js";
 import { createPhoenixSocket, type PhoenixSocketOptions } from "./phoenix_socket.js";
 import { DeliveryPolicyController, type DeliveryPolicyAck } from "./delivery_policy.js";
 
@@ -1673,6 +1674,7 @@ export class ServerLink {
   #deliveryRecoveryIncarnation: string | null = null;
 
   readonly #socket: Socket;
+  readonly #connectionLog = new ConnectionLog();
   readonly #agentId: string;
   readonly #channel: Channel;
   #seq = 0;
@@ -2085,12 +2087,18 @@ export class ServerLink {
       options.onConnectionLost?.();
     };
     this.#bindServerEvent("phx_error", () => invalidateReplyBasis());
-    this.#bindServerEvent("phx_close", () => invalidateReplyBasis(true, true));
+    this.#bindServerEvent("phx_close", () => {
+      this.#connectionLog.end("the server closed this agent's channel; not rejoining");
+      invalidateReplyBasis(true, true);
+    });
     this.#socket.onError(() => invalidateReplyBasis());
     this.#socket.onClose((event?: { code?: number }) => {
       this.#deliveryRecovery.disconnected();
       for (const pending of this.#pendingDeliveryStages.values()) pending.inFlight = false;
-      invalidateReplyBasis(event?.code === 1000);
+      // No close code is terminal: a stopping server ends the sockets it
+      // could not drain with 1000. Only phx_close and close() end this link.
+      invalidateReplyBasis();
+      this.#connectionLog.closed(event?.code);
     });
     this.#socket.onOpen(() => {
       if (this.#replyBasisTerminal) return;
@@ -2114,6 +2122,7 @@ export class ServerLink {
         if (deferredError !== null) this.#pushEnvelope(deferredError);
         if ((!this.#replyBasisTerminal || deferredError !== null) && this.#lastEnvelope) this.send(this.#lastEnvelope);
         if (this.#replyBasisTerminal) return;
+        this.#connectionLog.joined();
         this.#policyJoin = this.#deliveryPolicy?.beginJoin() ?? 0;
         this.#policyJoinRef = (this.#channel as Channel & { joinRef?: () => string }).joinRef?.() ?? null;
         this.#deliveryPolicy?.acceptJoin(reply, this.#policyJoin);
@@ -3194,6 +3203,7 @@ export class ServerLink {
 
   /** Leaves the channel and closes the socket. */
   close(): void {
+    this.#connectionLog.end();
     this.#permissionSyncClosed = true;
     this.#permissionSyncAccepting = false;
     clearTimeout(this.#permissionSyncTimer);

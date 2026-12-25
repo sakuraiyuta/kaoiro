@@ -65,13 +65,12 @@ it.each(["v1", "legacy"] as const)("initial %s join releases direct and CID wait
   } finally { join.resolve({}); await f.close(); }
 });
 
-it.each(["phx_close", "server-kick", "channel-leave", "link-close", "normal-socket-close"])("%s is terminal for existing and future waiters", async event => {
+it.each(["phx_close", "server-kick", "channel-leave", "link-close"])("%s is terminal for existing and future waiters", async event => {
   const join = deferred<Record<string, unknown>>(); const f = await fixture({ join: () => join.promise, defaultSocket: event === "phx_close", timeout: 1000 });
   try {
     await vi.waitFor(() => expect(f.wire.joins).toBe(1)); const generation = f.link.replyBasisGeneration(); const w = waiting(f);
     if (event === "link-close") f.link.close();
     else if (event === "channel-leave") f.socket().channels[0]!.leave();
-    else if (event === "normal-socket-close") f.wire.closeNormally();
     else f.wire.push("phx_close", event === "server-kick" ? { reason: "revoked" } : {});
     await noSend(w, "reply_basis_closed"); expect(await w.mode).toBe("closed");
     expect(await f.link.waitForReplyBasisMode()).toBe("closed");
@@ -84,13 +83,14 @@ it.each(["phx_close", "server-kick", "channel-leave", "link-close", "normal-sock
   } finally { join.resolve({}); await f.close(); }
 });
 
-it.each(["phx_error", "abnormal-socket-close", "socket-error"])("%s recovers through the real Phoenix rejoin path", async event => {
+it.each(["phx_error", "abnormal-socket-close", "normal-socket-close", "socket-error"])("%s recovers through the real Phoenix rejoin path", async event => {
   const next = deferred<Record<string, unknown>>();
   const f = await fixture({ join: n => n === 1 ? { inter_agent_reply_basis: "v1" } : next.promise, timeout: 1000 });
   try {
     await vi.waitFor(() => expect(f.mode()).toBe("v1")); const generation = f.link.replyBasisGeneration();
     if (event === "phx_error") f.wire.push("phx_error", {});
     else if (event === "abnormal-socket-close") f.wire.drop();
+    else if (event === "normal-socket-close") f.wire.closeNormally();
     else f.socket().conn.dispatchEvent(new Event("error"));
     await vi.waitFor(() => expect(f.mode()).toBe("pending")); const w = waiting(f);
     await vi.waitFor(() => expect(f.wire.joins).toBe(2)); expect(w.done()).toBe(0); expect(f.sent()).toHaveLength(0);
@@ -98,6 +98,31 @@ it.each(["phx_error", "abnormal-socket-close", "socket-error"])("%s recovers thr
     expect(await w.mode).toBe("v1"); expect((await w.first).isError).toBeUndefined(); expect((await w.queued).isError).toBeUndefined();
     expect(f.sent()).toHaveLength(2); expect(f.link.replyBasisGeneration()).toBeGreaterThan(generation);
   } finally { next.resolve({}); await f.close(); }
+});
+
+it("a channel the server closed stays closed when a normal close then reopens the socket", async () => {
+  const f = await fixture();
+  try {
+    await vi.waitFor(() => expect(f.mode()).toBe("v1"));
+    let opens = 0; f.socket().onOpen(() => { opens++; });
+    f.wire.push("phx_close", {}); await vi.waitFor(() => expect(f.mode()).toBe("pending"));
+    f.wire.closeNormally(); await vi.waitFor(() => expect(opens).toBe(1));
+    const w = waiting(f); await noSend(w, "reply_basis_closed"); expect(await w.mode).toBe("closed");
+    expect(f.wire.joins).toBe(1); expect(f.sent()).toHaveLength(0);
+  } finally { await f.close(); }
+});
+
+it("a send awaiting its reply settles as unknown after a normal close and is not repeated", async () => {
+  const ack = deferred<Record<string, unknown>>();
+  const f = await fixture({ reply: event => event === "envelope" ? ack.promise : {}, timeout: 1000 });
+  try {
+    await vi.waitFor(() => expect(f.mode()).toBe("v1"));
+    const first = f.invoke(); await vi.waitFor(() => expect(f.sent()).toHaveLength(1));
+    f.wire.closeNormally(); await vi.waitFor(() => expect(f.wire.joins).toBe(2));
+    const text = JSON.stringify(await first);
+    expect(text).toContain("unknown"); expect(text).not.toContain("send_not_attempted");
+    expect(f.sent()).toHaveLength(1);
+  } finally { ack.resolve({}); await f.close(); }
 });
 
 it.each(["join-error", "join-timeout"])("%s releases failed waits, drains CID waiters, then permits a later join", async event => {

@@ -41,8 +41,8 @@ importers:
         specifier: workspace:*
         version: link:../wrapper/core
       phoenix:
-        specifier: ^1.8.7
-        version: 1.8.8
+        specifier: ^1.8.19
+        version: 1.8.19
     devDependencies:
       '@kaoiro/protocol':
         specifier: workspace:*
@@ -205,8 +205,8 @@ importers:
   wrapper/core:
     dependencies:
       phoenix:
-        specifier: ^1.8.7
-        version: 1.8.8
+        specifier: ^1.8.19
+        version: 1.8.19
     devDependencies:
       '@kaoiro/protocol':
         specifier: workspace:*
@@ -1532,8 +1532,8 @@ packages:
     resolution: {integrity: sha512-tlUj+2IDa7G1SbvBNN74UHRLJybZDWYom+k6p5KIZl7huBvsA4APi6mKL+zCxd3tLjN5hOOEE9Tv7VdzO88pfg==}
     engines: {node: '>=20.19.0 || >=22.13.0 || >=24'}
 
-  phoenix@1.8.8:
-    resolution: {integrity: sha512-dHbnj+eERgKqDu1dACsJNp4JWxtWO+598STHaGPhzA5DqNG4jeq5WmkjXsaMYsDMFEsygtFovdrhVtDHTN7V+A==}
+  phoenix@1.8.19:
+    resolution: {integrity: sha512-sHm1ecGxB5nLTPWy4/zpuN/HIhr5cgRpclPLhw2FARqaH1elLMpG5zzb897zVaSqik5jMeMfsXy/qxu7OHQf+A==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -2799,7 +2799,7 @@ snapshots:
       '@napi-rs/canvas': 0.1.100
       node-readable-to-web-readable-stream: 0.4.2
 
-  phoenix@1.8.8: {}
+  phoenix@1.8.19: {}
 
   picocolors@1.1.1: {}
 

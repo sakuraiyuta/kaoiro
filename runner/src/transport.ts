@@ -310,12 +310,10 @@ export function createPhoenixWireLogger(
 }
 
 export class RunnerLink {
-  #socket: Socket;
-  #channel: Channel;
+  readonly #socket: Socket;
+  readonly #channel: Channel;
   readonly #hostId: string;
   #register: RunnerRegister;
-  #retireWire: () => void;
-  #recoveryStep = 0;
   readonly #token: string | undefined;
   readonly #logHeartbeats: () => boolean;
   readonly #callbacks: ChannelCallbacks;
@@ -343,12 +341,9 @@ export class RunnerLink {
     const wired = this.#wire(serverUrl, hostId);
     this.#socket = wired.socket;
     this.#channel = wired.channel;
-    this.#retireWire = wired.retire;
 
     // Liveness only while connected: pushing on a dead socket would just
-    // pile up in the buffer to flush as a burst on reconnect. Reads
-    // #socket / #channel / #hostId on every tick so a mid-flight reconnect
-    // starts pinging the new channel without touching the interval.
+    // pile up in the buffer to flush as a burst on reconnect.
     this.#heartbeat = setInterval(() => {
       if (this.#socket.isConnected()) {
         this.#channel.push("heartbeat", buildHeartbeat(this.#hostId));
@@ -360,18 +355,8 @@ export class RunnerLink {
    *  Callbacks come from `this.#callbacks` and the register payload from
    *  `this.#register`, so a reconnect uses the values current AT the moment
    *  the reconnect fires — not the ones captured in the constructor. */
-  #wire(serverUrl: string, hostId: string): {
-    socket: Socket; channel: Channel; retire: () => void;
-  } {
+  #wire(serverUrl: string, hostId: string): { socket: Socket; channel: Channel } {
     const channelTopic = `runner:${hostId}`;
-    let active = true;
-    let failedChannel = false;
-    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    const cancelRecovery = () => {
-      failedChannel = false;
-      clearTimeout(recoveryTimer);
-      recoveryTimer = undefined;
-    };
     const socket = createPhoenixSocket(serverUrl, {
       params: this.#token === undefined ? {} : { token: this.#token },
       // Surface Phoenix transport / channel state to runner.log so silent
@@ -389,13 +374,6 @@ export class RunnerLink {
     });
     socket.connect();
     const channel = socket.channel(channelTopic);
-    socket.onMessage((message) => {
-      const wire = message as { topic?: unknown; event?: unknown };
-      if (!active || wire.topic !== channelTopic) return;
-      // channel.onError also fires on ordinary socket closure.
-      if (wire.event === "phx_error") failedChannel = true;
-      if (wire.event === "phx_close") cancelRecovery();
-    });
 
     // Silent-disconnect guard (ADR-0023 observability gap): the phoenix
     // client auto-reconnects, but persistent failures (invalid token,
@@ -411,15 +389,6 @@ export class RunnerLink {
       process.stderr.write(
         `runner: socket closed host=${hostId} code=${event.code} reason=${JSON.stringify(event.reason)}\n`,
       );
-      if (!active || event.code !== 1000 || !failedChannel ||
-          recoveryTimer !== undefined) return;
-      failedChannel = false;
-      recoveryTimer = setTimeout(() => {
-        recoveryTimer = undefined;
-        if (!active) return;
-        this.#recoveryStep = Math.min(this.#recoveryStep + 1, 2);
-        this.#replaceConnection(serverUrl);
-      }, [1_000, 2_000, 5_000][this.#recoveryStep]);
     });
 
     // Re-register on every socket (re)open: the server holds host state in
@@ -428,9 +397,6 @@ export class RunnerLink {
     // ServerLink re-announce). Reads `this.#register` on every open so a
     // mid-connection updateRegister rides the next re-announce too.
     socket.onOpen(() => {
-      if (!active) return;
-      // Phoenix can reopen this socket after its own heartbeat timeout.
-      cancelRecovery();
       channel
         .push("register", this.#register)
         .receive("ok", () => {
@@ -451,7 +417,6 @@ export class RunnerLink {
 
     channel
       .join()
-      .receive("ok", cancelRecovery)
       .receive("error", (reason: unknown) => {
         process.stderr.write(
           `RunnerLink join error: ${JSON.stringify(reason)}\n`,
@@ -461,10 +426,7 @@ export class RunnerLink {
         process.stderr.write("RunnerLink join timeout\n");
       });
 
-    return { socket, channel, retire: () => {
-      active = false;
-      cancelRecovery();
-    } };
+    return { socket, channel };
   }
 
   /** Reports a spawn outcome back to the operators (via the server). */
@@ -521,19 +483,8 @@ export class RunnerLink {
     }
   }
 
-  #replaceConnection(serverUrl: string): void {
-    this.#retireWire();
-    this.#channel.leave();
-    this.#socket.disconnect();
-    const wired = this.#wire(serverUrl, this.#hostId);
-    this.#socket = wired.socket;
-    this.#channel = wired.channel;
-    this.#retireWire = wired.retire;
-  }
-
   /** Stops heartbeating, leaves the channel and closes the socket. */
   close(): void {
-    this.#retireWire();
     clearInterval(this.#heartbeat);
     this.#channel.leave();
     this.#socket.disconnect();

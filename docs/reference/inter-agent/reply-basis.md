@@ -2,7 +2,7 @@
 title: Input-bound inter-agent replies
 description: Negotiated reply basis, single-use tickets, recovery and held-input handoff, and engine origin guards.
 status: provisional
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 related: [messages, conversations, delivery, send-and-wait]
 ---
 
@@ -31,10 +31,11 @@ pending, its peer can receive both the accepted reply and a turn-failure
 notice. Coordination is tracked in
 [issue #1588](https://github.com/sakuraiyuta/kaoiro/issues/1588).
 
-Channel `phx_close`, normal socket close (code 1000), and `ServerLink.close()`
-are terminal: pending and future sends return local `reply_basis_closed` with
-`send_not_attempted: true`; no retry ticket is issued. Recoverable channel/socket
-errors wait for rejoin. Join error/timeout releases current waits as failed;
+Channel `phx_close` and `ServerLink.close()` are terminal: pending and future
+sends return local `reply_basis_closed` with `send_not_attempted: true`; no
+retry ticket is issued. No socket close code is terminal, 1000 included
+([issue #1877](https://github.com/sakuraiyuta/kaoiro/issues/1877)). Recoverable
+channel/socket errors and socket closes wait for rejoin. Join error/timeout releases current waits as failed;
 every negotiation wait also has a fixed ten-second deadline. A failed wait
 returns local `reply_basis_pending`, even if rejoin succeeds before its
 continuation runs. A finite same-CID queue drains without overtaking: each call

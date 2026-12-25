@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-19
+last_updated: 2026-12-25
 related: [deployment]
 ---
 
@@ -1041,6 +1041,25 @@ check is present.**
 **Do not skip section 3.** `docker ps`, `git log`, and the contents of `dist` do
 not verify that the server handles requests without a restart loop, that the runner
 authenticates and registers, or that dashboard host projection works.
+
+#### Agents that did not come back
+
+A runner or wrapper built before the fix for
+[issue #1877](https://github.com/sakuraiyuta/kaoiro/issues/1877) never
+reconnects if the stopping server closed its socket with code 1000. The server
+stop that deploys the fix still meets the old builds.
+
+- **Reduce the chance.** The server sends 1000 to connections whose channel is
+  busy, mostly while agents replay their history after a restart. Do not stop
+  the server again until the agents from the previous start are back and quiet.
+- **Check.** After the start, look for agents shown as `disconnected` whose
+  wrapper process is still running, and for a missing `runner: registered`
+  line in the runner journal.
+- **Recover a wrapper.** Updating the runner relaunches every wrapper and
+  clears the state. Without an update, send SIGTERM to that wrapper's process:
+  the runner relaunches it with its recorded session. The dashboard cannot do
+  this ([issue #1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)).
+- **Recover a runner.** Restart its service unit.
 
 ### 4.6 Status line store recovery
 
