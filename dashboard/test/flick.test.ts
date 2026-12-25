@@ -23,8 +23,8 @@ beforeEach(() => {
   action = flick(one("main"), { agentId: "a", onFlick });
 });
 afterEach(() => { action.destroy(); onFlick.mockReset(); vi.unstubAllGlobals(); });
-function touch(type: string, on: string, touches: number, clientX = 0): void {
-  const finger = { clientX, clientY: 0 };
+function touch(type: string, on: string, touches: number, clientX = 0,
+  finger = { clientX, clientY: 0 }): void {
   one(on).dispatchEvent(Object.assign(new Event(type, { bubbles: true }),
     { touches: Array(touches).fill(finger), changedTouches: [finger] }));
 }
@@ -58,4 +58,12 @@ it.each<[string, string, number, Step?, Step?]>([
   during?.();
   touch("touchend", on, 0, 100);
   expect(onFlick.mock.calls).toEqual(Array(times).fill([1]));
+});
+
+it("compares with where the finger went down when its Touch object is reused", () => {
+  const finger = { clientX: 200, clientY: 0 };
+  touch("touchstart", "p", 1, 0, finger);
+  finger.clientX = 100;
+  touch("touchend", "p", 0, 0, finger);
+  expect(onFlick.mock.calls).toEqual([[1]]);
 });

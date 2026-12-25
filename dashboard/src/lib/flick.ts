@@ -31,20 +31,22 @@ type FlickParams = { agentId: string | null; onFlick: (direction: -1 | 1) => voi
 export function flick(node: HTMLElement, params: FlickParams) {
   const listeners = new AbortController();
   const options = { passive: true, signal: listeners.signal };
-  let start: Touch | null = null;
+  // Numbers, not the Touch: an engine may reuse that object for later events.
+  let start: { x: number; y: number } | null = null;
   document.addEventListener("touchstart", (event) => {
     start = null;
     const { target } = event;
     if (!ready(event, 1) || !(target instanceof Element)) return;
     if (!node.contains(target) || !target.closest(SURFACE)) return;
-    if (!scrollsSideways(target, node)) start = event.touches[0]!;
+    if (scrollsSideways(target, node)) return;
+    start = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY };
   }, options);
   document.addEventListener("touchend", (event) => {
     const from = start;
     start = null;
     if (!from || !ready(event, 0) || getSelection()?.isCollapsed === false) return;
     const to = event.changedTouches[0]!;
-    const direction = flickDirection(to.clientX - from.clientX, to.clientY - from.clientY);
+    const direction = flickDirection(to.clientX - from.x, to.clientY - from.y);
     if (direction !== 0) params.onFlick(direction);
   }, options);
   document.addEventListener("touchcancel", () => { start = null; }, options);
