@@ -111,8 +111,8 @@ describe("schema-2 release tag reader", () => {
     release({ revision: other }, { target: other });
     git(["push", "-q", "origin", "--tags"]);
     expect(computeBuildIdentity(repo)).toMatchObject({ version: "untagged", degraded: false });
-    // Waits out its whole budget before throwing, so the wait stays explicit.
-    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 10_000 }))
+    // Waits out its whole budget before throwing, so the budget sets its duration.
+    expect(() => requireTaggedIdentity(repo, { target: revision, timeoutMs: 1000 }))
       .toThrow(/completed exact landing tag\/claim or release tag/);
   }, 30_000);
 
