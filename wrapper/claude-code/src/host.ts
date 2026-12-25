@@ -2198,6 +2198,7 @@ export class AgentHost implements EngineAdapter {
     this.#nativeRegistry?.tick(false);
     const occupancy = this.#foreignOccupancy!;
     if (message.type !== "result") return;
+    this.#setCompacting(false);
     this.#emitResult(result, sdkMessageToCost(message));
     this.#retiredResults.push({ sessionId: message.session_id, resultIndex: message.result_index!, identity: resultIdentity(message) });
     if (this.#retiredResults.length > MAX_RETIRED_RESULTS) this.#retiredResults.shift();

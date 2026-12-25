@@ -10191,6 +10191,19 @@ describe("reserved resume receipt", () => {
     result: "foreign terminal for receipt test",
   });
 
+  it("clears compaction at a foreign root result without an end notice", async () => {
+    const states: Envelope[] = [];
+    await exercise(async function* ({ host, hook }) {
+      await hook("foreign", "<task-notification>event</task-notification>");
+      expect(host.activeInterAgentTurnToken()).toBeNull();
+      yield msg({ type: "system", subtype: "status", status: "compacting" });
+      expect(host.statusExtSnapshot().compacting).toBe(true);
+      yield foreignResult();
+      expect(states.at(-1)?.ext).not.toHaveProperty("compacting");
+      expect(host.statusExtSnapshot()).not.toHaveProperty("compacting");
+    }, { onState: e => states.push(e) });
+  });
+
   function armAtForeignResult(arm: () => void): (entry: Envelope) => void {
     let armed = false;
     return entry => {

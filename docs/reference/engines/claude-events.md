@@ -11,7 +11,7 @@ related: [protocol, plugin-model, architecture, subagent-tasks]
 
 The live compaction notice sets the advisory
 [compaction marker](../protocol/envelope.md#advisory-compaction-marker).
-Boundary or failed compaction clears it; success status alone waits for
+Boundary, failed compaction or reset clears it; success status alone waits for
 its boundary. Transcript replay never sets it.
 
 ## Purpose
