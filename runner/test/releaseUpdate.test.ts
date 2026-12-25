@@ -1078,8 +1078,9 @@ await import("./cli.js");
     const boundary = 'id=$("$deploy_dir/kaoiro-runner-install.sh" "$@")';
     expect(original.split(boundary)).toHaveLength(2);
     const probe = `${boundary}\n` +
-      `test -d ${JSON.stringify(join(root, ".lock.update"))} && ` +
-      `printf held > ${JSON.stringify(lockAfter)}\n` +
+      `if test -d ${JSON.stringify(join(root, ".lock.update"))}; ` +
+      `then value=held; else value=missing; fi\n` +
+      `printf '%s' "$value" > ${JSON.stringify(lockAfter)}\n` +
       `"$deploy_dir/kaoiro-runner-install.sh" ${JSON.stringify(rival)} ` +
       `--install-dir ${JSON.stringify(root)} --allow-dirty >/dev/null 2>&1 ` +
       `&& status=0 || status=$?\nprintf '%s' "$status" > ` +
