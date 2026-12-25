@@ -69,8 +69,9 @@ const VALUE_CLASS = '[^"\',\\s}]+';
  *  operator stays mandatory, since that requirement is what rejects a
  *  false match like "apikeyword" (no colon/equals following it). */
 function separator(requireOperator: boolean): string {
-  const operator = requireOperator ? "[:=]" : "[:=]?";
-  return `\\s*["']?\\s*${operator}\\s*["']?`;
+  // Delimiters keep optional whitespace runs from repartitioning on failure.
+  const operator = requireOperator ? "[:=]\\s*" : "(?:[:=]\\s*)?";
+  return `\\s*(?:["']\\s*)?${operator}["']?`;
 }
 
 /** Redacts the three credential shapes this text can plausibly carry: an
