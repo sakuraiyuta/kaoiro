@@ -23,12 +23,17 @@ afterEach(async () => {
 });
 
 it("loads history on a separate process and waits for exit before the turn", async () => {
-  const t = createTestHost(config, { onState: () => {}, resumeSessionId: "s" });
+  const t = createTestHost(config, { onState: () => {}, resumeSessionId: "s", closeGraceMs: 5_000 });
   hosts.push(t);
+  t.onSpawn = a => { if (t.agys.length === 1) a.survivesTerm = true; };
   const history = new Promise<string[]>(resolve => t.host.scheduleHistoryReplay(async read => {
     resolve((await read()).logs.map(row => String(row.payload.text)));
   }));
   await t.host.send("next");
+  await waitFor(() => t.signals.some(signal => signal.signal === "SIGTERM"));
+  await new Promise(r => setTimeout(r, 30));
+  expect(t.agys).toHaveLength(1);
+  t.agys[0]!.exit(null, "SIGTERM");
   expect(await history).toEqual(["Restored history; original times are unavailable.", "previous"]);
   expect(t.agys[0]?.count("session/load")).toBe(1);
   expect(t.agys[0]?.count("session/prompt")).toBe(0);
