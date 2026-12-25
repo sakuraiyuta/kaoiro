@@ -66,3 +66,10 @@ it("keeps a materialized image readable when another test owner sweeps before CL
     expect(await readFile(image.paths[0]!)).toEqual(bytes);
   } finally { await rm(image.dir, { recursive: true, force: true }); }
 });
+
+it("reports a failed preparation before it disposes of the directory", async () => {
+  const steps: string[] = [];
+  await expect(materializeLocalImages("failed", [], { cancelled: () => true, onDirectoryCreated: () => {},
+    onFailed: () => steps.push("failed"), onDirectoryDisposed: () => steps.push("disposed") })).rejects.toThrow("cancelled");
+  expect(steps).toEqual(["failed", "disposed"]);
+});
