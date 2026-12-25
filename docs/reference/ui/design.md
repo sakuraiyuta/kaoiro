@@ -383,6 +383,20 @@ centered at `max-width: 72rem`, preventing stretched lines on wide screens.
 See [responsive-layout.md](responsive-layout.md) for canonical per-size columns
 and pane placement.
 
+### Open conversations
+
+An operator and a viewer see the same ([issue #536](https://github.com/sakuraiyuta/kaoiro/issues/536)).
+
+- A live card names whom its agent has an open conversation with, just above the
+  status line: `⇔`, two names (newest first), then how many more. It is one line of text,
+  not a button; its tooltip has every name.
+- The grid's first row counts the open conversations. Opened, it lists them by
+  room in the grid's order, with turns, tokens and the start time, and scrolls
+  within 40% of the viewport height. Without any it is absent; when rows are
+  missing it is shown and says so. Before the first frame nothing is shown.
+- An agent whose name is unknown is shown by its id, as in the operator's
+  conversation list in the settings, which stays the place to close one.
+
 ### Rooms in the grid
 
 Contract: [rooms](../inter-agent/rooms.md). Once a `rooms_snapshot` has arrived,

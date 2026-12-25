@@ -1,7 +1,7 @@
 ---
 title: Security release audit
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-25
 ---
 
 # Security release audit
@@ -34,6 +34,8 @@ and keep this checklist synchronized with the issue checklist.
 - [ ] Cookie SameSite / Secure / HttpOnly match production configuration intent.
 - [ ] CSRF (`check_origin`) is enabled in production.
 - [ ] Adding envelope `ext` keys still strips them for viewers.
+- [ ] A conversation row of `open_conversations_snapshot` still has exactly four
+  fields, and only visible participants for a viewer (tests).
 - [ ] Inter-agent body prompt-injection risk is documented in README / threat model.
 - [ ] Server / client have no path to override the wrapper `allowedTools` ceiling
   (tests).
