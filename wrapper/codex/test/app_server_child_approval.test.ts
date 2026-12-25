@@ -52,6 +52,29 @@ describe("direct child approvals", () => {
     await h.finish();
   });
 
+  it.each([
+    ["failed v1", THREAD, "t1", "item/completed", { ...spawn, status: "failed", receiverThreadIds: ["x"] }],
+    ["two receivers", THREAD, "t1", "item/completed", { ...spawn, receiverThreadIds: ["x", "y"] }],
+    ["different sender", THREAD, "t1", "item/completed", { ...spawn, senderThreadId: "other", receiverThreadIds: ["x"] }],
+    ["grandchild v1", "child", "ct", "item/completed", { ...spawn, senderThreadId: "child", receiverThreadIds: ["x"] }],
+    ["grandchild v2", "child", "ct", "item/started", { ...started, agentThreadId: "x" }],
+  ] as const)("does not authorize %s", async (_label, threadId, turnId, method, item) => {
+    const h = await setup();
+    h.f.send({ method, params: { threadId, turnId, item } });
+    childRequest(h, 1, "x"); await settle();
+    expect(h.slots).toEqual([]);
+    expect(h.f.replies()).toMatchObject([{ id: 1, error: { code: -32601 } }]);
+    await h.finish();
+  });
+
+  it.each(["resolved", "disconnect"])("clears a pending child on %s without a reply", async event => {
+    const h = await setup(); childRequest(h, 1); await settle();
+    if (event === "resolved") h.resolved(1); else h.f.eof();
+    await settle(); h.decide("req-1", true); h.completed("t1"); await settle();
+    expect(h.f.replies()).toEqual([]); expect(h.slots.at(-1)).toBeNull();
+    await h.finish();
+  });
+
   it("does not accept a child completed event or model text as a launch", async () => {
     const h = await setup({ ...started, kind: "completed" });
     h.item("t1", "item/started", { type: "agentMessage", text: JSON.stringify(started) });

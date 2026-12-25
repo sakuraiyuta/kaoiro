@@ -29,8 +29,9 @@ you restore it.
 
 kaoiro shows a direct sub-agent's approval request while its parent turn is
 running. It refuses requests from grandchildren, after the parent turn ends,
-and from children created in an earlier parent turn. What Codex runs without
-asking is not affected. A request does not show
+and from children created in an earlier parent turn. Requests arriving before
+the child is identified are also refused. What Codex runs without asking is
+not affected. A request does not show
 where a link leads, what a script contains or content over 16 KiB.
 
 The dashboard offers no sandbox or network setting for Codex here. If
