@@ -3719,7 +3719,12 @@
             {/if}
           </div>
           {#key display.shown}
-            <p class="state">{expression.label}</p>
+            <p class="state">{expression.label}
+              {#if envelope.ext?.compacting === true &&
+                envelope.state !== "disconnected"}
+                <span class="compacting">{msg().common.compacting}</span>
+              {/if}
+            </p>
           {/key}
           {#if disconnectText}<p class="disconnect-reason">{disconnectText}</p>{/if}
           <!-- name は h2 で既出なので、 id ペインは bare id のままにする

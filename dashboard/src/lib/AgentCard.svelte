@@ -602,7 +602,12 @@
   >
     <h2>{name}</h2>
     {#key display.shown}
-      <p class="state">{expression.label}</p>
+      <p class="state">{expression.label}
+        {#if envelope.ext?.compacting === true &&
+          envelope.state !== "disconnected" && !directoryOnly}
+          <span class="compacting">{msg().common.compacting}</span>
+        {/if}
+      </p>
     {/key}
     {#if disconnectText}<p class="disconnect-reason">{disconnectText}</p>{/if}
     <p class="id">{envelope.agent_id}</p>
