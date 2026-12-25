@@ -15,8 +15,9 @@ export HOME KAOIRO_RUNNER_DIR="$HOME"
 # Both deploy scripts must use the files checked by state.mjs.
 unset KAOIRO_RUNNER_ENV KAOIRO_RUNNER_CONFIG KAOIRO_NODE
 unset CLAUDE_CONFIG_DIR
-# Only a start whose setup record trusts this exact folder turns it on.
-unset KAOIRO_MUSE_TRUST_WORKSPACE
+# Only a start whose setup record trusts this exact folder turns it on. An
+# unset value would let the wrapper trust the folder by default.
+export KAOIRO_MUSE_TRUST_WORKSPACE=off
 # Only a checked start of a selected Muse whose user turned off its automatic
 # judge sets this. Otherwise it stays unset, which leaves Muse's own default.
 unset MUSE_DISABLE_APPROVAL_JUDGE

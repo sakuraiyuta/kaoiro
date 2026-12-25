@@ -756,9 +756,15 @@ export class MuseHost implements EngineAdapter {
       {
         kind: "system",
         text: "muse: the kaoiro tools are not connected to this session " +
-          "(no MCP tools/list arrived); the agent is running without them. " +
-          "For a trusted workspace, set KAOIRO_MUSE_TRUST_WORKSPACE=on and restart " +
-          "the runner and wrapper; other MCP failures can also cause this warning.",
+          "(no authenticated MCP tools/list request arrived); the agent is " +
+          "running without them. " + (this.#settings.trustWorkspace
+          ? "kaoiro passed folder trust to Muse; the tools are not connected " +
+            "for another reason."
+          : "kaoiro did not pass folder trust to Muse, because of " +
+            "KAOIRO_MUSE_TRUST_WORKSPACE on this host. Muse starts no MCP server " +
+            "in a folder it does not trust. To pass it, set that to on, then " +
+            "restart the runner and this agent. Trust also loads the folder's " +
+            "own rules, skills, hooks and MCP servers."),
       },
     ));
   }

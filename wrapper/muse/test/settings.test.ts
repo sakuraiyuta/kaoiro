@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
 import { MuseHost } from "../src/host.js";
+import { resolveMuseSettings } from "../src/settings.js";
 
 const executable = fileURLToPath(new URL("./fixtures/muse.mjs", import.meta.url));
 const config: WrapperConfig = { agent_id: "muse-test", display_name: "test",
@@ -52,6 +53,19 @@ async function rejected(env: NodeJS.ProcessEnv, launch: string, marker: string) 
   expect(() => readFileSync(launch)).toThrow();
   expect(JSON.stringify(envelopes)).not.toContain(marker);
 }
+
+it.each([
+  [undefined, true, 0], [" On ", true, 0], ["1", true, 0], ["true", true, 0],
+  ["yes", true, 0], ["OFF", false, 0], ["0", false, 0], ["false", false, 0],
+  ["no", false, 0], ["", false, 1], ["2", false, 1], ["of-MARKER", false, 1],
+])("reads the folder trust setting %j", (value, trusted, warnings) => {
+  const warn = vi.fn();
+  const { settings } = resolveMuseSettings({ KAOIRO_MUSE_TRUST_WORKSPACE: value }, warn);
+  expect(settings.trustWorkspace).toBe(trusted);
+  expect(warn).toHaveBeenCalledTimes(warnings);
+  if (warnings) expect(warn.mock.calls[0]![0]).toMatch(/KAOIRO_MUSE_TRUST_WORKSPACE.*off/);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain("MARKER");
+});
 
 it("isolates existing host tests from a simulated original HOME", async () => {
   const root = process.env.KAOIRO_MUSE_TEST_ROOT;

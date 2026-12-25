@@ -84,7 +84,8 @@ collect its output, but the caller still receives it.
   nothing starts. `run` then sets `KAOIRO_MUSE_TRUST_WORKSPACE=on`,
   `MUSE_CONTRIBUTOR_MODE` to `0` or `1`, and `MUSE_DISABLE_APPROVAL_JUDGE=1` only
   when the user turned the judge off ([engine selection](../../docs/reference/deployment/standalone-trial.md#engine-selection)).
-  Every command removes an inherited value of these variables first.
+  Every command first sets the first to `off` and removes an inherited value of
+  the others.
 
 [`engines.mjs`](engines.mjs) lists which engines this version offers. The
 wizard and the runtime filter both use it. Select at least one of them to run

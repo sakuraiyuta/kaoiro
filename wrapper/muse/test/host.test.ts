@@ -446,16 +446,18 @@ describe("muse host", () => {
     await expect(host.send("later")).rejects.toThrow();
   });
 
-  it.each([undefined, "fixture-session"])(
-    "preserves native environment on fresh and resumed launch: %s",
-    async (resumeSessionId) => {
+  it.each([[undefined, undefined], ["fixture-session", undefined],
+    [undefined, "off"], ["fixture-session", "off"]])(
+    "preserves native environment on fresh and resumed launch: %s, trust %s",
+    async (resumeSessionId, trust) => {
       const path = join(tmpdir(), `kaoiro-muse-launch-${process.pid}.json`);
       rmSync(path, { force: true });
       try {
         const env = { PATH: process.env.PATH!, HOME: process.env.HOME!,
           XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME!, KAOIRO_TEST_LAUNCH_FILE: path,
           KAOIRO_TEST_SENTINEL: "unchanged", MUSE_EXPERIMENTAL_ACP: "off",
-          MUSE_TEST_SANDBOX: "upstream", MUSE_TEST_NETWORK: "upstream" };
+          MUSE_TEST_SANDBOX: "upstream", MUSE_TEST_NETWORK: "upstream",
+          ...(trust ? { KAOIRO_MUSE_TRUST_WORKSPACE: trust } : {}) };
         await started({ ...(resumeSessionId ? { resumeSessionId } : {}), env });
         const launch = JSON.parse(readFileSync(path, "utf8"));
         const isolationKeys = new Set([
@@ -467,7 +469,7 @@ describe("muse host", () => {
         const relevant = Object.fromEntries(Object.entries(launch.env).filter(([key]) =>
           !isolationKeys.has(key)));
         expect(launch.args).toContain("acp");
-        expect(launch.args).not.toContain("--trust-workspace");
+        expect(launch.args.includes("--trust-workspace")).toBe(trust === undefined);
         expect(relevant).toEqual(env);
       } finally {
         rmSync(path, { force: true });
@@ -659,21 +661,17 @@ describe("muse host", () => {
     }, 8_000,
   );
 
-  it("reports a session whose kaoiro tools never connect", async () => {
-    process.env.KAOIRO_TEST_MUSE_NO_MCP = "1";
-    try {
-      const { host, envelopes } = await started();
+  it.each([[undefined, "kaoiro passed folder trust"],
+    ["off", "kaoiro did not pass folder trust"]])(
+    "reports kaoiro tools that never connect, trust %s", async (trust, said) => {
+      const { host, envelopes } = await started({ env: { ...process.env,
+        KAOIRO_TEST_MUSE_NO_MCP: "1", KAOIRO_MUSE_TRUST_WORKSPACE: trust } });
       await host.send("hello");
-      const notice = envelopes.find(
-        (e) => e.type === "log" && e.payload.kind === "system" &&
-          String(e.payload.text).includes("not connected"),
-      );
-      expect(notice).toBeDefined();
-      expect(String(notice?.payload.text)).toContain("KAOIRO_MUSE_TRUST_WORKSPACE=on");
-    } finally {
-      delete process.env.KAOIRO_TEST_MUSE_NO_MCP;
-    }
-  });
+      const notices = envelopes.filter((e) => e.type === "log" &&
+        e.payload.kind === "system" && String(e.payload.text).includes("not connected"));
+      expect(notices).toHaveLength(1);
+      expect(notices[0]!.payload.text).toContain(said);
+    });
 
   it("reports kaoiro tools as missing after rejected MCP authentication", async () => {
     const { host, envelopes } = await started({

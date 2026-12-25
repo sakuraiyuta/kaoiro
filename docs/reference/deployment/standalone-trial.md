@@ -2,7 +2,7 @@
 title: Standalone trial stack
 description: Provisioning, startup order and storage for the trial stack.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 related: [deployment]
 ---
 
@@ -610,9 +610,9 @@ With Muse Code the record also holds `muse-v2-trust=` and the exact host path th
 the user trusted. Startup compares it with `KAOIRO_TRIAL_HOST_FOLDER` as a
 string, without resolving either path. A missing, malformed, older or
 different entry exits with code 78, and setup asks again. Only then does
-`run` set `KAOIRO_MUSE_TRUST_WORKSPACE=on` for that start. It removes any
-inherited value and does not pass the host path on to the runner. Changes to
-the folder's contents at the same path are not detected.
+`run` set `KAOIRO_MUSE_TRUST_WORKSPACE=on` for that start. Otherwise it is
+`off`, whatever was inherited. It does not pass the host path on to the runner.
+Changes to the folder's contents at the same path are not detected.
 
 With Antigravity the record must also hold the exact line
 `antigravity-dn-consent-v2`. The wizard writes it, in the same replacement

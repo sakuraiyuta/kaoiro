@@ -20,24 +20,26 @@ beforeEach(() => {
   settingsRoot = mkdtempSync(join(tmpdir(), "muse-runner-settings-"));
   vi.stubEnv("HOME", settingsRoot);
   vi.stubEnv("XDG_CONFIG_HOME", join(settingsRoot, "config"));
+  vi.stubEnv("KAOIRO_MUSE_TRUST_WORKSPACE", undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
   rmSync(settingsRoot, { recursive: true, force: true });
 });
 
-function expectPersonaArgs(args: string[], persona: string) {
+function expectPersonaArgs(args: string[], persona: string, trusted = true) {
   const index = args.indexOf("-c");
   expect(index).toBeGreaterThanOrEqual(0);
   expect(args[index + 1]).toBe(`run.system_prompt_append=${JSON.stringify(persona)}`);
-  expect(args).not.toContain("--trust-workspace");
+  expect(args.includes("--trust-workspace")).toBe(trusted);
 }
 
-it.each([
+it.each<[string, string | undefined, number, string?]>([
   ["spawn", "low", 1], ["spawn", undefined, 0],
   ["resume", "low", 0], ["resume", undefined, 0],
-  ["fresh-restore", "low", 0],
-])("starts %s with effort %s and %i warning", async (operation, effort, warnings) => {
+  ["fresh-restore", "low", 0], ["spawn", undefined, 0, ""],
+])("starts %s with effort %s and %i warning, trust %j", async (operation, effort, warnings, trust) => {
+  vi.stubEnv("KAOIRO_MUSE_TRUST_WORKSPACE", trust);
   expect(process.env.HOME).toBe(settingsRoot);
   expect(process.env.XDG_CONFIG_HOME).toBe(join(settingsRoot, "config"));
   const root = mkdtempSync(join(tmpdir(), "muse-spawn-effort-"));
@@ -76,10 +78,10 @@ it.each([
     expect(await readCompleteJson(output)).toMatchObject({ warnings });
     expect(results).toContainEqual(expect.objectContaining({ ok: true }));
     const args = JSON.parse(readFileSync(launch, "utf8")).args as string[];
-    expectPersonaArgs(args, "persona");
+    expectPersonaArgs(args, "persona", trust === undefined);
     const explicitEffort = operation === "spawn" && effort;
     const expected = ["acp", "-c", 'run.system_prompt_append="persona"',
-      "--model", "muse-spark-1.2"];
+      ...(trust === undefined ? ["--trust-workspace"] : []), "--model", "muse-spark-1.2"];
     if (explicitEffort) {
       expected.push("-c", 'model_reasoning_efforts={"muse-spark-1.2":"low"}');
     }

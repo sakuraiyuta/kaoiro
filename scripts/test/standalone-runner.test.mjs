@@ -1084,7 +1084,7 @@ test("only a record for this exact folder turns on Muse's trust", linux,
       `claude-code-v2\nmuse-v2\nmuse-v2-trust=${folder}\n${plan}\n`);
     step("select", "claude-code");
     started({ KAOIRO_MUSE_TRUST_WORKSPACE: "on",
-      MUSE_DISABLE_APPROVAL_JUDGE: "1" }, "trust=unset judge=unset folder=unset\n");
+      MUSE_DISABLE_APPROVAL_JUDGE: "1" }, "trust=off judge=unset folder=unset\n");
     step("select", "claude-code", "muse");
     const { binary } = cache(fx.root, `muse-1-linux-${process.arch}`,
       ["payload", "bin", "muse"]);
@@ -1094,7 +1094,7 @@ echo "cli trust=\${KAOIRO_MUSE_TRUST_WORKSPACE-unset}" \\
 `);
     run(["cli", "muse", "usage"], 0,
       { KAOIRO_MUSE_TRUST_WORKSPACE: "on", MUSE_DISABLE_APPROVAL_JUDGE: "1" });
-    assert.match(calls(), /^cli trust=unset judge=unset$/m);
+    assert.match(calls(), /^cli trust=off judge=unset$/m);
   });
 
 test("Grok starts only with its answer in the record", linux, t => {
@@ -1144,7 +1144,7 @@ printf '{"schema_version":1,"projects":{"%s":{"decision":"trusted"}}}\\n' \\
   step("select", "claude-code");
   step("manual", plan);
   run(["run"], 0, mount);
-  assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
+  assert.equal(read(launch), "trust=off judge=unset folder=unset\n");
   assert.deepEqual(JSON.parse(read(join(fx.home, "runner.effective.json")))
     .capabilities, ["claude-code"]);
   // kaoiro neither reads nor changes it.
@@ -1219,7 +1219,7 @@ test("a checked start of Muse follows the recorded answer about its judge",
       writeFileSync(choice, trusted + line + "\n");
       assert.deepEqual(query(), [0, "unselected\n"]);
       run(["run"], 0, inherit);
-      assert.equal(read(launch), "trust=unset judge=unset folder=unset\n");
+      assert.equal(read(launch), "trust=off judge=unset folder=unset\n");
       unlinkSync(launch);
     }
     // Other commands never pass an inherited value on: the fake install

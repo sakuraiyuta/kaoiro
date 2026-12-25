@@ -76,10 +76,9 @@ export function isMuseEffort(value: unknown): value is string {
 }
 
 /** The argument vector for the resident ACP process. `--trust-workspace`
- *  loads the project's own skills and rules, so it is passed only when the
- *  operator opted in (`KAOIRO_MUSE_TRUST_WORKSPACE`); kaoiro's cwd
- *  allowlist authorizes where an agent may launch, it does not imply
- *  trusting the workspace contents. `--model` (when a launch pick names
+ *  lets Muse start MCP servers and loads the project's own rules, skills and
+ *  hooks; the host passes it unless `KAOIRO_MUSE_TRUST_WORKSPACE` says
+ *  otherwise. It saves no trust in Muse. `--model` (when a launch pick names
  *  one) sets the process start-up model. Approval flags are refused by
  *  `muse acp`, so none are ever passed; the approval mode is chosen
  *  through ACP instead. */

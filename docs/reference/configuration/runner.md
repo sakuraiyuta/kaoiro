@@ -1,7 +1,7 @@
 ---
 title: "Runner configuration"
 status: implemented
-last_updated: 2026-12-19
+last_updated: 2026-12-26
 ---
 
 # Runner configuration
@@ -181,12 +181,13 @@ bounded [launch metadata](../protocol/runner-control.md#launch-delivery-metadata
 
 ## Behaviour settings
 
-`KAOIRO_MUSE_TRUST_WORKSPACE` is an environment opt-in for Muse processes
-on the host; unset or unrecognized values mean false. When set in `runner.env`,
-changes require restarting the runner and restarting the affected wrappers.
-Muse does not start MCP servers in untrusted workspaces, so using kaoiro's
-tools requires this opt-in for a workspace the operator trusts. Enabling it
-also loads that workspace's skills and rules.
+`KAOIRO_MUSE_TRUST_WORKSPACE` decides for every Muse agent on the host whether
+kaoiro passes Muse [trust in its folder](../engines/muse-acp.md), which kaoiro's
+tools need. Unset, `1`, `true`, `yes` and `on` pass it. `0`, `false`, `no` and
+`off` do not. Any other value, even an empty one, does not either and logs a
+warning. Set it in the service's `runner.env`; after a change, restart the runner,
+then the Muse agents. For `scripts/dev.sh` and `scripts/dogfood.sh`, export it:
+their `runner/runner.env` holds only the token.
 The service launcher reads `runner.env` each time it starts the runner.
 The standalone trial sets it only for a start whose setup record trusts the
 exact shared folder ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
@@ -547,8 +548,8 @@ The wrapper passes the operator's environment through
 unchanged. Two environment variables are read by the Muse wrapper
 itself: `KAOIRO_MUSE_TURN_WATCHDOG_INACTIVITY_MS` and
 `KAOIRO_MUSE_TURN_WATCHDOG_ABORT_GRACE_MS` (same ranges and defaults as
-the Grok pair), and `KAOIRO_MUSE_TRUST_WORKSPACE` opts in to launching
-with `--trust-workspace` (off by default; see the
+the Grok pair), and `KAOIRO_MUSE_TRUST_WORKSPACE` can withhold
+`--trust-workspace` (passed by default; see the
 [Muse engine reference](../engines/muse-acp.md)). Session enumeration
 and the resume existence check run a short-lived `muse acp` over ACP
 `session/list`, sharing the Grok probe's tracking and teardown.

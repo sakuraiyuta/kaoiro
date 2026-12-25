@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Muse ACP engine
@@ -17,8 +17,8 @@ The `muse` engine requires Muse Code on `PATH`, logged in with
 `muse login`. The wrapper launches `muse acp` once (plus `--model <id>`
 when a launch pick names a model, `-c` for an explicit launch effort,
 `-c run.system_prompt_append=...`, and
-`--trust-workspace` only on the
-operator's explicit opt-in below), initializes one ACP session
+`--trust-workspace` unless the
+setting below withholds it), initializes one ACP session
 (`session/new`, or `session/resume` for a cold resume) and uses
 `session/prompt` for each queued turn. It does not launch `muse` per turn.
 
@@ -37,15 +37,22 @@ because that would re-open a gate the operator (or a remote configuration)
 deliberately closed. Approval flags are refused by `muse acp`, so none are
 passed; the approval mode is chosen through ACP (see below).
 
-`--trust-workspace` loads the workspace's own skills and rules. kaoiro's
-cwd allowlist authorizes where an agent may launch; it does not imply
-trusting the workspace contents, so the flag is **off by default** and is
-passed only when the operator sets `KAOIRO_MUSE_TRUST_WORKSPACE` to a
-truthy value (`1` / `true` / `yes` / `on`) in the wrapper's environment.
-Muse does not start MCP servers in untrusted workspaces. To use kaoiro's
-tools, opt in for a workspace you trust; this also loads its own skills and
-rules. If configured in `runner.env`, restart the runner and affected wrappers.
-The standalone trial sets it only for the exact folder that the user accepted
+The wrapper passes `--trust-workspace` **by default**, because Muse starts no
+MCP server, kaoiro's included, in a folder it does not trust. So a folder in
+the cwd allowlist is one whose contents you also trust with Muse. Muse loads
+its rules, skills, hooks and MCP servers, `AGENTS.md` from the folders above
+it, and the MCP servers in your own Muse settings. It also drops the extra
+approval it asks for before memory writes in an untrusted folder. A
+`.muse/hooks.json` or `.mcp.json` that an agent writes takes effect at the next
+start. A session first run without trust gets the MCP servers when it resumes,
+skills and hooks from its next turn, and `AGENTS.md` only in a new session.
+
+[`KAOIRO_MUSE_TRUST_WORKSPACE=off`](../configuration/runner.md#behaviour-settings)
+only withholds the flag, which saves no trust. A folder marked `trusted` in
+Muse's own `trust.json`, as its trust prompt does, loads all of this without
+the flag. To run a folder untrusted, also check that it has no such entry. The
+flag wins over an `untrusted` entry. kaoiro does not read or change that file.
+The standalone trial passes the flag only for the folder that the user accepted
 with Muse Code in setup
 ([standalone trial](../deployment/standalone-trial.md#engine-selection)).
 The trial also asks whether Meta may train on the content (Contributor mode) and

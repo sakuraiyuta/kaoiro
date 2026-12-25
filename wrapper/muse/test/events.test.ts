@@ -90,7 +90,7 @@ describe("process arguments and environment", () => {
     },
   );
 
-  it("adds --trust-workspace only on the operator's explicit opt-in", () => {
+  it("adds --trust-workspace only when the host asks for it", () => {
     expect(museAcpArgs({ trustWorkspace: true })).toContain("--trust-workspace");
     expect(museAcpArgs({ model: "muse-wonder", trustWorkspace: true }))
       .toContain("--trust-workspace");

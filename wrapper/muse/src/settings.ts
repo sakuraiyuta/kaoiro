@@ -7,14 +7,29 @@ export interface WatchdogSettings {
 
 export interface MuseSettings {
   watchdog: WatchdogSettings;
-  /** Whether the ACP child is launched with `--trust-workspace`, which
-   *  loads the workspace's own skills and rules. Off unless the operator
-   *  opts in: kaoiro's cwd allowlist authorizes where an agent may launch,
-   *  it does not imply trusting the workspace contents. */
+  /** Whether the ACP child is launched with `--trust-workspace`. Muse
+   *  starts no MCP server, kaoiro's included, in an untrusted folder. False
+   *  withholds only this flag: Muse's own saved trust still applies. */
   trustWorkspace: boolean;
 }
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
+const FALSY = new Set(["0", "false", "no", "off"]);
+
+/** Only an unset variable takes the default. An unknown value, the empty
+ *  string included, never trusts. */
+function resolveTrustWorkspace(
+  raw: string | undefined, warn: (message: string) => void,
+): boolean {
+  if (raw === undefined) return true;
+  const value = raw.trim().toLowerCase();
+  if (TRUTHY.has(value)) return true;
+  if (!FALSY.has(value)) {
+    warn("[kaoiro] KAOIRO_MUSE_TRUST_WORKSPACE has an unknown value and " +
+      "counts as off; use 1/true/yes/on or 0/false/no/off\n");
+  }
+  return false;
+}
 
 export function resolveTurnWatchdogSettings(
   env: Readonly<Record<string, string | undefined>>,
@@ -41,8 +56,7 @@ export function readTurnWatchdogSettings(
   return resolveTurnWatchdogSettings(env, warn, config).settings;
 }
 
-/** The operator's Muse settings from the environment. `--trust-workspace`
- *  is opt-in through `KAOIRO_MUSE_TRUST_WORKSPACE` (1/true/yes/on). */
+/** The operator's Muse settings from the environment. */
 export function resolveMuseSettings(
   env: Readonly<Record<string, string | undefined>>,
   warn: (message: string) => void,
@@ -52,12 +66,11 @@ export function resolveMuseSettings(
   },
 ): { settings: MuseSettings; watchdog: ReturnType<typeof resolveTurnWatchdogSettings> } {
   const watchdog = resolveTurnWatchdogSettings(env, warn, config);
-  const raw = env.KAOIRO_MUSE_TRUST_WORKSPACE;
   return {
     watchdog,
     settings: {
       watchdog: watchdog.settings,
-      trustWorkspace: raw !== undefined && TRUTHY.has(raw.trim().toLowerCase()),
+      trustWorkspace: resolveTrustWorkspace(env.KAOIRO_MUSE_TRUST_WORKSPACE, warn),
     },
   };
 }

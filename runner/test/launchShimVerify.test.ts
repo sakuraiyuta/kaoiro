@@ -108,6 +108,21 @@ describe("kaoiro-runner-launch.sh の verify-only 起動 (issue #219)", () => {
     expect(result.stdout).toContain("stub cli.js started");
   });
 
+  it.each([
+    ["", undefined, "unset"], ["KAOIRO_MUSE_TRUST_WORKSPACE=\n", undefined, '""'],
+    ["", "off", '"off"'],
+  ])("keeps an empty Muse trust setting apart from an unset one: %j, parent %s",
+    (line, parent, seen) => {
+      writeReleaseTree(join(dir, "trust"), REVISION, { extraFiles: { "dist/cli.js":
+        'console.log("trust=" + (JSON.stringify(process.env.KAOIRO_MUSE_TRUST_WORKSPACE) ?? "unset"));\n' } });
+      writeFileSync(join(confDir, "runner.env"), line);
+      const result = runScript(join(dir, "trust/deploy/kaoiro-runner-launch.sh"), [],
+        { KAOIRO_RUNNER_DIR: confDir, KAOIRO_RUNNER_ENV: join(confDir, "runner.env"),
+          KAOIRO_MUSE_TRUST_WORKSPACE: parent });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain(`trust=${seen}\n`);
+    });
+
   it("refuses to start a release that lost its entry together with the manifest line", () => {
     // The verifier reads such a tree as a release from before the entry and
     // accepts it, so the shim's own check is what turns this into 78.

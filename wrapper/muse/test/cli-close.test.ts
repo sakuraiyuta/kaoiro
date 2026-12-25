@@ -94,7 +94,8 @@ it.each(["low", undefined])("loads fresh effort %j", async (effort) => {
     },
     createHost: (options) => new MuseHost({ ...options,
       executable: fileURLToPath(new URL("./fixtures/muse.mjs", import.meta.url)),
-      env: { ...process.env, KAOIRO_TEST_LAUNCH_FILE: launch, KAOIRO_TEST_MUSE_EFFORT: "xhigh" } }),
+      env: { ...process.env, KAOIRO_MUSE_TRUST_WORKSPACE: undefined,
+        KAOIRO_TEST_LAUNCH_FILE: launch, KAOIRO_TEST_MUSE_EFFORT: "xhigh" } }),
     onMetadata: (event) => { if (event.direction === "out" && event.method) methods.push(event.method); },
     onHostCreated: (value) => { host = value; },
   });
@@ -115,7 +116,7 @@ it.each(["low", undefined])("loads fresh effort %j", async (effort) => {
     await host.send("hello");
     const args = JSON.parse(readFileSync(launch, "utf8")).args as string[];
     const expected = ["acp", "-c", 'run.system_prompt_append="persona"',
-      "--model", "muse-spark-1.2"];
+      "--trust-workspace", "--model", "muse-spark-1.2"];
     if (effort) expected.push("-c", 'model_reasoning_efforts={"muse-spark-1.2":"low"}');
     expect(args).toEqual(expected);
     expect(methods).not.toContain("session/set_config_option");
