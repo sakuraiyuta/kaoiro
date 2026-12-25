@@ -2,7 +2,7 @@
 title: Responsive reachability-path inventory
 description: Exhaustive display conditions, size-specific reachability paths, and scroll owners for each UI element.
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 related: [responsive-layout, design]
 ---
 
@@ -116,7 +116,8 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Status panel (left sidebar / sheet) | Always | Always (left sidebar) | handle → sheet | handle → sheet |
 | Pinned area: context / rate-limit meters and status line ([#1074](https://github.com/sakuraiyuta/kaoiro/issues/1074)) | Each item as before: meters while the status meta panel is open (ctx by capability), status line while one is set or cleared | Always (under the agent ID; above the log when 699px high or less) | Always (above the log) | Tap the name and face; opens above the log, collapsed by default |
 | Pinned status line expand / collapse | The drawn head overflows three lines, or is expanded | Within pinned area | Within pinned area | Within pinned area (after opening) |
-| Detail tabs: engine / kaoiro ([#1075](https://github.com/sakuraiyuta/kaoiro/issues/1075)) | Connected; the last opened tab is one global setting (engine by default). Without a connection there is no tab bar and both panels are shown | Top of the left sidebar below the pinned area | Top of the sheet | Top of the sheet |
+| Running work ([#805](https://github.com/sakuraiyuta/kaoiro/issues/805)) | Operator; the agent is not disconnected and has a row to show; foldable | Left sidebar, below the pinned area | Sheet, below the name | Same as tablet |
+| Detail tabs: engine / kaoiro ([#1075](https://github.com/sakuraiyuta/kaoiro/issues/1075)) | Connected; the last opened tab is one global setting (engine by default). Without a connection there is no tab bar and both panels are shown | Left sidebar, below the pinned area and the running work | Sheet, in the same order | Same as tablet |
 | Engine tab: status rows (model, effort, switch notice, execution cwd and restore cwd for operators and admins, engine, grok policy, resume drift, permission mode and explanation or write scope, permission switches and requests, fast) | Each row as before | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
 | Kaoiro tab: session history, delivery policy, wrapper build, inter-agent delivery | Each item as before | Kaoiro tab (left sidebar) | Kaoiro tab (sheet) | Kaoiro tab (sheet) |
 | Resume (session resume) | Connected | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |

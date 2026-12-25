@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -396,6 +396,21 @@ An operator and a viewer see the same ([issue #536](https://github.com/sakuraiyu
   missing it is shown and says so. Before the first frame nothing is shown.
 - An agent whose name is unknown is shown by its id, as in the operator's
   conversation list in the settings, which stays the place to close one.
+
+### Running work in the detail view
+
+Above the detail tabs, an operator sees what the agent is running now
+([issue #805](https://github.com/sakuraiyuta/kaoiro/issues/805); limits:
+[subagent visibility](../../architecture/subagent-visibility.md)).
+
+- A heading with the number of rows, open at first and foldable. Without rows,
+  or while the agent is disconnected, there is no heading either.
+- One row per task, oldest first: its kind in words (subagent, workflow,
+  command, other), the description as plain text, cut after two lines (all of it
+  in the tooltip), then the agent type or workflow name, the start and, for a
+  subagent, the last tool. A missing part is left out with its separator.
+- A command is listed once it has run for 10 seconds; the list reads the clock
+  every 5 seconds. A row keeps its place and its start while it is shown.
 
 ### Rooms in the grid
 

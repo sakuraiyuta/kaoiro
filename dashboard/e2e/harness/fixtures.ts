@@ -6,6 +6,8 @@ import type {
   Envelope,
   KaoiroConnection,
   PersonaManifest,
+  RunningTask,
+  TaskPayload,
   UserSummary,
 } from "../../src/lib/protocol";
 import type { StatusLineHistoryEntry, StatusLineView } from "../../src/lib/statusLine";
@@ -103,6 +105,8 @@ export interface DetailScenario {
   statusLine?: StatusLineView;
   /** issue 1075: a disconnected agent, which offers restore and delete. */
   disconnected?: boolean;
+  /** issue #805: how many tasks run; one of each kind, then long ones. */
+  runningTasks?: number;
 }
 
 /** Manifest with a resolved sprite for the "ao" persona, covering every
@@ -298,6 +302,25 @@ export function detailEnvelope(scenario: DetailScenario): Envelope {
   }
   if (scenario.disconnected) state = "disconnected";
   return agent("host.ao", "ao", "ao", state, claudeExt(extra));
+}
+
+export function detailRunningTasks({ runningTasks = 0 }: DetailScenario): RunningTask[] {
+  const kinds: [number, string, Partial<TaskPayload>][] = [
+    [720, "local_bash", { description: "CI の終わりを待つ" }],
+    [180, "local_agent", { description: "変更の review", subagent_type: "general-purpose", last_tool_name: "Bash" }],
+    [120, "monitor_ws", {}],
+    [60, "local_workflow", { description: "two agents", workflow_name: "demo-flow" }],
+    [30, "local_bash", {}],
+  ];
+  return Array.from({ length: runningTasks }, (_, i) => {
+    const [ago, task_type, rest] = kinds[i] ?? [20, "local_agent", {
+      description: `${i}: 長い説明 ${"path/without/a/space/".repeat(8)}`,
+      subagent_type: "a-plugin:with-a-long-agent-name", last_tool_name: "mcp__a_long_server_name__and_a_long_tool_name",
+    }];
+    const task: TaskPayload = { kind: "started", agent_id: "host.ao", task_id: `t${i}`, task_type, status: "running", ...rest };
+    const ts = new Date(Date.now() - ago * 1000).toISOString();
+    return { task, envelope: { ...agent("host.ao", "ao", "ao", "idle"), type: "task", ts } };
+  });
 }
 
 export function detailAgents(scenario: DetailScenario): Record<string, Envelope> {

@@ -5,7 +5,7 @@
 //   ?view=lobby&role=operator|viewer[&taskRing=N][&sprites=1][&demo=1]
 //     [&statusLine=hostile|unset|cleared|cutlink|omitted|heading]
 //   ?view=detail[&pending=permission|question][&attention=1]
-//     [&mountDelay=ms][&expandOrigin=1][&taskRing=N]
+//     [&mountDelay=ms][&expandOrigin=1][&taskRing=N][&runningTasks=N]
 //     [&statusLine=hostile|unset|cleared|cutlink|omitted|heading]
 //   ?view=overlay&overlay=dialog|drawer|persona|dialog-triggered|drawer-triggered
 //     |status-line-history
@@ -83,6 +83,7 @@ if (view === "app") {
   if (params.get("attention") === "1") scenario.attention = true;
   const taskRing = params.get("taskRing");
   if (taskRing !== null) scenario.taskRing = Number(taskRing);
+  scenario.runningTasks = Number(params.get("runningTasks") ?? 0);
   if (params.get("sprite") === "1") scenario.sprite = true;
   const scrollTarget = params.get("scrollTarget");
   if (scrollTarget !== null) scenario.scrollTargetIndex = Number(scrollTarget);

@@ -138,16 +138,19 @@ in the peer directory under [ADR-0084](../../adr/0084-directory-child-presence.m
 
 - Concurrency = `task_started` (+1) / `task_notification` (-1): a flat count of
   top-level tasks only (no nesting is followed).
-- The dashboard ring counts every running task except `local_bash`,
-  `monitor_ws`, `monitor_mcp`, `mcp_task` and `dream`; an unknown value is
-  counted (names from the CLI bundled with SDK 0.3.354, not all observed on
-  the stream). `has_running_subagents` counts only `local_agent` and
-  `local_workflow` ([ADR-0084](../../adr/0084-directory-child-presence.md)).
+- The dashboard shows a running task on the ring and in the
+  [list of the detail view](../ui/design.md#running-work-in-the-detail-view),
+  but on neither when `skip_transcript` is set. The ring alone also leaves out
+  `local_bash`, `monitor_ws`, `monitor_mcp`, `mcp_task` and `dream`; an unknown
+  value is counted (names from the CLI bundled with SDK 0.3.354, not all
+  observed on the stream). `has_running_subagents` counts only `local_agent`
+  and `local_workflow`, housekeeping included
+  ([ADR-0084](../../adr/0084-directory-child-presence.md)).
 - The notified states are the **coarse lifecycle** running / completed / failed /
   stopped plus progress metadata (ADR-0019 F3). Fine-grained subagent states
   (eight states) are out of scope.
-- `skip_transcript` (ambient/housekeeping) is notified, but distinguishable by
-  its flag.
+- `skip_transcript` (ambient/housekeeping) is notified with its flag; what a
+  receiver does with it is its own choice.
 
 ## Constraints
 

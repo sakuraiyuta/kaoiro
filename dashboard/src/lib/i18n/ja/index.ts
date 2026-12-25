@@ -14,6 +14,7 @@ import { personaDetailDialog } from "./personaDetailDialog";
 import { protocol } from "./protocol";
 import { responseTimeline } from "./responseTimeline";
 import { rooms } from "./rooms";
+import { runningTasks } from "./runningTasks";
 import { sessionLifecycleDialog } from "./sessionLifecycleDialog";
 import { settingsDrawer } from "./settingsDrawer";
 import { statusLine } from "./statusLine";
@@ -40,6 +41,7 @@ export const ja = {
   protocol,
   responseTimeline,
   rooms,
+  runningTasks,
   sessionLifecycleDialog,
   settingsDrawer,
   statusLine,
