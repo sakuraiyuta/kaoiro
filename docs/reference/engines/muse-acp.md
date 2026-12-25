@@ -7,10 +7,11 @@ last_updated: 2026-12-25
 
 # Muse ACP engine
 
-The kaoiro Muse engine is experimental.
-With workspace trust enabled, real-provider `tools/call`, approval enforcement
-during tool execution, and MCP after cold resume are unmeasured. Recovery from
-a runner-detected failure to the same session ID is also unmeasured.
+The kaoiro Muse engine is experimental. With a real provider, a tool call, the
+refusal of one and MCP after a cold resume have been observed, partly outside
+kaoiro's wrapper;
+[Real-provider measurements](#real-provider-measurements) gives the versions,
+the paths and what is still unmeasured.
 
 The `muse` engine requires Muse Code on `PATH`, logged in with
 `muse login`. The wrapper launches `muse acp` once (plus `--model <id>`
@@ -378,3 +379,31 @@ a launcher update. A normal command exit accepts its output immediately.
 On orderly wrapper shutdown, session reset or probe timeout, the adapter
 terminates the owned POSIX process group. On Windows it signals the direct
 child only. An abrupt wrapper kill can leave a usage child temporarily alive.
+
+## Real-provider measurements
+
+"Direct" means that a probe drove `muse acp` with its own MCP server, without
+kaoiro's wrapper.
+
+| Date, Muse Code | Path | Observed |
+| --- | --- | --- |
+| 2026-11-28, 1.4.25 | Direct, trusted workspace | A turn used an MCP tool of the probe ([issue #1304][m-fresh]). In another run, a turn did so after the process was ended and the session resumed ([issue #1305][m-resume]) |
+| 2026-11-28, 1.4.25 | Direct, `MUSE_DISABLE_APPROVAL_JUDGE=1` | `promptUnmatched` sent `session/request_permission`, and `reject_once` stopped the call ([issue #1279][m-modes]) |
+| 2026-11-28, 1.4.25 | Direct | Muse's automatic judge approved under `promptUnmatched` and `onRequest` ([issue #1279][m-modes]) |
+| 2026-12-22, 1.5.0-R11039.1 (the trial's download) | [Standalone trial](../../operations/trial-engines/muse.md#limits), Linux x64, judge off | Refusing and allowing kaoiro's `set_status_line` worked, and one agent asked another |
+
+Still unmeasured with a real provider:
+
+- tool calls and approval through the wrapper in the regular edition with
+  workspace trust enabled. The production run of 2026-11-27 had trust off and
+  only completed turns ([issue #1278][m-prod]);
+- approval of Muse's own shell, file and web operations. The records above name
+  only MCP tool calls;
+- kaoiro's own tools after a cold resume through the wrapper;
+- recovery from a runner-detected failure to the same session ID. No run is
+  recorded.
+
+[m-fresh]: https://github.com/sakuraiyuta/kaoiro/issues/1304#issuecomment-7242149066
+[m-resume]: https://github.com/sakuraiyuta/kaoiro/issues/1305#issuecomment-7242087910
+[m-modes]: https://github.com/sakuraiyuta/kaoiro/issues/1279#issuecomment-7237170228
+[m-prod]: https://github.com/sakuraiyuta/kaoiro/issues/1278#issuecomment-7207487646
