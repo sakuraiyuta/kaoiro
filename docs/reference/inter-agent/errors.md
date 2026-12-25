@@ -115,6 +115,9 @@ covered by at most one notice. Holding a notice does not delay the peer's next
 turn. A held notice is dropped, with a logged reason, when the conversation has
 closed or is no longer tracked by then.
 
+A notice can also be lost while the wrapper is disconnected
+([limits](reply-basis.md#negotiation-and-comparison)).
+
 After an unknown outcome the reply may not have arrived. A synchronous wait
 then ends at its own timeout with `reply_pending=true`; an asynchronous sender
 must check the state itself. A `disconnected` notice is possible but not
