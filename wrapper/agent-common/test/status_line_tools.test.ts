@@ -309,12 +309,13 @@ describe("conversation tool contract", () => {
   });
 
   it("validates before approval, asks every time, and sends only the approved CID", async () => {
-    const { approve, requestConversationClose, close } = compose();
+    const { approve, requestConversations, requestConversationClose, close } = compose();
     const signal = new AbortController().signal;
     for (const reason of ["é".repeat(129), "unsafe\u0001", "unsafe\u202E"]) {
       expect((await close.handler({ conversation_id: "cid", reason }, { signal })).isError).toBe(true);
     }
     expect(approve).not.toHaveBeenCalled();
+    expect(requestConversations).not.toHaveBeenCalled();
     expect(requestConversationClose).not.toHaveBeenCalled();
     for (const reason of ["done", "finished"]) {
       const input = { conversation_id: "cid", reason };
@@ -338,5 +339,69 @@ describe("conversation tool contract", () => {
     expect((await close.handler({ conversation_id: "cid" }, { signal })).isError).toBe(true);
     expect(approve).toHaveBeenCalledTimes(2);
     expect(requestConversationClose).not.toHaveBeenCalled();
+  });
+
+  it("refuses a definitely active conversation before shared approval", async () => {
+    const { approve, requestConversations, requestConversationClose, close } = compose();
+    requestConversations.mockResolvedValueOnce({ conversations: [{
+      conversation_id: "cid", participants: ["a", "b"], turns: 1,
+      started_at: "2026-01-01T00:00:00Z", status: "open",
+      last_turn_from: "b", close_basis: null,
+    }] } as never);
+    const result = await close.handler({ conversation_id: "cid" }, {
+      signal: new AbortController().signal,
+    });
+    expect(JSON.parse(text(result)).error).toBe("conversation_active");
+    expect(approve).not.toHaveBeenCalled();
+    expect(requestConversationClose).not.toHaveBeenCalled();
+  });
+
+  it("asks the shared broker when the list cannot establish eligibility", async () => {
+    const row = {
+      conversation_id: "cid", participants: ["a", "b"], turns: 1,
+      started_at: "2026-01-01T00:00:00Z", status: "open",
+      last_turn_from: "b", close_basis: null,
+    };
+    for (const reply of [
+      { conversations: [] },
+      { conversations: [row], conversations_incomplete: true },
+      { conversations: [row, {}] },
+      { conversations: [row, row] },
+      { conversations: [{ ...row, close_basis: undefined }] },
+      { error: "conversation_list_unavailable" },
+    ]) {
+      const { approve, requestConversations, close } = compose();
+      requestConversations.mockResolvedValueOnce(reply as never);
+      await close.handler({ conversation_id: "cid" }, {
+        signal: new AbortController().signal,
+      });
+      expect(approve).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("does not ask or close when a call is cancelled during the lookup", async () => {
+    const { approve, requestConversations, requestConversationClose, close } = compose();
+    const controller = new AbortController();
+    requestConversations.mockImplementationOnce(async () => {
+      controller.abort();
+      return { conversations: [{
+        conversation_id: "cid", participants: ["a", "b"], turns: 1,
+        started_at: "2026-01-01T00:00:00Z", status: "open",
+        last_turn_from: "b", close_basis: null,
+      }] } as never;
+    });
+    const result = await close.handler({ conversation_id: "cid" }, { signal: controller.signal });
+    expect(text(result)).toContain("was cancelled");
+    expect(approve).not.toHaveBeenCalled();
+    expect(requestConversationClose).not.toHaveBeenCalled();
+  });
+
+  it("asks the shared broker when the lookup throws", async () => {
+    const { approve, requestConversations, close } = compose();
+    requestConversations.mockRejectedValueOnce(new Error("unavailable"));
+    await close.handler({ conversation_id: "cid" }, {
+      signal: new AbortController().signal,
+    });
+    expect(approve).toHaveBeenCalledTimes(1);
   });
 });

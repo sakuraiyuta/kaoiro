@@ -312,7 +312,9 @@ whether the task is still running before starting another patrol.
 - `conversation_closed` identifies a caller's retained tombstone. A repeat
   produces no additional notice.
 - `conversation_active` means peer-done eligibility is absent. Use the
-  normal done exchange or existing expiry.
+  normal done exchange or existing expiry. The shared close tool can return
+  it from a complete list before shared approval; the server checks again
+  after approval when the list is inconclusive or indicates peer done.
 - `conversation_delivery_unconfirmed` means the evidence check could not
   establish handoff of every admitted ordinary input. For a supported
   recipient with pending input, wait for the handoff and check its outcome.

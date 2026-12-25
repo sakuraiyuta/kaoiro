@@ -1128,8 +1128,10 @@ An empty list also replaces the defaults. Server access checks still apply.
 ### 4.8 Agent conversation tools
 
 Add `mcp__kaoiro__list_conversations` to an explicit Claude `allowed_tools`
-list to keep the normal auto-allow behavior. `close_conversation` requires
-operator approval on every call across the five bundled engines.
+list to keep the normal auto-allow behavior. `close_conversation` checks the
+open list before shared approval; a definitely active conversation is refused
+without that approval. Some engines can ask earlier. See
+[conversation tools](../reference/inter-agent/conversations.md#agent-conversation-tools-issue-382).
 
 When a rollback removes `conversation_tools: "v1"` from the wrapper-channel
 join reply, both tools return `conversation_tools_unsupported` on rejoin.

@@ -608,8 +608,10 @@ the option of kind `allow_once`, when all of these hold
 
 Any other request in the operator's turn goes to the operator, and
 [one outside it](#turns-grok-starts-on-its-own) is still refused.
-`request_session_reset` and `close_conversation` show their own dialog after
-this answer. A message to another agent is therefore sent without a
+`request_session_reset` shows its own dialog after this answer.
+`close_conversation` first checks whether the conversation is known to be
+active; otherwise it asks through the shared broker. A message to another
+agent is therefore sent without a
 confirmation, and the dashboard shows it afterwards. kaoiro keeps no record of
 these answers.
 
