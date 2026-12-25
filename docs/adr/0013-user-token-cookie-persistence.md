@@ -133,3 +133,23 @@ Persist the user token in an **httpOnly + encrypted session cookie**.
 | Store only the role in the session (do not retain the token) | Revocation does not take effect until the cookie expires; immediate revocation through token revalidation is prioritized |
 | Store the token with signing only (without encryption) | Plaintext tokens can be read from the cookie jar; encryption keeps the operator's token confidential |
 | Expiry with an absolute upper limit | Conflicts with the operational requirement of "no expiry while open"; only sliding expiry is adopted |
+
+## Addendum (issue #941, 2026-12-25): thirty days from the login
+
+The operator replaced "There is no absolute upper limit" of decision 3, and with
+it the last row above
+([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)): a login ends
+thirty days after it was made, as a device access token does
+([ADR-0070](0070-device-authorization-grant.md)). The three-day sliding window
+stays. `max_age` is an instruction to the browser and the server never checked
+the age of a cookie, so a copied one had no end at all.
+
+- The session holds the time of the login, not a deadline, and a refresh does not
+  change it. A deadline would keep an old limit in cookies already issued.
+- A session from before this change has no time in it. It is not extended: each
+  browser logs in once more after the update.
+- An older server ignores the time and keeps it in the session, so a rollback
+  signs nobody out, and it removes the limit until the next update.
+
+The current rules are in
+[Cookie / ticket sessions](../reference/security/authentication-authorization.md#cookie--ticket-sessions-adr-0013).
