@@ -86,6 +86,14 @@ offline grids may have four or more even at desktop widths because they use
 `auto-fill`. The exact count at a particular width depends on inline safe-area
 insets (for example, three columns at 844px and one at 390px with inset 0).
 
+### App header below 1100 px
+
+Below 1100 px the app header uses `flex-wrap`, so its items move to more rows
+instead of overflowing the viewport. Every header control stays inside the
+viewport at 320 px and wider, for both roles, in both locales, in the lobby and
+in the agent detail (issue 1908). The rule is scoped to `max-width: 1099px`;
+the header layout at 1100 px and wider does not change.
+
 ### `short` override
 
 `short` is orthogonal to width tokens and overrides at every width tier as

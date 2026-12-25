@@ -3008,7 +3008,8 @@
   /* Smartphone header (docs/reference/ui/responsive-reachability.md app chrome): the title
      drops its "— 顔色" suffix, the connection badge shrinks to its dot,
      logout moves into SettingsDrawer, and the agent strip scrolls
-     horizontally instead of wrapping the header taller.
+     horizontally on a row of its own (below 1100 px the header wraps
+     its items; see the issue 1908 block below).
      Positioned AFTER the base `header`/`h1::after`/`.agent-strip` rules
      (pre-#230 bug, found while implementing #230, not caused by it): this
      block used to sit BEFORE those base rules, so the properties they both
@@ -3390,6 +3391,32 @@
     display: flex;
     align-items: center;
     gap: 0.8rem;
+  }
+
+  /* issue 1908: below 1100 px the header wraps its items onto more rows
+     instead of running past the viewport. The brand's flex basis is zero
+     (its minimum width still counts), so it shares a row with the session
+     from about 375 px, and the session's gaps tighten there. 1100 px and
+     wider keep the desktop layout. Keep this after the base rules above. */
+  @media (max-width: 1099px) {
+    header {
+      flex-wrap: wrap;
+      row-gap: 0.6rem;
+    }
+
+    .brand {
+      flex: 1 1 0;
+    }
+
+    /* The strip is wide, so it goes last: brand and session then share the
+       first row and the strip gets a row of its own. */
+    .agent-strip {
+      order: 1;
+    }
+
+    .session {
+      gap: 0.4rem;
+    }
   }
 
   .marker-toggle { flex: none; }
