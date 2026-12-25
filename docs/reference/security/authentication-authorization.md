@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Authentication and authorization
@@ -77,13 +77,19 @@ The runner keeps its token out of the processes it starts; see
 
 ## Role-based output gate ([ADR-0021](../../adr/0021-role-information-disclosure-policy.md))
 
-`AgentsChannel.handle_out` uses an **allow-list**. Viewers receive:
+`AgentsChannel.handle_out` uses an **allow-list**. An envelope that reaches a
+viewer carries only the outer keys `version`, `agent_id`, `persona`,
+`display_name`, `ts`, `seq`, `type`, `state` and `payload`
+(`ViewerAgentProjection`), plus an `ext` that holds the reduced
+`delivery_policy` described below or nothing. `session_id` and any key not listed
+stay operator-only, in the join snapshot as well as live.
+Viewers receive:
 
 - `state_change` (remove `ext`, hiding cwd / model / context / rate_limits / pending_permission; the one thing kept is `ext.delivery_policy` reduced to `policy`, `revision`, `applied_revision`, `confirmed`, `pending`, `wrapper_support` and the three mechanism enums, `ViewerAgentProjection`'s `policy_only/1`; see [delivery controls](../ui/delivery-controls.md))
 - `agent_deleted`
 - `permission_request` (rewrite as synthetic `state_change(waiting_permission)`, removing tool_name / input / request_id)
 - `question_request` (rewrite as synthetic `state_change(waiting_question)`, removing the questions)
-- `session_boundary` (payload trimmed to `{mode}`)
+- `session_boundary` (payload trimmed to `{mode}`, no `ext`)
 - `delivery_policy_changed` (only for an agent in the viewer's own role-filtered snapshot)
 - `rooms_snapshot` (projected per role: every room's name, memberships only for the agents in the viewer's own snapshot)
 - `open_conversations_snapshot` (participants, turns, tokens and start time of the open conversations whose participants are all agents this viewer may see, the set `rooms_snapshot` is built from before its size limit; see [enforcement boundaries](enforcement-boundaries.md#constraints))

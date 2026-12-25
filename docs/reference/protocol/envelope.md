@@ -1,7 +1,7 @@
 ---
 title: Envelope contract
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 description: The common envelope's outer frame keys, wire shape, and the ext.engine identifier.
 ---
 
@@ -63,7 +63,7 @@ flowchart LR
 |---|---|---|
 | `version` | envelope version | String, used for backward-compatibility decisions |
 | `agent_id` | **stable agent identifier** | Fixed by configuration and stable across restarts; charset `[A-Za-z0-9._-]` (no `/` for topic/URL safety) |
-| `session_id` | running SDK session ID (optional) | Claude Agent SDK conversation unit; wrapper reports the real ID from init/first result. Separate from agent_id (one agent_id may have N session IDs); resume target ([ADR-0014](../../adr/0014-session-resume-and-restore.md)). Omit when not yet known (new key, same version). |
+| `session_id` | running SDK session ID (optional) | Claude Agent SDK conversation unit; wrapper reports the real ID from init/first result. Separate from agent_id (one agent_id may have N session IDs); resume target ([ADR-0014](../../adr/0014-session-resume-and-restore.md)). Omit when not yet known (new key, same version). **Operator-only**: viewers receive neither this key nor any outer key outside the [viewer list](../security/authentication-authorization.md#role-based-output-gate-adr-0021). |
 | `persona` | assigned persona | ID, display name, and sprite set configured by the wrapper. |
 | `display_name` | mutable display name | Independent of `persona.name` (canonical, session-stable); a rename changes only this field. Required on every envelope, including server-synthesized ones ([ADR-0050](../../adr/0050-principal-model-and-graded-access-control.md) D1, issue #219 D19). |
 | `ts` | event timestamp | ISO8601 (UTC); account for cross-host clock skew. |
