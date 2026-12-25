@@ -9,6 +9,7 @@ import { deliveryBadge } from "./deliveryBadge";
 import { deviceApproval } from "./deviceApproval";
 import { language } from "./language";
 import { launchDialog } from "./launchDialog";
+import { openConversations } from "./openConversations";
 import { personaDetailDialog } from "./personaDetailDialog";
 import { protocol } from "./protocol";
 import { responseTimeline } from "./responseTimeline";
@@ -35,6 +36,7 @@ const table = {
   deviceApproval,
   language,
   launchDialog,
+  openConversations,
   personaDetailDialog,
   protocol,
   responseTimeline,

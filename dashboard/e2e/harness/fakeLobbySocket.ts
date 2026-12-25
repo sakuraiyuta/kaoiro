@@ -87,8 +87,12 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
 
     private roomUpdate = (event: Event) => { this.push("rooms_snapshot", (event as CustomEvent).detail); };
 
+    /** `detail: [event, payload]`: a spec sends any frame of its own. */
+    private anyFrame = (event: Event) => { this.push(...((event as CustomEvent).detail as [string, unknown])); };
+
     constructor(readonly url: string) {
       window.addEventListener("e2e:room-snapshot", this.roomUpdate);
+      window.addEventListener("e2e:push", this.anyFrame);
       setTimeout(() => {
         this.readyState = FakeLobbySocket.OPEN;
         this.onopen?.({});
@@ -133,6 +137,7 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
 
     close(): void {
       window.removeEventListener("e2e:room-snapshot", this.roomUpdate);
+      window.removeEventListener("e2e:push", this.anyFrame);
       this.readyState = FakeLobbySocket.CLOSED;
       this.onclose?.({ code: 1000 });
     }

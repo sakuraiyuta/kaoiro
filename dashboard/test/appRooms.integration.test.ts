@@ -10,6 +10,7 @@ import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../src/lib/i18n/index.svelte";
 import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
+import type { OpenConversation } from "../src/lib/openConversations";
 import { ROOM_FOLD_STORAGE_KEY } from "../src/lib/roomFold";
 import { ROOM_ORDER_STORAGE_KEY } from "../src/lib/roomOrder";
 import { parseRoomsSnapshot } from "../src/lib/rooms";
@@ -576,6 +577,123 @@ describe("offline tiles", () => {
     const headers = [...document.querySelectorAll(".offline .room-header")];
     expect(headers.map((x) => x.querySelector("h3")?.textContent)).toEqual(["Docs"]);
     expect(document.querySelector(".offline button[aria-label$='を改名']")).toBeNull();
+  });
+});
+
+describe("open conversations (issue #536)", () => {
+  const talk = (...participants: string[]): OpenConversation =>
+    ({ participants, turns: 4, tokens: 900, startedAt: "2026-12-25T05:00:00Z" });
+  const squash = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+  const row = () => document.querySelector(".open-conversations");
+  const mark = (name: string) => squash([...document.querySelectorAll("article")]
+    .find((card) => card.querySelector("h2")?.textContent === name)?.querySelector(".partners"));
+  async function send(h: KaoiroHandlers, rows: OpenConversation[], incomplete = false): Promise<void> {
+    h.onOpenConversations!({ rows, incomplete });
+    await tick();
+  }
+
+  it.each(["operator", "viewer"] as const)("shows %s who talks with whom, and follows each frame", async (role) => {
+    const h = await mountApp(role);
+    // Nothing is said before a frame: an older server sends none.
+    expect([row(), mark("Alpha"), mark("Bravo")]).toEqual([null, null, null]);
+
+    await send(h, [talk("h.a", "h.b")]);
+    expect([mark("Alpha"), mark("Bravo")]).toEqual(["⇔ Bravo", "⇔ Alpha"]);
+    expect(squash(row()!.querySelector("summary"))).toBe("開いている会話 (1件)");
+    expect(squash(row()!.querySelector("ul li"))).toMatch(
+      /^Alpha ⇔ Bravo 4 turn・約 900 token・12\/25 \d\d:\d\d から$/,
+    );
+    expect(row()!.textContent).not.toContain("一部の会話を表示できません");
+
+    row()!.querySelector("details")!.open = true;
+    // jsdom sends no `toggle`; the browser spec opens it with a click.
+    row()!.querySelector("details")!.dispatchEvent(new Event("toggle"));
+    await send(h, []);
+    expect([row(), mark("Alpha")]).toEqual([null, null]);
+
+    await send(h, [], true);
+    expect(squash(row())).toBe("開いている会話 (0件) 一部の会話を表示できません");
+    expect(mark("Alpha")).toBeNull();
+    expect(row()!.querySelector("details")!.open).toBe(true);
+  });
+
+  it("names two partners and counts the rest, a partner of two conversations once", async () => {
+    const h = await mountApp("viewer");
+
+    await send(h, [talk("h.a", "h.b"), talk("h.a", "h.c"), talk("h.a", "h.b")]);
+    // `h.c` is no agent this client holds: it is named by its id.
+    expect(mark("Alpha")).toBe("⇔ Bravo、h.c");
+
+    await send(h, ["h.b", "h.c", "h.d", "h.e", "h.f", "h.g", "h.h"].map((id) => talk("h.a", id)));
+    expect(mark("Alpha")).toBe("⇔ Bravo、h.c ほか 5");
+    expect(document.querySelector(".partners")!.getAttribute("title")).toBe("Bravo、h.c、h.d、h.e、h.f、h.g、h.h");
+
+    setLocale("en");
+    await tick();
+    expect(mark("Alpha")).toBe("⇔ Bravo, h.c +5");
+    expect(squash(row()!.querySelector("summary"))).toBe("Open conversations (7)");
+    expect(squash(row()!.querySelector("ul li"))).toMatch(
+      /^Alpha ⇔ Bravo 4 turns · about 900 tokens · since 12\/25, \d\d:\d\d$/,
+    );
+    setLocale("ja");
+  });
+
+  it("lists the rows by room, in the grid's order", async () => {
+    localStorage.setItem(ROOM_ORDER_STORAGE_KEY, JSON.stringify(["r2", "r1"]));
+    const h = await mountApp("operator", {
+      ...RAW, memberships: { "h.a": "lobby", "h.c": "lobby", "h.b": "r1", "h.d": "r1", "h.e": "r2", "h.f": "r2" },
+    });
+
+    await send(h, [talk("h.b", "h.d"), talk("h.a", "h.c"), talk("h.e", "h.f")]);
+
+    const list = [...row()!.querySelectorAll("h3, ul li")].map((el) => squash(el)!.split(" 4 turn")[0]);
+    const rooms = [...document.querySelectorAll(".live-dashboard .room-header h3")].map((el) => el.textContent);
+    expect(list.filter((line) => rooms.includes(line!))).toEqual(rooms);
+    expect(list).toEqual(["Docs", "h.e ⇔ h.f", "Review", "Bravo ⇔ h.d", "ロビー", "Alpha ⇔ h.c"]);
+  });
+
+  it("leaves an offline card without a mark", async () => {
+    const h = await mountApp("operator");
+    h.onSnapshot({
+      "h.a": envelope("h.a", "Alpha"),
+      "h.b": { ...envelope("h.b", "Bravo"), state: "disconnected" } as Envelope,
+    });
+
+    await send(h, [talk("h.a", "h.b")]);
+
+    expect([mark("Alpha"), mark("Bravo")]).toEqual(["⇔ Bravo", null]);
+  });
+
+  it("forgets the list on a rejoin and on a logout", async () => {
+    const h = await mountApp("operator");
+    await send(h, [talk("h.a", "h.b")]);
+    h.onJoined?.();
+    h.onSnapshot({ "h.a": envelope("h.a", "Alpha") });
+    await tick();
+    expect([row(), mark("Alpha")]).toEqual([null, null]);
+
+    await send(h, [talk("h.a", "h.b")]);
+    vi.stubGlobal("confirm", () => true);
+    captured.handlers = null;
+    document.querySelector<HTMLButtonElement>("header button.logout")!.click();
+    const input = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('input[type="password"]');
+      if (found === null) throw new Error("no login form yet");
+      return found;
+    });
+    input.value = "token";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const again = await vi.waitFor(() => {
+      if (captured.handlers === null) throw new Error("not connected yet");
+      return captured.handlers as KaoiroHandlers;
+    });
+    again.onStatus("connected");
+    again.onSnapshot({ "h.a": envelope("h.a", "Alpha") });
+    await tick();
+    expect(document.querySelector("article")).not.toBeNull();
+    expect([row(), mark("Alpha")]).toEqual([null, null]);
   });
 });
 
