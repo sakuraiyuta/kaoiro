@@ -61,7 +61,7 @@ passing them to the existing synchronous `HistoryReplayer`.
 App-server hydration occupies one replaceable Host job, after current
 turn settlement and image cleanup but before the next queued turn. Resume can
 read before its first turn; a fresh Host with no session id replays an empty
-window without opening a thread. History does not require turn permission.
+transcript without opening a thread. History does not require turn permission.
 
 `full` and `tail` both publish the existing reset/log/IA/complete cycle. Complete
 means restoration of the retained display window, not retrieval of the entire
@@ -77,8 +77,7 @@ obsolete results never enter Phoenix's disconnected push buffer. User logs
 received during the read-to-publication window are retained separately, capped
 by `MAX_HISTORY`, then sent after completion (or after incomplete diagnosis
 without a reset). Console output and Host instruction admission continue. A
-superseded read passes these rows to the replacement job. Instructions that have
-not started are not in the transcript. Each reset adds their rows, once, between
-the restored rows and completion, also before the first session exists. An added
-row gets a time just after the last restored row. When the 200-row window is
-full, the oldest restored rows drop out first.
+superseded read passes these rows to the replacement job. Each reset also adds,
+once and before completion, the rows of instructions that have not started, with
+times just after the last restored row. When the 200-row window is full, the
+oldest restored rows drop out first.

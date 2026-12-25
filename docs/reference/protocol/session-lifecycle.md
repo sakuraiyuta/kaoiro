@@ -113,7 +113,7 @@ The direct read is required because the SDK does not re-yield prior history into
 - **Completion and retry**: `history_replay_complete` performs the CAS transition (see the
   event table). If the channel disconnects while `in_flight`, return to `unhydrated` and ask
   again on the next join. A fresh session (no session ID or transcript) uses an empty replay
-  (`history_reset` followed immediately by complete).
+  (`history_reset`, the rows of waiting Codex instructions if any, then complete).
 - **Invalidating hydrated state**: The server discards hydration only for operator-initiated
   transitions carrying `resume_session_id` (`restore` resume branch or `resume_session`) and
   sets the next verdict to `replay_required: true`. `/new`, `/clear`, fresh restore, and a
