@@ -688,9 +688,10 @@ them is the operator's decision.
 
 ## Stale operation locks
 
-Operations acquire `.lock.update` (update), `.lock.install` (install, which
-update and bootstrap also run) or `.lock.bootstrap` (bootstrap), then
-`.lock.links` for link changes.
+Update acquires `.lock.update` before its nested `.lock.install`; standalone
+dirty replacement acquires `.lock.install`, then `.lock.update`. Both acquire
+`.lock.links` when needed. Acquisition never waits: a conflicting update or
+replacement exits 75. Bootstrap acquires `.lock.bootstrap` before install.
 A held lock is never stolen. After worker death or boot, inspect the exact
 worker/unit and paths before removing only its stale locks. Confirm that no
 update/install/switch you started remains alive and that the detached

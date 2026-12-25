@@ -73,6 +73,9 @@ switch even though acquisition runs the candidate's engines script.
 | Reinstall dirty / unknown | Rejected by default; `--allow-dirty` permits replacement, but not while pointed to by `current` / `previous` |
 | Rollback | No gate; `previous` was activated once already |
 
+Replacement during an update is refused; this page is the current contract
+where the table in ADR-0018 differs.
+
 **Before a production update, confirm `git status --porcelain` is empty.** A build
 from a dirty tree produces a `-dirty` ID and is rejected **before stopping the
 runner** (the release-identity contract in [ADR-0018](../../adr/0018-runner-distribution.md)).
