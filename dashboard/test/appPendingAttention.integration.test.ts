@@ -177,6 +177,7 @@ describe("live notification kinds", () => {
     expect(page).toHaveBeenCalledWith("操作依頼 - A", {
       body: "エージェントが判断を求めています",
     });
+    h.onHistoryReplayComplete?.("a", "replay");
     h.onEnvelope(agent("a", "A", "waiting_input"));
     expect(page).toHaveBeenLastCalledWith("ターン終了 - A", expect.anything());
     expect(play).toHaveBeenCalledTimes(3);
@@ -207,9 +208,10 @@ describe("live notification kinds", () => {
       }
       activate();
       await new Promise(resolve => setTimeout(resolve, 0));
+      // A rejoin changes the generation as well as the role.
       expect(show.mock.calls.map(call => call[0])).toEqual(
         change === "keep" ? ["操作依頼 - Sender", "ターン終了 - A"]
-          : change === "downgrade" ? ["ターン終了 - A"] : [],
+          : [],
       );
     },
   );
