@@ -26,6 +26,9 @@
 # lost revert would leave the tree dirty. A lock dir enforces one build at a
 # time — build targets sequentially.
 #
+# On INT or TERM the script waits for the running step to end, restores
+# pnpm-workspace.yaml, removes its lock and exits 130 or 143.
+#
 # Three pnpm quirks are handled here so callers never see them:
 #   1. `pnpm deploy` needs `--legacy` unless the workspace sets
 #      inject-workspace-packages=true.
@@ -110,7 +113,9 @@ done
 
 # Freeze before the lock/staging directory can affect the dirty check.
 identity_scratch=$(mktemp -d "${TMPDIR:-/tmp}/kaoiro-tarball-identity.XXXXXX")
-trap 'rm -rf "$identity_scratch"' EXIT INT TERM
+trap 'rm -rf "$identity_scratch"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if [[ -z "${KAOIRO_BUILD_IDENTITY_FILE:-}" ]]; then
   identity_args=()
   if $require_tagged; then identity_args+=(--require-tagged); fi
@@ -128,6 +133,8 @@ node --input-type=module -e 'import {consumeBuildIdentity,assertSourceIdentity} 
 # BEFORE touching the working tree is what keeps two runs from racing on the
 # pnpm-workspace.yaml injection.
 lock="$root/.tarball-build.lock"
+# No signal may end the run between taking the lock and the EXIT trap.
+trap '' INT TERM
 if ! mkdir "$lock" 2>/dev/null; then
   echo "build-runner-tarball: another build holds $lock" >&2
   echo "  builds mutate pnpm-workspace.yaml and cannot run in parallel —" >&2
@@ -143,13 +150,19 @@ ws="$root/pnpm-workspace.yaml"
 ws_backup="$stage/pnpm-workspace.yaml.orig"
 
 cleanup() {
+  # Finish cleanup even if another termination signal arrives.
+  trap '' INT TERM
+  # Restore first: the backup lives inside the stage removed below.
   if [[ -f "$ws_backup" ]]; then
     cp "$ws_backup" "$ws"
   fi
   rm -rf "$stage" "$identity_scratch"
   rmdir "$lock" 2>/dev/null || true
 }
-trap cleanup EXIT INT TERM
+# Exit on signals so EXIT cleanup runs once and the script does not go on.
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 rm -rf "$stage"
 mkdir -p "$stage" "$out"

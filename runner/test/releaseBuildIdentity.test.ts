@@ -1,7 +1,7 @@
 import "../../scripts/test/fixtures/test-isolation.mjs";
 import { installChildFixture } from "../../scripts/test/fixtures/child-process-fixture.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -277,6 +277,7 @@ describe("release tag real entry", () => {
   }
   function tarball(
     source: string, args: string[], cpu = "aarch64",
+    stubs: Record<string, string> = {},
   ) {
     const bin = join(dir, "fake-bin"); mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
@@ -287,6 +288,9 @@ case "$1" in
   *) exit 64 ;;
 esac
 `, { mode: 0o755 });
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    }
     const script = join(source, "scripts/build-runner-tarball.sh");
     return spawnSync("bash", [script, ...args],
       { cwd: source, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir } });
@@ -311,6 +315,44 @@ esac
     const result = tarball(project(), args, cpu);
     expect(result.status, result.stderr).toBe(97);
     expect(result.stdout).toContain(`build-runner-tarball: target=${target}\n`);
+  });
+  // issue 1966: after INT / TERM the script must not go on without its lock.
+  // Each stub signals the script before it returns, so the shell handles the
+  // signal at a fixed point.
+  const lock = (source: string) => join(source, ".tarball-build.lock");
+  it("stops after the running step on TERM, with the workspace restored and the lock released", () => {
+    const source = project();
+    const workspace = join(source, "pnpm-workspace.yaml");
+    writeFileSync(workspace, "packages:\n  - x\n");
+    const result = tarball(source, ["--target", "darwin-arm64"], "x86_64", {
+      pnpm: `case "$*" in
+  *"-C runner build"*) mkdir -p runner/dist && echo '{}' >runner/dist/build-info.json ;;
+  *deploy*) kill -TERM "$PPID" ;;
+esac`,
+    });
+    expect(result.status, result.stderr).toBe(143);
+    expect(existsSync(lock(source))).toBe(false);
+    expect(readFileSync(workspace, "utf8")).toBe("packages:\n  - x\n");
+    expect(readdirSync(source).filter((name) => name.startsWith(".tarball-build."))).toEqual([]);
+  });
+  it.each<[string, number, Record<string, string>]>([
+    // Ignored until cleanup is registered, so the build goes on to the
+    // default pnpm stub (exit 97) and cleans up.
+    ["right after the lock is taken", 97, {
+      mkdir: `/bin/mkdir "$@" || exit $?
+case "$*" in *.tarball-build.lock) kill -TERM "$PPID" ;; esac`,
+    }],
+    // A second TERM while cleanup runs must not cut it short.
+    ["again during cleanup", 143, {
+      pnpm: `kill -TERM "$PPID"; : >signalled`,
+      rm: `if [ -e signalled ] && [ ! -e again ]; then : >again; kill -TERM "$PPID"; fi
+exec /bin/rm "$@"`,
+    }],
+  ])("releases the lock when TERM arrives %s", (_when, status, stubs) => {
+    const source = project();
+    const result = tarball(source, [], "x86_64", stubs);
+    expect(result.status, result.stderr).toBe(status);
+    expect(existsSync(lock(source))).toBe(false);
   });
   const build = (source: string) => spawnSync(process.execPath, [join(source, "scripts/with-build-identity.mjs"), "--require-tagged", "--",
     process.execPath, "-e", "process.stdout.write(process.env.KAOIRO_BUILD_IDENTITY_JSON)"], { cwd: source, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir } });

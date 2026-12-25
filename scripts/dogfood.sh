@@ -96,7 +96,10 @@ cleanup() {
     tee -a "$logdir/stack.log" || true
   wait 2>/dev/null || true
 }
-trap cleanup INT TERM EXIT
+# INT keeps its default: with `set -m` Ctrl-C reaches only the foreground
+# step, and a trapped INT would then stop `set -e` from ending the script.
+trap cleanup EXIT
+trap 'exit 143' TERM
 
 # 1) Workspace install + wrapper dist build. Runner spawns wrappers from
 # ./dist/*, so these six packages must be compiled before the runner
