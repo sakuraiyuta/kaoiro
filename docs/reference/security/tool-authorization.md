@@ -14,12 +14,14 @@ The structural type for permission configurations is `PermissionConfiguration` i
 
 - The wrapper's `Options.allowedTools` (`allowed_tools` in config) lists the tools
   that run **without asking**; server / client cannot extend it. It is not a
-  limit on what may run: other tools go to `canUseTool`, which autonomous
-  permission modes approve automatically.
+  limit on what may run. Whether another tool reaches `canUseTool` depends on the
+  permission mode: in an autonomous mode the SDK approves it itself and may not
+  call `canUseTool`.
 
-- Other tools flow through SDK `canUseTool` → `PermissionBroker.decide/2` → a
-  `permission_request` envelope to the dashboard (operator-only), then an
-  operator allows or denies (`permission_decision`, operator-only relay).
+- A tool that the SDK does ask about goes from `canUseTool` →
+  `PermissionBroker.decide/2` → a `permission_request` envelope to the dashboard
+  (operator-only), then an operator allows or denies (`permission_decision`,
+  operator-only relay).
 
 - Broker timeout is `permission_timeout_ms` in wrapper config; when unset it waits
   indefinitely (SDK default), avoiding accidental denial when no operator is

@@ -203,9 +203,10 @@ Each browser logs in again thirty days after its last login, also when the
 dashboard stays open and in use, and once after the update to the first version
 with this limit ([issue #941](https://github.com/sakuraiyuta/kaoiro/issues/941)). The login
 form says that the login has ended only when a running dashboard page learns of
-it. A page loaded after the login ended, including the one time after that
-update, shows the form without a reason. Send or copy a half-written instruction
-before that update: a page that is already open does not keep it. Later, an OAuth
+it; a page loaded after the login ended shows the form without a reason. For the
+one login after that update, no page gives a reason, not even one that was left
+open. Send or copy a half-written instruction before that update: a page that is
+already open does not keep it. Later, an OAuth
 login in the same tab brings it back, and a login with a shared token does not
 ([issue #1927](https://github.com/sakuraiyuta/kaoiro/issues/1927)). Agents keep
 running. Rolling back to an older version asks nobody to log in and removes the
