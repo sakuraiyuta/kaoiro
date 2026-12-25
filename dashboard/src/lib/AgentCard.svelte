@@ -44,6 +44,7 @@
     onRestore,
     onDelete,
     onMove,
+    partners = [],
     statusLine = { kind: "none" },
     actionMarkers = [],
     onOpenStatusLineHistory,
@@ -95,6 +96,9 @@
     /** Opens the room dialog for this agent (issue #537); pass undefined to
      *  hide the button (viewer, or no snapshot of the rooms). */
     onMove?: (() => void) | undefined;
+    /** The names of the agents this one has an open conversation with (issue
+     *  #536), newest first. None draws no row. */
+    partners?: string[];
     /** What the card says about the agent's self-written status line (issue
      *  482). `none` draws no row; `unset` says so; `set` shows the head the
      *  server cut, as plain text. */
@@ -685,6 +689,17 @@
       </div>
     {/if}
   </button>
+  {#if partners.length > 0}
+    <!-- Text, not a button: one more Tab stop per card would slow the grid
+         down, and the list above it names everyone. -->
+    <p class="partners" title={partners.join(msg().openConversations.nameSeparator)}>
+      <span role="img" aria-label={msg().openConversations.partnersLabel}>⇔</span>
+      <span class="names">{partners.slice(0, 2).join(msg().openConversations.nameSeparator)}</span>
+      {#if partners.length > 2}
+        <span>{msg().openConversations.morePartners({ n: partners.length - 2 })}</span>
+      {/if}
+    </p>
+  {/if}
   {#if actionMarkers.length > 0}
     <div class="action-markers">
       <strong>{msg().app.actionNeeded}</strong>
@@ -783,6 +798,21 @@
 </article>
 
 <style>
+  .partners {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    margin: 0.45rem 0 0;
+    font-size: var(--fs-body-sm);
+    white-space: nowrap;
+  }
+
+  /* A long name is cut here, so that the count after it stays in the card. */
+  .partners .names {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .action-markers {
     min-width: 0;
     margin: 0.3rem 0.65rem;

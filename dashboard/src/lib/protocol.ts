@@ -41,6 +41,7 @@ import {
   type RoomPreview,
   type RoomsSnapshot,
 } from "./rooms";
+import { parseOpenConversations, type OpenConversations } from "./openConversations";
 import {
   parseStatusLine,
   parseStatusLineHistory,
@@ -2864,6 +2865,9 @@ export interface KaoiroHandlers {
    *  room change (issue #537). Not pushed at join while the server cannot read
    *  its rooms, nor by an older server: no call then means unknown. */
   onRoomsSnapshot?: (snapshot: RoomsSnapshot) => void;
+  /** The open conversations this role may see, pushed at the join and when they
+   *  change (issue #536). An older server never pushes it. */
+  onOpenConversations?: (conversations: OpenConversations) => void;
   /** The change-log retention in force. Operator-only. */
   onStatusLineSettings?: (settings: StatusLineSettings) => void;
   /** Current wrapper artifact identities, sent only to operators/admins. */
@@ -4419,6 +4423,7 @@ export const CLIENT_EVENT_VERSION_POLICY = {
   status_line: "checked",
   status_line_settings: "checked",
   rooms_snapshot: "checked",
+  open_conversations_snapshot: "checked",
   delivery_policy_changed: "checked",
 } as const satisfies Record<string, "checked">;
 
@@ -4883,6 +4888,10 @@ export function connectKaoiro(
     bindServerEvent(c, "rooms_snapshot", (payload: unknown) => {
       const snapshot = parseRoomsSnapshot(payload);
       if (snapshot !== null) handlers.onRoomsSnapshot?.(snapshot);
+    });
+    bindServerEvent(c, "open_conversations_snapshot", (payload: unknown) => {
+      const conversations = parseOpenConversations(payload);
+      if (conversations !== null) handlers.onOpenConversations?.(conversations);
     });
     bindServerEvent(c, "status_line_settings", (payload: unknown) => {
       const settings = parseStatusLineSettings(payload);

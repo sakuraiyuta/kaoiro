@@ -110,6 +110,31 @@ describe("rooms_snapshot", () => {
   });
 });
 
+describe("open_conversations_snapshot (issue #536)", () => {
+  const row = { participants: ["h.a", "h.b"], turns: 4, tokens: 900, started_at: "2026-12-25T05:00:00Z" };
+  const read = { participants: ["h.a", "h.b"], turns: 4, tokens: 900, startedAt: "2026-12-25T05:00:00Z" };
+
+  it.each([
+    ["complete", { conversations: [row] }, { rows: [read], incomplete: false }],
+    ["marked incomplete", { conversations: [], snapshot_incomplete: true }, { rows: [], incomplete: true }],
+    ["with unreadable rows", {
+      conversations: [
+        null, { ...row, participants: ["h.a"] }, { ...row, participants: ["h.a", 1] },
+        { ...row, turns: "4" }, { ...row, tokens: null }, { ...row, started_at: 0 }, row,
+      ],
+    }, { rows: [read], incomplete: true }],
+  ])("hands over a frame that is %s", async (_name, payload, wanted) => {
+    const onOpenConversations = vi.fn();
+    const { ws } = await connect({ onOpenConversations });
+
+    push(ws, "open_conversations_snapshot", { version: "0" });
+    expect(onOpenConversations).not.toHaveBeenCalled();
+    push(ws, "open_conversations_snapshot", { version: "0", ...payload });
+
+    expect(onOpenConversations.mock.calls).toEqual([[wanted]]);
+  });
+});
+
 describe("room requests", () => {
   it("send the frame the server documents and resolve on its reply", async () => {
     FakeWebSocket.replies.set("create_room", { status: "ok", response: { room: { id: "r1", name: "Review" } } });

@@ -25,6 +25,8 @@
   import type { StatusLineSettings } from "./lib/statusLine";
   import { StatusLines } from "./lib/statusLines.svelte";
   import { RoomsStore } from "./lib/roomsStore.svelte";
+  import OpenConversationsRow from "./lib/OpenConversations.svelte";
+  import { partnersByAgent, type OpenConversations } from "./lib/openConversations";
   import RoomDialog from "./lib/RoomDialog.svelte";
   import RoomSeparator from "./lib/RoomSeparator.svelte";
   import AgentStripRoom from "./lib/AgentStripRoom.svelte";
@@ -532,6 +534,11 @@
     isOperator && connection !== null && status === "connected" && rooms.view.kind === "loaded",
   );
   const roomList = $derived(rooms.view.kind === "loaded" ? rooms.view.rooms : []);
+
+  // Issue #536. Null until this connection was sent one: nothing is said about
+  // conversations then. Every role is sent the same shape.
+  let openConversations = $state.raw<OpenConversations | null>(null);
+  const partners = $derived(partnersByAgent(openConversations?.rows ?? []));
 
   let roomCleanup = $state<{
     room: Room; connection: KaoiroConnection; generation: number;
@@ -1258,6 +1265,7 @@
           // issue #537: the snapshot, and any dialog opened on it, belong to
           // the connection that is gone.
           rooms.reset();
+          openConversations = null;
           roomRequest = null;
           // issue #218 round 2 MF-4: every (re)join can follow a server
           // redeploy, so the health snapshot fetched at mount may already
@@ -1289,6 +1297,7 @@
         onActionMarkerChange: refreshActionMarkers,
         onStatusLineSettings: (next) => (statusLineSettings = next),
         onRoomsSnapshot: (snapshot) => rooms.apply(snapshot),
+        onOpenConversations: (next) => (openConversations = next),
         onDeliverySnapshot: (next) => (deliveries = next),
         onDeliverySnapshotIncomplete: (incomplete) => (deliverySnapshotIncomplete = incomplete),
         onDeliveryStatus: (agentId, delivery) => {
@@ -1953,6 +1962,7 @@
     sessionLifecycleAgentId = null;
     sessionLifecycleRefreshSeq = 0;
     rooms.reset();
+    openConversations = null;
     roomRequest = null;
   }
 
@@ -2735,6 +2745,15 @@
             selected = entry.detailAgentId;
           }}
         >
+          {#if openConversations !== null}
+            <!-- All participants are in one room: the server closes a
+                 conversation that a move splits. -->
+            <OpenConversationsRow
+              groups={rooms.group(openConversations.rows, (row) => row.participants[0]!, false)}
+              incomplete={openConversations.incomplete}
+              nameOf={agentDisplayName}
+            />
+          {/if}
           {#if canManageRooms && showRoomControls}
             <li class="rooms-toolbar">
               <button type="button" onclick={() => (roomRequest = { mode: "create" })}>
@@ -2803,6 +2822,7 @@
                     ? () => connection!.deleteAgent(envelope.agent_id)
                     : undefined}
                   onMove={canManageRooms && showRoomControls ? () => openRoomMove(envelope.agent_id) : undefined}
+                  partners={(partners.get(envelope.agent_id) ?? []).map(agentDisplayName)}
                   statusLine={statusLines.view(envelope.agent_id)}
                   actionMarkers={isOperator ? actionMarkers.get(envelope.agent_id) ?? [] : []}
                   onOpenStatusLineHistory={(id) => (statusHistoryAgentId = id)}

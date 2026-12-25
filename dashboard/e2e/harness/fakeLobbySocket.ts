@@ -13,6 +13,8 @@ export interface LobbyScenario {
    *  rooms (one of them empty, one with a long name). */
   rooms?: boolean;
   stripScenario?: string;
+  /** Join as a viewer: no hosts and no directory arrive. */
+  viewer?: boolean;
 }
 
 function roomsSnapshot(live: number, mode = ""): unknown {
@@ -86,8 +88,12 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
 
     private roomUpdate = (event: Event) => { this.push("rooms_snapshot", (event as CustomEvent).detail); };
 
+    /** `detail: [event, payload]`: a spec sends any frame of its own. */
+    private anyFrame = (event: Event) => { this.push(...((event as CustomEvent).detail as [string, unknown])); };
+
     constructor(readonly url: string) {
       window.addEventListener("e2e:room-snapshot", this.roomUpdate);
+      window.addEventListener("e2e:push", this.anyFrame);
       setTimeout(() => {
         this.readyState = FakeLobbySocket.OPEN;
         this.onopen?.({});
@@ -118,11 +124,11 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
         { status: "ok", response: preview ? { closing_count: 2, member_count: 1 } : {} },
       ]);
       if (event !== "phx_join" || frameTopic !== topic) return;
-      this.push("hosts", {
+      if (!scenario.viewer) this.push("hosts", {
         hosts: { "e2e-host": { personas: [], cwd_allowlist: [] } },
       });
       this.push("snapshot", { agents: liveAgents(scenario.live ?? 0, scenario.stripScenario) });
-      this.push("directory", {
+      if (!scenario.viewer) this.push("directory", {
         entries: directoryEntries(scenario.offline),
         directory_incomplete: false,
       });
@@ -131,6 +137,7 @@ export function installFakeLobbySocket(scenario: LobbyScenario): void {
 
     close(): void {
       window.removeEventListener("e2e:room-snapshot", this.roomUpdate);
+      window.removeEventListener("e2e:push", this.anyFrame);
       this.readyState = FakeLobbySocket.CLOSED;
       this.onclose?.({ code: 1000 });
     }

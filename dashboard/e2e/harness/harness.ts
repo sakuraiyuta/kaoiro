@@ -9,9 +9,9 @@
 //     [&statusLine=hostile|unset|cleared|cutlink|omitted|heading]
 //   ?view=overlay&overlay=dialog|drawer|persona|dialog-triggered|drawer-triggered
 //     |status-line-history
-//   ?view=app[&offline=N][&live=M][&rooms=1] — real App.svelte behind fetch mocks
+//   ?view=app[&offline=N][&live=M][&rooms=1][&role=viewer] — real App.svelte behind fetch mocks
 //     (header chrome); with offline or live, behind a Phoenix-wire stand-in that
-//     joins as an operator and hands over M live agents and N offline directory
+//     joins as an operator (or a viewer) and hands over M live agents and N offline directory
 //     entries; rooms=1 adds a complete rooms_snapshot over four rooms
 import { mount } from "svelte";
 import "../../src/app.css";
@@ -69,7 +69,7 @@ if (view === "app") {
   const offline = Number(params.get("offline") ?? 0);
   const live = Number(params.get("live") ?? 0);
   if (offline > 0 || live > 0) {
-    installFakeLobbySocket({ offline, live, rooms: params.get("rooms") === "1", stripScenario: params.get("stripScenario") ?? "" });
+    installFakeLobbySocket({ offline, live, rooms: params.get("rooms") === "1", viewer: params.get("role") === "viewer", stripScenario: params.get("stripScenario") ?? "" });
   }
   mount(App, { target });
 } else if (view === "detail") {
