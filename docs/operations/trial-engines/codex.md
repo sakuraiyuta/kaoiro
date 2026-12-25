@@ -27,9 +27,10 @@ Codex asked less often in our tests. With `never`, kaoiro tells Codex not to
 ask, and there is still no sandbox. Your choice stays with that agent when
 you restore it.
 
-kaoiro does not show a sub-agent's approval request yet and refuses that
-request ([issue #1709](https://github.com/sakuraiyuta/kaoiro/issues/1709)).
-What Codex runs without asking is not affected. A request does not show
+kaoiro shows a direct sub-agent's approval request while its parent turn is
+running. It refuses requests from grandchildren, after the parent turn ends,
+and from children created in an earlier parent turn. What Codex runs without
+asking is not affected. A request does not show
 where a link leads, what a script contains or content over 16 KiB.
 
 The dashboard offers no sandbox or network setting for Codex here. If
