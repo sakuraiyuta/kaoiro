@@ -47,7 +47,8 @@ const until = async (ready: () => boolean, ms: number): Promise<boolean> => {
   return ready();
 };
 
-async function fixture(background: boolean, calls: Array<{ name: string; input: object }> = []) {
+type Call = { name: string; input: object };
+async function fixture(background: boolean, calls: Call[] = [], childCalls: Call[] = []) {
   const root = mkdtempSync(join(tmpdir(), "claude-fail-stop-abort-native-"));
   const cfg = join(root, ".claude"), cwd = join(root, "project"), marks = join(root, "marks");
   for (const dir of [cfg, cwd, marks]) mkdirSync(dir);
@@ -70,9 +71,10 @@ async function fixture(background: boolean, calls: Array<{ name: string; input: 
       backgroundRequestedAt = Date.now();
     }
     // One scripted call per response; a subagent's own request lacks START.
-    const call = !bash && messages.includes("START-1188") ? calls.shift() : undefined;
+    const script = messages.includes("START-1188") ? calls : childCalls;
+    const call = bash ? undefined : script.shift();
     const block = bash || call
-      ? { type: "tool_use", id: call ? `fixture_${calls.length}` : "fixture_bg", name: call?.name ?? "Bash", input: {} }
+      ? { type: "tool_use", id: call ? `fixture_${requests.length}` : "fixture_bg", name: call?.name ?? "Bash", input: {} }
       : { type: "text", text: "" };
     const delta = bash
       ? { type: "input_json_delta", partial_json: JSON.stringify({ run_in_background: true, description: "bg sleep",
@@ -235,13 +237,14 @@ describe.skipIf(process.platform !== "linux")("task content from the bundled CLI
       run({ command: "sleep 1; echo SECRET-805" }),
       run({ command: "sleep 1", description: "described command" }),
       { name: "Agent", input: { description: "child work", prompt: "CHILD-805", subagent_type: "general-purpose" } },
-    ]);
+    ], [run({ command: "sleep 1", description: "inner command" })]);
     const started = () => f.tasks.filter(t => t.kind === "started");
     try {
       const { host, running } = f.start("START-1188");
-      expect(await until(() => started().length === 3, 30_000)).toBe(true);
+      expect(await until(() => started().length === 4, 30_000)).toBe(true);
       expect(started().map(t => [t.task_type, t.description])).toEqual([
         ["local_bash", undefined], ["local_bash", "described command"], ["local_agent", "child work"],
+        ["local_bash", "inner command"],
       ]);
       expect(JSON.stringify(f.tasks)).not.toContain("SECRET-805");
       await host.close(); await running;

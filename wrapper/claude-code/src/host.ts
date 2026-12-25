@@ -1011,7 +1011,8 @@ export class AgentHost implements EngineAdapter {
   readonly #warn: (message: string) => void;
 
   /** task_id -> what may be sent about the task, decided once at
-   *  `task_started` (issue #170, issue #805, ADR-0047 F2) — `task_progress` / `task_notification` SDK messages
+   *  `task_started` (issue #170, issue #805, ADR-0047 F2). `task_progress` /
+   *  `task_notification` SDK messages
    *  have no `task_type` of their own (verified against the installed
    *  SDK's type declarations), so later `updated`/`completed` envelopes
    *  backfill it from here. Entries are removed once a `completed`
