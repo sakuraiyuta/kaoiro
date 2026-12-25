@@ -5,6 +5,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // host stops at the result. EXIT_CEILING_MS turns a hang red; it is not a
 // latency claim (measured exits were under 2.4 s, and bounded_spawn tries
 // SIGKILL 4 s after the abort).
+// The same fixture pins what task_started is built from (issue #805).
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -46,7 +47,7 @@ const until = async (ready: () => boolean, ms: number): Promise<boolean> => {
   return ready();
 };
 
-async function fixture(background: boolean) {
+async function fixture(background: boolean, calls: Array<{ name: string; input: object }> = []) {
   const root = mkdtempSync(join(tmpdir(), "claude-fail-stop-abort-native-"));
   const cfg = join(root, ".claude"), cwd = join(root, "project"), marks = join(root, "marks");
   for (const dir of [cfg, cwd, marks]) mkdirSync(dir);
@@ -68,13 +69,15 @@ async function fixture(background: boolean) {
       launched = true;
       backgroundRequestedAt = Date.now();
     }
-    const block = bash
-      ? { type: "tool_use", id: "fixture_bg", name: "Bash", input: {} }
+    // One scripted call per response; a subagent's own request lacks START.
+    const call = !bash && messages.includes("START-1188") ? calls.shift() : undefined;
+    const block = bash || call
+      ? { type: "tool_use", id: call ? `fixture_${calls.length}` : "fixture_bg", name: call?.name ?? "Bash", input: {} }
       : { type: "text", text: "" };
     const delta = bash
       ? { type: "input_json_delta", partial_json: JSON.stringify({ run_in_background: true, description: "bg sleep",
         command: `sleep ${BACKGROUND_LIFETIME_S} & echo $! > ${shellQuote(join(marks, "sleep.pid"))}; echo $$ > ${shellQuote(join(marks, "shell.pid"))}; wait` }) }
-      : { type: "text_delta", text: "TURN-DONE" };
+      : call ? { type: "input_json_delta", partial_json: JSON.stringify(call.input) } : { type: "text_delta", text: "TURN-DONE" };
     const emit = (event: string, data: unknown) => response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     response.writeHead(200, { "content-type": "text/event-stream" });
     emit("message_start", { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant",
@@ -82,7 +85,7 @@ async function fixture(background: boolean) {
     emit("content_block_start", { type: "content_block_start", index: 0, content_block: block });
     emit("content_block_delta", { type: "content_block_delta", index: 0, delta });
     emit("content_block_stop", { type: "content_block_stop", index: 0 });
-    emit("message_delta", { type: "message_delta", delta: { stop_reason: bash ? "tool_use" : "end_turn", stop_sequence: null },
+    emit("message_delta", { type: "message_delta", delta: { stop_reason: bash || call ? "tool_use" : "end_turn", stop_sequence: null },
       usage: { output_tokens: 2 } });
     emit("message_stop", { type: "message_stop" }); response.end();
   });
@@ -96,6 +99,7 @@ async function fixture(background: boolean) {
     display_name: "P", server_url: "ws://unused", model: "claude-haiku-4-5-20251001", permission_mode: "default" };
   const clis: Array<{ child: ChildProcess; exit?: { code: number | null; signal: string | null } }> = [];
   const sessions: string[] = [];
+  const tasks: Array<Record<string, unknown>> = [];
   const start = (prompt: string, resume?: string) => {
     const states: string[] = [], warnings: string[] = [];
     let turnEnds = 0, outcome: "resolved" | "rejected" | undefined;
@@ -103,6 +107,7 @@ async function fixture(background: boolean) {
       onState: e => states.push(e.state),
       warn: message => warnings.push(message),
       onTurnEnd: () => { turnEnds++; },
+      onTask: e => tasks.push(e.payload as Record<string, unknown>),
       decidePermission: () => ({ allow: true }),
       queryFn: args => {
         const real = query(args);
@@ -162,7 +167,7 @@ async function fixture(background: boolean) {
       rmSync(root, { recursive: true, force: true });
     }
   };
-  return { start, clis, sessions, requests, backgroundStarted, backgroundRunning,
+  return { start, clis, sessions, tasks, requests, backgroundStarted, backgroundRunning,
     backgroundRequestedAt: () => backgroundRequestedAt, cleanup };
 }
 
@@ -217,6 +222,29 @@ describe.skipIf(process.platform !== "linux")("admission fail-stop aborts the CL
       expect(f.requests.find(r => r.resumed)).toEqual({ resumed: true, stopped: true });
       expect(resumed.states).not.toContain("error");
       await resumed.host.close(); await resumed.running;
+    } finally { await f.cleanup(); }
+  }, TEST_CEILING_MS);
+});
+
+// A CLI that sends task_started before the call, after its result or with
+// another tool_use_id loses the titles here at the next SDK bump.
+describe.skipIf(process.platform !== "linux")("task content from the bundled CLI (issue #805)", () => {
+  it("titles commands only from the agent's description and subagents from the engine", async () => {
+    const run = (input: object) => ({ name: "Bash", input: { ...input, run_in_background: true } });
+    const f = await fixture(false, [
+      run({ command: "sleep 1; echo SECRET-805" }),
+      run({ command: "sleep 1", description: "described command" }),
+      { name: "Agent", input: { description: "child work", prompt: "CHILD-805", subagent_type: "general-purpose" } },
+    ]);
+    const started = () => f.tasks.filter(t => t.kind === "started");
+    try {
+      const { host, running } = f.start("START-1188");
+      expect(await until(() => started().length === 3, 30_000)).toBe(true);
+      expect(started().map(t => [t.task_type, t.description])).toEqual([
+        ["local_bash", undefined], ["local_bash", "described command"], ["local_agent", "child work"],
+      ]);
+      expect(JSON.stringify(f.tasks)).not.toContain("SECRET-805");
+      await host.close(); await running;
     } finally { await f.cleanup(); }
   }, TEST_CEILING_MS);
 });

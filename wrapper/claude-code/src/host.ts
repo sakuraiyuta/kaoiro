@@ -1010,8 +1010,8 @@ export class AgentHost implements EngineAdapter {
   readonly #toolNames = new Map<string, string>();
   readonly #warn: (message: string) => void;
 
-  /** task_id -> the fields only `task_started` carries (issue #170,
-   *  ADR-0047 F2) — `task_progress` / `task_notification` SDK messages
+  /** task_id -> what may be sent about the task, decided once at
+   *  `task_started` (issue #170, issue #805, ADR-0047 F2) — `task_progress` / `task_notification` SDK messages
    *  have no `task_type` of their own (verified against the installed
    *  SDK's type declarations), so later `updated`/`completed` envelopes
    *  backfill it from here. Entries are removed once a `completed`
@@ -1023,8 +1023,11 @@ export class AgentHost implements EngineAdapter {
    *  `#warn` and dropped — fail-visible, never silently counted. */
   readonly #taskCache = new Map<
     string,
-    { task_type: string; subagent_type?: string; workflow_name?: string }
+    Pick<TaskPayload, "task_type" | "subagent_type" | "workflow_name" | "description" | "skip_transcript">
   >();
+  /** tool_use_id -> the description the agent wrote on a Bash or Monitor call,
+   *  kept until its `task_started` or its tool result (issue #805). */
+  readonly #taskCallDescriptions = new Map<string, string>();
   /** task_id -> the last EMITTED `updated` envelope's throttle inputs
    *  (issue #170, ADR-0048 F2). Absent entry = no `updated` has been
    *  emitted yet for this task_id (the next `task_progress` always
@@ -3439,8 +3442,10 @@ export class AgentHost implements EngineAdapter {
       const resumeRequested = this.#options.queryOptions?.resume;
       let requestedAttach = resumeRequested;
       for await (const message of this.#fenceTerminals(session)) {
-        for (const id of sdkMessageToToolResultIds(message))
+        for (const id of sdkMessageToToolResultIds(message)) {
           this.#mcpCalls.delete(id);
+          this.#taskCallDescriptions.delete(id);
+        }
         this.#wakeReceiptWaiters();
         if (!sawSystemInit && resumeRequested !== undefined && message.type === "result" &&
             message.is_error === true && message.subtype === "error_during_execution") {
@@ -3503,6 +3508,7 @@ export class AgentHost implements EngineAdapter {
             this.#retiredPromptIds.clear();
             this.#retiredResults.length = 0;
             this.toolOrigins.reset();
+            this.#taskCallDescriptions.clear();
           }
           this.#sessionId = id;
           this.#options.onSessionId?.(id);
@@ -3585,6 +3591,7 @@ export class AgentHost implements EngineAdapter {
         // F1) — deliberately does NOT feed #apply()/state derivation above:
         // ADR-0019 F2 requires task info to stay off the parent's own
         // KaoiroState / state_change entirely.
+        this.#noteTaskCalls(message);
         const taskEvent = sdkMessageToTask(message);
         this.#nativeRegistry?.tick(this.#activeTurn !== null || this.#foreignOccupancy !== null);
         this.#nativeRegistry?.observeFrame(message as unknown as Record<string, unknown>);
@@ -5249,6 +5256,17 @@ export class AgentHost implements EngineAdapter {
     await this.#refreshContextUsage();
   }
 
+  #noteTaskCalls(message: SDKMessage): void {
+    if (message.type !== "assistant") return;
+    for (const block of message.message.content) {
+      if (block.type !== "tool_use" || (block.name !== "Bash" && block.name !== "Monitor")) continue;
+      const description = (block.input as { description?: unknown } | null)?.description;
+      if (typeof description === "string" && description.trim() !== "") {
+        this.#taskCallDescriptions.set(block.id, description);
+      }
+    }
+  }
+
   /** Routes one {@link TaskEvent} to the task cache / throttle / emission
    *  logic (issue #170, ADR-0019/0047/0048). Never touches `#machine` or
    *  `#apply()` — task envelopes are independent of `KaoiroState` by
@@ -5265,6 +5283,12 @@ export class AgentHost implements EngineAdapter {
           );
           return;
         }
+        // Only subagents and workflows are titled by the engine. For every
+        // other type the engine may put the command line there.
+        const description = event.task_type === "local_agent" || event.task_type === "local_workflow"
+          ? event.description
+          : this.#taskCallDescriptions.get(event.tool_use_id ?? "");
+        this.#taskCallDescriptions.delete(event.tool_use_id ?? "");
         this.#taskCache.set(event.task_id, {
           task_type: event.task_type,
           ...(event.subagent_type !== undefined
@@ -5272,6 +5296,10 @@ export class AgentHost implements EngineAdapter {
             : {}),
           ...(event.workflow_name !== undefined
             ? { workflow_name: event.workflow_name }
+            : {}),
+          ...(description !== undefined ? { description } : {}),
+          ...(event.skip_transcript !== undefined
+            ? { skip_transcript: event.skip_transcript }
             : {}),
         });
         this.#taskThrottle.delete(event.task_id); // fresh task_id: no prior throttle state
@@ -5287,9 +5315,7 @@ export class AgentHost implements EngineAdapter {
         if (event.workflow_name !== undefined) {
           payload.workflow_name = event.workflow_name;
         }
-        if (event.description !== undefined) {
-          payload.description = event.description;
-        }
+        if (description !== undefined) payload.description = description;
         if (event.skip_transcript !== undefined) {
           payload.skip_transcript = event.skip_transcript;
         }
@@ -5324,14 +5350,16 @@ export class AgentHost implements EngineAdapter {
         if (cached.workflow_name !== undefined) {
           payload.workflow_name = cached.workflow_name;
         }
-        if (event.description !== undefined) {
-          payload.description = event.description;
+        if (cached.description !== undefined) {
+          payload.description = cached.description;
+        }
+        if (cached.skip_transcript !== undefined) {
+          payload.skip_transcript = cached.skip_transcript;
         }
         if (event.usage !== undefined) payload.usage = event.usage;
         if (event.last_tool_name !== undefined) {
           payload.last_tool_name = event.last_tool_name;
         }
-        if (event.summary !== undefined) payload.summary = event.summary;
         this.#emitTask(payload);
         return;
       }
@@ -5371,9 +5399,8 @@ export class AgentHost implements EngineAdapter {
           payload.workflow_name = cached.workflow_name;
         }
         if (event.usage !== undefined) payload.usage = event.usage;
-        if (event.summary !== undefined) payload.summary = event.summary;
-        if (event.skip_transcript !== undefined) {
-          payload.skip_transcript = event.skip_transcript;
+        if (cached.skip_transcript !== undefined) {
+          payload.skip_transcript = cached.skip_transcript;
         }
         this.#emitTask(payload);
         return;

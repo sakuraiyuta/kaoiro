@@ -922,10 +922,8 @@ describe("sdkMessageToTask", () => {
       kind: "updated",
       task_id: "t1",
       subagent_type: "general-purpose",
-      description: "Running",
       usage: { total_tokens: 100, tool_uses: 1, duration_ms: 500 },
       last_tool_name: "Bash",
-      summary: "in progress",
     });
     expect(
       sdkMessageToTask(msg({ type: "system", subtype: "task_progress", task_id: "t1" })),
@@ -949,7 +947,6 @@ describe("sdkMessageToTask", () => {
         kind: "completed",
         task_id: "t1",
         status,
-        summary: "done",
         usage: { total_tokens: 200, tool_uses: 2, duration_ms: 1000 },
       });
     }

@@ -764,16 +764,18 @@ export type TaskEvent =
       subagent_type?: string;
       workflow_name?: string;
       description?: string;
+      tool_use_id?: string;
+      /** True when the SDK marks the task `skip_transcript` or `ambient`. */
       skip_transcript?: boolean;
     }
   | {
+      // issue #805: `description` and `summary` of progress and terminal
+      // messages are not read; they can carry command lines.
       kind: "updated";
       task_id: string;
       subagent_type?: string;
-      description?: string;
       usage?: { total_tokens: number; tool_uses: number; duration_ms: number };
       last_tool_name?: string;
-      summary?: string;
     }
   | {
       kind: "completed";
@@ -792,8 +794,6 @@ export type TaskEvent =
        *  this raw value rather than silently discarding it. */
       raw_status?: string;
       usage?: { total_tokens: number; tool_uses: number; duration_ms: number };
-      summary?: string;
-      skip_transcript?: boolean;
     };
 
 /** Maps one SDK system message to a {@link TaskEvent}, or null for every
@@ -813,7 +813,9 @@ export function sdkMessageToTask(message: SDKMessage): TaskEvent | null {
         subagent_type?: string;
         workflow_name?: string;
         description?: string;
+        tool_use_id?: string;
         skip_transcript?: boolean;
+        ambient?: boolean;
       };
       const event: TaskEvent = { kind: "started", task_id: m.task_id };
       if (typeof m.task_type === "string" && m.task_type !== "") {
@@ -826,25 +828,24 @@ export function sdkMessageToTask(message: SDKMessage): TaskEvent | null {
         event.workflow_name = m.workflow_name;
       }
       if (typeof m.description === "string") event.description = m.description;
+      if (typeof m.tool_use_id === "string") event.tool_use_id = m.tool_use_id;
       if (typeof m.skip_transcript === "boolean") {
         event.skip_transcript = m.skip_transcript;
       }
+      if (m.ambient === true) event.skip_transcript = true;
       return event;
     }
     case "task_progress": {
       const m = message as unknown as {
         task_id: string;
         subagent_type?: string;
-        description?: string;
         usage?: { total_tokens: number; tool_uses: number; duration_ms: number };
         last_tool_name?: string;
-        summary?: string;
       };
       const event: TaskEvent = { kind: "updated", task_id: m.task_id };
       if (typeof m.subagent_type === "string") {
         event.subagent_type = m.subagent_type;
       }
-      if (typeof m.description === "string") event.description = m.description;
       if (isRecord(m.usage)) {
         const { total_tokens, tool_uses, duration_ms } = m.usage as Record<
           string,
@@ -861,7 +862,6 @@ export function sdkMessageToTask(message: SDKMessage): TaskEvent | null {
       if (typeof m.last_tool_name === "string") {
         event.last_tool_name = m.last_tool_name;
       }
-      if (typeof m.summary === "string") event.summary = m.summary;
       return event;
     }
     case "task_notification": {
@@ -869,8 +869,6 @@ export function sdkMessageToTask(message: SDKMessage): TaskEvent | null {
         task_id: string;
         status?: unknown;
         usage?: { total_tokens: number; tool_uses: number; duration_ms: number };
-        summary?: string;
-        skip_transcript?: boolean;
       };
       // M2 fix-round (2026-08-09, ふじ review): task_notification is
       // ALWAYS terminal — returning null here for an unrecognized status
@@ -910,10 +908,6 @@ export function sdkMessageToTask(message: SDKMessage): TaskEvent | null {
         ) {
           event.usage = { total_tokens, tool_uses, duration_ms };
         }
-      }
-      if (typeof m.summary === "string") event.summary = m.summary;
-      if (typeof m.skip_transcript === "boolean") {
-        event.skip_transcript = m.skip_transcript;
       }
       return event;
     }
