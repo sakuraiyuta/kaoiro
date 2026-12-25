@@ -43,6 +43,9 @@ Through kaoiro's host and its real hook, once each on 1.5.32 (`*` also on 1.6.4)
 | Retries used up, then the next turn on the resumed session | `ERROR`, then `NO_TOOL_CALL` |
 | `session/cancel` between two attempts | None; settled in 16 ms |
 
+The dashboard's interrupt button, through a real server and wrapper, ended a turn
+between two attempts in 67 ms, and `agy` sent no further request for 8 seconds.
+
 In these runs the Stop came before the result of every turn that was not
 interrupted.
 

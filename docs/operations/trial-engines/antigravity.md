@@ -82,7 +82,8 @@ While the agent is at `sending` you do not have to wait: interrupt it and send t
 message again later. Once the error has appeared, the turn is over and there is
 nothing to interrupt, so only send the message again later. In our test with a
 fake model Antigravity stopped at once when it was cancelled, also while it was
-trying again. We did not try the dashboard's button in this state.
+trying again. The dashboard's interrupt button did this in a test with kaoiro's
+development server, not in the trial itself.
 
 ## Trial setting
 
