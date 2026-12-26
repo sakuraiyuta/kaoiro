@@ -716,7 +716,7 @@ Administration. Opening the tab or pressing Refresh fetches a snapshot.
 Each connection has its own row, even when names match. The list marks
 the current connection and shows self-reported details as plain text.
 Unnamed connections are text-only. The server currently recognizes no
-extra features. If registration failed, reconnect to see the list.
+extra features. If registration failed, reload the page to see the list.
 
 ### Buttons
 

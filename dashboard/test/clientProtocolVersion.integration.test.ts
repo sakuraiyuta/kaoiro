@@ -111,6 +111,7 @@ function makeHandlers() {
   return {
     onStatus: vi.fn(),
     onClientListSupport: vi.fn(),
+    onJoined: vi.fn(),
     onSnapshot: vi.fn(),
     onEnvelope: vi.fn(),
     onHosts: vi.fn(),
@@ -451,6 +452,17 @@ it("declares only product data and forgets support on channel loss and replaceme
       client_declaration: { name: "kaoiro-dashboard", version, features: [] },
     });
   const closes = vi.spyOn(Channel.prototype, "onClose");
+  // Capture the dashboard's reply handler before the first channel leaves.
+  const join = Channel.prototype.join;
+  let lateReply!: () => void;
+  vi.spyOn(Channel.prototype, "join").mockImplementationOnce(
+    function (this: Channel, timeout) {
+      const push = join.call(this, timeout);
+      const replies = vi.spyOn(push, "receive");
+      lateReply = () => replies.mock.calls.find(([s]) => s === "ok")![1]({});
+      return push;
+    },
+  );
   try {
     clientBuildIdentity.version = "2026.12.26.1";
     const { conn, ws } = await connectAndJoin(h);
@@ -470,6 +482,12 @@ it("declares only product data and forgets support on channel loss and replaceme
     check(AckingWebSocket.instances[1], "unknown");
     oldClose({}, null, null);
     expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    expect(h.onJoined).toHaveBeenCalledTimes(3);
+    lateReply();
+    expect(h.onJoined).toHaveBeenCalledTimes(3);
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    injectServerPush(AckingWebSocket.instances[1], "phx_close", {});
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(false);
     AckingWebSocket.clientList = false;
     conn.reconnect();
     await settleSocket();

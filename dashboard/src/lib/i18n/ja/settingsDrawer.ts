@@ -75,7 +75,7 @@ export const settingsDrawer = {
   thisClient: "この接続",
   unnamedClient: "名前なし (テキストのみ)",
   noClientFeatures: "判別できる追加機能なし",
-  clientsReconnect: "つなぎ直すと一覧を見られます。",
+  clientsReconnect: "ページを再読み込みすると一覧を見られます。",
   clientsFailed: "一覧を取得できませんでした。",
   usersTitle: "ユーザー一覧",
   refreshUsersAria: "ユーザー一覧を更新",

@@ -1544,7 +1544,7 @@
     color: var(--bg);
   }
   .clients p { margin: 0 0 0.4rem; }
-  .clients p, .clients span, .clients h3, .clients .refresh {
+  .clients p, .clients span {
     color: color-mix(in srgb, var(--fg) 65%, var(--fg-dim));
     font-size: var(--fs-body-sm);
   }

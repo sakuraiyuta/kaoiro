@@ -74,7 +74,7 @@ export const settingsDrawer = {
   thisClient: "This connection",
   unnamedClient: "Unnamed client (text only)",
   noClientFeatures: "No recognized extra features",
-  clientsReconnect: "Reconnect to see the client list.",
+  clientsReconnect: "Reload the page to see the client list.",
   clientsFailed: "Could not load the client list.",
   usersTitle: "Users",
   refreshUsersAria: "Refresh the user list",
