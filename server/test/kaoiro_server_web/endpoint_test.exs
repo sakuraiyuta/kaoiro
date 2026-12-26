@@ -38,4 +38,22 @@ defmodule KaoiroServerWeb.EndpointTest do
       end
     end
   end
+
+  describe "request method" do
+    for {type, body} <- [
+          {"application/x-www-form-urlencoded", "_method=PUT"},
+          {"application/json", ~s({"_method":"PUT"})},
+          {"multipart/form-data; boundary=x",
+           "--x\r\ncontent-disposition: form-data; name=\"_method\"\r\n\r\nPUT\r\n--x--\r\n"}
+        ] do
+      test "is not changed by a value in a #{type} body" do
+        conn =
+          Plug.Test.conn(:post, "/api/health", unquote(body))
+          |> Plug.Conn.put_req_header("content-type", unquote(type))
+          |> KaoiroServerWeb.Endpoint.call([])
+
+        assert %{method: "POST", body_params: %{"_method" => "PUT"}} = conn
+      end
+    end
+  end
 end
