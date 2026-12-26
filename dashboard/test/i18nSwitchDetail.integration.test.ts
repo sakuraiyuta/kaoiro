@@ -120,7 +120,7 @@ describe("protocol helpers", () => {
 
 describe("AgentDetail repaints on setLocale", () => {
   it("bar, composer and the destructive buttons", async () => {
-    const target = await renderDetail({});
+    const target = await renderDetail({}, { operator: true });
     const back = () => target.querySelector<HTMLButtonElement>("button.back")!;
     const textarea = () => target.querySelector<HTMLTextAreaElement>("form.instruct textarea")!;
     const send = () => target.querySelector<HTMLButtonElement>('form.instruct button[type="submit"]')!;
@@ -160,6 +160,7 @@ describe("AgentDetail repaints on setLocale", () => {
         target,
         props: {
           envelope: { ...envelope({}), state: "thinking" },
+          operator: true,
           connection: { stop: vi.fn() } as unknown as KaoiroConnection,
           onClose: vi.fn(),
         },

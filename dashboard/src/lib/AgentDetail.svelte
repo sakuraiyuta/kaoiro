@@ -4464,7 +4464,7 @@
              change a restart causes. Shown without the button as well. -->
         <p class="restart-unconfirmed" role="status">{msg().agentDetail.restartUnconfirmed}</p>
       {/if}
-      {#if connection && canStop}
+      {#if connection && operator && canStop}
         <!-- Terminate the wrapper (#22): left-pane bottom. Warns first when
              the agent is mid-work (stopAgent). -->
         <button
@@ -4490,7 +4490,7 @@
           {restoring ? msg().agentDetail.restoring : msg().agentDetail.restore}
         </button>
       {/if}
-      {#if connection && canDelete}
+      {#if connection && operator && canDelete}
         <!-- Delete a disconnected agent (#14): next to restore, the other
              action on a disconnected agent (issue 1075). -->
         <button
@@ -4563,7 +4563,7 @@
         </dl>
       {/if}
 
-      {#if connection}
+      {#if connection && operator}
         <!-- Destructive (#48): purge the server-side reply log of past
              sessions, keeping only the current one. Disabled until the
              current session_id is known (nothing to scope the purge to). -->
@@ -4889,7 +4889,7 @@
       </div>
 
       {#if connection}
-        {#if canInterrupt}
+        {#if operator && canInterrupt}
           <!-- ESC equivalent (#51, ADR-0020). One-click, fire-and-forget;
                the agent's own state change is the visible confirmation. -->
           <button

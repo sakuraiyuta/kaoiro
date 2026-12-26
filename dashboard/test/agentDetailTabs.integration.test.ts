@@ -103,6 +103,69 @@ it("hides both cwd values even if a viewer receives both paths", async () => {
   expect(document.body.innerHTML).not.toContain("/w/");
 });
 
+describe("operator actions", () => {
+  it.each([
+    ["thinking", ".terminate"],
+    ["thinking", ".interrupt"],
+    ["disconnected", ".remove"],
+    ["thinking", ".clear-history"],
+  ])("updates %s %s on role changes without remounting", async (state, selector) => {
+    const props = reactiveProps({
+      envelope: envelope(undefined, state),
+      connection: connection(),
+      operator: false,
+      canOperate: () => false,
+      onClose: vi.fn(),
+    });
+    mounted.push(mount(AgentDetail, { target: document.body, props }));
+    await tick();
+    const button = () => document.querySelector(selector);
+    expect(button()).toBeNull();
+
+    // A snapshot establishes the role. Keep the connection object
+    // through a transport outage, even when canOperate() is false.
+    props.envelope = { ...props.envelope, session_id: "current" };
+    props.operator = true;
+    await tick();
+    expect(button()).not.toBeNull();
+
+    // Rejoining resets the role before any stale session ID clears.
+    props.operator = false;
+    await tick();
+    expect(button()).toBeNull();
+    props.operator = true;
+    await tick();
+    expect(button()).not.toBeNull();
+  });
+
+  it("requires a current session and confirmation to clear history", async () => {
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    const clearHistory = vi.fn(async () => undefined);
+    const props = reactiveProps({
+      envelope: envelope(undefined),
+      connection: { ...connection(), clearHistory },
+      operator: true,
+      onClose: vi.fn(),
+    });
+    mounted.push(mount(AgentDetail, { target: document.body, props }));
+    await tick();
+    const clear = () => document.querySelector<HTMLButtonElement>(".clear-history")!;
+    expect(clear().disabled).toBe(true);
+    clear().click();
+    expect(confirm).not.toHaveBeenCalled();
+
+    props.envelope = { ...props.envelope, session_id: "current" };
+    await tick();
+    expect(clear().disabled).toBe(false);
+    clear().click();
+    expect(clearHistory).not.toHaveBeenCalled();
+    clear().click();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(clearHistory).toHaveBeenCalledExactlyOnceWith(props.envelope.agent_id);
+  });
+});
+
 // The union of the inputs holds all 20 row kinds of the status panel.
 const ENGINE_CLAUDE = [
   "model", "effort", "switch", "実行 cwd", "復元 cwd", "engine", "resume",

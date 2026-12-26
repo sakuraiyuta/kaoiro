@@ -121,6 +121,7 @@
         {logs}
         {agents}
         {connection}
+        operator={true}
         {...(scenario.deliveryPolicy ? { policyStore } : {})}
         policyConnected={scenario.deliveryPolicy ?? false}
         onDeliveryPolicyChange={scenario.deliveryPolicy ? () => {} : undefined}
