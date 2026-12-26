@@ -31,6 +31,9 @@ and broker. The messaging contract is in
   `mcp__kaoiro__send_to_agent`, `request_compact`,
   `request_session_reset`, `request_peer_session_reset` and
   `close_conversation`. Omission alone does not guarantee a prompt.
+  For per-call confirmation, use `default` mode and keep the tool out of
+  allow rules. The conversation rule below can still skip the dialog for
+  `send_to_agent`.
 
 - `raise_action_needed` and `withdraw_action_needed` are approved
   self-scoped writes on default wiring. Claude includes their full names
@@ -167,7 +170,9 @@ from the server for that pair**.
   A wrapper restart (including relaunch), or track TTL/cap eviction, clears it
   and restores the usual decision path. A transport reconnect does not clear
   it: the same-process `InterAgentTool` survives, and reconnect does not revoke
-  a recorded entry.
+  a recorded entry. Changing permission mode also preserves the entry,
+  so sends to the same peer in the same conversation still skip the
+  dialog after a switch back to `default`.
 - Each wrapper has its own list. Inside `canUseTool`, a first reply with
   no local entry and a first send without a `conversation_id` both go to
   the broker.
