@@ -184,6 +184,7 @@ defmodule KaoiroServer.Application do
       # started bare, without the clock / node_list test seams.
       KaoiroServer.DeviceAuth,
       KaoiroServer.LaunchTicket,
+      {Registry, keys: :duplicate, name: KaoiroServer.ClientList.Registry, partitions: 1},
       # Start to serve requests, typically the last entry
       KaoiroServerWeb.Endpoint,
       KaoiroServerWeb.DeliveryLossDispatcher

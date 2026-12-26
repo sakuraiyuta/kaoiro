@@ -28,6 +28,8 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
     Phoenix.PubSub.Supervisor,
     KaoiroServer.AgentAcceptance.Registry,
     KaoiroServer.AgentAcceptance.Supervisor,
+    # Lobby registrations belong to channel processes and expire on exit.
+    KaoiroServer.ClientList.Registry,
     KaoiroServerWeb.Endpoint,
     # Ignored on ordinary test startup. Standalone tests start their own
     # supervised issuer, whose ETS table dies with the test process tree.

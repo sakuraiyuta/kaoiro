@@ -2,7 +2,7 @@
 title: Architecture
 description: A three-layer structure of wrapper (TS/engine SDK), server (Elixir/Phoenix), and client (Web), with a host-resident runner, and its data flow.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-27
 related: [plugin-model, protocol, antigravity-adapter, codex-backends]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -227,6 +227,7 @@ authentication is enabled only when `KAOIRO_CLIENT_TOKENS` is configured. See
 | Restart resilience of display history | Display history remains a volatile projection within `AgentStates`. After a restart, it is rebuilt automatically from the transcript / IA sidecar through a hydration handshake with the wrapper (join-response verdict + server-allocated replay_id). The client discards a stale baseline using the projection epoch in a `history` push, then merges only live envelopes arriving between the join and the first `history` push for each connection generation ([ADR-0051](../adr/0051-history-restart-resilience.md)). |
 | Failure isolation and restart | Placed under a Supervisor |
 | State fan-out | Phoenix.PubSub |
+| Connected clients | A local duplicate-key Registry holds optional declarations for the lifetime of registered lobby channels ([ADR-0088](../adr/0088-client-declarations.md)). |
 | Client real-time delivery | Uses Phoenix Channels only ([ADR-0009](../adr/0009-client-transport.md)); it provides no parallel LiveView, plain WebSocket, or SSE |
 | Wrapper connection | Phoenix Channels (WebSocket) + token authentication |
 

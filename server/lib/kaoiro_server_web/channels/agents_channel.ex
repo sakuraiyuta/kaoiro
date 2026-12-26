@@ -91,6 +91,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServer.AgentStatusLines
   alias KaoiroServer.Auth
   alias KaoiroServer.ClearWatermarks
+  alias KaoiroServer.ClientList
   alias KaoiroServer.ConversationStates
   alias KaoiroServer.DeliveryStates
   alias KaoiroServer.ExternalEngine
@@ -267,7 +268,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
                    session_lifecycle_unavailable
                    missing_room_id unknown_room lobby_protected invalid_room_name
                    rooms_unavailable room_change_unconfirmed
-                   cleanup_targets_unavailable
+                   cleanup_targets_unavailable clients_unavailable
                    unknown_action_marker action_marker_unavailable)a
 
   # session_id charset — mirrors runner/src/sessions.ts SESSION_ID_PATTERN
@@ -301,7 +302,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   @display_name_control_char_pattern ~r/[\x00-\x1f\x7f]/
 
   @impl true
-  def join("agents:lobby", _params, socket) do
+  def join("agents:lobby", params, socket) do
     # Re-resolve live before completing the join (issue #160 must-fix 2,
     # ふじ 2026-08-05): connect/3 resolved a role that may have gone
     # stale in the window between connect and this join if the
@@ -316,6 +317,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # otherwise push the operator-only snapshot/history/hosts payload
     # under the stale role.
     if current_role(socket) == socket.assigns[:role] do
+      ClientList.register(params)
+
       # The PubSub subscription only becomes active once join/3 returns, so
       # a snapshot replied here could miss an envelope broadcast in between.
       # Pushing it from handle_info runs after the subscription is live; a
@@ -330,6 +333,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
             Map.merge(capabilities, %{
               action_marker: "v1",
               action_marker_clear: "v1",
+              client_list: "v1",
               restore_cwd: "v1"
             }),
           else: capabilities
@@ -1929,6 +1933,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
     with :ok <- require_operator(socket, payload, "list_users") do
       users = Enum.map(Users.all_with_role(), &project_user_entry/1)
       {:reply, {:ok, %{"users" => users}}, socket}
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in("list_clients", payload, socket) do
+    with :ok <- require_operator(socket, payload, "list_clients"),
+         {:ok, rows} <- ClientList.list() do
+      {:reply, {:ok, %{"clients" => rows}}, socket}
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end

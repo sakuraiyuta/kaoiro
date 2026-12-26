@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 ---
 
 # Security enforcement boundaries
@@ -27,6 +27,10 @@ Related security topics: [Security boundaries](../../architecture/security-bound
   `session_id` is not one of them, and a new outer key is operator-only until it
   is added to the list
   ([issue #2013](https://github.com/sakuraiyuta/kaoiro/issues/2013)).
+- MUST: Treat [client declarations](../protocol/channels.md#connected-clients)
+  as untrusted. Filter them from join logs. Only an operator or admin may
+  read the list. Never broadcast it or use declarations for authorization,
+  routing or agent instructions.
 - MUST: Viewer delivery uses an **allow-list model**. Of `agents:lobby` events
   / envelope.types, only those explicitly declared for viewer delivery reach
   viewers. Undeclared types are removed completely for viewers (fail closed;

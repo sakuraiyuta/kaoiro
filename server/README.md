@@ -33,6 +33,7 @@ reset 中継(ADR-0023/0024/0036)、ペルソナ pack の集約 SoT 配信(ADR-00
 
 | モジュール | 役割 |
 |---|---|
+| `ClientList` | [Registered lobby channels](../docs/reference/protocol/channels.md#connected-clients) and their optional declarations |
 | `AgentStates` | agent_id → 最新エンベロープ + 返答ログ履歴(リングバッファ) |
 | `AgentDirectory` | 再起動を越える identity 台帳 `agent_id => {persona, last_seen}`(ADR-0030、restart-surviving) |
 | `AgentActivity` | peer-directory メタデータ用の稼働状況投影(phase-27) |

@@ -1,7 +1,7 @@
 ---
 title: Security threat model
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 ---
 
 # Security threat model
@@ -80,6 +80,7 @@ records threats and mitigations before full operation or external release
 
 | Mitigation | Status |
 |---|---|
+| A client can claim another product or encode private data in its labels | [Self-reports](../reference/protocol/channels.md#connected-clients) are bounded and filtered from join logs. Only operators and admins can read them. Labels prove no identity and may still contain personal data. |
 | Limit instructions and approvals to the operator role | Implemented in Phase 3 |
 | Fail closed for token authentication when `KAOIRO_CLIENT_TOKENS` is unset (reject all on that token path) — prevents an operator being defenselessly exposed by misconfiguration (warning log on startup). The OAuth path also rejects all on an unset, missing, or mismatched allowlist | Phase 3.5 ([issue #28](https://github.com/sakuraiyuta/kaoiro/issues/28)) / OAuth in phase-26 |
 | Size limit on `permission_request.input` (drop the input when it serializes to more than 16KB; mark `truncated`) | Implemented in Phase 3 ([permission-requests](../reference/protocol/permission-requests.md)) |

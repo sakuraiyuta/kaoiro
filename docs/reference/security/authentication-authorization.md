@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 ---
 
 # Authentication and authorization
@@ -50,7 +50,8 @@ The runner keeps its token out of the processes it starts; see
   and duplicate connections (`reject_if_connected/1`, ADR-0024 D5 reject-newcomer).
 - Runner: `runner_channel.ex` validates the host ID charset.
 - Client: `agents_channel.ex` permits only `agents:lobby`; the role is stored in
-  socket assigns.
+  socket assigns. Optional product declarations play no part in admission,
+  role resolution or credential revocation.
 - The charset is `[A-Za-z0-9._-]` ([#61](https://github.com/sakuraiyuta/kaoiro/issues/61)),
   structurally preventing topic-string injection.
 
@@ -163,6 +164,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `launch_defaults`
 - `list_conversations` / `close_conversation` / `list_session_events`
 - `rename_agent` / `list_users` / `rename_user`
+- [`list_clients`](../protocol/channels.md#connected-clients)
 
 `status_line_history` is the one other client event: a viewer may call it, only
 for an agent it can see (above). The same events from a viewer are rejected with `{:error, :forbidden}`. Resolve

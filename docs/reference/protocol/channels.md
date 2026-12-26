@@ -1,7 +1,7 @@
 ---
 title: Channels and directional messages
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-27
 description: Wrapper/server/client/runner channel events by direction, and the client's Phoenix Channels transport contract.
 ---
 
@@ -81,6 +81,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | client → server | `revoke_wrapper_token` | `{ agent_id }` immediately places the per-agent signed token on the denylist, fsyncs, and force-disconnects the wrapper. It is accepted for live or disconnected agents and survives restart ([ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md), [#72](https://github.com/sakuraiyuta/kaoiro/issues/72)). |
 | client → server | `rename_agent` | `{ version, agent_id, display_name }` renames the instance; `AgentDirectory.rename/2` is the sole write, returns a monotonic revision, relays `display_name_sync` to the wrapper, and updates operator directory projections. A name is at most 64 grapheme clusters and 256 UTF-8 bytes, with no control characters. Invalid names/revisions fail closed (issue #209, [ADR-0021](../../adr/0021-role-information-disclosure-policy.md)). |
 | client → server | `rename_user` | `{ version, user_id, display_name }` synchronously renames an existing user and returns `{ id, kind, display_name }`; unknown users and invalid names return `unknown_user` / `invalid_name`. |
+| client → server | [`list_clients`](#connected-clients) | Operator/admin only. Sample registered lobby connections on this server. |
 | client → server | `list_users` | `{ version }` is an operator-only read query returning an explicit `{ id, kind, display_name, role }` projection from `Users.all_with_role/1`; no live push or runner relay.  ([../adr/0021-role-information-disclosure-policy.md](../../adr/0021-role-information-disclosure-policy.md)) |
 | server → wrapper | `attach_open` | `{ upload_id, filename, mime, size, chunks }` creates a five-minute pending upload. |
 | server → wrapper | `attach_chunk` | Binary relay parsed by the wrapper into the upload chunk buffer; the binary frame is the permanent `version` exception. |
@@ -221,6 +222,55 @@ full topic index.
 - [Envelope contract](envelope.md).
 - [Event types and payloads](events.md).
 - [Versioning policy](versioning.md).
+
+## Connected clients
+
+Any client can include a self-reported product in the `agents:lobby` join
+payload. Keep it out of the URL, login and instructions. Rejoin to change it.
+Send only public product metadata. Older servers may log the join parameters.
+
+```json
+{"client_declaration":{"name":"example","version":"1.2.0","features":[]}}
+```
+
+- Name and product version each match `[A-Za-z0-9][A-Za-z0-9._+-]{0,63}`
+  over the entire string (1 to 64 ASCII bytes, case preserved). Never send
+  free text or account, device or installation identifiers.
+- Missing or invalid declarations, names or versions give an unnamed
+  text-only connection. Unknown keys are ignored. Neither case blocks join.
+- Missing or non-array features mean none. Keep each known name once, in
+  vocabulary order, if it matches a string in the first 16 positions.
+  Other entries still consume positions. **The vocabulary is empty.**
+  Plain text is implicit. Clients cannot yet distinguish special renderers.
+- Future entries must define display behaviour and a text fallback here.
+  Use 1 to 32 ASCII bytes matching `[a-z][a-z0-9_]*[.]v[1-9][0-9]*`.
+  Change the major for incompatible semantics.
+
+Only operators and admins receive `client_list: "v1"` in the join reply.
+Without it, omit the query. Send `list_clients` with `{"version":"0"}` on
+demand. The server rechecks the role and replies only to the caller.
+A viewer gets `forbidden`. A successful sample looks like this.
+
+```json
+{
+  "clients": [
+    {"self":true,"declaration":null},
+    {"self":false,"declaration":{"name":"example","version":"1.2.0","features":[]}}
+  ]
+}
+```
+
+Each registered live channel contributes one row, including viewers and
+duplicates. The caller comes first with the only true `self`, then named
+rows by name and version in ascending byte order, then unnamed rows.
+Ties have no fixed order. A racing join or exit may appear in either sample.
+An undetected disconnect can still appear. There are no change notifications.
+
+Registration failure leaves a working channel out until rejoin. If the
+registry or caller row is unavailable the query returns `clients_unavailable`.
+Losing the registry partition can force all registered channels to rejoin.
+The reply is a single message. A large reply may not arrive. Treat a timeout
+or disconnect as a failed refresh.
 
 ## Restore directory
 
