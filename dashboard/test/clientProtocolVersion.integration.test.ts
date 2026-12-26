@@ -474,8 +474,9 @@ it("declares only product data and forgets support on channel loss and replaceme
     conn.reconnect();
     await settleSocket();
     expect(h.onClientListSupport).toHaveBeenLastCalledWith(false);
-    await expect(conn.listClients()).rejects.toThrow("unavailable");
+    const unsupported = conn.listClients();
     expect(appFrames(AckingWebSocket.instances[2])).toEqual([]);
+    await expect(unsupported).rejects.toThrow("unavailable");
     conn.disconnect();
   } finally {
     clientBuildIdentity.version = version;
