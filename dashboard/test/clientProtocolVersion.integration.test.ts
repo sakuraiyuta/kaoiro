@@ -18,6 +18,7 @@ import "./isolation.setup";
 // This asserts what actually leaves the socket, not a stubbed connection.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Channel } from "phoenix";
+import { clientBuildIdentity } from "../src/lib/buildIdentity";
 import {
   CLIENT_EVENT_VERSION_POLICY,
   connectKaoiro,
@@ -37,6 +38,8 @@ class AckingWebSocket {
   static actionMarker = false;
   static restoreCwd = true;
   static restoreReply: unknown = {};
+  static clientList = true;
+  static clients: unknown;
   static markerReply: Record<string, string> = {};
   static CONNECTING = 0;
   static OPEN = 1;
@@ -84,12 +87,14 @@ class AckingWebSocket {
       if (this.readyState !== AckingWebSocket.OPEN) return;
       const capabilities = {
         delivery_policy_control: "v1",
+        ...(AckingWebSocket.clientList ? { client_list: "v1" } : {}),
         ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}),
         ...AckingWebSocket.markerReply,
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
-        ? AckingWebSocket.restoreReply : capabilities;
+        ? AckingWebSocket.restoreReply
+        : event === "list_clients" ? AckingWebSocket.clients : capabilities;
       const reply = [
         joinRef, ref, topic, "phx_reply", { status: "ok", response },
       ];
@@ -105,6 +110,7 @@ class AckingWebSocket {
 function makeHandlers() {
   return {
     onStatus: vi.fn(),
+    onClientListSupport: vi.fn(),
     onSnapshot: vi.fn(),
     onEnvelope: vi.fn(),
     onHosts: vi.fn(),
@@ -352,6 +358,11 @@ const PUSH_CASES: ReadonlyArray<{
   { method: "previewRoomMove", event: "preview_room_move", fire: (c) => void c.previewRoomMove(AGENT_ID, "r-1").catch(() => {}) },
   { method: "previewRoomDelete", event: "preview_room_delete", fire: (c) => void c.previewRoomDelete("r-1").catch(() => {}) },
   {
+    method: "listClients",
+    event: "list_clients",
+    fire: (c) => c.listClients(),
+  },
+  {
     method: "listUsers",
     event: "list_users",
     fire: (c) => c.listUsers(),
@@ -420,6 +431,8 @@ const NON_PUSH_METHODS = new Set<string>([
 beforeEach(() => {
   AckingWebSocket.instances.length = 0;
   AckingWebSocket.restoreCwd = true;
+  AckingWebSocket.clientList = true;
+  AckingWebSocket.clients = { clients: [{ self: true, declaration: null }] };
   AckingWebSocket.restoreReply = {};
   AckingWebSocket.markerReply = {};
   vi.useFakeTimers();
@@ -428,6 +441,67 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("declares only product data and forgets support on channel loss and replacement", async () => {
+  const h = makeHandlers();
+  const version = clientBuildIdentity.version;
+  const check = (ws: AckingWebSocket, version: string) =>
+    expect(ws.sent.find(f => f.event === "phx_join")?.payload).toEqual({
+      client_declaration: { name: "kaoiro-dashboard", version, features: [] },
+    });
+  const closes = vi.spyOn(Channel.prototype, "onClose");
+  try {
+    clientBuildIdentity.version = "2026.12.26.1";
+    const { conn, ws } = await connectAndJoin(h);
+    check(ws, "2026.12.26.1");
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    const oldClose = closes.mock.calls.at(-1)![0];
+    injectServerPush(ws, "phx_error", {});
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(false);
+    await expect(conn.listClients()).rejects.toThrow("unavailable");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(ws.sent.filter(f => f.event === "phx_join").map(f => f.payload))
+      .toEqual([ws.sent[0].payload, ws.sent[0].payload]);
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    clientBuildIdentity.version = "invalid/branch";
+    conn.reconnect();
+    await settleSocket();
+    check(AckingWebSocket.instances[1], "unknown");
+    oldClose({}, null, null);
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    AckingWebSocket.clientList = false;
+    conn.reconnect();
+    await settleSocket();
+    expect(h.onClientListSupport).toHaveBeenLastCalledWith(false);
+    await expect(conn.listClients()).rejects.toThrow("unavailable");
+    expect(appFrames(AckingWebSocket.instances[2])).toEqual([]);
+    conn.disconnect();
+  } finally {
+    clientBuildIdentity.version = version;
+  }
+});
+
+it("checks the whole client list and preserves duplicate connections", async () => {
+  const { conn } = await connectAndJoin();
+  const own = { self: true, declaration: null };
+  const d = { name: "A", version: "1", features: ["x.v1"] };
+  const other = { self: false, declaration: d };
+  for (const clients of [null, {}, [], [other], [own, own], [own, null],
+    [own, { ...other, self: 0 }], [own, { self: false }],
+    ...[{ name: 1 }, { version: null }, { features: {} }, { features: [1] }]
+      .map(bad => [own, { ...other, declaration: { ...d, ...bad } }])]) {
+    AckingWebSocket.clients = { clients };
+    const assertion = expect(conn.listClients()).rejects.toThrow("invalid_reply");
+    await settleSocket();
+    await assertion;
+  }
+  const clients = [own, other, other];
+  AckingWebSocket.clients = { clients };
+  const result = conn.listClients();
+  await settleSocket();
+  expect(await result).toEqual(clients);
+  conn.disconnect();
 });
 
 it("only reads restore cwd after negotiation on each join", async () => {

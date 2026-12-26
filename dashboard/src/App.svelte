@@ -434,6 +434,7 @@
   let hosts = $state<HostInfo[]>([]);
   let ingestWarnings = $state<string[] | null>(null);
   let isOperator = $state(false);
+  let clientListSupported = $state(false);
   const pushDevice = new PushDevice();
   let pushUser = $state<string>();
   let showPushSettings = $state(false);
@@ -445,8 +446,7 @@
   $effect(() => { if (!isOperator) notificationPreviews.clearSpeech(); });
   const policyStore = new DeliveryPolicyStore(() => ({ connection, operator: isOperator, connected: status === "connected" }));
   let showLaunch = $state(false);
-  // Client-side settings drawer (#85, operator- and viewer-visible: it only
-  // touches localStorage, no server round-trip).
+  // The drawer also works without the connected operator sections.
   let showSettings = $state(false);
   let bulkResetRunning = $state(false);
   // A released or stale drawer must not unlock a later run's owner token.
@@ -1236,6 +1236,7 @@
         onStatus: (next) => { status = next; if (next !== "connected") policyStore.disconnect(); },
         onDeliveryPolicyControl: (available) => { policyStore.available = available; if (!available) policyStore.disconnect(); },
         onDeliveryPolicyChanged: (id, view) => policyStore.event(id, view),
+        onClientListSupport: (value) => { clientListSupported = value; },
         // issue #1880: a launch refusal offers Terminate, and one kept past
         // its join may describe an agent that has since returned.
         onJoinEnded: () => {
@@ -2599,6 +2600,7 @@
         : undefined
     }
     appConnectionGeneration={connectionGeneration}
+    {clientListSupported}
     agentSnapshotComplete={!awaitingSnapshot && !snapshotIncomplete}
     {bulkResetRunning}
     {tryBeginBulkReset}

@@ -9,6 +9,7 @@
   } from "./conversationList";
   import { agentDisplayName } from "./personaName";
   import type {
+    ConnectedClient,
     ConversationSummary,
     DirectoryEntry,
     Envelope,
@@ -32,6 +33,7 @@
     agents = {},
     directory = {},
     appConnectionGeneration = 0,
+    clientListSupported = false,
     agentSnapshotComplete = false,
     bulkResetRunning = false,
     tryBeginBulkReset = () => null,
@@ -58,6 +60,7 @@
     /** Reactive App join epoch; Phoenix may rejoin through the same client
      *  object, so connection identity alone is not a generation check. */
     appConnectionGeneration?: number;
+    clientListSupported?: boolean;
     agentSnapshotComplete?: boolean;
     bulkResetRunning?: boolean;
     tryBeginBulkReset?: () => number | null;
@@ -371,6 +374,39 @@
   // list_conversations), so clicking the conversations refresh button
   // must not invalidate an in-flight users fetch, and vice versa.
   let usersRefreshSeq = 0;
+
+  let clients = $state<ConnectedClient[] | null>(null);
+  let clientError = $state<"reconnect" | "failed" | null>(null);
+  let clientSeq = 0;
+
+  function refreshClients(): void {
+    if (!connection || !clientListSupported || activeTab !== "administration") return;
+    const api = connection;
+    const generation = appConnectionGeneration;
+    const seq = ++clientSeq;
+    const current = () => seq === clientSeq && api === connection &&
+      generation === appConnectionGeneration && clientListSupported &&
+      activeTab === "administration";
+    clients = null;
+    clientError = null;
+    api.listClients().then(
+      (rows) => { if (current()) clients = rows; },
+      (err: unknown) => {
+        if (!current()) return;
+        clientError = err instanceof Error && err.message === "clients_unavailable"
+          ? "reconnect" : "failed";
+      },
+    );
+  }
+
+  $effect(() => {
+    refreshClients();
+    return () => {
+      clientSeq++;
+      clients = null;
+      clientError = null;
+    };
+  });
 
   function refreshUsers(): void {
     if (!connection) return;
@@ -1050,6 +1086,43 @@
           </ul>
         {/if}
       </section>
+
+      {#if clientListSupported && connection}
+        {@const text = msg().settingsDrawer}
+        <section class="clients">
+          <div class="conversations-header">
+            <h3>{text.clientsTitle}</h3>
+            <button type="button" class="refresh" onclick={refreshClients}
+              aria-label={text.refreshClientsAria}>{text.refresh}</button>
+          </div>
+          <p>{text.clientsHint}</p>
+          <div aria-live="polite">
+            {#if clientError}
+              <p>{clientError === "reconnect" ? text.clientsReconnect : text.clientsFailed}</p>
+            {:else if clients === null}
+              <p>{msg().common.loading}</p>
+            {:else}
+              <ul class="client-list">
+                {#each clients as { self, declaration }}
+                  <li>
+                    <div>
+                      {#if self}<strong>{text.thisClient}</strong>{/if}
+                      {#if declaration}
+                        {declaration.name} {declaration.version}
+                      {:else}
+                        {text.unnamedClient}
+                      {/if}
+                    </div>
+                    {#if declaration}
+                      <span>{declaration.features.join(", ") || text.noClientFeatures}</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </section>
+      {/if}
     </div>
   {/if}
 
@@ -1461,11 +1534,22 @@
     cursor: default;
   }
 
-  /* issue #207: .user-status/.user-list/etc. share these declarations
-     via combined selectors -- distinct class names (see the markup
-     comment above the users section) so tests/queries never have to
-     disambiguate which section a match came from, but no duplicated
-     CSS. */
+  .clients { overflow-wrap: anywhere; }
+  .clients strong {
+    display: inline-block;
+    margin-inline-end: 0.35rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.3rem;
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .clients p { margin: 0 0 0.4rem; }
+  .clients p, .clients span, .clients h3, .clients .refresh {
+    color: color-mix(in srgb, var(--fg) 65%, var(--fg-dim));
+    font-size: var(--fs-body-sm);
+  }
+
+  /* Keep distinct class names for queries while sharing list styles. */
   .conv-status,
   .user-status,
   .status-retention .hint {
@@ -1485,6 +1569,7 @@
   }
 
   .conv-list,
+  .client-list,
   .user-list {
     list-style: none;
     margin: 0;
@@ -1497,6 +1582,7 @@
   }
 
   .conv-list li,
+  .client-list li,
   .user-list li {
     display: flex;
     flex-direction: column;

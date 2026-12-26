@@ -2,7 +2,7 @@
 title: Responsive reachability-path inventory
 description: Exhaustive display conditions, size-specific reachability paths, and scroll owners for each UI element.
 status: provisional
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [responsive-layout, design]
 ---
 
@@ -53,6 +53,7 @@ marker, current owner and supported mechanisms additionally gate activation.
 | Connection state (`p.conn`) | Authenticated | Always | Always (may reduce to a dot only) |
 | Settings (`button.settings-toggle`) | Authenticated | Always | Always |
 | Launch (`button.launch`) | Authenticated, operator, and connected | Always | Always |
+| Connected clients and Refresh | Connected operator or admin with `client_list: "v1"` in SettingsDrawer, Administration tab | In drawer, long values wrap | In drawer, long values wrap |
 | Bulk close + session reset | Authenticated, operator, and connected; within the Operations tab of SettingsDrawer | Always in drawer | Always in drawer |
 | Per-agent turn-end alerts | Authenticated operator or viewer in SettingsDrawer, Notifications tab. Directory-only agents require a connected operator | Always in drawer | Always in drawer |
 | Room controls display setting | Authenticated; within the Display tab of SettingsDrawer; operator or viewer | Always in drawer | Always in drawer |

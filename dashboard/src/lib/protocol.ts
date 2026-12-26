@@ -1,5 +1,6 @@
 import type { ActionMarker, EngineCatalogEntry } from "@kaoiro/protocol";
 import { hasValidBuildBranch, isLandingBuildVersion, isValidBuildVersion } from "./buildIdentityDomain";
+import { clientBuildIdentity } from "./buildIdentity";
 import { agentDisplayName } from "./personaName";
 // kaoiro public-protocol client — plain TS, no Svelte dependency
 // (ADR-0007). Speaks Phoenix Channels (vsn=2.0.0 via the official client,
@@ -2758,6 +2759,21 @@ export interface ConversationSummary {
 
 export type ConversationList = ConversationSummary[] & { incomplete: boolean };
 
+export interface ConnectedClient {
+  self: boolean;
+  declaration: { name: string; version: string; features: string[] } | null;
+}
+
+function isConnectedClient(row: unknown): row is ConnectedClient {
+  if (!policyObject(row) || typeof row.self !== "boolean") return false;
+  const d = row.declaration;
+  return d === null || (
+    policyObject(d) && typeof d.name === "string" &&
+    typeof d.version === "string" && Array.isArray(d.features) &&
+    d.features.every((value) => typeof value === "string")
+  );
+}
+
 /** Operator-facing user-list entry (issue #207). Wire shape from
  *  `Users.all_with_role/1` (id/kind/display_name/role) — the server
  *  handler REUSES that shape's IMPLEMENTATION (it matches exactly), but
@@ -2854,6 +2870,7 @@ export interface KaoiroHandlers {
    *  channel down, a rebuild, or a new join reply (before onJoined). What
    *  was answered on it no longer describes the present. */
   onJoinEnded?: () => void;
+  onClientListSupport?: (available: boolean) => void;
   onDeliveryPolicyControl?: (available: boolean) => void;
   onDeliveryPolicyChanged?: (agentId: string, view: DeliveryPolicyView) => void;
   /** Full re-sync; replaces all known agents (last-write-wins). */
@@ -3298,6 +3315,7 @@ export interface KaoiroConnection {
    *  dropped, not the whole list). Rejects on forbidden / transport
    *  disconnect / timeout. */
   listUsers: () => Promise<UserSummary[]>;
+  listClients: () => Promise<ConnectedClient[]>;
   /** Renames a user's `display_name` (server API from issue #187 段階3;
    *  dashboard access added by issue #207). Operator-only, any existing
    *  user — no self-service distinction (director's Q1 判定, issue #187
@@ -4704,9 +4722,15 @@ export function connectKaoiro(
   const policyPending = new Set<(error: DeliveryPolicyError) => void>();
   let actionMarkerSupported = false;
   let restoreCwdSupported = false;
+  let clientListSupported = false;
+  function setClientListSupport(available: boolean) {
+    clientListSupported = available;
+    handlers.onClientListSupport?.(available);
+  }
   function clearPolicyChannel(): void {
     // A new transport may open against an older server before the next join.
     restoreCwdSupported = false;
+    setClientListSupport(false);
     actionMarkerSupported = false;
     handlers.onActionMarkerUnavailable?.();
     policyReady = false;
@@ -4864,8 +4888,6 @@ export function connectKaoiro(
   }
 
   function setupChannelHandlers(c: Channel): void {
-    c.onError(() => clearPolicyChannel());
-    c.onClose(() => clearPolicyChannel());
     bindServerEvent(c, "delivery_policy_changed", (payload: unknown) => {
       if (policyObject(payload) && typeof payload.agent_id === "string") {
         handlers.onDeliveryPolicyChanged?.(payload.agent_id, parseDeliveryPolicy(payload.delivery_policy));
@@ -5136,14 +5158,29 @@ export function connectKaoiro(
   }
 
   function subscribeChannel(s: Socket): Channel {
-    const ch = s.channel("agents:lobby");
+    const generation = cycleGeneration;
+    const { version } = clientBuildIdentity;
+    const ch = s.channel("agents:lobby", {
+      client_declaration: {
+        name: "kaoiro-dashboard",
+        version: isValidBuildVersion(version) ? version : "unknown",
+        features: [],
+      },
+    });
+    // A replaced channel can still finish leaving after its successor joins.
+    const current = () => !disposed && generation === cycleGeneration;
+    const ended = () => { if (current()) clearPolicyChannel(); };
+    ch.onError(ended);
+    ch.onClose(ended);
     setupChannelHandlers(ch);
     // The join reply opens the ADR-0051 D4 buffer window. Phoenix keeps a
     // join push's receive hooks across `rejoin()`'s `resend()`, so this
     // fires on every reconnect too — which is exactly when the client has
     // to forget what the previous connection buffered.
     ch.join().receive("ok", (reply: unknown) => {
+      if (!current()) return;
       clearPolicyChannel();
+      setClientListSupport(policyObject(reply) && reply.client_list === "v1");
       restoreCwdSupported = policyObject(reply) && reply.restore_cwd === "v1";
       handlers.onJoined?.();
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
@@ -5747,6 +5784,18 @@ export function connectKaoiro(
       pushRoomReply(channel, "preview_room_move", { agent_id: agentId, room_id: roomId }, parseRoomPreview),
     previewRoomDelete: (roomId) =>
       pushRoomReply(channel, "preview_room_delete", { room_id: roomId }, parseRoomPreview),
+    listClients: async () => {
+      if (!clientListSupported || channel.state !== "joined" || !socket.isConnected()) {
+        throw new Error("unavailable");
+      }
+      const reply = await pushAsyncReply(channel, "list_clients", {});
+      if (!policyObject(reply) || !Array.isArray(reply.clients) ||
+          !reply.clients.every(isConnectedClient) ||
+          reply.clients.filter((row) => row.self).length !== 1) {
+        throw new Error("invalid_reply");
+      }
+      return reply.clients;
+    },
     listUsers: () =>
       new Promise((resolve, reject) => {
         pushVersioned(channel, "list_users", {})

@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -705,6 +705,18 @@ alerts, so duplicates and entries hidden from both panes by a history
 clear do not. Open tabs can each alert. A pending worker alert is dropped
 on logout, and a peer request also needs a confirmed operator role at
 display time. Browser permissions and audio policies still apply.
+
+### Connected clients
+
+The dashboard declares `kaoiro-dashboard`, its product version (or
+`unknown`) and an empty feature list on each join. When the server
+advertises [client listing](../protocol/channels.md#connected-clients),
+operators and admins see Connected clients next to Users in Settings >
+Administration. Opening the tab or pressing Refresh fetches a snapshot.
+Each connection has its own row, even when names match. The list marks
+the current connection and shows self-reported details as plain text.
+Unnamed connections are text-only. The server currently recognizes no
+extra features. If registration failed, reconnect to see the list.
 
 ### Buttons
 

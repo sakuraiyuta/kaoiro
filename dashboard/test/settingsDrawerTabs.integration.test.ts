@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsDrawer from "../src/lib/SettingsDrawer.svelte";
 import { DEFAULT_SETTINGS, updateSettings } from "../src/lib/settings.svelte";
 import type {
-  DirectoryEntry, Envelope, KaoiroConnection,
+  ConnectedClient, DirectoryEntry, Envelope, KaoiroConnection,
 } from "../src/lib/protocol";
 import { en } from "../src/lib/i18n/en";
 import { ja } from "../src/lib/i18n/ja";
@@ -61,12 +61,15 @@ function makeConnection(): KaoiroConnection {
       ),
     ),
     listUsers: vi.fn(async () => []),
+    listClients: vi.fn(async () => [{ self: true, declaration: null }]),
   } as unknown as KaoiroConnection;
 }
 
 type Props = {
   onClose: () => void;
   connection: KaoiroConnection | undefined;
+  appConnectionGeneration?: number;
+  clientListSupported?: boolean;
   onOpenSessionLifecycle: ((agentId: string) => void) | undefined;
   onLogout?: () => void;
   agentSnapshotComplete: boolean;
@@ -94,6 +97,7 @@ async function render(overrides: Partial<Props> = {}) {
 
 const operatorProps = (): Partial<Props> => ({
   connection: makeConnection(),
+  clientListSupported: true,
   onOpenSessionLifecycle: vi.fn(),
   onLogout: vi.fn(),
 });
@@ -129,7 +133,7 @@ type Item = {
   find: (root: HTMLElement) => Element[];
 };
 
-// The 14 items of the drawer, each located by something an operator reads or
+// The 15 items of the drawer, each located by something an operator reads or
 // a stable class. Logout is a global action and is checked separately.
 const ITEMS: Item[] = [
   { name: "language", tab: "display", find: (r) => Array.from(r.querySelectorAll(".language")) },
@@ -148,18 +152,19 @@ const ITEMS: Item[] = [
   { name: "retention", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.status-retention")) },
   { name: "bulkCleanup", tab: "operations", find: (r) => Array.from(r.querySelectorAll("section.bulk-reset")) },
   { name: "conversations", tab: "administration", find: (r) => Array.from(r.querySelectorAll("section.conversations")) },
+  { name: "clients", tab: "administration", find: (r) => Array.from(r.querySelectorAll("section.clients")) },
   { name: "users", tab: "administration", find: (r) => Array.from(r.querySelectorAll("section.users")) },
 ];
 const byName = (name: string) => ITEMS.find((i) => i.name === name)!;
 const OPERATOR_ONLY = [
   "sessionHistory", "retention", "bulkCleanup",
-  "conversations", "users",
+  "conversations", "users", "clients",
 ];
 
 describe("SettingsDrawer tabs: membership (issue 1076)", () => {
-  it("places each of the 14 items only in the expected panel", async () => {
+  it("places each of the 15 items only in the expected panel", async () => {
     const { target } = await render(operatorProps());
-    expect(ITEMS).toHaveLength(14);
+    expect(ITEMS).toHaveLength(15);
     for (const item of ITEMS) {
       const found = item.find(target);
       expect(found, `${item.name} appears once`).toHaveLength(1);
@@ -186,6 +191,79 @@ describe("SettingsDrawer tabs: membership (issue 1076)", () => {
       expect(controlled?.getAttribute("aria-labelledby")).toBe(button.id);
     }
   });
+});
+
+it("loads clients on entry or refresh and discards old results and errors", async () => {
+  type Request = { ok: (rows: ConnectedClient[]) => void; fail: (error: Error) => void };
+  const requests: Request[] = [];
+  const connection = makeConnection();
+  connection.listClients = () => new Promise((ok, fail) => requests.push({ ok, fail }));
+  const { target, props } = await render({ connection, clientListSupported: false });
+  const section = () => target.querySelector("section.clients");
+  const text = () => section()?.textContent;
+  const refresh = () => section()!.querySelector("button")!.click();
+  const named = { name: "<b>App</b>", version: "v2", features: ["extra.v1"] };
+  const own = { self: true, declaration: named };
+  const other = { self: false, declaration: null };
+
+  await select(target, t.tabAdministration);
+  expect(section()).toBeNull();
+  props.clientListSupported = true;
+  await tick();
+  expect(requests).toHaveLength(1);
+  expect(text()).toContain(ja.common.loading);
+  await select(target, t.tabDisplay);
+  await select(target, t.tabAdministration);
+  props.appConnectionGeneration = 2;
+  await tick();
+  expect(requests).toHaveLength(3);
+  requests[2].ok([own, other, other]);
+  await tick();
+  requests[0].ok([other]);
+  requests[1].fail(new Error("clients_unavailable"));
+  await tick();
+  expect(section()?.querySelectorAll("li")).toHaveLength(3);
+  expect(text()).toContain(t.thisClient);
+  expect(text()).toContain(t.unnamedClient);
+  expect(text()).toContain("<b>App</b> v2");
+  expect(section()?.querySelector("b")).toBeNull();
+  expect(text()).toContain("extra.v1");
+  setLocale("en");
+  await tick();
+  expect(text()).toContain("This connection");
+  expect(text()).toContain("Unnamed client (text only)");
+  expect(requests).toHaveLength(3);
+  refresh();
+  await tick();
+  expect(text()).not.toContain("App");
+  refresh();
+  requests[4].ok([{ self: true, declaration: { ...named, features: [] } }]);
+  requests[3].fail(new Error("old"));
+  await tick();
+  expect(text()).toContain(en.settingsDrawer.noClientFeatures);
+  refresh();
+  requests[5].fail(new Error("clients_unavailable"));
+  await tick();
+  expect(text()).toContain(en.settingsDrawer.clientsReconnect);
+  setLocale("ja");
+  await tick();
+  expect(text()).toContain(t.clientsReconnect);
+  refresh();
+  requests[6].fail(new Error("raw server error"));
+  await tick();
+  expect(text()).toContain(t.clientsFailed);
+  expect(text()).not.toContain("raw server error");
+  props.clientListSupported = false;
+  await tick();
+  expect(section()).toBeNull();
+  props.clientListSupported = true;
+  await tick();
+  expect(text()).toContain(ja.common.loading);
+  props.connection = undefined;
+  await tick();
+  requests[7].ok([own]);
+  await tick();
+  expect(section()).toBeNull();
 });
 
 describe("SettingsDrawer tabs: operator gates (issue 1076)", () => {
