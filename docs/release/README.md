@@ -2,7 +2,7 @@
 title: Release notes
 description: One page per production release, listing what changed since the previous production release.
 status: accepted
-last_updated: 2026-12-22
+last_updated: 2026-12-26
 ---
 
 # Release notes
@@ -73,6 +73,7 @@ production run records outside the repository.
 
 | Release | Date | Previous | Highlights |
 |---|---|---|---|
+| [v2026.12.26.1](v2026.12.26.1.md) | 2026-12-26 | v2026.12.22.1 | Thirty-day browser logins, Muse trusts its start folder by default, open conversations shown to every role, a list of running work, background notifications and many fixes. |
 | [v2026.12.22.1](v2026.12.22.1.md) | 2026-12-22 | v2026.12.18.1 | Claude Code on Opus and Sonnet 5.6 by default, Grok follows models without effort levels and answers requests for kaoiro's own tools on 2.0.21, Muse hands a reply to the waiting call, Claude Code keeps late-approved sends, lost-notice warnings reach the waiting agent and the standalone trial offers five engines. |
 | [v2026.12.18.1](v2026.12.18.1.md) | 2026-12-18 | v2026.12.17.1 | Fewer connection notices after restore, Codex analytics and sub-agent settings, Grok compatibility variables and interruption notices, Claude Code permission descriptions and a standalone trial guide. |
 | [v2026.12.17.1](v2026.12.17.1.md) | 2026-12-17 | v2026.12.16.2 | Codex goals disabled, Codex sub-agent setting fixed, optional Gemini API key for Antigravity and third-party notices. |
