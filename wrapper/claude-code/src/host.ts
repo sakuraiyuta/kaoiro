@@ -616,13 +616,9 @@ export interface AgentHostOptions {
    * F2 追補 — 案 B). When it returns true for the call's
    * `(conversation_id, to)` pair, `#canUseTool` allows the call without
    * invoking `decidePermission` at all — no dialog, no waiting_permission
-   * transition. Bound to `to` as well as `conversation_id` (issue #165
-   * review, ふじ M2) so a retry to a DIFFERENT peer on the same
-   * conversation_id (e.g. after an `unknown_agent` reject from a typo'd
-   * `to`) still goes through the dialog. Normally
-   * `InterAgentTool#isConversationAutoAllowed`. Omitted = every
-   * `send_to_agent` call goes through the normal `decidePermission` path
-   * (pre-#165 behaviour).
+   * transition. A different recipient on the same conversation does
+   * not match. Without this hook, send calls that reach `#canUseTool`
+   * go through the normal `decidePermission` path.
    */
   interAgentAutoAllow?: (conversationId: string, to: string) => boolean;
   /**
@@ -3932,16 +3928,9 @@ export class AgentHost implements EngineAdapter {
     if (toolName === "AskUserQuestion" && decideQuestion) {
       return this.#askUserQuestion(decideQuestion, input, signal);
     }
-    // issue #165 (ADR-0044 F2 追補, 案 B): a conversation-unit whitelist
-    // for send_to_agent. When this wrapper already had an approved send on
-    // the SAME `(input.conversation_id, input.to)` pair (issue #165
-    // review, ふじ M2 — not conversation_id alone), skip the broker (and
-    // the waiting_permission transition below) entirely — no dialog for
-    // this call. A brand-new conversation (conversation_id omitted), one
-    // this wrapper has never sent under, or a retry to a DIFFERENT `to`
-    // on a known conversation_id always falls through to the normal
-    // decide() path, since isConversationAutoAllowed() has nothing to
-    // match yet.
+    // The server's acceptance of a send establishes the conversation
+    // and recipient pair, even if SDK policy skipped the dialog.
+    // Only a matching pair can skip the broker here (ADR-0044 F2).
     const autoAllow = this.#options.interAgentAutoAllow;
     if (toolName === INTER_AGENT_TOOL_FQN && autoAllow) {
       const conversationId = input.conversation_id;

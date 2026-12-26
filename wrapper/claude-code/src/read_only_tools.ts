@@ -2,7 +2,7 @@
 // permission_broker round-trip when the config names no explicit
 // `allowed_tools`. This includes explicitly approved self-scoped display
 // writes as well as read-only tools. Membership is a security decision.
-// A tool omitted from this set needs per-call approval
+// SDK policy can still allow an omitted tool without a dialog
 // (ADR-0028 D4, #158 決定 P2).
 //
 // Split out of cli.ts (which runs main() on import) purely so tests can
