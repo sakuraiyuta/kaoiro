@@ -147,9 +147,8 @@ defmodule KaoiroServerWeb.AuthController do
 
   defp unknown_provider(conn), do: send_resp(conn, :not_found, "unknown provider")
 
-  # Only the error's type is logged, never the struct or its message:
-  # assent's response-carrying errors render the request headers, which
-  # hold the `Authorization: Bearer …` provider access token.
+  # Log only the type. Assent 0.3.2 can include the provider's response
+  # headers and body in the message. Either may contain sensitive data.
   defp log_failure(provider, phase, %{__struct__: type}) do
     Logger.warning("OAuth #{phase} failed for #{provider}: #{inspect(type)}")
   end

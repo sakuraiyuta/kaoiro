@@ -823,10 +823,8 @@ export async function runAntigravityCli(
       }
       return Promise.resolve();
     },
-    // issue #379: the same grace TurnWatchdog uses for its own interrupt ->
-    // SIGKILL sequencing also bounds an operator `interrupt()` and a
-    // gate-correlation-failure kill (the Host arms its own timer for those,
-    // since TurnWatchdog does not orchestrate them).
+    // The host uses the watchdog's grace period for operator interrupts
+    // and arms its own deadline when it sends the cancel.
     abortGraceMs: turnWatchdogSettings.abortGraceMs,
     // An unconfirmed delivery is bounded like an idle turn (design L7).
     preAckBoundMs: turnWatchdogSettings.inactivityMs,
