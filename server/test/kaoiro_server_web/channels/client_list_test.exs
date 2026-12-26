@@ -163,22 +163,46 @@ defmodule KaoiroServerWeb.ClientListTest do
     assert list(lobby()) == [row(nil, true)]
   end
 
+  defp join_without_registration(params) do
+    {socket, log} = with_log([format: "$message"], fn -> lobby(params) end)
+    assert log == "client_registration_failed"
+    assert_push "snapshot", %{}, TestTimeouts.slow_path()
+
+    assert_reply push(socket, "list_clients", @request), :error, %{
+      reason: "clients_unavailable"
+    }
+
+    socket
+  end
+
+  test "a missing partition still allows join and snapshot while the registry is up" do
+    supervisor = Process.whereis(@registry)
+    [{id, partition, _, _}] = Supervisor.which_children(supervisor)
+    ref = Process.monitor(partition)
+    :ok = :sys.suspend(supervisor)
+
+    try do
+      Process.exit(partition, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^partition, :killed}, TestTimeouts.slow_path()
+      join_without_registration(@named)
+    after
+      :ok = :sys.resume(supervisor)
+    end
+
+    assert Enum.any?(1..100, fn _ ->
+             [{^id, pid, _, _}] = Supervisor.which_children(supervisor)
+             is_pid(pid) and pid != partition
+           end)
+
+    assert list(lobby()) == [row(nil, true)]
+  end
+
   test "missing registry does not block joins or snapshots, missed rows require rejoin" do
     :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, @registry)
 
     missed =
       try do
-        for params <- [%{}, @named] do
-          {socket, log} = with_log([format: "$message"], fn -> lobby(params) end)
-          assert log == "client_registration_failed"
-          assert_push "snapshot", %{}, TestTimeouts.slow_path()
-
-          assert_reply push(socket, "list_clients", @request), :error, %{
-            reason: "clients_unavailable"
-          }
-
-          socket
-        end
+        Enum.map([%{}, @named], &join_without_registration/1)
       after
         {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, @registry)
       end

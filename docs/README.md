@@ -120,6 +120,7 @@ and unresolved questions.
 | [0085](adr/0085-standalone-trial.md) | A standalone trial with a separate server and one shared workspace | accepted |
 | [0086](adr/0086-engine-responsibility-boundary.md) | Responsibility boundary between kaoiro and the engines | accepted |
 | [0087](adr/0087-grok-own-tool-requests.md) | Allow Grok's requests for kaoiro's own tools | accepted |
+| [0088](adr/0088-client-declarations.md) | Client declarations on the lobby | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.
