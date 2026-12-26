@@ -9,16 +9,10 @@ import { resolveDelivery } from "@kaoiro/agent-common";
 // the handshake (fail-closed, F3), and the process stays resident to accept
 // operator instructions.
 //
-// Safety: allowedTools defaults to read-only tools; config.allowed_tools
-// raises that ceiling per wrapper (local config only). Other tools go to
-// the canUseTool ask path (issue #1). Whether that path actually fires
-// depends on the agent's permission_mode (ADR-0043 D4 追補): default 系
-// mode では canUseTool が発火し PermissionBroker の operator dialog に
-// 回る (deny on timeout)、auto 等の自律 mode では SDK が mode の意味論
-// として自動承認するため dialog は出ない。厳格な都度承認が必要な agent
-// は operator が mode を default 系に設定して gate を回復する。ceiling
-// itself (allowedTools) cannot be widened from the server side
-// (docs/reference/security/enforcement-boundaries.md).
+// The SDK can run tools in allowedTools without prompting. A local
+// allowed_tools list replaces READ_ONLY_TOOLS, which also includes
+// self-scoped writes. The server cannot extend that list. The permission
+// mode can resolve other calls before canUseTool runs (ADR-0043).
 //
 // Usage: kaoiro wrapper claude-code run <launch file>
 
@@ -1624,17 +1618,9 @@ export async function runClaudeCli(
           ? { model: envDefaultModel }
           : {}),
       ...(resolvedEffort !== undefined ? { effort: resolvedEffort } : {}),
-      // The kaoiro in-process MCP server is always registered under the
-      // server-connected model (phase-8). send_to_agent surfaces as
-      // mcp__kaoiro__send_to_agent and is NOT in the read-only default
-      // allowedTools, so it routes through canUseTool. Whether the broker
-      // then runs the per-call operator dialog is permission_mode 従属
-      // (ADR-0043 D4 追補): default 系 mode でのみ dialog が出る (auto 等
-      // の自律 mode では SDK 側で自動承認され dialog は発火しない)。
-      // request_compact (phase-28 B2) と request_session_reset (C2) も
-      // 同じ扱いで、READ_ONLY_TOOLS (read_only_tools.ts) に登録しない
-      // ことで canUseTool 経路に乗せる — mode 従属の gate を効かせる
-      // ため、これらを READ_ONLY_TOOLS に足してはいけない。
+      // Keep send_to_agent, request_compact and request_session_reset
+      // out of the default allow list. The SDK can ask canUseTool about
+      // them, but an autonomous mode can decide without asking.
       mcpServers: {
         kaoiro: buildMcpServer(interAgent!, [
           {

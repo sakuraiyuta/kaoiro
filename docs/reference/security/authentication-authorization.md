@@ -399,13 +399,13 @@ neither shared-token validation nor the role of an existing session.
   refresh 401 reuses the ADR-0013 / #47 broadcast plumbing.
 - **Discard provider access tokens after obtaining identity**; retain none in
   session / cookie / DETS / logs (Nextcloud OAuth2 lacks scope support, so tokens
-  have full access). Because Assent exceptions may render
-  `Authorization: Bearer …` through response structs, `AuthController` logs
-  **only the exception type name**; a failure that is not an exception struct
-  is logged as it is: the atoms `:unknown_provider` and `:no_identity`, which
-  kaoiro returns, and error strings of the Nextcloud strategy and of Assent's
-  OIDC checks. In the pinned Assent 0.3.2 those strings name values such as a
-  key ID, an issuer or an audience, not a token.
+  have full access). Assent 0.3.2 formats response errors with the provider's
+  response headers and body. The response struct omits request headers.
+  `AuthController` logs **only the exception type name** for these and other
+  exception structs. It logs other failures as received, including the atoms
+  `:unknown_provider` and `:no_identity` from kaoiro and error strings from the
+  Nextcloud strategy and Assent's OIDC checks. In the pinned version these
+  strings name values such as a key ID, issuer or audience and omit tokens.
 - Google requires an HTTPS redirect URI outside localhost, so Google login is
   unavailable when deployed with `KAOIRO_PLAIN_HTTP=true` (GitHub / Nextcloud
   permit HTTP).

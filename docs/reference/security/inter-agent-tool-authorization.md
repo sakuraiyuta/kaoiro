@@ -2,14 +2,18 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-27
 ---
 
 # Inter-agent tool authorization
 
 Related security topics: [Security boundaries](../../architecture/security-boundaries.md), [Security threat model](../../architecture/security-threat-model.md), [Authentication and authorization](authentication-authorization.md), [Tool authorization](tool-authorization.md), [Security enforcement boundaries](enforcement-boundaries.md), [Security release audit](../../operations/security-release-audit.md).
 
-Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / `list_agents` / `whoami` and the session companions `request_compact` / `request_session_reset`). The common tool ceiling and the broker are in [Tool authorization](tool-authorization.md); the messaging contract itself is in [Inter-agent messaging](../../architecture/inter-agent-messaging.md).
+This page covers approval of `send_to_agent`, `list_agents`, `whoami` and
+the session tools `request_compact` and `request_session_reset`. See
+[Tool authorization](tool-authorization.md) for the default allow list
+and broker. The messaging contract is in
+[Inter-agent messaging](../../architecture/inter-agent-messaging.md).
 
 ## Default allow set and per-engine approval gates
 
@@ -23,11 +27,13 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   and `mcp__kaoiro__set_status_line`, a non-read-only entry (it writes only the
   caller's own status line, at most 16,384 bytes, with no operator approval; the text
   is peer-authored and readers treat it as information, never an instruction).
-  **Membership is a security
-  decision, not a convenience**: omission is the per-use approval gate itself
-  (`mcp__kaoiro__send_to_agent` / `request_compact` /
-  `request_session_reset` / `request_peer_session_reset` /
-  `close_conversation` are intentionally omitted).
+  **Membership is a security decision.** The default list omits
+  `mcp__kaoiro__send_to_agent`, `request_compact`,
+  `request_session_reset`, `request_peer_session_reset` and
+  `close_conversation`. Omission alone does not guarantee a prompt.
+  For per-call confirmation, use `default` mode and keep the tool out of
+  allow rules. The conversation rule below can still skip the dialog for
+  `send_to_agent`.
 
 - `raise_action_needed` and `withdraw_action_needed` are approved
   self-scoped writes on default wiring. Claude includes their full names
@@ -57,8 +63,8 @@ Per-engine authorization of the kaoiro inter-agent MCP tools (`send_to_agent` / 
   Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`
   (`wrapper/claude-code/src/cli.ts`), so a peer whose config lists tools gets
   none of the entries above automatically, the status line tools included.
-  Without `mcp__kaoiro__set_status_line` in that list, every status update
-  asks the operator for approval. The common footer guides updates to the
+  Without `mcp__kaoiro__set_status_line` in that list, status updates can
+  require operator approval. The common footer guides updates to the
   [work-state status line](../inter-agent/status-line.md#writing-a-line).
   Add `mcp__kaoiro__set_status_line` and
   `mcp__kaoiro__read_status_line` to such lists. Keep
@@ -113,10 +119,12 @@ and retired calls send no close RPC. See
   into the engine (Claude via `Options.mcpServers`, Codex via the tool-host bridge,
   Antigravity and Grok via `ToolHost.listen` in `wrapper/antigravity/src/host.ts`
   and `wrapper/grok/src/host.ts`).
-- On Claude, `send_to_agent` is **not in the default allowedTools**, so every call
-  enters `canUseTool`, and it reaches the broker (operator dialog) unless the
-  conversation-scoped whitelist below allows it first
-  (`wrapper/claude-code/src/host.ts`, `#canUseTool`). The colocated
+- The Claude wrapper omits `send_to_agent` from its default `allowedTools`.
+  The SDK calls `canUseTool` when it needs a decision from the wrapper.
+  With the default list and no other rules, a first send in `default`
+  mode reaches the callback. In `bypassPermissions` the same send can run
+  without it. In `auto` the SDK can decide or ask. See
+  [Tool authorization](tool-authorization.md). The tools
   `list_agents` / `list_conversations` / `whoami` / `read_status_line` use the
   default `READ_ONLY_TOOLS` allow set above. Codex auto-approves
   every bridge tool (`default_tools_approval_mode: "approve"`,
@@ -131,18 +139,19 @@ and retired calls send no close RPC. See
 
 ## Approval flow (permission_broker integration)
 
-This flow applies to Claude Code only; see the engine-scope note near the end
-of this section for Codex and Antigravity. When wrapper-A invokes
-`send_to_agent`, it asks the operator for approval through the existing
-`canUseTool` path ([ADR-0022](../../adr/0022-pending-permission-authoritative-source.md)).
+This flow starts when Claude calls `canUseTool` for a live, bound
+`send_to_agent` call. Unless the conversation rule below allows it,
+the wrapper asks the operator through the
+[permission broker](../../adr/0022-pending-permission-authoritative-source.md).
+A send the SDK permits directly skips both the callback and the dialog.
 
 - Tool name: `send_to_agent`.
 - `input` contains destination `to`, kind, a body excerpt, and
   `conversation_id` so the operator can decide.
 - Phase 1 reuses the existing permission dialog; Phase 2 may provide a
   dedicated UI.
-- On denial the tool call fails; wrapper-A returns a send-rejected error to the
-  SDK and the agent can try another response.
+- On denial the wrapper returns an error to the SDK. The agent can try
+  another response.
 
 ### Automatic approval (conversation-scoped whitelist, ADR-0044 F2 addendum, option B)
 
@@ -155,27 +164,23 @@ from the server for that pair**.
 - The whitelist exists **only in wrapper-process memory** as
   `autoAllowedPeer` on the conversation lifecycle track (issue #167
   `ConversationTrack` extension). It is bound to both `conversation_id` and
-  the approved `to` (issue #165 round-3 review, Fujino M2); binding only the
+  the recipient `to` (issue #165 round-3 review). Binding only the
   conversation would allow an `unknown_agent` rejection to be replaced by a
   different recipient without approval. It is not persisted by the server.
   A wrapper restart (including relaunch), or track TTL/cap eviction, clears it
-  and requires first-send approval again. A transport reconnect does not clear
+  and restores the usual decision path. A transport reconnect does not clear
   it: the same-process `InterAgentTool` survives, and reconnect does not revoke
-  an operator-approved conversation.
-- Each wrapper instance has an independent whitelist. When B first replies to
-  a conversation started by A, B has no local entry and needs normal
-  broker approval through `canUseTool`.
-- The first send of a new conversation (caller omitted `conversation_id`, and
-  the wrapper allocates one after sending) always reaches the broker through
-  `canUseTool`; no ID exists yet to match a whitelist entry.
-- **Establish a whitelist entry only for the first send that is both operator-
-  approved and server-accepted** (issue #165 round-4 review, Fujino design
-  approval, condition A — [issue #201 comment 5384486838](https://github.com/sakuraiyuta/kaoiro/issues/201#issuecomment-5384486838)).
-  `canUseTool` approval (dialog or an existing auto-allow) merely permits the
-  attempt and does not write the whitelist. Register `(conversation_id, to)`
-  when `#dispatch()` returns `{kind: "accepted"}`. **Rejected sends and
-  `unknown` (delivery unknown because no ack arrived) never touch the
-  whitelist**. Keeping unknown state gated is consistent with the repository's
+  a recorded entry. Changing permission mode also preserves the entry,
+  so sends to the same peer in the same conversation still skip the
+  dialog after a switch back to `default`.
+- Each wrapper has its own list. Inside `canUseTool`, a first reply with
+  no local entry and a first send without a `conversation_id` both go to
+  the broker.
+- **The server's acceptance establishes the entry.** The wrapper records
+  `(conversation_id, to)` when `#dispatch()` returns `{kind: "accepted"}`,
+  even when SDK policy allowed the send without a dialog. Approval alone
+  cannot create an entry. **Rejected sends and sends with an `unknown`
+  outcome (no ack) never update the whitelist**. This preserves the
   safe default of retaining approval requirements ([ADR-0051](../../adr/0051-history-restart-resilience.md)
   D3-2): the cost is repeated dialogs, whereas promoting unknown delivery
   would create a permission-bypass risk. The former optimistic registration at
@@ -213,14 +218,14 @@ from the server for that pair**.
   and a server named `kaoiro` in `agy`'s own settings refuses the start
   ([known limitations](../engines/antigravity-tools-permissions.md#known-limitations)).
 - Kind does not affect the decision (query/response and request/propose share
-  the whitelist). Responsibility scope from ADR-0044 F2 is not an auto-allow
-  axis; only first approval per conversation is the gate.
+  the whitelist). The lookup uses the conversation and recipient, independent
+  of responsibility scope (ADR-0044 F2).
 
 ## Constraints (MUST)
 
 - MUST (Claude Code): When injecting a new in-process MCP tool into the SDK,
-  explicitly decide whether it belongs in default allowedTools (omitted =
-  per-use approval; included = unsupervised).
+  explicitly decide whether to add it to the default `allowedTools` list
+  for automatic approval. Account for the permission mode as well.
 - MUST (Codex, Antigravity and Grok): When adding a descriptor to
   `toolDescriptors` in `wrapper/codex/src/cli.ts`,
   `wrapper/antigravity/src/cli.ts` or `wrapper/grok/src/cli.ts`, explicitly

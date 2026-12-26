@@ -6,12 +6,10 @@
 // inbound messages for engine-input injection
 // (specs/protocol-inter-agent.md, plans/phase-8 Stage B).
 //
-// On Claude the full tool name surfaced to the model is
-// `mcp__kaoiro__send_to_agent`, which is not in the wrapper's read-only
-// allowedTools default, so the SDK invokes canUseTool — and the
-// PermissionBroker runs the operator's per-call approval dialog (Phase 1:
-// 都度承認). On codex there is no approval path (ADR-0033 F3); the call
-// runs like any other MCP tool.
+// Claude omits `mcp__kaoiro__send_to_agent` from the default allowedTools.
+// If the SDK calls canUseTool, the host asks the broker unless the
+// conversation and recipient already match a server-accepted send.
+// Codex runs the call like any other MCP tool (ADR-0033 F3).
 //
 // conversation_id is the model's free-form thread key: omit it to start a new
 // conversation (UUIDv4 is allocated here); pass it back when replying to keep
@@ -2134,9 +2132,8 @@ export class InterAgentTool {
     })();
   }
 
-  /** The engine-agnostic descriptors of the three tools (ADR-0032 F5):
-   *  `send_to_agent` (Claude: broker-gated via canUseTool), `list_agents`
-   *  and `whoami` (read-only, auto-allow). The Claude adapter translates
+  /** Engine-agnostic tool descriptors (ADR-0032 F5). The Claude adapter
+   *  applies SDK policy to `send_to_agent` and translates all of
    *  them via the SDK's `tool()` helper (inter_agent_sdk.ts); the codex
    *  adapter serves them through the stdio MCP bridge. Handler inputs are
    *  re-validated here with the same Zod schema, since bridge-side clients
@@ -2552,26 +2549,9 @@ export class InterAgentTool {
         // gate `receiveInbound()` behind a lock for every send (only
         // `done=true` ones are — see `#pendingDoneAcks`).
         const genAtDispatch = track.mutationGen;
-        // issue #165 (ADR-0044 F2 追補; issue #165 review round 4 — ふじ
-        // design-review approve, #201 comment 2719 条件 A): reaching
-        // this point already required canUseTool to allow this call
-        // (operator dialog or a prior auto-allow), but that alone is
-        // NOT sufficient to establish the (conversation_id, to)
-        // whitelist pair — `autoAllowedPeer` is written only once the
-        // SERVER has actually accepted the send (see the
-        // `acceptance.kind === "accepted"` branch below), never here,
-        // and never on reject/unknown. An earlier design wrote it
-        // optimistically here, pre-dispatch, and needed three rounds of
-        // case-by-case guards (sticky-first, `wasBlank`-gated overwrite,
-        // …) to approximate the same invariant, each guard
-        // reintroducing a new bug: an established peer's binding
-        // revoked by a rejected different-`to` attempt, a typo'd first
-        // attempt permanently squatting the slot, and a rejected peer
-        // ending up auto-allowed instead of the actually-established one
-        // (full failure history: #201 comment 2715). Moving the write
-        // to "accepted only, unconditional overwrite" makes all of
-        // those structurally impossible instead of separately guarded
-        // against.
+        // SDK policy may have skipped canUseTool. Wait for the server
+        // to accept the send before recording the peer. A rejection
+        // or missing ack must leave any previous binding intact.
         track.turnNumber += 1;
         // receiveInbound() can advance the shared conversation track while
         // this invocation awaits a peer, but the acknowledgement must
