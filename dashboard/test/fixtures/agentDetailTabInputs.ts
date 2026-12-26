@@ -138,7 +138,6 @@ function policyStore(): DeliveryPolicyStore {
 /** Everything a kaoiro panel can show, for the inputs that turn rows on. */
 function kaoiroExtras(): Record<string, unknown> {
   return {
-    operator: true,
     restoreCwd: "/w/launch",
     policyStore: policyStore(),
     policyConnected: true,
@@ -155,7 +154,7 @@ function kaoiroExtras(): Record<string, unknown> {
 }
 
 export function inputProps(name: InputName): Record<string, unknown> {
-  const base = { onClose: vi.fn() };
+  const base = { onClose: vi.fn(), operator: true };
   switch (name) {
     case "I0":
       return { ...base, envelope: envelope(undefined), connection: connection() };

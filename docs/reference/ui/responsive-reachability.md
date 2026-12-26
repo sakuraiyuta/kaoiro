@@ -124,13 +124,13 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Resume (session resume) | Connected | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
 | Restart ([#176](https://github.com/sakuraiyuta/kaoiro/issues/176)) | Connected operator + agent not disconnected; always confirmed | Engine tab (left sidebar), above stop | Engine tab (sheet) | Engine tab (sheet) |
 | Restart without a reply | A restart request got no reply; until a later one is acknowledged or the detail closes, also while the button is hidden | Engine tab (left sidebar), in the restart position | Engine tab (sheet) | Engine tab (sheet) |
-| Stop / restore | Connected + mutually exclusive by agent state; a disconnected agent whose restore answered `already_running` shows stop ([#1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)) | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
-| Delete | Connected + disconnected agent | Engine tab (left sidebar), below restore | Engine tab (sheet) | Engine tab (sheet) |
-| Clear history | Connected | Kaoiro tab (left sidebar) | Kaoiro tab (sheet) | Kaoiro tab (sheet) |
+| Stop / restore | Operator or admin with a connection object. Stop for a live agent or a held process after `already_running`. Otherwise restore requires a disconnected, resumable agent and an online dashboard ([#1880](https://github.com/sakuraiyuta/kaoiro/issues/1880)) | Engine tab (left sidebar) | Engine tab (sheet) | Engine tab (sheet) |
+| Delete | Operator or admin with a connection object and a disconnected agent | Engine tab (left sidebar), below restore | Engine tab (sheet) | Engine tab (sheet) |
+| Clear history | Operator or admin with a connection object. Disabled without the current session ID | Kaoiro tab (left sidebar) | Kaoiro tab (sheet) | Kaoiro tab (sheet) |
 | Resume-session candidates (`ul.resume-menu`) | During resume operation | Within sidebar | Within sheet | Within sheet |
 | Conversation log | Always | Always | Always | Always |
 | In-log disclosure / load earlier / retry | Relevant entry exists | Within log | Same | Same |
-| Interrupt | Connected + running agent | Between log and composer | Same | Same |
+| Interrupt | Operator or admin with a connection object and a running agent | Between log and composer | Same | Same |
 | Composer | Always | Always (fixed to bottom) | Always | Always |
 | Attachment / slash menu | From composer | On composer | Same | Same |
 | Permission dock / question dock | Pending | Between log and composer | Same | Same |
