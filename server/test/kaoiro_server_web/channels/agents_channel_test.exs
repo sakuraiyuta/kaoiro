@@ -620,7 +620,14 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     def start_link({name, test}), do: GenServer.start_link(__MODULE__, test, name: name)
 
     def init(test), do: {:ok, test}
-    def handle_call({:get, _id}, _from, test), do: {:reply, nil, test}
+
+    # Reads back everything except the picks, as a partial write would.
+    def handle_call({:get, id}, _from, test) do
+      {id, cwd, engine, snapshot} = Process.get(:seed, {id, nil, nil, nil})
+      snapshot = snapshot && Map.drop(snapshot, ["model", "antigravity_launch"])
+      pointer = %{session_id: nil, cwd: cwd, engine: engine, snapshot: snapshot}
+      {:reply, if(snapshot || !id, do: pointer), test}
+    end
 
     def handle_call({:ensure, id, _policy}, _from, test) do
       send(test, {:delivery_seed, id, KaoiroServer.SessionPointers.get(id)})
@@ -632,18 +639,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       {:reply, :ok, test}
     end
 
-    def handle_cast({:record, id, nil, _cwd, _engine, nil}, test) do
-      send(test, {:attempted_seed, id})
-      {:noreply, test}
-    end
-
-    def handle_cast({:record, id, nil, _cwd, "antigravity", snapshot}, test) do
-      send(test, {:attempted_snapshot, id, snapshot})
-      {:noreply, test}
-    end
-
-    def handle_cast({:record_snapshot, id, snapshot, []}, test) do
-      send(test, {:attempted_snapshot, id, snapshot})
+    def handle_cast({:record, id, nil, cwd, engine, snapshot}, test) do
+      Process.put(:seed, {id, cwd, engine, snapshot})
+      send(test, {:attempted_seed, id, snapshot})
       {:noreply, test}
     end
   end
@@ -666,6 +664,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
         "engine" => "sample-engine",
         "persona" => "ao",
         "cwd" => "/home/user/proj",
+        "model" => "small",
         "room_id" => room
       }
 
@@ -682,7 +681,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
   defp assert_launch_rollback(SessionPointers, ref) do
     assert_reply ref, :error, %{reason: "persistence_failed"}
-    assert_receive {:attempted_seed, id}
+    assert_receive {:attempted_seed, id, %{"model" => "small"}}
     assert_receive {:rolled_back, ^id}
     assert {:ok, nil} = KaoiroServer.DeliveryPolicies.get(id)
     assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:counter, id}) == []
@@ -697,10 +696,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     id
   end
 
-  test "Codex and Antigravity roll back when permission seeding cannot be confirmed" do
+  test "a bundled launch rolls back when its pointer cannot be confirmed" do
     alias KaoiroServer.{AgentActivity, Rooms}
     host = "launch-rollback"
-    register_host(host, capabilities: ["codex", "antigravity"])
+    engines = ~w(claude-code codex antigravity grok muse)
+    register_host(host, capabilities: engines)
     operator = join_as(:operator)
     @endpoint.subscribe("runner:" <> host)
     {:ok, %{room_id: room}} = Rooms.create("Launch room")
@@ -708,37 +708,20 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     on_exit(fn -> Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers) end)
     start_supervised!({FailingLaunchStore, {SessionPointers, self()}})
 
-    ref =
-      push(operator, "spawn", %{
-        "host_id" => host,
-        "engine" => "codex",
-        "persona" => "ao",
-        "cwd" => "/home/user/proj",
-        "room_id" => room,
-        "sandbox" => "read-only"
-      })
-
-    assert_reply(ref, :error, %{reason: "persistence_failed"})
-    assert_receive {:attempted_seed, id}
-    assert_receive {:attempted_snapshot, ^id, %{"sandbox" => "read-only"}}
-    assert_receive {:rolled_back, ^id}
-    refute_broadcast("spawn", _)
-    assert AgentDirectory.get(id) == nil
-    assert {:ok, %{members: members}} = Rooms.snapshot()
-    refute Map.has_key?(members, id)
-    refute id in AgentActivity.pending_ids()
-    assert TokenDenylist.revoked?(id)
-    assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
-
-    assert_reply push(operator, "spawn", agy_launch(host)), :error, %{
-      reason: "persistence_failed"
-    }
-
-    assert_receive {:attempted_snapshot, failed, %{"antigravity_launch" => _}}
-    assert_receive {:rolled_back, ^failed}
-    refute_broadcast "spawn", _
-    assert TokenDenylist.revoked?(failed)
-    assert AgentDirectory.get(failed) == nil
+    for engine <- engines do
+      launch = Map.merge(launch(host, engine), %{"room_id" => room, "model" => "small"})
+      ref = push(operator, "spawn", launch)
+      assert_reply(ref, :error, %{reason: "persistence_failed"})
+      assert_receive {:attempted_seed, id, %{}}
+      assert_receive {:rolled_back, ^id}
+      refute_broadcast("spawn", _)
+      assert AgentDirectory.get(id) == nil
+      assert {:ok, %{members: members}} = Rooms.snapshot()
+      refute Map.has_key?(members, id)
+      refute id in AgentActivity.pending_ids()
+      assert TokenDenylist.revoked?(id)
+      assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
+    end
   end
 
   test "bundled spawns confirm launch pointers before notifying the runner" do
@@ -748,91 +731,36 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     operator = join_as(:operator)
     pid = operator.channel_pid
 
-    record_snapshot = {SessionPointers, :record_snapshot, 4}
-
     calls = [
       {KaoiroServer.DeliveryPolicies, :ensure, 2},
-      {KaoiroServerWeb.Endpoint, :broadcast, 3},
-      {SessionPointers, :record, 4},
-      record_snapshot,
-      {SessionPointers, :record_antigravity_launch, 3}
+      {SessionPointers, :record_launch, 4},
+      {SessionPointers, :fetch, 1},
+      {KaoiroServerWeb.Endpoint, :broadcast, 3}
     ]
 
-    for mfa <- calls do
-      :erlang.trace_pattern(mfa, true, [])
-    end
+    writes =
+      for name <- ~w(record record_snapshot)a, arity <- 2..5, do: {SessionPointers, name, arity}
 
-    fetch = {SessionPointers, :fetch, 1}
-    :erlang.trace_pattern(fetch, [{:_, [], [{:return_trace}]}], [])
-
+    for mfa <- calls ++ writes, do: :erlang.trace_pattern(mfa, true, [])
     :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
 
     try do
       for engine <- [nil | engines] do
-        assert_reply push(operator, "spawn", %{
-                       "host_id" => host,
-                       "engine" => engine,
-                       "persona" => "ao",
-                       "cwd" => "/home/user/proj"
-                     }),
-                     :ok,
-                     %{"agent_id" => id}
+        launch = Map.put(launch(host, engine), "model", "small")
+        assert_reply push(operator, "spawn", launch), :ok, %{"agent_id" => id}
 
-        [ensure, broadcast, record, record_snapshot, launch] = calls
-
-        order =
-          cond do
-            engine in [nil, "claude-code"] ->
-              [ensure, record, fetch, :claude_pointer, broadcast]
-
-            engine == "codex" ->
-              [ensure, record, record_snapshot, fetch, :codex_pointer, broadcast]
-
-            engine == "antigravity" ->
-              [ensure, launch, fetch, :antigravity_pointer, broadcast]
-
-            true ->
-              [ensure, broadcast, record]
-          end
-
-        for expected <- order do
-          assert_receive message when elem(message, 0) == :trace and elem(message, 1) == pid
-
-          case message do
-            {:trace, ^pid, :call, actual} ->
-              assert actual == expected
-
-            {:trace, ^pid, :return_from, ^fetch, {:ok, pointer}} ->
-              assert expected in [:claude_pointer, :codex_pointer, :antigravity_pointer]
-              assert pointer.session_id == nil
-              assert pointer.cwd == "/home/user/proj"
-
-              case expected do
-                :claude_pointer ->
-                  assert pointer.engine == "claude-code"
-
-                :antigravity_pointer ->
-                  assert pointer.engine == "antigravity"
-                  assert %{"antigravity_launch" => %{}} = pointer.snapshot
-
-                :codex_pointer ->
-                  assert pointer.engine == "codex"
-
-                  assert pointer.snapshot == %{
-                           "sandbox" => "workspace-write",
-                           "network_access" => false
-                         }
-              end
-          end
+        for expected <- calls do
+          assert_receive {:trace, ^pid, :call, actual}
+          assert actual == expected
         end
 
+        refute_received {:trace, ^pid, :call, _}
         expected_engine = engine || "claude-code"
-        assert %{engine: ^expected_engine} = SessionPointers.get(id)
-        assert SessionPointers.get(id).session_id == nil
+        assert %{engine: ^expected_engine, session_id: nil} = SessionPointers.get(id)
       end
     after
       :erlang.trace(pid, false, [:call])
-      for mfa <- [fetch | calls], do: :erlang.trace_pattern(mfa, false, [])
+      for mfa <- calls ++ writes, do: :erlang.trace_pattern(mfa, false, [])
     end
   end
 
@@ -6916,10 +6844,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     @agy_read %{"sandbox" => "read-only", "approval" => "on-request", "network_access" => false}
     @agy_full %{@agy_read | "sandbox" => "danger-full-access", "approval" => "never"}
 
-    defp agy_launch(host) do
+    defp launch(host, engine) do
       %{
         "host_id" => host,
-        "engine" => "antigravity",
+        "engine" => engine,
         "persona" => "ao",
         "cwd" => "/home/user/proj"
       }
@@ -6929,7 +6857,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       register_host(host)
       @endpoint.subscribe("runner:" <> host)
       operator = join_as(:operator)
-      payload = Map.merge(agy_launch(host), axes)
+      payload = Map.merge(launch(host, "antigravity"), axes)
       assert_reply push(operator, "spawn", payload), :ok, %{"agent_id" => id}
       assert_broadcast "spawn", %{"agent_id" => ^id}
       {operator, id}
@@ -7012,6 +6940,162 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                approval: "on-request",
                network_access: false
              }
+    end
+
+    @picks %{"model" => "small", "effort" => "low"}
+    @sources %{"model_source" => "launch", "effort_source" => "launch"}
+    defp picked(keys), do: @picks |> Map.merge(@sources) |> Map.take(keys)
+
+    defp start_launch(operator, payload) do
+      assert_reply push(operator, "spawn", payload), :ok, %{"agent_id" => id}
+      assert_broadcast "spawn", %{"agent_id" => ^id}
+      id
+    end
+
+    defp switch_snapshot(operator, id) do
+      put_agent(id)
+      target = %{"agent_id" => id, "session_id" => "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
+      assert_reply push(operator, "resume_session", target), :ok
+      assert_broadcast "switch_session", %{"agent_id" => ^id} = switch
+      KaoiroServerWeb.PeerConnectivity.abort_setup(id, switch["request_id"])
+      switch["resume_snapshot"]
+    end
+
+    defp reset_snapshot(operator, id) do
+      put_agent_with_caps(id)
+      assert_reply push(operator, "session_reset", %{"agent_id" => id, "mode" => "new"}), :ok
+      assert_broadcast "reset_session", %{"agent_id" => ^id} = reset
+      KaoiroServerWeb.PeerConnectivity.abort_setup(id, reset["request_id"])
+      KaoiroServer.SessionResets.delete(id)
+      reset["resume_snapshot"]
+    end
+
+    defp report(id, sid, ext) do
+      {:ok, _, wrapper} =
+        KaoiroServerWeb.WrapperSocket
+        |> socket(nil, %{})
+        |> subscribe_and_join(KaoiroServerWeb.WrapperChannel, "wrapper:" <> id, %{
+          "persona_id" => @ao["id"],
+          "inter_agent_delivery_ack" => "dispatch-v1",
+          "delivery_resync" => "skip-v1",
+          "delivery_generation" => id
+        })
+
+      envelope = %{
+        "version" => "0",
+        "agent_id" => id,
+        "persona" => @ao,
+        "ts" => "2026-06-11T00:00:00Z",
+        "type" => "state_change",
+        "state" => "waiting_input",
+        "session_id" => sid,
+        "payload" => %{},
+        "ext" => ext
+      }
+
+      assert_reply push(wrapper, "envelope", envelope), :ok
+      Process.unlink(wrapper.channel_pid)
+      :ok = close(wrapper)
+      SessionPointers.get(id)
+    end
+
+    test "every engine restores its launch picks before the first report" do
+      host = "launch-picks"
+      row = %{"value" => "small", "display_name" => "Small", "effort_levels" => ["low"]}
+      ops = %{"version" => 1, "spawn" => true, "resume" => true}
+      external = %{"id" => "sample-engine", "models" => [row], "operations" => ops}
+      engines = ~w(claude-code codex antigravity grok muse sample-engine)
+      register_host(host, capabilities: engines, engines: [external])
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+      workspace = %{"sandbox" => "workspace-write", "network_access" => false}
+      model = picked(~w(model model_source))
+
+      # {permissions sent whatever was picked, picks an engine leaves out}
+      expected = %{
+        "claude-code" => {nil, []},
+        "codex" => {workspace, []},
+        "antigravity" => {Map.put(workspace, "approval", "on-request"), ["effort"]},
+        "grok" => {%{workspace | "network_access" => true}, []},
+        "muse" => {nil, ["effort"]},
+        "sample-engine" => {nil, []}
+      }
+
+      for engine <- engines, picks <- [@picks, Map.take(@picks, ["model"]), %{}] do
+        id = start_launch(operator, Map.merge(launch(host, engine), picks))
+        {axes, left_out} = expected[engine]
+        kept = picks |> Map.keys() |> Kernel.--(left_out)
+        saved = picked(kept ++ Enum.map(kept, &(&1 <> "_source")))
+        mode = if engine == "claude-code" and picks != %{}, do: "default"
+        saved = if mode, do: Map.put(saved, "permission_mode", mode), else: saved
+        snapshot = if axes || saved != %{}, do: Map.merge(axes || %{}, saved)
+        assert {engine, restore_snapshot(operator, id)} == {engine, snapshot}
+
+        switched = if engine == "antigravity", do: nil, else: snapshot
+        assert {engine, switch_snapshot(operator, id)} == {engine, switched}
+      end
+
+      id = start_launch(operator, Map.merge(launch(host, "muse"), @picks))
+      pointer = report(id, "sid", %{"engine" => "muse", "model" => "other"})
+      assert %{session_id: "sid", snapshot: ^model} = pointer
+      assert restore_snapshot(operator, id) == model
+
+      bypass = Map.put(@picks, "permission_mode", "bypassPermissions")
+      id = start_launch(operator, Map.merge(launch(host, "claude-code"), bypass))
+      assert restore_snapshot(operator, id)["permission_mode"] == "bypassPermissions"
+      later = %{"model" => "later", "model_source" => "config", "permission_mode" => "plan"}
+      report(id, "sid", %{"engine" => "claude-code", "effective" => later})
+      assert restore_snapshot(operator, id) == later
+    end
+
+    test "Grok keeps its launch engine and network whatever a report says" do
+      host = "grok-network"
+      register_host(host, capabilities: ~w(grok codex))
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+      relaunches = [&reset_snapshot/2, &restore_snapshot/2, &switch_snapshot/2]
+
+      for {sandbox, network, raw, in_effect} <- [
+            {"danger-full-access", nil, true, true},
+            {"danger-full-access", false, false, true},
+            {"workspace-write", true, true, true},
+            {"read-only", nil, false, false},
+            {"read-only", true, true, false}
+          ],
+          {engine, reported} <- [{"grok", in_effect}, {"codex", not raw}] do
+        axes = %{"sandbox" => sandbox}
+        asked = if network == nil, do: axes, else: Map.put(axes, "network_access", network)
+        id = start_launch(operator, Map.merge(launch(host, "grok"), asked))
+        kept = Map.put(axes, "network_access", raw)
+        assert restore_snapshot(operator, id) == kept
+
+        effective = Map.put(axes, "network_access", reported)
+        forged = Map.put(effective, "grok_launch_network", not raw)
+        pointer = report(id, "second", %{"engine" => engine, "effective" => forged})
+        assert %{engine: "grok", session_id: "second"} = pointer
+        assert pointer.snapshot["network_access"] == reported
+        for relaunch <- relaunches, do: assert(relaunch.(operator, id) == kept)
+      end
+
+      kept = %{"sandbox" => "danger-full-access", "network_access" => false}
+      id = start_launch(operator, Map.merge(launch(host, "grok"), kept))
+      assert %{session_id: nil} = report(id, "ignored", %{"engine" => "sample-engine"})
+      model = %{"model" => "other", "model_source" => "config"}
+      pointer = report(id, "third", %{"engine" => "antigravity", "effective" => model})
+      assert %{engine: "grok", session_id: "third"} = pointer
+      refute Map.has_key?(pointer.snapshot, "model")
+
+      :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, SessionPointers)
+      {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, SessionPointers)
+      disconnect_with_session(id, nil)
+      target = %{"agent_id" => id, "session_id" => "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
+      assert_reply push(operator, "resume_session", target), :ok
+      assert_broadcast "spawn", %{"agent_id" => ^id, "engine" => "grok"} = resumed
+      assert resumed["resume_snapshot"] == kept
+
+      narrowed = %{"sandbox" => "read-only", "network_access" => false}
+      report(id, "third", %{"engine" => "grok", "effective" => narrowed})
+      assert restore_snapshot(operator, id) == narrowed
     end
 
     test "Codex launch seeds effective permission axes before broadcast" do
@@ -7169,6 +7253,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       {operator, trial} = launch_antigravity("agy-trial", %{})
       assert SessionPointers.get(trial).snapshot == nil
       assert restore_snapshot(operator, trial) == nil
+
+      register_host(host_id, capabilities: ["grok"])
+      trial = start_launch(operator, Map.merge(launch(host_id, "grok"), @picks))
+      assert restore_snapshot(operator, trial) == Map.merge(@picks, @sources)
     end
 
     test "Codex legacy fallback handles missing and invalid snapshots" do
@@ -9492,6 +9580,18 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       }
 
       assert AgentsChannel.compute_launch_defaults(directory, pointers) == %{"p5" => "high"}
+    end
+
+    test "an effort picked at launch counts only once a report confirms it" do
+      directory = Map.new(~w(new old), &{&1, %{persona_id: "p"}})
+      seed = %{snapshot: %{"effort" => "low", "effort_source" => "launch"}, effort_revision: nil}
+      old = %{snapshot: %{"effort" => "high", "effort_source" => "config"}, effort_revision: nil}
+      defaults = &AgentsChannel.compute_launch_defaults(directory, &1)
+
+      assert defaults.(%{"new" => seed}) == %{}
+      assert defaults.(%{"old" => old}) == %{"p" => "high"}
+      assert defaults.(%{"new" => seed, "old" => old}) == %{"p" => "high"}
+      assert defaults.(%{"new" => %{seed | effort_revision: 1}, "old" => old}) == %{"p" => "low"}
     end
 
     test "空文字 effort は malformed として defensive に skip される" do

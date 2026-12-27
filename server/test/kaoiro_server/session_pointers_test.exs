@@ -83,6 +83,61 @@ defmodule KaoiroServer.SessionPointersTest do
     end
   end
 
+  test "Antigravity fills an unconfirmed model from the launch, never the permissions" do
+    launch = %{"sandbox" => "danger-full-access", "approval" => "never"}
+    launch = Map.merge(launch, %{"network_access" => true, "antigravity_raw_network" => true})
+    picked = %{"model" => "small", "model_source" => "launch"}
+    seed = %{"antigravity_launch" => Map.merge(launch, picked)}
+    axes = %{"sandbox" => "read-only", "approval" => "on-request", "network_access" => false}
+    default = %{"model" => "default", "model_source" => "default"}
+    wide = Map.delete(launch, "antigravity_raw_network")
+
+    # {saved beside the launch entry, live switch, restore}
+    for {saved, live, restored} <- [
+          {%{}, nil, Map.merge(wide, picked)},
+          {axes, Map.merge(axes, picked), Map.merge(axes, picked)},
+          {Map.put(axes, "antigravity_raw_network", false), Map.merge(axes, picked),
+           Map.merge(axes, picked)},
+          {Map.merge(axes, default), Map.merge(axes, default), Map.merge(axes, default)},
+          {default, default, Map.merge(wide, default)}
+        ] do
+      pointer = %{engine: "antigravity", snapshot: Map.merge(seed, saved)}
+      engine = KaoiroServer.ExternalEngine
+      assert engine.put_snapshot(%{}, pointer)["resume_snapshot"] == live
+      assert engine.put_restore_snapshot(%{}, pointer)["resume_snapshot"] == restored
+    end
+  end
+
+  test "a launch network left on another engine is sent as saved, then dropped", %{
+    server: server
+  } do
+    saved = %{"sandbox" => "workspace-write", "network_access" => false}
+    marked = Map.put(saved, "grok_launch_network", true)
+    sent = &KaoiroServer.ExternalEngine.put_snapshot(%{}, &1)["resume_snapshot"]
+    GenServer.cast(server, {:record, "mixed", "sid", "/launch", "codex", marked})
+    assert %{snapshot: ^marked} = pointer = SessionPointers.get("mixed", server)
+    assert sent.(pointer) == saved
+
+    for engine <- ["codex", "grok"] do
+      SessionPointers.record_session("mixed", "sid", nil, engine, server)
+      assert %{engine: ^engine, snapshot: ^saved} = SessionPointers.get("mixed", server)
+    end
+
+    SessionPointers.record_session("mixed", "sid", nil, "codex", server)
+    assert %{engine: "codex"} = SessionPointers.get("mixed", server)
+  end
+
+  test "only a full report gives a launch effort its revision", %{server: server} do
+    seed = %{"effort" => "low", "effort_source" => "launch"}
+    GenServer.cast(server, {:record, "seeded", nil, "/launch", "codex", seed})
+    axes = %{"sandbox" => "read-only", "network_access" => false}
+    partial = [preserve_replace_fields: true]
+    SessionPointers.record_snapshot("seeded", axes, partial, server)
+    assert SessionPointers.get("seeded", server).effort_revision == nil
+    SessionPointers.record_snapshot("seeded", Map.merge(axes, seed), server)
+    assert is_integer(SessionPointers.get("seeded", server).effort_revision)
+  end
+
   test "session reports retain cwd and snapshots across session changes and restart", %{
     server: server,
     path: path

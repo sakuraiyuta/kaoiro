@@ -1,7 +1,7 @@
 ---
 title: Permission synchronization and audit
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-28
 description: Persisted permission settings, join synchronization after wrapper reconnect, and the permission lifecycle audit trail.
 ---
 
@@ -112,7 +112,9 @@ revision already accepted on that join.
 
 Resume/restore/switch/reset start from the agent's saved pointer snapshot.
 Antigravity stores the observed sandbox and approval with the raw network
-toggle used by the input. Other engines keep their existing snapshot format.
+toggle used by the input. Grok stores the access in effect and, separately, the
+network value given at launch, which every relaunch sends as the ceiling
+([issue #2045](https://github.com/sakuraiyuta/kaoiro/issues/2045)). Other engines keep their existing snapshot format.
 Join sync then supplies the raw next selection before execution.
 Crash restart also needs sync: it may reuse the runner's older launch config.
 A legacy snapshot without raw settings cannot recover a latent network toggle.

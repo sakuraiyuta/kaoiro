@@ -2,7 +2,7 @@
 title: Runner control and launch
 description: The runner:<host_id> control channel (register/spawn/stop/restart/session enumeration/session reset) and the client-facing launch-control routes that feed it.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-28
 related: [protocol, architecture]
 ---
 
@@ -47,6 +47,32 @@ restore of that unmarked full/true pointer still uses raw ceiling true, the
 same as the baseline pairing. Restore
 the updated server first, or roll the runner back to the matching server
 version. See [permission synchronization](permission-sync-audit.md).
+
+### Launch values kept for a restore
+
+Before broadcasting `spawn`, the server records what the operator picked and
+reads it back ([issue #2047](https://github.com/sakuraiyuta/kaoiro/issues/2047)). If the record cannot be confirmed, the launch fails
+with `persistence_failed`, its identity and room are removed and nothing
+reaches the runner. This now covers Claude Code as well.
+
+| Engine | Recorded at launch |
+|---|---|
+| Claude Code | model, effort, and the permission mode when either is picked |
+| Codex | model, effort, sandbox and network in effect |
+| Grok | model, effort, sandbox and the requested network |
+| Antigravity | model (the effort is part of its name), and the permissions above |
+| Muse | model |
+| External | model and effort |
+
+A value that was not picked is not recorded, so the engine default applies. A
+report replaces the recorded model and effort. Muse reports no saved model, so
+its restore always uses the launch model. Antigravity uses the launch model
+until one is confirmed, also on a live switch. The standalone trial records no
+Grok permissions and nothing for Antigravity.
+
+Grok reports the network access in effect, so the server keeps the requested
+value apart and sends it on restore, resume, switch and reset. A report cannot
+change that value or the engine of such a record ([issue #2045](https://github.com/sakuraiyuta/kaoiro/issues/2045)).
 
 ### Codex restore permission fallback
 
@@ -292,7 +318,7 @@ version inventory below is normative for all routes.
 | Direction | Event | Payload |
 |---|---|---|
 | client → server | `spawn` | `{ host_id, persona, cwd, name?, initial_prompt?, resume_session_id?, engine?, model?, effort?, permission_mode?, sandbox?, network_access?, approval?, room_id? }`. **Operator-only**. LaunchDialog values are passed through to runner after validation. `permission_mode` applies to Claude launches, including the omitted-engine default. The server drops invalid Claude mode values and refuses a mode key for other bundled engines with `unsupported_permission_switch` before persisting or broadcasting the spawn. External launches use their own field validator. `persona` is an ID resolved against the host declaration. `room_id` is the exception: it is consumed by the server and **never reaches the runner** ([ADR-0073](../../adr/0073-initial-room-at-launch.md)). An absent `room_id`, or one naming the lobby, touches no room store; a present but unusable value is `invalid_payload`; an unknown room is `unknown_room`, checked before anything is recorded. The membership is saved before the runner is told, so the wrapper's first registration never reads the lobby. The ok reply therefore carries `{ agent_id, room_id }`, `room_id` being a plain string (`"lobby"` when none was named) rather than the `{ id, name }` wire room — a name would mean reading the store on a lobby launch. A server without this support answers no `room_id`, which is how a client detects that its choice was dropped; the bundled dashboard does not compare it, since it always runs its server's version. The server allocates `agent_id` and issues the per-agent token (plan A, D3/D4; [ADR-0024](../../adr/0024-agent-instance-identity-and-spawn-auth.md)); runner supplies `server_url` from config. Optional `name` overrides the per-instance display name (agent_id/persona.id unchanged, at most 64 grapheme clusters and 256 UTF-8 bytes, with no control characters). `resume_session_id` selects resume and seeds cwd in SessionPointers. For an Antigravity fresh spawn, an entirely absent `approval` key is forwarded absent and resolves to the runner/wrapper `on-request` launch default; an explicit `null` or an invalid value is rejected as `invalid_approval` before broadcast. On the standalone trial's server, a Codex spawn may omit `sandbox` and `network_access` or name the fixed `danger-full-access` and `true`; any other value, `null` included, is rejected as `invalid value: sandbox` or `invalid value: network_access` before an `agent_id` is allocated ([ADR-0064 D6](../../adr/0064-codex-app-server-approval-requests.md#d6--the-standalone-trial-2026-12-17)). `engine` must be advertised by the host ([ADR-0032](../../adr/0032-codex-adapter.md) F1, [ADR-0032](../../adr/0032-codex-adapter.md) F1, [phase-14-codex-adapter](../../plans/phase-14-codex-adapter.md)). |
-| client → server | `launch_defaults` | `{ version }`. **Operator-only** request for LaunchDialog's per-persona previous effort ([issue #88](https://github.com/sakuraiyuta/kaoiro/issues/88)); it is computed synchronously by the server and never relayed to runner. ADR-0015 still requires the version stamp, with mismatch/absence warned and accepted best-effort. Reply status is Phoenix `ok`, body `{ defaults: { "<persona_id>": "<effort>" } }`. The server joins AgentDirectory and SessionPointers at read time; for each persona choose the highest `effort_revision`, the sole candidate, or one common value, and omit conflicting preferences. Invalid entries are dropped fail-closed; LaunchDialog falls back silently to `default_effort`. |
+| client → server | `launch_defaults` | `{ version }`. **Operator-only** request for LaunchDialog's per-persona previous effort ([issue #88](https://github.com/sakuraiyuta/kaoiro/issues/88)); it is computed synchronously by the server and never relayed to runner. ADR-0015 still requires the version stamp, with mismatch/absence warned and accepted best-effort. Reply status is Phoenix `ok`, body `{ defaults: { "<persona_id>": "<effort>" } }`. The server joins AgentDirectory and SessionPointers at read time; for each persona choose the highest `effort_revision`, the sole candidate, or one common value, and omit conflicting preferences. An effort picked at launch counts once a report confirms it. Invalid entries are dropped fail-closed; LaunchDialog falls back silently to `default_effort`. |
 | client → server | `stop` / `restart` | `{ version, host_id, agent_id }`. **Operator-only**. Verify exact host binding and reject mismatches as `agent_not_owned`; both come from the dashboard, which derives host_id from agent_id. See [Operator restart of one agent](#operator-restart-of-one-agent) for what the `restart` reply means. |
 | client → server | `restore` | `{ agent_id }`. **Operator-only**. Re-spawn a disconnected agent with the same ID and resume pointer (ADR-0014). Missing pointer/cwd returns `no_session`; a live agent returns `not_disconnected`. |
 | client → server | `resume_session` | `{ agent_id, session_id }`. **Operator-only**. Select a resume target while retaining agent_id/cwd (ADR-0014 resume-swap). Live agents use runner `switch_session` (kill → relaunch); disconnected agents use `spawn`. Session IDs match `[A-Za-z0-9-]{1,128}`; missing/invalid values return `missing_session_id` / `invalid_session_id`, and missing cwd returns `no_session`. |
@@ -343,7 +369,8 @@ dependency on `@kaoiro/protocol` (ADR-0007).
 ## Launch cwd and execution cwd
 
 `SessionPointers.cwd` is the seeded launch directory. Session-bearing envelope
-reports retain it while updating the latest session ID and engine; an unseeded
+reports retain it while updating the latest session ID and engine (the engine of
+an external launch or a Grok launch stays); an unseeded
 pointer takes its first reported cwd. Restore, disconnected `resume_session`,
 and `enumerate_sessions` without an explicit cwd use this launch directory.
 An explicit enumeration cwd takes precedence. Runner authorization still uses

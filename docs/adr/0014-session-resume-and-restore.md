@@ -540,6 +540,21 @@ win even if the raw network marker was lost. Otherwise use the launch tuple
 as a unit when available. Apply the existing network marker rule, then omit
 both private keys from the wire. Legacy pointers keep their prior behavior.
 
+#### F1 Addendum — Launch picks and the Grok network ceiling
+
+For [issue #2047](https://github.com/sakuraiyuta/kaoiro/issues/2047) and [issue #2045](https://github.com/sakuraiyuta/kaoiro/issues/2045), the
+server records the launch model and effort for every engine, and the Grok
+permissions, the same way: before the broadcast, from validated operator input,
+confirmed by reading it back. Their source is `launch`, because Grok reads
+`default` with the source `config` as its Auto model.
+
+Grok's requested network is the private `grok_launch_network`. It replaces the
+reported value on every relaunch. The rule is only sound while the recorded
+engine is the one the runner started, so a report cannot change the engine of a
+record that holds the key. Rules that compared engine names instead could widen
+or narrow another engine. If an older server left the key on another engine, it
+is not applied, and the next report removes it.
+
 ### History source (A4)
 
 The **source of truth for conversation history is the SDK JSONL on the wrapper
