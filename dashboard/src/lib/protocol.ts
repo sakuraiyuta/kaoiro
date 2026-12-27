@@ -2478,9 +2478,6 @@ export interface AuthMethods {
   standalone?: boolean;
   token: boolean;
   oauth: string[];
-  /** Whether this server offers device approval (issue 801). Absent on a
-   *  server that predates it. */
-  device?: boolean;
 }
 
 /**
@@ -2503,9 +2500,7 @@ export async function fetchAuthMethods(
       !Array.isArray((body as AuthMethods).oauth) ||
       !(body as AuthMethods).oauth.every((p) => typeof p === "string") ||
       ((body as AuthMethods).standalone !== undefined &&
-        typeof (body as AuthMethods).standalone !== "boolean") ||
-      ((body as AuthMethods).device !== undefined &&
-        typeof (body as AuthMethods).device !== "boolean")
+        typeof (body as AuthMethods).standalone !== "boolean")
     ) {
       return null;
     }

@@ -5,7 +5,6 @@ import {
   formatRemaining,
   lookupDeviceCode,
 } from "../src/lib/deviceApproval";
-import { fetchAuthMethods } from "../src/lib/protocol";
 import {
   ALREADY_DECIDED,
   createDeviceFake,
@@ -54,7 +53,7 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
   it("decision posts the code and the decision and returns the state", async () => {
     const fake = createDeviceFake({ decision: () => decisionOk("denied") });
     installDeviceFetch(fake);
-    expect(await decideDeviceCode("BCD-FGH-JKL", "deny")).toEqual({ ok: true, value: "denied" });
+    expect(await decideDeviceCode("BCD-FGH-JKL", "deny", identity)).toEqual({ ok: true, value: "denied" });
     expect(vi.mocked(fetch)).toHaveBeenCalledWith(
       "/session/device/decision", expect.objectContaining({ redirect: "error" }),
     );
@@ -122,23 +121,6 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
     }
     installDeviceFetch(createDeviceFake({ decision: () => reply(200, { state: 1 }) }));
     expect(await decideDeviceCode("x", "approve", identity)).toEqual({ ok: false, error: { kind: "generic" } });
-  });
-});
-
-describe("fetchAuthMethods device flag", () => {
-  const serve = (body: unknown) =>
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => body }) as Response));
-
-  it("passes a boolean device flag through and tolerates its absence", async () => {
-    serve({ token: true, oauth: ["github"], device: false });
-    expect(await fetchAuthMethods()).toEqual({ token: true, oauth: ["github"], device: false });
-    serve({ token: true, oauth: [] });
-    expect(await fetchAuthMethods()).toEqual({ token: true, oauth: [] });
-  });
-
-  it("a device flag that is not a boolean is a malformed body", async () => {
-    serve({ token: true, oauth: [], device: "yes" });
-    expect(await fetchAuthMethods()).toBeNull();
   });
 });
 

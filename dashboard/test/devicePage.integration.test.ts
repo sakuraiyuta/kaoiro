@@ -71,7 +71,12 @@ it("offers login to shared-token sessions and explains callback errors", async (
   expect(input()).toBeNull();
 });
 
-it.each([{ oauth: ["github"] }, { device: false, oauth: ["github"] }, { device: true, oauth: [] }])(
+it.each([
+  { oauth: ["github"] },
+  { device: false, oauth: ["github"] },
+  { device: "yes", oauth: ["github"] },
+  { device: true, oauth: [] },
+])(
   "offers no actions when unavailable %j", async (methods) => {
     fake.authMethods = methods;
     start("/device");
