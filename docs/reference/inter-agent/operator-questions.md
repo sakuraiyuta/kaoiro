@@ -2,7 +2,7 @@
 title: Operator questions
 description: Questions an agent can leave with the operator and how a client answers them.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Operator questions
@@ -23,10 +23,14 @@ membership grants no access. Use flat `version: "0"` on these events.
 - Clear the view on reconnect. Wait for `operator_questions_snapshot`
   with `{questions}`, then replace the entire list. The owner sends a
   snapshot on join and on startup. A snapshot with `{unavailable: true}`
-  instead of rows disables answering until recovery.
+  instead of rows disables answering until recovery. It also arrives
+  if the owner loses track of whether a save succeeded.
+  Allow about 6 MB for 250 rows of up to 24,000 bytes each, plus framing.
+  Check the receive limit of your WebSocket library before joining.
 - On `operator_question_changed` replace or insert `question` by ID, then
   drop every ID in `removed`. The owner orders snapshots and changes.
-  Keep drafts by ID until removal. Disable sending once a row is final.
+  Keep drafts by ID until removal. Disable sending as soon as `state`
+  leaves `open`. An answered row still has `final_at: null` while kept.
 - Send `answer_operator_question` with `question_id`, integer `revision`
   and either `option` (1-based index), `question_comment` (nonblank
   text), or both. Omit unused fields. Conversation messages never count
@@ -37,7 +41,12 @@ An error with `reason: "question_final"` includes the final `question`.
 Keep the draft on refusal. After a timeout or
 `question_change_unconfirmed`, wait for the change or reconnect to read
 the snapshot. Never resend automatically. A late reply must not overwrite
-a newer push.
+a newer push. A demotion while saving can return `forbidden` even
+though the answer was recorded.
+
+Unknown request keys give `invalid_payload`. A comment with a prohibited
+control character gives `invalid_answer`. Render question text, comments
+and withdrawal reasons as untrusted Markdown.
 
 Other reasons are `forbidden`, `unknown_question`, `stale_revision`,
 `invalid_answer`, `invalid_payload` (with `fields`), `question_too_large`,

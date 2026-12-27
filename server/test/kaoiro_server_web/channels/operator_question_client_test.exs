@@ -69,6 +69,7 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
             {%{"revision" => 2}, "stale_revision"},
             {%{"question_id" => Rooms.new_id()}, "unknown_question"},
             {%{"option" => 3}, "invalid_answer"},
+            {%{"option" => 1, "extra" => true}, "invalid_payload"},
             {%{"question_comment" => String.duplicate("x", 5000)}, "question_too_large"}
           ] do
         assert_reply answer(s, id, fields), :error, %{reason: ^reason}
