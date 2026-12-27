@@ -103,7 +103,7 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
       row = ask(b)
       send(s.channel_pid, {:operator_questions_snapshot, %{"questions" => [row]}})
 
-      for event <- [@changed, @snapshot], do: @endpoint.broadcast!("agents:lobby", event, %{})
+      send(s.channel_pid, {:operator_question_changed, %{"question" => row, "removed" => []}})
 
       assert_reply answer(s, row["id"], %{"option" => 1}), :error, %{reason: "forbidden"}
       refute_push @snapshot, _, 0
