@@ -778,9 +778,13 @@ for each phase.
   runs `ensureAlpineImage` plus `alpine:3` `sha256sum /backup/archive.tar.gz`
   against the read-only staged mount. Swaps/corruption read during that single
   `fd` copy refuse before stop; once committed to the staged copy, changes to
-  `manifest.archive.path` do not affect subsequent steps. Only then does it
-  stop the running service (refuses on more than one match), forensically
-  archive the CURRENT volume state (`F`, full-traversal verified), re-verify
+  `manifest.archive.path` do not affect subsequent steps. Rollback still works
+  after Compose recreation. Restore the deploy-time `server/.env` first.
+  The live fleet check rejects multiple running servers. Rollback checks
+  both Compose plans' containers and all state volume users before any
+  stop. It then proceeds to recheck each candidate, stop running members,
+  forensically archive the CURRENT volume state (`F`, full-traversal
+  verified), re-verify
   SHA-256 (`O_NOFOLLOW | O_NONBLOCK`) and `tar tzf` on the **staged copy**
   right before the wipe, wipe `/data` (`find -mindepth 1 -maxdepth 1 -exec
   rm -rf -- {} +` — bare `rm -rf /data/*` would leave dotfiles behind) and

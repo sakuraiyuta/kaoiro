@@ -3151,33 +3151,46 @@ export function runRollback(flags, config, deps = {}) {
     );
     activeStagingDir = staged.stagingDir;
     verifyStagedArchiveInContainer(bin, staged.stagingDir, manifest.archive.sha256);
-    const upEntry = journal.history.find((entry) => entry.phase === PHASE.UP);
-    const recordedTargetId = upEntry?.observation?.container_id;
+    // Compose may have replaced the UP container. Discover current users
+    // from both plans and the volume, just as for an interrupted STARTING.
     const candidates = rollbackCandidateIds(bin, serverDir, recoveryArgs, volumeId, targetArgs);
-    if (typeof recordedTargetId === "string" && recordedTargetId !== "") {
-      candidates.add(recordedTargetId);
-    }
     const candidateIds = [...candidates].sort();
-    const resolvedIds = [];
-    for (const candidateId of candidateIds) {
-      let candidate = readRollbackCandidate(bin, candidateId, identity, volumeId);
+    const requireExited = ({ id, running, status }) => {
+      if (running || status !== "exited") {
+        fail(
+          `rollback candidate ${id} is not confirmed stopped ` +
+          `(running=${running}, status=${JSON.stringify(status)})` +
+          " — refusing before storage mutation",
+        );
+      }
+    };
+    const readCandidate = (id) =>
+      readRollbackCandidate(bin, id, identity, volumeId);
+    const inspectCandidate = (candidateId) => {
+      const candidate = readCandidate(candidateId);
       if (!candidate.belongsToDeployment) {
         if (candidate.running && candidate.mountsTargetVolume) {
           fail(
             `rollback candidate ${candidateId} mounts ${volumeId} but does not belong to ${identity.project_name}/${SERVICE} — refusing before storage mutation`,
           );
         }
-        continue;
+      } else if (!candidate.running) {
+        requireExited(candidate);
       }
+      return candidate;
+    };
+
+    // Refuse known problems before stopping anything. Recheck every ID
+    // during the stop pass, including foreign users that may have started.
+    candidateIds.forEach(inspectCandidate);
+    const resolvedIds = [];
+    for (const candidateId of candidateIds) {
+      const candidate = inspectCandidate(candidateId);
+      if (!candidate.belongsToDeployment) continue;
       resolvedIds.push(candidateId);
       if (candidate.running) {
         runDocker(bin, ["stop", "-t", "30", candidateId], { stdio: "inherit" });
-        candidate = readRollbackCandidate(bin, candidateId, identity, volumeId);
-      }
-      if (candidate.running || candidate.status !== "exited") {
-        fail(
-          `rollback candidate ${candidateId} is not confirmed stopped (running=${candidate.running}, status=${JSON.stringify(candidate.status)}) — refusing before storage mutation`,
-        );
+        requireExited(readCandidate(candidateId));
       }
     }
     requireRollbackContainersStopped(

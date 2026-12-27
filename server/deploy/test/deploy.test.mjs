@@ -68,6 +68,9 @@ import {
 // OLD_IMAGE_ID must be IMAGE_ID_RE-valid (クロエ round 1 review SF-1) —
 // all-hex, unlike the old "sha256:oldimageid" fixture.
 const OLD_IMAGE_ID = `sha256:${"0".repeat(64)}`;
+const REPLACEMENT = "a".repeat(64);
+const SHORT_ID = REPLACEMENT.slice(0, 12);
+const OTHER_ID = "b".repeat(12);
 const POLICY_DOCKER = String.raw`#!/usr/bin/env node
 const fs = require("node:fs"), cp = require("node:child_process");
 const args = process.argv.slice(2), fixture = JSON.parse(process.env.KAOIRO_TEST_POLICY_FIXTURE);
@@ -147,6 +150,7 @@ case "$1" in
         if [ "$2" = "-a" ] && [ "$3" = "-q" ]; then
           case "$FAKE_DOCKER_SCENARIO" in
             rollback-compose-ps-a-fails) exit 1 ;;
+            recreated-*) echo ${REPLACEMENT} ;;
             up-fails-no-container) ;;
             rollback-volume-filter-foreign-running) ;;
             multiple-containers) printf 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\nsha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\n' ;;
@@ -175,6 +179,7 @@ case "$1" in
           fi
           case "$FAKE_DOCKER_SCENARIO" in
             stopped|rollback-compose-ps-a-fails|rollback-volume-filter-foreign-running) ;;
+            recreated-*) echo ${REPLACEMENT} ;;
             multiple-containers) printf 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\nsha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\n' ;;
             target-id-mismatch|rollback-id-mismatch) printf 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\n' ;;
             *) printf 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n' ;;
@@ -307,6 +312,8 @@ JS
     if [ "$2" = "-a" ] && [ "$3" = "--filter" ] && [ "$5" = "-q" ]; then
       case "$FAKE_DOCKER_SCENARIO" in
         rollback-volume-filter-fails) exit 1 ;;
+        recreated-ok) echo ${SHORT_ID} ;;
+        recreated-*) echo ${SHORT_ID}; echo ${OTHER_ID} ;;
         up-fails-no-container) ;;
         rollback-volume-filter-foreign-running) printf 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\n' ;;
         *) printf 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n' ;;
@@ -385,6 +392,35 @@ JS
     exit "\${KAOIRO_TEST_FILE_PROBE_EXIT:-0}"
     ;;
   inspect)
+    # Both replacement aliases share the stop marker. The other volume
+    # user has its own state and can start when the replacement stops.
+    case "$FAKE_DOCKER_SCENARIO:$2" in
+      recreated-*:sha256:${"f".repeat(64)}) exit 1 ;;
+      recreated-*:${REPLACEMENT}|recreated-*:${SHORT_ID})
+        if [ "$4" = '{{.State.Status}}' ]; then
+          if [ -f "$KAOIRO_TEST_STOP_FILE" ]; then echo exited
+          else echo running; fi
+          exit 0
+        fi ;;
+      recreated-*:${OTHER_ID})
+        state=running
+        case "$FAKE_DOCKER_SCENARIO" in
+          recreated-missing) exit 1 ;;
+          recreated-created) state=created ;;
+          recreated-late) [ -f "$KAOIRO_TEST_STOP_FILE" ] || state=exited ;;
+        esac
+        case "$4" in
+          '{{.State.Running}}')
+            if [ "$state" = running ]; then echo true; else echo false; fi
+            exit 0 ;;
+          '{{.State.Status}}') echo "$state"; exit 0 ;;
+          '{{json .Config.Labels}}')
+            case "$FAKE_DOCKER_SCENARIO" in
+              recreated-malformed) echo '{'; exit 0 ;;
+              recreated-foreign|recreated-late) echo '{}'; exit 0 ;;
+            esac ;;
+        esac ;;
+    esac
     case "$2" in
       # Preflight image check (N-5): the missing-alpine scenario is the
       # ONLY one where this fails, forcing ensureAlpineImage's pull.
@@ -5363,6 +5399,54 @@ test("runRollback does not restore when the recorded target container remains ru
   assert.match(caught.message, /not confirmed stopped/);
   assert.ok(!readCallLog(logPath).some((line) => line.includes("find \/data -mindepth")), "must not restore a live volume");
 });
+
+for (const [scenario, refusal] of [
+  ["ok", null],
+  ["missing", /could not inspect rollback candidate/],
+  ["malformed", /unreadable Docker metadata/],
+  ["foreign", /does not belong/],
+  ["created", /not confirmed stopped/],
+  ["late", /does not belong/],
+]) {
+  test(`runRollback after recreation: ${scenario}`, () => {
+    const config = configWithCleanStopMeasured();
+    const opts = { repo: workDir, target: headSha, maintenanceApproved: true };
+    const { transactionId } = withScenario("running-clean-stop", () =>
+      runUpdate(opts, config));
+    const dir = join(config.backup_root, transactionId);
+    const flags = { repo: workDir, transaction: transactionId };
+    const { result, caught, calls } = attemptUpdate(`recreated-${scenario}`,
+      () => runRollback({ ...flags, confirmRestore: true }, config));
+    const journal = readJournal(dir);
+    const stops = calls.filter(line =>
+      line.startsWith("stop ") || isComposeStop(line));
+    const wipe = calls.some(line => line.includes("find /data -mindepth"));
+    const mustStop = !refusal || scenario === "late";
+    assert.deepEqual(stops, mustStop ? [`stop -t 30 ${SHORT_ID}`] : []);
+    if (refusal) {
+      assert.ok(caught instanceof DeployError);
+      assert.match(caught.message, refusal);
+      assert.ok(caught.message.includes(OTHER_ID));
+      assert.equal(journal.phase, "done");
+      assertNoDestructiveCalls(calls);
+      assert.equal(wipe, false);
+      assert.ok(!calls.some(line => line.startsWith("tag ")));
+      return;
+    }
+    assert.equal(caught, undefined);
+    assert.equal(result.restoredImageId, OLD_IMAGE_ID);
+    assert.equal(journal.phase, "rolled_back");
+    assert.equal(wipe, true);
+    const { observation } = journal.history.find(
+      e => e.phase === "rollback_stopped");
+    const ids = [SHORT_ID, REPLACEMENT];
+    assert.deepEqual(observation.resolved_container_ids, ids);
+    const beforeStop = calls.slice(0, calls.indexOf(stops[0]));
+    for (const id of ids) {
+      assert.ok(beforeStop.includes(`inspect ${id} --format {{json .Mounts}}`));
+    }
+  });
+}
 
 test("runRollback stops the union of target and recovery compose candidates", () => {
   let transactionId;
