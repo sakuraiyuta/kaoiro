@@ -11,10 +11,16 @@ defmodule KaoiroServer.QuestionFile do
 
       {:ok, %{type: :regular}} ->
         {:ok, bytes} = io.(:read_file, [path])
-        decode(Jason.decode!(bytes, strings: :copy))
+        parse(bytes)
     end
   catch
-    _, _ -> :unavailable
+    _, _ -> {:error, :file}
+  end
+
+  defp parse(bytes) do
+    decode(Jason.decode!(bytes, strings: :copy))
+  catch
+    _, _ -> {:error, :invalid}
   end
 
   def save(%{path: path, io: io}, rows) do

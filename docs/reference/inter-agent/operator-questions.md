@@ -109,7 +109,14 @@ even if the previous reply was lost. A pending reset or planned
 disconnect prevents a claim. Confirm acceptance by ID only after the
 engine takes the input. Repeating a confirmation is safe.
 
-A timeout or `question_change_unconfirmed` leaves the save outcome
+Before saving a handover the owner checks that the channel process is
+alive and that less than 4.5 seconds have elapsed since the channel
+called it. Otherwise it refuses the claim with `agent_leaving` and keeps
+the answer. The 5-second call can still time out during a save. The
+wrapper's 60-second wait for a claim does not extend the owner's deadline.
+
+A read with no owner or a timeout returns `questions_unavailable`.
+For writes, a timeout or `question_change_unconfirmed` leaves the save outcome
 unknown. Never repeat an ask automatically. Check the server record
 with `my_questions` first. If a claim reply was lost, read the answer by
 ID while the row is retained.

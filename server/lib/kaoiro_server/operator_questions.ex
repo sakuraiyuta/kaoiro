@@ -23,8 +23,18 @@ defmodule KaoiroServer.OperatorQuestions do
 
   def baseline(server \\ __MODULE__), do: GenServer.cast(server, {:baseline, self()})
 
-  def agent(binding, command, server \\ __MODULE__),
-    do: call(server, {:agent, binding, command})
+  @call_timeout 5_000
+
+  def agent(binding, command, server \\ __MODULE__)
+
+  # Leave half a second for replacement. A save already in flight can
+  # still outlive the caller and must never be retried as a new delivery.
+  def agent(binding, :claim, server) do
+    deadline = System.monotonic_time(:millisecond) + @call_timeout - 500
+    call(server, {:agent, binding, {:claim, deadline}})
+  end
+
+  def agent(binding, command, server), do: call(server, {:agent, binding, command})
 
   def answer(id, revision, params, server \\ __MODULE__),
     do: call(server, {:answer, id, revision, params})
@@ -32,9 +42,13 @@ defmodule KaoiroServer.OperatorQuestions do
   def close(agent_id, server \\ __MODULE__), do: call(server, {:close, agent_id})
 
   defp call(server, request) do
-    GenServer.call(server, request)
+    GenServer.call(server, request, @call_timeout)
   catch
-    :exit, _ -> {:error, :question_change_unconfirmed}
+    :exit, _ ->
+      case request do
+        {:agent, _, {:read, _}} -> {:error, :questions_unavailable}
+        _ -> {:error, :question_change_unconfirmed}
+      end
   end
 
   @impl true
@@ -55,8 +69,6 @@ defmodule KaoiroServer.OperatorQuestions do
     if is_list(state.rows) do
       Logger.info("operator questions: ready rows=#{length(state.rows)}")
       for id <- kept(state.rows), do: publish(state, {:operator_question_waiting, id})
-    else
-      Logger.error("operator questions: unavailable at start")
     end
 
     {:ok, state}
@@ -70,7 +82,7 @@ defmodule KaoiroServer.OperatorQuestions do
     )
   end
 
-  defp recover(%{rows: :unavailable} = state), do: state
+  defp recover(%{rows: {:error, reason}} = state), do: unavailable(state, reason)
 
   defp recover(state) do
     denied = TokenDenylist.all()
@@ -78,7 +90,12 @@ defmodule KaoiroServer.OperatorQuestions do
     {_, next} = save(state, rows)
     next
   catch
-    :exit, _ -> %{state | rows: :unavailable}
+    :exit, _ -> unavailable(state, :denylist)
+  end
+
+  defp unavailable(state, reason) do
+    Logger.error("operator questions: unavailable at start reason=#{reason}")
+    %{state | rows: :unavailable}
   end
 
   defp kept(rows) do
@@ -131,9 +148,7 @@ defmodule KaoiroServer.OperatorQuestions do
   defp run(rows, {:agent, {id, generation, owner, incarnation}, command}) do
     with :ok <- allowed(id),
          true <- DeliveryStates.owns_delivery?(id, generation, owner, incarnation),
-         true <-
-           command != :claim or
-             (not SessionResets.pending?(id) and not PlannedDisconnects.active?(id)) do
+         true <- ready?(command, id, owner) do
       agent_request(rows, id, command)
     else
       false -> {:error, :agent_leaving}
@@ -142,6 +157,14 @@ defmodule KaoiroServer.OperatorQuestions do
   catch
     :exit, _ -> {:error, :questions_unavailable}
   end
+
+  defp ready?({:claim, deadline}, id, {pid, _}) do
+    not SessionResets.pending?(id) and not PlannedDisconnects.active?(id) and
+      Process.alive?(pid) and System.monotonic_time(:millisecond) < deadline
+  end
+
+  defp ready?({:claim, _}, _, _), do: false
+  defp ready?(_, _, _), do: true
 
   defp allowed(id) do
     if TokenDenylist.revoked?(id), do: {:error, :agent_revoked}, else: :ok
@@ -181,7 +204,7 @@ defmodule KaoiroServer.OperatorQuestions do
     change =
       case command do
         {:withdraw, id, rev, reason} -> {:withdraw, agent, id, rev, reason}
-        :claim -> {:claim, agent}
+        {:claim, _} -> {:claim, agent}
         {:accepted, id} -> {:accepted, agent, id}
       end
 

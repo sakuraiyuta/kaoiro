@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related: [deployment]
 ---
 
@@ -1117,6 +1117,12 @@ after the backup. The server can hand it over again.
    `operator questions: ready rows=` log before reconnecting wrappers.
    If the restored image ignores this store, check it before deploying a
    supporting version again. No automatic check prevents a second handover.
+
+If the log says `operator questions: unavailable at start`, use the
+`reason` to choose the first check. For `file`, check the mount, file type
+and permissions. For `invalid`, check the JSON format and row contents.
+For `denylist`, restore access to the token revocation store and restart
+the server. This reason alone gives no grounds to edit the question file.
 
 If a read fails or replacement is uncertain, questions alone become
 unavailable. Stop the server and inspect the configured file and mount.

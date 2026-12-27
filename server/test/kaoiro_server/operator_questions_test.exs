@@ -1,6 +1,8 @@
 defmodule KaoiroServer.OperatorQuestionsTest do
   use KaoiroServerWeb.ChannelCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias KaoiroServer.{
     DeliveryStates,
     OperatorQuestions,
@@ -128,6 +130,139 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     payload
   end
 
+  defp queue_claim(pid, b) do
+    deadline = System.monotonic_time(:millisecond) + 5_000
+    :gen_server.send_request(pid, {:agent, b, {:claim, deadline}})
+  end
+
+  for loss <- [:dead, :expired] do
+    test "queued claim (#{loss}) leaves the answer kept", %{path: path, binding: b} do
+      pid = start(path)
+      id = answer(pid, b)
+      :sys.suspend(pid)
+
+      try do
+        case unquote(loss) do
+          :dead ->
+            {child, ref} = spawn_monitor(fn -> queue_claim(pid, bind(@agent)) end)
+            assert_receive {:DOWN, ^ref, :process, ^child, :normal}, TestTimeouts.store_step()
+
+          :expired ->
+            read = Task.async(fn -> OperatorQuestions.agent(b, {:read, id}, pid) end)
+            assert {:error, :question_change_unconfirmed} = claim(pid, b)
+            assert {:error, :questions_unavailable} = Task.await(read, TestTimeouts.store_step())
+        end
+      after
+        :sys.resume(pid)
+      end
+
+      assert %{"questions" => [%{"delivery" => "kept"}]} = view(pid)
+      fresh = bind(@agent)
+      assert {:ok, %{"id" => ^id, "answer" => %{"comment" => "Proceed."}}} = claim(pid, fresh)
+      assert {:ok, nil} = claim(pid, fresh)
+    end
+  end
+
+  test "a refused claim returns no answer for an expired or incomplete binding",
+       %{path: path, binding: b} do
+    pid = start(path)
+    answer(pid, b)
+    deadline = System.monotonic_time(:millisecond)
+    ref = :gen_server.send_request(pid, {:agent, b, {:claim, deadline}})
+
+    assert {:reply, {:error, :agent_leaving}} =
+             :gen_server.receive_response(ref, TestTimeouts.store_step())
+
+    assert {:error, :agent_leaving} = claim(pid, put_elem(b, 2, self()))
+    assert %{"questions" => [%{"delivery" => "kept"}]} = view(pid)
+  end
+
+  test "close leaves another agent's open and kept rows intact", %{path: path, binding: b} do
+    pid = start(path)
+    other = bind("other")
+    ask(pid, other)
+    answer(pid, other)
+    %{"questions" => [open, kept]} = view(pid)
+    ask(pid, b)
+    :ok = OperatorQuestions.close(@agent, pid)
+    assert %{"questions" => [^open, ^kept, %{"state" => "closed"}]} = view(restart(path))
+  end
+
+  test "a stopped denylist refuses both callers and blocks recovery", %{path: path, binding: b} do
+    pid = start(path)
+    id = ask(pid, b)
+    before = view(pid)
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, TokenDenylist)
+
+    try do
+      assert {:error, :questions_unavailable} = claim(pid, b)
+      assert {:error, :questions_unavailable} = OperatorQuestions.answer(id, 1, @answer, pid)
+      assert view(pid) == before
+      assert_stopped(path, :denylist)
+    after
+      {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, TokenDenylist)
+    end
+  end
+
+  test "a crash hides question and answer text and reads report unavailability",
+       %{path: path, binding: b} do
+    pid = start(path)
+    answer(pid, b)
+    :sys.replace_state(pid, fn s -> %{s | rows: [hd(s.rows) | :broken]} end)
+
+    log =
+      capture_log(fn ->
+        assert {:error, :question_change_unconfirmed} =
+                 OperatorQuestions.agent(b, {:ask, @content}, pid)
+      end)
+
+    assert log =~ "terminating"
+    refute log =~ "Proceed."
+    refute log =~ "Go?"
+    assert {:error, :questions_unavailable} = OperatorQuestions.agent(b, {:read, nil}, pid)
+    assert {:error, :question_change_unconfirmed} = claim(pid, b)
+  end
+
+  test "the change names the evicted row", %{path: path, binding: b} do
+    pid = start(path)
+
+    [first | _] =
+      for _ <- 1..50 do
+        id = ask(pid, b)
+        {:ok, _} = OperatorQuestions.agent(b, {:withdraw, id, 1, "Done"}, pid)
+        id
+      end
+
+    id = ask(pid, b)
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
+    {:ok, row} = OperatorQuestions.agent(b, {:withdraw, id, 1, "Done"}, pid)
+
+    assert_receive {:operator_question_changed, %{"question" => ^row, "removed" => [^first]}},
+                   TestTimeouts.store_step()
+  end
+
+  defp assert_stopped(path, reason, opts \\ []) do
+    log =
+      capture_log(fn ->
+        assert %{"unavailable" => true} = view(restart(path, opts))
+      end)
+
+    assert log =~ "unavailable at start reason=#{reason}"
+    refute log =~ path
+    refute log =~ "Proceed."
+  end
+
+  test "unreadable files and invalid content stop startup with separate reasons",
+       %{path: path, binding: b} do
+    answer(start(path), b)
+    assert_stopped(path, :file, io: io(:read_file, fn _ -> {:error, :eacces} end))
+    assert_stopped(path <> String.duplicate("x", 256), :file)
+    File.ln_s!(path, path <> ".link")
+    assert_stopped(path <> ".link", :file)
+    File.write!(path, "Proceed.")
+    assert_stopped(path, :invalid)
+  end
+
   for outcome <- [:reply, :timeout] do
     test "no body before rename, then #{outcome} leaves handed_over", %{path: path, binding: b} do
       pid = start(path)
@@ -144,7 +279,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
         end)
 
       pid = restart(path, io: hold)
-      request = :gen_server.send_request(pid, {:agent, b, :claim})
+      request = queue_claim(pid, b)
       assert_receive :saving, TestTimeouts.store_step()
 
       try do
@@ -180,7 +315,9 @@ defmodule KaoiroServer.OperatorQuestionsTest do
       end)
 
     pid = restart(path, io: uncertain)
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
     assert {:error, :question_change_unconfirmed} = claim(pid, b)
+    assert %{"unavailable" => true} = receive_snapshot()
     assert %{"unavailable" => true} = view(pid)
     assert {:error, :questions_unavailable} = claim(pid, b)
     assert {:ok, nil} = claim(restart(path), b)
@@ -206,7 +343,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
       pid = start(path)
       id = answer(pid, b)
       :sys.suspend(pid)
-      request = :gen_server.send_request(pid, {:agent, b, :claim})
+      request = queue_claim(pid, b)
 
       try do
         interfere(unquote(change))
@@ -270,6 +407,10 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     for bytes <- [
           "",
           "{}",
+          Jason.encode!(%{"format" => 2, "questions" => [row]}),
+          Jason.encode!(%{"format" => 1, "questions" => [], "extra" => 1}),
+          encode.([%{row | "asked_at" => "2026-12-27T00:00:00Z"}]),
+          encode.([%{row | "delivery" => "handed_over", "final_at" => nil}]),
           encode.([row, row]),
           encode.([%{row | "delivery" => "bogus"}]),
           encode.([%{row | "final_at" => row["asked_at"]}]),
