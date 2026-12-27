@@ -3885,6 +3885,108 @@ describe("AgentHost — query injection", () => {
     expect(calls).toEqual(["acceptEdits"]);
   });
 
+  describe("mode switch reports (#2076)", () => {
+    // Runs one query; `answer` settles the oldest open switch.
+    async function session(
+      run: (h: { host: AgentHost; seen: () => unknown[][]; answer: (error?: Error) => void;
+        ask: NonNullable<Options["canUseTool"]> }) => AsyncGenerator<SDKMessage, void>,
+      options: Partial<AgentHostOptions> = {},
+    ): Promise<void> {
+      const envs: Envelope[] = [];
+      const open: Array<(error?: Error) => void> = [];
+      let host!: AgentHost;
+      let finished = false;
+      const seen = () => envs.splice(0).map(({ state, ext }) =>
+        [state, ext?.permission_mode, ...(ext?.switch_error ? [ext.switch_error] : [])]);
+      const queryFn = makeQueryFn((args: QueryArgs) => asQuery((async function* () {
+        yield* run({ host, seen, answer: e => open.shift()!(e), ask: args.options.canUseTool! });
+        finished = true;
+        yield result("success", { result: "ok" });
+      })(), async () => {}, undefined, {
+        setPermissionMode: () => new Promise<void>((ok, no) => open.push(e => e ? no(e) : ok())),
+      }));
+      host = new AgentHost(config, { onState: e => envs.push(e), queryFn, now: () => "T", ...options });
+      await host.run();
+      expect(finished).toBe(true);
+    }
+    const status = (permissionMode: string) => msg({ type: "system", subtype: "status", permissionMode });
+    const refused = (requested: string, rolled_back_to: string) =>
+      ({ kind: "permission_mode", requested, reason: "control_rejected", rolled_back_to });
+
+    it("reports an accepted mode at once, and nothing for an unchanged one", () =>
+      session(async function* ({ host, seen, answer }) {
+        yield status("default");
+        const { state } = host;
+        seen();
+        const switched = host.setPermissionMode("plan");
+        host.renameDisplayName("Q", 1);
+        expect(seen()).toEqual([[state, "default"]]);
+        answer();
+        await switched;
+        expect(seen()).toEqual([[state, "plan"]]);
+        yield status("plan");
+        const again = host.setPermissionMode("plan");
+        answer();
+        await again;
+        expect(seen()).toEqual([]);
+        yield status("default");
+        expect(seen()).toEqual([[state, "default"]]);
+      }));
+
+    it("reports a refusal once, with the mode in place, but not one caused by close()", () =>
+      session(async function* ({ host, seen, answer }) {
+        const { state } = host;
+        const early = host.setPermissionMode("auto");
+        answer(new Error("no"));
+        await expect(early).rejects.toThrow("no");
+        expect(seen()).toEqual([[state, undefined, refused("auto", "default")]]);
+        const all = Promise.allSettled((["plan", "bypassPermissions", "default"] as const)
+          .map(mode => host.setPermissionMode(mode)));
+        answer();
+        answer(new Error("no"));
+        answer();
+        await all;
+        host.renameDisplayName("Q", 1);
+        expect(seen()).toEqual([[state, "plan"], [state, "plan", refused("bypassPermissions", "plan")],
+          [state, "default"], [state, "default"]]);
+        const closing = host.setPermissionMode("plan");
+        void host.close();
+        seen();
+        answer(new Error("closed"));
+        await expect(closing).rejects.toThrow("closed");
+        expect(seen()).toEqual([]);
+      }));
+
+    it("keeps waiting_permission", () => {
+      const decision = deferred<{ allow: boolean }>();
+      return session(async function* ({ host, seen, answer, ask }) {
+        yield assistant([{ type: "tool_use", id: "t1", name: "Bash", input: {} }]);
+        const asked = ask("Bash", {}, { signal: new AbortController().signal, toolUseID: "t1" } as never);
+        await vi.waitFor(() => expect(host.state).toBe("waiting_permission"));
+        seen();
+        const switched = host.setPermissionMode("acceptEdits");
+        answer();
+        await switched;
+        expect(seen()).toEqual([["waiting_permission", "acceptEdits"]]);
+        decision.resolve({ allow: true });
+        await asked;
+      }, { decidePermission: () => decision.promise });
+    });
+
+    it("reports a mode chosen before the first turn, but none before run()", async () => {
+      const envs: Envelope[] = [];
+      const host = new AgentHost(config, { onState: e => envs.push(e),
+        queryFn: scriptedQuery([]), deferQueryUntilFirstInput: true });
+      await host.setPermissionMode("plan");
+      expect(envs).toEqual([]);
+      const running = host.run();
+      await host.setPermissionMode("acceptEdits");
+      expect(envs.map(e => [e.state, e.ext?.permission_mode])).toEqual([["idle", "acceptEdits"]]);
+      await host.close();
+      await running;
+    });
+  });
+
   it("init / status / result から ext.permission_mode と ext.fast_mode を付与する (#57)", async () => {
     const envs: Envelope[] = [];
     const host = new AgentHost(config, {

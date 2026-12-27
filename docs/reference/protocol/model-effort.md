@@ -1,7 +1,7 @@
 ---
 title: Model and effort state contract
 status: accepted
-last_updated: 2026-12-15
+last_updated: 2026-12-28
 description: The model/effort provenance, resume-drift snapshot, and pending-switch envelope fields.
 ---
 
@@ -135,7 +135,7 @@ turn** ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)
   `effort_levels`, report that it was reset to `default_effort` instead of
   silently downgrading ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)).
   UI states that the old effort was unavailable.
-- `ext.switch_error?: {kind: "model" | "effort", requested: string, reason: string, rolled_back_to?: string}` — one-shot report when the post-switch turn
+- `ext.switch_error?: {kind: "model" | "effort" | "permission_mode", requested: string, reason: string, rolled_back_to?: string}` — one-shot report when the post-switch turn
   fails loudly (400/404, etc.); clear it at the next turn boundary (one stamp,
   ADR-0035 F3). `rolled_back_to` is the previous pinned last-known-good value
   (normally the prior turn's effective value). UI reports failure and rollback;
@@ -143,7 +143,9 @@ turn** ([ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md)
   The one exception is `reason: "sdk_fallback"` (issue #363, see the model
   bullet above): there `requested` is the still-held explicit pick and
   `rolled_back_to` is the model actually running now — the reverse direction
-  from every other reason.
+  from every other reason. `permission_mode` reports a mode that Claude Code
+  refused; it is sent at once, `rolled_back_to` is the mode still in place, and
+  the server keeps the refused choice for the next launch.
 
 **Operator drift filter for `resume_drift`** (phase-16 addendum, [ADR-0035](../../adr/0035-codex-model-catalog-and-mid-session-switch.md) F2): do not include
 model/effort changes intentionally made by an operator mid-session (intentional

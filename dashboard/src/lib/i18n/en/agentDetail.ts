@@ -33,6 +33,8 @@ export const agentDetail = {
     `The safeguard fell back from ${requested} to ${rolledBackTo ?? "another model"}. The setting ${requested} is kept and comes back on restart. To go back now, pick it again from the switch`,
   switchFailedNotice: ({ kind, requested, reason, rollbackTarget }) =>
     `${kind === "model" ? "Model" : "Effort"} switch failed: ${requested} is not in effect (reason: ${reason}). Rolled back to ${rollbackTarget ? `the previous value ${rollbackTarget}` : "the last value that succeeded"}`,
+  permissionModeRefusedNotice: ({ requested, current }) =>
+    `Permission mode not switched: this session refused ${requested}${current ? ` (it stays in ${current})` : ""}. The choice is saved, and the next launch asks for ${requested}`,
   bypassConfirm:
     "bypassPermissions: this bypasses every tool permission at once. Continue?",
   permissionStatus: {

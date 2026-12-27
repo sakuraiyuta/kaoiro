@@ -33,6 +33,11 @@ export const agentDetail = {
     rollbackTarget: string | null;
   }) =>
     `${p.kind === "model" ? "モデル" : "effort"}切替に失敗: ${p.requested} は実効に反映されていません (reason: ${p.reason})。${p.rollbackTarget ? `旧値 ${p.rollbackTarget} に` : "最後に成功した値に"}戻しました`,
+  permissionModeRefusedNotice: (p: {
+    requested: string;
+    current: string | null;
+  }) =>
+    `権限モードは切り替わっていません: このセッションでは ${p.requested} を使えません${p.current ? ` (今は ${p.current})` : ""}。選択は保存されていて、次の起動では ${p.requested} が指定されます`,
   bypassConfirm:
     "bypassPermissions: 全ツール許可を即時バイパスします。続行しますか?",
   permissionStatus: {

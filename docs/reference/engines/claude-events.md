@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -772,7 +772,10 @@ state_change directly after spawn (the idle announce emitted by cli.ts):
   `model` + `model_source="default"` first appear upon `SDKSystemMessage(init)`.
 - **`ext.permission_mode`**: Optimistically stamp startup
   config.permission_mode, and overwrite only its value on receiving
-  `SDKStatusMessage`. Also stamp the two-axis conversion (`ext.permission`)
+  `SDKStatusMessage` or when the SDK accepts a requested switch. A changed
+  value is sent at once as a `state_change` with the present state, also when
+  idle. A refused switch keeps the value and sends
+  [`ext.switch_error`](../protocol/model-effort.md#extpending_model--extpending_effort--extswitch_error--exteffort_reset-2026-07-13-adr-0035-f1f3-phase-16). Also stamp the two-axis conversion (`ext.permission`)
   at the same time (the mapping table in ADR-0033 F2).
 - **`ext.fast_mode`**: Optimistically stamp the value from launch at startup,
   and overwrite it at `SDKSystemMessage(init)` and each `SDKResultMessage`

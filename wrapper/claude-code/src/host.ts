@@ -2466,34 +2466,49 @@ export class AgentHost implements EngineAdapter {
   }
 
   /** Switch the permission mode for subsequent turns (#58). Two paths:
-   *  - PRE-run() (`#query` null): seeds the initial mode used at SDK
+   *  - No query yet (`#query` null): seeds the initial mode used at SDK
    *    open. Server's after-join push lands here, before the first turn.
-   *  - MID-session: forwards to `query.setPermissionMode`; the SDK echoes
-   *    the new mode via SDKStatusMessage so ext.permission_mode updates on
-   *    the next state_change (#57). Optimistically stamp the internal
-   *    field so the next envelope reflects the choice even if the status
-   *    message is delayed; a later status overwrites it.
-   *
-   *  Rolls back the optimistic write when the SDK rejects (e.g. mid-session
-   *  switch INTO bypassPermissions when the session was not opened with
-   *  allowDangerouslySkipPermissions). Otherwise the failed switch would
-   *  leave the next state_change stamping a mode the SDK never accepted —
-   *  and no status echo would arrive to correct it. */
+   *  - MID-session: forwards to `query.setPermissionMode`. The reported mode
+   *    changes only once the SDK accepted, so no envelope claims a mode that
+   *    it may still refuse (e.g. a switch INTO bypassPermissions when the
+   *    session was not opened with allowDangerouslySkipPermissions).
+   *    A refusal is published through the one-shot switch error. */
   async setPermissionMode(mode: PermissionMode): Promise<void> {
-    const prev = this.#permissionMode;
-    this.#permissionMode = mode;
+    const query = this.#query;
+    if (!query) return this.#reportPermissionMode(mode);
+    const before = this.#permissionMode ?? "default";
     try {
-      if (!this.#query) return;
-      await this.#query.setPermissionMode(mode);
-      // A status echo can precede success. Overlapping requests can
-      // also observe an optimistic mode whose application later fails.
-      if (mode !== (prev ?? "default") || mode !== this.#appliedMode) {
-        this.#sendApprovalEpoch = Symbol();
-      }
-      this.#appliedMode = mode;
+      await query.setPermissionMode(mode);
     } catch (err) {
-      this.#permissionMode = prev;
+      // Closing rejects every open request; that is not a refusal.
+      if (!this.#closed) {
+        const current = this.#permissionMode ?? this.#appliedMode;
+        this.#switchErrorOnce = {
+          kind: "permission_mode",
+          requested: mode,
+          reason: "control_rejected",
+          ...(current === undefined ? {} : { rolled_back_to: current }),
+        };
+        this.#emitState(this.#machine.state);
+      }
       throw err;
+    }
+    // A status echo can precede success, and requests can overlap.
+    if (mode !== before || mode !== this.#appliedMode) {
+      this.#sendApprovalEpoch = Symbol();
+    }
+    this.#appliedMode = mode;
+    this.#reportPermissionMode(mode);
+  }
+
+  /** Publishes a changed mode at once: an idle session can otherwise sit
+   *  indefinitely before its next envelope. Before run() the CLI's first
+   *  idle envelope carries the value. */
+  #reportPermissionMode(mode: string): void {
+    if (mode === this.#permissionMode) return;
+    this.#permissionMode = mode;
+    if (this.#gcTimer !== null) {
+      this.#emitState(this.#machine.state);
     }
   }
 
@@ -3596,7 +3611,7 @@ export class AgentHost implements EngineAdapter {
         }
         const statusMeta = sdkMessageToStatusMeta(message);
         if (statusMeta?.permission_mode !== undefined) {
-          this.#permissionMode = statusMeta.permission_mode;
+          this.#reportPermissionMode(statusMeta.permission_mode);
         }
         const resultMeta = sdkMessageToResultMeta(message);
         if (resultMeta?.fast_mode !== undefined) {

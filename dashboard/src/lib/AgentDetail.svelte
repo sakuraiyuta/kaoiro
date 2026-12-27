@@ -86,6 +86,7 @@
     SessionResetMode,
     SetPermissionAck,
     SetPermissionPatch,
+    SwitchError,
     InterAgentDeliveryStatus,
     WrapperBuildInfo,
   } from "./protocol";
@@ -1901,7 +1902,7 @@
       pendingEffort = switchState.pending_effort;
     }
     const failure = switchState.switch_error;
-    if (failure !== null) {
+    if (failure !== null && failure.kind !== "permission_mode") {
       pendingModel = null;
       pendingEffort = null;
       // ADR-0037 F8 (phase-18-7 / 18-10): the persist-alias fallback is not
@@ -1962,6 +1963,23 @@
       }
     }
   });
+  // A refused mode never changes ext.permission_mode, so drop the pick here,
+  // once per report: the report stays the latest envelope of an idle agent.
+  let seenModeFailure: SwitchError | null = null;
+  $effect(() => {
+    const failure = switchState.switch_error;
+    if (failure === seenModeFailure) return;
+    seenModeFailure = failure;
+    if (failure?.kind !== "permission_mode") return;
+    if (untrack(() => pendingPerm) === failure.requested) pendingPerm = null;
+    switchNotice = {
+      tone: "error",
+      text: msg().agentDetail.permissionModeRefusedNotice({
+        requested: failure.requested,
+        current: failure.rolled_back_to ?? null,
+      }),
+    };
+  });
   function choosePermissionMode(value: string): void {
     permMenuOpen = false;
     if (!connection || !canOperate() || !permissionModeSwitchable) return;
@@ -1969,13 +1987,13 @@
     // sending so a misclick never silently turns off every tool guard. The
     // SDK additionally requires the wrapper to have been started with
     // allowDangerouslySkipPermissions:true; a wrapper started without it
-    // rejects mid-session bypass — that surfaces as the usual run() error
-    // path, no special handling here.
+    // rejects mid-session bypass, which arrives as ext.switch_error.
     if (value === "bypassPermissions") {
       const ok = window.confirm(msg().agentDetail.bypassConfirm);
       if (!ok) return;
     }
     pendingPerm = value;
+    switchNotice = null;
     void run(() => connection.setPermissionMode(envelope.agent_id, value));
   }
 

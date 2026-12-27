@@ -1171,7 +1171,7 @@ export interface ModelSwitchState {
   pending_effort: string | null;
   effort_reset: boolean;
   switch_error: {
-    kind: "model" | "effort";
+    kind: "model" | "effort" | "permission_mode";
     requested: string;
     reason: string;
     rolled_back_to?: string;
@@ -1186,7 +1186,7 @@ export function switchErrorFrom(envelope: Envelope): SwitchError | null {
   if (typeof raw !== "object" || raw === null) return null;
   const e = raw as Record<string, unknown>;
   if (
-    (e.kind !== "model" && e.kind !== "effort") ||
+    (e.kind !== "model" && e.kind !== "effort" && e.kind !== "permission_mode") ||
     typeof e.requested !== "string" ||
     typeof e.reason !== "string" ||
     e.reason === ""

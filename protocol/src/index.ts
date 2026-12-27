@@ -1077,11 +1077,11 @@ export interface ResumeDriftEntry {
  *  absent = not a resume launch (fresh spawn). */
 export type ResumeDriftExt = ResumeDriftEntry[];
 
-/** A failed model/effort switch. The requested value never becomes effective;
- *  rolled_back_to is the last-known-good value retained for the next turn
+/** A failed model, effort or permission mode switch. The requested value never
+ *  becomes effective; rolled_back_to is the value that stays in place
  *  (ADR-0035 F3, phase-16). */
 export interface SwitchErrorExt {
-  kind: "model" | "effort";
+  kind: "model" | "effort" | "permission_mode";
   requested: string;
   /** Machine-readable failure reason. Intentionally open for future
    *  adapter-specific loud-failure categories. Currently used:

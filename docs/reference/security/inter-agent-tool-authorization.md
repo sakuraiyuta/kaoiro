@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Inter-agent tool authorization
@@ -174,8 +174,8 @@ from the server for that pair**.
   SDK status reports alone and resyncs of an unchanged mode keep them.
 - A switch counts when the target differs from the mode observed at
   request time or the last successfully applied operator mode (initially
-  the query's starting mode). A delayed status or failure rollback may
-  hide an SDK-only change if both values already match the target.
+  the query's starting mode). A delayed status may hide an
+  SDK-only change if both values already match the target.
   After an SDK-only change, a resync can also cause an extra prompt.
 - The wrapper stamps the send in `PreToolUse`, before the SDK permission
   decision. A late handler or server reply still carries the old stamp.

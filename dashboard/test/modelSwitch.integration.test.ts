@@ -1805,6 +1805,49 @@ describe("effort choices follow engine catalog rules", () => {
 });
 
 // issue 1853: the model menu's filter field and the Grok launch label (B1 to B13).
+it("drops a refused permission mode once, and keeps other picks (#2076)", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const base = { engine: "claude-code", model: "default", effort: "high", permission_mode: "default",
+    models: claudeBootstrap, session_capabilities: { supports_attachments: true,
+      supports_user_input_dialog: true, supports_permission_mode_switch: true } };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const props = makeReactiveAgentDetailProps({ envelope: switchEnvelope(base), onClose: vi.fn(),
+    connection: connection({ setPermissionMode: vi.fn(async () => undefined) }) });
+  mounted.push(mount(AgentDetail, { target, props }));
+  await tick();
+  const button = () => target.querySelector<HTMLButtonElement>(".cc-perm-switch")!;
+  const label = () => button().firstChild!.textContent!.trim();
+  const notice = () => target.querySelector(".switch-notice dd")?.textContent ?? null;
+  const pick = async (mode: string) => {
+    button().click();
+    await tick();
+    [...target.querySelectorAll<HTMLButtonElement>('.mode-menu [role="option"]')]
+      .find(option => option.textContent?.trim().startsWith(mode))!.click();
+    await tick();
+  };
+  const refuse = async (requested: string, error = {}, ext = {}) => {
+    props.envelope = switchEnvelope({ ...base, ...ext,
+      switch_error: { kind: "permission_mode", requested, reason: "control_rejected", ...error } });
+    await tick();
+  };
+  // The refusal stays the latest envelope of an idle agent: a second pick
+  // of the same mode must survive it, and the old notice must go.
+  for (let round = 0; round < 2; round++) {
+    await pick("bypassPermissions");
+    expect([label(), notice()]).toEqual(["bypassPermissions", null]);
+    await refuse("bypassPermissions", { rolled_back_to: "default" });
+    expect(label()).toBe("default");
+    expect(notice()).toMatch(/今は default.*次の起動では bypassPermissions/);
+  }
+  await pick("plan");
+  await refuse("auto", {}, { pending_model: "claude-fable-5[1m]" });
+  expect(label()).toBe("plan");
+  expect(rowFor(target, "model")?.textContent).toContain("Fable");
+  expect(notice()).toContain("auto");
+  expect(notice()).not.toContain("high");
+});
+
 describe("issue 1853: model menu filter", () => {
   const menuModels = (count: number): ModelOption[] => [
     { value: "default", display_name: "Auto" },
