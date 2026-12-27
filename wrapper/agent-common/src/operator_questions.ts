@@ -84,6 +84,15 @@ export function operatorQuestionTools(
           return failure({ ok: false, reason: "questions_unavailable" });
         }
         const reply = await run(server, parsed.data);
+        if (!reply.ok && name === "leave_question" && reply.reason === "question_too_large") {
+          return result({
+            reason: reply.reason,
+            guidance: "The full question content is limited to 15,000 bytes " +
+              "as JSON. Most Japanese characters take 3 bytes each. " +
+              "Shorten background first. Put long references in a file " +
+              "and include its location.",
+          }, true);
+        }
         if (!reply.ok) return failure(reply);
         const value = reply.value;
         if (name === "leave_question") {

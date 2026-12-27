@@ -2638,6 +2638,17 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(mock.pushes).toEqual([]);
   });
 
+  it("reports a timed-out question read as unavailable", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", operatorQuestions: "v1",
+    });
+    mock.joinReceivers.get("ok")?.({ operator_questions: "v1" });
+    const read = link.requestOperatorQuestion("read");
+    mock.lastPush!.receivers.get("timeout")?.({});
+    expect(await read).toEqual({ ok: false, reason: "questions_unavailable" });
+    link.close();
+  });
+
   it("never buffers a claim or delivers a reply from an older join", async () => {
     const waiting = vi.fn();
     const link = new ServerLink("ws://x/wrapper", "a.agent", {

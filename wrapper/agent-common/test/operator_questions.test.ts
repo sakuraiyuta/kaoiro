@@ -98,6 +98,20 @@ it("reports fields without values, advises reading on uncertainty and never retr
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+it("explains the content limit only for an oversized question", async () => {
+  const { request, ask, withdraw } = setup();
+  const reason = "question_too_large";
+  request.mockResolvedValue({ ok: false, reason });
+  const result = await ask.handler(question);
+  expect(result.isError).toBe(true);
+  expect(JSON.parse(result.content[0]!.text)).toEqual({
+    reason,
+    guidance: expect.stringMatching(/15,000 bytes.*JSON.*Japanese.*3 bytes.*background.*file.*location/),
+  });
+  const other = await withdraw.handler({ question_id: id, reason: "Done" });
+  expect(JSON.parse(other.content[0]!.text)).toEqual({ reason });
+});
+
 it("puts all agent text on one JSON line and preserves the operator's lines", () => {
   const text = operatorAnswerInput(row)!;
   const [header, json, ...operator] = text.split(/[\r\n\u0085\u2028\u2029]/u);
