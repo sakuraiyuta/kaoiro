@@ -45,6 +45,14 @@ defmodule KaoiroServer.QuestionRulesTest do
             ~w(background cost_of_change extra meanwhile needed_by options)} =
              QuestionRules.content(raw)
 
+    for field <- ~w(needed_by cost_of_change) do
+      assert {:error, :invalid_payload, [^field]} =
+               QuestionRules.content(Map.put(@question, field, " "))
+
+      with_detail = Map.put(@question, field, "later")
+      assert {:ok, ^with_detail} = QuestionRules.content(with_detail)
+    end
+
     later =
       Map.merge(@question, %{
         "waiting" => false,
@@ -74,6 +82,18 @@ defmodule KaoiroServer.QuestionRulesTest do
     end
   end
 
+  test "short stored text releases the rest of its input frame" do
+    frame = String.duplicate("x", 100) <> String.duplicate(" ", 100_000)
+    text = binary_part(frame, 0, 100)
+    assert :binary.referenced_byte_size(text) >= byte_size(frame)
+
+    assert {:ok, %{"background" => value}} =
+             QuestionRules.content(%{@question | "background" => text})
+
+    assert value == text
+    assert :binary.referenced_byte_size(value) == byte_size(value)
+  end
+
   test "options are one-based and optional, free text works alone or with one choice" do
     for n <- [2, 6] do
       {rows, id} = ask([], "a", Map.put(@question, "options", List.duplicate(@choice, n)))
@@ -82,6 +102,9 @@ defmodule KaoiroServer.QuestionRulesTest do
         assert {:ok, _, %{"answer" => %{"option" => ^option}}, []} =
                  change(rows, {:answer, id, 1, Map.put(base, "option", option)}, @now)
       end
+
+      assert {:error, :invalid_answer} =
+               change(rows, {:answer, id, 1, %{"option" => 1, "question_comment" => " "}}, @now)
 
       for bad <- [0, n + 1, 1.0, "1", nil] do
         assert {:error, :invalid_answer} =

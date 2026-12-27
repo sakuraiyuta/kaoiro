@@ -105,6 +105,8 @@ active limit was reached. A superseded connection or blocked claim
 gets `agent_leaving`. A withdrawal that lost a race gets `question_final`
 with the row. A premature confirmation gets that reason without a row.
 
+For invalid wrapper input, `fields` lists known invalid names and uses
+one `unknown_field` entry for all unrecognized keys.
 Phoenix filters the question content, reason and comment in channel
 arguments. Conversation envelopes can still contain answer text in
 debug logs, as with ordinary operator instructions.
