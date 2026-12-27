@@ -173,8 +173,9 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
       viewers = for vsn <- [nil, "1.0.0", "2.0.0"], do: join_lobby(port, token, vsn)
       op = join_lobby(port, operator, "2.0.0")
       clients = [op | viewers]
-      # The store sends the operator baseline asynchronously after join.
-      assert {"matters_snapshot", _} = read_event(op)
+      # Each owner sends its operator baseline asynchronously after join.
+      events = for _ <- 1..2, do: elem(read_event(op), 0)
+      assert Enum.sort(events) == ~w(matters_snapshot operator_questions_snapshot)
       deleted = %{"agent_id" => "before"}
       :ok = Endpoint.broadcast(lobby, "agent_deleted", deleted)
 

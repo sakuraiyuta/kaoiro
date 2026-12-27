@@ -2,7 +2,7 @@
 title: Glossary
 description: kaoiro domain terminology (wrapper, server, client, adapter, filter, persona, and state names).
 status: accepted
-last_updated: 2026-11-24
+last_updated: 2026-12-27
 related: [overview, system-overview, protocol]
 ---
 
@@ -29,6 +29,7 @@ Standardizes kaoiro domain terminology.
 | ext | An extension area added by filters ([envelope contract](protocol/envelope.md#terms-and-hierarchy)). |
 | Channels frame | The transport-layer `[join_ref, ref, topic, event, payload]`. Its payload slot contains the complete envelope ([channels](protocol/channels.md#client-transport), [ADR-0009](../adr/0009-client-transport.md)). |
 | Persona | A persistent, fixed personality and standing illustration assigned to an agent, identified by a stable ID ([ADR-0003](../adr/0003-persona-identity-persistence.md)). |
+| [Operator question](inter-agent/operator-questions.md) | A decision an agent leaves with the operator. The tool returns immediately, even when the agent marks the work as waiting. |
 | State | idle/sending/thinking/tool_running/waiting_permission/waiting_question/waiting_input/done/error/disconnected. Only `disconnected` is derived on the server side and is never sent by wrappers ([state machine](protocol/state-machine.md#state-machine-state-set-v0-draft)). |
 
 ## See Also

@@ -226,6 +226,7 @@ Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh do
 - Error and reachability notices: [error notices](reference/inter-agent/errors.md).
 - Session tools: [compaction, threshold notices, and session reset](reference/inter-agent/session-tools.md).
 - Agent status line: [writing, reading, change log, and failure model](reference/inter-agent/status-line.md).
+- [Operator questions and answers](reference/inter-agent/operator-questions.md).
 - [Room matters, operating limits and recovery](reference/inter-agent/matters.md).
 - Rooms: [membership, the same-room rule, management, and failure model](reference/inter-agent/rooms.md).
 - Permission recovery: [approval flow](reference/security/inter-agent-tool-authorization.md#approval-flow-permission_broker-integration).

@@ -105,6 +105,9 @@ config :phoenix, :filter_parameters, [
   "client_declaration",
   "title",
   "goal",
+  "question_comment",
+  "question_content",
+  "question_reason",
   "endpoint",
   # The device authorization grant's codes (issue 801). Its access_token
   # is already covered by "token".
