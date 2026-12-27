@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Envelope, WrapperConfig } from "@kaoiro/agent-common";
+import { OperatorAnswers, type Envelope, type WrapperConfig } from "@kaoiro/agent-common";
 import { CodexHost, type CodexHostOptions } from "../src/host.js";
 import { AppServerSession } from "../src/app_server_session.js";
 import type { RpcObject } from "../src/app_server_rpc.js";
@@ -22,7 +22,8 @@ function legacyDeliveryPolicy() {
   return controller;
 }
 
-function fixture(optIn = true, extra: Partial<CodexHostOptions> = {}) {
+function fixture(optIn = true, extra: Partial<CodexHostOptions> = {},
+  launch = config, holdConfig?: Promise<void>) {
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
   const stdout = new PassThrough(), stderr = new PassThrough(), sent: RpcObject[] = [];
   let number = 0;
@@ -36,7 +37,11 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {}) {
     if (request.method === "initialize") reply({ userAgent: "test/0.156.1" });
     if (request.method === "thread/start") reply({ thread: { id: "thread" }, model: "gpt-5.6-sol", reasoningEffort: "medium" });
     if (request.method === "account/rateLimits/read") send({ id: request.id, error: { code: -32600, message: "no account" } });
-    if (request.method === "config/read") reply({ config: { model_reasoning_effort: "low" } });
+    if (request.method === "config/read") {
+      const read = () => reply({ config: { model_reasoning_effort: "low" } });
+      if (holdConfig) void holdConfig.then(read);
+      else read();
+    }
     if (request.method === "turn/start") {
       number += 1;
       const id = `turn-${number}`;
@@ -64,7 +69,7 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {}) {
     onState: () => {}, onLog: e => logs.push(e), onInstructionRejected: e => rejected.push(e),
     permissionSyncPending: () => syncPending, liveInputBlocked: () => blocked, ...extra };
   if (optIn) options.operatorSteer = { available: () => available };
-  const host = new CodexHost(config, options);
+  const host = new CodexHost(launch, options);
   const running = host.run();cleanup.push(async () => { host.close();await running; });
   const byMethod = (method: string) => sent.filter(r => r.method === method);
   const texts = (method: string) => byMethod(method).map(r => (r.params as { input: { text: string }[] }).input[0]?.text);
@@ -77,7 +82,7 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {}) {
   const completedItem = (clientId: string, text: string) => send({ method: "item/completed", params: { threadId: "thread", turnId: `turn-${number}`,
     item: { type: "userMessage", id: `u-${clientId}`, clientId, content: [{ type: "text", text }] } } });
   const clientId = (index: number) => (byMethod("turn/steer")[index]?.params as { clientUserMessageId: string }).clientUserMessageId;
-  return { host, sent, logs, rejected, send, exit, byMethod, texts, system, operator, terminal, inputItem, completedItem, clientId,
+  return { host, running, sent, logs, rejected, send, exit, byMethod, texts, system, operator, terminal, inputItem, completedItem, clientId,
     get number() { return number; },
     set onSteer(fn: SteerReply) { onSteer = fn; },
     set holdStarts(value: boolean) { holdStarts = value; },
@@ -630,4 +635,303 @@ it("a steered row stops waiting at the write, and waits again only when the inpu
   refuse();await sending;f.host.scheduleHistoryReplay(async () => { atReplay.push(taken.waiting, requeued.waiting); });
   f.terminal();await vi.waitFor(() => expect(f.texts("turn/start")).toEqual(["BASE", "REQUEUED"]));
   expect(atReplay).toEqual([false, true]);expect(requeued.waiting).toBe(false);
+});
+
+it("holds a rejected IA steer until settlement even after its slot is removed", async () => {
+  const f = fixture(true, { interAgentSteer: { available: () => true } });
+  await running(f);
+  f.onSteer = turnChanged;
+  const rejected = "kaoiro-ia-steer:pending";
+  await f.host.steerInterAgentInput("FIRST", {
+    ...iaHooks(),
+    onPrecondition: (_token, id, arrival) =>
+      f.host.createInterAgentPlaceholder(id, arrival),
+  }, rejected);
+  await vi.waitFor(() => expect(f.host.pendingInterAgentPlaceholderCount).toBe(1));
+  f.host.removeInterAgentPlaceholder(rejected);
+  expect(await f.host.steerInterAgentInput("SECOND", iaHooks(), "next"))
+    .toEqual({ kind: "queued", reason: "behind_earlier_input" });
+  expect(f.texts("turn/steer")).toEqual(["FIRST"]);
+  f.terminal();
+});
+
+function pause() {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  return { wait, release };
+}
+
+const questionId = "ed9db22f-1413-43ad-b11d-fb9ed8c5a116";
+const answer = (comment: string, id = questionId) => ({
+  id, state: "answered", delivery: "handed_over",
+  content: { decision: "Which?" }, answer: { comment, option: null },
+});
+
+function questions(extra: Partial<CodexHostOptions> = {},
+  launch = config, holdConfig?: Promise<void>) {
+  const claims: (() => Promise<ReturnType<typeof answer> | null>)[] = [];
+  const reports: string[] = [];
+  let requests = 0, refuse = false;
+  const slot = new OperatorAnswers({
+    operatorQuestionsAvailable: () => true,
+    requestOperatorQuestion: async (action, payload) => {
+      if (action === "accepted") {
+        reports.push(String(payload?.question_id));
+        if (refuse) return { ok: false, reason: "question_change_unconfirmed" };
+        return { ok: true, value: {} };
+      }
+      expect(action).toBe("claim");
+      requests++;
+      return { ok: true, value: { question: await claims.shift()?.() ?? null } };
+    },
+  }, () => f.host.wakeForAnswer(), () => false);
+  const f = fixture(true, { answerSlot: slot,
+    interAgentSteer: { available: () => true }, ...extra }, launch, holdConfig);
+  const order = () => f.texts("turn/start").map(t => t?.split("\n").at(-1));
+  const seen = (...want: string[]) =>
+    vi.waitFor(() => expect(order()).toEqual(want), { interval: 5 });
+  return { f, slot, reports, order, seen,
+    get requests() { return requests; },
+    set refuse(value: boolean) { refuse = value; },
+    offer(...rows: typeof claims) { claims.push(...rows); slot.notice(); },
+    peer: (t: string) => f.host.send(t, undefined, ["c"], t),
+  };
+}
+
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+
+it("wakes at rest and retries only the report after rejoin", async () => {
+  const r = questions();
+  await running(r.f);
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.f.host.state).toBe("waiting_input"));
+  r.refuse = true;
+  r.offer(async () => answer("WINNER"));
+  await vi.waitFor(() => expect(r.reports).toEqual([questionId]));
+  r.refuse = false;
+  r.slot.rejoined();
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.requests).toBe(2));
+  r.slot.rejoined();
+  expect(r.reports).toEqual([questionId, questionId]);
+  expect(r.order()).toEqual(["BASE", "WINNER"]);
+  expect(r.f.logs.filter(e => JSON.stringify(e).includes("WINNER"))
+    .map(e => e.payload)).toEqual([{ kind: "user", text: r.f.texts("turn/start")[1] }]);
+});
+
+it("runs history, notices and earlier instructions first, then alternates with peers", async () => {
+  const r = questions();
+  await running(r.f);
+  const history: number[] = [];
+  r.f.host.scheduleHistoryReplay(async () => { history.push(r.requests); });
+  await r.peer("P1");
+  await r.f.operator("OP", "normal");
+  await r.f.host.send("NOTICE");
+  await r.peer("P2");
+  await r.peer("P3");
+  const id = "ee8da41d-0a96-4a56-b3e2-4b416bb95a3c";
+  r.offer(async () => answer("ONE"), async () => answer("TWO", id));
+  const want = ["BASE"];
+  for (const text of ["P1", "OP", "NOTICE", "ONE", "P2", "TWO", "P3"]) {
+    r.f.terminal();
+    want.push(text);
+    await r.seen(...want);
+  }
+  expect(history).toEqual([0]);
+  expect(r.reports).toEqual([questionId, id]);
+});
+
+it("claims again when a new notice beats an empty reply", async () => {
+  const r = questions(), gate = pause();
+  r.offer(async () => { await gate.wait; return null; });
+  await vi.waitFor(() => expect(r.requests).toBe(1));
+  r.offer(async () => answer("NEW"));
+  gate.release();
+  await r.seen("NEW");
+  expect(r.requests).toBe(2);
+});
+
+it("queues early input behind the claim even across an interrupt", async () => {
+  const r = questions(), gate = pause();
+  r.offer(async () => { await gate.wait; return answer("FIRST"); });
+  await vi.waitFor(() => expect(r.requests).toBe(1));
+  await r.f.operator("EARLY");
+  expect(await r.f.host.steerInterAgentInput("PEER", iaHooks(), "before"))
+    .toMatchObject({ kind: "queued", reason: "idle" });
+  await r.peer("PEER");
+  await r.f.host.interrupt();
+  gate.release();
+  await r.seen("FIRST");
+  r.f.terminal();
+  await r.seen("FIRST", "EARLY");
+  r.f.terminal();
+  await r.seen("FIRST", "EARLY", "PEER");
+  expect(r.f.texts("turn/steer")).toEqual([]);
+});
+
+it("waits for an unsettled steer and its fallback before claiming", async () => {
+  const r = questions();
+  await running(r.f);
+  let refuse!: () => void;
+  r.f.onSteer = (q, reply, error) => { refuse = () => turnChanged(q, reply, error); };
+  const steer = r.f.operator("STEER");
+  await vi.waitFor(() => expect(r.f.texts("turn/steer")).toEqual(["STEER"]));
+  r.offer(async () => answer("AFTER"));
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.f.host.activeInterAgentTurnToken()).toBeNull());
+  expect(r.requests).toBe(0);
+  refuse();
+  await steer;
+  await r.seen("BASE", "STEER");
+  r.f.terminal();
+  await r.seen("BASE", "STEER", "AFTER");
+});
+
+it("retains the mark during sync and reset until the retry timer", async () => {
+  const r = questions();
+  await running(r.f);
+  r.f.syncPending = true;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    r.offer(async () => answer("OPEN"));
+    r.f.terminal();
+    await tick();
+    expect(r.requests).toBe(0);
+    r.f.syncPending = false;
+    r.f.blocked = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(r.requests).toBe(0);
+    r.f.blocked = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(r.requests).toBe(1);
+  } finally { vi.useRealTimers(); }
+  await r.seen("BASE", "OPEN");
+});
+
+it("leaves the answer kept during a permission block", async () => {
+  const r = questions({ permissionSyncSupported: true, permissionGateTimeoutMs: 10 });
+  await running(r.f);
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.f.host.state).toBe("waiting_input"));
+  r.offer(async () => answer("OPEN"));
+  await tick();
+  expect(r.requests).toBe(0);
+  await r.f.host.setPermission({ revision: 1, requested: {
+    sandbox: "workspace-write", network_access: false,
+  } });
+  await r.seen("BASE", "OPEN");
+});
+
+it("releases the slot after ten seconds and appends a late answer once", async () => {
+  const r = questions(), gate = pause();
+  await running(r.f);
+  await r.peer("P1");
+  await r.peer("P2");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    r.offer(async () => { await gate.wait; return answer("LATE"); });
+    r.f.terminal();
+    await tick();
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(r.order()).toEqual(["BASE"]);
+    expect(r.requests).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+  } finally { vi.useRealTimers(); }
+  await r.seen("BASE", "P1");
+  gate.release();
+  await tick();
+  r.f.terminal();
+  await r.seen("BASE", "P1", "P2");
+  r.f.terminal();
+  await r.seen("BASE", "P1", "P2", "LATE");
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.requests).toBe(2));
+  expect(r.order()).toEqual(["BASE", "P1", "P2", "LATE"]);
+  expect(r.reports).toEqual([questionId]);
+});
+
+it("reprepares changed settings before writing the answer only once", async () => {
+  const { effort: _effort, ...launch } = config;
+  const gate = pause(), sync = vi.fn(async () => {});
+  const r = questions({ waitForPermissionSync: sync }, launch, gate.wait);
+  await r.f.host.setModel("gpt-6-astra");
+  r.offer(async () => answer("ONCE"));
+  await vi.waitFor(() => expect(r.f.byMethod("config/read").length).toBeGreaterThan(0));
+  await r.f.host.setModel("gpt-5.6-sol");
+  await r.f.host.setEffort("low");
+  const before = sync.mock.calls.length;
+  gate.release();
+  await vi.waitFor(() => expect(r.reports).toEqual([questionId]));
+  expect(sync.mock.calls.length - before).toBeGreaterThan(1);
+  expect(r.f.byMethod("turn/start")[0]?.params)
+    .toMatchObject({ model: "gpt-5.6-sol", effort: "low" });
+  expect(r.order()).toEqual(["ONCE"]);
+});
+
+it.each(["invalid", "missing"])("does not accept a %s turn/start reply", async mode => {
+  const r = questions();
+  r.f.holdStarts = true;
+  r.offer(async () => answer("LOST"));
+  await r.seen("LOST");
+  if (mode === "invalid") {
+    r.f.send({ id: r.f.byMethod("turn/start")[0]!.id, result: { turn: {} } });
+  } else r.f.exit();
+  await vi.waitFor(() => expect(r.f.host.activeInterAgentTurnToken()).toBeNull());
+  expect(r.order()).toEqual(["LOST"]);
+  expect(r.reports).toEqual([]);
+});
+
+it("closes a waiting claim immediately without using the reply", async () => {
+  const r = questions(), gate = pause();
+  r.offer(async () => { await gate.wait; return answer("LATE"); });
+  await vi.waitFor(() => expect(r.requests).toBe(1));
+  r.f.host.close();
+  await r.f.running;
+  gate.release();
+  await tick();
+  expect(r.order()).toEqual([]);
+  expect(r.reports).toEqual([]);
+}, 2000);
+
+it("keeps a placeholder ahead of a waiting answer", async () => {
+  const r = questions();
+  await running(r.f);
+  expect(r.f.host.createInterAgentPlaceholder("held", 2)).toBe(true);
+  r.offer(async () => answer("QUEUED"));
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.f.host.activeInterAgentTurnToken()).toBeNull());
+  expect(r.requests).toBe(0);
+  r.f.host.removeInterAgentPlaceholder("held");
+  await r.seen("BASE", "QUEUED");
+});
+
+it("drops a picked answer interrupted before the write", async () => {
+  const gate = pause();
+  const sync = vi.fn(() => gate.wait);
+  const r = questions({ waitForPermissionSync: sync });
+  r.offer(async () => answer("STOP"));
+  await vi.waitFor(() => expect(sync).toHaveBeenCalled());
+  await r.f.host.interrupt();
+  gate.release();
+  await vi.waitFor(() => expect(r.requests).toBe(2));
+  expect(r.order()).toEqual([]);
+  expect(r.reports).toEqual([]);
+});
+
+it("allows ordinary operator and peer steers into a started answer turn", async () => {
+  const r = questions();
+  r.f.holdStarts = true;
+  r.offer(async () => answer("FIRST"));
+  await r.seen("FIRST");
+  expect(r.reports).toEqual([]);
+  r.f.releaseStart();
+  await vi.waitFor(() => expect(r.reports).toEqual([questionId]));
+  await r.f.operator("OP");
+  expect(await r.f.host.steerInterAgentInput("PEER", iaHooks(), "later"))
+    .toMatchObject({ kind: "sent" });
+  expect(r.f.texts("turn/steer")).toEqual(["OP", "PEER"]);
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.requests).toBe(2));
+  expect(r.order()).toEqual(["FIRST"]);
+  expect(r.reports).toEqual([questionId]);
 });

@@ -59,7 +59,7 @@ and broker. The messaging contract is in
   modify work. See [work reads](../inter-agent/directory.md#companion-tools-wrapper-sdk-mcp)
   for the required server capabilities and SDK input behavior.
 
-- On a supporting join Claude Code also allows the three
+- On a supporting join Claude Code and Codex app-server allow the three
   [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).
   The server scopes creation to the caller, withdrawal to its open questions,
   and reads to its records. An answer grants no tool permission.

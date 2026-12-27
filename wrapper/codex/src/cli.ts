@@ -1,5 +1,5 @@
 import { RecoveryReporter, shutdownForRecovery } from "@kaoiro/wrapper-core";
-import { retirePermissionSyncInput } from "@kaoiro/agent-common";
+import { OperatorAnswers, operatorQuestionTools, retirePermissionSyncInput } from "@kaoiro/agent-common";
 import { DEFAULT_CODEX_BACKEND } from "@kaoiro/agent-common";
 import { resolveDelivery } from "@kaoiro/agent-common";
 // Codex wrapper CLI — the composition root of the codex engine: loads the
@@ -330,6 +330,22 @@ export async function runCodexCli(
   let interAgent: InterAgentTool | null = null;
   let replyBasisMode: "v1" | "legacy" | "pending" = "pending";
   let instructionChain: Promise<void> = Promise.resolve();
+  let answers: OperatorAnswers | undefined;
+  let waiting = false;
+  let instructions = 0;
+  // Reserve priority while an earlier send or an attachment is still pending.
+  const enqueueInstruction = (task: () => Promise<void>) => {
+    const queued = instructionChain.then(task);
+    instructionChain = queued.catch(() => {});
+    if (answers) {
+      instructions++;
+      const settled = () => {
+        if (--instructions === 0 && answers?.wanted()) host.wakeForAnswer();
+      };
+      void queued.then(settled, settled);
+    }
+    return queued;
+  };
   // Bounded by age only: a refused steer can set `waiting` again.
   const pendingRows: PendingUserRow[] = [];
   let priorityChain: Promise<void> = Promise.resolve();
@@ -582,9 +598,8 @@ export async function runCodexCli(
     notify: (text) => {
       // Same posture as every other chain writer here: the caller observes
       // the rejection, the shared chain never carries it forward.
-      const queued = instructionChain.then(() => host.send(text, undefined, undefined, undefined, { source: "reset_notice" }));
-      instructionChain = queued.catch(() => {});
-      return queued;
+      return enqueueInstruction(() =>
+        host.send(text, undefined, undefined, undefined, { source: "reset_notice" }));
     },
     log: (text) => writeRedactedStderr(`${text}\n`),
   });
@@ -906,14 +921,14 @@ export async function runCodexCli(
     onWorkNotice: notice => {
       const text = `Work notice: ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else instructionChain = instructionChain.then(() => host.send(text)).catch(() => {});
+      else void enqueueInstruction(() => host.send(text));
     },
     // issue #677: a director's peer reset result no tool call was waiting
     // for (wait=false, or one that outlived the 70 s wait).
     onPeerSessionResetResult: notice => {
       const text = peerSessionResetRootInput(notice);
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else instructionChain = instructionChain.then(() => host.send(text)).catch(() => {});
+      else void enqueueInstruction(() => host.send(text));
     },
     ...(config.transition_id === undefined
       ? {}
@@ -936,7 +951,15 @@ export async function runCodexCli(
       },
     },
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
-    onHydration: (verdict) => replayer.onVerdict(verdict),
+    operatorQuestions: "v1",
+    onOperatorQuestionWaiting: () => {
+      if (answers) answers.notice();
+      else waiting = true;
+    },
+    onHydration: (verdict) => {
+      replayer.onVerdict(verdict);
+      answers?.rejoined();
+    },
     onInterAgentAck: (envelope, stamp) =>
       sidecar.append({ ingress_stamp: stamp, envelope }),
     onInstruction: (text, attachmentIds, deliveryIntent) => {
@@ -949,7 +972,7 @@ export async function runCodexCli(
       pendingRows.push(pendingRow);
       if (pendingRows.length > MAX_HISTORY) pendingRows.shift();
       onLog(row);
-      instructionChain = instructionChain.then(() =>
+      void enqueueInstruction(() =>
         host.send(text, attachmentIds, undefined, undefined, {
           source: "operator", intent: deliveryIntent === "early" ? "early" : "normal", pendingRow,
         }).catch((err: unknown) => {
@@ -1082,6 +1105,11 @@ export async function runCodexCli(
     permissionSyncSupported = await link.waitForPermissionSyncNegotiation();
   }
 
+  if (link.operatorQuestionsAvailable?.()) {
+    answers = new OperatorAnswers(link, () => host?.wakeForAnswer(),
+      () => instructions > 0);
+    if (waiting) answers.notice();
+  }
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<CodexHostOptions, "onTurnStart">
   >({
@@ -1104,7 +1132,8 @@ export async function runCodexCli(
     ...(phase3Enabled ? {
       interAgentSteer: { available: () => link?.deliveryModes()?.early === "steer" && link.noticeAttributionMode() === "v1" },
     } : {}),
-    ...(operatorSteer || phase3Enabled ? {
+    ...(answers ? { answerSlot: answers } : {}),
+    ...(operatorSteer || phase3Enabled || answers ? {
       permissionSyncPending: () => typeof link?.permissionSyncPending === "function" ? link.permissionSyncPending() : true,
       liveInputBlocked: () => sessionReset.blocksLiveInput,
     } : {}),
@@ -1309,6 +1338,7 @@ export async function runCodexCli(
     },
     toolDescriptors: [
       ...interAgent.descriptors(),
+      ...(answers ? operatorQuestionTools(() => link) : []),
       askUserQuestionDescriptor((questions, signal) =>
         questionBroker!.decide(questions, signal),
       ),
@@ -1389,7 +1419,7 @@ export async function runCodexCli(
     ]),
   );
   for (const notice of pendingWorkNotices.splice(0)) {
-    instructionChain = instructionChain.then(() => host.send(notice)).catch(() => {});
+    void enqueueInstruction(() => host.send(notice));
   }
 
   if (pendingPermissionSync !== undefined) {

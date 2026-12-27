@@ -8,7 +8,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
-import type { Envelope, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
+import type { Envelope, OperatorAnswers, ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runCodexCli } from "../src/cli.js";
 
 const config: WrapperConfig = {
@@ -20,6 +20,8 @@ const config: WrapperConfig = {
 
 async function compose(
   exercise?: (tools: ToolDescriptor[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
+  questions = false,
+  reserve = false,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -37,6 +39,8 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
+    operatorQuestionsAvailable: () => questions,
+    requestOperatorQuestion: async () => ({ ok: true, value: { questions: [] } }),
     close: () => {},
     currentSessionId: () => null,
     send: (envelope: Envelope) => {
@@ -48,11 +52,23 @@ async function compose(
     setStatusLine,
     readStatusLine,
   };
+  const wakeForAnswer = vi.fn();
+  let instruct!: () => void;
   const host = {
+    wakeForAnswer,
+    send: async () => {},
     state: "idle",
     statusExtSnapshot: () => ({}),
     statusSnapshot: () => ({ agent_id: config.agent_id, persona: config.persona, state: "idle" as const }),
     run: async () => {
+      if (reserve) {
+        const slot = hostOptions.answerSlot as OperatorAnswers;
+        instruct();
+        expect(slot.wanted()).toBe(false);
+        await vi.waitFor(() => expect(wakeForAnswer).toHaveBeenCalledOnce());
+        expect(slot.wanted()).toBe(true);
+        slot.close();
+      }
       await exercise?.(hostOptions.toolDescriptors as ToolDescriptor[], linkTools);
     },
     setPendingPermission: () => {},
@@ -62,6 +78,9 @@ async function compose(
     parseCliArgs: () => ({ configPath: "test" }),
     loadConfig: () => ({ ...config }),
     createServerLink: (_url, _agentId, options) => {
+      instruct = () => options.onInstruction?.("instruction", ["image"]);
+      expect(options.operatorQuestions).toBe("v1");
+      if (questions) options.onOperatorQuestionWaiting?.();
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
         queueMicrotask(() => options.onPermissionDecision?.({
@@ -77,7 +96,8 @@ async function compose(
     },
     prepareStartup: async () => {},
   });
-  return { descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
+  return { slot: hostOptions.answerSlot as OperatorAnswers | undefined,
+    descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
 }
 
 describe("Codex CLI status line composition (issue 482)", () => {
@@ -115,4 +135,23 @@ it("binds work tools and action markers to the live link (issue 1597)", async ()
       .then(() => "ok", (error: unknown) => error);
   });
   expect(outcome).toBe("ok");
+});
+
+it("adds question tools and preserves an early notice only on negotiation", async () => {
+  const legacy = await compose();
+  expect(legacy.slot).toBeUndefined();
+  expect(legacy.descriptors).toHaveLength(16);
+  const { slot, descriptors, requestedApproval } = await compose(undefined, true);
+  expect(slot?.wanted()).toBe(true);
+  expect(descriptors).toHaveLength(19);
+  const names = legacy.descriptors.map(d => d.name);
+  expect(descriptors.map(d => d.name).filter(name => !names.includes(name)))
+    .toEqual(["leave_question", "withdraw_question", "my_questions"]);
+  const read = await descriptors.find(d => d.name === "my_questions")!.handler({});
+  expect(read.isError).not.toBe(true);
+  expect(requestedApproval).not.toHaveBeenCalled();
+});
+
+it("reserves priority before host.send sees an operator attachment", async () => {
+  await compose(undefined, true, true);
 });
