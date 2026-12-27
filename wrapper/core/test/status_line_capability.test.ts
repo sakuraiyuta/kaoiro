@@ -198,3 +198,34 @@ describe("ServerLink status_line capability on real Phoenix WebSocket (issue 134
     }
   }, 30_000);
 });
+
+it.each([false, true])("keeps the initial question tools decision across rejoin (%s)", async initial => {
+  const cap = { operator_questions: "v1" };
+  const wire = await phoenixLoopback(
+    n => n === 1 && !initial ? {} : cap,
+    () => ({ version: "0", question: null }),
+  );
+  let joins = 0;
+  const link = new ServerLink(wire.url, "question.peer", {
+    personaId: "p", operatorQuestions: "v1", onHydration: () => { joins++; },
+  });
+
+  try {
+    await until(() => joins === 1);
+    expect(link.operatorQuestionsAvailable()).toBe(initial);
+    wire.drop();
+    await until(() => joins === 2);
+    const declarations = wire.received.filter(x => x.event === "phx_join")
+      .map(x => x.payload.operator_questions);
+    expect(declarations).toEqual(["v1", initial ? "v1" : undefined]);
+    expect(link.operatorQuestionsAvailable()).toBe(initial);
+    const claim = await link.requestOperatorQuestion("claim");
+    if (initial) expect(claim).toEqual({ ok: true, value: { version: "0", question: null } });
+    else expect(claim.ok).toBe(false);
+    expect(wire.received.filter(x => x.event === "operator_question_claim"))
+      .toHaveLength(initial ? 1 : 0);
+  } finally {
+    link.close();
+    await wire.close();
+  }
+});

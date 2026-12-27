@@ -109,6 +109,11 @@ even if the previous reply was lost. A pending reset or planned
 disconnect prevents a claim. Confirm acceptance by ID only after the
 engine takes the input. Repeating a confirmation is safe.
 
+A timeout or `question_change_unconfirmed` leaves the save outcome
+unknown. Never repeat an ask automatically. Check the server record
+with `my_questions` first. If a claim reply was lost, read the answer by
+ID while the row is retained.
+
 In addition to the client errors above, `too_many_questions` means an
 active limit was reached. A superseded connection or blocked claim
 gets `agent_leaving`. A withdrawal that lost a race gets `question_final`
@@ -119,3 +124,23 @@ one `unknown_field` entry for all unrecognized keys.
 Phoenix filters the question content, reason and comment in channel
 arguments. Conversation envelopes can still contain answer text in
 debug logs, as with ordinary operator instructions.
+
+## Shared wrapper tools
+
+The wrapper library defines three tools. Engines do not register them
+yet. A session that starts without the capability cannot gain the tools
+on reconnect. Requests require a live join with the capability. The
+wrapper ignores replies from an earlier join.
+
+- `leave_question` takes the content fields and returns `question_id`
+  without waiting for an answer.
+- `withdraw_question` takes `question_id` and `reason`. It uses revision 1.
+- `my_questions` lists the caller's summaries or reads one complete row
+  by `question_id`. Reading a kept answer does not claim it. The same
+  answer can still arrive as input, so act on it only once.
+
+The wrapper formats a claimed answer with its question ID and a reminder
+that it grants no tool permission. The decision and selected option text
+share one JSON line. The operator's choice number and comment follow on
+separate lines when present. Peer messages keep their inter-agent header
+even if the body quotes the same text.

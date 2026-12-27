@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-25
+last_updated: 2026-12-28
 ---
 
 # Peer directory
@@ -400,6 +400,9 @@ The [participant conversation tool](conversations.md#agent-conversation-tools-is
 returns IDs through a separate request scoped to the caller's own membership.
 
 ### Companion tools (wrapper SDK MCP)
+
+The [operator question tools](operator-questions.md#shared-wrapper-tools)
+are defined in the shared library. No engine registers them yet.
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
 following tools in Claude Code's **default allowedTools with auto-allow**. They are

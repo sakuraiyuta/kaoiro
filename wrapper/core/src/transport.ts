@@ -256,6 +256,7 @@ export const SERVER_EVENT_VERSION_POLICY = {
   envelope: "checked",
   delivery_status: "checked",
   work_notice: "checked",
+  operator_question_waiting: "checked",
   session_reset_failed: "checked",
   peer_session_reset_result: "checked",
 } as const satisfies Record<string, "checked" | "binaryFrame" | "phoenixControl">;
@@ -278,6 +279,11 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   history_replay_complete: "versioned",
   directory_request: "versioned",
   status_line_set: "versioned",
+  operator_question_ask: "versioned",
+  operator_question_withdraw: "versioned",
+  operator_question_read: "versioned",
+  operator_question_claim: "versioned",
+  operator_question_accepted: "versioned",
   action_marker_raise: "versioned",
   action_marker_withdraw: "versioned",
   status_line_get: "versioned",
@@ -334,7 +340,14 @@ export function chunkReplayIaItems(
   return chunks;
 }
 
+export type OperatorQuestionAction = "ask" | "withdraw" | "read" | "claim" | "accepted";
+export type OperatorQuestionReply =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; reason: string; fields?: string[]; question?: unknown };
+
 export interface ServerLinkOptions {
+  operatorQuestions?: "v1";
+  onOperatorQuestionWaiting?: () => void;
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
   noticeAttribution?: "v1";
@@ -1722,6 +1735,7 @@ export class ServerLink {
   #operatorInputModes: OperatorInputModesJoinRequest | null = null;
   #deliveryModesSettled = false;
   #workControlSupported = false;
+  #operatorQuestions = false;
   #actionMarkerSupported = false;
   #statusLineSupported = false;
   #conversationToolsSupported = false;
@@ -1778,7 +1792,8 @@ export class ServerLink {
     // apart from any other connection for the agent; omitted entirely when
     // unknown, since the server reads a blank value as a mismatch rather
     // than as the legacy absent case.
-    this.#channel = this.#socket.channel(`wrapper:${agentId}`, {
+    const joinParams = {
+      ...(options.operatorQuestions ? { operator_questions: options.operatorQuestions } : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
       inter_agent_delivery_ack: "dispatch-v1",
@@ -1801,7 +1816,9 @@ export class ServerLink {
       ...(options.transitionId !== undefined && options.transitionId !== ""
         ? { transition_id: options.transitionId }
         : {}),
-    });
+    };
+    this.#channel = this.#socket.channel(`wrapper:${agentId}`, joinParams);
+    let firstJoin = true;
 
     // ADR-0029 F5: the server pushes the ready-to-inject prompt (persona
     // personality + common footer) once after join. cli.ts's promise
@@ -2046,6 +2063,13 @@ export class ServerLink {
       this.#deliveryRecovery.observe(status);
       options.onInterAgentDeliveryStatus?.(status);
     });
+    this.#bindServerEvent("operator_question_waiting", (payload, ref) => {
+      if (this.operatorQuestionsAvailable() && isObject(payload) &&
+          payload.version === "0" && Object.keys(payload).length === 1 &&
+          (ref === undefined || ref === this.#policyJoinRef)) {
+        options.onOperatorQuestionWaiting?.();
+      }
+    });
     this.#bindServerEvent("work_notice", (payload: unknown) => {
       if (!isObject(payload) || payload.version !== "0" || !isObject(payload.work) ||
           typeof payload.op !== "string" || typeof payload.reason !== "string") return;
@@ -2079,6 +2103,7 @@ export class ServerLink {
       this.#deliveryModesSettled = false;
       this.#operatorInputModes = null;
       this.#workControlSupported = false;
+      this.#operatorQuestions = false;
       this.#actionMarkerSupported = false;
       this.#statusLineSupported = false;
       this.#conversationToolsSupported = false;
@@ -2140,6 +2165,12 @@ export class ServerLink {
         // closes the socket. The join-time resends below must still go out.
         this.#deliveryAckIssued = 0;
         this.#acceptPermissionSyncJoin(reply);
+        this.#operatorQuestions = joinParams.operator_questions === "v1" &&
+          isObject(reply) && reply.operator_questions === "v1";
+        // Phoenix reuses these params on rejoin. A session started without
+        // question tools must not acquire the capability during a server upgrade.
+        if (firstJoin && !this.#operatorQuestions) delete joinParams.operator_questions;
+        firstJoin = false;
         this.#replyBasisGeneration++;
         this.#replyBasisMode = isObject(reply) && reply.inter_agent_reply_basis === "v1" ? "v1" : "legacy";
         options.onReplyBasisMode?.(this.#replyBasisMode);
@@ -2701,11 +2732,13 @@ export class ServerLink {
   }
 
   /** Stamps wrapper -> server control messages (ADR-0015 stage 2). */
-  #pushVersioned(event: VersionedWrapperEvent, payload: Record<string, unknown>): Push {
+  #pushVersioned(
+    event: VersionedWrapperEvent, payload: Record<string, unknown>, timeout?: number,
+  ): Push {
     return this.#channel.push(event, {
       ...payload,
       version: WRAPPER_PROTOCOL_VERSION,
-    });
+    }, timeout);
   }
 
   #rememberActiveTask(envelope: Envelope): void {
@@ -3140,6 +3173,44 @@ export class ServerLink {
         .receive("timeout", () => {
           resolve({ kind: "error", reason: "timeout" });
         });
+    });
+  }
+
+  operatorQuestionsAvailable(): boolean {
+    return this.#operatorQuestions && !this.#permissionSyncClosed &&
+      this.#socket.isConnected() && this.#channel.state === "joined";
+  }
+
+  requestOperatorQuestion(
+    action: OperatorQuestionAction, payload: Record<string, unknown> = {},
+  ): Promise<OperatorQuestionReply> {
+    if (!this.operatorQuestionsAvailable()) {
+      return Promise.resolve({ ok: false, reason: "questions_unavailable" });
+    }
+    const join = this.#replyBasisGeneration;
+    const uncertain = {
+      ok: false,
+      reason: action === "read" ? "questions_unavailable" : "question_change_unconfirmed",
+    } as const;
+    return new Promise(resolve => {
+      const current = () => join === this.#replyBasisGeneration && this.operatorQuestionsAvailable();
+      this.#pushVersioned(`operator_question_${action}`, payload, action === "claim" ? 60_000 : undefined)
+        .receive("ok", (value: unknown) => {
+          if (!current() || !isObject(value) || value.version !== "0") return resolve(uncertain);
+          resolve({ ok: true, value });
+        })
+        .receive("error", (value: unknown) => {
+          if (!current() || !isObject(value) || value.version !== "0" ||
+              typeof value.reason !== "string" || !/^[a-z_]{1,64}$/.test(value.reason)) return resolve(uncertain);
+          resolve({
+            ok: false, reason: value.reason,
+            ...(Array.isArray(value.fields) && value.fields.every(f => typeof f === "string")
+              ? { fields: value.fields } : {}),
+            ...(value.reason === "question_final" && action === "withdraw"
+              ? { question: value.question } : {}),
+          });
+        })
+        .receive("timeout", () => resolve(uncertain));
     });
   }
 
