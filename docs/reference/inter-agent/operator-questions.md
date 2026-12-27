@@ -68,3 +68,43 @@ The newest 50 other rows remain, ordered by completion (`final_at`).
 The encoded JSON limits in bytes are 15,000 for content, 5,000 for a
 comment, 2,000 for a withdrawal reason and 24,000 for a row.
 See [ADR-0091](../../adr/0091-operator-questions.md) for recovery limits.
+
+## Wrapper channel
+
+Declare `operator_questions: "v1"` on `wrapper:<agent_id>` and check for
+the same value on the join reply. Other connections receive no notice
+and requests fail with `questions_unavailable`. All six events carry
+flat `version: "0"`. The server takes the agent ID from the channel.
+The owner verifies the delivery binding and checks for revocation on
+every request, including reads and confirmations.
+
+| Event | Request | Success |
+|---|---|---|
+| `operator_question_ask` | `question_content` (the content above) | `question_id`, `revision` |
+| `operator_question_withdraw` | `question_id`, `revision`, `question_reason` | `question` |
+| `operator_question_read` | Optional `question_id` | `questions` |
+| `operator_question_claim` | No other fields | `question` or null in that field |
+| `operator_question_accepted` | `question_id` | Version only |
+
+Without an ID, read returns summaries with `id`, `decision`, `state`,
+`delivery`, `asked_at`, `answered_at`, `final_at` and `delivery_at`.
+An ID selects one complete row. Other agents' IDs give
+`unknown_question`. A read leaves the delivery state unchanged.
+
+The server pushes `operator_question_waiting` with just the version at
+the end of the join, after saving an answer, and on store startup for
+agents with kept answers. This is a hint to check for work. Even an
+empty queue gets the join hint. Claim only when ready for an input.
+A claim takes the oldest kept answer. Another claim takes the next one,
+even if the previous reply was lost. A pending reset or planned
+disconnect prevents a claim. Confirm acceptance by ID only after the
+engine takes the input. Repeating a confirmation is safe.
+
+In addition to the client errors above, `too_many_questions` means an
+active limit was reached. A superseded connection or blocked claim
+gets `agent_leaving`. A withdrawal that lost a race gets `question_final`
+with the row. A premature confirmation gets that reason without a row.
+
+Phoenix filters the question content, reason and comment in channel
+arguments. Conversation envelopes can still contain answer text in
+debug logs, as with ordinary operator instructions.

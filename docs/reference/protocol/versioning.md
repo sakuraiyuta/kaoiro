@@ -68,7 +68,7 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 | Status | Message |
 |---|---|
 | Server normalizes (`relay/5`) | `instruction` / `permission_decision` / `question_response` / `interrupt` / `set_model` / `set_effort` / `refresh_models` / `set_permission_mode` |
-| Stamped during assembly | `attach_open` / `attach_close` / `revoked` / `session_reset_failed` / `delivery_status` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `display_name_sync` |
+| Stamped during assembly | `operator_question_waiting` / `attach_open` / `attach_close` / `revoked` / `session_reset_failed` / `delivery_status` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `display_name_sync` |
 | ADR-0063 phase 1, v0 contract | `work_notice` |
 | From envelope | `envelope` (IA relay; frame key carries `version`, including synthesized `SynthEnvelope`) |
 | Permanent carve-out | `attach_chunk` (below) |
@@ -96,6 +96,11 @@ the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
 `@wrapper_event_policy` and single `handle_in/3` funnel warn on omission/mismatch and accept
 best-effort. `wrapper_build_info` is sent after every join/rejoin from the wrapper's own
 generated artifact; it is not inferred from runner identity.
+
+The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)
+`operator_question_ask`, `operator_question_withdraw`, `operator_question_read`,
+`operator_question_claim` and `operator_question_accepted` use the same
+flat version and receiver check, with a separate join capability.
 
 ADR-0063 phase 1 adds `delivery_stage`, `yield_claim`,
 `work_status_request` and
