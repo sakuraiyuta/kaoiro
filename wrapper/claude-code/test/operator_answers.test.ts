@@ -76,6 +76,10 @@ function rig(count: number, opts: Partial<AgentHostOptions> = {}) {
             if (label === "A1") order.push("before:" + accepted.length);
             if (label !== "A2") await hook("p" + n, text);
           }
+          if (text === "hold") {
+            await held;
+            await tick();
+          }
           if (text === "compact") {
             slot.notice();
             yield msg({ type: "system", subtype: "compact_boundary",
@@ -184,6 +188,42 @@ it("releases a peer after ten seconds and queues the late answer once", async ()
     expect(r.order).toEqual(["P", "A1", "before:0"]);
     expect(r.accepted).toEqual([id(1)]);
     expect(r.claims()).toBe(2);
+    r.host.close();
+    await run;
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["watchdog", "stream"])("closes the slot at %s stop", async mode => {
+  const r = rig(0, {
+    queryFn: () => (async function* () { yield init; })() as unknown as Query,
+  });
+  if (mode === "watchdog") {
+    expect(r.host.failStopForWatchdogAttributionUnknown()).toBe(true);
+  } else {
+    await r.host.run("start");
+  }
+  r.slot.notice();
+  expect(r.slot.wanted()).toBe(false);
+});
+
+it.each([1, 1000])("appends a late answer only with room behind %i peers", async size => {
+  const r = rig(1);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await r.peer("hold");
+    r.slot.notice();
+    const run = r.host.run();
+    await tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(r.order).toEqual(["hold"]);
+    for (let i = 0; i < size; i++) await r.peer("peer");
+    r.release();
+    await tick();
+    expect(r.logs).toHaveLength(size === 1 ? 1 : 0);
+    if (size === 1) {
+      await tick();
+      expect(r.order).toEqual(["hold", "peer", "A1", "before:0"]);
+    }
     r.host.close();
     await run;
   } finally { vi.useRealTimers(); }

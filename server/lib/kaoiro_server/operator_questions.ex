@@ -23,6 +23,9 @@ defmodule KaoiroServer.OperatorQuestions do
 
   def baseline(server \\ __MODULE__), do: GenServer.cast(server, {:baseline, self()})
 
+  def notify_if_kept(agent_id, server \\ __MODULE__),
+    do: GenServer.cast(server, {:notify_if_kept, self(), agent_id})
+
   @call_timeout 5_000
 
   def agent(binding, command, server \\ __MODULE__)
@@ -109,6 +112,13 @@ defmodule KaoiroServer.OperatorQuestions do
   @impl true
   def handle_cast({:baseline, pid}, state) do
     send(pid, snapshot(state))
+    {:noreply, state}
+  end
+
+  def handle_cast({:notify_if_kept, pid, id}, state) do
+    if is_list(state.rows) and id in kept(state.rows),
+      do: send(pid, {:operator_question_waiting, id})
+
     {:noreply, state}
   end
 
