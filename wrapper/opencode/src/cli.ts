@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import {
   classifyInterAgentError, createDeliveryAcknowledgementRuntime,
   formatInboundMessage, HistoryReplayer, InterAgentTool, makeLog,
-  mergePendingDisplayNameSync, PermissionBroker,
+  makeInstructionRejected, mergePendingDisplayNameSync, PermissionBroker,
   type Envelope, type InboundReplyMode, type ToolDescriptor,
 } from "@kaoiro/agent-common";
 import {
@@ -188,6 +188,14 @@ async function run(settings: Settings, path: string): Promise<void> {
         ready();
       },
       onInstruction: (text, attachments) => {
+        if (attachments?.length) {
+          send(makeInstructionRejected(config, host?.state ?? "idle",
+            new Date().toISOString(), {
+              attachment_ids: attachments, reason: "sdk_error",
+              detail: "OpenCode does not support attachments.",
+            }));
+          return;
+        }
         void readyToPrompt.then(() => {
           if (!host || host.closed) return;
           return host.send(text, attachments);

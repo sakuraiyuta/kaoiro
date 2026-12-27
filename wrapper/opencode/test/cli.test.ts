@@ -242,6 +242,24 @@ it("restores the configured default after Stop with no explicit model", async ()
     .toBe("spawn\nfresh prompt\n");
 });
 
+it("rejects attachments without prompting OpenCode", async () => {
+  vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
+  const { root, server, events, ready } = await start();
+  await ready();
+  server.push("instruction", {
+    version: "0", text: "refused", attachment_ids: ["a"],
+  });
+  server.push("instruction", { version: "0", text: "plain" });
+  await vi.waitFor(() => expect(events().some(e => e.type === "result"))
+    .toBe(true));
+  expect(readFileSync(join(root, "events"), "utf8")).toBe("spawn\nplain\n");
+  expect(events().filter(e => e.type === "instruction_rejected")
+    .map(e => e.payload)).toEqual([{
+      attachment_ids: ["a"], reason: "sdk_error",
+      detail: "OpenCode does not support attachments.",
+    }]);
+});
+
 it("reports an ACP rejection after partial output as an error", async () => {
   vi.spyOn(nativeSettings, "verifyExecutable").mockResolvedValue();
   const { server, events, ready } = await start();

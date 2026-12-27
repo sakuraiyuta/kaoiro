@@ -2,7 +2,7 @@
 title: Attachment rendering by engine
 description: Per-engine SDK content-block mapping and fit-to-SDK size/limit handling for attachments.
 status: accepted
-last_updated: 2026-12-02
+last_updated: 2026-12-27
 related: [protocol, adapter-contract]
 ---
 
@@ -46,8 +46,11 @@ Grok and Muse share the in-memory intake in
 `wrapper/agent-common/src/upload.ts`. Codex and Claude Code keep their own
 intake but take its chunk parsing, close check, limits and types; Claude Code
 keeps its own open check and byte assembly.
-The **Antigravity adapter** advertises no attachments and refuses an
-instruction that carries any with `attachments_unsupported`.
+**Antigravity** and **OpenCode** advertise no attachment support. If an
+instruction contains attachment IDs, the wrapper sends the operator one
+`instruction_rejected` with those IDs, reason `sdk_error` and a `detail`
+explaining that the engine does not support attachments. Neither engine
+receives the text.
 Protocol limits (128 MB / 20 in flight / five-minute TTL) are common to every
 engine.
 

@@ -9,6 +9,7 @@ import {
   classifyInterAgentError,
   createDeliveryAcknowledgementRuntime,
   InterAgentTool,
+  makeInstructionRejected,
   makeLog,
   makeStateChange,
   mergePendingDisplayNameSync,
@@ -93,9 +94,18 @@ export function relayAntigravityInstruction(
   send: (envelope: Envelope) => void,
   sendInstruction: (text: string) => Promise<void>,
   text: string,
+  attachmentIds?: string[],
   now: () => string = () => new Date().toISOString(),
 ): void {
   send(makeLog(config, state, now(), { kind: "user", text }));
+  if (attachmentIds?.length) {
+    send(makeInstructionRejected(config, state, now(), {
+      attachment_ids: attachmentIds,
+      reason: "sdk_error",
+      detail: "Antigravity does not support attachments.",
+    }));
+    return;
+  }
   void sendInstruction(text);
 }
 
@@ -510,9 +520,13 @@ export async function runAntigravityCli(
       },
     },
     onPersonaPrompt: resolvePersona,
-    onInstruction: (text) => {
-      if (host === undefined) return;
-      relayAntigravityInstruction(config, host.state, send, (instruction) => host!.send(instruction, undefined, undefined, undefined, true), text);
+    onInstruction: (text, attachmentIds) => {
+      if (!host && !attachmentIds?.length) return;
+      relayAntigravityInstruction(
+        config, host?.state ?? "idle", send,
+        input => host!.send(input, undefined, undefined, undefined, true),
+        text, attachmentIds,
+      );
     },
     onPermissionDecision: (decision) => permissionBroker.resolve(decision),
     onQuestionResponse: (response) => questionBroker.resolve(response),

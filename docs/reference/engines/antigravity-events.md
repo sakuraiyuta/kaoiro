@@ -2,7 +2,7 @@
 title: Antigravity events
 description: How the Antigravity host runs agy over ACP with one process per input, and how ACP updates, the prompt response and stop routes map to kaoiro events and turn outcomes.
 status: provisional
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [protocol, antigravity-adapter]
 ---
 
@@ -84,8 +84,9 @@ agy acp --add-dir <customization tree> [--sandbox | --dangerously-skip-permissio
      ([measured](../../evidence/antigravity/agy-1.6.4-prompt-blocks-2026-12-26.md);
      a later `agy` may search more).
 - **One prompt at a time.** Inputs are drained in order; the next prompt is
-  written only after the previous input settled. A `send()` with
-  attachments is rejected (`attachments_unsupported`).
+  written only after the previous input settled. The CLI logs the operator's
+  text once to record receipt. It [rejects instructions with
+  attachments](attachment-rendering.md) before queuing a prompt.
 - **Start ownership.** An input owns its start until its first stop, the
   readiness bound above, or its settlement. Afterwards no further start step
   begins, no further `initialize`, `session/new`, `session/resume` or
