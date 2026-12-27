@@ -195,7 +195,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # snapshot; `handle_out` projects it per role, because a viewer sees
     # only the memberships of the agents in its own grid.
     "rooms_snapshot",
-    "matters_snapshot"
+    "matters_snapshot",
+    "operator_questions_snapshot",
+    "operator_question_changed"
   ])
 
   # Every server -> client event must leave through `push_versioned/3`.
@@ -211,6 +213,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     status_line_snapshot status_line status_line_settings delivery_policy_changed
     action_marker_snapshot action_marker_changed
     rooms_snapshot matters_snapshot open_conversations_snapshot
+    operator_questions_snapshot operator_question_changed
   ))
 
   @open_conversations_interval_ms 1_000
@@ -340,6 +343,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
               action_marker_clear: "v1",
               client_list: "v1",
               matters: "v1",
+              operator_questions: "v1",
               restore_cwd: "v1"
             }),
           else: capabilities
@@ -490,12 +494,21 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
     # Both the baseline and later updates originate in the store,
     # preserving their order even when the join races a save.
-    if role in @operator_capable_roles, do: Matters.baseline()
+    if role in @operator_capable_roles do
+      Matters.baseline()
+      :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
+      KaoiroServer.OperatorQuestions.baseline()
+    end
+
     {:noreply, refresh_open_conversations(socket)}
   end
 
   def handle_info({:matters_snapshot, payload}, socket),
     do: handle_out("matters_snapshot", payload, socket)
+
+  def handle_info({event, payload}, socket)
+      when event in [:operator_questions_snapshot, :operator_question_changed],
+      do: handle_out(Atom.to_string(event), payload, socket)
 
   def handle_info(:refresh_open_conversations, socket),
     do: {:noreply, refresh_open_conversations(socket)}
@@ -633,6 +646,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
   end
 
   @impl true
+  def handle_out(event, payload, socket)
+      when event in ["operator_questions_snapshot", "operator_question_changed"] do
+    if require_operator_role(socket) == :ok, do: push_versioned(socket, event, payload)
+    {:noreply, socket}
+  end
+
   def handle_out("rooms_snapshot", rooms, socket) do
     push_versioned(
       socket,
@@ -1579,6 +1598,17 @@ defmodule KaoiroServerWeb.AgentsChannel do
         {:error, reason} ->
           {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
       end
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in("answer_operator_question" = event, payload, socket) do
+    with :ok <- require_operator(socket, payload, event),
+         reply = KaoiroServerWeb.QuestionEvents.answer(payload),
+         # Saving can block long enough for the sender to lose access to the row.
+         :ok <- require_operator_role(socket) do
+      {:reply, reply, socket}
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end
