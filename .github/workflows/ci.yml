@@ -583,6 +583,15 @@ jobs:
             curl -sS -o "$out/$row.body" -D "$out/$row.headers" -w '%{http_code}' \
               "$@" "http://127.0.0.1:$port${path}" > "$out/$row.status"
           }
+          path=/device
+          probe page 4000 -H 'host: kaoiro.example' "${https[@]}"
+          grep -qi '^content-type: text/html' "$out/page.headers"
+          test "$(cat "$out/page.status")" = 200
+          path=$(grep -oE 'src="/device-ui/assets/[a-zA-Z0-9_-]+\.js"' "$out/page.body" | cut -d '"' -f2)
+          probe script 4000 -H 'host: kaoiro.example' "${https[@]}"
+          test "$(cat "$out/script.status")" = 200
+          test -s "$out/script.body"
+
           path=/oauth/device
           probe a 4000 -H 'host: kaoiro.example' "${https[@]}" "${form[@]}"
           probe b 4000 -H 'host: kaoiro.example' "${form[@]}"

@@ -45,8 +45,12 @@ OAuth 2.0 device authorization grant
    cookie has no absolute lifetime; a stolen bearer is not allowed to be kept
    alive by refreshing it forever. The thirty days do not end an already
    connected WebSocket.
-4. **Approval in the dashboard SPA.** The server has no HTML templates and
-   the OAuth controller stays untouched. The approval API takes only an OAuth
+4. **Approval at the verification URI** (updated in
+   [issue #2046](https://github.com/sakuraiyuta/kaoiro/issues/2046)).
+   The dashboard can be disabled. Build a separate static page beside it
+   so the page can share the approval UI and translations while loading
+   independently. [ADR-0042](0042-oauth-allowlist-login.md) binds the
+   return page to the OAuth flow. The approval API takes only an OAuth
    session cookie and a JSON body. Approving binds the approver's identity,
    which the device then acts as.
 5. **A single backend.** Pending codes live in one node's ETS table. A
@@ -78,8 +82,8 @@ OAuth 2.0 device authorization grant
   be Phoenix's 400 without the controller's headers rather than the RFC's
   415. Relying on `Plug.Parsers` skipping a pre-fetched body depends on
   undocumented behaviour.
-- **A server-rendered approval page.** Would add the first HTML template and
-  touch the OAuth controller; the SPA already has the session.
+- **A server-rendered approval page.** Would add the first HTML template,
+  duplicate the UI and still need JavaScript to handle the fragment.
 - **Serving plain http with a warning.** RFC 8628 §3.1 and RFC 6750 §5.3
   require TLS; a bearer seen once is reusable.
 

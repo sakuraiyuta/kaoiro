@@ -210,8 +210,9 @@ environment with the profiles loaded is covered by
 The `server-image` job builds and
 probes the image, including booting it and probing the device authorization
 entry over loopback with and without `x-forwarded-proto: https` (G56,
-[issue #801](https://github.com/sakuraiyuta/kaoiro/issues/801)); its claim
-cells fail the job and the rest is written to the job summary as observations.
+[issue #801](https://github.com/sakuraiyuta/kaoiro/issues/801)). It also checks the
+approval HTML and its script in the image. Its claim cells fail the job,
+and the rest is written to the job summary as observations.
 CI does not validate behavior that depends on a live host
 service manager, host kernel, installed native CLI, or deployment daemon.
 

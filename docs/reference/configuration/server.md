@@ -157,7 +157,15 @@ has no env that enables it. `GET /session/auth-methods` reports `device: true`, 
 | The request reached the server over https: a TLS-terminating proxy that **overwrites** `x-forwarded-proto` (the same assumption `force_ssl` and the cookie's Secure flag already make), with the normal build | A `KAOIRO_PLAIN_HTTP=true` build, and plain http straight to an excluded host (`localhost`, `127.0.0.1`), are refused with 503 |
 | A single backend: one server process holds the pending codes in memory | A non-empty `DNS_CLUSTER_QUERY` disables the flow at boot (warning in the log); a node connected later makes it unavailable. Two backends that do not know of each other behind one proxy cannot be detected: do not deploy that way |
 | At least one OAuth provider is configured | Without one there is nobody to approve |
-| The dashboard is served (`:serve_dashboard`, ADR-0007) | Approval happens in the dashboard |
+
+**Upgrade with the dashboard disabled.** With a configured OAuth provider
+and the other conditions above, upgrading enables device login even with
+`:serve_dashboard` set to `false`. To keep it closed, block both
+`/oauth/device` and `/oauth/token` at the reverse proxy.
+To serve it, forward `/device`, `/device-ui/assets/`, `/auth/` and
+`/session` (including its subpaths) unchanged to the same server.
+In development, `/device` returns 503 until `mix dashboard.build` has
+built the page, even if `auth-methods` reports the grant as available.
 
 Pending codes are not persisted; a restart drops them and the devices start
 over. Issued device access tokens survive a restart, since they are encrypted

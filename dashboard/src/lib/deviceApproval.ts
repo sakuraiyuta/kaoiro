@@ -119,6 +119,7 @@ async function post(path: string, body: unknown): Promise<Response | null> {
   try {
     return await fetch(path, {
       method: "POST",
+      redirect: "error",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });

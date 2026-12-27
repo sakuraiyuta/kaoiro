@@ -9,6 +9,7 @@
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
   import AgentDetail from "./lib/AgentDetail.svelte";
   import AgentGridShell from "./lib/AgentGridShell.svelte";
+  import { authErrorMessage, oauthProviderLabel } from "./lib/login";
   import DeviceApproval from "./lib/DeviceApproval.svelte";
   import { PushDevice } from "./lib/push.svelte";
   import {
@@ -2194,35 +2195,6 @@
     timelineScrollTarget = null;
     selected = null;
     needLogin = true;
-  }
-
-  // Localized wording for the callback's `?auth_error=` code (ADR-0042 API
-  // contract). Unknown codes fall back to a generic message rather than
-  // showing nothing.
-  function authErrorMessage(code: string): string {
-    switch (code) {
-      case "provider_error":
-        return msg().app.authErrorProvider;
-      case "not_allowed":
-        return msg().app.authErrorNotAllowed;
-      case "invalid_state":
-        return msg().app.authErrorInvalidState;
-      default:
-        return msg().app.authErrorDefault;
-    }
-  }
-
-  function oauthProviderLabel(provider: string): string {
-    switch (provider) {
-      case "google":
-        return "Google";
-      case "github":
-        return "GitHub";
-      case "nextcloud":
-        return "Nextcloud";
-      default:
-        return provider;
-    }
   }
 
   onMount(() => {

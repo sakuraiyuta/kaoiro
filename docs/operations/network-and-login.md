@@ -236,6 +236,13 @@ the server accepts the flow only for requests the proxy marks as https.
 4. Approve. Within a few seconds the client connects and shows
    `provider:uid`; check that it is you.
 
+The approval page works with the bundled dashboard off. If the identity is
+wrong, log out on that page and select the right account at the provider.
+Logging out ends the browser session, including other dashboard tabs.
+The server removes its push registration for the session. The browser
+subscription and local consent can remain until the dashboard opens again.
+If you leave OAuth without returning, close that tab to clear its saved code.
+
 A code lives ten minutes. A token lasts three days after it was issued or
 last refreshed (the client refreshes it on its own) and must be approved again
 in the browser at least every thirty days. Removing the identity from the allowlist stops its client at the next

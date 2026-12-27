@@ -1,7 +1,7 @@
 defmodule KaoiroServerWeb.DeviceApprovalController do
   @moduledoc """
   The browser's side of the device authorization grant (issue 801): the
-  verification URI and the approval API the dashboard calls.
+  verification URI and the approval API the page calls.
 
   The approval API accepts only an OAuth session cookie, never a bearer
   or a shared-token session: approving binds the approver's identity to
@@ -16,9 +16,15 @@ defmodule KaoiroServerWeb.DeviceApprovalController do
   alias KaoiroServer.{DeviceAuth, OAuthAllowlist}
   alias KaoiroServerWeb.SessionCredential
 
-  # GET /device: the verification URI. The browser carries the
-  # `#code=...` fragment of the complete URI over to the redirect target.
-  def entry(conn, _params), do: redirect(conn, to: "/index.html?device=1")
+  def entry(conn, _params) do
+    path = Application.app_dir(:kaoiro_server, "priv/static/device-ui/device.html")
+    conn = put_resp_header(conn, "referrer-policy", "no-referrer")
+
+    case File.read(path) do
+      {:ok, page} -> html(conn, page)
+      {:error, _} -> send_resp(conn, :service_unavailable, "Device approval page unavailable")
+    end
+  end
 
   def lookup(conn, params) do
     with {:ok, identity} <- approver(conn),

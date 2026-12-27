@@ -212,6 +212,29 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
   end
 
   @tag :dashboard_build
+  test "the approval page and its assets work independently of the dashboard" do
+    for enabled <- [false, true] do
+      Application.put_env(:kaoiro_server, :serve_dashboard, enabled)
+      page = get(build_conn(), "/device")
+      html = html_response(page, 200)
+      assert get_resp_header(page, "referrer-policy") == ["no-referrer"]
+      assert get_resp_header(page, "x-frame-options") == ["DENY"]
+      assert get_resp_header(page, "x-content-type-options") == ["nosniff"]
+      assert [policy] = get_resp_header(page, "content-security-policy")
+      assert policy =~ "frame-ancestors 'none'"
+      assert html =~ ~r|src="/device-ui/assets/[^"]+-[\w-]{8,}\.js"|
+
+      for [_, asset] <- Regex.scan(~r{(?:src|href)="([^"]+)"}, html) do
+        assert String.starts_with?(asset, "/device-ui/assets/")
+        assert response(get(build_conn(), asset), 200) != ""
+      end
+
+      assert get(build_conn(), "/device-ui/device.html").status == 404
+      unless enabled, do: assert(get(build_conn(), "/index.html").status == 404)
+    end
+  end
+
+  @tag :dashboard_build
   test "fresh dashboard build serves the empty notification worker", %{conn: conn} do
     response = get(conn, "/notification-worker/sw.js")
     assert response.status == 200
