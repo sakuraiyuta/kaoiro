@@ -142,6 +142,7 @@ defmodule KaoiroServer.QuestionRules do
 
     cond do
       errors != [] -> {:error, :invalid_payload, Enum.sort(errors)}
+      # Keep the limit in sync with agent-common/src/operator_questions.ts.
       bytes(content) > 15_000 -> {:error, :question_too_large}
       true -> {:ok, content}
     end
