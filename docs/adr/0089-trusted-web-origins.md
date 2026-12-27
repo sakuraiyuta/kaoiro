@@ -67,8 +67,8 @@ The rules are in
   total; removing the origin does not revoke it.
 - A page on a listed origin can open `/runner` and `/wrapper` connections. The
   join still needs their own tokens.
-- An error that is raised before routing, for a query that is not valid UTF-8, is
-  answered without the headers. A correct client does not send one, so nothing
-  carries them across the error.
+- A `:bearer` request whose query cannot be parsed fails before routing and is
+  answered without the permission and the `Vary` of decision 4. A correct client
+  does not send one, so nothing carries them across the error.
 - Measured with Chromium only. Firefox and Safari follow the same standards, but
   their caches and prompts were not tried.

@@ -495,8 +495,9 @@ marked in `KaoiroServerWeb.Router`. The match is on the exact `Origin` string.
   carries no permission either.
 - Responses of marked routes carry `Vary: Origin, Authorization`, so a browser
   does not reuse a stored image for another origin or token.
-- A `:bearer` request that the server cannot read, such as one whose query is not
-  valid UTF-8, fails before the route. Its 400 has neither `Vary` nor permission.
+- A `:bearer` request whose query the server cannot parse fails before the route.
+  Its 400 carries no permission, and its `Vary` does not name `Origin` or
+  `Authorization`.
 - A path with a percent escape gets no permission: the router decodes it, the
   lookup of the mark does not. No marked route needs one.
 - MUST: mark a route only if it ignores the cookie whenever an `Authorization`

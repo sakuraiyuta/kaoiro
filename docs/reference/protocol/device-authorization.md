@@ -189,10 +189,10 @@ reaches the application. Persona HTTP has its own cache policy; see
 
 A page on a [trusted web origin](../security/authentication-authorization.md#trusted-web-origins)
 uses the same contract with `fetch` and `WebSocket`
-([ADR-0089](../../adr/0089-trusted-web-origins.md)). On another origin the browser
-hides the HTTP responses. In production, a WebSocket upgrade is refused with 403
-unless its origin is listed or is one of the server's own. In addition, a web
-client:
+([ADR-0089](../../adr/0089-trusted-web-origins.md)). On an unlisted origin the
+browser hides the HTTP responses. In production, a WebSocket upgrade is refused
+with 403 unless its origin is listed or is one of the server's own. In addition,
+a web client:
 
 - MUST show the `user_code` on its own page and ask the person to approve only if
   the approval page shows the same code. The server cannot check that it does.
@@ -209,8 +209,7 @@ client:
   request apart from copies the browser stored for the dashboard. If a read still
   fails, repeat it once with `cache: "reload"`.
 - treats 401 with `error="invalid_token"` as the end of the login and offers a
-  new one. The 400 for a query that is not valid UTF-8 is not readable; `fetch`
-  rejects.
+  new one.
 
 The page's scripts can read the token. Serve the client from an origin that hosts
 nothing else, load no third-party scripts, set a strict CSP (`connect-src` with
