@@ -9,8 +9,9 @@ defmodule KaoiroServer.Rooms do
 
   ## Storage
 
-  One DETS object, `{:rooms_v1, rooms, members}` (`rooms`: id => name,
-  `members`: agent_id => room id), replaced whole on every change. A change
+  One primary DETS object, `{:rooms_v1, rooms, members}` (`rooms`: id => name,
+  `members`: agent_id => room id), replaced whole alongside a sparse
+  `{:room_created_ms_v1, id_to_unix_ms}` index on every change. A change
   becomes visible in memory only after both the insert and the sync returned
   `:ok`.
 
@@ -48,7 +49,8 @@ defmodule KaoiroServer.Rooms do
 
   @type snapshot :: %{
           rooms: %{String.t() => String.t() | nil},
-          members: %{String.t() => String.t()}
+          members: %{String.t() => String.t()},
+          created_at_ms: %{String.t() => non_neg_integer()}
         }
   @type command :: {:move, String.t(), String.t()} | {:delete, String.t()}
 
@@ -149,6 +151,7 @@ defmodule KaoiroServer.Rooms do
       sync_fun: Keyword.get(opts, :sync_fun, &:dets.sync/1),
       stored?: false,
       rooms: %{@lobby => nil},
+      created_at_ms: %{},
       members: %{}
     }
 
@@ -192,6 +195,15 @@ defmodule KaoiroServer.Rooms do
         {:reply, {:ok, change}, state}
 
       {:ok, change} ->
+        change =
+          case command do
+            {:create, _} ->
+              put_in(change.created_at_ms[change.room_id], System.system_time(:millisecond))
+
+            _ ->
+              change
+          end
+
         case persist(state, change) do
           {:ok, state} -> {:reply, {:ok, change}, state}
           {:error, state} -> {:reply, {:error, :rooms_unavailable}, state}
@@ -241,6 +253,7 @@ defmodule KaoiroServer.Rooms do
       {:ok,
        planned(state, moved,
          rooms: Map.delete(state.rooms, room_id),
+         created_at_ms: Map.delete(state.created_at_ms, room_id),
          members: Map.drop(state.members, moved)
        )}
     else
@@ -258,7 +271,7 @@ defmodule KaoiroServer.Rooms do
     state |> view() |> Map.merge(Map.new(updates)) |> Map.put(:moved, moved)
   end
 
-  defp view(state), do: Map.take(state, [:rooms, :members])
+  defp view(state), do: Map.take(state, [:rooms, :members, :created_at_ms])
 
   ## Storage
 
@@ -268,9 +281,13 @@ defmodule KaoiroServer.Rooms do
     state = reopen(state)
 
     with :ok <- if(state.stored?, do: :ok, else: {:error, :not_open}),
-         :ok <- :dets.insert(state.name, {:rooms_v1, change.rooms, change.members}),
+         :ok <-
+           :dets.insert(state.name, [
+             {:rooms_v1, change.rooms, change.members},
+             {:room_created_ms_v1, change.created_at_ms}
+           ]),
          :ok <- state.sync_fun.(state.name) do
-      {:ok, Map.merge(state, Map.take(change, [:rooms, :members]))}
+      {:ok, Map.merge(state, view(change))}
     else
       failure -> {:error, save_failed(state, failure)}
     end
@@ -326,7 +343,14 @@ defmodule KaoiroServer.Rooms do
 
       [{:rooms_v1, rooms, members}] when is_map(rooms) and is_map(members) ->
         rooms = normalize_rooms(rooms)
-        %{state | rooms: rooms, members: normalize_members(members, rooms)}
+        times = KaoiroServer.CreationTimes.load(state.name, :room_created_ms_v1, rooms)
+
+        %{
+          state
+          | rooms: rooms,
+            members: normalize_members(members, rooms),
+            created_at_ms: Map.delete(times, @lobby)
+        }
 
       [_unknown_shape] ->
         Logger.warning("rooms: the stored snapshot is malformed; every agent is in the lobby")

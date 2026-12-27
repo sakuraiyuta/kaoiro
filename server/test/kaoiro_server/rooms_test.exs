@@ -7,7 +7,7 @@ defmodule KaoiroServer.RoomsTest do
 
   alias KaoiroServer.{Rooms, TestTeardown}
 
-  @lobby_only %{rooms: %{"lobby" => nil}, members: %{}}
+  @lobby_only %{created_at_ms: %{}, rooms: %{"lobby" => nil}, members: %{}}
 
   defp names do
     n = System.unique_integer([:positive])
@@ -132,14 +132,23 @@ defmodule KaoiroServer.RoomsTest do
   test "rooms and memberships are saved and read back after a restart" do
     ctx = names()
     pid = start(ctx)
+    before = System.system_time(:millisecond)
     blue = room!(ctx, "Blue")
+    assert {:ok, %{created_at_ms: %{^blue => ms}}} = Rooms.snapshot(ctx.name)
+    assert ms in before..System.system_time(:millisecond)
     assert blue =~ ~r/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     assert {:ok, %{room_id: "lobby"}} = Rooms.rename("lobby", "Hall", ctx.name)
     assert {:ok, %{moved: ["a"]}} = Rooms.change({:move, "a", blue}, ctx.name)
 
-    saved = %{rooms: %{"lobby" => "Hall", blue => "Blue"}, members: %{"a" => blue}}
+    saved = %{
+      created_at_ms: %{blue => ms},
+      rooms: %{"lobby" => "Hall", blue => "Blue"},
+      members: %{"a" => blue}
+    }
+
     assert Rooms.snapshot(ctx.name) == {:ok, saved}
     assert Rooms.same_room("a", "b", ctx.name) == {:error, :room_mismatch}
+    assert :dets.lookup(ctx.name, :rooms_v1) == [{:rooms_v1, saved.rooms, saved.members}]
     assert Rooms.wire(saved, blue) == %{"id" => blue, "name" => "Blue"}
 
     restart(ctx, pid)
@@ -185,7 +194,8 @@ defmodule KaoiroServer.RoomsTest do
     assert Enum.sort(change.moved) == ["a", "b"]
     assert change.members == %{"c" => red}
     refute Map.has_key?(change.rooms, blue)
-    assert Rooms.snapshot(ctx.name) == {:ok, Map.take(change, [:rooms, :members])}
+    refute Map.has_key?(change.created_at_ms, blue)
+    assert Rooms.snapshot(ctx.name) == {:ok, Map.take(change, [:rooms, :members, :created_at_ms])}
   end
 
   test "a preview answers like the change and saves nothing" do
@@ -211,6 +221,26 @@ defmodule KaoiroServer.RoomsTest do
     assert Rooms.purge("never-moved", ctx.name) == :ok
     assert {:ok, %{members: members}} = Rooms.snapshot(ctx.name)
     assert members == %{}
+  end
+
+  test "only valid times for surviving non-lobby rooms follow rename, move and purge" do
+    ctx = names()
+    rooms = %{"lobby" => nil, "r" => "R", "s" => "S"}
+    primary = {:rooms_v1, rooms, %{"a" => "r"}}
+    times = %{"r" => 0, "gone" => 2, "lobby" => 3, "s" => -1}
+    store_raw(ctx, [primary, {:room_created_ms_v1, times}])
+    pid = start(ctx)
+    assert {:ok, %{created_at_ms: kept}} = Rooms.rename("r", "New", ctx.name)
+    assert kept == %{"r" => 0}
+    assert {:ok, %{created_at_ms: ^kept}} = Rooms.change({:move, "a", "s"}, ctx.name)
+    assert :ok = Rooms.purge("a", ctx.name)
+    assert :dets.lookup(ctx.name, :room_created_ms_v1) == [{:room_created_ms_v1, kept}]
+    GenServer.stop(pid)
+    store_raw(ctx, [primary, {:room_created_ms_v1, :bad}])
+    start(ctx)
+
+    assert Rooms.snapshot(ctx.name) ==
+             {:ok, %{rooms: rooms, members: %{"a" => "r"}, created_at_ms: %{}}}
   end
 
   describe "stored records that are malformed" do
@@ -240,6 +270,7 @@ defmodule KaoiroServer.RoomsTest do
         assert Rooms.snapshot(ctx.name) ==
                  {:ok,
                   %{
+                    created_at_ms: %{},
                     rooms: unquote(Macro.escape(kept_rooms)),
                     members: unquote(Macro.escape(kept_members))
                   }}
