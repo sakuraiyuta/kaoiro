@@ -22,7 +22,7 @@ const config: WrapperConfig = {
 
 async function compose(
   exercise?: (wired: ToolDescriptor[], exposed: string[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
-  settings: { allowed?: string[]; work?: boolean; delivery?: boolean } = {},
+  settings: { allowed?: string[]; work?: boolean; delivery?: boolean; questions?: boolean } = {},
 ) {
   const setStatusLine = vi.fn(async (_text: string) => ({
     kind: "ok" as const,
@@ -36,6 +36,8 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
+    operatorQuestionsAvailable: () => settings.questions === true,
+    requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
     workControlSupported: () => settings.work ?? true,
     deliveryModes: () => settings.delivery === false ? null : {},
     requestWorkOpResult: vi.fn(async (_input: unknown) => ({ error: "unknown_operation" })),
@@ -47,11 +49,14 @@ async function compose(
     setStatusLine,
     readStatusLine,
   };
-  const host = { canPushLiveInput: () => false, canFoldLiveInput: () => false,
+  let instruction: (() => void) | undefined;
+  let checkQueue: (() => void) | undefined;
+  const host = { send: async () => {}, wakeForAnswer: () => {},
+    canPushLiveInput: () => false, canFoldLiveInput: () => false,
     state: "idle",
     statusExtSnapshot: () => ({}),
     statusSnapshot: () => ({ agent_id: config.agent_id, persona: config.persona, state: "idle" as const }),
-    run: async () => { await exercise?.(wired, exposed, linkTools); },
+    run: async () => { checkQueue?.(); await exercise?.(wired, exposed, linkTools); },
   };
   let descriptors!: ToolDescriptor[];
   let wired: ToolDescriptor[] = [];
@@ -69,11 +74,22 @@ async function compose(
       ...(settings.allowed ? { allowed_tools: settings.allowed } : {}),
     }),
     createServerLink: (_url, _agentId, options) => {
+      expect(options.operatorQuestions).toBe("v1");
+      instruction = () => options.onInstruction?.("queued", ["file"]);
+      if (settings.questions) options.onOperatorQuestionWaiting?.();
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return link as never;
     },
     createHost: (_cfg, options) => {
       allowed = options.queryOptions?.allowedTools;
+      if (settings.questions) checkQueue = () => {
+        const slot = options.answerSlot!;
+        expect(slot.wanted()).toBe(true);
+        instruction!();
+        expect(slot.wanted()).toBe(false);
+        slot.close();
+      };
+      else expect(options.answerSlot).toBeUndefined();
       return host as never;
     },
     buildMcpServer: (actualInterAgent, claudeOnly = [], resolveOrigin) => {
@@ -157,6 +173,23 @@ it("auto-allows the three reads unless an explicit list replaces the defaults", 
     const cli = await compose(undefined, { allowed: [...override] });
     expect(cli.allowed).toEqual(override);
   }
+});
+
+it("exposes and auto-allows question tools only on a supporting join", async () => {
+  const base = await compose();
+  const { request, call, link, allowed } = await connect({ questions: true });
+  const names = ["leave_question", "withdraw_question", "my_questions"];
+  const reply = await request("tools/list", {});
+  expect(base.exposed).toHaveLength(16);
+  expect(reply.result.tools.map((t: ToolDescriptor) => t.name).sort())
+    .toEqual([...base.exposed, ...names].sort());
+  expect(allowed).toEqual([...base.allowed!, ...names.map(n => "mcp__kaoiro__" + n)]);
+  for (const override of [[], ["Read"]]) {
+    const cli = await compose(undefined, { questions: true, allowed: [...override] });
+    expect(cli.allowed).toEqual(override);
+  }
+  await call("my_questions", {});
+  expect(link.requestOperatorQuestion).toHaveBeenCalledWith("read", {});
 });
 
 it("routes work reads and reports server refusals through the SDK", async () => {

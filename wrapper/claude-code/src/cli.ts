@@ -10,7 +10,7 @@ import { resolveDelivery } from "@kaoiro/agent-common";
 // operator instructions.
 //
 // The SDK can run tools in allowedTools without prompting. A local
-// allowed_tools list replaces READ_ONLY_TOOLS, which also includes
+// allowed_tools list replaces the defaults, which also include
 // self-scoped writes. The server cannot extend that list. The permission
 // mode can resolve other calls before canUseTool runs (ADR-0043).
 //
@@ -39,6 +39,7 @@ import {
 import {
   linkActionMarkers,
   linkWorkTools,
+  OperatorAnswers, operatorQuestionTools, OPERATOR_QUESTION_INPUT_SHAPES,
   HistoryReplayer,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
@@ -325,15 +326,29 @@ export async function runClaudeCli(
   // PDF) does not let the next instruction's queue.push run first, which
   // would reorder turns on the SDK input stream.
   let instructionChain: Promise<void> = Promise.resolve();
-  /** The single tail of that chain. Everything that puts a turn on the SDK
+  /** The single tail of that chain. External sends to the SDK
    *  input stream — operator instructions, inter-agent deliveries, the B2
-   *  `/compact`, the B1 threshold notice (phase-28 BR MF2) — goes through
+   *  `/compact`, the B1 threshold notice (phase-28 BR MF2) — go through
    *  here, so ordering is decided in one place. The returned promise settles
    *  with `task`, letting a caller surface its own failure, while the chain
    *  itself always continues. */
-  const enqueueInstruction = (task: () => Promise<void>): Promise<void> => {
+  const enqueueInput = (task: () => Promise<void>): Promise<void> => {
     const queued = instructionChain.then(task);
     instructionChain = queued.catch(() => {});
+    return queued;
+  };
+  // Reserve priority even while an attachment renders ahead of host.send.
+  let answers: OperatorAnswers | undefined;
+  let instructions = 0;
+  const enqueueInstruction = (task: () => Promise<void>): Promise<void> => {
+    const queued = enqueueInput(task);
+    if (answers) {
+      instructions++;
+      const settled = () => {
+        if (--instructions === 0 && answers?.wanted()) host.wakeForAnswer();
+      };
+      void queued.then(settled, settled);
+    }
     return queued;
   };
 
@@ -446,7 +461,7 @@ export async function runClaudeCli(
         (item.envelope.payload as Partial<InterAgentMessagePayload>).delivery_authority?.granted === "early");
       const yieldInput = policyAllowed && yieldNegotiated() && batch.items.length === 1 &&
         (batch.items[0]!.envelope.payload as Partial<InterAgentMessagePayload>).delivery_authority?.granted === "yield";
-      void enqueueInstruction(() =>
+      void enqueueInput(() =>
         host
           .send(
             batch.text,
@@ -1047,6 +1062,7 @@ export async function runClaudeCli(
     });
   };
 
+  let waiting = false;
   const serverLinkOptions = deliveryAcknowledgementRuntime.withServerLinkOptions<
     Omit<ServerLinkOptions, "onInterAgentDeliveryStatus">
   >({
@@ -1066,7 +1082,7 @@ export async function runClaudeCli(
     onWorkNotice: notice => {
       const text = `Work notice: ${JSON.stringify(notice)}`;
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else instructionChain = instructionChain.then(() => host.send(text)).catch(() => {});
+      else void enqueueInstruction(() => host.send(text));
     },
     // issue #677: a director's peer reset result no tool call was waiting
     // for (wait=false, or one that outlived the 70 s wait). Same hand-off as
@@ -1074,7 +1090,7 @@ export async function runClaudeCli(
     onPeerSessionResetResult: notice => {
       const text = peerSessionResetRootInput(notice);
       if (typeof host === "undefined") pendingWorkNotices.push(text);
-      else instructionChain = instructionChain.then(() => host.send(text)).catch(() => {});
+      else void enqueueInstruction(() => host.send(text));
     },
     ...(config.transition_id === undefined
       ? {}
@@ -1083,7 +1099,15 @@ export async function runClaudeCli(
       ? {}
       : { token: config.server_token }),
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
-    onHydration: (verdict) => replayer.onVerdict(verdict),
+    operatorQuestions: "v1",
+    onOperatorQuestionWaiting: () => {
+      if (answers) answers.notice();
+      else waiting = true;
+    },
+    onHydration: verdict => {
+      replayer.onVerdict(verdict);
+      answers?.rejoined();
+    },
     onInterAgentAck: (envelope, stamp) =>
       sidecar.append({ ingress_stamp: stamp, envelope }),
     // #248: acceptance of request_session_reset only means the server took
@@ -1344,6 +1368,12 @@ export async function runClaudeCli(
     );
   };
 
+  if (link.operatorQuestionsAvailable?.()) {
+    answers = new OperatorAnswers(link, () => host?.wakeForAnswer(),
+      () => instructions > 0 || sessionReset.blocksLiveInput);
+    if (waiting) answers.notice();
+  }
+  const questionTools = answers ? operatorQuestionTools(() => link) : [];
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<AgentHostOptions, "onTurnStart">
   >({
@@ -1356,6 +1386,7 @@ export async function runClaudeCli(
     deliveryPolicy,
     pendingReceiptRootTimeoutMs,
     resumeReceiptMaxWaitMs: turnWatchdog.settings.inactivityMs,
+    ...(answers ? { answerSlot: answers } : {}),
     phase2RootScheduling: () => earlyNegotiated() || yieldNegotiated(),
     onLog,
     onTask,
@@ -1606,7 +1637,15 @@ export async function runClaudeCli(
       : {}),
     queryOptions: {
       tools: { type: "preset", preset: "claude_code" },
-      allowedTools: config.allowed_tools ?? [...READ_ONLY_TOOLS],
+      allowedTools: config.allowed_tools ?? [
+        ...READ_ONLY_TOOLS,
+        // Explicit self-scoped defaults. Registration alone grants nothing.
+        ...(answers ? [
+          "mcp__kaoiro__leave_question", // Ask only as this agent.
+          "mcp__kaoiro__withdraw_question", // Only its own open question.
+          "mcp__kaoiro__my_questions", // Read only its own records.
+        ] : []),
+      ],
       cwd: process.cwd(),
       // Startup model precedence (ADR-0032 F4bc addendum, phase-15 15-2):
       // launch (config.model, SpawnMessage relay) > env > config > SDK
@@ -1624,6 +1663,12 @@ export async function runClaudeCli(
       // them, but an autonomous mode can decide without asking.
       mcpServers: {
         kaoiro: buildMcpServer(interAgent!, [
+          ...questionTools.map(descriptor => ({
+            descriptor,
+            inputShape: OPERATOR_QUESTION_INPUT_SHAPES[
+              descriptor.name as keyof typeof OPERATOR_QUESTION_INPUT_SHAPES
+            ],
+          })),
           {
             descriptor: requestCompactDescriptor({
               // Ride the same chain operator instructions use, so an approved
@@ -1686,7 +1731,7 @@ export async function runClaudeCli(
     ]),
   );
   for (const notice of pendingWorkNotices.splice(0)) {
-    instructionChain = instructionChain.then(() => host.send(notice)).catch(() => {});
+    void enqueueInstruction(() => host.send(notice));
   }
 
   // Apply the after_join set_permission_mode that arrived before host was

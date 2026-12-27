@@ -402,7 +402,9 @@ returns IDs through a separate request scoped to the caller's own membership.
 ### Companion tools (wrapper SDK MCP)
 
 The [operator question tools](operator-questions.md#shared-wrapper-tools)
-are defined in the shared library. No engine registers them yet.
+are available in Claude Code after a supporting initial join. See the
+[approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
+for the three self-scoped defaults.
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
 following tools in Claude Code's **default allowedTools with auto-allow**. They are

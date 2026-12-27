@@ -1736,6 +1736,7 @@ export class ServerLink {
   #deliveryModesSettled = false;
   #workControlSupported = false;
   #operatorQuestions = false;
+  readonly #questionPushes = new Set<Push>();
   #actionMarkerSupported = false;
   #statusLineSupported = false;
   #conversationToolsSupported = false;
@@ -3192,9 +3193,16 @@ export class ServerLink {
       ok: false,
       reason: action === "read" ? "questions_unavailable" : "question_change_unconfirmed",
     } as const;
-    return new Promise(resolve => {
+    return new Promise<OperatorQuestionReply>(settle => {
       const current = () => join === this.#replyBasisGeneration && this.operatorQuestionsAvailable();
-      this.#pushVersioned(`operator_question_${action}`, payload, action === "claim" ? 60_000 : undefined)
+      const push = this.#pushVersioned(`operator_question_${action}`, payload,
+        action === "claim" ? 60_000 : undefined);
+      this.#questionPushes.add(push);
+      const resolve = (reply: OperatorQuestionReply) => {
+        this.#questionPushes.delete(push);
+        settle(reply);
+      };
+      push
         .receive("ok", (value: unknown) => {
           if (!current() || !isObject(value) || value.version !== "0") return resolve(uncertain);
           resolve({ ok: true, value });
@@ -3288,6 +3296,12 @@ export class ServerLink {
     this.#deliveryRecovery.dispose();
     this.#pendingDeliveryStages.clear();
     this.#lastDeliveryStageIdentity = null;
+    // Phoenix leave doesn't settle outstanding pushes. Use the same
+    // trigger as Push.startTimeout to release both the timer and ref.
+    for (const push of this.#questionPushes) {
+      (push as Push & { trigger(status: string, body: object): void })
+        .trigger("timeout", {});
+    }
     this.#channel.leave();
     this.#socket.disconnect();
   }

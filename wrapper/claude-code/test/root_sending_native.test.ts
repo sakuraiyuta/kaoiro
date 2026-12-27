@@ -100,7 +100,7 @@ async function provider(log: Entry[], markers: string[], tools: Array<{ when: st
 interface Run { host: AgentHost; running: Promise<void>; log: Entry[]; close: () => Promise<void>; }
 
 /** One production-composition run: runClaudeCli, a recording observer around query(), a stub server link. */
-function startRun(options: { root: string; port: number; log: Entry[]; prompt: string; resume?: string; recordHooks?: boolean; allowedTools?: string[] }): Run {
+function startRun(options: { root: string; port: number; log: Entry[]; prompt: string; resume?: string; recordHooks?: boolean; allowedTools?: string[]; questions?: string[] }): Run {
   const { root, port, log } = options;
   // runClaudeCli takes its SIGTERM handler back but never its SIGINT one, so a second
   // run in this process would stack a handler that closes an already finished host.
@@ -118,7 +118,27 @@ function startRun(options: { root: string; port: number; log: Entry[]; prompt: s
     loadConfig: () => ({ initial_prompt: options.prompt, ...config, ...(options.allowedTools ? { allowed_tools: options.allowedTools } : {}) }),
     createServerLink: (_url, _id, linkOptions) => {
       queueMicrotask(() => linkOptions.onPersonaPrompt?.("Native regression test"));
-      return { deliveryModes: () => undefined, send: (e: Envelope) => { if (e.type === "state_change") log.push({ src: "state", state: e.state }); },
+      let kept: unknown = null;
+      const id = "ed9db22f-1413-43ad-b11d-fb9ed8c5a116";
+      return {
+        operatorQuestionsAvailable: () => !!options.questions && linkOptions.operatorQuestions === "v1",
+        requestOperatorQuestion: async (action: string, args: Record<string, unknown>) => {
+          options.questions!.push(action);
+          if (action === "ask") {
+            kept = { id, state: "answered", delivery: "handed_over",
+              content: args.question_content, answer: { option: null, comment: "ANSWER-2053" } };
+            linkOptions.onOperatorQuestionWaiting?.();
+            return { ok: true, value: { question_id: id, revision: 1 } };
+          }
+          if (action === "accepted") {
+            options.questions!.push(String(args.question_id));
+            return { ok: true, value: {} };
+          }
+          const question = kept;
+          kept = null;
+          return { ok: true, value: { question } };
+        },
+        deliveryModes: () => undefined, send: (e: Envelope) => { if (e.type === "state_change") log.push({ src: "state", state: e.state }); },
         close: () => {}, currentSessionId: () => null, setSessionId: () => {}, reportSessionLifecycle: () => {},
         acknowledgeInterAgentDelivery: () => {}, flushInterAgentRetirements: async () => {}, reportDisconnectIntent: async () => {} } as never;
     },
@@ -254,3 +274,29 @@ it("N2: after a resume, a hookless notification result under a held root leaves 
     rmSync(root, { recursive: true, force: true });
   }
 }, 150_000);
+
+it("asks through the CLI and starts one input for the operator answer", async () => {
+  const root = workspace(), log: Entry[] = [], questions: string[] = [];
+  const api = await provider(log, ["ANSWER-2053"], [{
+    when: "ASK-2053", name: "mcp__kaoiro__leave_question",
+    input: { decision: "Which?", background: "Needed", recommendation: "None",
+      waiting: true, meanwhile: "Selection" },
+  }]);
+  const run = startRun({ root, port: api.port, log, prompt: "ASK-2053", questions });
+  try {
+    api.release("ANSWER-2053");
+    await until(() => questions.length >= 5, 45_000,
+      () => JSON.stringify({ questions, log }));
+    expect(log).toContainEqual(expect.objectContaining({
+      src: "frame", subtype: "init", version: sdkVersion.claudeCodeVersion,
+    }));
+    expect(log.filter(e => e.src === "provider" && e.event === "request")).toHaveLength(1);
+    expect(log.filter(e => e.src === "turn-start")).toHaveLength(2);
+    expect(questions).toEqual(["ask", "claim", "accepted",
+      "ed9db22f-1413-43ad-b11d-fb9ed8c5a116", "claim"]);
+  } finally {
+    await run.close();
+    await api.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 90_000);
