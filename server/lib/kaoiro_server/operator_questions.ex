@@ -1,0 +1,244 @@
+defmodule KaoiroServer.OperatorQuestions do
+  @moduledoc """
+  Serializes questions, including authorization at dequeue and publication
+  after the file replacement. Wrapper requests use the delivery binding
+  {agent_id, generation, {pid, token}, incarnation} from their channel.
+  """
+  use GenServer
+  require Logger
+
+  alias KaoiroServer.{
+    DeliveryStates,
+    PlannedDisconnects,
+    QuestionFile,
+    QuestionRules,
+    Rooms,
+    SessionResets,
+    TokenDenylist
+  }
+
+  def start_link(opts) do
+    GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
+  end
+
+  def baseline(server \\ __MODULE__), do: GenServer.cast(server, {:baseline, self()})
+
+  def agent(binding, command, server \\ __MODULE__),
+    do: call(server, {:agent, binding, command})
+
+  def answer(id, revision, params, server \\ __MODULE__),
+    do: call(server, {:answer, id, revision, params})
+
+  def close(agent_id, server \\ __MODULE__), do: call(server, {:close, agent_id})
+
+  defp call(server, request) do
+    GenServer.call(server, request)
+  catch
+    :exit, _ -> {:error, :question_change_unconfirmed}
+  end
+
+  @impl true
+  def init(opts) do
+    path = Keyword.fetch!(opts, :path)
+    io = Keyword.get(opts, :io, &apply(:file, &1, &2))
+
+    state = %{
+      path: path,
+      io: io,
+      rows: QuestionFile.load(path, io),
+      announce: Keyword.get(opts, :announce, &broadcast/1)
+    }
+
+    state = recover(state)
+    publish(state, snapshot(state))
+
+    if is_list(state.rows) do
+      for id <- kept(state.rows), do: publish(state, {:operator_question_waiting, id})
+    else
+      Logger.error("operator questions: unavailable at start")
+    end
+
+    {:ok, state}
+  end
+
+  defp recover(%{rows: :unavailable} = state), do: state
+
+  defp recover(state) do
+    denied = TokenDenylist.all()
+    {rows, _} = close_rows(state.rows, &Map.has_key?(denied, &1))
+    {_, next} = save(state, rows)
+    next
+  catch
+    :exit, _ -> %{state | rows: :unavailable}
+  end
+
+  defp kept(rows) do
+    for row <- rows, row["delivery"] == "kept", uniq: true, do: row["agent_id"]
+  end
+
+  @impl true
+  def format_status(status),
+    do: Map.merge(status, %{state: :redacted, message: :redacted, log: [], reason: :redacted})
+
+  @impl true
+  def handle_cast({:baseline, pid}, state) do
+    send(pid, snapshot(state))
+    {:noreply, state}
+  end
+
+  defp snapshot(%{rows: :unavailable}),
+    do: {:operator_questions_snapshot, %{"unavailable" => true}}
+
+  defp snapshot(state), do: {:operator_questions_snapshot, %{"questions" => state.rows}}
+
+  @impl true
+  def handle_call(_, _, %{rows: :unavailable} = state),
+    do: {:reply, {:error, :questions_unavailable}, state}
+
+  def handle_call({:close, agent}, _, state) do
+    {rows, changes} = close_rows(state.rows, &(&1 == agent))
+    commit(state, rows, changes, :ok)
+  end
+
+  def handle_call(request, _, state) do
+    case run(state.rows, request) do
+      {:ok, rows, row, removed} -> commit(state, rows, [{row, removed}], {:ok, row})
+      result -> {:reply, result, state}
+    end
+  end
+
+  defp run(rows, {:answer, id, _, _} = command) do
+    case Enum.find(rows, &(&1["id"] == id)) do
+      nil ->
+        {:error, :unknown_question}
+
+      row ->
+        with :ok <- allowed(row["agent_id"]), do: QuestionRules.change(rows, command, now())
+    end
+  catch
+    :exit, _ -> {:error, :questions_unavailable}
+  end
+
+  defp run(rows, {:agent, {id, generation, owner, incarnation}, command}) do
+    with :ok <- allowed(id),
+         true <- DeliveryStates.owns_delivery?(id, generation, owner, incarnation),
+         true <-
+           command != :claim or
+             (not SessionResets.pending?(id) and not PlannedDisconnects.active?(id)) do
+      agent_request(rows, id, command)
+    else
+      false -> {:error, :agent_leaving}
+      error -> error
+    end
+  catch
+    :exit, _ -> {:error, :questions_unavailable}
+  end
+
+  defp allowed(id) do
+    if TokenDenylist.revoked?(id), do: {:error, :agent_revoked}, else: :ok
+  end
+
+  defp agent_request(rows, agent, {:read, nil}) do
+    summaries =
+      for row <- rows, row["agent_id"] == agent do
+        row
+        |> Map.take(~w(id state delivery asked_at delivery_at final_at))
+        |> Map.put("decision", row["content"]["decision"])
+        |> Map.put("answered_at", get_in(row, ["answer", "at"]))
+      end
+
+    {:ok, summaries}
+  end
+
+  defp agent_request(rows, agent, {:read, id}) do
+    case Enum.find(rows, &(&1["id"] == id and &1["agent_id"] == agent)) do
+      nil -> {:error, :unknown_question}
+      row -> {:ok, [row]}
+    end
+  end
+
+  defp agent_request(rows, agent, {:ask, raw}) do
+    case Rooms.snapshot() do
+      {:ok, rooms} ->
+        room = Rooms.wire(rooms, Rooms.room_of(rooms, agent))
+        QuestionRules.change(rows, {:ask, Rooms.new_id(), agent, room, raw}, now())
+
+      :unavailable ->
+        {:error, :questions_unavailable}
+    end
+  end
+
+  defp agent_request(rows, agent, command) do
+    change =
+      case command do
+        {:withdraw, id, rev, reason} -> {:withdraw, agent, id, rev, reason}
+        :claim -> {:claim, agent}
+        {:accepted, id} -> {:accepted, agent, id}
+      end
+
+    QuestionRules.change(rows, change, now())
+  end
+
+  defp close_rows(rows, include?) do
+    Enum.reduce(rows, {rows, []}, fn row, {next, changes} = acc ->
+      if QuestionRules.active?(row) and include?.(row["agent_id"]) do
+        {:ok, next, closed, removed} = QuestionRules.change(next, {:close, row["id"]}, now())
+        {next, [{closed, removed} | changes]}
+      else
+        acc
+      end
+    end)
+  end
+
+  defp commit(%{rows: rows} = state, rows, _, reply), do: {:reply, reply, state}
+
+  defp commit(state, rows, changes, reply) do
+    case save(state, rows) do
+      {:ok, next} ->
+        for {row, removed} <- Enum.reverse(changes) do
+          publish(next, {:operator_question_changed, %{"question" => row, "removed" => removed}})
+
+          if row["delivery"] == "kept",
+            do: publish(next, {:operator_question_waiting, row["agent_id"]})
+        end
+
+        {:reply, reply, next}
+
+      {error, next} ->
+        if next.rows == :unavailable, do: publish(next, snapshot(next))
+        {:reply, error, next}
+    end
+  end
+
+  defp save(%{rows: rows} = state, rows), do: {:ok, state}
+
+  defp save(state, rows) do
+    case QuestionFile.save(state, rows) do
+      :ok ->
+        {:ok, %{state | rows: rows}}
+
+      {:error, :not_saved} ->
+        Logger.warning("operator questions: not saved")
+        {{:error, :question_not_saved}, state}
+
+      {:error, :unconfirmed} ->
+        Logger.error("operator questions: rename unconfirmed")
+        {{:error, :question_change_unconfirmed}, %{state | rows: :unavailable}}
+    end
+  end
+
+  defp publish(state, message) do
+    :ok = state.announce.(message)
+  catch
+    _, _ -> Logger.warning("operator questions: announcement failed")
+  end
+
+  defp broadcast({:operator_question_waiting, agent} = message),
+    do:
+      Phoenix.PubSub.local_broadcast(KaoiroServer.PubSub, "operator_questions:" <> agent, message)
+
+  defp broadcast(message),
+    do: Phoenix.PubSub.local_broadcast(KaoiroServer.PubSub, "operator_questions", message)
+
+  defp now, do: DateTime.utc_now(:microsecond) |> DateTime.to_iso8601()
+end
