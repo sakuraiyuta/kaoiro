@@ -100,7 +100,7 @@ All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
 `history_reset` / `history_replay_complete` / `history_replay_envelope` /
 `session_reset_started` / `session_reset_completed` / `session_reset_failed` /
 `delivery_status` / `wrapper_build_info` / `work_changed` /
-`work_scope_overlap` / `status_line_settings`) are completely
+`work_scope_overlap` / `status_line_settings` / `matters_snapshot`) are completely
 removed for viewers (fail-closed). A new envelope type is not delivered unless
 explicitly declared (`sanitize_envelope_for(:viewer, _) -> :drop`). See the
 MUST items in [threat-model](enforcement-boundaries.md#constraints) for threat-based rationale.
@@ -164,6 +164,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `launch_defaults`
 - `list_conversations` / `close_conversation` / `list_session_events`
 - `rename_agent` / `list_users` / `rename_user`
+- [`open_matter` / `update_matter` / `close_matter` / `list_matters`](../inter-agent/matters.md)
 - [`list_clients`](../protocol/channels.md#connected-clients)
 
 `status_line_history` is the one other client event: a viewer may call it, only

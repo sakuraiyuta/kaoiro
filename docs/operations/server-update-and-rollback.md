@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-27
 related: [deployment]
 ---
 
@@ -99,7 +99,7 @@ and retain the established backend until the failure is resolved.
   `StrictHostKeyChecking=no`.
 - **Ensure every persistence path resolves under the named volume.** The source of
   truth is `KaoiroServer.PersistencePaths`
-  (`server/lib/kaoiro_server/persistence_paths.ex`). An unlisted DETS can **silently escape backup**
+  (`server/lib/kaoiro_server/persistence_paths.ex`). An unlisted store can **silently escape backup**
   (`KAOIRO_USERS_PATH` did so, losing the user ledger on container recreation;
   issue #217).
 - **Know which persistence stores are new in the target image.** A store
@@ -255,7 +255,7 @@ The check observes Compose volumes and service `tmpfs:` plus image VOLUME,
 then inspects both `.Mounts` and `HostConfig.Tmpfs` in a uniquely named
 one-shot target container with no network or published ports. Existing mounts
 are read-only; named volumes use `volume-nocopy`. The release is evaluated
-without starting the server/application or opening its DETS store. Only the
+without starting the server/application or opening its state files. Only the
 owned probe and its anonymous volumes are removed. Probe/cleanup failures are
 refusals, and a refused prepare restores the old `latest` image tag.
 Mountpoints for sibling mounts inside the state volume must already exist;
@@ -522,7 +522,7 @@ the run rather than archiving nothing.
 **(5-b) Existing or uncertain persistence store: refusal and recovery**
 
 The CLI has no forward migration path for an existing store outside the state
-volume. Copying a live DETS file to the target volume does not unblock either
+volume. Copying a live state file to the target volume does not unblock either
 the refused transaction or a new update and can lose writes. Preserve the old
 container and its data: do not recreate or remove it with `docker compose up`,
 `down`, or `rm` to force progress. Do not use `--accept-new-store` for an
@@ -562,7 +562,22 @@ commented out by design, so a later wizard re-run silently drops a
 manually-uncommented one — an operator relying on `.env` to remember this
 setting would find it quietly gone.
 
-**(5-c) Archive and verify DETS (automatic)**
+For [matters](../reference/inter-agent/matters.md#storage-and-recovery),
+first deployment needs separate operator approval for
+`--accept-new-store KAOIRO_MATTERS_PATH` after ruling out earlier data.
+All normal old-manifest, environment, destination and volume checks apply.
+A binary-only downgrade to an older image can leave ignored records.
+On return, a configured old variable, an existing destination or an
+unverifiable one blocks new-store acceptance even with the flag. The
+checks run against the running old container before stop. Preserve that
+container and data. Follow (5-b) and stop for a separately approved
+migration if earlier records exist, even if the file was moved.
+
+**(5-c) Archive and verify the state volume (automatic)**
+
+The volume archive covers DETS and `matters.json` when present. A full
+restore can replace or remove matter records. A leftover staging file in
+an archive is never a source for matter recovery.
 
 Full-traversal `tar tvzf` verification (never `| head`, whose exit status
 would come from `head` and mask a corrupt archive); `required_entries`
@@ -743,7 +758,7 @@ at `preflight` by record alone, and refuses one already mid-rollback (see
 for each phase.
 
 - **Non-destructive** (transaction reached anywhere from `old_image_saved`
-  through `archived` — `docker compose up -d` never ran, so no DETS restore is
+  through `archived` — `docker compose up -d` never ran, so no state restore is
   needed): retags `latest` back to the old image (verified by read-back) and
   `docker start`s the original container — a harmless no-op if it was never
   actually stopped.

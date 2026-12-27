@@ -147,8 +147,8 @@ if path = System.get_env("KAOIRO_OAUTH_ALLOWLIST_PATH") do
   config :kaoiro_server, :oauth_allowlist_path, path
 end
 
-# Restart-surviving DETS stores (docs/reference/configuration/server.md,
-# DETS paths). Walked from
+# Restart-surviving stores (docs/reference/configuration/server.md).
+# Walked from
 # KaoiroServer.PersistencePaths rather than written out one `if` per store:
 # the same list drives `mix kaoiro.env`, the cross-store tests and the deploy
 # CLI's manifest, so a store can no longer reach one surface and silently

@@ -119,6 +119,14 @@ Related security topics: [Security boundaries](../../architecture/security-bound
 - SHOULD: Separate operator tokens from viewer tokens and minimize their
   distribution.
 
+### Matter records
+
+Only operators and admins may read or change [matters](../inter-agent/matters.md).
+The channel resolves the live role for requests. Both baseline and
+intercepted live pushes check the joined role, with disconnect on
+revocation. Viewers receive no capability, contents or availability.
+Room membership grants no access. Matter data never affects routing.
+
 ### Rooms
 
 - MUST: Decide the same-room rule on the server, from the server's own

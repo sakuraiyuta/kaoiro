@@ -102,6 +102,15 @@ records threats and mitigations before full operation or external release
 | Consolidate spawn authentication through runner startup (daemon or one shot); authenticate with per-host runner tokens + server-issued per-agent tokens (secrets remain in the server and do not reach operators/clients). **Do not adopt** a wildcard shared token whose leakage affects the entire scope (consideration deferred to #71) | Implemented in Phase 4 (4-10) ([ADR-0024](../adr/0024-agent-instance-identity-and-spawn-auth.md) D2/D4). Revocation uses an agent_id-scoped denylist ([#72](https://github.com/sakuraiyuta/kaoiro/issues/72)) |
 | For `antigravity`, run `agy`'s own permission controls: map the cell onto `agy`'s mode and `--sandbox`, refuse cells with no native counterpart before any process starts, and answer `agy`'s permission asks only for a live call of the open prompt window, relaying them to the operator. The mode and sandbox are `agy`'s rules, not a boundary against the model (`auto` may approve a sandbox bypass by itself), and the model can plant hook files; kaoiro detects changes only to its own Stop-only customization tree | Implemented ([ADR-0080](../adr/0080-antigravity-native-permissions.md), [issue #1461](https://github.com/sakuraiyuta/kaoiro/issues/1461)); the residual risks are listed in [enforcement boundaries](../reference/security/enforcement-boundaries.md#antigravity-engine--agys-own-controls-decide) |
 
+## Operator-authored matter text
+
+[Matter records](../reference/inter-agent/matters.md) can retain sensitive
+goals long after a room disappears. Restrict requests and both snapshot
+routes to operators and admins. Keep the volume, staging files and backups
+private. Phoenix filters title and goal parameters and the owner redacts
+its status diagnostics. Host dumps can still contain text. Clients must
+treat Markdown as untrusted content.
+
 ## Runner release artifacts
 
 Published runner releases are not signed (operator decision, 2026-11-18,
