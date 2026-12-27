@@ -742,12 +742,11 @@ export type InboundReplyMode = "reply-owed" | "close-proposal" | "terminal";
  *  is still a real, live conversation. `autoAllowedPeer` (issue #165,
  *  ADR-0044 F2 追補; issue #165 review round 4 — ふじ design-review
  *  approve, gitea issue #201 comment 2719 条件 A) is the SOLE whitelist
- *  authority for `send_to_agent` auto-allow: present and equal to some
- *  `to` iff this wrapper has observed a SERVER-ACCEPTED ack for a
- *  `send_to_agent` on this conversation_id addressed to that `to`.
- *  `undefined` = no whitelist established yet. Written unconditionally
- *  (not sticky-first) the moment `#dispatch()` resolves
- *  `{kind: "accepted"}`, inside the same `#withCidLock` segment — see
+ *  authority for `send_to_agent` auto-allow. It pairs the recipient
+ *  of a server-accepted send with its pre-permission epoch. A host
+ *  that supplies epochs must stamp the call to establish an entry.
+ *  The latest stamped acceptance replaces the prior pair inside
+ *  the same `#withCidLock` segment — see
  *  `invoke()`'s acceptance handling. `rejected` and `unknown` acceptance
  *  NEVER touch this field: an earlier design wrote it optimistically
  *  before dispatch and needed three rounds of case-by-case guards to
@@ -776,7 +775,7 @@ interface ConversationTrack {
   closed: boolean;
   closedAtMs?: number;
   lastActivityMs: number;
-  autoAllowedPeer?: string;
+  autoAllowedPeer?: { peer: string; epoch: symbol | undefined };
   mutationGen: number;
 }
 
@@ -1009,6 +1008,8 @@ const replyAttemptKey = (turnToken: string, conversationId: string): string =>
   JSON.stringify([turnToken, conversationId]);
 
 export interface InterAgentToolOptions {
+  /** When present, an unstamped call cannot grant automatic approval. */
+  sendApprovalEpoch?: () => symbol;
   noticeAttributionMode?: () => "v1" | "legacy" | "pending";
   replyTicketClock?: () => number;
   waitReplyBasisMode?: (signal?: AbortSignal) => Promise<"v1" | "legacy" | "pending" | "closed">;
@@ -1447,7 +1448,7 @@ export class InterAgentTool {
    *  conversation 単位 whitelist, 案 B). The whole invariant lives in one
    *  field now (issue #165 review round 4 — ふじ design-review approve,
    *  #201 comment 2719 条件 A): `to` is auto-allowed iff
-   *  `track.autoAllowedPeer === to` — see that field's doc comment on
+   *  the stored peer and approval epoch both match — see the comment on
    *  `ConversationTrack`. Does NOT go through `#getTrack()`, which would
    *  create a track (and touch `lastActivityMs`) as a side effect of
    *  what must stay a pure read; an unknown or since-pruned
@@ -1477,7 +1478,9 @@ export class InterAgentTool {
   isConversationAutoAllowed(conversationId: string, to: string): boolean {
     this.#pruneTracks();
     const track = this.#conversations.get(conversationId);
-    return track?.autoAllowedPeer === to;
+    const grant = track?.autoAllowedPeer;
+    return grant?.peer === to &&
+      grant.epoch === this.#options.sendApprovalEpoch?.();
   }
 
   /** Records the turn_number of an inbound message so subsequent outbound
@@ -2354,6 +2357,7 @@ export class InterAgentTool {
     context?: ToolHandlerContext,
   ): Promise<InterAgentToolResult> {
     if (this.#options.canSendInterAgent?.() === false) return this.#localReplyError("admission_fail_stop");
+    const epoch = context?.sendApprovalEpoch;
     const requiresSignal = this.#options.requireLiveToolSignal === true;
     const signal = requiresSignal ? context?.signal : undefined;
     if (requiresSignal && signal?.aborted !== false) {
@@ -2716,24 +2720,17 @@ export class InterAgentTool {
             this.#dischargeReply(activeTurnToken, conversationId, steered, acceptance.kind === "unknown");
           }
 
-          // issue #165 review round 4 (ふじ design-review approve, #201
-          // comment 2719 条件 A/B): the (conversation_id, to) whitelist
-          // pair is established HERE and ONLY here — a server-ACCEPTED
-          // ack, written unconditionally (overwriting any prior peer
-          // bound to this conversation_id; see `autoAllowedPeer`'s doc
-          // comment on `ConversationTrack` for why that overwrite is
-          // correct, not a regression). `unknown` deliberately does NOT
-          // promote (条件 B): an unacknowledged send is not proof the
-          // conversation is genuinely established with this peer —
-          // treating it as a whitelist trigger would let a send whose
-          // delivery is still unconfirmed auto-allow every later send to
-          // that peer.
+          // A rejected or unknown delivery never changes the grant.
+          // Use the stamp from before permission checks, even after a
+          // wait for this conversation or a late server acknowledgement.
           if (acceptance.kind === "accepted") {
             if (captured?.ticket && args.reply_ticket !== undefined) {
               this.#options.onTicketUsed?.(args.reply_ticket, captured.origin.token);
             }
             if (track.closed) this.replyBasis.forget(conversationId);
-            track.autoAllowedPeer = args.to;
+            if (!this.#options.sendApprovalEpoch || typeof epoch === "symbol") {
+              track.autoAllowedPeer = { peer: args.to, epoch };
+            }
             // Set on this call's own record: a record that a timeout already
             // removed is never reused by a later wait.
             if (wait?.waiter) wait.waiter.accepted = true;

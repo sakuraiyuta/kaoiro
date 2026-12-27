@@ -1076,6 +1076,21 @@ export class AgentHost implements EngineAdapter {
    *  SDKStatusMessage updates it on mid-session changes (e.g. `/mode`).
    *  Stamped into ext.permission_mode. */
   #permissionMode: string | null = null;
+  #appliedMode: PermissionMode | undefined;
+  #sendApprovalEpoch = Symbol();
+  readonly #pendingApprovals = new Map<string, symbol>();
+
+  get sendApprovalEpoch(): symbol {
+    return this.#sendApprovalEpoch;
+  }
+
+  takeSendApprovalEpoch(id: unknown): symbol | undefined {
+    if (typeof id !== "string") return undefined;
+    const epoch = this.#pendingApprovals.get(id);
+    this.#pendingApprovals.delete(id);
+    return epoch;
+  }
+
   /** Fast mode state (#57) — `off` / `cooldown` / `on`. Updated from init and
    *  every result message (cooldown only ever surfaces via result). Stamped
    *  into ext.fast_mode. */
@@ -1948,6 +1963,7 @@ export class AgentHost implements EngineAdapter {
    *  loop alive after the session has settled. */
   close(): Promise<void> {
     this.#setCompacting(false);
+    this.#pendingApprovals.clear();
     this.#cancelResumeReceipt("close");
     this.#terminalReduction?.finish();
     this.#invalidateNative();
@@ -2467,7 +2483,14 @@ export class AgentHost implements EngineAdapter {
     const prev = this.#permissionMode;
     this.#permissionMode = mode;
     try {
-      await this.#query?.setPermissionMode(mode);
+      if (!this.#query) return;
+      await this.#query.setPermissionMode(mode);
+      // A status echo can precede success. Overlapping requests can
+      // also observe an optimistic mode whose application later fails.
+      if (mode !== (prev ?? "default") || mode !== this.#appliedMode) {
+        this.#sendApprovalEpoch = Symbol();
+      }
+      this.#appliedMode = mode;
     } catch (err) {
       this.#permissionMode = prev;
       throw err;
@@ -3184,6 +3207,10 @@ export class AgentHost implements EngineAdapter {
   }
 
   #nativePostTool(input: HookInput): void {
+    if (input.hook_event_name === "PostToolUse" ||
+        input.hook_event_name === "PostToolUseFailure") {
+      this.#pendingApprovals.delete(input.tool_use_id);
+    }
     if (!this.#options.nativeContinuations || this.#nativeUnavailable !== null ||
         (input.hook_event_name !== "PostToolUse" && input.hook_event_name !== "PostToolUseFailure") ||
         input.session_id !== this.#nativeRegistry?.sessionId) return;
@@ -3282,6 +3309,7 @@ export class AgentHost implements EngineAdapter {
       (this.#permissionMode as PermissionMode | null) ??
       this.#config.permission_mode ??
       "default";
+    this.#appliedMode = initialMode;
     const childEnv = withAgentMarker(this.#options.queryOptions?.env ?? process.env);
     delete childEnv.CODEX_HOME;
     this.#abort = new AbortController();
@@ -3328,15 +3356,28 @@ export class AgentHost implements EngineAdapter {
         PreToolUse: [
           ...(userHooks.PreToolUse ?? []),
           { hooks: [async (input, toolUseId, context) => {
+            // Stamp before any await, including calls the SDK permits
+            // directly and calls without a prompt owner.
+            if (input.hook_event_name === "PreToolUse" &&
+                input.tool_name === INTER_AGENT_TOOL_FQN &&
+                toolUseId && toolUseId === input.tool_use_id &&
+                !this.#pendingApprovals.has(toolUseId)) {
+              if (this.#pendingApprovals.size >= 8192) {
+                const oldest = this.#pendingApprovals.keys().next().value!;
+                this.#pendingApprovals.delete(oldest);
+              }
+              this.#pendingApprovals.set(toolUseId, this.#sendApprovalEpoch);
+            }
             const call = this.#reserveMcp(input);
-            const denied = () => call === null ||
-              (call !== undefined && this.#mcpAdmissionClosed(call));
             const update = await this.#nativePreTool(input, toolUseId, context.signal);
-            if (denied()) return { hookSpecificOutput: {
-              hookEventName: "PreToolUse" as const,
-              permissionDecision: "deny" as const,
-              permissionDecisionReason: "director yield retired this call",
-            } };
+            if (call === null || (call && this.#mcpAdmissionClosed(call))) {
+              if (toolUseId) this.#pendingApprovals.delete(toolUseId);
+              return { hookSpecificOutput: {
+                hookEventName: "PreToolUse" as const,
+                permissionDecision: "deny" as const,
+                permissionDecisionReason: "director yield retired this call",
+              } };
+            }
             this.#observePromptTool(input, toolUseId);
             return update ? { hookSpecificOutput: { hookEventName: "PreToolUse" as const, updatedInput: update } } : {};
           }] },
@@ -3352,6 +3393,9 @@ export class AgentHost implements EngineAdapter {
         PermissionDenied: [
           ...(userHooks.PermissionDenied ?? []),
           { hooks: [async input => {
+            if (input.hook_event_name === "PermissionDenied") {
+              this.#pendingApprovals.delete(input.tool_use_id);
+            }
             if (this.#options.nativeContinuations && input.hook_event_name === "PermissionDenied" &&
                 input.session_id === this.#nativeRegistry?.sessionId) this.#nativeRegistry.rejectCall(input.tool_use_id);
             return {};
@@ -3380,6 +3424,10 @@ export class AgentHost implements EngineAdapter {
       // Set last so queryOptions can never override the hook that drives
       // waiting_permission.
       canUseTool: async (toolName, input, options) => {
+        const deny = (message: string) => {
+          this.#pendingApprovals.delete(options.toolUseID);
+          return { behavior: "deny" as const, message };
+        };
         const call = this.#mcpCalls.get(options.toolUseID);
         this.#mcpCalls.delete(options.toolUseID);
         this.#wakeReceiptWaiters();
@@ -3387,8 +3435,7 @@ export class AgentHost implements EngineAdapter {
         if (ORIGIN_BOUND_TOOL_FQNS.has(toolName) && this.#options.queryOptions?.mcpServers?.kaoiro) {
           const origin = await this.resolveToolOrigin(options.toolUseID);
           if (!origin?.signal || origin.signal.aborted || signal.aborted)
-            return { behavior: "deny",
-              message: "unbound or retired inter-agent tool call" };
+            return deny("unbound or retired inter-agent tool call");
           signal = AbortSignal.any([origin.signal, signal]);
         }
         // The descriptor owns the approval even if SDK policy skips this hook.
@@ -3401,11 +3448,13 @@ export class AgentHost implements EngineAdapter {
             : { behavior: "deny", message: validation.message };
         if (call && decision.behavior === "allow") {
           if (signal.aborted || this.#mcpAdmissionClosed(call))
-            return { behavior: "deny",
-              message: "director yield retired this call" };
+            return deny("director yield retired this call");
           this.#mcpCalls.set(options.toolUseID, call);
         }
-        if (decision.behavior === "deny") this.#nativeRegistry?.rejectCall(options.toolUseID);
+        if (decision.behavior === "deny") {
+          this.#pendingApprovals.delete(options.toolUseID);
+          this.#nativeRegistry?.rejectCall(options.toolUseID);
+        }
         return decision;
       },
       // Set last, same reasoning as canUseTool above: close() depends on
@@ -3505,6 +3554,7 @@ export class AgentHost implements EngineAdapter {
             this.#promptOwners.clear();
             this.#retiredPromptIds.clear();
             this.#retiredResults.length = 0;
+            this.#pendingApprovals.clear();
             this.toolOrigins.reset();
             this.#taskCallDescriptions.clear();
           }
@@ -3784,6 +3834,7 @@ export class AgentHost implements EngineAdapter {
       // A stream can end without a result (for example when its process dies),
       // and query construction/iteration can throw before a ResultMessage.
       // Both are hard terminal boundaries for every accepted turn.
+      this.#pendingApprovals.clear();
       this.#finishHost("stream_eof");
       await this.settleProbes();
     }
@@ -3930,7 +3981,7 @@ export class AgentHost implements EngineAdapter {
     }
     // The server's acceptance of a send establishes the conversation
     // and recipient pair, even if SDK policy skipped the dialog.
-    // Only a matching pair can skip the broker here (ADR-0044 F2).
+    // Only a matching pair in the current epoch can skip the broker.
     const autoAllow = this.#options.interAgentAutoAllow;
     if (toolName === INTER_AGENT_TOOL_FQN && autoAllow) {
       const conversationId = input.conversation_id;

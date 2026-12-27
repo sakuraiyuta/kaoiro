@@ -26,8 +26,10 @@ export interface ToolResult {
 }
 
 /** Per-call context an engine adapter MAY hand to a handler. Absent on
- *  adapters that do not track it (the Claude SDK server, antigravity). */
+ *  adapters that do not track it. */
 export interface ToolHandlerContext {
+  /** Captured by the host before the SDK makes its permission decision. */
+  sendApprovalEpoch?: symbol;
   origin?: ReplyOrigin;
   /** Aborts once the call can no longer deliver its result to the model
    *  or act on its behalf — the owning engine turn ended or was

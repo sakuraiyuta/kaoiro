@@ -99,6 +99,7 @@ export function buildKaoiroMcpServer(
   interAgent: InterAgentTool,
   claudeOnly: ClaudeOnlyTool[] = [],
   resolveOrigin?: (id: unknown) => Promise<ReplyOrigin | undefined>,
+  takeSendApprovalEpoch?: (id: unknown) => symbol | undefined,
 ): McpSdkServerConfigWithInstance {
   const [send, list, whoami, setStatusLine, readStatusLine, raise, withdraw,
     listConversations, closeConversation, ...optional] = kaoiroToolDescriptors(interAgent);
@@ -107,8 +108,11 @@ export function buildKaoiroMcpServer(
   // origin, then commit the result only at the SDK write boundary.
   const handOff = async (descriptor: ToolDescriptor, args: Record<string, unknown>, extra: unknown) => {
     const call = extra as { signal?: AbortSignal; _meta?: Record<string, unknown> };
-    const origin = await resolveOrigin?.(call._meta?.["claudecode/toolUseId"]);
+    const id = call._meta?.["claudecode/toolUseId"];
+    const epoch = descriptor === send ? takeSendApprovalEpoch?.(id) : undefined;
+    const origin = await resolveOrigin?.(id);
     const result = await descriptor.handler(args, {
+      ...(epoch ? { sendApprovalEpoch: epoch } : {}),
       ...(origin ? { origin: { ...origin, signal: AbortSignal.any([...(origin.signal ? [origin.signal] : []), ...(call.signal ? [call.signal] : [])]) } } : {}),
       ...(call.signal ? { signal: call.signal } : {}),
     });

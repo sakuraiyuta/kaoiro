@@ -169,16 +169,25 @@ from the server for that pair**.
   different recipient without approval. It is not persisted by the server.
   A wrapper restart (including relaunch), or track TTL/cap eviction, clears it
   and restores the usual decision path. A transport reconnect does not clear
-  it: the same-process `InterAgentTool` survives, and reconnect does not revoke
-  a recorded entry. Changing permission mode also preserves the entry,
-  so sends to the same peer in the same conversation still skip the
-  dialog after a switch back to `default`.
+  it. A successful operator switch invalidates earlier entries for all
+  pairs, including a switch back to `default`. Pending and failed switches,
+  SDK status reports alone and resyncs of an unchanged mode keep them.
+- A switch counts when the target differs from the mode observed at
+  request time or the last successfully applied operator mode (initially
+  the query's starting mode). A delayed status or failure rollback may
+  hide an SDK-only change if both values already match the target.
+  After an SDK-only change, a resync can also cause an extra prompt.
+- The wrapper stamps the send in `PreToolUse`, before the SDK permission
+  decision. A late handler or server reply still carries the old stamp.
+  Only the current stamp can skip the broker. Missing stamps cannot grant
+  approval, including when more than 8,192 outstanding calls evict an
+  older stamp. A switch does not cancel a send or change reply rights.
 - Each wrapper has its own list. Inside `canUseTool`, a first reply with
   no local entry and a first send without a `conversation_id` both go to
   the broker.
 - **The server's acceptance establishes the entry.** The wrapper records
-  `(conversation_id, to)` when `#dispatch()` returns `{kind: "accepted"}`,
-  even when SDK policy allowed the send without a dialog. Approval alone
+  the stamped pair when `#dispatch()` returns `{kind: "accepted"}`, even
+  when SDK policy allowed the send without a dialog. Approval alone
   cannot create an entry. **Rejected sends and sends with an `unknown`
   outcome (no ack) never update the whitelist**. This preserves the
   safe default of retaining approval requirements ([ADR-0051](../../adr/0051-history-restart-resilience.md)
