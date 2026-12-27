@@ -14,14 +14,19 @@
 // transcript: codex's rollout directory is date-nested and cannot be resolved
 // before the session exists. `{agent_id, generation}` namespaces it so two
 // wrappers in the same cwd — or a relaunch after a rollback — cannot write
-// into each other's journal.
+// into each other's journal. Bind renames to a fresh target, falling
+// back to the existing append path only when rename crosses mounts.
+// A partial copy can also corrupt the first append after the failure.
 //
 // Durability is deliberately best-effort (D7 (e)): no fsync, a truncated
 // tail line is skipped with a warning rather than failing the replay, and a
 // lost send-side ack simply means that message is not restorable. The
 // alternative — blocking a turn on disk — costs more than the loss.
 
-import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync,
+  readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -250,31 +255,52 @@ export class IaSidecar {
   }
 
   #move(from: string, to: string): boolean {
-    let content: string;
     try {
-      content = readFileSync(from, "utf8");
-    } catch {
-      // Nothing recorded yet; the next append creates the target.
-      return false;
-    }
-    try {
+      let source: number;
+      try {
+        source = openSync(from, constants.O_RDONLY | constants.O_NOFOLLOW);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+        throw err;
+      }
+      let content: Buffer;
+      try {
+        content = readFileSync(source);
+      } finally {
+        closeSync(source);
+      }
       mkdirSync(dirname(to), { recursive: true });
       let exists = true;
       try {
         statSync(to);
-      } catch {
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         exists = false;
       }
-      if (exists) {
-        // A resume onto a session that already has a sidecar: append rather
-        // than clobber, and let the server's stamp identity dedupe.
-        appendFileSync(to, content, { mode: 0o600 });
-        rmSync(from, { force: true });
-        return true;
-      } else {
-        renameSync(from, to);
-        return false;
+      if (!exists) {
+        try {
+          renameSync(from, to);
+          return false;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+        }
       }
+
+      const target = openSync(
+        to,
+        constants.O_WRONLY | constants.O_CREAT |
+          constants.O_APPEND | constants.O_NOFOLLOW,
+        0o600,
+      );
+      try {
+        // Isolate the first incoming row from a truncated target tail.
+        if (exists) writeFileSync(target, "\n");
+        writeFileSync(target, content);
+      } finally {
+        closeSync(target);
+      }
+      rmSync(from, { force: true });
+      return exists;
     } catch (err) {
       this.#warn(`ia sidecar: bind ${from} -> ${to} failed: ${String(err)}`);
       return false;

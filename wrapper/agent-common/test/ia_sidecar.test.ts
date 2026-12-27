@@ -5,12 +5,18 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 // {agent_id, generation}, bound to the session file once one exists, and
 // GC'd fail-closed when a previous generation never got that far.
 
+import * as fs from "node:fs";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IaSidecar, capNewestByStamp, parseSidecarLine } from "../src/ia_sidecar.js";
 import type { Envelope } from "../src/types.js";
+
+// Spy on a module-local copy without changing the process-wide fs module.
+vi.mock("node:fs", async load => ({
+  ...await load<typeof import("node:fs")>(),
+}));
 
 function iaEnvelope(body: string): Envelope {
   return {
@@ -66,6 +72,7 @@ describe("IaSidecar", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     rmSync(pendingDir, { recursive: true, force: true });
     rmSync(sessionDir, { recursive: true, force: true });
   });
@@ -113,7 +120,9 @@ describe("IaSidecar", () => {
     const pendingPath = sidecar.path();
     sidecar.append({ ingress_stamp: [1, 0], envelope: iaEnvelope("pending") });
 
+    const inode = statSync(pendingPath).ino;
     sidecar.bind("sess-1");
+    expect(statSync(sidecar.path()).ino).toBe(inode);
 
     expect(sidecar.path()).toBe(join(sessionDir, "sess-1.ia.jsonl"));
     expect(existsSync(pendingPath)).toBe(false);
@@ -123,6 +132,110 @@ describe("IaSidecar", () => {
       "pending",
       "bound",
     ]);
+  });
+
+  function failWith(code: string): never {
+    throw Object.assign(new Error(code), { code });
+  }
+
+  function forceCrossMount(): void {
+    vi.spyOn(fs, "renameSync").mockImplementationOnce(() => failWith("EXDEV"));
+  }
+
+  it("copies on EXDEV without treating the new file as a merge", () => {
+    const sidecar = makeSidecar();
+    const pending = sidecar.path();
+    const rows = recordLine(2) + recordLine(1);
+    writeFileSync(pending, rows);
+    forceCrossMount();
+    sidecar.bind("sess");
+    expect(readFileSync(sidecar.path(), "utf8")).toBe(rows);
+    expect(statSync(sidecar.path()).mode & 0o777).toBe(0o600);
+    expect(existsSync(pending)).toBe(false);
+  });
+
+  it.each(["statSync", "renameSync", "openSync"] as const)(
+    "does not copy after %s fails with EACCES", operation => {
+      const sidecar = makeSidecar();
+      const pending = sidecar.path();
+      sidecar.append(sidecarRecord(1));
+      vi.spyOn(fs, operation).mockImplementationOnce(() => failWith("EACCES"));
+      sidecar.bind("sess");
+      expect(warnings.join()).toContain("EACCES");
+      expect(existsSync(sidecar.path())).toBe(false);
+      expect(readFileSync(pending, "utf8")).toBe(recordLine(1));
+    },
+  );
+
+  it("renames over a dangling link on the same mount", () => {
+    const sidecar = makeSidecar();
+    sidecar.append(sidecarRecord(1));
+    const target = join(sessionDir, "sess.ia.jsonl");
+    fs.symlinkSync(join(sessionDir, "missing"), target);
+    sidecar.bind("sess");
+    expect(fs.lstatSync(target).isFile()).toBe(true);
+    expect(sidecar.read()).toEqual([sidecarRecord(1)]);
+  });
+
+  it("separates a torn target tail before compacting the merge", () => {
+    const sidecar = makeSidecar();
+    writeFileSync(join(sessionDir, "sess.ia.jsonl"), recordLine(1) + "{");
+    sidecar.append(sidecarRecord(2));
+    sidecar.bind("sess");
+    const rows = recordLine(1) + recordLine(2);
+    expect(readFileSync(sidecar.path(), "utf8")).toBe(
+      markerLine(200, Buffer.byteLength(rows)) + rows,
+    );
+  });
+
+  it.each(["write", "close"])("keeps the source on copy %s failure", step => {
+    const sidecar = makeSidecar();
+    const pending = sidecar.path();
+    sidecar.append(sidecarRecord(1));
+    forceCrossMount();
+    if (step === "write") {
+      vi.spyOn(fs, "writeFileSync").mockImplementationOnce(fd => {
+        fs.writeSync(Number(fd), "{");
+        failWith("ENOSPC");
+      });
+    } else {
+      const close = fs.closeSync;
+      vi.spyOn(fs, "closeSync").mockImplementationOnce(close)
+        .mockImplementationOnce(fd => {
+          close(fd);
+          failWith("ENOSPC");
+        });
+    }
+    sidecar.bind("sess");
+    expect(warnings.join()).toContain("ENOSPC");
+    expect(readFileSync(pending, "utf8")).toBe(recordLine(1));
+    expect(readFileSync(sidecar.path(), "utf8")).toBe(
+      step === "write" ? "{" : recordLine(1),
+    );
+  });
+
+  it.each(["rename", "copy"])("refuses a source link before %s", step => {
+    const sidecar = makeSidecar();
+    const pending = sidecar.path();
+    const sentinel = join(pendingDir, "sentinel");
+    writeFileSync(sentinel, recordLine(7));
+    fs.symlinkSync(sentinel, pending);
+    if (step === "copy") forceCrossMount();
+    sidecar.bind("sess");
+    expect(fs.lstatSync(pending).isSymbolicLink()).toBe(true);
+    expect(existsSync(sidecar.path())).toBe(false);
+    expect(warnings.join()).toContain("ELOOP");
+  });
+
+  it("does not append through a live destination link", () => {
+    const sidecar = makeSidecar();
+    sidecar.append(sidecarRecord(1));
+    const sentinel = join(sessionDir, "sentinel");
+    writeFileSync(sentinel, recordLine(7));
+    fs.symlinkSync(sentinel, join(sessionDir, "sess.ia.jsonl"));
+    sidecar.bind("sess");
+    expect(readFileSync(sentinel, "utf8")).toBe(recordLine(7));
+    expect(warnings.join()).toContain("ELOOP");
   });
 
   it("bind 先が既にあれば上書きせず追記する (同一 session への再 resume)", () => {

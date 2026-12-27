@@ -1,7 +1,7 @@
 ---
 title: IA sidecar and display restoration
 status: provisional
-last_updated: 2026-09-27
+last_updated: 2026-12-27
 description: The wrapper-host IA sidecar's on-disk format, compaction, and the replay_ia restore path.
 related: [protocol-inter-agent]
 ---
@@ -92,8 +92,12 @@ host**, not the server (`InterAgentHistory` DETS is retired).
     what excludes that residual TOCTOU window in supported operation.
 - **Session lifecycle**: before a session_id is assigned, append to a pending
   journal namespaced by `{agent_id, reset_generation}`; once the session_id and
-  transcript directory are known, bind it to that session's sidecar (rename,
-  or append when the target already exists). Pending journals cannot live in
+  transcript directory are known, bind it to that session's sidecar.
+  Rename to a new target. If rename fails with `EXDEV` across mounts,
+  copy the journal instead. Append to an existing target after a newline
+  so a truncated tail cannot swallow the first incoming row. Remove the
+  source only after the copy or append and close succeed.
+  Pending journals cannot live in
   the transcript directory:
   codex rollout paths are date-nested and cannot be resolved before the
   session_id exists. Use
@@ -114,8 +118,12 @@ host**, not the server (`InterAgentHistory` DETS is retired).
     exits before any retry finds the rollout, the next launch discards the
     still-unbound journal. Journals from earlier launches are ineligible for
     recovery, including on the first launch after an upgrade.
-    If moving the journal fails (for example, when a rename crosses
-    filesystems), subsequent binds for that session do not retry the move.
+  - **Transfer failures (both engines)**: once the path resolves, bind
+    switches to it even if the transfer fails. A later bind for the same
+    session does not retry the transfer. Insufficient space, denied access
+    or interruption can lose rows when the next launch discards the journal.
+    A partial copy can also lose the first subsequent append if it joins
+    the incomplete line.
 - **Restore**: a wrapper instructed to replay by the hydration verdict reads
   its sidecar and reprojects its pane's display rows through the `replay_ia`
   event ([events](../protocol/events.md) event table). No routing or SDK
