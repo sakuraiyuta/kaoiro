@@ -2,7 +2,7 @@ import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it, vi } from "vitest";
 import type { ServerLink } from "@kaoiro/wrapper-core";
 import {
-  OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
+  OperatorAnswers, OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
 } from "../src/index.js";
 import { formatInboundMessage } from "../src/inter_agent.js";
 
@@ -144,4 +144,83 @@ it("omits missing lines and refuses a missing answer or an invalid selection", (
   expect(render(3, "yes")).toBeNull();
   expect(operatorAnswerInput({ ...row, delivery: "kept" })).toBeNull();
   expect(operatorAnswerInput({ ...row, id: "bad\nID" })).toBeNull();
+});
+
+function answers() {
+  vi.useFakeTimers();
+  const wake = vi.fn();
+  const blocked = vi.fn(() => false);
+  const request = vi.fn<ServerLink["requestOperatorQuestion"]>();
+  const slot = new OperatorAnswers({
+    requestOperatorQuestion: request, operatorQuestionsAvailable: () => true,
+  }, wake, blocked);
+  return { slot, wake, blocked, request };
+}
+
+it("preserves a newer notice across null and drains once", async () => {
+  const { slot, request } = answers();
+  try {
+    request.mockResolvedValueOnce({ ok: true, value: { question: null } })
+      .mockResolvedValueOnce({ ok: true, value: { question: row } });
+    expect(slot.wanted()).toBe(false);
+    slot.notice();
+    expect(request).not.toHaveBeenCalled();
+    const late = vi.fn();
+    const first = slot.claim(late);
+    slot.notice();
+    expect(slot.wanted()).toBe(false);
+    expect(await first).toBeNull();
+    expect(slot.wanted()).toBe(true);
+    expect(await slot.claim(late)).toEqual({ id, text: operatorAnswerInput(row) });
+    expect(slot.wanted()).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(late).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("wakes on the timer alone after a refusal and a reserved reset", async () => {
+  const { slot, request, wake, blocked } = answers();
+  try {
+    request.mockResolvedValue({ ok: false, reason: "agent_leaving" });
+    slot.notice();
+    expect(await slot.claim(vi.fn())).toBeNull();
+    expect(slot.wanted()).toBe(false);
+    for (const reset of [false, true]) {
+      blocked.mockReturnValue(false);
+      wake.mockClear();
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(wake).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(wake).toHaveBeenCalledOnce();
+      expect(slot.wanted()).toBe(true);
+      if (!reset) {
+        blocked.mockReturnValue(true);
+        expect(slot.wanted()).toBe(false);
+        expect(slot.wanted()).toBe(false);
+        expect(vi.getTimerCount()).toBe(1);
+      }
+    }
+  } finally { vi.useRealTimers(); }
+});
+
+it("retries unconfirmed IDs on rejoin without fetching another body", async () => {
+  const { slot, request, wake } = answers();
+  try {
+    request.mockResolvedValueOnce({ ok: false, reason: "questions_unavailable" })
+      .mockResolvedValue({ ok: true, value: {} });
+    slot.accepted(id);
+    await Promise.resolve();
+    slot.rejoined();
+    await Promise.resolve();
+    slot.rejoined();
+    expect(request.mock.calls).toEqual(Array(2).fill(["accepted", { question_id: id }]));
+    expect(wake).not.toHaveBeenCalled();
+    request.mockResolvedValue({ ok: false, reason: "question_change_unconfirmed" });
+    slot.notice();
+    await slot.claim(vi.fn());
+    slot.rejoined();
+    expect(slot.wanted()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
 });

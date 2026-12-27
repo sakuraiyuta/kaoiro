@@ -1222,6 +1222,11 @@ on `KAOIRO_AGENT_STATUS_LINES_PATH` shows it between starts.
 
 ### 4.7 Peers with an explicit allowed_tools list
 
+For [operator questions](../reference/inter-agent/operator-questions.md),
+start a new Claude Code session with a supporting server. To allow these
+tools automatically with an explicit list, include `mcp__kaoiro__leave_question`,
+`mcp__kaoiro__withdraw_question` and `mcp__kaoiro__my_questions`.
+
 The status line tools are in the Claude wrapper's default auto-allow set, and
 a peer whose config sets `allowed_tools` does not use that set. After updating
 to a build that has the status line, add `mcp__kaoiro__set_status_line` and

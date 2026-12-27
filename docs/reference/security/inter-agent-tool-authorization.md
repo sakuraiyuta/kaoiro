@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Inter-agent tool authorization
@@ -17,7 +17,7 @@ and broker. The messaging contract is in
 
 ## Default allow set and per-engine approval gates
 
-- The default allow set (`READ_ONLY_TOOLS`,
+- The base allow set (`READ_ONLY_TOOLS`,
   `wrapper/claude-code/src/read_only_tools.ts`) contains read-only tools (Read /
   Grep / Glob / LS / NotebookRead) plus side-effect-free inter-agent helpers
   `mcp__kaoiro__list_agents` / `mcp__kaoiro__list_conversations` /
@@ -59,8 +59,13 @@ and broker. The messaging contract is in
   modify work. See [work reads](../inter-agent/directory.md#companion-tools-wrapper-sdk-mcp)
   for the required server capabilities and SDK input behavior.
 
+- On a supporting join Claude Code also allows the three
+  [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).
+  The server scopes creation to the caller, withdrawal to its open questions,
+  and reads to its records. An answer grants no tool permission.
+
 - **An explicit `allowed_tools` list replaces the default allow set.** The
-  Claude wrapper starts from `config.allowed_tools ?? [...READ_ONLY_TOOLS]`
+  Claude wrapper uses the configured list even when empty
   (`wrapper/claude-code/src/cli.ts`), so a peer whose config lists tools gets
   none of the entries above automatically, the status line tools included.
   Without `mcp__kaoiro__set_status_line` in that list, status updates can

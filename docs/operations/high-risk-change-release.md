@@ -2,7 +2,7 @@
 title: High-risk change release
 description: How to tell whether a change can stop the agents that would fix it, what to prepare first, the production-shape start gate for the runner, closing open conversations before the stop, bulk restoration, and recovery when every agent has stopped.
 status: accepted
-last_updated: 2026-12-22
+last_updated: 2026-12-28
 related: [deployment]
 ---
 
@@ -82,6 +82,7 @@ git diff --name-only <base>..<head> -- \
   wrapper/core/src/transport.ts wrapper/core/src/phoenix_socket.ts \
   wrapper/core/src/claude_scheduler.ts wrapper/core/src/delivery_recovery.ts \
   wrapper/core/src/args.ts wrapper/core/src/recovery_checkpoint.ts \
+  wrapper/agent-common/src/operator_answers.ts \
   wrapper/agent-common/src/state.ts wrapper/agent-common/src/inter_agent.ts \
   wrapper/agent-common/src/pending.ts wrapper/agent-common/src/approval_gate.ts \
   wrapper/agent-common/src/delivery_modes.ts \

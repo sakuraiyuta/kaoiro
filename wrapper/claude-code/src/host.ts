@@ -1,5 +1,5 @@
 import type { RecoveryReporter } from "@kaoiro/wrapper-core";
-import type { ReplyBasis, DetachedReplyBasis, ReplyOrigin } from "@kaoiro/agent-common";
+import type { OperatorAnswer, OperatorAnswers, ReplyBasis, DetachedReplyBasis, ReplyOrigin } from "@kaoiro/agent-common";
 import { NativeTranscriptReader, type NativeAnchor } from "./native_transcript.js";
 import { ContinuationRegistry } from "./continuation_registry.js";
 import { ContinuationProofs } from "./continuation_proof.js";
@@ -491,6 +491,7 @@ export interface AgentHostOptions {
     ticketValues: readonly string[];
   }) => void;
   phase2RootScheduling?: () => boolean;
+  answerSlot?: OperatorAnswers;
   pendingReceiptRootTimeoutMs?: number;
   resumeReceiptMaxWaitMs?: number;
   /** Lower bound of a resume note's idle budget, which is
@@ -697,6 +698,7 @@ interface QueuedTurn {
   inputEnvelopes?: readonly Envelope[];
   operatorFolded?: boolean;
   resumeId?: string;
+  questionId?: string;
   /** issue #1564: an assistant, tool-result or stream frame arrived while this
    *  turn was the active one. Frames cannot be attributed to a root, so any
    *  such frame keeps #raiseSendingAfterShownResult off (conservative). */
@@ -963,6 +965,7 @@ export class AgentHost implements EngineAdapter {
   readonly #retiredPromptIds = new Set<string>();
   #turnBoundaryNotify: (() => void) | null = null;
   #notify: (() => void) | null = null;
+  #answerLast = false;
   #closed = false;
   /** A fail-stop blocks future admission while preserving an active token
    * whose result cannot safely be assigned to it. */
@@ -1971,6 +1974,7 @@ export class AgentHost implements EngineAdapter {
     if (this.#activeTurn?.kind === "sdk_notification") this.toolOrigins.retireIndependent(this.#activeTurn.turnToken);
     this.#clearNotificationCandidates();
     this.#closed = true;
+    this.#options.answerSlot?.close();
     this.#wakeReceiptWaiters();
     this.#startupProbeAbort.abort();
     if (this.#gcTimer !== null) {
@@ -2239,6 +2243,7 @@ export class AgentHost implements EngineAdapter {
     this.#setCompacting(false);
     this.#admissionFailStopped = true;
     this.#closed = true;
+    this.#options.answerSlot?.close();
     this.#wakeReceiptWaiters();
     // The terminal owner remains unresolved, but its send authority must end now.
     this.toolOrigins.freeze();
@@ -2851,6 +2856,10 @@ export class AgentHost implements EngineAdapter {
       if (uniqueWrapper) {
         this.#promptOwners.set(input.prompt_id, { sessionId: input.session_id, token: active!.turnToken, kind: "wrapper_input" });
         this.#options.onPromptAdmitted?.(active!.turnToken);
+        if (active?.questionId) {
+          this.#options.answerSlot?.accepted(active.questionId);
+          delete active.questionId;
+        }
         return;
       }
       if (notificationMatch && !wrapperMatch && active === null && input.source !== "sdk") {
@@ -5574,9 +5583,14 @@ export class AgentHost implements EngineAdapter {
         });
         continue;
       }
+      if (this.#slotOpen()) {
+        await this.#fillSlot();
+        continue;
+      }
       if (this.#queue.length > 0) {
         await this.#waitForNotificationBoundary();
         if (this.#closed && this.#queue.length === 0) return;
+        if (this.#slotOpen()) continue;
         const turn = this.#pickNextRoot();
         const prepared = this.#options.prepareInput?.(turn.turnToken);
         if (prepared === null) {
@@ -5606,6 +5620,8 @@ export class AgentHost implements EngineAdapter {
           if (turn.urgent) this.#urgentRootStreak += 1;
           else this.#urgentRootStreak = 0;
         }
+        if (turn.questionId) this.#answerLast = true;
+        else if (turn.inputSource === "peer") this.#answerLast = false;
         this.#activeTurn = turn;
         this.#openInterval();
         this.toolOrigins.begin(turn.turnToken);
@@ -5630,6 +5646,45 @@ export class AgentHost implements EngineAdapter {
     }
   }
 
+  /** The answer slot may go before peer input, and before nothing else. */
+  #slotOpen(): boolean {
+    // #input has already drained pushed writes, active turns and receipts.
+    return this.#options.answerSlot?.wanted(
+      this.#foreignOccupancy !== null || this.#notificationCandidates.size > 0,
+    ) === true &&
+      this.#queue.every(turn => turn.inputSource === "peer") &&
+      !(this.#answerLast && this.#queue.length > 0);
+  }
+
+  async #fillSlot(): Promise<void> {
+    const answer = await this.#options.answerSlot!.claim(
+      late => this.#queueAnswer(late, true),
+    );
+    if (answer) this.#queueAnswer(answer, false);
+  }
+
+  #queueAnswer({ id, text }: OperatorAnswer, late: boolean): void {
+    if (this.#closed || (late && this.#queue.length >= MAX_QUEUED_TURNS)) return;
+    const turn: QueuedTurn = {
+      message: { type: "user", session_id: "", parent_tool_use_id: null,
+        message: { role: "user", content: text } },
+      turnToken: randomUUID(), conversationIds: [],
+      inputSource: "operator", questionId: id,
+    };
+    // Only the conversation gets the body. Reserve the head for a timely
+    // reply even if other inputs have filled the queue during the wait.
+    process.stdout.write("  operator answer: " + id + "\n");
+    this.#options.onLog?.(makeLog(this.#config, this.state, this.#now(),
+      { kind: "user", text }));
+    if (late) this.#enqueueTurn(turn);
+    else {
+      this.#queue.unshift(turn);
+      this.#apply({ kind: "user_send" });
+    }
+  }
+
+  wakeForAnswer(): void { this.#wake(); }
+
   #pickNextRoot(): QueuedTurn {
     // Establish the resume receipt barrier before input accumulated during compact.
     const resumeIndex = this.#queue.findIndex(turn => turn.resumeId !== undefined);
@@ -5649,6 +5704,10 @@ export class AgentHost implements EngineAdapter {
    * after Query construction; close() shares #wake and ends the idle wait. */
   async #waitForFirstInput(): Promise<void> {
     while (this.#queue.length === 0 && !this.#closed) {
+      if (this.#slotOpen()) {
+        await this.#fillSlot();
+        continue;
+      }
       await new Promise<void>((resolve) => {
         this.#notify = resolve;
       });
@@ -5785,6 +5844,7 @@ export class AgentHost implements EngineAdapter {
       this.#failStopLive("SDK stream ended under a foreign root interval; host admission stopped until this wrapper is relaunched");
     }
     this.#closed = true;
+    this.#options.answerSlot?.close();
     if (this.#pendingPushedReceipt !== null) {
       this.#resolvePushedReceipt(this.#pendingPushedReceipt, "unknown", "stream_eof");
     }
@@ -5833,5 +5893,6 @@ export class AgentHost implements EngineAdapter {
     const notify = this.#turnBoundaryNotify;
     this.#turnBoundaryNotify = null;
     notify?.();
+    if (this.#notify && this.#options.answerSlot?.wanted()) this.#wake();
   }
 }

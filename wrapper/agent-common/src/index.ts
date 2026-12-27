@@ -4,6 +4,7 @@
 // brokers, and the common tool description layer.
 
 export { ENGINE_ARTIFACTS } from "./engine-artifacts.js";
+export { OperatorAnswers, type OperatorAnswer } from "./operator_answers.js";
 export { askUserQuestionDescriptor } from "./ask_user_question.js";
 export {
   OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,

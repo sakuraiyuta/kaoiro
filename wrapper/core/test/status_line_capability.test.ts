@@ -229,3 +229,18 @@ it.each([false, true])("keeps the initial question tools decision across rejoin 
     await wire.close();
   }
 });
+
+it("ends an unanswered question claim on close", async () => {
+  const wire = await phoenixLoopback(() => ({ operator_questions: "v1" }),
+    event => event === "operator_question_claim" ? new Promise<never>(() => {}) : {});
+  const link = new ServerLink(wire.url, "question.peer", {
+    personaId: "p", operatorQuestions: "v1",
+  });
+  try {
+    await until(() => link.operatorQuestionsAvailable());
+    const claim = link.requestOperatorQuestion("claim");
+    await until(() => wire.received.some(e => e.event === "operator_question_claim"));
+    link.close();
+    expect(await claim).toEqual({ ok: false, reason: "question_change_unconfirmed" });
+  } finally { link.close(); await wire.close(); }
+});

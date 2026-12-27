@@ -2,7 +2,7 @@
 title: Claude events
 description: Actual message/callback specification of the TypeScript Claude Agent SDK and its verified derivation mapping to kaoiro state.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 related: [protocol, plugin-model, architecture, subagent-tasks]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -790,6 +790,26 @@ Implemented in phase-15 15-4b by removing the null guard on `#statusExt` in
 `wrapper/claude-code/src/host.ts` (`#statusExt`) only when explicitly
 specified. Necessary ext values appear in a state_change directly after startup
 even before `SDKSystemMessage` (init) arrives.
+
+## Operator answers
+
+After a [question notice](../inter-agent/operator-questions.md#wrapper-channel),
+the host can claim one answer before picking an input, even before the SDK
+starts. Operator instructions (including attachments still rendering), wrapper
+notices, resumes, pending receipts, notification candidates, engine turns and
+a reserved reset take priority. The host can pass queued peers once, then
+lets a waiting peer through before the next claim.
+
+A reply within ten seconds takes the reserved turn. After that wait the host
+continues and appends a late reply once if there is room. The claim expires
+at 60 seconds. Closing the host ends the wait immediately. A refusal, timeout
+or reset at rest schedules another check after 30 seconds. A notice during a
+claim survives an empty reply.
+
+The answer appears once as a user log in the conversation. The console
+prints its ID. Only the matching prompt admission triggers `accepted`.
+After a reconnect the wrapper resends unconfirmed IDs without their text.
+If no acceptance is recorded, consult `my_questions` before acting.
 
 ## Constraints
 

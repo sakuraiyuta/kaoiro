@@ -134,8 +134,8 @@ debug logs, as with ordinary operator instructions.
 
 ## Shared wrapper tools
 
-The wrapper library defines three tools. Engines do not register them
-yet. A session that starts without the capability cannot gain the tools
+Claude Code registers three tools when the initial join negotiates
+`operator_questions: "v1"`. A session without the capability cannot gain them
 on reconnect. Requests require a live join with the capability. The
 wrapper ignores replies from an earlier join.
 
