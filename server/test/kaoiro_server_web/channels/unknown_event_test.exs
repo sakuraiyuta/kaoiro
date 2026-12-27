@@ -213,6 +213,19 @@ defmodule KaoiroServerWeb.UnknownEventTest do
     end
   end
 
+  test "unknown client events still warn when the role is missing" do
+    # A normal join supplies a role. Exercise the fallback directly.
+    socket = %Phoenix.Socket{}
+
+    log =
+      capture_log([level: :warning, format: "$level $message\n"], fn ->
+        assert {:reply, {:error, %{reason: "unknown_event"}}, ^socket} =
+                 KaoiroServerWeb.AgentsChannel.handle_in(@unknown, %{}, socket)
+      end)
+
+    assert log =~ "warning unhandled event #{inspect(@unknown)}\n"
+  end
+
   test "the warning is one line per push, shortened, printable, never the payload" do
     names = ["x\u0001" <> String.duplicate("a", 200), "b" <> String.duplicate("b", 200)]
 

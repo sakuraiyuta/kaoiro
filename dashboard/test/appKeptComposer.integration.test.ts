@@ -121,6 +121,50 @@ it("keeps the focused editor, draft, attachment and composition across operator 
   expect($(".composer")).toBeNull();
 });
 
+async function joinAsOperator() {
+  const h = handlers();
+  h.onClientListSupport?.(true);
+  h.onJoined?.();
+  h.onSnapshot(list("a", "b"));
+  h.onDirectory?.({
+    b: { persona: { id: "p" }, display_name: "b", last_seen: null },
+  });
+  h.onHosts?.([], false);
+  h.onStatus("connected");
+  await settle();
+  expect($(".composer")).not.toBeNull();
+  return h;
+}
+
+it("hides the composer on the first rejoin as a viewer", async () => {
+  const h = await joinAsOperator();
+  h.onClientListSupport?.(false);
+  h.onJoinEnded?.();
+  h.onStatus("disconnected");
+  h.onJoined?.();
+  h.onSnapshot(list("a", "b"));
+  h.onStatus("connected");
+  await settle();
+  expect($(".detail")).not.toBeNull();
+  expect($(".composer")).toBeNull();
+});
+
+it("forgets the operator hint before the next login joins", async () => {
+  const previous = await joinAsOperator();
+  await end401();
+  // Sign back in without remounting. The old agent is still visible
+  // while we wait for the new connection's first join reply.
+  const input = $<HTMLInputElement>("form.login-card input")!;
+  input.value = "test";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await tick();
+  $<HTMLButtonElement>("form.login-card button[type=submit]")!.click();
+  await settle();
+  expect(handlers()).not.toBe(previous);
+  expect($(".detail")).not.toBeNull();
+  expect($(".composer")).toBeNull();
+});
+
 it("gives the text back to the same user, once", async () => {
   await end401(); expect(document.body.innerHTML).not.toContain("draft");
   await load("u1"); expect([seen(), kept()]).toEqual([["b", "draft"], null]);
