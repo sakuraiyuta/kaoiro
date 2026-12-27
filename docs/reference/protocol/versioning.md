@@ -100,10 +100,10 @@ existing `delivery_status_request` accepts an optional message key.
 
 #### Server → client (stage 2, completed in issue #260; wrapper identity in issue #288 Stage 3)
 
-`envelope` is stamped by its frame key. The following 28 events
+`envelope` is stamped by its frame key. The following 29 events
 (`history_replay_envelope` / `snapshot` / `task_snapshot` / `delivery_snapshot` / `history` /
 `hosts` / `directory` / `history_cleared` / `history_reset` / `history_replay_complete` /
-`agent_deleted` / `delivery_status` /
+`agent_registered` / `agent_deleted` / `delivery_status` /
 `session_reset_started` / `session_reset_completed` /
 `session_reset_failed` / `spawn_result` / `runner_sessions` / `catalog_result` /
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
@@ -111,6 +111,7 @@ existing `delivery_status_request` accepts an optional message key.
 `matters_snapshot` / `rooms_snapshot` / `open_conversations_snapshot` / `delivery_policy_changed`) receive flat
 `version` from server `push_versioned/3`. Internal PubSub and runner claims are not wire SoT.
 
+The dashboard does not subscribe to `agent_registered`.
 ADR-0063 phase 1 adds operator-only `work_changed` and
 `work_scope_overlap`, each stamped `version: "0"` when produced. The
 dashboard receive policy lands with its client implementation.

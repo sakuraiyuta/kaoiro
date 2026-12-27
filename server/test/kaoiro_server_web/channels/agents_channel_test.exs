@@ -8097,6 +8097,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert entries[agent_id] == %{
                "persona" => @ao,
                "display_name" => @ao["name"],
+               "first_registered_at_ms" => AgentDirectory.get(agent_id).first_registered_at_ms,
                "last_seen" => nil
              }
     end
@@ -8178,8 +8179,41 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert entries[agent_id] == %{
                "persona" => %{"id" => "nonexistent-pack-xyz"},
                "display_name" => "消えたパックの通称",
+               "first_registered_at_ms" => AgentDirectory.get(agent_id).first_registered_at_ms,
                "last_seen" => nil
              }
+    end
+
+    test "a directory row with no recorded time has an explicit null on the wire" do
+      join_as(:operator)
+      assert_push "directory", _
+      entry = %{persona_id: "p", display_name: "P", last_seen: nil, revision: 1}
+      @endpoint.broadcast("agents:lobby", "directory", %{"entries" => %{"a" => entry}})
+      assert_push "directory", %{"entries" => %{"a" => %{"first_registered_at_ms" => nil}}}
+    end
+
+    test "times never displace a directory entry at the frame limit" do
+      join_as(:operator)
+      assert_push "directory", _
+      row = %{"persona" => %{"id" => "missing-2048"}, "display_name" => "", "last_seen" => nil}
+      base = %{"entries" => %{"a" => row}, "directory_incomplete" => true}
+      budget = TransportLimits.push_payload_budget("agents:lobby", "directory", base)
+      name = String.duplicate("x", budget)
+
+      raw = %{
+        persona_id: "missing-2048",
+        display_name: name,
+        last_seen: nil,
+        first_registered_at_ms: 1
+      }
+
+      entries = %{"a" => raw, "b" => %{raw | display_name: "B"}}
+      @endpoint.broadcast("agents:lobby", "directory", %{"entries" => entries})
+
+      assert_push "directory", payload, 5_000
+      assert payload["directory_incomplete"]
+      assert payload["entries"] == %{"a" => %{row | "display_name" => name}}
+      assert_production_push_frame_fits("directory", payload)
     end
 
     test "oversized directory push is truncated within the production frame budget" do
@@ -10921,7 +10955,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     test "T4-7: policy は宣言された event のみを許可し、未宣言 event は funnel で拒否する" do
       policy = AgentsChannel.client_event_policy()
 
-      assert MapSet.size(policy) == 31
+      assert MapSet.size(policy) == 32
+      assert MapSet.member?(policy, "agent_registered")
       refute MapSet.member?(policy, "quagmire_notice")
       refute MapSet.member?(policy, "quagmire_settings")
 

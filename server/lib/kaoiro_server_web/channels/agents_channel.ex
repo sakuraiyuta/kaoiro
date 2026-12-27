@@ -179,6 +179,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # not receive AgentDirectory contents (ADR-0030 D10) — same
     # operator-only gate as `history_cleared`.
     "directory",
+    "agent_registered",
     "work_changed",
     "work_scope_overlap",
     # Agent status lines (issue 482). `status_line` is filtered per viewer by
@@ -201,7 +202,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # Internal PubSub broadcasts deliberately do not carry a wire version:
   # that keeps the stamp's source of truth at the client boundary.
   @client_event_policy MapSet.new(~w(
-    snapshot task_snapshot delivery_snapshot history hosts directory
+    snapshot task_snapshot delivery_snapshot history hosts directory agent_registered
     history_cleared history_reset history_replay_complete
     history_replay_envelope agent_deleted delivery_status
     session_reset_started session_reset_completed session_reset_failed
@@ -658,6 +659,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   @impl true
   def handle_out(event, payload, socket)
       when event in [
+             "agent_registered",
              "runner_sessions",
              "spawn_result",
              "hosts",
@@ -2277,9 +2279,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
     )
   end
 
-  defp directory_payload(entries) do
-    entries = join_directory_entries(entries)
-    bounded_push_map_payload("directory", "entries", entries, "directory_incomplete")
+  defp directory_payload(raw) do
+    entries = join_directory_entries(raw)
+    base = bounded_push_map_payload("directory", "entries", entries, "directory_incomplete")
+
+    rows =
+      Map.new(base["entries"], fn {id, row} ->
+        {id, Map.put(row, "first_registered_at_ms", raw[id][:first_registered_at_ms])}
+      end)
+
+    with_times("directory", base, "entries", rows)
   end
 
   defp wrapper_build_info_payload(builds) when is_map(builds) do

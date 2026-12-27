@@ -280,6 +280,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
   test "with no room in use everyone is in the lobby and messages flow", ctx do
     sa = peer(ctx.a)
+    AgentDirectory.record(ctx.b, "default", "B")
     _sb = peer(ctx.b)
     _operator = client(:operator)
 
@@ -296,7 +297,10 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     assert_reply push(sa, "directory_request", %{"version" => "0"}), :ok, %{"agents" => agents}
 
-    assert Enum.find(agents, &(&1["agent_id"] == ctx.b))["room"] == %{
+    target = Enum.find(agents, &(&1["agent_id"] == ctx.b))
+    refute Map.has_key?(target, "first_registered_at_ms")
+
+    assert target["room"] == %{
              "id" => "lobby",
              "name" => nil
            }
@@ -1229,6 +1233,45 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       %{host_id: host_id, operator: client(:operator)}
     end
 
+    test "registration reaches connected operators and admin once, never the viewer", ctx do
+      Application.put_env(
+        :kaoiro_server,
+        :client_tokens,
+        "tok-operator:operator,tok-viewer:viewer,tok-admin:admin"
+      )
+
+      clients = [ctx.operator, client(:operator), client(:admin)]
+      viewer = client(:viewer)
+      assert_reply launch(ctx.operator, ctx.host_id), :ok, %{"agent_id" => id}
+      ms = AgentDirectory.get(id).first_registered_at_ms
+      assert is_integer(ms)
+      AgentDirectory.record(id, "other", "Duplicate")
+      assert {:ok, _} = AgentDirectory.rename(id, "New")
+
+      for %{join_ref: ref} <- clients do
+        assert_receive %Phoenix.Socket.Message{
+          event: "agent_registered",
+          join_ref: ^ref,
+          payload: hint
+        }
+
+        assert hint == %{"agent_id" => id, "version" => "0", "first_registered_at_ms" => ms}
+
+        assert_receive %Phoenix.Socket.Message{
+          event: "directory",
+          join_ref: ^ref,
+          payload: %{
+            "entries" => %{^id => %{"display_name" => "New", "first_registered_at_ms" => ^ms}}
+          }
+        }
+      end
+
+      :sys.get_state(viewer.channel_pid)
+      refute_received %Phoenix.Socket.Message{event: "agent_registered"}
+      viewer_ref = viewer.join_ref
+      refute_received %Phoenix.Socket.Message{event: "directory", join_ref: ^viewer_ref}
+    end
+
     test "T1 the membership is saved before the runner is told", ctx do
       room_id = create_room(ctx.operator, "Ordering")
       tracker = Process.whereis(ConversationStates)
@@ -1317,7 +1360,8 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
       # The identity is what makes a membership clearable at all, so a
       # refusal must not discard it.
-      assert [_one] = recorded_of(ctx.host_id)
+      assert [{id, %{first_registered_at_ms: ms}}] = recorded_of(ctx.host_id)
+      assert_push "agent_registered", %{"agent_id" => ^id, "first_registered_at_ms" => ^ms}
     end
 
     test "T5c a save that completes after the refusal is still clearable", ctx do
@@ -1342,6 +1386,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       assert_reply ref, :ok, %{"agent_id" => agent_id}
       assert_broadcast "spawn", _payload
 
+      assert_push "agent_registered", %{"agent_id" => ^agent_id, "first_registered_at_ms" => ms}
       # A restore reuses the agent id and names no room; one in its payload
       # changes nothing.
       ref =
@@ -1352,6 +1397,8 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
         })
 
       assert_reply ref, :ok, _reply, slow()
+      assert AgentDirectory.get(agent_id).first_registered_at_ms == ms
+      refute_push "agent_registered", %{"agent_id" => ^agent_id}, 0
       assert Map.get(members(), agent_id) == room_id
     end
 

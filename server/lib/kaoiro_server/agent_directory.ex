@@ -1,7 +1,8 @@
 defmodule KaoiroServer.AgentDirectory do
   @moduledoc """
   Restart-surviving identity ledger — `agent_id => %{persona_id,
-  display_name, last_seen, revision}` (ADR-0030, revised issue #209 D19).
+  display_name, last_seen, revision, first_registered_at_ms}`
+  (ADR-0030, revised issue #209 D19).
   Persists a pure instance-state record so operator-driven restore
   (`agents_channel.ex agent_persona/1`) still works after a server
   restart when `AgentStates` is empty. Mirrors the `SessionPointers` /
@@ -16,8 +17,8 @@ defmodule KaoiroServer.AgentDirectory do
   / `sprite_set`) — issue #209 D19. The canonical persona is a property
   of the PACK, not of an agent instance; its sole SoT is the current
   `KaoiroServer.PersonaAssets` manifest, keyed by `persona_id`. What
-  THIS module persists is exactly the two things that ARE per-instance
-  state: the stable `persona_id` reference, and the mutable
+  THIS module persists for identity is the stable `persona_id` reference
+  and the mutable
   `display_name` (ADR-0050 D1 `Principal.display_name`). Any caller that
   needs the canonical name/sprite_set for display (restore payloads,
   directory projection, wrapper spawn payloads) joins `persona_id`
@@ -26,6 +27,10 @@ defmodule KaoiroServer.AgentDirectory do
   this ledger free of a PersonaAssets dependency keeps its tests
   independent of pack state and keeps the dependency direction
   persistence-layer -> asset-layer, never the reverse).
+
+  First registration times (server Unix milliseconds) live in a separate
+  `{:first_registered_ms_v1, id_to_ms}` record so older servers can still
+  load and rename every identity. Missing or invalid times become nil.
 
   `persona_id`, `display_name`, and `revision` are all written to disk
   (`last_seen` stays memory-only, see below). `revision` is a monotonic
@@ -140,7 +145,7 @@ defmodule KaoiroServer.AgentDirectory do
   end
 
   @doc """
-  Latest entry `%{persona_id, display_name, last_seen, revision}` for the
+  Latest entry including `first_registered_at_ms` for the
   agent, or nil. `last_seen` is nil until the wrapper's first envelope
   after the current process start (fresh load / restart). Callers that
   need the canonical persona (name / sprite_set) for display join
@@ -151,7 +156,7 @@ defmodule KaoiroServer.AgentDirectory do
     GenServer.call(server, {:get, agent_id})
   end
 
-  @doc "agent_id => %{persona_id, display_name, last_seen, revision} for every known entry."
+  @doc "Every known agent ID mapped to its entry as returned by `get/2`."
   def all(server \\ __MODULE__) do
     GenServer.call(server, :all)
   end
@@ -229,10 +234,26 @@ defmodule KaoiroServer.AgentDirectory do
 
   defp load_entries(table) do
     case :dets.foldl(&load_fold/2, %{}, table) do
-      entries when is_map(entries) -> entries
-      {:error, _reason} -> %{}
+      entries when is_map(entries) ->
+        times = KaoiroServer.CreationTimes.load(table, :first_registered_ms_v1, entries)
+
+        Map.new(entries, fn {id, entry} ->
+          {id, Map.put(entry, :first_registered_at_ms, times[id])}
+        end)
+
+      {:error, _reason} ->
+        %{}
     end
   end
+
+  defp time_index(entries) do
+    times =
+      for {id, %{first_registered_at_ms: ms}} <- entries, is_integer(ms), into: %{}, do: {id, ms}
+
+    {:first_registered_ms_v1, times}
+  end
+
+  defp load_fold({:first_registered_ms_v1, _times}, acc), do: acc
 
   # Current shape (issue #209 D19): `persona_id` and `display_name` are
   # independent scalars, no persona map. The persisted `revision` is
@@ -408,17 +429,26 @@ defmodule KaoiroServer.AgentDirectory do
         # allocated per spawn, ADR-0024 D3). Starts revision at
         # @initial_revision (issue #209 MF-2 — see module doc for why
         # not 0).
-        :ok =
-          :dets.insert(state.table, {agent_id, persona_id, @initial_revision, display_name})
+        ms = System.system_time(:millisecond)
 
         entry = %{
+          first_registered_at_ms: ms,
           persona_id: persona_id,
           display_name: display_name,
           last_seen: nil,
           revision: @initial_revision
         }
 
-        {:reply, :ok, %{state | entries: Map.put(state.entries, agent_id, entry)}}
+        entries = Map.put(state.entries, agent_id, entry)
+        identity = {agent_id, persona_id, @initial_revision, display_name}
+        :ok = :dets.insert(state.table, [identity, time_index(entries)])
+
+        KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "agent_registered", %{
+          "agent_id" => agent_id,
+          "first_registered_at_ms" => ms
+        })
+
+        {:reply, :ok, %{state | entries: entries}}
 
       _existing ->
         # Create-only (issue #187 段階3, ふじ MF-2 レビュー指摘): an
@@ -439,7 +469,9 @@ defmodule KaoiroServer.AgentDirectory do
 
   def handle_call({:delete, agent_id}, _from, state) do
     :ok = :dets.delete(state.table, agent_id)
-    {:reply, :ok, %{state | entries: Map.delete(state.entries, agent_id)}}
+    entries = Map.delete(state.entries, agent_id)
+    :ok = :dets.insert(state.table, time_index(entries))
+    {:reply, :ok, %{state | entries: entries}}
   end
 
   def handle_call({:rename, agent_id, display_name}, _from, state) do
