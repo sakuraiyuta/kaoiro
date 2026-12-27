@@ -117,6 +117,11 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "disconnect_intent" => :versioned,
     "directory_request" => :versioned,
     "status_line_set" => :versioned,
+    "operator_question_ask" => :versioned,
+    "operator_question_withdraw" => :versioned,
+    "operator_question_read" => :versioned,
+    "operator_question_claim" => :versioned,
+    "operator_question_accepted" => :versioned,
     "action_marker_raise" => :versioned,
     "action_marker_withdraw" => :versioned,
     "status_line_get" => :versioned,
@@ -220,6 +225,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
           incarnation
         )
         |> maybe_put_optional_field(
+          "operator_questions",
+          if(params["operator_questions"] == "v1", do: "v1")
+        )
+        |> maybe_put_optional_field(
           "work_control",
           if(params["work_control"] == "v1", do: "v1")
         )
@@ -245,6 +254,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_generation, generation)
        |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
+       |> assign(:operator_questions, params["operator_questions"] == "v1")
        |> assign(:work_control, params["work_control"] == "v1")
        |> assign(:work_done_waits, params["work_done_waits"] == "v1")
        |> assign(
@@ -276,6 +286,18 @@ defmodule KaoiroServerWeb.WrapperChannel do
        do: {:ok, generation}
 
   defp fetch_delivery_generation(_params), do: {:error, :unsupported_delivery_negotiation}
+
+  defp question_request(socket, action, payload) do
+    if socket.assigns[:operator_questions] do
+      binding =
+        {socket.assigns.agent_id, socket.assigns.delivery_generation, delivery_owner(socket),
+         socket.assigns.delivery_incarnation}
+
+      {:reply, KaoiroServerWeb.QuestionEvents.agent(binding, action, payload), socket}
+    else
+      {:reply, {:error, %{version: "0", reason: "questions_unavailable"}}, socket}
+    end
+  end
 
   # What this channel presents on every fenced ledger call: its pid and the
   # token its own bind minted. The token, not the pid, is what the ledger
@@ -330,6 +352,13 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
+  def handle_info({:operator_question_waiting, id}, socket) do
+    if socket.assigns[:operator_questions] && socket.assigns.agent_id == id,
+      do: question_waiting(socket)
+
+    {:noreply, socket}
+  end
+
   def handle_info({:delivery_policy_refresh, id}, socket) do
     socket = if id == socket.assigns.agent_id, do: push_delivery_policy(socket), else: socket
     {:noreply, socket}
@@ -344,6 +373,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
     {:noreply, socket}
   end
+
+  defp question_waiting(socket),
+    do: push(socket, "operator_question_waiting", %{"version" => "0"})
 
   defp push_delivery_policy(socket) do
     id = socket.assigns.agent_id
@@ -458,6 +490,12 @@ defmodule KaoiroServerWeb.WrapperChannel do
           _ ->
             :ok
         end
+      end
+
+      if socket.assigns[:operator_questions] do
+        :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions:" <> agent_id)
+        # A single empty claim covers the join race and answers saved while offline.
+        question_waiting(socket)
       end
 
       {:ok, socket}
@@ -814,6 +852,21 @@ defmodule KaoiroServerWeb.WrapperChannel do
       :unavailable -> {:reply, {:error, %{reason: "directory_unavailable"}}, socket}
     end
   end
+
+  defp handle_wrapper_in("operator_question_ask", payload, socket),
+    do: question_request(socket, :ask, payload)
+
+  defp handle_wrapper_in("operator_question_withdraw", payload, socket),
+    do: question_request(socket, :withdraw, payload)
+
+  defp handle_wrapper_in("operator_question_read", payload, socket),
+    do: question_request(socket, :read, payload)
+
+  defp handle_wrapper_in("operator_question_claim", payload, socket),
+    do: question_request(socket, :claim, payload)
+
+  defp handle_wrapper_in("operator_question_accepted", payload, socket),
+    do: question_request(socket, :accepted, payload)
 
   defp handle_wrapper_in("action_marker_raise", payload, socket) do
     marker_reply(payload, "reason", socket, &AgentStates.raise_action_marker/2)

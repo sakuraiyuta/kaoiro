@@ -12,10 +12,50 @@ defmodule KaoiroServerWeb.QuestionEvents do
     end
   end
 
+  def agent(_, _, payload) when not is_map(payload),
+    do: failure({:error, :invalid_payload, ["payload"]})
+
+  def agent(binding, action, payload) do
+    id = payload["question_id"]
+
+    {required, command} =
+      case action do
+        :ask ->
+          {~w(question_content), {:ask, payload["question_content"]}}
+
+        :withdraw ->
+          {~w(question_id revision question_reason),
+           {:withdraw, id, payload["revision"], payload["question_reason"]}}
+
+        :read ->
+          {if(Map.has_key?(payload, "question_id"), do: ["question_id"], else: []), {:read, id}}
+
+        :claim ->
+          {[], :claim}
+
+        :accepted ->
+          {~w(question_id), {:accepted, id}}
+      end
+
+    with :ok <- validate(payload, required, []),
+         {:ok, result} <- OperatorQuestions.agent(binding, command) do
+      case action do
+        :ask -> ok(%{"question_id" => result["id"], "revision" => result["revision"]})
+        :read -> ok(%{"questions" => result})
+        :accepted -> ok(%{})
+        _ -> ok(%{"question" => result})
+      end
+    else
+      error -> failure(error)
+    end
+  end
+
   defp validate(payload, required, optional) do
     bad =
       Enum.reject(required, fn
         "question_id" -> MatterFile.id?(payload["question_id"])
+        "question_content" -> is_map(payload["question_content"])
+        "question_reason" -> is_binary(payload["question_reason"])
         "revision" -> is_integer(payload["revision"])
       end)
 
@@ -33,7 +73,8 @@ defmodule KaoiroServerWeb.QuestionEvents do
 
   defp failure({:error, reason})
        when reason in ~w(unknown_question stale_revision invalid_answer question_too_large
-                         agent_revoked questions_unavailable question_not_saved
+                         agent_revoked agent_leaving too_many_questions question_final
+                         questions_unavailable question_not_saved
                          question_change_unconfirmed)a,
        do: {:error, %{version: "0", reason: Atom.to_string(reason)}}
 end
