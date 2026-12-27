@@ -129,10 +129,10 @@ fixed only when the timeline is side by side; otherwise `auto-fill` is correct.
 | Clear history | Operator or admin with a connection object. Disabled without the current session ID | Kaoiro tab (left sidebar) | Kaoiro tab (sheet) | Kaoiro tab (sheet) |
 | Resume-session candidates (`ul.resume-menu`) | During resume operation | Within sidebar | Within sheet | Within sheet |
 | Conversation log | Always | Always | Always | Always |
-| In-log disclosure / load earlier / retry | Relevant entry exists | Within log | Same | Same |
+| In-log disclosure / load earlier / retry | Relevant entry exists. Retry requires operator or admin | Within log | Same | Same |
 | Interrupt | Operator or admin with a connection object and a running agent | Between log and composer | Same | Same |
-| Composer | Always | Always (fixed to bottom) | Always | Always |
-| Attachment / slash menu | From composer | On composer | Same | Same |
+| Composer | Operator or admin with a connection object | Always (fixed to bottom) | Always | Always |
+| Attachment / slash menu | Operator or admin with a composer | On composer | Same | Same |
 | Permission dock / question dock | Pending | Between log and composer | Same | Same |
 
 `interrupt` and the two docks are **in-flow elements** placed between the log

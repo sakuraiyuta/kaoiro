@@ -430,6 +430,9 @@
   let ingestWarnings = $state<string[] | null>(null);
   let isOperator = $state(false);
   let clientListSupported = $state(false);
+  // The join's operator-only hint keeps the editor mounted until hosts
+  // arrives. Transport loss clears live capabilities, not this UI hint.
+  let composerOperator = $state(false);
   const pushDevice = new PushDevice();
   let pushUser = $state<string>();
   let showPushSettings = $state(false);
@@ -1219,6 +1222,7 @@
           notificationPreviews.invalidate(); spawnErrors = {};
         },
         onJoined: () => {
+          composerOperator = clientListSupported;
           notificationPreviews.invalidate();
           sessionLifecycleAgentId = null;
           sessionLifecycleRefreshSeq = 0;
@@ -1968,6 +1972,7 @@
     hosts = [];
     ingestWarnings = null;
     isOperator = false;
+    composerOperator = false;
     policyStore.reset();
     showLaunch = false;
     enumeration.reset();
@@ -2636,6 +2641,7 @@
           } : undefined}
           envelope={selectedEnvelope}
           operator={isOperator}
+          {composerOperator}
           restoreCwd={detailRestoreCwd}
           logs={logs[selectedEnvelope.agent_id] ?? []}
           {agents}
