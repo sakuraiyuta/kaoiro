@@ -75,7 +75,9 @@ on the Codex bridge. A waiting notice wakes the host to claim one answer
 before its next input. History replay, resumes, earlier operator instructions,
 wrapper notices, unsettled steers, placeholders, permission blocks or sync,
 and a reserved reset take priority. After one answer a waiting peer goes
-before another claim. A blocked host checks again after 30 seconds.
+before another claim. A temporary block is checked again after 30 seconds.
+Once the runtime closes or a foreign turn stops new turns, the host leaves
+answers on the server.
 
 The host reserves the next turn for ten seconds. Early instructions during
 that wait queue behind the reservation. Once the wait ends the host can

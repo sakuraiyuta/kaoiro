@@ -26,7 +26,7 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {},
   launch = config, holdConfig?: Promise<void>) {
   const child = new EventEmitter() as ChildProcessWithoutNullStreams;
   const stdout = new PassThrough(), stderr = new PassThrough(), sent: RpcObject[] = [];
-  let number = 0;
+  let number = 0, holdThread = false;
   let holdStart: (() => void) | null = null, holdStarts = false;
   let heldInterrupt: (() => void) | null = null, holdInterrupts = false;
   let onSteer: SteerReply = (request, reply) => reply({ turnId: (request.params as { expectedTurnId: string }).expectedTurnId });
@@ -35,7 +35,7 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {},
     const request = JSON.parse(String(chunk)) as RpcObject;sent.push(request);
     const reply = (result: unknown) => send({ id: request.id, result });
     if (request.method === "initialize") reply({ userAgent: "test/0.156.1" });
-    if (request.method === "thread/start") reply({ thread: { id: "thread" }, model: "gpt-5.6-sol", reasoningEffort: "medium" });
+    if (request.method === "thread/start" && !holdThread) reply({ thread: { id: "thread" }, model: "gpt-5.6-sol", reasoningEffort: "medium" });
     if (request.method === "account/rateLimits/read") send({ id: request.id, error: { code: -32600, message: "no account" } });
     if (request.method === "config/read") {
       const read = () => reply({ config: { model_reasoning_effort: "low" } });
@@ -85,6 +85,7 @@ function fixture(optIn = true, extra: Partial<CodexHostOptions> = {},
   return { host, running, sent, logs, rejected, send, exit, byMethod, texts, system, operator, terminal, inputItem, completedItem, clientId,
     get number() { return number; },
     set onSteer(fn: SteerReply) { onSteer = fn; },
+    set holdThread(value: boolean) { holdThread = value; },
     set holdStarts(value: boolean) { holdStarts = value; },
     set holdInterrupts(value: boolean) { holdInterrupts = value; },
     releaseInterrupt() { const release = heldInterrupt;heldInterrupt = null;release?.(); },
@@ -934,4 +935,62 @@ it("allows ordinary operator and peer steers into a started answer turn", async 
   await vi.waitFor(() => expect(r.requests).toBe(2));
   expect(r.order()).toEqual(["FIRST"]);
   expect(r.reports).toEqual([questionId]);
+});
+
+it("leaves the answer kept after an enforced foreign turn", async () => {
+  const r = questions();
+  await running(r.f);
+  r.f.terminal();
+  await vi.waitFor(() => expect(r.f.host.state).toBe("waiting_input"));
+  r.f.send({ method: "turn/started", params: {
+    threadId: "thread", turn: { id: "foreign" },
+  } });
+  await vi.waitFor(() => expect(r.f.system().join()).toContain("new turns are stopped"));
+  r.offer(async () => answer("KEPT"));
+  await tick();
+  expect(r.requests).toBe(0);
+  expect(r.order()).toEqual(["BASE"]);
+  expect(r.reports).toEqual([]);
+});
+
+it("leaves the answer kept if an interrupted thread open later fails", async () => {
+  const close = vi.spyOn(AppServerSession.prototype, "close");
+  const r = questions();
+  r.f.holdThread = true;
+  await r.f.operator("BASE", "normal");
+  await vi.waitFor(() => expect(r.f.byMethod("thread/start")).toHaveLength(1));
+  await r.f.host.interrupt();
+  await vi.waitFor(() => expect(r.f.host.state).toBe("waiting_input"));
+  r.f.send({ id: r.f.byMethod("thread/start")[0]!.id,
+    error: { code: -32600, message: "rejected" } });
+  await vi.waitFor(() => expect(close).toHaveBeenCalled());
+  await close.mock.results[0]!.value;
+  await tick();
+  r.offer(async () => answer("KEPT"));
+  await tick();
+  expect(r.requests).toBe(0);
+  expect(r.order()).toEqual([]);
+  expect(r.reports).toEqual([]);
+});
+
+it("closes the answer slot synchronously on watchdog fail-stop", async () => {
+  const r = questions();
+  await running(r.f);
+  expect(r.f.host.failStopForWatchdogAttributionUnknown()).toBe(true);
+  r.slot.notice();
+  expect(r.slot.wanted()).toBe(false);
+});
+
+it("closes the answer slot if startup throws", async () => {
+  const slot = new OperatorAnswers({
+    operatorQuestionsAvailable: () => true, requestOperatorQuestion: vi.fn(),
+  }, vi.fn(), () => false);
+  const host = new CodexHost(config, {
+    deliveryPolicy: legacyDeliveryPolicy(), answerSlot: slot,
+    onState: vi.fn(), appendSystemPrompt: "PERSONA",
+  });
+  vi.spyOn(host, "initializeRateLimits").mockRejectedValue(new Error("startup"));
+  await expect(host.run()).rejects.toThrow("startup");
+  slot.notice();
+  expect(slot.wanted()).toBe(false);
 });

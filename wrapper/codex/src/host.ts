@@ -1340,7 +1340,8 @@ export class CodexHost implements EngineAdapter {
           continue;
         }
         const slot = this.#options.answerSlot;
-        if (slot?.wanted(this.#steers.size > 0 ||
+        if (slot && !this.#appRuntime.inputStopped &&
+            slot.wanted(this.#steers.size > 0 ||
             this.#permissionState.blocked !== null ||
             this.#options.permissionSyncPending?.() === true ||
             this.#options.liveInputBlocked?.() === true) &&

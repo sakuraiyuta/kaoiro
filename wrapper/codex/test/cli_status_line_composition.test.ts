@@ -22,6 +22,7 @@ async function compose(
   exercise?: (tools: ToolDescriptor[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
   questions = false,
   reserve = false,
+  steering = true,
 ) {
   const requestedApproval = vi.fn();
   const requestConversationClose = vi.fn();
@@ -40,7 +41,8 @@ async function compose(
   const link = {
     ...linkTools,
     operatorQuestionsAvailable: () => questions,
-    requestOperatorQuestion: async () => ({ ok: true, value: { questions: [] } }),
+    requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
+    permissionSyncPending: () => false,
     close: () => {},
     currentSessionId: () => null,
     send: (envelope: Envelope) => {
@@ -54,6 +56,7 @@ async function compose(
   };
   const wakeForAnswer = vi.fn();
   let instruct!: () => void;
+  let rejoin!: () => void;
   const host = {
     wakeForAnswer,
     send: async () => {},
@@ -76,8 +79,9 @@ async function compose(
 
   await runCodexCli({
     parseCliArgs: () => ({ configPath: "test" }),
-    loadConfig: () => ({ ...config }),
+    loadConfig: () => ({ ...config, in_flight_delivery_enabled: steering }),
     createServerLink: (_url, _agentId, options) => {
+      rejoin = () => options.onHydration?.(null);
       instruct = () => options.onInstruction?.("instruction", ["image"]);
       expect(options.operatorQuestions).toBe("v1");
       if (questions) options.onOperatorQuestionWaiting?.();
@@ -97,6 +101,7 @@ async function compose(
     prepareStartup: async () => {},
   });
   return { slot: hostOptions.answerSlot as OperatorAnswers | undefined,
+    rejoin, link, hostOptions,
     descriptors: hostOptions.toolDescriptors as ToolDescriptor[], setStatusLine, readStatusLine, requestedApproval, requestConversationClose };
 }
 
@@ -154,4 +159,21 @@ it("adds question tools and preserves an early notice only on negotiation", asyn
 
 it("reserves priority before host.send sees an operator attachment", async () => {
   await compose(undefined, true, true);
+});
+
+it("keeps the input gates and retries lost reports without steering", async () => {
+  const { slot, rejoin, link, hostOptions } = await compose(undefined, true, false, false);
+  expect(hostOptions.operatorSteer).toBeUndefined();
+  expect(hostOptions.interAgentSteer).toBeUndefined();
+  expect((hostOptions.permissionSyncPending as () => boolean)()).toBe(false);
+  expect((hostOptions.liveInputBlocked as () => boolean)()).toBe(false);
+  link.requestOperatorQuestion.mockRejectedValueOnce(new Error("lost"));
+  slot!.accepted("question");
+  await Promise.resolve();
+  rejoin();
+  expect(link.requestOperatorQuestion.mock.calls).toEqual([
+    ["accepted", { question_id: "question" }],
+    ["accepted", { question_id: "question" }],
+  ]);
+  slot!.close();
 });
