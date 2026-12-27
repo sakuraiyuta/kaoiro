@@ -15,6 +15,7 @@ defmodule KaoiroServerWeb.Endpoint do
     signing_salt: "zbODM6kB",
     encryption_salt: "Hb3kPq9R",
     same_site: "Lax",
+    http_only: true,
     max_age: 60 * 60 * 24 * 3,
     secure: Application.compile_env(:kaoiro_server, :session_secure, false)
   ]
