@@ -45,6 +45,12 @@ original claim is warned before normalization.
 | ADR-0063 phase 1, v0 contract | `work_control` (operator-only) |
 | Permanent carve-out | `attach_chunk` (below) |
 
+The [matter requests](../inter-agent/matters.md) (`open_matter`,
+`update_matter`, `close_matter`, `list_matters`) use the same best-effort
+version check. They reject unknown request keys. The join capability
+`matters: "v1"` is independent of the outer version. Dashboard support
+is separate.
+
 The optional join declaration carries a separate product version.
 `list_clients` uses the usual best-effort protocol version check.
 
@@ -94,7 +100,7 @@ existing `delivery_status_request` accepts an optional message key.
 
 #### Server → client (stage 2, completed in issue #260; wrapper identity in issue #288 Stage 3)
 
-`envelope` is stamped by its frame key. The remaining 27 events
+`envelope` is stamped by its frame key. The following 28 events
 (`history_replay_envelope` / `snapshot` / `task_snapshot` / `delivery_snapshot` / `history` /
 `hosts` / `directory` / `history_cleared` / `history_reset` / `history_replay_complete` /
 `agent_deleted` / `delivery_status` /
@@ -102,7 +108,7 @@ existing `delivery_status_request` accepts an optional message key.
 `session_reset_failed` / `spawn_result` / `runner_sessions` / `catalog_result` /
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
 `action_marker_snapshot` / `action_marker_changed` /
-`rooms_snapshot` / `open_conversations_snapshot` / `delivery_policy_changed`) receive flat
+`matters_snapshot` / `rooms_snapshot` / `open_conversations_snapshot` / `delivery_policy_changed`) receive flat
 `version` from server `push_versioned/3`. Internal PubSub and runner claims are not wire SoT.
 
 ADR-0063 phase 1 adds operator-only `work_changed` and

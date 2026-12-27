@@ -78,7 +78,7 @@ KAOIRO_RUNNER_TOKENS="$(pairing_append "${KAOIRO_RUNNER_TOKENS:-}" "$host_id" "$
 export KAOIRO_RUNNER_TOKENS
 export KAOIRO_RUNNER_TOKEN="$runner_token"
 
-# Isolate dev DETS stores under $root/tmp/dev-data/ (issue #117). Unset
+# Isolate dev state files under $root/tmp/dev-data/ (issue #117). Unset
 # envs would otherwise fall through to each store's default_path (a shared
 # $TMPDIR/kaoiro-dets/*.dets), which is then read/written by both `mix test`
 # (test fixture rows leaking into the dev dashboard) and any other dev

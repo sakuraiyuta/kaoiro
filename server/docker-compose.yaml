@@ -64,7 +64,7 @@ services:
     env_file:
       - .env
     # Restart-surviving state (session pointers / agent identity ledger /
-    # permission modes, ADR-0014/0030). Without this the DETS files
+    # permission modes, ADR-0014/0030). Without this the state files
     # default to /tmp inside the container and vanish on `docker compose
     # down`, taking the offline-agent list with them so a `dogfood.sh`
     # restart cannot restore prior agents. `/var/lib/kaoiro` is

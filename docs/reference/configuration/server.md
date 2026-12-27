@@ -1,6 +1,6 @@
 ---
 title: Server configuration
-description: The server's .env variables, DETS persistence paths, persona/footer mount points, and dashboard static caching.
+description: The server's .env variables, persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
 last_updated: 2026-12-27
 related: [deployment]
@@ -42,9 +42,10 @@ The bundled compose sets `KAOIRO_PERSONA_CACHE_DIR=/var/lib/kaoiro/persona-cache
 Keep the cache on writable persistent storage, separate from the persona-pack
 mount.
 
-The state paths (locations of files that retain state across
-restarts) are configured by the bundled `docker-compose.yaml` through
-`environment:` and the named volume `kaoiro-state`; compose users need not put
+## Persistent state
+
+The bundled `docker-compose.yaml` sets state paths through
+`environment:` and the named volume `kaoiro-state`. Compose users need not put
 them in `.env`. When running a release directly on the host without compose,
 set the following paths explicitly to writable persistent locations, including
 the conditional PermissionSettings entry when enabling set_permission: `KAOIRO_SESSION_POINTERS_PATH` /
@@ -59,6 +60,10 @@ the conditional PermissionSettings entry when enabling set_permission: `KAOIRO_S
 Unset paths fall under a container-equivalent of `/tmp` and disappear after `docker compose down`
 (the offline-agent list is lost, and every agent returns to the lobby:
 [rooms](../inter-agent/rooms.md#storage-and-failure)).
+
+The [matter record](../inter-agent/matters.md#storage-and-recovery) uses
+`matters.json`. Use a private local directory with one writer, sufficient
+space for two complete copies and a verified persistent mount.
 
 For deployments enabling `set_permission` (issue #305), the `PermissionSettings`
 store adds `KAOIRO_PERMISSION_SETTINGS_PATH=/var/lib/kaoiro/permission_settings.dets`
@@ -98,7 +103,7 @@ out-of-range value stops the server at boot.
 
 **These paths, including PermissionSettings when enabled, are the canonical
 persistence set.** The preflight in section 4
-checks that every path resolves under the named volume using this list. A DETS
+checks that every path resolves under the named volume using this list. A state
 file not listed can **silently escape backup**—`KAOIRO_USERS_PATH` did exactly
 that, and the user ledger was lost when the container was recreated without it
 in compose (issue #217).
