@@ -32,7 +32,7 @@ defmodule KaoiroServerWeb.AuthController do
   def request(conn, %{"provider" => provider}) do
     if OAuth.enabled?(provider) do
       target = if conn.query_params["device"] == "1", do: :device, else: :dashboard
-      start_flow(delete_session(conn, @state_key), provider, target)
+      start_flow(conn, provider, target)
     else
       unknown_provider(conn)
     end

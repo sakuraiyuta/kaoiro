@@ -10,6 +10,8 @@ defmodule KaoiroServerWeb.AuthControllerTest do
   @provider_token "secret-provider-access-token"
 
   @env_keys [
+    :oauth_google_client_id,
+    :oauth_google_client_secret,
     :oauth_nextcloud_client_id,
     :oauth_nextcloud_client_secret,
     :oauth_nextcloud_base_url,
@@ -288,6 +290,38 @@ defmodule KaoiroServerWeb.AuthControllerTest do
         assert redirected_to(get(recycle(completed), path, params)) ==
                  "/index.html?auth_error=invalid_state"
       end
+    end
+
+    test "a failed start preserves a pending login and returns to its own page", %{conn: conn} do
+      # Only Nextcloud is stubbed. Google's discovery request fails.
+      Application.put_env(:kaoiro_server, :oauth_google_client_id, "g-id")
+      Application.put_env(:kaoiro_server, :oauth_google_client_secret, "g-test")
+
+      for {query, page} <- [
+            {"", "/index.html?auth_error=provider_error"},
+            {"?device=1", "/device?resume=1&auth_error=provider_error#_"}
+          ] do
+        first = start_flow(conn)
+        %{params: %{state: state}} = get_session(first, "oauth_session_params")
+        failed = get(recycle(first), "/auth/google" <> query)
+        assert redirected_to(failed) == page
+        assert get_resp_header(failed, "set-cookie") == []
+
+        result = get(recycle(failed), "/auth/nextcloud/callback", %{state: state, code: "c"})
+        assert redirected_to(result) == "/index.html"
+        assert get_session(result, "oauth_identity") == %{provider: "nextcloud", uid: "ao"}
+      end
+    end
+
+    test "a mismatched provider returns to the device page without login", %{conn: conn} do
+      Application.put_env(:kaoiro_server, :oauth_github_client_id, "gh-id")
+      Application.put_env(:kaoiro_server, :oauth_github_client_secret, "gh-test")
+      first = get(conn, "/auth/nextcloud?device=1")
+      %{params: %{state: state}} = get_session(first, "oauth_session_params")
+      failed = get(recycle(first), "/auth/github/callback", %{state: state, code: "c"})
+      assert redirected_to(failed) == "/device?resume=1&auth_error=invalid_state#_"
+      refute get_session(failed, "oauth_identity")
+      refute get_session(failed, "oauth_session_params")
     end
 
     test "a state must match the same browser's most recent start", %{conn: conn} do

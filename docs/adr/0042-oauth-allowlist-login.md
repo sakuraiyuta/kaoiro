@@ -86,8 +86,9 @@ dependencies).
    redirects to `/device?resume=1#_`, with any `auth_error` before the
    fragment. Provider registration stays the same. Without a pending login
    and with the dashboard off, it returns to `/device?auth_error=invalid_state#_`.
-   Starting another login or clearing the session in a second tab can
-   invalidate a pending login. Start again in the original tab.
+   Only a successful start replaces a pending login. Opening the dashboard
+   or `/device` in another tab while logged out can also clear the session.
+   If this happens, start again in the original tab.
 
 ## Consequences
 
