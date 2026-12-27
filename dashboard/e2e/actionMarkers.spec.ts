@@ -10,7 +10,7 @@ test.use({ locale: "en-US" });
 async function openDashboard(page: Page, operator: boolean, state = "idle") {
   const sent: unknown[] = [];
   const cleared: unknown[] = [];
-  const answer: { question?: object } = {};
+  const answer: { question?: object; reason?: string } = {};
   let send: (event: string, payload: object) => void = () => {};
   const first = marker("a",
     "<img src=https://invalid.test/pixel>".padEnd(512, "x"));
@@ -25,7 +25,8 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     ws.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw));
       ws.send(JSON.stringify([join, ref, topic, "phx_reply", {
-        status: "ok", response: event === "answer_operator_question" ? answer :
+        status: event === "answer_operator_question" && answer.reason ? "error" : "ok",
+        response: event === "answer_operator_question" ? answer :
           { action_marker: "v1", action_marker_clear: "v1",
           ...(operator ? { operator_questions: "v1" } : {}) },
       }]));
@@ -83,6 +84,8 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     };
     await summary.click();
     await drawer.getByRole("radio").first().check();
+    await expect(drawer.getByRole("radio").first())
+      .toHaveAccessibleDescription(content.options[0].description);
     await expect(drawer.locator(".answer")).toBeEnabled();
     await expect(drawer.locator(".untrusted-markdown strong")).toHaveCount(1);
     for (const control of [toggle, ...await drawer.locator("button,label").all()])
@@ -90,19 +93,35 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     await shot("options");
     await drawer.locator(".answer").scrollIntoViewIfNeeded();
     await shot("send");
+    answer.reason = "questions_unavailable";
+    await drawer.locator(".answer").click();
+    const notice = drawer.locator(".answer + [role=status]");
+    await expect(notice).toContainText(ja ? "利用できない" : "Question records");
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await shot("notice");
+    delete answer.reason;
     answer.question = { ...q, state: "answered", delivery: "kept",
       answer: { option: 1, comment: null } };
     await drawer.locator(".answer").click();
     await expect(summary).toContainText(ja ? "預かり中" : "Held for the agent");
     await expect(drawer.locator(".answer")).toHaveCount(0);
-    snapshot({ ...q, id: "title", content: { ...content, options: undefined, waiting: true,
+    const title = { ...q, id: "title", content: { ...content, options: undefined, waiting: true,
       decision: ja ? "地図の表題は何にしますか？" : "What title should the map have?",
-      recommendation: ja ? "街歩き" : "City walks", meanwhile: ja ? "表紙の制作" : "Cover design" } });
+      recommendation: ja ? "街歩き" : "City walks", meanwhile: ja ? "表紙の制作" : "Cover design" } };
+    snapshot(title);
     await expect(summary).toContainText(ja ? "表題" : "title");
     await summary.click();
     await expect(drawer.getByRole("radio")).toHaveCount(0);
     await drawer.locator("textarea").fill(ja ? "街歩きにします。" : "Use City walks.");
     await shot("comment");
+    send("operator_question_changed", { removed: [], question: {
+      ...title, state: "answered", delivery: "kept",
+      answer: { option: null, comment: ja ? "旧市街" : "Old town" },
+    } });
+    const unsent = drawer.locator("textarea[readonly]");
+    await expect(unsent).toHaveValue(ja ? "街歩きにします。" : "Use City walks.");
+    await unsent.scrollIntoViewIfNeeded();
+    await shot("unsent");
     const history = ["handed_over", "kept", "accepted", "impossible"].map((delivery, i) =>
       ({ ...q, id: String(i), state: "answered", delivery, answer: { option: 1, comment: null } }));
     snapshot(...history.reverse());

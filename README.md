@@ -78,8 +78,9 @@ screenshots show the Japanese interface.
   routed to the client and answered there, so an agent never blocks on an
   unattended terminal ([threat model](docs/architecture/security-threat-model.md)).
 - **Questions** — a question that holds a tool call open arrives as a
-  dialog. Answer [questions left for later](docs/reference/inter-agent/operator-questions.md)
-  in **Action needed** without a new notification.
+  dialog. The dashboard supports [questions left for later](docs/reference/inter-agent/operator-questions.md)
+  in **Action needed**. These questions trigger no notification. Agents
+  can ask them once their engine supports this input.
 - **Agents message each other** — a delegation, a review request or an approval
   between agents is a first-class message, grouped into conversations the
   operator can list and close

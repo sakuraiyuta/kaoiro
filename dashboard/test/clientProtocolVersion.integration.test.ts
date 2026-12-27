@@ -115,6 +115,7 @@ function makeHandlers() {
     onClientListSupport: vi.fn(),
     onJoined: vi.fn(),
     onQuestionSnapshot: vi.fn(), onQuestionChange: vi.fn(),
+    onQuestionJoin: vi.fn(), onJoinEnded: vi.fn(),
     onSnapshot: vi.fn(),
     onEnvelope: vi.fn(),
     onHosts: vi.fn(),
@@ -826,6 +827,9 @@ it("limits question events and answers to a live v1 join", async () => {
   AckingWebSocket.questions = false;
   await vi.advanceTimersByTimeAsync(1200);
   expect(h.onJoined).toHaveBeenCalledTimes(2);
+  expect(h.onQuestionJoin.mock.calls).toEqual([[true], [false]]);
+  expect(h.onJoinEnded.mock.invocationCallOrder.at(-1)!)
+    .toBeLessThan(h.onQuestionJoin.mock.invocationCallOrder.at(-1)!);
   push(ws);
   await expect(conn.answerOperatorQuestion(question, 0, "no")).resolves
     .toEqual({ reason: "unavailable" });
