@@ -2,7 +2,7 @@
 title: Network and login runbook
 description: nginx reverse proxy, the direct-VPN deployment alternative, and configuring OAuth login.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [deployment]
 ---
 
@@ -98,7 +98,8 @@ interface owns it, but also lets an incorrect publish address bind successfully
 and therefore makes configuration errors harder to notice. It is an explicit
 operator choice, not a shipped sysctl asset or default.
 
-`check_origin` allows only `http://PHX_HOST:PORT` and loopback (private Gitea
+`check_origin` allows only `http://PHX_HOST:PORT`, loopback and the
+[trusted web origins](#letting-a-web-client-on-another-origin-log-in) (private Gitea
 issue 154 M1: comparing only the default host would let another port on the same
 host steal an operator socket). **Opening the dashboard with another name or a
 literal IP renders the page but the client socket receives 403**, so always use
@@ -115,7 +116,7 @@ nginx normally supplies (CSP / `nosniff` / `X-Frame-Options` /
 `Referrer-Policy`) to every response (#145,
 `KaoiroServerWeb.SecurityHeaders`; intent and details are in the
 [threat-model](../architecture/security-threat-model.md) mitigations). CSP `connect-src` copies to `ws:` /
-`wss:` **only the `check_origin` entry matching the origin serving that response**;
+`wss:` **only the server's own origin that serves that response**;
 changing `PHX_HOST` / `PORT` follows automatically and never puts a loopback WS
 target on an external-host page. Conversely, **CSP rejects changes that bring
 scripts, styles, or images from external origins into the dashboard**.
@@ -240,6 +241,36 @@ last refreshed (the client refreshes it on its own) and must be approved again
 in the browser at least every thirty days. Removing the identity from the allowlist stops its client at the next
 request; there is no way to revoke one client's token alone.
 
+### Letting a web client on another origin log in
+
+List a web client's origin only if you trust everything served from it. After you
+approve its login, the page can do whatever your role can: instruct agents, answer
+permission requests, start and stop agents. An origin is a scheme, host and port;
+all pages on it share the trust, so do not list a host that also serves pages of
+others.
+
+1. Set `KAOIRO_TRUSTED_WEB_ORIGINS` in the server's `.env`; the accepted form is
+   in [server configuration](../reference/configuration/server.md).
+2. Start the server with the new configuration: `docker compose up -d`.
+   `docker compose restart` keeps the old environment. All connections drop once
+   and come back.
+3. Check it from the client's login. Or ask the server, which answers 204 with
+   `access-control-allow-origin` for a listed origin and 404 for others:
+
+   ```sh
+   curl -sS -D - -o /dev/null -X OPTIONS \
+     -H 'origin: https://client.example' \
+     -H 'access-control-request-method: GET' \
+     https://kaoiro.example/session/ticket
+   ```
+
+4. In the client, start the login and follow the steps above. Approve only a login
+   you started, and only if both pages show the same code.
+
+To remove a client, delete its origin and start the server again the same way. Its
+page can no longer connect. A token it already holds stays valid elsewhere until it
+expires, and images its browser stored remain.
+
 ## See Also
 
 - [Multi-host deployment architecture](../architecture/deployment.md).
@@ -257,7 +288,9 @@ login must finish its cookie exchange before opening the dashboard session.
 
 A separate asset origin has its own cookie scope and SameSite/Secure/CORS
 constraints; changing only the WebSocket URL does not authenticate asset
-requests there. Use a same-origin reverse proxy. Do not put credentials in
+requests there. Use a same-origin reverse proxy, or a client that sends a device
+access token from a [trusted web origin](#letting-a-web-client-on-another-origin-log-in).
+Do not put credentials in
 image URLs or enable permissive credentialed CORS as a workaround.
 
 The persona manifest and error responses are private/no-store. Sprite images

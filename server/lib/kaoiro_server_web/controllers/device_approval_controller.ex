@@ -8,7 +8,7 @@ defmodule KaoiroServerWeb.DeviceApprovalController do
   the device, so the approver must be a person the allow-list names. It
   requires a JSON body, which keeps it same-origin for the same reason as
   `POST /session/new` (an HTML form cannot send JSON, and a cross-origin
-  JSON request needs a CORS preflight this server never answers).
+  JSON request needs a CORS preflight these endpoints never answer).
   """
 
   use KaoiroServerWeb, :controller

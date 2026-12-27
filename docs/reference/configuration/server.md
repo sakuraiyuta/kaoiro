@@ -2,7 +2,7 @@
 title: Server configuration
 description: The server's .env variables, DETS persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [deployment]
 ---
 
@@ -18,6 +18,7 @@ related: [deployment]
 | `KAOIRO_CLIENT_TOKENS` | Required | `<token>:<role>,...` (role = `admin`/`operator`/`viewer`; `admin` is the only config-only bootstrap path for the first admin, ADR-0050 D2); unset rejects every client |
 | `KAOIRO_WRAPPER_TOKENS` | Optional | `<agent_id>:<token>,...` (reverse order from client). Not needed when runners deploy only through spawn—authenticate with server-minted signed tokens (ADR-0024, revised 2026-08-02). Set only to pre-register fixed wrappers |
 | `KAOIRO_RUNNER_TOKENS` | Required | `<host_id>:<token>,...`; pair the token issued in 1.1 with `KAOIRO_RUNNER_TOKEN` in the runner's `runner.env` |
+| `KAOIRO_TRUSTED_WEB_ORIGINS` | Optional | Comma-separated origins of web clients that may log in and connect ([trusted web origins](../security/authentication-authorization.md#trusted-web-origins)), such as `https://client.example,http://localhost:5173`. `https://` with a lowercase DNS name, or `http://` / `https://` with `localhost`, `127.0.0.1` or `[::1]`; a port only if it is not the default one; no path, wildcard or other IP address. An entry in another form stops the server at boot. Has no use with `KAOIRO_PLAIN_HTTP=true`, where the device login is unavailable |
 | `KAOIRO_PERSONA_DIR` | Optional | Container path for persona-pack import; may be mounted read-only |
 | `KAOIRO_FOOTER_DIR` | Optional | Container root for the two footer files |
 | | | When unset, use built-in defaults only |

@@ -93,6 +93,9 @@ defmodule KaoiroServerWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # Above the parsers, so a preflight is answered before any body is read.
+  plug KaoiroServerWeb.TrustedWebOrigins, KaoiroServerWeb.Router
+
   # The stock `plug Plug.Parsers` line, wrapped: the native device
   # authorization endpoints (POST /oauth/device, /oauth/token) read their
   # own form input so a malformed body becomes their RFC-shaped error

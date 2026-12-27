@@ -20,6 +20,20 @@ defmodule KaoiroServerWeb.EndpointTest do
     end
   end
 
+  # A trusted web origin (issue #2027) passes the origin check of every socket
+  # here. A new or changed one needs that decision again.
+  test "the sockets a trusted web origin can open" do
+    mounts =
+      for {path, handler, opts} <- KaoiroServerWeb.Endpoint.__sockets__(),
+          do: {path, handler, opts[:websocket] not in [nil, false], opts[:longpoll]}
+
+    assert Enum.sort(mounts) == [
+             {"/client", KaoiroServerWeb.ClientSocket, true, false},
+             {"/runner", KaoiroServerWeb.RunnerSocket, true, false},
+             {"/wrapper", KaoiroServerWeb.WrapperSocket, true, false}
+           ]
+  end
+
   describe "socket max_frame_size (M2)" do
     test "3 ソケットすべてが TransportLimits の実 frame 上限を使う" do
       # A socket without an explicit cap falls back to Phoenix's

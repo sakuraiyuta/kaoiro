@@ -340,7 +340,8 @@ neither shared-token validation nor the role of an existing session.
   SameSite=Lax only prevents cookies on a cross-site POST, while the response's
   first-party `Set-Cookie` is still stored, allowing a shared-token holder to
   replace a logged-in operator's session with an auto-submit form. Cross-site HTML
-  forms cannot send JSON content-type and cross-origin `fetch` stops at preflight.
+  forms cannot send JSON content-type and cross-origin `fetch` stops at preflight,
+  from a [trusted web origin](#trusted-web-origins) too.
   `GET /?token=` is a plain navigation that sends cookies, so it instead checks
   the session and ignores the token when `oauth_identity` is present, even if
   that login is too old.
@@ -468,6 +469,42 @@ contract is [device authorization grant](../protocol/device-authorization.md).
   with the identity and the self-declared `client_id`; device codes, user codes
   and access tokens are not logged, and `device_code` / `user_code` are in the
   parameter filter.
+
+## Trusted web origins
+
+`KAOIRO_TRUSTED_WEB_ORIGINS` lists origins whose pages may log in with the device
+authorization grant and act for the person who approved them
+([ADR-0089](../../adr/0089-trusted-web-origins.md),
+[issue #2027](https://github.com/sakuraiyuta/kaoiro/issues/2027)). What such a
+client has to do is in
+[device authorization grant](../protocol/device-authorization.md#web-clients).
+With an empty list, the default, no response changes.
+
+`KaoiroServerWeb.TrustedWebOrigins` answers a listed origin only on the routes
+marked in `KaoiroServerWeb.Router`. The match is on the exact `Origin` string.
+
+| mark | routes | readable by a listed origin | preflight |
+|---|---|---|---|
+| `:public` | `POST /oauth/device`, `POST /oauth/token` | always; they use no cookie | not answered; a form post needs none |
+| `:bearer` | `GET /session/ticket`, `/session/refresh`, `/api/personas`, `/api/personas/:id`, `/personas/:sprite_set/:file` | only if the request has an `Authorization` header; error responses too | 204: `GET` with `authorization`, for two hours |
+
+- Every other route answers as before: login, logout, device approval, Web Push,
+  the OAuth routes and the dashboard's files.
+- `Access-Control-Allow-Credentials` is never sent, so a browser keeps responses
+  to requests with cookies from the page. A response that the cookie authorized
+  carries no permission either.
+- Responses of marked routes carry `Vary: Origin, Authorization`, so a browser
+  does not reuse a stored image for another origin or token.
+- A path with a percent escape gets no permission: the router decodes it, the
+  lookup of the mark does not. No marked route needs one.
+- MUST: mark a route only if it ignores the cookie whenever an `Authorization`
+  header is present. `TrustedWebOriginsTest` pins the marked routes.
+
+The origin check of the WebSockets uses the server's own origins and this list.
+It covers `/client`, `/runner` and `/wrapper` alike: a listed page can open any of
+them, but joining as a runner or a wrapper still needs that token. `EndpointTest`
+pins the three sockets, because a new one would inherit the list. The dashboard's
+CSP uses the server's own origins only.
 
 ## Two wrapper token paths
 

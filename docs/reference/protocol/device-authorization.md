@@ -2,8 +2,8 @@
 title: Device authorization grant
 description: The HTTP contract a native client (kaoiro-client.nvim) follows to log in through the browser and use a device access token.
 status: accepted
-last_updated: 2026-12-25
-related_adrs: [70, 13, 42]
+last_updated: 2026-12-27
+related_adrs: [70, 13, 42, 89]
 ---
 
 # Device authorization grant
@@ -184,3 +184,36 @@ refresh carry `Cache-Control: no-store` and `Pragma: no-cache`, except the
 https redirect a production server's `Plug.SSL` sends before the request
 reaches the application. Persona HTTP has its own cache policy; see
 [persona delivery](persona-delivery.md).
+
+## Web clients
+
+A page on a [trusted web origin](../security/authentication-authorization.md#trusted-web-origins)
+uses the same contract with `fetch` and `WebSocket`
+([ADR-0089](../../adr/0089-trusted-web-origins.md)). On an origin that is not
+listed, the browser hides the responses and the WebSocket upgrade is refused with
+403. In addition, a web client:
+
+- MUST show the `user_code` on its own page and ask the person to approve only if
+  the approval page shows the same code. The server cannot check that it does.
+  Show `verification_uri_complete` as a link next to the code. Opening it from
+  the script can cover the code, and a browser may block it.
+- sends the two `POST` requests as plain forms (`URLSearchParams`, no added
+  headers). Their preflight is not answered.
+- leaves `credentials` at its default. With `include`, the browser stops the
+  request.
+- fetches persona images with the `Authorization` header and shows them as `blob:`
+  URLs; an `<img>` cannot send it. Append a parameter of your own, such as
+  `&client=1`, to the image URL. The server ignores it, and it keeps the
+  request apart from copies the browser stored for the dashboard. If a read still
+  fails, repeat it once with `cache: "reload"`.
+- treats 401 with `error="invalid_token"` as the end of the login and offers a
+  new one.
+
+The page's scripts can read the token. Serve the client from an origin that hosts
+nothing else, load no third-party scripts, set a strict CSP (`connect-src` with
+the kaoiro origin as `https:` and `wss:`, `img-src blob:`), and keep the token out
+of URLs and logs. Without browser storage every reload needs a new approval;
+with it, a script injected into the page can take the token.
+
+If the client is on a public site and the server on a private network, the browser
+may ask the person to allow local network access. Until then no request arrives.

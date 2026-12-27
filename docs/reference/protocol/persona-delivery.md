@@ -2,7 +2,7 @@
 title: Persona delivery
 description: The persona asset HTTP API and the WS-handshake personality-prompt push, including the wire's reject/fail-closed guarantees.
 status: accepted
-last_updated: 2026-11-14
+last_updated: 2026-12-27
 related: [protocol, personas]
 ---
 
@@ -56,6 +56,8 @@ Asset layout and format are defined by [personas](../../specs/personas.md); the 
   a file whose content alone was changed is not re-extracted and differs from
   the published hash until the next publication. No `ETag` or
   `Last-Modified` is sent, so conditional requests receive the full response.
+  With [trusted web origins](../security/authentication-authorization.md#trusted-web-origins)
+  configured, persona responses also carry `Vary: Origin, Authorization`.
   Both bare and versioned image requests revalidate the credential (cookie or
   bearer) and role before any asset lookup. Anonymous, invalid, and revoked
   credentials receive 401, even for nonexistent packs.

@@ -544,7 +544,8 @@ jobs:
             -e KAOIRO_OAUTH_NEXTCLOUD_CLIENT_SECRET=ci
             -e KAOIRO_OAUTH_NEXTCLOUD_BASE_URL=https://cloud.example
           )
-          docker run -d --name kaoiro-g56 -p 127.0.0.1:4000:4000 "${common[@]}" kaoiro-server:ci
+          docker run -d --name kaoiro-g56 -p 127.0.0.1:4000:4000 "${common[@]}" \
+            -e KAOIRO_TRUSTED_WEB_ORIGINS=https://client.example kaoiro-server:ci
           # (e): every name an implementation could plausibly read the
           # insecure-transport exception from. None may take effect.
           docker run -d --name kaoiro-g56-env -p 127.0.0.1:4001:4000 "${common[@]}" \
@@ -595,6 +596,35 @@ jobs:
           probe h_on 4000 -H 'host: kaoiro.example' "${https[@]}"
           probe h_off 4000 -H 'host: kaoiro.example'
 
+          # Trusted web origins (issue #2027): the first container lists
+          # client.example, the second lists nothing. /runner accepts an
+          # upgrade without a token, so only the origin decides 101 or 403.
+          upgrade() {
+            local row=$1 port=$2 origin=$3 rc=0 want=0
+            curl -sS --http1.1 --max-time 3 -o "$out/$row.body" -D "$out/$row.headers" \
+              -w '%{http_code}' -H 'host: kaoiro.example' "${https[@]}" -H "origin: $origin" \
+              -H 'connection: upgrade' -H 'upgrade: websocket' -H 'sec-websocket-version: 13' \
+              -H "sec-websocket-key: $(openssl rand -base64 16)" \
+              "http://127.0.0.1:$port/runner/websocket?vsn=2.0.0" > "$out/$row.status" || rc=$?
+            # After a 101 the connection stays open until curl's time limit (28).
+            if [ "$(cat "$out/$row.status")" = 101 ]; then want=28; fi
+            if [ "$rc" != "$want" ]; then
+              echo "($row) curl exited with $rc, expected $want" >&2
+              exit 1
+            fi
+          }
+          preflight=(-X OPTIONS -H 'host: kaoiro.example' "${https[@]}"
+            -H 'origin: https://client.example')
+          for side in on:4000 off:4001; do
+            upgrade "ws_own_${side%:*}" "${side#*:}" https://kaoiro.example
+            upgrade "ws_client_${side%:*}" "${side#*:}" https://client.example
+            upgrade "ws_other_${side%:*}" "${side#*:}" https://other.example
+            path=/session/ticket
+            probe "ticket_${side%:*}" "${side#*:}" "${preflight[@]}" -H 'access-control-request-method: GET'
+            path=/session/new
+            probe "new_${side%:*}" "${side#*:}" "${preflight[@]}" -H 'access-control-request-method: POST'
+          done
+
           status() { cat "$out/$1.status"; }
           has_header() { grep -qiE "^$2" "$out/$1.headers"; }
           check_a() {
@@ -623,12 +653,19 @@ jobs:
           claim g "400 (status only)"
           claim h_on "200 + device: true"
           claim h_off "301 + Location on kaoiro.example"
+          origins="ws_own_on=101 ws_own_off=101 ws_client_on=101 ws_client_off=403
+            ws_other_on=403 ws_other_off=403 ticket_on=204 ticket_off=404 new_on=404 new_off=404"
+          for cell in $origins; do
+            if [ "$(status "${cell%=*}")" != "${cell#*=}" ]; then
+              failures+=("(${cell%=*}) expected ${cell#*=}, got $(status "${cell%=*}")")
+            fi
+          done
 
           # Observations: every status, header and body, codes redacted.
           redact='if type == "object" then with_entries(if (.key | IN("device_code", "user_code", "verification_uri_complete")) then .value = "<redacted>" else . end) else . end'
           {
             echo "## G56 device authorization entry probe"
-            for row in a b c d e f g h_on h_off; do
+            for row in a b c d e f g h_on h_off ${origins//=???/}; do
               echo "### ($row) status $(status "$row")"
               echo '```'
               tr -d '\r' < "$out/$row.headers"

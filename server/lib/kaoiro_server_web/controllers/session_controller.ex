@@ -102,7 +102,7 @@ defmodule KaoiroServerWeb.SessionController do
   # form could swap an authenticated operator's session for one carrying
   # an attacker-chosen shared token. An HTML form can only send
   # urlencoded / multipart / text-plain, and a cross-origin `fetch` with
-  # a JSON content-type is stopped by a CORS preflight this server never
+  # a JSON content-type is stopped by a CORS preflight this endpoint never
   # answers — so requiring JSON closes that displacement path without a
   # CSRF token round-trip.
   def create(conn, params) do

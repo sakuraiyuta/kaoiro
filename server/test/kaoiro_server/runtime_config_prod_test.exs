@@ -18,6 +18,7 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
       System.delete_env("KAOIRO_BIND_IP")
       System.delete_env("KAOIRO_PLAIN_HTTP")
       System.delete_env("PORT")
+      System.delete_env("KAOIRO_TRUSTED_WEB_ORIGINS")
     end)
   end
 
@@ -202,6 +203,30 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
                "http://localhost:8080",
                "http://127.0.0.1:8080"
              ]
+    end
+
+    test "KAOIRO_TRUSTED_WEB_ORIGINS adds to the check, not to the dashboard's own list" do
+      own = ["https://example.org", "http://localhost:4000", "http://127.0.0.1:4000"]
+      trusted = ["https://client.example", "http://localhost:5173"]
+
+      for {value, added} <- [{"", []}, {Enum.join(trusted, ", "), trusted}] do
+        System.put_env("KAOIRO_TRUSTED_WEB_ORIGINS", value)
+        config = Config.Reader.read!(@runtime_exs, env: :prod)[:kaoiro_server]
+
+        assert config[KaoiroServerWeb.Endpoint][:check_origin] == own ++ added
+        assert config[:dashboard_origins] == own
+        assert config[:trusted_web_origins] == added
+      end
+    end
+
+    test "a malformed KAOIRO_TRUSTED_WEB_ORIGINS stops the boot, in :dev too" do
+      System.put_env("KAOIRO_TRUSTED_WEB_ORIGINS", "https://client.example/")
+
+      for env <- [:prod, :dev] do
+        assert_raise RuntimeError, ~r/KAOIRO_TRUSTED_WEB_ORIGINS: "https:/, fn ->
+          Config.Reader.read!(@runtime_exs, env: env)
+        end
+      end
     end
 
     test "既定の true (host のみ比較) にフォールバックしない" do

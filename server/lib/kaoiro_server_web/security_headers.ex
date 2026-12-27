@@ -37,8 +37,10 @@ defmodule KaoiroServerWeb.SecurityHeaders do
   end
 
   @doc """
-  CSP `connect-src` sources for a `:check_origin` value, the origin THIS
-  response is being served from, and the endpoint's own URL.
+  CSP `connect-src` sources for the server's own origins
+  (`:dashboard_origins`), the origin THIS response is being served from, and
+  the endpoint's own URL. The trusted web origins (issue #2027) are in
+  `:check_origin` only.
 
   `'self'` alone is not enough: it does not resolve to the `ws:`/`wss:`
   variant of the page origin in every browser, so the socket origin is
@@ -53,13 +55,13 @@ defmodule KaoiroServerWeb.SecurityHeaders do
   CONFIG string is what reaches the header — the request's Host is used
   for comparison only, so a hostile Host header cannot inject into the
   policy. No match (an origin `:check_origin` would 403 anyway) leaves
-  `'self'` alone; a non-list `:check_origin` (dev/test) falls back to
+  `'self'` alone; with no list (dev/test) it falls back to
   the endpoint's own URL. Entries that are not http(s) URLs (wildcards,
   `:conn`) carry no usable origin and are dropped.
   """
-  def connect_src(check_origin, request_origin, endpoint_url) do
+  def connect_src(dashboard_origins, request_origin, endpoint_url) do
     origins =
-      case check_origin do
+      case dashboard_origins do
         list when is_list(list) -> Enum.filter(list, &same_origin?(&1, request_origin))
         _ -> [endpoint_url]
       end
@@ -98,7 +100,7 @@ defmodule KaoiroServerWeb.SecurityHeaders do
   defp policy(conn) do
     connect =
       connect_src(
-        KaoiroServerWeb.Endpoint.config(:check_origin),
+        Application.get_env(:kaoiro_server, :dashboard_origins),
         request_origin(conn, KaoiroServerWeb.Endpoint.config(:url)),
         KaoiroServerWeb.Endpoint.url()
       )

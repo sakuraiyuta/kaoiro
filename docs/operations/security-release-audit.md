@@ -1,7 +1,7 @@
 ---
 title: Security release audit
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 ---
 
 # Security release audit
@@ -35,6 +35,8 @@ and keep this checklist synchronized with the issue checklist.
   value.
 - [ ] Cookie SameSite / Secure / HttpOnly match production configuration intent.
 - [ ] CSRF (`check_origin`) is enabled in production.
+- [ ] `KAOIRO_TRUSTED_WEB_ORIGINS` is unset, or every origin in it still serves
+  only a client the operator trusts.
 - [ ] Adding envelope `ext` keys still strips them for viewers.
 - [ ] A conversation row of `open_conversations_snapshot` still has exactly four
   fields, and only visible participants for a viewer (tests).

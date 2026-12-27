@@ -1,6 +1,11 @@
 defmodule KaoiroServerWeb.Router do
   use KaoiroServerWeb, :router
 
+  # `metadata: %{trusted_web: ...}` on a route lets a page on a trusted web
+  # origin read its responses (issue #2027, KaoiroServerWeb.TrustedWebOrigins).
+  # Mark a route only if it never acts on the session cookie for such a request;
+  # TrustedWebOriginsTest pins the whole list.
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -36,7 +41,7 @@ defmodule KaoiroServerWeb.Router do
 
   scope "/api", KaoiroServerWeb do
     pipe_through [:authenticated, :api]
-    get "/personas", PersonaController, :manifest
+    get "/personas", PersonaController, :manifest, metadata: %{trusted_web: :bearer}
   end
 
   scope "/api", KaoiroServerWeb do
@@ -55,7 +60,7 @@ defmodule KaoiroServerWeb.Router do
   scope "/api", KaoiroServerWeb do
     pipe_through [:api, :operator_only]
 
-    get "/personas/:id", PersonaController, :detail
+    get "/personas/:id", PersonaController, :detail, metadata: %{trusted_web: :bearer}
   end
 
   # Sprite files referenced by the manifest (ADR-0008). Top-level (not
@@ -63,7 +68,7 @@ defmodule KaoiroServerWeb.Router do
   # pipeline — content negotiation does not apply to image responses.
   scope "/personas", KaoiroServerWeb do
     pipe_through :authenticated
-    get "/:sprite_set/:file", PersonaController, :file
+    get "/:sprite_set/:file", PersonaController, :file, metadata: %{trusted_web: :bearer}
   end
 
   # The minimal dashboard is a static page (Phase 1.5-3); send the root
@@ -86,8 +91,8 @@ defmodule KaoiroServerWeb.Router do
   scope "/session", KaoiroServerWeb do
     pipe_through [:browser, :device_api]
 
-    get "/ticket", SessionController, :ticket
-    get "/refresh", SessionController, :refresh
+    get "/ticket", SessionController, :ticket, metadata: %{trusted_web: :bearer}
+    get "/refresh", SessionController, :refresh, metadata: %{trusted_web: :bearer}
 
     # The approval API for the device authorization grant (issue 801).
     post "/device/lookup", DeviceApprovalController, :lookup
@@ -100,8 +105,8 @@ defmodule KaoiroServerWeb.Router do
   scope "/", KaoiroServerWeb do
     pipe_through :device_api
 
-    post "/oauth/device", OAuthDeviceController, :device
-    post "/oauth/token", OAuthDeviceController, :token
+    post "/oauth/device", OAuthDeviceController, :device, metadata: %{trusted_web: :public}
+    post "/oauth/token", OAuthDeviceController, :token, metadata: %{trusted_web: :public}
     get "/device", DeviceApprovalController, :entry
   end
 

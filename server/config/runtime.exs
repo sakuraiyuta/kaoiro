@@ -106,6 +106,13 @@ config :kaoiro_server,
          System.get_env("KAOIRO_EXPOSE_USERS_TO_AGENTS")
        )
 
+# Origins whose web clients may log in and connect (issue #2027). Unset is an
+# empty list; a malformed entry stops the boot.
+trusted_web_origins =
+  KaoiroServerWeb.TrustedWebOrigins.parse!(System.get_env("KAOIRO_TRUSTED_WEB_ORIGINS"))
+
+config :kaoiro_server, :trusted_web_origins, trusted_web_origins
+
 # Dashboard OAuth login (ADR-0042). A provider is offered only when its
 # whole set is present, so a half-filled pair silently disables it —
 # KaoiroServer.OAuth.warn_config/0 says so at boot. Google additionally
@@ -301,16 +308,20 @@ if config_env() == :prod do
   # must not serve the page but 403 the socket.
   loopback_origins = ["http://localhost:#{port}", "http://127.0.0.1:#{port}"]
 
-  check_origin =
+  dashboard_origins =
     if plain_http? do
       ["http://#{host}:#{port}" | loopback_origins]
     else
       ["https://#{host}" | loopback_origins]
     end
 
+  # The CSP names the dashboard's own socket, so it reads the list without the
+  # trusted web origins. The check itself applies to all three sockets.
+  config :kaoiro_server, :dashboard_origins, dashboard_origins
+
   config :kaoiro_server, KaoiroServerWeb.Endpoint,
     url: url_config,
-    check_origin: check_origin,
+    check_origin: dashboard_origins ++ trusted_web_origins,
     http: [ip: bind_ip],
     secret_key_base: secret_key_base
 
