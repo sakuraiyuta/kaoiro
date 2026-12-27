@@ -106,6 +106,7 @@ export KAOIRO_SESSION_LIFECYCLE_EVENTS_PATH="${KAOIRO_SESSION_LIFECYCLE_EVENTS_P
 export KAOIRO_AGENT_STATUS_LINES_PATH="${KAOIRO_AGENT_STATUS_LINES_PATH:-$data_dir/agent_status_lines.dets}"
 export KAOIRO_ROOMS_PATH="${KAOIRO_ROOMS_PATH:-$data_dir/rooms.dets}"
 export KAOIRO_MATTERS_PATH="${KAOIRO_MATTERS_PATH:-$data_dir/matters.json}"
+export KAOIRO_OPERATOR_QUESTIONS_PATH="${KAOIRO_OPERATOR_QUESTIONS_PATH:-$data_dir/operator_questions.json}"
 export KAOIRO_PUSH_SUBSCRIPTIONS_PATH="${KAOIRO_PUSH_SUBSCRIPTIONS_PATH:-$data_dir/push_subscriptions.dets}"
 export KAOIRO_WORK_STORE_PATH="${KAOIRO_WORK_STORE_PATH:-$data_dir/work_store.dets}"
 

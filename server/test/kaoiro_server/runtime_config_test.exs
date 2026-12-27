@@ -17,7 +17,7 @@ defmodule KaoiroServer.RuntimeConfigTest do
 
       assert is_binary(path)
       assert Path.basename(path) =~ prefix
-      extension = if key == :matters_path, do: ".json", else: ".dets"
+      extension = if key in [:matters_path, :operator_questions_path], do: ".json", else: ".dets"
       assert String.ends_with?(path, extension)
     end
   end

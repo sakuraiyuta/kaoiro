@@ -123,6 +123,7 @@ and unresolved questions.
 | [0088](adr/0088-client-declarations.md) | Client declarations on the lobby | accepted |
 | [0089](adr/0089-trusted-web-origins.md) | Web clients on trusted origins | accepted |
 | [0090](adr/0090-room-matters.md) | Room matters with one file owner | accepted |
+| [0091](adr/0091-operator-questions.md) | Operator questions claimed by the agent's wrapper | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.

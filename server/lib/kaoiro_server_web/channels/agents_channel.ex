@@ -1839,6 +1839,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
         %{"version" => "0", "reason" => "operator_revoke", "revoked_at" => revoked_at}
       )
 
+      _ = KaoiroServer.OperatorQuestions.close(agent_id)
       {:reply, {:ok, %{"revoked_at" => revoked_at}}, socket}
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
@@ -2114,6 +2115,10 @@ defmodule KaoiroServerWeb.AgentsChannel do
       "revoked",
       %{"version" => "0", "reason" => "agent_deleted", "revoked_at" => revoked_at}
     )
+
+    # A failed close must not undo the revoke or block deletion. The next
+    # question owner checks the denylist before publishing its first snapshot.
+    _ = KaoiroServer.OperatorQuestions.close(agent_id)
 
     # Step 4: purge every other store (order among them is unimportant —
     # they are all idempotent and independent).
@@ -3221,6 +3226,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
   defp rollback_permission_launch(id) do
     :ok = TokenDenylist.revoke(id)
+    _ = KaoiroServer.OperatorQuestions.close(id)
     :ok = AgentDirectory.delete(id)
 
     with {:error, reason} <- Rooms.purge(id) do

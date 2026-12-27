@@ -156,6 +156,12 @@ defmodule KaoiroServer.PersistencePaths do
       default_file: "matters.json"
     },
     %{
+      store: "operator_questions",
+      config_key: :operator_questions_path,
+      env: "KAOIRO_OPERATOR_QUESTIONS_PATH",
+      default_file: "operator_questions.json"
+    },
+    %{
       store: "push_subscriptions",
       config_key: :push_subscriptions_path,
       env: "KAOIRO_PUSH_SUBSCRIPTIONS_PATH",
