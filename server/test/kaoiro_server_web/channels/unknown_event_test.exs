@@ -15,6 +15,7 @@ defmodule KaoiroServerWeb.UnknownEventTest do
         clear_status_line close_conversation create_room delete_agent delete_room enumerate_sessions
         get_delivery_policy get_restore_cwd instruction interrupt launch_defaults
         list_clients list_conversations list_session_events list_users move_agent
+        open_matter update_matter close_matter list_matters
         permission_decision preview_room_delete preview_room_move question_response
         refresh_engine_catalog refresh_models rename_agent rename_room rename_user
         restart restore resume_session revoke_wrapper_token session_reset

@@ -262,6 +262,22 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     }
   end
 
+  test "a failed matter load leaves both routing decisions intact", ctx do
+    path = Application.fetch_env!(:kaoiro_server, :matters_path)
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.Matters)
+    File.write!(path, "broken")
+    {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.Matters)
+    operator = client(:operator)
+    assert_push "matters_snapshot", %{"unavailable" => true}
+    sa = peer(ctx.a)
+    peer(ctx.b)
+    {ref, _} = send_ia(sa, ctx.a, ctx.b)
+    assert_reply ref, :ok
+    move(operator, ctx.a, create_room(operator, "Blue"))
+    {ref, _} = send_ia(sa, ctx.a, ctx.b)
+    assert_reply ref, :error, %{reason: "room_mismatch"}
+  end
+
   test "with no room in use everyone is in the lobby and messages flow", ctx do
     sa = peer(ctx.a)
     _sb = peer(ctx.b)
@@ -1070,13 +1086,18 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     end
 
     test "a same-room reset succeeds and is observed at every point", ctx do
-      %{director: director} = reset_setup(ctx)
+      %{director: director, operator: operator} = reset_setup(ctx)
+      matter = %{"version" => "0", "room_id" => "lobby", "title" => "current"}
+      assert_reply push(operator, "open_matter", matter), :ok, %{"matter" => saved}
       work = grant(ctx.a, ctx.b)
 
       ref = request_reset(director, ctx.b, work)
       assert_reply ref, :ok, %{request_id: request_id}
       assert is_binary(request_id)
       assert_reset_observed(ctx.b)
+      move(operator, ctx.b, create_room(operator, "Away"))
+      KaoiroServer.Matters.baseline()
+      assert_receive {:matters_snapshot, %{"matters" => [^saved]}}
     end
 
     test "a target moved before the grant is refused with room_mismatch", ctx do

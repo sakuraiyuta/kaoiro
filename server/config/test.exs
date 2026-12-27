@@ -130,6 +130,10 @@ config :kaoiro_server,
        Path.join(test_dets_dir, "kaoiro_test_rooms_#{run_nonce}.dets")
 
 config :kaoiro_server,
+       :matters_path,
+       Path.join(test_dets_dir, "kaoiro_test_matters_#{run_nonce}.json")
+
+config :kaoiro_server,
        :push_subscriptions_path,
        Path.join(test_dets_dir, "kaoiro_test_push_subscriptions_#{run_nonce}.dets")
 

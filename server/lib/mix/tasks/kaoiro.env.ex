@@ -12,7 +12,7 @@ defmodule Mix.Tasks.Kaoiro.Env do
 
   Scope notes:
 
-    * The DETS path variables are NOT asked. The bundled
+    * The state path variables are NOT asked. The bundled
       `docker-compose.yaml` already sets them, and they only matter outside
       compose — the generated file carries them as commented hints, and the
       deployment runbook (issue #137) is the manual source of truth.
