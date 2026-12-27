@@ -3135,7 +3135,7 @@ describe("work-control send rejection receipts", () => {
 // 成否が分からない」ことの帰結で、M5 で ack を読むようにしたことで初めて
 // 表に出た。
 describe("acceptance と #127 pending injection / reply waiter の整合", () => {
-  function makeDeferredAckTool(): {
+  function makeDeferredAckTool(sendApprovalEpoch?: () => symbol): {
     tool: InterAgentTool;
     settle: (acceptance: InterAgentAcceptance) => void;
     outbound: Envelope[];
@@ -3146,6 +3146,7 @@ describe("acceptance と #127 pending injection / reply waiter の整合", () =>
       resolveAck = resolve;
     });
     const tool = new InterAgentTool({
+      ...(sendApprovalEpoch ? { sendApprovalEpoch } : {}),
       config: configFor("self.agent"),
       getState: () => "tool_running",
       getActiveInterAgentTurnToken: () => TEST_TURN_TOKEN,
@@ -3159,6 +3160,33 @@ describe("acceptance と #127 pending injection / reply waiter の整合", () =>
     });
     return { tool, settle: resolveAck, outbound };
   }
+
+  it("neither an in-flight nor a queued send restores a stale grant", async () => {
+    let epoch = Symbol();
+    const { tool, settle, outbound } = makeDeferredAckTool(() => epoch);
+    const args = { to: "peer", kind: "inform" as const, body: "hi",
+      conversation_id: "cnv-deferred" };
+    const allowed = () => tool.isConversationAutoAllowed("cnv-deferred", "peer");
+    const call = { sendApprovalEpoch: epoch };
+    const first = tool.invoke(args, call);
+    const queued = tool.invoke(args, call);
+    expect(outbound).toHaveLength(1);
+    epoch = Symbol();
+    settle({ kind: "accepted", stamp: null });
+    for (const result of await Promise.all([first, queued])) {
+      expect(result.isError).toBeFalsy();
+    }
+    expect(outbound).toHaveLength(2);
+    expect(allowed()).toBe(false);
+    expect((await tool.invoke(args)).isError).toBeFalsy();
+    expect(allowed()).toBe(false);
+    await tool.invoke(args, { sendApprovalEpoch: epoch });
+    expect(allowed()).toBe(true);
+    // Omitting the stamp must not update even an existing record.
+    await tool.invoke({ ...args, to: "other" });
+    expect(allowed()).toBe(true);
+    expect(tool.isConversationAutoAllowed("cnv-deferred", "other")).toBe(false);
+  });
 
   // R2: reject は「返信した」ではない。pending injection を消してしまうと
   // #127 のエラー通知が出なくなり、相手は無応答のまま待ち続ける。

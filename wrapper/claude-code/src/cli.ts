@@ -634,6 +634,7 @@ export async function runClaudeCli(
   });
   let replySessionId: string | undefined;
   interAgent = new InterAgentTool({
+    sendApprovalEpoch: () => host.sendApprovalEpoch,
     workTools: linkWorkTools(() => link),
     noticeAttributionMode: () => link?.noticeAttributionMode?.() ?? "pending",
     replyBasisMode: () => replyBasisMode,
@@ -1655,7 +1656,8 @@ export async function runClaudeCli(
             }),
             inputShape: REQUEST_PEER_SESSION_RESET_INPUT_SHAPE,
           },
-        ], id => nativeContinuations ? host.resolveToolOrigin(id) : host.toolOrigins.resolveBound(id)),
+        ], id => nativeContinuations ? host.resolveToolOrigin(id) : host.toolOrigins.resolveBound(id),
+        id => host.takeSendApprovalEpoch(id)),
       },
       ...(resumeSessionId !== undefined ? { resume: resumeSessionId } : {}),
     },
