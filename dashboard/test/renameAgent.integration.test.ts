@@ -56,8 +56,8 @@ function renameButton(target: Element): HTMLButtonElement | null {
   return target.querySelector(".rename-switch");
 }
 
-/** A minimal connection stub — only present so the `{#if connection}`-
- *  gated composer area (which the shared actionError display, `.action-
+/** A minimal connection stub — only present so the operator's
+ *  composer area (which the shared actionError display, `.action-
  *  error`, lives inside) renders at all. Its methods are never called by
  *  these tests: rename goes through the separate `onRename` prop, not
  *  through this connection. */
@@ -77,7 +77,7 @@ async function renderDetail(
       envelope,
       connection: stubConnection(),
       onClose: vi.fn(),
-      ...(onRename === undefined ? {} : { onRename }),
+      ...(onRename === undefined ? {} : { operator: true, onRename }),
     },
   });
   mounted.push(component);
