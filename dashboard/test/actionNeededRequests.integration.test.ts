@@ -12,6 +12,8 @@ import type { OperatorQuestion } from "../src/lib/protocol";
 
 const captured = vi.hoisted(() => ({
   handlers: null as KaoiroHandlers | null,
+  user: "one",
+  refresh: null as null | ((signal: AbortSignal) => Promise<unknown>),
   setPermission: vi.fn(async (_id: string, _patch: object) => null),
   sendInstruction: vi.fn(),
   answer: vi.fn(),
@@ -22,8 +24,10 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/protocol")>();
   return {
     ...actual,
-    connectKaoiro: (_url: string, handlers: KaoiroHandlers) => {
+    connectKaoiro: (_url: string, handlers: KaoiroHandlers,
+      options: { refreshTicket: typeof captured.refresh }) => {
       captured.handlers = handlers;
+      captured.refresh = options.refreshTicket;
       return {
         disconnect: () => {}, reconnect: () => {}, notifyOnline: () => {},
         clearActionMarker: async () => {}, getRestoreCwd: async () => null,
@@ -114,6 +118,7 @@ async function select(id: string, label: string): Promise<void> {
 
 beforeEach(() => {
   captured.handlers = null;
+  captured.user = "one";
   vi.clearAllMocks();
   // jsdom does not implement showModal/close.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -124,7 +129,8 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", vi.fn(async (input: unknown) => ({
     ok: true, status: 200,
-    json: async () => String(input).includes("/session/ticket") ? { ticket: "t" } : {},
+    json: async () => String(input).includes("/session/ticket")
+      ? { ticket: "t", user: captured.user } : {},
   })));
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -148,7 +154,9 @@ describe("operator questions", () => {
     revision: 1, room_name: null, state: "open", delivery: null,
     answer: null, withdraw_reason: null,
     content: { decision: "First?", background: "b", recommendation: "r",
-      meanwhile: "m", waiting: true },
+      meanwhile: "m", waiting: true, options: [
+        { label: "A", description: "first" }, { label: "B", description: "second" },
+      ] },
   };
   const later = { ...q, id: "later", asked_at: "2026-01-02T00:00:00Z",
     content: { ...q.content, decision: "Second?" } };
@@ -171,6 +179,115 @@ describe("operator questions", () => {
     area().dispatchEvent(new Event("input", { bubbles: true })); await tick();
     return h;
   }
+
+  const second = () => document.querySelectorAll<HTMLInputElement>("input[name=older]")[1];
+  async function reconnect(h: KaoiroHandlers) {
+    h.onJoinEnded?.(); h.onJoinEnded?.(); h.onJoined?.(); h.onQuestionJoin?.(true);
+    join(h, [peer("a")], {}); await tick();
+    expect(toggle().textContent).toContain("0件");
+    h.onQuestionSnapshot?.([q]); await tick();
+    toggle().click(); await tick();
+  }
+
+  it("keeps drafts by ID across reconnect and sends the second option as 2", async () => {
+    const h = await start();
+    second().click(); await tick();
+    h.onJoinEnded?.();
+    await captured.refresh!(new AbortController().signal);
+    await reconnect(h);
+    expect(area()).toHaveProperty("value", "local");
+    expect(second().checked).toBe(true);
+    captured.answer.mockResolvedValueOnce({ reason: "questions_unavailable" });
+    const status = send().nextElementSibling!;
+    expect(status.getAttribute("role")).toBe("status");
+    send().click(); await vi.waitFor(() => expect(status.textContent).toContain("利用できない"));
+    expect(captured.answer).toHaveBeenCalledWith(q, 2, "local");
+    expect(send().nextElementSibling).toBe(status);
+    expect(send().disabled).toBe(false);
+    h.onQuestionSnapshot?.(null); await tick();
+    expect(body()).not.toContain("First?");
+    h.onQuestionSnapshot?.([q]); await tick();
+    expect(area()).toHaveProperty("value", "local");
+    expect(second().checked).toBe(true);
+  });
+
+  it.each(["logout", "downgrade", "missing ID", "new user"])("drops drafts on %s", async cause => {
+    let h = await start();
+    second().click(); await tick();
+    h.onJoinEnded?.();
+    if (cause === "logout") {
+      vi.stubGlobal("confirm", () => true);
+      get("header button.logout").click();
+      await vi.waitFor(() => expect(get("form.login-card input")).not.toBeNull());
+      captured.user = "two";
+      const input = get("form.login-card input");
+      input.value = "test";
+      input.dispatchEvent(new Event("input", { bubbles: true })); await tick();
+      get("form.login-card button[type=submit]").click();
+      await vi.waitFor(() => expect(captured.handlers).not.toBe(h));
+      h = captured.handlers!;
+    } else if (cause === "new user") {
+      captured.user = "two";
+      await captured.refresh!(new AbortController().signal);
+    } else if (cause === "downgrade") {
+      h.onJoined?.(); h.onQuestionJoin?.(false);
+    } else {
+      h.onQuestionSnapshot?.([later]);
+    }
+    await reconnect(h);
+    expect(area()).toBeNull();
+    get(".operator-question .summary").click(); await tick();
+    expect(area()).toHaveProperty("value", "");
+    expect(second().checked).toBe(false);
+  });
+
+  it("keeps a pending send disabled across an owner snapshot", async () => {
+    const h = await start();
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click(); h.onQuestionSnapshot?.([{ ...q }]); await tick();
+    expect(send().disabled).toBe(true);
+    h.onQuestionSnapshot?.(null); await tick();
+    expect(send()).toBeNull();
+    h.onQuestionSnapshot?.([q]); await tick();
+    expect(send().disabled).toBe(true);
+    send().click(); expect(captured.answer).toHaveBeenCalledOnce();
+    finish({ reason: "invalid_answer" });
+    await vi.waitFor(() => expect(send().disabled).toBe(false));
+  });
+
+  it("keeps history in place on receipt and omits an already saved comment", async () => {
+    const h = await start();
+    const first = { ...kept, delivery: "handed_over" as const,
+      answer: { option: null, comment: "local" } };
+    h.onQuestionSnapshot?.([first, { ...first, id: "later", content: later.content }]);
+    h.onQuestionChange?.({ ...first, delivery: "accepted" }, []); await tick();
+    expect(body()).toMatch(/Second\?.*First\?/s);
+    expect(get("textarea[readonly]")).toBeNull();
+  });
+
+  it.each(["reconnect", "removal", "omission"])("forgets a pending send on %s", async cause => {
+    const h = await start();
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click();
+    if (cause === "reconnect") await reconnect(h);
+    else {
+      if (cause === "removal") h.onQuestionChange?.(later, [q.id]);
+      else h.onQuestionSnapshot?.([later]);
+      h.onQuestionSnapshot?.([q]); await tick();
+      get(".operator-question .summary").click(); await tick();
+      second().click(); await tick();
+    }
+    expect(send().disabled).toBe(false);
+    let retry!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { retry = r; }));
+    send().click(); await tick();
+    finish({ question: kept }); await tick(); await tick();
+    expect(send().disabled).toBe(true);
+    retry({ reason: "invalid_answer" });
+    await vi.waitFor(() => expect(send().disabled).toBe(false));
+  });
 
   it("keeps questions out of the viewer's header", async () => {
     const h = await mountApp();
@@ -213,6 +330,8 @@ describe("operator questions", () => {
     await vi.waitFor(() => expect(body()).toContain("先に別の操作"));
     expect(body()).toContain("受け取った");
     expect(get(".untrusted-markdown strong").textContent).toBe("saved");
+    expect(get("textarea[readonly]")).toHaveProperty("value", "local");
+    expect(body()).toContain("送らなかった回答文");
   });
 
   it("ignores a successful reply from before a reconnect", async () => {

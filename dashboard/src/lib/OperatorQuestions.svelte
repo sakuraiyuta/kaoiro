@@ -43,7 +43,6 @@
             <strong>{t[q.state]}</strong>
           {/if}
         </button>
-        {#if item.notice}<p role="status">{t[item.notice]}</p>{/if}
         {#if item.expanded}
           {@render field(t.decision, c.decision)}
           {@render field(t.background, c.background)}
@@ -54,13 +53,16 @@
                 {#if q.state === "open"}
                   <label>
                     <input type="radio" name={q.id} checked={item.option === i + 1}
+                      aria-describedby="choice-{q.id}-{i}"
                       onchange={() => item.option = i + 1} />
                     <UntrustedMarkdown text={choice.label} variant="inline" />
                   </label>
                 {:else}
                   <UntrustedMarkdown text={choice.label} />
                 {/if}
-                <UntrustedMarkdown text={choice.description} />
+                <div id="choice-{q.id}-{i}" class:indent={q.state === "open"}>
+                  <UntrustedMarkdown text={choice.description} />
+                </div>
               {/each}
               {#if q.state === "open"}
                 <label><input type="radio" name={q.id} checked={!item.option}
@@ -88,7 +90,12 @@
           {:else}
             {@render field(t.reason, q.withdraw_reason)}
           {/if}
+          {#if q.state !== "open" && item.comment.trim() && item.comment.trim() !== q.answer?.comment}
+            <label for={q.id}>{t.unsent}</label>
+            <textarea id={q.id} rows="3" readonly value={item.comment}></textarea>
+          {/if}
         {/if}
+        <p role="status">{item.notice ? t[item.notice] : ""}</p>
       </article>
     {/each}
   {/if}
@@ -109,7 +116,10 @@
   article :global(pre) { white-space: pre-wrap; }
   fieldset { min-width: 0; margin: .9rem 0; border: 1px solid var(--line); }
   label { display: flex; gap: .5rem; align-items: center; font-weight: bold; }
-  input { flex-shrink: 0; }
+  input { flex-shrink: 0; width: 1rem; margin: 0; }
+  .indent { padding-left: 1.5rem; }
+  [role="status"] { margin: .35rem 0 0; }
+  .answer + [role="status"] { min-height: 2lh; }
   textarea { width: 100%; box-sizing: border-box; font-size: 1rem; }
   .answer { margin-top: .65rem; }
   .answer:enabled { background: var(--c-thinking); color: var(--bg); font-weight: bold; }

@@ -620,8 +620,12 @@ does not advertise `action_marker_clear: "v1"`. See
 
 [Operator questions](../inter-agent/operator-questions.md) follow the
 markers, oldest open question first. Open one here to choose an option,
-write a comment or do both. Drafts survive closing the drawer and a
-refused submission while the question remains listed. A timeout leaves
+write a comment or do both. The page keeps the comment, choice and
+expanded state by question ID across drawer closes, refusals, connection
+loss and temporary outages. A new snapshot drops drafts for missing IDs.
+Logout, a change of user or a join without question support clears all
+drafts. If someone else answers or the question ends, you can still copy
+your unsent comment while the row remains on the page. A timeout leaves
 sending disabled until an update or reconnect. The dashboard never
 resends automatically and raises no alert for a new question.
 

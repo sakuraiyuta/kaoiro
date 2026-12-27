@@ -1203,6 +1203,8 @@
               if (typeof body.ticket !== "string" || body.ticket === "") {
                 throw new Error("ticket refresh returned no ticket");
               }
+              signal.throwIfAborted();
+              if (pushUser !== (body.user ?? "")) questions.reset();
               noteUser(body.user);
               pushUser = body.user ?? "";
               return { kind: "ok", ticket: body.ticket };
@@ -1221,7 +1223,7 @@
         // issue #1880: a launch refusal offers Terminate, and one kept past
         // its join may describe an agent that has since returned.
         onJoinEnded: () => {
-          questions.reset();
+          questions.suspend();
           notificationPreviews.invalidate(); spawnErrors = {};
         },
         onJoined: () => {
@@ -1302,6 +1304,7 @@
         onStatusLineSnapshot: (rows, incomplete) => statusLines.applySnapshot(rows, incomplete),
         onStatusLine: (agentId, row) => statusLines.applyLive(agentId, row),
         onActionMarkerUnavailable: resetMarkerConnection,
+        onQuestionJoin: supported => { if (!supported) questions.reset(); },
         onQuestionSnapshot: rows => questions.snapshot(rows),
         onQuestionChange: (row, removed) => questions.change(row, removed),
         onActionMarkerJoin: (supported, clear) => {

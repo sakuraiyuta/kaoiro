@@ -2887,6 +2887,7 @@ function isQuestion(q: unknown): q is OperatorQuestion {
 }
 
 export interface KaoiroHandlers {
+  onQuestionJoin?: (supported: boolean) => void;
   onQuestionSnapshot?: (rows: OperatorQuestion[] | null) => void;
   onQuestionChange?: (row: OperatorQuestion, removed: string[]) => void;
   onStatus: (status: ConnectionStatus) => void;
@@ -5234,6 +5235,7 @@ export function connectKaoiro(
       restoreCwdSupported = policyObject(reply) && reply.restore_cwd === "v1";
       handlers.onJoined?.();
       questionsSupported = policyObject(reply) && reply.operator_questions === "v1";
+      handlers.onQuestionJoin?.(questionsSupported);
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
       handlers.onActionMarkerJoin?.(
         actionMarkerSupported,
