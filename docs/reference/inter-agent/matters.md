@@ -135,5 +135,5 @@ replacement, reads disk again.
    absence or mismatches before writing.
 
 See [server update and rollback](../../operations/server-update-and-rollback.md)
-for first deployment and downgrades, and [ADR-0089](../../adr/0089-room-matters.md)
+for first deployment and downgrades, and [ADR-0090](../../adr/0090-room-matters.md)
 for the storage decision.

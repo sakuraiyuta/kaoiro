@@ -223,11 +223,11 @@ defmodule KaoiroServerWeb.MattersChannelTest do
     File.write!(path, "broken")
     {:ok, pid} = restart()
     down = %{"version" => "0", "unavailable" => true}
-    assert_push("matters_snapshot", ^down)
+    assert_push("matters_snapshot", ^down, TestTimeouts.durable_reply())
     assert File.read!(path) == "broken"
     File.rename!(path, path <> ".bad")
     join_as("admin")
-    assert_push("matters_snapshot", ^down)
+    assert_push("matters_snapshot", ^down, TestTimeouts.durable_reply())
     error(s, "list_matters", %{}, "matters_unavailable")
     error(s, "open_matter", @open, "matters_unavailable")
     refute File.exists?(path)

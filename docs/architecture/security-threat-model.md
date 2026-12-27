@@ -108,9 +108,12 @@ records threats and mitigations before full operation or external release
 [Matter records](../reference/inter-agent/matters.md) can retain sensitive
 goals long after a room disappears. Restrict requests and both snapshot
 routes to operators and admins. Keep the volume, staging files and backups
-private. Phoenix filters title and goal parameters and the owner redacts
-its status diagnostics. Host dumps can still contain text. Clients must
-treat Markdown as untrusted content.
+private. Phoenix filters title and goal parameters. The owner's
+`format_status/1` redacts the state, message and exit reason and clears
+the debug log. It cannot redact stack traces. If a bug crashes the owner
+while it handles a request, the stack trace can include a matter's title
+or goal. No client input is known to trigger such a crash. Host dumps can
+also contain text. Clients must treat Markdown as untrusted content.
 
 ## Runner release artifacts
 

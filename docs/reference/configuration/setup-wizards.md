@@ -2,7 +2,7 @@
 title: Setup wizards (configuration / env generation)
 description: Exact contract for the interactive wizards that generate the server .env and runner configuration (runner.config.json / runner.env).
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 related: [deployment]
 ---
 
@@ -33,9 +33,9 @@ snippet, to avoid two sources of truth).
 - For each of the three token types, repeatedly ask “add one?” and “add another?”
   to build multiple entries. In production, all three are required (missing
   values reject connections, issue #133).
-- **Do not ask for the DETS paths** (12 as of this writing,
-  `PersistencePaths.stores/0`). The bundled `docker-compose.yaml`
-  already sets them under `environment:`; they are needed only outside Compose.
+- **Do not ask for the state file paths** (DETS and JSON) listed by
+  `PersistencePaths.stores/0`. The bundled `docker-compose.yaml` already sets
+  them under `environment:`. Set them separately when running outside Compose.
   Keep them as comments in generated files and defer their meaning and inventory
   to the deployment guide (#137).
 - Do not add questions for `KAOIRO_FOOTER_DIR` or `KAOIRO_PERSONA_CACHE_DIR`.
