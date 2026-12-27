@@ -1,5 +1,5 @@
 defmodule KaoiroServer.OperatorQuestionsTest do
-  use ExUnit.Case, async: false
+  use KaoiroServerWeb.ChannelCase, async: false
 
   alias KaoiroServer.{
     DeliveryStates,
@@ -7,7 +7,6 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     PlannedDisconnects,
     Rooms,
     SessionResets,
-    TestStores,
     TestTimeouts,
     TokenDenylist
   }
@@ -25,7 +24,6 @@ defmodule KaoiroServer.OperatorQuestionsTest do
   @agent "asking.agent"
 
   setup %{tmp_dir: dir} do
-    on_exit(&TestStores.reset!/0)
     %{path: Path.join(dir, "questions"), binding: bind(@agent)}
   end
 
