@@ -32,8 +32,8 @@ defmodule KaoiroServer.AgentDirectory do
   `{:first_registered_ms_v1, id_to_ms}` record so older servers can still
   load and rename every identity. Write times before creating an identity
   and after deleting it. A failed insert terminates the store as for
-  identity writes. An interruption can leave unused times, ignored on load.
-  Missing or invalid times become nil.
+  identity writes. If the store process stops between writes, unused
+  times are ignored on load. Missing or invalid times become nil.
 
   `persona_id`, `display_name`, and `revision` are all written to disk
   (`last_seen` stays memory-only, see below). `revision` is a monotonic

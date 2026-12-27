@@ -7925,6 +7925,7 @@ defmodule KaoiroServerWeb.WrapperChannelTest do
       entry = Enum.find(agents, &(&1["agent_id"] == peer_id))
       assert entry["state"] == "disconnected"
       assert entry["directory_only"] == true
+      refute Map.has_key?(entry, "first_registered_at_ms")
     end
 
     # issue #259 T2 (仕様5): AgentStates 側を優先し、同一 agent_id を

@@ -12,15 +12,15 @@ defmodule KaoiroServer.Rooms do
   One primary DETS object, `{:rooms_v1, rooms, members}` (`rooms`: id => name,
   `members`: agent_id => room id), remains readable on rollback. Write the
   separate `{:room_created_ms_v1, id_to_unix_ms}` index before creating a
-  room and after deleting one. A stop between writes can leave an unused
-  time, never a split room and membership update. Publish only after all
-  inserts and the final sync succeed.
+  room and after deleting one. If the store process stops between writes,
+  an unused time can remain, but rooms and memberships stay together.
+  Publish only after all inserts and the final sync succeed.
 
   A failed save fails that one request with `:rooms_unavailable` and keeps the
   last committed memory, which the same-room check goes on using. The next
   create, rename, move, delete or purge closes and reopens the file once and
-  saves its own candidate from memory; the file is never read back while this
-  process runs. Reads never reopen it.
+  saves both records from memory, even for a rename, move or purge. The
+  process never reloads the file. Reads never reopen it.
 
   At start, a file that cannot be opened or read leaves everyone in the lobby
   with a warning instead of stopping the server. Only a file that is not a
@@ -280,9 +280,11 @@ defmodule KaoiroServer.Rooms do
   # A failed `{:error, _}` result, a raise and an exit from a DETS step all
   # take the same road: the request fails and memory stays as committed.
   defp persist(state, command, change) do
+    restore_times? = not state.stored? and elem(command, 0) in [:rename, :move, :purge]
     state = reopen(state)
 
     with :ok <- if(state.stored?, do: :ok, else: {:error, :not_open}),
+         :ok <- if(restore_times?, do: write_times(state, change), else: :ok),
          :ok <- write_records(state, command, change),
          :ok <- state.sync_fun.(state.name) do
       {:ok, Map.merge(state, view(change))}

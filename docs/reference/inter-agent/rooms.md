@@ -219,8 +219,10 @@ Rooms and memberships are one record in the DETS store `rooms`
 (`KAOIRO_ROOMS_PATH`, [server configuration](../configuration/server.md)).
 A separate record in that store maps surviving non-lobby IDs to creation
 times to keep the primary record readable by older versions. Write times
-first on creation and last on deletion, then sync once. Other changes
-write only the primary record. An interruption can leave unused times.
+first on creation and last on deletion, then sync once. A rename, move
+or purge writes only the primary record unless the store had to reopen
+the file after a failure. In that case it restores times first. If the
+store process stops between writes, unused times may remain.
 Missing or malformed times leave rooms and memberships intact. The
 same-room rule reads memory only.
 
