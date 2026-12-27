@@ -50,6 +50,7 @@ erl_crash.dump
 server/priv/static/assets/
 server/priv/static/cache_manifest.json
 server/priv/static/index.html
+server/priv/static/device-ui/
 
 # Legacy persona extraction cache (moved out of the persona dir by
 # ADR-0046; kept so pre-move leftovers cannot enter the build context)

@@ -68,6 +68,13 @@ defmodule KaoiroServerWeb.Endpoint do
     gzip: not code_reloading?,
     only: ~w(favicon.ico robots.txt)
 
+  # Device approval is available independently of the dashboard. The
+  # controller serves its HTML at /device with no-store.
+  plug Plug.Static,
+    at: "/device-ui",
+    from: {:kaoiro_server, "priv/static/device-ui"},
+    only: ~w(assets)
+
   # Only content-hashed output belongs here: year-long client caches cannot be recalled.
   plug KaoiroServerWeb.DashboardStatic,
     at: "/",

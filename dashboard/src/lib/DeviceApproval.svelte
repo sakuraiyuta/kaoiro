@@ -1,9 +1,6 @@
 <script lang="ts">
-  // The approval view of the device authorization grant (issue 801, design
-  // §4.3): entry -> confirm -> done, with error in between. `needs_login` is
-  // not here: before login there is no dashboard, so App.svelte shows it as a
-  // line on the login card.
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { rememberCode } from "./deviceLink";
   import Modal from "./Modal.svelte";
   import {
     decideDeviceCode,
@@ -22,6 +19,7 @@
     available,
     providers,
     onClose,
+    onLogout,
   }: {
     /** What the verification URI or the tab's stored state carried. */
     initialCode: string | null;
@@ -30,6 +28,7 @@
     /** OAuth providers to log in with again, for a 401 or a shared-token 403. */
     providers: { id: string; label: string }[];
     onClose: () => void;
+    onLogout?: () => void;
   } = $props();
 
   type View =
@@ -44,6 +43,34 @@
   let code = $state(untrack(() => initialCode ?? ""));
   let busy = $state(false);
 
+  let logoutFailed = $state(false);
+  let active = true;
+  onDestroy(() => { active = false; });
+
+  async function logout() {
+    if (busy || !confirm(msg().app.logoutConfirm)) return;
+    busy = true;
+    logoutFailed = false;
+    let channel: BroadcastChannel | undefined;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        channel = new BroadcastChannel("kaoiro-logout");
+      }
+      channel?.postMessage(null);
+      const res = await fetch("/session", {
+        method: "DELETE", redirect: "error", keepalive: true,
+      });
+      if (!res.ok) throw new Error();
+      channel?.postMessage(null);
+      if (active) onLogout?.();
+    } catch {
+      if (active) logoutFailed = true;
+    } finally {
+      channel?.close();
+      if (active) busy = false;
+    }
+  }
+
   function close(): void {
     // A decision in flight cannot be taken back, so the dialog stays until its
     // answer is shown.
@@ -56,20 +83,24 @@
     if (typed === "" || busy) return;
     busy = true;
     const result = await lookupDeviceCode(typed);
+    if (!active) return;
     busy = false;
     view = result.ok ? { kind: "confirm", info: result.value } : { kind: "error", error: result.error };
   }
 
   async function decide(info: DeviceLookup, decision: DeviceDecision): Promise<void> {
+    if (busy) return;
     busy = true;
     const result = await decideDeviceCode(info.userCode, decision);
+    if (!active) return;
     busy = false;
     view = result.ok ? { kind: "done", decision } : { kind: "error", error: result.error };
   }
 
   // Going out to log in again keeps the tab's "started" state (design §4.3),
   // written before the browser leaves the page.
-  function rememberForLogin(): void {
+  function rememberForLogin(event: MouseEvent): void {
+    if (onLogout) return rememberCode(event, code);
     const typed = code.trim();
     writeDeviceEntry(sessionStorage, { started: true, code: typed === "" ? null : typed });
   }
@@ -107,11 +138,18 @@
     error.kind === "unauthorized" || error.kind === "oauth_session_required";
 </script>
 
-<Modal ariaLabel={msg().deviceApproval.title} onClose={close} contentClass="device-approval">
+{#snippet approval()}
   <header class="head">
     <h2>{msg().deviceApproval.title}</h2>
-    <button type="button" class="close" onclick={close} disabled={busy} aria-label={msg().common.close}>✕</button>
+    {#if onLogout}
+      <button type="button" disabled={busy} onclick={logout}>{msg().app.logout}</button>
+    {:else}
+      <button type="button" class="close" onclick={close} disabled={busy} aria-label={msg().common.close}>✕</button>
+    {/if}
   </header>
+  {#if logoutFailed}
+    <p role="alert">{msg().deviceApproval.logoutFailed}</p>
+  {/if}
 
   {#if view.kind === "entry"}
     <form onsubmit={submitCode}>
@@ -172,7 +210,7 @@
     <div class="actions">
       {#if needsLogin(error)}
         {#each providers as provider (provider.id)}
-          <a class="button" href={`/auth/${provider.id}`} onclick={rememberForLogin}>
+          <a class="button" href={`/auth/${provider.id}${onLogout ? "?device=1" : ""}`} onclick={rememberForLogin}>
             {msg().deviceApproval.loginWith({ provider: provider.label })}
           </a>
         {/each}
@@ -182,7 +220,15 @@
       <button type="button" onclick={close}>{msg().common.close}</button>
     </div>
   {/if}
-</Modal>
+{/snippet}
+
+{#if onLogout}
+  {@render approval()}
+{:else}
+  <Modal ariaLabel={msg().deviceApproval.title} onClose={close} contentClass="device-approval">
+    {@render approval()}
+  </Modal>
+{/if}
 
 <style>
   :global(.modal-content.device-approval) {
@@ -243,6 +289,13 @@
     gap: 0.3rem 0.8rem;
     margin: 0.8rem 0 0;
   }
+
+  @media (max-width: 480px) {
+    .info { grid-template-columns: minmax(0, 1fr); }
+    .head { flex-wrap: wrap; }
+  }
+
+  input { min-width: 0; }
 
   .info dt {
     color: var(--fg-dim);

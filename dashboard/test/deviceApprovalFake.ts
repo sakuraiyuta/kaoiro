@@ -44,6 +44,7 @@ export const decisionOk = (state: "approved" | "denied"): FakeReply => reply(200
 
 export interface DeviceFake {
   loggedIn: boolean;
+  sharedToken?: boolean;
   authMethods: Record<string, unknown>;
   lookup: (body: unknown) => FakeReply | Promise<FakeReply>;
   decision: (body: unknown) => FakeReply | Promise<FakeReply>;
@@ -80,7 +81,8 @@ export function installDeviceFetch(fake: DeviceFake): void {
       });
       const body = fake.calls[fake.calls.length - 1]!.body;
       if (path === "/session/ticket") {
-        return toResponse(fake.loggedIn ? reply(200, { ticket: "test" }) : UNAUTHORIZED);
+        const user = fake.sharedToken ? undefined : "user";
+        return toResponse(fake.loggedIn ? reply(200, { ticket: "test", user }) : UNAUTHORIZED);
       }
       if (path === "/session/auth-methods") return toResponse(reply(200, fake.authMethods));
       if (path === "/session/new") {

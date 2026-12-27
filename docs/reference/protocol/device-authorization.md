@@ -11,7 +11,7 @@ related_adrs: [70, 13, 42, 89]
 A native client that cannot receive the browser's OAuth redirect logs in with
 the OAuth 2.0 device authorization grant
 ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)): it shows a code, a
-person approves it in the dashboard after an OAuth login, and the client
+person approves it at `/device` after an OAuth login, and the client
 collects a **device access token**. The token is a bearer credential for
 persona HTTP, `GET /session/ticket` and `GET /session/refresh`; the
 WebSocket still connects with a 30-second ticket. Introduced by
@@ -24,8 +24,8 @@ model is in
 
 `GET /session/auth-methods` returns `device: true` when this server can serve
 the flow to the request: it arrived over https, the server runs as a single
-backend, at least one OAuth provider is configured, and the dashboard is
-served. Otherwise both native endpoints answer
+backend and at least one OAuth provider is configured.
+Otherwise both native endpoints answer
 `503 {"error":"temporarily_unavailable"}`; when the cause is clustering the
 body adds `"reason":"device flow requires a single backend"`. Deployment
 conditions are in [server configuration](../configuration/server.md#device-authorization-grant).
@@ -39,7 +39,7 @@ the media type are allowed), read no cookie and write none.
 |---|---|---|
 | `POST /oauth/device` | `client_id` (required), `scope` (optional, empty) | 200, below |
 | `POST /oauth/token` | `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`, `client_id` | 200, below |
-| `GET /device` | — | 302 to `/index.html?device=1`; the browser carries a `#code=` fragment over |
+| `GET /device` | — | 200 HTML from the server, even with the dashboard off |
 
 `POST /oauth/device` answers:
 
@@ -111,9 +111,16 @@ The checks run in this order; the first failure answers.
 
 Unknown parameters are ignored. No `error_description` is sent.
 
-## Approval API (dashboard)
+## Approval API
 
-The dashboard calls these with its OAuth session cookie and a JSON body. A
+The page at `/device` clears the fragment from the current history entry
+before looking up the session. The code only fills the input. The person
+must check it before making a decision. A login uses
+`/auth/:provider?device=1` with the existing provider callback. The page
+stores the code in this tab when leaving for OAuth and clears it on return.
+If storage is unavailable, type the code again.
+
+The page calls these with its OAuth session cookie and a JSON body. A
 request carrying an `Authorization` header is refused with
 `400 {"error":"cookie_session_required"}`; no session (or an identity that
 left the allow-list) is `401 {"error":"unauthorized"}`; a shared-token session

@@ -10,7 +10,7 @@ defmodule KaoiroServerWeb.DeviceAvailability do
   alias KaoiroServer.{DeviceAuth, OAuth}
   alias KaoiroServerWeb.SessionCredential
 
-  @type reason :: :insecure_transport | :single_backend | :no_provider | :no_dashboard
+  @type reason :: :insecure_transport | :single_backend | :no_provider
 
   @spec check(Plug.Conn.t()) :: :ok | {:error, reason()}
   def check(conn) do
@@ -18,7 +18,6 @@ defmodule KaoiroServerWeb.DeviceAvailability do
       not SessionCredential.secure_transport?(conn) -> {:error, :insecure_transport}
       not DeviceAuth.available?() -> {:error, :single_backend}
       OAuth.enabled_providers() == [] -> {:error, :no_provider}
-      not Application.get_env(:kaoiro_server, :serve_dashboard, true) -> {:error, :no_dashboard}
       true -> :ok
     end
   end

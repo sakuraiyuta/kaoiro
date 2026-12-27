@@ -403,9 +403,11 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
       end
     end
 
-    test "GET /device redirects to the dashboard's device view", %{conn: conn} do
-      resp = get(conn, "/device")
-      assert redirected_to(resp, 302) == "/index.html?device=1"
+    test "a missing build never sends the browser to the dashboard", %{conn: conn} do
+      path = Application.app_dir(:kaoiro_server, "priv/static/device-ui/device.html")
+
+      expected = if File.regular?(path), do: 200, else: 503
+      assert response(get(conn, "/device"), expected)
     end
   end
 
@@ -497,19 +499,43 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
     end
 
     # G28
-    test "no OAuth provider, or no dashboard, makes the flow unavailable" do
+    test "no OAuth provider makes the flow unavailable" do
       _clock = use_test_clock!()
 
       Enum.each(Keyword.keys(@oauth_env), &Application.delete_env(:kaoiro_server, &1))
       assert json_response(form(build_conn(), "/oauth/device", "client_id=x"), 503)
       refute device_field("/session/auth-methods")
+    end
 
-      Enum.each(@oauth_env, fn {key, value} -> Application.put_env(:kaoiro_server, key, value) end)
+    test "both decisions work with or without the dashboard" do
+      clock = use_test_clock!()
 
-      Application.put_env(:kaoiro_server, :serve_dashboard, false)
-      assert json_response(form(build_conn(), "/oauth/device", "client_id=x"), 503)
-      assert json_response(form(build_conn(), "/oauth/token", "client_id=x"), 503)
-      refute device_field("/session/auth-methods")
+      for dashboard <- [true, false], action <- ["approve", "deny"] do
+        Application.put_env(:kaoiro_server, :serve_dashboard, dashboard)
+        assert device_field("/session/auth-methods")
+        %{"device_code" => code, "user_code" => user_code} = issue!()
+
+        request = fn path, body ->
+          build_conn()
+          |> init_test_session(signed_in(%{"oauth_identity" => @ao}))
+          |> put_req_header("content-type", "application/json")
+          |> post("/session/device/" <> path, Jason.encode!(body))
+        end
+
+        assert json_response(request.("lookup", %{user_code: user_code}), 200)["user_code"] ==
+                 user_code
+
+        body = %{user_code: user_code, decision: action}
+        assert json_response(request.("decision", body), 200)
+        assert json_response(request.("decision", body), 409)
+        advance(clock, 5_000)
+
+        if action == "approve" do
+          assert json_response(poll(code), 200)["identity"]["uid"] == "ao"
+        else
+          assert json_response(poll(code), 400)["error"] == "access_denied"
+        end
+      end
     end
 
     # D13

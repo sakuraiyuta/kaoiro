@@ -57,11 +57,12 @@ mix phx.server  # localhost:4000
 ダッシュボードのソースは repo ルートの [`dashboard/`](../dashboard) にあり
 (issue #44)、`mix setup` には含めない(Node/pnpm の失敗が server ビルドを
 壊さないようにするため)。開発は Vite dev server(下記「ローカル開発」)を使う。
-`mix phx.server` 単体で `/` から静的配信させたいときだけ、明示的にビルドする:
+Build both the dashboard and the independent device approval page before
+serving them with `mix phx.server`. Without the build, `/device` returns 503.
 
 ```sh
 mix dashboard.setup   # cd ../dashboard && pnpm install
-mix dashboard.build   # cd ../dashboard && pnpm build → server/priv/static へ出力
+mix dashboard.build   # Writes both entries under server/priv/static
 ```
 
 リリースイメージでは `Dockerfile` の node ステージが同等のビルドを行う。

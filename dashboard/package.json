@@ -6,7 +6,7 @@
   "description": "kaoiro リファレンスダッシュボード(Svelte 5 + Vite)",
   "scripts": {
     "dev": "vite",
-    "build": "rm -rf ../server/priv/static/assets && vite build",
+    "build": "rm -rf ../server/priv/static/assets && vite build && vite build --config vite.device.config.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run"
   },
