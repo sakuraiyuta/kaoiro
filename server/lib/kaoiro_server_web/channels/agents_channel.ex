@@ -1456,23 +1456,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
               engine || "claude-code"
             )
 
-          seed_antigravity? =
-            engine == "antigravity" and Application.get_env(:kaoiro_server, :standalone) != true
+          snapshot = launch_snapshot(engine, spawn_payload)
 
-          with :ok <- prepare_launch(agent_id, cwd, engine, seed),
-               :ok <- seed_claude_pointer(agent_id, cwd, engine),
-               :ok <- seed_codex_pointer(agent_id, cwd, engine, spawn_payload),
-               :ok <- seed_antigravity_pointer(seed_antigravity?, agent_id, cwd, spawn_payload) do
+          with :ok <- prepare_launch(agent_id, cwd, engine, seed, snapshot),
+               :ok <- seed_launch_pointer(agent_id, cwd, engine, snapshot) do
             if is_binary(spawn_payload["permission_mode"]) do
               PermissionModes.record(agent_id, spawn_payload["permission_mode"])
             end
 
             KaoiroServerWeb.Endpoint.broadcast("runner:#{host_id}", "spawn", spawn_payload)
-
-            if not seed_antigravity? and engine not in [nil, "claude-code", "codex"] and
-                 not ExternalEngine.external?(engine) do
-              SessionPointers.record(agent_id, nil, cwd, engine)
-            end
 
             {:reply, {:ok, %{"agent_id" => agent_id, "room_id" => launch_room_id(launch_room)}},
              socket}
@@ -3159,11 +3151,11 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp prepare_launch(id, cwd, engine, seed) do
+  defp prepare_launch(id, cwd, engine, seed, snapshot) do
     if ExternalEngine.external?(engine) do
-      SessionPointers.record(id, nil, cwd, engine)
+      SessionPointers.record_launch(id, cwd, engine, snapshot)
 
-      with {:ok, %{engine: ^engine, cwd: ^cwd}} <- SessionPointers.fetch(id),
+      with {:ok, %{engine: ^engine, cwd: ^cwd, snapshot: ^snapshot}} <- SessionPointers.fetch(id),
            {:ok, _} <- KaoiroServer.DeliveryPolicies.ensure(id, seed) do
         :ok
       else
@@ -3188,70 +3180,103 @@ defmodule KaoiroServerWeb.AgentsChannel do
     :exit, _ -> {:error, :persistence_failed}
   end
 
-  defp seed_claude_pointer(id, cwd, engine) when engine in [nil, "claude-code"] do
-    SessionPointers.record(id, nil, cwd, "claude-code")
-
-    case SessionPointers.fetch(id) do
-      {:ok, %{engine: "claude-code", cwd: ^cwd}} -> :ok
-      _ -> {:error, :persistence_failed}
-    end
-  end
-
-  defp seed_claude_pointer(_id, _cwd, _engine), do: :ok
-
-  defp seed_codex_pointer(id, cwd, "codex", spawn_payload) do
-    snapshot = codex_launch_snapshot(spawn_payload)
-    SessionPointers.record(id, nil, cwd, "codex")
-    SessionPointers.record_snapshot(id, snapshot, [], SessionPointers)
-
-    confirm_permission_launch(id, cwd, "codex", snapshot)
-  end
-
-  defp seed_codex_pointer(_id, _cwd, _engine, _spawn_payload), do: :ok
-
-  defp confirm_permission_launch(id, cwd, engine, snapshot) do
-    case SessionPointers.fetch(id) do
-      {:ok, %{session_id: nil, cwd: ^cwd, engine: ^engine, snapshot: ^snapshot}} ->
-        :ok
-
-      _ ->
-        rollback_permission_launch(id)
-        {:error, :persistence_failed}
-    end
-  end
-
-  defp codex_launch_snapshot(spawn_payload) do
-    if Application.get_env(:kaoiro_server, :standalone) == true do
-      %{"sandbox" => "danger-full-access", "network_access" => true}
+  # External engines are recorded by prepare_launch/5, with its own rollback.
+  defp seed_launch_pointer(id, cwd, engine, snapshot) do
+    if ExternalEngine.external?(engine) do
+      :ok
     else
-      sandbox = Map.get(spawn_payload, "sandbox", "workspace-write")
+      engine = engine || "claude-code"
+      SessionPointers.record_launch(id, cwd, engine, snapshot)
 
-      network_access =
-        case sandbox do
-          "read-only" -> false
-          "danger-full-access" -> true
-          _ -> Map.get(spawn_payload, "network_access", false)
-        end
+      case SessionPointers.fetch(id) do
+        {:ok, %{session_id: nil, cwd: ^cwd, engine: ^engine, snapshot: ^snapshot}} ->
+          :ok
 
-      %{"sandbox" => sandbox, "network_access" => network_access}
+        _ ->
+          rollback_permission_launch(id)
+          {:error, :persistence_failed}
+      end
     end
   end
 
-  defp seed_antigravity_pointer(false, _, _, _), do: :ok
+  # What a restore before the first wrapper report starts from (ADR-0014 F1).
+  # The `launch` source keeps Grok's `default` from reading as an Auto pick.
+  defp launch_snapshot(engine, payload) do
+    standalone? = Application.get_env(:kaoiro_server, :standalone) == true
 
-  defp seed_antigravity_pointer(true, id, cwd, payload) do
+    picks =
+      for key <- ~w(model effort),
+          value = payload[key],
+          entry <- [{key, value}, {key <> "_source", "launch"}],
+          into: %{},
+          do: entry
+
+    snapshot =
+      case engine do
+        "codex" ->
+          Map.merge(codex_launch_permissions(payload, standalone?), picks)
+
+        "grok" when standalone? ->
+          picks
+
+        "grok" ->
+          Map.merge(grok_launch_permissions(payload), picks)
+
+        "antigravity" when standalone? ->
+          %{}
+
+        "antigravity" ->
+          launch = Map.take(picks, ~w(model model_source))
+          %{"antigravity_launch" => Map.merge(antigravity_launch_permissions(payload), launch)}
+
+        # A launch effort does not carry into a Muse restore.
+        "muse" ->
+          Map.take(picks, ~w(model model_source))
+
+        # Without the mode, the restored agent would report it as drift.
+        engine when engine in [nil, "claude-code"] and picks != %{} ->
+          Map.put(picks, "permission_mode", Map.get(payload, "permission_mode", "default"))
+
+        _ ->
+          picks
+      end
+
+    if snapshot != %{}, do: snapshot
+  end
+
+  defp codex_launch_permissions(_payload, true),
+    do: %{"sandbox" => "danger-full-access", "network_access" => true}
+
+  defp codex_launch_permissions(payload, false) do
+    sandbox = Map.get(payload, "sandbox", "workspace-write")
+
+    network_access =
+      case sandbox do
+        "read-only" -> false
+        "danger-full-access" -> true
+        _ -> Map.get(payload, "network_access", false)
+      end
+
+    %{"sandbox" => sandbox, "network_access" => network_access}
+  end
+
+  # Reports replace `network_access` with the access in effect; the private
+  # key keeps the value the operator asked for, which is the ceiling.
+  defp grok_launch_permissions(payload) do
+    sandbox = Map.get(payload, "sandbox", "workspace-write")
+    raw = Map.get(payload, "network_access", sandbox != "read-only")
+    %{"sandbox" => sandbox, "network_access" => raw, "grok_launch_network" => raw}
+  end
+
+  defp antigravity_launch_permissions(payload) do
     raw = Map.get(payload, "network_access", false)
 
-    launch = %{
+    %{
       "sandbox" => Map.get(payload, "sandbox", "workspace-write"),
       "approval" => Map.get(payload, "approval", "on-request"),
       "network_access" => raw,
       "antigravity_raw_network" => raw
     }
-
-    SessionPointers.record_antigravity_launch(id, cwd, launch)
-
-    confirm_permission_launch(id, cwd, "antigravity", %{"antigravity_launch" => launch})
   end
 
   defp rollback_permission_launch(id) do
@@ -3837,6 +3862,13 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # sanitizer in SessionPointers only guards commits made through
   # record_snapshot/2, not whatever a pre-#88 legacy DETS row already holds,
   # so this read-time join re-validates rather than trusting stored content.
+  # An effort picked at launch counts once a report confirms it.
+  defp launch_default_candidate(_entry, %{
+         effort_revision: nil,
+         snapshot: %{"effort_source" => "launch"}
+       }),
+       do: :skip
+
   defp launch_default_candidate(%{persona_id: persona_id}, pointer)
        when is_binary(persona_id) do
     effort = pointer && get_in(pointer, [:snapshot, "effort"])

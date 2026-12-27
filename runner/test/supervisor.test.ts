@@ -1718,6 +1718,22 @@ describe("Supervisor.handleSwitchSession", () => {
     expect(h.configs[1]).toMatchObject({ ...axes, model, model_source: "launch" });
   });
 
+  // The server sends the launch values back; the snapshot alone decides them.
+  it.each([
+    ["codex", { sandbox: "workspace-write", network_access: false }],
+    ["grok", { sandbox: "danger-full-access", network_access: false }],
+  ])("keeps the %s launch picks and permissions on a pre-turn switch", (engine, axes) => {
+    const h = harness({ exists: true });
+    const picks = { model: "small", effort: "low" };
+    h.sup.handleSpawn({ ...spawnMsg, engine, ...picks, ...axes });
+    const saved = { ...picks, ...axes, model_source: "launch", effort_source: "launch" };
+    h.sup.handleSwitchSession({ agent_id: spawnMsg.agent_id,
+      resume_session_id: otherSession, resume_snapshot: saved });
+    h.last().exit();
+    expect(h.resumes[1]).toBe(otherSession);
+    expect(h.configs[1]).toMatchObject(saved);
+  });
+
   // issue #359 M2: a switch_session must not widen the immutable launch ceiling
   // via a snapshot approval more permissive than it. Rejected before the kill.
   it("rejects a switch_session whose snapshot approval exceeds the stored ceiling", () => {

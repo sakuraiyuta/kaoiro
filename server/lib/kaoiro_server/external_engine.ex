@@ -131,13 +131,29 @@ defmodule KaoiroServer.ExternalEngine do
 
   def put_restore_snapshot(payload, pointer), do: put_snapshot(payload, pointer)
 
+  # The value in effect replaces `network_access` in the snapshot; the runner
+  # needs the launch value back, because it becomes the ceiling.
+  def put_snapshot(payload, %{snapshot: %{"grok_launch_network" => raw} = snapshot} = pointer) do
+    snapshot = Map.delete(snapshot, "grok_launch_network")
+
+    snapshot =
+      if pointer.engine == "grok",
+        do: Map.put(snapshot, "network_access", raw),
+        else: snapshot
+
+    put_snapshot(payload, %{pointer | snapshot: snapshot})
+  end
+
   # Even an empty snapshot clears the running model on a live switch.
   def put_snapshot(payload, %{engine: "antigravity", snapshot: %{"antigravity_launch" => _} = s})
       when map_size(s) == 1,
       do: payload
 
   def put_snapshot(payload, %{engine: "antigravity", snapshot: snapshot}) when is_map(snapshot) do
-    snapshot = Map.delete(snapshot, "antigravity_launch")
+    {launch, snapshot} = Map.pop(snapshot, "antigravity_launch", %{})
+    # The runner clears a model the snapshot leaves out.
+    picks = if snapshot["model"], do: %{}, else: Map.take(launch, ~w(model model_source))
+    snapshot = Map.merge(snapshot, picks)
     {marker, snapshot} = Map.pop(snapshot, "antigravity_raw_network")
 
     snapshot =

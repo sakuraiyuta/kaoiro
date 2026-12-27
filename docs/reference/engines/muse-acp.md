@@ -2,7 +2,7 @@
 title: Muse ACP engine
 description: Resident ACP host for Muse Code's experimental `muse acp`, its capabilities and its declared limits.
 status: draft
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 ---
 
 # Muse ACP engine
@@ -109,6 +109,11 @@ reports the ACP model. It does not report ACP `thought_level` as effective
 effort. The selected effort does not carry into resume or restore,
 including fresh restore. Reset carries an effort passed to the current
 process only when the selected model is unchanged.
+
+The launch model does carry into every restore and resume. If that model is no
+longer available, the restored agent can fail to start, and the reason is not
+always shown. Launch a new agent with another model instead; if the session is
+listed, select it under Resume to continue it under a new agent ID.
 
 On Muse Code 1.4.25, provider requests used the selected tier on Spark
 1.3 and Spark 1.2 even when ACP reported a different effort. On the
@@ -262,7 +267,7 @@ at 300 s, or at `permission_timeout_ms` when that is shorter, and a timeout
 denies. A director may also reset a Muse peer. The relaunched wrapper
 receives the current persona and model. An explicit effort survives only when it was passed to the
 previous process and its model matches the reset snapshot. Resume, restore,
-runner restart and rollback do not preserve that effort. The server adopts
+runner restart and rollback keep the model but not that effort. The server adopts
 the fresh session ID after the wrapper reports it. See
 [Grok session reset](grok-acp.md#session-reset) for the shared runner path.
 

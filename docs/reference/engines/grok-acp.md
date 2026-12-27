@@ -2,7 +2,7 @@
 title: Grok Build ACP engine
 description: Resident ACP host, tools, permissions and unsupported operations.
 status: accepted
-last_updated: 2026-12-25
+last_updated: 2026-12-28
 ---
 
 # Grok Build ACP engine
@@ -630,6 +630,10 @@ advertises sandbox and network axes bounded by its initial **raw** launch
 pair. Approval remains `on-request`, and permission-mode switching rejects.
 The raw ceiling is not widened by normalization: an `off` launch with the
 network toggle false cannot switch to workspace-write with the toggle true.
+The server keeps that toggle and the launch sandbox, so a restore, resume,
+switch or reset has the same network ceiling, also before the first report.
+Off Linux, a restored `off` launch with the toggle false can show the network
+as changed across the resume.
 
 `latest` is the newest operator control; `next` is the server-authorized
 selection for the next execution. A turn captures `next` before any restart,

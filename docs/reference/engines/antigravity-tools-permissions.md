@@ -2,7 +2,7 @@
 title: Antigravity tools and permissions
 description: The cell mapping onto agy's own modes and sandbox, the relay of agy's permission asks, refused selections, the per-generation customization tree and the Stop hook answer, kaoiro tools over the shared HTTP tool host, retirement, and the known limitations of the Antigravity ACP host.
 status: provisional
-last_updated: 2026-12-15
+last_updated: 2026-12-28
 related: [protocol, antigravity-adapter]
 ---
 
@@ -629,6 +629,8 @@ healthy work with the turn.
   display. Confirmed permission control determines the saved permissions.
   Until the complete permission tuple is saved, cold restore uses the
   operator's launch permissions when recorded, subject to host limits.
+  The recorded launch model fills in on restore and live switch until a
+  model is confirmed.
   See [permission switch evidence](antigravity-events.md#permission-switch-evidence).
 - Resume checks for `reset_session` and `switch_session` compare effective
   network access on both sides. `danger-full-access` makes the effective

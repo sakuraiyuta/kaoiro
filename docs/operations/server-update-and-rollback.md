@@ -1136,6 +1136,15 @@ Stop the server and inspect the configured file and mount.
 A missing file starts empty. Preserve the evidence and resolve the cause
 before restarting. Never promote a leftover staging file.
 
+#### Restores while an older server runs
+
+A server without [issue #2045](https://github.com/sakuraiyuta/kaoiro/issues/2045) ignores the
+saved Grok launch network. After a report, a Grok agent launched with
+`danger-full-access` and network off is restored with network in its ceiling.
+Do not use Restore All for such agents until the newer server is back; the
+saved value survives the rollback. An Antigravity agent whose permissions are
+confirmed but whose model is not is restored without its launch model.
+
 ### 4.5 Verification and its limits
 
 Verification has two layers. **Declare success only when every operational-success

@@ -594,6 +594,14 @@ describe("resident ACP host", () => {
       .toBe("next turn");
     expect(host.state).toBe("waiting_input");
   });
+  it.each([["danger-full-access", false], ["read-only", true]] as const)(
+    "advertises the raw network of a restored %s launch as its ceiling", (sandbox, raw) => {
+      const host = new GrokHost({ config: { ...config, sandbox, network_access: raw },
+        cwd: process.cwd(), personaPrompt: "", platform: "linux", permissionSyncSupported: true,
+        send: () => {}, decidePermission: async () => ({ allow: false }) });
+      expect(host.statusExtSnapshot()).toMatchObject({ session_capabilities: {
+        permission_switch_axes: { sandbox: { max: sandbox }, network_access: { max: raw } } } });
+    });
   it("sends only trusted static launch rejection messages", async () => {
     const envelopes: Envelope[] = [];
     const host = new GrokHost({

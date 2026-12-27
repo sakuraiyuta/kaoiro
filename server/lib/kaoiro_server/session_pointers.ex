@@ -41,10 +41,9 @@ defmodule KaoiroServer.SessionPointers do
     GenServer.cast(server, {:record, agent_id, session_id, cwd, engine, nil})
   end
 
-  @doc "Keep operator launch axes separate from confirmed wrapper observations."
-  def record_antigravity_launch(agent_id, cwd, launch) do
-    snapshot = %{"antigravity_launch" => launch}
-    GenServer.cast(__MODULE__, {:record, agent_id, nil, cwd, "antigravity", snapshot})
+  @doc "Seeds a launch from operator input, unsanitized, so it may hold private keys."
+  def record_launch(agent_id, cwd, engine, snapshot) do
+    GenServer.cast(__MODULE__, {:record, agent_id, nil, cwd, engine, snapshot})
   end
 
   @doc """
@@ -293,6 +292,7 @@ defmodule KaoiroServer.SessionPointers do
   def handle_cast({:record_session, agent_id, session_id, cwd, engine}, state) do
     launch_cwd = get_in(state.pointers, [agent_id, :cwd]) || cwd
     launch_engine = get_in(state.pointers, [agent_id, :engine])
+    snapshot = get_in(state.pointers, [agent_id, :snapshot]) || %{}
 
     cond do
       KaoiroServer.ExternalEngine.external?(launch_engine) ->
@@ -301,8 +301,18 @@ defmodule KaoiroServer.SessionPointers do
       KaoiroServer.ExternalEngine.external?(engine) ->
         {:noreply, state}
 
-      true ->
+      not is_map_key(snapshot, "grok_launch_network") ->
         persist_pointer(state, agent_id, session_id, launch_cwd, engine, nil)
+
+      # The launch network belongs to the engine the runner started, so a
+      # report cannot move it to another engine.
+      launch_engine == "grok" ->
+        persist_pointer(state, agent_id, session_id, launch_cwd, launch_engine, nil)
+
+      # An older server let the engine change; drop the key it left behind.
+      true ->
+        snapshot = Map.delete(snapshot, "grok_launch_network")
+        persist_pointer(state, agent_id, session_id, launch_cwd, engine, snapshot)
     end
   end
 
@@ -545,13 +555,14 @@ defmodule KaoiroServer.SessionPointers do
 
   defp antigravity_model_pair(_), do: nil
 
+  @antigravity_raw_cell ~w(sandbox approval network_access antigravity_raw_network)
   def antigravity_restore_snapshot(snapshot) do
     launch = snapshot["antigravity_launch"]
     # A later write can clear the raw marker without undoing confirmation.
     complete? = Enum.all?(~w(sandbox approval network_access), &Map.has_key?(snapshot, &1))
 
     if not complete? and antigravity_raw_cell?(launch),
-      do: Map.merge(snapshot, launch),
+      do: Map.merge(snapshot, Map.take(launch, @antigravity_raw_cell)),
       else: snapshot
   end
 
