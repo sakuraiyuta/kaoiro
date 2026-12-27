@@ -2,7 +2,7 @@ defmodule KaoiroServer.MatterFile do
   @moduledoc false
 
   require Logger
-  alias KaoiroServer.{DetsStorePath, Rooms}
+  alias KaoiroServer.{DetsStorePath, WholeFile}
 
   @max_open 200
   def max_open, do: @max_open
@@ -69,39 +69,13 @@ defmodule KaoiroServer.MatterFile do
     # escape fragments alive together is expensive for long quoted goals.
     rows = Enum.map(open ++ closed, &(Jason.encode!(&1) |> Jason.Fragment.new()))
     bytes = Jason.encode_to_iodata!(%{"format" => 1, "matters" => rows})
-    tmp = path <> "." <> Rooms.new_id()
-    {:ok, fd} = io.(:open, [tmp, [:write, :exclusive, :raw, :binary]])
 
-    try do
-      try do
-        :ok = io.(:change_mode, [tmp, 0o600])
-        :ok = io.(:write, [fd, bytes])
-        :ok = io.(:sync, [fd])
-      after
-        :ok = io.(:close, [fd])
-      end
-
-      replace(io, tmp, path)
-    catch
-      _, _ -> {:error, :matter_not_saved}
-    end
-    |> case do
-      :ok ->
-        :ok
-
-      error ->
-        File.rm(tmp)
-        error
+    case WholeFile.replace(path, bytes, io) do
+      :ok -> :ok
+      {:error, :not_saved} -> {:error, :matter_not_saved}
+      {:error, :unconfirmed} -> {:error, :matter_change_unconfirmed}
     end
   catch
     _, _ -> {:error, :matter_not_saved}
-  end
-
-  # Once rename has been invoked even an exception can mean new bytes
-  # reached the target. The owner must retire its view in that case.
-  defp replace(io, tmp, path) do
-    :ok = io.(:rename, [tmp, path])
-  catch
-    _, _ -> {:error, :matter_change_unconfirmed}
   end
 end
