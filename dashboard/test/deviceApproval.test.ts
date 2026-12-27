@@ -1,15 +1,9 @@
 import "./isolation.setup";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  captureDeviceEntry,
-  clearDeviceEntry,
   decideDeviceCode,
-  DEVICE_STORAGE_KEY,
   formatRemaining,
   lookupDeviceCode,
-  readStoredDeviceEntry,
-  writeDeviceEntry,
-  type DeviceStorage,
 } from "../src/lib/deviceApproval";
 import { fetchAuthMethods } from "../src/lib/protocol";
 import {
@@ -26,141 +20,8 @@ import {
   UNKNOWN_CODE,
 } from "./deviceApprovalFake";
 
-function memoryStorage(initial: Record<string, string> = {}): DeviceStorage & {
-  data: Map<string, string>;
-} {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  };
-}
-
-const refusingStorage: DeviceStorage = {
-  getItem: () => {
-    throw new Error("denied");
-  },
-  setItem: () => {
-    throw new Error("denied");
-  },
-  removeItem: () => {
-    throw new Error("denied");
-  },
-};
-
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("captureDeviceEntry", () => {
-  const at = (href: string) => ({ href: `https://kaoiro.test${href}` });
-
-  it("starts on device=1, reads the code, persists it and removes both from the URL", () => {
-    const storage = memoryStorage();
-    const captured = captureDeviceEntry(at("/index.html?device=1#code=BCD-FGH-JKL"), storage);
-    expect(captured.entry).toEqual({ started: true, code: "BCD-FGH-JKL" });
-    expect(captured.scrubbedHref).toBe("https://kaoiro.test/index.html");
-    expect(JSON.parse(storage.data.get(DEVICE_STORAGE_KEY)!)).toEqual({
-      started: true,
-      code: "BCD-FGH-JKL",
-    });
-  });
-
-  it("starts with no code when the fragment carries none", () => {
-    const storage = memoryStorage();
-    const captured = captureDeviceEntry(at("/index.html?device=1"), storage);
-    expect(captured.entry).toEqual({ started: true, code: null });
-    expect(JSON.parse(storage.data.get(DEVICE_STORAGE_KEY)!)).toEqual({
-      started: true,
-      code: null,
-    });
-  });
-
-  it("removes only device and the fragment: other parameters belong to their own scrubs", () => {
-    const captured = captureDeviceEntry(
-      at("/index.html?token=t&device=1&auth_error=x#code=BCD"),
-      memoryStorage(),
-    );
-    expect(captured.scrubbedHref).toBe("https://kaoiro.test/index.html?token=t&auth_error=x");
-  });
-
-  it("a new start replaces what the tab held", () => {
-    const storage = memoryStorage({
-      [DEVICE_STORAGE_KEY]: JSON.stringify({ started: true, code: "OLD" }),
-    });
-    const captured = captureDeviceEntry(at("/index.html?device=1"), storage);
-    expect(captured.entry).toEqual({ started: true, code: null });
-    expect(JSON.parse(storage.data.get(DEVICE_STORAGE_KEY)!)).toEqual({
-      started: true,
-      code: null,
-    });
-  });
-
-  it("without device=1 it resumes the stored state and leaves the URL alone", () => {
-    const storage = memoryStorage({
-      [DEVICE_STORAGE_KEY]: JSON.stringify({ started: true, code: "BCD" }),
-    });
-    const captured = captureDeviceEntry(at("/index.html"), storage);
-    expect(captured.entry).toEqual({ started: true, code: "BCD" });
-    expect(captured.scrubbedHref).toBeNull();
-  });
-
-  it("negative control: nothing stored and no device=1 is not a start, and a stray #code= is ignored", () => {
-    const storage = memoryStorage();
-    const captured = captureDeviceEntry(at("/index.html#code=BCD-FGH-JKL"), storage);
-    expect(captured).toEqual({ entry: null, scrubbedHref: null });
-    expect(storage.data.size).toBe(0);
-  });
-
-  it("device=0 and other values are not a start", () => {
-    for (const value of ["0", "true", ""]) {
-      const captured = captureDeviceEntry(at(`/index.html?device=${value}`), memoryStorage());
-      expect(captured).toEqual({ entry: null, scrubbedHref: null });
-    }
-  });
-
-  it("a storage that refuses reads and writes does not stop the start", () => {
-    const captured = captureDeviceEntry(at("/index.html?device=1#code=BCD"), refusingStorage);
-    expect(captured.entry).toEqual({ started: true, code: "BCD" });
-    expect(captured.scrubbedHref).toBe("https://kaoiro.test/index.html");
-    expect(captureDeviceEntry(at("/index.html"), refusingStorage).entry).toBeNull();
-    expect(() => clearDeviceEntry(refusingStorage)).not.toThrow();
-  });
-});
-
-describe("readStoredDeviceEntry", () => {
-  const read = (raw: string) => readStoredDeviceEntry(memoryStorage({ [DEVICE_STORAGE_KEY]: raw }));
-
-  it("accepts exactly started:true with a string or null code", () => {
-    expect(read('{"started":true,"code":null}')).toEqual({ started: true, code: null });
-    expect(read('{"started":true,"code":"BCD"}')).toEqual({ started: true, code: "BCD" });
-  });
-
-  it("rejects anything else", () => {
-    for (const raw of [
-      "not json",
-      "null",
-      "[]",
-      '"started"',
-      '{"started":false,"code":null}',
-      '{"started":"true","code":null}',
-      '{"code":"BCD"}',
-      '{"started":true}',
-      '{"started":true,"code":5}',
-    ]) {
-      expect(read(raw), raw).toBeNull();
-    }
-  });
-
-  it("round trips through write and clear", () => {
-    const storage = memoryStorage();
-    writeDeviceEntry(storage, { started: true, code: "BCD" });
-    expect(readStoredDeviceEntry(storage)).toEqual({ started: true, code: "BCD" });
-    clearDeviceEntry(storage);
-    expect(readStoredDeviceEntry(storage)).toBeNull();
-  });
 });
 
 describe("lookupDeviceCode / decideDeviceCode", () => {
@@ -193,7 +54,10 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
   it("decision posts the code and the decision and returns the state", async () => {
     const fake = createDeviceFake({ decision: () => decisionOk("denied") });
     installDeviceFetch(fake);
-    expect(await decideDeviceCode("BCD-FGH-JKL", "deny", identity)).toEqual({ ok: true, value: "denied" });
+    expect(await decideDeviceCode("BCD-FGH-JKL", "deny")).toEqual({ ok: true, value: "denied" });
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      "/session/device/decision", expect.objectContaining({ redirect: "error" }),
+    );
     expect(fake.calls).toEqual([
       {
         path: "/session/device/decision",
