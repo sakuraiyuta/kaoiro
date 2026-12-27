@@ -266,6 +266,7 @@ describe("Antigravity CLI", () => {
       antigravity_probe_timeout_ms: 45_000,
     }));
     const envelopes: Envelope[] = [];
+    let rejectionsBeforePersona = 0;
     let liveHost: { close(): void } | undefined;
     let closeLateHost = false;
     try {
@@ -277,6 +278,10 @@ describe("Antigravity CLI", () => {
         },
         createServerLink: (_url, _agentId, options) => {
           queueMicrotask(() => {
+            options.onInstruction?.("ECHO startup", ["early"]);
+            rejectionsBeforePersona = envelopes.filter(
+              e => e.type === "instruction_rejected",
+            ).length;
             options.onPersonaPrompt?.("persona");
             queueMicrotask(() => {
               options.onInstruction?.("ECHO refused", ["a", "b"]);
@@ -336,12 +341,16 @@ describe("Antigravity CLI", () => {
       expect(JSON.parse(readFileSync(prompts, "utf8"))).toEqual([
         { type: "text", text: "ECHO default cli turn" },
       ]);
+      expect(rejectionsBeforePersona).toBe(1);
       const users = envelopes.filter(e =>
         e.type === "log" && e.payload.kind === "user");
       expect(users.map(e => e.payload.text))
-        .toEqual(["ECHO refused", "ECHO default cli turn"]);
+        .toEqual(["ECHO startup", "ECHO refused", "ECHO default cli turn"]);
       expect(envelopes.filter(e => e.type === "instruction_rejected")
         .map(e => e.payload)).toEqual([{
+          attachment_ids: ["early"], reason: "sdk_error",
+          detail: "Antigravity does not support attachments.",
+        }, {
           attachment_ids: ["a", "b"], reason: "sdk_error",
           detail: "Antigravity does not support attachments.",
         }]);
