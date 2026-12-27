@@ -65,7 +65,7 @@ defmodule KaoiroServer.TestStores do
 
   @spec reset! :: :ok
   def reset! do
-    reset_matters!()
+    reset_json!(KaoiroServer.Matters, :matters_path, "matters")
     # The dispatcher polls DeliveryStates every second. A poll that lands while
     # DeliveryStates is down exits the dispatcher, so it is stopped first and
     # started again after the stores are back (issue 554).
@@ -73,23 +73,25 @@ defmodule KaoiroServer.TestStores do
     Enum.each(@memory_stores, &restart!/1)
     Enum.each(@dets_singletons, &reset_dets!/1)
     {:ok, _pid} = Supervisor.restart_child(KaoiroServer.Supervisor, @dispatcher)
+    # Questions read TokenDenylist at start.
+    reset_json!(KaoiroServer.OperatorQuestions, :operator_questions_path, "operator_questions")
     :ok
   end
 
-  defp reset_matters! do
+  defp reset_json!(store, key, name) do
     dir = Path.dirname(Application.fetch_env!(:kaoiro_server, :rooms_path))
     "kaoiro_test_dets_" <> nonce = Path.basename(dir)
-    expected = Path.join(dir, "kaoiro_test_matters_#{nonce}.json")
-    ^expected = Application.fetch_env!(:kaoiro_server, :matters_path)
+    expected = Path.join(dir, "kaoiro_test_#{name}_#{nonce}.json")
+    ^expected = Application.fetch_env!(:kaoiro_server, key)
 
-    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, KaoiroServer.Matters)
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, store)
 
     case File.rm(expected) do
       :ok -> :ok
       {:error, :enoent} -> :ok
     end
 
-    {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.Matters)
+    {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, store)
   end
 
   defp restart!(store) do

@@ -573,9 +573,15 @@ checks run against the running old container before stop. Preserve that
 container and data. Follow (5-b) and stop for a separately approved
 migration if earlier records exist, even if the file was moved.
 
+First deployment of the operator question store also requires explicit
+operator approval for `--accept-new-store KAOIRO_OPERATOR_QUESTIONS_PATH`
+after ruling out earlier data. Read [Operator question recovery](#operator-question-recovery)
+before a downgrade or a restore.
+
 **(5-c) Archive and verify the state volume (automatic)**
 
-The volume archive covers DETS and `matters.json` when present. A full
+The volume archive covers DETS, `matters.json` and `operator_questions.json`
+when present. A full
 restore can replace or remove matter records. A leftover staging file in
 an archive is never a source for matter recovery.
 
@@ -740,6 +746,9 @@ got — read the failing command's own error message, which names the phase.
 **(2) Runner build failed** -- see [Runner update and rollback](runner-update-and-rollback.md#46-migrate-to-the-release-profile-and-update-thereafter-issue-219).
 
 **(3) Roll back a committed transaction** (4.3 step 6)
+
+Before a volume restore, stop wrappers and prevent automatic reconnection
+as described in [Operator question recovery](#operator-question-recovery).
 
 ```sh
 node server/deploy/kaoiro-server-deploy.mjs rollback \
@@ -1059,6 +1068,44 @@ the same two exits as (4).
 Even if the decision takes time, **retain the backup**: retention only prunes
 DONE transactions past `keep_generations`/`retention_days`, never the one
 `--transaction` currently points at.
+
+#### Operator question recovery
+
+A binary-only downgrade to an image without this store leaves the file
+unread. Preserve it. When returning to a supporting image, repeat the
+store checks in 4.3 (5-b). An existing destination, an old configured
+path or an uncertain history requires investigation and a separately
+approved migration. The new-store flag cannot authorize overwriting data.
+
+A volume restore replaces questions and delivery decisions together.
+Restoring a volume from before first use removes the entire later history.
+Even between two supporting versions, later questions and answers vanish.
+An answer marked `kept` in the backup may already have reached the agent
+after the backup. The server can hand it over again.
+
+1. Stop wrappers before restoring and keep them disconnected throughout
+   recovery. Disable automatic restarts that would reconnect them.
+2. Complete the approved restore and volume verification. The rollback
+   command can start the server. Stop it again before inspecting or
+   changing the private [question file](../reference/configuration/server.md#persistent-state).
+3. Preserve a private copy. In format 1, compare each `questions` entry
+   with `delivery` set to `kept` against the agent's conversation and
+   other available records by question id. Resolve any uncertainty with
+   the operator before reconnecting. For each answer already delivered,
+   change `delivery` to `handed_over`, set both `delivery_at` and `final_at`
+   to the same UTC timestamp with six fractional digits and a trailing
+   `Z`, and move the row to the end. Keep the newest 50 finished rows.
+   Never remove an open question or a kept answer to meet that limit.
+   Preserve the file owner and mode 0600.
+4. Start the server and check the row count in the
+   `operator questions: ready rows=` log before reconnecting wrappers.
+   If the restored image ignores this store, check it before deploying a
+   supporting version again. No automatic check prevents a second handover.
+
+If a read fails or replacement is uncertain, questions alone become
+unavailable. Stop the server and inspect the configured file and mount.
+A missing file starts empty. Preserve the evidence and resolve the cause
+before restarting. Never promote a leftover staging file.
 
 ### 4.5 Verification and its limits
 

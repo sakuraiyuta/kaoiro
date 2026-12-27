@@ -106,6 +106,7 @@ services:
       KAOIRO_AGENT_STATUS_LINES_PATH: /var/lib/kaoiro/agent_status_lines.dets
       KAOIRO_ROOMS_PATH: /var/lib/kaoiro/rooms.dets
       KAOIRO_MATTERS_PATH: /var/lib/kaoiro/matters.json
+      KAOIRO_OPERATOR_QUESTIONS_PATH: /var/lib/kaoiro/operator_questions.json
       KAOIRO_PUSH_SUBSCRIPTIONS_PATH: /var/lib/kaoiro/push_subscriptions.dets
       # Persona pack extraction cache (ADR-0046). Kept off the ingest dir
       # so a `:ro` persona overlay still cold-starts. On the named volume

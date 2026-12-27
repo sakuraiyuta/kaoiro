@@ -174,7 +174,8 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
     for {id, _pid, _type, _mods} <- Supervisor.which_children(KaoiroServer.Supervisor), do: id
   end
 
-  defp persisted_stores, do: [KaoiroServer.Matters | TestStores.dets_singletons()]
+  defp persisted_stores,
+    do: [KaoiroServer.Matters, KaoiroServer.OperatorQuestions | TestStores.dets_singletons()]
 
   defp classified_children do
     persisted_stores() ++ TestStores.memory_stores() ++ @non_reset_children

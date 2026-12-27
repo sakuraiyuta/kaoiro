@@ -57,6 +57,7 @@ the conditional PermissionSettings entry when enabling set_permission: `KAOIRO_S
 `KAOIRO_WORK_STORE_PATH` / `KAOIRO_DELIVERY_POLICIES_PATH` /
 `KAOIRO_SESSION_LIFECYCLE_EVENTS_PATH` /
 `KAOIRO_AGENT_STATUS_LINES_PATH` / `KAOIRO_ROOMS_PATH` / `KAOIRO_MATTERS_PATH` /
+`KAOIRO_OPERATOR_QUESTIONS_PATH` /
 `KAOIRO_PERMISSION_SETTINGS_PATH` (required when set_permission is enabled).
 Unset paths fall under a container-equivalent of `/tmp` and disappear after `docker compose down`
 (the offline-agent list is lost, and every agent returns to the lobby:
@@ -65,6 +66,11 @@ Unset paths fall under a container-equivalent of `/tmp` and disappear after `doc
 The [matter record](../inter-agent/matters.md#storage-and-recovery) uses
 `matters.json`. Use a private local directory with one writer, sufficient
 space for two complete copies and a verified persistent mount.
+
+The same requirements apply to `operator_questions.json`. Compose places
+it at `/var/lib/kaoiro/operator_questions.json`. The file first appears
+on a successful change. Protect it and its backups like conversation text.
+See [first deployment and recovery](../../operations/server-update-and-rollback.md#operator-question-recovery).
 
 For deployments enabling `set_permission` (issue #305), the `PermissionSettings`
 store adds `KAOIRO_PERMISSION_SETTINGS_PATH=/var/lib/kaoiro/permission_settings.dets`

@@ -39,7 +39,7 @@ defmodule KaoiroServer.OperatorQuestions do
 
   @impl true
   def init(opts) do
-    path = Keyword.fetch!(opts, :path)
+    path = Keyword.get(opts, :path, default_path())
     io = Keyword.get(opts, :io, &apply(:file, &1, &2))
 
     state = %{
@@ -53,12 +53,21 @@ defmodule KaoiroServer.OperatorQuestions do
     publish(state, snapshot(state))
 
     if is_list(state.rows) do
+      Logger.info("operator questions: ready rows=#{length(state.rows)}")
       for id <- kept(state.rows), do: publish(state, {:operator_question_waiting, id})
     else
       Logger.error("operator questions: unavailable at start")
     end
 
     {:ok, state}
+  end
+
+  defp default_path do
+    Application.get_env(
+      :kaoiro_server,
+      :operator_questions_path,
+      KaoiroServer.DetsStorePath.default_path("operator_questions.json")
+    )
   end
 
   defp recover(%{rows: :unavailable} = state), do: state
