@@ -2399,9 +2399,27 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
     projected = bounded_push_map("rooms_snapshot", memberships, static)
 
-    static
-    |> Map.put("memberships", projected)
-    |> maybe_drop_incomplete("snapshot_incomplete", map_size(projected) < map_size(memberships))
+    base =
+      static
+      |> Map.put("memberships", projected)
+      |> maybe_drop_incomplete("snapshot_incomplete", map_size(projected) < map_size(memberships))
+
+    if role in @operator_capable_roles do
+      rows =
+        Enum.map(base["rooms"], fn room ->
+          Map.put(room, "created_at_ms", rooms.created_at_ms[room["id"]])
+        end)
+
+      with_times("rooms_snapshot", base, "rooms", rows)
+    else
+      base
+    end
+  end
+
+  # Optional sort keys must not displace an existing row or membership.
+  defp with_times(event, base, key, rows) do
+    enriched = Map.put(base, key, rows)
+    if TransportLimits.snapshot_frame_fits?(event, enriched), do: enriched, else: base
   end
 
   # The open conversations this role may see, newest first (issue #536).

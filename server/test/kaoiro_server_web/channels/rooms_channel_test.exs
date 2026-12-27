@@ -284,7 +284,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     _operator = client(:operator)
 
     assert_push "rooms_snapshot", %{
-      "rooms" => [%{"id" => "lobby", "name" => nil}],
+      "rooms" => [%{"id" => "lobby", "name" => nil, "created_at_ms" => nil}],
       "memberships" => memberships
     }
 
@@ -296,12 +296,69 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
     assert_reply push(sa, "directory_request", %{"version" => "0"}), :ok, %{"agents" => agents}
 
-    assert %{"room" => %{"id" => "lobby", "name" => nil}} =
-             Enum.find(agents, &(&1["agent_id"] == ctx.b))
+    assert Enum.find(agents, &(&1["agent_id"] == ctx.b))["room"] == %{
+             "id" => "lobby",
+             "name" => nil
+           }
 
     assert_reply push(sa, "directory_request", %{"version" => "0", "scope" => "self"}), :ok, %{
       "self" => %{"room" => %{"id" => "lobby", "name" => nil}}
     }
+  end
+
+  test "the admin snapshot drops times before displacing memberships", ctx do
+    Application.put_env(:kaoiro_server, :client_tokens, "tok-admin:admin")
+    AgentDirectory.record(ctx.a, "default", "A")
+    {:ok, %{room_id: id} = saved} = Rooms.create("R")
+    client(:admin)
+    assert_push "rooms_snapshot", %{"rooms" => [lobby, row], "memberships" => members}
+    assert row["created_at_ms"] == saved.created_at_ms[id]
+    assert members[ctx.a] == "lobby"
+
+    # Pad one name until the original payload plus its marker just fits.
+    base = %{
+      "rooms" => Enum.map([lobby, row], &Map.delete(&1, "created_at_ms")),
+      "memberships" => members,
+      "snapshot_incomplete" => true
+    }
+
+    budget =
+      KaoiroServer.TransportLimits.push_payload_budget("agents:lobby", "rooms_snapshot", base)
+
+    padded = String.duplicate("R", budget + 1)
+    @endpoint.broadcast("agents:lobby", "rooms_snapshot", put_in(saved.rooms[id], padded))
+    assert_push "rooms_snapshot", payload, slow()
+    assert payload["rooms"] == [Rooms.wire(saved, "lobby"), %{"id" => id, "name" => padded}]
+    assert payload["memberships"] == members
+    refute payload["snapshot_incomplete"]
+  end
+
+  test "a room keeps its time across join, rename, move and deletion of a neighbor", ctx do
+    peer(ctx.a)
+    {:ok, %{room_id: id, created_at_ms: times}} = Rooms.create("First")
+    ms = Map.fetch!(times, id)
+    operator = client(:operator)
+    assert_push "rooms_snapshot", %{"rooms" => [_, %{"id" => ^id, "created_at_ms" => ^ms}]}
+
+    assert_reply push(operator, "rename_room", %{
+                   "version" => "0",
+                   "room_id" => id,
+                   "name" => "New"
+                 }),
+                 :ok
+
+    assert_push "rooms_snapshot", %{"rooms" => [_, %{"name" => "New", "created_at_ms" => ^ms}]}
+    move(operator, ctx.a, id)
+
+    assert_push "rooms_snapshot", %{
+      "rooms" => [_, %{"created_at_ms" => ^ms}],
+      "memberships" => moved
+    }
+
+    assert moved[ctx.a] == id
+    other = create_room(operator, "Other")
+    assert_reply push(operator, "delete_room", %{"version" => "0", "room_id" => other}), :ok
+    assert_push "rooms_snapshot", %{"rooms" => [_, %{"id" => ^id, "created_at_ms" => ^ms}]}
   end
 
   test "an operator creates, renames and deletes rooms; bad requests are refused", ctx do
@@ -791,6 +848,11 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       Enum.split_with(rooms_snapshots(), &Map.has_key?(&1["memberships"], offline))
 
     assert %{"memberships" => %{^offline => "lobby"}} = List.last(operator_views)
+
+    for view <- viewer_views,
+        room <- view["rooms"],
+        do: refute(Map.has_key?(room, "created_at_ms"))
+
     last = List.last(viewer_views)
     assert last["memberships"] == %{ctx.a => blue}
     assert %{"id" => blue, "name" => "Blue"} in last["rooms"]
@@ -1193,7 +1255,13 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
 
       # The `create_room` push arrives first; this is the launch's own, and
       # without it no dashboard would show the agent in its room.
-      assert_push "rooms_snapshot", %{"memberships" => %{^agent_id => ^room_id}}
+      assert_push "rooms_snapshot", %{"rooms" => [_, %{"id" => ^room_id, "created_at_ms" => ms}]}
+      assert is_integer(ms)
+
+      assert_push "rooms_snapshot", %{
+        "memberships" => %{^agent_id => ^room_id},
+        "rooms" => [_, %{"id" => ^room_id, "created_at_ms" => ^ms}]
+      }
     end
 
     test "T3 a launch with no room reaches no store", ctx do

@@ -573,6 +573,11 @@ checks run against the running old container before stop. Preserve that
 container and data. Follow (5-b) and stop for a separately approved
 migration if earlier records exist, even if the file was moved.
 
+Room creation times are a separate record in the existing rooms store.
+A rollback to a server without times preserves rooms and memberships.
+After upgrading again, rooms created during rollback have unknown times.
+The server ignores times for deleted IDs.
+
 **(5-c) Archive and verify the state volume (automatic)**
 
 The volume archive covers DETS and `matters.json` when present. A full

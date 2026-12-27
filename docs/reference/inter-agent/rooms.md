@@ -190,7 +190,13 @@ stored membership untouched; changing it is a move, with its preview.
   ([directory](directory.md#exposed-fields)). `whoami` carries the caller's
   own `room`.
 - A dashboard receives `rooms_snapshot` after joining and after every room
-  change.
+  change. For operators and admins, `rooms[].created_at_ms` is the server
+  Unix time in milliseconds sampled at creation. The lobby and rooms with
+  no valid time carry null. Rename, move and agent deletion leave it alone.
+  The server keeps lobby-first ID order. Clients can sort unknown times
+  first and break ties by ID. Clock adjustments can reverse time order.
+  If times would exceed the frame budget, all are omitted from that push
+  to preserve memberships. Missing times are unknown.
 
 In every reading surface an absent `room`, or a membership missing from an
 incomplete snapshot, means unknown. A client must not show it as the lobby.
@@ -211,7 +217,9 @@ when the conversation targets stay the same.
 
 Rooms and memberships are one record in the DETS store `rooms`
 (`KAOIRO_ROOMS_PATH`, [server configuration](../configuration/server.md)).
-The same-room rule reads memory only.
+A separate record in that store maps surviving non-lobby IDs to creation
+times. Both records are inserted together before sync. Missing or malformed
+times leave rooms and memberships intact. The same-room rule reads memory only.
 
 | Event | Behavior |
 |---|---|

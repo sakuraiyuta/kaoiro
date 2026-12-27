@@ -98,7 +98,7 @@ Viewers receive:
 - `question_request` (rewrite as synthetic `state_change(waiting_question)`, removing the questions)
 - `session_boundary` (payload trimmed to `{mode}`, no `ext`)
 - `delivery_policy_changed` (only for an agent in the viewer's own role-filtered snapshot)
-- `rooms_snapshot` (projected per role: every room's name, memberships only for the agents in the viewer's own snapshot)
+- `rooms_snapshot` (projected per role: every room's name without operator/admin creation times, memberships only for the agents in the viewer's own snapshot)
 - `open_conversations_snapshot` (participants, turns, tokens and start time of the open conversations whose participants are all agents this viewer may see, the set `rooms_snapshot` is built from before its size limit; see [enforcement boundaries](enforcement-boundaries.md#constraints))
 
 All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
