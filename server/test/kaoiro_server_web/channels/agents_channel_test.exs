@@ -6964,7 +6964,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
       seed = Map.put(@agy_full, "antigravity_raw_network", false)
       forged = %{seed | "network_access" => true, "antigravity_raw_network" => true}
-      spoof = %{"antigravity_launch" => forged, "network_access" => true}
+      spoof = %{"antigravity_launch" => forged, "sandbox" => "read-only"}
       SessionPointers.record_snapshot(id, spoof)
       pointer = SessionPointers.get(id)
       assert pointer.snapshot["antigravity_launch"] == seed

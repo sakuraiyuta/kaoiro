@@ -626,8 +626,9 @@ healthy work with the turn.
   An accepted change takes effect with the next input's generation. The
   wrapper rechecks the ceiling and reports advisory enforcement.
   A current applied observation supplies `ext.effective.network_access` for
-  display. Until the complete permission tuple is saved, cold restore
-  uses the operator's launch permissions, subject to host limits.
+  display. Confirmed permission control determines the saved permissions.
+  Until the complete permission tuple is saved, cold restore uses the
+  operator's launch permissions when recorded, subject to host limits.
   See [permission switch evidence](antigravity-events.md#permission-switch-evidence).
 - Resume checks for `reset_session` and `switch_session` compare effective
   network access on both sides. `danger-full-access` makes the effective
