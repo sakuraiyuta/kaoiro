@@ -248,10 +248,11 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
   end
 
   @tag :dashboard_build
-  test "fresh dashboard build serves the empty notification worker", %{conn: conn} do
+  test "fresh dashboard build serves the bundled notification worker", %{conn: conn} do
+    source = Path.expand("../../../dashboard/public/notification-worker/sw.js", __DIR__)
     response = get(conn, "/notification-worker/sw.js")
     assert response.status == 200
-    assert response.resp_body == ""
+    assert response.resp_body == File.read!(source)
     assert get_resp_header(response, "cache-control") == ["no-cache"]
   end
 
