@@ -10,10 +10,11 @@ defmodule KaoiroServer.Rooms do
   ## Storage
 
   One primary DETS object, `{:rooms_v1, rooms, members}` (`rooms`: id => name,
-  `members`: agent_id => room id), replaced whole alongside a sparse
-  `{:room_created_ms_v1, id_to_unix_ms}` index on every change. A change
-  becomes visible in memory only after both the insert and the sync returned
-  `:ok`.
+  `members`: agent_id => room id), remains readable on rollback. Write the
+  separate `{:room_created_ms_v1, id_to_unix_ms}` index before creating a
+  room and after deleting one. A stop between writes can leave an unused
+  time, never a split room and membership update. Publish only after all
+  inserts and the final sync succeed.
 
   A failed save fails that one request with `:rooms_unavailable` and keeps the
   last committed memory, which the same-room check goes on using. The next
@@ -149,6 +150,7 @@ defmodule KaoiroServer.Rooms do
       name: name,
       path: Keyword.get(opts, :path) || default_path(),
       sync_fun: Keyword.get(opts, :sync_fun, &:dets.sync/1),
+      between_writes: Keyword.get(opts, :between_writes, fn _ -> :ok end),
       stored?: false,
       rooms: %{@lobby => nil},
       created_at_ms: %{},
@@ -204,7 +206,7 @@ defmodule KaoiroServer.Rooms do
               change
           end
 
-        case persist(state, change) do
+        case persist(state, command, change) do
           {:ok, state} -> {:reply, {:ok, change}, state}
           {:error, state} -> {:reply, {:error, :rooms_unavailable}, state}
         end
@@ -277,15 +279,11 @@ defmodule KaoiroServer.Rooms do
 
   # A failed `{:error, _}` result, a raise and an exit from a DETS step all
   # take the same road: the request fails and memory stays as committed.
-  defp persist(state, change) do
+  defp persist(state, command, change) do
     state = reopen(state)
 
     with :ok <- if(state.stored?, do: :ok, else: {:error, :not_open}),
-         :ok <-
-           :dets.insert(state.name, [
-             {:rooms_v1, change.rooms, change.members},
-             {:room_created_ms_v1, change.created_at_ms}
-           ]),
+         :ok <- write_records(state, command, change),
          :ok <- state.sync_fun.(state.name) do
       {:ok, Map.merge(state, view(change))}
     else
@@ -296,6 +294,26 @@ defmodule KaoiroServer.Rooms do
   catch
     kind, reason -> {:error, save_failed(state, {kind, reason})}
   end
+
+  defp write_records(state, {:create, _}, change) do
+    with :ok <- write_times(state, change),
+         :ok <- state.between_writes.(state.name),
+         do: write_rooms(state, change)
+  end
+
+  defp write_records(state, {:delete, _}, change) do
+    with :ok <- write_rooms(state, change),
+         :ok <- state.between_writes.(state.name),
+         do: write_times(state, change)
+  end
+
+  defp write_records(state, _, change), do: write_rooms(state, change)
+
+  defp write_rooms(state, change),
+    do: :dets.insert(state.name, {:rooms_v1, change.rooms, change.members})
+
+  defp write_times(state, change),
+    do: :dets.insert(state.name, {:room_created_ms_v1, change.created_at_ms})
 
   defp save_failed(state, reason) do
     Logger.warning(

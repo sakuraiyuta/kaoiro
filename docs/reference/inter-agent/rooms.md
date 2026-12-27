@@ -218,8 +218,11 @@ when the conversation targets stay the same.
 Rooms and memberships are one record in the DETS store `rooms`
 (`KAOIRO_ROOMS_PATH`, [server configuration](../configuration/server.md)).
 A separate record in that store maps surviving non-lobby IDs to creation
-times. Both records are inserted together before sync. Missing or malformed
-times leave rooms and memberships intact. The same-room rule reads memory only.
+times to keep the primary record readable by older versions. Write times
+first on creation and last on deletion, then sync once. Other changes
+write only the primary record. An interruption can leave unused times.
+Missing or malformed times leave rooms and memberships intact. The
+same-room rule reads memory only.
 
 | Event | Behavior |
 |---|---|
