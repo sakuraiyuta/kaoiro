@@ -12,6 +12,11 @@ defmodule KaoiroServerWeb.QuestionEvents do
     end
   end
 
+  # Never reflect arbitrary input keys into a wrapper tool result.
+  @wrapper_fields ~w(question_id revision question_reason question_content
+                     decision background recommendation waiting meanwhile
+                     options needed_by cost_of_change)
+
   def agent(_, _, payload) when not is_map(payload),
     do: failure({:error, :invalid_payload, ["payload"]})
 
@@ -46,7 +51,13 @@ defmodule KaoiroServerWeb.QuestionEvents do
         _ -> ok(%{"question" => result})
       end
     else
-      error -> failure(error)
+      {:error, :invalid_payload, fields} ->
+        {known, unknown} = Enum.split_with(fields, &(&1 in @wrapper_fields))
+        names = if unknown == [], do: known, else: known ++ ["unknown_field"]
+        failure({:error, :invalid_payload, names})
+
+      error ->
+        failure(error)
     end
   end
 

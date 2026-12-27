@@ -205,6 +205,12 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
              error(s, "withdraw", %{}, "invalid_payload")
 
     error(s, "read", %{"question_id" => nil}, "invalid_payload")
+    extra = Map.new(1..100, &{"field#{&1}", 1}) |> Map.put(String.duplicate("x", 5000), nil)
+    assert %{fields: ["unknown_field"]} = error(s, "claim", extra, "invalid_payload")
+    content = Map.merge(@content, extra) |> Map.delete("background")
+
+    assert %{fields: ["background", "unknown_field"]} =
+             error(s, "ask", %{"question_content" => content}, "invalid_payload")
 
     assert %{fields: ~w(background decision)} =
              error(

@@ -202,7 +202,7 @@ defmodule KaoiroServer.QuestionRules do
   # Apply size limits to the normalized, JSON-encoded fields above.
   defp text(raw) when is_binary(raw) do
     case MarkdownText.validate(raw, max(1, byte_size(raw))) do
-      {:ok, {:set, value}} -> value
+      {:ok, {:set, value}} -> :binary.copy(value)
       _ -> nil
     end
   end
