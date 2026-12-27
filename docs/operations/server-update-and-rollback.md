@@ -1112,9 +1112,12 @@ after the backup. The server can hand it over again.
    to the same UTC timestamp with six fractional digits and a trailing
    `Z`, and move the row to the end. Keep the newest 50 finished rows.
    Never remove an open question or a kept answer to meet that limit.
-   Preserve the file owner and mode 0600.
+   Preserve the file owner and mode 0600. Before starting the server,
+   recount the `kept` rows and compare them with the answers still due.
 4. Start the server and check the row count in the
    `operator questions: ready rows=` log before reconnecting wrappers.
+   On `unavailable at start`, stop the server, restore the private copy,
+   address the cause below and repeat step 3 before reconnecting.
    If the restored image ignores this store, check it before deploying a
    supporting version again. No automatic check prevents a second handover.
 

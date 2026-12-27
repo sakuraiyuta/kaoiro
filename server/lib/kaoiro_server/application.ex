@@ -141,6 +141,7 @@ defmodule KaoiroServer.Application do
       # timeout returns through the web boundary so authoritative reachability
       # selects terminal disconnected or neutral reconnected for its targets.
       {KaoiroServer.PlannedDisconnects, on_timeout: &KaoiroServerWeb.PeerConnectivity.timeout/3},
+      # Recover against the denylist after all five stores and before Endpoint serves claims.
       KaoiroServer.OperatorQuestions,
       # Agent status lines and their change log (issue 482). Reads
       # TokenDenylist at start, so it follows it and AgentDirectory, and it

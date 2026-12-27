@@ -2,7 +2,7 @@
 title: Server configuration
 description: The server's .env variables, persistence paths, persona/footer mount points, and dashboard static caching.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related: [deployment]
 ---
 
@@ -67,7 +67,8 @@ The [matter record](../inter-agent/matters.md#storage-and-recovery) uses
 `matters.json`. Use a private local directory with one writer, sufficient
 space for two complete copies and a verified persistent mount.
 
-The same requirements apply to `operator_questions.json`. Compose places
+The same requirements apply to `operator_questions.json`. The file must
+be a regular file. Symbolic links are rejected. Compose places
 it at `/var/lib/kaoiro/operator_questions.json`. The file first appears
 on a successful change. Protect it and its backups like conversation text.
 See [first deployment and recovery](../../operations/server-update-and-rollback.md#operator-question-recovery).

@@ -56,6 +56,25 @@ defmodule KaoiroServerWeb.OperatorQuestionLifecycleTest do
     joined
   end
 
+  test "question dependencies start before the owner and the owner before Endpoint" do
+    children = Enum.map(KaoiroServer.Application.children(), &Supervisor.child_spec(&1, %{}).id)
+
+    {before, [OperatorQuestions | remaining]} =
+      Enum.split_while(children, &(&1 != OperatorQuestions))
+
+    assert @endpoint in remaining
+
+    for store <- [
+          TokenDenylist,
+          DeliveryStates,
+          KaoiroServer.SessionResets,
+          KaoiroServer.PlannedDisconnects,
+          KaoiroServer.Rooms
+        ] do
+      assert store in before
+    end
+  end
+
   test "supervised owner saves, reloads, and resets only its run's file",
        %{path: path, binding: b} do
     dir = Path.dirname(Application.fetch_env!(:kaoiro_server, :rooms_path))
@@ -100,6 +119,31 @@ defmodule KaoiroServerWeb.OperatorQuestionLifecycleTest do
     after
       Application.put_env(:kaoiro_server, :operator_questions_path, path)
     end
+  end
+
+  test "deletion revokes the token before closing questions", %{binding: b} do
+    socket = operator()
+    ask(b)
+    refute TokenDenylist.revoked?(@agent)
+    owner = Process.whereis(OperatorQuestions)
+    :erlang.trace(socket.channel_pid, true, [:send, {:tracer, self()}])
+    :sys.suspend(owner)
+
+    ref =
+      try do
+        ref = push(socket, "delete_agent", %{"version" => "0", "agent_id" => @agent})
+
+        assert_receive {:trace, _, :send, {:"$gen_call", _, {:close, @agent}}, ^owner},
+                       TestTimeouts.store_step()
+
+        assert TokenDenylist.revoked?(@agent)
+        ref
+      after
+        :sys.resume(owner)
+        :erlang.trace(socket.channel_pid, false, [:send])
+      end
+
+    assert_reply(ref, :ok, %{}, TestTimeouts.purge_reply())
   end
 
   for event <- ["delete_agent", "revoke_wrapper_token"] do
