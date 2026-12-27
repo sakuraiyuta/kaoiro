@@ -60,6 +60,42 @@ defmodule KaoiroServer.RuntimeConfigProdTest do
              Config.Reader.read!(@runtime_exs, env: :test)[:kaoiro_server][:push_vapid]
   end
 
+  test "KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO is a whole second after 1970 began and up to now" do
+    name = "KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO"
+    on_exit(fn -> System.delete_env(name) end)
+
+    read = fn value ->
+      if value, do: System.put_env(name, value), else: System.delete_env(name)
+      Config.Reader.read!(@runtime_exs, env: :test)[:kaoiro_server][:device_tokens_revoked_up_to]
+    end
+
+    for {value, seconds} <- [
+          {nil, 0},
+          {" ", 0},
+          {"1970-01-01T00:00:01Z", 1},
+          {"2026-01-02T03:04:05Z", 1_767_323_045},
+          {"2026-01-02T12:04:05+09:00", 1_767_323_045}
+        ],
+        do: assert(read.(value) == seconds, inspect(value))
+
+    future = DateTime.utc_now(:second) |> DateTime.add(1, :hour) |> DateTime.to_iso8601()
+
+    for value <- [
+          "1969-12-31T23:59:59Z",
+          "1970-01-01T09:00:00+09:00",
+          "2026-01-02T03:04:05.000Z",
+          "2026-01-02T03:04:05",
+          "2026-01-02",
+          "1767323045",
+          "now",
+          future
+        ] do
+      error = assert_raise RuntimeError, fn -> read.(value) end
+      assert error.message =~ inspect(value)
+      assert error.message =~ ~r/the server's time, #{Date.utc_today().year}-/
+    end
+  end
+
   describe "KAOIRO_BIND_IP (issue #134)" do
     setup do
       System.put_env("SECRET_KEY_BASE", @valid_secret)

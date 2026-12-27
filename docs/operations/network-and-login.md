@@ -239,7 +239,8 @@ the server accepts the flow only for requests the proxy marks as https.
 A code lives ten minutes. A token lasts three days after it was issued or
 last refreshed (the client refreshes it on its own) and must be approved again
 in the browser at least every thirty days. Removing the identity from the allowlist stops its client at the next
-request; there is no way to revoke one client's token alone.
+request; there is no way to revoke one client's token alone. You can
+[refuse all of them](#refusing-every-device-token-issued-so-far).
 
 ### Letting a web client on another origin log in
 
@@ -269,7 +270,36 @@ others.
 
 To remove a client, delete its origin and start the server again the same way. Its
 page can no longer connect. A token it already holds stays valid elsewhere until it
-expires, and images its browser stored remain.
+expires or you refuse all tokens (next section), and images its browser stored remain.
+
+### Refusing every device token issued so far
+
+Use this when somebody may have copied a token. It ends the login of every native and
+web client, for all users; each needs a new approval. The dashboard's logins stay.
+
+1. Stop the server: `docker compose stop`. A token issued after you take the time would
+   not be refused.
+2. Check that the server has stopped and that its host's clock is right. If the clock
+   was ahead at some time, a token issued then can carry a later time than the one you
+   take, and is not refused.
+3. Take the present time on that host, not the time of the theft:
+   `date -u +%Y-%m-%dT%H:%M:%SZ`.
+4. Set it as `KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO` in the server's `.env` and run
+   `docker compose up -d`. If the value is malformed or ahead of the server's clock, the
+   server does not start and its log says why.
+5. Check that a client that was logged in asks for a new approval.
+6. Check what this does not undo: agents that were started, settings that were changed,
+   tokens of agents and runners, and images that a client stored.
+
+Leave the setting in place; it does no harm.
+
+- Removing it, setting an earlier time, or running an older version that does not know
+  it lifts the refusal: refused tokens work again for the rest of their lifetime.
+- To refuse tokens again, replace the time with a later one.
+- Lift it only when more than three days have passed since the server first started with
+  the present value, without the clock being set back or any of those three in between.
+  A refused token cannot be refreshed, so it has expired by then. A new time starts the
+  count again.
 
 ## See Also
 

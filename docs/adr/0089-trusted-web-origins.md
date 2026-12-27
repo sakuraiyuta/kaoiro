@@ -64,7 +64,8 @@ The rules are in
   origin covers every page on it, so it should serve nothing else.
 - The token is within reach of the client's scripts, unlike the dashboard's
   cookie. It is valid for three days after its last refresh and thirty days in
-  total; removing the origin does not revoke it.
+  total; removing the origin does not revoke it. The operator can
+  [refuse every token issued so far](../operations/network-and-login.md#refusing-every-device-token-issued-so-far).
 - A page on a listed origin can open `/runner` and `/wrapper` connections. The
   join still needs their own tokens.
 - A `:bearer` request whose query cannot be parsed fails before routing and is

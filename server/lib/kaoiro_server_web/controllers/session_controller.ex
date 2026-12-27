@@ -38,9 +38,6 @@ defmodule KaoiroServerWeb.SessionController do
   alias KaoiroServer.OAuth
   alias KaoiroServerWeb.SessionCredential
 
-  # Matches ClientSocket's ticket salt.
-  @ws_ticket_salt "client_ws"
-
   # GET /session/ticket: mints a short-lived ENCRYPTED WS ticket from a
   # valid cookie session (ADR-0013). The SPA fetches it on a reload — Vite
   # cannot carry the cookie on a WS upgrade, so the ticket (not the token)
@@ -79,7 +76,8 @@ defmodule KaoiroServerWeb.SessionController do
 
   defp send_ticket(conn, credential, ends_at, extra \\ %{}) do
     ticket = %{credential: credential, login_ends_at: ends_at}
-    json(conn, Map.put(extra, :ticket, Phoenix.Token.encrypt(conn, @ws_ticket_salt, ticket)))
+    sealed = Phoenix.Token.encrypt(conn, DeviceAccessToken.ticket_salt(), ticket)
+    json(conn, Map.put(extra, :ticket, sealed))
   end
 
   # Lets the page tell whether the next login is the same person (issue 1927).

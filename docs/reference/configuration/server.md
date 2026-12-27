@@ -19,6 +19,7 @@ related: [deployment]
 | `KAOIRO_WRAPPER_TOKENS` | Optional | `<agent_id>:<token>,...` (reverse order from client). Not needed when runners deploy only through spawn—authenticate with server-minted signed tokens (ADR-0024, revised 2026-08-02). Set only to pre-register fixed wrappers |
 | `KAOIRO_RUNNER_TOKENS` | Required | `<host_id>:<token>,...`; pair the token issued in 1.1 with `KAOIRO_RUNNER_TOKEN` in the runner's `runner.env` |
 | `KAOIRO_TRUSTED_WEB_ORIGINS` | Optional | Comma-separated origins of web clients that may log in and connect ([trusted web origins](../security/authentication-authorization.md#trusted-web-origins)), such as `https://client.example,http://localhost:5173`. `https://` with a lowercase DNS name, or `http://` / `https://` with `localhost`, `127.0.0.1` or `[::1]`; a port only if it is not the default one; no path, wildcard or other IP address. An entry in another form stops the server at boot. Has no use with `KAOIRO_PLAIN_HTTP=true`, where the device login is unavailable |
+| `KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO` | Optional | Refuses every device access token first issued up to and including this second, for all users ([steps](../../operations/network-and-login.md#refusing-every-device-token-issued-so-far)). ISO 8601 in whole seconds with an offset, such as `2026-12-27T12:00:00Z`. Another form, a fraction of a second even if zero, the start of 1970 or earlier, or a time after the server's clock stops the server at boot |
 | `KAOIRO_PERSONA_DIR` | Optional | Container path for persona-pack import; may be mounted read-only |
 | `KAOIRO_FOOTER_DIR` | Optional | Container root for the two footer files |
 | | | When unset, use built-in defaults only |
@@ -148,7 +149,7 @@ requires revalidation and permits a 304 when the validator is unchanged.
 
 The device authorization grant ([ADR-0070](../../adr/0070-device-authorization-grant.md),
 contract in [device authorization grant](../protocol/device-authorization.md))
-has no env of its own. `GET /session/auth-methods` reports `device: true`, and
+has no env that enables it. `GET /session/auth-methods` reports `device: true`, and
 `POST /oauth/device` / `POST /oauth/token` answer, only when all of these hold:
 
 | condition | when it fails |
@@ -161,8 +162,9 @@ has no env of its own. `GET /session/auth-methods` reports `device: true`, and
 Pending codes are not persisted; a restart drops them and the devices start
 over. Issued device access tokens survive a restart, since they are encrypted
 with `SECRET_KEY_BASE`; rotating it invalidates them together with every
-session cookie. Serving the flow from several backends would need a shared
-store for pending codes and is not supported.
+session cookie. To refuse only the tokens, set
+`KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO`. Serving the flow from several backends would
+need a shared store for pending codes and is not supported.
 
 The dev and test configs set `:device_auth_allow_insecure_transport` so the
 flow works over plain http locally; `runtime.exs` never reads it, so a release

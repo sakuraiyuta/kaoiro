@@ -50,6 +50,44 @@ defmodule KaoiroServer.DeviceAccessToken do
     end
   end
 
+  @doc """
+  Parses `KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO` to Unix seconds, 0 when unset.
+  Raises on another form, on a time before 1970 or at its start, since 0 is
+  unset, and on a future time, which would refuse every new token as well.
+  """
+  @spec parse_revoked_up_to!(String.t() | nil, integer()) :: integer()
+  def parse_revoked_up_to!(value, now) do
+    with value when value != "" <- String.trim(value || ""),
+         {:ok, %DateTime{microsecond: {0, 0}} = time, _offset} <- DateTime.from_iso8601(value),
+         unix when unix > 0 and unix <= now <- DateTime.to_unix(time) do
+      unix
+    else
+      "" ->
+        0
+
+      _ ->
+        raise "KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO: #{inspect(value)} is not a time such as " <>
+                "2026-12-27T12:00:00Z: whole seconds, with an offset, after the start of 1970 " <>
+                "and not after the server's time, " <>
+                "#{now |> DateTime.from_unix!() |> DateTime.to_iso8601()}"
+    end
+  end
+
+  @doc """
+  The salt of the WebSocket ticket. With a revocation time it contains that
+  time, so a ticket from before the setting, which can come from a revoked
+  token, does not decrypt. Later tickets passed `decrypt/2` first.
+  """
+  @spec ticket_salt() :: String.t()
+  def ticket_salt do
+    case revoked_up_to() do
+      0 -> "client_ws"
+      time -> "client_ws:#{time}"
+    end
+  end
+
+  defp revoked_up_to, do: Application.get_env(:kaoiro_server, :device_tokens_revoked_up_to, 0)
+
   @doc "When a token first issued at `issued_at` ends for good, however often it is refreshed."
   @spec ends_at(integer()) :: integer()
   def ends_at(issued_at), do: issued_at + @absolute
@@ -67,7 +105,7 @@ defmodule KaoiroServer.DeviceAccessToken do
               is_binary(uid) and uid != "" and is_integer(iat) do
     cond do
       iat <= 0 or iat > now + @skew -> {:error, :invalid}
-      now - iat >= @absolute -> {:error, :too_old}
+      now - iat >= @absolute or iat <= revoked_up_to() -> {:error, :too_old}
       true -> {:ok, %{identity: %{provider: provider, uid: uid}, issued_at: iat}}
     end
   end

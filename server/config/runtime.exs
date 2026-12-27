@@ -113,6 +113,14 @@ trusted_web_origins =
 
 config :kaoiro_server, :trusted_web_origins, trusted_web_origins
 
+# Refuses every device access token first issued up to this time (issue #2027).
+config :kaoiro_server,
+       :device_tokens_revoked_up_to,
+       KaoiroServer.DeviceAccessToken.parse_revoked_up_to!(
+         System.get_env("KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO"),
+         System.os_time(:second)
+       )
+
 # Dashboard OAuth login (ADR-0042). A provider is offered only when its
 # whole set is present, so a half-filled pair silently disables it —
 # KaoiroServer.OAuth.warn_config/0 says so at boot. Google additionally

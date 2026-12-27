@@ -434,8 +434,8 @@ contract is [device authorization grant](../protocol/device-authorization.md).
   refuses it with `cookie_session_required`.
 - **Failures.** Malformed or plain-http requests are 400 `invalid_request`,
   another scheme is 401 without an error attribute, and a token that fails
-  decryption, shape or lifetime checks, or whose identity left the allow-list,
-  is 401 `invalid_token`, each with its `WWW-Authenticate` challenge. A
+  decryption, shape, lifetime or revocation checks, or whose identity left the
+  allow-list, is 401 `invalid_token`, each with its `WWW-Authenticate` challenge. A
   failure returns no part of the payload to the caller, so no disconnect
   target or new token is derived from unverified input. A bearer failure
   never clears a session or disconnects a socket.
@@ -466,6 +466,11 @@ contract is [device authorization grant](../protocol/device-authorization.md).
 - **Revocation.** There is no per-token revocation, as with a copied cookie.
   Removing the identity from the allow-list refuses its next request, and the
   allow-list watcher disconnects its sockets.
+  `KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO`, read at boot, refuses every token whose
+  `iat` is at or before it, refreshed or not
+  ([steps](../../operations/network-and-login.md#refusing-every-device-token-issued-so-far)).
+  The salt of the WebSocket ticket then contains the time, so a ticket from
+  before the restart does not connect. Cookies and shared tokens stay valid.
 - **Logging.** Issue, approval, denial, grant and rate limiting are logged
   with the identity and the self-declared `client_id`; device codes, user codes
   and access tokens are not logged, and `device_code` / `user_code` are in the

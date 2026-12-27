@@ -473,4 +473,80 @@ defmodule KaoiroServerWeb.SessionCredentialBearerTest do
     assert force_ssl[:rewrite_on] == [:x_forwarded_proto]
     assert force_ssl[:exclude] == [hosts: ["localhost", "127.0.0.1"]]
   end
+
+  # KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO (issue #2027). RuntimeConfigProdTest has
+  # its parser.
+  describe "revoked up to a time" do
+    setup do
+      on_exit(fn ->
+        for key <- [:device_tokens_revoked_up_to, :client_tokens],
+            do: Application.delete_env(:kaoiro_server, key)
+      end)
+    end
+
+    test "the first issue decides, and that second is included" do
+      up_to = now() - 100
+      token = &DeviceAccessToken.encrypt(@ao, &1, now())
+      decrypt = &DeviceAccessToken.decrypt(token.(&1), &1 + 200)
+
+      # Unset, the default, refuses no first issue, however early.
+      assert {:ok, %{issued_at: 1}} = decrypt.(1)
+
+      revoke(up_to)
+
+      assert [{:error, :too_old}, {:error, :too_old}, {:ok, _}] =
+               Enum.map([up_to - 1, up_to, up_to + 1], decrypt)
+    end
+
+    test "a refresh after the time does not save an older first issue", %{conn: conn} do
+      # First issue <= time < refresh: a refresh that renewed iat would pass.
+      refreshed = conn |> bearer(token_for(@ao, 20)) |> get("/session/refresh")
+      %{"access_token" => token} = json_response(refreshed, 200)
+      revoke(now() - 10)
+
+      assert (conn |> bearer(token) |> get("/session/ticket")).status == 401
+    end
+
+    test "only the bearer is refused: a cookie and a raw token pass", %{conn: conn} do
+      token = token_for(@ao, 20)
+      cookie = cookie_conn(@ao)
+      sprite = sprite_url(conn, token)
+      Application.put_env(:kaoiro_server, :client_tokens, "shared:operator")
+      revoke(now() - 10)
+
+      for path <-
+            [sprite | ~w(/api/personas /api/personas/fuji /session/ticket /session/refresh)] do
+        resp = cookie |> bearer(token) |> get(path)
+
+        assert {resp.status, set_cookie(resp)} == {401, []}, path
+        assert challenge(resp) == [~s(Bearer realm="kaoiro", error="invalid_token")], path
+        assert get(cookie, path).status in [200, 204], path
+      end
+
+      assert {:ok, _} = connect(%{"token" => "shared"})
+    end
+
+    test "a WS ticket is good only under the time it was issued under", %{conn: conn} do
+      ticket = &(&1 |> get("/session/ticket") |> json_response(200))["ticket"]
+
+      # From unset to a time, and from a time to a later one that adds the token.
+      for before <- [0, now() - 30] do
+        revoke(before)
+        old = ticket.(bearer(conn, token_for(@ao, 20)))
+        assert {:ok, _} = connect(%{"ticket" => old})
+
+        revoke(now() - 10)
+        assert connect(%{"ticket" => old}) == :error, "from #{before}"
+
+        for login <- [bearer(conn, token_for(@ao)), cookie_conn(@ao)],
+            do: assert({:ok, _} = connect(%{"ticket" => ticket.(login)}))
+      end
+    end
+
+    defp revoke(time),
+      do: Application.put_env(:kaoiro_server, :device_tokens_revoked_up_to, time)
+
+    defp connect(params),
+      do: ClientSocket.connect(params, %Phoenix.Socket{endpoint: KaoiroServerWeb.Endpoint}, %{})
+  end
 end

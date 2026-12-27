@@ -159,7 +159,7 @@ when a cookie rides along:
 | two `Authorization` headers, empty or malformed token | 400 `{"error":"invalid_request"}` | `Bearer realm="kaoiro", error="invalid_request"` |
 | request did not arrive over https | 400 `{"error":"invalid_request"}` | same |
 | scheme other than `Bearer` | 401 | `Bearer realm="kaoiro"` |
-| altered, foreign, expired or too old token, or identity not on the allow-list | 401 | `Bearer realm="kaoiro", error="invalid_token"` |
+| altered, foreign, expired, too old or revoked token, or identity not on the allow-list | 401 | `Bearer realm="kaoiro", error="invalid_token"` |
 | viewer on an operator endpoint | 403 | `Bearer realm="kaoiro", error="insufficient_scope"` |
 
 The 401 and 403 bodies are the endpoint's usual ones (`{"error":"unauthorized"}`,
@@ -173,7 +173,9 @@ time over. `expires_in` is always the remaining lifetime,
 `min(now + 3 days, first issue + 30 days) - now`, so a token refreshed on day
 29 gets about one day. Refresh once half of `expires_in` has passed; when
 `expires_in` drops below twelve hours, tell the user a browser approval will
-be needed soon, then run the flow again once refresh answers 401.
+be needed soon, then run the flow again once refresh answers 401. That can be
+earlier than `expires_in` says: the operator can
+[refuse every token issued so far](../../operations/network-and-login.md#refusing-every-device-token-issued-so-far).
 
 The server closes a WebSocket opened with the token thirty days after the first
 issue, whatever refreshes happened since. It does not close it at the three days.

@@ -103,3 +103,18 @@ stays connected for a new approval
 ([issue #942](https://github.com/sakuraiyuta/kaoiro/issues/942)).
 
 The contract is [device authorization grant](../reference/protocol/device-authorization.md).
+
+## Addendum (issue #2027, 2026-12-27): refusing all tokens up to a time
+
+With [web clients](0089-trusted-web-origins.md) more places hold a token.
+`KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO` refuses every token first issued up to a time.
+The server still stores no token.
+
+- The first issue is compared, which a refresh keeps, and the second itself is
+  included. A malformed or future time stops the boot: the setting is used after a
+  theft, and must not be without effect unnoticed.
+- A WebSocket ticket from before the restart would open a connection for up to thirty
+  days. The time is part of the ticket's salt, so the ticket does not decrypt.
+- Rotating `SECRET_KEY_BASE` ends all tokens too, but also every browser login and the
+  signed tokens of all agents.
+- Ending one token would need a list of tokens, and is still not possible.

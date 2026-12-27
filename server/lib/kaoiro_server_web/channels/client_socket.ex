@@ -38,10 +38,9 @@ defmodule KaoiroServerWeb.ClientSocket do
   use Phoenix.Socket
 
   alias KaoiroServer.Auth
+  alias KaoiroServer.DeviceAccessToken
   alias KaoiroServer.OAuthAllowlist
 
-  # Matches the salt used by SessionController.ticket/2.
-  @ws_ticket_salt "client_ws"
   @ws_ticket_max_age 30
 
   # An open socket compares the login's end with the wall clock at least this
@@ -155,7 +154,9 @@ defmodule KaoiroServerWeb.ClientSocket do
   defp ticket_credential(_socket, nil), do: nil
 
   defp ticket_credential(socket, ticket) do
-    case Phoenix.Token.decrypt(socket, @ws_ticket_salt, ticket, max_age: @ws_ticket_max_age) do
+    salt = DeviceAccessToken.ticket_salt()
+
+    case Phoenix.Token.decrypt(socket, salt, ticket, max_age: @ws_ticket_max_age) do
       {:ok, %{credential: payload, login_ends_at: ends_at}} when is_integer(ends_at) ->
         {credential(payload), ends_at}
 
