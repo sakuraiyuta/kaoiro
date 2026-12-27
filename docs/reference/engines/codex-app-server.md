@@ -1,7 +1,7 @@
 ---
 title: "Codex app-server transport"
 status: implemented
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 ---
 
 # Codex app-server transport
@@ -66,6 +66,35 @@ These behaviors were determined by reading the Codex 0.177.4 source without
 measuring network transmission. See the pinned
 [event client](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/analytics/src/client.rs#L1135-L1146)
 and [metrics selection](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/otel_init.rs#L164-L175).
+
+## Answers to operator questions
+
+A supporting initial join enables the three
+[question tools](../inter-agent/operator-questions.md#shared-wrapper-tools)
+on the Codex bridge. A waiting notice wakes the host to claim one answer
+before its next input. History replay, resumes, earlier operator instructions,
+wrapper notices, unsettled steers, placeholders, permission blocks or sync,
+and a reserved reset take priority. After one answer a waiting peer goes
+before another claim. A blocked host checks again after 30 seconds.
+
+The host reserves the next turn for ten seconds. Early instructions during
+that wait queue behind the reservation. Once the wait ends the host can
+continue. A late answer from the same connection joins the tail once.
+The request expires after 60 seconds. Closing ends the wait immediately.
+
+Each answer appears as a user log and starts a normal operator turn via
+`turn/start`. Once it starts, normal steering rules apply to both operator
+and inter-agent input. The wrapper reports `accepted` only after a valid
+start response and retries unconfirmed reports by ID on rejoin. An
+interrupt after the host picks the answer but before the write can leave
+it at `handed_over`.
+Check `my_questions` before acting on an answer with uncertain delivery.
+
+Before a release, run the pinned Codex binary in a test session. Call
+`leave_question`, end the turn and answer from the dashboard. Check the
+app-server trace for one `turn/start` with the question ID and no
+`turn/steer` carrying the answer. Check for one user log and confirm
+`accepted` with `my_questions` after the start response.
 
 ## Operator steering (ADR-0058 Stage 2)
 

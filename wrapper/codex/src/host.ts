@@ -1,5 +1,5 @@
 import type { RecoveryReporter } from "@kaoiro/wrapper-core";
-import { permissionSyncFailure } from "@kaoiro/agent-common";
+import { type OperatorAnswer, type OperatorAnswers, permissionSyncFailure } from "@kaoiro/agent-common";
 import { AppServerContextMeter } from "./app_server_context.js";
 // CodexHost owns the persistent app-server session, state machine, tool bridge
 // and delivery accounting for a wrapper lifetime.
@@ -200,7 +200,13 @@ type QueuedTurn = {
   /** A precondition-rejected steer holds its receive-order slot until its
    * fallback decision is known. Dispatch must never consume the placeholder. */
   placeholder?: true;
+  questionId?: string;
 };
+
+function isPeerRoot(turn: QueuedTurn): boolean {
+  return turn.source === undefined && turn.conversationIds !== undefined &&
+    turn.placeholder !== true;
+}
 
 interface ActiveSteer {
   record: SteerRecord;
@@ -321,6 +327,7 @@ export interface CodexHostOptions {
   permissionSyncPending?: () => boolean;
   /** Synchronous: true while a session reset is reserved, dispatching or accepted. */
   liveInputBlocked?: () => boolean;
+  answerSlot?: OperatorAnswers;
   /** attach_rejected sink for malformed / unsupported upload frames. */
   onAttachRejected?: (envelope: Envelope) => void;
   /** Reports the thread id (kaoiro session_id) once known (ADR-0014). */
@@ -517,6 +524,7 @@ export class CodexHost implements EngineAdapter {
   #bridgeTurnApproval: { token: string; approval: ApprovalPolicy } | null = null;
   #activeTurnConversationIds: readonly string[] = [];
   #closed = false;
+  #peerDue = false;
   #watchdogFailStopped = false;
   /** Fail-stop cleanup is started synchronously with queue removal, then
    * awaited by recovery/tests without ever including the active turn. */
@@ -996,6 +1004,7 @@ export class CodexHost implements EngineAdapter {
     this.#watchdogFailStopped = true;
     this.#contextMeter.close();
     this.#closed = true;
+    this.#options.answerSlot?.close();
     this.#startupRateLimitAbort.abort();
     if (this.#gcTimer !== null) clearInterval(this.#gcTimer);
     this.#gcTimer = null;
@@ -1053,6 +1062,7 @@ export class CodexHost implements EngineAdapter {
     this.#clearCompacting();
     this.#contextMeter.close();
     this.#closed = true;
+    this.#options.answerSlot?.close();
     this.#startupRateLimitAbort.abort();
     this.#lifecycleGeneration += 1;
     this.#dropPendingUploads("interrupted");
@@ -1329,6 +1339,17 @@ export class CodexHost implements EngineAdapter {
           } catch (error) { this.#stopAppServer(error); }
           continue;
         }
+        const slot = this.#options.answerSlot;
+        if (slot?.wanted(this.#steers.size > 0 ||
+            this.#permissionState.blocked !== null ||
+            this.#options.permissionSyncPending?.() === true ||
+            this.#options.liveInputBlocked?.() === true) &&
+            this.#queue.every(isPeerRoot) &&
+            !(this.#peerDue && this.#queue.length > 0)) {
+          const answer = await slot.claim(late => this.#queueAnswer(late, true));
+          if (answer) this.#queueAnswer(answer, false);
+          continue;
+        }
         const turn = this.#queue.shift();
         if (turn === undefined) {
           await new Promise<void>((resolve) => {
@@ -1344,7 +1365,12 @@ export class CodexHost implements EngineAdapter {
           continue;
         }
         if (turn.pendingRow) turn.pendingRow.waiting = false;
-        await this.#runAppServerTurn(turn.input, turn.tempDir, turn.conversationIds ?? [], turn.turnToken ?? randomUUID());
+        if (turn.questionId && typeof turn.input === "string") {
+          this.#peerDue = true;
+          this.#options.onLog?.(makeLog(this.#config, this.state, this.#now(),
+            { kind: "user", text: turn.input }));
+        } else if (isPeerRoot(turn)) this.#peerDue = false;
+        await this.#runAppServerTurn(turn);
       }
     } finally {
       if (this.#gcTimer !== null) clearInterval(this.#gcTimer);
@@ -1355,8 +1381,22 @@ export class CodexHost implements EngineAdapter {
       await this.#appRuntime?.close();
     }
     } finally {
+      this.#options.answerSlot?.close();
       toolHome.cleanup();
     }
+  }
+
+  wakeForAnswer(): void { this.#wake?.(); }
+
+  #queueAnswer({ id, text }: OperatorAnswer, late: boolean): void {
+    if (this.#closed) return;
+    this.#apply({ kind: "user_send" });
+    const turn: QueuedTurn = {
+      source: "operator", input: text, questionId: id, arrival: ++this.#arrivalSeq,
+    };
+    if (late) this.#queue.push(turn);
+    else this.#queue.unshift(turn);
+    this.#wake?.();
   }
 
   #createAppServerRuntime(toolHome: string): AppServerHostRuntime {
@@ -1425,10 +1465,9 @@ export class CodexHost implements EngineAdapter {
     });
   }
 
-  async #runAppServerTurn(
-    input: string | Array<{ type: "text"; text: string } | { type: "local_image"; path: string }>,
-    tempDir: string | undefined, conversationIds: readonly string[], turnToken: string,
-  ): Promise<void> {
+  async #runAppServerTurn({
+    input, tempDir, conversationIds = [], turnToken = randomUUID(), questionId,
+  }: QueuedTurn): Promise<void> {
     const runtime = this.#appRuntime!;
     this.#turnAbandoned = null;
     const gate: PermissionDispatchWait = { generation: this.#lifecycleGeneration, deadline: null, blocked: null };
@@ -1509,6 +1548,7 @@ export class CodexHost implements EngineAdapter {
           }
           acknowledged = true;
           this.#appServerWaitChanged?.();
+          if (questionId) this.#options.answerSlot?.accepted(questionId);
           try { this.#options.onInputHandedOff?.({ turnToken, handoff: "turn_start_accepted" }); }
           catch (error) { writeRedactedStderr(`codex input handoff report failed: ${String(error)}\n`); }
         },
@@ -1874,8 +1914,6 @@ export class CodexHost implements EngineAdapter {
     if (ia === undefined && this.#options.operatorSteer?.available() !== true) return "operator_steer_unavailable";
     if (ia !== undefined && this.#options.interAgentSteer?.available() !== true) return "inter_agent_steer_unavailable";
     if (this.#pendingIaPreconditions.size > 0) return "behind_earlier_input";
-    const isPeerRoot = (turn: QueuedTurn): boolean => turn.source === undefined &&
-      turn.conversationIds !== undefined && turn.placeholder !== true;
     if (this.#queue.some(turn => turn.source !== "reset_notice" &&
         (ia === undefined || !isPeerRoot(turn)))) return "behind_earlier_input";
     const permission = this.#permissionState;
