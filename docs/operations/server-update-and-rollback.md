@@ -746,6 +746,13 @@ node server/deploy/kaoiro-server-deploy.mjs rollback \
   --transaction <transaction-id> --confirm-restore
 ```
 
+If Compose recreated the container after the update, you can still roll back.
+Before running the command, restore `server/.env` exactly as it was at the
+update, byte for byte. The CLI records only the file's hash, so save a copy
+before editing it. The copy may contain secrets. Keep it where only you can
+read it. If the contents differ, the CLI reports a changed Compose plan and
+refuses rollback before stopping any container.
+
 Use `--dry-run` to validate the journal and see whether the recorded phase
 calls for destructive recovery. The real destructive command also validates
 the manifest and recovery artifacts. A v1 environment observation in the
@@ -778,9 +785,9 @@ for each phase.
   runs `ensureAlpineImage` plus `alpine:3` `sha256sum /backup/archive.tar.gz`
   against the read-only staged mount. Swaps/corruption read during that single
   `fd` copy refuse before stop; once committed to the staged copy, changes to
-  `manifest.archive.path` do not affect subsequent steps. Rollback still works
-  after Compose recreation. Restore the deploy-time `server/.env` first.
-  The live fleet check rejects multiple running servers. Rollback checks
+  `manifest.archive.path` do not affect subsequent steps. The live fleet
+  check rejects multiple running servers unless you pass `--fleet-stopped`,
+  which skips this check. In either case, rollback checks
   both Compose plans' containers and all state volume users before any
   stop. It then proceeds to recheck each candidate, stop running members,
   forensically archive the CURRENT volume state (`F`, full-traversal
