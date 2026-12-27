@@ -38,6 +38,7 @@ describe("Antigravity CLI", () => {
       (envelope) => logs.push(envelope),
       async (text) => { sent.push(text); },
       "Continue with the task.",
+      undefined,
       () => "2026-09-05T00:00:00.000Z",
     );
 
@@ -253,7 +254,11 @@ describe("Antigravity CLI", () => {
   it("reads a config-file executable into the default host without spawn injection", async () => {
     const root = mkdtempSync(join(tmpdir(), "kaoiro-agy-cli-default-"));
     const record = join(root, "commands.jsonl");
-    const executable = writeFakeAgy(root, { name: "fixture agy with spaces.mjs", record });
+    const prompts = join(root, "prompts.jsonl");
+    const executable = writeFakeAgy(root, {
+      name: "fixture agy with spaces.mjs", record,
+      env: { FAKE_AGY_PROMPT_LOG: prompts },
+    });
     const configPath = join(root, "wrapper.config.json");
     writeFileSync(configPath, JSON.stringify({
       ...config(),
@@ -273,7 +278,10 @@ describe("Antigravity CLI", () => {
         createServerLink: (_url, _agentId, options) => {
           queueMicrotask(() => {
             options.onPersonaPrompt?.("persona");
-            queueMicrotask(() => options.onInstruction?.("ECHO default cli turn"));
+            queueMicrotask(() => {
+              options.onInstruction?.("ECHO refused", ["a", "b"]);
+              options.onInstruction?.("ECHO default cli turn");
+            });
           });
           return {
             close: () => {},
@@ -325,6 +333,18 @@ describe("Antigravity CLI", () => {
       await run;
       expect(envelopes.find((envelope) => envelope.type === "result")?.payload)
         .toMatchObject({ text: "default cli turn" });
+      expect(JSON.parse(readFileSync(prompts, "utf8"))).toEqual([
+        { type: "text", text: "ECHO default cli turn" },
+      ]);
+      const users = envelopes.filter(e =>
+        e.type === "log" && e.payload.kind === "user");
+      expect(users.map(e => e.payload.text))
+        .toEqual(["ECHO refused", "ECHO default cli turn"]);
+      expect(envelopes.filter(e => e.type === "instruction_rejected")
+        .map(e => e.payload)).toEqual([{
+          attachment_ids: ["a", "b"], reason: "sdk_error",
+          detail: "Antigravity does not support attachments.",
+        }]);
       const commands = readFileSync(record, "utf8")
         .trim()
         .split("\n")
