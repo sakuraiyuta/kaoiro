@@ -1116,8 +1116,10 @@ after the backup. The server can hand it over again.
    recount the `kept` rows and compare them with the answers still due.
 4. Start the server and check the row count in the
    `operator questions: ready rows=` log before reconnecting wrappers.
-   On `unavailable at start`, stop the server, restore the private copy,
-   address the cause below and repeat step 3 before reconnecting.
+   On `unavailable at start`, stop the server and check the reason below.
+   Only for `invalid`, restore the private copy and repeat step 3.
+   For `file` or `denylist`, keep the corrected file, fix the cause and
+   repeat step 4. Reverting the corrections can deliver an answer twice.
    If the restored image ignores this store, check it before deploying a
    supporting version again. No automatic check prevents a second handover.
 
@@ -1128,7 +1130,9 @@ For `denylist`, restore access to the token revocation store and restart
 the server. This reason alone gives no grounds to edit the question file.
 
 If a read fails or replacement is uncertain, questions alone become
-unavailable. Stop the server and inspect the configured file and mount.
+unavailable. A save during startup cleanup can also produce
+`operator questions: rename unconfirmed` instead of the ready message.
+Stop the server and inspect the configured file and mount.
 A missing file starts empty. Preserve the evidence and resolve the cause
 before restarting. Never promote a leftover staging file.
 

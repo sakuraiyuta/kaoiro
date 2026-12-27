@@ -90,7 +90,7 @@ export function operatorQuestionTools(
             guidance: "The full question content is limited to 15,000 bytes " +
               "as JSON. Most Japanese characters take 3 bytes each. " +
               "Shorten background first. Put long references in a file " +
-              "and include its location.",
+              "the operator can open and include its location.",
           }, true);
         }
         if (!reply.ok) return failure(reply);

@@ -106,7 +106,9 @@ it("explains the content limit only for an oversized question", async () => {
   expect(result.isError).toBe(true);
   expect(JSON.parse(result.content[0]!.text)).toEqual({
     reason,
-    guidance: expect.stringMatching(/15,000 bytes.*JSON.*Japanese.*3 bytes.*background.*file.*location/),
+    guidance: expect.stringMatching(
+      /15,000 bytes.*JSON.*Japanese.*3 bytes.*background.*file.*operator can open.*location/,
+    ),
   });
   const other = await withdraw.handler({ question_id: id, reason: "Done" });
   expect(JSON.parse(other.content[0]!.text)).toEqual({ reason });

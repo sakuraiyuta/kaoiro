@@ -142,7 +142,8 @@ wrapper ignores replies from an earlier join.
 - `leave_question` takes the content fields and returns `question_id`
   without waiting for an answer. On `question_too_large` the result
   gives the [content limit](#rows) and suggests shortening `background`
-  or moving long references to a file.
+  or moving long references to a file the operator can open and
+  including its location.
 - `withdraw_question` takes `question_id` and `reason`. It uses revision 1.
 - `my_questions` lists the caller's summaries or reads one complete row
   by `question_id`. Reading a kept answer does not claim it. The same
