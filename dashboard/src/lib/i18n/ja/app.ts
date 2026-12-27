@@ -8,6 +8,22 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  questions: {
+    open: "未回答の質問", history: "答えた質問", room: "質問時の部屋",
+    decision: "決めてほしいこと", background: "背景", options: "選択肢",
+    none: "選ばない", recommendation: "おすすめ", waiting: "止まっている作業",
+    meanwhile: "待つ間の作業", needed: "期日", cost: "変更時の手戻り",
+    comment: "回答文", send: "答えを送る", answer: "答え", reason: "取り下げの理由",
+    note: "送った答えは変更も取り消しもできません。",
+    kept: "預かり中", handed_over: "渡した (届いたか分からない)",
+    accepted: "受け取った", impossible: "渡せない",
+    withdrawn: "取り下げ済み", closed: "閉鎖済み",
+    hint: "会話で「自分の質問を読んで」と伝えると、答えを確認できます。",
+    unavailable: "質問の記録を利用できないため、回答できません。",
+    sending: "送信中", conflict: "先に別の操作が確定したため、回答できませんでした。",
+    unknown: "送信結果が分かりません。更新を待つか、再接続してください。",
+    refused: "回答が受け付けられませんでした。", tooLarge: "回答文を短くしてください。",
+  },
   turnEnd: "ターン終了",
   operatorRequest: "操作依頼",
   peerEscalation: "エージェントが判断を求めています",

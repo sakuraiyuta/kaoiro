@@ -2,7 +2,7 @@
 title: Responsive reachability-path inventory
 description: Exhaustive display conditions, size-specific reachability paths, and scroll owners for each UI element.
 status: provisional
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related: [responsive-layout, design]
 ---
 
@@ -250,6 +250,10 @@ permission settings must be applied again: it opens the peer's view with the
 recovery prompt, and on narrow screens the settings are in the status sheet.
 Each marker has its own Clear button next to its reason, also for an offline
 peer. It opens the browser's confirmation.
+
+Expand an [operator question](design.md#action-needed) in place, also
+on the bottom sheet. The choices, comment and send button stack
+vertically. Select **No selection** to return to a text-only answer.
 
 ## Open Questions
 

@@ -11,6 +11,22 @@ function launchReason(reason: string): string {
 }
 
 export const app = {
+  questions: {
+    open: "Open questions", history: "Answered questions", room: "Room when asked",
+    decision: "Decision", background: "Background", options: "Options",
+    none: "No selection", recommendation: "Recommendation", waiting: "Work on hold",
+    meanwhile: "Work in progress", needed: "Needed by", cost: "Cost of changing later",
+    comment: "Comment", send: "Send answer", answer: "Answer", reason: "Reason for withdrawal",
+    note: "You cannot change or withdraw an answer after sending it.",
+    kept: "Held for the agent", handed_over: "Handed over (receipt unknown)",
+    accepted: "Received", impossible: "Cannot deliver",
+    withdrawn: "Withdrawn", closed: "Closed",
+    hint: "Ask the agent in chat to read its own questions to see the answer.",
+    unavailable: "Question records are unavailable. You cannot answer right now.",
+    sending: "Sending", conflict: "Someone else acted first. Your answer was not saved.",
+    unknown: "Result unknown. Wait for an update or reconnect.",
+    refused: "Your answer was refused.", tooLarge: "Shorten your comment.",
+  },
   turnEnd: "Turn ended",
   operatorRequest: "Action requested",
   peerEscalation: "A peer needs a decision",

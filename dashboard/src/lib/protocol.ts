@@ -2852,7 +2852,43 @@ export interface RunnerSessions {
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
+export interface OperatorQuestion {
+  id: string; agent_id: string; room_name: string | null;
+  revision: number; asked_at: string;
+  content: {
+    decision: string; background: string; recommendation: string;
+    waiting: boolean; meanwhile: string;
+    needed_by?: string; cost_of_change?: string;
+    options?: { label: string; description: string }[];
+  };
+  state: "open" | "answered" | "closed" | "withdrawn";
+  delivery: "kept" | "handed_over" | "accepted" | "impossible" | null;
+  withdraw_reason: string | null;
+  answer: { option: number | null; comment: string | null } | null;
+}
+
+function isQuestion(q: unknown): q is OperatorQuestion {
+  if (!policyObject(q) || !policyObject(q.content)) return false;
+  const c = q.content;
+  const text = (s: unknown) => typeof s === "string";
+  return [q.id, q.agent_id, q.asked_at, c.decision, c.background,
+    c.recommendation, c.meanwhile].every(text) && Number.isInteger(q.revision)
+    && typeof c.waiting === "boolean"
+    && [c.needed_by, c.cost_of_change, q.room_name, q.withdraw_reason]
+      .every(s => s == null || text(s))
+    && (c.options === undefined || (Array.isArray(c.options) &&
+      c.options.every(o => policyObject(o) && text(o.label) && text(o.description))))
+    && (q.state === "answered" ? policyObject(q.answer)
+      && (q.answer.comment === null || text(q.answer.comment))
+      && (q.answer.option === null || Number.isInteger(q.answer.option))
+      && ["kept", "handed_over", "accepted", "impossible"].some(d => d === q.delivery)
+      : q.answer === null && q.delivery === null &&
+        (q.state === "open" || q.state === "closed" || q.state === "withdrawn"));
+}
+
 export interface KaoiroHandlers {
+  onQuestionSnapshot?: (rows: OperatorQuestion[] | null) => void;
+  onQuestionChange?: (row: OperatorQuestion, removed: string[]) => void;
   onStatus: (status: ConnectionStatus) => void;
   /** The lobby channel completed a join — the opening edge of the
    *  "join → this connection's `history` push" window (ADR-0051 D4 step 1).
@@ -3120,6 +3156,9 @@ export interface KaoiroConnection {
    *  changes through `action_marker_changed`. Rejects with
    *  `unknown_action_marker` when it is no longer open under that id. */
   clearActionMarker: (agentId: string, id: string) => Promise<void>;
+  answerOperatorQuestion: (
+    question: OperatorQuestion, option: number, comment: string,
+  ) => Promise<{ question?: OperatorQuestion; reason?: string }>;
   /** Answers a pending permission_request; rejects like sendInstruction. */
   sendPermissionDecision: (
     agentId: string,
@@ -4467,6 +4506,8 @@ export const CLIENT_EVENT_VERSION_POLICY = {
   status_line_snapshot: "checked",
   action_marker_snapshot: "checked",
   action_marker_changed: "checked",
+  operator_questions_snapshot: "checked",
+  operator_question_changed: "checked",
   status_line: "checked",
   status_line_settings: "checked",
   rooms_snapshot: "checked",
@@ -4716,6 +4757,7 @@ export function connectKaoiro(
   let policyGeneration = 0;
   const policyPending = new Set<(error: DeliveryPolicyError) => void>();
   let actionMarkerSupported = false;
+  let questionsSupported = false;
   let restoreCwdSupported = false;
   let clientListSupported = false;
   function setClientListSupport(available: boolean) {
@@ -4727,6 +4769,7 @@ export function connectKaoiro(
     restoreCwdSupported = false;
     setClientListSupport(false);
     actionMarkerSupported = false;
+    questionsSupported = false;
     handlers.onActionMarkerUnavailable?.();
     policyReady = false;
     policyGeneration++;
@@ -4911,6 +4954,18 @@ export function connectKaoiro(
       const raw = payload as Record<string, unknown>;
       if (typeof raw.agent_id !== "string") return;
       handlers.onDeliveryStatus?.(raw.agent_id, parseDeliveryStatus(raw.delivery));
+    });
+    bindServerEvent(c, "operator_questions_snapshot", (p: unknown) => {
+      if (!questionsSupported || c !== channel || !policyObject(p)) return;
+      if (p.unavailable === true) handlers.onQuestionSnapshot?.(null);
+      else if (Array.isArray(p.questions) && p.questions.every(isQuestion))
+        handlers.onQuestionSnapshot?.(p.questions);
+    });
+    bindServerEvent(c, "operator_question_changed", (p: unknown) => {
+      if (questionsSupported && c === channel && policyObject(p) &&
+          isQuestion(p.question) && Array.isArray(p.removed) &&
+          p.removed.every(id => typeof id === "string"))
+        handlers.onQuestionChange?.(p.question, p.removed);
     });
     bindServerEvent(c, "action_marker_snapshot", (payload: unknown) => {
       if (!actionMarkerSupported || c !== channel) return;
@@ -5178,6 +5233,7 @@ export function connectKaoiro(
       setClientListSupport(policyObject(reply) && reply.client_list === "v1");
       restoreCwdSupported = policyObject(reply) && reply.restore_cwd === "v1";
       handlers.onJoined?.();
+      questionsSupported = policyObject(reply) && reply.operator_questions === "v1";
       actionMarkerSupported = policyObject(reply) && reply.action_marker === "v1";
       handlers.onActionMarkerJoin?.(
         actionMarkerSupported,
@@ -5764,6 +5820,26 @@ export function connectKaoiro(
       }),
     clearActionMarker: (agentId, id) =>
       pushAsync(channel, "clear_action_marker", { agent_id: agentId, id }),
+    answerOperatorQuestion: ({ id, revision }, option, comment) =>
+      new Promise(resolve => {
+        if (!questionsSupported || channel.state !== "joined" || !socket.isConnected()) {
+          resolve({ reason: "unavailable" });
+          return;
+        }
+        const reply = (value: unknown) => {
+          const r = policyObject(value) ? value : {};
+          const question = r.question;
+          const reason = typeof r.reason === "string" ? r.reason : undefined;
+          if (isQuestion(question) && question.id === id && question.state !== "open")
+            resolve(reason ? { question, reason } : { question });
+          else resolve({ reason: reason ?? "question_change_unconfirmed" });
+        };
+        pushVersioned(channel, "answer_operator_question", {
+          question_id: id, revision, ...(option ? { option } : {}),
+          ...(comment.trim() ? { question_comment: comment } : {}),
+        }).receive("ok", reply).receive("error", reply)
+          .receive("timeout", () => resolve({ reason: "timeout" }));
+      }),
     closeConversation: (conversationId) =>
       pushAsync(channel, "close_conversation", {
         conversation_id: conversationId,

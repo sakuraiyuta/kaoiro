@@ -8,11 +8,13 @@ import cases from "../../protocol/fixtures/action-needed-requests.json" with { t
 import recoveryCases from "../../protocol/fixtures/permission-recovery.json" with { type: "json" };
 import type { ActionRequest, ActionRequestKind } from "../src/lib/actionMarkers";
 import type { Envelope, KaoiroHandlers } from "../src/lib/protocol";
+import type { OperatorQuestion } from "../src/lib/protocol";
 
 const captured = vi.hoisted(() => ({
   handlers: null as KaoiroHandlers | null,
   setPermission: vi.fn(async (_id: string, _patch: object) => null),
   sendInstruction: vi.fn(),
+  answer: vi.fn(),
   sendSessionReset: vi.fn(async () => {}),
 }));
 
@@ -27,6 +29,7 @@ vi.mock("../src/lib/protocol", async (importOriginal) => {
         clearActionMarker: async () => {}, getRestoreCwd: async () => null,
         setPermission: captured.setPermission,
         sendInstruction: captured.sendInstruction,
+        answerOperatorQuestion: captured.answer,
         sendSessionReset: captured.sendSessionReset,
       };
     },
@@ -137,6 +140,107 @@ afterEach(async () => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("operator questions", () => {
+  const q: OperatorQuestion = {
+    id: "older", agent_id: "a", asked_at: "2026-01-01T00:00:00Z",
+    revision: 1, room_name: null, state: "open", delivery: null,
+    answer: null, withdraw_reason: null,
+    content: { decision: "First?", background: "b", recommendation: "r",
+      meanwhile: "m", waiting: true },
+  };
+  const later = { ...q, id: "later", asked_at: "2026-01-02T00:00:00Z",
+    content: { ...q.content, decision: "Second?" } };
+  const kept = { ...q, state: "answered", delivery: "kept", final_at: null,
+    answer: { option: null, comment: "**saved**" } } as const;
+  const get = (s: string) => document.querySelector<HTMLButtonElement>(s)!;
+  const area = () => document.querySelector("textarea#older")!;
+  const send = () => get(".operator-question .answer");
+  const body = () => get(".marker-drawer").textContent!;
+  async function start() {
+    const h = await mountApp();
+    join(h, [peer("a")], { a: ["permission"] });
+    h.onQuestionSnapshot?.([later, q]); await tick();
+    expect(toggle().textContent).toContain("3件");
+    toggle().click(); await tick();
+    expect(body()).toMatch(/First\?.*Second\?/s);
+    get(".operator-question .summary").click(); await tick();
+    expect(send().disabled).toBe(true);
+    Object.assign(area(), { value: "local" });
+    area().dispatchEvent(new Event("input", { bubbles: true })); await tick();
+    return h;
+  }
+
+  it("keeps questions out of the viewer's header", async () => {
+    const h = await mountApp();
+    h.onSnapshot({ a: peer("a") });
+    h.onQuestionSnapshot?.([q]); await tick();
+    expect(toggle()).toBeNull();
+  });
+
+  it("keeps a refused draft until removal, then forgets it", async () => {
+    const h = await start();
+    captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
+    send().click(); await vi.waitFor(() => expect(body()).toContain("受け付け"));
+    expect(captured.answer).toHaveBeenCalledWith(q, 0, "local");
+    h.onQuestionChange?.(later, []); h.onQuestionChange?.({ ...q }, []); await tick();
+    get(".marker-drawer header button").click(); await tick();
+    toggle().click(); await tick();
+    expect(area()).toHaveProperty("value", "local");
+    h.onQuestionChange?.(later, [q.id]); await tick();
+    expect(body()).not.toContain("First?");
+    h.onQuestionSnapshot?.([q]); await tick();
+    get(".operator-question .summary").click(); await tick();
+    expect(area()).toHaveProperty("value", "");
+    h.onQuestionSnapshot?.(null); await tick();
+    expect(body()).toContain("利用できない");
+    expect(send()).toBeNull();
+  });
+
+  it("closes a kept answer and reports a conflict without rolling back a push", async () => {
+    const h = await start();
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click(); await tick();
+    expect(send().disabled).toBe(true);
+    h.onQuestionChange?.(kept, []); await tick();
+    expect(send()).toBeNull();
+    expect(body()).toContain("預かり中");
+    expect(toggle().textContent).toContain("2件");
+    h.onQuestionChange?.({ ...kept, delivery: "accepted" }, []);
+    finish({ question: kept, reason: "question_final" });
+    await vi.waitFor(() => expect(body()).toContain("先に別の操作"));
+    expect(body()).toContain("受け取った");
+    expect(get(".untrusted-markdown strong").textContent).toBe("saved");
+  });
+
+  it("ignores a successful reply from before a reconnect", async () => {
+    const h = await start();
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click(); await tick();
+    h.onJoinEnded?.(); join(h, [peer("a")], {});
+    h.onQuestionSnapshot?.([{ ...kept, delivery: "accepted" }]); await tick();
+    toggle().click(); finish({ question: kept }); await tick(); await tick();
+    expect(body()).toContain("受け取った");
+    expect(captured.answer).toHaveBeenCalledOnce();
+  });
+
+  it.each(["timeout", "question_change_unconfirmed"])("waits after %s without resending", async reason => {
+    const h = await start();
+    captured.answer.mockResolvedValueOnce({ reason });
+    send().click(); await vi.waitFor(() => expect(body()).toContain("送信結果"));
+    expect(send().disabled).toBe(true);
+    expect(area()).toHaveProperty("value", "local");
+    h.onJoinEnded?.(); join(h, [peer("a")], {}); await tick();
+    expect(toggle().textContent).toContain("0件");
+    h.onQuestionChange?.(later, []); h.onQuestionSnapshot?.([kept]); await tick();
+    toggle().click(); await tick();
+    expect(body()).toContain("預かり中");
+    expect(body()).not.toContain("Second?");
+    expect(captured.answer).toHaveBeenCalledOnce();
+  });
 });
 
 describe("the Action needed list", () => {

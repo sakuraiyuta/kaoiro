@@ -41,6 +41,7 @@ class AckingWebSocket {
   static clientList = true;
   static clients: unknown;
   static markerReply: Record<string, string> = {};
+  static questions = true;
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -90,6 +91,7 @@ class AckingWebSocket {
         ...(AckingWebSocket.clientList ? { client_list: "v1" } : {}),
         ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}),
         ...AckingWebSocket.markerReply,
+        ...(AckingWebSocket.questions ? { operator_questions: "v1" } : {}),
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
@@ -112,6 +114,7 @@ function makeHandlers() {
     onStatus: vi.fn(),
     onClientListSupport: vi.fn(),
     onJoined: vi.fn(),
+    onQuestionSnapshot: vi.fn(), onQuestionChange: vi.fn(),
     onSnapshot: vi.fn(),
     onEnvelope: vi.fn(),
     onHosts: vi.fn(),
@@ -164,7 +167,16 @@ function injectServerPush(ws: AckingWebSocket, event: string, payload: unknown):
   });
 }
 
+const question = {
+  id: "q", agent_id: "a", revision: 1, asked_at: "2026-12-01T12:00:00Z",
+  content: { decision: "Which?", background: "b", waiting: true,
+    recommendation: "a", meanwhile: "m" },
+  state: "open" as const, answer: null, withdraw_reason: null,
+  delivery: null, room_name: null,
+};
 const SERVER_EVENT_PAYLOADS: Record<keyof typeof CLIENT_EVENT_VERSION_POLICY, Record<string, unknown>> = {
+  operator_questions_snapshot: { questions: [question] },
+  operator_question_changed: { question, removed: ["old"] },
   snapshot: { agents: {} },
   delivery_policy_changed: { agent_id: "test", delivery_policy: { policy: "unknown", confirmed: false, pending: false, wrapper_support: false } },
   task_snapshot: { tasks: {} },
@@ -235,6 +247,10 @@ const PUSH_CASES: ReadonlyArray<{
     method: "sendInstruction",
     event: "instruction",
     fire: (c) => c.sendInstruction(AGENT_ID, "hello"),
+  },
+  {
+    method: "answerOperatorQuestion", event: "answer_operator_question",
+    fire: c => c.answerOperatorQuestion(question, 0, "reply"),
   },
   {
     method: "clearActionMarker",
@@ -436,6 +452,7 @@ beforeEach(() => {
   AckingWebSocket.clients = { clients: [{ self: true, declaration: null }] };
   AckingWebSocket.restoreReply = {};
   AckingWebSocket.markerReply = {};
+  AckingWebSocket.questions = true;
   vi.useFakeTimers();
 });
 
@@ -673,7 +690,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   const events = (): Array<keyof typeof CLIENT_EVENT_VERSION_POLICY> =>
     Object.keys(CLIENT_EVENT_VERSION_POLICY).sort() as Array<keyof typeof CLIENT_EVENT_VERSION_POLICY>;
 
-  it("T3-1: policy の28種すべてで欠落をwarnし、受信を継続する", async () => {
+  it("T3-1: policy の30種すべてで欠落をwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -683,14 +700,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, withoutVersion);
     }
 
-    expect(warn).toHaveBeenCalledTimes(28);
+    expect(warn).toHaveBeenCalledTimes(30);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version (absent)`));
     }
     warn.mockRestore();
   });
 
-  it("T3-2: policy の28種すべてで一致versionは無警告", async () => {
+  it("T3-2: policy の30種すべてで一致versionは無警告", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -702,7 +719,7 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
     warn.mockRestore();
   });
 
-  it("T3-3: policy の28種すべてで不一致versionをwarnし、受信を継続する", async () => {
+  it("T3-3: policy の30種すべてで不一致versionをwarnし、受信を継続する", async () => {
     const { ws } = await connectAndJoin();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -710,14 +727,14 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
       injectServerPush(ws, event, { ...SERVER_EVENT_PAYLOADS[event], version: "9" });
     }
 
-    expect(warn).toHaveBeenCalledTimes(28);
+    expect(warn).toHaveBeenCalledTimes(30);
     for (const event of events()) {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${event}: server declared protocol version "9"`));
     }
     warn.mockRestore();
   });
 
-  it("T3-4: policy の28種すべてを一回ずつだけ bind する", async () => {
+  it("T3-4: policy の30種すべてを一回ずつだけ bind する", async () => {
     const on = vi.spyOn(Channel.prototype, "on");
     const { conn } = await connectAndJoin();
     const registrations = on.mock.calls
@@ -783,6 +800,38 @@ it.each([
     { ...makeHandlers(), onActionMarkerJoin } as ReturnType<typeof makeHandlers>,
   );
   expect(onActionMarkerJoin.mock.calls).toEqual([[supported, clear]]);
+  conn.disconnect();
+});
+
+it("limits question events and answers to a live v1 join", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  const push = (socket: AckingWebSocket) => {
+    for (const event of ["operator_questions_snapshot", "operator_question_changed"] as const)
+      injectServerPush(socket, event, { version: "0", ...SERVER_EVENT_PAYLOADS[event] });
+  };
+  push(ws);
+  expect(h.onQuestionSnapshot).toHaveBeenCalledWith([question]);
+  expect(h.onQuestionChange).toHaveBeenCalledWith(question, ["old"]);
+  for (const [option, comment] of [[0, "text"], [2, " "], [1, "both"]] as const)
+    void conn.answerOperatorQuestion(question, option, comment);
+  await settleSocket();
+  const base = { version: "0", question_id: "q", revision: 1 };
+  expect(appFrames(ws).map(f => f.payload)).toEqual([
+    { ...base, question_comment: "text" }, { ...base, option: 2 },
+    { ...base, option: 1, question_comment: "both" },
+  ]);
+  injectServerPush(ws, "phx_error", {});
+  push(ws);
+  AckingWebSocket.questions = false;
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(h.onJoined).toHaveBeenCalledTimes(2);
+  push(ws);
+  await expect(conn.answerOperatorQuestion(question, 0, "no")).resolves
+    .toEqual({ reason: "unavailable" });
+  expect(appFrames(ws)).toHaveLength(3);
+  expect(h.onQuestionSnapshot).toHaveBeenCalledOnce();
+  expect(h.onQuestionChange).toHaveBeenCalledOnce();
   conn.disconnect();
 });
 

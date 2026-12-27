@@ -3,8 +3,13 @@
   import type { ActionRequest } from "./actionMarkers";
   import { msg } from "./i18n/index.svelte";
   import Modal from "./Modal.svelte";
+  import OperatorQuestions from "./OperatorQuestions.svelte";
+  import type { OperatorQuestions as Questions } from "./operatorQuestionStore.svelte";
+  import type { KaoiroConnection } from "./protocol";
 
-  let { rows, requests, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
+  let { rows, requests, questions, send, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
+    questions: Questions;
+    send: KaoiroConnection["answerOperatorQuestion"];
     rows: Map<string, ActionMarker[]>;
     /** These end in the agent's own view; nothing here can end one. */
     requests: Map<string, ActionRequest[]>;
@@ -79,9 +84,7 @@
     <h2>{msg().app.actionNeeded}</h2>
     <button type="button" onclick={onClose}>{msg().app.actionMarkerClose}</button>
   </header>
-  {#if entries.length === 0 && requestEntries.length === 0}
-    <p>{msg().app.noActionMarkers}</p>
-  {:else}
+  {#if entries.length || requestEntries.length}
     <ul>
       {#each requestEntries as { agentId, kind } (`${kind}:${agentId}`)}
         <li>
@@ -113,7 +116,10 @@
         </li>
       {/each}
     </ul>
+  {:else if !questions.entries.length && !questions.unavailable}
+    <p>{msg().app.noActionMarkers}</p>
   {/if}
+  <OperatorQuestions {questions} {send} {agentName} />
 </Modal>
 
 <style>
@@ -139,6 +145,7 @@
     gap: 1rem;
   }
   ul { list-style: none; padding: 0; }
+  button { min-height: 44px; }
   li { padding-block: 0.65rem; border-bottom: 1px solid var(--border); }
   p { overflow-wrap: anywhere; white-space: normal; }
 </style>

@@ -77,8 +77,9 @@ screenshots show the Japanese interface.
 - **Permission approval in the UI** — a tool call waiting for approval is
   routed to the client and answered there, so an agent never blocks on an
   unattended terminal ([threat model](docs/architecture/security-threat-model.md)).
-- **Questions become dialogs** — when an agent asks a multiple-choice question,
-  it arrives as a dialog on the same routing path as permissions.
+- **Questions** — a question that holds a tool call open arrives as a
+  dialog. Answer [questions left for later](docs/reference/inter-agent/operator-questions.md)
+  in **Action needed** without a new notification.
 - **Agents message each other** — a delegation, a review request or an approval
   between agents is a first-class message, grouped into conversations the
   operator can list and close
