@@ -756,7 +756,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
         refute_received {:trace, ^pid, :call, _}
         expected_engine = engine || "claude-code"
-        assert %{engine: ^expected_engine, session_id: nil} = SessionPointers.get(id)
+        pointer = SessionPointers.get(id)
+        assert %{engine: ^expected_engine, session_id: nil, cwd: "/home/user/proj"} = pointer
       end
     after
       :erlang.trace(pid, false, [:call])
