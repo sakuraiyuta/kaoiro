@@ -125,6 +125,10 @@ defmodule KaoiroServer.Application do
       # on every record and saves through it on a move or delete, so it
       # starts first; it calls no other store.
       KaoiroServer.Rooms,
+      {KaoiroServer.Matters,
+       announce: fn payload ->
+         KaoiroServerWeb.Endpoint.local_broadcast("agents:lobby", "matters_snapshot", payload)
+       end},
       # Per-conversation hard limits for inter-agent messaging
       # (docs/reference/inter-agent/conversations.md, phase-8 Stage B). `:on_auto_closed`
       # (issue #211 direction 2) is the ONLY place this otherwise

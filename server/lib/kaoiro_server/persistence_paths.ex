@@ -1,7 +1,7 @@
 defmodule KaoiroServer.PersistencePaths do
   @moduledoc """
-  Canonical list of the restart-surviving DETS stores and the environment
-  variables that place them (docs/reference/configuration/server.md, DETS
+  Canonical list of the restart-surviving stores and the environment
+  variables that place them (docs/reference/configuration/server.md, state
   paths).
 
   One list, four consumers: `config/runtime.exs` walks it to apply the env
@@ -150,6 +150,12 @@ defmodule KaoiroServer.PersistencePaths do
       default_file: "rooms.dets"
     },
     %{
+      store: "matters",
+      config_key: :matters_path,
+      env: "KAOIRO_MATTERS_PATH",
+      default_file: "matters.json"
+    },
+    %{
       store: "push_subscriptions",
       config_key: :push_subscriptions_path,
       env: "KAOIRO_PUSH_SUBSCRIPTIONS_PATH",
@@ -188,7 +194,7 @@ defmodule KaoiroServer.PersistencePaths do
   end
 
   @doc """
-  The manifest lists restart-surviving DETS stores with stable identities.
+  The manifest lists restart-surviving stores with stable identities.
 
   A store identity must not be reused or changed when its environment name
   or path changes. A release that cannot preserve this promise must not

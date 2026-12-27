@@ -103,6 +103,8 @@ config :phoenix, :filter_parameters, [
   "api_key",
   "credential",
   "client_declaration",
+  "title",
+  "goal",
   "endpoint",
   # The device authorization grant's codes (issue 801). Its access_token
   # is already covered by "token".

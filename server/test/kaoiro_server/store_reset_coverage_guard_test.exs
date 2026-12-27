@@ -8,7 +8,7 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
   # opens under its own scratch path are ignored.
   #
   # Memory-store coverage partitions all direct children of KaoiroServer.Supervisor
-  # into DETS singletons, memory stores, and explicit non-reset children. That
+  # into persisted stores, memory stores, and explicit non-reset children. That
   # check only catches missing or stale direct supervisor children; it does not
   # prove a child in @non_reset_children is stateless or observe processes
   # outside KaoiroServer.Supervisor. Inspect a child's state and lifecycle before
@@ -127,7 +127,7 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
       |> Enum.map(&Module.concat(KaoiroServer, Macro.camelize(&1.store)))
       |> Enum.sort()
 
-    assert manifest == Enum.sort(TestStores.dets_singletons())
+    assert manifest == Enum.sort(persisted_stores())
   end
 
   test "control: a listed store that is missing from the list is reported" do
@@ -174,8 +174,10 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
     for {id, _pid, _type, _mods} <- Supervisor.which_children(KaoiroServer.Supervisor), do: id
   end
 
+  defp persisted_stores, do: [KaoiroServer.Matters | TestStores.dets_singletons()]
+
   defp classified_children do
-    TestStores.dets_singletons() ++ TestStores.memory_stores() ++ @non_reset_children
+    persisted_stores() ++ TestStores.memory_stores() ++ @non_reset_children
   end
 
   defp test_dir, do: Path.dirname(Application.fetch_env!(:kaoiro_server, :delivery_states_path))

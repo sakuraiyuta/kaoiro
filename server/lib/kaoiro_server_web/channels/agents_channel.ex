@@ -101,6 +101,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServer.PermissionSettings
   alias KaoiroServer.PersonaAssets
   alias KaoiroServer.PlannedDisconnects
+  alias KaoiroServer.Matters
   alias KaoiroServer.Rooms
   alias KaoiroServer.SessionLifecycleEvents
   alias KaoiroServer.SessionPointers
@@ -193,7 +194,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # Rooms and memberships (issue #537). The broadcast carries the stored
     # snapshot; `handle_out` projects it per role, because a viewer sees
     # only the memberships of the agents in its own grid.
-    "rooms_snapshot"
+    "rooms_snapshot",
+    "matters_snapshot"
   ])
 
   # Every server -> client event must leave through `push_versioned/3`.
@@ -208,7 +210,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     envelope spawn_result runner_sessions catalog_result wrapper_build_info
     status_line_snapshot status_line status_line_settings delivery_policy_changed
     action_marker_snapshot action_marker_changed
-    rooms_snapshot open_conversations_snapshot
+    rooms_snapshot matters_snapshot open_conversations_snapshot
   ))
 
   @open_conversations_interval_ms 1_000
@@ -269,6 +271,9 @@ defmodule KaoiroServerWeb.AgentsChannel do
                    missing_room_id unknown_room lobby_protected invalid_room_name
                    rooms_unavailable room_change_unconfirmed
                    cleanup_targets_unavailable clients_unavailable
+                   unknown_matter invalid_title invalid_goal goal_too_large matter_closed
+                   matter_already_open too_many_open_matters matters_unavailable
+                   matter_not_saved matter_change_unconfirmed
                    unknown_action_marker action_marker_unavailable)a
 
   # session_id charset — mirrors runner/src/sessions.ts SESSION_ID_PATTERN
@@ -334,6 +339,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
               action_marker: "v1",
               action_marker_clear: "v1",
               client_list: "v1",
+              matters: "v1",
               restore_cwd: "v1"
             }),
           else: capabilities
@@ -482,8 +488,14 @@ defmodule KaoiroServerWeb.AgentsChannel do
       end
     end
 
+    # Both the baseline and later updates originate in the store,
+    # preserving their order even when the join races a save.
+    if role in @operator_capable_roles, do: Matters.baseline()
     {:noreply, refresh_open_conversations(socket)}
   end
+
+  def handle_info({:matters_snapshot, payload}, socket),
+    do: handle_out("matters_snapshot", payload, socket)
 
   def handle_info(:refresh_open_conversations, socket),
     do: {:noreply, refresh_open_conversations(socket)}
@@ -665,6 +677,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
              "work_changed",
              "work_scope_overlap",
              "status_line_settings",
+             "matters_snapshot",
              "action_marker_snapshot",
              "action_marker_changed"
            ] do
@@ -1561,6 +1574,16 @@ defmodule KaoiroServerWeb.AgentsChannel do
         {:error, reason} ->
           {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
       end
+    else
+      {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in(event, payload, socket)
+      when event in ["open_matter", "update_matter", "close_matter", "list_matters"] do
+    with :ok <- require_operator(socket, payload, event),
+         {:ok, response} <- Matters.request(event, payload) do
+      {:reply, {:ok, response}, socket}
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
     end

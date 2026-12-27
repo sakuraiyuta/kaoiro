@@ -42,7 +42,7 @@ The bundled compose sets `KAOIRO_PERSONA_CACHE_DIR=/var/lib/kaoiro/persona-cache
 Keep the cache on writable persistent storage, separate from the persona-pack
 mount.
 
-The existing DETS paths (locations of files that retain state across
+The state paths (locations of files that retain state across
 restarts) are configured by the bundled `docker-compose.yaml` through
 `environment:` and the named volume `kaoiro-state`; compose users need not put
 them in `.env`. When running a release directly on the host without compose,
@@ -54,7 +54,7 @@ the conditional PermissionSettings entry when enabling set_permission: `KAOIRO_S
 `KAOIRO_TOKEN_DENYLIST_PATH` / `KAOIRO_DELIVERY_STATES_PATH` /
 `KAOIRO_WORK_STORE_PATH` / `KAOIRO_DELIVERY_POLICIES_PATH` /
 `KAOIRO_SESSION_LIFECYCLE_EVENTS_PATH` /
-`KAOIRO_AGENT_STATUS_LINES_PATH` / `KAOIRO_ROOMS_PATH` /
+`KAOIRO_AGENT_STATUS_LINES_PATH` / `KAOIRO_ROOMS_PATH` / `KAOIRO_MATTERS_PATH` /
 `KAOIRO_PERMISSION_SETTINGS_PATH` (required when set_permission is enabled).
 Unset paths fall under a container-equivalent of `/tmp` and disappear after `docker compose down`
 (the offline-agent list is lost, and every agent returns to the lobby:
