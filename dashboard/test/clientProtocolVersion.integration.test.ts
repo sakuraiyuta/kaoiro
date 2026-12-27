@@ -476,6 +476,9 @@ it("declares only product data and forgets support on channel loss and replaceme
     expect(ws.sent.filter(f => f.event === "phx_join").map(f => f.payload))
       .toEqual([ws.sent[0].payload, ws.sent[0].payload]);
     expect(h.onClientListSupport).toHaveBeenLastCalledWith(true);
+    // The composer reads this role hint synchronously at rejoin.
+    expect(h.onClientListSupport.mock.invocationCallOrder.at(-1)!)
+      .toBeLessThan(h.onJoined.mock.invocationCallOrder.at(-1)!);
     clientBuildIdentity.version = "invalid/branch";
     conn.reconnect();
     await settleSocket();

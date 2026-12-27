@@ -67,6 +67,60 @@ beforeEach(async () => {
 });
 afterEach(async () => { if (app) await unmount(app); app = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it("keeps the focused editor, draft, attachment and composition across operator rejoin", async () => {
+  const h = handlers();
+  h.onDirectory?.({
+    b: { persona: { id: "p" }, display_name: "b", last_seen: null },
+  });
+  await pick();
+  const editor = area()!;
+  editor.focus();
+  editor.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  editor.value = "draft中";
+  editor.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+  const end = vi.fn();
+  editor.addEventListener("compositionend", end);
+  const check = async () => {
+    await settle();
+    expect(area()).toBe(editor);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe("draft中");
+    expect($(".staged-name")?.textContent).toContain("x.png");
+    expect(end).not.toHaveBeenCalled();
+  };
+
+  h.onClientListSupport?.(false);
+  h.onJoinEnded?.();
+  h.onStatus("disconnected");
+  await check();
+  h.onClientListSupport?.(true);
+  h.onJoined?.();
+  await check();
+  h.onSnapshot(list("a", "b"));
+  await check();
+  h.onHosts?.([], false);
+  h.onStatus("connected");
+  await check();
+
+  // Even if hosts has not arrived yet, a second transport loss must
+  // not revoke the hint copied from the last join.
+  h.onClientListSupport?.(true);
+  h.onJoined?.();
+  await check();
+  h.onClientListSupport?.(false);
+  h.onStatus("disconnected");
+  await check();
+  editor.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  expect(end).toHaveBeenCalledOnce();
+
+  // A viewer rejoin must forget the former operator's hint.
+  h.onJoined?.();
+  h.onSnapshot(list("a", "b"));
+  await settle();
+  expect($(".detail")).not.toBeNull();
+  expect($(".composer")).toBeNull();
+});
+
 it("gives the text back to the same user, once", async () => {
   await end401(); expect(document.body.innerHTML).not.toContain("draft");
   await load("u1"); expect([seen(), kept()]).toEqual([["b", "draft"], null]);

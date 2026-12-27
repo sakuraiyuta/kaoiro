@@ -51,7 +51,7 @@ describe("Composer attachment categories", () => {
     } as unknown as KaoiroConnection;
     mounted.push(mount(AgentDetail, {
       target,
-      props: { envelope, connection, onClose: vi.fn() },
+      props: { envelope, operator: true, connection, onClose: vi.fn() },
     }));
     await tick();
     const files = [

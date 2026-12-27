@@ -98,11 +98,13 @@ function envelope(agentId: string, state: Envelope["state"] = "tool_running"): E
 async function render(conn: ReturnType<typeof fakeConnection>["conn"], agentId = "host-a.a") {
   const target = document.createElement("div");
   document.body.append(target);
-  const props = makeReactiveAgentDetailProps({
+  const initial = {
+    operator: true,
     envelope: envelope(agentId),
     connection: conn as unknown as KaoiroConnection,
     onClose: vi.fn(),
-  });
+  };
+  const props = makeReactiveAgentDetailProps(initial);
   const component = mount(AgentDetail, { target, props });
   mounted.push(component);
   await settle();

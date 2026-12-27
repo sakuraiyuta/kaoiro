@@ -194,6 +194,25 @@ defmodule KaoiroServerWeb.UnknownEventTest do
     assert reply_reason?(reply, "forbidden")
   end
 
+  test "unknown client events log at debug for viewers and warning for operators and admins" do
+    previous = Logger.level()
+    on_exit(fn -> Logger.configure(level: previous) end)
+    Logger.configure(level: :debug)
+
+    for {role, level} <- [viewer: :debug, operator: :warning, admin: :warning] do
+      socket = fresh(:agents, role)
+
+      log =
+        capture_log([format: "$level $message\n"], fn ->
+          assert {true, reply} = probe(socket, @unknown, %{})
+          assert reply_reason?(reply, "unknown_event")
+        end)
+
+      assert Enum.filter(String.split(log, "\n"), &(&1 =~ "unhandled event")) ==
+               ["#{level} unhandled event #{inspect(@unknown)}"]
+    end
+  end
+
   test "the warning is one line per push, shortened, printable, never the payload" do
     names = ["x\u0001" <> String.duplicate("a", 200), "b" <> String.duplicate("b", 200)]
 

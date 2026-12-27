@@ -56,7 +56,7 @@ async function render(ext: Record<string, unknown>, conn: KaoiroConnection) {
   document.body.append(target);
   const component = mount(AgentDetail, {
     target,
-    props: { envelope: envelope(ext), connection: conn, onClose: vi.fn() },
+    props: { envelope: envelope(ext), operator: true, connection: conn, onClose: vi.fn() },
   });
   mounted.push(component);
   await tick();

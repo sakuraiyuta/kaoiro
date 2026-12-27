@@ -57,6 +57,28 @@ async function render(props: Record<string, unknown>) {
 }
 
 describe("AgentDetail reset progress attribution (issue #677)", () => {
+  it("keeps reset progress but hides the drop zone, paste input, attach, submit, slash menu and sending note for a viewer", async () => {
+    const target = await render({
+      operator: false,
+      envelope: { ...envelope(), state: "sending" },
+      resetMode: "new",
+    });
+    expect(target.querySelector(".reset-progress")?.textContent).toContain("mode: new");
+    expect(target.querySelector(".state")?.textContent?.trim()).toBeTruthy();
+    const files = [new File(["x"], "x.png", { type: "image/png" })];
+    for (const kind of ["drop", "paste"]) {
+      const event = new Event(kind, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, kind === "drop" ? "dataTransfer" : "clipboardData", {
+        value: { files, types: ["Files"] },
+      });
+      expect(target.querySelector(".reset-progress")!.dispatchEvent(event)).toBe(true);
+    }
+    await tick();
+    expect(target.querySelector(
+      ".composer, form.instruct, textarea, .attach, .slash-menu, .tray, .sending-note",
+    )).toBeNull();
+  });
+
   it("names the director and the work next to the mode", async () => {
     const target = await render({
       resetMode: "new",

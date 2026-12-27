@@ -148,7 +148,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     "history_cleared",
     "history_reset",
     "history_replay_complete",
-    # Restored IA rows go only to operators with a reply log (ADR-0051).
+    # Only operators and admins receive restored IA rows (ADR-0051).
     "history_replay_envelope",
     "runner_sessions",
     "spawn_result",
@@ -2048,7 +2048,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
   end
 
   def handle_in(event, _payload, socket) do
-    Logger.warning("unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
+    level = if socket.assigns[:role] == :viewer, do: :debug, else: :warning
+    Logger.log(level, "unhandled event #{inspect(event, printable_limit: 64, limit: 8)}")
 
     {:reply, {:error, %{reason: safe_reason(:unknown_event)}}, socket}
   end

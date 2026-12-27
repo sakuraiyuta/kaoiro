@@ -737,6 +737,13 @@ Native text-like inputs, selects and textareas inherit the dashboard font and us
 
 ### Composer send outcome
 
+Only operators and admins have a composer or a retry button. Viewers can
+still read the transcript, state badge and reset progress. A current
+server's operator-only `client_list: "v1"` join reply keeps the same input
+mounted across reconnect while the selected agent remains in the directory.
+The hint only controls composer visibility. Without it, the dashboard
+waits for an operator-only push.
+
 From the first attachment upload until the server replies, the composer of
 the target agent ignores further submits, Ctrl+Enter included, and the send
 button reads "Sending…". Other agents' composers stay usable, except while

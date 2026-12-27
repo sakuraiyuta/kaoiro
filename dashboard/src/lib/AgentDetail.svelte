@@ -93,6 +93,7 @@
   let {
     envelope,
     operator = false,
+    composerOperator = false,
     restoreCwd = null,
     policyStore,
     onDeliveryPolicyChange,
@@ -133,6 +134,7 @@
   }: {
     envelope: Envelope;
     operator?: boolean;
+    composerOperator?: boolean;
     restoreCwd?: string | null;
     policyStore?: DeliveryPolicyStore;
     policyConnected?: boolean;
@@ -4849,7 +4851,7 @@
                   title={msg().agentDetail.costTitle}
                   >{msg().agentDetail.costTotal({ amount: cost.toFixed(4) })}</span>
               {/if}
-              {#if canRetry && retryText !== null && sentInTurn === 0}
+              {#if operator && canRetry && retryText !== null && sentInTurn === 0}
                 {@const entryKey = conversationEntryKey(env)}
                 {@const isRetrying = retryingKeys.has(entryKey)}
                 <button
@@ -5112,6 +5114,14 @@
             {msg().agentDetail.dialogModeHint}
           </p>
         {/if}
+        {#if resetMode}
+          <p class="reset-progress" role="status" aria-live="polite">
+            {msg().agentDetail.resetProgress({ mode: resetMode, requester: resetRequester })}
+          </p>
+        {/if}
+      {/if}
+
+      {#if connection && (operator || composerOperator)}
         <div
           class="composer"
           role="region"
@@ -5139,11 +5149,6 @@
                 </li>
               {/each}
             </ul>
-          {/if}
-          {#if resetMode}
-            <p class="reset-progress" role="status" aria-live="polite">
-              {msg().agentDetail.resetProgress({ mode: resetMode, requester: resetRequester })}
-            </p>
           {/if}
           {#if canOperate() && actionMarkers.length > 0}
             <div class="composer-markers">

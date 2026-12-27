@@ -968,6 +968,7 @@ describe("AgentDetail log render window (#174)", () => {
       agents: {},
       scrollToEntryKey: null,
       onClose: () => {},
+      operator: true,
       connection: { sendInstruction },
     };
     const { target, props } = await renderReactive(initial);
@@ -1004,8 +1005,9 @@ describe("AgentDetail log render window (#174)", () => {
       type: "result",
       payload: { is_error },
     });
-    const render = async (logs: Envelope[]) => {
+    const render = async (logs: Envelope[], operator = true) => {
       const props = {
+        operator,
         envelope: state(agentId),
         logs,
         agents: {},
@@ -1019,6 +1021,13 @@ describe("AgentDetail log render window (#174)", () => {
         note: target.querySelector(".turn-end-hint")?.textContent ?? null,
       };
     };
+
+    it("keeps the sent count but offers no retry to a viewer", async () => {
+      expect(await render([user, result(2)], false))
+        .toEqual({ retry: null, note: null });
+      const sent = await render([user, message(2), result(3)], false);
+      expect(sent.note).toContain("1");
+    });
 
     it("shows the number sent and no retry button", async () => {
       const one = await render([user, message(2), result(3)]);
