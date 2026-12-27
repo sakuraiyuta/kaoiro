@@ -1838,7 +1838,7 @@ it("drops a refused permission mode once, and keeps other picks (#2076)", async 
     expect([label(), notice()]).toEqual(["bypassPermissions", null]);
     await refuse("bypassPermissions", { rolled_back_to: "default" });
     expect(label()).toBe("default");
-    expect(notice()).toMatch(/今は default.*次の起動では bypassPermissions/);
+    expect(notice()).toMatch(/今は default.*選び直さなければ、次の起動では bypassPermissions/);
   }
   await pick("plan");
   await refuse("auto", {}, { pending_model: "claude-fable-5[1m]" });
@@ -1846,6 +1846,17 @@ it("drops a refused permission mode once, and keeps other picks (#2076)", async 
   expect(rowFor(target, "model")?.textContent).toContain("Fable");
   expect(notice()).toContain("auto");
   expect(notice()).not.toContain("high");
+  // Once another mode is in place, that refusal is out of date. A failed
+  // model switch is not about the mode and stays.
+  const report = async (permission_mode: string, ext = {}) => {
+    props.envelope = switchEnvelope({ ...base, permission_mode, ...ext });
+    await tick();
+  };
+  await report("plan");
+  expect(notice()).toBeNull();
+  await report("plan", { switch_error: { kind: "model", requested: "x", reason: "control_rejected" } });
+  await report("default");
+  expect(notice()).toContain("モデル");
 });
 
 describe("issue 1853: model menu filter", () => {

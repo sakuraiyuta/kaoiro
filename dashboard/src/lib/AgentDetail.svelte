@@ -1513,15 +1513,17 @@
   let renameMenuOpen = $state(false);
   let renameDraft = $state("");
   let renaming = $state(false);
-  // Optimistic perm label shown the instant the operator picks: ext.permission_mode
-  // (the authoritative SDK echo) catches up after the SDKStatusMessage, so this
-  // bridges the gap. Cleared once ext changes, on agent switch, or on dispose.
+  // Optimistic perm label shown the instant the operator picks; it bridges the
+  // gap until ext.permission_mode reports the applied mode. Cleared once ext
+  // changes, when the pick is refused, on agent switch, or on dispose.
   let pendingPerm = $state<string | null>(null);
   let lastCcPerm = untrack(() => ccPermissionMode);
   $effect(() => {
     if (ccPermissionMode !== lastCcPerm) {
       lastCcPerm = ccPermissionMode;
       pendingPerm = null;
+      // A refusal names the mode that was in place then.
+      if (untrack(() => switchNotice)?.about === "permission_mode") switchNotice = null;
     }
   });
   const permLabel = $derived(pendingPerm ?? ccPermissionMode);
@@ -1641,7 +1643,11 @@
       : null;
   });
   let pendingEffort = $state<string | null>(null);
-  let switchNotice = $state<{ tone: "info" | "error"; text: string } | null>(null);
+  let switchNotice = $state<{
+    tone: "info" | "error";
+    text: string;
+    about?: "permission_mode";
+  } | null>(null);
   let lastEffectiveEffort = untrack(() => effectiveEffort);
   $effect(() => {
     if (effectiveEffort !== lastEffectiveEffort) {
@@ -1974,6 +1980,7 @@
     if (untrack(() => pendingPerm) === failure.requested) pendingPerm = null;
     switchNotice = {
       tone: "error",
+      about: "permission_mode",
       text: msg().agentDetail.permissionModeRefusedNotice({
         requested: failure.requested,
         current: failure.rolled_back_to ?? null,

@@ -1073,7 +1073,8 @@ export class AgentHost implements EngineAdapter {
   #slashCommands: string[] | null = null;
   #slashCommandsSource: SlashCommandsSource | null = null;
   /** Current Claude Code permission mode (#57). Init carries it as required;
-   *  SDKStatusMessage updates it on mid-session changes (e.g. `/mode`).
+   *  SDKStatusMessage updates it on mid-session changes (e.g. `/mode`), and
+   *  so does an operator switch once the SDK accepted it.
    *  Stamped into ext.permission_mode. */
   #permissionMode: string | null = null;
   #appliedMode: PermissionMode | undefined;

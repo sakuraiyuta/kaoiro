@@ -3957,6 +3957,18 @@ describe("AgentHost — query injection", () => {
         expect(seen()).toEqual([]);
       }));
 
+    it("ends older send approvals when the status echo is read before the answer", () =>
+      session(async function* ({ host, answer }) {
+        yield status("default");
+        yield status("plan");
+        const epoch = host.sendApprovalEpoch;
+        const switched = host.setPermissionMode("default");
+        yield status("default");
+        answer();
+        await switched;
+        expect(host.sendApprovalEpoch).not.toBe(epoch);
+      }));
+
     it("keeps waiting_permission", () => {
       const decision = deferred<{ allow: boolean }>();
       return session(async function* ({ host, seen, answer, ask }) {

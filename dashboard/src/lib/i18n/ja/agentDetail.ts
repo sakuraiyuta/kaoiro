@@ -37,7 +37,7 @@ export const agentDetail = {
     requested: string;
     current: string | null;
   }) =>
-    `権限モードは切り替わっていません: このセッションでは ${p.requested} を使えません${p.current ? ` (今は ${p.current})` : ""}。選択は保存されていて、次の起動では ${p.requested} が指定されます`,
+    `権限モードは切り替わっていません: このセッションでは ${p.requested} を使えません${p.current ? ` (今は ${p.current})` : ""}。選択は保存されています。このあと選び直さなければ、次の起動では ${p.requested} が指定されます`,
   bypassConfirm:
     "bypassPermissions: 全ツール許可を即時バイパスします。続行しますか?",
   permissionStatus: {
