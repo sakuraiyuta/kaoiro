@@ -4,6 +4,7 @@
   import { disposeMarkdownWorker } from "./lib/markdownWorker";
   import AgentCard from "./lib/AgentCard.svelte";
   import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
+  import { OperatorQuestions } from "./lib/operatorQuestionStore.svelte";
   import { ActionMarkerAlerts, type ActionRequest } from "./lib/actionMarkers";
   import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
@@ -480,6 +481,7 @@
   // agent visible, which can precede the envelope that creates the card.
   const statusLines = new StatusLines();
   const markerAlerts = new ActionMarkerAlerts();
+  const questions = new OperatorQuestions();
   let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
   let actionRequests = $state.raw(new Map<string, ActionRequest[]>());
   let markerSnapshotReady = $state(false);
@@ -488,7 +490,7 @@
   let markerGeneration = $state(0);
   const actionNeededCount = $derived(
     [...actionMarkers.values(), ...actionRequests.values()]
-      .reduce((count, rows) => count + rows.length, 0),
+      .reduce((count, rows) => count + rows.length, questions.open.length),
   );
 
   function resetMarkerConnection(): void {
@@ -1219,6 +1221,7 @@
         // issue #1880: a launch refusal offers Terminate, and one kept past
         // its join may describe an agent that has since returned.
         onJoinEnded: () => {
+          questions.reset();
           notificationPreviews.invalidate(); spawnErrors = {};
         },
         onJoined: () => {
@@ -1299,6 +1302,8 @@
         onStatusLineSnapshot: (rows, incomplete) => statusLines.applySnapshot(rows, incomplete),
         onStatusLine: (agentId, row) => statusLines.applyLive(agentId, row),
         onActionMarkerUnavailable: resetMarkerConnection,
+        onQuestionSnapshot: rows => questions.snapshot(rows),
+        onQuestionChange: (row, removed) => questions.change(row, removed),
         onActionMarkerJoin: (supported, clear) => {
           markerClearSupported = supported && clear;
           if (!supported) markerAlerts.resetSession();
@@ -1967,6 +1972,7 @@
     detailRestoreCwd = null;
     resetMarkerConnection();
     markerAlerts.resetSession();
+    questions.reset();
     // Hide the launch UI until the next connection re-announces hosts; a
     // revoked/expired session must not keep the operator affordance.
     hosts = [];
@@ -2411,7 +2417,7 @@
     </nav>
   {/if}
   <div class="session">
-    {#if isOperator && markerSnapshotReady}
+    {#if isOperator && (markerSnapshotReady || questions.entries.length || questions.unavailable)}
       <button
         type="button"
         class="marker-toggle"
@@ -2503,8 +2509,10 @@
   />
 {/if}
 
-{#if showMarkerDrawer && isOperator && markerSnapshotReady}
+{#if showMarkerDrawer && isOperator && connection}
   <ActionMarkerDrawer
+    {questions}
+    send={connection.answerOperatorQuestion}
     rows={actionMarkers}
     requests={actionRequests}
     agentName={agentDisplayName}
@@ -3482,7 +3490,7 @@
     }
   }
 
-  .marker-toggle { flex: none; }
+  .marker-toggle { flex: none; min-height: 44px; }
   .marker-toggle.has-markers {
     border-color: var(--c-waiting_permission);
     color: var(--c-waiting_permission);

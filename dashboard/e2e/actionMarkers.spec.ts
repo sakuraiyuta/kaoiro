@@ -10,6 +10,7 @@ test.use({ locale: "en-US" });
 async function openDashboard(page: Page, operator: boolean, state = "idle") {
   const sent: unknown[] = [];
   const cleared: unknown[] = [];
+  const answer: { question?: object } = {};
   let send: (event: string, payload: object) => void = () => {};
   const first = marker("a",
     "<img src=https://invalid.test/pixel>".padEnd(512, "x"));
@@ -24,7 +25,9 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     ws.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw));
       ws.send(JSON.stringify([join, ref, topic, "phx_reply", {
-        status: "ok", response: { action_marker: "v1", action_marker_clear: "v1" },
+        status: "ok", response: event === "answer_operator_question" ? answer :
+          { action_marker: "v1", action_marker_clear: "v1",
+          ...(operator ? { operator_questions: "v1" } : {}) },
       }]));
       if (event === "instruction") sent.push(payload);
       if (event === "clear_action_marker") cleared.push(payload);
@@ -41,7 +44,98 @@ async function openDashboard(page: Page, operator: boolean, state = "idle") {
     });
   });
   await page.goto("/");
-  return { sent, cleared, first, send: (event: string, data: object) => send(event, data) };
+  return { sent, cleared, first, answer, send: (event: string, data: object) => send(event, data) };
+}
+
+for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
+  test(`operator questions at ${width}px in ${locale}`, async ({ page }, info) => {
+    const ja = locale === "ja";
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(value => localStorage.setItem("kaoiro:settings:v1",
+      JSON.stringify({ locale: value })), locale);
+    const { send, answer } = await openDashboard(page, true);
+    const toggle = page.locator(".marker-toggle");
+    await expect(toggle).toBeVisible();
+    send("action_marker_changed", { agent_id: agentId, markers: [] });
+    const content = {
+      decision: ja ? "どの用紙で印刷しますか？" : "Which paper should we print on?",
+      background: ja ? "展示用の**地図**です。" : "The **map** is for an exhibition.",
+      waiting: false, meanwhile: ja ? "凡例を整えます。" : "Finish the legend.",
+      recommendation: ja ? "光沢なし" : "Matte", needed_by: "2027-01-15",
+      cost_of_change: ja ? "色を再調整します。" : "Recheck the colours.",
+      options: [
+        { label: ja ? "光沢なし" : "Matte", description: ja ? "反射が少ない" : "Less glare" },
+        { label: ja ? "光沢あり" : "Glossy", description: ja ? "鮮やかな色" : "Vivid colours" },
+      ],
+    };
+    const q = { id: "paper", agent_id: agentId, state: "open", room_name: ja ? "展示" : "Exhibit",
+      revision: 1, asked_at: "2026-12-02T00:00:00Z", content,
+      answer: null, delivery: null, withdraw_reason: null };
+    const snapshot = (...questions: object[]) => send("operator_questions_snapshot", { questions });
+    snapshot(q);
+    await expect(toggle).toContainText(ja ? "要対応 (1件)" : "Action needed (1)");
+    await toggle.click();
+    const drawer = page.locator(".marker-drawer");
+    const summary = drawer.locator(".summary");
+    const shot = async (name: string) => {
+      expect(await drawer.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(`questions-${locale}-${width}-${name}.png`) });
+    };
+    await summary.click();
+    await drawer.getByRole("radio").first().check();
+    await expect(drawer.locator(".answer")).toBeEnabled();
+    await expect(drawer.locator(".untrusted-markdown strong")).toHaveCount(1);
+    for (const control of [toggle, ...await drawer.locator("button,label").all()])
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await shot("options");
+    await drawer.locator(".answer").scrollIntoViewIfNeeded();
+    await shot("send");
+    answer.question = { ...q, state: "answered", delivery: "kept",
+      answer: { option: 1, comment: null } };
+    await drawer.locator(".answer").click();
+    await expect(summary).toContainText(ja ? "預かり中" : "Held for the agent");
+    await expect(drawer.locator(".answer")).toHaveCount(0);
+    snapshot({ ...q, id: "title", content: { ...content, options: undefined, waiting: true,
+      decision: ja ? "地図の表題は何にしますか？" : "What title should the map have?",
+      recommendation: ja ? "街歩き" : "City walks", meanwhile: ja ? "表紙の制作" : "Cover design" } });
+    await expect(summary).toContainText(ja ? "表題" : "title");
+    await summary.click();
+    await expect(drawer.getByRole("radio")).toHaveCount(0);
+    await drawer.locator("textarea").fill(ja ? "街歩きにします。" : "Use City walks.");
+    await shot("comment");
+    const history = ["handed_over", "kept", "accepted", "impossible"].map((delivery, i) =>
+      ({ ...q, id: String(i), state: "answered", delivery, answer: { option: 1, comment: null } }));
+    snapshot(...history.reverse());
+    await expect(summary).toHaveCount(4);
+    await expect(drawer.locator("strong")).toHaveText(ja
+      ? ["渡した (届いたか分からない)", "預かり中", "受け取った", "渡せない"]
+      : ["Handed over (receipt unknown)", "Held for the agent", "Received", "Cannot deliver"]);
+    await drawer.evaluate(d => d.scrollTop = d.querySelector("h3")!.offsetTop - 10);
+    await shot("delivery");
+    await summary.first().click();
+    await drawer.getByText(ja ? /自分の質問を読んで/ : /read its own questions/).scrollIntoViewIfNeeded();
+    await shot("receipt");
+    snapshot({ ...q, state: "closed" }, { ...q, id: "withdraw", state: "withdrawn",
+      withdraw_reason: ja ? "**印刷**を延期します。" : "**Printing** has been postponed." });
+    await expect(summary).toHaveCount(2);
+    await shot("closed");
+    await summary.first().click();
+    await expect(drawer.locator(".untrusted-markdown strong").last())
+      .toHaveText(ja ? "印刷" : "Printing");
+    await expect(drawer.locator(".answer")).toHaveCount(0);
+    await drawer.locator(".untrusted-markdown strong").last().scrollIntoViewIfNeeded();
+    await shot("withdrawn");
+    snapshot({ ...q, id: "long", content: { ...content,
+      background: "<img src=https://invalid.test/pixel>" + "x".repeat(500) } });
+    await expect(summary).toHaveCount(1);
+    await summary.click();
+    await expect(drawer.locator("textarea")).toBeVisible();
+    await expect(drawer.locator("img")).toHaveCount(0);
+    expect(await drawer.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+    send("operator_questions_snapshot", { unavailable: true });
+    await expect(drawer.getByRole("alert")).toBeVisible();
+    await shot("unavailable");
+  });
 }
 
 for (const width of [420, 1440]) {

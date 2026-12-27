@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -584,9 +584,9 @@ Headings (`h1`–`h6`), `strong` and `b` default to weight 600.
 
 ### Action needed
 
-The operator/admin header counts the rows of one list: open markers,
-including those for offline agents, and pending requests. Open the header
-button to see them.
+The operator/admin header counts open markers (including those for
+offline agents), pending requests and open operator questions.
+Open the header button to see them.
 
 Pending requests come first, ordered by agent ID. Each shows the peer and its
 kind: **Waiting for permission**, **Waiting for an answer** or **Permission
@@ -606,8 +606,7 @@ return, if the next run stops again
 A peer that only waits for input is not listed. The ordinary join snapshot
 can omit a peer over its size limit: its requests are still counted, but its
 name may not open a live view until its next state. A server that sends no
-requests leaves only the markers, and a kind this dashboard does not know is
-not shown.
+requests contributes no request rows. Unknown request kinds are omitted.
 
 Markers follow, newest first, each with its reason. Cards preview up to
 three single-line reasons. The list and chat composer show full reasons as
@@ -618,6 +617,18 @@ leaves when the server reports the change. A failure other than an already
 closed marker shows under that row. The button is absent when the server
 does not advertise `action_marker_clear: "v1"`. See
 [channels](../protocol/channels.md#action-needed-markers).
+
+[Operator questions](../inter-agent/operator-questions.md) follow the
+markers, oldest open question first. Open one here to choose an option,
+write a comment or do both. Drafts survive closing the drawer and a
+refused submission while the question remains listed. A timeout leaves
+sending disabled until an update or reconnect. The dashboard never
+resends automatically and raises no alert for a new question.
+
+**Answered questions** shows the saved answer and delivery status, as
+well as withdrawals and closures. If receipt is unknown, ask the agent in
+chat to read its own questions. An unavailable store disables answering.
+Viewers and servers without question support have no question section.
 
 A request row raises no alert; the wait itself alerts as described below.
 New live markers can raise a system notification under the existing browser
