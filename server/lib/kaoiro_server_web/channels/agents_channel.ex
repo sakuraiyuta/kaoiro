@@ -194,9 +194,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # snapshot; `handle_out` projects it per role, because a viewer sees
     # only the memberships of the agents in its own grid.
     "rooms_snapshot",
-    "matters_snapshot",
-    "operator_questions_snapshot",
-    "operator_question_changed"
+    "matters_snapshot"
   ])
 
   # Every server -> client event must leave through `push_versioned/3`.
