@@ -181,6 +181,27 @@ it("preserves a newer notice across null and drains once", async () => {
   } finally { vi.useRealTimers(); }
 });
 
+it("wakes for a newer notice when a late claim returns empty", async () => {
+  const { slot, request, wake } = answers();
+  try {
+    let release!: () => void;
+    request.mockImplementationOnce(() => new Promise(resolve => {
+      release = () => resolve({ ok: true, value: { question: null } });
+    }));
+    slot.notice();
+    const first = slot.claim(vi.fn());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await first).toBeNull();
+    slot.notice();
+    expect(slot.wanted()).toBe(false);
+    wake.mockClear();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wake).toHaveBeenCalledOnce();
+    expect(slot.wanted()).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+
 it("wakes on the timer alone after a refusal and a reserved reset", async () => {
   const { slot, request, wake, blocked } = answers();
   try {
@@ -203,6 +224,10 @@ it("wakes on the timer alone after a refusal and a reserved reset", async () => 
         expect(vi.getTimerCount()).toBe(1);
       }
     }
+    await slot.claim(vi.fn());
+    expect(vi.getTimerCount()).toBe(1);
+    slot.close();
+    expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
 });
 

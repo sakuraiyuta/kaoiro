@@ -37,7 +37,6 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
 
     if version == "v1" do
       assert caps["operator_questions"] == "v1"
-      waiting()
     else
       refute Map.has_key?(caps, "operator_questions")
     end
@@ -80,6 +79,31 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
 
   defp answer(id) do
     {:ok, _} = OperatorQuestions.answer(id, 1, %{"question_comment" => @marker})
+  end
+
+  test "join only hints at answers kept for this agent, including offline saves" do
+    Process.flag(:trap_exit, true)
+    s = wrapper()
+    id = ask(s)
+    # The ask passed through the owner after the cast. Drain its earlier messages.
+    :sys.get_state(s.channel_pid)
+    refute_push @waiting, _, 0
+    close(s)
+    answer(id)
+    other = wrapper("questions.two")
+    assert ok(other, "read") == %{"questions" => []}
+    :sys.get_state(other.channel_pid)
+    refute_push @waiting, _, 0
+    joined = wrapper()
+    waiting()
+    assert %{"question" => %{"id" => ^id}} = ok(joined, "claim")
+    close(joined)
+    again = wrapper()
+    assert %{"question" => nil} = ok(again, "claim")
+    :sys.get_state(again.channel_pid)
+    refute_push @waiting, _, 0
+    answer(ask(again))
+    waiting()
   end
 
   test "only v1 joins can request or receive notices" do
@@ -153,7 +177,9 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, OperatorQuestions)
     waiting()
     close(s)
-    assert %{"question" => %{"id" => ^id}} = ok(wrapper(), "claim")
+    joined = wrapper()
+    waiting()
+    assert %{"question" => %{"id" => ^id}} = ok(joined, "claim")
   end
 
   for cause <- [:takeover, :revoke] do

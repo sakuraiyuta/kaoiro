@@ -31,6 +31,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
   alias KaoiroServer.DisconnectAttribution
   alias KaoiroServer.ExternalEngine
   alias KaoiroServer.IngressOrder
+  alias KaoiroServer.OperatorQuestions
   alias KaoiroServer.PeerSessionResetReplyReasons
   alias KaoiroServer.PersonaAssets
   alias KaoiroServer.PlannedDisconnects
@@ -494,8 +495,8 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
       if socket.assigns[:operator_questions] do
         :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions:" <> agent_id)
-        # A single empty claim covers the join race and answers saved while offline.
-        question_waiting(socket)
+        # Subscribe first so a save after the check still wakes this channel.
+        OperatorQuestions.notify_if_kept(agent_id)
       end
 
       {:ok, socket}

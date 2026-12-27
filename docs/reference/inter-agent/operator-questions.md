@@ -100,10 +100,11 @@ Without an ID, read returns summaries with `id`, `decision`, `state`,
 An ID selects one complete row. Other agents' IDs give
 `unknown_question`. A read leaves the delivery state unchanged.
 
-The server pushes `operator_question_waiting` with just the version at
-the end of the join, after saving an answer, and on store startup for
-agents with kept answers. This is a hint to check for work. Even an
-empty queue gets the join hint. Claim only when ready for an input.
+The server pushes `operator_question_waiting` with just the version after
+saving an answer. On join and store startup, only agents with a kept
+answer get this hint. The channel subscribes before asking the store to
+check, so a concurrent save can produce two hints. An unavailable store
+sends none. Claim only when ready for an input.
 A claim takes the oldest kept answer. Another claim takes the next one,
 even if the previous reply was lost. A pending reset or planned
 disconnect prevents a claim. Confirm acceptance by ID only after the

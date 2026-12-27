@@ -318,7 +318,9 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
     assert {:error, :question_change_unconfirmed} = claim(pid, b)
     assert %{"unavailable" => true} = receive_snapshot()
+    OperatorQuestions.notify_if_kept(@agent, pid)
     assert %{"unavailable" => true} = view(pid)
+    refute_received {:operator_question_waiting, _}
     assert {:error, :questions_unavailable} = claim(pid, b)
     assert {:ok, nil} = claim(restart(path), b)
   end

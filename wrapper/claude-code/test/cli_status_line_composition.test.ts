@@ -22,7 +22,10 @@ const config: WrapperConfig = {
 
 async function compose(
   exercise?: (wired: ToolDescriptor[], exposed: string[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
-  settings: { allowed?: string[]; work?: boolean; delivery?: boolean; questions?: boolean } = {},
+  settings: {
+    allowed?: string[]; work?: boolean; delivery?: boolean;
+    questions?: boolean; empty?: boolean;
+  } = {},
 ) {
   const setStatusLine = vi.fn(async (_text: string) => ({
     kind: "ok" as const,
@@ -50,13 +53,16 @@ async function compose(
     readStatusLine,
   };
   let instruction: (() => void) | undefined;
-  let checkQueue: (() => void) | undefined;
+  let notice!: () => void;
+  let rejoin!: () => void;
+  let reserve!: () => Promise<unknown>;
+  let checkQueue: (() => Promise<void>) | undefined;
   const host = { send: async () => {}, wakeForAnswer: () => {},
     canPushLiveInput: () => false, canFoldLiveInput: () => false,
     state: "idle",
     statusExtSnapshot: () => ({}),
     statusSnapshot: () => ({ agent_id: config.agent_id, persona: config.persona, state: "idle" as const }),
-    run: async () => { checkQueue?.(); await exercise?.(wired, exposed, linkTools); },
+    run: async () => { await checkQueue?.(); await exercise?.(wired, exposed, linkTools); },
   };
   let descriptors!: ToolDescriptor[];
   let wired: ToolDescriptor[] = [];
@@ -76,23 +82,52 @@ async function compose(
     createServerLink: (_url, _agentId, options) => {
       expect(options.operatorQuestions).toBe("v1");
       instruction = () => options.onInstruction?.("queued", ["file"]);
-      if (settings.questions) options.onOperatorQuestionWaiting?.();
+      notice = () => options.onOperatorQuestionWaiting?.();
+      rejoin = () => options.onHydration?.(null);
+      if (settings.questions && !settings.empty) notice();
       queueMicrotask(() => options.onPersonaPrompt?.("system prompt"));
       return link as never;
     },
     createHost: (_cfg, options) => {
       allowed = options.queryOptions?.allowedTools;
-      if (settings.questions) checkQueue = () => {
+      if (settings.questions) checkQueue = async () => {
         const slot = options.answerSlot!;
+        if (!settings.empty) {
+          expect(slot.wanted()).toBe(true);
+          instruction!();
+          expect(slot.wanted()).toBe(false);
+          slot.close();
+          return;
+        }
+        expect(slot.wanted()).toBe(false);
+        rejoin();
+        expect(slot.wanted()).toBe(false);
+        expect(link.requestOperatorQuestion).not.toHaveBeenCalled();
+        notice();
         expect(slot.wanted()).toBe(true);
         instruction!();
         expect(slot.wanted()).toBe(false);
+        await vi.waitFor(() => expect(slot.wanted()).toBe(true));
+        await reserve();
+        expect(slot.wanted()).toBe(false);
+        link.requestOperatorQuestion.mockResolvedValueOnce({
+          ok: false, value: { questions: [] },
+        });
+        slot.accepted("lost");
+        await Promise.resolve();
+        rejoin();
+        expect(link.requestOperatorQuestion.mock.calls).toEqual([
+          ["accepted", { question_id: "lost" }],
+          ["accepted", { question_id: "lost" }],
+        ]);
         slot.close();
       };
       else expect(options.answerSlot).toBeUndefined();
       return host as never;
     },
     buildMcpServer: (actualInterAgent, claudeOnly = [], resolveOrigin) => {
+      reserve = () => claudeOnly.find(t =>
+        t.descriptor.name === "request_session_reset")!.descriptor.handler({ mode: "new" });
       extras = claudeOnly.map((item) => item.descriptor.name);
       descriptors = kaoiroToolDescriptors(actualInterAgent);
       wired = actualInterAgent.descriptors();
@@ -173,6 +208,10 @@ it("auto-allows the three reads unless an explicit list replaces the defaults", 
     const cli = await compose(undefined, { allowed: [...override] });
     expect(cli.allowed).toEqual(override);
   }
+});
+
+it("keeps empty joins idle, defers for reset and resends lost reports", async () => {
+  await compose(undefined, { questions: true, empty: true });
 });
 
 it("exposes and auto-allows question tools only on a supporting join", async () => {
