@@ -1,85 +1,4 @@
-// Device authorization approval (issue 801, design §4.3): the entry state kept
-// per tab across the OAuth round trip, and the two browser API calls the
-// approval view makes. The view itself is DeviceApproval.svelte. Plain TS with
-// no dependency on the rest of the dashboard except the UI strings.
-
 import { msg } from "./i18n/index.svelte";
-
-/** sessionStorage key for the "device approval started" state. */
-export const DEVICE_STORAGE_KEY = "kaoiro:device";
-
-export interface DeviceEntry {
-  started: true;
-  /** What the operator typed or the verification URI carried, un-normalized. */
-  code: string | null;
-}
-
-/** The subset of `Storage` this module uses, so a test can pass a double. */
-export type DeviceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-
-export function readStoredDeviceEntry(storage: DeviceStorage): DeviceEntry | null {
-  try {
-    const raw = storage.getItem(DEVICE_STORAGE_KEY);
-    if (raw === null) return null;
-    const value = JSON.parse(raw) as unknown;
-    if (typeof value !== "object" || value === null) return null;
-    const { started, code } = value as { started?: unknown; code?: unknown };
-    if (started !== true) return null;
-    if (code !== null && typeof code !== "string") return null;
-    return { started: true, code };
-  } catch {
-    return null;
-  }
-}
-
-// A storage that refuses writes (private mode, quota) only costs the OAuth
-// round trip its memory; it must not stop the dashboard from starting.
-export function writeDeviceEntry(storage: DeviceStorage, entry: DeviceEntry): void {
-  try {
-    storage.setItem(DEVICE_STORAGE_KEY, JSON.stringify(entry));
-  } catch {
-    // see above
-  }
-}
-
-export function clearDeviceEntry(storage: DeviceStorage): void {
-  try {
-    storage.removeItem(DEVICE_STORAGE_KEY);
-  } catch {
-    // see above
-  }
-}
-
-export interface CapturedDeviceEntry {
-  entry: DeviceEntry | null;
-  /** Where to `history.replaceState` so the code leaves the URL and history;
-   *  null when the URL carried nothing to remove. */
-  scrubbedHref: string | null;
-}
-
-/**
- * The startup step (design §4.3, steps 1-2). A `device=1` query starts the
- * flow and its `#code=` fragment is read; either replaces what the tab already
- * held. Without `device=1` the stored state from before an OAuth round trip is
- * used as is, and a stray `#code=` is ignored. Only `device` and the fragment
- * are removed from the URL (decision D7): other parameters belong to their own
- * scrubs.
- */
-export function captureDeviceEntry(
-  location: Pick<Location, "href">,
-  storage: DeviceStorage,
-): CapturedDeviceEntry {
-  const url = new URL(location.href);
-  if (url.searchParams.get("device") !== "1") {
-    return { entry: readStoredDeviceEntry(storage), scrubbedHref: null };
-  }
-  const code = new URLSearchParams(url.hash.slice(1)).get("code");
-  const entry: DeviceEntry = { started: true, code };
-  writeDeviceEntry(storage, entry);
-  url.searchParams.delete("device");
-  url.hash = "";
-  return { entry, scrubbedHref: url.href };
-}
 
 export interface DeviceLookup {
   /** Normalized by the server. */
@@ -101,8 +20,6 @@ export type DeviceErrorKind =
   // 401: the session ended; 403: a shared-token session, which cannot approve.
   | "unauthorized"
   | "oauth_session_required"
-  // `auth-methods` said this server does not offer device approval.
-  | "unavailable"
   | "generic";
 
 export interface DeviceError {

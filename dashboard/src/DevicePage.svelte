@@ -78,7 +78,7 @@
         </a>
       {/each}
     {:else}
-      <DeviceApproval initialCode={link.code} available={true} {providers}
+      <DeviceApproval initialCode={link.code} {providers}
         onClose={() => open({ code: null, error: null })}
         onLogout={() => {
           link = { code: null, error: null };

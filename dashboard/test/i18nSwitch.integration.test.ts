@@ -89,6 +89,19 @@ describe("screens repaint on setLocale", () => {
     expect(note()).toBe(en.app.loginRelaunch);
   });
 
+  it.each([false, true])("the old device link opens only the dashboard (login %s)", async (loggedIn) => {
+    const fake = createDeviceFake({ loggedIn });
+    installDeviceFetch(fake);
+    history.replaceState(null, "", "/index.html?device=1#code=example");
+    mounted.push(mount(App, { target: document.body }));
+    const selector = loggedIn ? "header .brand" : ".login-card";
+    await vi.waitFor(() => expect(document.querySelector(selector)).toBeTruthy());
+    expect(document.body.textContent).not.toContain(ja.app.loginForDevice);
+    expect(document.querySelector("#device-user-code")).toBeNull();
+    expect(sessionStorage.getItem("kaoiro:device")).toBeNull();
+    expect(fake.calls.some((c) => c.path.startsWith("/session/device/"))).toBe(false);
+  });
+
   it("login screen: heading note, placeholder and aria-label, submit", async () => {
     mounted.push(mount(App, { target: document.body }));
     await vi.waitFor(() => expect(document.querySelector(".login-card")).not.toBeNull());

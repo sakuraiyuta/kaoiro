@@ -157,7 +157,7 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
     root = get(build_conn(), "/")
     assert redirected_to(root) == "/index.html"
 
-    for path <- [redirected_to(root), "/index.html?device=1", "/index.html?auth_error=denied"] do
+    for path <- [redirected_to(root), "/index.html?tab=1", "/index.html?auth_error=denied"] do
       conn = get(build_conn(), path)
       assert response(conn, 200) == "document"
       assert get_resp_header(conn, "cache-control") == ["no-cache"]
