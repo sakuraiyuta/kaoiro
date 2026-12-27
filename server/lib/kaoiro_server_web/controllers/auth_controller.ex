@@ -1,6 +1,6 @@
 defmodule KaoiroServerWeb.AuthController do
   @moduledoc """
-  The dashboard's OAuth login endpoints (ADR-0042).
+  The browser's OAuth login endpoints (ADR-0042).
 
   - `request` (`GET /auth/:provider`): starts the flow — redirects to the
     provider and stashes the OAuth2 `state` in the session cookie, bound
@@ -9,14 +9,14 @@ defmodule KaoiroServerWeb.AuthController do
     resolves the identity, checks it against
     `KaoiroServer.OAuthAllowlist`, and on success stores only
     `%{provider:, uid:}` in the session before redirecting to the
-    dashboard. The role is deliberately NOT stored: it is re-resolved
+    initiating page. The role is deliberately NOT stored: it is re-resolved
     from the allow-list on every connect / refresh (ADR-0042), the same
     way the token path re-resolves `Auth.client_role/1`.
 
   An unknown or unconfigured provider 404s. Every other failure ends as
-  a redirect to `/index.html?auth_error=…` with one of
+  a redirect with `auth_error` set to one of
   `provider_error` | `not_allowed` | `invalid_state`, which is the
-  contract the dashboard's login screen renders.
+  contract both login screens render.
   """
 
   use KaoiroServerWeb, :controller
@@ -31,7 +31,8 @@ defmodule KaoiroServerWeb.AuthController do
 
   def request(conn, %{"provider" => provider}) do
     if OAuth.enabled?(provider) do
-      start_flow(conn, provider)
+      target = if conn.query_params["device"] == "1", do: :device, else: :dashboard
+      start_flow(delete_session(conn, @state_key), provider, target)
     else
       unknown_provider(conn)
     end
@@ -44,25 +45,36 @@ defmodule KaoiroServerWeb.AuthController do
     conn = delete_session(conn, @state_key)
 
     if OAuth.enabled?(provider) do
+      conn = assign(conn, :oauth_return, return_target(stored))
       finish_flow(conn, provider, params, stored)
     else
       unknown_provider(conn)
     end
   end
 
-  defp start_flow(conn, provider) do
+  defp return_target(%{target: :device}), do: :device
+
+  defp return_target(nil) do
+    if Application.get_env(:kaoiro_server, :serve_dashboard, true),
+      do: :dashboard,
+      else: :expired_device
+  end
+
+  defp return_target(_), do: :dashboard
+
+  defp start_flow(conn, provider, target) do
     case OAuth.authorize_url(provider) do
       {:ok, %{url: url, session_params: session_params}} ->
         conn
         # The provider is stored alongside the state so a state minted
         # for one provider cannot be spent on another provider's
         # callback.
-        |> put_session(@state_key, %{provider: provider, params: session_params})
+        |> put_session(@state_key, %{provider: provider, params: session_params, target: target})
         |> redirect(external: url)
 
       {:error, error} ->
         log_failure(provider, "authorize_url", error)
-        auth_error(conn, "provider_error")
+        return_to_login(assign(conn, :oauth_return, target), "provider_error")
     end
   end
 
@@ -73,15 +85,15 @@ defmodule KaoiroServerWeb.AuthController do
 
       {:error, %Assent.CallbackCSRFError{} = error} ->
         log_failure(provider, "callback", error)
-        auth_error(conn, "invalid_state")
+        return_to_login(conn, "invalid_state")
 
       {:error, %Assent.MissingParamError{key: "state"} = error} ->
         log_failure(provider, "callback", error)
-        auth_error(conn, "invalid_state")
+        return_to_login(conn, "invalid_state")
 
       {:error, error} ->
         log_failure(provider, "callback", error)
-        auth_error(conn, "provider_error")
+        return_to_login(conn, "provider_error")
     end
   end
 
@@ -89,7 +101,7 @@ defmodule KaoiroServerWeb.AuthController do
   # request did not start here, so there is nothing to verify against.
   defp finish_flow(conn, provider, _params, _stored) do
     Logger.warning("OAuth callback for #{provider} carried no matching state")
-    auth_error(conn, "invalid_state")
+    return_to_login(conn, "invalid_state")
   end
 
   defp grant(conn, %{provider: provider, uid: uid, display_name: display_name}) do
@@ -101,7 +113,7 @@ defmodule KaoiroServerWeb.AuthController do
         # secret.
         Logger.warning("OAuth login rejected, not on the allow-list: #{provider}:#{uid}")
 
-        auth_error(conn, "not_allowed")
+        return_to_login(conn, "not_allowed")
 
       _role ->
         # Resolves (or, on a first login, creates) this identity's kaoiro
@@ -139,11 +151,24 @@ defmodule KaoiroServerWeb.AuthController do
         # session keeps only provider/uid — display_name is not
         # re-derived from it (Users is the SoT after creation).
         |> SessionCredential.put_login({:oauth, %{provider: provider, uid: uid}})
-        |> redirect(to: "/index.html")
+        |> return_to_login(nil)
     end
   end
 
-  defp auth_error(conn, reason), do: redirect(conn, to: "/index.html?auth_error=#{reason}")
+  # Set an explicit fragment so the browser cannot inherit one from an
+  # earlier redirect in the login flow.
+  defp return_to_login(conn, error) do
+    path =
+      case {conn.assigns.oauth_return, error} do
+        {:device, nil} -> "/device?resume=1#_"
+        {:device, reason} -> "/device?resume=1&auth_error=#{reason}#_"
+        {:expired_device, _} -> "/device?auth_error=invalid_state#_"
+        {_, nil} -> "/index.html"
+        {_, reason} -> "/index.html?auth_error=#{reason}"
+      end
+
+    redirect(conn, to: path)
+  end
 
   defp unknown_provider(conn), do: send_resp(conn, :not_found, "unknown provider")
 

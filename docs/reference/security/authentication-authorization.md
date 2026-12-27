@@ -372,6 +372,13 @@ neither shared-token validation nor the role of an existing session.
   identity → check allowlist → `put_session` → 302 `/index.html`). An unconfigured
   provider returns 404; failures return
   `302 /index.html?auth_error={provider_error|not_allowed|invalid_state}`.
+  Starting at `/auth/:provider?device=1` binds the return page to the
+  same session as the state. The callback ignores return parameters and
+  redirects to `/device?resume=1#_`, with any `auth_error` before the
+  fragment. Provider registration stays the same. Without a pending login
+  and with the dashboard off, it returns to `/device?auth_error=invalid_state#_`.
+  Starting another login or clearing the session in a second tab can
+  invalidate a pending login. Start again in the original tab.
 - The allowlist (`KaoiroServer.OAuthAllowlist`) is text in
   `provider:identifier[:role]` form. Omitted role means viewer; `#` and blank
   lines are ignored; malformed lines warn and skip (fail-visible). It is **parsed

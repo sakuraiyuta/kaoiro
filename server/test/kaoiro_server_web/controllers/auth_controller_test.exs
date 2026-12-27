@@ -260,6 +260,76 @@ defmodule KaoiroServerWeb.AuthControllerTest do
     end
   end
 
+  describe "device login return" do
+    setup do
+      configure_nextcloud()
+      put_allowlist("nextcloud:ao:operator")
+      stub_provider()
+      :ok
+    end
+
+    test "only the start selects a fixed page, without changing the provider callback", %{
+      conn: conn
+    } do
+      for {selector, location} <- [{"1", "/device?resume=1#_"}, {"//other.test", "/index.html"}] do
+        started = get(conn, "/auth/nextcloud", %{device: selector, return_to: "//other.test"})
+
+        query =
+          started |> redirected_to() |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+        path = "/auth/nextcloud/callback"
+        assert query["redirect_uri"] == KaoiroServerWeb.Endpoint.url() <> path
+        params = %{state: query["state"], code: "c", device: "1", return_to: "//other.test"}
+        completed = get(recycle(started), path, params)
+        assert redirected_to(completed) == location
+        assert get_session(completed, "oauth_identity") == %{provider: "nextcloud", uid: "ao"}
+        assert get_session(completed, "oauth_session_params") == nil
+
+        assert redirected_to(get(recycle(completed), path, params)) ==
+                 "/index.html?auth_error=invalid_state"
+      end
+    end
+
+    test "a state must match the same browser's most recent start", %{conn: conn} do
+      first = start_flow(conn)
+      %{params: %{state: state}} = get_session(first, "oauth_session_params")
+      second = get(recycle(first), "/auth/nextcloud?device=1")
+      %{params: %{state: next}} = get_session(second, "oauth_session_params")
+      path = "/auth/nextcloud/callback"
+      forged = get(recycle(second), path, %{state: state, code: "c"})
+      assert redirected_to(forged) == "/device?resume=1&auth_error=invalid_state#_"
+      refute get_session(forged, "oauth_identity")
+
+      for browser <- [build_conn(), recycle(forged)] do
+        rejected = get(browser, path, %{state: next, code: "c", device: "1"})
+        assert redirected_to(rejected) == "/index.html?auth_error=invalid_state"
+        refute get_session(rejected, "oauth_identity")
+      end
+    end
+
+    test "errors return to the page and a missing binding never resumes", %{conn: conn} do
+      put_allowlist("nextcloud:other:viewer")
+
+      for {param, error} <- [
+            {%{code: "c"}, "not_allowed"},
+            {%{error: "access_denied"}, "provider_error"}
+          ] do
+        started = get(conn, "/auth/nextcloud?device=1")
+        %{params: %{state: state}} = get_session(started, "oauth_session_params")
+        failed = get(recycle(started), "/auth/nextcloud/callback", Map.put(param, :state, state))
+        assert redirected_to(failed) == "/device?resume=1&auth_error=#{error}#_"
+        refute get_session(failed, "oauth_session_params")
+      end
+
+      original = Application.fetch_env!(:kaoiro_server, :serve_dashboard)
+      on_exit(fn -> Application.put_env(:kaoiro_server, :serve_dashboard, original) end)
+      Application.put_env(:kaoiro_server, :serve_dashboard, false)
+
+      assert redirected_to(get(conn, "/auth/nextcloud/callback")) ==
+               "/device?auth_error=invalid_state#_"
+    end
+  end
+
   # A canned error page with the same made-up token, so the error the controller
   # gets carries it. The stub does not read the request.
   @error_page %{"request" => "Authorization: Bearer #{@provider_token}"}
