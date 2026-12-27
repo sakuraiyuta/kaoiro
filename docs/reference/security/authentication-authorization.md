@@ -469,8 +469,10 @@ contract is [device authorization grant](../protocol/device-authorization.md).
   `KAOIRO_REVOKE_DEVICE_TOKENS_UP_TO`, read at boot, refuses every token whose
   `iat` is at or before it, refreshed or not
   ([steps](../../operations/network-and-login.md#refusing-every-device-token-issued-so-far)).
-  The salt of the WebSocket ticket then contains the time, so a ticket from
-  before the restart does not connect. Cookies and shared tokens stay valid.
+  The salt of the WebSocket ticket then contains the time, so once the setting
+  changes to another second, a ticket issued before the change does not connect.
+  A restart with the same value does not affect tickets. Cookies and shared
+  tokens stay valid.
 - **Logging.** Issue, approval, denial, grant and rate limiting are logged
   with the identity and the self-declared `client_id`; device codes, user codes
   and access tokens are not logged, and `device_code` / `user_code` are in the

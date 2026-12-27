@@ -113,8 +113,9 @@ The server still stores no token.
 - The first issue is compared, which a refresh keeps, and the second itself is
   included. A malformed or future time stops the boot: the setting is used after a
   theft, and must not be without effect unnoticed.
-- A WebSocket ticket from before the restart would open a connection for up to thirty
-  days. The time is part of the ticket's salt, so the ticket does not decrypt.
+- A WebSocket ticket that a refused token got before the setting changed would open a
+  connection for up to thirty days. The time is part of the ticket's salt, so a ticket
+  issued under another value, or without one, does not decrypt.
 - Rotating `SECRET_KEY_BASE` ends all tokens too, but also every browser login and the
   signed tokens of all agents.
 - Ending one token would need a list of tokens, and is still not possible.

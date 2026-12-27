@@ -296,10 +296,10 @@ Leave the setting in place; it does no harm.
 - Removing it, setting an earlier time, or running an older version that does not know
   it lifts the refusal: refused tokens work again for the rest of their lifetime.
 - To refuse tokens again, replace the time with a later one.
-- Lift it only when more than three days have passed since the server first started with
-  the present value, without the clock being set back or any of those three in between.
-  A refused token cannot be refreshed, so it has expired by then. A new time starts the
-  count again.
+- Lift it only when more than thirty days have passed since the time that is set, and
+  the server's clock is right. Every refused token was first issued at or before that
+  time, and a token ends thirty days after its first issue, however often it was
+  refreshed.
 
 ## See Also
 
