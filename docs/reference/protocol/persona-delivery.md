@@ -57,7 +57,7 @@ Asset layout and format are defined by [personas](../../specs/personas.md); the 
   the published hash until the next publication. No `ETag` or
   `Last-Modified` is sent, so conditional requests receive the full response.
   With [trusted web origins](../security/authentication-authorization.md#trusted-web-origins)
-  configured, persona responses also carry `Vary: Origin, Authorization`.
+  configured, persona responses also carry the `Vary` described there.
   Both bare and versioned image requests revalidate the credential (cookie or
   bearer) and role before any asset lookup. Anonymous, invalid, and revoked
   credentials receive 401, even for nonexistent packs.

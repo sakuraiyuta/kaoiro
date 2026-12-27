@@ -486,7 +486,7 @@ marked in `KaoiroServerWeb.Router`. The match is on the exact `Origin` string.
 | mark | routes | readable by a listed origin | preflight |
 |---|---|---|---|
 | `:public` | `POST /oauth/device`, `POST /oauth/token` | always; they use no cookie | not answered; a form post needs none |
-| `:bearer` | `GET /session/ticket`, `/session/refresh`, `/api/personas`, `/api/personas/:id`, `/personas/:sprite_set/:file` | only if the request has an `Authorization` header; error responses too | 204: `GET` with `authorization`, for two hours |
+| `:bearer` | `GET /session/ticket`, `/session/refresh`, `/api/personas`, `/api/personas/:id`, `/personas/:sprite_set/:file` | only if the request has an `Authorization` header; refusals such as 401 and 403 too | 204: `GET` with `authorization`, for two hours |
 
 - Every other route answers as before: login, logout, device approval, Web Push,
   the OAuth routes and the dashboard's files.
@@ -495,16 +495,19 @@ marked in `KaoiroServerWeb.Router`. The match is on the exact `Origin` string.
   carries no permission either.
 - Responses of marked routes carry `Vary: Origin, Authorization`, so a browser
   does not reuse a stored image for another origin or token.
+- A `:bearer` request that the server cannot read, such as one whose query is not
+  valid UTF-8, fails before the route. Its 400 has neither `Vary` nor permission.
 - A path with a percent escape gets no permission: the router decodes it, the
   lookup of the mark does not. No marked route needs one.
 - MUST: mark a route only if it ignores the cookie whenever an `Authorization`
   header is present. `TrustedWebOriginsTest` pins the marked routes.
 
-The origin check of the WebSockets uses the server's own origins and this list.
-It covers `/client`, `/runner` and `/wrapper` alike: a listed page can open any of
-them, but joining as a runner or a wrapper still needs that token. `EndpointTest`
-pins the three sockets, because a new one would inherit the list. The dashboard's
-CSP uses the server's own origins only.
+In production, the origin check of the WebSockets allows the server's own origins
+(the public one, and loopback on its port) and this list; a development server has
+no such check. It covers `/client`, `/runner` and `/wrapper` alike: a listed page
+can open any of them, but joining as a runner or a wrapper still needs that token.
+`EndpointTest` pins the three sockets, because a new one would inherit the list.
+The dashboard's CSP uses the server's own origins only.
 
 ## Two wrapper token paths
 

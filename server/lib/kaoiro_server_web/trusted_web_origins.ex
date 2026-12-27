@@ -102,7 +102,8 @@ defmodule KaoiroServerWeb.TrustedWebOrigins do
         conn
 
       mark ->
-        # On every response of a marked route: the headers below depend on both.
+        # Whatever the route answers, since the headers below depend on both. Only
+        # an error of the parsers is rendered from the request without them.
         conn = put_resp_header(conn, "vary", "origin, authorization")
 
         with true <- mark == :public or get_req_header(conn, "authorization") != [],

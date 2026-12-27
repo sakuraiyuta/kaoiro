@@ -130,6 +130,19 @@ defmodule KaoiroServerWeb.TrustedWebOriginsTest do
       assert preflight("/session/ticket", :head).status == 404
     end
 
+    test "a request that fails before the route gets no permission" do
+      {400, headers, _body} =
+        assert_error_sent(400, fn -> get_with(token(@ao), "/session/ticket?x=%ff") end)
+
+      for name <- ["access-control-allow-origin", "vary"],
+          do: refute(List.keymember?(headers, name, 0), name)
+
+      # The device login reads its own input, so its 400 comes from the route.
+      form = {"content-type", "application/x-www-form-urlencoded"}
+      conn = request(:post, "/oauth/device?x=%ff", [origin(), form])
+      assert {conn.status, allowed(conn)} == {400, [@trusted]}
+    end
+
     test "a mark covers one definition, and only its two values count" do
       for {host, path, answered?} <- [
             {"kaoiro.example", "/session/ticket", true},
