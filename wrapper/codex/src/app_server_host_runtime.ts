@@ -26,6 +26,7 @@ export type AppServerHostSession = Pick<AppServerSession,
     steer?: AppServerSession["steer"];
     abortApprovals?: AppServerSession["abortApprovals"];
     rateLimits?: AppServerRateLimits;
+    foreignTurn?: AppServerSession["foreignTurn"];
   };
 export interface AppServerHostRuntimeOptions {
   recovery?: RecoveryReporter;
@@ -114,6 +115,12 @@ export class AppServerHostRuntime {
   }
   get baseline(): AppServerSettingsIntent | null { return this.#baseline && { ...this.#baseline }; }
   get closed(): boolean { return this.#closed; }
+
+  // An interrupted open may fail after the host has resumed its input loop.
+  get inputStopped(): boolean {
+    return this.#closed || (this.#options.session.enforceForeignTurn === true &&
+      this.#session?.foreignTurn !== undefined);
+  }
 
   open(): Promise<string> {
     if (this.#closed) return Promise.reject(new AppServerConnectionError("App-server runtime closed"));
