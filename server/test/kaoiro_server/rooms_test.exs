@@ -234,6 +234,8 @@ defmodule KaoiroServer.RoomsTest do
     assert kept == %{"r" => 0}
     assert {:ok, %{created_at_ms: ^kept}} = Rooms.change({:move, "a", "s"}, ctx.name)
     assert :ok = Rooms.purge("a", ctx.name)
+    assert :dets.lookup(ctx.name, :room_created_ms_v1) == [{:room_created_ms_v1, times}]
+    assert {:ok, %{created_at_ms: ^kept}} = Rooms.change({:delete, "s"}, ctx.name)
     assert :dets.lookup(ctx.name, :room_created_ms_v1) == [{:room_created_ms_v1, kept}]
     GenServer.stop(pid)
     store_raw(ctx, [primary, {:room_created_ms_v1, :bad}])
@@ -241,6 +243,46 @@ defmodule KaoiroServer.RoomsTest do
 
     assert Rooms.snapshot(ctx.name) ==
              {:ok, %{rooms: rooms, members: %{"a" => "r"}, created_at_ms: %{}}}
+  end
+
+  test "a kill between creation writes leaves only an unused time" do
+    ctx = names()
+    old = %{"lobby" => nil, "r" => "R"}
+    store_raw(ctx, {:rooms_v1, old, %{"a" => "r"}})
+    pid = start(ctx, between_writes: fn _ -> Process.exit(self(), :kill) end)
+    Process.unlink(pid)
+    assert {:error, :room_change_unconfirmed} = Rooms.create("Interrupted", ctx.name)
+
+    start(ctx)
+
+    assert Rooms.snapshot(ctx.name) ==
+             {:ok, %{rooms: old, members: %{"a" => "r"}, created_at_ms: %{}}}
+
+    [{:room_created_ms_v1, stale}] = :dets.lookup(ctx.name, :room_created_ms_v1)
+    assert map_size(stale) == 1
+    fresh = room!(ctx, "Fresh")
+    [{:room_created_ms_v1, clean}] = :dets.lookup(ctx.name, :room_created_ms_v1)
+    assert Map.keys(clean) == [fresh]
+    refute Map.has_key?(stale, fresh)
+  end
+
+  test "failure of the second delete insert keeps memory but disk has the whole deletion" do
+    ctx = names()
+    rooms = %{"lobby" => nil, "r" => "R", "s" => "S"}
+    primary = {:rooms_v1, rooms, %{"a" => "r", "b" => "s"}}
+    times = %{"r" => 1, "s" => 2}
+    store_raw(ctx, [primary, {:room_created_ms_v1, times}])
+    pid = start(ctx, between_writes: &:dets.close/1)
+    before = Rooms.snapshot(ctx.name)
+    assert {:error, :rooms_unavailable} = Rooms.change({:delete, "r"}, ctx.name)
+    assert Rooms.snapshot(ctx.name) == before
+
+    restart(ctx, pid)
+    assert :dets.lookup(ctx.name, :room_created_ms_v1) == [{:room_created_ms_v1, times}]
+
+    assert Rooms.snapshot(ctx.name) ==
+             {:ok,
+              %{rooms: Map.delete(rooms, "r"), members: %{"b" => "s"}, created_at_ms: %{"s" => 2}}}
   end
 
   describe "stored records that are malformed" do

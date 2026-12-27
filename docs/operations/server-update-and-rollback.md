@@ -579,7 +579,12 @@ identities. Expect one startup warning about an unrecognised directory
 record which may show agent IDs and times. Registrations and rooms created
 during rollback have unknown times. Old deletes can leave stale times.
 On upgrade the server ignores IDs missing from the primary records and
-drops their times on the next room save or agent registration/deletion.
+drops their times on the next creation or deletion in that store.
+Each store writes times first on creation and last on deletion, one
+record per write. A stop between writes can leave an unused time.
+A failed time write prevents creation. Rooms return `rooms_unavailable`
+and keep memory unchanged. The directory fails the call and restarts.
+A failed deletion can already have removed the primary record on disk.
 This assumes unique generated IDs. Reusing a deleted ID during rollback
 could inherit a stale time. An invalid index loses its times only.
 

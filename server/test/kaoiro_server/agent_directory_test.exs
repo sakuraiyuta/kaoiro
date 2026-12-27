@@ -109,6 +109,33 @@ defmodule KaoiroServer.AgentDirectoryTest do
     end
   end
 
+  test "only the identity changes on rename and both write gaps leave an unused time", ctx do
+    pid = Process.whereis(ctx.server)
+    session = :trace.session_create(:directory_writes, self(), [])
+
+    try do
+      for op <- [:insert, :delete], do: :trace.function(session, {:dets, op, 2}, true, [])
+      :trace.process(session, pid, true, [:call])
+      :ok = AgentDirectory.record("a", "p", "A", ctx.server)
+      {:ok, _} = AgentDirectory.rename("a", "B", ctx.server)
+      :ok = AgentDirectory.delete("a", ctx.server)
+
+      assert [
+               {:insert, {:first_registered_ms_v1, %{"a" => _}}},
+               {:insert, {"a", "p", 1, "A"}},
+               {:insert, {"a", "p", 2, "B"}},
+               {:delete, "a"},
+               {:insert, {:first_registered_ms_v1, %{}}}
+             ] =
+               (for _ <- 1..5 do
+                  assert_receive {:trace, ^pid, :call, {:dets, op, [_, value]}}
+                  {op, value}
+                end)
+    after
+      :trace.session_destroy(session)
+    end
+  end
+
   test "未知 agent は nil", %{server: server} do
     assert AgentDirectory.get("a.none", server) == nil
   end

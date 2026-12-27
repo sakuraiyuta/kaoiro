@@ -18,8 +18,8 @@ defmodule KaoiroServer.AgentDirectory do
   of the PACK, not of an agent instance; its sole SoT is the current
   `KaoiroServer.PersonaAssets` manifest, keyed by `persona_id`. What
   THIS module persists for identity is the stable `persona_id` reference
-  and the mutable
-  `display_name` (ADR-0050 D1 `Principal.display_name`). Any caller that
+  and the mutable `display_name` (ADR-0050 D1 `Principal.display_name`).
+  Any caller that
   needs the canonical name/sprite_set for display (restore payloads,
   directory projection, wrapper spawn payloads) joins `persona_id`
   against `PersonaAssets` itself — that join is deliberately NOT done in
@@ -30,7 +30,10 @@ defmodule KaoiroServer.AgentDirectory do
 
   First registration times (server Unix milliseconds) live in a separate
   `{:first_registered_ms_v1, id_to_ms}` record so older servers can still
-  load and rename every identity. Missing or invalid times become nil.
+  load and rename every identity. Write times before creating an identity
+  and after deleting it. A failed insert terminates the store as for
+  identity writes. An interruption can leave unused times, ignored on load.
+  Missing or invalid times become nil.
 
   `persona_id`, `display_name`, and `revision` are all written to disk
   (`last_seen` stays memory-only, see below). `revision` is a monotonic
@@ -246,11 +249,11 @@ defmodule KaoiroServer.AgentDirectory do
     end
   end
 
-  defp time_index(entries) do
+  defp write_times(table, entries) do
     times =
       for {id, %{first_registered_at_ms: ms}} <- entries, is_integer(ms), into: %{}, do: {id, ms}
 
-    {:first_registered_ms_v1, times}
+    :dets.insert(table, {:first_registered_ms_v1, times})
   end
 
   defp load_fold({:first_registered_ms_v1, _times}, acc), do: acc
@@ -440,8 +443,8 @@ defmodule KaoiroServer.AgentDirectory do
         }
 
         entries = Map.put(state.entries, agent_id, entry)
-        identity = {agent_id, persona_id, @initial_revision, display_name}
-        :ok = :dets.insert(state.table, [identity, time_index(entries)])
+        :ok = write_times(state.table, entries)
+        :ok = :dets.insert(state.table, {agent_id, persona_id, @initial_revision, display_name})
 
         KaoiroServerWeb.Endpoint.broadcast("agents:lobby", "agent_registered", %{
           "agent_id" => agent_id,
@@ -470,7 +473,7 @@ defmodule KaoiroServer.AgentDirectory do
   def handle_call({:delete, agent_id}, _from, state) do
     :ok = :dets.delete(state.table, agent_id)
     entries = Map.delete(state.entries, agent_id)
-    :ok = :dets.insert(state.table, time_index(entries))
+    :ok = write_times(state.table, entries)
     {:reply, :ok, %{state | entries: entries}}
   end
 

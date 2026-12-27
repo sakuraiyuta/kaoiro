@@ -8210,7 +8210,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       entries = %{"a" => raw, "b" => %{raw | display_name: "B"}}
       @endpoint.broadcast("agents:lobby", "directory", %{"entries" => entries})
 
-      assert_push "directory", payload, 5_000
+      assert_push "directory", payload, TestTimeouts.slow_path()
       assert payload["directory_incomplete"]
       assert payload["entries"] == %{"a" => %{row | "display_name" => name}}
       assert_production_push_frame_fits("directory", payload)
