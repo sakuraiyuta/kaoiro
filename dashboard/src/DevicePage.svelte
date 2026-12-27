@@ -80,8 +80,8 @@
     {:else}
       <DeviceApproval initialCode={link.code} available={true} {providers}
         onClose={() => open({ code: null, error: null })}
-        onLogout={() => {
-          link = { code: null, error: null };
+        onLogout={(code) => {
+          link = { code, error: null };
           phase = "login";
         }} />
     {/if}

@@ -525,7 +525,7 @@ defmodule KaoiroServerWeb.OAuthDeviceControllerTest do
         assert json_response(request.("lookup", %{user_code: user_code}), 200)["user_code"] ==
                  user_code
 
-        body = %{user_code: user_code, decision: action}
+        body = %{user_code: user_code, decision: action, identity: @ao}
         assert json_response(request.("decision", body), 200)
         assert json_response(request.("decision", body), 409)
         advance(clock, 5_000)

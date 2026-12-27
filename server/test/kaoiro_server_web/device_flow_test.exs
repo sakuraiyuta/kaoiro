@@ -83,7 +83,11 @@ defmodule KaoiroServerWeb.DeviceFlowTest do
         :post,
         "/session/device/decision",
         cookie,
-        Jason.encode!(%{user_code: user_code, decision: "approve"})
+        Jason.encode!(%{
+          user_code: user_code,
+          decision: "approve",
+          identity: lookup.body["identity"]
+        })
       )
 
     assert decision.body == %{"state" => "approved"}

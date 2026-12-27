@@ -5,6 +5,7 @@ export const deviceApproval = {
     "この code は期限が切れています。device で login をやり直し、新しい code を取得してください。",
   rateLimited: (p: { seconds: number }) =>
     `試行が多すぎます。${p.seconds} 秒ほど待ってから、もう一度入力してください。`,
+  identityChanged: "ログイン中のアカウントが変わりました。もう一度コードを確認してください。",
   alreadyDecided: "この code はすでに承認または拒否されています。",
   unauthorized: "session が切れました。OAuth で login し直してください。",
   oauthSessionRequired:

@@ -28,7 +28,7 @@
     /** OAuth providers to log in with again, for a 401 or a shared-token 403. */
     providers: { id: string; label: string }[];
     onClose: () => void;
-    onLogout?: () => void;
+    onLogout?: (code: string) => void;
   } = $props();
 
   type View =
@@ -62,7 +62,7 @@
       });
       if (!res.ok) throw new Error();
       channel?.postMessage(null);
-      if (active) onLogout?.();
+      if (active) onLogout?.(code);
     } catch {
       if (active) logoutFailed = true;
     } finally {
@@ -91,7 +91,7 @@
   async function decide(info: DeviceLookup, decision: DeviceDecision): Promise<void> {
     if (busy) return;
     busy = true;
-    const result = await decideDeviceCode(info.userCode, decision);
+    const result = await decideDeviceCode(info.userCode, decision, info.identity);
     if (!active) return;
     busy = false;
     view = result.ok ? { kind: "done", decision } : { kind: "error", error: result.error };
@@ -121,6 +121,8 @@
         return t.expired;
       case "rate_limited":
         return t.rateLimited({ seconds: error.retryAfter ?? 0 });
+      case "identity_changed":
+        return t.identityChanged;
       case "already_decided":
         return t.alreadyDecided;
       case "unauthorized":
@@ -140,7 +142,11 @@
 
 {#snippet approval()}
   <header class="head">
-    <h2>{msg().deviceApproval.title}</h2>
+    {#if onLogout}
+      <h1>{msg().deviceApproval.title}</h1>
+    {:else}
+      <h2>{msg().deviceApproval.title}</h2>
+    {/if}
     {#if onLogout}
       <button type="button" disabled={busy} onclick={logout}>{msg().app.logout}</button>
     {:else}
@@ -245,7 +251,7 @@
     gap: 0.5rem;
   }
 
-  h2 {
+  h1, h2 {
     margin: 0;
     font-size: var(--fs-body);
   }

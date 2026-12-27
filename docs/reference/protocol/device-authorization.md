@@ -130,19 +130,23 @@ checks run in that order.
 | method / path | body | success |
 |---|---|---|
 | `POST /session/device/lookup` | `{"user_code"}` | 200 `{user_code, client_id, issued_at, expires_in, identity: {provider, uid}, role}` |
-| `POST /session/device/decision` | `{"user_code", "decision": "approve" \| "deny"}` | 200 `{"state": "approved" \| "denied"}` |
+| `POST /session/device/decision` | `{"user_code", "decision": "approve" \| "deny", "identity": {provider, uid}}` | 200 `{"state": "approved" \| "denied"}` |
 
 `issued_at` is an ISO 8601 UTC string with second precision
 (`2026-10-31T12:00:00Z`); `expires_in` is the remaining whole seconds.
 `identity` and `role` are the approver's, which the device will act as.
+Return the displayed `identity` from the lookup unchanged in the decision
+body. If it differs from the current session, check the code again before
+choosing. Neither the code state nor the failure count changes.
 
 | situation | status | body |
 |---|---|---|
 | unknown code | 404 | `{"error":"unknown_code"}` |
 | expired code | 410 | `{"error":"expired"}` |
+| different signed-in account | 409 | `{"error":"identity_changed"}` |
 | already approved or denied (state unchanged) | 409 | `{"error":"already_decided"}` |
 | too many failed lookups | 429 | `{"error":"rate_limited","retry_after":<seconds>}` |
-| missing `user_code` or unknown `decision` | 400 | `{"error":"invalid_request"}` |
+| missing `user_code`, unknown `decision` or missing or malformed decision `identity` | 400 | `{"error":"invalid_request"}` |
 
 ## Using the device access token
 

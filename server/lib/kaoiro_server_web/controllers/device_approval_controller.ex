@@ -51,7 +51,8 @@ defmodule KaoiroServerWeb.DeviceApprovalController do
   def decision(conn, params) do
     with {:ok, identity} <- approver(conn),
          {:ok, user_code} <- user_code(params),
-         {:ok, decision} <- decision_param(params) do
+         {:ok, decision} <- decision_param(params),
+         :ok <- confirm_identity(conn.body_params["identity"], identity) do
       case DeviceAuth.decide(user_code, identity, decision) do
         {:ok, state} -> json(conn, %{state: state})
         {:error, :already_decided} -> send_error(conn, :conflict, %{error: "already_decided"})
@@ -95,6 +96,16 @@ defmodule KaoiroServerWeb.DeviceApprovalController do
   defp decision_param(%{"decision" => "approve"}), do: {:ok, :approve}
   defp decision_param(%{"decision" => "deny"}), do: {:ok, :deny}
   defp decision_param(_params), do: {:error, :bad_request, %{error: "invalid_request"}}
+
+  defp confirm_identity(%{"provider" => provider, "uid" => uid} = shown, identity)
+       when map_size(shown) == 2 and is_binary(provider) and provider != "" and
+              is_binary(uid) and uid != "" do
+    if identity == %{provider: provider, uid: uid},
+      do: :ok,
+      else: {:error, :conflict, %{error: "identity_changed"}}
+  end
+
+  defp confirm_identity(_, _), do: {:error, :bad_request, %{error: "invalid_request"}}
 
   defp code_error(conn, :unknown_code), do: send_error(conn, :not_found, %{error: "unknown_code"})
   defp code_error(conn, :expired), do: send_error(conn, :gone, %{error: "expired"})

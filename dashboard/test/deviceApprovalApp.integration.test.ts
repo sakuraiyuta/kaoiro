@@ -45,6 +45,7 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
 }
 
 const CODE = "BCD-FGH-JKL";
+const identity = { provider: "github", uid: "alice" };
 let component: object | null;
 let fake: DeviceFake;
 
@@ -261,7 +262,7 @@ describe("confirm", () => {
       expect.objectContaining({
         method: "POST",
         contentType: "application/json",
-        body: { user_code: CODE, decision: "approve" },
+        body: { user_code: CODE, identity, decision: "approve" },
       }),
     ]);
     expect(dialogText()).toContain("数秒で接続する");
@@ -276,7 +277,7 @@ describe("confirm", () => {
     expect(calls("/session/device/lookup")[0]!.body).toEqual({ user_code: "bcd fgh jkl" });
     button("承認").click();
     await vi.waitFor(() => expect(dialogText()).toContain("承認した"));
-    expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, decision: "approve" });
+    expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, identity, decision: "approve" });
   });
 
   it("deny sends deny", async () => {
@@ -284,7 +285,7 @@ describe("confirm", () => {
     fake.decision = () => decisionOk("denied");
     button("拒否").click();
     await vi.waitFor(() => expect(dialogText()).toContain("拒否した"));
-    expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, decision: "deny" });
+    expect(calls("/session/device/decision")[0]!.body).toEqual({ user_code: CODE, identity, decision: "deny" });
   });
 
   it("done closes into the ordinary dashboard and the flow is over", async () => {

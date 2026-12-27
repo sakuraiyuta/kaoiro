@@ -7,6 +7,7 @@ export const deviceApproval = {
     "This code has expired. Log in again on the device to get a new code.",
   rateLimited: ({ seconds }) =>
     `Too many attempts. Wait about ${seconds} seconds, then enter it again.`,
+  identityChanged: "The signed-in account changed. Check the code again.",
   alreadyDecided: "This code has already been approved or denied.",
   unauthorized: "The session has expired. Log in again with OAuth.",
   oauthSessionRequired:

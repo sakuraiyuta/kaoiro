@@ -13,4 +13,9 @@ window.addEventListener("hashchange", () => {
 let render: ((next: typeof link) => void) | undefined;
 void import("./DevicePage.svelte").then(({ default: DevicePage }) => {
   render = mount(DevicePage, { target, props: { initial: link } }).open;
+}).catch(() => {
+  target.setAttribute("role", "alert");
+  target.textContent = navigator.language.startsWith("ja")
+    ? "承認画面を読み込めません。もう一度開いてください。"
+    : "Could not load the approval page. Please open it again.";
 });

@@ -239,6 +239,8 @@ the server accepts the flow only for requests the proxy marks as https.
 The approval page works with the bundled dashboard off. If the identity is
 wrong, log out on that page and select the right account at the provider.
 Logging out ends the browser session, including other dashboard tabs.
+The approval page keeps the code in this tab for the next login. Check it
+again after changing accounts.
 The server removes its push registration for the session. The browser
 subscription and local consent can remain until the dashboard opens again.
 If you leave OAuth without returning, close that tab to clear its saved code.

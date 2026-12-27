@@ -136,11 +136,13 @@ remain available ([ADR-0007](../../adr/0007-client-separation-reference-dashboar
 | `/assets/*` | `public, max-age=31536000, immutable` |
 | `/index.html`, `/notification-worker/*` | `no-cache` |
 | `/icons/*`, `/manifest.webmanifest` | `public` with ETag revalidation (Plug default) |
+| `/device` | `no-store`, independent of the dashboard |
+| `/device-ui/assets/*` | `public` with ETag revalidation, independent of the dashboard |
 | `/favicon.ico`, `/robots.txt` | `public` with ETag revalidation, always served |
 
 `/assets/` is reserved for content-hashed build output. Document queries,
 including `?vsn=`, retain `no-cache`; `/` redirects to `/index.html`. Icons,
-manifest, favicon and robots retain Plug's version-query behavior: a leading
+manifest, device assets, favicon and robots retain Plug's version-query behavior: a leading
 `?vsn=` uses `public, max-age=31536000, immutable` without an ETag.
 Validators use Plug's existing file size and modification time; `no-cache`
 requires revalidation and permits a 304 when the validator is unchanged.

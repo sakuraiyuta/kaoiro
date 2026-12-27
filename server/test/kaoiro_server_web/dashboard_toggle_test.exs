@@ -211,12 +211,22 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
     file
   end
 
-  @tag :dashboard_build
   test "the approval page and its assets work independently of the dashboard" do
+    asset = "/device-ui/assets/test-abcdefgh.js"
+    fixture("/device-ui/device.html", ~s(<script src="#{asset}"></script>))
+    fixture(asset, "test")
+    check_approval_page()
+  end
+
+  @tag :dashboard_build
+  test "the built approval page references the served assets", do: check_approval_page()
+
+  defp check_approval_page do
     for enabled <- [false, true] do
       Application.put_env(:kaoiro_server, :serve_dashboard, enabled)
       page = get(build_conn(), "/device")
       html = html_response(page, 200)
+      assert get_resp_header(page, "cache-control") == ["no-store"]
       assert get_resp_header(page, "referrer-policy") == ["no-referrer"]
       assert get_resp_header(page, "x-frame-options") == ["DENY"]
       assert get_resp_header(page, "x-content-type-options") == ["nosniff"]
@@ -226,7 +236,10 @@ defmodule KaoiroServerWeb.DashboardToggleTest do
 
       for [_, asset] <- Regex.scan(~r{(?:src|href)="([^"]+)"}, html) do
         assert String.starts_with?(asset, "/device-ui/assets/")
-        assert response(get(build_conn(), asset), 200) != ""
+        response = get(build_conn(), asset)
+        assert response(response, 200) != ""
+        assert get_resp_header(response, "cache-control") == ["public"]
+        assert [_] = get_resp_header(response, "etag")
       end
 
       assert get(build_conn(), "/device-ui/device.html").status == 404

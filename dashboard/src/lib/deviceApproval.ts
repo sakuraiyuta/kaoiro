@@ -98,6 +98,7 @@ export type DeviceErrorKind =
   | "expired"
   | "rate_limited"
   | "already_decided"
+  | "identity_changed"
   // 401: the session ended; 403: a shared-token session, which cannot approve.
   | "unauthorized"
   | "oauth_session_required"
@@ -153,8 +154,8 @@ async function failure(res: Response): Promise<DeviceResult<never>> {
     case 404:
       return code === "unknown_code" ? { ok: false, error: { kind: "unknown_code" } } : GENERIC;
     case 409:
-      return code === "already_decided"
-        ? { ok: false, error: { kind: "already_decided" } }
+      return code === "already_decided" || code === "identity_changed"
+        ? { ok: false, error: { kind: code } }
         : GENERIC;
     case 410:
       return code === "expired" ? { ok: false, error: { kind: "expired" } } : GENERIC;
@@ -215,8 +216,9 @@ export type DeviceDecision = "approve" | "deny";
 export async function decideDeviceCode(
   userCode: string,
   decision: DeviceDecision,
+  identity: DeviceLookup["identity"],
 ): Promise<DeviceResult<string>> {
-  const res = await post("/session/device/decision", { user_code: userCode, decision });
+  const res = await post("/session/device/decision", { user_code: userCode, decision, identity });
   if (res === null) return GENERIC;
   if (!res.ok) return failure(res);
   const body = await readJson(res);

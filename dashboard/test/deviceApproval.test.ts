@@ -164,6 +164,7 @@ describe("readStoredDeviceEntry", () => {
 });
 
 describe("lookupDeviceCode / decideDeviceCode", () => {
+  const identity = { provider: "github", uid: "alice" };
   it("lookup posts the code as typed, as JSON, and parses the answer", async () => {
     const fake = createDeviceFake({ lookup: () => lookupOk({ expires_in: 61 }) });
     installDeviceFetch(fake);
@@ -192,13 +193,13 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
   it("decision posts the code and the decision and returns the state", async () => {
     const fake = createDeviceFake({ decision: () => decisionOk("denied") });
     installDeviceFetch(fake);
-    expect(await decideDeviceCode("BCD-FGH-JKL", "deny")).toEqual({ ok: true, value: "denied" });
+    expect(await decideDeviceCode("BCD-FGH-JKL", "deny", identity)).toEqual({ ok: true, value: "denied" });
     expect(fake.calls).toEqual([
       {
         path: "/session/device/decision",
         method: "POST",
         contentType: "application/json",
-        body: { user_code: "BCD-FGH-JKL", decision: "deny" },
+        body: { user_code: "BCD-FGH-JKL", decision: "deny", identity },
       },
     ]);
   });
@@ -224,14 +225,14 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
     it(`both calls map ${name}`, async () => {
       installDeviceFetch(createDeviceFake({ lookup: () => answer, decision: () => answer }));
       expect(await lookupDeviceCode("x")).toEqual({ ok: false, error: kind });
-      expect(await decideDeviceCode("x", "approve")).toEqual({ ok: false, error: kind });
+      expect(await decideDeviceCode("x", "approve", identity)).toEqual({ ok: false, error: kind });
     });
   }
 
   it("a request that fails to complete is a generic error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
     expect(await lookupDeviceCode("x")).toEqual({ ok: false, error: { kind: "generic" } });
-    expect(await decideDeviceCode("x", "approve")).toEqual({ ok: false, error: { kind: "generic" } });
+    expect(await decideDeviceCode("x", "approve", identity)).toEqual({ ok: false, error: { kind: "generic" } });
   });
 
   it("a 200 whose body cannot be read as the contract is a generic error", async () => {
@@ -256,7 +257,7 @@ describe("lookupDeviceCode / decideDeviceCode", () => {
       });
     }
     installDeviceFetch(createDeviceFake({ decision: () => reply(200, { state: 1 }) }));
-    expect(await decideDeviceCode("x", "approve")).toEqual({ ok: false, error: { kind: "generic" } });
+    expect(await decideDeviceCode("x", "approve", identity)).toEqual({ ok: false, error: { kind: "generic" } });
   });
 });
 

@@ -39,7 +39,7 @@ defmodule KaoiroServerWeb.DeviceApprovalControllerTest do
   defp lookup_body(user_code), do: Jason.encode!(%{user_code: user_code})
 
   defp decision_body(user_code, decision),
-    do: Jason.encode!(%{user_code: user_code, decision: decision})
+    do: Jason.encode!(%{user_code: user_code, decision: decision, identity: @ao})
 
   describe "lookup" do
     test "answers the pending device for the approver (the §4.2 JSON)", %{clock: clock} do
@@ -113,6 +113,46 @@ defmodule KaoiroServerWeb.DeviceApprovalControllerTest do
       assert oauth() |> call("decision", decision_body(deny, "deny")) |> json_response(200) == %{
                "state" => "denied"
              }
+    end
+
+    test "requires the complete lookup identity in the JSON body" do
+      %{user_code: code} = issue!()
+      params = %{user_code: code, decision: "approve"}
+
+      malformed = [
+        nil,
+        1,
+        %{},
+        %{uid: "ao"},
+        %{@ao | uid: 1},
+        %{@ao | provider: ""},
+        Map.put(@ao, :extra, true)
+      ]
+
+      for body <- [params | Enum.map(malformed, &Map.put(params, :identity, &1))] do
+        assert oauth() |> call("decision", body) |> json_response(400) == %{
+                 "error" => "invalid_request"
+               }
+      end
+    end
+
+    test "both decisions require the displayed account and leave mismatches pending" do
+      %{user_code: code} = issue!()
+
+      for identity <- [%{@ao | provider: "github"}, %{@ao | uid: "mio"}],
+          decision <- ["approve", "deny"],
+          value <- [code, "BBB-BBB-BBB", "invalid"] do
+        body = Jason.encode!(%{user_code: value, decision: decision, identity: identity})
+
+        assert oauth() |> call("decision", body) |> json_response(409) ==
+                 %{"error" => "identity_changed"}
+      end
+
+      assert %{"user_code" => ^code} =
+               oauth() |> call("lookup", lookup_body(code)) |> json_response(200)
+
+      assert %{"state" => "denied"} =
+               oauth() |> call("decision", decision_body(code, "deny")) |> json_response(200)
     end
 
     # G17
