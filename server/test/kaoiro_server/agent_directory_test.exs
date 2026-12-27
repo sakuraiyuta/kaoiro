@@ -66,14 +66,47 @@ defmodule KaoiroServer.AgentDirectoryTest do
 
   test "record してから get すると persona_id/display_name が返る (last_seen は nil、revision は @initial_revision)",
        %{server: server} do
+    before = System.system_time(:millisecond)
     AgentDirectory.record("a.1", "ao", "ao", server)
+    assert :dets.lookup(server, "a.1") == [{"a.1", "ao", 1, "ao"}]
+    [{:first_registered_ms_v1, %{"a.1" => ms}}] = :dets.lookup(server, :first_registered_ms_v1)
+    assert ms in before..System.system_time(:millisecond)
 
     assert AgentDirectory.get("a.1", server) == %{
              persona_id: "ao",
              display_name: "ao",
+             first_registered_at_ms: ms,
              last_seen: nil,
              revision: @initial_revision
            }
+  end
+
+  test "malformed times leave identities intact and stale IDs are ignored", ctx do
+    AgentDirectory.record("a", "p", "Name", ctx.server)
+
+    for {times, expected} <- [
+          {:bad, nil},
+          {%{"a" => 1.0}, nil},
+          {%{"a" => @max_safe_revision + 1}, nil},
+          {%{"a" => @max_safe_revision, "gone" => 1}, @max_safe_revision}
+        ] do
+      :ok = :dets.insert(ctx.server, {:first_registered_ms_v1, times})
+      GenServer.stop(ctx.server)
+
+      start_supervised!(
+        Supervisor.child_spec({AgentDirectory, name: ctx.server, path: ctx.path},
+          id: make_ref(),
+          restart: :temporary
+        )
+      )
+
+      AgentDirectory.record("a", "other", "Duplicate", ctx.server)
+
+      assert %{"a" => %{display_name: "Name", first_registered_at_ms: ^expected}} =
+               AgentDirectory.all(ctx.server)
+
+      assert AgentDirectory.get("gone", ctx.server) == nil
+    end
   end
 
   test "未知 agent は nil", %{server: server} do
@@ -128,6 +161,8 @@ defmodule KaoiroServer.AgentDirectoryTest do
   test "同一 DETS ファイルからの再起動で persona_id/display_name が残る (last_seen は nil に戻る)",
        %{server: server, path: path} do
     AgentDirectory.record("a.4", "kuroe", "kuroe", server)
+    ms = AgentDirectory.get("a.4", server).first_registered_at_ms
+    assert is_integer(ms)
     AgentDirectory.touch("a.4", server)
     _ = AgentDirectory.all(server)
     :ok = GenServer.stop(server)
@@ -140,6 +175,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
     assert AgentDirectory.get("a.4", name2) == %{
              persona_id: "kuroe",
              display_name: "kuroe",
+             first_registered_at_ms: ms,
              last_seen: nil,
              revision: @initial_revision
            }
@@ -222,10 +258,13 @@ defmodule KaoiroServer.AgentDirectoryTest do
     AgentDirectory.record("a.5", "ao", "ao", server)
     AgentDirectory.record("a.6", "momo", "momo", server)
     all = AgentDirectory.all(server)
+    [{:first_registered_ms_v1, times}] = :dets.lookup(server, :first_registered_ms_v1)
+    assert is_integer(times["a.5"]) and is_integer(times["a.6"])
 
     assert all["a.5"] == %{
              persona_id: "ao",
              display_name: "ao",
+             first_registered_at_ms: times["a.5"],
              last_seen: nil,
              revision: @initial_revision
            }
@@ -233,6 +272,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
     assert all["a.6"] == %{
              persona_id: "momo",
              display_name: "momo",
+             first_registered_at_ms: times["a.6"],
              last_seen: nil,
              revision: @initial_revision
            }
@@ -244,6 +284,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
 
     assert AgentDirectory.delete("a.7", server) == :ok
     assert AgentDirectory.get("a.7", server) == nil
+    assert :dets.lookup(server, :first_registered_ms_v1) == [{:first_registered_ms_v1, %{}}]
 
     :ok = GenServer.stop(server)
     name2 = :"ad_delete_#{System.unique_integer([:positive])}"
@@ -349,6 +390,8 @@ defmodule KaoiroServer.AgentDirectoryTest do
 
     test "rename 後の再起動で新しい display_name と revision が残る", %{server: server, path: path} do
       AgentDirectory.record("a.10", "kuroe", "kuroe", server)
+      ms = AgentDirectory.get("a.10", server).first_registered_at_ms
+      assert is_integer(ms)
       # baseline @initial_revision(1) + 1 = 2 (issue #209 MF-2).
       assert {:ok, %{revision: 2}} = AgentDirectory.rename("a.10", "くろえ(改)", server)
       :ok = GenServer.stop(server)
@@ -359,6 +402,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
       assert AgentDirectory.get("a.10", name2) == %{
                persona_id: "kuroe",
                display_name: "くろえ(改)",
+               first_registered_at_ms: ms,
                last_seen: nil,
                revision: 2
              }
@@ -446,6 +490,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
       assert AgentDirectory.get("a.legacy", name) == %{
                persona_id: "fuji",
                display_name: "ふじ",
+               first_registered_at_ms: nil,
                last_seen: nil,
                revision: @initial_revision
              }
@@ -476,6 +521,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
       assert AgentDirectory.get("a.legacy3", name) == %{
                persona_id: "fuji",
                display_name: "藤(通称)",
+               first_registered_at_ms: nil,
                last_seen: nil,
                revision: 3
              }
@@ -623,6 +669,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
           assert AgentDirectory.get("a.ok", name) == %{
                    persona_id: "fuji",
                    display_name: "ふじ",
+                   first_registered_at_ms: nil,
                    last_seen: nil,
                    revision: @initial_revision
                  }
@@ -756,6 +803,7 @@ defmodule KaoiroServer.AgentDirectoryTest do
       assert AgentDirectory.get("a.new", name) == %{
                persona_id: "ao",
                display_name: "あお(通称)",
+               first_registered_at_ms: nil,
                last_seen: nil,
                revision: 5
              }

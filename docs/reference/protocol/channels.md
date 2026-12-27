@@ -48,7 +48,8 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | server → client | `wrapper_build_info` | Join snapshot is `{ builds: { "<agent_id>": { build_revision, build_dirty, build_version, build_channel, build_branch? } }, build_info_incomplete?: true }`; live update is the same flat identity plus `agent_id`, and disconnect is `{ agent_id, cleared: true }`. Only currently connected wrappers appear in the snapshot. `build_info_incomplete: true` means the join snapshot omits one or more complete entries to fit the transport frame budget; live update semantics are unchanged. Operator-only. |
 | server → client | `envelope` | The complete envelope, broadcast on each state change. |
 | server → client | `history` | `{ agents: { "<pane_agent_id>": [...] }, clear_watermarks: { ... }, history_projection: "per-pane-v1", projection_epoch, history_incomplete?: true }` is pushed after join. The server sends history separately for each pane: a retained inter-agent row appears once in each participating pane where it remains visible, so a clear on one pane does not hide the row in the other. The bundled dashboard does not read `history_projection` and merges every `history` push as per-pane; the server still sends it for tabs opened before an update. `history_incomplete: true` means one or more oldest history entries or clear-watermark entries were omitted to fit the transport frame budget. Each retained pane remains chronological and contains a newest suffix; it does not alter the server's history or clear-watermark state. Operator-only. |
-| server → client | `directory` | `{ entries: { "<agent_id>": { ... } }, directory_incomplete?: true }` is pushed after join and after a directory change. `directory_incomplete: true` means complete directory entries were omitted to fit the transport frame budget; it does not change the directory state used by wrapper peer-name resolution. Operator-only. |
+| server → client | `directory` | `{ entries: { "<agent_id>": { ... } }, directory_incomplete?: true }` is pushed after join and after a rename. Each entry may include `first_registered_at_ms` (server Unix milliseconds at the first spawn registration for the ID, null or absent if unknown). `directory_incomplete: true` means complete directory entries were omitted to fit the transport frame budget; it does not change the directory state used by wrapper peer-name resolution. Operator-only. |
+| server → client | `agent_registered` | Operator/admin only. `{ version: "0", agent_id, first_registered_at_ms }` on first registration, before room placement or runner dispatch. |
 | server → client | `status_line_snapshot` | `{ agents: { <agent_id>: row }, snapshot_incomplete?: true }` is pushed after the closed set of join snapshot frames (it is not one of them). Operators receive every row; a viewer receives the rows of agents in its own role-filtered snapshot. A row is `{ seq, head, truncated, bytes, updated_at }`, or `{ seq, cleared: true, updated_at }` for a clear. `snapshot_incomplete: true` with an empty map means the store is unavailable or the frame was too large ([status line](../inter-agent/status-line.md#wire-forms-for-dashboard-clients)). |
 | server → client | `status_line` | A row plus `agent_id`, on each committed write or clear, and again when an agent becomes visible to a viewer. Filtered per recipient by the visibility rule. A client applies it only when `(updated_at, seq)` is newer than the row it holds. |
 | server → client | `status_line_settings` | `{ retention, source, min, max }`: the change log retention in force. Operators and admins only; pushed on join, after a retention change and when the store restarts. |
@@ -273,6 +274,19 @@ registry or caller row is unavailable the query returns `clients_unavailable`.
 Losing the registry partition can force all registered channels to rejoin.
 The reply is a single message. A large reply may not arrive. Treat a timeout
 or disconnect as a failed refresh.
+
+## Creation order
+
+Cache `agent_registered` by ID until deletion or disconnect. The agent may
+never appear if the launch fails. A hint alone creates no roster entry.
+Rename, reconnect, reset and restore with the same ID preserve the time.
+A new ID gets a new time, even when resuming a session.
+
+If adding times would exceed the frame budget, the server omits all times
+from that snapshot, keeping the original entries and truncation marker.
+Keep known hints across omissions. Treat missing or null times without a
+hint as unknown. Sort unknowns first, then by time, breaking ties by ID.
+Server clock adjustments can reverse the observed order.
 
 ## Restore directory
 
