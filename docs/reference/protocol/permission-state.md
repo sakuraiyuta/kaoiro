@@ -58,7 +58,7 @@ No automatic resend occurs.
 
 `ext.permission_control` (`PermissionControlExt`) is the latest request and its
 progress. It is independent of approval-broker `ext.pending_permission` and
-model/effort `ext.switch_error`:
+`ext.switch_error` (model, effort and Claude mode switches):
 
 ```ts
 {
