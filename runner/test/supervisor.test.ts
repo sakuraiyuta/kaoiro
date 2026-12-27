@@ -1707,6 +1707,17 @@ describe("Supervisor.handleSwitchSession", () => {
     expect(h.resumes[1]).toBe(otherSession);
   });
 
+  it("keeps the Antigravity launch model and permissions on a pre-turn switch", () => {
+    const h = harness({ exists: true });
+    const axes = { sandbox: "danger-full-access", approval: "never", network_access: false };
+    const model = "gemini-3-pro-high";
+    h.sup.handleSpawn({ ...spawnMsg, engine: "antigravity", model, ...axes });
+    h.sup.handleSwitchSession({ agent_id: spawnMsg.agent_id, resume_session_id: otherSession });
+    h.last().exit();
+    expect(h.resumes[1]).toBe(otherSession);
+    expect(h.configs[1]).toMatchObject({ ...axes, model, model_source: "launch" });
+  });
+
   // issue #359 M2: a switch_session must not widen the immutable launch ceiling
   // via a snapshot approval more permissive than it. Rejected before the kill.
   it("rejects a switch_session whose snapshot approval exceeds the stored ceiling", () => {

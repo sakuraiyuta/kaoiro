@@ -1436,16 +1436,20 @@ defmodule KaoiroServerWeb.AgentsChannel do
               engine || "claude-code"
             )
 
+          seed_antigravity? =
+            engine == "antigravity" and Application.get_env(:kaoiro_server, :standalone) != true
+
           with :ok <- prepare_launch(agent_id, cwd, engine, seed),
                :ok <- seed_claude_pointer(agent_id, cwd, engine),
-               :ok <- seed_codex_pointer(agent_id, cwd, engine, spawn_payload) do
+               :ok <- seed_codex_pointer(agent_id, cwd, engine, spawn_payload),
+               :ok <- seed_antigravity_pointer(seed_antigravity?, agent_id, cwd, spawn_payload) do
             if is_binary(spawn_payload["permission_mode"]) do
               PermissionModes.record(agent_id, spawn_payload["permission_mode"])
             end
 
             KaoiroServerWeb.Endpoint.broadcast("runner:#{host_id}", "spawn", spawn_payload)
 
-            if engine not in [nil, "claude-code", "codex"] and
+            if not seed_antigravity? and engine not in [nil, "claude-code", "codex"] and
                  not ExternalEngine.external?(engine) do
               SessionPointers.record(agent_id, nil, cwd, engine)
             end
@@ -3138,17 +3142,21 @@ defmodule KaoiroServerWeb.AgentsChannel do
     SessionPointers.record(id, nil, cwd, "codex")
     SessionPointers.record_snapshot(id, snapshot, [], SessionPointers)
 
-    case SessionPointers.fetch(id) do
-      {:ok, %{session_id: nil, cwd: ^cwd, engine: "codex", snapshot: ^snapshot}} ->
-        :ok
-
-      _ ->
-        rollback_codex_launch(id)
-        {:error, :persistence_failed}
-    end
+    confirm_permission_launch(id, cwd, "codex", snapshot)
   end
 
   defp seed_codex_pointer(_id, _cwd, _engine, _spawn_payload), do: :ok
+
+  defp confirm_permission_launch(id, cwd, engine, snapshot) do
+    case SessionPointers.fetch(id) do
+      {:ok, %{session_id: nil, cwd: ^cwd, engine: ^engine, snapshot: ^snapshot}} ->
+        :ok
+
+      _ ->
+        rollback_permission_launch(id)
+        {:error, :persistence_failed}
+    end
+  end
 
   defp codex_launch_snapshot(spawn_payload) do
     if Application.get_env(:kaoiro_server, :standalone) == true do
@@ -3167,12 +3175,31 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  defp rollback_codex_launch(id) do
+  defp seed_antigravity_pointer(false, _, _, _), do: :ok
+
+  defp seed_antigravity_pointer(true, id, cwd, payload) do
+    raw = Map.get(payload, "network_access", false)
+
+    launch = %{
+      "sandbox" => Map.get(payload, "sandbox", "workspace-write"),
+      "approval" => Map.get(payload, "approval", "on-request"),
+      "network_access" => raw,
+      "antigravity_raw_network" => raw
+    }
+
+    SessionPointers.record_antigravity_launch(id, cwd, launch)
+
+    confirm_permission_launch(id, cwd, "antigravity", %{"antigravity_launch" => launch})
+  end
+
+  defp rollback_permission_launch(id) do
     :ok = TokenDenylist.revoke(id)
     :ok = AgentDirectory.delete(id)
 
     with {:error, reason} <- Rooms.purge(id) do
-      Logger.warning("rollback_codex_launch: room membership of #{id} not purged (#{reason})")
+      Logger.warning(
+        "rollback_permission_launch: room membership of #{id} not purged (#{reason})"
+      )
     end
 
     _ = KaoiroServer.DeliveryPolicies.delete(id)
@@ -3226,9 +3253,8 @@ defmodule KaoiroServerWeb.AgentsChannel do
 
     # Note: resume_snapshot is NOT piped here even for the resume-with-fresh-
     # agent_id path (spawn with resume_session_id). By construction the
-    # freshly allocated agent_id has no SessionPointer yet (record fires on
-    # the state_change ingest AFTER this broadcast), so a lookup would always
-    # return nil. Snapshots ride on the restore / resume_disconnected paths
+    # fresh agent has no pointer until after this payload is built.
+    # Snapshots ride on the restore / resume_disconnected paths
     # (build_restore_payload) and on switch_session, where the agent_id is
     # pre-existing (see maybe_put_resume_snapshot/2 below).
     case check_relay_size(spawn_payload) do
@@ -3943,7 +3969,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
       |> maybe_put_engine(engine)
       |> maybe_put_resume_session_id(session_id)
       |> maybe_put_string("request_id", request_id)
-      |> ExternalEngine.put_snapshot(pointer)
+      |> ExternalEngine.put_restore_snapshot(pointer)
       |> maybe_put_codex_restore_fallback(engine, agent_id)
 
     case check_relay_size(spawn_payload) do

@@ -637,6 +637,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       {:noreply, test}
     end
 
+    def handle_cast({:record, id, nil, _cwd, "antigravity", snapshot}, test) do
+      send(test, {:attempted_snapshot, id, snapshot})
+      {:noreply, test}
+    end
+
     def handle_cast({:record_snapshot, id, snapshot, []}, test) do
       send(test, {:attempted_snapshot, id, snapshot})
       {:noreply, test}
@@ -692,10 +697,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     id
   end
 
-  test "Codex launch rolls back when permission seeding cannot be confirmed" do
+  test "Codex and Antigravity roll back when permission seeding cannot be confirmed" do
     alias KaoiroServer.{AgentActivity, Rooms}
-    host = "codex-rollback"
-    register_host(host, capabilities: ["codex"])
+    host = "launch-rollback"
+    register_host(host, capabilities: ["codex", "antigravity"])
     operator = join_as(:operator)
     @endpoint.subscribe("runner:" <> host)
     {:ok, %{room_id: room}} = Rooms.create("Launch room")
@@ -724,6 +729,16 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     refute id in AgentActivity.pending_ids()
     assert TokenDenylist.revoked?(id)
     assert :dets.lookup(KaoiroServer.DeliveryPolicies, {:settings, id}) == []
+
+    assert_reply push(operator, "spawn", agy_launch(host)), :error, %{
+      reason: "persistence_failed"
+    }
+
+    assert_receive {:attempted_snapshot, failed, %{"antigravity_launch" => _}}
+    assert_receive {:rolled_back, ^failed}
+    refute_broadcast "spawn", _
+    assert TokenDenylist.revoked?(failed)
+    assert AgentDirectory.get(failed) == nil
   end
 
   test "bundled spawns confirm launch pointers before notifying the runner" do
@@ -739,7 +754,8 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       {KaoiroServer.DeliveryPolicies, :ensure, 2},
       {KaoiroServerWeb.Endpoint, :broadcast, 3},
       {SessionPointers, :record, 4},
-      record_snapshot
+      record_snapshot,
+      {SessionPointers, :record_antigravity_launch, 3}
     ]
 
     for mfa <- calls do
@@ -762,7 +778,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
                      :ok,
                      %{"agent_id" => id}
 
-        [ensure, broadcast, record, record_snapshot] = calls
+        [ensure, broadcast, record, record_snapshot, launch] = calls
 
         order =
           cond do
@@ -771,6 +787,9 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
             engine == "codex" ->
               [ensure, record, record_snapshot, fetch, :codex_pointer, broadcast]
+
+            engine == "antigravity" ->
+              [ensure, launch, fetch, :antigravity_pointer, broadcast]
 
             true ->
               [ensure, broadcast, record]
@@ -784,13 +803,17 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
               assert actual == expected
 
             {:trace, ^pid, :return_from, ^fetch, {:ok, pointer}} ->
-              assert expected in [:claude_pointer, :codex_pointer]
+              assert expected in [:claude_pointer, :codex_pointer, :antigravity_pointer]
               assert pointer.session_id == nil
               assert pointer.cwd == "/home/user/proj"
 
               case expected do
                 :claude_pointer ->
                   assert pointer.engine == "claude-code"
+
+                :antigravity_pointer ->
+                  assert pointer.engine == "antigravity"
+                  assert %{"antigravity_launch" => %{}} = pointer.snapshot
 
                 :codex_pointer ->
                   assert pointer.engine == "codex"
@@ -6890,6 +6913,107 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       _ = SessionPointers.get(agent_id)
     end
 
+    @agy_read %{"sandbox" => "read-only", "approval" => "on-request", "network_access" => false}
+    @agy_full %{@agy_read | "sandbox" => "danger-full-access", "approval" => "never"}
+
+    defp agy_launch(host) do
+      %{
+        "host_id" => host,
+        "engine" => "antigravity",
+        "persona" => "ao",
+        "cwd" => "/home/user/proj"
+      }
+    end
+
+    defp launch_antigravity(host, axes) do
+      register_host(host)
+      @endpoint.subscribe("runner:" <> host)
+      operator = join_as(:operator)
+      payload = Map.merge(agy_launch(host), axes)
+      assert_reply push(operator, "spawn", payload), :ok, %{"agent_id" => id}
+      assert_broadcast "spawn", %{"agent_id" => ^id}
+      {operator, id}
+    end
+
+    defp restore_snapshot(operator, id) do
+      disconnect_with_session(id, nil)
+      assert_reply push(operator, "restore", %{"agent_id" => id}), :ok
+      assert_broadcast "spawn", %{"agent_id" => ^id} = restored
+      restored["resume_snapshot"]
+    end
+
+    test "Antigravity cold restore preserves raw launch axes before join" do
+      defaults = %{@agy_read | "sandbox" => "workspace-write"}
+
+      cases = [
+        %{},
+        @agy_full,
+        @agy_read,
+        %{@agy_read | "network_access" => true},
+        %{"network_access" => true}
+      ]
+
+      for {axes, i} <- Enum.with_index(cases) do
+        {operator, id} = launch_antigravity("agy-launch-#{i}", axes)
+        assert restore_snapshot(operator, id) == Map.merge(defaults, axes)
+      end
+    end
+
+    test "Antigravity ignores forged seeds and keeps confirmed axes after marker loss" do
+      {operator, id} = launch_antigravity("agy-confirm", @agy_full)
+
+      seed = Map.put(@agy_full, "antigravity_raw_network", false)
+      forged = %{seed | "network_access" => true, "antigravity_raw_network" => true}
+      spoof = %{"antigravity_launch" => forged, "network_access" => true}
+      SessionPointers.record_snapshot(id, spoof)
+      pointer = SessionPointers.get(id)
+      assert pointer.snapshot["antigravity_launch"] == seed
+
+      assert %{"resume_snapshot" => @agy_full} =
+               KaoiroServer.ExternalEngine.put_restore_snapshot(%{}, pointer)
+
+      SessionPointers.record_session(id, "sid")
+      SessionPointers.record_snapshot(id, @agy_read, antigravity_session: "sid")
+      SessionPointers.record_snapshot(id, %{"network_access" => false})
+      refute Map.has_key?(SessionPointers.get(id).snapshot, "antigravity_raw_network")
+      assert restore_snapshot(operator, id) == @agy_read
+    end
+
+    test "Antigravity live switch omits a launch-only snapshot" do
+      {operator, id} = launch_antigravity("agy-switch", %{"model" => "gemini-3-pro-high"})
+      put_agent(id)
+      target = %{"agent_id" => id, "session_id" => "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
+      assert_reply push(operator, "resume_session", target), :ok
+      assert_broadcast "switch_session", %{"agent_id" => ^id} = switch
+      refute Map.has_key?(switch, "resume_snapshot")
+    end
+
+    test "Antigravity restores launch axes but syncs a narrower pending selection" do
+      alias KaoiroServer.PermissionSettings
+      {operator, id} = launch_antigravity("agy-narrow", @agy_full)
+      axes = %{"sandbox" => %{"max" => "danger-full-access"}, "approval" => %{"max" => "never"}}
+      put_permission_agent(id, engine: "antigravity", permission_switch_axes: axes)
+
+      PermissionSettings.record_observation(id, "antigravity", %{
+        "revision" => 0,
+        "requested" => @agy_full,
+        "status" => "pending",
+        "constraints" => %{"approval" => "never", "enforcement" => "advisory"}
+      })
+
+      patch = %{"agent_id" => id, "sandbox" => "read-only", "approval" => "on-request"}
+      assert_reply push(operator, "set_permission", patch), :ok, %{"revision" => 1}
+      assert restore_snapshot(operator, id) == @agy_full
+      {_, next} = PermissionSettings.sync_view(PermissionSettings.get(id))
+      assert next.revision == 1
+
+      assert next.requested == %{
+               sandbox: "read-only",
+               approval: "on-request",
+               network_access: false
+             }
+    end
+
     test "Codex launch seeds effective permission axes before broadcast" do
       host_id = "codex-seed-axes"
       register_host(host_id)
@@ -7013,7 +7137,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
       assert log =~ "sandbox=read-only network_access=false"
     end
 
-    test "standalone Codex launch seeds its fixed effective permissions" do
+    test "standalone launch seeds Codex axes and leaves Antigravity fixed by the runner" do
       old_standalone = Application.get_env(:kaoiro_server, :standalone)
       Application.put_env(:kaoiro_server, :standalone, true)
 
@@ -7041,6 +7165,10 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
       assert %{snapshot: %{"sandbox" => "danger-full-access", "network_access" => true}} =
                SessionPointers.get(id)
+
+      {operator, trial} = launch_antigravity("agy-trial", %{})
+      assert SessionPointers.get(trial).snapshot == nil
+      assert restore_snapshot(operator, trial) == nil
     end
 
     test "Codex legacy fallback handles missing and invalid snapshots" do

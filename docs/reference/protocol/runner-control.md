@@ -34,8 +34,12 @@ use the existing **Channels event** mechanism; no envelope `type` is added.
 
 Antigravity Restore, disconnected resume, live switch and operator, self or
 peer reset use the same agent's snapshot, including a fresh restore with no
-session ID. The runner uses the raw network toggle for the launch and its
-ceiling. Live replacements check both raw and effective access before
+session ID. Only Restore and disconnected resume use launch permissions
+when the saved axes are incomplete. The server omits `resume_snapshot` on
+live switch and reset if only the private launch entry remains, preserving
+the running model on switch. Reset still requires confirmation. Standalone
+keeps its fixed permissions. The raw network toggle sets the launch value
+and ceiling. Live replacements check both raw and effective access before
 stopping the current child. Update the server before the runner. If only the
 server is rolled back, its full/effective=true snapshot makes a new runner
 with raw ceiling false reject live switch, reset new and reset clear. Cold

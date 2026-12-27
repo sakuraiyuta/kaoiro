@@ -526,6 +526,20 @@ change LaunchDialog resume, the runner's shared missing-snapshot behavior, or
 its fixed `danger-full-access` and network-on values after resume snapshot
 application. Operators can widen a restored legacy agent from the dashboard.
 
+#### F1 Addendum — Antigravity launch permissions
+
+For [issue #2044](https://github.com/sakuraiyuta/kaoiro/issues/2044), the
+server records and checks the regular launch pointer before broadcasting
+`spawn`. Only validated operator input sets `snapshot.antigravity_launch`.
+Nesting keeps launch separate from wrapper confirmation for model and
+reset. The wrapper cannot write this key. Effective reports retain their
+existing trust boundary.
+
+On cold restore, top-level sandbox, approval and network_access together
+win even if the raw network marker was lost. Otherwise use the launch tuple
+as a unit when available. Apply the existing network marker rule, then omit
+both private keys from the wire. Legacy pointers keep their prior behavior.
+
 ### History source (A4)
 
 The **source of truth for conversation history is the SDK JSONL on the wrapper

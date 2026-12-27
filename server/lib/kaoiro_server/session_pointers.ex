@@ -41,6 +41,12 @@ defmodule KaoiroServer.SessionPointers do
     GenServer.cast(server, {:record, agent_id, session_id, cwd, engine, nil})
   end
 
+  @doc "Keep operator launch axes separate from confirmed wrapper observations."
+  def record_antigravity_launch(agent_id, cwd, launch) do
+    snapshot = %{"antigravity_launch" => launch}
+    GenServer.cast(__MODULE__, {:record, agent_id, nil, cwd, "antigravity", snapshot})
+  end
+
   @doc """
   Records an envelope's latest session and engine while preserving the launch
   cwd. The first reported cwd fills an unseeded pointer; explicit launch seeds
@@ -538,6 +544,16 @@ defmodule KaoiroServer.SessionPointers do
        do: %{"model" => model, "model_source" => source}
 
   defp antigravity_model_pair(_), do: nil
+
+  def antigravity_restore_snapshot(snapshot) do
+    launch = snapshot["antigravity_launch"]
+    # A later write can clear the raw marker without undoing confirmation.
+    complete? = Enum.all?(~w(sandbox approval network_access), &Map.has_key?(snapshot, &1))
+
+    if not complete? and antigravity_raw_cell?(launch),
+      do: Map.merge(snapshot, launch),
+      else: snapshot
+  end
 
   defp antigravity_raw_cell?(%{
          "sandbox" => sandbox,

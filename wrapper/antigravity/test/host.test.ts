@@ -673,6 +673,26 @@ function switching(overrides: Partial<WrapperConfig> = {}, options: Record<strin
 }
 
 describe("AntigravityHost over ACP: permission evidence (L8)", () => {
+  it("waits for a narrower selection before the first restored prompt", async () => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const sync = vi.fn(() => held);
+    const { r } = switching({ sandbox: "danger-full-access", approval: "never", max_network_access: false },
+      { waitForPermissionSync: sync });
+    await r.test.host.send("first", undefined, undefined, "t1");
+    await waitFor(() => sync.mock.calls.length > 0 || r.test.agys.length > 0);
+    expect(r.test.agys).toHaveLength(0);
+    const requested = { sandbox: "read-only", approval: "on-request", network_access: false } as const;
+    const next = { revision: 1, requested };
+    r.test.host.applyPermissionSync({ version: "0", next, control: {
+      ...next, status: "pending", constraints: { approval: "never", enforcement: "advisory" },
+    } });
+    release();
+    const agy = await prompted(r);
+    expect(agy.args.slice(3)).toEqual(["--sandbox"]);
+    expect(agy.modes).toEqual(["default"]);
+  });
+
   it("keeps a prior session's network observation off a fresh restore", () => {
     const { r } = switching();
     const requested = {

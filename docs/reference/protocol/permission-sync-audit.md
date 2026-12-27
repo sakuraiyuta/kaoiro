@@ -110,10 +110,17 @@ without synchronization merely because the new connection is silent. Scope sync
 to the current channel join, and do not let a delayed sync overwrite a newer live
 revision already accepted on that join.
 
-Resume/restore/switch/reset start from the agent's confirmed pointer snapshot.
-Antigravity stores the observed sandbox and approval with the raw network
-toggle used by the input. Other engines keep their existing snapshot format.
-Join sync then supplies the raw next selection before execution.
+Antigravity normally resumes with the observed sandbox and approval and the
+raw network toggle used by the input. Before all three are saved, cold
+restore uses the operator's launch axes. Join sync applies a supported next
+selection within the ceiling before input. Even an applied narrowing can
+leave a wider launch ceiling until confirmation is saved. Losing only
+`PermissionSettings` can then restore launch access. Lowering a host limit
+can also reject a later selection at sync while the launch still fits and
+stays active.
+
+After server rollback a launch-only cold restore can use workspace-write,
+and a live switch from read-only can fail with `permission_ceiling_conflict`.
 Crash restart also needs sync: it may reuse the runner's older launch config.
 A legacy snapshot without raw settings cannot recover a latent network toggle.
 The live wrapper's launch configuration is the explicit baseline in that case.

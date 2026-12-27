@@ -123,7 +123,21 @@ defmodule KaoiroServer.ExternalEngine do
     end
   end
 
+  def put_restore_snapshot(payload, %{engine: "antigravity", snapshot: snapshot} = pointer)
+      when is_map(snapshot) do
+    restored = KaoiroServer.SessionPointers.antigravity_restore_snapshot(snapshot)
+    put_snapshot(payload, %{pointer | snapshot: restored})
+  end
+
+  def put_restore_snapshot(payload, pointer), do: put_snapshot(payload, pointer)
+
+  # Even an empty snapshot clears the running model on a live switch.
+  def put_snapshot(payload, %{engine: "antigravity", snapshot: %{"antigravity_launch" => _} = s})
+      when map_size(s) == 1,
+      do: payload
+
   def put_snapshot(payload, %{engine: "antigravity", snapshot: snapshot}) when is_map(snapshot) do
+    snapshot = Map.delete(snapshot, "antigravity_launch")
     {marker, snapshot} = Map.pop(snapshot, "antigravity_raw_network")
 
     snapshot =
