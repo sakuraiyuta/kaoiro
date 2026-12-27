@@ -7,6 +7,7 @@ import { mount, tick, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KaoiroConnection } from "../src/lib/protocol";
 import DeliveryPolicyControl from "../src/lib/DeliveryPolicyControl.svelte";
+import DevicePage from "../src/DevicePage.svelte";
 import DeviceApproval from "../src/lib/DeviceApproval.svelte";
 import LaunchDialog from "../src/lib/LaunchDialog.svelte";
 import SessionLifecycleDialog from "../src/lib/SessionLifecycleDialog.svelte";
@@ -121,31 +122,33 @@ describe("dialogs and settings repaint on setLocale", () => {
     expect(labels()).toEqual({ muse: "Muse (experimental)", grok: "Grok Build", codex: "codex" });
   });
 
-  it("DeviceApproval: entry view and the unavailable error", async () => {
+  it("DeviceApproval: entry view", async () => {
     const body = await render(DeviceApproval, {
       initialCode: null,
-      available: true,
+      onLogout: () => {},
       providers: [],
       onClose: () => {},
     });
-    expect(text(body, "h2")).toBe(ja.deviceApproval.title);
+    expect(text(body, "h1")).toBe(ja.deviceApproval.title);
     expect(text(body, "label[for=device-user-code]")).toBe(ja.deviceApproval.enterCode);
     expect(text(body, 'form button[type="submit"]')).toBe(ja.deviceApproval.check);
     setLocale("en");
     await tick();
-    expect(text(body, "h2")).toBe("Approve a device login");
+    expect(text(body, "h1")).toBe("Approve a device login");
     expect(text(body, "label[for=device-user-code]")).toBe(en.deviceApproval.enterCode);
     expect(text(body, 'form button[type="submit"]')).toBe("Check");
   });
 
-  it("DeviceApproval: the error text of a closed feature", async () => {
-    const body = await render(DeviceApproval, {
-      initialCode: null,
-      available: false,
-      providers: [],
-      onClose: () => {},
+  it("DevicePage: the error text of a closed feature", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ device: false, oauth: [] }),
+    );
+    const body = await render(DevicePage, {
+      initial: { code: null, error: null },
     });
-    expect(text(body, '[role="alert"]')).toBe(ja.deviceApproval.unavailable);
+    await vi.waitFor(() => {
+      expect(text(body, '[role="alert"]')).toBe(ja.deviceApproval.unavailable);
+    });
     setLocale("en");
     await tick();
     expect(text(body, '[role="alert"]')).toBe("This server does not provide device approval.");
