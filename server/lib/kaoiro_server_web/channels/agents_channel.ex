@@ -494,6 +494,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     # preserving their order even when the join races a save.
     if role in @operator_capable_roles do
       Matters.baseline()
+      # Subscribe first so a save just after the snapshot cannot be missed.
       :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
       KaoiroServer.OperatorQuestions.baseline()
     end
