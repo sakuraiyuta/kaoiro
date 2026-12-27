@@ -87,6 +87,8 @@ export type {
   AttachOpenMessage,
   HydrationVerdictMessage,
   InterAgentAcceptance,
+  OperatorQuestionAction,
+  OperatorQuestionReply,
   PeerSessionResetCall,
   PeerSessionResetNotice,
   PeerSessionResetRequestInput,

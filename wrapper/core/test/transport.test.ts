@@ -26,6 +26,7 @@ const mock = vi.hoisted(() => ({
   // test asserting the split cannot look at `lastPush` alone.
   pushes: [] as { event: string; payload: unknown }[],
   lastChannelParams: null as unknown,
+  lastTimeout: undefined as number | undefined,
   onOpen: null as (() => void) | null,
   onClose: null as ((event?: { code?: number }) => void) | null,
   // ADR-0051 D2: the hydration verdict rides the JOIN reply, so a test has
@@ -57,13 +58,14 @@ vi.mock("phoenix", () => {
       };
       return chain;
     }
-    push(event: string, payload: unknown): {
+    push(event: string, payload: unknown, timeout?: number): {
       receive: (
         status: string,
         cb: (payload: unknown) => void,
       ) => ReturnType<Channel["push"]>;
     } {
       const receivers: PushReceivers = new Map();
+      mock.lastTimeout = timeout;
       mock.lastPush = { event, payload, receivers };
       mock.pushes.push({ event, payload });
       mock.onPush?.(event, payload);
@@ -2564,6 +2566,11 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     conversation_list_request: (link) => void link.requestConversations(false),
     conversation_close_request: (link) =>
       void link.requestConversationClose("cid", new AbortController().signal),
+    operator_question_ask: link => void link.requestOperatorQuestion("ask"),
+    operator_question_withdraw: link => void link.requestOperatorQuestion("withdraw"),
+    operator_question_read: link => void link.requestOperatorQuestion("read"),
+    operator_question_claim: link => void link.requestOperatorQuestion("claim"),
+    operator_question_accepted: link => void link.requestOperatorQuestion("accepted"),
     action_marker_raise: (link) => void link.raiseActionNeeded("request"),
     action_marker_withdraw: (link) =>
       void link.withdrawActionNeeded("0123456789012345678901"),
@@ -2591,12 +2598,12 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      workControl: "v1",
+      operatorQuestions: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
@@ -2610,17 +2617,87 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
       deliveryPolicy: new DeliveryPolicyController(),
       interAgentReplyBasis: "v1",
       interAgentDeliveryModes: { version: "v1", early: "none", yield: "tool_boundary", stage_reports: true },
-      workControl: "v1",
+      operatorQuestions: "v1", workControl: "v1",
       buildInfo: { revision: "0123456789012345678901234567890123456789", dirty: false, version: "2026.9.0", channel: "dev" },
     });
     // delivery_ack(1) must name a sequence the ledger has seen issued.
     mock.joinReceivers.get("ok")?.({
-      delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
+      operator_questions: "v1", delivery_policy: "v1", action_marker: "v1", status_line: "v1", conversation_tools: "v1",
       inter_agent_delivery_modes: "v1", work_control: "v1", inter_agent_delivery_incarnation: "inc-1",
       delivery: { issued_seq: 1, acked_seq: 0, pending_since: "T" },
     });
     for (const trigger of Object.values(fire)) trigger(link);
     for (const push of mock.pushes) expect(push.payload).toMatchObject({ version: "0" });
+  });
+
+  it("requires both sides of the question handshake", async () => {
+    const link = new ServerLink("ws://x/wrapper", "a.agent", { personaId: "ao" });
+    expect(mock.lastChannelParams).not.toHaveProperty("operator_questions");
+    mock.joinReceivers.get("ok")?.({ operator_questions: "v1" });
+    expect(await link.requestOperatorQuestion("claim")).toMatchObject({ ok: false });
+    expect(mock.pushes).toEqual([]);
+  });
+
+  it("never buffers a claim or delivers a reply from an older join", async () => {
+    const waiting = vi.fn();
+    const link = new ServerLink("ws://x/wrapper", "a.agent", {
+      personaId: "ao", operatorQuestions: "v1", onOperatorQuestionWaiting: waiting,
+    });
+    const join = () => mock.joinReceivers.get("ok")?.({ operator_questions: "v1" });
+    const notice = () => emit("operator_question_waiting", { version: "0" });
+    notice();
+    join();
+    notice();
+    emit("operator_question_waiting", { version: "0", question: {} });
+    emit("operator_question_waiting", { version: "1" });
+    for (const handler of mock.handlers.get("operator_question_waiting")!) {
+      Reflect.apply(handler, null, [{ version: "0" }, "push-ref", "old-join"]);
+    }
+    expect(waiting).toHaveBeenCalledTimes(1);
+    const refused = { ok: false, reason: "questions_unavailable" };
+    mock.channelState = "joining";
+    expect(await link.requestOperatorQuestion("claim")).toEqual(refused);
+    mock.channelState = "joined";
+    mock.connected = false;
+    expect(await link.requestOperatorQuestion("claim")).toEqual(refused);
+    mock.connected = true;
+    expect(mock.pushes).toEqual([]);
+    const pending = link.requestOperatorQuestion("claim");
+    expect(mock.lastTimeout).toBe(60_000);
+    const old = mock.lastPush!;
+    emit("phx_error", {});
+    notice();
+    expect(waiting).toHaveBeenCalledTimes(1);
+    expect(await link.requestOperatorQuestion("claim")).toEqual(refused);
+    join();
+    old.receivers.get("ok")?.({ version: "0", question: { id: "old" } });
+    const uncertain = { ok: false, reason: "question_change_unconfirmed" };
+    expect(await pending).toEqual(uncertain);
+    const lost = link.requestOperatorQuestion("ask");
+    mock.lastPush!.receivers.get("timeout")?.({});
+    expect(await lost).toEqual(uncertain);
+    for (const status of ["ok", "error"]) {
+      const invalid = link.requestOperatorQuestion("withdraw");
+      mock.lastPush!.receivers.get(status)?.({ version: "1", reason: "question_final" });
+      expect(await invalid).toEqual(uncertain);
+    }
+    const final = link.requestOperatorQuestion("withdraw");
+    const error = { reason: "question_final", question: { id: "mine" } };
+    mock.lastPush!.receivers.get("error")?.({ version: "0", ...error });
+    expect(await final).toEqual({ ok: false, ...error });
+    const malformed = link.requestOperatorQuestion("withdraw");
+    mock.lastPush!.receivers.get("error")?.({ version: "0", reason: "raw text" });
+    expect(await malformed).toEqual(uncertain);
+    const failed = link.requestOperatorQuestion("read");
+    mock.lastPush!.receivers.get("error")?.({
+      version: "0", reason: "question_final", question: {}, fields: [3],
+    });
+    expect(await failed).toEqual({ ok: false, reason: "question_final" });
+    const read = link.requestOperatorQuestion("read");
+    mock.lastPush!.receivers.get("error")?.({ version: "0", reason: "invalid_payload", fields: ["question_id"] });
+    expect(await read).toMatchObject({ ok: false, fields: ["question_id"] });
+    link.close();
+    expect(await link.requestOperatorQuestion("claim")).toEqual(refused);
   });
 
   it("sends marker events only during a supported join, preserving own rows", async () => {
