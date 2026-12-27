@@ -42,7 +42,9 @@ defmodule KaoiroServerWeb.MattersChannelTest do
   end
 
   defp error(s, event, args, reason) do
-    assert_reply(push(s, event, Map.put_new(args, "version", "0")), :error, %{reason: ^reason})
+    # A room or history read can take the whole 500 ms read timeout.
+    ref = push(s, event, Map.put_new(args, "version", "0"))
+    assert_reply(ref, :error, %{reason: ^reason}, TestTimeouts.slow_path())
   end
 
   for role <- ["op", "admin"] do
@@ -298,7 +300,7 @@ defmodule KaoiroServerWeb.MattersChannelTest do
         push(s, "open_matter", Map.put(@open, "version", "0")),
         :error,
         %{reason: "matter_change_unconfirmed"},
-        8000
+        5_000 + TestTimeouts.store_step()
       )
 
       error(s, "list_matters", %{}, "matters_unavailable")

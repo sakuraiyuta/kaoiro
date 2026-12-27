@@ -18,7 +18,7 @@ defmodule KaoiroServer.MattersTest do
 
   defp snapshot(pid) do
     Matters.baseline(pid)
-    assert_receive {:matters_snapshot, view}, 2000
+    assert_receive {:matters_snapshot, view}, KaoiroServer.TestTimeouts.store_step()
     view
   end
 
