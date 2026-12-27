@@ -6,7 +6,7 @@ last_updated: 2026-12-27
 related_adrs: [21, 50, 72]
 ---
 
-# ADR-0089 — Room matters with one file owner
+# ADR-0090 — Room matters with one file owner
 
 ## Context
 

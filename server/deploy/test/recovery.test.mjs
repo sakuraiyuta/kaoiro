@@ -153,7 +153,7 @@ test("5-b runbook does not prescribe live copy or an outside-volume match", () =
   assert.ok(section);
   assert.ok(section.includes("For a genuinely new store, establish independently"));
   assert.ok(!section.includes("docker cp <container>:/tmp/kaoiro_users.dets"));
-  assert.ok(section.includes("Copying a live DETS file to the target volume does not unblock either"));
+  assert.ok(section.includes("Copying a live state file to the target volume does not unblock either"));
   assert.ok(section.includes("Do not point compose or an override outside"));
   assert.ok(section.includes("The operator must also establish the old image's"));
   assert.ok(section.includes("if that cannot be established, do"));

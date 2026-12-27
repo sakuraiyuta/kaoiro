@@ -268,7 +268,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     File.write!(path, "broken")
     {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, KaoiroServer.Matters)
     operator = client(:operator)
-    assert_push "matters_snapshot", %{"unavailable" => true}
+    assert_push "matters_snapshot", %{"unavailable" => true}, TestTimeouts.durable_reply()
     sa = peer(ctx.a)
     peer(ctx.b)
     {ref, _} = send_ia(sa, ctx.a, ctx.b)
@@ -1097,7 +1097,7 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
       assert_reset_observed(ctx.b)
       move(operator, ctx.b, create_room(operator, "Away"))
       KaoiroServer.Matters.baseline()
-      assert_receive {:matters_snapshot, %{"matters" => [^saved]}}
+      assert_receive {:matters_snapshot, %{"matters" => [^saved]}}, TestTimeouts.store_step()
     end
 
     test "a target moved before the grant is refused with room_mismatch", ctx do

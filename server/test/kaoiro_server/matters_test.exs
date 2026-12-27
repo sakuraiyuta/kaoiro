@@ -185,6 +185,12 @@ defmodule KaoiroServer.MattersTest do
     assert TransportLimits.reply_frame_fits?("agents:lobby", reply)
   end
 
+  test "exactly 100 closed matters fill the last page without a cursor", %{path: path} do
+    closed = for _ <- 1..100, do: row("lobby", @stamp)
+    File.write!(path, encode(closed))
+    assert list(start(path), %{}) == %{"matters" => closed, "next" => nil}
+  end
+
   @tag timeout: 90_000
   test "walk a frame-spanning history in file order across a close and restart", %{path: path} do
     closed =
@@ -340,6 +346,19 @@ defmodule KaoiroServer.MattersTest do
     assert snapshot(pid) == %{"unavailable" => true}
     assert {:error, :matters_unavailable} = Matters.request("list_matters", %{}, pid)
     assert {:error, :matters_unavailable} = Matters.request("open_matter", @open, pid)
+  end
+
+  test "a stopped owner leaves writes unconfirmed and reads unavailable", %{path: path} do
+    pid = start(path)
+    stop_supervised!(Matters)
+    assert {:error, :matter_change_unconfirmed} = Matters.request("open_matter", @open, pid)
+    assert {:error, :matters_unavailable} = Matters.request("list_matters", %{}, pid)
+  end
+
+  test "an lstat error other than absence keeps the store unavailable", %{tmp_dir: dir} do
+    path = Path.join(dir, String.duplicate("x", 256))
+    assert {:error, :enametoolong} = File.lstat(path)
+    unavailable(start(path))
   end
 
   test "startup rejects the whole document and never repairs it", %{path: path} do
