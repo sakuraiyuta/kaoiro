@@ -136,6 +136,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # transcript + IA projection, so the two sources cannot add up past it.
   @max_projection 200
 
+  # ClientSerializer drops every broadcast outside this list for all roles.
   # All viewer-gated events go through handle_out. `agent_deleted` also
   # intercepts so its client frame is stamped by the same sole egress point
   # while preserving its existing delivery to both roles. The runner →
@@ -147,9 +148,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     "history_cleared",
     "history_reset",
     "history_replay_complete",
-    # Restored IA row addressed to ONE pane (ADR-0051 D3-3 追補). Operator-
-    # only like every other transcript event; intercepted so handle_out can
-    # gate it rather than letting it reach viewers who hold no reply log.
+    # Restored IA rows go only to operators with a reply log (ADR-0051).
     "history_replay_envelope",
     "runner_sessions",
     "spawn_result",

@@ -78,6 +78,12 @@ The runner keeps its token out of the processes it starts; see
 
 ## Role-based output gate ([ADR-0021](../../adr/0021-role-information-disclosure-policy.md))
 
+On `/client`, a lobby broadcast must be in the channel's `intercept` list
+to reach any role. Phoenix otherwise skips the channel's role checks.
+Both client serializers discard such broadcasts and log a warning with
+the event name. The channel stays open. Direct pushes such as the join
+snapshot do not use this broadcast path.
+
 `AgentsChannel.handle_out` uses an **allow-list**. An envelope that reaches a
 viewer carries only the outer keys `version`, `agent_id`, `persona`,
 `display_name`, `ts`, `seq`, `type`, `state` and `payload`

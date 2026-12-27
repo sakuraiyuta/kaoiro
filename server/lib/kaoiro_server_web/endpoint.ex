@@ -42,7 +42,13 @@ defmodule KaoiroServerWeb.Endpoint do
     longpoll: false
 
   socket "/client", KaoiroServerWeb.ClientSocket,
-    websocket: [max_frame_size: TransportLimits.max_frame_bytes()],
+    websocket: [
+      max_frame_size: TransportLimits.max_frame_bytes(),
+      serializer: [
+        {KaoiroServerWeb.ClientSerializerV1, "~> 1.0.0"},
+        {KaoiroServerWeb.ClientSerializer, "~> 2.0.0"}
+      ]
+    ],
     longpoll: false
 
   # CSP and the other browser hardening headers (issue #145). Must stay

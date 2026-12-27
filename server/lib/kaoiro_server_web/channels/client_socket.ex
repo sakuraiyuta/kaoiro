@@ -70,6 +70,9 @@ defmodule KaoiroServerWeb.ClientSocket do
     end
   end
 
+  # ClientSerializer's refusal marker must never reach the wire.
+  def handle_info({:socket_push, :text, ""}, state), do: {:ok, state}
+
   def handle_info(message, state), do: super(message, state)
 
   defp schedule_login_check(nil), do: :ok

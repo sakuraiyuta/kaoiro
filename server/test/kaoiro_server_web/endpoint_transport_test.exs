@@ -161,6 +161,72 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
       {:ok, token: token}
     end
 
+    test "unintercepted broadcasts never reach a client or stop delivery", %{
+      port: port,
+      token: token
+    } do
+      operator = Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+      Application.put_env(:kaoiro_server, :client_tokens, "#{token}:viewer,#{operator}:operator")
+      lobby = "agents:lobby"
+      :ok = Endpoint.subscribe(lobby)
+
+      viewers = for vsn <- [nil, "1.0.0", "2.0.0"], do: join_lobby(port, token, vsn)
+      op = join_lobby(port, operator, "2.0.0")
+      clients = [op | viewers]
+      # The store sends the operator baseline asynchronously after join.
+      assert {"matters_snapshot", _} = read_event(op)
+      deleted = %{"agent_id" => "before"}
+      :ok = Endpoint.broadcast(lobby, "agent_deleted", deleted)
+
+      for socket <- clients,
+          do: assert({"agent_deleted", %{"version" => "0"}} = read_event(socket))
+
+      payload = %{"private_marker" => true}
+      local = &Endpoint.local_broadcast/3
+
+      log =
+        ExUnit.CaptureLog.capture_log([level: :warning], fn ->
+          :ok = apply(Endpoint, :broadcast, [lobby, "undeclared", payload])
+          :ok = local.(lobby, "snapshot", payload)
+        end)
+
+      assert_received %Phoenix.Socket.Broadcast{event: "undeclared", payload: ^payload}
+      assert_received %Phoenix.Socket.Broadcast{event: "snapshot", payload: ^payload}
+      # Check the next frame before sending binary data, which stock V1 rejects.
+      :ok = Endpoint.broadcast(lobby, "work_changed", %{"work" => %{}})
+      :ok = Endpoint.broadcast(lobby, "agent_deleted", %{"agent_id" => "after"})
+      assert {"work_changed", %{"version" => "0"}} = read_event(op)
+
+      for socket <- clients do
+        assert {"agent_deleted", %{"agent_id" => "after", "version" => "0"}} = read_event(socket)
+      end
+
+      assert log =~ ~s("undeclared")
+      assert log =~ ~s("snapshot")
+      refute log =~ "private_marker"
+      refute log =~ lobby
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        :ok = local.(lobby, "binary_probe", {:binary, "private_marker"})
+      end)
+
+      assert_received %Phoenix.Socket.Broadcast{event: "binary_probe"}
+      :ok = Endpoint.broadcast(lobby, "agent_deleted", %{"agent_id" => "barrier"})
+
+      for socket <- clients do
+        assert {"agent_deleted", %{"agent_id" => "barrier"}} = read_event(socket)
+        send_event(socket, "phoenix", "heartbeat")
+        assert {"phx_reply", %{"status" => "ok"}} = read_event(socket)
+      end
+
+      for key <- [token, operator] do
+        :ok = Endpoint.broadcast(KaoiroServer.Auth.socket_id(key), "disconnect", %{})
+      end
+
+      for {socket, _} <- clients,
+          do: assert({:ok, <<0x88, _>>} = :gen_tcp.recv(socket, 2, @timeout))
+    end
+
     for path <- ["/wrapper", "/runner", "/client"],
         {extensions, suffix} <- [
           {nil, ""},
@@ -188,14 +254,7 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
           :ok = :inet.setopts(socket, packet: :raw)
 
           payload = Jason.encode!([nil, "1", "phoenix", "heartbeat", %{}])
-          mask = :crypto.strong_rand_bytes(4)
-
-          masked =
-            for {byte, index} <- Enum.with_index(:binary.bin_to_list(payload)), into: <<>> do
-              <<Bitwise.bxor(byte, :binary.at(mask, rem(index, 4)))>>
-            end
-
-          :ok = :gen_tcp.send(socket, [<<0x81, 0x80 + byte_size(payload)>>, mask, masked])
+          send_text(socket, payload)
           assert {:ok, <<0x81, length>>} = :gen_tcp.recv(socket, 2, @timeout)
           assert length < 126
           assert {:ok, reply} = :gen_tcp.recv(socket, length, @timeout)
@@ -318,10 +377,73 @@ defmodule KaoiroServerWeb.EndpointTransportTest do
     Endpoint.config_change([{Endpoint, config}], [])
   end
 
-  defp send_upgrade(socket, path, token, extensions) do
+  defp join_lobby(port, token, vsn) do
+    {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false], @timeout)
+    send_upgrade(socket, "/client", token, nil, vsn)
+    assert {:ok, {:http_response, _, 101, _}} = :gen_tcp.recv(socket, 0, @timeout)
+    recv_headers(socket)
+    :ok = :inet.setopts(socket, packet: :raw)
+    client = {socket, vsn}
+    send_event(client, "agents:lobby", "phx_join")
+    assert {"phx_reply", %{"status" => "ok"}} = read_event(client)
+    drain_join(client)
+    client
+  end
+
+  defp drain_join(client) do
+    case read_event(client) do
+      {"open_conversations_snapshot", _} -> :ok
+      _ -> drain_join(client)
+    end
+  end
+
+  defp send_event({socket, vsn}, topic, event) do
+    message =
+      if vsn == "2.0.0",
+        do: ["1", "1", topic, event, %{}],
+        else: %{topic: topic, event: event, ref: "1", payload: %{}}
+
+    send_text(socket, Jason.encode!(message))
+  end
+
+  defp read_event({socket, vsn}) do
+    assert {:ok, <<0x81, size>>} = :gen_tcp.recv(socket, 2, @timeout)
+    assert size > 0
+
+    length =
+      case size do
+        126 -> :binary.decode_unsigned(recv_bytes(socket, 2))
+        127 -> :binary.decode_unsigned(recv_bytes(socket, 8))
+        n -> n
+      end
+
+    case Jason.decode!(recv_bytes(socket, length)) do
+      [_, _, _, event, data] when vsn == "2.0.0" -> {event, data}
+      %{"event" => event, "payload" => data} when vsn != "2.0.0" -> {event, data}
+    end
+  end
+
+  defp recv_bytes(socket, n) do
+    {:ok, bytes} = :gen_tcp.recv(socket, n, @timeout)
+    bytes
+  end
+
+  defp send_text(socket, payload) do
+    mask = :crypto.strong_rand_bytes(4)
+
+    masked =
+      for {byte, index} <- Enum.with_index(:binary.bin_to_list(payload)), into: <<>> do
+        <<Bitwise.bxor(byte, :binary.at(mask, rem(index, 4)))>>
+      end
+
+    :ok = :gen_tcp.send(socket, [<<0x81, 0x80 + byte_size(payload)>>, mask, masked])
+  end
+
+  defp send_upgrade(socket, path, token, extensions, vsn \\ "2.0.0") do
     :ok = :inet.setopts(socket, packet: :http_bin)
     key = Base.encode64(:crypto.strong_rand_bytes(16))
-    target = "#{path}/websocket?vsn=2.0.0&token=#{token}"
+    version = if vsn, do: "&vsn=#{vsn}", else: ""
+    target = "#{path}/websocket?token=#{token}#{version}"
     extension_header = if extensions, do: "Sec-WebSocket-Extensions: #{extensions}\r\n", else: ""
 
     :ok =
