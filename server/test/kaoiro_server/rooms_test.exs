@@ -419,6 +419,33 @@ defmodule KaoiroServer.RoomsTest do
     end
   end
 
+  for file <- [:reopened, :recreated] do
+    test "rename restores times after a failed delete sync (#{file} file)" do
+      ctx = names()
+      {flag, sync} = failing_sync(:real)
+      pid = start(ctx, sync_fun: sync)
+      id = room!(ctx, "Blue")
+      {:ok, %{created_at_ms: %{^id => ms}}} = Rooms.change({:move, "a", id}, ctx.name)
+      Agent.update(flag, fn _ -> {:error, :enospc} end)
+      assert {:error, :rooms_unavailable} = Rooms.change({:delete, id}, ctx.name)
+
+      if unquote(file) == :recreated do
+        :sys.replace_state(pid, fn state ->
+          :ok = :dets.close(state.name)
+          File.write!(ctx.path, "not a dets file")
+          state
+        end)
+      end
+
+      assert {:ok, _} = Rooms.rename(id, "New", ctx.name)
+      restart(ctx, pid)
+
+      assert {:ok,
+              %{rooms: %{^id => "New"}, members: %{"a" => ^id}, created_at_ms: %{^id => ^ms}}} =
+               Rooms.snapshot(ctx.name)
+    end
+  end
+
   test "a save on a lost table fails, and the next request reopens it" do
     ctx = names()
     pid = start(ctx)
