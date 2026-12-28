@@ -34,6 +34,7 @@
       {@const q = item.row}
       {@const c = q.content}
       {@const busy = item.notice === "sending" || item.notice === "unknown"}
+      {@const held = busy || item.notice === "stale"}
       {@const asked = askedBack(q)}
       {@const counter = asked ? q.exchanges?.at(-1)?.delivery : undefined}
       {@const askBusy = busy || item.askNotice === "sending" ||
@@ -55,6 +56,8 @@
             <strong>{t[q.state]}</strong>
           {/if}
         </button>
+        <p role="status" class="rewritten">{q.state === "open" &&
+          (item.rewritten || item.notice === "stale") ? t.rewritten : ""}</p>
         {#if item.expanded}
           {@render field(t.decision, c.decision)}
           {@render field(t.background, c.background)}
@@ -100,7 +103,7 @@
             <label for={q.id}>{t.comment}</label>
             <textarea id={q.id} rows="3" bind:value={item.comment} disabled={busy}></textarea>
             <small>{t.note}</small>
-            <button class="answer" disabled={busy || !(item.option || item.comment.trim())}
+            <button class="answer" disabled={held || !(item.option || item.comment.trim())}
               onclick={() => void questions.answer(item, send)}>{t.send}</button>
           {:else if q.answer}
             <h4>{t.answer}</h4>
@@ -121,8 +124,7 @@
             <textarea id="ask-{q.id}" rows="3" readonly value={item.askText}></textarea>
           {/if}
         {/if}
-        <p role="status">{item.notice ? t[item.notice]
-          : item.rewritten && q.state === "open" ? t.rewritten
+        <p role="status">{item.notice && item.notice !== "stale" ? t[item.notice]
           : !askField && item.askNotice ? t[item.askNotice] : ""}</p>
         {#if item.expanded && questions.canAskBack && q.state === "open" && !asked}
           {#if (q.exchanges?.length ?? 0) >= ASK_BACK_LIMIT}
@@ -135,7 +137,7 @@
               <textarea id="ask-{q.id}" rows="3" bind:value={item.askText}
                 disabled={askBusy}></textarea>
               <button type="button" class="ask-send"
-                disabled={askBusy || !item.askText.trim()}
+                disabled={askBusy || held || !item.askText.trim()}
                 onclick={() => void questions.askBack(item, askBack)}>{t.askSend}</button>
               <p role="status">{item.askNotice ? t[item.askNotice] : ""}</p>
             {/if}
@@ -164,6 +166,7 @@
   input { flex-shrink: 0; width: 1rem; margin: 0; }
   .indent { padding-left: 1.5rem; }
   [role="status"] { margin: .35rem 0 0; }
+  .rewritten:empty { margin: 0; }
   .answer + [role="status"], .ask-send + [role="status"] { min-height: 2lh; }
   textarea { width: 100%; box-sizing: border-box; font-size: 1rem; }
   .answer, .ask-send { margin-top: .65rem; }

@@ -639,9 +639,10 @@ you can still answer it. The agent's reply rewrites the question and returns
 it to its place among the open ones. The card lists the questions back and
 replies above the recommendation, also after the question ends. After three
 rounds a line replaces the button. When a question is rewritten, drafts keep
-their text, the selection is cleared and the card says so, also for the first
-list after a reconnect. If someone else asked back first, your text stays
-there to copy.
+their text, the selection is cleared and the card says so at its top, also
+for the first list after a reconnect. A send refused because of that holds
+both sends until the new text arrives. Only the reply to your own successful
+send clears your question back; otherwise the text stays, to send or copy.
 
 **Answered questions** shows the saved answer and delivery status, as
 well as withdrawals and closures. If receipt is unknown, ask the agent in

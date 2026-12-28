@@ -28,7 +28,7 @@ export const app = {
     askText: "聞き返しの文", askSend: "聞き返しを送る",
     operatorAsked: "operator の聞き返し", agentReplied: "agent の返事",
     noReply: "返事はありません。", decideNow: "返事を待たずに決められます。",
-    rewritten: "質問が書き直されました。", unsentAsk: "送らなかった聞き返し",
+    rewritten: "質問が書き直されました。", unsentAsk: "聞き返しの下書き",
     hintAsked: "会話で agent に「自分の質問を読んで」と伝えると、agent は聞き返しを読めます。",
     askLimit: "聞き返しは 3 回までです。",
     askUnsupported: "今は聞き返せません。agent の接続が対応していないか、古い質問の記録が長すぎる可能性があります。書いた文は残っています。",

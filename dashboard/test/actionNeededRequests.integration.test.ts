@@ -416,8 +416,10 @@ describe("questions asked back", () => {
     return h;
   }
 
-  async function reconnect(h: KaoiroHandlers, rows: OperatorQuestion[]) {
-    h.onJoinEnded?.(); h.onJoined?.(); h.onQuestionJoin?.(true, true);
+  async function reconnect(
+    h: KaoiroHandlers, rows: OperatorQuestion[], askBack = true,
+  ) {
+    h.onJoinEnded?.(); h.onJoined?.(); h.onQuestionJoin?.(true, askBack);
     join(h, [peer("a")], {});
     h.onQuestionSnapshot?.(rows);
     await tick();
@@ -425,11 +427,11 @@ describe("questions asked back", () => {
   }
 
   // Both drafts filled, the second option selected.
-  async function draft() {
+  async function draft(text = "Why?") {
     option()[1].click();
     await type(area(), "local");
     askToggle().click(); await tick();
-    await type(askArea(), "Why?");
+    await type(askArea(), text);
   }
 
   function pendingAsk() {
@@ -485,8 +487,8 @@ describe("questions asked back", () => {
     expect(send().disabled).toBe(false);
   });
 
+  const round = { text: "Why?", delivery: "accepted" as const, reply: "r" };
   it("says so after three rounds instead of the button", async () => {
-    const round = { text: "Why?", delivery: "accepted" as const, reply: "r" };
     await start([row({ revision: 4, exchanges: [round, round, round] })]);
     expect(askToggle()).toBeNull();
     expect(card().textContent).toContain("聞き返しは 3 回までです。");
@@ -526,6 +528,9 @@ describe("questions asked back", () => {
     expect(option()[1].checked).toBe(false);
     expect(option()[2].checked).toBe(true);
     expect(statuses()).toEqual(["質問が書き直されました。"]);
+    // At the top of the card, where it is seen on opening it.
+    expect(card().querySelector(".rewritten")!.nextElementSibling!.textContent)
+      .toBe("決めてほしいこと");
     // Sending confirms the draft against the new revision.
     captured.answer.mockResolvedValueOnce({ reason: "invalid_answer" });
     send().click(); await settle();
@@ -607,21 +612,22 @@ describe("questions asked back", () => {
       expect(askArea()).toHaveProperty("value", "");
       expect(askSend().disabled).toBe(true);
     }
-    expect(body()).not.toContain("送らなかった聞き返し");
+    expect(body()).not.toContain("聞き返しの下書き");
   });
 
-  it("keeps a question back that lost to another operator for copying", async () => {
+  // Stored texts are trimmed, so another's may equal ours.
+  it.each(["Theirs", "Why?"])("keeps a question back that lost to %s", async theirs => {
     const h = await start();
-    await draft();
+    await draft(" Why? ");
     const finish = pendingAsk();
     askSend().click(); await tick();
     h.onQuestionChange?.(row({ exchanges: [
-      { text: "Theirs", delivery: "kept", reply: null }] }), []);
+      { text: theirs, delivery: "kept", reply: null }] }), []);
     await tick();
     finish({ reason: "already_asked_back" }); await settle();
     expect(askArea().readOnly).toBe(true);
-    expect(askArea()).toHaveProperty("value", "Why?");
-    expect(card().textContent).toContain("送らなかった聞き返し");
+    expect(askArea()).toHaveProperty("value", " Why? ");
+    expect(card().textContent).toContain("聞き返しの下書き");
     expect(statuses()).toEqual(["先に別の聞き返しがありました。書いた文はコピーできます。"]);
   });
 
@@ -638,18 +644,84 @@ describe("questions asked back", () => {
   });
 
   it.each(["timeout", "question_change_unconfirmed"])(
-    "waits after %s and clears the draft once the change shows it", async reason => {
+    "waits after %s, keeps the draft and still answers", async reason => {
       const h = await start();
       await draft();
       captured.askBack.mockResolvedValueOnce({ reason });
       askSend().click(); await settle();
       expect(askSend().disabled).toBe(true);
-      expect(send().disabled).toBe(false);
+      captured.answer.mockReturnValueOnce(new Promise(() => {}));
+      send().click();
+      expect(captured.answer).toHaveBeenCalledOnce();
+      // The change cannot say whose text this is.
       h.onQuestionChange?.(revised, []); await tick();
-      askToggle().click(); await tick();
-      expect(askArea()).toHaveProperty("value", "");
+      expect(askArea()).toHaveProperty("value", "Why?");
+      expect(askSend().disabled).toBe(false);
       expect(captured.askBack).toHaveBeenCalledOnce();
     });
+
+  it.each(["a change", "the list"])(
+    "keeps a draft equal to another's question back, seen in %s", async by => {
+      const h = await start();
+      await draft();
+      if (by === "the list") await reconnect(h, [asked, other]);
+      else h.onQuestionChange?.(asked, []);
+      await tick();
+      expect(askArea()).toHaveProperty("value", "Why?");
+    });
+
+  it("takes no timeout of a question back on a rewritten question", async () => {
+    const h = await start();
+    await draft();
+    const finish = pendingAsk();
+    askSend().click(); await tick();
+    for (const next of [asked, revised, revised]) h.onQuestionChange?.(next, []);
+    await tick();
+    expect(askSend().disabled).toBe(false);
+    finish({ reason: "timeout" }); await settle();
+    expect(askSend().disabled).toBe(false);
+    expect(statuses()).toEqual(["質問が書き直されました。"]);
+  });
+
+  it("takes no timeout of an answer on a rewritten list", async () => {
+    const h = await start([asked, other]);
+    await type(area(), "local");
+    let finish!: (reply: object) => void;
+    captured.answer.mockReturnValueOnce(new Promise(r => { finish = r; }));
+    send().click(); await tick();
+    h.onQuestionSnapshot?.([revised, other]); await tick();
+    expect(send().disabled).toBe(false);
+    finish({ reason: "timeout" }); await settle();
+    expect(send().disabled).toBe(false);
+    expect(statuses()).toEqual(["質問が書き直されました。"]);
+  });
+
+  it.each(["answer", "question back"])(
+    "holds both sends after a stale %s until the new text is here", async kind => {
+      const h = await start();
+      await draft();
+      (kind === "answer" ? captured.answer : captured.askBack)
+        .mockResolvedValueOnce({ reason: "stale_revision" });
+      (kind === "answer" ? send() : askSend()).click(); await settle();
+      h.onQuestionChange?.(q, []); await tick();
+      expect([send().disabled, askSend().disabled]).toEqual([true, true]);
+      expect(statuses()).toEqual(["質問が書き直されました。"]);
+      h.onQuestionChange?.(row({ revision: 2 }), []); await tick();
+      expect([send().disabled, askSend().disabled]).toEqual([false, false]);
+    });
+
+  it.each([
+    ["the server takes none", (h: KaoiroHandlers) => reconnect(h, [q, other], false)],
+    ["the rounds are used up", async (h: KaoiroHandlers) => h.onQuestionChange?.(
+      row({ revision: 4, exchanges: [round, round, round] }), [])],
+  ])("keeps an unsent question back to copy when %s", async (_, lose) => {
+    const h = await start();
+    await draft();
+    await lose(h);
+    await tick();
+    expect(askArea().readOnly).toBe(true);
+    expect(askArea()).toHaveProperty("value", "Why?");
+  });
 
   it("forgets a pending question back on reconnect", async () => {
     const h = await start();

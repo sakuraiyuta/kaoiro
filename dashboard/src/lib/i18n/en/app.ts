@@ -32,7 +32,7 @@ export const app = {
     operatorAsked: "Operator asked", agentReplied: "Agent replied",
     noReply: "No reply.",
     decideNow: "You can decide without waiting for the reply.",
-    rewritten: "The question was rewritten.", unsentAsk: "Unsent question back",
+    rewritten: "The question was rewritten.", unsentAsk: "Draft of your question back",
     hintAsked: "Ask the agent in chat to read its own questions so it can see your question back.",
     askLimit: "You can ask back 3 times at most.",
     askUnsupported: "You cannot ask back now. The agent's connection may not support it, or the record of an old question may be too long. Your text is still here.",
