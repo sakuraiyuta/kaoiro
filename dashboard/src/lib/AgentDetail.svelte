@@ -20,7 +20,7 @@
   import AsyncMarkdown from "./AsyncMarkdown.svelte";
   import DeliveryBadge from "./DeliveryBadge.svelte";
   import PersonaFace from "./PersonaFace.svelte";
-  import { personaForAgent } from "./personaName";
+  import { own, personaForAgent } from "./personaName";
   import TaskRing from "./TaskRing.svelte";
   import RunningTasks from "./RunningTasks.svelte";
   import AgentPinnedStatus from "./AgentPinnedStatus.svelte";
@@ -2158,8 +2158,8 @@
   const shownPolicyNotice = $derived(
     policyStore
       ? deliveryPolicyNotice(
-          policyStore.saving[envelope.agent_id],
-          policyStore.notices[envelope.agent_id],
+          own(policyStore.saving, envelope.agent_id),
+          own(policyStore.notices, envelope.agent_id),
         )
       : null,
   );
@@ -4543,10 +4543,11 @@
         <button type="button" class="session-lifecycle-open" onclick={() => onOpenSessionLifecycle?.(envelope.agent_id)}>{msg().agentDetail.sessionHistory}</button>
       {/if}
       {#if policyStore}
-        <DeliveryPolicyControl agentId={envelope.agent_id} view={policyStore.views[envelope.agent_id]}
+        <DeliveryPolicyControl agentId={envelope.agent_id} view={own(policyStore.views, envelope.agent_id)}
           connected={policyConnected && envelope.state !== "disconnected"}
-          available={policyStore.available} saving={policyStore.saving[envelope.agent_id]}
-          reading={policyStore.reading[envelope.agent_id]} notice={policyStore.notices[envelope.agent_id]}
+          available={policyStore.available} saving={own(policyStore.saving, envelope.agent_id)}
+          reading={own(policyStore.reading, envelope.agent_id)}
+          notice={own(policyStore.notices, envelope.agent_id)}
           generation={policyStore.generation}
           onChange={onDeliveryPolicyChange ? (policy) => onDeliveryPolicyChange?.(envelope.agent_id, policy) : undefined}
           onRefresh={onDeliveryPolicyRefresh ? () => onDeliveryPolicyRefresh?.(envelope.agent_id) : undefined} />
@@ -4693,7 +4694,7 @@
             {@const outgoing = env.agent_id === envelope.agent_id}
             {@const peer = outgoing ? iam.to : env.agent_id}
             {@const peerLabel = formatAgentLabel(agents, peer, directory)}
-            {@const peerState = agents[peer]?.state ?? "disconnected"}
+            {@const peerState = own(agents, peer)?.state ?? "disconnected"}
             {@const peerPersona = peer === "server" ? undefined : personaForAgent(peer, agents, directory)}
             {@const peerExpression = expressionFor(peerState)}
             {@const peerSprite = peer === "server"

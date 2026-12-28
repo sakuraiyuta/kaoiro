@@ -23,6 +23,21 @@ function setup() {
   return { store, access, write: vi.mocked(access.connection.setDeliveryPolicy), read: vi.mocked(access.connection.getDeliveryPolicy) };
 }
 
+it("can refresh and save a policy for an inherited name", async () => {
+  const { store, read, write } = setup();
+  const id = "constructor";
+  store.seed(envelope(id));
+  read.mockResolvedValueOnce(view(2));
+  await store.refresh(id);
+  expect(read).toHaveBeenCalledWith(id);
+  expect(store.views[id]?.revision).toBe(2);
+  write.mockResolvedValueOnce({ revision: 3, status: "pending" });
+  await store.set(id, "off", true);
+  expect(write).toHaveBeenCalledWith(id, "off", 2);
+  expect(store.views[id]?.policy).toBe("off");
+  expect(store.views.a?.policy).toBe("on");
+});
+
 describe("delivery policy decoding and current-owner display", () => {
   it("requires exact supporting ack and never derives support from an engine", () => {
     expect(deliveryPolicyLabel(view(), true)).toBe("on（確認済み）");

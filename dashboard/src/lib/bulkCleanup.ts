@@ -1,3 +1,4 @@
+import { own } from "./personaName";
 import type { Envelope, KaoiroConnection } from "./protocol";
 
 // A future rejection reason cannot prove that the reset was not accepted.
@@ -60,7 +61,7 @@ export async function executeBulkCleanup(
         stopped = true;
         break;
       }
-      const envelope = getAgents()[agentId];
+      const envelope = own(getAgents(), agentId);
       if (!envelope || envelope.state === "disconnected") {
         resetSkipped += 1;
         continue;

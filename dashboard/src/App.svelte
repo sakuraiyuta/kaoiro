@@ -58,6 +58,7 @@
     spriteUrlFor,
   } from "./lib/expression";
   import {
+    own,
     agentDisplayName as resolveAgentDisplayName,
     projectDirectoryName as projectDirectoryNameFromEntry,
   } from "./lib/personaName";
@@ -202,7 +203,7 @@
   /** agent_id -> entry key, present only when that agent's newest is_error
    *  result has not yet been acked (opening its detail). */
   const unackedErrorKey = $derived.by<Record<string, string>>(() => {
-    const result: Record<string, string> = {};
+    const result: Record<string, string> = Object.create(null);
     for (const [agentId, key] of Object.entries(errorIndex.keyByAgent)) {
       if (ackedErrorKeys[agentId] !== key) result[agentId] = key;
     }
@@ -279,7 +280,7 @@
   let connectionGeneration = $state(0);
   let awaitingHistory = false;
   let awaitingSnapshot = $state(false);
-  let liveSinceJoin: Record<string, Envelope[]> = {};
+  let liveSinceJoin: Record<string, Envelope[]> = Object.create(null);
   // Ticking clock owned by App for the response-timeline pane (#25).
   // Passed to ResponseTimeline so its "N 分前" labels refresh live
   // without each row calling Date.now on its own. Advanced on
@@ -523,8 +524,8 @@
       agentId, raisedId, previous, performance.now(),
     )) {
       const generation = markerGeneration;
-      const title = agents[agentId]?.display_name ??
-        directory[agentId]?.display_name ?? msg().app.actionNeeded;
+      const title = own(agents, agentId)?.display_name ??
+        own(directory, agentId)?.display_name ?? msg().app.actionNeeded;
       notifyActionMarker(agentId, raisedId, title, msg().app.actionNeeded, () =>
         isOperator && generation === markerGeneration,
       );
@@ -872,7 +873,7 @@
   const offlineEntries = $derived<OfflineTile[]>(
     [
       ...Object.entries(directory)
-        .filter(([id]) => !(id in agents))
+        .filter(([id]) => !Object.hasOwn(agents, id))
         .map(([id, entry]): OfflineTile => ({
           id,
           envelope: directoryEnvelope(id, entry),
@@ -884,7 +885,7 @@
           id: env.agent_id,
           // AgentDirectory name projection (issue #187 段階3, ふじ
           // MF-3 レビュー指摘) — see projectDirectoryName's own doc.
-          envelope: projectDirectoryName(env, directory[env.agent_id]),
+          envelope: projectDirectoryName(env, own(directory, env.agent_id)),
           directoryOnly: false,
         })),
     ].sort((a, b) => a.id.localeCompare(b.id)),
@@ -1107,11 +1108,10 @@
     if (rows === undefined) return;
     const next = transform(rows);
     if (next.length === 0) {
-      const { [agentId]: _drop, ...rest } = liveSinceJoin;
-      liveSinceJoin = rest;
+      delete liveSinceJoin[agentId];
       return;
     }
-    liveSinceJoin = { ...liveSinceJoin, [agentId]: next };
+    liveSinceJoin[agentId] = next;
   }
 
   // A directory entry is enough to render a read-only offline detail. This
@@ -1119,16 +1119,17 @@
   // before their sender has reconnected and emitted a live state envelope.
   const selectedEnvelope = $derived.by<Envelope | null>(() => {
     if (selected === null) return null;
-    const live = agents[selected];
+    const live = own(agents, selected);
+    const entry = own(directory, selected);
     if (live === undefined) {
-      return directory[selected] ? directoryEnvelope(selected, directory[selected]) : null;
+      return entry ? directoryEnvelope(selected, entry) : null;
     }
     // AgentDirectory name projection (issue #187 段階3, ふじ MF-3 レビ
     // ュー指摘) — see projectDirectoryName's own doc. Applies even to a
     // LIVE (non-disconnected) selection: this closes the same gap for
     // the brief window between a rename reply landing and this agent's
     // own wrapper re-emitting state_change.
-    return projectDirectoryName(live, directory[selected]);
+    return projectDirectoryName(live, entry);
   });
   // State changes (including worktree moves) update the execution cwd only.
   let detailRestoreCwd = $state<string | null>(null);
@@ -1182,7 +1183,8 @@
   );
 
   function selectAdjacentAgent(agentId: string | null): void {
-    if (agentId === null || (!agents[agentId] && !directory[agentId])) return;
+    if (agentId === null ||
+        (!Object.hasOwn(agents, agentId) && !Object.hasOwn(directory, agentId))) return;
     // Side navigation originates from the detail itself, not a grid tile.
     // Avoid replaying the expand-from-card animation with a stale origin.
     origin = null;
@@ -1276,7 +1278,7 @@
           hostsIncomplete = false;
           directoryIncomplete = false;
           awaitingHistory = true;
-          liveSinceJoin = {};
+          liveSinceJoin = Object.create(null);
           activeTimelineReplays = retainTimelineReplaysOfGeneration(
             activeTimelineReplays,
             connectionGeneration,
@@ -1315,7 +1317,7 @@
         onSnapshot: (next) => {
           policyStore.snapshot(next);
           agents = next;
-          if (firstSnapshot && kept && next[kept.agentId]) selected = kept.agentId;
+          if (firstSnapshot && kept && Object.hasOwn(next, kept.agentId)) selected = kept.agentId;
           firstSnapshot = false;
           awaitingSnapshot = false;
           refreshPersonasForAgents();
@@ -1428,11 +1430,11 @@
                 clearWatermarks,
               );
             }
-            const next = { ...logs };
+            let next = logs;
             const nextIndexes = new Map<string, TranscriptIdentityIndex>();
             let addedToTranscript = false;
             for (const id of targets) {
-              const previous = next[id] ?? [];
+              const previous = own(next, id) ?? [];
               const liveMerge = mergeLiveTranscriptEntry(
                 previous,
                 transcriptIdentityIndexes.get(id),
@@ -1441,7 +1443,7 @@
               const merged = liveMerge.transcript;
               const accepted = merged.length > previous.length;
               if (accepted) addedToTranscript = true;
-              next[id] = merged;
+              next = { ...next, [id]: merged };
               nextIndexes.set(id, liveMerge.index);
               // issue #304: O(1) incremental update, not a rescan -- see
               // the errorIndex declaration comment above. Gated on
@@ -1504,7 +1506,7 @@
               );
             }
           } else {
-            const prevState = agents[envelope.agent_id]?.state;
+            const prevState = own(agents, envelope.agent_id)?.state;
             agents = { ...agents, [envelope.agent_id]: envelope };
             refreshPersonasForAgents();
             // M3/クロエ M1 fix-round (2026-08-09, issue #170): the parent's
@@ -1554,7 +1556,7 @@
             // sticky error hint (ADR-0030 D8): the agent is speaking again.
             if (
               envelope.state !== "disconnected" &&
-              spawnErrors[envelope.agent_id] !== undefined
+              Object.hasOwn(spawnErrors, envelope.agent_id)
             ) {
               const { [envelope.agent_id]: _drop, ...rest } = spawnErrors;
               spawnErrors = rest;
@@ -1565,7 +1567,7 @@
               const generation = connectionGeneration;
               notifyWait(envelope, () => connection === session &&
                 connectionGeneration === generation &&
-                handoff?.current(agents[envelope.agent_id]) === true,
+                handoff?.current(own(agents, envelope.agent_id)) === true,
               () => isOperator ? handoff?.text : undefined,
               isOperator && pushDevice.enabled);
             }
@@ -1622,7 +1624,7 @@
           // its history push — has closed; live envelopes now land in
           // `logs` directly.
           awaitingHistory = false;
-          liveSinceJoin = {};
+          liveSinceJoin = Object.create(null);
           if (incomplete) historyIncomplete = true;
           else historyIncomplete = false;
         },
@@ -1640,17 +1642,17 @@
           // the filter uses the freshest value even if the server
           // omitted `watermark` on the broadcast (legacy path).
           if (typeof watermark === "string") {
-            const current = clearWatermarks[agentId];
+            const current = own(clearWatermarks, agentId);
             if (current === undefined || current < watermark) {
               clearWatermarks = { ...clearWatermarks, [agentId]: watermark };
             }
           }
-          const prev = logs[agentId];
+          const prev = own(logs, agentId);
           if (prev) {
             const next = filterAfterHistoryCleared(
               prev,
               sessionId,
-              clearWatermarks[agentId],
+              own(clearWatermarks, agentId),
             );
             pruneTimelineStateByKeys(
               computeStaleTimelineKeys(prev, next, conversationEntryKey),
@@ -1663,7 +1665,7 @@
             errorIndex = recomputeLatestError(errorIndex, agentId, next);
           }
           mirrorIntoLiveBuffer(agentId, (rows) =>
-            filterAfterHistoryCleared(rows, sessionId, clearWatermarks[agentId]),
+            filterAfterHistoryCleared(rows, sessionId, own(clearWatermarks, agentId)),
           );
         },
         onHistoryReset: (agentId, replayId) => {
@@ -1671,7 +1673,7 @@
           // history_reset is resume replay only; /new and /clear preserve
           // the existing display projection (#106). The pane is cleared
           // whole: the replay restores inter-agent rows through replay_ia.
-          const prev = logs[agentId] ?? [];
+          const prev = own(logs, agentId) ?? [];
           const next: Envelope[] = [];
           pruneTimelineStateByKeys(
             computeStaleTimelineKeys(prev, next, conversationEntryKey),
@@ -1695,7 +1697,7 @@
           // fan-out to payload.to — that widening is precisely what put a
           // restored row into an offline peer's pane (ふじ 30-10 M2). No
           // arrival marker either: this is a replay, not a live reply.
-          const previous = logs[paneAgentId] ?? [];
+          const previous = own(logs, paneAgentId) ?? [];
           const next = mergeTranscriptEntries(previous, [envelope]);
           logs = {
             ...logs,
@@ -1739,7 +1741,7 @@
           // agent_deleted は transcript を丸ごと破棄するので、prev の全 key
           // が stale (= next=[] との差集合)。
           {
-            const prev = logs[agentId] ?? [];
+            const prev = own(logs, agentId) ?? [];
             pruneTimelineStateByKeys(
               computeStaleTimelineKeys(prev, [], conversationEntryKey),
             );
@@ -1752,20 +1754,20 @@
             Object.entries(agents).filter(([id]) => id !== agentId),
           );
           refreshPersonasForAgents();
-          if (agentId in directory) {
+          if (Object.hasOwn(directory, agentId)) {
             directory = Object.fromEntries(
               Object.entries(directory).filter(([id]) => id !== agentId),
             );
           }
-          if (agentId in deliveries) {
+          if (Object.hasOwn(deliveries, agentId)) {
             const { [agentId]: _drop, ...remaining } = deliveries;
             deliveries = remaining;
           }
-          if (agentId in wrapperBuildInfos) {
+          if (Object.hasOwn(wrapperBuildInfos, agentId)) {
             const { [agentId]: _drop, ...remaining } = wrapperBuildInfos;
             wrapperBuildInfos = remaining;
           }
-          if (logs[agentId]) {
+          if (Object.hasOwn(logs, agentId)) {
             logs = Object.fromEntries(
               Object.entries(logs).filter(([id]) => id !== agentId),
             );
@@ -1778,7 +1780,7 @@
           // becomes the baseline on an epoch mismatch, so a deleted agent
           // left in it would reappear with its whole history.
           mirrorIntoLiveBuffer(agentId, () => []);
-          if (agentId in spawnErrors) {
+          if (Object.hasOwn(spawnErrors, agentId)) {
             const { [agentId]: _drop, ...rest } = spawnErrors;
             spawnErrors = rest;
           }
@@ -1805,13 +1807,13 @@
           // issue #1880: already_running for an agent that is back is not
           // about a disconnection; kept, it would offer Terminate at the next.
           const late = result.reason === "already_running" &&
-            (agents[result.agent_id]?.state ?? "disconnected") !== "disconnected";
+            (own(agents, result.agent_id)?.state ?? "disconnected") !== "disconnected";
           if (!result.ok && !late) {
             spawnErrors = {
               ...spawnErrors,
               [result.agent_id]: result.reason ?? "error",
             };
-          } else if (spawnErrors[result.agent_id] !== undefined) {
+          } else if (Object.hasOwn(spawnErrors, result.agent_id)) {
             const { [result.agent_id]: _drop, ...rest } = spawnErrors;
             spawnErrors = rest;
           }
@@ -1871,7 +1873,7 @@
           // authoritative に filter するのでこの map は live 用途のみ。
           if (payload.mode === "clear") {
             if (typeof payload.clear_watermark === "string") {
-              const current = clearWatermarks[payload.agent_id];
+              const current = own(clearWatermarks, payload.agent_id);
               if (current === undefined || current < payload.clear_watermark) {
                 clearWatermarks = {
                   ...clearWatermarks,
@@ -1879,7 +1881,7 @@
                 };
               }
             }
-            const prev = logs[payload.agent_id];
+            const prev = own(logs, payload.agent_id);
             if (prev) {
               const next = retainClearMarkerOnly(prev, payload.request_id);
               logs = { ...logs, [payload.agent_id]: next };
@@ -2211,7 +2213,7 @@
     // error.
     ackedErrorKeys = {};
     wrapperBuildInfos = {};
-    liveSinceJoin = {};
+    liveSinceJoin = Object.create(null);
     awaitingSnapshot = false;
     awaitingHistory = false;
     projectionEpoch = null;
@@ -2565,8 +2567,8 @@
     rows={actionMarkers}
     requests={actionRequests}
     agentName={agentDisplayName}
-    canSelect={(id) => !!(agents[id] || directory[id])}
-    isOffline={(id) => !agents[id] || agents[id]?.state === "disconnected"}
+    canSelect={(id) => Object.hasOwn(agents, id) || Object.hasOwn(directory, id)}
+    isOffline={(id) => (own(agents, id)?.state ?? "disconnected") === "disconnected"}
     onSelect={(id) => {
       showMarkerDrawer = false;
       selectAdjacentAgent(id);
@@ -2708,7 +2710,9 @@
           {policyStore}
           policyConnected={status === "connected"}
           onDeliveryPolicyChange={isOperator && status === "connected" ? (id, policy) => {
-            if (isOperator && status === "connected") void policyStore.set(id, policy, agents[id]?.state !== "disconnected");
+            if (isOperator && status === "connected") {
+              void policyStore.set(id, policy, own(agents, id)?.state !== "disconnected");
+            }
           } : undefined}
           onDeliveryPolicyRefresh={isOperator && status === "connected" ? (id) => {
             if (isOperator && status === "connected") void policyStore.refresh(id);
@@ -2717,7 +2721,7 @@
           operator={isOperator}
           {composerOperator}
           restoreCwd={detailRestoreCwd}
-          logs={logs[selectedEnvelope.agent_id] ?? []}
+          logs={own(logs, selectedEnvelope.agent_id) ?? []}
           {agents}
           {directory}
           {connection}
@@ -2736,8 +2740,8 @@
             activeTaskCountByAgent,
           )}
           runningTasks={runningTasksForDetail(selectedEnvelope, tasks)}
-          deliveryStatus={deliveries[selectedEnvelope.agent_id] ?? null}
-          wrapperBuildInfo={wrapperBuildInfos[selectedEnvelope.agent_id] ?? null}
+          deliveryStatus={own(deliveries, selectedEnvelope.agent_id) ?? null}
+          wrapperBuildInfo={own(wrapperBuildInfos, selectedEnvelope.agent_id) ?? null}
           statusLine={statusLines.view(selectedEnvelope.agent_id)}
           actionMarkers={isOperator
             ? actionMarkers.get(selectedEnvelope.agent_id) ?? [] : []}
@@ -2758,7 +2762,7 @@
             // 中心ではなく detail 内クリック由来なので null に倒し、 既存の
             // expand-from-origin アニメは省略 (相手が既知 agent ならグリッドで
             // 再選択した時と同じ素直な切替えが得られる)。
-            if (agents[id]) {
+            if (Object.hasOwn(agents, id)) {
               origin = null;
               timelineScrollTarget = null;
               selected = id;
@@ -2766,7 +2770,7 @@
           }}
           onRename={isOperator && connection ? connection.renameAgent : undefined}
           onRestart={isOperator && status === "connected" ? restartAgent : undefined}
-          spawnError={spawnErrors[selectedEnvelope.agent_id] ?? null}
+          spawnError={own(spawnErrors, selectedEnvelope.agent_id) ?? null}
           onTerminateHeld={isOperator && status === "connected" ? terminateHeld : undefined}
           restartPending={restartPending.has(selectedEnvelope.agent_id)}
           restartUnconfirmed={restartUnconfirmed.has(selectedEnvelope.agent_id)}
@@ -2832,8 +2836,8 @@
             // synthetic IA は `detailAgentId` (= recipient) へ、directory
             // only IA は directory fallback の read-only pane へ進める。
             if (
-              agents[entry.detailAgentId] === undefined &&
-              directory[entry.detailAgentId] === undefined
+              !Object.hasOwn(agents, entry.detailAgentId) &&
+              !Object.hasOwn(directory, entry.detailAgentId)
             ) return;
             origin = null;
             timelineScrollTarget = {
@@ -2899,7 +2903,7 @@
                   {envelope}
                   {manifest}
                   activeTaskCount={activeTaskCountByAgent[envelope.agent_id] ?? 0}
-                  spawnError={spawnErrors[envelope.agent_id] ?? null}
+                  spawnError={own(spawnErrors, envelope.agent_id) ?? null}
                   hasUnackedError={unackedErrorKey[envelope.agent_id] !== undefined}
                   onSelect={(o) => {
                     origin = o ?? null;
@@ -2983,7 +2987,7 @@
                     envelope={tile.envelope}
                     {manifest}
                     directoryOnly={tile.directoryOnly}
-                    spawnError={spawnErrors[tile.id] ?? null}
+                    spawnError={own(spawnErrors, tile.id) ?? null}
                     onSelect={tile.directoryOnly
                       ? undefined
                       : (o) => {

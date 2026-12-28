@@ -1,3 +1,4 @@
+import { own } from "./personaName";
 import { msg } from "./i18n/index.svelte";
 import type { Envelope, KaoiroConnection } from "./protocol";
 import { DeliveryPolicyError, parseDeliveryPolicy, unknownDeliveryPolicy, hasDeliveryMechanism,
@@ -96,7 +97,7 @@ export class DeliveryPolicyStore {
   }
   async refresh(id: string, reportFailure = true): Promise<void> {
     const connection = this.authorized();
-    if (!connection || !Object.hasOwn(this.views, id) || this.reading[id]) return;
+    if (!connection || !Object.hasOwn(this.views, id) || own(this.reading, id)) return;
     const generation = this.generation;
     const noticeEpoch = this.noticeEpochs.get(id) ?? 0;
     const version = this.versions.get(id) ?? 0;
@@ -116,8 +117,8 @@ export class DeliveryPolicyStore {
   }
   async set(id: string, policy: DeliveryPolicy, ownerConnected: boolean): Promise<void> {
     const connection = this.authorized();
-    const view = this.views[id] ?? unknownDeliveryPolicy();
-    if (!connection || !ownerConnected || this.saving[id] || !view.revision || !view.wrapper_support ||
+    const view = own(this.views, id) ?? unknownDeliveryPolicy();
+    if (!connection || !ownerConnected || own(this.saving, id) || !view.revision || !view.wrapper_support ||
         !hasDeliveryMechanism(view.mechanisms) || view.policy === policy) return;
     const generation = this.generation;
     const noticeEpoch = this.noticeEpochs.get(id) ?? 0;

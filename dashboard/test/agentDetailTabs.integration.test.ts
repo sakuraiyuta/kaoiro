@@ -455,6 +455,21 @@ describe("AgentDetail detail tab notice mark (issue 1075, Q44)", () => {
     expect(marked(target, "kaoiro")).toBe(true);
   });
 
+  it("does not inherit a policy or notice before the first view arrives", async () => {
+    const props = claude({});
+    const policyStore = new DeliveryPolicyStore(() => ({
+      connected: true, operator: true, connection: props.connection,
+    }));
+    const target = await mountProps({
+      ...props, policyStore, policyConnected: true,
+      envelope: { ...props.envelope, agent_id: "constructor" },
+    }, "engine");
+    const control = target.querySelector(".delivery-policy")!;
+    expect(control.textContent).toContain("保存設定: unknown");
+    expect(control.querySelector('[role="status"]')!.textContent).toBe("状態不明・通常配送");
+    expect(marked(target, "kaoiro")).toBe(false);
+  });
+
   it("marks the closed kaoiro tab for a delivery policy notice", async () => {
     const access = {
       operator: true,

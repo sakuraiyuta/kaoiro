@@ -368,18 +368,11 @@ describe("LaunchDialog 前回 effort default (issue #88)", () => {
 // isolation, since the parser itself is module-private (mirrors how
 // EngineCatalogResult / parseCatalogResult are covered in protocol.test.ts).
 describe("getLaunchDefaults の fail-closed parse (issue #88)", () => {
+  const entries = {
+    ["__proto__"]: "low", fuji: "high", "": "low", ao: "", gen: 42, mira: "medium",
+  };
   const RespondingWebSocket = respondingWebSocket((event) =>
-    event === "launch_defaults"
-      ? {
-          defaults: {
-            fuji: "high",
-            "": "low",
-            ao: "",
-            gen: 42,
-            mira: "medium",
-          },
-        }
-      : {},
+    event === "launch_defaults" ? { defaults: entries } : {},
   );
 
   async function settleSocket(): Promise<void> {
@@ -409,10 +402,12 @@ describe("getLaunchDefaults の fail-closed parse (issue #88)", () => {
     );
     await settleSocket();
 
+    expect(Object.hasOwn(entries, "__proto__")).toBe(true);
     const pending = conn.getLaunchDefaults();
     await settleSocket();
     const defaults = await pending;
 
-    expect(defaults).toEqual({ fuji: "high", mira: "medium" });
+    expect(Object.hasOwn(defaults, "__proto__")).toBe(true);
+    expect(defaults).toEqual({ fuji: "high", mira: "medium", ["__proto__"]: "low" });
   });
 });

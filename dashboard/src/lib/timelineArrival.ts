@@ -1,3 +1,4 @@
+import { own } from "./personaName";
 import type { Envelope } from "./protocol";
 
 /** One open replay window. `generation` is the client's connection counter
@@ -33,7 +34,7 @@ export function completeTimelineReplay(
   agentId: string,
   replayId: string,
 ): ActiveTimelineReplays {
-  if (active[agentId]?.replayId !== replayId) return active;
+  if (own(active, agentId)?.replayId !== replayId) return active;
   const { [agentId]: _complete, ...remaining } = active;
   return remaining;
 }
@@ -71,7 +72,7 @@ export function isTimelineReplayEnvelope(
   active: ActiveTimelineReplays,
   envelope: Envelope,
 ): boolean {
-  return active[envelope.agent_id] !== undefined;
+  return Object.hasOwn(active, envelope.agent_id);
 }
 
 /** Entry keys that were present in `prev` but no longer in `next` (issue #118

@@ -23,6 +23,7 @@
   import { msg } from "./i18n/index.svelte";
   import { formatRelative } from "./relativeTime";
   import {
+    own,
     personaForAgent,
     agentDisplayName as resolveAgentDisplayName,
   } from "./personaName";
@@ -131,7 +132,7 @@
   }
 
   function stateFor(agentId: string): string {
-    return agents[agentId]?.state ?? "disconnected";
+    return own(agents, agentId)?.state ?? "disconnected";
   }
 </script>
 

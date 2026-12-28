@@ -1,7 +1,7 @@
 import type { ActionMarker, EngineCatalogEntry } from "@kaoiro/protocol";
 import { hasValidBuildBranch, isLandingBuildVersion, isValidBuildVersion } from "./buildIdentityDomain";
 import { clientBuildIdentity } from "./buildIdentity";
-import { agentDisplayName } from "./personaName";
+import { agentDisplayName, own } from "./personaName";
 // kaoiro public-protocol client — plain TS, no Svelte dependency
 // (ADR-0007). Speaks Phoenix Channels (vsn=2.0.0 via the official client,
 // ADR-0009) and consumes the same API as any external client: join
@@ -3630,7 +3630,7 @@ export function parseWrapperBuildInfoSnapshot(
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return {};
   }
-  const infos: Record<string, WrapperBuildInfo> = {};
+  const infos: Record<string, WrapperBuildInfo> = Object.create(null);
   for (const [agentId, raw] of Object.entries(value)) {
     const parsed = parseWrapperBuildInfo(raw);
     if (parsed !== null) infos[agentId] = parsed;
@@ -4032,12 +4032,10 @@ export function mergeHistories(
   histories: Record<string, Envelope[]>,
   local: Record<string, Envelope[]>,
 ): Record<string, Envelope[]> {
-  const merged: Record<string, Envelope[]> = {};
   const ids = new Set([...Object.keys(histories), ...Object.keys(local)]);
-  for (const id of ids) {
-    merged[id] = mergeTranscriptEntries(histories[id] ?? [], local[id] ?? []);
-  }
-  return merged;
+  return Object.fromEntries([...ids].map((id) => [
+    id, mergeTranscriptEntries(own(histories, id) ?? [], own(local, id) ?? []),
+  ]));
 }
 
 /** Layout gate for the response-timeline pane. Reply logs are
@@ -4132,7 +4130,7 @@ export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
     projection_epoch?: unknown;
     history_incomplete?: unknown;
   };
-  const histories: Record<string, Envelope[]> = {};
+  const histories: Record<string, Envelope[]> = Object.create(null);
   if (payload.agents !== null && typeof payload.agents === "object") {
     for (const [id, entries] of Object.entries(payload.agents)) {
       if (Array.isArray(entries)) {
@@ -4140,7 +4138,7 @@ export function parseHistoryPayload(value: unknown): ParsedHistoryPayload {
       }
     }
   }
-  const clearWatermarks: Record<string, string> = {};
+  const clearWatermarks: Record<string, string> = Object.create(null);
   const rawWm = payload.clear_watermarks;
   if (rawWm !== null && typeof rawWm === "object") {
     for (const [id, ts] of Object.entries(rawWm)) {
@@ -4383,7 +4381,7 @@ function parseCatalogResult(payload: unknown): EngineCatalogResult | null {
  *  dropped, but the rest of the map survives (ふじ review). */
 function parseLaunchDefaults(raw: unknown): Record<string, string> {
   if (typeof raw !== "object" || raw === null) return {};
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   for (const [personaId, effort] of Object.entries(
     raw as Record<string, unknown>,
   )) {

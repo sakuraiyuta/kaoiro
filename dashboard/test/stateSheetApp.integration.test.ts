@@ -128,6 +128,122 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe("agent IDs that also name inherited members", () => {
+  const tile = (id: string) => [...document.querySelectorAll(".card")]
+    .find((node) => node.querySelector(".id")?.textContent === id);
+  const known = (id: string) => ({
+    [id]: { display_name: "Renamed", persona: peer(id).persona!, last_seen: null },
+  });
+  const message = (id: string, text: string): Envelope => ({
+    ...peer(id), type: "log", payload: { kind: "assistant", text },
+  });
+
+  it.each(["constructor", "__proto__", "host.normal"])(
+    "reports, receives messages, renames, deletes and returns %s", async (id) => {
+      const h = await start();
+      const agents = { a: peer("a"), [id]: peer(id) };
+      expect(Object.hasOwn(agents, id)).toBe(true);
+      h.onSnapshot(agents);
+      h.onRoomsSnapshot?.({
+        rooms: [{ id: "lobby", name: null }, { id: "r1", name: "Room one" }],
+        memberships: new Map([["a", "r1"], [id, "r1"]]), incomplete: false,
+      });
+      await tick();
+      answer(h, "r1", "m1", [report(id), report("a")]);
+      await open();
+      expect(card(id).textContent).toContain("reached-" + id);
+      expect(card("a").textContent).toContain("reached-a");
+      sheet().querySelector<HTMLButtonElement>("header button")!.click();
+      await tick();
+
+      h.onEnvelope(message("a", "Neighbor line"));
+      h.onEnvelope(message(id, "Private line"));
+      h.onDirectory?.(known(id));
+      h.onEnvelope({ ...peer(id), display_name: "Renamed" });
+      await tick();
+      expect(tile(id)!.querySelector("h2")!.textContent).toBe("Renamed");
+      expect(tile(id)!.querySelector(".error-icon")).toBeNull();
+      expect(tile(id)!.querySelector(".badge")).toBeNull();
+      tile(id)!.querySelector<HTMLButtonElement>("button.open")!.click();
+      await tick();
+      const detail = () => document.querySelector(".detail");
+      expect(detail()!.textContent).toContain("Private line");
+      expect(detail()!.textContent).not.toContain("Neighbor line");
+      expect(detail()!.querySelector('[data-testid="inter-agent-delivery-status"]')).toBeNull();
+      expect(detail()!.querySelector('[data-testid="wrapper-build-info"]')).toBeNull();
+      const policy = () => detail()!.querySelector(".delivery-policy")!;
+      expect(policy().querySelector('[role="status"]')!.textContent).toBe("接続待ち");
+      h.onDeliveryStatus?.(id, { issued_seq: 3, acked_seq: 2 });
+      await tick();
+      expect(detail()!.querySelector('[data-testid="inter-agent-delivery-status"]')
+        ?.textContent).toContain("2/3");
+
+      // The selected agent can temporarily be known only to the directory.
+      h.onSnapshot({ a: peer("a") });
+      await tick();
+      expect(policy().textContent).toContain("保存設定: unknown");
+      h.onAgentDeleted?.(id);
+      await tick();
+      expect(detail()).toBeNull();
+      expect(tile(id)).toBeUndefined();
+      expect(tile("a")).toBeDefined();
+      h.onEnvelope(peer(id));
+      await tick();
+      // The selection survives deletion, so a returning agent reopens its detail.
+      expect(detail()!.textContent).toContain(id.toUpperCase());
+      expect(detail()!.textContent).not.toContain("Private line");
+      detail()!.querySelector<HTMLButtonElement>("button.back")!.click();
+      await tick();
+      tile("a")!.querySelector<HTMLButtonElement>("button.open")!.click();
+      await tick();
+      expect(detail()!.textContent).toContain("Neighbor line");
+    },
+  );
+
+  it("removes an offline agent without a transcript and keeps its neighbor", async () => {
+    const h = await start();
+    const id = "constructor";
+    h.onSnapshot({ a: peer("a"), [id]: { ...peer(id), state: "disconnected" } });
+    h.onDirectory?.(known(id));
+    await tick();
+    expect(tile(id)).toBeDefined();
+    h.onAgentDeleted?.(id);
+    await tick();
+    expect(tile(id)).toBeUndefined();
+    expect(tile("a")).toBeDefined();
+
+    h.onDirectory?.(known(id));
+    await tick();
+    expect(tile(id)!.querySelector("h2")!.textContent).toBe("Renamed");
+  });
+
+  it("keeps new join traffic across an epoch change and a replay reset", async () => {
+    const h = await start();
+    const id = "__proto__";
+    h.onHistory?.({}, {}, "old");
+    h.onJoined?.();
+    const agents = { [id]: peer(id) };
+    expect(Object.hasOwn(agents, id)).toBe(true);
+    h.onSnapshot(agents);
+    h.onHosts?.([]);
+    h.onEnvelope(message(id, "Discarded"));
+    h.onHistoryReset?.(id, "r");
+    h.onHistoryReplayEnvelope?.(id, {
+      ...peer("a"), type: "inter_agent_message",
+      payload: { to: id, kind: "inform", conversation_id: "c1",
+        turn_number: 1, body: "Restored" },
+    });
+    h.onHistoryReplayComplete?.(id, "r");
+    h.onHistory?.({}, {}, "new");
+    await tick();
+    tile(id)!.querySelector<HTMLButtonElement>("button.open")!.click();
+    await tick();
+    const detail = document.querySelector(".detail")!;
+    expect(detail.textContent).toContain("Restored");
+    expect(detail.textContent).not.toContain("Discarded");
+  });
+});
+
 describe("representatives", () => {
   const header = () => document.querySelector(".live-dashboard .room-header")!;
   const choose = () => header().querySelector<HTMLButtonElement>(".choose");

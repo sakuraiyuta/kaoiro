@@ -203,6 +203,15 @@ describe("StatusLines", () => {
     expect(lines.view("constructor")).toMatchObject({ head: "first" });
   });
 
+  it("returns unset after removing a live line named constructor", () => {
+    const lines = new StatusLines();
+    lines.applySnapshot({}, false);
+    lines.applyLive("constructor", set(1, "t1", "WORKING"));
+    expect(lines.view("constructor")).toMatchObject({ kind: "set", head: "WORKING" });
+    lines.remove("constructor");
+    expect(lines.view("constructor")).toEqual({ kind: "unset", cleared: false });
+  });
+
   it("drops an agent on removal, and everything on reset", () => {
     const lines = new StatusLines();
     lines.applySnapshot({ a: set(1, "t1"), b: set(1, "t1") }, false);

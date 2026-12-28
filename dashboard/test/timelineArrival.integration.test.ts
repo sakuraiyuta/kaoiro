@@ -27,6 +27,15 @@ function assistant(seq: number, text: string): Envelope {
 }
 
 describe("timeline replay/live arrival integration (#121)", () => {
+  it("only treats an inherited name as replaying while its window is open", () => {
+    const row = { ...assistant(1, "line"), agent_id: "constructor" };
+    expect(isTimelineReplayEnvelope({}, row)).toBe(false);
+    const active = beginTimelineReplay({}, row.agent_id, "r", 1);
+    expect(isTimelineReplayEnvelope(active, row)).toBe(true);
+    const closed = completeTimelineReplay(active, row.agent_id, "r");
+    expect(isTimelineReplayEnvelope(closed, row)).toBe(false);
+  });
+
   it("history_reset → replayed assistant → complete → live assistant で replay だけ pulse しない", () => {
     let active = beginTimelineReplay({}, "agent-a", "replay-1", 1);
     let pulseKeys = new Set<string>();

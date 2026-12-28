@@ -1387,6 +1387,24 @@ describe("inter-agent history replay (#102)", () => {
   });
 
   describe("parseHistoryPayload", () => {
+    it("keeps inherited names through parsing and one-sided history merges", () => {
+      const id = "__proto__";
+      const agents = { [id]: [message] };
+      const clear_watermarks = { [id]: message.ts };
+      expect(Object.hasOwn(agents, id)).toBe(true);
+      expect(Object.hasOwn(clear_watermarks, id)).toBe(true);
+      const parsed = parseHistoryPayload({ agents, clear_watermarks });
+      expect(Object.hasOwn(parsed.histories, id)).toBe(true);
+      expect(parsed.clearWatermarks[id]).toBe(message.ts);
+      const local = { constructor: [log] };
+      const merged = mergeHistories(parsed.histories, local);
+      expect(Object.hasOwn(merged, id)).toBe(true);
+      expect(merged[id]).toEqual([message]);
+      expect(merged["constructor"]).toEqual([log]);
+      expect(mergeHistories({}, agents)[id]).toEqual([message]);
+      expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    });
+
     it("reads histories, clear watermarks and history_incomplete", () => {
       const parsed = parseHistoryPayload({
         agents: { "agent-a": [message] },
@@ -1896,6 +1914,14 @@ describe("parseWrapperBuildInfo (#288)", () => {
         bad: { ...info, build_revision: "spoofed" },
       }),
     ).toEqual({ good: info });
+  });
+
+  it("keeps a wrapper identity under the prototype accessor name", () => {
+    const snapshot = { ["__proto__"]: info };
+    expect(Object.hasOwn(snapshot, "__proto__")).toBe(true);
+    const parsed = parseWrapperBuildInfoSnapshot(snapshot);
+    expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
+    expect(parsed["__proto__"]).toEqual(info);
   });
 
   it("treats non-map snapshots as empty", () => {
