@@ -1,3 +1,4 @@
+import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect } from "vitest";
 import type { ServerLink } from "@kaoiro/wrapper-core";
 
