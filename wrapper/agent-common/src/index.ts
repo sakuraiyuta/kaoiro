@@ -9,7 +9,7 @@ export { askUserQuestionDescriptor } from "./ask_user_question.js";
 export {
   OPERATOR_QUESTION_INPUT_SHAPES, operatorAnswerInput, operatorQuestionTools,
 } from "./operator_questions.js";
-export { STATE_SHEET_INPUT_SHAPES, stateSheetTools } from "./state_sheet.js";
+export { STATE_SHEET_INPUT_SHAPES, stateSheetInputShapes, stateSheetTools } from "./state_sheet.js";
 export { AGENT_MARKER_ENV, withAgentMarker } from "./agent_environment.js";
 export { mergeExtraModels } from "./catalog.js";
 export {

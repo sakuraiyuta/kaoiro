@@ -1,6 +1,6 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { expect, it } from "vitest";
-import { STATE_SHEET_INPUT_SHAPES, stateSheetTools } from "../src/index.js";
+import { STATE_SHEET_INPUT_SHAPES, stateSheetInputShapes, stateSheetTools } from "../src/index.js";
 import { expectSheetTools, SHEET_TOOLS, sheetLink } from "./state_sheet_contract.js";
 
 const target = "none:room:lobby";
@@ -16,15 +16,17 @@ function setup() {
   return { link, tools, send };
 }
 
-it("defines two tools within the description and schema budget", () => {
-  const { tools } = setup();
+it("defines three tools within the description and schema budget", () => {
+  const { tools, link } = setup();
+  const shapes = stateSheetInputShapes(link);
   expect(tools.map(t => t.name)).toEqual(SHEET_TOOLS);
   expect(Object.keys(STATE_SHEET_INPUT_SHAPES)).toEqual(SHEET_TOOLS);
   for (const { name, inputSchema } of tools) {
     expect(Object.keys(inputSchema.properties as object))
-      .toEqual(Object.keys(STATE_SHEET_INPUT_SHAPES[name as keyof typeof STATE_SHEET_INPUT_SHAPES]));
+      .toEqual(Object.keys(shapes[name as keyof typeof shapes]));
   }
-  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(1400);
+  expect(JSON.stringify(stateSheetTools(sheetLink(true, false))).length).toBeLessThanOrEqual(1400);
+  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(2600);
   expect(tools[1]!.description).toMatch(/milestones.*public status line.*sheet_target first/);
 });
 
@@ -105,4 +107,77 @@ it("never takes a malformed reply for a target or a saved report", async () => {
   reply({ target, revision: 0, row: null });
   expect(await send("sheet_target", { include_row: true }))
     .toEqual({ failed: false, target, revision: 0, row: null });
+});
+
+const put = { target, panel_revision: 1, title: "Test", blocks: [{ text: "Ready" }] };
+
+it("keeps legacy report-only joins strict and rejects caller routing", async () => {
+  const legacy = sheetLink(true, false);
+  const tools = stateSheetTools(legacy);
+  expect(tools.map(t => t.name)).toEqual(["sheet_target", "report_state"]);
+  expect(Object.keys(stateSheetInputShapes(legacy).sheet_target)).toEqual(["include_row"]);
+  expect((await tools[0]!.handler({ include_panel: true })).isError).toBe(true);
+  expect(legacy.requestStateSheet).not.toHaveBeenCalled();
+  const { send, link } = setup();
+  expect(await send("put_panel", { ...put, blocks: Array(5).fill({ text: "x" }) }))
+    .toEqual({ failed: true, reason: "too_large", field: "blocks", actual: 5, limit: 4, unit: "items" });
+  for (const change of [
+    { room_id: "x" }, { agent_id: "x" }, { drawn: true }, { revision: 2 },
+    { panel_revision: -1 }, { panel_revision: 2 ** 53 }, { blocks: [] },
+    { title: null },
+  ]) {
+    expect((await send("put_panel", { ...put, ...change })).reason).toBe("invalid_payload");
+  }
+  expect(link.requestStateSheet).not.toHaveBeenCalled();
+});
+
+it("carries cancellation to the front of the queue on all three paths", async () => {
+  const { tools, link } = setup();
+  const { signal } = new AbortController();
+  await tools[0]!.handler({ include_panel: true }, { signal });
+  await tools[1]!.handler(report, { signal });
+  await tools[2]!.handler(put, { signal });
+  expect(link.requestStateSheet.mock.calls.map(c => c[2])).toEqual([signal, signal, signal]);
+});
+
+it("checks panel replies independently and never retries a refused write", async () => {
+  const { send, link } = setup();
+  const read = { target, revision: 4 };
+  const empty = { panel_revision: 0, panel: null, drawn: false };
+  const reply = (value: Record<string, unknown>) =>
+    link.requestStateSheet.mockResolvedValueOnce({ ok: true, value });
+  for (const extra of [
+    empty, { panel_unavailable: true },
+    { ...empty, panel_revision: 1, panel: { title: "A", blocks: put.blocks } },
+  ]) {
+    reply({ ...read, ...extra });
+    expect(await send("sheet_target", { include_panel: true }))
+      .toEqual({ failed: false, ...read, ...extra });
+  }
+  for (const bad of [
+    {}, { ...empty, panel_revision: 2 }, { ...empty, drawn: 1 },
+    { ...empty, panel_unavailable: true }, { panel_unavailable: false },
+    { ...empty, panel: { title: "x", blocks: put.blocks } },
+    { ...empty, panel_revision: 1, panel: { title: "x", blocks: [{ action: "x" }] } },
+    { ...empty, panel_revision: 1, panel: { title: "x",
+      blocks: Array(2).fill({ items: [{ state: "done", text: "a" }] }) } },
+  ]) {
+    reply({ ...read, ...bad });
+    expect((await send("sheet_target", { include_panel: true })).reason).toBe("sheet_unavailable");
+  }
+  for (const bad of [
+    { revision: 2, drawn: true }, { panel_revision: 2 }, { panel_revision: 1, drawn: false },
+    { panel_revision: 2 ** 53, drawn: false },
+  ]) {
+    reply(bad);
+    expect(await send("put_panel", put)).toMatchObject({
+      failed: true, reason: "sheet_change_unconfirmed", guidance: expect.stringContaining("include_panel"),
+    });
+  }
+  link.requestStateSheet.mockClear();
+  for (const reason of ["sheet_busy", "stale_revision", "stale_target", "sheet_change_unconfirmed"]) {
+    link.requestStateSheet.mockResolvedValueOnce({ ok: false, reason });
+    expect((await send("put_panel", put)).guidance).toMatch(/include_panel/);
+  }
+  expect(link.requestStateSheet).toHaveBeenCalledTimes(4);
 });

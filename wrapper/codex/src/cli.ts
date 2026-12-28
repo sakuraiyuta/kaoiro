@@ -954,6 +954,7 @@ export async function runCodexCli(
     operatorQuestions: "v1",
     operatorQuestionExchanges: "v1",
     stateSheet: "v1",
+    panels: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
