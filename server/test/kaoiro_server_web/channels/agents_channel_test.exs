@@ -842,14 +842,17 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
 
   # The launches above pick no model. The ones below add the picks, and the
   # incomplete records the store can hand back for them.
-  for {failed_store, lost} <- [
-        {SessionPointers, nil},
-        {SessionPointers, "model"},
-        {KaoiroServer.DeliveryPolicies, nil}
-      ] do
+  @external_model_losses [
+    {SessionPointers, nil},
+    {SessionPointers, "model"},
+    {KaoiroServer.DeliveryPolicies, nil}
+  ]
+
+  for {failed_store, lost} <- @external_model_losses do
     @failed_store failed_store
     @lost lost
     test "external launch with a model rolls back: #{inspect(failed_store)}, lost #{inspect(lost)}" do
+      assert length(@external_model_losses) == 3
       {operator, room} = failing_launches("external-model", @failed_store)
       external_host("external-model", ["spawn"])
       GenServer.cast(@failed_store, {:lose, @lost})
@@ -874,24 +877,34 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     end
   end
 
-  for {read, lost} <- [{"nothing", [nil]}, {"a part", ~w(model sandbox antigravity_launch)}] do
+  for {read, lost, count} <- [
+        {"nothing", [nil], 48},
+        {"a part", ~w(model sandbox antigravity_launch), 56}
+      ] do
     @lost lost
+    @combinations count
     test "every bundled launch rolls back when the store reads back #{read}" do
       engines = ~w(claude-code codex antigravity grok muse)
       register_host("bundled-rollback", capabilities: engines)
       {operator, room} = failing_launches("bundled-rollback", SessionPointers)
 
-      for engine <- [nil | engines],
-          room <- [%{}, %{"room_id" => room}],
-          model <- [%{}, %{"model" => "small"}],
-          sandbox <- [%{}, %{"sandbox" => "read-only"}],
-          lost <- @lost,
-          stores_permissions = engine in ~w(codex antigravity grok),
-          lost != "model" or model != %{},
-          lost != "sandbox" or stores_permissions,
-          lost != "antigravity_launch" or engine == "antigravity" do
+      combinations =
+        for engine <- [nil | engines],
+            room <- [%{}, %{"room_id" => room}],
+            model <- [%{}, %{"model" => "small"}],
+            sandbox <- [%{}, %{"sandbox" => "read-only"}],
+            lost <- @lost,
+            lost != "model" or model != %{},
+            lost != "sandbox" or engine in ~w(codex antigravity grok),
+            lost != "antigravity_launch" or engine == "antigravity",
+            do: {engine, room |> Map.merge(model) |> Map.merge(sandbox), lost}
+
+      # A filter that drops too much would otherwise pass unseen.
+      assert length(Enum.uniq(combinations)) == @combinations
+
+      for {engine, asked, lost} <- combinations do
+        stores_permissions = engine in ~w(codex antigravity grok)
         GenServer.cast(SessionPointers, {:lose, lost})
-        asked = room |> Map.merge(model) |> Map.merge(sandbox)
         ref = push(operator, "spawn", Map.merge(launch("bundled-rollback", engine), asked))
         assert_reply ref, :error, %{reason: "persistence_failed"}
         saved_engine = engine || "claude-code"
@@ -956,8 +969,11 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     :erlang.trace(pid, true, [:call, :arity, {:tracer, self()}])
 
     try do
-      for engine <- [nil | engines] do
-        launch = Map.put(launch(host, engine), "model", "small")
+      launches = for engine <- [nil | engines], do: {engine, %{"model" => "small"}}
+      assert length(launches) == 6
+
+      for {engine, picks} <- launches do
+        launch = Map.merge(launch(host, engine), picks)
         assert_reply push(operator, "spawn", launch), :ok, %{"agent_id" => id}
         saved = SessionPointers.get(id)
         expected_engine = engine || "claude-code"
