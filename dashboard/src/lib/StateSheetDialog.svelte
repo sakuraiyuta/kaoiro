@@ -37,8 +37,12 @@
     const [first = "", ...rest] = line.head.split("\n");
     return {
       text: headOmitted(line) ? headOmittedText() : first,
-      cut: line.truncated || rest.some((part) => part.trim() !== ""),
-      kb: (line.bytes / 1024).toFixed(1),
+      // The size is for a head the server cut; further lines only get "…".
+      more: line.truncated
+        ? msg().statusLine.moreAvailable({
+          kb: (line.bytes / 1024).toFixed(1),
+        })
+        : rest.some((part) => part.trim() !== "") ? "…" : null,
       updatedAt: line.updatedAt,
     };
   }
@@ -116,9 +120,7 @@
                 <p class="status-line">
                   <span class="tag">{msg().stateSheet.publicStatus}</span>
                   <bdi>{status.text}</bdi>
-                  {#if status.cut}
-                    <span>{msg().statusLine.moreAvailable({ kb: status.kb })}</span>
-                  {/if}
+                  {#if status.more}<span>{status.more}</span>{/if}
                   {@render time(status.updatedAt)}
                 </p>
               {/if}

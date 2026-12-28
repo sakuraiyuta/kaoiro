@@ -145,11 +145,30 @@ describe("state sheet dialog", () => {
     answer(h, "r1", "m1", [report("a"), report("b"), report("gone")]);
     await open();
     expect(card("a").querySelector(".status-line")!.textContent)
-      .toMatch(/公開ステータス\s+WORKING \| now-a\s+…続きあり/);
+      .toMatch(/公開ステータス\s+WORKING \| now-a\s+…/);
     expect(card("a").textContent).not.toContain("この部屋を離れた");
     for (const id of ["b", "gone"]) {
       expect(card(id).textContent).toContain("この部屋を離れた");
       expect(card(id).querySelector(".status-line")).toBeNull();
+    }
+  });
+
+  it("sizes the status line only when the server cut it", async () => {
+    const h = await start();
+    answer(h, "r1", "m1", [report("a")]);
+    await open();
+    const shown = () => card("a").querySelector(".status-line")!.textContent!;
+    const cases = [
+      ["single", false, "single", /…|KB/],
+      ["first\nsecond", false, "…", /second|KB/],
+      ["cut head", true, "…続きあり (2.0 KB)", /never/],
+    ] as const;
+    for (const [seq, [head, truncated, has, lacks]] of cases.entries()) {
+      h.onStatusLine?.("a", { ...line(head), seq: seq + 2, truncated,
+        bytes: 2048, updatedAt: `2026-12-29T00:00:0${seq + 1}Z` });
+      await tick();
+      expect(shown()).toContain(has);
+      expect(shown()).not.toMatch(lacks);
     }
   });
 
