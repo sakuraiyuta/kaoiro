@@ -36,6 +36,13 @@ defmodule KaoiroServer.Rooms do
   read, 2,000 ms for a save. An exit of the call itself (no process,
   timeout) is `:unavailable` / `:rooms_unavailable` for a read and
   `:room_change_unconfirmed` for a save, whose outcome is then unknown.
+
+  ## The last instructing client
+
+  For each room the process also remembers, in memory only, the agent of the
+  last recorded instruction and the display features its sender declared
+  (issue #2026, `KaoiroServer.OperatorView`). A record saves and announces
+  nothing. Only the saved deletion of the room, or a restart, drops it.
   """
 
   use GenServer
@@ -112,6 +119,23 @@ defmodule KaoiroServer.Rooms do
   @spec change(command(), GenServer.server()) :: {:ok, map()} | {:error, atom()}
   def change(command, server \\ __MODULE__), do: save(server, command)
 
+  @doc """
+  Records an accepted instruction to `agent_id` for the room it is in now,
+  without waiting. The id is copied, since it can refer to the whole frame.
+  """
+  @spec instructed(String.t(), [String.t()], GenServer.server()) :: :ok
+  def instructed(agent_id, features, server \\ __MODULE__),
+    do: GenServer.cast(server, {:instructed, :binary.copy(agent_id), features})
+
+  @doc """
+  The agent and features last recorded for `room_id`, or `nil` when there are
+  none or `agent_id` is not in that room now.
+  """
+  @spec client_of(String.t(), String.t(), pos_integer(), GenServer.server()) ::
+          {String.t(), [String.t()]} | nil | :unavailable
+  def client_of(agent_id, room_id, timeout, server \\ __MODULE__),
+    do: read(server, {:client_of, agent_id, room_id}, timeout)
+
   @doc "Drops a deleted agent's membership."
   def purge(agent_id, server \\ __MODULE__) do
     with {:ok, _change} <- save(server, {:purge, agent_id}), do: :ok
@@ -128,8 +152,8 @@ defmodule KaoiroServer.Rooms do
   end
 
   # Only the exit of the call itself is mapped, as in AgentStatusLines.
-  defp read(server, request) do
-    GenServer.call(server, request, @read_timeout)
+  defp read(server, request, timeout \\ @read_timeout) do
+    GenServer.call(server, request, timeout)
   catch
     :exit, {_reason, {GenServer, :call, _args}} -> :unavailable
   end
@@ -154,7 +178,8 @@ defmodule KaoiroServer.Rooms do
       stored?: false,
       rooms: %{@lobby => nil},
       created_at_ms: %{},
-      members: %{}
+      members: %{},
+      clients: %{}
     }
 
     case open(state) do
@@ -172,7 +197,16 @@ defmodule KaoiroServer.Rooms do
   end
 
   @impl true
+  def handle_cast({:instructed, agent_id, features}, state) do
+    {:noreply, put_in(state.clients[room_of(state, agent_id)], {agent_id, features})}
+  end
+
+  @impl true
   def handle_call(:snapshot, _from, state), do: {:reply, {:ok, view(state)}, state}
+
+  def handle_call({:client_of, agent_id, room_id}, _from, state) do
+    {:reply, if(room_of(state, agent_id) == room_id, do: state.clients[room_id]), state}
+  end
 
   def handle_call({:rooms_of, from, to}, _from, state) do
     {:reply, {:ok, {room_of(state, from), room_of(state, to)}}, state}
@@ -287,7 +321,7 @@ defmodule KaoiroServer.Rooms do
          :ok <- if(restore_times?, do: write_times(state, change), else: :ok),
          :ok <- write_records(state, command, change),
          :ok <- state.sync_fun.(state.name) do
-      {:ok, Map.merge(state, view(change))}
+      {:ok, state |> Map.merge(view(change)) |> forget_client(command)}
     else
       failure -> {:error, save_failed(state, failure)}
     end
@@ -296,6 +330,11 @@ defmodule KaoiroServer.Rooms do
   catch
     kind, reason -> {:error, save_failed(state, {kind, reason})}
   end
+
+  defp forget_client(state, {:delete, room_id}),
+    do: %{state | clients: Map.delete(state.clients, room_id)}
+
+  defp forget_client(state, _command), do: state
 
   defp write_records(state, {:create, _}, change) do
     with :ok <- write_times(state, change),

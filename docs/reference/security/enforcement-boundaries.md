@@ -1,7 +1,7 @@
 ---
 title: Security enforcement boundaries
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-29
 ---
 
 # Security enforcement boundaries
@@ -30,7 +30,12 @@ Related security topics: [Security boundaries](../../architecture/security-bound
 - MUST: Treat [client declarations](../protocol/channels.md#connected-clients)
   as untrusted. Filter them from join logs. Only an operator or admin may
   read the list. Never broadcast it or use declarations for authorization,
-  routing or agent instructions.
+  routing or agent instructions. The one approved exception
+  ([issue #2026](https://github.com/sakuraiyuta/kaoiro/issues/2026)): a
+  successful panel tool reply may carry one boolean the server computed from
+  the last instructing client of the caller's room
+  ([contract](../inter-agent/rooms.md#what-the-operators-client-draws)).
+  Anything else a declaration could tell an agent needs a new decision.
 - MUST: Viewer delivery uses an **allow-list model**. Of `agents:lobby` events
   / envelope.types, only those explicitly declared for viewer delivery reach
   viewers. Undeclared types are removed completely for viewers (fail closed;

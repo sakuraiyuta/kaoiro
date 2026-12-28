@@ -2,7 +2,7 @@
 title: Rooms
 description: Rooms and single membership - who can message whom, how an operator manages rooms, what a move or delete closes, the notices, and how the store fails.
 status: provisional
-last_updated: 2026-12-04
+last_updated: 2026-12-29
 related: [directory, conversations, messages]
 ---
 
@@ -212,6 +212,54 @@ For the remaining open conversations, unresolved memberships still prevent
 cleanup. The dashboard drops the deleted ID from its cached memberships on
 `agent_deleted`, so a deletion can invalidate an open confirmation even
 when the conversation targets stay the same.
+
+## What the operator's client draws
+
+An agent that is about to use a panel may learn one thing about the screen of
+its operator: whether the client in use draws panels
+([issue #2026](https://github.com/sakuraiyuta/kaoiro/issues/2026)). The panel
+tools ([issue #2094](https://github.com/sakuraiyuta/kaoiro/issues/2094))
+ask `OperatorView.draws?/4` after a successful read or save and return one
+boolean. No name, version, feature list or other text of a client reaches an
+agent, and the answer never affects a permission, a save or a target.
+
+- `true`: the last instruction **recorded** for the room came from a
+  connection that had declared
+  [`panels.v1`](../protocol/channels.md#connected-clients), the agent it was
+  sent to is not revoked or deleted, and the caller is still in the room its
+  target was fixed for.
+- `false`: anything else. It means "not known to be drawn", never an error.
+
+Neither value says that the instruction arrived, that it is the one the agent
+is working on, or that anybody saw a panel.
+
+The value belongs to the room, because an agent that works for a director may
+get no instruction itself. So an agent without any instruction can infer that
+somebody in its room was instructed from a client that draws, or does not draw,
+panels, and by asking repeatedly roughly when that changed. It is not told who,
+to whom, or what ([ADR-0021](../../adr/0021-role-information-disclosure-policy.md)
+F6-8).
+
+| Situation | Value |
+|---|---|
+| Nothing recorded since the server or the rooms store started, or no answer in time (200 ms for the store, 100 ms for the revocation list) | `false` |
+| The sender declared nothing, or only names the server does not know | `false` |
+| The sender disconnected, or the agent compacted, reconnected or started a new session | unchanged |
+| A turn started by a peer, a schedule or an answered question, a launch prompt, a permission decision, an interrupt, `/new` | unchanged. These record nothing |
+| A refused instruction | unchanged |
+| The agent of the last recorded instruction was revoked or deleted | `false` until the next instruction in the room |
+| The caller moved after its target was fixed | `false`, never the new room's value |
+| The room was deleted | dropped with the room. The lobby keeps its own value |
+
+The record is made before the instruction is broadcast and does not wait for
+the store. When two sends overlap, the last one recorded decides, and the
+wrappers can receive them in the other order.
+
+One accepted limit: if the recipient is deleted between the last check of an
+instruction and its record, the store no longer knows its room and files the
+record under the lobby. That never gives `true`, but the lobby reads `false`
+until its next instruction. Closing this would need a synchronous read in the
+instruction path.
 
 ## Storage and failure
 
