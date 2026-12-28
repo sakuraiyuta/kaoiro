@@ -19,8 +19,46 @@ defmodule KaoiroServer.QuestionRules do
       Enum.all?(Enum.frequencies_by(active, & &1["agent_id"]), fn {_, n} -> n <= 10 end)
   end
 
+  def fits?(%{"exchanges" => _} = row), do: bytes(row) <= 31_000
   def fits?(row), do: bytes(row) <= 24_000
   defp bytes(value), do: byte_size(Jason.encode!(value))
+
+  # Reserve the largest final form before the first exchange. Besides the
+  # fixed map, allow 15,000 for content, 9,000 for six texts, 5,000 for
+  # the answer comment and 800 for keys, stamps and handed_over states.
+  def room_for_exchanges?(row) do
+    bytes(Map.take(row, ~w(id agent_id room_id room_name))) + 29_800 <= 31_000
+  end
+
+  def asked_back?(row), do: row["state"] == "open" and match?(%{"reply" => nil}, last(row))
+  defp last(row), do: List.last(Map.get(row, "exchanges", []))
+
+  def waiting(row) do
+    cond do
+      row["delivery"] == "kept" -> :answer
+      asked_back?(row) and last(row)["delivery"] == "kept" -> :exchange
+      true -> nil
+    end
+  end
+
+  def valid_delivery?(state, entry) do
+    undelivered =
+      cond do
+        entry["reply"] != nil -> "not_needed"
+        state == "open" -> "kept"
+        state == "closed" -> "impossible"
+        true -> "not_needed"
+      end
+
+    entry["delivery"] in [undelivered, "handed_over", "accepted"]
+  end
+
+  def exchange_text(raw, field) do
+    case text(raw) do
+      nil -> {:error, :invalid_payload, [field]}
+      value -> if bytes(value) <= 1_500, do: {:ok, value}, else: {:error, :question_too_large}
+    end
+  end
 
   def change(rows, {:ask, id, agent, room, raw}, now) do
     with {:ok, content} <- content(raw) do
@@ -48,9 +86,54 @@ defmodule KaoiroServer.QuestionRules do
     end
   end
 
+  def change(rows, {:ask_back, id, revision, raw}, now) do
+    with {:ok, row} <- open(rows, id, revision, :any),
+         {:ok, value} <- exchange_text(raw, "question_comment") do
+      entries = Map.get(row, "exchanges", [])
+
+      cond do
+        asked_back?(row) ->
+          {:error, :already_asked_back}
+
+        length(entries) >= 3 ->
+          {:error, :ask_back_limit}
+
+        entries == [] and not room_for_exchanges?(row) ->
+          {:error, :ask_back_unsupported}
+
+        true ->
+          entry = %{
+            "text" => value,
+            "at" => now,
+            "delivery" => "kept",
+            "delivery_at" => now,
+            "reply" => nil,
+            "replied_at" => nil
+          }
+
+          append(rows, Map.put(row, "exchanges", entries ++ [entry]))
+      end
+    end
+  end
+
+  def change(rows, {:revise, agent, id, revision, raw, body}, now) do
+    with {:ok, row} <- open(rows, id, revision, agent),
+         true <- asked_back?(row) || {:error, :not_asked_back},
+         {:ok, reply} <- exchange_text(raw, "question_reply"),
+         {:ok, content} <- content(body) do
+      row = retire(row, "not_needed", now)
+      entry = %{last(row) | "reply" => reply, "replied_at" => now}
+      revised = %{row | "content" => content, "revision" => revision + 1}
+      append(rows, put_entry(revised, revision, entry))
+    end
+  end
+
   def change(rows, {:answer, id, revision, params}, now) do
     with {:ok, row} <- open(rows, id, revision, :any),
+         :ok <- knows_revision(row, params),
          {:ok, answer} <- answer(row["content"], params, now) do
+      row = retire(row, "not_needed", now)
+
       append(rows, %{
         row
         | "state" => "answered",
@@ -64,39 +147,82 @@ defmodule KaoiroServer.QuestionRules do
   def change(rows, {:withdraw, agent, id, revision, value}, now) do
     with {:ok, row} <- open(rows, id, revision, agent),
          {:ok, reason} <- reason(value) do
+      row = retire(row, "not_needed", now)
+
       append(rows, %{row | "state" => "withdrawn", "withdraw_reason" => reason, "final_at" => now})
     end
   end
 
-  def change(rows, {:claim, agent}, now) do
-    case Enum.find(rows, &(&1["agent_id"] == agent and &1["delivery"] == "kept")) do
+  def change(rows, {:claim, agent}, now), do: change(rows, {:claim, agent, false}, now)
+
+  def change(rows, {:claim, agent, exchanges?}, now) do
+    kinds = if exchanges?, do: [:answer, :exchange], else: [:answer]
+
+    case Enum.find(rows, &(&1["agent_id"] == agent and waiting(&1) in kinds)) do
       nil -> {:ok, rows, nil, []}
+      %{"state" => "open"} = row -> append(rows, retire(row, "handed_over", now))
       row -> finish(rows, row, "handed_over", now)
     end
   end
 
-  def change(rows, {:accepted, agent, id}, now) do
+  def change(rows, {:accepted, agent, id}, now),
+    do: change(rows, {:accepted, agent, id, :answer}, now)
+
+  def change(rows, {:accepted, agent, id, target}, now) do
     case find(rows, id, agent) do
       nil ->
         {:error, :unknown_question}
 
-      %{"delivery" => "accepted"} = row ->
-        {:ok, rows, row, []}
+      row ->
+        case input(row, target) do
+          nil ->
+            {:error, :invalid_payload, ["revision"]}
 
-      %{"delivery" => "handed_over"} = row ->
-        updated = %{row | "delivery" => "accepted", "delivery_at" => now}
-        {:ok, Enum.map(rows, &if(&1 == row, do: updated, else: &1)), updated, []}
+          %{"delivery" => "accepted"} ->
+            {:ok, rows, row, []}
 
-      _ ->
-        {:error, :question_final}
+          %{"delivery" => "handed_over"} = item ->
+            item = %{item | "delivery" => "accepted", "delivery_at" => now}
+            updated = if target == :answer, do: item, else: put_entry(row, target, item)
+            {:ok, Enum.map(rows, &if(&1 == row, do: updated, else: &1)), updated, []}
+
+          _ ->
+            {:error, :question_final}
+        end
     end
   end
 
   def change(rows, {:close, id}, now) do
     case find(rows, id, :any) do
-      %{"state" => "open"} = row -> append(rows, %{row | "state" => "closed", "final_at" => now})
-      %{"delivery" => "kept"} = row -> finish(rows, row, "impossible", now)
-      _ -> {:ok, rows, nil, []}
+      %{"state" => "open"} = row ->
+        row = retire(row, "impossible", now)
+        append(rows, %{row | "state" => "closed", "final_at" => now})
+
+      %{"delivery" => "kept"} = row ->
+        finish(rows, row, "impossible", now)
+
+      _ ->
+        {:ok, rows, nil, []}
+    end
+  end
+
+  defp knows_revision(%{"revision" => 1}, _), do: :ok
+  defp knows_revision(_, %{"knows_revisions" => true}), do: :ok
+  defp knows_revision(_, _), do: {:error, :revision_unsupported}
+
+  defp input(row, :answer), do: row
+  defp input(row, n) when n in 1..3, do: Enum.at(Map.get(row, "exchanges", []), n - 1)
+  defp input(_, _), do: nil
+
+  defp put_entry(row, n, entry),
+    do: %{row | "exchanges" => List.replace_at(row["exchanges"], n - 1, entry)}
+
+  defp retire(row, delivery, now) do
+    if waiting(row) == :exchange do
+      entry = %{last(row) | "delivery" => delivery, "delivery_at" => now}
+      put_entry(row, row["revision"], entry)
+    else
+      row
     end
   end
 

@@ -251,4 +251,210 @@ defmodule KaoiroServer.QuestionRulesTest do
              snapshot
            )
   end
+
+  defp step(rows, command) do
+    assert {:ok, next, row, []} = change(rows, command, @now)
+    assert List.last(next) == row
+    next
+  end
+
+  test "only a pending exchange on this revision can be answered by its agent" do
+    {rows, id} = ask([], "a")
+    content = Map.put(@question, "options", [@choice, @choice])
+    revise = {:revise, "a", id, 1, " A\r\nB ", content}
+    assert {:error, :not_asked_back} = change(rows, revise, @now)
+    back = {:ask_back, id, 1, " Why? "}
+    pending = step(rows, back)
+    assert QuestionRules.asked_back?(hd(pending))
+    assert {:error, :already_asked_back} = change(pending, back, @now)
+    assert {:error, :unknown_question} = change(pending, put_elem(revise, 1, "b"), @now)
+    assert {:error, :invalid_payload, _} = change(pending, put_elem(revise, 5, %{}), @now)
+
+    for bad <- [" ", nil, <<1>>, 1] do
+      assert {:error, :invalid_payload, ["question_comment"]} =
+               change(rows, put_elem(back, 3, bad), @now)
+
+      assert {:error, :invalid_payload, ["question_reply"]} =
+               change(pending, put_elem(revise, 4, bad), @now)
+    end
+
+    [row] = revised = step(pending, revise)
+    refute QuestionRules.asked_back?(row)
+    assert row["content"] == content
+    assert row["revision"] == 2
+
+    assert [
+             %{
+               "text" => "Why?",
+               "reply" => "A\nB",
+               "replied_at" => @now,
+               "delivery" => "not_needed"
+             }
+           ] = row["exchanges"]
+
+    assert {:ok, ^revised, nil, []} = change(revised, {:claim, "a", true}, @now)
+    assert {:error, :stale_revision} = change(revised, revise, @now)
+    assert {:error, :stale_revision} = change(revised, back, @now)
+    again = step(revised, {:ask_back, id, 2, "And?"})
+    assert {:error, :stale_revision} = change(again, revise, @now)
+    assert {:error, :stale_revision} = change(again, {:answer, id, 1, @answer}, @now)
+
+    for params <- [@answer, %{"option" => 1}] do
+      for old <- [params, Map.put(params, "knows_revisions", "true")] do
+        assert {:error, :revision_unsupported} = change(again, {:answer, id, 2, old}, @now)
+      end
+
+      [final] = step(again, {:answer, id, 2, Map.put(params, "knows_revisions", true)})
+      assert {:error, :question_final, ^final} = change([final], {:answer, id, 2, params}, @now)
+    end
+  end
+
+  test "a decision overtakes only a kept exchange" do
+    {rows, id} = ask([], "a")
+    pending = step(rows, {:ask_back, id, 1, "Why?"})
+    assert {:error, :question_final} = change(pending, {:accepted, "a", id, 1}, @now)
+
+    for {cmd, expected} <- [
+          {{:answer, id, 1, @answer}, "not_needed"},
+          {{:withdraw, "a", id, 1, "Done"}, "not_needed"},
+          {{:close, id}, "impossible"}
+        ] do
+      [final] = step(pending, cmd)
+      assert [%{"delivery" => ^expected, "reply" => nil}] = final["exchanges"]
+      refute QuestionRules.asked_back?(final)
+      claimed = step(pending, {:claim, "a", true})
+      [row] = step(claimed, cmd)
+      assert [%{"delivery" => "handed_over"}] = row["exchanges"]
+      assert {:ok, _, _, []} = change([row], {:accepted, "a", id, 1}, @now)
+    end
+  end
+
+  test "claim in input order, skipping exchanges for an older connection" do
+    {rows, first} = ask([], "a")
+    {rows, second} = ask(rows, "a")
+    rows = rows |> step({:ask_back, second, 1, "?"}) |> answer(first)
+    assert {:ok, ^rows, nil, []} = change(rows, {:claim, "b", true}, @now)
+    assert {:ok, older, %{"id" => ^first}, []} = change(rows, {:claim, "a"}, @now)
+    assert {:ok, ^older, nil, []} = change(older, {:claim, "a"}, @now)
+    assert {:ok, next, %{"id" => ^second}, []} = change(rows, {:claim, "a", true}, @now)
+    assert {:ok, _, %{"id" => ^first}, []} = change(next, {:claim, "a", true}, @now)
+  end
+
+  test "three outstanding reports with one id affect only the named input, in place" do
+    {rows, id} = ask([], "a")
+
+    rows =
+      rows
+      |> step({:ask_back, id, 1, "First?"})
+      |> step({:claim, "a", true})
+      |> step({:revise, "a", id, 1, "One", @question})
+      |> step({:ask_back, id, 2, "Second?"})
+      |> step({:claim, "a", true})
+      |> step({:answer, id, 2, Map.put(@answer, "knows_revisions", true)})
+      |> step({:claim, "a", true})
+
+    {[row, other], _} = ask(rows, "a")
+
+    for bad <- [nil, 0, -1, 3, 9, 1.0] do
+      assert {:error, :invalid_payload, ["revision"]} =
+               change(rows, {:accepted, "a", id, bad}, @now)
+    end
+
+    Enum.reduce([1, 2, :answer], row, fn target, before ->
+      cmd = {:accepted, "a", id, target}
+      path = if target == :answer, do: [], else: ["exchanges", Access.at!(target - 1)]
+
+      expected =
+        before
+        |> put_in(path ++ ["delivery"], "accepted")
+        |> put_in(path ++ ["delivery_at"], "later")
+
+      assert {:ok, next, ^expected, []} = change([before, other], cmd, "later")
+      assert next == [expected, other]
+      assert {:ok, ^next, ^expected, []} = change(next, cmd, "again")
+      assert {:ok, ^next, nil, []} = change(next, {:claim, "a", true}, @now)
+      expected
+    end)
+  end
+
+  test "delivery table admits only the matching undelivered state" do
+    for state <- ~w(open answered withdrawn closed),
+        reply <- [nil, "ok"],
+        delivery <- ~w(kept not_needed impossible handed_over accepted bogus) do
+      expected =
+        case {state, reply} do
+          {"closed", nil} -> "impossible"
+          {"open", nil} -> "kept"
+          _ -> "not_needed"
+        end
+
+      entry = %{"delivery" => delivery, "reply" => reply}
+
+      assert QuestionRules.valid_delivery?(state, entry) ==
+               delivery in ["handed_over", "accepted", expected]
+    end
+  end
+
+  test "the first exchange reserves three rounds and the longest answer through handover" do
+    agent = String.duplicate("a", 256)
+    id = Rooms.new_id()
+    text = "日\n\"\\"
+
+    fill = fn term, size ->
+      text <> String.duplicate("x", size - byte_size(Jason.encode!(term)))
+    end
+
+    content = %{@question | "background" => text}
+    full = %{content | "background" => fill.(content, 15_000)}
+    value = fill.(text, 1_500)
+    params = %{"question_comment" => fill.(text, 5_000), "knows_revisions" => true}
+    back = {:ask_back, id, 1, value}
+    claim = {:claim, agent, true}
+
+    for {name, expected} <- [
+          {String.duplicate("\\", 256), 30_691},
+          {String.duplicate("a", 821), 31_000}
+        ] do
+      room = %{"id" => Rooms.new_id(), "name" => name}
+      rows = step([], {:ask, id, agent, room, full})
+      assert {:error, :question_too_large} = change(rows, put_elem(back, 3, value <> "x"), @now)
+
+      revised =
+        Enum.reduce(1..3, rows, fn rev, acc ->
+          pending = step(acc, put_elem(back, 2, rev))
+          revise = {:revise, agent, id, rev, value, full}
+
+          assert {:error, :question_too_large} =
+                   change(pending, put_elem(revise, 4, value <> "x"), @now)
+
+          pending |> step(claim) |> step(revise)
+        end)
+
+      assert {:error, :ask_back_limit} = change(revised, put_elem(back, 2, 4), @now)
+      [row] = revised |> step({:answer, id, 4, params}) |> step(claim)
+      assert byte_size(Jason.encode!(row)) == expected
+      snapshot = %{"version" => "0", "questions" => List.duplicate(row, 250)}
+
+      assert TransportLimits.push_frame_fits?(
+               "agents:lobby",
+               "operator_questions_snapshot",
+               snapshot
+             )
+
+      assert {:ok, _, %{"delivery" => "accepted"}, []} =
+               change([row], {:accepted, agent, id}, @now)
+    end
+
+    for n <- [822, 824, 1_000, 8_400] do
+      room = %{"id" => Rooms.new_id(), "name" => String.duplicate("a", n)}
+      rows = step([], {:ask, id, agent, room, full})
+      assert {:error, :ask_back_unsupported} = change(rows, back, @now)
+
+      if n == 8_400 do
+        assert {:error, :question_too_large} = change(rows, {:answer, id, 1, @answer}, @now)
+      else
+        rows |> step({:answer, id, 1, params}) |> step(claim)
+      end
+    end
+  end
 end
