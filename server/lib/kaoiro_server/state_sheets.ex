@@ -123,6 +123,20 @@ defmodule KaoiroServer.StateSheets do
         {:report, report} ->
           report(state, binding, key, rooms, rows, report)
 
+        {:report_with_hint, report} ->
+          case report(state, binding, key, rooms, rows, report) do
+            {:error, reason} when reason in [:stale_target, :stale_revision] ->
+              # A refusal is not permission to disclose the old room or
+              # revision. Never follow a move and retry against another key.
+              with :ok <- final_check(state, binding, key, fn _, _ -> :ok end) do
+                {:error, reason,
+                 %{target: elem(key, 1), revision: StateSheetRules.revision(rows, id)}}
+              end
+
+            other ->
+              other
+          end
+
         read when read in [:target, :own] ->
           recheck(state, binding, key, fn _rooms, _deadline -> :ok end)
           view = %{target: elem(key, 1), revision: StateSheetRules.revision(rows, id)}
