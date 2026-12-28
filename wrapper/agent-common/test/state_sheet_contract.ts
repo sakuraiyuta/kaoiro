@@ -26,12 +26,21 @@ export const sheetLink = (supported: boolean, panels = supported) => ({
   })),
 });
 
+type ListedTool = { name: string; inputSchema: unknown };
+
+export function expectPanelSchema(tools: readonly ListedTool[]) {
+  const put = tools.find(t => t.name === "put_panel");
+  expect(put?.inputSchema).toHaveProperty("properties.blocks.items", { type: "object" });
+}
+
 /** Calls the tools as an agent does. No field may get lost on the way, as an
  *  omitted course or next action has a meaning of its own. */
 export async function expectSheetTools(
   link: ReturnType<typeof sheetLink>,
+  tools: readonly ListedTool[],
   call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>,
 ): Promise<void> {
+  expectPanelSchema(tools);
   const send = async (name: string, args: Record<string, unknown>) => {
     const { isError, content } = await call(name, args);
     expect(isError).not.toBe(true);
@@ -57,4 +66,17 @@ export async function expectSheetTools(
     ["sheet_target", { include_row: true, include_panel: true }],
     ["put_panel", { target, panel_revision: 5, panel_content: panel }],
   ]);
+
+  // A bad block still reaches the server for field-specific advice.
+  const refusal = {
+    reason: "invalid_payload", field: "blocks[0]", expected: "{text}, {columns,rows} or {items}",
+  };
+  link.requestStateSheet.mockResolvedValueOnce({ ok: false, ...refusal });
+  const bad = { title: "Test", blocks: ["text"] };
+  const error = await call("put_panel", { target, panel_revision: 8, ...bad });
+  expect(error.isError).toBe(true);
+  expect(JSON.parse(error.content[0]!.text)).toEqual(refusal);
+  expect(link.requestStateSheet.mock.calls.at(-1)?.[1]).toEqual({
+    target, panel_revision: 8, panel_content: bad,
+  });
 }

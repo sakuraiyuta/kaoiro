@@ -1,7 +1,8 @@
 import "../../../scripts/test/fixtures/test-isolation.mjs";
 import { createConnection, type Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
-import type { ToolDescriptor } from "@kaoiro/agent-common";
+import { expectPanelSchema, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
+import { stateSheetTools, type ToolDescriptor } from "@kaoiro/agent-common";
 import { ToolHost } from "../src/toolhost.js";
 
 const ECHO: ToolDescriptor = {
@@ -37,6 +38,16 @@ async function request(
 }
 
 describe("ToolHost", () => {
+  it("list_tools がパネルの各ブロックを object として公開する", async () => {
+    const host = await ToolHost.listen(stateSheetTools(sheetLink(true)));
+    try {
+      const response = await request(host.socketPath, { id: 1, method: "list_tools" });
+      expectPanelSchema(response.tools as ToolDescriptor[]);
+    } finally {
+      host.close();
+    }
+  });
+
   it("list_tools が descriptor 一覧を返す", async () => {
     const host = await ToolHost.listen([ECHO]);
     try {

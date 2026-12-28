@@ -29,7 +29,7 @@ Protocol maintainers own the immutable v1 catalog and its
 [shared examples](../../protocol/fixtures/panels-v1.json). Review any
 extension under a new catalog ID, specifying limits and text rendering
 and retaining old decoders. Treat the ID as a literal, never a URL to
-fetch. The first implementation unit covers this catalog only.
+fetch.
 
 All objects have exactly the keys shown below. Cap the compact JSON of
 `{title,blocks}` at 3,072 UTF-8 bytes including escapes. Preserve strings

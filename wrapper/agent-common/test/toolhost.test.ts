@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindAcceptedSend,
   bindToolResultHandoff,
+  stateSheetTools,
   type ToolDescriptor,
 } from "../src/index.js";
+import { expectPanelSchema, sheetLink } from "./state_sheet_contract.js";
 import { readBoundedBody, ToolHost } from "../src/toolhost.js";
 
 const rawHttp = fileURLToPath(
@@ -123,6 +125,22 @@ async function listen(
   hosts.push(host);
   return host;
 }
+
+it("publishes object items for panel blocks over tools/list", async () => {
+  const host = await listen(stateSheetTools(sheetLink(true)));
+  const { port, token } = entryOf(host);
+  const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
+    },
+    body: LIST,
+  });
+  expect(response.status).toBe(200);
+  expectPanelSchema(JSON.parse(await response.text()).result.tools);
+});
 
 describe("request validation, from another process (issue #604)", () => {
   const cases: [string, Overrides, number][] = [

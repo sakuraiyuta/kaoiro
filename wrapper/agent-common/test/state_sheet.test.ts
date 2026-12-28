@@ -37,7 +37,7 @@ it("offers nothing without a link that negotiated the state sheet", () => {
 
 it("sends every field as given", async () => {
   const { link, tools } = setup();
-  await expectSheetTools(link, (name, args) => tools.find(t => t.name === name)!.handler(args));
+  await expectSheetTools(link, tools, (name, args) => tools.find(t => t.name === name)!.handler(args));
 });
 
 it("names an invalid field and sends nothing", async () => {
@@ -179,5 +179,10 @@ it("checks panel replies independently and never retries a refused write", async
     link.requestStateSheet.mockResolvedValueOnce({ ok: false, reason });
     expect((await send("put_panel", put)).guidance).toMatch(/include_panel/);
   }
-  expect(link.requestStateSheet).toHaveBeenCalledTimes(4);
+  link.requestStateSheet.mockResolvedValueOnce({ ok: false, reason: "panel_unavailable" });
+  expect(await send("put_panel", put)).toEqual({
+    failed: true, reason: "panel_unavailable",
+    guidance: expect.stringMatching(/No panel was saved.*Reports remain available.*text in chat/),
+  });
+  expect(link.requestStateSheet).toHaveBeenCalledTimes(5);
 });

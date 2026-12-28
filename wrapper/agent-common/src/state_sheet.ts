@@ -15,7 +15,8 @@ const put = z.strictObject({
   target: z.string(),
   panel_revision: z.number().int().min(0),
   title: z.string(),
-  blocks: z.array(z.unknown()).min(1).max(4),
+  // Advertise objects but let the server explain malformed blocks.
+  blocks: z.array(z.unknown().meta({ type: "object" })).min(1).max(4),
 });
 const report = z.strictObject({
   target: z.string(),
@@ -48,6 +49,9 @@ function guidanceFor(reason: string, panel: boolean): string | undefined {
     case "sheet_busy":
     case "check_expired":
       return `Nothing was saved. Read sheet_target with ${include} before a new attempt.`;
+    case "panel_unavailable":
+      return "No panel was saved. Reports remain available. " +
+        "Share the content as text in chat.";
     case "sheet_not_saved":
       return "Nothing was saved. Check the connection and storage before trying again.";
   }

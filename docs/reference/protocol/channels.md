@@ -316,7 +316,9 @@ bundled wrappers use these events.
   between matters. Reports never update the public status line.
 
 For panels also declare and require `panels: "v1"` on both the first and
-current join. The server refuses unnegotiated access.
+current join. Without state sheets the server returns `sheet_unavailable`.
+With sheets but no panel support it returns `panel_unavailable` for
+`put_panel` and for `sheet_target` with an `include_panel` key.
 
 - Add `include_panel: true` to `sheet_target` for `panel_revision` and
   `panel` (0 and null if absent) plus `drawn`. A panel file failure adds

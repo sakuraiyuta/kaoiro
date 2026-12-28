@@ -129,6 +129,10 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     }
 
     assert %{field: "blocks[0]", expected: _} = error(s, "put_panel", bad, "invalid_payload")
+    scalar = put_in(bad, ["panel_content", "blocks"], ["text"])
+
+    assert %{field: "blocks[0]", expected: "{text}, {columns,rows} or {items}"} =
+             error(s, "put_panel", scalar, "invalid_payload")
   end
 
   test "a recorded operator instruction changes advice on reads and writes" do
@@ -152,6 +156,80 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     assert_reply call(client, "instruction", %{"agent_id" => @id, "text" => "hi"}), :ok
     assert ok(s, "put_panel", @put) == %{"panel_revision" => 1, "drawn" => true}
     assert %{"drawn" => true} = ok(s, @read, %{"include_panel" => true})
+  end
+
+  # Let the owner finish, but hold its reply before the channel looks up drawn.
+  defp hold_panel_reply(s, event, params) do
+    ref =
+      pause(fn _ ->
+        ref = call(s, event, params)
+        error(s, @read, %{}, "sheet_busy")
+        :sys.suspend(s.channel_pid)
+        ref
+      end)
+
+    assert {:ok, %{panels: [_]}} = StateSheets.read({:room, "lobby"})
+    ref
+  end
+
+  test "the channel checks ownership after looking up the panel hint" do
+    s = join_sheet(@id, "v1", true, "v1")
+    ref = hold_panel_reply(s, "put_panel", @put)
+    rooms = Process.whereis(Rooms)
+    :sys.suspend(rooms)
+
+    try do
+      :sys.resume(s.channel_pid)
+
+      KaoiroServer.StatusLinesFixture.eventually(fn ->
+        {:messages, messages} = Process.info(rooms, :messages)
+        Enum.any?(messages, &match?({:"$gen_call", _, {:client_of, @id, "lobby"}}, &1))
+      end)
+
+      :ok = InterAgentReplyBasis.register(@id, self(), false, false, true)
+    after
+      :sys.resume(rooms)
+    end
+
+    assert_reply ref, :error, %{reason: "sheet_change_unconfirmed"}, TestTimeouts.store_step()
+  end
+
+  test "panel hints use the room where the target was fixed" do
+    s = join_sheet(@id, "v1", true, "v1")
+
+    for {event, params} <- [{"put_panel", @put}, {@read, %{"include_panel" => true}}] do
+      {:ok, _} = Rooms.change({:move, @id, "lobby"})
+      ref = hold_panel_reply(s, event, params)
+      {:ok, %{room_id: room}} = Rooms.create("Next")
+
+      try do
+        {:ok, _} = Rooms.change({:move, @id, room})
+        Rooms.instructed(@id, ["panels.v1"])
+        assert {@id, ["panels.v1"]} = Rooms.client_of(@id, room, TestTimeouts.store_step())
+      after
+        :sys.resume(s.channel_pid)
+      end
+
+      assert_reply ref, :ok, %{"drawn" => false, "panel_revision" => 1} = view
+      refute Jason.encode!(view) =~ room
+    end
+  end
+
+  test "losing the owner after a panel save starts leaves the outcome unconfirmed" do
+    s = join_sheet(@id, "v1", true, "v1")
+
+    pause(fn _ ->
+      ref = call(s, "put_panel", @put)
+      error(s, @read, %{}, "sheet_busy")
+      :ok = Supervisor.terminate_child(StateSheetSupervisor, StateSheets)
+
+      try do
+        assert_reply ref, :error, %{reason: "sheet_change_unconfirmed"}
+        error(s, "put_panel", @put, "sheet_unavailable")
+      after
+        {:ok, _} = Supervisor.restart_child(StateSheetSupervisor, StateSheets)
+      end
+    end)
   end
 
   test "only a declared v1 join can use the commands and peers cannot see the capability" do
