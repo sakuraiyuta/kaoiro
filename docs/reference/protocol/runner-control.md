@@ -64,10 +64,11 @@ reaches the runner. This now covers Claude Code as well.
 | Muse | model |
 | External | model and effort |
 
-A value that was not picked is not recorded, so the engine default applies. A
-report replaces the recorded model and effort. Muse reports no saved model, so
+A model or effort that was not picked is not recorded, so the engine default
+applies. Permissions left out are recorded with their launch defaults. A report replaces the recorded model and effort. Muse reports no saved model, so
 its restore always uses the launch model. Antigravity uses the launch model
-until one is confirmed, also on a live switch. The standalone trial records no
+until one is confirmed; a live switch sends it once the permissions are
+confirmed, and before that sends nothing, so the running model stays. The standalone trial records no
 Grok permissions and nothing for Antigravity.
 
 Grok reports the network access in effect, so the server keeps the requested
@@ -370,7 +371,8 @@ dependency on `@kaoiro/protocol` (ADR-0007).
 
 `SessionPointers.cwd` is the seeded launch directory. Session-bearing envelope
 reports retain it while updating the latest session ID and engine (the engine of
-an external launch or a Grok launch stays); an unseeded
+an external launch, or of a Grok record with a saved launch network, stays); an
+unseeded
 pointer takes its first reported cwd. Restore, disconnected `resume_session`,
 and `enumerate_sessions` without an explicit cwd use this launch directory.
 An explicit enumeration cwd takes precedence. Runner authorization still uses
