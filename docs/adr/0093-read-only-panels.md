@@ -59,7 +59,9 @@ Use [state sheet](0092-state-sheets.md) ownership, targets, pruning and
 save ordering. Keep one whole panel per author and target with its own
 revision. Store compact content and catalog ID in a separate file per
 target alongside reports. This limits rewrites and isolates file failures.
-Revalidate on load. Refuse unavailable panels while keeping reports usable.
+Revalidate on load. Apply the invisible-only text check only on input so
+changes to the character list cannot hide stored panels.
+Refuse unavailable panels while keeping reports usable.
 Only operators and admins read lists. Authors read and replace their own
 panel. A rendering hint conveys neither authority nor delivery.
 

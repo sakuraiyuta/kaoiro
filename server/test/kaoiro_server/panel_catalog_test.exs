@@ -46,6 +46,19 @@ defmodule KaoiroServer.PanelCatalogTest do
     end
   end
 
+  test "a refusal never echoes an unknown key or a rejected value" do
+    extra = &Map.put(&1, "private-key-marker", "private-value-marker")
+
+    for input <- [
+          extra.(panel([@text])),
+          panel([extra.(@text)]),
+          panel([%{"text" => ["private-value-marker"]}])
+        ] do
+      assert {:error, :invalid_payload, fields} = validate(input)
+      refute Jason.encode!(fields) =~ "private-"
+    end
+  end
+
   test "marks and states are closed sets, note may be absent but never null" do
     for bad <- [nil, 1, "unknown", %{}, ["done"]] do
       reject(panel([steps([%{@item | "state" => bad}])]), "blocks[0].items[0].state")
@@ -103,8 +116,16 @@ defmodule KaoiroServer.PanelCatalogTest do
       excess(build.(max + 1), field, max, :items)
     end
 
-    reject(panel([table([["x"]])]), "blocks[0].rows[0]")
-    excess(panel([table([["x", "y", "z"]])]), "blocks[0].rows[0]", 2, :items)
+    expected = "exactly 2 cells to match the column headings"
+    path = "blocks[0].rows[0]"
+
+    assert {:error, :invalid_payload, %{field: ^path, expected: ^expected}} =
+             validate(panel([table([["x"]])]))
+
+    assert {:error, :too_large,
+            %{field: ^path, expected: ^expected, actual: 3, limit: 2, unit: :items}} =
+             validate(panel([table([["x", "y", "z"]])]))
+
     reject(panel([table(["x"])]), "blocks[0].rows[0]")
     reject(panel([steps(nil)]), "blocks[0].items")
     excess(panel(List.duplicate(nil, 5)), "blocks", 4, :items)
