@@ -333,8 +333,18 @@ Send only public product metadata. Older servers may log the join parameters.
   text-only connection. Unknown keys are ignored. Neither case blocks join.
 - Missing or non-array features mean none. Keep each known name once, in
   vocabulary order, if it matches a string in the first 16 positions.
-  Other entries still consume positions. **The vocabulary is empty.**
-  Plain text is implicit. Clients cannot yet distinguish special renderers.
+  Other entries still consume positions. Plain text is implicit.
+- `panels.v1` is the only known name. The client shows an operator the
+  panels of the current room and draws every part of parts list version 1
+  ([issue #2094](https://github.com/sakuraiyuta/kaoiro/issues/2094)).
+  Fallback: a client that has the panel frame but not that parts list shows
+  the same content as text, and one without the frame shows nothing. Neither
+  declares it. A new part or meaning is `panels.v2`. Declaring both is fine.
+- For each accepted `instruction` the server remembers what its sender
+  declared, to answer one question from an agent
+  ([contract](../inter-agent/rooms.md#what-the-operators-client-draws)).
+  The frame to the wrapper stays the same. `features` or similar keys in an
+  instruction are never read.
 - Future entries must define display behaviour and a text fallback here.
   Use 1 to 32 ASCII bytes matching `[a-z][a-z0-9_]*[.]v[1-9][0-9]*`.
   Change the major for incompatible semantics.

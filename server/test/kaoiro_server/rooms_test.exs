@@ -436,6 +436,41 @@ defmodule KaoiroServer.RoomsTest do
     end
   end
 
+  test "only the saved deletion of its room drops a room's last instructing client" do
+    ctx = names()
+    {flag, sync} = failing_sync(:real)
+    pid = start(ctx, sync_fun: sync)
+    blue = room!(ctx, "Blue")
+    {:ok, _} = Rooms.change({:move, "a", blue}, ctx.name)
+    saved = fn -> {Rooms.snapshot(ctx.name), :dets.match_object(ctx.name, :_)} end
+    before = saved.()
+
+    for {id, features} <- [{"a", ["f"]}, {"b", []}], do: Rooms.instructed(id, features, ctx.name)
+    clients = fn -> for {id, room} <- [{"a", blue}, {"b", "lobby"}], do: client(ctx, id, room) end
+    assert clients.() == [{"a", ["f"]}, {"b", []}]
+    assert saved.() == before, "a record is not saved and is not part of the rooms"
+    assert client(ctx, "b", blue) == nil
+
+    {:ok, _} = Rooms.rename(blue, "New", ctx.name)
+    red = room!(ctx, "Red")
+    {:ok, _} = Rooms.change({:move, "c", red}, ctx.name)
+    {:ok, _} = Rooms.change({:delete, red}, ctx.name)
+    assert clients.() == [{"a", ["f"]}, {"b", []}]
+
+    Agent.update(flag, fn _ -> {:error, :enospc} end)
+
+    capture_store_log(pid, fn ->
+      assert {:error, :rooms_unavailable} = Rooms.change({:delete, blue}, ctx.name)
+    end)
+
+    assert clients.() == [{"a", ["f"]}, {"b", []}]
+    {:ok, _} = Rooms.change({:delete, blue}, ctx.name)
+    assert client(ctx, "a", "lobby") == {"b", []}
+    assert :sys.get_state(pid).clients == %{"lobby" => {"b", []}}
+  end
+
+  defp client(ctx, agent_id, room_id), do: Rooms.client_of(agent_id, room_id, 500, ctx.name)
+
   for file <- [:reopened, :recreated] do
     test "rename restores times after a failed delete sync (#{file} file)" do
       ctx = names()
