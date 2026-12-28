@@ -106,6 +106,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServer.SessionLifecycleEvents
   alias KaoiroServer.SessionPointers
   alias KaoiroServer.SessionResets
+  alias KaoiroServer.StateSheets
   alias KaoiroServer.TaskStates
   alias KaoiroServer.TokenDenylist
   alias KaoiroServer.TransportLimits
@@ -115,6 +116,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
   alias KaoiroServerWeb.AgentId
   alias KaoiroServerWeb.ClientSocket
   alias KaoiroServerWeb.PeerConnectivity
+  alias KaoiroServerWeb.SheetEvents
   alias KaoiroServerWeb.StatusLineHistory
   alias KaoiroServerWeb.StatusLineSnapshot
   alias KaoiroServerWeb.StatusLineVisibility
@@ -212,6 +214,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     action_marker_snapshot action_marker_changed
     rooms_snapshot matters_snapshot open_conversations_snapshot
     operator_questions_snapshot operator_question_changed
+    state_sheet_snapshot state_sheet_changed state_sheet_reset
   ))
 
   @open_conversations_interval_ms 1_000
@@ -341,6 +344,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
               action_marker_clear: "v1",
               client_list: "v1",
               matters: "v1",
+              state_sheet: "v1",
               operator_questions: "v1",
               operator_question_exchanges: "v1",
               restore_cwd: "v1"
@@ -500,8 +504,43 @@ defmodule KaoiroServerWeb.AgentsChannel do
       KaoiroServer.OperatorQuestions.baseline()
     end
 
+    socket =
+      if role in @operator_capable_roles do
+        :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+        watch_sheets(socket)
+      else
+        socket
+      end
+
     {:noreply, refresh_open_conversations(socket)}
   end
+
+  def handle_info(:state_sheet_reset, socket) do
+    socket = socket |> drop_sheets() |> watch_sheets()
+    if socket.assigns.sheet_owner, do: sheet_push(socket, "state_sheet_reset", %{})
+    {:noreply, socket}
+  end
+
+  def handle_info({:DOWN, ref, :process, pid, _}, %{assigns: %{sheet_owner: {pid, ref}}} = socket) do
+    sheet_unavailable(socket, %{})
+    {:noreply, drop_sheets(socket)}
+  end
+
+  def handle_info({:state_sheet_changed, {room, target} = key, row, removed}, socket) do
+    payload = SheetEvents.change(key, row, removed)
+    sheet_frame(socket, "state_sheet_changed", payload, %{"room_id" => room, "target" => target})
+    {:noreply, socket}
+  end
+
+  def handle_info({:state_sheet_unavailable, {room, target}}, socket) do
+    sheet_unavailable(socket, %{"room_id" => room, "target" => target})
+    {:noreply, socket}
+  end
+
+  def handle_info({:sheet_timeout, id}, socket), do: finish_sheet(socket, id, :timeout)
+
+  def handle_info({[:alias | id], _} = msg, socket), do: finish_sheet(socket, id, msg)
+  def handle_info({:DOWN, id, :process, _, _} = msg, socket), do: finish_sheet(socket, id, msg)
 
   def handle_info({:matters_snapshot, payload}, socket),
     do: handle_out("matters_snapshot", payload, socket)
@@ -706,6 +745,98 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
 
     {:noreply, socket}
+  end
+
+  defp watch_sheets(socket) do
+    owner =
+      case Process.whereis(StateSheets) do
+        nil ->
+          sheet_unavailable(socket, %{})
+          nil
+
+        pid ->
+          {pid, Process.monitor(pid)}
+      end
+
+    assign(socket, sheet_owner: owner, sheet_reads: %{})
+  end
+
+  defp drop_sheets(socket) do
+    if owner = socket.assigns.sheet_owner, do: Process.demonitor(elem(owner, 1), [:flush])
+
+    Enum.each(socket.assigns.sheet_reads, fn {id, {dest, timer}} ->
+      Process.cancel_timer(timer)
+      Process.demonitor(id, [:flush])
+      deliver_sheet(socket, dest, :unavailable)
+    end)
+
+    assign(socket, sheet_owner: nil, sheet_reads: %{})
+  end
+
+  # Only routing data lives in the socket. Send from this process so the
+  # owner cannot publish a change ahead of its preceding baseline reply.
+  defp queue_sheet(socket, key, dest) do
+    case socket.assigns.sheet_owner do
+      nil ->
+        deliver_sheet(socket, dest, :unavailable)
+        socket
+
+      {pid, _} ->
+        id = StateSheets.request(pid, {:read, key})
+        timer = Process.send_after(self(), {:sheet_timeout, id}, 5_000)
+        assign(socket, :sheet_reads, Map.put(socket.assigns.sheet_reads, id, {dest, timer}))
+    end
+  end
+
+  defp finish_sheet(socket, id, msg) do
+    case Map.pop(socket.assigns.sheet_reads, id) do
+      {nil, _} ->
+        {:noreply, socket}
+
+      {{dest, timer}, rest} ->
+        Process.cancel_timer(timer)
+
+        result =
+          case :gen_server.check_response(msg, id) do
+            {:reply, result} ->
+              result
+
+            _ ->
+              Process.demonitor(id, [:flush])
+              :unavailable
+          end
+
+        deliver_sheet(socket, dest, result)
+        {:noreply, assign(socket, :sheet_reads, rest)}
+    end
+  end
+
+  defp deliver_sheet(socket, {:closed, ref}, result) do
+    response = SheetEvents.closed(result)
+
+    if require_operator_role(socket) == :ok,
+      do: reply(ref, response),
+      else: reply(ref, {:error, SheetEvents.error(:forbidden)})
+  end
+
+  defp deliver_sheet(socket, live, {:ok, view}) do
+    payload = Map.merge(SheetEvents.snapshot(view), live)
+    sheet_frame(socket, "state_sheet_snapshot", payload, live)
+  end
+
+  defp deliver_sheet(socket, live, _), do: sheet_unavailable(socket, live)
+
+  defp sheet_frame(socket, event, payload, fallback) do
+    if TransportLimits.snapshot_frame_fits?(event, payload),
+      do: sheet_push(socket, event, payload),
+      else: sheet_unavailable(socket, fallback)
+  end
+
+  defp sheet_unavailable(socket, fields),
+    do: sheet_push(socket, "state_sheet_snapshot", Map.put(fields, "unavailable", true))
+
+  defp sheet_push(socket, event, payload) do
+    if require_operator_role(socket) == :ok, do: push_versioned(socket, event, payload)
   end
 
   # ADR-0015 stage 2's only client-facing egress point (issue #260 MF-4).
@@ -1592,6 +1723,25 @@ defmodule KaoiroServerWeb.AgentsChannel do
       end
     else
       {:error, reason} -> {:reply, {:error, %{reason: safe_reason(reason)}}, socket}
+    end
+  end
+
+  def handle_in(event, payload, socket) when event in ["read_state_sheet", "read_closed_sheet"] do
+    with :ok <- require_operator(socket, payload, event),
+         {:ok, key, live} <- SheetEvents.parse(event, payload) do
+      case key do
+        {:room, _} ->
+          {:reply, {:ok, %{"version" => "0"}}, queue_sheet(socket, key, live)}
+
+        {:closed, _} when is_nil(socket.ref) ->
+          {:reply, {:error, SheetEvents.error(:invalid_payload)}, socket}
+
+        {:closed, _} ->
+          {:noreply, queue_sheet(socket, key, {:closed, socket_ref(socket)})}
+      end
+    else
+      {:error, :forbidden} -> {:reply, {:error, SheetEvents.error(:forbidden)}, socket}
+      {:error, error} -> {:reply, {:error, error}, socket}
     end
   end
 
@@ -2915,6 +3065,11 @@ defmodule KaoiroServerWeb.AgentsChannel do
   # `relay_to_runner/4` — "relaying") and a directly-answered request like
   # `launch_defaults` (issue #88, "accepting" — nothing is relayed anywhere).
   defp warn_on_version_mismatch(%{"version" => "0"}, _event, _action), do: :ok
+
+  # A malformed version may itself contain private sheet fields.
+  defp warn_on_version_mismatch(%{"version" => _}, event, action)
+       when event in ["read_state_sheet", "read_closed_sheet"],
+       do: warn_relayed_version(event, "[FILTERED]", action)
 
   # The inspect is bounded because `version` is unvalidated client input and
   # the size guard has not run yet (issue #26's concern applies to the log

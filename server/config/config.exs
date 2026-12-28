@@ -109,6 +109,7 @@ config :phoenix, :filter_parameters, [
   "question_content",
   "question_reason",
   "question_reply",
+  "sheet_content",
   "endpoint",
   # The device authorization grant's codes (issue 801). Its access_token
   # is already covered by "token".

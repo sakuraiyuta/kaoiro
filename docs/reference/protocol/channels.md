@@ -57,6 +57,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | server → client | `status_line_settings` | `{ retention, source, min, max }`: the change log retention in force. Operators and admins only; pushed on join, after a retention change and when the store restarts. |
 | server → client | [`operator_questions_snapshot` / `operator_question_changed`](../inter-agent/operator-questions.md) | Operators and admins receive the complete list or an outage, then one row and removed IDs per change. |
 | server → client | [`matters_snapshot`](../inter-agent/matters.md) | Operators and admins receive the complete open list or an unavailable indication on join, owner startup and changes. |
+| server → client | [`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset`](#state-sheets) | Private baselines, updates and availability for operators and admins. |
 | server → client | `rooms_snapshot` | `{ rooms: [{ id, name, created_at_ms? }], memberships: { <agent_id>: <room_id> }, snapshot_incomplete?: true }` is pushed after the join snapshot frames and after every room change ([rooms](../inter-agent/rooms.md)). `rooms` lists every room, the lobby first (`name: null` until renamed). Only operators and admins get creation times (Unix ms, null or absent if unknown). An operator receives the membership of every live and directory-only agent, a viewer only of the agents in its own role-filtered snapshot. Memberships are cut to the transport frame budget and then marked `snapshot_incomplete: true`; a missing membership means unknown, not the lobby. Not pushed at join while the rooms cannot be read. |
 | server → client | `open_conversations_snapshot` | `{ conversations: [{ participants, turns, tokens, started_at }], snapshot_incomplete?: true }`, the same shape for every role ([issue #536](https://github.com/sakuraiyuta/kaoiro/issues/536)). Only open conversations, newest first, without any id. An operator receives those among live and directory-only agents; a viewer only those whose participants are all agents it may see: the set `rooms_snapshot` is built from, before the frame budget cuts it. An id can therefore be one that the size-limited `snapshot` or `rooms_snapshot` left out. Pushed after the join frames, then compared once a second and sent again only when it changed. `snapshot_incomplete: true` means that rows are missing: more than 200 were visible, the frame budget was reached, or a store did not answer (the list is then empty until a later comparison; the conversation store is waited for one second at most). |
 | server → client | `history_cleared` | `{ agent_id, session_id, clear_watermark }` follows operator `clear_history` and filters non-IA rows by session and IA rows by watermark. `/new` and `/clear` use session-reset lifecycle events instead. Missing start points warn and leave the watermark unchanged; operator-only. |
@@ -88,6 +89,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | client → server | `rename_user` | `{ version, user_id, display_name }` synchronously renames an existing user and returns `{ id, kind, display_name }`; unknown users and invalid names return `unknown_user` / `invalid_name`. |
 | client → server | [`answer_operator_question` / `ask_back_operator_question`](../inter-agent/operator-questions.md) | Operators and admins with `operator_questions: "v1"` answer once by ID and revision. Asking back also requires `operator_question_exchanges: "v1"`. |
 | client → server | `open_matter` / `update_matter` / `close_matter` / `list_matters` | Operators and admins with [`matters: "v1"`](../inter-agent/matters.md) manage current work and read closed history. |
+| client → server | [`read_state_sheet` / `read_closed_sheet`](#state-sheets) | Request a room baseline or read a closed matter. |
 | client → server | [`list_clients`](#connected-clients) | Operator/admin only. Sample registered lobby connections on this server. |
 | client → server | `list_users` | `{ version }` is an operator-only read query returning an explicit `{ id, kind, display_name, role }` projection from `Users.all_with_role/1`; no live push or runner relay.  ([../adr/0021-role-information-disclosure-policy.md](../../adr/0021-role-information-disclosure-policy.md)) |
 | server → wrapper | `attach_open` | `{ upload_id, filename, mime, size, chunks }` creates a five-minute pending upload. |
@@ -229,6 +231,42 @@ full topic index.
 - [Envelope contract](envelope.md).
 - [Event types and payloads](events.md).
 - [Versioning policy](versioning.md).
+
+## State sheets
+
+Only operator and admin joins on `agents:lobby` advertise `state_sheet: "v1"`.
+Without it, omit both requests. Send `version: "0"` and only the fields
+below. Unknown fields (including `agent_id`) and malformed IDs return
+`invalid_payload`. The server checks access before parsing and again
+before sending private data. A denied request returns `forbidden`.
+
+- `read_state_sheet` takes `room_id` (`lobby` or a UUID) and a fresh
+  `request_id` (lowercase UUIDv4). The reply acknowledges receipt only.
+  A `state_sheet_snapshot` push carries both IDs, `target` and `rows`.
+  Replace the room's baseline, even when the list is empty. Match only the
+  latest request on this join for the room and its current open matter.
+- `state_sheet_changed` carries `room_id`, `target`, `removed` (agent IDs)
+  and `row`. Ignore changes until the baseline arrives. On the same target
+  remove those IDs then replace the author's row. On a mismatch invalidate
+  and reload just that room. The subscriber requests the baseline directly
+  from the owner so subsequent changes arrive after it.
+- `read_closed_sheet` takes `matter_id`. Its private reply contains
+  `room_id`, `target` and final `rows`, or an error (`unknown_matter`,
+  `matter_open` or `sheet_unavailable`). A deleted room retains its open
+  matter's sheet under its original ID until closure, then this private
+  read still works.
+
+The target is the open or requested matter's UUID. Without an open matter
+it is `none:closed:<last_closed_matter_id>` or, before any closure,
+`none:room:<room_id>`. Each row includes `agent_id`, `display_name`,
+`reported_at`, `revision`, `reached`, optional `next`, `course` (steps with
+`name`, `state` and optional `note`) and a plain-text rendering in `text`.
+
+A snapshot with `unavailable: true` invalidates the matching request
+(`room_id`, `request_id`), the affected sheet (`room_id`, `target`), or
+all live sheets (neither pair) on owner loss or absence at join. Frames
+over 7,998,976 bytes also report unavailability. On `state_sheet_reset`
+(version only), clear live views and request new baselines.
 
 ## Connected clients
 

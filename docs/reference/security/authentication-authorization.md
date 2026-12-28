@@ -108,6 +108,7 @@ All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
 `session_reset_started` / `session_reset_completed` / `session_reset_failed` /
 `delivery_status` / `wrapper_build_info` / `work_changed` /
 `work_scope_overlap` / `status_line_settings` / `matters_snapshot` /
+`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset` /
 `operator_questions_snapshot` / `operator_question_changed`) are completely
 removed for viewers (fail-closed). A new envelope type is not delivered unless
 explicitly declared (`sanitize_envelope_for(:viewer, _) -> :drop`). See the
@@ -174,6 +175,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `rename_agent` / `list_users` / `rename_user`
 - [`answer_operator_question` / `ask_back_operator_question`](../inter-agent/operator-questions.md)
 - [`open_matter` / `update_matter` / `close_matter` / `list_matters`](../inter-agent/matters.md)
+- [`read_state_sheet` / `read_closed_sheet`](../protocol/channels.md#state-sheets)
 - [`list_clients`](../protocol/channels.md#connected-clients)
 
 `status_line_history` is the one other client event: a viewer may call it, only

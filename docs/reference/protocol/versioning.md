@@ -50,6 +50,11 @@ also use the best-effort version check. The join capabilities
 `operator_questions: "v1"` and `operator_question_exchanges: "v1"` are
 independent of that version.
 
+The [state sheet reads](channels.md#state-sheets) (`read_state_sheet` and
+`read_closed_sheet`) use the same best-effort check and reject unknown
+keys. The lobby capability `state_sheet: "v1"` is independent of the
+outer version.
+
 The [matter requests](../inter-agent/matters.md) (`open_matter`,
 `update_matter`, `close_matter`, `list_matters`) use the same best-effort
 version check. They reject unknown request keys. The join capability
@@ -121,6 +126,7 @@ existing `delivery_status_request` accepts an optional message key.
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
 `action_marker_snapshot` / `action_marker_changed` /
 `operator_questions_snapshot` / `operator_question_changed` /
+`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset` /
 `matters_snapshot` / `rooms_snapshot` / `open_conversations_snapshot` / `delivery_policy_changed`) receive flat
 `version` from server `push_versioned/3`. Internal PubSub and runner claims are not wire SoT.
 
