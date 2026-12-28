@@ -312,6 +312,73 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:error, :stale_revision, _} = StateSheets.agent(bind("other"), panel(@gap, 1))
   end
 
+  test "invisible fields are refused on input but never hide stored authors", %{b: b, dir: dir} do
+    server = start(dir)
+    id = open()
+    {:panel, input} = panel(id)
+    hidden = " \u2800\u200B"
+
+    fields = [
+      {"title", %{@content | "title" => hidden}},
+      {"blocks[0].text", %{@content | "blocks" => [%{"text" => hidden}]}},
+      {"blocks[0].columns[1]",
+       %{
+         @content
+         | "blocks" => [
+             %{"columns" => ["a", hidden], "rows" => [["a", "b"]]}
+           ]
+       }},
+      {"blocks[0].rows[0][1]",
+       %{
+         @content
+         | "blocks" => [
+             %{"columns" => ["a", "b"], "rows" => [["a", hidden]]}
+           ]
+       }},
+      {"blocks[0].items[0].text",
+       %{
+         @content
+         | "blocks" => [
+             %{"items" => [%{"state" => "done", "text" => hidden}]}
+           ]
+       }},
+      {"blocks[0].rows[0][1].text",
+       %{
+         @content
+         | "blocks" => [
+             %{"columns" => ["a", "b"], "rows" => [["a", %{"text" => hidden, "mark" => "plus"}]]}
+           ]
+       }},
+      {"blocks[0].items[0].note",
+       %{
+         @content
+         | "blocks" => [
+             %{"items" => [%{"state" => "done", "text" => "a", "note" => hidden}]}
+           ]
+       }}
+    ]
+
+    for {path, content} <- fields do
+      assert {:error, :invalid_payload, %{field: ^path}} =
+               StateSheets.agent(b, {:panel, %{input | "panel_content" => content}}, server)
+    end
+
+    assert {:ok, _} = StateSheets.agent(b, panel(id), server)
+    file = Path.join(dir, "p-m-#{id}.json")
+    doc = Jason.decode!(File.read!(file))
+    [row] = doc["rows"]
+
+    for {_, content} <- fields do
+      legacy = %{row | "agent_id" => "other", "panel_content" => content}
+      File.write!(file, Jason.encode!(%{doc | "rows" => [legacy, row]}))
+      assert {:ok, %{panels: panels}} = StateSheets.read(@lobby, server)
+      assert Enum.sort(panels) == Enum.sort([legacy, row])
+    end
+
+    assert {:ok, %{panel_revision: 2}} = StateSheets.agent(b, panel(id, 1), server)
+    assert {:ok, %{panels: [_, _]}} = StateSheets.read(@lobby, server)
+  end
+
   test "a malformed panel file disables only panels, even after close", %{b: b, dir: dir} do
     id = open()
     server = start(dir)
