@@ -788,6 +788,34 @@ describe("server -> dashboard event bindings carry version checks (issue #260)",
   });
 });
 
+it("routes the sheet pushes and reads only on a join with both", async () => {
+  vi.useFakeTimers();
+  for (const sheets of [true, false]) {
+    AckingWebSocket.instances = [];
+    AckingWebSocket.sheets = sheets;
+    const h = { ...makeHandlers(), onSheetJoin: vi.fn(),
+      onSheetMatters: vi.fn(), onSheetSnapshot: vi.fn(),
+      onSheetFailure: vi.fn(), onSheetChange: vi.fn(), onSheetReset: vi.fn() };
+    const { conn, ws } = await connectAndJoin(h);
+    for (const event of ["matters_snapshot", "state_sheet_snapshot",
+      "state_sheet_changed", "state_sheet_reset"] as const) {
+      injectServerPush(ws, event, SERVER_EVENT_PAYLOADS[event]);
+    }
+    injectServerPush(ws, "state_sheet_snapshot", { unavailable: true });
+    expect(h.onSheetJoin).toHaveBeenLastCalledWith(sheets);
+    for (const handler of [h.onSheetMatters, h.onSheetSnapshot,
+      h.onSheetChange, h.onSheetReset, h.onSheetFailure]) {
+      expect(handler).toHaveBeenCalledTimes(sheets ? 1 : 0);
+    }
+    const read = conn.readStateSheet("lobby", "r-1").catch((e) => e.message);
+    await settleSocket();
+    expect(await read).toBe(sheets ? undefined : "unavailable");
+    expect(appFrames(ws).map((frame) => frame.payload)).toEqual(sheets
+      ? [{ version: "0", room_id: "lobby", request_id: "r-1" }] : []);
+    conn.disconnect();
+  }
+});
+
 it("sends an empty marker set only to a marker-capable server", async () => {
   vi.useFakeTimers();
   try {

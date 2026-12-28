@@ -17,6 +17,7 @@ import { rooms } from "./rooms";
 import { runningTasks } from "./runningTasks";
 import { sessionLifecycleDialog } from "./sessionLifecycleDialog";
 import { settingsDrawer } from "./settingsDrawer";
+import { stateSheet } from "./stateSheet";
 import { statusLine } from "./statusLine";
 import { statusLineHistoryDialog } from "./statusLineHistoryDialog";
 import { statusLinePanel } from "./statusLinePanel";
@@ -45,6 +46,7 @@ const table = {
   runningTasks,
   sessionLifecycleDialog,
   settingsDrawer,
+  stateSheet,
   statusLine,
   statusLineHistoryDialog,
   statusLinePanel,
