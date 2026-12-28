@@ -2,14 +2,19 @@ import type { KaoiroConnection, OperatorQuestion } from "./protocol";
 
 type Send = KaoiroConnection["answerOperatorQuestion"];
 type SendAsk = KaoiroConnection["askBackOperatorQuestion"];
-type Notice = "sending" | "unknown" | "stale" | "refused" | "conflict" |
-  "tooLarge" | "unavailable";
+type Notice = "sending" | "unknown" | "refused" | "conflict" | "tooLarge" |
+  "unavailable";
+type Request = { revision: number };
 type AskNotice = "sending" | "unknown" | "askRefused" | "askConflict" |
   "askedAlready" | "askLimit" | "askUnsupported" | "askTooLarge" |
   "askUnavailable";
 type Draft = {
   expanded: boolean; comment: string; option: number;
   askText: string; askOpen: boolean;
+  // The send whose text the question-back field still holds, unedited.
+  askSent: Request | undefined;
+  // The revision that a send was refused for as stale.
+  staleAt: number | undefined;
   rewritten: boolean;
   // The revision the draft was written on.
   revision: number;
@@ -35,7 +40,7 @@ export function askedBack(row: OperatorQuestion): boolean {
 }
 
 const busy = (notice: Notice | AskNotice | null) =>
-  notice === "sending" || notice === "unknown" || notice === "stale";
+  notice === "sending" || notice === "unknown";
 
 const byAskedAt = (a: { row: OperatorQuestion }, b: { row: OperatorQuestion }) =>
   Date.parse(a.row.asked_at) - Date.parse(b.row.asked_at);
@@ -58,6 +63,8 @@ class Entry {
   option = $state(0);
   askText = $state("");
   askOpen = $state(false);
+  askSent: Request | undefined;
+  staleAt = $state<number | undefined>();
   rewritten = $state(false);
   notice = $state<Notice | null>(null);
   askNotice = $state<AskNotice | null>(null);
@@ -68,10 +75,10 @@ class Entry {
     const draft = prior instanceof Entry ? prior.draft() : prior;
     this.expanded = draft.expanded;
     this.comment = draft.comment;
-    // Only the reply to this view's own send clears a question back: an equal
-    // text on the row may be another operator's.
     this.askText = draft.askText;
     this.askOpen = draft.askOpen;
+    this.askSent = draft.askSent;
+    this.staleAt = draft.staleAt;
     // A draft belongs to a revision. On another one the text stays, the
     // option does not, and the operator confirms again.
     const rewritten = row.revision !== draft.revision;
@@ -80,16 +87,21 @@ class Entry {
       (draft.option > 0 || !!draft.comment.trim() || !!draft.askText.trim()));
     if (prior instanceof Entry) {
       if (prior.notice === "conflict") this.notice = "conflict";
-      // A refusal as stale holds the sends until the newer revision is here.
-      if (prior.notice === "stale" && !rewritten) this.notice = "stale";
       if (prior.askNotice === "askConflict") this.askNotice = "askConflict";
     }
   }
 
+  // Nothing may be sent for a replaced revision; only a row of another one
+  // ends this, never a reply or an update of the same revision.
+  get held(): boolean {
+    return this.staleAt === this.row.revision;
+  }
+
   draft(): Draft {
-    const { expanded, comment, option, askText, askOpen, rewritten, row } = this;
-    return { expanded, comment, option, askText, askOpen, rewritten,
-      revision: row.revision };
+    const { expanded, comment, option, askText, askOpen, askSent, staleAt,
+      rewritten, row } = this;
+    return { expanded, comment, option, askText, askOpen, askSent, staleAt,
+      rewritten, revision: row.revision };
   }
 }
 
@@ -101,8 +113,8 @@ export class OperatorQuestions {
   private ready = false;
   private drafts = new Map<string, Draft>();
   // A request is about the revision it was sent for.
-  private pending = new Map<string, { revision: number }>();
-  private asking = new Map<string, { revision: number }>();
+  private pending = new Map<string, Request>();
+  private asking = new Map<string, Request>();
   open = $derived(this.entries.filter(e => e.row.state === "open" && !askedBack(e.row))
     .sort(byAskedAt));
   waiting = $derived(this.entries.filter(e => askedBack(e.row)).sort(byAskedAt));
@@ -181,7 +193,7 @@ export class OperatorQuestions {
   async answer(entry: Entry, send: Send) {
     const { row, option, comment, notice } = entry;
     if (!this.entries.includes(entry) || row.state !== "open" ||
-        busy(notice) || !(option || comment.trim())) return;
+        entry.held || busy(notice) || !(option || comment.trim())) return;
     entry.notice = "sending";
     entry.rewritten = false;
     const request = { revision: row.revision };
@@ -193,6 +205,9 @@ export class OperatorQuestions {
     // A final push wins. Only an open row still awaiting this request can
     // take the result after an owner snapshot.
     const current = this.entries.find(e => e.row.id === row.id);
+    // While the list is away, the draft waits in `drafts`.
+    const kept = current ?? this.drafts.get(row.id);
+    if (kept && reason === "stale_revision") kept.staleAt = row.revision;
     // A result about a revision the row has left marks nothing on it.
     if (!current || current.row.revision !== row.revision) return;
     const sending = current.notice === "sending";
@@ -205,36 +220,37 @@ export class OperatorQuestions {
     } else {
       current.notice = reason === "timeout" || reason === "question_change_unconfirmed"
         ? "unknown" : reason === "question_too_large" ? "tooLarge"
-        : reason === "stale_revision" ? "stale" : "refused";
+        : reason === "stale_revision" ? null : "refused";
     }
   }
 
   async askBack(entry: Entry, send: SendAsk) {
     const { row, askText: text } = entry;
     if (!this.entries.includes(entry) || !this.canAsk(row) || !text.trim() ||
-        busy(entry.askNotice) || busy(entry.notice)) return;
+        entry.held || busy(entry.askNotice) || busy(entry.notice)) return;
     entry.askNotice = "sending";
     entry.rewritten = false;
     const request = { revision: row.revision };
     this.asking.set(row.id, request);
+    entry.askSent = request;
     const { question, reason } = await send(row, text)
       .catch(() => ({ reason: "timeout", question: undefined }));
     if (this.asking.get(row.id) !== request) return;
     this.asking.delete(row.id);
     const current = this.entries.find(e => e.row.id === row.id);
-    if (!current) return;
+    const kept = current ?? this.drafts.get(row.id);
+    if (!kept) return;
+    if (reason === "stale_revision") kept.staleAt = row.revision;
     // As for an answer. A success still clears the draft that it sent.
-    if (current.row.revision === row.revision) {
-      if (reason === "stale_revision" && current.notice !== "sending")
-        current.notice = "stale";
+    if (current && current.row.revision === row.revision) {
       current.askNotice = !reason || reason === "stale_revision"
         ? null : ASK_REFUSALS[reason] ?? "askRefused";
       // A change that arrived first wins over this reply.
       if (question && supersedes(question, current.row)) this.change(question, []);
     }
-    if (reason) return;
-    const latest = this.entries.find(e => e.row.id === row.id);
-    if (latest?.askText === text) {
+    // Not by text: an equal one may be another operator's or typed again.
+    const latest = this.entries.find(e => e.row.id === row.id) ?? kept;
+    if (!reason && latest.askSent === request) {
       latest.askText = "";
       latest.askOpen = false;
     }

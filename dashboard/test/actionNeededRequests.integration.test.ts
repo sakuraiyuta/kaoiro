@@ -440,6 +440,13 @@ describe("questions asked back", () => {
     return (reply: object) => finish(reply);
   }
   const settle = async () => { await tick(); await tick(); await tick(); };
+  // Both drafts filled and the question back sent, its reply still open.
+  async function sendingAsk(text?: string) {
+    await draft(text);
+    const finish = pendingAsk();
+    askSend().click(); await tick();
+    return finish;
+  }
 
   it("counts an asked back question only when it returns", async () => {
     const h = await start();
@@ -591,9 +598,7 @@ describe("questions asked back", () => {
     ["a rewrite after the reply", ["asked", "reply", "revised"]],
   ])("ends with the newer row with %s", async (_, steps) => {
     const h = await start();
-    await draft();
-    const finish = pendingAsk();
-    askSend().click(); await tick();
+    const finish = await sendingAsk();
     expect(askSend().disabled).toBe(true);
     for (const step of steps) {
       if (step === "reply") finish({ question: asked });
@@ -618,9 +623,7 @@ describe("questions asked back", () => {
   // Stored texts are trimmed, so another's may equal ours.
   it.each(["Theirs", "Why?"])("keeps a question back that lost to %s", async theirs => {
     const h = await start();
-    await draft(" Why? ");
-    const finish = pendingAsk();
-    askSend().click(); await tick();
+    const finish = await sendingAsk(" Why? ");
     h.onQuestionChange?.(row({ exchanges: [
       { text: theirs, delivery: "kept", reply: null }] }), []);
     await tick();
@@ -672,9 +675,7 @@ describe("questions asked back", () => {
 
   it("takes no timeout of a question back on a rewritten question", async () => {
     const h = await start();
-    await draft();
-    const finish = pendingAsk();
-    askSend().click(); await tick();
+    const finish = await sendingAsk();
     for (const next of [asked, revised, revised]) h.onQuestionChange?.(next, []);
     await tick();
     expect(askSend().disabled).toBe(false);
@@ -699,9 +700,7 @@ describe("questions asked back", () => {
 
   it("does not reopen a question that ended before the reply", async () => {
     const h = await start();
-    await draft();
-    const finish = pendingAsk();
-    askSend().click(); await tick();
+    const finish = await sendingAsk();
     h.onQuestionChange?.({ ...asked, state: "closed" }, []); await tick();
     finish({ question: asked }); await settle();
     expect(headings()).toEqual(["未回答の質問", "答えた質問"]);
@@ -714,12 +713,51 @@ describe("questions asked back", () => {
       (kind === "answer" ? captured.answer : captured.askBack)
         .mockResolvedValueOnce({ reason: "stale_revision" });
       (kind === "answer" ? send() : askSend()).click(); await settle();
-      h.onQuestionChange?.(q, []); await tick();
+      h.onQuestionSnapshot?.(null); h.onQuestionSnapshot?.([q]); await tick();
       expect([send().disabled, askSend().disabled]).toEqual([true, true]);
       expect(statuses()).toEqual(["質問が書き直されました。"]);
       h.onQuestionChange?.(row({ revision: 2 }), []); await tick();
       expect([send().disabled, askSend().disabled]).toEqual([false, false]);
+      expect(statuses()).toEqual(["質問が書き直されました。"]);
     });
+
+  it.each(["agent_revoked", "questions_unavailable", "timeout", "success"])(
+    "holds both sends when an answer then ends in %s", async end => {
+      const h = await start();
+      const finish = await sendingAsk();
+      let answered!: (reply: object) => void;
+      captured.answer.mockReturnValueOnce(new Promise(r => { answered = r; }));
+      send().click(); await tick();
+      finish({ reason: "stale_revision" }); await settle();
+      answered(end !== "success" ? { reason: end } : { question: row({
+        state: "answered", delivery: "kept",
+        answer: { option: null, comment: "local" } }) });
+      await settle();
+      if (end !== "success") h.onQuestionChange?.(q, []); await tick();
+      for (const button of [send(), askSend()])
+        expect(button?.disabled ?? true).toBe(true);
+    });
+
+  it("keeps a question back typed again while the old send is out", async () => {
+    const h = await start();
+    const finish = await sendingAsk();
+    for (const next of [asked, revised]) h.onQuestionChange?.(next, []);
+    await tick();
+    await type(askArea(), "");
+    await type(askArea(), "Why?");
+    finish({ question: asked }); await settle();
+    expect(askArea()).toHaveProperty("value", "Why?");
+  });
+
+  it("clears a sent question back that succeeds while the list is away", async () => {
+    const h = await start();
+    const finish = await sendingAsk();
+    h.onQuestionSnapshot?.(null); await tick();
+    finish({ question: asked }); await settle();
+    h.onQuestionSnapshot?.([revised, other]); await tick();
+    askToggle().click(); await tick();
+    expect(askArea()).toHaveProperty("value", "");
+  });
 
   it.each([
     ["the server takes none", (h: KaoiroHandlers) => reconnect(h, [q, other], false)],
@@ -736,9 +774,7 @@ describe("questions asked back", () => {
 
   it("forgets a pending question back on reconnect", async () => {
     const h = await start();
-    await draft();
-    const finish = pendingAsk();
-    askSend().click(); await tick();
+    const finish = await sendingAsk();
     await reconnect(h, [q, other]);
     expect(askSend().disabled).toBe(false);
     finish({ question: asked }); await settle();

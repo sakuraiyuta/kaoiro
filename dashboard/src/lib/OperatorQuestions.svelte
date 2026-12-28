@@ -34,7 +34,7 @@
       {@const q = item.row}
       {@const c = q.content}
       {@const busy = item.notice === "sending" || item.notice === "unknown"}
-      {@const held = busy || item.notice === "stale"}
+      {@const held = busy || item.held}
       {@const asked = askedBack(q)}
       {@const counter = asked ? q.exchanges?.at(-1)?.delivery : undefined}
       {@const askBusy = busy || item.askNotice === "sending" ||
@@ -57,7 +57,7 @@
           {/if}
         </button>
         <p role="status" class="rewritten">{q.state === "open" &&
-          (item.rewritten || item.notice === "stale") ? t.rewritten : ""}</p>
+          (item.rewritten || item.held) ? t.rewritten : ""}</p>
         {#if item.expanded}
           {@render field(t.decision, c.decision)}
           {@render field(t.background, c.background)}
@@ -124,7 +124,7 @@
             <textarea id="ask-{q.id}" rows="3" readonly value={item.askText}></textarea>
           {/if}
         {/if}
-        <p role="status">{item.notice && item.notice !== "stale" ? t[item.notice]
+        <p role="status">{item.notice ? t[item.notice]
           : !askField && item.askNotice ? t[item.askNotice] : ""}</p>
         {#if item.expanded && questions.canAskBack && q.state === "open" && !asked}
           {#if (q.exchanges?.length ?? 0) >= ASK_BACK_LIMIT}
@@ -135,7 +135,7 @@
             {#if item.askOpen}
               <label for="ask-{q.id}">{t.askText}</label>
               <textarea id="ask-{q.id}" rows="3" bind:value={item.askText}
-                disabled={askBusy}></textarea>
+                disabled={askBusy} oninput={() => item.askSent = undefined}></textarea>
               <button type="button" class="ask-send"
                 disabled={askBusy || held || !item.askText.trim()}
                 onclick={() => void questions.askBack(item, askBack)}>{t.askSend}</button>
