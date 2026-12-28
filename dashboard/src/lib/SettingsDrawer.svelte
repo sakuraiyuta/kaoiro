@@ -1114,7 +1114,9 @@
                       {/if}
                     </div>
                     {#if declaration}
-                      <span>{declaration.features.join(", ") || text.noClientFeatures}</span>
+                      <span>{declaration.features
+                        .map((name) => name === "panels.v1" ? text.panelsFeature : name)
+                        .join(", ") || text.noClientFeatures}</span>
                     {/if}
                   </li>
                 {/each}
