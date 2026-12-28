@@ -3651,7 +3651,7 @@ export function parseWrapperBuildInfoSnapshot(
 export function parseDirectory(
   value: unknown,
 ): Record<string, DirectoryEntry> {
-  const entries: Record<string, DirectoryEntry> = {};
+  const entries: Record<string, DirectoryEntry> = Object.create(null);
   if (typeof value !== "object" || value === null) return entries;
   for (const [agentId, entry] of Object.entries(value)) {
     if (
@@ -5020,7 +5020,8 @@ export function connectKaoiro(
       }
     });
     bindServerEvent(c, "snapshot", (payload: { agents?: unknown; snapshot_incomplete?: unknown }) => {
-      const agents: Record<string, Envelope> = {};
+      // No prototype, so that an ID such as "__proto__" is an entry too.
+      const agents: Record<string, Envelope> = Object.create(null);
       for (const value of Object.values(payload.agents ?? {})) {
         if (isEnvelope(value)) agents[value.agent_id] = value;
       }

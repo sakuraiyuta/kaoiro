@@ -135,7 +135,7 @@ export function parseStatusLineSnapshot(raw: unknown): {
   incomplete: boolean;
 } | null {
   if (!isRecord(raw) || !isRecord(raw.agents)) return null;
-  const rows: Record<string, StatusLineRow> = {};
+  const rows: Record<string, StatusLineRow> = Object.create(null);
   for (const [agentId, entry] of Object.entries(raw.agents)) {
     const row = parseStatusLineRow(entry);
     if (row !== null) rows[agentId] = row;

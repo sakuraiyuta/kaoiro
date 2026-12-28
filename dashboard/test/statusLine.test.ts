@@ -191,6 +191,18 @@ describe("StatusLines", () => {
     expect(lines.view("other")).toEqual({ kind: "none" });
   });
 
+  // Each reader alone would otherwise take an inherited member for a row.
+  it("takes no inherited member for a held row", () => {
+    const lines = new StatusLines();
+    lines.applySnapshot({}, false);
+    expect(lines.stampOf("constructor")).toBeNull();
+
+    lines.applyLive("constructor", set(1, "t1", "first"));
+
+    expect(lines.stampOf("constructor")).toBe("t1#1");
+    expect(lines.view("constructor")).toMatchObject({ head: "first" });
+  });
+
   it("drops an agent on removal, and everything on reset", () => {
     const lines = new StatusLines();
     lines.applySnapshot({ a: set(1, "t1"), b: set(1, "t1") }, false);
