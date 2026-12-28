@@ -175,10 +175,20 @@ defmodule KaoiroServer.StoreResetCoverageGuardTest do
   end
 
   defp persisted_stores,
-    do: [KaoiroServer.Matters, KaoiroServer.OperatorQuestions | TestStores.dets_singletons()]
+    do: [
+      KaoiroServer.Matters,
+      KaoiroServer.OperatorQuestions,
+      KaoiroServer.StateSheets | TestStores.dets_singletons()
+    ]
 
   defp classified_children do
-    persisted_stores() ++ TestStores.memory_stores() ++ @non_reset_children
+    children =
+      Enum.map(persisted_stores(), fn
+        KaoiroServer.StateSheets -> KaoiroServer.StateSheetSupervisor
+        store -> store
+      end)
+
+    children ++ TestStores.memory_stores() ++ @non_reset_children
   end
 
   defp test_dir, do: Path.dirname(Application.fetch_env!(:kaoiro_server, :delivery_states_path))

@@ -143,6 +143,7 @@ defmodule KaoiroServer.Application do
       {KaoiroServer.PlannedDisconnects, on_timeout: &KaoiroServerWeb.PeerConnectivity.timeout/3},
       # Recover against the denylist after all five stores and before Endpoint serves claims.
       KaoiroServer.OperatorQuestions,
+      KaoiroServer.StateSheetSupervisor,
       # Agent status lines and their change log (issue 482). Reads
       # TokenDenylist at start, so it follows it and AgentDirectory, and it
       # must be up before the Endpoint: no channel reads its table before it

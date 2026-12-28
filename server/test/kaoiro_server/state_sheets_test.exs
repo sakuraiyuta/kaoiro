@@ -1,0 +1,590 @@
+defmodule KaoiroServer.StateSheetsTest do
+  use KaoiroServerWeb.ChannelCase, async: false
+  import ExUnit.CaptureLog
+
+  alias KaoiroServer.{
+    AgentDirectory,
+    DeliveryStates,
+    Matters,
+    OperatorQuestions,
+    Rooms,
+    StateSheetFile,
+    StateSheetSupervisor,
+    StateSheets,
+    TestStores,
+    TestTimeouts,
+    TokenDenylist,
+    WholeFile
+  }
+
+  @moduletag :tmp_dir
+  @moduletag capture_log: true
+  @gap "none:room:lobby"
+  @author "alpha"
+  @lobby {:room, "lobby"}
+
+  setup %{tmp_dir: dir} do
+    %{dir: Path.join(dir, "sheets"), b: bind(@author)}
+  end
+
+  defp bind(id) do
+    AgentDirectory.record(id, "example", "Name " <> id)
+    {_, token} = DeliveryStates.bind_resync(id, "gen", self())
+    {id, "gen", {self(), token}, DeliveryStates.incarnation(id)}
+  end
+
+  defp open(room \\ "lobby") do
+    assert {:ok, %{"matter" => %{"id" => id}}} =
+             Matters.request("open_matter", %{"room_id" => room, "title" => "test"})
+
+    id
+  end
+
+  defp close_matter(id) do
+    assert {:ok, _} = Matters.request("close_matter", %{"matter_id" => id})
+  end
+
+  defp report(target, revision \\ 0) do
+    {:report,
+     %{
+       "target" => target,
+       "revision" => revision,
+       "sheet_content" => %{"reached" => "private report"}
+     }}
+  end
+
+  defp start(dir, opts \\ []) do
+    start_supervised!({StateSheets, Keyword.merge([name: nil, path: dir], opts)})
+  end
+
+  defp io(operation, run) do
+    fn
+      ^operation, args -> run.(args)
+      op, args -> apply(:file, op, args)
+    end
+  end
+
+  defp pause(dir, op, name \\ nil) do
+    parent = self()
+
+    start(dir,
+      name: name,
+      io:
+        io(op, fn args ->
+          send(parent, :paused)
+
+          receive do
+            :proceed -> apply(:file, op, args)
+          end
+        end)
+    )
+  end
+
+  defp receive_result(request) do
+    assert {:reply, result} = :gen_server.receive_response(request, TestTimeouts.store_step())
+    result
+  end
+
+  test "default owner writes only the bound row, publishes after save and resets inside its branch",
+       %{b: b} do
+    branch = Process.whereis(StateSheetSupervisor)
+    owner = Process.whereis(StateSheets)
+    assert is_pid(branch) and is_pid(owner)
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:ok, %{row: nil, revision: 0, target: @gap}} = StateSheets.agent(b, :own)
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(@gap))
+    assert_receive {:state_sheet_changed, {"lobby", @gap}, row, []}, TestTimeouts.store_step()
+    assert row["agent_id"] == @author
+    assert row["display_name"] == "Name alpha"
+    assert row["reached"] == "private report"
+    assert {:ok, _, 0} = DateTime.from_iso8601(row["reported_at"])
+    assert {:ok, %{row: ^row}} = StateSheets.agent(b, :own)
+    assert {:ok, view} = StateSheets.agent(b, :target)
+    assert view == %{target: @gap, revision: 1}
+    assert {:ok, %{row: nil}} = StateSheets.agent(bind("other"), :own)
+    dir = Application.fetch_env!(:kaoiro_server, :state_sheets_path)
+    path = Path.join(dir, "g-bG9iYnk.json")
+    assert Bitwise.band(File.stat!(dir).mode, 0o777) == 0o700
+    assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+    assert Jason.decode!(File.read!(path))["rows"] == [row]
+
+    TestStores.reset!()
+    assert Process.whereis(StateSheetSupervisor) == branch
+    refute Process.whereis(StateSheets) == owner
+    assert_receive :state_sheet_reset, TestTimeouts.store_step()
+    assert {:ok, %{rows: []}} = StateSheets.read(@lobby)
+  end
+
+  test "malformed requests cannot crash the owner or the matter service", %{b: b} do
+    owner = Process.whereis(StateSheets)
+    matters = Process.whereis(Matters)
+
+    for _ <- 1..5 do
+      assert {:error, :sheet_unavailable} = StateSheets.read({:room, nil})
+      assert {:error, :sheet_unavailable} = StateSheets.agent(b, :unexpected)
+    end
+
+    assert Process.whereis(StateSheets) == owner
+    assert Process.whereis(Matters) == matters
+    assert {:ok, _} = Matters.request("list_matters", %{})
+  end
+
+  test "a stale binding and a revoked agent cannot even read metadata", %{b: b} do
+    {id, gen, {pid, token}, inc} = b
+
+    for old <- [{id, gen, {pid, "old"}, inc}, {id, gen, {pid, token}, "old"}] do
+      assert {:error, :agent_leaving} = StateSheets.agent(old, :target)
+      assert {:error, :agent_leaving} = StateSheets.agent(old, report(@gap))
+    end
+
+    TokenDenylist.revoke(id)
+    assert {:error, :agent_revoked} = StateSheets.agent(b, :own)
+    assert {:error, :agent_revoked} = StateSheets.agent(b, report(@gap))
+  end
+
+  test "use the ID without a directory entry and never persist unreadable metadata", %{b: b} do
+    AgentDirectory.delete(@author)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap))
+    assert {:ok, %{row: %{"display_name" => @author}}} = StateSheets.agent(b, :own)
+    AgentDirectory.record(@author, "example", String.duplicate("x", 257))
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(@gap, 1))
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, :own)
+  end
+
+  test "a gap cannot follow a matter, and a matter never follows a move", %{b: b} do
+    assert {:ok, _} = StateSheets.agent(b, report(@gap))
+    id = open()
+    assert {:ok, %{target: ^id, rows: []}} = StateSheets.read(@lobby)
+    assert {:error, :stale_target} = StateSheets.agent(b, report(@gap))
+    assert {:error, :matter_open} = StateSheets.read({:closed, id})
+    assert {:error, :unknown_matter} = StateSheets.read({:closed, Rooms.new_id()})
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(id))
+    {:ok, %{room_id: room}} = Rooms.create("Elsewhere")
+    {:ok, _} = Rooms.change({:move, @author, room})
+    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
+    assert {:ok, %{rows: [row]}} = StateSheets.read(@lobby)
+    {:ok, _} = Rooms.change({:move, @author, "lobby"})
+    assert {:ok, %{row: ^row}} = StateSheets.agent(b, :own)
+    close_matter(id)
+    assert {:ok, %{rows: [^row]}} = StateSheets.read({:closed, id})
+    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
+    assert {:ok, %{rows: [], target: gap}} = StateSheets.read(@lobby)
+    assert gap == "none:closed:" <> id
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(gap))
+  end
+
+  test "deleted rooms keep only matter reads", %{b: b} do
+    {:ok, %{room_id: room}} = Rooms.create("Temporary")
+    {:ok, _} = Rooms.change({:move, @author, room})
+    id = open(room)
+    assert {:ok, _} = StateSheets.agent(b, report(id))
+    {:ok, _} = Rooms.change({:delete, room})
+    assert {:ok, %{rows: [row]}} = StateSheets.read({:room, room})
+    assert {:error, :stale_target} = StateSheets.agent(b, report(id, 1))
+    close_matter(id)
+    assert {:error, :unknown_room} = StateSheets.read({:room, room})
+    assert {:ok, %{room_id: ^room, rows: [^row]}} = StateSheets.read({:closed, id})
+  end
+
+  test "membership is recomputed on gap writes, including offline authors", %{b: b} do
+    assert {:ok, _} = StateSheets.agent(b, report(@gap))
+
+    for id <- ~w(offline moved deleted revoked) do
+      assert {:ok, _} = StateSheets.agent(bind(id), report(@gap))
+    end
+
+    {:ok, %{room_id: room}} = Rooms.create("Elsewhere")
+    {:ok, _} = Rooms.change({:move, "moved", room})
+    AgentDirectory.delete("deleted")
+    TokenDenylist.revoke("revoked")
+    assert {:ok, %{rows: before}} = StateSheets.read(@lobby)
+    assert length(before) == 5
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:ok, %{revision: 6}} = StateSheets.agent(b, report(@gap, 1))
+    assert_receive {:state_sheet_changed, _, _, removed}, TestTimeouts.store_step()
+    assert Enum.sort(removed) == ~w(deleted moved revoked)
+    assert {:ok, %{rows: rows}} = StateSheets.read(@lobby)
+    assert Enum.sort(Enum.map(rows, & &1["agent_id"])) == ~w(alpha offline)
+  end
+
+  test "concurrent writes cannot both replace the same revision", %{b: b} do
+    req = {:agent, b, report(@gap)}
+    first = :gen_server.send_request(StateSheets, req)
+    second = :gen_server.send_request(StateSheets, req)
+    assert {:ok, %{revision: 1}} = receive_result(first)
+    assert {:error, :stale_revision} = receive_result(second)
+  end
+
+  for op <- [:sync, :rename] do
+    @tag pause_at: op
+    test "close while paused at #{op}", %{dir: dir, b: b, pause_at: op} do
+      id = open()
+      server = pause(dir, op)
+      :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+      write = :gen_server.send_request(server, {:agent, b, report(id)})
+      assert_receive :paused, TestTimeouts.store_step()
+      assert {:ok, _} = Matters.request("list_matters", %{})
+      assert {:ok, _} = Matters.request("update_matter", %{"matter_id" => id, "title" => "new"})
+      close_matter(id)
+      read = :gen_server.send_request(server, {:read, {:closed, id}})
+      late = :gen_server.send_request(server, {:agent, b, report(id)})
+      assert :timeout = :gen_server.wait_response(read, 0)
+      refute_received {:state_sheet_changed, _, _, _}
+      send(server, :proceed)
+
+      if op == :rename do
+        assert {:ok, %{revision: 1}} = receive_result(write)
+        assert {:ok, %{rows: [row]}} = receive_result(read)
+        assert_receive {:state_sheet_changed, {"lobby", ^id}, ^row, []}, TestTimeouts.store_step()
+        assert {:ok, %{rows: [^row]}} = StateSheets.read({:closed, id}, server)
+      else
+        assert {:error, :stale_target} = receive_result(write)
+        assert {:ok, %{rows: []}} = receive_result(read)
+        assert File.ls!(dir) == []
+        refute_received {:state_sheet_changed, _, _, _}
+      end
+
+      assert {:error, :stale_target} = receive_result(late)
+    end
+  end
+
+  for {case_name, reason} <- [
+        move: :stale_target,
+        rebind: :agent_leaving,
+        revoke: :agent_revoked,
+        prune: :sheet_busy,
+        cycle: :stale_target
+      ] do
+    @tag check: case_name, reason: reason
+    test "rechecks #{case_name} after staging", %{dir: dir, b: b, check: check, reason: reason} do
+      if check == :prune do
+        initial = start(dir)
+        assert {:ok, _} = StateSheets.agent(bind("other"), report(@gap), initial)
+        stop_supervised!(StateSheets)
+      end
+
+      server = pause(dir, :close)
+      write = :gen_server.send_request(server, {:agent, b, report(@gap)})
+      assert_receive :paused, TestTimeouts.store_step()
+
+      case check do
+        :move ->
+          {:ok, %{room_id: room}} = Rooms.create("Elsewhere")
+          {:ok, _} = Rooms.change({:move, @author, room})
+
+        :rebind ->
+          bind(@author)
+
+        :revoke ->
+          TokenDenylist.revoke(@author)
+
+        :prune ->
+          AgentDirectory.delete("other")
+
+        :cycle ->
+          close_matter(open())
+      end
+
+      send(server, :proceed)
+      assert {:error, ^reason} = receive_result(write)
+      assert {:ok, %{rows: rows}} = StateSheets.read(@lobby, server)
+      refute Enum.any?(rows, &(&1["agent_id"] == @author))
+    end
+  end
+
+  test "a dead caller cannot complete a staged save with a still-valid delivery token", %{
+    dir: dir
+  } do
+    id = open()
+    pid = start_supervised!({Agent, fn -> nil end})
+    {_, token} = DeliveryStates.bind_resync(@author, "gen", pid)
+    inc = DeliveryStates.incarnation(@author)
+    b = {@author, "gen", {pid, token}, inc}
+    server = pause(dir, :close)
+    write = :gen_server.send_request(server, {:agent, b, report(id)})
+    assert_receive :paused, TestTimeouts.store_step()
+    stop_supervised!(Agent)
+    assert DeliveryStates.owns_delivery?(@author, "gen", {pid, token}, inc)
+    send(server, :proceed)
+    assert {:error, :agent_leaving} = receive_result(write)
+    assert File.ls!(dir) == []
+  end
+
+  test "a successful ledger call past the deadline still vetoes the save", %{dir: dir, b: b} do
+    server = pause(dir, :close)
+    write = :gen_server.send_request(server, {:agent, b, report(@gap)})
+    assert_receive :paused, TestTimeouts.store_step()
+    :sys.suspend(DeliveryStates)
+
+    try do
+      send(server, :proceed)
+      # Wait for the actual ledger call before crossing the 500 ms deadline.
+      assert_receive_ledger_call(
+        server,
+        System.monotonic_time(:millisecond) + TestTimeouts.store_step()
+      )
+
+      assert :timeout = :gen_server.wait_response(write, 550)
+    after
+      :sys.resume(DeliveryStates)
+    end
+
+    assert {:error, :check_expired} = receive_result(write)
+    assert File.ls!(dir) == []
+  end
+
+  defp assert_receive_ledger_call(server, deadline) do
+    {:messages, messages} = Process.info(Process.whereis(DeliveryStates), :messages)
+
+    unless Enum.any?(
+             messages,
+             &match?({:"$gen_call", {^server, _}, {:owns_delivery, _, _, _, _}}, &1)
+           ) do
+      assert System.monotonic_time(:millisecond) < deadline
+      :erlang.yield()
+      assert_receive_ledger_call(server, deadline)
+    end
+  end
+
+  test "a suspended final lookup expires once and leaks no report", %{dir: dir, b: b} do
+    server = pause(dir, :close)
+    write = :gen_server.send_request(server, {:agent, b, report(@gap)})
+    assert_receive :paused, TestTimeouts.store_step()
+    :sys.suspend(Matters)
+
+    try do
+      log =
+        capture_log(fn ->
+          send(server, :proceed)
+          assert {:error, :check_expired} = receive_result(write)
+        end)
+
+      assert length(Regex.scan(~r/state_sheets check_expired/, log)) == 1
+      refute log =~ @author
+      refute log =~ "private report"
+      assert File.ls!(dir) == []
+    after
+      :sys.resume(Matters)
+    end
+  end
+
+  test "owner death at rename discards queued work and reloads only the destination", %{
+    b: b,
+    dir: dir
+  } do
+    id = open()
+    name = :paused_state_sheets
+    server = pause(dir, :rename, name)
+    write = :gen_server.send_request(server, {:agent, b, report(id)})
+    assert_receive :paused, TestTimeouts.store_step()
+    close_matter(id)
+    queued = :gen_server.send_request(server, {:read, {:closed, id}})
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    Process.exit(server, :kill)
+    assert_receive :state_sheet_reset, TestTimeouts.store_step()
+    assert {:error, _} = :gen_server.receive_response(write, TestTimeouts.store_step())
+    assert {:error, _} = :gen_server.receive_response(queued, TestTimeouts.store_step())
+    assert {:ok, %{rows: []}} = StateSheets.read({:closed, id}, name)
+    assert [stage] = File.ls!(dir)
+    assert String.starts_with?(stage, "m-#{id}.json.")
+  end
+
+  test "veto follows sync and close and never attempts rename", %{dir: dir} do
+    File.mkdir!(dir)
+    path = Path.join(dir, "target")
+    parent = self()
+
+    io = fn op, args ->
+      result = apply(:file, op, args)
+      send(parent, {:file_op, op})
+      result
+    end
+
+    check = fn ->
+      send(parent, {:file_op, :check})
+      {:error, :stale_target}
+    end
+
+    assert {:error, :stale_target} = WholeFile.replace(path, "bytes", io, check)
+
+    for op <- [:open, :change_mode, :write, :sync, :close, :check] do
+      assert_received {:file_op, actual}
+      assert actual == op
+    end
+
+    refute_received {:file_op, _}
+    assert File.ls!(dir) == []
+  end
+
+  test "staging failures, exceptions and failed notifications stay local", %{b: b, dir: dir} do
+    server = start(dir, io: io(:sync, fn _ -> raise "failure" end))
+
+    for _ <- 1..5 do
+      assert {:error, :sheet_not_saved} = StateSheets.agent(b, report(@gap), server)
+      assert {:ok, %{rows: []}} = StateSheets.read(@lobby, server)
+      assert File.ls!(dir) == []
+    end
+
+    stop_supervised!(StateSheets)
+    server = start(dir, announce: fn _ -> raise "failure" end)
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, report(@gap), server)
+    assert {:ok, %{revision: 1}} = StateSheets.agent(b, :own, server)
+  end
+
+  test "an unconfirmed rename retires just that file and never publishes success", %{
+    dir: dir,
+    b: b
+  } do
+    id = open()
+
+    server =
+      start(dir,
+        io:
+          io(:rename, fn args ->
+            :ok = apply(:file, :rename, args)
+            raise "after rename"
+          end)
+      )
+
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
+    assert {:error, :sheet_change_unconfirmed} = StateSheets.agent(b, report(id), server)
+    assert_received {:state_sheet_unavailable, {"lobby", ^id}}
+    refute_received {:state_sheet_changed, _, _, _}
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(id, 1), server)
+    close_matter(id)
+    assert {:error, :sheet_unavailable} = StateSheets.read({:closed, id}, server)
+    assert {:ok, %{rows: []}} = StateSheets.read(@lobby, server)
+    stop_supervised!(StateSheets)
+    assert {:ok, %{rows: [%{"revision" => 1}]}} = StateSheets.read({:closed, id}, start(dir))
+  end
+
+  test "corrupt documents cannot be treated as empty or replaced", %{dir: dir, b: b} do
+    id = open()
+    server = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, report(id), server)
+    path = Path.join(dir, "m-#{id}.json")
+    doc = Jason.decode!(File.read!(path))
+    [row] = doc["rows"]
+
+    for bad <- [
+          %{},
+          %{doc | "format" => 2},
+          %{doc | "room_id" => "other"},
+          %{doc | "target" => Rooms.new_id()},
+          Map.put(doc, "extra", 1),
+          %{doc | "rows" => [row, row]},
+          %{doc | "rows" => for(i <- 1..129, do: %{row | "agent_id" => "a#{i}"})},
+          %{doc | "rows" => [%{row | "revision" => 0}]},
+          %{doc | "rows" => [%{row | "agent_id" => ""}]},
+          %{doc | "rows" => [%{row | "reported_at" => "tomorrow"}]},
+          %{doc | "rows" => [%{row | "display_name" => String.duplicate("a", 257)}]},
+          %{doc | "rows" => [%{row | "reached" => " x "}]},
+          %{doc | "rows" => [Map.delete(row, "course")]}
+        ] do
+      bytes = Jason.encode!(bad)
+      File.write!(path, bytes)
+      assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+      assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(id), server)
+      assert File.read!(path) == bytes
+    end
+
+    File.write!(path, Jason.encode!(doc))
+    File.rename!(path, path <> ".old")
+    File.ln_s!(path <> ".old", path)
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    close_matter(id)
+    assert {:ok, %{rows: []}} = StateSheets.read(@lobby, server)
+  end
+
+  test "validate an earlier gap before ignoring it, never follow a directory link", %{
+    dir: dir,
+    b: b
+  } do
+    server = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), server)
+    close_matter(open())
+    path = StateSheetFile.path(dir, {"lobby", @gap})
+    File.write!(path, "{")
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    File.rm!(path)
+    File.chmod!(dir, 0o755)
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    File.chmod!(dir, 0o700)
+    File.rename!(dir, dir <> ".old")
+    File.ln_s!(dir <> ".old", dir)
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+  end
+
+  test "restore open, closed and gap rows together with their matter history", %{b: b, dir: dir} do
+    closed = open()
+    assert {:ok, _} = StateSheets.agent(b, report(closed))
+    close_matter(closed)
+    gap = "none:closed:" <> closed
+    assert {:ok, _} = StateSheets.agent(b, report(gap))
+    {:ok, %{room_id: room}} = Rooms.create("Second")
+    {:ok, _} = Rooms.change({:move, @author, room})
+    live = open(room)
+    assert {:ok, _} = StateSheets.agent(b, report(live))
+
+    path = dir <> ".matters"
+    File.cp!(Application.fetch_env!(:kaoiro_server, :matters_path), path)
+    File.cp_r!(Application.fetch_env!(:kaoiro_server, :state_sheets_path), dir)
+    File.chmod!(dir, 0o700)
+    matters = start_supervised!({Matters, path: path, name: nil})
+    server = start(dir, matters: matters)
+
+    for {query, target} <- [{{:closed, closed}, closed}, {@lobby, gap}, {{:room, room}, live}] do
+      assert {:ok, %{target: ^target, rows: [%{"agent_id" => @author, "revision" => 1}]}} =
+               StateSheets.read(query, server)
+    end
+  end
+
+  test "an unavailable matter history blocks all sheet access", %{dir: dir, b: b} do
+    path = dir <> ".matters"
+    File.write!(path, "invalid")
+    matters = start_supervised!({Matters, path: path, name: nil})
+    server = start(dir, matters: matters)
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    assert {:error, :sheet_unavailable} = StateSheets.read({:closed, Rooms.new_id()}, server)
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(@gap), server)
+    refute File.exists?(dir)
+  end
+
+  test "restart reloads rows, repeated deaths stop only the temporary branch", %{dir: dir, b: b} do
+    parent = self()
+    name = :isolated_state_sheets
+
+    announce = fn message ->
+      send(parent, {message, self()})
+      :ok
+    end
+
+    opts = [name: nil, owner: [name: name, path: dir, announce: announce]]
+    assert %{restart: :temporary} = StateSheetSupervisor.child_spec(opts)
+    branch = start_supervised!({StateSheetSupervisor, opts})
+    ref = Process.monitor(branch)
+    matters = Process.whereis(Matters)
+    questions = Process.whereis(OperatorQuestions)
+    assert_receive {:state_sheet_reset, owner}, TestTimeouts.store_step()
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), owner)
+
+    for n <- 1..4 do
+      pid = Process.whereis(name)
+      watch = Process.monitor(pid)
+      Process.exit(pid, :kill)
+      assert_receive {:DOWN, ^watch, :process, ^pid, :killed}, TestTimeouts.store_step()
+
+      if n < 4 do
+        assert_receive {:state_sheet_reset, next}, TestTimeouts.store_step()
+        assert {:ok, %{revision: 1}} = StateSheets.agent(b, :own, next)
+      end
+    end
+
+    assert_receive {:DOWN, ^ref, :process, ^branch, _}, TestTimeouts.store_step()
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, name)
+    assert Process.whereis(Matters) == matters
+    assert Process.whereis(OperatorQuestions) == questions
+    assert {:ok, _} = Matters.request("list_matters", %{})
+    assert {:error, :unknown_question} = OperatorQuestions.answer(Rooms.new_id(), 1, %{})
+  end
+end

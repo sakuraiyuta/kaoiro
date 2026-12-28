@@ -22,6 +22,13 @@ defmodule KaoiroServer.Matters do
 
   def baseline(server \\ __MODULE__), do: GenServer.cast(server, {:baseline, self()})
 
+  @doc "Order a sheet lookup against changes without calling the sheet owner."
+  def sheet_target(key, server \\ __MODULE__) do
+    GenServer.call(server, {:sheet_target, key}, 500)
+  catch
+    :exit, _ -> {:error, :matters_unavailable}
+  end
+
   def request(event, params, server \\ __MODULE__) do
     if Map.keys(params) -- ["version" | Map.fetch!(@fields, event)] == [] do
       with {:ok, command} <- prepare(event, params), do: submit(server, command)
@@ -152,6 +159,22 @@ defmodule KaoiroServer.Matters do
   @impl true
   def handle_call(_, _, {:unavailable, _} = state),
     do: {:reply, {:error, :matters_unavailable}, state}
+
+  def handle_call({:sheet_target, {:room, room}}, _, {data, _} = state) do
+    target = KaoiroServer.StateSheetRules.target(data, room)
+    {:reply, {:ok, {room, target}}, state}
+  end
+
+  def handle_call({:sheet_target, {:closed, id}}, _, {data, _} = state) do
+    result =
+      case find(data, id) do
+        nil -> {:error, :unknown_matter}
+        %{"closed_at" => nil} -> {:error, :matter_open}
+        row -> {:ok, {row["room_id"], id}}
+      end
+
+    {:reply, result, state}
+  end
 
   def handle_call({:list, room, cursor}, _, {data, _} = state) do
     matches = fn row -> is_nil(room) or row["room_id"] == room end
