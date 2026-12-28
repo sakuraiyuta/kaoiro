@@ -45,6 +45,9 @@ export class StateSheets {
   mattersUnavailable = $state(false);
   #rooms = $state.raw<string[]>([]);
   #sheets = $state.raw<ReadonlyMap<string, RoomSheet>>(new Map());
+  // The server said every sheet is unavailable on this join. It can say so
+  // before any room is held, and only a reset or a new join takes it back.
+  #allUnavailable = false;
 
   readonly #wire: () => SheetWire | null;
 
@@ -68,6 +71,7 @@ export class StateSheets {
     this.mattersUnavailable = false;
     this.#rooms = [];
     this.#sheets = new Map();
+    this.#allUnavailable = false;
   }
 
   join(supported: boolean): void {
@@ -126,6 +130,7 @@ export class StateSheets {
 
   applyFailure(failure: SheetFailure): void {
     if (failure.room_id === undefined) {
+      this.#allUnavailable = true;
       for (const sheet of this.#sheets.values()) {
         sheet.read = null;
         sheet.drop(true);
@@ -144,6 +149,7 @@ export class StateSheets {
 
   /** The sheet owner restarted: every held report may be out of date. */
   applyReset(): void {
+    this.#allUnavailable = false;
     for (const [roomId, sheet] of this.#sheets) this.#readRoom(roomId, sheet);
   }
 
@@ -165,7 +171,7 @@ export class StateSheets {
     const read = { id: randomUUID() };
     sheet.read = read;
     sheet.drop(false);
-    const wire = this.#wire();
+    const wire = this.#allUnavailable ? null : this.#wire();
     if (!wire) {
       sheet.failed = true;
       return;

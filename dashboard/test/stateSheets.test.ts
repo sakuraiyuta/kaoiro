@@ -241,6 +241,33 @@ describe("failures", () => {
     expect(rows("r1")).toEqual([]);
   });
 
+  it.each(["before", "after"])(
+    "asks for nothing once all sheets are unavailable %s the first matters",
+    (when) => {
+      const { store, wire, status } = setup();
+      store.setRooms(["r1"]);
+      if (when === "before") store.applyFailure({});
+      store.applyMatters([]);
+      if (when === "after") store.applyFailure({});
+      wire.readStateSheet.mockClear();
+      store.applyMatters(null);
+      store.applyMatters([matter("m", "r1")]);
+      store.setRooms(["r1", "r2"]);
+      expect(wire.readStateSheet).not.toHaveBeenCalled();
+      expect(["lobby", "r1", "r2"].map(status))
+        .toEqual(["unavailable", "unavailable", "unavailable"]);
+      store.applyReset();
+      expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+        .toEqual(["lobby", "r1", "r2"]);
+      store.applyFailure({});
+      store.join(true);
+      wire.readStateSheet.mockClear();
+      store.setRooms(["r1"]);
+      store.applyMatters([]);
+      expect(wire.readStateSheet.mock.calls.map(([room]) => room))
+        .toEqual(["lobby", "r1"]);
+    });
+
   it("clears every held list on a reset and reads again", () => {
     const { store, wire, rows, status } = live();
     store.applyReset();
