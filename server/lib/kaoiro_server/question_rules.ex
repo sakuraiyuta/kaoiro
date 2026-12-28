@@ -5,7 +5,7 @@ defmodule KaoiroServer.QuestionRules do
   the clock goes back.
   Accepting a delivery never changes its place in the finished history.
   """
-  alias KaoiroServer.MarkdownText
+  alias KaoiroServer.{MarkdownText, VisibleText}
 
   @required ~w(decision background recommendation meanwhile)
   @later ~w(needed_by cost_of_change)
@@ -62,7 +62,7 @@ defmodule KaoiroServer.QuestionRules do
   end
 
   def change(rows, {:ask, id, agent, room, raw}, now) do
-    with {:ok, content} <- content(raw) do
+    with {:ok, content} <- content(VisibleText.empty_blanks(raw)) do
       row = %{
         "id" => id,
         "agent_id" => agent,
@@ -89,7 +89,7 @@ defmodule KaoiroServer.QuestionRules do
 
   def change(rows, {:ask_back, id, revision, raw}, now) do
     with {:ok, row} <- open(rows, id, revision, :any),
-         {:ok, value} <- exchange_text(raw, "question_comment") do
+         {:ok, value} <- exchange_text(VisibleText.empty_blanks(raw), "question_comment") do
       entries = Map.get(row, "exchanges", [])
 
       cond do
@@ -120,8 +120,8 @@ defmodule KaoiroServer.QuestionRules do
   def change(rows, {:revise, agent, id, revision, raw, body}, now) do
     with {:ok, row} <- open(rows, id, revision, agent),
          true <- asked_back?(row) || {:error, :not_asked_back},
-         {:ok, reply} <- exchange_text(raw, "question_reply"),
-         {:ok, content} <- content(body) do
+         {:ok, reply} <- exchange_text(VisibleText.empty_blanks(raw), "question_reply"),
+         {:ok, content} <- content(VisibleText.empty_blanks(body)) do
       row = retire(row, "not_needed", now)
       entry = %{last(row) | "reply" => reply, "replied_at" => now}
       revised = %{row | "content" => content, "revision" => revision + 1}
@@ -132,7 +132,7 @@ defmodule KaoiroServer.QuestionRules do
   def change(rows, {:answer, id, revision, params}, now) do
     with {:ok, row} <- open(rows, id, revision, :any),
          :ok <- knows_revision(row, params),
-         {:ok, answer} <- answer(row["content"], params, now) do
+         {:ok, answer} <- answer(row["content"], VisibleText.empty_blanks(params), now) do
       row = retire(row, "not_needed", now)
 
       append(rows, %{
@@ -147,7 +147,7 @@ defmodule KaoiroServer.QuestionRules do
 
   def change(rows, {:withdraw, agent, id, revision, value}, now) do
     with {:ok, row} <- open(rows, id, revision, agent),
-         {:ok, reason} <- reason(value) do
+         {:ok, reason} <- reason(VisibleText.empty_blanks(value)) do
       row = retire(row, "not_needed", now)
 
       append(rows, %{row | "state" => "withdrawn", "withdraw_reason" => reason, "final_at" => now})

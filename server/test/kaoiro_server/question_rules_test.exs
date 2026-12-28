@@ -82,6 +82,45 @@ defmodule KaoiroServer.QuestionRulesTest do
     end
   end
 
+  test "invisible text counts as missing in every field, and changes nothing else" do
+    {rows, id} = ask([], "a")
+    {:ok, pending, _, []} = change(rows, {:ask_back, id, 1, "Why?"}, @now)
+    later = Map.merge(@question, %{"needed_by" => "today", "cost_of_change" => "redo"})
+    ask = &change([], {:ask, "x", "a", @room, &1}, @now)
+    revise = &change(pending, {:revise, "a", id, 1, &1, &2}, @now)
+
+    for blank <- ["\u3164", "\u2800", "\u200B\u200D", "\u00A0\uFEFF"] do
+      for field <- Map.keys(later) -- ["waiting"] do
+        assert {:error, :invalid_payload, [^field]} = ask.(%{later | field => blank})
+        assert {:error, :invalid_payload, [^field]} = revise.("OK", %{later | field => blank})
+      end
+
+      for key <- ~w(label description) do
+        content = Map.put(later, "options", [@choice, %{@choice | key => blank}])
+        assert {:error, :invalid_payload, ["options"]} = ask.(content)
+      end
+
+      assert {:error, :invalid_payload, ["question_reply"]} = revise.(blank, @question)
+
+      assert {:error, :invalid_payload, ["question_comment"]} =
+               change(rows, {:ask_back, id, 1, blank}, @now)
+
+      assert {:error, :invalid_payload, ["question_reason"]} =
+               change(rows, {:withdraw, "a", id, 1, blank}, @now)
+
+      assert {:error, :invalid_answer} =
+               change(rows, {:answer, id, 1, %{"question_comment" => blank}}, @now)
+    end
+
+    for text <- ["👩\u200D💻", "\u3099", "a\u200Db"] do
+      content = %{@question | "decision" => text}
+      assert {:ok, _, %{"content" => ^content}, []} = ask.(content)
+
+      assert {:ok, _, %{"answer" => %{"comment" => ^text}}, []} =
+               change(rows, {:answer, id, 1, %{"question_comment" => text}}, @now)
+    end
+  end
+
   test "short stored text releases the rest of its input frame" do
     frame = String.duplicate("x", 100) <> String.duplicate(" ", 100_000)
     text = binary_part(frame, 0, 100)

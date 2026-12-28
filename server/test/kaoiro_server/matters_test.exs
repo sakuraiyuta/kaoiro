@@ -465,6 +465,30 @@ defmodule KaoiroServer.MattersTest do
     assert snapshot(start(path)) == %{"matters" => [saved]}
   end
 
+  test "an invisible title is refused on input only", %{path: path} do
+    blank = "\u3164"
+    {:ok, %{room_id: room}} = Rooms.create(blank)
+    old = %{row("other") | "title" => blank}
+    File.write!(path, encode([old]))
+    pid = start(path)
+    args = %{"matter_id" => old["id"]}
+
+    for text <- [blank, "\u2800", "\u200B \u200D"] do
+      open = %{"room_id" => room, "title" => text}
+      assert {:error, :invalid_title} = Matters.request("open_matter", open, pid)
+      update = Map.put(args, "title", text)
+      assert {:error, :invalid_title} = Matters.request("update_matter", update, pid)
+    end
+
+    # The stored title and the copied room name are not looked at.
+    edited = save(pid, "update_matter", Map.put(args, "goal", "check"))
+    assert edited == %{old | "goal" => "check"}
+    opened = save(pid, "open_matter", %{"room_id" => room, "title" => "👩\u200D💻"})
+    assert %{"room_name" => ^blank, "title" => "👩\u200D💻"} = opened
+    stop_supervised!(Matters)
+    assert snapshot(start(path)) == %{"matters" => [opened, edited]}
+  end
+
   test "invalid UTF-8 is rejected before touching a store" do
     for {key, reason} <- [
           {"title", :invalid_title},

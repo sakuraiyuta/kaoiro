@@ -180,6 +180,21 @@ defmodule KaoiroServer.StateSheetRulesTest do
     end
   end
 
+  test "invisible text in a report is refused, a stored course is not looked at" do
+    blank = "\u3164"
+
+    for key <- ~w(reached next name note), text <- [blank, "\u2800", "\u200B"] do
+      assert {:error, :invalid_payload, %{field: ^key}} =
+               change(%{}, @ctx, report(@matter, 0, field_input(key, text)))
+    end
+
+    seen = Map.put(@fields, "next", "👩\u200D💻")
+    assert {:ok, rows, row, []} = change(%{}, @ctx, report(@matter, 0, seen))
+    course = [%{@step | "name" => blank}]
+    rows = %{rows | "a" => %{row | "course" => course}}
+    assert {:ok, _, %{"course" => ^course}, []} = change(rows, @ctx, report(@matter, 1))
+  end
+
   test "seven steps fit, eight are refused without clipping" do
     seven = Map.put(@fields, "course", List.duplicate(@step, 7))
     assert {:ok, ^seven} = content(seven)

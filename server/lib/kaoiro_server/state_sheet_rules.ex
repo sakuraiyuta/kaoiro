@@ -4,7 +4,7 @@ defmodule KaoiroServer.StateSheetRules do
   for the current target only, the authenticated author and server metadata.
   Only the report is agent input.
   """
-  alias KaoiroServer.{MatterFile, Rooms}
+  alias KaoiroServer.{MatterFile, Rooms, VisibleText}
 
   @max_revision 9_007_199_254_740_991
   @forbidden ~r/[\x00-\x1f\x7f-\x9f\x{2028}-\x{202e}\x{2066}-\x{2069}]/u
@@ -43,7 +43,7 @@ defmodule KaoiroServer.StateSheetRules do
     with :ok <- keys(report, ~w(target revision sheet_content), "report"),
          :ok <- check_target(report["target"], ctx.target),
          :ok <- check_revision(report["revision"], revision(rows, ctx.agent_id)),
-         {:ok, fields} <- content(report["sheet_content"]) do
+         {:ok, fields} <- content(VisibleText.empty_blanks(report["sheet_content"])) do
       replace(rows, ctx, fields)
     end
   end

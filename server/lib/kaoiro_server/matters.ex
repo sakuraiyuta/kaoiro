@@ -6,7 +6,7 @@ defmodule KaoiroServer.Matters do
 
   use GenServer
   require Logger
-  alias KaoiroServer.{MarkdownText, MatterFile, Rooms}
+  alias KaoiroServer.{MarkdownText, MatterFile, Rooms, VisibleText}
 
   @fields %{
     "open_matter" => ~w(room_id title goal),
@@ -89,7 +89,10 @@ defmodule KaoiroServer.Matters do
     do: {:error, :invalid_payload}
 
   defp fields(p) do
-    with {:ok, title} <- if(is_map_key(p, "title"), do: title(p["title"]), else: {:ok, nil}),
+    # Not in title/1, which also copies existing room names.
+    title = VisibleText.empty_blanks(p["title"])
+
+    with {:ok, title} <- if(is_map_key(p, "title"), do: title(title), else: {:ok, nil}),
          {:ok, goal} <- goal(p["goal"]) do
       {:ok, Map.take(%{"title" => title, "goal" => goal}, Map.keys(p))}
     end

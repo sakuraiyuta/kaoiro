@@ -43,6 +43,9 @@ Each row has seven fields. Byte limits count UTF-8.
 - `room_name` is the name observed then, or null when unnamed or outside
   the title limits.
 - `title` is trimmed, then limited to 1–64 graphemes and 256 bytes.
+  A supplied title with only
+  [invisible characters](operator-questions.md#invisible-text) counts as
+  empty. Stored titles and copied room names are not checked for this.
   Single-line text and IDs exclude C0 controls and DEL.
 - `goal` is Markdown or null. Normalize CRLF and CR to LF, reject C0
   except LF and tab, reject DEL, trim and limit to 4,096 bytes.

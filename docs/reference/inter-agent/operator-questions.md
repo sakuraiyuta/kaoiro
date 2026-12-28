@@ -103,6 +103,15 @@ The encoded JSON limits in bytes are 15,000 for content, 5,000 for a
 comment and 2,000 for a withdrawal reason. A row without exchanges
 has a 24,000-byte limit.
 
+### Invisible text
+
+A text counts as empty if every character is white space, a control,
+U+2800 or in Unicode's `Default_Ignorable_Code_Point`. That refuses, for
+example, a comment with only zero-width spaces. Such characters inside
+visible text stay unchanged. The check applies to what a request brings.
+Text stored earlier stays readable. Markdown that renders as nothing
+passes.
+
 ### Exchanges
 
 A row can also contain `exchanges`, one to three entries in order. Entry

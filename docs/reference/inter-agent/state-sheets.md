@@ -41,6 +41,8 @@ otherwise clear `next` or keep a course that should go.
 
 The server refuses a text over its
 [byte limits](../protocol/channels.md#wrapper-state-sheets) and never cuts it.
+It treats a text with only
+[invisible characters](operator-questions.md#invisible-text) as empty.
 
 On `stale_target` the target changed. Read `sheet_target` again. An old
 report must not move there. `stale_revision` means that the report changed

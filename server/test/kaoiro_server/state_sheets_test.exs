@@ -678,6 +678,21 @@ defmodule KaoiroServer.StateSheetsTest do
     end
   end
 
+  test "a stored invisible report still loads and is saved again", %{dir: dir, b: b} do
+    pid = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), pid)
+    path = StateSheetFile.path(dir, {"lobby", @gap})
+    doc = Jason.decode!(File.read!(path))
+    [row] = doc["rows"]
+    blank = "\u3164"
+    course = [%{"name" => blank, "state" => "done", "note" => blank}]
+    old = Map.merge(row, %{"reached" => blank, "next" => blank, "course" => course})
+    File.write!(path, Jason.encode!(%{doc | "rows" => [old]}))
+    assert {:ok, %{rows: [^old]}} = StateSheets.read(@lobby, pid)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap, 1), pid)
+    assert {:ok, %{rows: [%{"course" => ^course}]}} = StateSheets.read(@lobby, pid)
+  end
+
   test "an unavailable matter history blocks all sheet access", %{dir: dir, b: b} do
     path = dir <> ".matters"
     File.write!(path, "invalid")

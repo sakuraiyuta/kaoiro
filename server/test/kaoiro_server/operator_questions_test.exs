@@ -723,6 +723,44 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     end
   end
 
+  test "stored invisible text still loads, is answered and saved again",
+       %{path: path, binding: b} do
+    pid = start(path)
+    blank = "\u3164"
+    content = Map.new(@content, fn {k, v} -> {k, if(is_binary(v), do: blank, else: v)} end)
+    choice = %{"label" => blank, "description" => blank}
+    content = Map.put(content, "options", [choice, choice])
+
+    # Two asking backs, then a withdrawal of another question and an answer.
+    id = ask(pid, b)
+    {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
+    {:ok, _} = OperatorQuestions.agent(b, {:revise, id, 1, "Because", @content}, pid)
+    {:ok, _} = OperatorQuestions.agent(b, {:withdraw, ask(pid, b), 1, "x"}, pid)
+    answer(pid, b)
+    %{"questions" => [revised, withdrawn, answered]} = view(pid)
+    [entry] = revised["exchanges"]
+
+    rows = [
+      %{
+        revised
+        | "content" => content,
+          "exchanges" => [%{entry | "text" => blank, "reply" => blank}]
+      },
+      %{withdrawn | "content" => content, "withdraw_reason" => blank},
+      %{answered | "content" => content, "answer" => %{answered["answer"] | "comment" => blank}}
+    ]
+
+    stop_supervised!(OperatorQuestions)
+    File.write!(path, Jason.encode!(%{"format" => 2, "questions" => rows}))
+    pid = start(path)
+    assert %{"questions" => ^rows} = view(pid)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 2, "And?", pid)
+    params = Map.put(@answer, "knows_revisions", true)
+    assert {:ok, last} = OperatorQuestions.answer(id, 2, params, pid)
+    assert %{"content" => ^content, "exchanges" => [%{"text" => ^blank}, _]} = last
+    assert %{"questions" => [_, _, ^last]} = view(restart(path))
+  end
+
   test "loaded names at either side of the reserve still allow later answers",
        %{path: path} do
     agent = String.duplicate("a", 256)
