@@ -29,6 +29,21 @@ defmodule KaoiroServer.Matters do
     :exit, _ -> {:error, :matters_unavailable}
   end
 
+  @doc """
+  The open matter of a room as a question keeps it. The loader takes titles
+  that cannot be entered today. Those are null here, so that the copy stays
+  within the limits of a question.
+  """
+  def link(room_id, server \\ __MODULE__) do
+    with {:ok, %{"id" => id, "title" => stored}} <-
+           GenServer.call(server, {:open_in, room_id}, 500) do
+      title = if entered_title(stored) == {:ok, stored}, do: stored
+      {:ok, %{"id" => id, "title" => title}}
+    end
+  catch
+    :exit, _ -> {:error, :matters_unavailable}
+  end
+
   def request(event, params, server \\ __MODULE__) do
     if Map.keys(params) -- ["version" | Map.fetch!(@fields, event)] == [] do
       with {:ok, command} <- prepare(event, params), do: submit(server, command)
@@ -89,14 +104,15 @@ defmodule KaoiroServer.Matters do
     do: {:error, :invalid_payload}
 
   defp fields(p) do
-    # Not in title/1, which also copies existing room names.
-    title = VisibleText.empty_blanks(p["title"])
-
-    with {:ok, title} <- if(is_map_key(p, "title"), do: title(title), else: {:ok, nil}),
+    with {:ok, title} <-
+           if(is_map_key(p, "title"), do: entered_title(p["title"]), else: {:ok, nil}),
          {:ok, goal} <- goal(p["goal"]) do
       {:ok, Map.take(%{"title" => title, "goal" => goal}, Map.keys(p))}
     end
   end
+
+  # Not in title/1, which also copies existing room names.
+  defp entered_title(value), do: value |> VisibleText.empty_blanks() |> title()
 
   defp title(value) do
     with true <- is_binary(value) and String.valid?(value),
@@ -167,6 +183,9 @@ defmodule KaoiroServer.Matters do
     target = KaoiroServer.StateSheetRules.target(data, room)
     {:reply, {:ok, {room, target}}, state}
   end
+
+  def handle_call({:open_in, room}, _, {data, _} = state),
+    do: {:reply, {:ok, Enum.find(data.open, &(&1["room_id"] == room))}, state}
 
   def handle_call({:sheet_target, {:closed, id}}, _, {data, _} = state) do
     result =

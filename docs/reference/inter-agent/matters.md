@@ -12,6 +12,8 @@ admins can open one, edit its title or goal, and close it by hand. A room
 can work without a matter. Opening and closing leave membership, routing,
 sessions and permissions alone. No move, reset, rename or deletion closes
 a matter. It keeps its original room ID and label even after deletion.
+[Operator questions](operator-questions.md#matter) keep the ID and title of
+the matter that was open when they were asked. Closing it leaves them open.
 
 ## Lobby protocol
 

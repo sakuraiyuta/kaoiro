@@ -4,7 +4,7 @@ defmodule KaoiroServer.QuestionRulesTest do
   import QuestionRules, only: [change: 3]
 
   @now "2026-12-27T00:00:00.000000Z"
-  @room %{"id" => "lobby", "name" => nil}
+  @room %{"room_id" => "lobby", "room_name" => nil}
   @question %{
     "decision" => "Proceed?",
     "background" => "Why",
@@ -214,7 +214,7 @@ defmodule KaoiroServer.QuestionRulesTest do
     {:ok, initial, _, []} = change(answer(rows, first), {:claim, "a"}, @now)
 
     finished =
-      Enum.reduce(2..50, initial, fn _, acc ->
+      Enum.reduce(2..200, initial, fn _, acc ->
         {acc, id} = ask(acc, "a")
         assert {:ok, result, _, []} = change(acc, {:close, id}, @now)
         result
@@ -233,15 +233,187 @@ defmodule KaoiroServer.QuestionRulesTest do
              change(ten, {:ask, "x", "agent-0", @room, @question}, @now)
 
     full = Enum.reduce(10..199, ten, add)
-    assert length(full) == 250
+    assert length(full) == 400
 
     assert {:error, :too_many_questions} =
              change(full, {:ask, "x", "new", @room, @question}, @now)
 
     assert {:ok, rest, _, [^first]} = change(full, {:claim, "agent-0"}, @now)
-    assert length(rest) == 249
+    assert length(rest) == 399
     refute Enum.any?(rest, &(&1["id"] == first))
     ask(rest, "new")
+  end
+
+  defp finished(size) do
+    row = %{"id" => Rooms.new_id(), "state" => "closed", "delivery" => nil, "text" => ""}
+    %{row | "text" => String.duplicate("x", size - byte_size(Jason.encode!(row)))}
+  end
+
+  test "finished rows stay up to 200 and 1,585,000 bytes, without gaps" do
+    {[open], id} = ask([], "a")
+    size = byte_size(Jason.encode!(%{open | "state" => "closed", "final_at" => @now}))
+    close = &change(&1 ++ [open], {:close, id}, @now)
+    ids = fn rows -> Enum.map(rows, & &1["id"]) end
+
+    # The count
+    full = for _ <- 1..199, do: finished(200)
+    assert {:ok, next, _, []} = close.(full)
+    assert length(next) == 200
+    assert QuestionRules.within_limits?(next)
+    [first | rest] = more = [finished(200) | full]
+    refute QuestionRules.within_limits?([finished(200) | next])
+    removed = first["id"]
+    assert {:ok, next, _, [^removed]} = close.(more)
+    assert ids.(next) == ids.(rest) ++ [id]
+
+    # The bytes, without the separators between the rows
+    left = 1_585_000 - size
+    exact = [finished(left - 49 * 31_700) | for(_ <- 1..49, do: finished(31_700))]
+    assert {:ok, next, _, []} = close.(exact)
+    assert length(next) == 51
+    assert QuestionRules.within_limits?(next)
+    [first | rest] = exact
+    over = [Map.update!(first, "text", &(&1 <> "x")) | rest]
+
+    refute QuestionRules.within_limits?(
+             over ++ [Map.put(open, "state", "closed") |> Map.put("final_at", @now)]
+           )
+
+    removed = first["id"]
+    assert {:ok, _, _, [^removed]} = close.(over)
+
+    # A small row behind one that does not fit goes as well.
+    small = finished(200)
+    rows = [small, finished(31_700) | for(_ <- 1..49, do: finished(31_700))]
+    assert {:ok, next, _, removed} = close.(rows)
+    assert removed == ids.(Enum.take(rows, 2))
+    assert length(next) == 50
+
+    # 50 rows at the limit of a row stay, whatever is active.
+    {active, _} = ask([], "b")
+    rows = for(_ <- 1..50, do: finished(31_700))
+    assert QuestionRules.within_limits?(active ++ rows)
+    refute QuestionRules.within_limits?([small | rows])
+  end
+
+  test "active and finished rows at every limit fit one frame" do
+    row = &%{"q" => String.duplicate("x", &1 - 8)}
+    fits? = &TransportLimits.push_frame_fits?("agents:lobby", "operator_questions_snapshot", &1)
+    rows = List.duplicate(row.(31_700), 200) ++ List.duplicate(row.(7_925), 200)
+    assert fits?.(%{"version" => "0", "questions" => rows})
+
+    refute fits?.(%{
+             "version" => "0",
+             "questions" => List.duplicate(row.(32_100), 200) ++ Enum.take(rows, -200)
+           })
+  end
+
+  @order Map.merge(@question, %{
+           "order" => true,
+           "options" => for(n <- 1..3, do: %{"label" => "L#{n}", "description" => "D"})
+         })
+
+  test "a question asks for an order only with options and exactly true" do
+    assert {:ok, @order} = QuestionRules.content(@order)
+
+    for bad <- [false, nil, "true", 1] do
+      assert {:error, :invalid_payload, ["order"]} =
+               QuestionRules.content(%{@order | "order" => bad})
+    end
+
+    for raw <- [Map.delete(@order, "options"), %{@order | "options" => [@choice]}] do
+      assert {:error, :invalid_payload, ["options"]} = QuestionRules.content(raw)
+    end
+  end
+
+  test "only what was asked for can be answered" do
+    choice = Map.delete(@order, "order")
+    all = %{"order" => [3, 1, 2], "knows_order" => true}
+    both = Map.merge(all, @answer)
+
+    for {content, good, bad} <- [
+          {@order, [all, both, Map.delete(both, "order")],
+           [
+             %{"option" => 1, "knows_order" => true},
+             Map.put(both, "option", 1),
+             %{"knows_order" => true}
+             | for order <- [
+                     [],
+                     [1, 2],
+                     [1, 2, 2],
+                     [1, 2, 3, 3],
+                     [0, 1, 2],
+                     [1, 2, 7],
+                     [1.0, 2, 3],
+                     ["1", 2, 3],
+                     nil,
+                     "123",
+                     %{}
+                   ] do
+                 %{both | "order" => order}
+               end
+           ]},
+          {choice, [%{"option" => 2}, @answer, Map.put(@answer, "knows_order", true)],
+           [all, both, Map.put(all, "option", 1), %{@answer | "question_comment" => " "}]},
+          {@question, [@answer], [all, both, %{"option" => 1}, %{"order" => []}]}
+        ] do
+      {rows, id} = ask([], "a", content)
+
+      for params <- good do
+        assert {:ok, _, %{"answer" => given}, []} = change(rows, {:answer, id, 1, params}, @now)
+        assert given["option"] == params["option"]
+        assert given["comment"] == params["question_comment"]
+        assert Map.fetch(given, "order") == Map.fetch(params, "order")
+      end
+
+      for params <- bad do
+        assert {:error, :invalid_answer} = change(rows, {:answer, id, 1, params}, @now)
+      end
+    end
+  end
+
+  test "a client that does not know orders cannot answer such a question" do
+    {rows, id} = ask([], "a", @order)
+
+    for params <- [@answer, %{"order" => [1, 2, 3]}, %{"option" => 1}, %{}, %{"knows_order" => 1}] do
+      assert {:error, :order_unsupported} = change(rows, {:answer, id, 1, params}, @now)
+      assert {:error, :stale_revision} = change(rows, {:answer, id, 2, params}, @now)
+    end
+
+    rows = step(rows, {:ask_back, id, 1, "Why?"})
+    # A rewrite can drop the order, and take it up again.
+    plain = step(rows, {:revise, "a", id, 1, "So", @question})
+    knows = Map.put(@answer, "knows_revisions", true)
+    assert {:ok, final, row, []} = change(plain, {:answer, id, 2, knows}, @now)
+    assert {:error, :question_final, ^row} = change(final, {:answer, id, 2, @answer}, @now)
+    again = plain |> step({:ask_back, id, 2, "?"}) |> step({:revise, "a", id, 2, "So", @order})
+    assert {:error, :revision_unsupported} = change(again, {:answer, id, 3, @answer}, @now)
+    assert {:error, :order_unsupported} = change(again, {:answer, id, 3, knows}, @now)
+  end
+
+  test "an ordered answer passes an older connection by, a comment alone does not" do
+    {rows, first} = ask([], "a", @order)
+    {rows, second} = ask(rows, "a", @order)
+    {rows, third} = ask(rows, "a", @order)
+    all = %{"order" => [2, 3, 1], "knows_order" => true}
+    comment = Map.put(@answer, "knows_order", true)
+
+    rows =
+      rows
+      |> step({:answer, first, 1, all})
+      |> step({:answer, second, 1, Map.merge(all, @answer)})
+      |> step({:answer, third, 1, comment})
+
+    assert Enum.map(rows, &QuestionRules.waiting/1) == [:ordered_answer, :ordered_answer, :answer]
+    assert {:ok, older, %{"id" => ^third}, []} = change(rows, {:claim, "a"}, @now)
+    assert {:ok, ^older, nil, []} = change(older, {:claim, "a"}, @now)
+
+    assert {:ok, next, %{"id" => ^first, "answer" => %{"order" => [2, 3, 1]}}, []} =
+             change(older, {:claim, "a", true}, @now)
+
+    assert {:ok, next, %{"id" => ^second}, []} = change(next, {:claim, "a", true}, @now)
+    assert {:ok, ^next, nil, []} = change(next, {:claim, "a", true}, @now)
+    assert {:ok, _, %{"delivery" => "accepted"}, []} = change(next, {:accepted, "a", first}, @now)
   end
 
   test "limits count JSON bytes including quotes, multibyte text and escapes" do
@@ -275,12 +447,12 @@ defmodule KaoiroServer.QuestionRulesTest do
 
     [row] = rows
     value = fill.(%{row | "room_name" => text}, 24_000)
-    room = %{@room | "name" => value}
+    room = %{@room | "room_name" => value}
     assert {:ok, _, full_row, []} = change([], {:ask, id, "a", room, full}, @now)
     assert byte_size(Jason.encode!(full_row)) == 24_000
 
     assert {:error, :question_too_large} =
-             change([], {:ask, id, "a", %{room | "name" => value <> "x"}, full}, @now)
+             change([], {:ask, id, "a", %{room | "room_name" => value <> "x"}, full}, @now)
 
     snapshot = %{"version" => "0", "questions" => List.duplicate(full_row, 250)}
 
@@ -474,18 +646,32 @@ defmodule KaoiroServer.QuestionRulesTest do
       text <> String.duplicate("x", size - byte_size(Jason.encode!(term)))
     end
 
-    content = %{@question | "background" => text}
+    options = List.duplicate(@choice, 6)
+    content = Map.merge(@question, %{"background" => text, "options" => options, "order" => true})
     full = %{content | "background" => fill.(content, 15_000)}
     value = fill.(text, 1_500)
-    params = %{"question_comment" => fill.(text, 5_000), "knows_revisions" => true}
+
+    params = %{
+      "question_comment" => fill.(text, 5_000),
+      "knows_revisions" => true,
+      "knows_order" => true,
+      "order" => [6, 5, 4, 3, 2, 1]
+    }
+
+    answer = Map.put(@answer, "knows_order", true)
     back = {:ask_back, id, 1, value}
     claim = {:claim, agent, true}
 
-    for {name, expected} <- [
-          {String.duplicate("\\", 256), 30_691},
-          {String.duplicate("a", 821), 31_000}
+    slashes = String.duplicate("\\", 256)
+    link = %{"matter" => %{"id" => Rooms.new_id(), "title" => slashes}}
+
+    # Every name that can be entered fits, then the last byte of the reserve.
+    for {name, link, expected} <- [
+          {slashes, link, 31_291},
+          {String.duplicate("a", 893), link, 31_672},
+          {String.duplicate("a", 1_471), %{}, 31_672}
         ] do
-      room = %{"id" => Rooms.new_id(), "name" => name}
+      room = Map.merge(%{"room_id" => Rooms.new_id(), "room_name" => name}, link)
       rows = step([], {:ask, id, agent, room, full})
       assert {:error, :question_too_large} = change(rows, put_elem(back, 3, value <> "x"), @now)
 
@@ -516,13 +702,15 @@ defmodule KaoiroServer.QuestionRulesTest do
                change([row], {:accepted, agent, id}, @now)
     end
 
-    for n <- [822, 824, 1_000, 8_400] do
-      room = %{"id" => Rooms.new_id(), "name" => String.duplicate("a", n)}
+    for {n, link} <- [{894, link}, {1_472, %{}}, {2_000, %{}}, {8_400, %{}}] do
+      room =
+        Map.merge(%{"room_id" => Rooms.new_id(), "room_name" => String.duplicate("a", n)}, link)
+
       rows = step([], {:ask, id, agent, room, full})
       assert {:error, :ask_back_unsupported} = change(rows, back, @now)
 
       if n == 8_400 do
-        assert {:error, :question_too_large} = change(rows, {:answer, id, 1, @answer}, @now)
+        assert {:error, :question_too_large} = change(rows, {:answer, id, 1, answer}, @now)
       else
         rows |> step({:answer, id, 1, params}) |> step(claim)
       end

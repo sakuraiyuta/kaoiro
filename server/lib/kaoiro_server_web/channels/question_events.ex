@@ -17,12 +17,10 @@ defmodule KaoiroServerWeb.QuestionEvents do
   end
 
   def operator("answer_operator_question", payload) do
-    required =
-      if Map.has_key?(payload, "knows_revisions"),
-        do: ~w(question_id revision knows_revisions),
-        else: ~w(question_id revision)
+    known = Enum.filter(~w(knows_revisions knows_order), &Map.has_key?(payload, &1))
 
-    with :ok <- validate(payload, required, ~w(option question_comment)),
+    with :ok <-
+           validate(payload, ~w(question_id revision) ++ known, ~w(option order question_comment)),
          {:ok, row} <-
            OperatorQuestions.answer(payload["question_id"], payload["revision"], payload) do
       ok(%{"question" => row})
@@ -34,12 +32,16 @@ defmodule KaoiroServerWeb.QuestionEvents do
   # Never reflect arbitrary input keys into a wrapper tool result.
   @wrapper_fields ~w(question_id revision question_reason question_reply question_content
                      decision background recommendation waiting meanwhile
-                     options needed_by cost_of_change)
+                     options needed_by cost_of_change order)
 
   def agent(_, _, payload, _) when not is_map(payload),
     do: failure({:error, :invalid_payload, ["payload"]})
 
   def agent(_, :revise, _, false), do: failure({:error, :questions_unavailable})
+
+  # This connection could never receive the answer.
+  def agent(_, :ask, %{"question_content" => %{"order" => _}}, false),
+    do: failure({:error, :questions_unavailable})
 
   def agent(binding, action, payload, exchanges?) do
     id = payload["question_id"]
@@ -73,7 +75,7 @@ defmodule KaoiroServerWeb.QuestionEvents do
       end
 
     with :ok <- validate(payload, required, []),
-         {:ok, result} <- OperatorQuestions.agent(binding, command) do
+         {:ok, result} <- without_matter(OperatorQuestions.agent(binding, command)) do
       case action do
         kind when kind in [:ask, :revise] ->
           ok(%{"question_id" => result["id"], "revision" => result["revision"]})
@@ -98,12 +100,23 @@ defmodule KaoiroServerWeb.QuestionEvents do
     end
   end
 
+  # Agents get no record of matters (ADR-0090).
+  defp without_matter({:ok, rows}) when is_list(rows),
+    do: {:ok, Enum.map(rows, &Map.delete(&1, "matter"))}
+
+  defp without_matter({:ok, %{} = row}), do: {:ok, Map.delete(row, "matter")}
+
+  defp without_matter({:error, :question_final, row}),
+    do: {:error, :question_final, Map.delete(row, "matter")}
+
+  defp without_matter(other), do: other
+
   defp validate(payload, required, optional) do
     bad =
       Enum.reject(required, fn
         "question_id" -> MatterFile.id?(payload["question_id"])
         "question_content" -> is_map(payload["question_content"])
-        "knows_revisions" -> payload["knows_revisions"] == true
+        knows when knows in ~w(knows_revisions knows_order) -> payload[knows] == true
         "question_comment" -> is_binary(payload["question_comment"])
         "question_reply" -> is_binary(payload["question_reply"])
         "question_reason" -> is_binary(payload["question_reason"])
@@ -123,7 +136,8 @@ defmodule KaoiroServerWeb.QuestionEvents do
     do: {:error, %{version: "0", reason: "invalid_payload", fields: fields}}
 
   defp failure({:error, reason})
-       when reason in ~w(unknown_question stale_revision revision_unsupported invalid_answer question_too_large
+       when reason in ~w(unknown_question stale_revision revision_unsupported order_unsupported
+                         invalid_answer question_too_large
                          agent_revoked agent_leaving too_many_questions question_final not_asked_back
                          already_asked_back ask_back_limit ask_back_unsupported
                          questions_unavailable question_not_saved

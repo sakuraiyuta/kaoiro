@@ -9,26 +9,47 @@ defmodule KaoiroServer.QuestionRules do
 
   @required ~w(decision background recommendation meanwhile)
   @later ~w(needed_by cost_of_change)
-  @fields @required ++ @later ++ ~w(waiting options)
+  @fields @required ++ @later ++ ~w(waiting options order)
+
+  @max_finished 200
+  @max_finished_bytes 1_585_000
 
   def active?(row), do: row["state"] == "open" or row["delivery"] == "kept"
 
   def within_limits?(rows) do
     {active, finished} = Enum.split_with(rows, &active?/1)
+    active_fit?(active) and retained(finished) == length(finished)
+  end
 
-    length(finished) <= 50 and length(active) <= 200 and
+  defp active_fit?(active) do
+    length(active) <= 200 and
       Enum.all?(Enum.frequencies_by(active, & &1["agent_id"]), fn {_, n} -> n <= 10 end)
   end
 
-  def fits?(%{"exchanges" => _} = row), do: bytes(row) <= 31_000
+  # How many of the newest finished rows stay. The first one that does not
+  # fit ends the list. 50 rows at the row limit always fit.
+  defp retained(finished) do
+    finished
+    |> Enum.reverse()
+    |> Enum.reduce_while({0, 0}, fn row, {count, size} ->
+      size = size + bytes(row)
+
+      if count < @max_finished and size <= @max_finished_bytes,
+        do: {:cont, {count + 1, size}},
+        else: {:halt, {count, size}}
+    end)
+    |> elem(0)
+  end
+
+  def fits?(%{"exchanges" => _} = row), do: bytes(row) <= 31_700
   def fits?(row), do: bytes(row) <= 24_000
   defp bytes(value), do: byte_size(Jason.encode!(value))
 
   # Reserve the largest final form before the first exchange. Besides the
   # fixed map, allow 15,000 for content, 9,000 for six texts, 5,000 for
-  # the answer comment and 800 for keys, stamps and handed_over states.
+  # the answer comment and 850 for keys, stamps, an order and handed_over states.
   def room_for_exchanges?(row) do
-    bytes(Map.take(row, ~w(id agent_id room_id room_name))) + 29_800 <= 31_000
+    bytes(Map.take(row, ~w(id agent_id room_id room_name matter))) + 29_850 <= 31_700
   end
 
   def asked_back?(row), do: row["state"] == "open" and match?(%{"reply" => nil}, last(row))
@@ -36,6 +57,7 @@ defmodule KaoiroServer.QuestionRules do
 
   def waiting(row) do
     cond do
+      row["delivery"] == "kept" and is_map_key(row["answer"], "order") -> :ordered_answer
       row["delivery"] == "kept" -> :answer
       asked_back?(row) and last(row)["delivery"] == "kept" -> :exchange
       true -> nil
@@ -61,13 +83,12 @@ defmodule KaoiroServer.QuestionRules do
     end
   end
 
-  def change(rows, {:ask, id, agent, room, raw}, now) do
+  # `place` has room_id, room_name and, unless no matter was open, matter.
+  def change(rows, {:ask, id, agent, place, raw}, now) do
     with {:ok, content} <- content(VisibleText.empty_blanks(raw)) do
       row = %{
         "id" => id,
         "agent_id" => agent,
-        "room_id" => room["id"],
-        "room_name" => room["name"],
         "revision" => 1,
         "asked_at" => now,
         "content" => content,
@@ -79,9 +100,11 @@ defmodule KaoiroServer.QuestionRules do
         "delivery_at" => nil
       }
 
+      row = Map.merge(row, place)
+
       cond do
         Enum.any?(rows, &(&1["id"] == id)) -> {:error, :question_not_saved}
-        not within_limits?([row | rows]) -> {:error, :too_many_questions}
+        not active_fit?([row | Enum.filter(rows, &active?/1)]) -> {:error, :too_many_questions}
         true -> append(rows, row)
       end
     end
@@ -132,6 +155,7 @@ defmodule KaoiroServer.QuestionRules do
   def change(rows, {:answer, id, revision, params}, now) do
     with {:ok, row} <- open(rows, id, revision, :any),
          :ok <- knows_revision(row, params),
+         :ok <- knows_order(row, params),
          {:ok, answer} <- answer(row["content"], VisibleText.empty_blanks(params), now) do
       row = retire(row, "not_needed", now)
 
@@ -157,7 +181,7 @@ defmodule KaoiroServer.QuestionRules do
   def change(rows, {:claim, agent}, now), do: change(rows, {:claim, agent, false}, now)
 
   def change(rows, {:claim, agent, exchanges?}, now) do
-    kinds = if exchanges?, do: [:answer, :exchange], else: [:answer]
+    kinds = if exchanges?, do: [:answer, :ordered_answer, :exchange], else: [:answer]
 
     case Enum.find(rows, &(&1["agent_id"] == agent and waiting(&1) in kinds)) do
       nil -> {:ok, rows, nil, []}
@@ -211,6 +235,13 @@ defmodule KaoiroServer.QuestionRules do
   defp knows_revision(_, %{"knows_revisions" => true}), do: :ok
   defp knows_revision(_, _), do: {:error, :revision_unsupported}
 
+  # Also for a comment alone. Such a client shows the options as a choice of one.
+  defp knows_order(%{"content" => %{"order" => true}}, params) do
+    if params["knows_order"] == true, do: :ok, else: {:error, :order_unsupported}
+  end
+
+  defp knows_order(_, _), do: :ok
+
   defp input(row, :answer), do: row
   defp input(row, n) when n in 1..3, do: Enum.at(Map.get(row, "exchanges", []), n - 1)
   defp input(_, _), do: nil
@@ -248,7 +279,8 @@ defmodule KaoiroServer.QuestionRules do
     if fits?(row) do
       next = Enum.reject(rows, &(&1["id"] == row["id"])) ++ [row]
       finished = Enum.reject(next, &active?/1)
-      removed = Enum.map(Enum.drop(finished, -50), & &1["id"])
+      dropped = Enum.take(finished, length(finished) - retained(finished))
+      removed = Enum.map(dropped, & &1["id"])
       {:ok, Enum.reject(next, &(&1["id"] in removed)), row, removed}
     else
       {:error, :question_too_large}
@@ -263,9 +295,14 @@ defmodule KaoiroServer.QuestionRules do
     invalid = if is_boolean(raw["waiting"]), do: invalid, else: ["waiting" | invalid]
     options = if Map.has_key?(raw, "options"), do: options(raw["options"]), else: :absent
     invalid = if options == nil, do: ["options" | invalid], else: invalid
+    # An order needs something to put in order.
+    order = Map.get(raw, "order", :absent)
+    invalid = if order in [:absent, true], do: invalid, else: ["order" | invalid]
+    invalid = if order == true and options == :absent, do: ["options" | invalid], else: invalid
     errors = invalid ++ (Map.keys(raw) -- @fields)
     content = Map.put(texts, "waiting", raw["waiting"])
     content = if options == :absent, do: content, else: Map.put(content, "options", options)
+    content = if order == true, do: Map.put(content, "order", true), else: content
 
     cond do
       errors != [] -> {:error, :invalid_payload, Enum.sort(errors)}
@@ -305,27 +342,37 @@ defmodule KaoiroServer.QuestionRules do
     option = params["option"]
     comment = text(params["question_comment"])
     last = length(Map.get(content, "options", []))
+    ordered? = content["order"] == true
+    given? = Map.has_key?(params, "order")
 
     cond do
       Map.has_key?(params, "option") and
-          not (is_integer(option) and option >= 1 and option <= last) ->
+          (ordered? or not (is_integer(option) and option >= 1 and option <= last)) ->
+        {:error, :invalid_answer}
+
+      given? and not (ordered? and complete?(params["order"], last)) ->
         {:error, :invalid_answer}
 
       Map.has_key?(params, "question_comment") and is_nil(comment) ->
         {:error, :invalid_answer}
 
-      is_nil(option) and is_nil(comment) ->
+      is_nil(option) and is_nil(comment) and not given? ->
         {:error, :invalid_answer}
 
       bytes(comment) > 5_000 ->
         {:error, :question_too_large}
 
       true ->
-        {:ok, %{"option" => option, "comment" => comment, "at" => now}}
+        answer = %{"option" => option, "comment" => comment, "at" => now}
+        {:ok, if(given?, do: Map.put(answer, "order", params["order"]), else: answer)}
     end
   end
 
   def answer(_, _, _), do: {:error, :invalid_answer}
+
+  # Every option once. A forgotten one must not read as "last".
+  defp complete?(order, last),
+    do: is_list(order) and Enum.sort(order) === Enum.to_list(1..last)
 
   # Apply size limits to the normalized, JSON-encoded fields above.
   defp text(raw) when is_binary(raw) do

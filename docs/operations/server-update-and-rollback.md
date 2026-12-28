@@ -1136,15 +1136,24 @@ store checks in 4.3 (5-b). An existing destination, an old configured
 path or an uncertain history requires investigation and a separately
 approved migration. The new-store flag cannot authorize overwriting data.
 
-Format 1 has no exchanges. Format 2 contains at least one question
-with [exchanges](../reference/inter-agent/operator-questions.md#exchanges).
-Check the format on a private backup copy before choosing the image.
+Format 2 has at least one of these four. Format 1 has none.
 
-| Downgrade after an exchange | Result |
+- A question with [exchanges](../reference/inter-agent/operator-questions.md#exchanges)
+- A question with the key [`matter`](../reference/inter-agent/operator-questions.md#matter),
+  also with `null`
+- A question that asks for an [order](../reference/inter-agent/operator-questions.md#an-order-as-the-answer)
+- More than 50 finished questions
+
+A single question asked while a matter is open is enough. The file rarely
+returns to format 1 by itself: a finished question leaves only when about
+200 newer ones have come. Check the format on a private backup copy before
+choosing the image.
+
+| Downgrade with format 2 | Result |
 |---|---|
 | Restore the backup volume | Later questions, exchanges and answers vanish. An input kept in the backup may have arrived since then and can arrive again. |
 | Keep the volume and use a server with only format 1 support | Format 2 disables questions alone. The file stays unchanged. Do not edit or remove it. Return to a supporting image to resume and close questions from agents revoked meanwhile. |
-| Keep the volume and use an intermediate image with format 2 support | Answers can still be handed over. Counter-questions wait for a supporting channel and wrapper. Without the lobby exchange capability, revised questions cannot be answered. |
+| Keep the volume and use an intermediate image that knows only exchanges in format 2 | A matter, an order or more than 50 finished questions disables questions as above. Otherwise answers can still be handed over. Counter-questions wait for a supporting channel and wrapper. Without the lobby exchange capability, revised questions cannot be answered. |
 
 In format 2, check each exchange against this table. Only the last
 entry may lack a reply. An earlier delivery for the same question
@@ -1175,11 +1184,12 @@ avoid a second handover.
    and its `delivery_at` to a UTC timestamp with six fractional digits
    and a trailing `Z`.
    - For an answer, set the row's `final_at` to that same timestamp
-     and move the row to the end. Keep the newest 50 finished rows.
-     Never remove an open question or a kept answer to meet that limit.
+     and move the row to the end. Keep the
+     [finished rows within their limits](../reference/inter-agent/operator-questions.md#rows).
+     Never remove an open question or a kept answer to meet them.
    - For a counter-question, change only that exchange. Leave the
      question open in place and leave the row's delivery fields alone.
-   - If pruning removed the last row with exchanges, set `format` to 1.
+   - Set `format` to 1 only if none of the four forms above is left.
 
    Always preserve the file owner and mode 0600. Before starting the server,
    recount both kinds of `kept` inputs and match them to those still due.

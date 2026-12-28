@@ -6,6 +6,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     AgentStates,
     InterAgentReplyBasis,
     DeliveryStates,
+    Matters,
     OperatorQuestions,
     Rooms,
     TestTimeouts,
@@ -535,6 +536,106 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     end
 
     assert ok(joined, "claim") == %{"question" => nil}
+  end
+
+  test "no reply to an agent names the matter, the lobby row does" do
+    :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions")
+    open = %{"room_id" => "lobby", "title" => "SecretMatter"}
+    {:ok, _} = Matters.request("open_matter", open)
+    s = modern()
+    id = ask(s)
+    key = %{"question_id" => id}
+
+    assert_receive {:operator_question_changed, %{"question" => %{"matter" => shown}}},
+                   TestTimeouts.store_step()
+
+    assert shown["title"] == "SecretMatter"
+
+    replies = [ok(s, "read"), ok(s, "read", key)]
+    {:ok, _} = OperatorQuestions.ask_back(id, 1, "Why?")
+    replies = [ok(s, "claim"), ok(s, "claim") | replies]
+    assert {:ok, %{"matter" => ^shown}} = OperatorQuestions.answer(id, 1, %{"option" => 1})
+    withdraw = %{"revision" => 1, "question_reason" => "Done"}
+    refused = error(s, "withdraw", Map.merge(key, withdraw), "question_final")
+    rewrite = error(s, "revise", revision(id), "question_final")
+    other = %{"question_id" => ask(s)}
+    withdrawn = ok(s, "withdraw", Map.merge(other, withdraw))
+    replies = [ok(s, "claim"), refused, rewrite, withdrawn, ok(s, "accepted", key) | replies]
+
+    for reply <- replies do
+      text = inspect(reply, limit: :infinity)
+      refute text =~ "SecretMatter"
+      refute text =~ "matter"
+    end
+
+    assert %{question: %{"id" => ^id}} = refused
+    assert %{question: %{"id" => ^id}} = rewrite
+    assert %{"question" => %{"state" => "withdrawn"}} = withdrawn
+
+    extra = %{"question_content" => @content, "matter" => nil}
+    assert %{fields: ["unknown_field"]} = error(s, "ask", extra, "invalid_payload")
+    extra = %{"question_content" => Map.put(@content, "room_id", "lobby")}
+    assert %{fields: ["unknown_field"]} = error(s, "ask", extra, "invalid_payload")
+  end
+
+  test "only a connection with support can ask for an order or gets one" do
+    Process.flag(:trap_exit, true)
+    content = Map.put(@content, "order", true)
+    s = modern()
+    assert %{"question_id" => id} = ok(s, "ask", %{"question_content" => content})
+
+    assert %{fields: ["order"]} =
+             error(
+               s,
+               "ask",
+               %{"question_content" => %{content | "order" => false}},
+               "invalid_payload"
+             )
+
+    close(s)
+    old = wrapper()
+    error(old, "ask", %{"question_content" => content}, "questions_unavailable")
+    {:ok, _} = OperatorQuestions.answer(id, 1, %{"order" => [2, 1], "knows_order" => true})
+    no_notice(old)
+    assert ok(old, "claim") == %{"question" => nil}
+    restart(OperatorQuestions)
+    no_notice(old)
+    answer(ask(old))
+    waiting()
+    assert %{"question" => %{"answer" => %{"comment" => @marker}}} = ok(old, "claim")
+    close(old)
+    old = wrapper()
+    no_notice(old)
+    close(old)
+
+    s = modern()
+    waiting()
+    assert %{"question" => %{"id" => ^id, "answer" => %{"order" => [2, 1]}}} = ok(s, "claim")
+    assert ok(s, "claim") == %{"question" => nil}
+    assert ok(s, "accepted", %{"question_id" => id}) == %{}
+  end
+
+  test "questions of one connection are looked up one after the other" do
+    s = modern()
+    matters = Process.whereis(Matters)
+    :sys.suspend(matters)
+
+    refs =
+      try do
+        for _ <- 1..2, do: request(s, "ask", %{"question_content" => @content})
+      after
+        # Both wait in the same channel process, so only one lookup is out.
+        wait = fn wait, n ->
+          {:messages, all} = Process.info(matters, :messages)
+          found = for {:"$gen_call", {from, _}, {:open_in, _}} <- all, do: from
+          if found == [] and n > 0, do: Process.sleep(1) && wait.(wait, n - 1), else: found
+        end
+
+        assert wait.(wait, 1_000) == [s.channel_pid]
+        :sys.resume(matters)
+      end
+
+    for ref <- refs, do: assert_reply(ref, :ok, _, TestTimeouts.durable_reply())
   end
 
   test "debug hides the reply on both a successful and a refused revision" do

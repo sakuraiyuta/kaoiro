@@ -48,7 +48,8 @@ original claim is warned before normalization.
 [`answer_operator_question` and `ask_back_operator_question`](../inter-agent/operator-questions.md)
 also use the best-effort version check. The join capabilities
 `operator_questions: "v1"` and `operator_question_exchanges: "v1"` are
-independent of that version.
+independent of that version. The second one covers exchanges and ordered
+answers.
 
 The [state sheet reads](channels.md#state-sheets) (`read_state_sheet` and
 `read_closed_sheet`) use the same best-effort check and reject unknown
