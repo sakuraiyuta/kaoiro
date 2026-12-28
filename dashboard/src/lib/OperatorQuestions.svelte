@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { msg } from "./i18n/index.svelte";
   import UntrustedMarkdown from "./UntrustedMarkdown.svelte";
   import {
@@ -17,6 +18,37 @@
     { open: t.open, waiting: t.waitingReply, history: t.history });
   const HISTORY_PAGE = 20;
   let historyShown = $state(HISTORY_PAGE);
+
+  // Any of these after a send says that the operator has moved on.
+  const INPUT = ["keydown", "mousedown", "pointerdown", "touchstart", "wheel"];
+
+  // What became of a send can be below its button, at the top of a rewritten
+  // card or in another section. Show it, moving no further than needed.
+  async function sendAndShow(button: HTMLElement, id: string,
+    line: string, send: () => Promise<void>) {
+    const list = button.closest("article")!.parentElement!;
+    let movedOn = false;
+    const note = () => { movedOn = true; };
+    const show = async () => {
+      await tick();
+      const card = [...list.querySelectorAll<HTMLElement>(":scope > article")]
+        .find(a => a.dataset.question === id);
+      const said = [line, ".rewritten"]
+        .map(s => card?.querySelector(`:scope > ${s}`))
+        .find(p => p?.textContent);
+      (said ?? card?.querySelector(":scope > .summary"))
+        ?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    };
+    for (const type of INPUT) window.addEventListener(type, note, true);
+    try {
+      const sent = send();
+      await show();
+      await sent;
+      if (!movedOn) await show();
+    } finally {
+      for (const type of INPUT) window.removeEventListener(type, note, true);
+    }
+  }
 </script>
 
 {#snippet field(title: string, text?: string | null)}
@@ -66,7 +98,7 @@
       {@const askBusy = busy || item.askNotice === "sending" ||
         item.askNotice === "unknown"}
       {@const askField = item.expanded && item.askOpen && questions.canAsk(q)}
-      <article class="operator-question">
+      <article class="operator-question" data-question={q.id}>
         <button class="summary" aria-expanded={item.expanded}
           onclick={() => item.expanded = !item.expanded}>
           <span class="who">{agentName(q.agent_id)}</span>
@@ -153,7 +185,9 @@
             <small>{t.note}</small>
             <button class="answer" disabled={held ||
               !answerable(q, item.option, item.order, item.comment)}
-              onclick={() => void questions.answer(item, send)}>{t.send}</button>
+              onclick={e => void sendAndShow(e.currentTarget, q.id,
+                ".answer + [role=status]",
+                () => questions.answer(item, send))}>{t.send}</button>
           {:else if q.answer}
             {#if q.answer.order}
               {@render ranked(t.answer, q.answer.order, c.options)}
@@ -195,7 +229,9 @@
                 disabled={askBusy} oninput={() => item.askSent = undefined}></textarea>
               <button type="button" class="ask-send"
                 disabled={askBusy || held || !item.askText.trim()}
-                onclick={() => void questions.askBack(item, askBack)}>{t.askSend}</button>
+                onclick={e => void sendAndShow(e.currentTarget, q.id,
+                  ".ask-send + [role=status]",
+                  () => questions.askBack(item, askBack))}>{t.askSend}</button>
               <p role="status">{item.askNotice ? t[item.askNotice] : ""}</p>
             {/if}
           {/if}
@@ -232,6 +268,9 @@
   [role="status"] { margin: .35rem 0 0; }
   .rewritten:empty { margin: 0; }
   .answer + [role="status"], .ask-send + [role="status"] { min-height: 2lh; }
+  /* Scroll offsets snap to whole pixels, which would cut a line brought to
+     the edge of the drawer. */
+  .summary, [role="status"] { scroll-margin-block: 1px; }
   textarea { width: 100%; box-sizing: border-box; font-size: 1rem; }
   .answer, .ask-send { margin-top: .65rem; }
   .answer:enabled { background: var(--c-thinking); color: var(--bg); font-weight: bold; }

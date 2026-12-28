@@ -694,6 +694,13 @@ both sends until the new text arrives. A reconnect ends that hold: the list
 after it is authoritative. Your question back is cleared only by
 the success of that very send, unedited; otherwise the text stays.
 
+After **Send**, also the one under **Ask back**, the drawer scrolls just far
+enough to show what became of it: the line under the button, the line at the
+top of a rewritten card, or the row of a card that moved to another section.
+The scroll is not animated and does not move the focus. The drawer stays
+where it is if you have scrolled, clicked or typed since sending, and for
+changes that arrive on their own.
+
 **Answered questions** shows the saved answer and delivery status, as
 well as withdrawals and closures, newest first, 20 at a time with **Show
 more**. If receipt is unknown, ask the agent in
