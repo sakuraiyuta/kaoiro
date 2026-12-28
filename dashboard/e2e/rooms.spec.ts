@@ -316,7 +316,7 @@ for (const width of [320, 1280]) {
       await header.locator(".grid-room-toggle").click();
       const label = header.locator(".representative");
       await expect(label).toContainText(id);
-      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       const trigger = header.getByRole("button", { name: "部屋 ロビー の代表" });
       await trigger.focus();
       await page.keyboard.press("Enter");
