@@ -32,7 +32,18 @@
   <ol>
     {#each order as n}
       {@const option = options?.[n - 1]}
-      {#if option}<li><UntrustedMarkdown text={option.label} /></li>{/if}
+      {#if option}
+        <li>
+          <!-- A name used twice says nothing about which one is placed. -->
+          {#if options?.some((o, i) => i !== n - 1 && o.label === option.label)}
+            <UntrustedMarkdown text={option.label} variant="inline" />
+            <span class="which">{t.optionNumber(n)}</span>
+            <UntrustedMarkdown text={option.description} />
+          {:else}
+            <UntrustedMarkdown text={option.label} />
+          {/if}
+        </li>
+      {/if}
     {/each}
   </ol>
 {/snippet}
@@ -163,7 +174,7 @@
           {/if}
           {#if q.state !== "open" && item.order.length &&
             item.order.join() !== q.answer?.order?.join()}
-            {@render ranked(t.unsentOrder, item.order, c.options)}
+            {@render ranked(t.unrecordedOrder, item.order, c.options)}
           {/if}
           {#if item.askText.trim() && !questions.canAsk(q)}
             <label for="ask-{q.id}">{t.unsentAsk}</label>
