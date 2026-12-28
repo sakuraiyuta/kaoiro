@@ -41,7 +41,7 @@ export class StatusLines {
   /** `agent_deleted`: the agent and its line are gone. */
   remove(agentId: string): void {
     this.#trims.delete(agentId);
-    if (!(agentId in this.#rows)) return;
+    if (!Object.hasOwn(this.#rows, agentId)) return;
     const { [agentId]: _removed, ...rest } = this.#rows;
     this.#rows = rest;
   }

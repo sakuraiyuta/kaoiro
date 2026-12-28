@@ -6,6 +6,8 @@ function nonEmptyName(value: string | undefined): value is string {
 
 // Only what the record itself holds: an ID such as "constructor" would
 // otherwise reach an inherited member.
+// In a `$state` record a missing key read this way is not a dependency, so
+// replace the record to add an entry instead of assigning to it.
 export const own = <T>(
   record: Record<string, T> | undefined, id: string,
 ): T | undefined =>

@@ -242,6 +242,43 @@ describe("agent IDs that also name inherited members", () => {
     expect(detail.textContent).toContain("Restored");
     expect(detail.textContent).not.toContain("Discarded");
   });
+
+  it("clears, resets and restores agents that have no transcript yet", async () => {
+    const h = await start();
+    const ids = ["constructor", "toString", "valueOf", "hasOwnProperty"];
+    const [cleared, renewed, reset, restored] = ids as [string, string, string, string];
+    const talk = (to: string, ts: string, body: string) => ({
+      ...peer("a"), ts, type: "inter_agent_message",
+      payload: { to, kind: "inform", conversation_id: "c1", turn_number: 1, body },
+    }) as unknown as Envelope;
+    h.onSnapshot(Object.fromEntries(["a", ...ids].map((id) => [id, peer(id)])));
+    h.onHistory?.({}, {}, "e1");
+    const at = "2026-12-29T00:05:00Z";
+    h.onHistoryCleared?.(cleared, "s1", at);
+    h.onSessionResetCompleted?.({
+      agent_id: renewed, mode: "clear", request_id: "r", clear_watermark: at,
+    } as never);
+    h.onHistoryReset?.(reset, "r1");
+    h.onHistoryReplayEnvelope?.(restored, talk(restored, at, "Restored line"));
+    for (const id of [cleared, renewed]) {
+      h.onEnvelope(talk(id, "2026-12-29T00:04:00Z", "Hidden line"));
+      h.onEnvelope(talk(id, "2026-12-29T00:06:00Z", "Later line"));
+    }
+    await tick();
+    const read = async (id: string) => {
+      tile(id)!.querySelector<HTMLButtonElement>("button.open")!.click();
+      await tick();
+      const text = document.querySelector(".detail")!.textContent!;
+      document.querySelector<HTMLButtonElement>(".detail button.back")!.click();
+      await tick();
+      return text;
+    };
+    for (const id of [cleared, renewed]) {
+      expect(await read(id)).toContain("Later line");
+      expect(await read(id)).not.toContain("Hidden line");
+    }
+    expect(await read(restored)).toContain("Restored line");
+  });
 });
 
 describe("representatives", () => {
