@@ -4,8 +4,6 @@ defmodule KaoiroServer.PanelCatalog do
   load. Only project validated content, never caller-supplied components.
   """
 
-  alias KaoiroServer.VisibleText
-
   @id "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1"
   @forbidden ~r/[\x00-\x1f\x7f-\x9f\x{061c}\x{200e}\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}]/u
 
@@ -85,7 +83,7 @@ defmodule KaoiroServer.PanelCatalog do
   defp line(text, path, max) when is_binary(text) do
     with :ok <- limit(path, byte_size(text), max, :bytes) do
       if String.valid?(text) and not Regex.match?(@forbidden, text) and
-           not VisibleText.blank?(text),
+           text != "",
          do: :ok,
          else: invalid(path, "visible single line without controls")
     end

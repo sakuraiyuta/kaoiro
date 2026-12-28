@@ -59,7 +59,7 @@ defmodule KaoiroServer.StateSheetRules do
     with :ok <- keys(params, ~w(target panel_revision panel_content), "panel"),
          :ok <- check_target(params["target"], ctx.target),
          :ok <- panel_revision(params["panel_revision"], revision(rows, ctx.agent_id)),
-         :ok <- PanelCatalog.validate(params["panel_content"]) do
+         :ok <- panel_input(params["panel_content"]) do
       replace(rows, ctx, %{
         "catalog_id" => PanelCatalog.id(),
         "panel_content" => params["panel_content"]
@@ -68,6 +68,17 @@ defmodule KaoiroServer.StateSheetRules do
   end
 
   def panel(_, _, _), do: invalid("panel")
+
+  # Bound depth and sizes before walking arbitrary input. A later change
+  # to the invisible character set must not invalidate a stored file.
+  defp panel_input(content) do
+    with :ok <- PanelCatalog.validate(content) do
+      case VisibleText.empty_blanks(content) do
+        ^content -> :ok
+        normalized -> PanelCatalog.validate(normalized)
+      end
+    end
+  end
 
   defp panel_revision(value, current) do
     cond do

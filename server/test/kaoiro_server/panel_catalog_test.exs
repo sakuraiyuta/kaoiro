@@ -57,7 +57,7 @@ defmodule KaoiroServer.PanelCatalogTest do
     reject(panel([steps([@text])]), "blocks[0].items[0]")
   end
 
-  test "each free string has its own byte limit and visible single-line rule" do
+  test "each free string has its own byte limit and nonempty single-line rule" do
     fields = [
       {"title", 96, &%{"title" => &1, "blocks" => [@text]}},
       {"blocks[0].text", 384, &panel([%{"text" => &1}])},
@@ -74,7 +74,7 @@ defmodule KaoiroServer.PanelCatalogTest do
       assert :ok == validate(build.(full))
       excess(build.(full <> " "), path, max, :bytes)
 
-      for bad <- ["", " \u2800\u200B", <<255>>, nil, 0, "a\nb"] do
+      for bad <- ["", <<255>>, nil, 0, "a\nb"] do
         reject(build.(bad), path)
       end
     end
