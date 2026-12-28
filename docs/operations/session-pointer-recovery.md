@@ -11,7 +11,8 @@ related: [ADR-0014, issue-480]
 Restore uses the launch cwd stored in `SessionPointers`. Envelope reports update
 the latest session ID and engine while retaining that cwd. An external launch
 and a Grok record with a saved launch network keep their engine, and a report
-under an external name leaves the session ID and engine of a bundled record; a first reported cwd
+under an external name leaves the session ID and engine of a bundled record.
+A first reported cwd
 fills an unseeded pointer. Explicit spawn seeds and maintenance writes can replace
 the cwd. Restore, disconnected resume, and implicit session enumeration use the
 pointer's launch cwd. Runner allowlist membership is an exact match.
