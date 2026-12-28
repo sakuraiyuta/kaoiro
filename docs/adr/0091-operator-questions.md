@@ -2,7 +2,7 @@
 title: Operator questions claimed by the agent's wrapper
 status: accepted
 date: 2026-12-27
-last_updated: 2026-12-27
+last_updated: 2026-12-29
 related_adrs: [90]
 ---
 
@@ -41,3 +41,17 @@ uncertain replacement disables questions until inspection and restart.
 Ordinary restarts preserve the handover decision. Power loss, disk failure
 and [restoring older data](../operations/server-update-and-rollback.md#operator-question-recovery)
 can undo it. The guarantee excludes any replay by the engine itself.
+
+## Addendum on exchanges
+
+We kept a question open while the operator waited for the agent's reply.
+A new state would have made older dashboards discard the whole snapshot.
+An optional list of [exchanges](../reference/inter-agent/operator-questions.md#exchanges)
+let each input keep its own handover record. We required an explicit
+acknowledgment of revision support for answers after a rewrite because an
+older client could reuse the same option number for a different choice.
+
+We chose format 2 only while an exchange remained in the file. This kept
+a deployment alone from making the file unreadable on a downgrade.
+The owner and the new reader had to arrive together so that restart
+cleanup could never leave a revoked agent's counter-question pending.

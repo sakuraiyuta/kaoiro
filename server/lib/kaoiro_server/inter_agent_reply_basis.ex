@@ -6,17 +6,19 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, %{}, name: Keyword.get(opts, :name, __MODULE__))
 
-  def register(id, owner, protected?),
-    do: GenServer.call(__MODULE__, {:register, id, owner, protected?})
+  def register(id, owner, protected?, exchanges? \\ false),
+    do: GenServer.call(__MODULE__, {:register, id, owner, protected?, exchanges?})
 
+  def exchanges(id), do: GenServer.call(__MODULE__, {:exchanges, id})
   def unregister(id, owner), do: GenServer.call(__MODULE__, {:unregister, id, owner})
   def snapshot, do: GenServer.call(__MODULE__, :snapshot)
   @impl true
   def init(state), do: {:ok, state}
   @impl true
-  def handle_call({:register, id, owner, protected?}, _from, state) do
+  def handle_call({:register, id, owner, protected?, exchanges?}, _from, state) do
     if map_size(state) < 1000 or Map.has_key?(state, id) do
-      {:reply, :ok, Map.put(state, id, {owner, if(protected?, do: "v1", else: "legacy")})}
+      {:reply, :ok,
+       Map.put(state, id, {owner, if(protected?, do: "v1", else: "legacy"), exchanges?})}
     else
       {:reply, :unreported, state}
     end
@@ -25,15 +27,25 @@ defmodule KaoiroServer.InterAgentReplyBasis do
   def handle_call({:unregister, id, owner}, _from, state) do
     next =
       case state[id] do
-        {^owner, _mode} -> Map.delete(state, id)
+        {^owner, _mode, _} -> Map.delete(state, id)
         _ -> state
       end
 
     {:reply, :ok, next}
   end
 
+  def handle_call({:exchanges, id}, _from, state) do
+    result =
+      case state[id] do
+        nil -> :absent
+        {owner, _, flag} -> if Process.alive?(owner), do: flag, else: :offline
+      end
+
+    {:reply, result, state}
+  end
+
   def handle_call(:snapshot, _from, state),
-    do: {:reply, Map.new(state, fn {id, {_owner, mode}} -> {id, mode} end), state}
+    do: {:reply, Map.new(state, fn {id, {_owner, mode, _}} -> {id, mode} end), state}
 
   @max_safe_integer 9_007_199_254_740_991
   @messages %{

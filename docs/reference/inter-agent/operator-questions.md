@@ -2,7 +2,7 @@
 title: Operator questions
 description: Questions an agent can leave with the operator and how a client answers them.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Operator questions
@@ -25,7 +25,7 @@ membership grants no access. Use flat `version: "0"` on these events.
   snapshot on join and on startup. A snapshot with `{unavailable: true}`
   instead of rows disables answering until recovery. It also arrives
   if the owner loses track of whether a save succeeded.
-  Allow about 6 MB for 250 rows of up to 24,000 bytes each, plus framing.
+  Allow about 7.8 MB for 250 rows of up to 31,000 bytes each, plus framing.
   Check the receive limit of your WebSocket library before joining.
 - On `operator_question_changed` replace or insert `question` by ID, then
   drop every ID in `removed`. The owner orders snapshots and changes.
@@ -55,7 +55,7 @@ Other reasons are `forbidden`, `unknown_question`, `stale_revision`,
 ## Rows
 
 Each row has `id` (UUIDv4), `agent_id`, `room_id` and nullable `room_name`
-at the time of asking, `revision` (1), `asked_at`, `content`, `state`,
+at the time of asking, `revision` (starts at 1), `asked_at`, `content`, `state`,
 `final_at`, `withdraw_reason`, `answer`, `delivery` and `delivery_at`.
 Times are UTC ISO 8601. Inapplicable fields are null.
 
@@ -75,7 +75,34 @@ Times are UTC ISO 8601. Inapplicable fields are null.
 Active rows (open and kept) are limited to 10 per agent and 200 total.
 The newest 50 other rows remain, ordered by completion (`final_at`).
 The encoded JSON limits in bytes are 15,000 for content, 5,000 for a
-comment, 2,000 for a withdrawal reason and 24,000 for a row.
+comment and 2,000 for a withdrawal reason. A row without exchanges
+has a 24,000-byte limit.
+
+### Exchanges
+
+A row can also contain `exchanges`, one to three entries in order. Entry
+number N holds a counter-question about revision N. Its fields are
+`text`, `at`, `delivery`, `delivery_at`, `reply` and `replied_at`. Only the
+last entry may lack a reply, in which case both reply fields are null.
+The revision equals one plus the number of replies. The row holds the
+latest content only. Treat both sides as untrusted Markdown.
+
+An open row whose last entry lacks a reply is waiting for the agent.
+The row's own delivery still describes the answer. An entry may be
+`handed_over` or `accepted` even after the question ends. Otherwise:
+
+- A replied entry is `not_needed`.
+- An unanswered entry is `kept` while open, `impossible` when closed and
+  `not_needed` after an answer or withdrawal.
+
+Both `text` and `reply` allow 1,500 JSON bytes each. Before accepting the
+first exchange the server reserves room for three full exchanges, the
+largest content and the longest answer through handover. A long room
+name in stored data can exceed this budget. The row limit with
+exchanges is 31,000 bytes. An answer to revision 2 or higher from a
+client unaware of revisions fails with `revision_unsupported` before
+saving. A wrong revision still gives `stale_revision`.
+
 See [ADR-0091](../../adr/0091-operator-questions.md) for recovery limits.
 
 ## Wrapper channel
@@ -96,7 +123,8 @@ every request, including reads and confirmations.
 | `operator_question_accepted` | `question_id` | Version only |
 
 Without an ID, read returns summaries with `id`, `decision`, `state`,
-`delivery`, `asked_at`, `answered_at`, `final_at` and `delivery_at`.
+`revision`, `asked_back` (waiting for the agent), `delivery`, `asked_at`,
+`answered_at`, `final_at` and `delivery_at`.
 An ID selects one complete row. Other agents' IDs give
 `unknown_question`. A read leaves the delivery state unchanged.
 

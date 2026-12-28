@@ -25,12 +25,15 @@ defmodule KaoiroServer.QuestionFile do
 
   def save(%{path: path, io: io}, rows) do
     fragments = Enum.map(rows, &(Jason.encode!(&1) |> Jason.Fragment.new()))
-    bytes = Jason.encode_to_iodata!(%{"format" => 1, "questions" => fragments})
+    bytes = Jason.encode_to_iodata!(%{"format" => format(rows), "questions" => fragments})
     WholeFile.replace(path, bytes, io)
   end
 
-  defp decode(%{"format" => 1, "questions" => rows} = doc)
+  defp format(rows), do: if(Enum.any?(rows, &Map.has_key?(&1, "exchanges")), do: 2, else: 1)
+
+  defp decode(%{"format" => version, "questions" => rows} = doc)
        when map_size(doc) == 2 and is_list(rows) do
+    ^version = format(rows)
     true = QuestionRules.within_limits?(rows)
     true = Enum.uniq_by(rows, & &1["id"]) == rows
     Enum.each(rows, &validate!/1)
@@ -39,11 +42,11 @@ defmodule KaoiroServer.QuestionFile do
 
   # Reject inconsistent state instead of repairing a delivery back to kept.
   defp validate!(row) do
-    true = map_size(row) == 13 and QuestionRules.fits?(row)
+    true = QuestionRules.fits?(row)
     true = MatterFile.id?(row["id"]) and KaoiroServerWeb.AgentId.valid?(row["agent_id"])
     true = is_binary(row["room_id"]) and row["room_id"] != ""
     true = is_nil(Map.fetch!(row, "room_name")) or is_binary(row["room_name"])
-    1 = row["revision"]
+    exchanges!(row)
     stamp!(row["asked_at"])
     content = row["content"]
     {:ok, ^content} = QuestionRules.content(content)
@@ -90,6 +93,40 @@ defmodule KaoiroServer.QuestionFile do
           value when value in ["handed_over", "impossible"] -> ^final = at
         end
     end
+  end
+
+  defp exchanges!(%{"exchanges" => entries} = row) do
+    14 = map_size(row)
+    true = QuestionRules.room_for_exchanges?(row)
+    true = length(entries) in 1..3
+
+    revision =
+      Enum.reduce(entries, 1, fn entry, revision ->
+        6 = map_size(entry)
+        text = Map.fetch!(entry, "text")
+        {:ok, ^text} = QuestionRules.exchange_text(text, "question_comment")
+        stamp!(entry["at"])
+        stamp!(entry["delivery_at"])
+        true = QuestionRules.valid_delivery?(row["state"], entry)
+
+        case {Map.fetch!(entry, "reply"), Map.fetch!(entry, "replied_at")} do
+          {nil, nil} ->
+            true = revision == length(entries)
+            revision
+
+          {reply, at} ->
+            {:ok, ^reply} = QuestionRules.exchange_text(reply, "question_reply")
+            stamp!(at)
+            revision + 1
+        end
+      end)
+
+    ^revision = row["revision"]
+  end
+
+  defp exchanges!(row) do
+    13 = map_size(row)
+    1 = row["revision"]
   end
 
   defp stamp!(value) do

@@ -83,7 +83,7 @@ defmodule KaoiroServerWeb.QuestionEvents do
     do: {:error, %{version: "0", reason: "invalid_payload", fields: fields}}
 
   defp failure({:error, reason})
-       when reason in ~w(unknown_question stale_revision invalid_answer question_too_large
+       when reason in ~w(unknown_question stale_revision revision_unsupported invalid_answer question_too_large
                          agent_revoked agent_leaving too_many_questions question_final
                          questions_unavailable question_not_saved
                          question_change_unconfirmed)a,

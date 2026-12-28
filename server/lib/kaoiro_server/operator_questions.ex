@@ -8,7 +8,9 @@ defmodule KaoiroServer.OperatorQuestions do
   require Logger
 
   alias KaoiroServer.{
+    AgentStates,
     DeliveryStates,
+    InterAgentReplyBasis,
     PlannedDisconnects,
     QuestionFile,
     QuestionRules,
@@ -32,12 +34,17 @@ defmodule KaoiroServer.OperatorQuestions do
 
   # Leave half a second for replacement. A save already in flight can
   # still outlive the caller and must never be retried as a new delivery.
-  def agent(binding, :claim, server) do
+  def agent(binding, :claim, server), do: agent(binding, {:claim, false}, server)
+
+  def agent(binding, {:claim, exchanges?}, server) when is_boolean(exchanges?) do
     deadline = System.monotonic_time(:millisecond) + @call_timeout - 500
-    call(server, {:agent, binding, {:claim, deadline}})
+    call(server, {:agent, binding, {:claim, deadline, exchanges?}})
   end
 
   def agent(binding, command, server), do: call(server, {:agent, binding, command})
+
+  def ask_back(id, revision, text, server \\ __MODULE__),
+    do: call(server, {:ask_back, id, revision, text})
 
   def answer(id, revision, params, server \\ __MODULE__),
     do: call(server, {:answer, id, revision, params})
@@ -143,13 +150,16 @@ defmodule KaoiroServer.OperatorQuestions do
     end
   end
 
-  defp run(rows, {:answer, id, _, _} = command) do
+  defp run(rows, {action, id, _, _} = command) when action in [:answer, :ask_back] do
     case Enum.find(rows, &(&1["id"] == id)) do
       nil ->
         {:error, :unknown_question}
 
       row ->
-        with :ok <- allowed(row["agent_id"]), do: QuestionRules.change(rows, command, now())
+        with :ok <- allowed(row["agent_id"]),
+             :ok <- supported(action, row["agent_id"]) do
+          QuestionRules.change(rows, command, now())
+        end
     end
   catch
     :exit, _ -> {:error, :questions_unavailable}
@@ -168,12 +178,27 @@ defmodule KaoiroServer.OperatorQuestions do
     :exit, _ -> {:error, :questions_unavailable}
   end
 
-  defp ready?({:claim, deadline}, id, {pid, _}) do
+  # The declaration can race with a join. Only the claiming channel
+  # decides which inputs it can take.
+  defp supported(:answer, _), do: :ok
+
+  defp supported(:ask_back, id) do
+    case InterAgentReplyBasis.exchanges(id) do
+      :absent -> if AgentStates.connected?(id), do: {:error, :ask_back_unsupported}, else: :ok
+      :offline -> :ok
+      true -> :ok
+      false -> {:error, :ask_back_unsupported}
+    end
+  catch
+    :exit, _ -> {:error, :ask_back_unsupported}
+  end
+
+  defp ready?({:claim, deadline, _}, id, {pid, _}) do
     not SessionResets.pending?(id) and not PlannedDisconnects.active?(id) and
       Process.alive?(pid) and System.monotonic_time(:millisecond) < deadline
   end
 
-  defp ready?({:claim, _}, _, _), do: false
+  defp ready?({:claim, _, _}, _, _), do: false
   defp ready?(_, _, _), do: true
 
   defp allowed(id) do
@@ -184,7 +209,8 @@ defmodule KaoiroServer.OperatorQuestions do
     summaries =
       for row <- rows, row["agent_id"] == agent do
         row
-        |> Map.take(~w(id state delivery asked_at delivery_at final_at))
+        |> Map.take(~w(id revision state delivery asked_at delivery_at final_at))
+        |> Map.put("asked_back", QuestionRules.asked_back?(row))
         |> Map.put("decision", row["content"]["decision"])
         |> Map.put("answered_at", get_in(row, ["answer", "at"]))
       end
@@ -214,7 +240,9 @@ defmodule KaoiroServer.OperatorQuestions do
     change =
       case command do
         {:withdraw, id, rev, reason} -> {:withdraw, agent, id, rev, reason}
-        {:claim, _} -> {:claim, agent}
+        {:revise, id, rev, reply, content} -> {:revise, agent, id, rev, reply, content}
+        {:claim, _, exchanges?} -> {:claim, agent, exchanges?}
+        {:accepted, id, rev} -> {:accepted, agent, id, rev}
         {:accepted, id} -> {:accepted, agent, id}
       end
 

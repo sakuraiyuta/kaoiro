@@ -194,4 +194,24 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
     assert log =~ "VisibleMarker"
     refute log =~ "Hidden"
   end
+
+  test "an old client cannot confirm a stale draft against new options or text", %{binding: b} do
+    s = client("op")
+    snapshot([])
+    %{"id" => id} = ask(b)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "Why?")
+    content = %{@content | "options" => Enum.reverse(@content["options"])}
+    assert {:ok, revised} = OperatorQuestions.agent(b, {:revise, id, 1, "Details", content})
+    for _ <- 1..3, do: assert_push(@changed, _, TestTimeouts.durable_reply())
+
+    for draft <- [%{"option" => 1}, %{"question_comment" => "old text"}] do
+      assert_reply answer(s, id, Map.put(draft, "revision", 2)),
+                   :error,
+                   %{reason: "revision_unsupported"},
+                   TestTimeouts.durable_reply()
+    end
+
+    assert {:ok, [^revised]} = OperatorQuestions.agent(b, {:read, id})
+    refute_push @changed, _, 0
+  end
 end
