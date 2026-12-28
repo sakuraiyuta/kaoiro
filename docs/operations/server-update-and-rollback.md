@@ -58,7 +58,10 @@ to be manual SSH commands is now one command.
 A server without [room representatives](../reference/inter-agent/rooms.md#storage-and-failure)
 keeps rooms and memberships but ignores the choice index. A member
 leaving and returning under that server can still be the representative
-on upgrade. Check the choices and clear unwanted ones after upgrading.
+on upgrade. If the older server deletes the lobby representative, the
+choice can also survive because lobby membership is implicit. The dashboard
+shows the unverified ID. Check the choices after upgrading and replace or
+clear unwanted ones.
 
 An older dispatcher reads a digest row stored by this version
 ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)) as an ordinary generic

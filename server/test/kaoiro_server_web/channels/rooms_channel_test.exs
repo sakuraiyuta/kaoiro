@@ -500,6 +500,9 @@ defmodule KaoiroServerWeb.RoomsChannelTest do
     }
 
     assert moved[ctx.a] == id
+    move(operator, ctx.a, id)
+    refute_push "rooms_snapshot", %{}
+
     other = create_room(operator, "Other")
     assert_reply push(operator, "delete_room", %{"version" => "0", "room_id" => other}), :ok
     assert_push "rooms_snapshot", %{"rooms" => [_, %{"id" => ^id, "created_at_ms" => ^ms}]}

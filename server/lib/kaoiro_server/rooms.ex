@@ -211,8 +211,8 @@ defmodule KaoiroServer.Rooms do
     {:ok, state}
   end
 
-  # The Endpoint can still be starting at boot. A lost push never
-  # changes a committed result, including after a caller timed out.
+  # Startup is best effort if PubSub is not yet available. After a save,
+  # warn on failure but keep the committed result even if the caller timed out.
   defp publish(state, phase) do
     :ok = state.announce.(view(state))
   catch

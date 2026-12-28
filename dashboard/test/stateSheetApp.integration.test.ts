@@ -301,6 +301,7 @@ describe("representatives", () => {
     const course = () => room("lobby").querySelector(".leading-course");
     expect(first()).toBe("b");
     expect(course()!.textContent).toContain("name-b");
+    expect(card("b").textContent).toContain("代表");
     expect(course()!.querySelector("time")!.dateTime).toBe(plan.reported_at);
     expect(course()!.querySelector("img")).toBeNull();
     expect(course()!.textContent).toMatch(/<img src=x>.*next/s);
@@ -320,9 +321,14 @@ describe("representatives", () => {
     h.onSheetMatters?.([{ id: "m2", room_id: "lobby", title: "Next" }]);
     await tick();
     expect(course()).toBeNull();
-    answer(h, "lobby", "m2", [report("a")]);
+    answer(h, "lobby", "m2", [report("a", {
+      course: [{ name: "own plan", state: "active" }],
+    })]);
     await tick();
     expect(first()).toBe("a");
+    expect(course()).toBeNull();
+    expect(card("a").textContent).not.toContain("代表");
+    expect(card("a").querySelector("ol")!.textContent).toContain("own plan");
     h.onSheetChange?.({ room_id: "lobby", target: "m2", row: plan, removed: [] });
     await tick();
     expect(first()).toBe("b");

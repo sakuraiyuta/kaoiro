@@ -314,7 +314,9 @@ for (const width of [320, 1280]) {
         } }));
       }, id);
       await header.locator(".grid-room-toggle").click();
-      await expect(header).toContainText(id);
+      const label = header.locator(".representative");
+      await expect(label).toContainText(id);
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       const trigger = header.getByRole("button", { name: "部屋 ロビー の代表" });
       await trigger.focus();
       await page.keyboard.press("Enter");
@@ -322,13 +324,15 @@ for (const width of [320, 1280]) {
       const save = dialog.getByRole("button", { name: "保存" });
       await expect(save).toBeDisabled();
       await expect(dialog.getByRole("radio", { checked: true })).toBeDisabled();
+      const box = dialog.locator(".room-dialog");
+      await expect(box).toContainText(id);
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       const offline = dialog.getByRole("radio", { name: /offline 0.*agent-000/ });
       await offline.focus();
       await page.keyboard.press("Space");
       await expect(offline).toBeChecked();
       await expect(save).toBeEnabled();
       await expectDialogFits(page, width);
-      const box = dialog.locator(".room-dialog");
       expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
       expect(await trigger.evaluate((el) => el.offsetHeight)).toBeGreaterThanOrEqual(44);
       await save.scrollIntoViewIfNeeded();
