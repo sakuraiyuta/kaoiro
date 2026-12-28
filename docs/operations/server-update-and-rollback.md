@@ -1236,7 +1236,7 @@ on `KAOIRO_AGENT_STATUS_LINES_PATH` shows it between starts.
 ### 4.7 Peers with an explicit allowed_tools list
 
 For [operator questions](../reference/inter-agent/operator-questions.md),
-start a new Claude Code session with a supporting server. To allow these
+start or restore the agent on a supporting wrapper and server. To allow these
 tools automatically with an explicit list, include `mcp__kaoiro__leave_question`,
 `mcp__kaoiro__withdraw_question` and `mcp__kaoiro__my_questions`.
 
