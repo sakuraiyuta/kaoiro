@@ -10,6 +10,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { testStatusLineContract } from "../../agent-common/test/status_line_contract.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
 import { expectRevisionsKeptApart, questionLink } from "../../agent-common/test/question_tool_contract.js";
+import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 import type { ToolDescriptor, WrapperConfig } from "@kaoiro/agent-common";
 import { runClaudeCli } from "../src/cli.js";
 import { buildKaoiroMcpServer, kaoiroToolDescriptors } from "../src/inter_agent_sdk.js";
@@ -25,7 +26,7 @@ async function compose(
   exercise?: (wired: ToolDescriptor[], exposed: string[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
   settings: {
     allowed?: string[]; work?: boolean; delivery?: boolean;
-    questions?: boolean; empty?: boolean; exchanges?: boolean;
+    questions?: boolean; empty?: boolean; exchanges?: boolean; sheets?: boolean;
   } = {},
 ) {
   const setStatusLine = vi.fn(async (_text: string) => ({
@@ -40,6 +41,7 @@ async function compose(
   const linkTools = linkToolStubs();
   const link = {
     ...linkTools,
+    ...sheetLink(settings.sheets === true),
     operatorQuestionsAvailable: () => settings.questions === true,
     requestOperatorQuestion: vi.fn(questionLink(settings.exchanges === true)),
     workControlSupported: () => settings.work ?? true,
@@ -83,6 +85,7 @@ async function compose(
     createServerLink: (_url, _agentId, options) => {
       expect(options.operatorQuestions).toBe("v1");
       expect(options.operatorQuestionExchanges).toBe("v1");
+      expect(options.stateSheet).toBe("v1");
       instruction = () => options.onInstruction?.("queued", ["file"]);
       notice = () => options.onOperatorQuestionWaiting?.();
       rejoin = () => options.onHydration?.(null);
@@ -231,6 +234,20 @@ it("exposes and auto-allows question tools only on a supporting join", async () 
   }
   await call("my_questions", {});
   expect(link.requestOperatorQuestion).toHaveBeenCalledWith("read", {});
+});
+
+it("exposes and auto-allows the state sheet tools only on a supporting join", async () => {
+  const base = await compose();
+  const { request, call, link, allowed } = await connect({ sheets: true });
+  const names = (await request("tools/list", {})).result.tools.map((t: ToolDescriptor) => t.name);
+  expect(names.sort()).toEqual([...base.exposed, ...SHEET_TOOLS].sort());
+  expect(allowed).toEqual([...base.allowed!, ...SHEET_TOOLS.map(n => "mcp__kaoiro__" + n)]);
+  for (const override of [[], ["Read"]]) {
+    const cli = await compose(undefined, { sheets: true, allowed: [...override] });
+    expect(cli.exposed).toEqual(expect.arrayContaining(SHEET_TOOLS));
+    expect(cli.allowed).toEqual(override);
+  }
+  await expectSheetTools(link, async (name, args) => (await call(name, args)).result);
 });
 
 it.each([false, true])("never turns a reply into a new question in the SDK (exchanges %s)", async exchanges => {

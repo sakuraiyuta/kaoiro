@@ -2,7 +2,7 @@
 title: Inter-agent tool authorization
 description: Which engine gate decides each kaoiro inter-agent MCP tool call (send_to_agent / list_agents / whoami and the session companions), and when a send_to_agent call reaches the operator.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Inter-agent tool authorization
@@ -63,6 +63,16 @@ and broker. The messaging contract is in
   [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).
   The server scopes creation to the caller, withdrawal and replies to a
   counter-question to its open questions, and reads to its records. An answer grants no tool permission.
+
+- On a supporting join Claude Code allows the two
+  [state sheet tools](../inter-agent/state-sheets.md#tools) by default. The
+  server binds both to the caller's own report in its current room, which
+  only operators and admins see. They send no message and never change the
+  status line. The other engines add no wrapper approval. Codex
+  auto-approves the calls at the bridge, Grok can
+  [answer its own request](../engines/grok-acp.md#requests-for-kaoiros-own-tools)
+  on recognized builds, and other Grok builds, Antigravity and Muse may ask
+  the operator.
 
 - **An explicit `allowed_tools` list replaces the default allow set.** The
   Claude wrapper uses the configured list even when empty

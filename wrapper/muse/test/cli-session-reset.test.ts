@@ -9,6 +9,7 @@ import type { Envelope, ToolDescriptor } from "@kaoiro/agent-common";
 import { runMuseCli } from "../src/cli.js";
 import { MuseHost } from "../src/host.js";
 import { expectLinkToolsReachLink, linkToolStubs } from "../../agent-common/test/link_tool_contract.js";
+import { expectSheetTools, SHEET_TOOLS, sheetLink } from "../../agent-common/test/state_sheet_contract.js";
 
 it.each([
   ["new", "allow", "end", 1],
@@ -27,6 +28,7 @@ it.each([
   let host!: MuseHost;
   let tools: ToolDescriptor[] = [];
   const linkTools = linkToolStubs();
+  const sheets = sheetLink(mode === "clear");
   const work = runMuseCli({
     parseCliArgs: () => ({ configPath: "unused" }),
     loadConfig: () => ({ agent_id: "muse-test", server_url: "ws://localhost",
@@ -35,9 +37,11 @@ it.each([
     loadWrapperBuildInfo: () => ({ revision: "unknown", dirty: false,
       built_at: "unknown", version: "unknown", channel: "dev" }),
     createServerLink: (_url, _id, options: ServerLinkOptions) => {
+      expect(options.stateSheet).toBe("v1");
       queueMicrotask(() => options.onPersonaPrompt?.("persona"));
       return {
         ...linkTools,
+        ...sheets,
         send: (e: Envelope) => {
           envelopes.push(e);
           timeline.push(e.type);
@@ -76,8 +80,13 @@ it.each([
     expect(host.statusExtSnapshot().session_capabilities).toMatchObject({
       supports_session_reset: true, session_reset_modes: ["new", "clear"],
     });
+    // One row negotiated the state sheet; the approval count below covers it.
+    expect(tools.map(d => d.name).filter(name => SHEET_TOOLS.includes(name)))
+      .toEqual(mode === "clear" ? SHEET_TOOLS : []);
     // Issue 1597: one row checks the link bindings on the live CLI.
     if (mode === "clear") {
+      await expectSheetTools(sheets, (name, args) =>
+        tools.find(d => d.name === name)!.handler(args));
       await expectLinkToolsReachLink(linkTools, tools, tools.map(d => d.name), true);
     }
     const checkClose = mode === "new" && answer === "deny";

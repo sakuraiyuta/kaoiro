@@ -89,6 +89,7 @@ export type {
   InterAgentAcceptance,
   OperatorQuestionAction,
   OperatorQuestionReply,
+  StateSheetReply,
   PeerSessionResetCall,
   PeerSessionResetNotice,
   PeerSessionResetRequestInput,

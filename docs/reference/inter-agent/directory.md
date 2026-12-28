@@ -1,7 +1,7 @@
 ---
 title: Peer directory
 status: provisional
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Peer directory
@@ -406,6 +406,9 @@ are available in Claude Code and Codex app-server after a supporting initial
 join. See the
 [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
 for the three self-scoped defaults.
+
+The [state sheet tools](state-sheets.md#tools) let an agent report its
+progress privately. They need a supporting initial join as well.
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
 following tools in Claude Code's **default allowedTools with auto-allow**. They are

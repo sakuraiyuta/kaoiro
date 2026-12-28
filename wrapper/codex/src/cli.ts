@@ -1,5 +1,5 @@
 import { RecoveryReporter, shutdownForRecovery } from "@kaoiro/wrapper-core";
-import { OperatorAnswers, operatorQuestionTools, retirePermissionSyncInput } from "@kaoiro/agent-common";
+import { OperatorAnswers, operatorQuestionTools, retirePermissionSyncInput, stateSheetTools } from "@kaoiro/agent-common";
 import { DEFAULT_CODEX_BACKEND } from "@kaoiro/agent-common";
 import { resolveDelivery } from "@kaoiro/agent-common";
 // Codex wrapper CLI — the composition root of the codex engine: loads the
@@ -953,6 +953,7 @@ export async function runCodexCli(
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
     operatorQuestions: "v1",
     operatorQuestionExchanges: "v1",
+    stateSheet: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
@@ -1340,6 +1341,7 @@ export async function runCodexCli(
     toolDescriptors: [
       ...interAgent.descriptors(),
       ...(answers ? operatorQuestionTools(() => link) : []),
+      ...stateSheetTools(link),
       askUserQuestionDescriptor((questions, signal) =>
         questionBroker!.decide(questions, signal),
       ),

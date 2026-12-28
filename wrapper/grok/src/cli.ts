@@ -21,6 +21,7 @@ import {
   REQUEST_SESSION_RESET_TOOL_FQN,
   requestSessionResetDescriptor,
   SessionResetCoordinator,
+  stateSheetTools,
   validateRequestSessionResetInput,
   writeRedactedStderr,
   type Envelope,
@@ -333,6 +334,7 @@ export async function runGrokCli(
     buildInfo,
     noticeAttribution: "v1" as const,
     workControl: "v1" as const,
+    stateSheet: "v1" as const,
     onWorkNotice: (notice) => {
       chain = chain
         .then(async () => {
@@ -471,6 +473,7 @@ export async function runGrokCli(
         send,
         toolDescriptors: [
           ...interAgent.descriptors(),
+          ...stateSheetTools(link),
           askUserQuestionDescriptor((questions) => question.decide(questions)),
           // Grok may not ask before a kaoiro tool call (issue #658, M4), and
           // the host can answer when it does (issue #1793), so this gate is

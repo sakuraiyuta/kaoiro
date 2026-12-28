@@ -285,6 +285,8 @@ export const WRAPPER_CONTROL_EVENT_POLICY = {
   operator_question_read: "versioned",
   operator_question_claim: "versioned",
   operator_question_accepted: "versioned",
+  sheet_target: "versioned",
+  report_state: "versioned",
   action_marker_raise: "versioned",
   action_marker_withdraw: "versioned",
   status_line_get: "versioned",
@@ -347,11 +349,20 @@ export type OperatorQuestionReply =
   | { ok: true; value: Record<string, unknown> }
   | { ok: false; reason: string; fields?: string[]; question?: unknown };
 
+export type StateSheetReply =
+  | { ok: true; value: Record<string, unknown> }
+  | {
+      ok: false; reason: string; field?: string; unit?: string; target?: string;
+      actual?: number; limit?: number; revision?: number;
+    };
+
 export interface ServerLinkOptions {
   operatorQuestions?: "v1";
   /** Counter-questions and revisions. Needs operatorQuestions as well. */
   operatorQuestionExchanges?: "v1";
   onOperatorQuestionWaiting?: () => void;
+  /** Lets this agent report its state on the private sheet of its room. */
+  stateSheet?: "v1";
   deliveryPolicy?: DeliveryPolicyController;
   interAgentReplyBasis?: "v1";
   noticeAttribution?: "v1";
@@ -1741,7 +1752,8 @@ export class ServerLink {
   #workControlSupported = false;
   #operatorQuestions = false;
   #operatorQuestionExchanges = false;
-  readonly #questionPushes = new Set<Push>();
+  #stateSheet = false;
+  readonly #joinRequests = new Set<Push>();
   #actionMarkerSupported = false;
   #statusLineSupported = false;
   #conversationToolsSupported = false;
@@ -1803,6 +1815,7 @@ export class ServerLink {
       ...(options.operatorQuestionExchanges
         ? { operator_question_exchanges: options.operatorQuestionExchanges }
         : {}),
+      ...(options.stateSheet ? { state_sheet: options.stateSheet } : {}),
       persona_id: options.personaId,
       ...(this.#deliveryPolicy === undefined ? {} : { delivery_policy: "v1" }),
       inter_agent_delivery_ack: "dispatch-v1",
@@ -2113,6 +2126,7 @@ export class ServerLink {
       this.#operatorInputModes = null;
       this.#workControlSupported = false;
       this.#operatorQuestions = false;
+      this.#stateSheet = false;
       this.#actionMarkerSupported = false;
       this.#statusLineSupported = false;
       this.#conversationToolsSupported = false;
@@ -2179,12 +2193,15 @@ export class ServerLink {
         this.#operatorQuestionExchanges =
           joinParams.operator_question_exchanges === "v1" &&
           isObject(reply) && reply.operator_question_exchanges === "v1";
+        this.#stateSheet = joinParams.state_sheet === "v1" &&
+          isObject(reply) && reply.state_sheet === "v1";
         // Phoenix reuses these params on rejoin. A session started without
-        // question tools must not acquire the capability during a server upgrade.
+        // question or sheet tools must not acquire the capability during a server upgrade.
         if (firstJoin && !this.#operatorQuestions) delete joinParams.operator_questions;
         if (firstJoin && !this.#operatorQuestionExchanges) {
           delete joinParams.operator_question_exchanges;
         }
+        if (firstJoin && !this.#stateSheet) delete joinParams.state_sheet;
         firstJoin = false;
         this.#replyBasisGeneration++;
         this.#replyBasisMode = isObject(reply) && reply.inter_agent_reply_basis === "v1" ? "v1" : "legacy";
@@ -3207,18 +3224,37 @@ export class ServerLink {
       : !this.operatorQuestionsAvailable()) {
       return Promise.resolve({ ok: false, reason: "questions_unavailable" });
     }
-    const join = this.#replyBasisGeneration;
-    const uncertain = {
+    const uncertain: OperatorQuestionReply = {
       ok: false,
       reason: action === "read" ? "questions_unavailable" : "question_change_unconfirmed",
-    } as const;
-    return new Promise<OperatorQuestionReply>(settle => {
-      const current = () => join === this.#replyBasisGeneration && this.operatorQuestionsAvailable();
-      const push = this.#pushVersioned(`operator_question_${action}`, payload,
-        action === "claim" ? 60_000 : undefined);
-      this.#questionPushes.add(push);
-      const resolve = (reply: OperatorQuestionReply) => {
-        this.#questionPushes.delete(push);
+    };
+    return this.#requestOnJoin<OperatorQuestionReply>(
+      `operator_question_${action}`, payload, () => this.operatorQuestionsAvailable(), uncertain,
+      (reason, value) => ({
+        ok: false, reason,
+        ...(Array.isArray(value.fields) && value.fields.every(f => typeof f === "string")
+          ? { fields: value.fields } : {}),
+        ...(reason === "question_final" && (action === "withdraw" || action === "revise")
+          ? { question: value.question } : {}),
+      }),
+      action === "claim" ? 60_000 : undefined,
+    );
+  }
+
+  /** Sends once and accepts only a well-formed reply on the same join. Any
+   *  other outcome is `uncertain`; nothing is sent again. */
+  #requestOnJoin<T>(
+    event: VersionedWrapperEvent, payload: Record<string, unknown>,
+    available: () => boolean, uncertain: T,
+    refused: (reason: string, value: Record<string, unknown>) => T, timeout?: number,
+  ): Promise<T | { ok: true; value: Record<string, unknown> }> {
+    const join = this.#replyBasisGeneration;
+    const current = () => join === this.#replyBasisGeneration && available();
+    return new Promise(settle => {
+      const push = this.#pushVersioned(event, payload, timeout);
+      this.#joinRequests.add(push);
+      const resolve = (reply: T | { ok: true; value: Record<string, unknown> }) => {
+        this.#joinRequests.delete(push);
         settle(reply);
       };
       push
@@ -3229,17 +3265,39 @@ export class ServerLink {
         .receive("error", (value: unknown) => {
           if (!current() || !isObject(value) || value.version !== "0" ||
               typeof value.reason !== "string" || !/^[a-z_]{1,64}$/.test(value.reason)) return resolve(uncertain);
-          resolve({
-            ok: false, reason: value.reason,
-            ...(Array.isArray(value.fields) && value.fields.every(f => typeof f === "string")
-              ? { fields: value.fields } : {}),
-            ...(value.reason === "question_final" &&
-              (action === "withdraw" || action === "revise")
-              ? { question: value.question } : {}),
-          });
+          resolve(refused(value.reason, value));
         })
         .receive("timeout", () => resolve(uncertain));
     });
+  }
+
+  stateSheetAvailable(): boolean {
+    return this.#stateSheet && !this.#permissionSyncClosed &&
+      this.#socket.isConnected() && this.#channel.state === "joined";
+  }
+
+  /** Reads this agent's report target or replaces its own report. */
+  requestStateSheet(
+    event: "sheet_target" | "report_state", payload: Record<string, unknown> = {},
+  ): Promise<StateSheetReply> {
+    const unavailable: StateSheetReply = { ok: false, reason: "sheet_unavailable" };
+    if (!this.stateSheetAvailable()) return Promise.resolve(unavailable);
+    return this.#requestOnJoin<StateSheetReply>(
+      event, payload, () => this.stateSheetAvailable(),
+      event === "sheet_target" ? unavailable : { ok: false, reason: "sheet_change_unconfirmed" },
+      (reason, value) => {
+        const details: Record<string, string | number> = {};
+        for (const key of ["field", "unit", "target"]) {
+          const text = value[key];
+          if (typeof text === "string") details[key] = text;
+        }
+        for (const key of ["actual", "limit", "revision"]) {
+          const number = value[key];
+          if (Number.isSafeInteger(number)) details[key] = number as number;
+        }
+        return { ok: false, reason, ...details };
+      },
+    );
   }
 
   raiseActionNeeded(reason: string): Promise<ActionMarkerResult> {
@@ -3318,7 +3376,7 @@ export class ServerLink {
     this.#lastDeliveryStageIdentity = null;
     // Phoenix leave doesn't settle outstanding pushes. Use the same
     // trigger as Push.startTimeout to release both the timer and ref.
-    for (const push of this.#questionPushes) {
+    for (const push of this.#joinRequests) {
       (push as Push & { trigger(status: string, body: object): void })
         .trigger("timeout", {});
     }
