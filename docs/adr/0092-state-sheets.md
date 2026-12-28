@@ -8,6 +8,9 @@ related_adrs: [90, 91]
 
 # ADR-0092 — Private state sheets per matter and between matters
 
+At acceptance this was a design decision. The first implementation step
+covered the rules and text format only.
+
 ## Context
 
 An operator needs to see where each agent has got to without reading several

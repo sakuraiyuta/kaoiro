@@ -33,8 +33,9 @@ defmodule KaoiroServer.StateSheetRulesTest do
   test "targets distinguish rooms, matters and gaps in close order" do
     room = Rooms.new_id()
     other = %{"room_id" => room, "id" => Rooms.new_id()}
-    old = %{"room_id" => "lobby", "id" => Rooms.new_id()}
-    last = %{"room_id" => "lobby", "id" => @matter}
+    # The clock went backwards between the two closes.
+    old = %{"room_id" => "lobby", "id" => Rooms.new_id(), "closed_at" => "2026-12-28T12:00:01Z"}
+    last = %{"room_id" => "lobby", "id" => @matter, "closed_at" => "2026-12-28T12:00:00Z"}
     history = %{open: [], closed: [other, last, old]}
 
     assert target(history, "lobby") == "none:closed:" <> @matter
@@ -49,6 +50,8 @@ defmodule KaoiroServer.StateSheetRulesTest do
       ctx = %{@ctx | target: current}
       assert {:error, :stale_target} = change(%{}, ctx, report(late, 0))
     end
+
+    assert {:error, :stale_target} = change(%{}, @ctx, report(@gap, 1))
 
     for bad <- [nil, 1, "", "lobby", "none:closed:lobby", @gap <> "/", @matter <> "\n"] do
       assert {:error, :invalid_payload, %{field: "target"}} =
@@ -75,6 +78,11 @@ defmodule KaoiroServer.StateSheetRulesTest do
              "reached" => "Ready",
              "course" => []
            }
+
+    renamed = %{@ctx | display_name: "New name"}
+
+    assert {:ok, _, %{"display_name" => "New name"}, []} =
+             change(%{"a" => row}, renamed, report(@matter, 1))
 
     assert {:ok, _, %{"display_name" => "a"}, []} =
              change(%{}, %{@ctx | display_name: nil}, input)
@@ -107,6 +115,18 @@ defmodule KaoiroServer.StateSheetRulesTest do
     assert {:ok, _, cleared, []} = change(rows, @ctx, report(@matter, 3, clear))
     assert cleared["course"] == []
     assert text(cleared) == "Reached: Ready"
+  end
+
+  test "refusals name only a known field, never an unknown key supplied by the author" do
+    extra = &Map.put(&1, "private", 1)
+
+    assert change(%{}, @ctx, extra.(report(@matter, 0))) ==
+             {:error, :invalid_payload, %{field: "report"}}
+
+    assert content(extra.(@fields)) == {:error, :invalid_payload, %{field: "sheet_content"}}
+
+    assert content(Map.put(@fields, "course", [extra.(@step)])) ==
+             {:error, :invalid_payload, %{field: "course"}}
   end
 
   test "reject unknown keys, missing fields, nulls and non-enum states" do
@@ -207,6 +227,25 @@ defmodule KaoiroServer.StateSheetRulesTest do
 
     assert {:error, :revision_exhausted} =
              change(put_in(rows, ["lost", "revision"], @max), ctx, report(@gap, 0))
+  end
+
+  test "after close outside the lobby, prune a return to lobby but never remove the writer" do
+    room = Rooms.new_id()
+    target = "none:closed:" <> @matter
+
+    ctx = %{
+      gap(%{"back" => %{}})
+      | room_id: room,
+        target: target,
+        rooms: %{members: %{"a" => room}}
+    }
+
+    rows = %{"a" => %{"revision" => 1}, "back" => %{"revision" => 2}}
+
+    assert {:ok, saved, %{"revision" => 3}, ["back"]} =
+             change(rows, ctx, report(target, 1))
+
+    assert Map.keys(saved) == ["a"]
   end
 
   test "128 matter authors stay, gaps free seats before counting" do

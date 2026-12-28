@@ -97,7 +97,7 @@ defmodule KaoiroServer.StateSheetRules do
   defp plan(rows, %{target: "none:" <> _} = ctx) do
     ids = Map.keys(rows)
     base = Enum.reduce(ids, 0, &max(revision(rows, &1), &2))
-    {base, Enum.reject(ids, &member?(&1, ctx))}
+    {base, Enum.reject(ids, &(&1 == ctx.agent_id or member?(&1, ctx)))}
   end
 
   defp plan(rows, ctx), do: {revision(rows, ctx.agent_id), []}
