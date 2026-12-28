@@ -22,8 +22,9 @@
   // Any of these after a send says that the operator has moved on.
   const INPUT = ["keydown", "mousedown", "pointerdown", "touchstart", "wheel"];
 
-  // What became of a send can be below its button, at the top of a rewritten
-  // card or in another section. Show it, moving no further than needed.
+  // What became of a send is said below its button, or else by the head of the
+  // card: its state after a move to another section, and the line under it
+  // that the question was rewritten. Show it, moving no further than needed.
   async function sendAndShow(button: HTMLElement, id: string,
     line: string, send: () => Promise<void>) {
     const list = button.closest("article")!.parentElement!;
@@ -33,10 +34,8 @@
       await tick();
       const card = [...list.querySelectorAll<HTMLElement>(":scope > article")]
         .find(a => a.dataset.question === id);
-      const said = [line, ".rewritten"]
-        .map(s => card?.querySelector(`:scope > ${s}`))
-        .find(p => p?.textContent);
-      (said ?? card?.querySelector(":scope > .summary"))
+      const said = card?.querySelector(`:scope > ${line}`);
+      (said?.textContent ? said : card?.querySelector(":scope > .summary"))
         ?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
     };
     for (const type of INPUT) window.addEventListener(type, note, true);
