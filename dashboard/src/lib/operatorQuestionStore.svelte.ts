@@ -2,7 +2,8 @@ import type { KaoiroConnection, OperatorQuestion } from "./protocol";
 
 type Send = KaoiroConnection["answerOperatorQuestion"];
 type SendAsk = KaoiroConnection["askBackOperatorQuestion"];
-type Notice = "sending" | "unknown" | "refused" | "conflict" | "tooLarge" | "unavailable";
+type Notice = "sending" | "unknown" | "stale" | "refused" | "conflict" |
+  "tooLarge" | "unavailable";
 type AskNotice = "sending" | "unknown" | "askRefused" | "askConflict" |
   "askedAlready" | "askLimit" | "askUnsupported" | "askTooLarge" |
   "askUnavailable";
@@ -10,8 +11,8 @@ type Draft = {
   expanded: boolean; comment: string; option: number;
   askText: string; askOpen: boolean;
   rewritten: boolean;
-  // The row the draft was written on.
-  revision: number; rounds: number;
+  // The revision the draft was written on.
+  revision: number;
 };
 
 export const ASK_BACK_LIMIT = 3;
@@ -34,7 +35,7 @@ export function askedBack(row: OperatorQuestion): boolean {
 }
 
 const busy = (notice: Notice | AskNotice | null) =>
-  notice === "sending" || notice === "unknown";
+  notice === "sending" || notice === "unknown" || notice === "stale";
 
 const byAskedAt = (a: { row: OperatorQuestion }, b: { row: OperatorQuestion }) =>
   Date.parse(a.row.asked_at) - Date.parse(b.row.asked_at);
@@ -67,20 +68,20 @@ class Entry {
     const draft = prior instanceof Entry ? prior.draft() : prior;
     this.expanded = draft.expanded;
     this.comment = draft.comment;
-    // An exchange that appeared since the draft was written holds its text:
-    // the question back was saved, whichever reply or update shows it.
-    const saved = row.exchanges?.slice(draft.rounds)
-      .some(x => x.text === draft.askText.trim());
-    this.askText = saved ? "" : draft.askText;
-    this.askOpen = !saved && draft.askOpen;
+    // Only the reply to this view's own send clears a question back: an equal
+    // text on the row may be another operator's.
+    this.askText = draft.askText;
+    this.askOpen = draft.askOpen;
     // A draft belongs to a revision. On another one the text stays, the
     // option does not, and the operator confirms again.
     const rewritten = row.revision !== draft.revision;
     this.option = rewritten ? 0 : draft.option;
     this.rewritten = draft.rewritten || (rewritten &&
-      (draft.option > 0 || !!draft.comment.trim() || !!this.askText.trim()));
+      (draft.option > 0 || !!draft.comment.trim() || !!draft.askText.trim()));
     if (prior instanceof Entry) {
       if (prior.notice === "conflict") this.notice = "conflict";
+      // A refusal as stale holds the sends until the newer revision is here.
+      if (prior.notice === "stale" && !rewritten) this.notice = "stale";
       if (prior.askNotice === "askConflict") this.askNotice = "askConflict";
     }
   }
@@ -88,7 +89,7 @@ class Entry {
   draft(): Draft {
     const { expanded, comment, option, askText, askOpen, rewritten, row } = this;
     return { expanded, comment, option, askText, askOpen, rewritten,
-      revision: row.revision, rounds: row.exchanges?.length ?? 0 };
+      revision: row.revision };
   }
 }
 
@@ -99,8 +100,9 @@ export class OperatorQuestions {
   canAskBack = $state(false);
   private ready = false;
   private drafts = new Map<string, Draft>();
-  private pending = new Map<string, object>();
-  private asking = new Map<string, object>();
+  // A request is about the revision it was sent for.
+  private pending = new Map<string, { revision: number }>();
+  private asking = new Map<string, { revision: number }>();
   open = $derived(this.entries.filter(e => e.row.state === "open" && !askedBack(e.row))
     .sort(byAskedAt));
   waiting = $derived(this.entries.filter(e => askedBack(e.row)).sort(byAskedAt));
@@ -138,8 +140,7 @@ export class OperatorQuestions {
       const prior = this.entries.find(e => e.row.id === q.id);
       const next = new Entry(q, prior ?? this.drafts.get(q.id));
       // The owner can restart or recover while the same join awaits a reply.
-      if (this.pending.has(q.id) && q.state === "open") next.notice = "sending";
-      if (this.asking.has(q.id) && q.state === "open") next.askNotice = "sending";
+      this.restore(next);
       return next;
     });
     for (const requests of [this.pending, this.asking])
@@ -156,17 +157,20 @@ export class OperatorQuestions {
       this.pending.delete(id);
       this.asking.delete(id);
     }
-    // A request still on its way keeps its button off. An answer to another
-    // revision is refused, so the rewritten question is shown instead.
-    if (row.state === "open") {
-      if (this.pending.has(row.id) && row.revision === prior?.row.revision)
-        next.notice = "sending";
-      if (this.asking.has(row.id)) next.askNotice = "sending";
-    }
+    this.restore(next);
     const rows = prior && accepts(prior.row, row)
       ? this.entries.map(e => e === prior ? next : e)
       : [...this.entries.filter(e => e !== prior), next];
     this.entries = rows.filter(e => !removed.includes(e.row.id));
+  }
+
+  // A request still on its way keeps its button off, but not on another
+  // revision, which it cannot change any more.
+  private restore(entry: Entry) {
+    const { id, state, revision } = entry.row;
+    if (state !== "open") return;
+    if (this.pending.get(id)?.revision === revision) entry.notice = "sending";
+    if (this.asking.get(id)?.revision === revision) entry.askNotice = "sending";
   }
 
   canAsk(row: OperatorQuestion): boolean {
@@ -180,7 +184,7 @@ export class OperatorQuestions {
         busy(notice) || !(option || comment.trim())) return;
     entry.notice = "sending";
     entry.rewritten = false;
-    const request = {};
+    const request = { revision: row.revision };
     this.pending.set(row.id, request);
     const { question, reason } = await send(row, option, comment)
       .catch(() => ({ reason: "timeout", question: undefined }));
@@ -189,21 +193,19 @@ export class OperatorQuestions {
     // A final push wins. Only an open row still awaiting this request can
     // take the result after an owner snapshot.
     const current = this.entries.find(e => e.row.id === row.id);
-    if (!current) return;
+    // A result about a revision the row has left marks nothing on it.
+    if (!current || current.row.revision !== row.revision) return;
     const sending = current.notice === "sending";
     if (reason === "question_final") current.notice = "conflict";
-    // The refusal says what the change says, in either order.
-    if (reason === "stale_revision") current.rewritten = true;
     if (!sending) return;
     if (question) {
       this.change(question, []);
-    } else if (reason === "stale_revision") {
-      current.notice = null;
     } else if (reason === "questions_unavailable") {
       current.notice = "unavailable";
     } else {
       current.notice = reason === "timeout" || reason === "question_change_unconfirmed"
-        ? "unknown" : reason === "question_too_large" ? "tooLarge" : "refused";
+        ? "unknown" : reason === "question_too_large" ? "tooLarge"
+        : reason === "stale_revision" ? "stale" : "refused";
     }
   }
 
@@ -213,7 +215,7 @@ export class OperatorQuestions {
         busy(entry.askNotice) || busy(entry.notice)) return;
     entry.askNotice = "sending";
     entry.rewritten = false;
-    const request = {};
+    const request = { revision: row.revision };
     this.asking.set(row.id, request);
     const { question, reason } = await send(row, text)
       .catch(() => ({ reason: "timeout", question: undefined }));
@@ -221,14 +223,15 @@ export class OperatorQuestions {
     this.asking.delete(row.id);
     const current = this.entries.find(e => e.row.id === row.id);
     if (!current) return;
-    if (reason === "stale_revision") {
-      current.rewritten = true;
-      current.askNotice = null;
-      return;
+    // As for an answer. A success still clears the draft that it sent.
+    if (current.row.revision === row.revision) {
+      if (reason === "stale_revision" && current.notice !== "sending")
+        current.notice = "stale";
+      current.askNotice = !reason || reason === "stale_revision"
+        ? null : ASK_REFUSALS[reason] ?? "askRefused";
+      // A change that arrived first wins over this reply.
+      if (question && supersedes(question, current.row)) this.change(question, []);
     }
-    current.askNotice = reason ? ASK_REFUSALS[reason] ?? "askRefused" : null;
-    // A change that arrived first wins over this reply.
-    if (question && supersedes(question, current.row)) this.change(question, []);
     if (reason) return;
     const latest = this.entries.find(e => e.row.id === row.id);
     if (latest?.askText === text) {

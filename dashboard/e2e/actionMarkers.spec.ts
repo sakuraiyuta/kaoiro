@@ -228,14 +228,14 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
         reply: ja ? "屋内です。照明は天井だけです。" : "Yes, with ceiling lights only." }] } });
     const rewritten = drawer.getByText(ja ? "質問が書き直されました。"
       : "The question was rewritten.");
-    await expect(rewritten).toBeVisible();
+    await drawer.evaluate(d => d.scrollTop = 0);
+    await expect(rewritten).toBeInViewport();
     // The selection is gone, the text is not.
     await expect(drawer.getByRole("radio").last()).toBeChecked();
     await expect(drawer.getByRole("textbox", { name: ja ? "回答文" : "Comment" }))
       .not.toHaveValue("");
-    await drawer.evaluate(d => d.scrollTop = 0);
     await shot("rewritten");
-    await rewritten.scrollIntoViewIfNeeded();
+    await drawer.locator(".answer").scrollIntoViewIfNeeded();
     await shot("rewritten-answer");
   });
 }
