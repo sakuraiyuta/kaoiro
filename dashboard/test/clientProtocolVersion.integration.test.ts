@@ -392,6 +392,8 @@ const PUSH_CASES: ReadonlyArray<{
     fire: (c) => void c.closeConversation("cid-1").catch(() => {}),
   },
   { method: "createRoom", event: "create_room", fire: (c) => void c.createRoom("Review").catch(() => {}) },
+  { method: "setRoomRepresentative", event: "set_room_representative",
+    fire: (c) => void c.setRoomRepresentative("r-1", null).catch(() => {}) },
   { method: "renameRoom", event: "rename_room", fire: (c) => void c.renameRoom("r-1", "Review").catch(() => {}) },
   { method: "deleteRoom", event: "delete_room", fire: (c) => void c.deleteRoom("r-1").catch(() => {}) },
   { method: "moveAgent", event: "move_agent", fire: (c) => void c.moveAgent(AGENT_ID, "r-1").catch(() => {}) },

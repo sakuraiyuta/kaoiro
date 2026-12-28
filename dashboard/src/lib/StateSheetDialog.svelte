@@ -24,6 +24,12 @@
     roomName(rooms.find((room) => room.id === roomId) ??
       { id: roomId, name: null });
 
+  function leadingReport(section: RoomSection) {
+    const id = rooms.find((room) => room.id === section.roomId)?.representative;
+    if (!id || !isHere(id, section.roomId)) return;
+    return section.rows.find((row) => row.agent_id === id);
+  }
+
   const stamp = (iso: string) => {
     const time = new Date(iso);
     return Number.isNaN(time.getTime()) ? "—" : new Intl.DateTimeFormat(
@@ -50,6 +56,18 @@
 
 {#snippet time(iso: string)}
   <time datetime={iso} title={formatRelative(iso, Date.now())}>{stamp(iso)}</time>
+{/snippet}
+
+{#snippet course(row: RoomSection["rows"][number])}
+  <ol>
+    {#each row.course as step}
+      <li class={step.state}>
+        <span class="tag">{msg().stateSheet.step[step.state]}</span>
+        <bdi>{step.name}</bdi>
+        {#if step.note !== undefined}<small><bdi>{step.note}</bdi></small>{/if}
+      </li>
+    {/each}
+  </ol>
 {/snippet}
 
 <Modal ariaLabel={msg().stateSheet.title} {onClose} contentClass="sheet-drawer">
@@ -79,14 +97,28 @@
       {:else if !section.rows.length}
         <p>{msg().stateSheet.empty}</p>
       {:else}
+        {@const lead = leadingReport(section)}
+        {#if lead?.course.length}
+          <div class="leading-course">
+            <p class="who">
+              {msg().stateSheet.course}
+              <bdi>{lead.display_name}</bdi> <bdi>{lead.agent_id}</bdi>
+              {@render time(lead.reported_at)}
+            </p>
+            {@render course(lead)}
+          </div>
+        {/if}
         <ul>
-          {#each section.rows as row (row.agent_id)}
+          {#each lead ? [lead, ...section.rows.filter((r) => r !== lead)] : section.rows as row (row.agent_id)}
             {@const here = isHere(row.agent_id, section.roomId)}
             {@const status = here ? statusOf(row.agent_id) : null}
             <li data-agent={row.agent_id}>
               <p class="who">
                 <strong><bdi>{row.display_name}</bdi></strong>
                 <span class="tag">{msg().stateSheet.agentReport}</span>
+                {#if row === lead}
+                  <span class="tag">{msg().rooms.representative}</span>
+                {/if}
                 {#if here === false}
                   <span class="tag left">{msg().stateSheet.left}</span>
                 {/if}
@@ -99,21 +131,9 @@
                   <dt>{msg().stateSheet.next}</dt>
                   <dd>{row.next}</dd>
                 {/if}
-                {#if row.course.length}
+                {#if row !== lead && row.course.length}
                   <dt>{msg().stateSheet.course}</dt>
-                  <dd>
-                    <ol>
-                      {#each row.course as step}
-                        <li class={step.state}>
-                          <span class="tag">{msg().stateSheet.step[step.state]}</span>
-                          <bdi>{step.name}</bdi>
-                          {#if step.note !== undefined}
-                            <small><bdi>{step.note}</bdi></small>
-                          {/if}
-                        </li>
-                      {/each}
-                    </ol>
-                  </dd>
+                  <dd>{@render course(row)}</dd>
                 {/if}
               </dl>
               {#if status}
@@ -156,6 +176,8 @@
   }
   header { justify-content: space-between; }
   h3 { margin-bottom: 0.3rem; border-top: 1px solid var(--line); }
+  .leading-course { margin: 0.6rem 0; }
+  .who bdi { min-width: 0; }
   ul { list-style: none; padding: 0; margin: 0; }
   ul > li {
     margin-bottom: 0.6rem;

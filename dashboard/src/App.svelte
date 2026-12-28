@@ -545,12 +545,16 @@
       ? [group.room] : []));
   // Null when the held sets cannot tell where the agent is.
   function sheetPresence(agentId: string, roomId: string): boolean | null {
-    if (!agents[agentId] && !directory[agentId]) {
+    if (!Object.hasOwn(agents, agentId) && !Object.hasOwn(directory, agentId)) {
       return awaitingSnapshot || snapshotIncomplete || directoryIncomplete
         ? null : false;
     }
     const at = rooms.roomOf(agentId);
     return at?.kind === "room" ? at.id === roomId : null;
+  }
+  function representativeName(room: Room): string | null {
+    const id = room.representative;
+    return id && sheetPresence(id, room.id) ? agentDisplayName(id) : null;
   }
   let roomRequest = $state<RoomRequest | null>(null);
   // The grid's room controls follow this display setting (issue 1098); it is
@@ -2626,6 +2630,12 @@
   <RoomDialog
     request={roomRequest}
     rooms={roomList}
+    candidates={roomRequest.mode === "representative"
+      ? [...new Set([...Object.keys(agents), ...Object.keys(directory)])]
+        .filter((id) => roomRequest?.mode === "representative" &&
+          sheetPresence(id, roomRequest.room.id))
+        .map((id) => ({ id, name: agentDisplayName(id) }))
+      : []}
     api={connection}
     onClose={() => (roomRequest = null)}
     onDone={(notice) => {
@@ -2860,6 +2870,12 @@
                       up: rooms.canMoveRoom(room.id, -1) ? () => rooms.moveRoom(room.id, -1) : null,
                       down: rooms.canMoveRoom(room.id, 1) ? () => rooms.moveRoom(room.id, 1) : null,
                     }
+                  : undefined}
+                representativeName={isOperator && room !== "unknown"
+                  ? representativeName(room) : undefined}
+                onChoose={canManageRooms && showRoomControls &&
+                  room !== "unknown" && room.representative !== undefined
+                  ? () => (roomRequest = { mode: "representative", room })
                   : undefined}
                 onRename={canManageRooms && showRoomControls && room !== "unknown"
                   ? () => (roomRequest = { mode: "rename", room })

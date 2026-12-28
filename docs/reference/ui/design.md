@@ -433,6 +433,12 @@ on a smartphone.
   separator (never delete on the lobby), and "Change room" on each tile. A viewer
   has no room-changing controls but can change this browser's display order.
   The display setting below can hide all of these controls.
+- Operators and admins see the [representative](../inter-agent/rooms.md#representatives)
+  in the live heading even when folded. The choice shows a name and ID,
+  an unverified ID, or no representative. If the field is missing, the
+  heading shows help instead of offering a change. Reload older pages.
+  The Representative dialog includes offline members and an explicit
+  clear option. An unverified selection cannot be saved.
 - A move and a delete open one dialog that shows how many conversations the change
   would close, marked as an estimate from the moment it was checked. The confirm
   button waits for that count; cancelling sends nothing.
@@ -484,7 +490,7 @@ on a smartphone.
 - A per-browser display setting, "Show room controls in the grid" in the
   Display tab of the settings drawer (`settings.gridRoomControlsEnabled`, on by
   default, for an operator and a viewer), shows or hides every room control of
-  the grid: "Create room", the up and down buttons, rename, delete and cleanup on
+  the grid: "Create room", the up and down buttons, rename, representative, delete and cleanup on
   a separator, and "Change room" on live and offline tiles. It is display only:
   the separators, their disclosures, the saved display order and the folded
   groups keep applying while the controls are hidden, permissions are unchanged,
@@ -591,7 +597,9 @@ advertises `state_sheet: "v1"`. It opens a list with one section per room
 author's name at the time, a label saying that the agent wrote it, the
 report time, **Reached**, **Next** and the **Course**. Only for a current
 member of the room does it add the first line of the public status line.
-A member who left is marked. Nothing is copied into Action needed, a draft
+A member who left is marked. The
+[representative's report](../inter-agent/state-sheets.md#reading-reports)
+can lead the list with its course under the room heading. Nothing is copied into Action needed, a draft
 or the status line. The list is not stored: a reconnect, logout or role
 change drops it, and reading a closed matter is not offered here
 ([protocol](../protocol/channels.md#state-sheets)).

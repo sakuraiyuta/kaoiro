@@ -11,6 +11,15 @@ export const rooms = {
   },
   emptyRoom: "この部屋に agent はいません",
   createButton: "部屋を作成",
+  representative: "代表",
+  representativeTitle: (p: { name: string }) => `部屋 ${p.name} の代表`,
+  none: "代表なし",
+  save: "保存",
+  unverified: "(確認できません)",
+  unavailable: "代表の情報なし",
+  recovery: "サーバの版やデータ量によっては代表を表示できません。" +
+    "起動時に部屋を読めなかったとログで確認できた場合は、ロビーの改名を保存すると指名できます。" +
+    "以前の部屋、所属、代表を上書きするので、保存前に復旧が必要か確認してください。",
   renameButton: "改名",
   renameAria: (p: { name: string }) => `部屋 ${p.name} を改名`,
   deleteButton: "削除",
@@ -68,6 +77,7 @@ export const rooms = {
     invalid_room_name:
       "部屋の名前が正しくありません (空白のみ、制御文字、長すぎる名前は使えません)",
     missing_room_id: "部屋が指定されていません",
+    room_mismatch: "その agent はこの部屋にいません",
     unknown_room: "その部屋は存在しません",
     rooms_unavailable: "サーバが部屋の情報を保存または読み取れませんでした",
     room_change_unconfirmed:

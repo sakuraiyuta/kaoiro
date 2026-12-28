@@ -3374,6 +3374,7 @@ export interface KaoiroConnection {
    *  `timeout`, an unreadable answer with `invalid_reply`. The new state
    *  arrives as `rooms_snapshot`, not in the reply. */
   createRoom: (name: string) => Promise<Room>;
+  setRoomRepresentative: (roomId: string, agentId: string | null) => Promise<void>;
   renameRoom: (roomId: string, name: string) => Promise<Room>;
   deleteRoom: (roomId: string) => Promise<RoomChangeResult>;
   moveAgent: (agentId: string, roomId: string) => Promise<RoomChangeResult>;
@@ -5937,6 +5938,13 @@ export function connectKaoiro(
         conversation_id: conversationId,
       }),
     createRoom: (name) => pushRoomReply(channel, "create_room", { name }, parseRoomReply),
+    setRoomRepresentative: async (roomId, agentId) => {
+      const reply = await pushAsyncReply(channel, "set_room_representative", {
+        room_id: roomId, agent_id: agentId,
+      });
+      if (!policyObject(reply) || reply.room_id !== roomId ||
+          reply.representative_agent_id !== agentId) throw new Error("invalid_reply");
+    },
     renameRoom: (roomId, name) =>
       pushRoomReply(channel, "rename_room", { room_id: roomId, name }, parseRoomReply),
     deleteRoom: (roomId) =>

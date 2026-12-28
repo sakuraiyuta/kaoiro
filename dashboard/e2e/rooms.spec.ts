@@ -298,3 +298,67 @@ test("moving a focused last chip restores focus to the closed destination folder
   } })));
   await expect(stripGroup(page, "unknown").locator(".room-toggle")).toBeFocused();
 });
+
+for (const width of [320, 1280]) {
+  test(`representative at ${width}px survives folding and a missing identity`,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 520 });
+      await page.goto(APP);
+      const header = page.locator(".live-dashboard .room-header").first();
+      await expect(header).toContainText("ロビー");
+      const id = "x".repeat(256);
+      await page.evaluate((agent) => {
+        window.dispatchEvent(new CustomEvent("e2e:room-snapshot", { detail: {
+          version: "0", memberships: {},
+          rooms: [{ id: "lobby", name: null, representative_agent_id: agent }],
+        } }));
+      }, id);
+      await header.locator(".grid-room-toggle").click();
+      await expect(header).toContainText(id);
+      const trigger = header.getByRole("button", { name: "部屋 ロビー の代表" });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      const save = dialog.getByRole("button", { name: "保存" });
+      await expect(save).toBeDisabled();
+      await expect(dialog.getByRole("radio", { checked: true })).toBeDisabled();
+      const offline = dialog.getByRole("radio", { name: /offline 0.*agent-000/ });
+      await offline.focus();
+      await page.keyboard.press("Space");
+      await expect(offline).toBeChecked();
+      await expect(save).toBeEnabled();
+      await expectDialogFits(page, width);
+      const box = dialog.locator(".room-dialog");
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      expect(await trigger.evaluate((el) => el.offsetHeight)).toBeGreaterThanOrEqual(44);
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      expect(await page.evaluate(() =>
+        document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    });
+}
+
+test("two representative headings follow the same snapshots across widths",
+  async ({ page, context }) => {
+    const phone = await context.newPage();
+    await phone.setViewportSize({ width: 320, height: 520 });
+    for (const client of [page, phone]) {
+      await client.goto(APP);
+      await expect(client.locator(".live-dashboard .room-header")).toHaveCount(4);
+    }
+    for (const id of ["e2e-host.live-0", "e2e-host.live-1", null]) {
+      for (const client of [page, phone]) {
+        await client.evaluate((agent) => {
+          window.dispatchEvent(new CustomEvent("e2e:room-snapshot", { detail: {
+            version: "0", memberships: {},
+            rooms: [{ id: "lobby", name: null, representative_agent_id: agent }],
+          } }));
+        }, id);
+        await expect(client.locator(".live-dashboard .representative"))
+          .toContainText(id ?? "代表なし");
+      }
+    }
+    await phone.close();
+  });
