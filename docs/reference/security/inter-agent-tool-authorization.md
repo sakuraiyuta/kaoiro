@@ -60,10 +60,10 @@ and broker. The messaging contract is in
   for the required server capabilities and SDK input behavior.
 
 - The [state sheet events](../protocol/channels.md#wrapper-state-sheets)
-  require a negotiated wrapper join. The server binds both operations to
+  require a negotiated wrapper join. The server binds these operations to
   that channel's delivery identity, checks revocation and room membership,
-  and restricts the caller to its own row. The peer directory exposes
-  neither the reports nor the sheet capability.
+  and restricts the caller to its own report and panel. The peer
+  directory exposes neither their contents nor their capabilities.
 
 - On a supporting join Claude Code and Codex app-server allow the three
   [question tools](../inter-agent/operator-questions.md#shared-wrapper-tools).

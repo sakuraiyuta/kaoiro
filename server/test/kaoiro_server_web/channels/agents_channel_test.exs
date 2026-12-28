@@ -11300,7 +11300,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
             ~w(status_line_snapshot status_line status_line_settings delivery_policy_changed
                rooms_snapshot matters_snapshot action_marker_snapshot action_marker_changed
                operator_questions_snapshot operator_question_changed
-               state_sheet_snapshot state_sheet_changed state_sheet_reset) do
+               state_sheet_snapshot state_sheet_changed state_sheet_reset panel_changed) do
         assert MapSet.member?(policy, event)
       end
 

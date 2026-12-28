@@ -32,7 +32,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | wrapper → server | `work_op_result_request` | `{version: "0", operation_id}`; reads the caller's receipt, `unknown_operation`, or `operation_id_expired`. |
 | wrapper → server | `work_status_request` | `{version: "0", work_id?}`. Lists non-terminal work with `pending_transfers: []`, or reads a named full record for a director, assignee or operator. Legacy values can remain in the record but grant no access. A payload that is not an object receives `invalid_payload`. |
 | wrapper → server | `work_check_request` | Retired sender control; current wrappers do not emit it. The server retains the explicit error reply `{reason: "unsupported_work_operation"}` indefinitely for v1 compatibility; no removal is planned. |
-| wrapper → server | [`sheet_target` / `report_state`](#wrapper-state-sheets) | Read the caller's target and revision or replace its own report. Requires the declared and echoed `state_sheet: "v1"`. |
+| wrapper → server | [`sheet_target` / `report_state` / `put_panel`](#wrapper-state-sheets) | Read the caller's target and revision or replace its own report or panel. Panels also require `panels: "v1"`. Requires the declared and echoed `state_sheet: "v1"`. |
 | wrapper → server | [`operator_question_ask` / `operator_question_revise` / `operator_question_withdraw` / `operator_question_read` / `operator_question_claim` / `operator_question_accepted`](../inter-agent/operator-questions.md#wrapper-channel) | Claude Code and Codex app-server declare `operator_questions: "v1"` and require the server echo. Only the bound agent can use its questions. Exchanges require a separate `operator_question_exchanges: "v1"` echo. |
 | server → wrapper | [`operator_question_waiting`](../inter-agent/operator-questions.md#wrapper-channel) | Version only. Check for a kept answer or counter-question at the next input opportunity. |
 | wrapper → server | `wrapper_build_info` | `{ build_revision, build_dirty, build_version, build_channel, build_branch? }` reports the wrapper artifact immediately after each successful channel join. The server derives `agent_id` from the topic, validates the complete identity pair, keeps only the latest connected value, and broadcasts it to operator-capable clients. `build_version` is `"unknown"`, `"untagged"`, legacy `YYYY.M.PATCH`, or calendar-valid `YYYY.MM.DD.N` (zero-padded month/day, positive N up to 999999). The flat protocol `version` is added by the wrapper control-event funnel. |
@@ -58,7 +58,7 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | server → client | `status_line_settings` | `{ retention, source, min, max }`: the change log retention in force. Operators and admins only; pushed on join, after a retention change and when the store restarts. |
 | server → client | [`operator_questions_snapshot` / `operator_question_changed`](../inter-agent/operator-questions.md) | Operators and admins receive the complete list or an outage, then one row and removed IDs per change. |
 | server → client | [`matters_snapshot`](../inter-agent/matters.md) | Operators and admins receive the complete open list or an unavailable indication on join, owner startup and changes. |
-| server → client | [`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset`](#state-sheets) | Private baselines, updates and availability for operators and admins. |
+| server → client | [`state_sheet_snapshot` / `state_sheet_changed` / `panel_changed` / `state_sheet_reset`](#state-sheets) | Private baselines, updates and availability for operators and admins. |
 | server → client | `rooms_snapshot` | `{ rooms: [{ id, name, created_at_ms? }], memberships: { <agent_id>: <room_id> }, snapshot_incomplete?: true }` is pushed after the join snapshot frames and after every room change ([rooms](../inter-agent/rooms.md)). `rooms` lists every room, the lobby first (`name: null` until renamed). Only operators and admins get creation times (Unix ms, null or absent if unknown). An operator receives the membership of every live and directory-only agent, a viewer only of the agents in its own role-filtered snapshot. Memberships are cut to the transport frame budget and then marked `snapshot_incomplete: true`; a missing membership means unknown, not the lobby. Not pushed at join while the rooms cannot be read. |
 | server → client | `open_conversations_snapshot` | `{ conversations: [{ participants, turns, tokens, started_at }], snapshot_incomplete?: true }`, the same shape for every role ([issue #536](https://github.com/sakuraiyuta/kaoiro/issues/536)). Only open conversations, newest first, without any id. An operator receives those among live and directory-only agents; a viewer only those whose participants are all agents it may see: the set `rooms_snapshot` is built from, before the frame budget cuts it. An id can therefore be one that the size-limited `snapshot` or `rooms_snapshot` left out. Pushed after the join frames, then compared once a second and sent again only when it changed. `snapshot_incomplete: true` means that rows are missing: more than 200 were visible, the frame budget was reached, or a store did not answer (the list is then empty until a later comparison; the conversation store is waited for one second at most). |
 | server → client | `history_cleared` | `{ agent_id, session_id, clear_watermark }` follows operator `clear_history` and filters non-IA rows by session and IA rows by watermark. `/new` and `/clear` use session-reset lifecycle events instead. Missing start points warn and leave the watermark unchanged; operator-only. |
@@ -274,6 +274,24 @@ failure to process a sheet notice triggers `state_sheet_reset` (version
 only). Clear live views and request new baselines. A failed read reports
 `unavailable` for that request without another reset.
 
+### Read-only panels
+
+Operator and admin joins also advertise `panels: "v1"`. Live snapshots
+and closed replies include `panels`, a list of rows or the literal
+`"unavailable"` if just that file cannot be read. Each panel row has
+`agent_id`, UTC `reported_at`, independent `revision`, `title`, `surface` and
+`text`. Show panels even if the report list is empty. A `panel_changed`
+push follows the same ordering, removal and replacement rules as
+`state_sheet_changed`, for panels alone. With `unavailable: true` instead
+of `row` and `removed`, invalidate just those panels until a new baseline.
+Reset both lists together on sheet reset, logout or loss of access.
+
+Check the [v1 catalog and examples](../../adr/0093-read-only-panels.md)
+before rendering a surface. Reject extra keys, other catalogs and any
+deviation from the exact root and ordered leaf references. Use the text
+on mismatch. Never interpret markup, fetch a catalog or share the
+surface context between rows or revisions.
+
 ### Wrapper state sheets
 
 On `wrapper:<agent_id>` declare `state_sheet: "v1"` at join and require
@@ -291,6 +309,26 @@ bundled wrappers use these events.
   clears `next` but preserves the course. Send `[]` to clear it. Null is
   invalid. Success returns the new `revision`, which may skip numbers
   between matters. Reports never update the public status line.
+
+For panels also declare and require `panels: "v1"` on both the first and
+current join. The server refuses unnegotiated access.
+
+- Add `include_panel: true` to `sheet_target` for `panel_revision` and
+  `panel` (0 and null if absent) plus `drawn`. A panel file failure adds
+  only `panel_unavailable: true` to the regular report result instead.
+- `put_panel` requires `target`, `panel_revision` and `panel_content`
+  ([title and blocks](../../adr/0093-read-only-panels.md)). It replaces
+  the caller's entire panel and returns `panel_revision` and `drawn`.
+  Stale replies use `panel_revision` in place of `revision`. A failed
+  panel file returns `panel_unavailable`. Errors index fields from zero
+  and can include the `expected` shape. Read back with `include_panel`
+  after a stale, busy or unconfirmed save. Never retarget automatically.
+- `drawn` is advice from the last recorded instruction for the fixed room
+  (`panels.v1`). Unknown or expired means false. It never conditions a save.
+- The wrapper serializes all three requests per join. Up to four wait
+  behind the active one. Further calls return `sheet_busy`. A queued write
+  cancelled or disconnected before transmission returns `sheet_not_saved`.
+  The transport timeout starts at transmission.
 
 A `too_large` error includes `field`, `actual`, `limit` and `unit` (`bytes`
 or `items`). A `stale_target` or `stale_revision` refusal includes the

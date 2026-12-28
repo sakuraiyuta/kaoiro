@@ -108,7 +108,7 @@ All others (`log` / `result` / `inter_agent_message` / `runner_sessions` /
 `session_reset_started` / `session_reset_completed` / `session_reset_failed` /
 `delivery_status` / `wrapper_build_info` / `work_changed` /
 `work_scope_overlap` / `status_line_settings` / `matters_snapshot` /
-`state_sheet_snapshot` / `state_sheet_changed` / `state_sheet_reset` /
+`state_sheet_snapshot` / `state_sheet_changed` / `panel_changed` / `state_sheet_reset` /
 `operator_questions_snapshot` / `operator_question_changed`) are completely
 removed for viewers (fail-closed). A new envelope type is not delivered unless
 explicitly declared (`sanitize_envelope_for(:viewer, _) -> :drop`). See the

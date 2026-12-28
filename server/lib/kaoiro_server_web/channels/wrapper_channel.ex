@@ -121,6 +121,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "status_line_set" => :versioned,
     "sheet_target" => :versioned,
     "report_state" => :versioned,
+    "put_panel" => :versioned,
     "operator_question_ask" => :versioned,
     "operator_question_revise" => :versioned,
     "operator_question_withdraw" => :versioned,
@@ -197,6 +198,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
         )
 
       sheets? = registered == :ok and params["state_sheet"] == "v1"
+      panels? = sheets? and params["panels"] == "v1"
 
       Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "delivery-policy")
 
@@ -242,6 +244,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           if(params["operator_questions"] == "v1", do: "v1")
         )
         |> maybe_put_optional_field("state_sheet", if(sheets?, do: "v1"))
+        |> maybe_put_optional_field("panels", if(panels?, do: "v1"))
         |> maybe_put_optional_field("operator_question_exchanges", if(exchanges?, do: "v1"))
         |> maybe_put_optional_field(
           "work_control",
@@ -270,6 +273,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
        |> assign(:state_sheet, sheets?)
+       |> assign(:panels, panels?)
        |> assign(:operator_question_exchanges, exchanges?)
        |> assign(:operator_questions, params["operator_questions"] == "v1")
        |> assign(:work_control, params["work_control"] == "v1")
@@ -889,6 +893,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp handle_wrapper_in("sheet_target", payload, socket),
     do: SheetAgentEvents.request(socket, delivery_owner(socket), :read, payload)
+
+  defp handle_wrapper_in("put_panel", payload, socket),
+    do: SheetAgentEvents.request(socket, delivery_owner(socket), :panel, payload)
 
   defp handle_wrapper_in("report_state", payload, socket),
     do: SheetAgentEvents.request(socket, delivery_owner(socket), :write, payload)
@@ -4022,7 +4029,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
   defp warn_on_wrapper_version_mismatch(%{"version" => "0"}, _event), do: :ok
 
   defp warn_on_wrapper_version_mismatch(%{"version" => _}, event)
-       when event in ["sheet_target", "report_state"] do
+       when event in ["sheet_target", "report_state", "put_panel"] do
     Logger.warning("#{event}: wrapper declared protocol version [FILTERED], accepting as 0")
   end
 

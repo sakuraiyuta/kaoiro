@@ -214,7 +214,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
     action_marker_snapshot action_marker_changed
     rooms_snapshot matters_snapshot open_conversations_snapshot
     operator_questions_snapshot operator_question_changed
-    state_sheet_snapshot state_sheet_changed state_sheet_reset
+    state_sheet_snapshot state_sheet_changed state_sheet_reset panel_changed
   ))
 
   @open_conversations_interval_ms 1_000
@@ -345,6 +345,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
               client_list: "v1",
               matters: "v1",
               state_sheet: "v1",
+              panels: "v1",
               operator_questions: "v1",
               operator_question_exchanges: "v1",
               restore_cwd: "v1"
@@ -527,7 +528,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
   end
 
   def handle_info(msg, socket)
-      when elem(msg, 0) in [:state_sheet_changed, :state_sheet_unavailable] do
+      when elem(msg, 0) in [
+             :state_sheet_changed,
+             :state_sheet_unavailable,
+             :panel_changed,
+             :panel_unavailable
+           ] do
     SheetEvents.protect(fn -> sheet_notice(socket, msg) end, fn ->
       sheet_push(socket, "state_sheet_reset", %{})
     end)
@@ -743,6 +749,19 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
 
     {:noreply, socket}
+  end
+
+  defp sheet_notice(socket, {:panel_changed, {room, target} = key, row, removed}) do
+    payload = SheetEvents.panel_change(key, row, removed)
+    sheet_frame(socket, "panel_changed", payload, %{"room_id" => room, "target" => target})
+  end
+
+  defp sheet_notice(socket, {:panel_unavailable, {room, target}}) do
+    sheet_push(socket, "panel_changed", %{
+      "room_id" => room,
+      "target" => target,
+      "unavailable" => true
+    })
   end
 
   defp sheet_notice(socket, {:state_sheet_changed, {room, target} = key, row, removed}) do
