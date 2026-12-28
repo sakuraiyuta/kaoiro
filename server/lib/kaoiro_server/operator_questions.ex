@@ -160,8 +160,9 @@ defmodule KaoiroServer.OperatorQuestions do
 
       row ->
         with :ok <- allowed(row["agent_id"]),
+             {:ok, _, _, _} = result <- QuestionRules.change(rows, command, now()),
              :ok <- supported(action, row["agent_id"]) do
-          QuestionRules.change(rows, command, now())
+          result
         end
     end
   catch

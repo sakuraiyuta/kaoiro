@@ -541,6 +541,27 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert {:ok, nil} = take_input(restart(path), b)
   end
 
+  test "an unsupported connection does not hide the question state",
+       %{path: path, binding: b} do
+    pid = start(path)
+    final = answer(pid, b)
+    id = ask(pid, b)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "?", pid)
+    assert {:ok, _} = revise(pid, b, id)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 2, "?", pid)
+    open = ask(pid, b)
+    before = File.read!(path)
+    :ok = InterAgentReplyBasis.register(@agent, self(), true, false)
+
+    assert {:error, :question_final, %{"id" => ^final, "state" => "answered"}} =
+             OperatorQuestions.ask_back(final, 1, "?", pid)
+
+    assert {:error, :stale_revision} = OperatorQuestions.ask_back(id, 1, "?", pid)
+    assert {:error, :already_asked_back} = OperatorQuestions.ask_back(id, 2, "?", pid)
+    assert {:error, :ask_back_unsupported} = OperatorQuestions.ask_back(open, 1, "?", pid)
+    assert File.read!(path) == before
+  end
+
   test "declarations follow live joins independently of the question owner",
        %{path: path, binding: b} do
     pid = start(path)
@@ -622,6 +643,19 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert File.read!(path) == legacy_bytes(rows)
   end
 
+  test "an exchange in the middle of the list still requires format 2",
+       %{path: path, binding: b} do
+    pid = start(path)
+    first = ask(pid, b)
+    assert {:ok, middle} = OperatorQuestions.ask_back(ask(pid, b), 1, "?", pid)
+    last = ask(pid, b)
+
+    assert %{
+             "format" => 2,
+             "questions" => [%{"id" => ^first}, ^middle, %{"id" => ^last}]
+           } = Jason.decode!(File.read!(path))
+  end
+
   defp invalid(path, row, format \\ 2) do
     bytes = Jason.encode!(%{"format" => format, "questions" => [row]})
     File.write!(path, bytes)
@@ -650,12 +684,17 @@ defmodule KaoiroServer.OperatorQuestionsTest do
           %{entry | "at" => nil},
           %{entry | "delivery_at" => nil},
           %{entry | "text" => " "},
+          %{entry | "text" => " Why? "},
           %{entry | "replied_at" => entry["at"]}
         ] do
       invalid(path, %{open | "exchanges" => [bad]})
     end
 
-    for bad <- [%{replied | "reply" => " "}, %{replied | "replied_at" => nil}] do
+    for bad <- [
+          %{replied | "reply" => " "},
+          %{replied | "reply" => " Because "},
+          %{replied | "replied_at" => nil}
+        ] do
       invalid(path, %{revised | "exchanges" => [bad]})
     end
 
