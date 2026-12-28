@@ -2,7 +2,7 @@
 title: kaoiro design principles
 description: Visual design specification for the dashboard/UI. Written in DESIGN.md format (YAML tokens + prose), affirming the existing implementation (dashboard/src/) as the canonical source.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [overview, personas, protocol, responsive-layout, responsive-reachability, rooms]
 format: stitch-design-md
 version: alpha
@@ -620,14 +620,28 @@ does not advertise `action_marker_clear: "v1"`. See
 
 [Operator questions](../inter-agent/operator-questions.md) follow the
 markers, oldest open question first. Open one here to choose an option,
-write a comment or do both. The page keeps the comment, choice and
-expanded state by question ID across drawer closes, refusals, connection
-loss and temporary outages. A new snapshot drops drafts for missing IDs.
-Logout, a change of the signed-in (OAuth) user or a join without question
-support clears all drafts. If someone else answers or the question ends, you can still copy
-your unsent comment while the row remains on the page. A timeout leaves
-sending disabled until an update or reconnect. The dashboard never
-resends automatically and raises no alert for a new question.
+write a comment or do both. The page keeps the comment, choice, question
+back and expanded state by question ID across drawer closes, refusals,
+connection loss and temporary outages. A new snapshot drops drafts for
+missing IDs. Logout, a change of the signed-in (OAuth) user or a join
+without question support clears all drafts. If someone else answers or the
+question ends, you can still copy your unsent text while the row remains on
+the page. A timeout leaves that send disabled until an update or reconnect.
+The dashboard never resends automatically and raises no alert for a new
+question.
+
+When the server advertises `operator_question_exchanges: "v1"`, an open
+question also has **Ask back** below the answer, with its own text field and
+send button; the answer draft stays. A question asked back moves to
+**Waiting for the agent's reply**. That section is hidden when empty, is not
+counted in **Action needed**, and shows the delivery of the question back;
+you can still answer it. The agent's reply rewrites the question and returns
+it to its place among the open ones. The card lists the questions back and
+replies above the recommendation, also after the question ends. After three
+rounds a line replaces the button. When a question is rewritten, drafts keep
+their text, the selection is cleared and the card says so, also for the first
+list after a reconnect. If someone else asked back first, your text stays
+there to copy.
 
 **Answered questions** shows the saved answer and delivery status, as
 well as withdrawals and closures. If receipt is unknown, ask the agent in

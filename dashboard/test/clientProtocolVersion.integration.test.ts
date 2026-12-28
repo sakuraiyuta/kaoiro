@@ -42,6 +42,7 @@ class AckingWebSocket {
   static clients: unknown;
   static markerReply: Record<string, string> = {};
   static questions = true;
+  static exchanges = true;
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
@@ -92,6 +93,8 @@ class AckingWebSocket {
         ...(AckingWebSocket.actionMarker ? { action_marker: "v1" } : {}),
         ...AckingWebSocket.markerReply,
         ...(AckingWebSocket.questions ? { operator_questions: "v1" } : {}),
+        ...(AckingWebSocket.exchanges
+          ? { operator_question_exchanges: "v1" } : {}),
         ...(AckingWebSocket.restoreCwd ? { restore_cwd: "v1" } : {}),
       };
       const response = event === "get_restore_cwd"
@@ -252,6 +255,10 @@ const PUSH_CASES: ReadonlyArray<{
   {
     method: "answerOperatorQuestion", event: "answer_operator_question",
     fire: c => c.answerOperatorQuestion(question, 0, "reply"),
+  },
+  {
+    method: "askBackOperatorQuestion", event: "ask_back_operator_question",
+    fire: c => c.askBackOperatorQuestion(question, "why?"),
   },
   {
     method: "clearActionMarker",
@@ -454,6 +461,7 @@ beforeEach(() => {
   AckingWebSocket.restoreReply = {};
   AckingWebSocket.markerReply = {};
   AckingWebSocket.questions = true;
+  AckingWebSocket.exchanges = true;
   vi.useFakeTimers();
 });
 
@@ -805,6 +813,8 @@ it.each([
 });
 
 it("limits question events and answers to a live v1 join", async () => {
+  // A server without question exchanges gets the step 1 payloads unchanged.
+  AckingWebSocket.exchanges = false;
   const h = makeHandlers();
   const { conn, ws } = await connectAndJoin(h);
   const push = (socket: AckingWebSocket) => {
@@ -827,7 +837,7 @@ it("limits question events and answers to a live v1 join", async () => {
   AckingWebSocket.questions = false;
   await vi.advanceTimersByTimeAsync(1200);
   expect(h.onJoined).toHaveBeenCalledTimes(2);
-  expect(h.onQuestionJoin.mock.calls).toEqual([[true], [false]]);
+  expect(h.onQuestionJoin.mock.calls).toEqual([[true, false], [false, false]]);
   expect(h.onJoinEnded.mock.invocationCallOrder.at(-1)!)
     .toBeLessThan(h.onQuestionJoin.mock.invocationCallOrder.at(-1)!);
   push(ws);
@@ -836,6 +846,48 @@ it("limits question events and answers to a live v1 join", async () => {
   expect(appFrames(ws)).toHaveLength(3);
   expect(h.onQuestionSnapshot).toHaveBeenCalledOnce();
   expect(h.onQuestionChange).toHaveBeenCalledOnce();
+  conn.disconnect();
+});
+
+it("asks back and claims revisions only on a server that takes them", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  expect(h.onQuestionJoin.mock.calls).toEqual([[true, true]]);
+  void conn.answerOperatorQuestion(question, 0, "text");
+  void conn.askBackOperatorQuestion({ ...question, revision: 2 }, "why?");
+  await settleSocket();
+  expect(appFrames(ws).map(f => [f.event, f.payload])).toEqual([
+    ["answer_operator_question", { version: "0", question_id: "q",
+      revision: 1, question_comment: "text", knows_revisions: true }],
+    ["ask_back_operator_question", { version: "0", question_id: "q",
+      revision: 2, question_comment: "why?" }],
+  ]);
+  AckingWebSocket.exchanges = false;
+  injectServerPush(ws, "phx_error", {});
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(h.onQuestionJoin.mock.calls.at(-1)).toEqual([true, false]);
+  await expect(conn.askBackOperatorQuestion(question, "again")).resolves
+    .toEqual({ reason: "unavailable" });
+  expect(appFrames(ws)).toHaveLength(2);
+  conn.disconnect();
+});
+
+it("reads an exchange and drops a list with a broken one", async () => {
+  const h = makeHandlers();
+  const { conn, ws } = await connectAndJoin(h);
+  const asked = (delivery: string, reply: unknown) => ({
+    ...question, exchanges: [{ text: "why?", delivery, reply }],
+  });
+  const snapshot = (row: object) => injectServerPush(ws,
+    "operator_questions_snapshot", { version: "0", questions: [row] });
+  for (const bad of [asked("lost", null), asked("kept", 1),
+    { ...question, exchanges: [{ delivery: "kept", reply: null }] },
+    { ...question, exchanges: {} }]) snapshot(bad);
+  expect(h.onQuestionSnapshot).not.toHaveBeenCalled();
+  for (const delivery of ["kept", "handed_over", "accepted", "not_needed",
+    "impossible"]) snapshot(asked(delivery, "because"));
+  snapshot(asked("kept", null));
+  expect(h.onQuestionSnapshot).toHaveBeenCalledTimes(6);
   conn.disconnect();
 });
 

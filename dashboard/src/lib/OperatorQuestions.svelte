@@ -1,15 +1,20 @@
 <script lang="ts">
   import { msg } from "./i18n/index.svelte";
   import UntrustedMarkdown from "./UntrustedMarkdown.svelte";
-  import type { OperatorQuestions } from "./operatorQuestionStore.svelte";
+  import {
+    ASK_BACK_LIMIT, askedBack, type OperatorQuestions,
+  } from "./operatorQuestionStore.svelte";
   import type { KaoiroConnection } from "./protocol";
 
-  let { questions, agentName, send }: {
+  let { questions, agentName, send, askBack }: {
     questions: OperatorQuestions;
     agentName: (id: string) => string;
     send: KaoiroConnection["answerOperatorQuestion"];
+    askBack: KaoiroConnection["askBackOperatorQuestion"];
   } = $props();
   const t = $derived(msg().app.questions);
+  const titles = $derived(
+    { open: t.open, waiting: t.waitingReply, history: t.history });
 </script>
 
 {#snippet field(title: string, text?: string | null)}
@@ -22,13 +27,18 @@
 {#if questions.unavailable}
   <p role="alert">{t.unavailable}</p>
 {/if}
-{#each ["open", "history"] as const as section}
+{#each ["open", "waiting", "history"] as const as section}
   {#if questions[section].length}
-    <h3>{t[section]}</h3>
+    <h3>{titles[section]}</h3>
     {#each questions[section] as item (item.row.id)}
       {@const q = item.row}
       {@const c = q.content}
       {@const busy = item.notice === "sending" || item.notice === "unknown"}
+      {@const asked = askedBack(q)}
+      {@const counter = asked ? q.exchanges?.at(-1)?.delivery : undefined}
+      {@const askBusy = busy || item.askNotice === "sending" ||
+        item.askNotice === "unknown"}
+      {@const askField = item.expanded && item.askOpen && questions.canAsk(q)}
       <article class="operator-question">
         <button class="summary" aria-expanded={item.expanded}
           onclick={() => item.expanded = !item.expanded}>
@@ -39,6 +49,8 @@
           {/if}
           {#if q.delivery}
             <strong>{t[q.delivery]}</strong>
+          {:else if counter && counter !== "not_needed"}
+            <strong>{t[counter]}</strong>
           {:else if q.state === "withdrawn" || q.state === "closed"}
             <strong>{t[q.state]}</strong>
           {/if}
@@ -70,11 +82,21 @@
               {/if}
             </fieldset>
           {/if}
+          {#each q.exchanges ?? [] as exchange}
+            {@render field(t.operatorAsked, exchange.text)}
+            {#if exchange.reply != null}
+              {@render field(t.agentReplied, exchange.reply)}
+            {:else}
+              <p>{t.noReply}</p>
+            {/if}
+          {/each}
+          {#if counter === "handed_over"}<p>{t.hintAsked}</p>{/if}
           {@render field(t.recommendation, c.recommendation)}
           {@render field(c.waiting ? t.waiting : t.meanwhile, c.meanwhile)}
           {@render field(t.needed, c.needed_by)}
           {@render field(t.cost, c.cost_of_change)}
           {#if q.state === "open"}
+            {#if asked}<p>{t.decideNow}</p>{/if}
             <label for={q.id}>{t.comment}</label>
             <textarea id={q.id} rows="3" bind:value={item.comment} disabled={busy}></textarea>
             <small>{t.note}</small>
@@ -94,8 +116,31 @@
             <label for={q.id}>{t.unsent}</label>
             <textarea id={q.id} rows="3" readonly value={item.comment}></textarea>
           {/if}
+          {#if item.askText.trim() && !questions.canAsk(q)}
+            <label for="ask-{q.id}">{t.unsentAsk}</label>
+            <textarea id="ask-{q.id}" rows="3" readonly value={item.askText}></textarea>
+          {/if}
         {/if}
-        <p role="status">{item.notice ? t[item.notice] : ""}</p>
+        <p role="status">{item.notice ? t[item.notice]
+          : item.rewritten && q.state === "open" ? t.rewritten
+          : !askField && item.askNotice ? t[item.askNotice] : ""}</p>
+        {#if item.expanded && questions.canAskBack && q.state === "open" && !asked}
+          {#if (q.exchanges?.length ?? 0) >= ASK_BACK_LIMIT}
+            <p>{t.askLimit}</p>
+          {:else}
+            <button type="button" class="ask-toggle" aria-expanded={item.askOpen}
+              onclick={() => item.askOpen = !item.askOpen}>{t.askBack}</button>
+            {#if item.askOpen}
+              <label for="ask-{q.id}">{t.askText}</label>
+              <textarea id="ask-{q.id}" rows="3" bind:value={item.askText}
+                disabled={askBusy}></textarea>
+              <button type="button" class="ask-send"
+                disabled={askBusy || !item.askText.trim()}
+                onclick={() => void questions.askBack(item, askBack)}>{t.askSend}</button>
+              <p role="status">{item.askNotice ? t[item.askNotice] : ""}</p>
+            {/if}
+          {/if}
+        {/if}
       </article>
     {/each}
   {/if}
@@ -119,8 +164,8 @@
   input { flex-shrink: 0; width: 1rem; margin: 0; }
   .indent { padding-left: 1.5rem; }
   [role="status"] { margin: .35rem 0 0; }
-  .answer + [role="status"] { min-height: 2lh; }
+  .answer + [role="status"], .ask-send + [role="status"] { min-height: 2lh; }
   textarea { width: 100%; box-sizing: border-box; font-size: 1rem; }
-  .answer { margin-top: .65rem; }
+  .answer, .ask-send { margin-top: .65rem; }
   .answer:enabled { background: var(--c-thinking); color: var(--bg); font-weight: bold; }
 </style>
