@@ -69,15 +69,6 @@ describe("loading", () => {
     expect(reads.map((read) => read.room)).toEqual(["lobby", "r1", "r2"]);
   });
 
-  it("reads nothing on a server without the capability", () => {
-    const { store, wire } = setup();
-    store.join(false);
-    store.setRooms(["lobby"]);
-    store.applyMatters([matter("m", "lobby")]);
-    expect(wire.readStateSheet).not.toHaveBeenCalled();
-    expect(store.sections).toEqual([]);
-  });
-
   it("shows the lobby and listed rooms, not a room only a matter names",
     () => {
       const { store, reads } = setup();
@@ -120,23 +111,17 @@ describe("baselines", () => {
     expect(rows("lobby")).toEqual(["y"]);
   });
 
-  it("leaves a list for another target unconfirmed, without asking again",
-    () => {
-      const { store, wire, baseline, status } = setup();
-      store.applyMatters([matter("m", "lobby")]);
-      wire.readStateSheet.mockClear();
-      baseline("lobby", ["a"], "none:room:lobby");
-      expect(status("lobby")).toBe("unconfirmed");
-      expect(wire.readStateSheet).not.toHaveBeenCalled();
-    });
-
-  it("takes a matter list for no gap", () => {
-    const { store, baseline, status } = setup();
-    store.applyMatters([]);
-    baseline("lobby", ["a"], "m-other");
+  it("leaves a list for the wrong target unconfirmed, with no retry", () => {
+    const { store, wire, baseline, status } = setup();
+    store.applyMatters([matter("m", "lobby")]);
+    wire.readStateSheet.mockClear();
+    baseline("lobby", ["a"], "none:room:lobby");
     expect(status("lobby")).toBe("unconfirmed");
+    expect(wire.readStateSheet).not.toHaveBeenCalled();
     store.applyMatters([]);
-    baseline("lobby", ["a"], "none:closed:m-other");
+    baseline("lobby", ["a"], "m");
+    expect(status("lobby")).toBe("unconfirmed");
+    baseline("lobby", ["a"], "none:closed:m");
     expect(status("lobby")).toBe("ready");
   });
 

@@ -17,7 +17,9 @@ a matter. It keeps its original room ID and label even after deletion.
 
 Check the `agents:lobby` join reply for `matters: "v1"`. Without it, omit
 these requests. Viewers get neither this capability nor snapshots. There
-is no wrapper tool or bundled dashboard control in this unit.
+is no wrapper tool or bundled dashboard control in this unit. The
+bundled dashboard reads the snapshot only to title its
+[state sheet](../ui/design.md#state-sheet).
 
 Send a map containing `version: "0"` and only the fields below. The server
 checks the current role before validating fields. It warns and continues

@@ -1,0 +1,16 @@
+export const stateSheet = {
+  title: "状態シート",
+  close: "閉じる",
+  noMatter: "案件なしの期間",
+  agentReport: "agent の報告",
+  left: "この部屋を離れた",
+  reached: "到達点",
+  next: "次",
+  course: "道のり",
+  step: { done: "完了", active: "進行中", planned: "予定" },
+  publicStatus: "公開ステータス",
+  unconfirmed: "確認中…",
+  unavailable: "状態シートを読めません",
+  mattersUnavailable: "案件の情報を読めません",
+  empty: "報告はまだありません",
+};

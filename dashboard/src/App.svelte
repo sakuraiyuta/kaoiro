@@ -6,6 +6,7 @@
   import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
   import { OperatorQuestions } from "./lib/operatorQuestionStore.svelte";
   import { StateSheets } from "./lib/stateSheetStore.svelte";
+  import StateSheetDialog from "./lib/StateSheetDialog.svelte";
   import { ActionMarkerAlerts, type ActionRequest } from "./lib/actionMarkers";
   import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
@@ -538,6 +539,19 @@
   // change; until one arrives (an older server, or rooms the server could not
   // read) the grid stays flat and no room control is offered.
   const rooms = new RoomsStore(() => isOperator);
+  let showStateSheet = $state(false);
+  const sheetRooms = $derived(rooms.group<string>([], (id) => id, true)
+    .flatMap((group) => group.room && group.room !== "unknown"
+      ? [group.room] : []));
+  // Null when the held sets cannot tell where the agent is.
+  function sheetPresence(agentId: string, roomId: string): boolean | null {
+    if (!agents[agentId] && !directory[agentId]) {
+      return awaitingSnapshot || snapshotIncomplete || directoryIncomplete
+        ? null : false;
+    }
+    const at = rooms.roomOf(agentId);
+    return at?.kind === "room" ? at.id === roomId : null;
+  }
   let roomRequest = $state<RoomRequest | null>(null);
   // The grid's room controls follow this display setting (issue 1098); it is
   // kept out of canManageRooms so that switching it off never closes a room
@@ -1992,6 +2006,7 @@
     markerAlerts.resetSession();
     questions.reset();
     stateSheets.reset();
+    showStateSheet = false;
     // Hide the launch UI until the next connection re-announces hosts; a
     // revoked/expired session must not keep the operator affordance.
     hosts = [];
@@ -2446,6 +2461,15 @@
         {msg().app.actionMarkerCount({ count: actionNeededCount })}
       </button>
     {/if}
+    {#if isOperator && stateSheets.supported}
+      <button
+        type="button"
+        class="sheet-toggle"
+        onclick={() => (showStateSheet = true)}
+      >
+        {msg().stateSheet.title}
+      </button>
+    {/if}
     <button
       type="button"
       class="settings-toggle"
@@ -2544,6 +2568,16 @@
     }}
     onClear={markerClearSupported ? connection?.clearActionMarker : undefined}
     onClose={() => (showMarkerDrawer = false)}
+  />
+{/if}
+
+{#if showStateSheet && isOperator && stateSheets.supported}
+  <StateSheetDialog
+    sheets={stateSheets}
+    rooms={sheetRooms}
+    statusLineOf={(id) => statusLines.view(id)}
+    isHere={sheetPresence}
+    onClose={() => (showStateSheet = false)}
   />
 {/if}
 
@@ -3510,7 +3544,7 @@
     }
   }
 
-  .marker-toggle { flex: none; min-height: 44px; }
+  .marker-toggle, .sheet-toggle { flex: none; min-height: 44px; }
   .marker-toggle.has-markers {
     border-color: var(--c-waiting_permission);
     color: var(--c-waiting_permission);

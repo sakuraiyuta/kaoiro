@@ -1,0 +1,182 @@
+<script lang="ts">
+  import Modal from "./Modal.svelte";
+  import { intlTag, msg } from "./i18n/index.svelte";
+  import { formatRelative } from "./relativeTime";
+  import { roomName, type Room } from "./rooms";
+  import { headOmitted, headOmittedText, type StatusLineView } from "./statusLine";
+  import type { RoomSection, StateSheets } from "./stateSheetStore.svelte";
+
+  let { sheets, rooms, statusLineOf, isHere, onClose }: {
+    sheets: StateSheets;
+    /** In the order the grid shows them. */
+    rooms: Room[];
+    statusLineOf: (agentId: string) => StatusLineView;
+    /** Null when the dashboard cannot tell. */
+    isHere: (agentId: string, roomId: string) => boolean | null;
+    onClose: () => void;
+  } = $props();
+
+  const rank = $derived(new Map(rooms.map((room, index) => [room.id, index])));
+  const sections = $derived([...sheets.sections].sort((a, b) =>
+    (rank.get(a.roomId) ?? rank.size) - (rank.get(b.roomId) ?? rank.size)));
+
+  const titleOf = ({ roomId }: RoomSection) =>
+    roomName(rooms.find((room) => room.id === roomId) ??
+      { id: roomId, name: null });
+
+  const stamp = (iso: string) => {
+    const time = new Date(iso);
+    return Number.isNaN(time.getTime()) ? "—" : new Intl.DateTimeFormat(
+      intlTag(), { month: "numeric", day: "numeric", hour: "2-digit",
+        minute: "2-digit" }).format(time);
+  };
+
+  function statusOf(agentId: string) {
+    const line = statusLineOf(agentId);
+    if (line.kind !== "set") return null;
+    const [first = "", ...rest] = line.head.split("\n");
+    return {
+      text: headOmitted(line) ? headOmittedText() : first,
+      cut: line.truncated || rest.some((part) => part.trim() !== ""),
+      kb: (line.bytes / 1024).toFixed(1),
+      updatedAt: line.updatedAt,
+    };
+  }
+</script>
+
+{#snippet time(iso: string)}
+  <time datetime={iso} title={formatRelative(iso, Date.now())}>{stamp(iso)}</time>
+{/snippet}
+
+<Modal ariaLabel={msg().stateSheet.title} {onClose} contentClass="sheet-drawer">
+  <header>
+    <h2>{msg().stateSheet.title}</h2>
+    <button type="button" onclick={onClose}>{msg().stateSheet.close}</button>
+  </header>
+  {#if sheets.mattersUnavailable}
+    <p role="status">{msg().stateSheet.mattersUnavailable}</p>
+  {:else if !sections.length}
+    <p role="status">{msg().stateSheet.unconfirmed}</p>
+  {/if}
+  {#each sections as section (section.roomId)}
+    <section data-room={section.roomId}>
+      <h3>
+        <bdi>{titleOf(section)}</bdi>
+        <span class="matter">
+          {#if section.matter}
+            <bdi>{section.matter.title}</bdi>
+          {:else}
+            {msg().stateSheet.noMatter}
+          {/if}
+        </span>
+      </h3>
+      {#if section.status !== "ready"}
+        <p role="status">{msg().stateSheet[section.status]}</p>
+      {:else if !section.rows.length}
+        <p>{msg().stateSheet.empty}</p>
+      {:else}
+        <ul>
+          {#each section.rows as row (row.agent_id)}
+            {@const here = isHere(row.agent_id, section.roomId)}
+            {@const status = here ? statusOf(row.agent_id) : null}
+            <li data-agent={row.agent_id}>
+              <p class="who">
+                <strong><bdi>{row.display_name}</bdi></strong>
+                <span class="tag">{msg().stateSheet.agentReport}</span>
+                {#if here === false}
+                  <span class="tag left">{msg().stateSheet.left}</span>
+                {/if}
+                {@render time(row.reported_at)}
+              </p>
+              <dl>
+                <dt>{msg().stateSheet.reached}</dt>
+                <dd>{row.reached}</dd>
+                {#if row.next !== undefined}
+                  <dt>{msg().stateSheet.next}</dt>
+                  <dd>{row.next}</dd>
+                {/if}
+                {#if row.course.length}
+                  <dt>{msg().stateSheet.course}</dt>
+                  <dd>
+                    <ol>
+                      {#each row.course as step}
+                        <li class={step.state}>
+                          <span class="tag">{msg().stateSheet.step[step.state]}</span>
+                          <bdi>{step.name}</bdi>
+                          {#if step.note !== undefined}
+                            <small><bdi>{step.note}</bdi></small>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ol>
+                  </dd>
+                {/if}
+              </dl>
+              {#if status}
+                <p class="status-line">
+                  <span class="tag">{msg().stateSheet.publicStatus}</span>
+                  <bdi>{status.text}</bdi>
+                  {#if status.cut}
+                    <span>{msg().statusLine.moreAvailable({ kb: status.kb })}</span>
+                  {/if}
+                  {@render time(status.updatedAt)}
+                </p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/each}
+</Modal>
+
+<style>
+  :global(.sheet-drawer) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(32rem, 100vw);
+    max-height: 100dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  @media (max-width: 939px) {
+    :global(.sheet-drawer) {
+      inset: auto 0 0;
+      width: 100%;
+      max-height: 85dvh;
+    }
+  }
+  header, .who, h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  header { justify-content: space-between; }
+  h3 { margin-bottom: 0.3rem; border-top: 1px solid var(--line); }
+  ul { list-style: none; padding: 0; margin: 0; }
+  ul > li {
+    margin-bottom: 0.6rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+  }
+  button { min-height: 44px; }
+  .matter, .tag, time, small {
+    color: var(--fg-dim);
+    font-size: var(--fs-body-sm);
+    font-weight: normal;
+  }
+  .left { color: var(--c-waiting_permission); }
+  .who { margin: 0; }
+  time { margin-inline-start: auto; }
+  dl { margin: 0.3rem 0 0; display: grid; grid-template-columns: auto 1fr;
+    gap: 0.2rem 0.7rem; }
+  dt { color: var(--fg-dim); font-size: var(--fs-body-sm); }
+  dd { margin: 0; }
+  ol { margin: 0; padding-inline-start: 1.2rem; }
+  .done { color: var(--fg-dim); }
+  .active { font-weight: 700; }
+  .status-line { margin: 0.4rem 0 0; font-size: var(--fs-body-sm); }
+  h3, p, dd, ol { overflow-wrap: anywhere; min-width: 0; }
+</style>

@@ -582,6 +582,20 @@ Places involving state colors resolve dynamically through `var(--tone)`.
 Native controls use `color-scheme: dark` for browser-rendered UI.
 Headings (`h1`–`h6`), `strong` and `b` default to weight 600.
 
+### State sheet
+
+Operators and admins see **State sheet** in the header when the server
+advertises `state_sheet: "v1"`. It opens a list with one section per room
+(the lobby first, in the grid's order), titled with the open matter or
+**No matter**. A room with no report takes one line. Each report shows the
+author's name at the time, a label saying that the agent wrote it, the
+report time, **Reached**, **Next** and the **Course**. Only for a current
+member of the room does it add the first line of the public status line.
+A member who left is marked. Nothing is copied into Action needed, a draft
+or the status line. The list is not stored: a reconnect, logout or role
+change drops it, and reading a closed matter is not offered here
+([protocol](../protocol/channels.md#state-sheets)).
+
 ### Action needed
 
 The operator/admin header counts open markers (including those for
