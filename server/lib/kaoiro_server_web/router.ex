@@ -3,8 +3,8 @@ defmodule KaoiroServerWeb.Router do
 
   # `metadata: %{trusted_web: ...}` on a route lets a page on a trusted web
   # origin read its responses (issue #2027, KaoiroServerWeb.TrustedWebOrigins).
-  # Mark a route only if it never acts on the session cookie for such a request;
-  # TrustedWebOriginsTest pins the whole list.
+  # Mark a route only if it never acts on the session cookie for such a request.
+  # Push requires configuration. TrustedWebOriginsTest pins the list.
 
   pipeline :api do
     plug :accepts, ["json"]
@@ -51,10 +51,10 @@ defmodule KaoiroServerWeb.Router do
 
   scope "/api/push", KaoiroServerWeb do
     pipe_through [:browser, :api]
-    get "/", PushController, :status
-    get "/wait", PushController, :wait
-    put "/", PushController, :put
-    delete "/", PushController, :delete
+    get "/", PushController, :status, metadata: %{trusted_web: :push}
+    get "/wait", PushController, :wait, metadata: %{trusted_web: :push}
+    put "/", PushController, :put, metadata: %{trusted_web: :push}
+    delete "/", PushController, :delete, metadata: %{trusted_web: :push}
   end
 
   scope "/api", KaoiroServerWeb do

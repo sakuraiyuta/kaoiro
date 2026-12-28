@@ -2,7 +2,7 @@
 title: Web clients on trusted origins
 status: accepted
 date: 2026-12-27
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related_adrs: [13, 42, 70]
 ---
 
@@ -39,6 +39,27 @@ clients already had a login without a cookie
 
 The rules are in
 [authentication and authorization](../reference/security/authentication-authorization.md#trusted-web-origins).
+
+## Web Push extension
+
+For [issue 2077](https://github.com/sakuraiyuta/kaoiro/issues/2077) the
+four push routes use a dedicated mark when push is configured. Keep
+decisions 2 and 4 for management including JSON writes. Give the worker
+a signed, lookup-only credential in Authorization. Sharing a login with
+a background worker would expose full authority and require another
+request header. The worker uses the same origin as its client.
+
+Keep web rows in the existing store with a tagged VAPID id. Older versions
+skip them and may prune them on enrollment. Bind the key to endpoint digest
+and a random id retained on renewal by the same owner, origin and initial
+issue second. A lost renewal response leaves the previous key usable until
+its own three-day expiry or enrollment end. A separate write revision
+protects replacements from stale delivery results.
+
+The device token hides signing time. Require proof of issuance in the last
+60 seconds for PUT and subtract that minute from three days, capped at day
+30. A full three days from PUT could outlast the login. Adding signing time
+to the encrypted payload would break older servers on rollback.
 
 ## Alternatives
 

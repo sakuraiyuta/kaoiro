@@ -14,7 +14,16 @@ defmodule KaoiroServerWeb.PushControllerTest do
   @path "/api/push"
 
   setup do
-    keys = [:client_tokens, :push_vapid, :push_subscriptions_path, :standalone]
+    keys = [
+      :device_tokens_revoked_up_to,
+      :trusted_web_origins,
+      :device_auth_allow_insecure_transport,
+      :client_tokens,
+      :push_vapid,
+      :push_subscriptions_path,
+      :standalone
+    ]
+
     original = Enum.map(keys, &{&1, Application.fetch_env(:kaoiro_server, &1)})
     req = Req.default_options()
 
@@ -485,6 +494,351 @@ defmodule KaoiroServerWeb.PushControllerTest do
       close(wrapper)
     end
   end
+
+  @origin "https://push.example"
+  @other "https://other.example"
+  @identity %{provider: "github", uid: "op"}
+  @roles "github:op:operator\ngithub:admin:admin\ngithub:view:viewer\n"
+  @wait @path <> "/wait"
+  @id Push.digest(@endpoint_url)
+  @body %{endpoint: @endpoint_url, language: "ja", turn_ends: true, excluded: []}
+
+  describe "trusted push" do
+    @describetag :tmp_dir
+    @describetag :web_push
+    setup %{tmp_dir: dir} do
+      enable(dir)
+      Application.put_env(:kaoiro_server, :trusted_web_origins, [@origin, @other])
+      path = KaoiroServer.OAuthAllowlistFixture.put_allowlist(@roles)
+      Req.default_options(adapter: fn req -> {req, Req.Response.new(status: 201)} end)
+      %{allowlist: path, auth: login()}
+    end
+
+    test "only the marked method and its own headers", %{auth: auth} do
+      for {path, method} <- [{@path, "PUT"}, {@path, "DELETE"}, {@path, "GET"}, {@wait, "GET"}] do
+        response = preflight(path, method)
+        assert response.status == 204
+        assert header(response, "allow-origin") == [@origin]
+        assert header(response, "allow-methods") == [method]
+        expected = if method == "GET", do: "authorization", else: "authorization, content-type"
+        assert header(response, "allow-headers") == [expected]
+        assert header(response, "max-age") == ["7200"]
+        assert header(response, "allow-credentials") == []
+        assert header(preflight(path, method, @origin <> ".other"), "allow-origin") == []
+      end
+
+      for {path, method} <- [{@wait, "PUT"}, {@wait, "DELETE"}, {@path, "POST"}] do
+        assert header(preflight(path, method), "allow-origin") == []
+      end
+
+      assert %{"public_key" => _} = config = json_response(get(web(auth), @path), 200)
+      assert map_size(config) == 1
+
+      for origins <- [[], [@origin, @origin], [@origin <> ".other"]] do
+        response = register(auth, origins)
+        assert json_response(response, 401)["error"] == "unauthorized"
+        assert header(response, "allow-origin") == []
+      end
+
+      Application.put_env(:kaoiro_server, :trusted_web_origins, [])
+      assert register(auth).status == 401
+      Application.put_env(:kaoiro_server, :trusted_web_origins, [@origin])
+      Application.put_env(:kaoiro_server, :standalone, true)
+      assert preflight(@path, "PUT").status == 404
+      assert header(register(auth), "allow-origin") == []
+      assert register(auth).status == 401
+    end
+
+    test "no authority from a cookie alongside any header", %{auth: auth} do
+      session = signed_in(@cookie)
+      assert enroll(session).status == 204
+      cookie = conn(session) |> get("/session/refresh") |> recycle()
+      assert get(cookie, @path).status == 200
+
+      for {headers, status} <- [
+            {["Bearer x"], 401},
+            {[auth, auth], 400},
+            {[login("view")], 403},
+            {["PushWait x"], 401}
+          ] do
+        request = web(headers, [@origin], cookie)
+
+        for r <- [
+              get(request, @path),
+              put(request, @path, Jason.encode!(@body)),
+              delete(request, @path, Jason.encode!(%{device: @id}))
+            ] do
+          assert r.status == status
+
+          if status == 403 do
+            assert [challenge] = get_resp_header(r, "www-authenticate")
+            assert challenge =~ "insufficient_scope"
+          end
+
+          assert header(r, "allow-origin") == [@origin]
+          assert header(r, "allow-credentials") == []
+          assert header(r, "expose-headers") == ["retry-after, www-authenticate"]
+          assert get_resp_header(r, "set-cookie") == []
+          assert get_resp_header(r, "vary") == ["origin, authorization"]
+        end
+      end
+
+      assert is_integer(status(session)["expires_at"])
+      assert header(get(web([], [@origin], cookie), @path), "allow-origin") == []
+      r = put(web(auth, [@origin], cookie), @path, Jason.encode!(@body))
+      assert r.status == 200
+      assert get_resp_header(r, "set-cookie") == []
+      assert header(r, "allow-origin") == [@origin]
+      assert status(session)["expires_at"] == nil
+      key = lookup_key(r)
+      assert wait(session, @id).status == 403
+      assert write(session, :delete, %{device: @id}).status == 204
+      assert lookup(key).status == 200
+      assert enroll(session).status == 204
+      assert lookup(key).status == 401
+      assert remove(auth).status == 204
+      assert is_integer(status(session)["expires_at"])
+    end
+
+    test "only a signed, current lookup key on its own route and origin", %{auth: auth} do
+      key = lookup_key(register(auth))
+      assert json_response(lookup(key), 200) == %{"language" => "ja", "wait" => nil}
+      assert header(lookup(key), "allow-origin") == [@origin]
+      assert lookup(key, [@other]).status == 401
+      assert get(web(key), @path).status == 401
+      assert get(web(key), "/session/refresh").status == 401
+      assert register(key).status == 401
+      assert remove(key).status == 401
+      [{_, row}] = :dets.lookup(Push, @id)
+      pair = {@id, row.wait_id}
+      old = System.system_time(:second) - 259_201
+
+      bad = [
+        "PushWait " <> Phoenix.Token.sign(@endpoint, "push_wait", pair, signed_at: old),
+        "PushWait " <> Phoenix.Token.sign(@endpoint, "client_ws", pair),
+        "PushWait " <> Phoenix.Token.sign(@endpoint, "push_wait", {@id, <<0::128>>}),
+        key <> "x",
+        [key, key],
+        auth,
+        "PushWait",
+        "PushWait !",
+        "Basic x"
+      ]
+
+      for value <- bad do
+        r = lookup(value)
+        assert json_response(r, 401)["error"] == "unauthorized"
+        assert get_resp_header(r, "www-authenticate") == []
+        assert "no-store" in get_resp_header(r, "cache-control")
+      end
+
+      :sys.suspend(Push)
+
+      try do
+        for pair <- [{"bad", row.wait_id}, {@id, "bad"}, {@id, 123}, {@id}] do
+          assert lookup("PushWait " <> Phoenix.Token.sign(@endpoint, "push_wait", pair)).status ==
+                   401
+        end
+
+        assert lookup(key).status == 503
+      after
+        :sys.resume(Push)
+      end
+
+      Application.put_env(:kaoiro_server, :device_auth_allow_insecure_transport, false)
+      assert json_response(lookup(key), 400)["error"] == "invalid_request"
+      assert register(auth).status == 400
+    end
+
+    test "fresh PUT only, sliding and absolute deadlines, quota and cutoff", %{auth: auth} do
+      now = System.system_time(:second)
+      assert json_response(register(login("op", 61, 61)), 409)["error"] == "refresh_required"
+      assert register(login("op", 2_592_000)).status == 401
+      assert register(login("op", 259_201, 259_201)).status == 401
+
+      for age <- [0, 55] do
+        before = System.system_time(:second)
+        r = register(login("op", 120, age))
+
+        latest = System.system_time(:second)
+        assert json_response(r, 200)["expires_at"] in (before + 259_140)..(latest + 259_140)
+      end
+
+      assert_in_delta json_response(register(login("op", 2_591_900)), 200)["expires_at"],
+                      now + 100,
+                      2
+
+      r = register(auth)
+      key = lookup_key(r)
+      [{_, row}] = :dets.lookup(Push, @id)
+      {:web, @origin, iat} = row.lease
+      assert {:web, _} = row.key_id
+      assert Push.call({:put, %{row | expires: now}}) == {:error, :expired}
+      assert register(auth, [@origin], %{@body | endpoint: "https://example.org/"}).status == 400
+      assert remove(auth).status == 204
+      assert lookup(key).status == 401
+      key = lookup_key(register(auth))
+
+      for n <- 1..9 do
+        assert register(auth, [@origin], %{@body | endpoint: @endpoint_url <> "-#{n}"}).status ==
+                 200
+      end
+
+      over = register(auth, [@origin], %{@body | endpoint: @endpoint_url <> "-over"})
+      assert json_response(over, 409)["error"] == "limit"
+      Application.put_env(:kaoiro_server, :device_tokens_revoked_up_to, iat)
+      refused = register(auth)
+      assert refused.status == 401
+      assert [challenge] = get_resp_header(refused, "www-authenticate")
+      assert challenge =~ "invalid_token"
+      assert lookup(key).status == 401
+      assert Push.deliver(@id) == {:error, :ineligible}
+      assert Push.call(:devices) == {:ok, %{}}
+    end
+
+    test "renewal response lost and live role restored", %{auth: auth, allowlist: path} do
+      Process.flag(:trap_exit, true)
+      key = lookup_key(register(auth))
+      [{_, first}] = :dets.lookup(Push, @id)
+      assert register(auth).status == 200
+      [{_, next}] = :dets.lookup(Push, @id)
+      refute first.revision == next.revision
+      assert first.wait_id == next.wait_id
+      GenServer.cast(Push, {:gone, @id, first.revision})
+      assert Push.deliver(@id, first.revision) == {:error, :ineligible}
+      agent = "test.web-push"
+      socket = join(agent, "web")
+      agent_state(socket, agent, "thinking")
+      agent_state(socket, agent, "waiting_question")
+
+      for action <- [:remove, :viewer] do
+        if action == :remove, do: File.rm!(path), else: File.write!(path, "github:op:viewer\n")
+        assert Push.deliver(@id) == {:error, :ineligible}
+        assert lookup(key).status == 403
+        File.write!(path, @roles)
+        assert Push.deliver(@id) == :ok
+
+        assert json_response(lookup(key), 200)["wait"] == %{
+                 "name" => agent,
+                 "kind" => "waiting_question"
+               }
+
+        assert :dets.lookup(Push, @id) == [{@id, next}]
+      end
+
+      close(socket)
+    end
+
+    test "owner, login, origin and deletion change lookup identity", %{auth: auth} do
+      now = System.system_time(:second)
+      a = lookup_key(register(auth))
+      [{_, %{lease: {:web, _, issued}}}] = :dets.lookup(Push, @id)
+      admin = %{@identity | uid: "admin"}
+      same_second = KaoiroServer.DeviceAccessToken.encrypt(admin, issued, now)
+      b = lookup_key(register("Bearer " <> same_second))
+      assert lookup(a).status == 401
+      assert remove(auth).status == 204
+      assert lookup(b).status == 200
+      c = lookup_key(register(login("admin", 120)))
+      assert lookup(b).status == 401
+      assert lookup(c).status == 200
+      other = login("admin", 120)
+      k = lookup_key(register(other, [@other]))
+      assert lookup(c).status == 401
+      assert lookup(c, [@other]).status == 401
+      assert remove(other).status == 204
+      assert lookup(k, [@other]).status == 200
+      restart()
+      assert lookup(k, [@other]).status == 200
+      assert remove(login("admin"), [@other]).status == 204
+      assert lookup(k, [@other]).status == 401
+      assert register(other, [@other]).status == 200
+      assert lookup(k, [@other]).status == 401
+    end
+
+    test "expiry, origin removal and key rotation", %{auth: auth, tmp_dir: dir} do
+      key = lookup_key(register(auth))
+      [{_, row}] = :dets.lookup(Push, @id)
+      :ok = :dets.insert(Push, {@id, %{row | expires: System.system_time(:second)}})
+      assert lookup(key).status == 401
+      assert Push.deliver(@id) == {:error, :ineligible}
+      fresh = lookup_key(register(auth))
+      assert lookup(key).status == 401
+      Application.put_env(:kaoiro_server, :trusted_web_origins, [@other])
+      assert Push.deliver(@id) == {:error, :ineligible}
+      Application.put_env(:kaoiro_server, :trusted_web_origins, [@origin])
+      enable(dir)
+      assert lookup(fresh).status == 401
+      assert Push.deliver(@id) == {:error, :ineligible}
+    end
+
+    test "lookup suppresses user store exits and fails closed if tasks stop", %{auth: auth} do
+      key = lookup_key(register(auth))
+      :ok = Supervisor.terminate_child(@root, KaoiroServer.Users)
+
+      try do
+        log =
+          capture_log(fn ->
+            assert lookup(key).status == 503
+            assert register(auth).status == 503
+          end)
+
+        refute log =~ "all_with_role"
+        refute log =~ "github"
+      after
+        assert {:ok, _} = Supervisor.restart_child(@root, KaoiroServer.Users)
+      end
+
+      :ok = Supervisor.terminate_child(@root, Push)
+      assert Push.lookup_role("unknown") == {:error, :unavailable}
+      assert lookup(key).status == 503
+      wait_dets_closed(Push)
+      assert {:ok, _} = Supervisor.start_child(@root, Push)
+    end
+
+    test "slow role resolution fails closed before the worker timeout", %{auth: auth} do
+      key = lookup_key(register(auth))
+      :sys.suspend(KaoiroServer.Users)
+
+      try do
+        start = System.monotonic_time(:millisecond)
+        assert lookup(key).status == 503
+        assert (System.monotonic_time(:millisecond) - start) in 450..1500
+      after
+        :sys.resume(KaoiroServer.Users)
+      end
+    end
+  end
+
+  defp login(uid \\ "op", age \\ 0, signed \\ 0) do
+    now = System.system_time(:second)
+    identity = %{@identity | uid: uid}
+    "Bearer " <> KaoiroServer.DeviceAccessToken.encrypt(identity, now - age, now - signed)
+  end
+
+  defp web(auth, origins \\ [@origin], base \\ build_conn()) do
+    c = put_req_header(base, "content-type", "application/json")
+    headers = for value <- List.wrap(auth), do: {"authorization", value}
+    %{c | req_headers: c.req_headers ++ headers ++ Enum.map(origins, &{"origin", &1})}
+  end
+
+  defp header(response, key), do: get_resp_header(response, "access-control-" <> key)
+
+  defp preflight(path, method, origin \\ @origin) do
+    build_conn()
+    |> put_req_header("origin", origin)
+    |> put_req_header("access-control-request-method", method)
+    |> options(path)
+  end
+
+  defp register(auth, origins \\ [@origin], body \\ @body),
+    do: put(web(auth, origins), @path, Jason.encode!(body))
+
+  defp remove(auth, origins \\ [@origin]),
+    do: delete(web(auth, origins), @path, Jason.encode!(%{device: @id}))
+
+  defp lookup(key, origins \\ [@origin]), do: get(web(key, origins), @wait)
+  defp lookup_key(response), do: "PushWait " <> json_response(response, 200)["wait_token"]
 
   defp join(agent, generation) do
     {:ok, _, socket} =

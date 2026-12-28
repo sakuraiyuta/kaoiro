@@ -77,6 +77,30 @@ defmodule KaoiroServer.Push do
     :exit, _ -> {:error, :unavailable}
   end
 
+  # A failed Users call can carry the complete role snapshot in its exit
+  # reason. Discard it in the task itself, before any crash report.
+  def lookup_role(owner) do
+    task =
+      Task.Supervisor.async_nolink(PushSender.Tasks, fn ->
+        try do
+          if operator?(owner), do: :ok, else: {:error, :forbidden}
+        catch
+          _, _ -> {:error, :unavailable}
+        end
+      end)
+
+    case Task.yield(task, @timeout) do
+      {:ok, result} ->
+        result
+
+      _ ->
+        Task.shutdown(task, :brutal_kill)
+        {:error, :unavailable}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
   defp operator?(owner) do
     Enum.any?(Users.all_with_role(), &(&1.id == owner and &1.role in [:operator, :admin]))
   end
@@ -170,6 +194,16 @@ defmodule KaoiroServer.Push do
     {reply, state}
   end
 
+  defp handle_request({:lookup, id, wait_id, origin}, state, now) do
+    case active(state, id, now) do
+      %{lease: {:web, ^origin, _}, wait_id: ^wait_id} = row ->
+        {{:ok, Map.take(row, [:owner, :language, :turn_ends, :excluded])}, state}
+
+      _ ->
+        {{:error, :unauthorized}, state}
+    end
+  end
+
   defp handle_request({:put, row}, state, now) do
     id = digest(row.endpoint)
 
@@ -189,12 +223,17 @@ defmodule KaoiroServer.Push do
       end)
 
     result =
-      if row.expires > now and length(rows) < 100 and
-           Enum.count(rows, &(&1.owner == row.owner)) < 10 do
-        row = Map.merge(row, %{revision: :crypto.strong_rand_bytes(16), key_id: state.key.id})
-        save(:dets.insert(__MODULE__, {id, row}))
-      else
-        {:error, :limit}
+      cond do
+        row.expires <= now and match?({:web, _, _}, row.lease) ->
+          {:error, :expired}
+
+        row.expires <= now or length(rows) >= 100 or
+            Enum.count(rows, &(&1.owner == row.owner)) >= 10 ->
+          {:error, :limit}
+
+        true ->
+          row = Map.merge(row, %{revision: :crypto.strong_rand_bytes(16), key_id: state.key.id})
+          store(id, row)
       end
 
     {result, state}
@@ -202,7 +241,7 @@ defmodule KaoiroServer.Push do
 
   defp handle_request({:delete, id, session}, state, now) do
     result =
-      if owned?(active(state, id, now), session),
+      if removable?(active(state, id, now), session),
         do: save(:dets.delete(__MODULE__, id)),
         else: :ok
 
@@ -219,6 +258,31 @@ defmodule KaoiroServer.Push do
       _ -> {{:error, :ineligible}, state}
     end
   end
+
+  defp store(id, %{lease: {:web, _, _} = lease, owner: owner} = row) do
+    # An acknowledged write can lose its response. Keep the previous
+    # lookup key usable on renewal, independently of in-flight sends.
+    wait_id =
+      case :dets.lookup(__MODULE__, id) do
+        [{_, %{owner: ^owner, lease: ^lease, wait_id: previous}}] -> previous
+        [] -> :crypto.strong_rand_bytes(16)
+        [{_, _}] -> :crypto.strong_rand_bytes(16)
+      end
+
+    web = Map.merge(row, %{key_id: {:web, row.key_id}, wait_id: wait_id})
+    with :ok <- store_row(id, web), do: {:ok, {id, wait_id}}
+  end
+
+  defp store(id, row), do: store_row(id, row)
+  defp store_row(id, row), do: save(:dets.insert(__MODULE__, {id, row}))
+
+  defp removable?(%{owner: owner, lease: {:web, origin, _}}, %{
+         owner: owner,
+         lease: {:web, origin, _}
+       }),
+       do: true
+
+  defp removable?(row, session), do: owned?(row, session)
 
   @impl true
   def handle_cast(_, nil), do: {:noreply, nil}
@@ -257,6 +321,12 @@ defmodule KaoiroServer.Push do
       [] -> nil
       {:error, _} -> exit(:push_storage_error)
     end
+  end
+
+  defp active?(state, %{lease: {:web, origin, iat}} = row, now) do
+    row.expires > now and row.key_id == {:web, state.key.id} and
+      KaoiroServer.DeviceAccessToken.current_issue?(iat) and
+      origin in Application.get_env(:kaoiro_server, :trusted_web_origins, [])
   end
 
   defp active?(state, row, now), do: row.expires > now and row.key_id == state.key.id

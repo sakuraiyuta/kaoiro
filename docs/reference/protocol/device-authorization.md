@@ -2,7 +2,7 @@
 title: Device authorization grant
 description: The HTTP contract a native client (kaoiro-client.nvim) follows to log in through the browser and use a device access token.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related_adrs: [70, 13, 42, 89]
 ---
 
@@ -13,7 +13,7 @@ the OAuth 2.0 device authorization grant
 ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)): it shows a code, a
 person approves it at `/device` after an OAuth login, and the client
 collects a **device access token**. The token is a bearer credential for
-persona HTTP, `GET /session/ticket` and `GET /session/refresh`; the
+persona HTTP, ticket, refresh and [Web Push management](#web-push). The
 WebSocket still connects with a 30-second ticket. Introduced by
 [issue #801](https://github.com/sakuraiyuta/kaoiro/issues/801); the decision
 is [ADR-0070](../../adr/0070-device-authorization-grant.md), the security
@@ -159,6 +159,7 @@ case-insensitive). It is never read from a form body or the query string.
   identity; connect to `/client/websocket?ticket=...` as the dashboard does.
 - `GET /session/refresh` returns `{access_token, token_type, expires_in}`
   with a new token and writes no cookie.
+- [Web Push](#web-push) management also requires a listed web origin.
 - `DELETE /session` ignores the header. Discarding the token is the
   client's logout; the server keeps no per-token state to revoke.
 
@@ -232,3 +233,67 @@ with it, a script injected into the page can take the token.
 
 If the client is on a public site and the server on a private network, the browser
 may ask the person to allow local network access. Until then no request arrives.
+
+### Web Push
+
+Optional, per installation. Use a separate service worker registration
+per server. The [server](../configuration/server.md#web-push) needs Web
+Push and must list the client's exact origin. If ticket works but the
+push request fails like a network error, report push unavailable.
+Use HTTPS, `credentials: "omit"`, `cache: "no-store"`, `redirect: "error"`.
+Keep endpoints and credentials out of URLs and logs.
+
+Clients MUST bind consent to provider and uid and follow this table.
+Otherwise the next person could see agent names or hear alerts.
+
+| Event | Lookup key | Subscription | Consent |
+| --- | --- | --- | --- |
+| Bearer 401 with invalid_token | Erase | Unsubscribe | Keep |
+| Logout | Erase | Unsubscribe | Keep |
+| Different person signs in | Erase | Unsubscribe | Erase |
+| Opt-out | Erase | Unsubscribe | Erase |
+
+Serialize across tabs. Cancel pending work and save the endpoint digest
+before cleanup. Reject stale results before storing or displaying data.
+Try DELETE with the previous login while usable. Offline cleanup or a
+late PUT can leave delivery enabled for up to three days.
+
+Use the device bearer for management. Only operators and admins qualify.
+On opt-in, on open and foreground refresh while opted in, and automatically
+when the same person returns with consent, perform these steps.
+
+1. GET `/api/push` returns only `public_key` (base64url). Before every PUT
+   compare decoded bytes to `subscription.options.applicationServerKey`.
+   Unsubscribe on mismatch. Subscribe if absent with this key and
+   `userVisibleOnly: true`.
+2. PUT `/api/push` with a token issued or refreshed within 60 seconds.
+   Send JSON (16 KiB maximum) with the subscription `endpoint`, `language`
+   (`en` or `ja`), boolean `turn_ends` and `excluded` (up to 256 agent ids
+   of 1 to 128 bytes for turn-end muting). Success is 200 with
+   `expires_at` (Unix seconds) and `wait_token`. Store the latter in
+   IndexedDB for the worker. On uncertain failure keep any valid key,
+   warn and reconcile on next open. Only PUT extends enrollment. It ends
+   up to 60 seconds before token expiry, at most 30 days from login.
+
+DELETE `/api/push` takes JSON with `device`, the lowercase hex SHA-256
+of the endpoint. It removes only this owner's row for that origin and
+digest, even after login again. It returns 204 even without a match.
+
+On empty push the worker sends GET `/api/push/wait` with
+`Authorization: PushWait <wait_token>` and a two-second deadline.
+Never give it the login or renew there. A 200 carries `language` and
+`wait`, either null (show an ended notice) or one current eligible
+agent's `name` and `kind` (`waiting_input`, `waiting_permission` or
+`waiting_question`). Show a generic alert on failure. Keep a page
+fallback using the same notification tag.
+
+JSON failures use `error`. On 409 `refresh_required`, refresh and retry
+once. On 409 `limit`, free a slot. A 503 `unavailable` can follow a
+successful write. Invalid input, size and media type give 400 `invalid`,
+413 `too_large` and 415 `unsupported_media_type`. An unlisted or missing
+origin with authorization gets 401 `unauthorized` without CORS permission.
+Management follows the bearer challenges above, including `invalid_token`
+if expiry wins the write race. Lookup returns 400 `invalid_request` on
+insecure transport, 401 `unauthorized` for duplicate, malformed, Bearer,
+expired or mismatched credentials, and 403 `forbidden` for lost privilege.
+A lookup 401 never sends a Bearer challenge or ends the device login.

@@ -192,7 +192,8 @@ defmodule KaoiroServerWeb.SessionCredential do
     end
   end
 
-  defp bearer_token(value) do
+  @doc false
+  def bearer_token(value) do
     case String.split(value, " ", parts: 2) do
       [scheme, rest] ->
         token = String.trim_leading(rest, " ")

@@ -95,8 +95,14 @@ be opened, Web Push stays unavailable until the cause is corrected and the
 server restarts. On first deployment, use the new-store acceptance procedure in
 [server update and rollback](../../operations/server-update-and-rollback.md).
 `GET /api/push` exposes the public key and enrollment status, and JSON PUT
-and DELETE manage enrollment. They require a live operator or admin session
-cookie. The server sends empty HTTPS requests and stores no payload keys.
+and DELETE manage enrollment. The dashboard uses an operator or admin
+cookie. [Separate web clients](../protocol/device-authorization.md#web-push)
+on trusted origins use a device bearer for management and a dedicated
+lookup key to retrieve the wait. Both need the same live privileges.
+There are ten slots per owner across clients and 100 in total. Two clients
+on one device can alert twice. Each endpoint gets at most one wake per
+30 seconds, with a trailing wake for a newer outstanding wait.
+The server sends empty HTTPS requests and stores no payload keys.
 `GET /api/push/wait` also requires a current subscription for that device
 and login. It returns the latest eligible wait's name and kind, and the device language.
 

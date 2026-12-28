@@ -1,7 +1,7 @@
 ---
 title: Security release audit
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Security release audit
@@ -27,7 +27,9 @@ and keep this checklist synchronized with the issue checklist.
 - [ ] Every operator-only HTTP route is covered by tests for anonymous 401 /
   viewer 403 / operator and admin success (issue #232): the routes behind
   `RequireOperatorPlug`, and the four `/api/push` routes, whose role check is in
-  `PushController`.
+  `PushController`. Check both dashboard and trusted web flows. Verify
+  cookie-only cross-origin writes are blocked, lookup keys cannot manage
+  a device, and cutoff, expiry and live role loss block sends and lookups.
 - [ ] Dev fallback risk is assessed (`:prod` fails closed when tokens are unset,
   covered by tests; issue #133).
 - [ ] No secret appears in logs (check Logger for token / cookie / signed token).

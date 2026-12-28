@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 ---
 
 # Authentication and authorization
@@ -221,7 +221,7 @@ credential is a bearer.
 | endpoint | Reason |
 |---|---|
 | `GET /api/personas/:id` | Returns all manifest.json metadata and the full personality.md. A custom pack's personality.md is a system prompt and may contain proprietary operating instructions, so ADR-0021 F7's fail-closed default applies (new output surfaces are operator-only; viewer disclosure requires an explicit decision). |
-| `GET /api/push`, `GET /api/push/wait`, `PUT` and `DELETE /api/push` | Web Push enrollment and the waiting agent's name for the signed-in operator or admin ([Web Push](../configuration/server.md#web-push)). `PushController` checks the role itself, not this plug: it reads the session cookie only, so a request with an `Authorization` header gets 401, a missing or invalid session 401 and a viewer 403. |
+| `GET /api/push`, `GET /api/push/wait`, `PUT` and `DELETE /api/push` | Web Push enrollment and the waiting agent's name for the signed-in operator or admin ([Web Push](../configuration/server.md#web-push)). `PushController` checks the role itself, not this plug: dashboard cookie or [trusted web push](../protocol/device-authorization.md#web-push) credentials. Missing or invalid credentials give 401, a viewer 403. |
 
 ## Standalone dashboard entry
 
@@ -445,8 +445,9 @@ contract is [device authorization grant](../protocol/device-authorization.md).
   refresh keeps `iat`, so refreshing cannot extend a stolen token past thirty
   days. A WebSocket opened with the token ends at the same thirty days, not at
   the three: a client that stays connected does not refresh its token.
-- **Where it is accepted.** Persona HTTP, `GET /session/ticket` and
-  `GET /session/refresh`, in the `Authorization` header only (RFC 6750 §2.1).
+- **Where it is accepted.** Persona HTTP, `GET /session/ticket`,
+  `GET /session/refresh` and trusted web push management, in the
+  `Authorization` header only (RFC 6750 §2.1).
   `DELETE /session` and the approval API never read it; the approval API
   refuses it with `cookie_session_required`.
 - **Failures.** Malformed or plain-http requests are 400 `invalid_request`,
@@ -512,8 +513,16 @@ marked in `KaoiroServerWeb.Router`. The match is on the exact `Origin` string.
 |---|---|---|---|
 | `:public` | `POST /oauth/device`, `POST /oauth/token` | always; they use no cookie | not answered; a form post needs none |
 | `:bearer` | `GET /session/ticket`, `/session/refresh`, `/api/personas`, `/api/personas/:id`, `/personas/:sprite_set/:file` | only if the request has an `Authorization` header; refusals such as 401 and 403 too | 204: `GET` with `authorization`, for two hours |
+| `:push` | GET, PUT and DELETE /api/push, GET /api/push/wait | as for `:bearer`, only with Web Push configured | marked method with authorization, plus content-type for PUT and DELETE, two hours |
 
-- Every other route answers as before: login, logout, device approval, Web Push,
+- [Web Push](../protocol/device-authorization.md#web-push) also requires
+  the listed origin on actual header requests. The management bearer
+  cannot substitute for the signed lookup key. A leaked key can read
+  one waiting name, kind and language repeatedly, revealing changes over
+  time. It cannot instruct agents, answer prompts or change settings.
+  Invalid signatures are rejected before calling Push. Heavy use with
+  a valid key can fill queues and drop wakes or logout cleanup.
+- Every other route answers as before: login, logout, device approval,
   the OAuth routes and the dashboard's files.
 - `Access-Control-Allow-Credentials` is never sent, so a browser keeps responses
   to requests with cookies from the page. A response that the cookie authorized

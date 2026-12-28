@@ -1,8 +1,10 @@
 defmodule KaoiroServerWeb.PushController do
   use KaoiroServerWeb, :controller
 
-  alias KaoiroServer.{Auth, Push, PushSender, PushWaits, Users}
+  alias KaoiroServer.{Auth, DeviceAccessToken, Push, PushSender, PushWaits, Users}
   alias KaoiroServerWeb.{ClientSocket, SessionCredential}
+
+  @wait_salt "push_wait"
 
   def wait(conn, _), do: respond(conn, :wait)
   def status(conn, _), do: respond(conn, :status)
@@ -11,21 +13,11 @@ defmodule KaoiroServerWeb.PushController do
 
   defp respond(conn, operation) do
     conn = put_resp_header(conn, "cache-control", "no-store")
-    credential = SessionCredential.resolve(conn)
 
     result =
-      with [] <- get_req_header(conn, "authorization"),
-           role when role in [:operator, :admin] <- ClientSocket.role_for(credential),
-           true <- Push.configured?(),
-           identity = source(credential),
-           {:ok, %{id: owner}} <- Users.get_or_create(identity, "user", nil) do
-        session = %{owner: owner, lease: lease(conn, identity), expires: expires(conn)}
-        perform(conn, operation, session)
-      else
-        :viewer -> {:error, :forbidden}
-        false -> {:error, :disabled}
-        {:error, :unavailable} -> {:error, :unavailable}
-        _ -> {:error, :unauthorized}
+      case get_req_header(conn, "authorization") do
+        [] -> cookie(conn, operation)
+        headers -> web(conn, operation, headers, conn.private[:push_origin])
       end
 
     case result do
@@ -39,11 +31,97 @@ defmodule KaoiroServerWeb.PushController do
       :ok ->
         send_resp(conn, 204, "")
 
+      {:bearer_error, :insufficient_scope} ->
+        conn
+        |> put_resp_header(
+          "www-authenticate",
+          SessionCredential.www_authenticate(:insufficient_scope)
+        )
+        |> put_status(:forbidden)
+        |> json(%{error: :forbidden})
+
+      {:bearer_error, reason} ->
+        SessionCredential.reject_bearer(conn, reason, %{error: :unauthorized})
+
       {:error, :disabled} ->
         json(conn, %{state: "disabled"})
 
       {:error, reason} ->
         conn |> put_status(status_code(reason)) |> json(%{error: reason})
+    end
+  end
+
+  defp cookie(conn, operation) do
+    credential = SessionCredential.resolve(conn)
+
+    with role when role in [:operator, :admin] <- ClientSocket.role_for(credential),
+         true <- Push.configured?(),
+         identity = source(credential),
+         {:ok, %{id: owner}} <- Users.get_or_create(identity, "user", nil) do
+      session = %{owner: owner, lease: lease(conn, identity), expires: expires(conn)}
+      perform(conn, operation, session)
+    else
+      :viewer -> {:error, :forbidden}
+      false -> {:error, :disabled}
+      {:error, :unavailable} -> {:error, :unavailable}
+      _ -> {:error, :unauthorized}
+    end
+  end
+
+  defp web(_, _, _, nil), do: {:error, :unauthorized}
+
+  defp web(conn, :wait, headers, origin) do
+    with ["PushWait " <> token] <- headers,
+         true <- SessionCredential.secure_transport?(conn) || {:error, :invalid_request},
+         {:ok, {id, wait_id}} when is_binary(wait_id) and byte_size(wait_id) == 16 <-
+           Phoenix.Token.verify(conn, @wait_salt, token, max_age: 259_200),
+         true <- valid_digest?(id),
+         {:ok, device} <- Push.call({:lookup, id, wait_id, origin}),
+         :ok <- Push.lookup_role(device.owner) do
+      PushWaits.lookup(device)
+    else
+      {:error, reason} when reason in [:unavailable, :forbidden, :invalid_request] ->
+        {:error, reason}
+
+      _ ->
+        {:error, :unauthorized}
+    end
+  end
+
+  defp web(conn, operation, headers, origin) do
+    now = System.system_time(:second)
+
+    with {:bearer, {:ok, %{identity: identity, issued_at: iat}}} <-
+           SessionCredential.resolve_request(conn),
+         role when role in [:operator, :admin] <- ClientSocket.role_for({:oauth, identity}),
+         {:ok, %{id: owner}} <- Users.get_or_create(source({:oauth, identity}), "user", nil) do
+      session = %{owner: owner, lease: {:web, origin, iat}}
+
+      case operation do
+        :status ->
+          with {:ok, config} <- Push.call({:status, nil, session}),
+               do: {:ok, Map.take(config, [:public_key])}
+
+        :delete ->
+          perform(conn, :delete, session)
+
+        :put ->
+          [header] = headers
+          {:ok, token} = SessionCredential.bearer_token(header)
+
+          with {:ok, expiry} <- DeviceAccessToken.push_expiry(token, iat, now),
+               {:ok, pair} <- perform(conn, :put, Map.put(session, :expires, expiry)) do
+            {:ok, %{expires_at: expiry, wait_token: Phoenix.Token.sign(conn, @wait_salt, pair)}}
+          else
+            {:error, :expired} -> {:bearer_error, :expired}
+            error -> error
+          end
+      end
+    else
+      {:bearer, {:error, reason}} -> {:bearer_error, reason}
+      :viewer -> {:bearer_error, :insufficient_scope}
+      nil -> {:bearer_error, :not_allowed}
+      {:error, :unavailable} -> {:error, :unavailable}
     end
   end
 
@@ -131,6 +209,8 @@ defmodule KaoiroServerWeb.PushController do
 
   defp valid_digest?(id), do: is_binary(id) and Regex.match?(~r/\A[0-9a-f]{64}\z/, id)
 
+  defp status_code(:invalid_request), do: :bad_request
+  defp status_code(:refresh_required), do: :conflict
   defp status_code(:invalid), do: :bad_request
   defp status_code(:too_large), do: 413
   defp status_code(:limit), do: :conflict

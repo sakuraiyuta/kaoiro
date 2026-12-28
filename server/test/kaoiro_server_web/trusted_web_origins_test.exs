@@ -31,6 +31,7 @@ defmodule KaoiroServerWeb.TrustedWebOriginsTest do
     Endpoint,
     OAuthDeviceController,
     PersonaController,
+    PushController,
     Router,
     SessionController,
     TrustedWebOrigins
@@ -44,6 +45,10 @@ defmodule KaoiroServerWeb.TrustedWebOriginsTest do
   # Every route that answers a trusted origin. Adding, moving or removing a mark,
   # or changing the pipeline of a marked route, has to change this list.
   @marked [
+    {:get, "/api/push", PushController, :status, :push, [:browser, :api]},
+    {:get, "/api/push/wait", PushController, :wait, :push, [:browser, :api]},
+    {:put, "/api/push", PushController, :put, :push, [:browser, :api]},
+    {:delete, "/api/push", PushController, :delete, :push, [:browser, :api]},
     {:get, "/api/personas", PersonaController, :manifest, :bearer, [:authenticated, :api]},
     {:get, "/api/personas/:id", PersonaController, :detail, :bearer, [:api, :operator_only]},
     {:get, "/personas/:sprite_set/:file", PersonaController, :file, :bearer, [:authenticated]},
@@ -75,7 +80,13 @@ defmodule KaoiroServerWeb.TrustedWebOriginsTest do
     end
 
     test "are the only ones that answer a trusted origin" do
-      marks = Map.new(@marked, fn {verb, path, _, _, mark, _} -> {{verb, path}, mark} end)
+      refute KaoiroServer.Push.configured?()
+
+      marks =
+        Map.new(Enum.reject(@marked, &(elem(&1, 4) == :push)), fn {verb, path, _, _, mark, _} ->
+          {{verb, path}, mark}
+        end)
+
       bearer = {"authorization", "Bearer " <> token(@ao)}
 
       for %{verb: verb, path: path} <- Router.__routes__() do
@@ -143,7 +154,7 @@ defmodule KaoiroServerWeb.TrustedWebOriginsTest do
       assert {conn.status, allowed(conn)} == {400, [@trusted]}
     end
 
-    test "a mark covers one definition, and only its two values count" do
+    test "a mark covers one definition, and only recognized values count" do
       for {host, path, answered?} <- [
             {"kaoiro.example", "/session/ticket", true},
             {"kaoiro.example", "/api/personas", true},

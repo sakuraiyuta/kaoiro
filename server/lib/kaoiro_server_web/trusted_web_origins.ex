@@ -15,6 +15,10 @@ defmodule KaoiroServerWeb.TrustedWebOrigins do
       condition under which `SessionCredential.resolve_request/1` leaves the
       cookie alone. The preflight allows that header and nothing else.
 
+    * `:push` - when delivery is configured, header-only access to the
+      marked method. Only the two JSON writes need content-type. The
+      controller requires the origin passed here for any header login.
+
   Every other route, and any other value of the mark, is left as it is. The
   mark belongs to one definition: a scope, a forward or a route for another
   host does not inherit it. `Access-Control-Allow-Credentials` is never sent.
@@ -80,13 +84,18 @@ defmodule KaoiroServerWeb.TrustedWebOrigins do
 
   defp answer(%Plug.Conn{method: "OPTIONS"} = conn, router, origins) do
     with [method] <- get_req_header(conn, "access-control-request-method"),
-         :bearer <- mark(conn, router, method),
+         kind when kind in [:bearer, :push] <- mark(conn, router, method),
          {:ok, origin} <- listed(conn, origins) do
+      headers =
+        if kind == :push and method in ["PUT", "DELETE"],
+          do: "authorization, content-type",
+          else: "authorization"
+
       conn
       |> merge_resp_headers([
         {"access-control-allow-origin", origin},
-        {"access-control-allow-methods", "GET"},
-        {"access-control-allow-headers", "authorization"},
+        {"access-control-allow-methods", method},
+        {"access-control-allow-headers", headers},
         {"access-control-max-age", "7200"}
       ])
       |> send_resp(204, "")
@@ -108,6 +117,8 @@ defmodule KaoiroServerWeb.TrustedWebOrigins do
 
         with true <- mark == :public or get_req_header(conn, "authorization") != [],
              {:ok, origin} <- listed(conn, origins) do
+          conn = if mark == :push, do: put_private(conn, :push_origin, origin), else: conn
+
           merge_resp_headers(conn, [
             {"access-control-allow-origin", origin},
             {"access-control-expose-headers", "retry-after, www-authenticate"}
@@ -129,9 +140,9 @@ defmodule KaoiroServerWeb.TrustedWebOrigins do
   # is left out; no marked route needs it.
   defp mark(conn, router, method) do
     with false <- Enum.any?(conn.path_info, &String.contains?(&1, "%")),
-         %{trusted_web: mark} when mark in [:public, :bearer] <-
+         %{trusted_web: mark} when mark in [:public, :bearer, :push] <-
            Phoenix.Router.route_info(router, method, conn.path_info, conn.host) do
-      mark
+      if mark != :push or KaoiroServer.Push.configured?(), do: mark
     else
       _ -> nil
     end

@@ -86,6 +86,19 @@ defmodule KaoiroServer.DeviceAccessToken do
     end
   end
 
+  @doc false
+  def current_issue?(iat), do: iat > revoked_up_to()
+
+  # The normal decrypt returns iat but hides the signing time. A second
+  # check bounds that time from below without changing the token format.
+  @doc false
+  def push_expiry(token, iat, now) do
+    case Phoenix.Token.decrypt(KaoiroServerWeb.Endpoint, @salt, token, max_age: 60) do
+      {:ok, _} -> {:ok, min(now + @sliding - 60, ends_at(iat))}
+      _ -> {:error, :refresh_required}
+    end
+  end
+
   defp revoked_up_to, do: Application.get_env(:kaoiro_server, :device_tokens_revoked_up_to, 0)
 
   @doc "When a token first issued at `issued_at` ends for good, however often it is refreshed."
@@ -105,7 +118,7 @@ defmodule KaoiroServer.DeviceAccessToken do
               is_binary(uid) and uid != "" and is_integer(iat) do
     cond do
       iat <= 0 or iat > now + @skew -> {:error, :invalid}
-      now - iat >= @absolute or iat <= revoked_up_to() -> {:error, :too_old}
+      now - iat >= @absolute or not current_issue?(iat) -> {:error, :too_old}
       true -> {:ok, %{identity: %{provider: provider, uid: uid}, issued_at: iat}}
     end
   end

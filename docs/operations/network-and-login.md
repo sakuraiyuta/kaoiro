@@ -2,7 +2,7 @@
 title: Network and login runbook
 description: nginx reverse proxy, the direct-VPN deployment alternative, and configuring OAuth login.
 status: accepted
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 related: [deployment]
 ---
 
@@ -280,6 +280,15 @@ others.
 
 4. In the client, start the login and follow the steps above. Approve only a login
    you started, and only if both pages show the same code.
+
+A listed client can also offer [Web Push](../reference/protocol/device-authorization.md#web-push)
+when configured. Removal of its origin or a device token cutoff blocks
+the corresponding web registrations. A lost role blocks sends and lookups
+without deleting a row. Restoring access can resume them before expiry.
+Expired rows can remain until another enrollment. Rotating the application
+secret invalidates lookup keys but can leave empty wakes and generic alerts
+on both clients for up to three days. Already accepted wakes may arrive
+after logout and in-flight lookups can finish.
 
 To remove a client, delete its origin and start the server again the same way. Its
 page can no longer connect. A token it already holds stays valid elsewhere until it
