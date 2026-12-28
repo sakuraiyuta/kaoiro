@@ -126,7 +126,7 @@ existing `delivery_status_request` accepts an optional message key.
 `envelope` is stamped by its frame key. These events
 (`history_replay_envelope` / `snapshot` / `task_snapshot` / `delivery_snapshot` / `history` /
 `hosts` / `directory` / `history_cleared` / `history_reset` / `history_replay_complete` /
-`agent_deleted` / `delivery_status` /
+`agent_registered` / `agent_deleted` / `delivery_status` /
 `session_reset_started` / `session_reset_completed` /
 `session_reset_failed` / `spawn_result` / `runner_sessions` / `catalog_result` /
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
