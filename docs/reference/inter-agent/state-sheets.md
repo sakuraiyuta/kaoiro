@@ -16,6 +16,9 @@ changes the public [status line](status-line.md), and nothing is reported
 unless the agent calls the tool. Never put secrets in a report. It cannot be
 erased.
 
+At debug level the server log shows the text of a report in the conversation
+log of the tool call, as with [operator questions](operator-questions.md).
+
 ## Tools
 
 Claude Code, Codex app-server, Antigravity, Grok Build and Muse register two
@@ -36,9 +39,8 @@ gets the tools only after its wrapper restarts.
 Both tools refuse unknown fields before sending. A misspelled field would
 otherwise clear `next` or keep a course that should go.
 
-The server limits `reached` to 768 bytes, `next` to 384, and the name and the
-note of a step to 96 each, as trimmed UTF-8. It refuses a longer text and
-never cuts it. `too_large` gives `field`, `actual`, `limit` and `unit`.
+The server refuses a text over its
+[byte limits](../protocol/channels.md#wrapper-state-sheets) and never cuts it.
 
 On `stale_target` the work of the room changed. The refusal carries the
 current target, but an old report must not move there. `stale_revision`
@@ -49,20 +51,14 @@ The wrapper never repeats a report by itself.
 See the [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
 for the default permissions.
 
-## Wrapper channel
+## Wrapper behavior
 
-The wrapper declares `state_sheet: "v1"` on `wrapper:<agent_id>` and requires
-the same value in the join reply. If the first successful join lacks it,
-later joins of that process no longer declare it.
+The [wrapper channel contract](../protocol/channels.md#wrapper-state-sheets)
+defines the requests, the replies and what to do after each refusal. The
+wrapper passes the `reason` of a refusal and its details to the agent.
 
-| Request | Fields | Success |
-|---|---|---|
-| `sheet_target` | `include_row?` | `target`, `revision`, and `row` (own row or null) when asked for |
-| `report_state` | `target`, `revision`, `sheet_content` | `revision` |
-
-`sheet_content` holds `reached`, `next` and `course`. All requests and replies
-carry `version: "0"`. An error carries `reason` and, where they apply,
-`field`, `actual`, `limit`, `unit`, `target` and `revision`.
+If the first successful join lacks the capability, later joins of that
+process no longer declare it.
 
 Before sending, the wrapper checks the connection and the capability. If
 either is missing, a read and a report both end as `sheet_unavailable` and

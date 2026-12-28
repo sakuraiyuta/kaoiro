@@ -32,9 +32,8 @@ The complete coverage and the permanent `attach_chunk` exception are normative i
 | wrapper → server | `work_op_result_request` | `{version: "0", operation_id}`; reads the caller's receipt, `unknown_operation`, or `operation_id_expired`. |
 | wrapper → server | `work_status_request` | `{version: "0", work_id?}`. Lists non-terminal work with `pending_transfers: []`, or reads a named full record for a director, assignee or operator. Legacy values can remain in the record but grant no access. A payload that is not an object receives `invalid_payload`. |
 | wrapper → server | `work_check_request` | Retired sender control; current wrappers do not emit it. The server retains the explicit error reply `{reason: "unsupported_work_operation"}` indefinitely for v1 compatibility; no removal is planned. |
-| wrapper → server | [`sheet_target` / `report_state`](#wrapper-state-sheets) | Read the caller's target and revision or replace its own report. |
+| wrapper → server | [`sheet_target` / `report_state`](#wrapper-state-sheets) | Read the caller's target and revision or replace its own report. Requires the declared and echoed `state_sheet: "v1"`. |
 | wrapper → server | [`operator_question_ask` / `operator_question_revise` / `operator_question_withdraw` / `operator_question_read` / `operator_question_claim` / `operator_question_accepted`](../inter-agent/operator-questions.md#wrapper-channel) | Claude Code and Codex app-server declare `operator_questions: "v1"` and require the server echo. Only the bound agent can use its questions. Exchanges require a separate `operator_question_exchanges: "v1"` echo. |
-| wrapper → server | [`sheet_target` / `report_state`](../inter-agent/state-sheets.md#wrapper-channel) | The bound agent reads the target of its private report or replaces the report. Requires the declared and echoed `state_sheet: "v1"`. |
 | server → wrapper | [`operator_question_waiting`](../inter-agent/operator-questions.md#wrapper-channel) | Version only. Check for a kept answer or counter-question at the next input opportunity. |
 | wrapper → server | `wrapper_build_info` | `{ build_revision, build_dirty, build_version, build_channel, build_branch? }` reports the wrapper artifact immediately after each successful channel join. The server derives `agent_id` from the topic, validates the complete identity pair, keeps only the latest connected value, and broadcasts it to operator-capable clients. `build_version` is `"unknown"`, `"untagged"`, legacy `YYYY.M.PATCH`, or calendar-valid `YYYY.MM.DD.N` (zero-padded month/day, positive N up to 999999). The flat protocol `version` is added by the wrapper control-event funnel. |
 | wrapper → server | `delivery_status_request` | `{conversation_id?, turn_number?}`; without a message pair, reads the sender's ledger watermark. With a pair, reads the sender-authorized stage set or `expired`. Absence of a watermark means unknown. |
@@ -280,6 +279,8 @@ only). Clear live views and request new baselines. A failed read reports
 On `wrapper:<agent_id>` declare `state_sheet: "v1"` at join and require
 the same echo. The server checks the joining process on each request
 and reply. It rejects extra fields, including `agent_id`.
+The [state sheet tools](../inter-agent/state-sheets.md#tools) of the
+bundled wrappers use these events.
 
 - `sheet_target` returns `target` and the caller's `revision` (0 if absent).
   Only `include_row: true` adds `row` (without `text`, or null if absent).

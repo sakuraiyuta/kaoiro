@@ -96,7 +96,6 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 `history_reset` / `replay_ia` / `history_replay_complete` / `directory_request` / `status_line_set` / `status_line_get` /
 `conversation_list_request` / `conversation_close_request` /
 `action_marker_raise` / `action_marker_withdraw` /
-[`sheet_target` / `report_state`](../inter-agent/state-sheets.md#wrapper-channel) /
 `session_reset_request` / `wrapper_build_info` / `session_lifecycle` / `disconnect_intent`
 are declared in `WRAPPER_CONTROL_EVENT_POLICY`;
 the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
