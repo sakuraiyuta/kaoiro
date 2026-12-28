@@ -920,8 +920,33 @@ describe("questions asked back, ordered or tied to a matter", () => {
     h.onQuestionChange?.(first, []);
     finish({ question: first, reason: "question_final" }); await settle();
     expect(body()).toContain("先に別の操作");
-    expect(headed()).toContain("送らなかった順番");
+    expect(headed()).toContain("確定しなかった順番");
     expect(lists()).toEqual([["C", "B", "A"], ["A", "B", "C"]]);
+  });
+
+  it.each([
+    ["differing", "morning", "evening"], ["equal", "noon", "noon"],
+  ])("tells two options of one name apart with %s descriptions", async (
+    _, first, second,
+  ) => {
+    const twins = row({ content: { ...q.content, order: true, options: [
+      { label: "same", description: first },
+      { label: "same", description: second },
+      { label: "other", description: "alone" },
+    ] } });
+    const saved: OperatorQuestion = { ...twins, state: "answered",
+      delivery: "kept",
+      answer: { option: null, comment: null, order: [2, 1, 3] } };
+    const h = await start([twins]);
+    await place(1, 2, 3);
+    captured.answer.mockImplementationOnce(async () => {
+      h.onQuestionChange?.(saved, []);
+      return { question: saved, reason: "question_final" };
+    });
+    send().click(); await settle();
+    const one = `same (選択肢 1) ${first}`;
+    const two = `same (選択肢 2) ${second}`;
+    expect(lists()).toEqual([[two, one, "other"], [one, two, "other"]]);
   });
 
   it("lists the saved order without a leftover when it was sent", async () => {
@@ -932,7 +957,7 @@ describe("questions asked back, ordered or tied to a matter", () => {
     captured.answer.mockResolvedValueOnce({ question: saved });
     send().click(); await settle();
     expect(lists()).toEqual([["B", "A", "C"]]);
-    expect(headed()).not.toContain("送らなかった順番");
+    expect(headed()).not.toContain("確定しなかった順番");
     expect(card().textContent).toContain("not in a hurry");
   });
 

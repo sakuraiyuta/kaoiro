@@ -311,6 +311,24 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
       { order: [3, 1, 2], knows_order: true })]);
     await drawer.locator("ol").scrollIntoViewIfNeeded();
     await shot("answered");
+    // Two options of one name, and another operator answering first.
+    const twins = { ...q, id: "twins", content: { ...content, options: [
+      { label: ja ? "地図" : "Map", description: ja ? "市街の中心" : "The city centre" },
+      { label: ja ? "地図" : "Map", description: ja ? "港の周り" : "The harbour" },
+    ] } };
+    send("operator_questions_snapshot", { questions: [twins] });
+    await drawer.locator(".summary").click();
+    for (const i of [0, 1]) await boxes.nth(i).check();
+    answer.reason = "question_final";
+    answer.question = { ...twins, state: "answered", delivery: "kept",
+      answer: { option: null, comment: null, order: [2, 1] } };
+    await sendAnswer.click();
+    await expect(drawer.locator("ol")).toHaveCount(2);
+    await expect(drawer.locator("ol li").first())
+      .toContainText(ja ? "(選択肢 2)" : "(option 2)");
+    await drawer.locator("ol").last().scrollIntoViewIfNeeded();
+    await shot("twins");
+    delete answer.reason;
     const history = Array.from({ length: 21 }, (_, i) => ({ ...q, id: `h${i}`,
       state: "closed", matter: i % 2 ? null : { ...q.matter, title: null } }));
     send("operator_questions_snapshot", { questions: history });

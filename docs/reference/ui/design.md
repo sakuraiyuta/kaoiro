@@ -650,8 +650,9 @@ A question can ask for the options in an order. Its options are checkboxes
 that are numbered as they are ticked; unticking one closes the gap, and
 **Start over** clears them. A line counts how many are placed. **Send** takes
 all of them, or none of them with a comment, never a part. The saved answer
-shows as a numbered list. If another operator answers first, the list you
-did not send stays below the saved one.
+shows as a numbered list. If another operator answers first, your order
+stays below it, marked as not recorded. Where two options have the same
+label, each list also names the option number and shows the description.
 
 The page keeps the comment, choice, order, question
 back and expanded state by question ID across drawer closes, refusals,
