@@ -38,6 +38,7 @@ it.each([
       built_at: "unknown", version: "unknown", channel: "dev" }),
     createServerLink: (_url, _id, options: ServerLinkOptions) => {
       expect(options.stateSheet).toBe("v1");
+      expect(options.panels).toBe("v1");
       queueMicrotask(() => options.onPersonaPrompt?.("persona"));
       return {
         ...linkTools,

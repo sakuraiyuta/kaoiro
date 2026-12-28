@@ -1351,10 +1351,11 @@ For work reads, the Claude defaults include `mcp__kaoiro__work_status`,
 explicit list, add only the names that peer should use without a prompt.
 An empty list also replaces the defaults. Server access checks still apply.
 
-For [state sheet reports](../reference/inter-agent/state-sheets.md), restart
-each agent once after the update. For a Claude Code peer with an explicit
-list, add `mcp__kaoiro__sheet_target` and `mcp__kaoiro__report_state` to allow
-them without a prompt.
+For [state sheet reports and panels](../reference/inter-agent/state-sheets.md), restart
+each agent once after the update and reload the dashboard. For a Claude
+Code peer with an explicit list, add `mcp__kaoiro__sheet_target`,
+`mcp__kaoiro__report_state` and `mcp__kaoiro__put_panel` as needed to allow
+them without a prompt. Report-only clients cannot display panels.
 
 ### 4.8 Agent conversation tools
 

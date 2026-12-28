@@ -69,6 +69,7 @@ async function compose(
     loadConfig: () => ({ ...config }),
     createServerLink: (_url, _agentId, options) => {
       expect(options.stateSheet).toBe("v1");
+      expect(options.panels).toBe("v1");
       onPermission = (envelope) => {
         requestedApproval(envelope.payload.tool_name);
         queueMicrotask(() => options.onPermissionDecision?.({
