@@ -335,6 +335,7 @@ export async function runGrokCli(
     noticeAttribution: "v1" as const,
     workControl: "v1" as const,
     stateSheet: "v1" as const,
+    panels: "v1" as const,
     onWorkNotice: (notice) => {
       chain = chain
         .then(async () => {

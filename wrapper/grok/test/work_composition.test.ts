@@ -245,6 +245,7 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
   }, false, sheetLink(false));
   await fixture(true, async ({ options, descriptors, envelopes }) => {
     expect(options.stateSheet).toBe("v1");
+    expect(options.panels).toBe("v1");
     expect(descriptors.map(d => d.name).filter(name => !legacy.includes(name)))
       .toEqual(SHEET_TOOLS);
     await expectSheetTools(link, (name, args) =>

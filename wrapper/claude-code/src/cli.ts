@@ -40,7 +40,7 @@ import {
   linkActionMarkers,
   linkWorkTools,
   OperatorAnswers, operatorQuestionTools, OPERATOR_QUESTION_INPUT_SHAPES,
-  STATE_SHEET_INPUT_SHAPES, stateSheetTools,
+  stateSheetInputShapes, stateSheetTools,
   HistoryReplayer,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
@@ -1103,6 +1103,7 @@ export async function runClaudeCli(
     operatorQuestions: "v1",
     operatorQuestionExchanges: "v1",
     stateSheet: "v1",
+    panels: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
@@ -1378,6 +1379,7 @@ export async function runClaudeCli(
   }
   const questionTools = answers ? operatorQuestionTools(() => link) : [];
   const sheetTools = stateSheetTools(link);
+  const sheetShapes = stateSheetInputShapes(link);
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<AgentHostOptions, "onTurnStart">
   >({
@@ -1679,8 +1681,8 @@ export async function runClaudeCli(
           })),
           ...sheetTools.map(descriptor => ({
             descriptor,
-            inputShape: STATE_SHEET_INPUT_SHAPES[
-              descriptor.name as keyof typeof STATE_SHEET_INPUT_SHAPES
+            inputShape: sheetShapes[
+              descriptor.name as keyof typeof sheetShapes
             ],
             // A dropped misspelling would replace the stored report.
             strict: true as const,
