@@ -49,6 +49,18 @@ describe("panel surfaces", () => {
     expect(panelBlocks(changed)).toBeNull();
   });
 
+  // This page declares panels.v1, so it must draw the catalog at its limits.
+  it("draws six columns, ten rows and twelve steps", () => {
+    const full = surface();
+    const range = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
+    block(full, 2).columns = range(6);
+    block(full, 2).rows = range(10).map(() => range(6));
+    block(full, 3).items = range(12).map((text) => ({ state: "done", text }));
+    const [, table, steps] = panelBlocks(full)! as any;
+    expect([table.columns.length, table.rows.length, steps.items.length])
+      .toEqual([6, 10, 12]);
+  });
+
   it("lets only generated line breaks into the text rendering", () => {
     expect(safeText(cases[1]!.text)).toBe(true);
     for (const bad of ["a\u2028b", "a\u200fb", "a\tb", "a\u0085b"])

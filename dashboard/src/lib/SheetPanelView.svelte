@@ -135,4 +135,7 @@
     vertical-align: top;
   }
   .fallback { min-height: 1lh; }
+  /* Runs of spaces in a value stay: only on the elements that hold one, so
+     that the template's own line breaks never show. */
+  h5, p[dir], bdi, .fallback { white-space: pre-wrap; }
 </style>

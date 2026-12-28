@@ -61,6 +61,7 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     await openSheet(page, [
       panel(agentId, title, "t",
         { component: "Text", text: `${ja ? "長い語" : "A long word"}: ${word}` },
+        { component: "Text", text: "two    spaces" },
         { component: "Table",
           columns: ja ? ["案", "時間", "危険", "費用", "担当", "状態"]
             : ["Draft", "Time", "Risk", "Cost", "Owner", "State"],
@@ -81,6 +82,13 @@ for (const width of [390, 1440]) for (const locale of ["ja", "en"]) {
     ]);
     const drawer = page.locator(".sheet-drawer");
     await expect(drawer.locator(".panel")).toHaveCount(3);
+    // Spaces of a value show as written; the template adds no line break.
+    const shown = (selector: string) => drawer.locator(selector).first()
+      .evaluate((e) => (e as HTMLElement).innerText);
+    expect(await drawer.getByText("two    spaces", { exact: true })
+      .evaluate((e) => (e as HTMLElement).innerText)).toBe("two    spaces");
+    expect(await shown("ol li")).toBe(`${ja ? "完了" : "Done"} ${
+      ja ? "案を出す" : "Draft"}`);
     await expect(drawer.getByText(ja ? "表示専用" : "Read only").first())
       .toBeVisible();
     await expect(drawer.locator(".panel b, .panel a, .panel button"))
