@@ -75,7 +75,7 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 | Status | Message |
 |---|---|
 | Server normalizes (`relay/5`) | `instruction` / `permission_decision` / `question_response` / `interrupt` / `set_model` / `set_effort` / `refresh_models` / `set_permission_mode` |
-| Stamped during assembly | `operator_question_waiting` / `attach_open` / `attach_close` / `revoked` / `session_reset_failed` / `delivery_status` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `display_name_sync` |
+| Stamped during assembly | `operator_question_waiting` / `attach_open` / `attach_close` / `session_reset_failed` / `delivery_status` / `delivery_policy` / `peer_session_reset_result` / `persona_prompt` / join `set_permission_mode` / `set_permission` / `permission_sync` / `display_name_sync` |
 | ADR-0063 phase 1, v0 contract | `work_notice` |
 | From envelope | `envelope` (IA relay; frame key carries `version`, including synthesized `SynthEnvelope`) |
 | Permanent carve-out | `attach_chunk` (below) |
@@ -97,7 +97,8 @@ same funnel. The unimplemented `revoke_wrapper_token` has only server-side recei
 `history_reset` / `replay_ia` / `history_replay_complete` / `directory_request` / `status_line_set` / `status_line_get` /
 `conversation_list_request` / `conversation_close_request` /
 `action_marker_raise` / `action_marker_withdraw` /
-`session_reset_request` / `wrapper_build_info` / `session_lifecycle` / `disconnect_intent`
+`session_reset_request` / `peer_session_reset_request` / `wrapper_build_info` /
+`session_lifecycle` / `disconnect_intent` / `delivery_policy_applied`
 are declared in `WRAPPER_CONTROL_EVENT_POLICY`;
 the wrapper's sole send point `#pushVersioned` adds flat `version`. The server's
 `@wrapper_event_policy` and single `handle_in/3` funnel warn on omission/mismatch and accept
@@ -122,10 +123,10 @@ existing `delivery_status_request` accepts an optional message key.
 
 #### Server → client (stage 2, completed in issue #260; wrapper identity in issue #288 Stage 3)
 
-`envelope` is stamped by its frame key. The following 31 events
+`envelope` is stamped by its frame key. These events
 (`history_replay_envelope` / `snapshot` / `task_snapshot` / `delivery_snapshot` / `history` /
 `hosts` / `directory` / `history_cleared` / `history_reset` / `history_replay_complete` /
-`agent_registered` / `agent_deleted` / `delivery_status` /
+`agent_deleted` / `delivery_status` /
 `session_reset_started` / `session_reset_completed` /
 `session_reset_failed` / `spawn_result` / `runner_sessions` / `catalog_result` /
 `wrapper_build_info` / `status_line_snapshot` / `status_line` / `status_line_settings` /
@@ -167,7 +168,7 @@ route from bypassing it. Each layer therefore has a test that turns red when byp
 | Server | `require_operator/4` invokes `warn_on_version_mismatch/3` after the role check (viewers cannot forge versions to create logs). | Enumerate `handle_in` event names from the module AST, push an invalid version to each, and assert warnings; new clauses are included automatically. |
 | Wrapper | `#bindServerEvent` is the sole `channel.on` call and its event type must be a `SERVER_EVENT_VERSION_POLICY` key. | Assert the registered event set equals policy and each event is registered exactly once; Phoenix invokes every callback, so a raw duplicate `channel.on` is visible by count. |
 | Runner | `bindControlEvents` loops over the event table to bind. | A source-regex test (`runner/test/transport.test.ts`) asserts `channel.on(` appears exactly once in `transport.ts` and that the one call is `bindControlEvents(channel, ...)` — a raw duplicate bind would fail it. |
-| Client | `CLIENT_EVENT_VERSION_POLICY` and `bindServerEvent` validate 30 server → client events on receipt. | Integration tests cover every policy omission/match/mismatch and continued acceptance, and check `c.on(` appears only in the bind function. |
+| Client | `CLIENT_EVENT_VERSION_POLICY` and `bindServerEvent` validate server → client events on receipt. | Integration tests cover every policy omission/match/mismatch and continued acceptance, and check `c.on(` appears only in the bind function. |
 
 #### Non-map payload handling
 
