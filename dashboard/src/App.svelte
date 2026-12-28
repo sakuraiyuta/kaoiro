@@ -5,6 +5,7 @@
   import AgentCard from "./lib/AgentCard.svelte";
   import ActionMarkerDrawer from "./lib/ActionMarkerDrawer.svelte";
   import { OperatorQuestions } from "./lib/operatorQuestionStore.svelte";
+  import { StateSheets } from "./lib/stateSheetStore.svelte";
   import { ActionMarkerAlerts, type ActionRequest } from "./lib/actionMarkers";
   import type { ActionMarker } from "@kaoiro/protocol";
   import { DeliveryPolicyStore } from "./lib/deliveryPolicyStore.svelte";
@@ -482,6 +483,7 @@
   const statusLines = new StatusLines();
   const markerAlerts = new ActionMarkerAlerts();
   const questions = new OperatorQuestions();
+  const stateSheets = new StateSheets(() => connection);
   let actionMarkers = $state.raw(new Map<string, ActionMarker[]>());
   let actionRequests = $state.raw(new Map<string, ActionRequest[]>());
   let markerSnapshotReady = $state(false);
@@ -1224,6 +1226,7 @@
         // its join may describe an agent that has since returned.
         onJoinEnded: () => {
           questions.suspend();
+          stateSheets.reset();
           notificationPreviews.invalidate(); spawnErrors = {};
         },
         onJoined: () => {
@@ -1310,6 +1313,12 @@
         },
         onQuestionSnapshot: rows => questions.snapshot(rows),
         onQuestionChange: (row, removed) => questions.change(row, removed),
+        onSheetJoin: (supported) => stateSheets.join(supported),
+        onSheetMatters: (matters) => stateSheets.applyMatters(matters),
+        onSheetSnapshot: (snapshot) => stateSheets.applySnapshot(snapshot),
+        onSheetChange: (change) => stateSheets.applyChange(change),
+        onSheetFailure: (failure) => stateSheets.applyFailure(failure),
+        onSheetReset: () => stateSheets.applyReset(),
         onActionMarkerJoin: (supported, clear) => {
           markerClearSupported = supported && clear;
           if (!supported) markerAlerts.resetSession();
@@ -1323,7 +1332,10 @@
         },
         onActionMarkerChange: refreshActionMarkers,
         onStatusLineSettings: (next) => (statusLineSettings = next),
-        onRoomsSnapshot: (snapshot) => rooms.apply(snapshot),
+        onRoomsSnapshot: (snapshot) => {
+          rooms.apply(snapshot);
+          stateSheets.setRooms(snapshot.rooms.map((room) => room.id));
+        },
         onOpenConversations: (next) => (openConversations = next),
         onDeliverySnapshot: (next) => (deliveries = next),
         onDeliverySnapshotIncomplete: (incomplete) => (deliverySnapshotIncomplete = incomplete),
@@ -1979,6 +1991,7 @@
     resetMarkerConnection();
     markerAlerts.resetSession();
     questions.reset();
+    stateSheets.reset();
     // Hide the launch UI until the next connection re-announces hosts; a
     // revoked/expired session must not keep the operator affordance.
     hosts = [];
