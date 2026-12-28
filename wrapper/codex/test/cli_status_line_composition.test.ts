@@ -171,7 +171,7 @@ it("adds the state sheet tools only on negotiation and asks for no approval", as
     await compose(undefined, false, false, true, false, true);
   const names = legacy.descriptors.map(d => d.name);
   expect(descriptors.map(d => d.name).filter(name => !names.includes(name))).toEqual(SHEET_TOOLS);
-  await expectSheetTools(link, (name, args) =>
+  await expectSheetTools(link, descriptors, (name, args) =>
     descriptors.find(d => d.name === name)!.handler(args));
   expect(requestedApproval).not.toHaveBeenCalled();
 });

@@ -86,7 +86,7 @@ it.each([
       .toEqual(mode === "clear" ? SHEET_TOOLS : []);
     // Issue 1597: one row checks the link bindings on the live CLI.
     if (mode === "clear") {
-      await expectSheetTools(sheets, (name, args) =>
+      await expectSheetTools(sheets, tools, (name, args) =>
         tools.find(d => d.name === name)!.handler(args));
       await expectLinkToolsReachLink(linkTools, tools, tools.map(d => d.name), true);
     }

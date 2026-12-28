@@ -2894,11 +2894,73 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     expect(mock.pushes).toHaveLength(0);
   });
 
-  it("serializes sheets, skips aborted writes and caps waiting calls at four", async () => {
+  function joinedSheets() {
     const link = new ServerLink("ws://x/wrapper", "a.agent", {
       personaId: "ao", stateSheet: "v1", panels: "v1",
     });
-    mock.joinReceivers.get("ok")?.({ state_sheet: "v1", panels: "v1" });
+    const join = () => mock.joinReceivers.get("ok")?.({ state_sheet: "v1", panels: "v1" });
+    join();
+    return { link, join };
+  }
+
+  it("releases queued writes on disconnect before the active call ends", async () => {
+    const { link } = joinedSheets();
+    const read = link.requestStateSheet("sheet_target");
+    const waiting = link.requestStateSheet("put_panel");
+    emit("phx_error", {});
+    expect(await Promise.race([waiting, Promise.resolve("pending")]))
+      .toEqual({ ok: false, reason: "sheet_not_saved" });
+    mock.lastPush!.receivers.get("timeout")?.({});
+    await read;
+    expect(mock.pushes.map(p => p.event)).toEqual(["sheet_target"]);
+  });
+
+  it("ignores a late timeout from an old join while draining the new queue", async () => {
+    const { link, join } = joinedSheets();
+    const read = link.requestStateSheet("sheet_target");
+    const old = mock.lastPush!;
+    emit("phx_error", {});
+    join();
+    const report = link.requestStateSheet("report_state");
+    const panel = link.requestStateSheet("put_panel");
+    const events = () => mock.pushes.map(p => p.event);
+    expect(events()).toEqual(["sheet_target", "report_state"]);
+    old.receivers.get("timeout")?.({});
+    await read;
+    expect(events()).toEqual(["sheet_target", "report_state"]);
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    await report;
+    expect(events()).toEqual(["sheet_target", "report_state", "put_panel"]);
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    await panel;
+  });
+
+  it("starts the oldest waiter first and drops the rest on a new join alone", async () => {
+    const { link, join } = joinedSheets();
+    const read = link.requestStateSheet("sheet_target");
+    const report = link.requestStateSheet("report_state");
+    const panel = link.requestStateSheet("put_panel");
+    mock.lastPush!.receivers.get("ok")?.({ version: "0" });
+    await read;
+    expect(mock.pushes.map(p => p.event)).toEqual(["sheet_target", "report_state"]);
+    join();
+    expect(await Promise.race([panel, Promise.resolve("pending")]))
+      .toEqual({ ok: false, reason: "sheet_not_saved" });
+    mock.lastPush!.receivers.get("timeout")?.({});
+    await report;
+    expect(mock.pushes).toHaveLength(2);
+  });
+
+  it("passes the expected block shape through to the agent", async () => {
+    const { link } = joinedSheets();
+    const put = link.requestStateSheet("put_panel");
+    const error = { reason: "invalid_payload", field: "blocks[0]", expected: "{text}" };
+    mock.lastPush!.receivers.get("error")?.({ version: "0", ...error });
+    expect(await put).toEqual({ ok: false, ...error });
+  });
+
+  it("serializes sheets, skips aborted writes and caps waiting calls at four", async () => {
+    const { link } = joinedSheets();
     const controller = new AbortController();
     const read = link.requestStateSheet("sheet_target", { include_panel: true });
     const aborted = link.requestStateSheet("put_panel", {}, controller.signal);

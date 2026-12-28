@@ -407,8 +407,9 @@ join. See the
 [approval rules](../security/inter-agent-tool-authorization.md#default-allow-set-and-per-engine-approval-gates)
 for the three self-scoped defaults.
 
-The [state sheet tools](state-sheets.md#tools) let an agent report its
-progress privately. They need a supporting initial join as well.
+The [state sheet tools](state-sheets.md#tools) let an agent privately
+report progress and share a read-only panel with the operator. Both
+features require support on the initial join.
 
 In addition to broker-mediated `send_to_agent`, the wrapper provides the
 following tools in Claude Code's **default allowedTools with auto-allow**. They are

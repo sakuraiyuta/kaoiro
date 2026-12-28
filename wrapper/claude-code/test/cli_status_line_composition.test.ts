@@ -241,7 +241,8 @@ it("exposes and auto-allows question tools only on a supporting join", async () 
 it("exposes and auto-allows the state sheet tools only on a supporting join", async () => {
   const base = await compose();
   const { request, call, link, allowed } = await connect({ sheets: true });
-  const names = (await request("tools/list", {})).result.tools.map((t: ToolDescriptor) => t.name);
+  const { tools } = (await request("tools/list", {})).result;
+  const names = tools.map((t: ToolDescriptor) => t.name);
   expect(names.sort()).toEqual([...base.exposed, ...SHEET_TOOLS].sort());
   expect(allowed).toEqual([...base.allowed!, ...SHEET_TOOLS.map(n => "mcp__kaoiro__" + n)]);
   for (const override of [[], ["Read"]]) {
@@ -249,7 +250,7 @@ it("exposes and auto-allows the state sheet tools only on a supporting join", as
     expect(cli.exposed).toEqual(expect.arrayContaining(SHEET_TOOLS));
     expect(cli.allowed).toEqual(override);
   }
-  await expectSheetTools(link, async (name, args) => (await call(name, args)).result);
+  await expectSheetTools(link, tools, async (name, args) => (await call(name, args)).result);
 });
 
 it("does not send a queued panel cancelled through the SDK", async () => {

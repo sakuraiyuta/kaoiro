@@ -16,8 +16,9 @@ changes the public [status line](status-line.md), and nothing is reported
 unless the agent calls the tool. Never put secrets in a report. It cannot be
 erased.
 
-At debug level the server log shows the text of a report in the conversation
-log of the tool call, as with [operator questions](operator-questions.md).
+At debug level the server logs the text of a report or panel in the
+conversation log of the tool call, as with
+[operator questions](operator-questions.md).
 
 ## Reading reports
 
