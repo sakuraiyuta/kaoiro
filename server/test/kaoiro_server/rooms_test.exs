@@ -452,6 +452,7 @@ defmodule KaoiroServer.RoomsTest do
     assert client(ctx, "b", blue) == nil
 
     {:ok, _} = Rooms.rename(blue, "New", ctx.name)
+    {:ok, _} = Rooms.nominate(blue, "a", ctx.name)
     red = room!(ctx, "Red")
     {:ok, _} = Rooms.change({:move, "c", red}, ctx.name)
     {:ok, _} = Rooms.change({:delete, red}, ctx.name)
