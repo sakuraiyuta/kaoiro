@@ -2695,29 +2695,32 @@ describe("ServerLink — ADR-0015 stage 2 wrapper -> server stamps", () => {
     link.close();
   });
 
-  it.each([[true, true, 2], [true, false, 1], [false, true, 0], [false, false, 0]])(
-    "sends an order only if the first join (%s) and the present one (%s) support it",
-    async (first, present, sent) => {
+  it.each(([[true, true, 2], [true, false, 1], [false, true, 0], [false, false, 0]] as const)
+    .flatMap(c => (["ask", "revise"] as const).map(action => [...c, action] as const)))(
+    "sends an order only if the first join (%s) and the present one (%s) support it, %i times by %s",
+    async (first, present, sent, action) => {
       const link = new ServerLink("ws://x/wrapper", "a.agent", {
         personaId: "ao", operatorQuestions: "v1", operatorQuestionExchanges: "v1",
       });
       const join = (exchanges: boolean) => mock.joinReceivers.get("ok")?.({
         operator_questions: "v1", ...(exchanges ? { operator_question_exchanges: "v1" } : {}),
       });
-      const asked = () => mock.pushes.filter(p => p.event === "operator_question_ask").length;
-      const ask = async (content: object) => {
-        const reply = link.requestOperatorQuestion("ask", { question_content: content });
+      const events = () => mock.pushes.map(p => p.event)
+        .filter(e => e.startsWith("operator_question_"));
+      const send = async (by: "ask" | "revise", content: object) => {
+        const reply = link.requestOperatorQuestion(by, { question_content: content });
         mock.lastPush?.receivers.get("timeout")?.({});
         await reply;
       };
       join(first);
-      await ask({ order: true });
+      await send(action, { order: true });
       emit("phx_error", {});
       join(present);
-      await ask({ order: true });
-      expect(asked()).toBe(sent);
-      await ask({});
-      expect(asked()).toBe(sent + 1);
+      await send(action, { order: true });
+      const expected = Array(sent).fill(`operator_question_${action}`);
+      expect(events()).toEqual(expected);
+      await send("ask", {});
+      expect(events()).toEqual([...expected, "operator_question_ask"]);
       link.close();
     },
   );
