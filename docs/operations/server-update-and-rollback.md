@@ -55,6 +55,11 @@ not automatic — the CLI never rolls back on its own — but every mechanical s
 (stop, forensic-archive, verify, wipe, restore, retag, start, health poll) that used
 to be manual SSH commands is now one command.
 
+A server without [room representatives](../reference/inter-agent/rooms.md#storage-and-failure)
+keeps rooms and memberships but ignores the choice index. A member
+leaving and returning under that server can still be the representative
+on upgrade. Check the choices and clear unwanted ones after upgrading.
+
 An older dispatcher reads a digest row stored by this version
 ([issue #1725](https://github.com/sakuraiyuta/kaoiro/issues/1725)) as an ordinary generic
 lost notice, and it does not restore the items of that digest.

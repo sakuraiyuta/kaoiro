@@ -136,3 +136,12 @@ membership mean the lobby, and decision 4 still routes every membership change
 through one `ConversationStates` call. What changes is only **when** an
 agent's first membership is written — before its launch reaches the runner,
 rather than by an operator's move afterwards.
+
+## Amendment (2026-12-29, a representative for display)
+
+For [issue #2093](https://github.com/sakuraiyuta/kaoiro/issues/2093),
+the store keeps an optional representative per room, including the lobby.
+A separate index lets older servers keep reading the primary record.
+Leaving the room or deleting the agent clears the choice on save.
+No automatic choice, including on return. The ID grants no permissions.
+Using existing choices for routing would require a separate decision.
