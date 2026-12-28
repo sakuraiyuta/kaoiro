@@ -45,9 +45,17 @@ defmodule KaoiroServer.PanelCatalog do
     with :ok <- count(cols, path <> ".columns", 2, 6),
          :ok <- count(rows, path <> ".rows", 1, 10),
          :ok <- each(cols, path <> ".columns", &line(&1, &2, 96)) do
-      each(rows, path <> ".rows", fn row, index ->
-        with :ok <- count(row, index, length(cols), length(cols)),
-             do: each(row, index, &cell/2)
+      width = length(cols)
+
+      each(rows, path <> ".rows", fn row, row_path ->
+        case count(row, row_path, width, width) do
+          :ok ->
+            each(row, row_path, &cell/2)
+
+          {:error, reason, fields} ->
+            expected = "exactly #{width} cells to match the column headings"
+            {:error, reason, Map.put(fields, :expected, expected)}
+        end
       end)
     end
   end

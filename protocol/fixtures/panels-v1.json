@@ -84,7 +84,7 @@
           ]
         },
         {
-          "text": "Keep the old copy."
+          "text": "旧版を残す。"
         }
       ]
     },
@@ -161,11 +161,11 @@
           {
             "id": "b4",
             "component": "Text",
-            "text": "Keep the old copy."
+            "text": "旧版を残す。"
           }
         ]
       }
     },
-    "text": "Title: \"Drafts \\\"A\\\" | B\"\nText: \"<compare> \\\\ costs\"\nColumns: \"Draft\" | \"Time\" | \"Risk\"\nRow 1: \"A\" | [plus] \"short\" | [minus] \"high\"\nRow 2: \"B\" | [equal] \"same\" | \"low\"\nStep 1: [done] \"Plan\"\nStep 2: [active] \"Test\" | \"a | b\"\nStep 3: [planned] \"Ship\"\nText: \"Keep the old copy.\""
+    "text": "Title: \"Drafts \\\"A\\\" | B\"\nText: \"<compare> \\\\ costs\"\nColumns: \"Draft\" | \"Time\" | \"Risk\"\nRow 1: \"A\" | [plus] \"short\" | [minus] \"high\"\nRow 2: \"B\" | [equal] \"same\" | \"low\"\nStep 1: [done] \"Plan\"\nStep 2: [active] \"Test\" | \"a | b\"\nStep 3: [planned] \"Ship\"\nText: \"旧版を残す。\""
   }
 ]
