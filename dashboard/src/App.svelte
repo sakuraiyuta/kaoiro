@@ -1304,7 +1304,10 @@
         onStatusLineSnapshot: (rows, incomplete) => statusLines.applySnapshot(rows, incomplete),
         onStatusLine: (agentId, row) => statusLines.applyLive(agentId, row),
         onActionMarkerUnavailable: resetMarkerConnection,
-        onQuestionJoin: supported => { if (!supported) questions.reset(); },
+        onQuestionJoin: (supported, askBack) => {
+          if (!supported) questions.reset();
+          questions.canAskBack = !!askBack;
+        },
         onQuestionSnapshot: rows => questions.snapshot(rows),
         onQuestionChange: (row, removed) => questions.change(row, removed),
         onActionMarkerJoin: (supported, clear) => {
@@ -2516,6 +2519,7 @@
   <ActionMarkerDrawer
     {questions}
     send={connection.answerOperatorQuestion}
+    askBack={connection.askBackOperatorQuestion}
     rows={actionMarkers}
     requests={actionRequests}
     agentName={agentDisplayName}

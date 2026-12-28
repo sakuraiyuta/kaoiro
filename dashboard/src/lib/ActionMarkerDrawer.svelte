@@ -7,9 +7,10 @@
   import type { OperatorQuestions as Questions } from "./operatorQuestionStore.svelte";
   import type { KaoiroConnection } from "./protocol";
 
-  let { rows, requests, questions, send, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
+  let { rows, requests, questions, send, askBack, agentName, canSelect, isOffline, onSelect, onClear, onClose }: {
     questions: Questions;
     send: KaoiroConnection["answerOperatorQuestion"];
+    askBack: KaoiroConnection["askBackOperatorQuestion"];
     rows: Map<string, ActionMarker[]>;
     /** These end in the agent's own view; nothing here can end one. */
     requests: Map<string, ActionRequest[]>;
@@ -119,7 +120,7 @@
   {:else if !questions.entries.length && !questions.unavailable}
     <p>{msg().app.noActionMarkers}</p>
   {/if}
-  <OperatorQuestions {questions} {send} {agentName} />
+  <OperatorQuestions {questions} {send} {askBack} {agentName} />
 </Modal>
 
 <style>

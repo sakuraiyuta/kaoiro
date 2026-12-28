@@ -2,7 +2,7 @@
 title: Responsive reachability-path inventory
 description: Exhaustive display conditions, size-specific reachability paths, and scroll owners for each UI element.
 status: provisional
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [responsive-layout, design]
 ---
 
@@ -254,6 +254,9 @@ peer. It opens the browser's confirmation.
 Expand an [operator question](design.md#action-needed) in place, also
 on the bottom sheet. The choices, comment and send button stack
 vertically. Select **No selection** to return to a text-only answer.
+**Ask back** follows below, and its text field and send button stack the
+same way. Waiting and answered questions are reached by scrolling the same
+list.
 
 ## Open Questions
 
