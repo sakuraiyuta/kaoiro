@@ -1,6 +1,7 @@
 import type { ServerLink } from "@kaoiro/wrapper-core";
-import { operatorAnswerInput } from "./operator_questions.js";
+import { operatorInput } from "./operator_questions.js";
 
+/** The ID is the question ID, with "#<revision>" for a counter-question. */
 export interface OperatorAnswer { id: string; text: string }
 
 /** Notices carry no body. Only a free input slot may claim one. */
@@ -38,7 +39,10 @@ export class OperatorAnswers {
   accepted(id: string): void {
     if (this.#closed) return;
     this.#unconfirmed.add(id);
-    void this.link.requestOperatorQuestion("accepted", { question_id: id })
+    const [question_id, revision] = id.split("#");
+    void this.link.requestOperatorQuestion("accepted", {
+      question_id, ...(revision === undefined ? {} : { revision: Number(revision) }),
+    })
       .then(reply => {
         if (reply.ok) this.#unconfirmed.delete(id);
       }, () => { /* Retry by ID on rejoin. */ });
@@ -82,10 +86,10 @@ export class OperatorAnswers {
       if (this.#closed) return;
       const row = reply.ok ? reply.value.question : undefined;
       if (row === null) return;
-      const text = operatorAnswerInput(row);
-      if (text === null) this.#later();
+      const input = operatorInput(row);
+      if (input === null) this.#later();
       else {
-        body = { id: (row as { id: string }).id, text };
+        body = input;
         this.#marked = true;
       }
     }, () => { if (!this.#closed) this.#later(); }).then(finish);

@@ -230,6 +230,31 @@ it.each([false, true])("keeps the initial question tools decision across rejoin 
   }
 });
 
+it.each([false, true])("keeps the initial exchanges decision across rejoin (%s)", async initial => {
+  const cap = { operator_questions: "v1", operator_question_exchanges: "v1" };
+  const wire = await phoenixLoopback(
+    n => n === 1 && !initial ? { operator_questions: "v1" } : cap, () => ({}),
+  );
+  let joins = 0;
+  const link = new ServerLink(wire.url, "question.peer", {
+    personaId: "p", operatorQuestions: "v1", operatorQuestionExchanges: "v1",
+    onHydration: () => { joins++; },
+  });
+  try {
+    await until(() => joins === 1);
+    wire.drop();
+    await until(() => joins === 2);
+    expect(wire.received.filter(x => x.event === "phx_join")
+      .map(x => [x.payload.operator_questions, x.payload.operator_question_exchanges]))
+      .toEqual([["v1", "v1"], ["v1", initial ? "v1" : undefined]]);
+    expect(link.operatorQuestionsAvailable()).toBe(true);
+    expect(link.operatorQuestionExchangesAvailable()).toBe(initial);
+  } finally {
+    link.close();
+    await wire.close();
+  }
+});
+
 it("ends an unanswered question claim on close", async () => {
   const wire = await phoenixLoopback(() => ({ operator_questions: "v1" }),
     event => event === "operator_question_claim" ? new Promise<never>(() => {}) : {});

@@ -24,7 +24,7 @@ async function compose(
   exercise?: (wired: ToolDescriptor[], exposed: string[], linkTools: ReturnType<typeof linkToolStubs>) => Promise<void>,
   settings: {
     allowed?: string[]; work?: boolean; delivery?: boolean;
-    questions?: boolean; empty?: boolean;
+    questions?: boolean; empty?: boolean; exchanges?: boolean;
   } = {},
 ) {
   const setStatusLine = vi.fn(async (_text: string) => ({
@@ -40,6 +40,7 @@ async function compose(
   const link = {
     ...linkTools,
     operatorQuestionsAvailable: () => settings.questions === true,
+    operatorQuestionExchangesAvailable: () => settings.exchanges === true,
     requestOperatorQuestion: vi.fn(async () => ({ ok: true, value: { questions: [] } })),
     workControlSupported: () => settings.work ?? true,
     deliveryModes: () => settings.delivery === false ? null : {},
@@ -81,6 +82,7 @@ async function compose(
     }),
     createServerLink: (_url, _agentId, options) => {
       expect(options.operatorQuestions).toBe("v1");
+      expect(options.operatorQuestionExchanges).toBe("v1");
       instruction = () => options.onInstruction?.("queued", ["file"]);
       notice = () => options.onOperatorQuestionWaiting?.();
       rejoin = () => options.onHydration?.(null);
@@ -229,6 +231,24 @@ it("exposes and auto-allows question tools only on a supporting join", async () 
   }
   await call("my_questions", {});
   expect(link.requestOperatorQuestion).toHaveBeenCalledWith("read", {});
+});
+
+it.each([false, true])("offers the fields of a revision only with exchanges (%s)", async exchanges => {
+  const { request, call, link } = await connect({ questions: true, exchanges });
+  const { result } = await request("tools/list", {});
+  const fields = (name: string) => Object.keys(result.tools
+    .find((t: ToolDescriptor) => t.name === name).inputSchema.properties);
+  for (const field of ["question_id", "revision", "reply"]) {
+    expect(fields("leave_question").includes(field)).toBe(exchanges);
+  }
+  expect(fields("withdraw_question").includes("revision")).toBe(exchanges);
+  if (!exchanges) return;
+  const target = { question_id: "ed9db22f-1413-43ad-b11d-fb9ed8c5a116", revision: 1 };
+  const content = { decision: "d", background: "b", recommendation: "r", waiting: true, meanwhile: "m" };
+  await call("leave_question", { ...content, ...target, reply: "So" });
+  expect(link.requestOperatorQuestion).toHaveBeenCalledWith("revise", {
+    ...target, question_reply: "So", question_content: content,
+  });
 });
 
 it("routes work reads and reports server refusals through the SDK", async () => {

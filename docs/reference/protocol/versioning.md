@@ -98,7 +98,8 @@ best-effort. `wrapper_build_info` is sent after every join/rejoin from the wrapp
 generated artifact; it is not inferred from runner identity.
 
 The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)
-`operator_question_ask`, `operator_question_withdraw`, `operator_question_read`,
+`operator_question_ask`, `operator_question_withdraw`,
+`operator_question_revise`, `operator_question_read`,
 `operator_question_claim` and `operator_question_accepted` use the same
 flat version and receiver check, with a separate join capability.
 

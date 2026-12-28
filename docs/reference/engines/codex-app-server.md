@@ -87,7 +87,8 @@ The request expires after 60 seconds. Closing ends the wait immediately.
 Each answer appears as a user log and starts a normal operator turn via
 `turn/start`. Once it starts, normal steering rules apply to both operator
 and inter-agent input. The wrapper reports `accepted` only after a valid
-start response and retries unconfirmed reports by ID on rejoin. An
+start response and retries unconfirmed reports by ID on rejoin. A
+counter-question takes the same path, with its revision in the report. An
 interrupt after the host picks the answer but before the write can leave
 it at `handed_over`.
 Check `my_questions` before acting on an answer with uncertain delivery.

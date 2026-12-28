@@ -140,12 +140,23 @@ Claude Code and Codex app-server register three tools when the initial join nego
 on reconnect. Requests require a live join with the capability. The
 wrapper ignores replies from an earlier join.
 
+An initial join that also negotiates `operator_question_exchanges: "v1"`
+adds the fields for counter-questions below. The same rule applies: a
+session without that capability keeps the tools without them.
+
 - `leave_question` takes the content fields and returns `question_id`
   without waiting for an answer. On `question_too_large` the result
   gives the [content limit](#rows) and suggests shortening `background`
   or moving long references to a file the operator can open and
   including its location.
+  With exchanges, `question_id`, `revision` and `reply` together answer a
+  counter-question and replace the whole content. A partial set is refused
+  by name and leaves no second question. Success returns `question_id` and
+  the new `revision`. If an answer or a withdrawal came first, the refusal
+  has the final `question`. After an unknown outcome, repeating the same
+  call is safe because it names the revision.
 - `withdraw_question` takes `question_id` and `reason`. It uses revision 1.
+  With exchanges it takes an optional `revision` for a revised question.
 - `my_questions` lists the caller's summaries or reads one complete row
   by `question_id`. Reading a kept answer does not claim it. The same
   answer can still arrive as input, so act on it only once.
@@ -153,5 +164,9 @@ wrapper ignores replies from an earlier join.
 The wrapper formats a claimed answer with its question ID and a reminder
 that it grants no tool permission. The decision and selected option text
 share one JSON line. The operator's choice number and comment follow on
-separate lines when present. Peer messages keep their inter-agent header
+separate lines when present. A claimed open row stands for its last
+counter-question. That input names the question ID and the revision, asks
+for a reply with `leave_question` and ends with the operator's text. Its
+confirmation carries the revision, so that it cannot be mistaken for the
+confirmation of the answer. Peer messages keep their inter-agent header
 even if the body quotes the same text.

@@ -39,7 +39,7 @@ import {
 import {
   linkActionMarkers,
   linkWorkTools,
-  OperatorAnswers, operatorQuestionTools, OPERATOR_QUESTION_INPUT_SHAPES,
+  OperatorAnswers, operatorQuestionInputShapes, operatorQuestionTools,
   HistoryReplayer,
   createDeliveryAcknowledgementRuntime,
   DeliveryStageReporter,
@@ -1100,6 +1100,7 @@ export async function runClaudeCli(
       : { token: config.server_token }),
     onPersonaPrompt: (received) => resolvePersonaPrompt(received),
     operatorQuestions: "v1",
+    operatorQuestionExchanges: "v1",
     onOperatorQuestionWaiting: () => {
       if (answers) answers.notice();
       else waiting = true;
@@ -1373,7 +1374,10 @@ export async function runClaudeCli(
       () => instructions > 0 || sessionReset.blocksLiveInput);
     if (waiting) answers.notice();
   }
-  const questionTools = answers ? operatorQuestionTools(() => link) : [];
+  // Fixed for the session, like the tools themselves.
+  const exchanges = link.operatorQuestionExchangesAvailable?.() ?? false;
+  const questionTools = answers ? operatorQuestionTools(() => link, exchanges) : [];
+  const questionShapes = operatorQuestionInputShapes(exchanges);
   const hostOptions = deliveryAcknowledgementRuntime.withHostOptions<
     Omit<AgentHostOptions, "onTurnStart">
   >({
@@ -1665,8 +1669,8 @@ export async function runClaudeCli(
         kaoiro: buildMcpServer(interAgent!, [
           ...questionTools.map(descriptor => ({
             descriptor,
-            inputShape: OPERATOR_QUESTION_INPUT_SHAPES[
-              descriptor.name as keyof typeof OPERATOR_QUESTION_INPUT_SHAPES
+            inputShape: questionShapes[
+              descriptor.name as keyof typeof questionShapes
             ],
           })),
           {
