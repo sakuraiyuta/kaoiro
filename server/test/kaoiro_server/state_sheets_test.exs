@@ -700,6 +700,16 @@ defmodule KaoiroServer.StateSheetsTest do
     end
   end
 
+  test "a timed-out panel write may commit while a read is unavailable", %{dir: dir, b: b} do
+    server = pause(dir, :rename)
+    write = Task.async(fn -> StateSheets.agent(b, panel(@gap), server) end)
+    assert_receive :paused, TestTimeouts.store_step()
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, @with_panel, server)
+    assert {:error, :sheet_change_unconfirmed} = Task.await(write, TestTimeouts.store_step())
+    send(server, :proceed)
+    assert {:ok, %{panel_revision: 1}} = StateSheets.agent(b, @with_panel, server)
+  end
+
   test "owner death at rename discards queued work and reloads only the destination", %{
     b: b,
     dir: dir
