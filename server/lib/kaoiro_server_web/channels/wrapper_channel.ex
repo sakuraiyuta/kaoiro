@@ -119,6 +119,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
     "directory_request" => :versioned,
     "status_line_set" => :versioned,
     "operator_question_ask" => :versioned,
+    "operator_question_revise" => :versioned,
     "operator_question_withdraw" => :versioned,
     "operator_question_read" => :versioned,
     "operator_question_claim" => :versioned,
@@ -180,10 +181,14 @@ defmodule KaoiroServerWeb.WrapperChannel do
           params["delivery_policy"] == "v1"
         )
 
+      exchanges? =
+        params["operator_questions"] == "v1" and params["operator_question_exchanges"] == "v1"
+
       KaoiroServer.InterAgentReplyBasis.register(
         agent_id,
         self(),
-        params["inter_agent_reply_basis"] == "v1"
+        params["inter_agent_reply_basis"] == "v1",
+        exchanges?
       )
 
       Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "delivery-policy")
@@ -229,6 +234,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
           "operator_questions",
           if(params["operator_questions"] == "v1", do: "v1")
         )
+        |> maybe_put_optional_field("operator_question_exchanges", if(exchanges?, do: "v1"))
         |> maybe_put_optional_field(
           "work_control",
           if(params["work_control"] == "v1", do: "v1")
@@ -255,6 +261,7 @@ defmodule KaoiroServerWeb.WrapperChannel do
        |> assign(:delivery_generation, generation)
        |> assign(:delivery_incarnation, incarnation)
        |> assign(:delivery_binding_token, binding_token)
+       |> assign(:operator_question_exchanges, exchanges?)
        |> assign(:operator_questions, params["operator_questions"] == "v1")
        |> assign(:work_control, params["work_control"] == "v1")
        |> assign(:work_done_waits, params["work_done_waits"] == "v1")
@@ -294,7 +301,13 @@ defmodule KaoiroServerWeb.WrapperChannel do
         {socket.assigns.agent_id, socket.assigns.delivery_generation, delivery_owner(socket),
          socket.assigns.delivery_incarnation}
 
-      {:reply, KaoiroServerWeb.QuestionEvents.agent(binding, action, payload), socket}
+      {:reply,
+       KaoiroServerWeb.QuestionEvents.agent(
+         binding,
+         action,
+         payload,
+         socket.assigns.operator_question_exchanges
+       ), socket}
     else
       {:reply, {:error, %{version: "0", reason: "questions_unavailable"}}, socket}
     end
@@ -353,9 +366,10 @@ defmodule KaoiroServerWeb.WrapperChannel do
     end
   end
 
-  def handle_info({:operator_question_waiting, id}, socket) do
-    if socket.assigns[:operator_questions] && socket.assigns.agent_id == id,
-      do: question_waiting(socket)
+  def handle_info({:operator_question_waiting, id, kind}, socket) do
+    if socket.assigns[:operator_questions] && socket.assigns.agent_id == id &&
+         (kind == :answer or socket.assigns.operator_question_exchanges),
+       do: question_waiting(socket)
 
     {:noreply, socket}
   end
@@ -856,6 +870,9 @@ defmodule KaoiroServerWeb.WrapperChannel do
 
   defp handle_wrapper_in("operator_question_ask", payload, socket),
     do: question_request(socket, :ask, payload)
+
+  defp handle_wrapper_in("operator_question_revise", payload, socket),
+    do: question_request(socket, :revise, payload)
 
   defp handle_wrapper_in("operator_question_withdraw", payload, socket),
     do: question_request(socket, :withdraw, payload)

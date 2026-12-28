@@ -13,20 +13,27 @@ defmodule KaoiroServerWeb.QuestionEvents do
   end
 
   # Never reflect arbitrary input keys into a wrapper tool result.
-  @wrapper_fields ~w(question_id revision question_reason question_content
+  @wrapper_fields ~w(question_id revision question_reason question_reply question_content
                      decision background recommendation waiting meanwhile
                      options needed_by cost_of_change)
 
-  def agent(_, _, payload) when not is_map(payload),
+  def agent(_, _, payload, _) when not is_map(payload),
     do: failure({:error, :invalid_payload, ["payload"]})
 
-  def agent(binding, action, payload) do
+  def agent(_, :revise, _, false), do: failure({:error, :questions_unavailable})
+
+  def agent(binding, action, payload, exchanges?) do
     id = payload["question_id"]
 
     {required, command} =
       case action do
         :ask ->
           {~w(question_content), {:ask, payload["question_content"]}}
+
+        :revise ->
+          {~w(question_id revision question_reply question_content),
+           {:revise, id, payload["revision"], payload["question_reply"],
+            payload["question_content"]}}
 
         :withdraw ->
           {~w(question_id revision question_reason),
@@ -36,19 +43,30 @@ defmodule KaoiroServerWeb.QuestionEvents do
           {if(Map.has_key?(payload, "question_id"), do: ["question_id"], else: []), {:read, id}}
 
         :claim ->
-          {[], :claim}
+          {[], {:claim, exchanges?}}
 
         :accepted ->
-          {~w(question_id), {:accepted, id}}
+          if exchanges? and Map.has_key?(payload, "revision") do
+            {~w(question_id revision), {:accepted, id, payload["revision"]}}
+          else
+            {~w(question_id), {:accepted, id}}
+          end
       end
 
     with :ok <- validate(payload, required, []),
          {:ok, result} <- OperatorQuestions.agent(binding, command) do
       case action do
-        :ask -> ok(%{"question_id" => result["id"], "revision" => result["revision"]})
-        :read -> ok(%{"questions" => result})
-        :accepted -> ok(%{})
-        _ -> ok(%{"question" => result})
+        kind when kind in [:ask, :revise] ->
+          ok(%{"question_id" => result["id"], "revision" => result["revision"]})
+
+        :read ->
+          ok(%{"questions" => result})
+
+        :accepted ->
+          ok(%{})
+
+        _ ->
+          ok(%{"question" => result})
       end
     else
       {:error, :invalid_payload, fields} ->
@@ -66,6 +84,7 @@ defmodule KaoiroServerWeb.QuestionEvents do
       Enum.reject(required, fn
         "question_id" -> MatterFile.id?(payload["question_id"])
         "question_content" -> is_map(payload["question_content"])
+        "question_reply" -> is_binary(payload["question_reply"])
         "question_reason" -> is_binary(payload["question_reason"])
         "revision" -> is_integer(payload["revision"])
       end)
@@ -84,7 +103,7 @@ defmodule KaoiroServerWeb.QuestionEvents do
 
   defp failure({:error, reason})
        when reason in ~w(unknown_question stale_revision revision_unsupported invalid_answer question_too_large
-                         agent_revoked agent_leaving too_many_questions question_final
+                         agent_revoked agent_leaving too_many_questions question_final not_asked_back
                          questions_unavailable question_not_saved
                          question_change_unconfirmed)a,
        do: {:error, %{version: "0", reason: Atom.to_string(reason)}}

@@ -1,7 +1,7 @@
 ---
 title: Protocol versioning policy
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 description: The flat outer-version stamping policy and the staged completion inventory for every wrapper/server/client/runner route.
 ---
 
@@ -98,9 +98,11 @@ best-effort. `wrapper_build_info` is sent after every join/rejoin from the wrapp
 generated artifact; it is not inferred from runner identity.
 
 The [operator question events](../inter-agent/operator-questions.md#wrapper-channel)
-`operator_question_ask`, `operator_question_withdraw`, `operator_question_read`,
+`operator_question_ask`, `operator_question_revise`,
+`operator_question_withdraw`, `operator_question_read`,
 `operator_question_claim` and `operator_question_accepted` use the same
-flat version and receiver check, with a separate join capability.
+flat version and receiver check. The exchange capability is independent
+of the outer version and requires the base question capability.
 
 ADR-0063 phase 1 adds `delivery_stage`, `yield_claim`,
 `work_status_request` and

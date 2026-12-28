@@ -109,18 +109,25 @@ See [ADR-0091](../../adr/0091-operator-questions.md) for recovery limits.
 
 Declare `operator_questions: "v1"` on `wrapper:<agent_id>` and check for
 the same value on the join reply. Other connections receive no notice
-and requests fail with `questions_unavailable`. All six events carry
+and requests fail with `questions_unavailable`. All question events carry
 flat `version: "0"`. The server takes the agent ID from the channel.
 The owner verifies the delivery binding and checks for revocation on
 every request, including reads and confirmations.
 
+To handle exchanges, declare `operator_question_exchanges: "v1"` as well
+and require both echoes. Only such connections can revise a question,
+receive hints for counter-questions, claim them or confirm their
+delivery. Connections with only the first capability still get answers,
+including answers on rows with exchanges.
+
 | Event | Request | Success |
 |---|---|---|
 | `operator_question_ask` | `question_content` (the content above) | `question_id`, `revision` |
+| `operator_question_revise` | `question_id`, `revision`, `question_reply`, `question_content` | `question_id`, new `revision` |
 | `operator_question_withdraw` | `question_id`, `revision`, `question_reason` | `question` |
 | `operator_question_read` | Optional `question_id` | `questions` |
 | `operator_question_claim` | No other fields | `question` or null in that field |
-| `operator_question_accepted` | `question_id` | Version only |
+| `operator_question_accepted` | `question_id`, optional `revision` | Version only |
 
 Without an ID, read returns summaries with `id`, `decision`, `state`,
 `revision`, `asked_back` (waiting for the agent), `delivery`, `asked_at`,
@@ -128,27 +135,40 @@ Without an ID, read returns summaries with `id`, `decision`, `state`,
 An ID selects one complete row. Other agents' IDs give
 `unknown_question`. A read leaves the delivery state unchanged.
 
+A revision requires a pending counter-question on the named revision.
+Otherwise expect `not_asked_back`, `stale_revision` or `question_final`
+(with the final row). Send a nonblank reply and the whole replacement
+content. Success increments the revision by one. Repeating the same
+revision request cannot answer a later counter-question.
+
 The server pushes `operator_question_waiting` with just the version after
-saving an answer. On join and store startup, only agents with a kept
-answer get this hint. The channel subscribes before asking the store to
-check, so a concurrent save can produce two hints. An unavailable store
-sends none. Claim only when ready for an input.
-A claim takes the oldest kept answer. Another claim takes the next one,
-even if the previous reply was lost. A pending reset or planned
-disconnect prevents a claim. Confirm acceptance by ID only after the
-engine takes the input. Repeating a confirmation is safe.
+saving an answer or counter-question. Join and store startup give
+one hint per agent and supported kind of kept input. The channel
+subscribes before asking the store to check, so a concurrent save can
+produce two hints. An unavailable store sends none.
+
+Claim only when ready for an input.
+A claim takes the oldest supported kept input. An open row delivers
+its last counter-question. An answered row delivers its answer.
+Another claim takes the next one even if the previous reply was lost.
+A pending reset or planned
+disconnect prevents a claim. Confirm only after the engine takes
+the input. For an answer send just the question ID. For a
+counter-question also send the revision it was about. A present
+revision must be an integer identifying an exchange. Null and out-of-range
+values give `invalid_payload`. Repeating a confirmation is safe.
 
 Before saving a handover the owner checks that the channel process is
 alive and that less than 4.5 seconds have elapsed since the channel
 called it. Otherwise it refuses the claim with `agent_leaving` and keeps
-the answer. The 5-second call can still time out during a save. The
+the input. The 5-second call can still time out during a save. The
 wrapper's 60-second wait for a claim does not extend the owner's deadline.
 
 A read with no owner or a timeout returns `questions_unavailable`.
 For writes, a timeout or `question_change_unconfirmed` leaves the save outcome
 unknown. Never repeat an ask automatically. Check the server record
-with `my_questions` first. If a claim reply was lost, read the answer by
-ID while the row is retained.
+with `my_questions` first. If a claim reply was lost, read the question
+by ID while the row is retained.
 
 In addition to the client errors above, `too_many_questions` means an
 active limit was reached. A superseded connection or blocked claim
@@ -157,8 +177,8 @@ with the row. A premature confirmation gets that reason without a row.
 
 For invalid wrapper input, `fields` lists known invalid names and uses
 one `unknown_field` entry for all unrecognized keys.
-Phoenix filters the question content, reason and comment in channel
-arguments. Conversation envelopes can still contain answer text in
+Phoenix filters the question content, reply, reason and comment in channel
+arguments. Conversation envelopes can still contain input text in
 debug logs, as with ordinary operator instructions.
 
 ## Shared wrapper tools

@@ -322,7 +322,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert %{"unavailable" => true} = receive_snapshot()
     OperatorQuestions.notify_if_kept(@agent, pid)
     assert %{"unavailable" => true} = view(pid)
-    refute_received {:operator_question_waiting, _}
+    refute_received {:operator_question_waiting, _, _}
     assert {:error, :questions_unavailable} = claim(pid, b)
     assert {:ok, nil} = claim(restart(path), b)
   end
@@ -331,13 +331,13 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "operator_questions:" <> @agent)
     pid = start(path)
     answer(pid, b)
-    assert_receive {:operator_question_waiting, @agent}, TestTimeouts.store_step()
+    assert_receive {:operator_question_waiting, @agent, :answer}, TestTimeouts.store_step()
     assert {:ok, _} = claim(pid, b)
     pid = restart(path, announce: fn _ -> raise "notice lost" end)
     id = answer(pid, b)
-    refute_received {:operator_question_waiting, _}
+    refute_received {:operator_question_waiting, _, _}
     pid = restart(path)
-    assert_receive {:operator_question_waiting, @agent}, TestTimeouts.store_step()
+    assert_receive {:operator_question_waiting, @agent, :answer}, TestTimeouts.store_step()
     assert {:ok, %{"id" => ^id}} = claim(pid, b)
     assert {:ok, nil} = claim(pid, b)
   end
@@ -396,7 +396,7 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert %{"questions" => [%{"state" => "closed"}, %{"delivery" => "impossible"}]} =
              view(restart(path))
 
-    refute_received {:operator_question_waiting, _}
+    refute_received {:operator_question_waiting, _, _}
     :ok = TokenDenylist.restore(@agent)
     assert {:ok, nil} = claim(restart(path), b)
   end
@@ -594,7 +594,6 @@ defmodule KaoiroServer.OperatorQuestionsTest do
     assert %{"questions" => [closed, _, %{"delivery" => "impossible"}]} = receive_snapshot()
     assert closed["state"] == "closed"
     assert hd(closed["exchanges"])["delivery"] == "impossible"
-    refute_received {:operator_question_waiting, _}
     refute_received {:operator_question_waiting, _, _}
     :ok = TokenDenylist.restore(@agent)
     assert {:ok, nil} = take_input(restart(path), fresh)

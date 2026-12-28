@@ -78,7 +78,9 @@ defmodule KaoiroServer.OperatorQuestions do
 
     if is_list(state.rows) do
       Logger.info("operator questions: ready rows=#{length(state.rows)}")
-      for id <- kept(state.rows), do: publish(state, {:operator_question_waiting, id})
+
+      for {id, kind} <- kept(state.rows),
+          do: publish(state, {:operator_question_waiting, id, kind})
     end
 
     {:ok, state}
@@ -109,7 +111,7 @@ defmodule KaoiroServer.OperatorQuestions do
   end
 
   defp kept(rows) do
-    for row <- rows, row["delivery"] == "kept", uniq: true, do: row["agent_id"]
+    for row <- rows, kind = QuestionRules.waiting(row), uniq: true, do: {row["agent_id"], kind}
   end
 
   @impl true
@@ -123,8 +125,9 @@ defmodule KaoiroServer.OperatorQuestions do
   end
 
   def handle_cast({:notify_if_kept, pid, id}, state) do
-    if is_list(state.rows) and id in kept(state.rows),
-      do: send(pid, {:operator_question_waiting, id})
+    if is_list(state.rows) do
+      for {^id, kind} <- kept(state.rows), do: send(pid, {:operator_question_waiting, id, kind})
+    end
 
     {:noreply, state}
   end
@@ -268,8 +271,8 @@ defmodule KaoiroServer.OperatorQuestions do
         for {row, removed} <- Enum.reverse(changes) do
           publish(next, {:operator_question_changed, %{"question" => row, "removed" => removed}})
 
-          if row["delivery"] == "kept",
-            do: publish(next, {:operator_question_waiting, row["agent_id"]})
+          if kind = QuestionRules.waiting(row),
+            do: publish(next, {:operator_question_waiting, row["agent_id"], kind})
         end
 
         {:reply, reply, next}
@@ -303,7 +306,7 @@ defmodule KaoiroServer.OperatorQuestions do
     _, _ -> Logger.warning("operator questions: announcement failed")
   end
 
-  defp broadcast({:operator_question_waiting, agent} = message),
+  defp broadcast({:operator_question_waiting, agent, _} = message),
     do:
       Phoenix.PubSub.local_broadcast(KaoiroServer.PubSub, "operator_questions:" <> agent, message)
 

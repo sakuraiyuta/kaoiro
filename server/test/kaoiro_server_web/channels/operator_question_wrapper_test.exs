@@ -2,12 +2,21 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
   use KaoiroServerWeb.ChannelCase, async: false
   import ExUnit.CaptureLog
 
-  alias KaoiroServer.{DeliveryStates, OperatorQuestions, Rooms, TestTimeouts, TokenDenylist}
+  alias KaoiroServer.{
+    AgentStates,
+    InterAgentReplyBasis,
+    DeliveryStates,
+    OperatorQuestions,
+    Rooms,
+    TestTimeouts,
+    TokenDenylist
+  }
+
   alias KaoiroServerWeb.{WrapperChannel, WrapperSocket}
 
   @agent "questions.one"
   @waiting "operator_question_waiting"
-  @commands ~w(ask withdraw read claim accepted)
+  @commands ~w(ask withdraw read claim accepted revise)
   @marker "ExampleQuestionText"
   @content %{
     "decision" => @marker,
@@ -20,7 +29,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     "options" => List.duplicate(%{"label" => @marker, "description" => @marker}, 2)
   }
 
-  defp wrapper(id \\ @agent, version \\ "v1") do
+  defp wrapper(id \\ @agent, version \\ "v1", exchanges \\ nil) do
     params = %{
       "persona_id" => "default",
       "inter_agent_delivery_ack" => "dispatch-v1",
@@ -30,10 +39,19 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
 
     params = if version, do: Map.put(params, "operator_questions", version), else: params
 
+    params =
+      if exchanges, do: Map.put(params, "operator_question_exchanges", exchanges), else: params
+
     {:ok, caps, s} =
       WrapperSocket
       |> socket(nil, %{})
       |> subscribe_and_join(WrapperChannel, "wrapper:" <> id, params)
+
+    if version == "v1" and exchanges == "v1" do
+      assert caps["operator_question_exchanges"] == "v1"
+    else
+      refute Map.has_key?(caps, "operator_question_exchanges")
+    end
 
     if version == "v1" do
       assert caps["operator_questions"] == "v1"
@@ -109,7 +127,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
   test "only v1 joins can request or receive notices" do
     for v <- [nil, "v2", true] do
       s = wrapper("questions.#{to_string(v)}x", v)
-      send(s.channel_pid, {:operator_question_waiting, s.assigns.agent_id})
+      send(s.channel_pid, {:operator_question_waiting, s.assigns.agent_id, :answer})
       for action <- @commands, do: error(s, action, %{}, "questions_unavailable")
       refute_push @waiting, _, 0
     end
@@ -184,7 +202,7 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
 
   for cause <- [:takeover, :revoke] do
     test "all requests reject a binding lost to #{cause}" do
-      s = wrapper()
+      s = modern()
       id = ask(s)
       answer(id)
       waiting()
@@ -213,11 +231,13 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
       )
 
       error(s, "accepted", key, reason)
+      error(s, "revise", revision(id), reason)
+      error(s, "accepted", Map.put(key, "revision", 1), reason)
     end
   end
 
   test "invalid requests name bad fields without choosing an agent or claiming" do
-    s = wrapper()
+    s = modern()
 
     for action <- @commands do
       assert_reply push(s, "operator_question_" <> action, []), :error, %{
@@ -288,5 +308,256 @@ defmodule KaoiroServerWeb.OperatorQuestionWrapperTest do
     assert log =~ "operator_question_ask"
     assert log =~ "operator_question_withdraw"
     refute log =~ @marker
+  end
+
+  defp modern, do: wrapper(@agent, "v1", "v1")
+
+  defp revision(id) do
+    %{
+      "question_id" => id,
+      "revision" => 1,
+      "question_reply" => "PrivateReply",
+      "question_content" => %{@content | "decision" => "Changed?"}
+    }
+  end
+
+  defp restart(module) do
+    :ok = Supervisor.terminate_child(KaoiroServer.Supervisor, module)
+    {:ok, _} = Supervisor.restart_child(KaoiroServer.Supervisor, module)
+  end
+
+  defp no_notice(s) do
+    ok(s, "read")
+    :sys.get_state(s.channel_pid)
+    refute_push @waiting, _, 0
+  end
+
+  test "asking back checks both declarations and follows the live connection" do
+    Process.flag(:trap_exit, true)
+    old = wrapper(@agent, "v1", "v2")
+    id = ask(old)
+    error(old, "revise", revision(id), "questions_unavailable")
+    error(old, "accepted", %{"question_id" => id, "revision" => 1}, "invalid_payload")
+    assert {:error, :ask_back_unsupported} = OperatorQuestions.ask_back(id, 1, "Why?")
+    restart(OperatorQuestions)
+    assert {:error, :ask_back_unsupported} = OperatorQuestions.ask_back(id, 1, "Why?")
+    close(old)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "Why?")
+    new = modern()
+    waiting()
+    second = ask(new)
+    assert {:ok, _} = OperatorQuestions.ask_back(second, 1, "Why?")
+    waiting()
+    third = ask(new)
+    close(new)
+    wrapper(@agent, nil, "v1")
+    assert {:error, :ask_back_unsupported} = OperatorQuestions.ask_back(third, 1, "Why?")
+  end
+
+  test "a legacy rejoin cannot confirm a handover from a supporting connection" do
+    Process.flag(:trap_exit, true)
+    s = modern()
+    id = ask(s)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "Why?")
+    waiting()
+    assert %{"question" => handed} = ok(s, "claim")
+    close(s)
+
+    old = wrapper()
+    report = %{"question_id" => id, "revision" => 1}
+    error(old, "accepted", report, "invalid_payload")
+    assert %{"questions" => [^handed]} = ok(old, "read", %{"question_id" => id})
+    close(old)
+    assert ok(modern(), "accepted", report) == %{}
+  end
+
+  test "an unknown declaration after the first report refuses an exchange" do
+    old = wrapper()
+    id = ask(old)
+
+    report = %{
+      "version" => "0",
+      "agent_id" => @agent,
+      "persona" => %{"id" => "default", "name" => "Default", "sprite_set" => "default"},
+      "ts" => "2026-12-28T00:00:00Z",
+      "type" => "state_change",
+      "state" => "idle",
+      "payload" => %{},
+      "ext" => %{}
+    }
+
+    assert_reply push(old, "envelope", report), :ok
+    assert AgentStates.connected?(@agent)
+    restart(InterAgentReplyBasis)
+    assert {:error, :ask_back_unsupported} = OperatorQuestions.ask_back(id, 1, "?")
+    no_notice(old)
+  end
+
+  for outcome <- [:answer, :rejoin] do
+    test "a wrong early notice cannot give the old wrapper an exchange before #{outcome}" do
+      Process.flag(:trap_exit, true)
+      old = wrapper()
+      id = ask(old)
+      # No state report yet. The registry restart hides the old join.
+      refute AgentStates.connected?(@agent)
+      restart(InterAgentReplyBasis)
+      assert {:ok, pending} = OperatorQuestions.ask_back(id, 1, "Why?")
+      no_notice(old)
+      assert ok(old, "claim") == %{"question" => nil}
+      assert hd(pending["exchanges"])["delivery"] == "kept"
+      assert %{"questions" => [^pending]} = ok(old, "read", %{"question_id" => id})
+
+      case unquote(outcome) do
+        :answer ->
+          answer(id)
+          waiting()
+          assert %{"question" => %{"id" => ^id, "state" => "answered"}} = ok(old, "claim")
+          assert ok(old, "claim") == %{"question" => nil}
+
+        :rejoin ->
+          close(old)
+          new = modern()
+          waiting()
+          assert %{"question" => %{"id" => ^id, "state" => "open"}} = ok(new, "claim")
+          assert ok(new, "claim") == %{"question" => nil}
+      end
+    end
+  end
+
+  test "restart notifies once per supported kind even when an exchange comes first" do
+    Process.flag(:trap_exit, true)
+
+    for support <- [false, true] do
+      s = modern()
+      first = ask(s)
+      second = ask(s)
+      assert {:ok, _} = OperatorQuestions.ask_back(first, 1, "Why?")
+      waiting()
+      answer(second)
+      waiting()
+      third = ask(s)
+      answer(third)
+      waiting()
+      close(s)
+      joined = if support, do: modern(), else: wrapper()
+      waiting()
+      if support, do: waiting()
+      no_notice(joined)
+      restart(OperatorQuestions)
+      waiting()
+      if support, do: waiting()
+      no_notice(joined)
+      if support, do: assert(%{"question" => %{"id" => ^first}} = ok(joined, "claim"))
+      assert %{"question" => %{"id" => ^second}} = ok(joined, "claim")
+      assert %{"question" => %{"id" => ^third}} = ok(joined, "claim")
+      assert ok(joined, "claim") == %{"question" => nil}
+
+      unless support do
+        answer(first)
+        waiting()
+        assert %{"question" => %{"id" => ^first}} = ok(joined, "claim")
+      end
+
+      close(joined)
+    end
+  end
+
+  test "three lost acceptance replies can be repeated separately after rejoining" do
+    Process.flag(:trap_exit, true)
+    s = modern()
+    id = ask(s)
+    key = %{"question_id" => id}
+    command = revision(id)
+
+    for field <- Map.keys(command) do
+      assert %{fields: [^field]} =
+               error(s, "revise", Map.delete(command, field), "invalid_payload")
+    end
+
+    log =
+      capture_log(fn ->
+        error(s, "revise", Map.put(command, "version", "99"), "not_asked_back")
+      end)
+
+    assert log =~ "operator_question_revise: wrapper declared protocol version"
+    error(s, "revise", command, "not_asked_back")
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "First?")
+    waiting()
+    other = wrapper("other.agent", "v1", "v1")
+    error(other, "revise", command, "unknown_question")
+    assert %{"question" => %{"id" => ^id}} = ok(s, "claim")
+    assert ok(s, "revise", command) == Map.put(key, "revision", 2)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 2, "Second?")
+    waiting()
+    error(s, "revise", command, "stale_revision")
+    assert %{"questions" => [%{"revision" => 2, "asked_back" => true}]} = ok(s, "read")
+    assert %{"question" => %{"id" => ^id}} = ok(s, "claim")
+
+    assert {:ok, final} =
+             OperatorQuestions.answer(id, 2, %{"option" => 1, "knows_revisions" => true})
+
+    waiting()
+
+    assert %{question: ^final} =
+             error(s, "revise", %{command | "revision" => 2}, "question_final")
+
+    assert %{"question" => %{"id" => ^id}} = ok(s, "claim")
+
+    for n <- [nil, 0, -1, 3, 9, 1.0] do
+      error(s, "accepted", Map.put(key, "revision", n), "invalid_payload")
+    end
+
+    reports = [Map.put(key, "revision", 1), Map.put(key, "revision", 2), key]
+    error(other, "accepted", hd(reports), "unknown_question")
+
+    read = fn socket ->
+      %{"questions" => [row]} = ok(socket, "read", key)
+      row
+    end
+
+    deliveries = fn row -> Enum.map(row["exchanges"] ++ [row], & &1["delivery"]) end
+    assert deliveries.(read.(s)) == List.duplicate("handed_over", 3)
+
+    for {report, count} <- Enum.with_index(reports, 1) do
+      request(s, "accepted", report)
+
+      assert deliveries.(read.(s)) ==
+               List.duplicate("accepted", count) ++ List.duplicate("handed_over", 3 - count)
+    end
+
+    before = read.(s)
+    close(s)
+    joined = modern()
+
+    for report <- reports do
+      assert ok(joined, "accepted", report) == %{}
+      assert read.(joined) == before
+    end
+
+    assert ok(joined, "claim") == %{"question" => nil}
+  end
+
+  test "debug hides the reply on both a successful and a refused revision" do
+    old = Logger.level()
+    on_exit(fn -> Logger.configure(level: old) end)
+    Logger.configure(level: :debug)
+    s = modern()
+    id = ask(s)
+    assert {:ok, _} = OperatorQuestions.ask_back(id, 1, "Why?")
+
+    for action <- [:ok, :stale] do
+      log =
+        capture_log(fn ->
+          case action do
+            :ok -> ok(s, "revise", revision(id))
+            :stale -> error(s, "revise", revision(id), "stale_revision")
+          end
+        end)
+
+      assert log =~ "operator_question_revise"
+      assert log =~ id
+      refute log =~ "PrivateReply"
+      refute log =~ @marker
+    end
   end
 end
