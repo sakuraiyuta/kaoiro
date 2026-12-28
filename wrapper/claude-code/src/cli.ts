@@ -1680,6 +1680,8 @@ export async function runClaudeCli(
             inputShape: STATE_SHEET_INPUT_SHAPES[
               descriptor.name as keyof typeof STATE_SHEET_INPUT_SHAPES
             ],
+            // A dropped misspelling would replace the stored report.
+            strict: true as const,
           })),
           {
             descriptor: requestCompactDescriptor({

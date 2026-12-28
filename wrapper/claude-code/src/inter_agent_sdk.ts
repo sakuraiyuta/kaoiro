@@ -26,7 +26,7 @@ import {
   type InterAgentTool,
   type ToolDescriptor,
 } from "@kaoiro/agent-common";
-import type { ZodRawShape } from "zod";
+import { z, type ZodRawShape } from "zod";
 
 /** A tool that exists only on the Claude side (phase-28 B2 / C2). Carried as
  *  descriptor + Zod shape together because `tool()` wants a Zod raw shape
@@ -37,6 +37,8 @@ import type { ZodRawShape } from "zod";
 export interface ClaudeOnlyTool {
   descriptor: ToolDescriptor;
   inputShape: ZodRawShape;
+  /** Refuse unknown fields. Otherwise the SDK drops them silently. */
+  strict?: true;
 }
 
 const workReads: Record<string, ZodRawShape> = {
@@ -122,7 +124,7 @@ export function buildKaoiroMcpServer(
     if (!handoffToolResult(result, () => { JSON.stringify(result); })) return retired();
     return result;
   };
-  return createSdkMcpServer({
+  const server = createSdkMcpServer({
     name: "kaoiro",
     tools: [
       // The SDK drops unknown keys. Handlers check the remaining fields,
@@ -172,7 +174,7 @@ export function buildKaoiroMcpServer(
           tool(name, read.description, shape, (args) => read.handler(args)),
         ];
       }),
-      ...claudeOnly.map((t) =>
+      ...claudeOnly.filter((t) => !t.strict).map((t) =>
         tool(
           t.descriptor.name,
           t.descriptor.description,
@@ -182,4 +184,14 @@ export function buildKaoiroMcpServer(
       ),
     ],
   });
+  // `tool` takes only a raw shape, so strict tools go to the MCP server
+  // itself. Without a usable `instance` this throws at startup.
+  for (const { descriptor, inputShape } of claudeOnly.filter((t) => t.strict)) {
+    server.instance.registerTool(
+      descriptor.name,
+      { description: descriptor.description, inputSchema: z.strictObject(inputShape) },
+      (args) => descriptor.handler(args),
+    );
+  }
+  return server;
 }

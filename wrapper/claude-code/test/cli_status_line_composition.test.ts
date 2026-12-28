@@ -250,6 +250,31 @@ it("exposes and auto-allows the state sheet tools only on a supporting join", as
   await expectSheetTools(link, async (name, args) => (await call(name, args)).result);
 });
 
+it("refuses a misspelled sheet field in the SDK and sends nothing", async () => {
+  const { request, call, link } = await connect({ sheets: true });
+  const report = { target: "none:room:lobby", revision: 2, reached: "Built" };
+  const step = { name: "Test", state: "done" };
+  for (const [name, args, field] of [
+    ["report_state", { ...report, nex: "lost" }, "nex"],
+    ["report_state", { ...report, couse: [] }, "couse"],
+    ["report_state", { ...report, agent_id: "other" }, "agent_id"],
+    ["sheet_target", { include_roe: true }, "include_roe"],
+    ["report_state", { ...report, next: null }, "next"],
+    ["report_state", { ...report, course: null }, "course"],
+    ["report_state", { ...report, course: [{ ...step, stage: "x" }] }, "stage"],
+  ] as const) {
+    const { result } = await call(name, args);
+    expect(result.isError, field).toBe(true);
+    expect(result.content[0].text).toContain(field);
+  }
+  expect(link.requestStateSheet).not.toHaveBeenCalled();
+  const { tools } = (await request("tools/list", {})).result;
+  for (const name of SHEET_TOOLS) {
+    expect(tools.find((t: ToolDescriptor) => t.name === name).inputSchema.additionalProperties)
+      .toBe(false);
+  }
+});
+
 it.each([false, true])("never turns a reply into a new question in the SDK (exchanges %s)", async exchanges => {
   const { call, link } = await connect({ questions: true, exchanges });
   await expectRevisionsKeptApart(async (name, args) => {

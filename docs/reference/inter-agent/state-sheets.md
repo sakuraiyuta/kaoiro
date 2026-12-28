@@ -30,7 +30,11 @@ gets the tools only after its wrapper restarts.
   `reached`, optionally `next` and `course`, and returns the new `revision`.
   Omitting `next` clears it. Omitting `course` keeps the stored list, and an
   empty list clears it. A course has up to 7 steps with `name`, `state`
-  (`done`, `active` or `planned`) and an optional `note`.
+  (`done`, `active` or `planned`) and an optional `note`. `next` can stay
+  out if the first line of the public status line already says it.
+
+Both tools refuse unknown fields before sending. A misspelled field would
+otherwise clear `next` or keep a course that should go.
 
 The server limits `reached` to 768 bytes, `next` to 384, and the name and the
 note of a step to 96 each, as trimmed UTF-8. It refuses a longer text and
@@ -59,6 +63,10 @@ later joins of that process no longer declare it.
 `sheet_content` holds `reached`, `next` and `course`. All requests and replies
 carry `version: "0"`. An error carries `reason` and, where they apply,
 `field`, `actual`, `limit`, `unit`, `target` and `revision`.
-The wrapper checks the capability before it sends, and accepts a reply only
-on the same join. Otherwise, and after a timeout, a read ends as
-`sheet_unavailable` and a report as `sheet_change_unconfirmed`.
+
+Before sending, the wrapper checks the connection and the capability. If
+either is missing, a read and a report both end as `sheet_unavailable` and
+nothing was sent. After sending, it accepts only a well-formed reply on the
+same join. If that reply is lost, for example after a timeout or a rejoin,
+a read ends as `sheet_unavailable`. A report ends as
+`sheet_change_unconfirmed`, because the server may have saved it.

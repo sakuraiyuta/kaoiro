@@ -24,7 +24,7 @@ it("defines two tools within the description and schema budget", () => {
     expect(Object.keys(inputSchema.properties as object))
       .toEqual(Object.keys(STATE_SHEET_INPUT_SHAPES[name as keyof typeof STATE_SHEET_INPUT_SHAPES]));
   }
-  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(1700);
+  expect(JSON.stringify(tools).length).toBeLessThanOrEqual(1400);
   expect(tools[1]!.description).toMatch(/milestones.*public status line.*sheet_target first/);
 });
 
@@ -91,11 +91,17 @@ it("never takes a malformed reply for a target or a saved report", async () => {
     reply(value);
     expect(await send("sheet_target", {})).toEqual({ failed: true, reason: "sheet_unavailable" });
   }
-  for (const row of [undefined, null, "row", { revision: 2 }]) {
+  const own = { revision: 1, reached: "Built", course: [] };
+  for (const row of [undefined, null, "row", { ...own, revision: 2 }, { revision: 1 },
+    { ...own, reached: 1 }, { ...own, course: "Test" }, { ...own, course: undefined }]) {
     reply({ target, revision: 1, row });
     expect(await send("sheet_target", { include_row: true }))
       .toEqual({ failed: true, reason: "sheet_unavailable" });
   }
+  reply({ target, revision: 0, row: { ...own, revision: 0 } });
+  expect((await send("sheet_target", { include_row: true })).reason).toBe("sheet_unavailable");
+  reply({ target, revision: 1, row: own });
+  expect((await send("sheet_target", { include_row: true })).row).toEqual(own);
   reply({ target, revision: 0, row: null });
   expect(await send("sheet_target", { include_row: true }))
     .toEqual({ failed: false, target, revision: 0, row: null });

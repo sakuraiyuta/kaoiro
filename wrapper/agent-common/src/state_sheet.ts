@@ -14,7 +14,7 @@ const report = z.strictObject({
   target: z.string(),
   revision: z.number().int().min(0),
   reached: z.string().describe("Max 768 UTF-8 bytes, one line."),
-  next: z.string().optional().describe("Max 384 bytes. Omit to clear."),
+  next: z.string().optional().describe("Max 384 bytes. Omit to clear, or if your public status line says it."),
   course: z.array(step).max(7).optional()
     .describe("Whole list. Omit to keep it, [] to clear it."),
 });
@@ -47,7 +47,10 @@ function failure({ ok: _, ...refusal }: Extract<StateSheetReply, { ok: false }>)
 
 const revision = z.number().int().min(0);
 const target = z.object({ target: z.string().min(1), revision });
-const ownRow = target.extend({ row: z.looseObject({ revision }).nullable() })
+const row = z.looseObject({
+  revision: revision.min(1), reached: z.string(), course: z.array(z.unknown()),
+});
+const ownRow = target.extend({ row: row.nullable() })
   .refine(({ row, revision }) => (row?.revision ?? 0) === revision);
 
 type Link = Pick<ServerLink, "stateSheetAvailable" | "requestStateSheet">;
