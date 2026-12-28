@@ -26,6 +26,9 @@ defmodule KaoiroServer.StateSheets do
 
   def read(key, server \\ __MODULE__), do: call(server, {:read, key})
 
+  @doc "Queue a request from the subscriber so replies and later publications stay ordered."
+  def request(owner, command) when is_pid(owner), do: :gen_server.send_request(owner, command)
+
   def agent(binding, command, server \\ __MODULE__),
     do: call(server, {:agent, binding, command})
 
