@@ -2,8 +2,27 @@ defmodule KaoiroServerWeb.QuestionEvents do
   @moduledoc false
   alias KaoiroServer.{MatterFile, OperatorQuestions}
 
-  def answer(payload) do
-    with :ok <- validate(payload, ~w(question_id revision), ~w(option question_comment)),
+  def operator("ask_back_operator_question", payload) do
+    with :ok <- validate(payload, ~w(question_id revision question_comment), []),
+         {:ok, row} <-
+           OperatorQuestions.ask_back(
+             payload["question_id"],
+             payload["revision"],
+             payload["question_comment"]
+           ) do
+      ok(%{"question" => row})
+    else
+      error -> failure(error)
+    end
+  end
+
+  def operator("answer_operator_question", payload) do
+    required =
+      if Map.has_key?(payload, "knows_revisions"),
+        do: ~w(question_id revision knows_revisions),
+        else: ~w(question_id revision)
+
+    with :ok <- validate(payload, required, ~w(option question_comment)),
          {:ok, row} <-
            OperatorQuestions.answer(payload["question_id"], payload["revision"], payload) do
       ok(%{"question" => row})
@@ -84,6 +103,8 @@ defmodule KaoiroServerWeb.QuestionEvents do
       Enum.reject(required, fn
         "question_id" -> MatterFile.id?(payload["question_id"])
         "question_content" -> is_map(payload["question_content"])
+        "knows_revisions" -> payload["knows_revisions"] == true
+        "question_comment" -> is_binary(payload["question_comment"])
         "question_reply" -> is_binary(payload["question_reply"])
         "question_reason" -> is_binary(payload["question_reason"])
         "revision" -> is_integer(payload["revision"])
@@ -104,6 +125,7 @@ defmodule KaoiroServerWeb.QuestionEvents do
   defp failure({:error, reason})
        when reason in ~w(unknown_question stale_revision revision_unsupported invalid_answer question_too_large
                          agent_revoked agent_leaving too_many_questions question_final not_asked_back
+                         already_asked_back ask_back_limit ask_back_unsupported
                          questions_unavailable question_not_saved
                          question_change_unconfirmed)a,
        do: {:error, %{version: "0", reason: Atom.to_string(reason)}}

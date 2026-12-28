@@ -342,6 +342,7 @@ defmodule KaoiroServerWeb.AgentsChannel do
               client_list: "v1",
               matters: "v1",
               operator_questions: "v1",
+              operator_question_exchanges: "v1",
               restore_cwd: "v1"
             }),
           else: capabilities
@@ -1594,9 +1595,10 @@ defmodule KaoiroServerWeb.AgentsChannel do
     end
   end
 
-  def handle_in("answer_operator_question" = event, payload, socket) do
+  def handle_in(event, payload, socket)
+      when event in ["answer_operator_question", "ask_back_operator_question"] do
     with :ok <- require_operator(socket, payload, event),
-         reply = KaoiroServerWeb.QuestionEvents.answer(payload),
+         reply = KaoiroServerWeb.QuestionEvents.operator(event, payload),
          # Saving can block long enough for the sender to lose access to the row.
          :ok <- require_operator_role(socket) do
       {:reply, reply, socket}

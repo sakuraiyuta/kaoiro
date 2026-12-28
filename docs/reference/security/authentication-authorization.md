@@ -1,7 +1,7 @@
 ---
 title: Authentication and authorization
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 ---
 
 # Authentication and authorization
@@ -172,7 +172,7 @@ Call `require_operator(socket)` first, both directly and inside
 - `launch_defaults`
 - `list_conversations` / `close_conversation` / `list_session_events`
 - `rename_agent` / `list_users` / `rename_user`
-- [`answer_operator_question`](../inter-agent/operator-questions.md)
+- [`answer_operator_question` / `ask_back_operator_question`](../inter-agent/operator-questions.md)
 - [`open_matter` / `update_matter` / `close_matter` / `list_matters`](../inter-agent/matters.md)
 - [`list_clients`](../protocol/channels.md#connected-clients)
 

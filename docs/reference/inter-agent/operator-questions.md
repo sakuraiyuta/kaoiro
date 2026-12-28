@@ -16,25 +16,41 @@ that hold a call open.
 ## Clients
 
 On `agents:lobby`, look for `operator_questions: "v1"` in the join reply.
-Only operators and admins receive it. The server checks the current role
-on each answer, before returning its result and on each push. Room
-membership grants no access. Use flat `version: "0"` on these events.
+The additional capability `operator_question_exchanges: "v1"` enables
+asking back. Only operators and admins receive these capabilities. The
+server checks the current role on each request, before returning its
+result and on each push. Room membership grants no access. Use flat
+`version: "0"` on these events.
 
 - Clear the view on reconnect. Wait for `operator_questions_snapshot`
   with `{questions}`, then replace the entire list. The owner sends a
   snapshot on join and on startup. A snapshot with `{unavailable: true}`
-  instead of rows disables answering until recovery. It also arrives
+  instead of rows disables both requests until recovery. It also arrives
   if the owner loses track of whether a save succeeded.
   Allow about 7.8 MB for 250 rows of up to 31,000 bytes each, plus framing.
   Check the receive limit of your WebSocket library before joining.
 - On `operator_question_changed` replace or insert `question` by ID, then
   drop every ID in `removed`. The owner orders snapshots and changes.
-  Keep drafts by ID until removal. Disable sending as soon as `state`
+  Keep separate drafts for answering and asking back, each with its
+  question ID and revision. On a different revision, including in a
+  reconnect snapshot, preserve the draft text, clear the option and
+  ask the operator to review and confirm again. Disable sending as soon as `state`
   leaves `open`. An answered row still has `final_at: null` while kept.
 - Send `answer_operator_question` with `question_id`, integer `revision`
   and either `option` (1-based index), `question_comment` (nonblank
   text), or both. Omit unused fields. Conversation messages never count
-  as answers.
+  as answers. Only clients that follow the draft rules above may send
+  `knows_revisions: true`. Other values are invalid. The field is
+  optional on revision 1 and required on later revisions.
+- Send `ask_back_operator_question` with `question_id`, integer
+  `revision` and a nonblank `question_comment`. An open question whose
+  last [exchange](#exchanges) has no reply is waiting for the agent.
+  Exclude it from the count of questions waiting for the operator.
+  The operator may still answer that revision. An answer, withdrawal
+  or rewrite cancels a counter-question still kept on the server. If
+  handover has begun, both the counter-question and a subsequent
+  answer can arrive. The server hands each over at most once while
+  the stored data stays intact and is never rolled back.
 
 Success returns `{question}`. The first answer or withdrawal wins.
 An error with `reason: "question_final"` includes the final `question`.
@@ -42,11 +58,19 @@ Keep the draft on refusal. After a timeout or
 `question_change_unconfirmed`, wait for the change or reconnect to read
 the snapshot. Never resend automatically. A late reply must not overwrite
 a newer push. A demotion while saving can return `forbidden` even
-though the answer was recorded.
+though the change was recorded. A demotion before the request is taken
+prevents the change.
 
-Unknown request keys give `invalid_payload`. A comment with a prohibited
-control character gives `invalid_answer`. Render question text, comments
-and withdrawal reasons as untrusted Markdown.
+A second pending counter-question gives `already_asked_back`. After three
+exchanges expect `ask_back_limit`. The server returns `ask_back_unsupported`
+when the row lacks room or the connected wrapper lacks known support.
+A disconnected agent can have a counter-question kept for later. The
+connection check can miss a join or see a stale declaration. Even then,
+a wrapper without support cannot claim the counter-question.
+
+Unknown request keys give `invalid_payload`. A prohibited control
+character gives `invalid_answer` on an answer and `invalid_payload` on a
+counter-question. Render all text as untrusted Markdown.
 
 Other reasons are `forbidden`, `unknown_question`, `stale_revision`,
 `invalid_answer`, `invalid_payload` (with `fields`), `question_too_large`,

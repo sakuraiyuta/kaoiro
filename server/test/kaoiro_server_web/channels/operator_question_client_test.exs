@@ -6,6 +6,7 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
   alias KaoiroServerWeb.ClientSocket
 
   @event "answer_operator_question"
+  @back "ask_back_operator_question"
   @snapshot "operator_questions_snapshot"
   @changed "operator_question_changed"
   @agent "test.questions"
@@ -38,6 +39,10 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
       do: refute(Map.has_key?(caps, :operator_questions)),
       else: assert(caps.operator_questions == "v1")
 
+    if token == "view",
+      do: refute(Map.has_key?(caps, :operator_question_exchanges)),
+      else: assert(caps.operator_question_exchanges == "v1")
+
     joined
   end
 
@@ -52,6 +57,17 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
       @event,
       Map.merge(%{"version" => "0", "question_id" => id, "revision" => 1}, fields)
     )
+  end
+
+  defp back(s, id, extra \\ %{}) do
+    fields = %{
+      "version" => "0",
+      "question_id" => id,
+      "revision" => 1,
+      "question_comment" => "HiddenCounter"
+    }
+
+    push(s, @back, Map.merge(fields, extra))
   end
 
   defp snapshot(rows) do
@@ -106,6 +122,7 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
 
       send(s.channel_pid, {:operator_question_changed, %{"question" => row, "removed" => []}})
 
+      assert_reply back(s, row["id"]), :error, %{reason: "forbidden"}
       assert_reply answer(s, row["id"], %{"option" => 1}), :error, %{reason: "forbidden"}
       refute_push @snapshot, _, 0
       refute_push @changed, _, 0
@@ -213,5 +230,140 @@ defmodule KaoiroServerWeb.OperatorQuestionClientTest do
 
     assert {:ok, [^revised]} = OperatorQuestions.agent(b, {:read, id})
     refute_push @changed, _, 0
+  end
+
+  for role <- ["op", "admin"] do
+    test "#{role} can ask back and still decide or wait for a rewrite", %{binding: b} do
+      %{"id" => id} = row = ask(b)
+      s = client(unquote(role))
+      snapshot([row])
+
+      assert_reply back(s, id),
+                   :ok,
+                   %{"version" => "0", "question" => pending},
+                   TestTimeouts.durable_reply()
+
+      assert pending["state"] == "open"
+      assert [%{"text" => "HiddenCounter", "delivery" => "kept"}] = pending["exchanges"]
+      assert_push @changed, %{"question" => ^pending}
+      assert_reply back(s, id), :error, %{reason: "already_asked_back"}
+
+      assert_reply answer(s, id, %{"option" => 1}),
+                   :ok,
+                   %{"question" => final},
+                   TestTimeouts.durable_reply()
+
+      assert hd(final["exchanges"])["delivery"] == "not_needed"
+      assert_reply back(s, id), :error, %{reason: "question_final", question: ^final}
+
+      %{"id" => another} = ask(b)
+
+      for n <- 1..3 do
+        assert_reply back(s, another, %{"revision" => n}), :ok, _, TestTimeouts.durable_reply()
+        assert {:ok, _} = OperatorQuestions.agent(b, {:revise, another, n, "OK", @content})
+      end
+
+      assert_reply back(s, another), :error, %{reason: "stale_revision"}
+      assert_reply back(s, another, %{"revision" => 4}), :error, %{reason: "ask_back_limit"}
+
+      assert_reply answer(s, another, %{"revision" => 4, "option" => 2, "knows_revisions" => true}),
+                   :ok,
+                   %{"question" => %{"answer" => %{"option" => 2}}},
+                   TestTimeouts.durable_reply()
+    end
+  end
+
+  test "only the exact acknowledgment is accepted and the exchange has its own fields", %{
+    binding: b
+  } do
+    %{"id" => id} = row = ask(b)
+    s = client("op")
+    snapshot([row])
+
+    for value <- [false, "true", 1, nil] do
+      assert_reply answer(s, id, %{"knows_revisions" => value, "option" => 1}), :error, %{
+        reason: "invalid_payload",
+        fields: ["knows_revisions"]
+      }
+    end
+
+    for extra <- [
+          %{"question_comment" => nil},
+          %{"question_comment" => " "},
+          %{"option" => 1},
+          %{"revision" => 1.0},
+          %{"knows_revisions" => true}
+        ] do
+      assert_reply back(s, id, extra), :error, %{reason: "invalid_payload"}
+    end
+
+    assert_reply back(s, id, %{"question_comment" => String.duplicate("a", 1499)}), :error, %{
+      reason: "question_too_large"
+    }
+
+    :ok = KaoiroServer.InterAgentReplyBasis.register(@agent, self(), true, false)
+    assert_reply back(s, id), :error, %{reason: "ask_back_unsupported"}
+    assert {:ok, [^row]} = OperatorQuestions.agent(b, {:read, id})
+    refute_push @changed, _, 0
+  end
+
+  test "a demotion at rename keeps the exchange but hides both reply and push", %{binding: b} do
+    %{"id" => id} = row = ask(b)
+    s = client("op")
+    snapshot([row])
+    parent = self()
+    %{io: original} = :sys.get_state(OperatorQuestions)
+
+    hold = fn
+      :rename, args ->
+        send(parent, :saving)
+
+        receive do
+          :continue -> original.(:rename, args)
+        end
+
+      op, args ->
+        original.(op, args)
+    end
+
+    :sys.replace_state(OperatorQuestions, &%{&1 | io: hold})
+    ref = back(s, id)
+
+    try do
+      assert_receive :saving, TestTimeouts.store_step()
+      Application.put_env(:kaoiro_server, :client_tokens, "op:viewer")
+    after
+      send(OperatorQuestions, :continue)
+      :sys.replace_state(OperatorQuestions, &%{&1 | io: original})
+    end
+
+    assert_reply ref, :error, reply, TestTimeouts.durable_reply()
+    assert reply == %{reason: "forbidden"}
+    :sys.get_state(s.channel_pid)
+    refute_push @changed, _, 0
+
+    assert {:ok, [%{"exchanges" => [%{"text" => "HiddenCounter"}]}]} =
+             OperatorQuestions.agent(b, {:read, id})
+  end
+
+  test "asking back checks version and filters the text on success and refusal", %{binding: b} do
+    old = Logger.level()
+    on_exit(fn -> Logger.configure(level: old) end)
+    Logger.configure(level: :debug)
+    %{"id" => id} = row = ask(b)
+    s = client("op")
+    snapshot([row])
+
+    for status <- [:ok, :error] do
+      log =
+        capture_log(fn ->
+          ref = back(s, id, %{"version" => "99"})
+          assert_reply ref, ^status, _, TestTimeouts.durable_reply()
+        end)
+
+      assert log =~ "ask_back_operator_question: client declared protocol version"
+      assert log =~ id
+      refute log =~ "HiddenCounter"
+    end
   end
 end

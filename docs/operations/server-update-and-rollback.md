@@ -2,7 +2,7 @@
 title: Server update and rollback
 description: Updating an existing server deployment through the deploy CLI (kaoiro-server-deploy.mjs), preconditions, failure handling, and operational-success verification.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [deployment]
 ---
 
@@ -1093,33 +1093,58 @@ store checks in 4.3 (5-b). An existing destination, an old configured
 path or an uncertain history requires investigation and a separately
 approved migration. The new-store flag cannot authorize overwriting data.
 
-A volume restore replaces questions and delivery decisions together.
-Restoring a volume from before first use removes the entire later history.
-Even between two supporting versions, later questions and answers vanish.
-An answer marked `kept` in the backup may already have reached the agent
-after the backup. The server can hand it over again.
+Format 1 has no exchanges. Format 2 contains at least one question
+with [exchanges](../reference/inter-agent/operator-questions.md#exchanges).
+Check the format on a private backup copy before choosing the image.
+
+| Downgrade after an exchange | Result |
+|---|---|
+| Restore the backup volume | Later questions, exchanges and answers vanish. An input kept in the backup may have arrived since then and can arrive again. |
+| Keep the volume and use a server with only format 1 support | Format 2 disables questions alone. The file stays unchanged. Do not edit or remove it. Return to a supporting image to resume and close questions from agents revoked meanwhile. |
+| Keep the volume and use an intermediate image with format 2 support | Answers can still be handed over. Counter-questions wait for a supporting channel and wrapper. Without the lobby exchange capability, revised questions cannot be answered. |
+
+In format 2, check each exchange against this table. Only the last
+entry may lack a reply. An earlier delivery for the same question
+does not prove that a later one arrived.
+
+| Exchange | Allowed `delivery` |
+|---|---|
+| Replied, in any row | `handed_over`, `accepted`, `not_needed` |
+| Unanswered, open row | `kept`, `handed_over`, `accepted` |
+| Unanswered, answered or withdrawn row | `handed_over`, `accepted`, `not_needed` |
+| Unanswered, closed row | `handed_over`, `accepted`, `impossible` |
+
+A volume restore replaces the whole history. Restoring a backup from
+before first use removes all later questions. Follow these steps to
+avoid a second handover.
 
 1. Stop wrappers before restoring and keep them disconnected throughout
    recovery. Disable automatic restarts that would reconnect them.
 2. Complete the approved restore and volume verification. The rollback
    command can start the server. Stop it again before inspecting or
    changing the private [question file](../reference/configuration/server.md#persistent-state).
-3. Preserve a private copy. In format 1, compare each `questions` entry
-   with `delivery` set to `kept` against the agent's conversation and
-   other available records by question id. Resolve any uncertainty with
-   the operator before reconnecting. For each answer already delivered,
-   change `delivery` to `handed_over`, set both `delivery_at` and `final_at`
-   to the same UTC timestamp with six fractional digits and a trailing
-   `Z`, and move the row to the end. Keep the newest 50 finished rows.
-   Never remove an open question or a kept answer to meet that limit.
-   Preserve the file owner and mode 0600. Before starting the server,
-   recount the `kept` rows and compare them with the answers still due.
+3. Preserve a private copy. In either format compare every `kept` input
+   with the agent's conversation and other available records by
+   **question ID, kind and revision**. Use the row revision for an
+   answer and the one-based exchange number for a counter-question.
+   Resolve any uncertainty with the operator before reconnecting.
+   For each input already delivered, set its `delivery` to `handed_over`
+   and its `delivery_at` to a UTC timestamp with six fractional digits
+   and a trailing `Z`.
+   - For an answer, set the row's `final_at` to that same timestamp
+     and move the row to the end. Keep the newest 50 finished rows.
+     Never remove an open question or a kept answer to meet that limit.
+   - For a counter-question, change only that exchange. Leave the
+     question open in place and leave the row's delivery fields alone.
+   - If pruning removed the last row with exchanges, set `format` to 1.
+     Preserve the file owner and mode 0600. Before starting the server,
+     recount both kinds of `kept` inputs and match them to those still due.
 4. Start the server and check the row count in the
    `operator questions: ready rows=` log before reconnecting wrappers.
    On `unavailable at start`, stop the server and check the reason below.
    Only for `invalid`, restore the private copy and repeat step 3.
    For `file` or `denylist`, keep the corrected file, fix the cause and
-   repeat step 4. Reverting the corrections can deliver an answer twice.
+   repeat step 4. Reverting the corrections can deliver an input twice.
    If the restored image ignores this store, check it before deploying a
    supporting version again. No automatic check prevents a second handover.
 

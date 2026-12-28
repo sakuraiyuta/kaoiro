@@ -45,9 +45,10 @@ original claim is warned before normalization.
 | ADR-0063 phase 1, v0 contract | `work_control` (operator-only) |
 | Permanent carve-out | `attach_chunk` (below) |
 
-[`answer_operator_question`](../inter-agent/operator-questions.md) also
-uses the best-effort version check. The join capability
-`operator_questions: "v1"` is independent of that version.
+[`answer_operator_question` and `ask_back_operator_question`](../inter-agent/operator-questions.md)
+also use the best-effort version check. The join capabilities
+`operator_questions: "v1"` and `operator_question_exchanges: "v1"` are
+independent of that version.
 
 The [matter requests](../inter-agent/matters.md) (`open_matter`,
 `update_matter`, `close_matter`, `list_matters`) use the same best-effort
