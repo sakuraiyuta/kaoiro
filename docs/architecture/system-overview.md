@@ -2,7 +2,7 @@
 title: Architecture
 description: A three-layer structure of wrapper (TS/engine SDK), server (Elixir/Phoenix), and client (Web), with a host-resident runner, and its data flow.
 status: accepted
-last_updated: 2026-12-28
+last_updated: 2026-12-29
 related: [plugin-model, protocol, antigravity-adapter, codex-backends]
 ---
 <!-- markdownlint-disable MD033 -->
@@ -229,7 +229,7 @@ authentication is enabled only when `KAOIRO_CLIENT_TOKENS` is configured. See
 | State fan-out | Phoenix.PubSub |
 | Room matters | One `Matters` GenServer serializes changes, replaces a JSON file in the state volume and sends snapshots. History survives room deletion ([ADR-0090](../adr/0090-room-matters.md)). |
 | Operator questions | The supervised `OperatorQuestions` owner saves questions and handover decisions in one JSON file ([ADR-0091](../adr/0091-operator-questions.md)). |
-| Connected clients | A local duplicate-key Registry holds optional declarations for the lifetime of registered lobby channels ([ADR-0088](../adr/0088-client-declarations.md)). |
+| Connected clients | A local duplicate-key Registry holds optional declarations for the lifetime of registered lobby channels ([ADR-0088](../adr/0088-client-declarations.md)). `Rooms` remembers in memory, per room, the display features of the last instructing client ([contract](../reference/inter-agent/rooms.md#what-the-operators-client-draws)). |
 | Client real-time delivery | Uses Phoenix Channels only ([ADR-0009](../adr/0009-client-transport.md)); it provides no parallel LiveView, plain WebSocket, or SSE |
 | Wrapper connection | Phoenix Channels (WebSocket) + token authentication |
 

@@ -1,13 +1,13 @@
 ---
 title: Information disclosure policy for viewer / operator roles — allow-list approach and per-envelope matrix
 status: accepted
-last_updated: 2026-12-26
+last_updated: 2026-12-29
 date: 2026-06-22
 opened: 2026-06-22
 supersedes: []
 superseded_by: null
 related_specs: [protocol, security-threat-model, protocol-inter-agent]
-related_adrs: [11, 12, 13, 22, 25, 27, 28, 30, 40, 41, 42, 43, 44, 50]
+related_adrs: [11, 12, 13, 22, 25, 27, 28, 30, 40, 41, 42, 43, 44, 50, 88]
 ---
 
 # ADR-0021 — Information Disclosure Policy for viewer / operator Roles
@@ -129,6 +129,8 @@ Leave disclosure of state / activity out of this section. This does not introduc
 Current allow set: `id` / `kind` (always literal `"user"`) / `display_name` / `role` (`"admin"` \| `"operator"` \| `"viewer"`—three values since issue #188; the wire contract’s source of truth is this ADR and [peer directory](../reference/inter-agent/directory.md), while `wrapper/core/src/transport.ts`’s `USER_ROLES` exists only to derive the type and runtime narrow from one place on the implementation side). It is limited to the four identity-equivalent fields described in the F6-6 re-evaluation conclusion. There is no concept corresponding to state / activity (what a user is currently doing, whom they are communicating with) for users, so it is not disclosed.
 
 Omit a user entry entirely if its role cannot be resolved (revoked from the allow-list, unknown to the config, etc.). `role` is a required wire field; unlike the agent entry in F6-3, there is no room to represent “unknown” per field.
+
+> **Addition (operator decision of 2026-12-29, [issue #2026](https://github.com/sakuraiyuta/kaoiro/issues/2026)).** A successful panel tool reply also carries one boolean: whether the last instruction recorded for the agent's room came from a client that draws panels. This is the first activity-like fact about users that agents may learn. An agent without any instruction of its own can infer that somebody in its room was instructed from such a client, or from one that does not draw panels, and by repeated reads roughly when that changed. It is told no person, recipient, product, text or online state. The directory allow set above does not change. The current contract is in [rooms](../reference/inter-agent/rooms.md#what-the-operators-client-draws).
 
 The procedure for adding a new field is the same as F6-7 (decide whether it should be disclosed to agents → list it in either F6-3 / F6-8 → cover visibility of both principals in tests).
 
