@@ -11291,7 +11291,7 @@ defmodule KaoiroServerWeb.AgentsChannelTest do
     test "T4-7: policy は宣言された event のみを許可し、未宣言 event は funnel で拒否する" do
       policy = AgentsChannel.client_event_policy()
 
-      assert MapSet.size(policy) == 37
+      assert MapSet.size(policy) == 38
       assert MapSet.member?(policy, "agent_registered")
       refute MapSet.member?(policy, "quagmire_notice")
       refute MapSet.member?(policy, "quagmire_settings")
