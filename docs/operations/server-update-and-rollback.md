@@ -1114,8 +1114,13 @@ before restarting. Do not retry the write automatically. A blocked store
 may delay all sheets. Search the server logs for `state_sheets check_expired`
 for final checks that exhausted the shared 500 ms budget.
 
-Look for `StateSheets`, `StateSheetSupervisor` and restart intensity errors.
-Repeated owner deaths can stop only the sheet branch until server restart.
+Search for `state_sheets load failed` (once per file per owner lifetime).
+Reads retry the file even when another failure would produce no new log.
+Search for `state_sheets owner started` at info level. Repeated starts
+without a server restart indicate owner restarts. Four deaths within
+five seconds stop the sheet branch after the initial start and three
+restarts. There may be no shutdown log. Check whether sheets remain
+unavailable while matters still respond.
 Check the cause and **Action needed** before requesting approval to restart
 the server. After recovery, rejoin and verify the saved rows. Older servers
 ignore the directory. Restore it and matters together from the same backup.

@@ -310,6 +310,66 @@ defmodule KaoiroServer.StateSheetsTest do
     assert File.ls!(dir) == []
   end
 
+  test "a close during the final authority check still wins", %{dir: dir, b: b} do
+    id = open()
+    server = pause(dir, :close)
+    write = :gen_server.send_request(server, {:agent, b, report(id)})
+    assert_receive :paused, TestTimeouts.store_step()
+    :sys.suspend(DeliveryStates)
+
+    try do
+      send(server, :proceed)
+
+      assert_receive_ledger_call(server)
+
+      close_matter(id)
+    after
+      :sys.resume(DeliveryStates)
+    end
+
+    assert {:error, :stale_target} = receive_result(write)
+    assert File.ls!(dir) == []
+  end
+
+  test "authority and the last matter lookup share one deadline", %{dir: dir, b: b} do
+    server = pause(dir, :close)
+    write = :gen_server.send_request(server, {:agent, b, report(@gap)})
+    assert_receive :paused, TestTimeouts.store_step()
+    :sys.suspend(Matters)
+
+    try do
+      :sys.suspend(DeliveryStates)
+
+      try do
+        send(server, :proceed)
+
+        assert_receive_ledger_call(server)
+
+        assert :timeout = :gen_server.wait_response(write, 300)
+      after
+        :sys.resume(DeliveryStates)
+      end
+
+      assert :timeout = :gen_server.wait_response(write, 300)
+    after
+      :sys.resume(Matters)
+    end
+
+    assert {:error, :check_expired} = receive_result(write)
+    assert File.ls!(dir) == []
+  end
+
+  test "a revocation while loading the agent's own row prevents disclosure", %{dir: dir, b: b} do
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), start(dir))
+    stop_supervised!(StateSheets)
+    server = pause(dir, :read_file)
+    read = :gen_server.send_request(server, {:agent, b, :own})
+    assert_receive :paused, TestTimeouts.store_step()
+    TokenDenylist.revoke(@author)
+    send(server, :proceed)
+    assert {:error, :agent_revoked} = receive_result(read)
+  end
+
   test "a successful ledger call past the deadline still vetoes the save", %{dir: dir, b: b} do
     server = pause(dir, :close)
     write = :gen_server.send_request(server, {:agent, b, report(@gap)})
@@ -319,10 +379,7 @@ defmodule KaoiroServer.StateSheetsTest do
     try do
       send(server, :proceed)
       # Wait for the actual ledger call before crossing the 500 ms deadline.
-      assert_receive_ledger_call(
-        server,
-        System.monotonic_time(:millisecond) + TestTimeouts.store_step()
-      )
+      assert_receive_ledger_call(server)
 
       assert :timeout = :gen_server.wait_response(write, 550)
     after
@@ -333,7 +390,10 @@ defmodule KaoiroServer.StateSheetsTest do
     assert File.ls!(dir) == []
   end
 
-  defp assert_receive_ledger_call(server, deadline) do
+  defp assert_receive_ledger_call(
+         server,
+         deadline \\ System.monotonic_time(:millisecond) + TestTimeouts.store_step()
+       ) do
     {:messages, messages} = Process.info(Process.whereis(DeliveryStates), :messages)
 
     unless Enum.any?(
@@ -375,14 +435,14 @@ defmodule KaoiroServer.StateSheetsTest do
     id = open()
     name = :paused_state_sheets
     server = pause(dir, :rename, name)
-    write = :gen_server.send_request(server, {:agent, b, report(id)})
+    write = Task.async(fn -> StateSheets.agent(b, report(id), server) end)
     assert_receive :paused, TestTimeouts.store_step()
     close_matter(id)
     queued = :gen_server.send_request(server, {:read, {:closed, id}})
     :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
     Process.exit(server, :kill)
     assert_receive :state_sheet_reset, TestTimeouts.store_step()
-    assert {:error, _} = :gen_server.receive_response(write, TestTimeouts.store_step())
+    assert {:error, :sheet_change_unconfirmed} = Task.await(write, TestTimeouts.store_step())
     assert {:error, _} = :gen_server.receive_response(queued, TestTimeouts.store_step())
     assert {:ok, %{rows: []}} = StateSheets.read({:closed, id}, name)
     assert [stage] = File.ls!(dir)
@@ -431,20 +491,23 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:ok, %{revision: 1}} = StateSheets.agent(b, :own, server)
   end
 
+  defp fail_after_rename(dir) do
+    start(dir,
+      io:
+        io(:rename, fn args ->
+          :ok = apply(:file, :rename, args)
+          raise "after rename"
+        end)
+    )
+  end
+
   test "an unconfirmed rename retires just that file and never publishes success", %{
     dir: dir,
     b: b
   } do
     id = open()
 
-    server =
-      start(dir,
-        io:
-          io(:rename, fn args ->
-            :ok = apply(:file, :rename, args)
-            raise "after rename"
-          end)
-      )
+    server = fail_after_rename(dir)
 
     :ok = Phoenix.PubSub.subscribe(KaoiroServer.PubSub, "state_sheets")
     assert {:error, :sheet_change_unconfirmed} = StateSheets.agent(b, report(id), server)
@@ -456,6 +519,69 @@ defmodule KaoiroServer.StateSheetsTest do
     assert {:ok, %{rows: []}} = StateSheets.read(@lobby, server)
     stop_supervised!(StateSheets)
     assert {:ok, %{rows: [%{"revision" => 1}]}} = StateSheets.read({:closed, id}, start(dir))
+  end
+
+  test "an uncertain rename protects the file even in the next gap", %{dir: dir, b: b} do
+    server = fail_after_rename(dir)
+
+    assert {:error, :sheet_change_unconfirmed} = StateSheets.agent(b, report(@gap), server)
+    path = StateSheetFile.path(dir, {"lobby", @gap})
+    bytes = File.read!(path)
+    id = open()
+    close_matter(id)
+
+    assert {:error, :sheet_unavailable} =
+             StateSheets.agent(b, report("none:closed:" <> id), server)
+
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    assert File.read!(path) == bytes
+  end
+
+  test "a mismatched initial room is never an empty earlier gap", %{dir: dir, b: b} do
+    server = start(dir)
+    assert {:ok, _} = StateSheets.read(@lobby, server)
+    path = StateSheetFile.path(dir, {"lobby", @gap})
+
+    bytes =
+      Jason.encode!(%{
+        format: 1,
+        room_id: "lobby",
+        target: "none:room:" <> Rooms.new_id(),
+        rows: []
+      })
+
+    File.write!(path, bytes)
+    assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(@gap), server)
+    assert File.read!(path) == bytes
+  end
+
+  test "creating the sheets directory makes its dedicated parent private", %{dir: dir} do
+    File.mkdir!(dir)
+    File.chmod!(dir, 0o755)
+    assert {:ok, _} = StateSheets.read(@lobby, start(Path.join(dir, "sheets")))
+    assert Bitwise.band(File.stat!(dir).mode, 0o777) == 0o700
+  end
+
+  test "load failures log once per file without identifying it and are retried", %{dir: dir, b: b} do
+    server = start(dir)
+    assert {:ok, _} = StateSheets.agent(b, report(@gap), server)
+    path = StateSheetFile.path(dir, {"lobby", @gap})
+    bytes = File.read!(path)
+
+    log =
+      capture_log([level: :error, format: "$message\n"], fn ->
+        File.write!(path, bytes <> "broken")
+        assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+        assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(@gap), server)
+        File.write!(path, bytes)
+        assert {:ok, %{revision: 1}} = StateSheets.agent(b, :own, server)
+        id = open()
+        File.write!(StateSheetFile.path(dir, {"lobby", id}), "broken")
+        assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, server)
+      end)
+
+    assert log == String.duplicate("state_sheets load failed\n", 2)
   end
 
   test "corrupt documents cannot be treated as empty or replaced", %{dir: dir, b: b} do
@@ -551,6 +677,20 @@ defmodule KaoiroServer.StateSheetsTest do
   end
 
   test "restart reloads rows, repeated deaths stop only the temporary branch", %{dir: dir, b: b} do
+    previous = Logger.level()
+    on_exit(fn -> Logger.configure(level: previous) end)
+    Logger.configure(level: :info)
+    log = capture_log([format: "$message\n"], fn -> exercise_restarts(dir, b) end)
+
+    starts =
+      log
+      |> String.split("\n")
+      |> Enum.filter(&String.contains?(&1, "state_sheets owner started"))
+
+    assert starts == List.duplicate("state_sheets owner started", 4)
+  end
+
+  defp exercise_restarts(dir, b) do
     parent = self()
     name = :isolated_state_sheets
 
@@ -582,6 +722,7 @@ defmodule KaoiroServer.StateSheetsTest do
 
     assert_receive {:DOWN, ^ref, :process, ^branch, _}, TestTimeouts.store_step()
     assert {:error, :sheet_unavailable} = StateSheets.read(@lobby, name)
+    assert {:error, :sheet_unavailable} = StateSheets.agent(b, report(@gap), name)
     assert Process.whereis(Matters) == matters
     assert Process.whereis(OperatorQuestions) == questions
     assert {:ok, _} = Matters.request("list_matters", %{})
