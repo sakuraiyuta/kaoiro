@@ -238,7 +238,8 @@ full topic index.
 Only operator and admin joins on `agents:lobby` advertise `state_sheet: "v1"`.
 Without it, omit both requests. Send `version: "0"` and only the fields
 below. Unknown fields (including `agent_id`) and malformed IDs return
-`invalid_payload`. The server checks access before parsing and again
+`invalid_payload` with `field` set to the invalid ID's field name or
+`unknown_field` for extra keys. The server checks access before parsing and again
 before sending private data. A denied request returns `forbidden`.
 
 - `read_state_sheet` takes `room_id` (`lobby` or a UUID) and a fresh
@@ -246,6 +247,8 @@ before sending private data. A denied request returns `forbidden`.
   A `state_sheet_snapshot` push carries both IDs, `target` and `rows`.
   Replace the room's baseline, even when the list is empty. Match only the
   latest request on this join for the room and its current open matter.
+  Unknown rooms and deleted rooms without an open matter return the same
+  `unavailable` push with both IDs as a failed read. Check the room list too.
 - `state_sheet_changed` carries `room_id`, `target`, `removed` (agent IDs)
   and `row`. Ignore changes until the baseline arrives. On the same target
   remove those IDs then replace the author's row. On a mismatch invalidate

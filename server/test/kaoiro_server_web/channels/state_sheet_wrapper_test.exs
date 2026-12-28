@@ -324,4 +324,32 @@ defmodule KaoiroServerWeb.StateSheetWrapperTest do
     assert_reply ref, :error, %{reason: "sheet_unavailable"}
     {:ok, _} = Supervisor.restart_child(StateSheetSupervisor, StateSheets)
   end
+
+  test "an invalid owner response or dispatch failure cannot log a report" do
+    s = join_sheet()
+
+    log =
+      capture_log(fn ->
+        pause(fn owner ->
+          ref = call(s, @read, @own)
+          error(s, @read, %{}, "sheet_busy")
+          {:messages, messages} = Process.info(owner, :messages)
+          [{:"$gen_call", from, _}] = messages
+          GenServer.reply(from, {:ok, @secret})
+          assert_reply ref, :error, %{reason: "sheet_unavailable"}
+        end)
+
+        # Force a dispatch exception after accepting a request containing text.
+        :sys.replace_state(s.channel_pid, fn socket ->
+          %{socket | assigns: Map.delete(socket.assigns, :delivery_generation)}
+        end)
+
+        error(s, @write, report(), "sheet_change_unconfirmed")
+        assert Process.alive?(s.channel_pid)
+      end)
+
+    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 2
+    refute log =~ @secret
+    refute log =~ @id
+  end
 end

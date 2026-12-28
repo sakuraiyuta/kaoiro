@@ -1,6 +1,17 @@
 defmodule KaoiroServerWeb.SheetEvents do
   @moduledoc false
+  require Logger
   alias KaoiroServer.{MatterFile, StateSheetRules, TransportLimits}
+
+  # Phoenix would log the entire last message on a channel crash, including
+  # private rows. Do not inspect either the failed payload or the exception.
+  def protect(send_event, unavailable) do
+    send_event.()
+  catch
+    _, _ ->
+      Logger.error("state_sheets channel event failed")
+      unavailable.()
+  end
 
   def parse("read_state_sheet", params) do
     room = params["room_id"]

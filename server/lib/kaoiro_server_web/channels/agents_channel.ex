@@ -526,14 +526,12 @@ defmodule KaoiroServerWeb.AgentsChannel do
     {:noreply, drop_sheets(socket)}
   end
 
-  def handle_info({:state_sheet_changed, {room, target} = key, row, removed}, socket) do
-    payload = SheetEvents.change(key, row, removed)
-    sheet_frame(socket, "state_sheet_changed", payload, %{"room_id" => room, "target" => target})
-    {:noreply, socket}
-  end
+  def handle_info(msg, socket)
+      when elem(msg, 0) in [:state_sheet_changed, :state_sheet_unavailable] do
+    SheetEvents.protect(fn -> sheet_notice(socket, msg) end, fn ->
+      sheet_unavailable(socket, %{})
+    end)
 
-  def handle_info({:state_sheet_unavailable, {room, target}}, socket) do
-    sheet_unavailable(socket, %{"room_id" => room, "target" => target})
     {:noreply, socket}
   end
 
@@ -747,6 +745,15 @@ defmodule KaoiroServerWeb.AgentsChannel do
     {:noreply, socket}
   end
 
+  defp sheet_notice(socket, {:state_sheet_changed, {room, target} = key, row, removed}) do
+    payload = SheetEvents.change(key, row, removed)
+    sheet_frame(socket, "state_sheet_changed", payload, %{"room_id" => room, "target" => target})
+  end
+
+  defp sheet_notice(socket, {:state_sheet_unavailable, {room, target}}) do
+    sheet_unavailable(socket, %{"room_id" => room, "target" => target})
+  end
+
   defp watch_sheets(socket) do
     owner =
       case Process.whereis(StateSheets) do
@@ -806,7 +813,11 @@ defmodule KaoiroServerWeb.AgentsChannel do
               :unavailable
           end
 
-        deliver_sheet(socket, dest, result)
+        SheetEvents.protect(
+          fn -> deliver_sheet(socket, dest, result) end,
+          fn -> deliver_sheet(socket, dest, :unavailable) end
+        )
+
         {:noreply, assign(socket, :sheet_reads, rest)}
     end
   end

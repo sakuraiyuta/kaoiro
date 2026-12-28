@@ -390,4 +390,36 @@ defmodule KaoiroServerWeb.StateSheetClientTest do
                    },
                    TestTimeouts.durable_reply()
   end
+
+  test "malformed notices and owner replies fail privately without logging the last message" do
+    s = client("op")
+    bad = %{"reached" => @private}
+
+    log =
+      capture_log(fn ->
+        send(s.channel_pid, {:state_sheet_changed, {"lobby", @gap}, bad, []})
+        assert_push @snapshot, %{"unavailable" => true}
+
+        paused(fn owner ->
+          id = live(s)
+          ref = closed(s, Rooms.new_id())
+          :sys.get_state(s.channel_pid)
+          {:messages, messages} = Process.info(owner, :messages)
+
+          for {:"$gen_call", from, {:read, _}} <- messages do
+            GenServer.reply(from, {:ok, %{room_id: "lobby", target: @gap, rows: [bad]}})
+          end
+
+          assert_push @snapshot, %{"request_id" => ^id, "unavailable" => true}
+          assert_reply ref, :error, %{reason: "sheet_unavailable"}
+        end)
+
+        next = live(s)
+        assert_push @snapshot, %{"request_id" => ^next, "rows" => []}
+      end)
+
+    assert length(Regex.scan(~r/state_sheets channel event failed/, log)) == 3
+    refute log =~ @private
+    refute log =~ @gap
+  end
 end
