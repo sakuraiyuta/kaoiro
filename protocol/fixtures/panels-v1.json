@@ -1,0 +1,171 @@
+[
+  {
+    "panel_content": {
+      "title": "Plan",
+      "blocks": [
+        {
+          "text": "One"
+        }
+      ]
+    },
+    "surface": {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "panel",
+        "catalogId": "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "children": [
+              "b1"
+            ]
+          },
+          {
+            "id": "b1",
+            "component": "Text",
+            "text": "One"
+          }
+        ]
+      }
+    },
+    "text": "Title: \"Plan\"\nText: \"One\""
+  },
+  {
+    "panel_content": {
+      "title": "Drafts \"A\" | B",
+      "blocks": [
+        {
+          "text": "<compare> \\ costs"
+        },
+        {
+          "columns": [
+            "Draft",
+            "Time",
+            "Risk"
+          ],
+          "rows": [
+            [
+              "A",
+              {
+                "mark": "plus",
+                "text": "short"
+              },
+              {
+                "mark": "minus",
+                "text": "high"
+              }
+            ],
+            [
+              "B",
+              {
+                "mark": "equal",
+                "text": "same"
+              },
+              "low"
+            ]
+          ]
+        },
+        {
+          "items": [
+            {
+              "state": "done",
+              "text": "Plan"
+            },
+            {
+              "state": "active",
+              "text": "Test",
+              "note": "a | b"
+            },
+            {
+              "state": "planned",
+              "text": "Ship"
+            }
+          ]
+        },
+        {
+          "text": "Keep the old copy."
+        }
+      ]
+    },
+    "surface": {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "panel",
+        "catalogId": "https://github.com/sakuraiyuta/kaoiro/catalogs/panels/v1",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "children": [
+              "b1",
+              "b2",
+              "b3",
+              "b4"
+            ]
+          },
+          {
+            "id": "b1",
+            "component": "Text",
+            "text": "<compare> \\ costs"
+          },
+          {
+            "id": "b2",
+            "component": "Table",
+            "columns": [
+              "Draft",
+              "Time",
+              "Risk"
+            ],
+            "rows": [
+              [
+                "A",
+                {
+                  "mark": "plus",
+                  "text": "short"
+                },
+                {
+                  "mark": "minus",
+                  "text": "high"
+                }
+              ],
+              [
+                "B",
+                {
+                  "mark": "equal",
+                  "text": "same"
+                },
+                "low"
+              ]
+            ]
+          },
+          {
+            "id": "b3",
+            "component": "Steps",
+            "items": [
+              {
+                "state": "done",
+                "text": "Plan"
+              },
+              {
+                "state": "active",
+                "text": "Test",
+                "note": "a | b"
+              },
+              {
+                "state": "planned",
+                "text": "Ship"
+              }
+            ]
+          },
+          {
+            "id": "b4",
+            "component": "Text",
+            "text": "Keep the old copy."
+          }
+        ]
+      }
+    },
+    "text": "Title: \"Drafts \\\"A\\\" | B\"\nText: \"<compare> \\\\ costs\"\nColumns: \"Draft\" | \"Time\" | \"Risk\"\nRow 1: \"A\" | [plus] \"short\" | [minus] \"high\"\nRow 2: \"B\" | [equal] \"same\" | \"low\"\nStep 1: [done] \"Plan\"\nStep 2: [active] \"Test\" | \"a | b\"\nStep 3: [planned] \"Ship\"\nText: \"Keep the old copy.\""
+  }
+]

@@ -125,6 +125,7 @@ and unresolved questions.
 | [0090](adr/0090-room-matters.md) | Room matters with one file owner | accepted |
 | [0091](adr/0091-operator-questions.md) | Operator questions claimed by the agent's wrapper | accepted |
 | [0092](adr/0092-state-sheets.md) | Private state sheets per matter and between matters | accepted |
+| [0093](adr/0093-read-only-panels.md) | Read-only panels on state sheets | accepted |
 <!-- adr-index:end -->
 
 Regenerate with the `my-docs-restructure` skill's `scripts/build-adr-index.sh docs` (the script lives in the skill, not in this repository). Do not edit inside the markers manually.

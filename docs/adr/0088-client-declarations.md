@@ -2,8 +2,8 @@
 title: Client declarations on the lobby
 status: accepted
 date: 2026-12-27
-last_updated: 2026-12-27
-related_adrs: [7, 9, 50]
+last_updated: 2026-12-29
+related_adrs: [7, 9, 50, 93]
 ---
 
 # ADR-0088 — Client declarations on the lobby

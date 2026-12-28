@@ -3,7 +3,7 @@ title: Operator questions claimed by the agent's wrapper
 status: accepted
 date: 2026-12-27
 last_updated: 2026-12-29
-related_adrs: [90, 92]
+related_adrs: [90, 92, 93]
 ---
 
 # ADR-0091 — Operator questions claimed by the agent's wrapper

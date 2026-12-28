@@ -3,7 +3,7 @@ title: Private state sheets per matter and between matters
 status: accepted
 date: 2026-12-28
 last_updated: 2026-12-29
-related_adrs: [90, 91]
+related_adrs: [90, 91, 93]
 ---
 
 # ADR-0092 — Private state sheets per matter and between matters
