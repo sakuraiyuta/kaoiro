@@ -10,6 +10,13 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
   @timeout 9_000
 
   def request(socket, owner, kind, payload) do
+    SheetEvents.protect(
+      fn -> dispatch(socket, owner, kind, payload) end,
+      fn -> {:reply, wire(lost(kind)), socket} end
+    )
+  end
+
+  defp dispatch(socket, owner, kind, payload) do
     cond do
       not socket.assigns.state_sheet ->
         reject(socket, :sheet_unavailable)
@@ -96,7 +103,11 @@ defmodule KaoiroServerWeb.SheetAgentEvents do
             do: result,
             else: lost(kind)
 
-        reply(ref, wire(response))
+        SheetEvents.protect(
+          fn -> reply(ref, wire(response)) end,
+          fn -> reply(ref, wire(lost(kind))) end
+        )
+
         {:noreply, assign(socket, :sheet_request, nil)}
 
       _ ->
